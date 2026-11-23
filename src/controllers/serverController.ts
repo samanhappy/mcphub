@@ -2972,7 +2972,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       if (
         typeof toolResultCompression.binaryPayloadMaxTokens === 'number' &&
         Number.isFinite(toolResultCompression.binaryPayloadMaxTokens) &&
-        toolResultCompression.binaryPayloadMaxTokens > 0
+        toolResultCompression.binaryPayloadMaxTokens >= 1
       ) {
         target.binaryPayloadMaxTokens = Math.floor(toolResultCompression.binaryPayloadMaxTokens);
       }

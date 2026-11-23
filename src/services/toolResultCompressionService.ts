@@ -114,18 +114,43 @@ const ENCODED_RUN_PATTERNS = [
   new RegExp(`[A-Za-z0-9+/]{${ENCODED_RUN_MIN_CHARS},}={0,2}`, 'g'),
   new RegExp(`[A-Za-z0-9_-]{${ENCODED_RUN_MIN_CHARS},}={0,2}`, 'g'),
 ];
-// MIME-style base64 wraps lines (raw, or JSON-escaped once or more); join them
-// for detection.
-const WRAPPED_LINE_BREAK = /(?<=[A-Za-z0-9+/_-])(?:(?:\\+r)?\\+n|\r?\n)(?=[A-Za-z0-9+/_-])/g;
+// MIME-style base64: at least three full lines of one fixed width (60-120
+// chars) plus an optional shorter last line, separated by raw or JSON-escaped
+// (also nested) line breaks. Only such blocks are joined for detection, so a
+// list of hashes, ids or names stays an ordinary list.
+const LINE_BREAK = String.raw`(?:(?:\\+r)?\\+n|\r?\n)`;
+const MIME_BLOCK = new RegExp(
+  `(?:[A-Za-z0-9+/]{60,120}${LINE_BREAK}){3,}[A-Za-z0-9+/]{0,120}={0,2}`,
+  'g',
+);
+const LINE_BREAK_ONLY = new RegExp(LINE_BREAK, 'g');
+
+const joinMimeBlock = (block: string): string | null => {
+  const lines = block.split(LINE_BREAK_ONLY);
+  const width = lines[0].length;
+  const full = lines.slice(0, -1);
+  const last = lines[lines.length - 1];
+  if (!full.every((line) => line.length === width) || last.length > width) return null;
+  const joined = lines.join('');
+  return hasEncodingMix(joined) ? joined : null;
+};
+
+const hasEncodingMix = (run: string): boolean =>
+  /[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run);
 
 const isEncodedRun = (run: string): boolean =>
-  run.length >= ENCODED_UNIFORM_RUN_MIN_CHARS ||
-  (/[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run));
+  hasEncodingMix(run) ||
+  // Uniform data such as the AAAA... of zero bytes; a run of only '-', '_'
+  // or '=' is a separator line, not data.
+  (run.length >= ENCODED_UNIFORM_RUN_MIN_CHARS && /[A-Za-z0-9+/]/.test(run));
+
+const joinMimeBlocks = (text: string): string =>
+  text.replace(MIME_BLOCK, (block) => joinMimeBlock(block) ?? block);
 
 /** Share of `text` (after joining wrapped lines) that is encoded binary data. */
 export const encodedPayloadRatio = (text: string): number => {
   if (text.length === 0) return 0;
-  const joined = text.replace(WRAPPED_LINE_BREAK, '');
+  const joined = joinMimeBlocks(text);
   // The two alphabets overlap; take the larger total rather than the sum.
   const totals = ENCODED_RUN_PATTERNS.map((pattern) => {
     let total = 0;
@@ -143,7 +168,13 @@ export const containsEncodedBinaryPayload = (text: string): boolean =>
 /** Replace embedded encoded runs with an explicit placeholder; returns chars removed. */
 const omitEmbeddedEncodedRuns = (text: string): { text: string; omitted: number } => {
   let omitted = 0;
-  let output = text;
+  // Wrapped attachments first: each line alone is below the run threshold.
+  let output = text.replace(MIME_BLOCK, (block) => {
+    const joined = joinMimeBlock(block);
+    if (joined === null) return block;
+    omitted += joined.length;
+    return `[mcphub:omitted ${joined.length} base64 chars]`;
+  });
   for (const pattern of ENCODED_RUN_PATTERNS) {
     output = output.replace(pattern, (run) => {
       if (!isEncodedRun(run)) return run;

@@ -159,6 +159,41 @@ describe('toolResultCompressionService: encoded binary payloads', () => {
     expect(text).not.toContain(image.slice(0, 100));
   });
 
+  it('keeps ordinary newline-separated lists compressible', async () => {
+    enableCompression();
+    const hex = (n: number) => createHash('sha256').update(String(n)).digest('hex');
+    const lists = [
+      Array.from({ length: 3000 }, (_v, i) => hex(i).slice(0, 40)).join('\n'),
+      Array.from({ length: 3000 }, (_v, i) => hex(i)).join('\n'),
+      Array.from({ length: 3000 }, (_v, i) => `${hex(i).slice(0, 8)}-${hex(i).slice(8, 12)}-4abc-8def-${hex(i).slice(12, 24)}`).join('\n'),
+      JSON.stringify(Array.from({ length: 8000 }, (_v, i) => `Item${i}Name`).join('\n')),
+    ];
+    for (const text of lists) {
+      expect(containsEncodedBinaryPayload(text)).toBe(false);
+      const compressed = await maybeCompressToolResult({ content: [{ type: 'text', text }] });
+      expect(compressed.isError).toBeUndefined();
+      expect(compressed.content?.[0].text).toContain('[mcphub:compressed-tool-result');
+    }
+    expect(containsEncodedBinaryPayload(`start\n${'-'.repeat(2000)}\nend`)).toBe(false);
+  });
+
+  it('omits a wrapped attachment embedded in a mail-like text', async () => {
+    enableCompression();
+    const attachment = randomBytes(6 * 1024).toString('base64');
+    const wrapped = (attachment.match(/.{1,76}/g) ?? []).join('\r\n');
+    const mail = [
+      ...Array.from({ length: 1500 }, (_v, i) => `Line ${i} of an ordinary mail body text.`),
+      'Content-Transfer-Encoding: base64',
+      '',
+      wrapped,
+    ].join('\r\n');
+    const compressed = await maybeCompressToolResult({ content: [{ type: 'text', text: mail }] });
+    const text = compressed.content?.[0].text as string;
+    expect(compressed.isError).toBeUndefined();
+    expect(text).toContain(`omitted_base64_chars=${attachment.length}`);
+    expect(text).not.toContain(attachment.slice(0, 76));
+  });
+
   it('normalizes the new settings', () => {
     const config = normalizeToolResultCompressionConfig({
       binaryPayloadMaxTokens: -5,
