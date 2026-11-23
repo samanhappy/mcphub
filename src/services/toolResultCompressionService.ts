@@ -45,6 +45,7 @@ type ToolResultLike = {
 
 type CompressionMetadata = {
   strategy: Exclude<ToolResultCompressionStrategy, 'auto'>;
+  omittedEncodedChars?: number;
   omittedItems?: number;
   omittedLines?: number;
   omittedMatches?: number;
@@ -102,25 +103,56 @@ export const normalizeToolResultCompressionConfig = (
 
 // A long unbroken run of the base64 (or base64url) alphabet. Prose, logs and
 // JSON keys always break such runs with spaces or punctuation; encoded file
-// content does not. Hex digests are far shorter than the threshold, and a
-// false positive only means a block is left uncompressed.
-const ENCODED_PAYLOAD_MIN_CHARS = 256;
-const ENCODED_PAYLOAD_PATTERNS = [
-  new RegExp(`[A-Za-z0-9+/]{${ENCODED_PAYLOAD_MIN_CHARS},}={0,2}`),
-  new RegExp(`[A-Za-z0-9_-]{${ENCODED_PAYLOAD_MIN_CHARS},}={0,2}`),
+// content does not. Hex digests are far shorter than the threshold.
+const ENCODED_RUN_MIN_CHARS = 256;
+// Runs this long count even without the usual letter/digit mix (e.g. the
+// "AAAA..." encoding of zero-filled data).
+const ENCODED_UNIFORM_RUN_MIN_CHARS = 1024;
+// A block counts as a binary payload when encoded runs make up this share of it.
+const ENCODED_DOMINANT_RATIO = 0.5;
+const ENCODED_RUN_PATTERNS = [
+  new RegExp(`[A-Za-z0-9+/]{${ENCODED_RUN_MIN_CHARS},}={0,2}`, 'g'),
+  new RegExp(`[A-Za-z0-9_-]{${ENCODED_RUN_MIN_CHARS},}={0,2}`, 'g'),
 ];
+// MIME-style base64 wraps lines (raw, or JSON-escaped once or more); join them
+// for detection.
+const WRAPPED_LINE_BREAK = /(?<=[A-Za-z0-9+/_-])(?:(?:\\+r)?\\+n|\r?\n)(?=[A-Za-z0-9+/_-])/g;
+
+const isEncodedRun = (run: string): boolean =>
+  run.length >= ENCODED_UNIFORM_RUN_MIN_CHARS ||
+  (/[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run));
+
+/** Share of `text` (after joining wrapped lines) that is encoded binary data. */
+export const encodedPayloadRatio = (text: string): number => {
+  if (text.length === 0) return 0;
+  const joined = text.replace(WRAPPED_LINE_BREAK, '');
+  // The two alphabets overlap; take the larger total rather than the sum.
+  const totals = ENCODED_RUN_PATTERNS.map((pattern) => {
+    let total = 0;
+    for (const match of joined.matchAll(pattern)) {
+      if (isEncodedRun(match[0])) total += match[0].length;
+    }
+    return total;
+  });
+  return Math.max(...totals) / joined.length;
+};
 
 export const containsEncodedBinaryPayload = (text: string): boolean =>
-  ENCODED_PAYLOAD_PATTERNS.some((pattern) => {
-    const match = pattern.exec(text);
-    // Require the mix every real encoding of binary data has.
-    return (
-      match !== null &&
-      /[A-Z]/.test(match[0]) &&
-      /[a-z]/.test(match[0]) &&
-      /[0-9]/.test(match[0])
-    );
-  });
+  encodedPayloadRatio(text) > 0;
+
+/** Replace embedded encoded runs with an explicit placeholder; returns chars removed. */
+const omitEmbeddedEncodedRuns = (text: string): { text: string; omitted: number } => {
+  let omitted = 0;
+  let output = text;
+  for (const pattern of ENCODED_RUN_PATTERNS) {
+    output = output.replace(pattern, (run) => {
+      if (!isEncodedRun(run)) return run;
+      omitted += run.length;
+      return `[mcphub:omitted ${run.length} base64 chars]`;
+    });
+  }
+  return { text: output, omitted };
+};
 
 export const binaryPayloadTooLargeMessage = (tokens: number, limit: number): string =>
   `[mcphub:binary-payload-too-large tokens=${tokens} limit=${limit}]\n` +
@@ -155,6 +187,9 @@ const markerFor = (
   if (metadata.omittedLines) attrs.push(`omitted_lines=${metadata.omittedLines}`);
   if (metadata.omittedMatches) attrs.push(`omitted_matches=${metadata.omittedMatches}`);
   if (metadata.omittedHunks) attrs.push(`omitted_hunks=${metadata.omittedHunks}`);
+  if (metadata.omittedEncodedChars) {
+    attrs.push(`omitted_base64_chars=${metadata.omittedEncodedChars}`);
+  }
 
   return `[mcphub:compressed-tool-result ${attrs.join(' ')}]`;
 };
@@ -508,7 +543,9 @@ const compressTextBlock = async (
   const originalTokens = await countTokens(text);
   if (originalTokens < config.minTokens) return { text };
 
-  if (containsEncodedBinaryPayload(text)) {
+  const ratio = encodedPayloadRatio(text);
+  if (ratio >= ENCODED_DOMINANT_RATIO) {
+    // The block *is* encoded data (a file, an image): never shorten it.
     if (originalTokens <= config.binaryPayloadMaxTokens) return { text };
     return {
       text: binaryPayloadTooLargeMessage(originalTokens, config.binaryPayloadMaxTokens),
@@ -516,8 +553,19 @@ const compressTextBlock = async (
     };
   }
 
-  const strategy = detectStrategy(text, config.strategy);
-  const result = compressByStrategy(text, strategy);
+  let source = text;
+  let omittedEncodedChars = 0;
+  if (ratio > 0) {
+    // Encoded data embedded in ordinary output (an inline image in HTML):
+    // drop it explicitly instead of letting a cut produce corrupt base64.
+    const omitted = omitEmbeddedEncodedRuns(text);
+    source = omitted.text;
+    omittedEncodedChars = omitted.omitted;
+  }
+
+  const strategy = detectStrategy(source, config.strategy);
+  const result = compressByStrategy(source, strategy);
+  if (omittedEncodedChars) result.metadata.omittedEncodedChars = omittedEncodedChars;
   const fitted = await fitToTokenBudget(result.text, config.maxOutputTokens);
   const compressedTokens = await countTokens(fitted);
 

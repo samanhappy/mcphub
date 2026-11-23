@@ -757,7 +757,7 @@ Tool result compression is disabled by default. Enable and tune it from **Settin
 | `minTokens` | number | `2000` | Only compress a text block when its estimated token count is at or above this threshold. |
 | `maxOutputTokens` | number | `1200` | Target token budget for each compressed text block. |
 | `strategy` | `"auto" \| "json" \| "log" \| "search" \| "diff" \| "text"` | `"auto"` | Compression strategy. `auto` detects common structured output formats. |
-| `binaryPayloadMaxTokens` | number | `25000` | Text blocks that carry encoded binary data (a long base64 or base64url run) are never shortened. Up to this many tokens they pass through unchanged; above it the whole result is replaced by an `isError: true` result that asks the client to read the data in smaller pieces. |
+| `binaryPayloadMaxTokens` | number | `25000` | A text block made mostly of encoded binary data (base64 or base64url, also line-wrapped) is never cut. Up to this many tokens it passes through unchanged; above it the whole result is replaced by an `isError: true` result that asks the client to read the data in smaller pieces. Shorter encoded runs inside ordinary output (for example an inline image in HTML) are replaced by `[mcphub:omitted N base64 chars]` and the rest is compressed as usual. The limit is global; use `excludedServers` to turn compression off for one server. |
 | `excludedServers` | string[] | `[]` | Server names whose tool results are never compressed. |
 
 Compression only applies to successful tool responses. Responses with `isError: true` are returned unchanged, non-text content blocks are preserved, and each text block is evaluated independently. When MCPHub compresses a result, it prepends a marker such as:

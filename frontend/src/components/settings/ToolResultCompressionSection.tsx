@@ -81,7 +81,7 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
       });
     }
 
-    if (!Number.isFinite(parsedBinaryMax) || parsedBinaryMax <= 0) {
+    if (!Number.isFinite(parsedBinaryMax) || parsedBinaryMax < 1) {
       errors.binaryPayloadMaxTokens = t('settings.validationPositiveInteger', {
         field: t('settings.toolResultCompressionBinaryPayloadMaxTokens') || 'Binary payload limit',
       });

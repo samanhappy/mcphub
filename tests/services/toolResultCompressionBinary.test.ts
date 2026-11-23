@@ -52,7 +52,7 @@ describe('toolResultCompressionService: encoded binary payloads', () => {
         Array.from({ length: 200 }, (_v, i) => `${'a'.repeat(64)} file-${i}.txt`).join('\n'),
       ),
     ).toBe(false);
-    expect(containsEncodedBinaryPayload('x'.repeat(5000))).toBe(false);
+    expect(containsEncodedBinaryPayload('ab, '.repeat(2000))).toBe(false);
   });
 
   it('passes a 16 KiB base64 chunk through unchanged instead of truncating it', async () => {
@@ -122,6 +122,41 @@ describe('toolResultCompressionService: encoded binary payloads', () => {
 
     expect(compressed.content?.[0].text).toContain('strategy=json');
     expect(compressed.isError).toBeUndefined();
+  });
+
+  it('treats zero-filled, MIME-wrapped and late base64 fields as binary', async () => {
+    enableCompression();
+    const zeros = fileResult(Buffer.alloc(16 * 1024));
+    const wrapped = JSON.stringify({
+      content: (randomBytes(16 * 1024).toString('base64').match(/.{1,76}/g) ?? []).join('\r\n'),
+    });
+    const late = JSON.stringify({
+      id: 'a'.repeat(300),
+      path: '/abc'.repeat(100),
+      content: randomBytes(16 * 1024).toString('base64'),
+    });
+    for (const text of [zeros, wrapped, late, nestedCallToolText(wrapped)]) {
+      const result = { content: [{ type: 'text', text }] };
+      await expect(maybeCompressToolResult(result)).resolves.toBe(result);
+    }
+  });
+
+  it('compresses ordinary output with an embedded image, omitting the base64 explicitly', async () => {
+    enableCompression();
+    const image = randomBytes(300).toString('base64');
+    const html = [
+      ...Array.from({ length: 3000 }, (_v, i) => `<p>Paragraph ${i} with ordinary page text.</p>`),
+      `<img src="data:image/png;base64,${image}">`,
+    ].join('\n');
+    const result = { content: [{ type: 'text', text: html }] };
+
+    const compressed = await maybeCompressToolResult(result);
+
+    expect(compressed.isError).toBeUndefined();
+    const text = compressed.content?.[0].text as string;
+    expect(text).toContain('[mcphub:compressed-tool-result');
+    expect(text).toContain(`omitted_base64_chars=${image.length}`);
+    expect(text).not.toContain(image.slice(0, 100));
   });
 
   it('normalizes the new settings', () => {

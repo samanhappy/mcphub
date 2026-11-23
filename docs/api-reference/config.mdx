@@ -52,7 +52,7 @@ Updates various parts of the system configuration. You only need to provide the 
 - `minTokens` (number): Only compress text blocks at or above this estimated token count. Default: `2000`.
 - `maxOutputTokens` (number): Target token budget for each compressed text block. Default: `1200`.
 - `strategy` (string): Compression strategy. Allowed values: `auto`, `json`, `log`, `search`, `diff`, `text`. Default: `auto`.
-- `binaryPayloadMaxTokens` (number): Results with encoded binary data (base64) are never shortened; up to this estimated token count they pass unchanged, above it they become an `isError: true` result asking for smaller reads. Default: `25000`.
+- `binaryPayloadMaxTokens` (number): A text block made mostly of encoded binary data (base64) is never cut; up to this estimated token count it passes unchanged, above it the result becomes `isError: true` asking for smaller reads. Shorter encoded runs inside ordinary output are replaced by an explicit placeholder. Default: `25000`.
 - `excludedServers` (string[]): Server names whose results are never compressed. Default: `[]`.
 
 Compression applies only to successful tool responses. `isError: true` responses and non-text content blocks are returned unchanged. Activity logging records the original upstream output before compression.

@@ -1105,7 +1105,7 @@
     "toolResultCompressionMaxOutputTokens": "Output token budget",
     "toolResultCompressionMaxOutputTokensDescription": "Target maximum tokens for each compressed text block.",
     "toolResultCompressionBinaryPayloadMaxTokens": "Binary payload limit",
-    "toolResultCompressionBinaryPayloadMaxTokensDescription": "Results with encoded binary data (base64) are never shortened. Up to this many tokens they pass unchanged; larger ones return an error that asks for smaller reads.",
+    "toolResultCompressionBinaryPayloadMaxTokensDescription": "Results made mostly of encoded binary data (base64) are never cut. Up to this many tokens they pass unchanged; larger ones return an error that asks for smaller reads.",
     "toolResultCompressionExcludedServers": "Excluded servers",
     "toolResultCompressionExcludedServersDescription": "Comma-separated server names whose tool results are never compressed.",
     "fileStagingTitle": "File Staging",
