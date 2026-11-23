@@ -260,6 +260,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       minTokens: 2000,
       maxOutputTokens: 1200,
       strategy: 'auto',
+      binaryPayloadMaxTokens: 25000,
+      excludedServers: [],
     });
 
   const [fileStagingConfig, setFileStagingConfig] = useState<FileStagingConfig>({
@@ -409,6 +411,10 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           strategy: ['auto', 'json', 'log', 'search', 'diff', 'text'].includes(strategy)
             ? strategy
             : 'auto',
+          binaryPayloadMaxTokens: compression.binaryPayloadMaxTokens || 25000,
+          excludedServers: Array.isArray(compression.excludedServers)
+            ? compression.excludedServers.filter((name: unknown) => typeof name === 'string')
+            : [],
         });
       }
       if (data.success && data.data?.systemConfig?.fileStaging) {

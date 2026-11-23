@@ -10,11 +10,16 @@ import { getCachedSystemConfig } from '../utils/systemConfigCache.js';
 import { getSystemConfigDao } from '../dao/index.js';
 import { logger } from '../utils/logger.js';
 
+export const DEFAULT_BINARY_PAYLOAD_MAX_TOKENS = 25000;
+const MAX_EXCLUDED_SERVERS = 200;
+
 const DEFAULT_CONFIG: Required<ToolResultCompressionConfig> = {
   enabled: false,
   minTokens: 2000,
   maxOutputTokens: 1200,
   strategy: 'auto',
+  binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+  excludedServers: [],
 };
 
 const VALID_STRATEGIES = new Set<ToolResultCompressionStrategy>([
@@ -63,6 +68,18 @@ const normalizePositiveInteger = (value: unknown, fallback: number): number => {
   return normalized > 0 ? normalized : fallback;
 };
 
+export const normalizeExcludedServers = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+  const names: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const name = entry.trim();
+    if (name && !names.includes(name)) names.push(name);
+    if (names.length >= MAX_EXCLUDED_SERVERS) break;
+  }
+  return names;
+};
+
 export const normalizeToolResultCompressionConfig = (
   config?: ToolResultCompressionConfig,
 ): Required<ToolResultCompressionConfig> => {
@@ -75,8 +92,43 @@ export const normalizeToolResultCompressionConfig = (
       DEFAULT_CONFIG.maxOutputTokens,
     ),
     strategy: strategy && VALID_STRATEGIES.has(strategy) ? strategy : DEFAULT_CONFIG.strategy,
+    binaryPayloadMaxTokens: normalizePositiveInteger(
+      config?.binaryPayloadMaxTokens,
+      DEFAULT_CONFIG.binaryPayloadMaxTokens,
+    ),
+    excludedServers: normalizeExcludedServers(config?.excludedServers),
   };
 };
+
+// A long unbroken run of the base64 (or base64url) alphabet. Prose, logs and
+// JSON keys always break such runs with spaces or punctuation; encoded file
+// content does not. Hex digests are far shorter than the threshold, and a
+// false positive only means a block is left uncompressed.
+const ENCODED_PAYLOAD_MIN_CHARS = 256;
+const ENCODED_PAYLOAD_PATTERNS = [
+  new RegExp(`[A-Za-z0-9+/]{${ENCODED_PAYLOAD_MIN_CHARS},}={0,2}`),
+  new RegExp(`[A-Za-z0-9_-]{${ENCODED_PAYLOAD_MIN_CHARS},}={0,2}`),
+];
+
+export const containsEncodedBinaryPayload = (text: string): boolean =>
+  ENCODED_PAYLOAD_PATTERNS.some((pattern) => {
+    const match = pattern.exec(text);
+    // Require the mix every real encoding of binary data has.
+    return (
+      match !== null &&
+      /[A-Z]/.test(match[0]) &&
+      /[a-z]/.test(match[0]) &&
+      /[0-9]/.test(match[0])
+    );
+  });
+
+export const binaryPayloadTooLargeMessage = (tokens: number, limit: number): string =>
+  `[mcphub:binary-payload-too-large tokens=${tokens} limit=${limit}]\n` +
+  'This tool result contains encoded binary data (base64). MCPHub never shortens encoded ' +
+  'data, because a cut payload is corrupt, and this result is larger than ' +
+  `toolResultCompression.binaryPayloadMaxTokens (${limit}). Request the data in smaller ` +
+  'pieces instead, for example with an offset/length or chunked read tool of the same server, ' +
+  'or ask an administrator to raise the limit or exclude this server from compression.';
 
 const getRuntimeConfig = async (): Promise<Required<ToolResultCompressionConfig>> => {
   const cached = getCachedSystemConfig();
@@ -447,43 +499,70 @@ const fitToTokenBudget = async (text: string, maxOutputTokens: number): Promise<
   )}`;
 };
 
+type BlockOutcome = { text: string; refuse?: boolean };
+
 const compressTextBlock = async (
   text: string,
   config: Required<ToolResultCompressionConfig>,
-): Promise<string> => {
+): Promise<BlockOutcome> => {
   const originalTokens = await countTokens(text);
-  if (originalTokens < config.minTokens) return text;
+  if (originalTokens < config.minTokens) return { text };
+
+  if (containsEncodedBinaryPayload(text)) {
+    if (originalTokens <= config.binaryPayloadMaxTokens) return { text };
+    return {
+      text: binaryPayloadTooLargeMessage(originalTokens, config.binaryPayloadMaxTokens),
+      refuse: true,
+    };
+  }
 
   const strategy = detectStrategy(text, config.strategy);
   const result = compressByStrategy(text, strategy);
   const fitted = await fitToTokenBudget(result.text, config.maxOutputTokens);
   const compressedTokens = await countTokens(fitted);
 
-  if (compressedTokens >= originalTokens) return text;
+  if (compressedTokens >= originalTokens) return { text };
 
-  return `${markerFor(result.metadata, originalTokens, compressedTokens)}\n${fitted}`;
+  return { text: `${markerFor(result.metadata, originalTokens, compressedTokens)}\n${fitted}` };
 };
 
 export const maybeCompressToolResult = async <T extends ToolResultLike>(
   result: T,
-  _context: ToolResultCompressionContext = {},
+  context: ToolResultCompressionContext = {},
 ): Promise<T> => {
   try {
     const config = await getRuntimeConfig();
     if (!config.enabled || result?.isError === true || !Array.isArray(result?.content)) {
       return result;
     }
+    if (context.serverName && config.excludedServers.includes(context.serverName)) {
+      return result;
+    }
 
     let changed = false;
+    let refusal: string | undefined;
     const content = await Promise.all(
       result.content.map(async (block) => {
         if (block?.type !== 'text' || typeof block.text !== 'string') return block;
-        const text = await compressTextBlock(block.text, config);
-        if (text === block.text) return block;
+        const outcome = await compressTextBlock(block.text, config);
+        if (outcome.refuse) refusal = outcome.text;
+        if (outcome.text === block.text) return block;
         changed = true;
-        return { ...block, text };
+        return { ...block, text: outcome.text };
       }),
     );
+
+    if (refusal !== undefined) {
+      // An oversized encoded payload must never reach the client as a
+      // "successful" but unusable result: replace it with an explicit error.
+      logger.warn('Tool result carries an encoded payload above the binary limit', {
+        serverName: context.serverName,
+        toolName: context.toolName,
+      });
+      // Drop structured output as well: an error result carries no data.
+      const { structuredContent: _dropped, ...rest } = result as ToolResultLike;
+      return { ...rest, isError: true, content: [{ type: 'text', text: refusal }] } as T;
+    }
 
     return changed ? ({ ...result, content } as T) : result;
   } catch (error) {

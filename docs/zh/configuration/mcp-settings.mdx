@@ -637,6 +637,8 @@ MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文�
 | `minTokens` | number | `2000` | 单个文本块的估算 token 数达到或超过该阈值时才会压缩。 |
 | `maxOutputTokens` | number | `1200` | 每个压缩后文本块的目标 token 预算。 |
 | `strategy` | `"auto" \| "json" \| "log" \| "search" \| "diff" \| "text"` | `"auto"` | 压缩策略。`auto` 会自动识别常见结构化输出。 |
+| `binaryPayloadMaxTokens` | number | `25000` | 包含编码二进制数据（较长的 base64 / base64url 串）的文本块永远不会被截断。不超过该 token 数时原样传递；超过时整个结果替换为 `isError: true`，提示客户端分块读取。 |
+| `excludedServers` | string[] | `[]` | 这些服务器的工具结果永不压缩。 |
 
 压缩只作用于成功的工具响应。带有 `isError: true` 的响应会原样返回，非文本内容块会被保留，每个文本块会独立判断是否需要压缩。MCPHub 压缩结果时会在文本开头加入类似下面的标记：
 
