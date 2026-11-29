@@ -8,7 +8,7 @@ import { getToken } from '../services/authService';
 import { getPublicConfig } from '../services/configService';
 import { createBetterAuthClient, startOidcLogin } from '../services/betterAuthClient';
 import { passkeysSupported } from '../services/passkeyService';
-import { getBasePath } from '../utils/runtime';
+import { getAppRootPath, getBasePath } from '../utils/runtime';
 import ThemeSwitch from '@/components/ui/ThemeSwitch';
 import LanguageSwitch from '@/components/ui/LanguageSwitch';
 import GitHubIcon from '@/components/icons/GitHubIcon';
@@ -184,7 +184,7 @@ const LoginPage: React.FC = () => {
       if (provider === 'oidc') {
         await startOidcLogin({
           providerId: oidcProviderId,
-          callbackURL: returnUrl || '/',
+          callbackURL: returnUrl || getAppRootPath(),
           errorCallbackURL: `${getBasePath()}/login`,
           basePathOverride: betterAuthBasePath,
         });
@@ -194,7 +194,7 @@ const LoginPage: React.FC = () => {
       const client = createBetterAuthClient(betterAuthBasePath);
       await client.signIn.social({
         provider,
-        callbackURL: returnUrl || '/',
+        callbackURL: returnUrl || getAppRootPath(),
         errorCallbackURL: `${getBasePath()}/login`,
       });
     } catch (err) {
