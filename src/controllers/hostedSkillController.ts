@@ -18,6 +18,7 @@ import {
   searchSkillsCatalog,
   SkillSearchError,
 } from '../services/hostedSkillImport.js';
+import { broadcastToolListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 
 const failure = (res: Response, status: number, message: string) =>
@@ -112,22 +113,25 @@ export const publishHostedSkill = withSkillsApi(async (req, res) => {
   if (groupIds.some((id: string) => !validGroups.has(id))) {
     throw new SkillInputError('Unknown publication group');
   }
-  const skill = updateSkillPublication(req.params.id, {
+  const result = updateSkillPublication(req.params.id, {
     enabled,
     global,
     groupIds: [...new Set<string>(groupIds)],
   });
-  if (!skill) {
+  if (!result) {
     failure(res, 404, 'Skill not found');
     return;
   }
-  res.json({ success: true, data: skill });
+  if (result.publicationChanged) broadcastToolListChanged();
+  res.json({ success: true, data: result.skill });
 });
 
 export const deleteHostedSkill = withSkillsApi((req, res) => {
-  if (!removeSkill(req.params.id)) {
+  const result = removeSkill(req.params.id);
+  if (!result) {
     failure(res, 404, 'Skill not found');
     return;
   }
+  if (result.wasPublished) broadcastToolListChanged();
   res.json({ success: true });
 });

@@ -2,6 +2,8 @@ import { fromJsonSchema, ProtocolError, type Server } from '@modelcontextprotoco
 import { getGroupDao } from '../dao/DaoFactory.js';
 import type { IGroup, SkillsDeliveryMode } from '../types/index.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import { getGroupLookupName } from '../utils/mcpRouteNames.js';
+import { RequestContextService } from './requestContextService.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { UserContextService } from './userContextService.js';
 import type { SkillPublication } from '../types/hostedSkill.js';
@@ -19,9 +21,7 @@ const cache = { ttlMs: 0, cacheScope: 'private' as const };
 const unknownSkill = () => new ProtocolError(-32602, 'Unknown Skill or resource');
 
 function resolveLookupTarget(routeGroup?: string): string | undefined {
-  const target = routeGroup ?? getMcpRequestGroup();
-  if (!target || target === '$smart') return undefined;
-  return target.startsWith('$smart/') ? target.slice('$smart/'.length) : target;
+  return getGroupLookupName(routeGroup ?? getMcpRequestGroup()) || undefined;
 }
 
 export async function resolveAccessibleSkillGroup(routeGroup?: string): Promise<IGroup | null> {
@@ -47,7 +47,19 @@ export async function getGroupSkillsDelivery(routeGroup?: string): Promise<Skill
   return group?.skillsDelivery ?? 'native';
 }
 
-export function clientDeclaresSkillsExtension(clientCapabilities: unknown): boolean {
+export function canServeNativeSkills(mode?: SkillsDeliveryMode): boolean {
+  return (
+    mode !== 'off' &&
+    mode !== 'tools' &&
+    skillsAvailable() &&
+    RequestContextService.getInstance().getRequestContext()?.stateless === true
+  );
+}
+
+export function clientCanUseNativeSkills(mode: SkillsDeliveryMode): boolean {
+  if (!canServeNativeSkills(mode)) return false;
+  const clientCapabilities =
+    RequestContextService.getInstance().getRequestContext()?.clientCapabilities;
   if (!clientCapabilities || typeof clientCapabilities !== 'object') return false;
   const extensions = (clientCapabilities as { extensions?: unknown }).extensions;
   if (!extensions || typeof extensions !== 'object') return false;
@@ -62,7 +74,7 @@ export async function getPublicationFilter(
   const target = resolveLookupTarget(routeGroup);
   if (!target) return (skill) => skill.enabled && skill.global;
   const group = await resolveAccessibleSkillGroup(routeGroup);
-  if (!group) return () => false;
+  if (!group || group.skillsDelivery === 'off') return () => false;
   if (options?.allowNativeOnly && group.skillsDelivery === 'tools') {
     return () => false;
   }

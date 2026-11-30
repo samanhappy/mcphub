@@ -32,6 +32,30 @@ describe('templateService', () => {
     jest.clearAllMocks();
   });
 
+  it('round-trips Skills delivery and rejects unsupported template values', async () => {
+    mockServerDao.findAll.mockResolvedValue([]);
+    mockGroupDao.findAll.mockResolvedValue([
+      { id: 'g1', name: 'Team', servers: [], skillsDelivery: 'off' },
+    ]);
+    mockGroupDao.findByName.mockResolvedValue(null);
+    mockCreateGroup.mockResolvedValue({ id: 'new', name: 'Team' });
+
+    const template = await exportTemplate({ name: 'Skills' });
+    expect(template.groups[0]).toMatchObject({ skillsDelivery: 'off' });
+    expect((await importTemplate(template, 'admin')).groupsCreated).toBe(1);
+    expect(mockCreateGroup).toHaveBeenCalledWith('Team', undefined, [], 'admin', {
+      skillsDelivery: 'off',
+    });
+
+    mockCreateGroup.mockClear();
+    const invalid = {
+      ...template,
+      groups: [{ ...template.groups[0], skillsDelivery: 'invalid' }],
+    };
+    expect((await importTemplate(invalid, 'admin')).groupsCreated).toBe(0);
+    expect(mockCreateGroup).not.toHaveBeenCalled();
+  });
+
   describe('exportTemplate', () => {
     it('should export all groups and their servers', async () => {
       mockServerDao.findAll.mockResolvedValue([
@@ -489,7 +513,7 @@ describe('templateService', () => {
       expect(result.serversCreated).toBe(1);
       expect(result.groupsCreated).toBe(1);
       expect(mockAddServer).toHaveBeenCalledWith('server1', expect.objectContaining({ command: 'npx' }));
-      expect(mockCreateGroup).toHaveBeenCalledWith('Group A', undefined, [{ name: 'server1', tools: 'all' }], 'admin');
+      expect(mockCreateGroup).toHaveBeenCalledWith('Group A', undefined, [{ name: 'server1', tools: 'all' }], 'admin', { skillsDelivery: undefined });
     });
 
     it('should import prompt and resource selections for group server configs', async () => {
@@ -535,6 +559,7 @@ describe('templateService', () => {
           },
         ],
         'admin',
+        { skillsDelivery: undefined },
       );
     });
 

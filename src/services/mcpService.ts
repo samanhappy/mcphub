@@ -60,8 +60,9 @@ import {
   resolveStdioPath,
 } from './serverConfigEnvironment.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
-import { isHostedSkillUri, skillsAvailable } from './hostedSkillCatalog.js';
+import { isHostedSkillUri } from './hostedSkillCatalog.js';
 import {
+  canServeNativeSkills,
   getGroupSkillsDelivery,
   readHostedSkillResource,
   registerSkillHandlers,
@@ -167,6 +168,7 @@ import {
   IUser,
   UpstreamResourceTemplate,
   ToolFileStagingConfig,
+  SkillsDeliveryMode,
 } from '../types/index.js';
 import { replaceEnvVars, getNameSeparator } from '../config/index.js';
 import config from '../config/index.js';
@@ -575,7 +577,7 @@ type McpServerDescriptor = {
   group?: string;
   instructions?: string;
   appendGroupSuffix?: boolean;
-  disableNativeSkills?: boolean;
+  skillsDelivery?: SkillsDeliveryMode;
 };
 
 // Blank parts are dropped; nothing left means no instructions at all, not "".
@@ -592,8 +594,7 @@ const getGroupInstructions = async (group?: string): Promise<string | undefined>
   const foundGroup = lookupGroup ? await findRouteGroup(lookupGroup) : null;
   const base =
     foundGroup && canAccessGroupRoute(foundGroup) ? foundGroup.instructions : undefined;
-  const clientCapabilities = RequestContextService.getInstance().getRequestContext()?.clientCapabilities;
-  const skillHint = (await shouldExposeSkillTools(group, clientCapabilities))
+  const skillHint = (await shouldExposeSkillTools(group))
     ? SKILLS_TOOLS_INSTRUCTION
     : undefined;
   return joinInstructions(base, skillHint);
@@ -604,14 +605,13 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     getGroupInstructions(group),
     getGroupSkillsDelivery(group),
   ]);
-  const disableNativeSkills = skillsDelivery === 'tools';
   if (!group || isSmartRoutingGroup(group)) {
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
       instructions: joinInstructions(groupInstructions),
-      disableNativeSkills,
+      skillsDelivery,
     };
   }
 
@@ -623,7 +623,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       version: serverInfo.version || config.mcpHubVersion,
       instructions: joinInstructions(groupInstructions, serverInfo.instructions),
       appendGroupSuffix: false,
-      disableNativeSkills,
+      skillsDelivery,
     };
   }
 
@@ -633,7 +633,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     group,
     instructions: joinInstructions(groupInstructions),
     appendGroupSuffix: true,
-    disableNativeSkills,
+    skillsDelivery,
   };
 };
 
@@ -4018,20 +4018,11 @@ const stagingErrorText = (error: unknown): string =>
   // Only ledger errors are user-safe; an fs/DB message can carry absolute paths.
   error instanceof StagingError ? error.message : 'File staging request failed';
 
-const getEffectiveClientCapabilities = (extra: any): unknown => {
-  const requestContext = RequestContextService.getInstance().getRequestContext();
-  if (requestContext?.stateless) return requestContext.clientCapabilities;
-  const sessionId = extra?.sessionId || '';
-  return sessionId ? servers[sessionId]?.getClientCapabilities() : undefined;
-};
-
 const withSkillTools = async (
   group: string | undefined,
   tools: Tool[],
-  extra: any,
 ): Promise<Tool[]> => {
-  const clientCapabilities = getEffectiveClientCapabilities(extra);
-  if (!(await shouldExposeSkillTools(group, clientCapabilities))) {
+  if (!(await shouldExposeSkillTools(group))) {
     return tools;
   }
   const shadowed = tools.filter((tool) => isReservedSkillToolName(tool.name));
@@ -4061,12 +4052,11 @@ const handleHubSkillToolCall = async (request: any, extra: any) => {
     };
   }
   const group = getMcpRequestGroup(extra);
-  const clientCapabilities = getEffectiveClientCapabilities(extra);
   const args =
     request?.params?.arguments && typeof request.params.arguments === 'object'
       ? (request.params.arguments as Record<string, unknown>)
       : {};
-  return executeSkillTool(name, args, group, clientCapabilities);
+  return executeSkillTool(name, args, group);
 };
 
 /** Prepend the hub's virtual tools when the route has a staging target or active skill tools. */
@@ -4075,7 +4065,7 @@ const withStagingTools = async (
   tools: Tool[],
   extra: any,
 ): Promise<Tool[]> => {
-  const result = await withSkillTools(group, tools, extra);
+  const result = await withSkillTools(group, tools);
   // A route with no resolvable principal (system key, anonymous, hosted
   // identity the hub cannot map) must not advertise tools it would refuse.
   if (!stagingAskUsername(extra)) return result;
@@ -5133,7 +5123,7 @@ type CreateMcpServerOptions = {
   group?: string;
   instructions?: string;
   appendGroupSuffix?: boolean;
-  disableNativeSkills?: boolean;
+  skillsDelivery?: SkillsDeliveryMode;
 };
 
 export const createMcpServer = (
@@ -5177,11 +5167,7 @@ export const createMcpServer = (
   server.setRequestHandler('prompts/list', handleListPromptsRequest);
   server.setRequestHandler('resources/list', handleListResourcesRequest);
   server.setRequestHandler('resources/templates/list', handleListResourceTemplatesRequest);
-  if (
-    skillsAvailable() &&
-    !normalizedOptions.disableNativeSkills &&
-    RequestContextService.getInstance().getRequestContext()?.stateless
-  ) {
+  if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
     registerSkillHandlers(server);
     server.setRequestHandler('resources/read', (request, extra) =>
       isHostedSkillUri(request.params.uri)

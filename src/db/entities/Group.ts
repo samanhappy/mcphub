@@ -1,3 +1,4 @@
+import type { SkillsDeliveryMode } from '../../types/hostedSkill.js';
 import {
   Entity,
   Column,
@@ -24,7 +25,7 @@ export class Group {
   instructions?: string;
 
   @Column({ type: 'varchar', length: 20, nullable: true })
-  skillsDelivery?: 'native' | 'tools' | 'both';
+  skillsDelivery?: SkillsDeliveryMode;
 
   @Column({ type: 'simple-json' })
   servers: Array<

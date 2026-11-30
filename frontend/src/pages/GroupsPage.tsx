@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Download, Upload, AlertCircle, X } from 'lucide-react';
-import { Group } from '@/types';
+import { ApiResponse, Group } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiGet } from '@/utils/fetchInterceptor';
+import type { HostedSkill } from '../../../src/types/hostedSkill';
 import { useGroupData } from '@/hooks/useGroupData';
 import { useServerData } from '@/hooks/useServerData';
 import AddGroupForm from '@/components/AddGroupForm';
@@ -15,6 +18,8 @@ import { useCostData } from '@/hooks/useCostData';
 
 const GroupsPage: React.FC = () => {
   const { t } = useTranslation();
+  const { auth } = useAuth();
+  const canManageSkills = auth.user?.isAdmin === true;
   const {
     groups,
     loading: groupsLoading,
@@ -31,6 +36,18 @@ const GroupsPage: React.FC = () => {
   const [showImportForm, setShowImportForm] = useState(false);
   const [showTemplateExport, setShowTemplateExport] = useState(false);
   const [showTemplateImport, setShowTemplateImport] = useState(false);
+  const [skills, setSkills] = useState<HostedSkill[]>();
+
+  useEffect(() => {
+    if (!canManageSkills) return;
+    const controller = new AbortController();
+    void apiGet<ApiResponse<HostedSkill[]>>('/skills', { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted && result.success) setSkills(result.data);
+      },
+    );
+    return () => controller.abort();
+  }, [canManageSkills]);
 
   const handleDeleteGroup = async (groupId: string) => {
     const result = await deleteGroup(groupId);
@@ -102,6 +119,9 @@ const GroupsPage: React.FC = () => {
               onEdit={setEditingGroup}
               onDelete={handleDeleteGroup}
               cost={groupCosts.find((c) => c.id === group.id)}
+              skills={
+                canManageSkills ? skills?.filter((skill) => skill.groupIds.includes(group.id)) : undefined
+              }
             />
           ))}
           <button
@@ -159,6 +179,12 @@ const GroupsPage: React.FC = () => {
       {editingGroup && (
         <EditGroupForm
           group={editingGroup}
+          affectedSkills={
+            canManageSkills && editingGroup.skillsDelivery !== 'off'
+              ? skills?.filter((skill) => skill.enabled && skill.groupIds.includes(editingGroup.id))
+                  .length
+              : undefined
+          }
           onEdit={() => {
             setEditingGroup(null);
             triggerRefresh();

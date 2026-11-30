@@ -1,3 +1,9 @@
+export const SKILLS_DELIVERY_MODES = ['native', 'tools', 'both', 'off'] as const;
+export type SkillsDeliveryMode = (typeof SKILLS_DELIVERY_MODES)[number];
+
+export const isSkillsDeliveryMode = (value: unknown): value is SkillsDeliveryMode =>
+  SKILLS_DELIVERY_MODES.some((mode) => mode === value);
+
 export interface SkillPublication {
   enabled: boolean;
   global: boolean;

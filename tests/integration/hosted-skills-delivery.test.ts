@@ -8,6 +8,7 @@ import request from 'supertest';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
 import {
+  deleteHostedSkill,
   importHostedSkill,
   publishHostedSkill,
   uploadSkillDirectory,
@@ -20,6 +21,7 @@ import {
 } from '../../src/utils/rateLimit.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { UserContextService } from '../../src/services/userContextService.js';
+import { mcpEventBus } from '../../src/services/mcpEventBus.js';
 
 const app = express();
 let server: ReturnType<typeof app.listen>;
@@ -32,6 +34,7 @@ app.use('/api', authenticatedRouteRateLimiter, (req, _res, next) => {
 });
 app.post('/api/skills', requireAdminMiddleware, uploadSkillDirectory, importHostedSkill);
 app.put('/api/skills/:id', requireAdminMiddleware, publishHostedSkill);
+app.delete('/api/skills/:id', requireAdminMiddleware, deleteHostedSkill);
 app.post('/api/groups', createNewGroup);
 app.put('/api/groups/:id', updateExistingGroup);
 
@@ -73,7 +76,7 @@ const rpcModern = (
       },
     });
 
-const legacySession = async (endpoint: string) => {
+const legacySession = async (endpoint: string, capabilities: Record<string, unknown> = {}) => {
   const initRes = await request(server)
     .post(endpoint)
     .set('Authorization', `Bearer ${publicToken}`)
@@ -84,7 +87,7 @@ const legacySession = async (endpoint: string) => {
       method: 'initialize',
       params: {
         protocolVersion: '2025-11-25',
-        capabilities: {},
+        capabilities,
         clientInfo: { name: 'legacy-client', version: '1' },
       },
     })
@@ -359,6 +362,57 @@ it('serves skills via MCP tools on tools/both groups, pages multibyte text & bin
     { extensions: { 'io.modelcontextprotocol/skills': {} } },
   ).expect(200);
   expect(bothNativeList.body.result.skills).toHaveLength(1);
+
+  const legacyDeclaringSkills = await legacySession('/mcp/both-group', {
+    extensions: { 'io.modelcontextprotocol/skills': {} },
+  });
+  expect(legacyDeclaringSkills.initBody.result.instructions).toContain('mcphub_list_skills');
+  const legacyDeclaringTools = await legacyDeclaringSkills.call('tools/list');
+  expect(legacyDeclaringTools.result.tools.map((tool: { name: string }) => tool.name)).toContain(
+    'mcphub_list_skills',
+  );
+
+  await request(server)
+    .put(`/api/groups/${bothGroupId}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ skillsDelivery: 'off' })
+    .expect(200);
+  const offDiscover = await rpcModern('server/discover', {}, '/mcp/both-group').expect(200);
+  expect(offDiscover.body.result.capabilities.extensions ?? {}).not.toHaveProperty([
+    'io.modelcontextprotocol/skills',
+  ]);
+  const offTools = await legacyDeclaringSkills.call('tools/list');
+  expect(offTools.result.tools).toHaveLength(0);
+  const smartOffList = await rpcModern('skills/list', {}, '/mcp/$smart/both-group').expect(404);
+  expect(smartOffList.body.error?.code).toBe(-32601);
+  const offCall = await legacyDeclaringSkills.call('tools/call', {
+    name: 'mcphub_list_skills',
+    arguments: {},
+  });
+  expect(offCall.result.isError).toBe(true);
+
+  await request(server)
+    .put(`/api/groups/${bothGroupId}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ skillsDelivery: 'both' })
+    .expect(200);
+  const restoredTools = await legacyDeclaringSkills.call('tools/list');
+  expect(restoredTools.result.tools.map((tool: { name: string }) => tool.name)).toContain(
+    'mcphub_list_skills',
+  );
+
+  const publishEvent = jest.spyOn(mcpEventBus, 'publish');
+  await publishSkill(mainSkill.id, [nativeGroupId, toolsGroupId, bothGroupId], false);
+  expect(publishEvent).toHaveBeenCalledWith({ kind: 'tools_list_changed' });
+  publishEvent.mockClear();
+  await publishSkill(mainSkill.id, [nativeGroupId, toolsGroupId, bothGroupId], false);
+  expect(publishEvent).not.toHaveBeenCalled();
+
+  await request(server)
+    .delete(`/api/skills/${secretSkill.id}`)
+    .set('X-Test-Admin', 'yes')
+    .expect(200);
+  expect(publishEvent).toHaveBeenCalledWith({ kind: 'tools_list_changed' });
 });
 
 it('validates skillsDelivery on group create and update APIs', async () => {

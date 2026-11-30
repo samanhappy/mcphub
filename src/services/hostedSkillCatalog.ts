@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { CORE_SCHEMA, load } from 'js-yaml';
 import { getSettingsPath } from '../config/index.js';
 import { logger } from '../utils/logger.js';
@@ -337,27 +338,34 @@ export function saveSkillSnapshot(snapshot: Snapshot & { contents: Buffer[] }): 
   return snapshot.skill;
 }
 
+const publishedTargets = (skill: SkillPublication): string[] =>
+  skill.enabled ? [...new Set([...skill.groupIds, ...(skill.global ? ['/mcp'] : [])])].sort() : [];
+
 export function updateSkillPublication(
   id: string,
   publication: SkillPublication,
-): HostedSkill | undefined {
+): { skill: HostedSkill; publicationChanged: boolean } | undefined {
   const root = prepareStore();
   const snapshot = readSnapshot(root, id);
   if (!snapshot) return;
+  const publicationChanged = !isDeepStrictEqual(
+    publishedTargets(snapshot.skill),
+    publishedTargets(publication),
+  );
   Object.assign(snapshot.skill, publication);
   writeMetadata(containedPath(root, snapshot.skill.name), snapshot);
-  return snapshot.skill;
+  return { skill: snapshot.skill, publicationChanged };
 }
 
-export function removeSkill(id: string): boolean {
+export function removeSkill(id: string): { wasPublished: boolean } | undefined {
   const root = prepareStore();
   const snapshot = readSnapshot(root, id);
-  if (!snapshot) return false;
+  if (!snapshot) return;
   const directory = containedPath(root, snapshot.skill.name);
   const removed = containedPath(root, `.deleted-${randomUUID()}`);
   fs.renameSync(directory, removed);
   fs.rmSync(removed, { recursive: true });
-  return true;
+  return { wasPublished: publishedTargets(snapshot.skill).length > 0 };
 }
 
 function getHostedSkillId(uri: string): string | undefined {

@@ -14,6 +14,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
+import SkillPublicationForm from '@/components/SkillPublicationForm';
+import { skillPublicationStatus } from '@/utils/skillPublication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -311,7 +313,8 @@ function SkillManager() {
   const navigate = useNavigate();
   const [revision, setRevision] = useState(0);
   const { t, i18n } = useTranslation();
-  const { groups, loading: groupsLoading, error: groupsError } = useGroupData({
+  const { routingConfig, initialLoading: settingsLoading } = useRuntimeSettings();
+  const { groups, loading: groupsLoading, error: groupsError, triggerRefresh: refreshGroups } = useGroupData({
     refreshOnMount: true,
   });
   const [skills, setSkills] = useState<HostedSkill[]>([]);
@@ -395,21 +398,13 @@ function SkillManager() {
     if (next === 'discover' && !results && !searchError) void search('');
   };
 
-  const publish = async (form: HTMLFormElement, skillId: string) => {
-    if (busy || loading) return;
-    const fields = new FormData(form);
-    const publication: SkillPublication = {
-      enabled: fields.has('enabled'),
-      global: fields.has('global'),
-      groupIds: fields.getAll('group').map(String),
-    };
-    const saved = await run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill);
-    if (!saved) form.reset();
-  };
+  const publish = (skillId: string, publication: SkillPublication) =>
+    run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill);
 
   const refresh = () => {
     setLoading(true);
     setError('');
+    refreshGroups();
     setRevision((current) => current + 1);
   };
 
@@ -613,32 +608,42 @@ function SkillManager() {
           </div>
         )}
         <ul className="skill-grid">
-          {visibleSkills.map((skill) => (
-            <li key={skill.id}>
-              <Link
-                className="hub-card skill-tile skill-installed"
-                to={`/skills?skill=${skill.id}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="skill-emblem size-9">
-                    <FileText size={17} aria-hidden="true" />
-                  </span>
-                  <span className={`hub-status ${skill.enabled ? 'ok' : 'muted'}`}>
-                    <span className="hub-dot" aria-hidden="true" />
-                    {t(skill.enabled ? 'skills.enabled' : 'skills.disabled')}
-                  </span>
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{skill.name}</h2>
-                  <p className="skill-description line-clamp-3">{skill.description}</p>
-                </div>
-                <div className="hub-border-t mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-[var(--hub-ink-2)]">
-                  {t('skills.files', { count: skill.files.length })}
-                  <ArrowRight size={16} aria-hidden="true" />
-                </div>
-              </Link>
-            </li>
-          ))}
+          {visibleSkills.map((skill) => {
+            const status = skillPublicationStatus(skill, groups);
+            return (
+              <li key={skill.id}>
+                <Link
+                  className="hub-card skill-tile skill-installed"
+                  to={`/skills?skill=${skill.id}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="skill-emblem size-9">
+                      <FileText size={17} aria-hidden="true" />
+                    </span>
+                    <span
+                      className={`hub-status ${status.label === 'skills.published' ? 'ok' : 'muted'}`}
+                    >
+                      <span className="hub-dot" aria-hidden="true" />
+                      {groupsLoading || settingsLoading
+                        ? t('app.loading')
+                        : t(status.label, {
+                            count:
+                              status.label === 'skills.paused' ? status.configured : status.available,
+                          })}
+                    </span>
+                  </div>
+                  <div>
+                    <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{skill.name}</h2>
+                    <p className="skill-description line-clamp-3">{skill.description}</p>
+                  </div>
+                  <div className="hub-border-t mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-[var(--hub-ink-2)]">
+                    {t('skills.files', { count: skill.files.length })}
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </>
@@ -665,105 +670,57 @@ function SkillManager() {
       )}
       {selected && (
         <>
-          <header className="mb-4">
-            <h1 className="hub-h1 [overflow-wrap:anywhere]">{selected.name}</h1>
-          </header>
-          <div className="skill-overview mb-4">
-            <div className="hub-card flex min-w-0 items-start p-5">
-              <p className="m-0 max-w-[74ch] text-[15px] leading-[1.65] text-[var(--hub-ink-2)] [overflow-wrap:anywhere]">
-                {selected.description}
-              </p>
-            </div>
-            <form
-              className="hub-card min-w-0 overflow-hidden text-[13px] text-[var(--hub-ink-2)] [&_input]:accent-[var(--hub-ink-2)]"
-              key={JSON.stringify([
-                selected.id,
-                selected.enabled,
-                selected.global,
-                selected.groupIds,
-              ])}
-              onChange={(event) => void publish(event.currentTarget, selected.id)}
-              onSubmit={(event) => event.preventDefault()}
-            >
-              <div className="hub-bg-2 hub-border-b px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="hub-sect">{t('skills.source')}</span>
-                  {selected.source.type !== 'directory' && (
-                    <code className="hub-tag">{selected.source.commit.slice(0, 12)}</code>
-                  )}
-                </div>
-                <p className="mt-1 text-xs [overflow-wrap:anywhere]">
+          <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="hub-h1 [overflow-wrap:anywhere]">{selected.name}</h1>
+              <p className="skill-description max-w-[74ch]">{selected.description}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="hub-sect">{t('skills.source')}</span>
+                <span className="hub-sub [overflow-wrap:anywhere]">
                   {selected.source.type === 'directory'
                     ? t('skills.directory')
                     : selected.source.url.replace(/^https:\/\//, '')}
-                </p>
-              </div>
-              <div className="space-y-3 px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <fieldset
-                    aria-label={t('skills.publication')}
-                    disabled={busy || loading || groupsLoading || !!groupsError}
-                    className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
-                  >
-                    {(['enabled', 'global'] as const).map((name) => (
-                      <label key={name} className="flex cursor-pointer items-center gap-2">
-                        <input
-                          className="sr-only"
-                          name={name}
-                          type="checkbox"
-                          role="switch"
-                          defaultChecked={selected[name]}
-                        />
-                        <span className="hub-switch compact" aria-hidden="true" />
-                        {t(`skills.${name}`)}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <div className="ms-auto flex items-center gap-2">
-                    <button
-                      type="button"
-                      className="hub-btn danger"
-                      disabled={busy}
-                      onClick={() => setRemoval(selected)}
-                    >
-                      {t('common.delete')}
-                    </button>
-                    <button
-                      type="button"
-                      className="hub-btn"
-                      disabled={busy || loading}
-                      onClick={refresh}
-                      aria-label={t('common.refresh')}
-                      title={t('common.refresh')}
-                    >
-                      <RefreshCw size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-                {groups.length > 0 && (
-                  <fieldset
-                    disabled={busy || loading || groupsLoading || !!groupsError}
-                    className="flex flex-wrap gap-x-4 gap-y-2"
-                    aria-label={t('nav.groups')}
-                  >
-                    {groups.map((group) => (
-                      <label key={group.id} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          name="group"
-                          value={group.id}
-                          defaultChecked={selected.groupIds.includes(group.id)}
-                        />
-                        {group.name}
-                      </label>
-                    ))}
-                  </fieldset>
+                </span>
+                {selected.source.type !== 'directory' && (
+                  <code className="hub-tag">{selected.source.commit.slice(0, 12)}</code>
                 )}
-                {groupsError && <p role="alert">{groupsError}</p>}
               </div>
-            </form>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="hub-btn"
+                disabled={busy || loading}
+                onClick={refresh}
+                aria-label={t('common.refresh')}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="hub-btn danger"
+                disabled={busy}
+                onClick={() => setRemoval(selected)}
+              >
+                {t('common.delete')}
+              </button>
+            </div>
+          </header>
+          <div className="skill-overview">
+            <SkillPublicationForm
+              key={selected.id}
+              skill={selected}
+              groups={groups}
+              groupsLoading={groupsLoading || settingsLoading}
+              groupsError={groupsError}
+              globalRoute={routingConfig.enableGlobalRoute}
+              busy={busy || loading}
+              onSave={(publication) => publish(selected.id, publication)}
+            />
+            <div className="[container-type:inline-size]">
+              <SkillFileBrowser key={selected.id} skill={selected} revision={revision} />
+            </div>
           </div>
-          <SkillFileBrowser key={selected.id} skill={selected} revision={revision} />
         </>
       )}
     </>

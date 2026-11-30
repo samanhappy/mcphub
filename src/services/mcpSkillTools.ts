@@ -6,7 +6,7 @@ import {
   validateSkillPath,
 } from './hostedSkillCatalog.js';
 import {
-  clientDeclaresSkillsExtension,
+  clientCanUseNativeSkills,
   getPublicationFilter,
   resolveAccessibleSkillGroup,
 } from './mcpSkills.js';
@@ -116,14 +116,13 @@ const failure = (message: string) => ({
 
 export async function shouldExposeSkillTools(
   routeGroup: string | undefined,
-  clientCapabilities: unknown,
 ): Promise<boolean> {
   if (!skillsAvailable()) return false;
   const group = await resolveAccessibleSkillGroup(routeGroup);
   if (!group) return false;
   const mode = group.skillsDelivery ?? 'native';
-  if (mode === 'native') return false;
-  if (mode === 'both' && clientDeclaresSkillsExtension(clientCapabilities)) return false;
+  if (mode === 'native' || mode === 'off') return false;
+  if (mode === 'both' && clientCanUseNativeSkills(mode)) return false;
   return listSkillSnapshots(
     (snapshot) =>
       snapshot.skill.enabled &&
@@ -202,9 +201,8 @@ export async function executeSkillTool(
   toolName: SkillToolName,
   args: Record<string, unknown>,
   routeGroup: string | undefined,
-  clientCapabilities: unknown,
 ) {
-  if (!(await shouldExposeSkillTools(routeGroup, clientCapabilities))) {
+  if (!(await shouldExposeSkillTools(routeGroup))) {
     return failure('Skills tools are not enabled on this route');
   }
 

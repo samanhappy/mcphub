@@ -3,20 +3,31 @@ title: "通过 MCP 发布技能"
 description: "在 MCPHub 端点导入和发布包含多个文件的 Agent Skills。"
 ---
 
-管理员可以通过 MCPHub 使用 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发布 [Agent Skills](https://agentskills.io/specification)。远程发现和加载需要支持该扩展及 MCP 2026-07-28 的客户端。客户端通过 MCP 读取技能，MCPHub 不会将文件安装到智能体所在的本地环境。
+管理员可以从 MCPHub 发布 [Agent Skills](https://agentskills.io/specification)。客户端可以通过 MCP 2026-07-28 的 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发现和读取技能，也可以通过分组端点的标准 MCP 工具读取。
 
 ## 导入和发布
 
 1. 以管理员身份打开仪表盘中的**技能**页面，默认显示**已安装**。
 2. 点击**手动导入**，在弹窗中选择包含 `SKILL.md` 的本地文件夹，或输入公开 GitHub 文件夹或 skills.sh 技能链接。切换到**发现**会自动加载 skills.sh 累计安装榜的前 20 项，也可以搜索并选择技能导入。
-3. 点击已安装技能的名称进入详情。文件浏览器默认打开 `SKILL.md`，支持预览不超过 512 KiB 的 Markdown、UTF-8 文本、PNG 和 JPEG 文件。在详情页打开**启用**并选择发布范围，改动会自动保存。勾选**全局端点**后，启用了全局路由的 `/mcp` 可以发现该技能。所选分组的端点沿用现有路由认证和分组可见性。
-4. 将兼容的客户端接入发布端点。客户端通过 `skills/list` 发现技能、通过 `skills/get` 获取清单、通过 `resources/read` 读取文件。
+3. 打开已导入的技能，在**发布范围**中选择目标端点并点击**发布技能**。如需调整发布位置，修改选择后点击**保存范围**。**暂停发布**会撤下技能，保留范围供**恢复发布**。移除所有目标后，技能回到**未发布**状态。文件浏览器默认打开 `SKILL.md`，支持预览不超过 512 KiB 的 Markdown、UTF-8 文本、PNG 和 JPEG 文件。
+4. 在**分组**页面可以查看每个端点关联的技能和其中可发现的技能。分组端点沿用现有认证和分组可见性。打开**编辑分组**选择交付方式：
+
+| 方式 | 行为 |
+| --- | --- |
+| 自动兼容（`both`） | 连接可提供原生扩展且客户端声明支持时使用原生扩展，其余连接使用 MCP 工具。 |
+| 仅原生扩展（`native`，默认） | 在 MCP 2026-07-28 上使用 `skills/list`、`skills/get` 和 `resources/read`。 |
+| 仅 MCP 工具（`tools`） | 提供 `mcphub_list_skills`、`mcphub_get_skill` 和 `mcphub_get_skill_file`。 |
+| 关闭 Skills（`off`） | 停止在该分组交付技能，保留已有的技能关联。 |
+
+分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用原生扩展，涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。
+
+PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0012-group-skills-delivery.sql`。
 
 在**技能 → 配置**中选择远程导入所用的连接方式。默认复用服务端的 `HTTPS_PROXY` 或 `HTTP_PROXY` 并遵循 `NO_PROXY`，两者均未配置时直接连接。也可以指定直接连接，或手动填写 HTTP(S) 代理地址。发现列表和搜索沿用服务端默认的网络配置。
 
 发现功能使用 skills.sh 的公开目录接口，支持来源为公开 GitHub 仓库的技能。导入时从仓库默认分支定位技能，并固定到当时的提交。若有多个匹配目录，请输入具体的 GitHub 文件夹 URL，例如 `https://github.com/owner/repo/tree/main/skill-name`。也可以使用提交 SHA，或对分支和标签名中的斜杠进行 URL 编码。
 
-目录名必须与 `SKILL.md` 中的 `name` 一致，并且在技能目录中唯一。每项技能支持最多 512 个普通文件，文件总大小不超过 16 MiB。GitHub 来源在导入时固定到一个提交。取消**启用**或删除技能即可撤下发布内容。
+目录名必须与 `SKILL.md` 中的 `name` 一致，并且在技能目录中唯一。每项技能支持最多 512 个普通文件，文件总大小不超过 16 MiB。GitHub 来源在导入时固定到一个提交。
 
 使用 TypeScript SDK 时，创建客户端时指定 `versionNegotiation: { mode: "auto" }`，以发现 2026-07-28 端点。
 

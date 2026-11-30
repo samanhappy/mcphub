@@ -1,3 +1,4 @@
+import { isSkillsDeliveryMode, SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { getSmartRoutingNameError } from '../utils/smartRoutingPath.js';
 import { getGroupDao, getUserDao } from '../dao/index.js';
 import { validateGroupAccess } from '../utils/groupAccess.js';
@@ -104,11 +105,10 @@ const getInstructionsError = (instructions: unknown): string | undefined =>
     ? 'Group instructions must be a string'
     : undefined;
 
-const SKILLS_DELIVERY_MODES = new Set(['native', 'tools', 'both']);
 const getSkillsDeliveryError = (skillsDelivery: unknown): string | undefined =>
   skillsDelivery !== undefined &&
-  (typeof skillsDelivery !== 'string' || !SKILLS_DELIVERY_MODES.has(skillsDelivery))
-    ? 'Group skillsDelivery must be one of "native", "tools", or "both"'
+  !isSkillsDeliveryMode(skillsDelivery)
+    ? `Group skillsDelivery must be one of: ${SKILLS_DELIVERY_MODES.join(', ')}`
     : undefined;
 
 export const getGroups = async (_: Request, res: Response): Promise<void> => {

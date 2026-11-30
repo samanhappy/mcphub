@@ -1,3 +1,4 @@
+import type { SkillsDeliveryMode } from './hostedSkill.js';
 import type { FakeIpException } from './network.js';
 import type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -37,7 +38,7 @@ export interface IUser {
   stagingSalt?: string;
 }
 
-export type SkillsDeliveryMode = 'native' | 'tools' | 'both';
+export type { SkillsDeliveryMode } from './hostedSkill.js';
 
 // Group interface for server grouping
 export interface IGroup {
@@ -1045,6 +1046,7 @@ export interface TemplateServerConfig extends Omit<ServerConfig, 'owner' | 'oaut
 export interface TemplateGroup {
   name: string;
   description?: string;
+  skillsDelivery?: SkillsDeliveryMode;
   servers: IGroupServerConfig[];
 }
 

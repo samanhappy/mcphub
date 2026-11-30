@@ -12,6 +12,9 @@ import {
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
+import { Link } from 'react-router-dom';
+import { skillDeliveryLabels } from '@/utils/skillPublication';
+import type { HostedSkill } from '../../../src/types/hostedSkill';
 import { formatTokens, percentSaved } from '@/utils/contextCost';
 
 interface GroupCardProps {
@@ -20,6 +23,7 @@ interface GroupCardProps {
   onEdit: (group: Group) => void;
   onDelete: (groupId: string) => void;
   cost?: GroupCost;
+  skills?: HostedSkill[];
 }
 
 const getServerNames = (servers: string[] | IGroupServerConfig[]): string[] =>
@@ -41,10 +45,11 @@ const getServerDisplayName = (group: Group, serverName: string): string => {
   return config.alias?.trim() || serverName;
 };
 
-const GroupCard = ({ group, servers, onEdit, onDelete, cost }: GroupCardProps) => {
+const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCardProps) => {
   const { t } = useTranslation();
   const { auth } = useAuth();
   const canManage = !!auth.user && (auth.user.isAdmin || auth.user.username === group.owner);
+  const skillsDelivery = group.skillsDelivery ?? 'native';
   const { showToast } = useToast();
   const { installConfig, nameSeparator, routingConfig } = useRuntimeSettings();
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
@@ -358,6 +363,45 @@ const GroupCard = ({ group, servers, onEdit, onDelete, cost }: GroupCardProps) =
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="hub-border-t space-y-2 px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="hub-sect">{t('skills.title')}</span>
+          <span className="hub-tag">{t(skillDeliveryLabels[skillsDelivery])}</span>
+        </div>
+        {skills?.length === 0 && (
+          <p className="hub-sub">{t('groups.skillsSummary', { linked: 0, available: 0 })}</p>
+        )}
+        {!!skills?.length && (
+          <details>
+            <summary className="hub-sub cursor-pointer">
+              {t('groups.skillsSummary', {
+                linked: skills.length,
+                available:
+                  skillsDelivery === 'off' ? 0 : skills.filter((skill) => skill.enabled).length,
+              })}
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {skills.map((skill) => (
+                <li key={skill.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <Link className="min-w-0 break-words underline" to={`/skills?skill=${skill.id}`}>
+                    {skill.name}
+                  </Link>
+                  <span className="hub-sub">
+                    {t(
+                      !skill.enabled
+                        ? 'skills.notDiscoverablePaused'
+                        : skillsDelivery === 'off'
+                          ? 'groups.skillsDeliveryOff'
+                          : 'skills.discoverable',
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
 
       {/* Footer */}

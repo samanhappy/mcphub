@@ -1,3 +1,4 @@
+import type { SkillsDeliveryMode } from '../../../src/types/hostedSkill';
 // Server status types
 export type ServerStatus = 'connecting' | 'connected' | 'disconnected' | 'oauth_required';
 
@@ -423,7 +424,7 @@ export interface Group {
   name: string;
   description?: string;
   instructions?: string;
-  skillsDelivery?: 'native' | 'tools' | 'both';
+  skillsDelivery?: SkillsDeliveryMode;
   servers: string[] | IGroupServerConfig[]; // Supports both old and new format
 }
 
@@ -554,7 +555,7 @@ export interface GroupFormData {
   name: string;
   description: string;
   instructions: string;
-  skillsDelivery: 'native' | 'tools' | 'both';
+  skillsDelivery: SkillsDeliveryMode;
   servers: string[] | IGroupServerConfig[]; // Updated to support new format
 }
 
