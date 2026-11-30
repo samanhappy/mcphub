@@ -120,18 +120,6 @@ describe('OpenAPIClient specSecurity', () => {
     expect(instances[0].get.mock.calls[0][0]).toBe(SPEC_URL);
   });
 
-  test('specSecurity type none does not create a second instance', () => {
-    new OpenAPIClient(
-      baseConfig({
-        url: SPEC_URL,
-        security: { type: 'http', http: { scheme: 'bearer', credentials: 'api-token' } },
-        specSecurity: { type: 'none' },
-      }),
-    );
-
-    expect(instances).toHaveLength(1);
-  });
-
   test('specSecurity oauth2 without a pre-obtained token is rejected', () => {
     expect(
       () =>

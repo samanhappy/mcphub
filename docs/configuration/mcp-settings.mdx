@@ -111,18 +111,14 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 | ----- | ---- | -------- | ----------- |
 | `openapi.url` | string | one of `url`/`schema` | URL of an OpenAPI document MCPHub will download. |
 | `openapi.schema` | object | one of `url`/`schema` | Inline OpenAPI document. |
-| `headers` | object | no | Static headers applied to outbound calls, including the spec download itself. |
+| `openapi.specSecurity` | object | no | Authentication for the spec download. Omit to reuse API authentication, or set `{ "type": "none" }` for a public spec. |
+| `headers` | object | no | Static headers applied to outbound calls. A spec download with `specSecurity.type: "none"` skips these headers. |
 | `openapi.passthroughHeaders` | string[] | no | Headers to forward from the caller. |
 
 The authoritative definition of every field is the `ServerConfig` type in [src/types/index.ts](src/types/index.ts) — consult it if you need behavior not described here.
 
 <Note>
-A protected `openapi.url` is downloaded through MCPHub's authenticated client, so the
-configured `headers` and OpenAPI `security` credentials (HTTP Basic/Bearer, API key,
-OAuth2 token) authenticate the fetch. Credentials are scoped to the document origin only —
-they are **not** forwarded to external `$ref` resolutions or cross-origin redirects. If a
-protected document references external `$ref`s that also require auth, inline the document
-via `openapi.schema` instead.
+For a public spec and a protected API, select **None** under **Auth & Security → Specification download**. This skips API credentials and static headers during the download. Select **Use API authentication** to share the API credentials, or choose an authentication type to set separate credentials for the document. External `$ref`s are fetched without credentials and redirects are disabled. For a document with protected external `$ref`s, use `openapi.schema` to inline the document.
 </Note>
 
 #### Personal OAuth for OpenAPI

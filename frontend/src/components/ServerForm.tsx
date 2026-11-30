@@ -154,6 +154,7 @@ const ServerForm = ({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [localSubmitting, setLocalSubmitting] = useState(false);
 
+  const initialSpecSecurityType = initialData?.config?.openapi?.specSecurity?.type;
   const [formData, setFormData] = useState<ServerFormData>({
     name: (initialData && initialData.name) || '',
     description: (initialData && initialData.config && initialData.config.description) || '',
@@ -227,11 +228,8 @@ const ServerForm = ({
             oauth2Token: initialData.config.openapi.security?.oauth2?.token || '',
             openIdConnectUrl: initialData.config.openapi.security?.openIdConnect?.url || '',
             openIdConnectToken: initialData.config.openapi.security?.openIdConnect?.token || '',
-            specSecurityType: ['apiKey', 'http', 'oauth2'].includes(
-              initialData.config.openapi.specSecurity?.type as string,
-            )
-              ? (initialData.config.openapi.specSecurity!.type as 'apiKey' | 'http' | 'oauth2')
-              : 'none',
+            specSecurityType:
+              initialSpecSecurityType === 'openIdConnect' ? undefined : initialSpecSecurityType,
             specApiKeyName: initialData.config.openapi.specSecurity?.apiKey?.name || '',
             specApiKeyIn: initialData.config.openapi.specSecurity?.apiKey?.in || 'header',
             specApiKeyValue: initialData.config.openapi.specSecurity?.apiKey?.value || '',
@@ -252,7 +250,6 @@ const ServerForm = ({
             schema: '',
             version: '3.1.0',
             securityType: 'none',
-            specSecurityType: 'none',
             specHttpScheme: 'basic',
             passthroughHeaders: '',
             cookieSession: false,
