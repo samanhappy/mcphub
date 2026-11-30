@@ -1514,6 +1514,68 @@ button.hub-btn.primary.is-loading::after {
   background: var(--hub-bg-2);
 }
 
+.group-route {
+  container-type: inline-size;
+}
+
+.group-route-diagram {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.group-route-lines {
+  display: none;
+}
+
+.group-route-node {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--hub-line-2);
+  border-radius: 0.375rem;
+  background: var(--hub-bg-2);
+  color: var(--hub-ink);
+  text-align: start;
+  font-size: 0.78125rem;
+  line-height: 1.2;
+}
+
+.group-route-marker {
+  display: grid;
+  width: 0.75rem;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.group-route-value {
+  flex-shrink: 0;
+  max-width: 58%;
+  font-size: 0.6875rem;
+  color: var(--hub-ink-3);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+button.group-route-node:hover {
+  background: var(--hub-surface-hover);
+}
+
+@container (min-width: 460px) {
+  .group-route-diagram {
+    grid-template-columns: minmax(0, 1fr) clamp(2rem, 12cqw, 5rem) minmax(0, 1fr);
+    gap: 0;
+    min-height: 9rem;
+  }
+
+  .group-route-lines {
+    display: block;
+  }
+
+}
+
 .skill-tab {
   display: inline-flex;
   align-items: center;
@@ -1527,12 +1589,14 @@ button.hub-btn.primary.is-loading::after {
 }
 
 .skill-tab:hover,
+.skill-tab[aria-pressed='true'],
 .skill-tab[aria-selected='true'] {
   color: var(--hub-ink);
   background: var(--hub-surface);
 }
 
-.skill-tab[aria-selected='true'] {
+.skill-tab[aria-selected='true'],
+.skill-tab[aria-pressed='true'] {
   border-color: var(--hub-line);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(0 0 0 / 6%);

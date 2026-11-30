@@ -357,6 +357,37 @@ export function updateSkillPublication(
   return { skill: snapshot.skill, publicationChanged };
 }
 
+export function updateGroupSkillLinks(
+  groupId: string,
+  add: Set<string>,
+  remove: Set<string>,
+  onPublicationChanged: () => void,
+): HostedSkill[] {
+  const root = prepareStore();
+  const affected = Array.from(storedSnapshots(root)).filter(({ skill }) =>
+    add.has(skill.id) || remove.has(skill.id),
+  );
+  if (affected.length !== add.size + remove.size) throw new SkillInputError('Unknown Skill');
+
+  let publicationChanged = false;
+  try {
+    for (const snapshot of affected) {
+      const { skill } = snapshot;
+      const linked = skill.groupIds.includes(groupId);
+      const shouldLink = add.has(skill.id);
+      if (linked === shouldLink) continue;
+      skill.groupIds = shouldLink
+        ? [...skill.groupIds, groupId]
+        : skill.groupIds.filter((id) => id !== groupId);
+      writeMetadata(containedPath(root, skill.name), snapshot);
+      publicationChanged ||= skill.enabled;
+    }
+  } finally {
+    if (publicationChanged) onPublicationChanged();
+  }
+  return affected.map(({ skill }) => skill);
+}
+
 export function removeSkill(id: string): { wasPublished: boolean } | undefined {
   const root = prepareStore();
   const snapshot = readSnapshot(root, id);

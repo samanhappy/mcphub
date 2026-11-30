@@ -11,6 +11,7 @@ import {
   deleteHostedSkill,
   importHostedSkill,
   publishHostedSkill,
+  updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../../src/controllers/hostedSkillController.js';
 import { createNewGroup, updateExistingGroup } from '../../src/controllers/groupController.js';
@@ -22,6 +23,7 @@ import {
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { mcpEventBus } from '../../src/services/mcpEventBus.js';
+import type { GroupSkillChanges } from '../../src/types/hostedSkill.js';
 
 const app = express();
 let server: ReturnType<typeof app.listen>;
@@ -37,6 +39,7 @@ app.put('/api/skills/:id', requireAdminMiddleware, publishHostedSkill);
 app.delete('/api/skills/:id', requireAdminMiddleware, deleteHostedSkill);
 app.post('/api/groups', createNewGroup);
 app.put('/api/groups/:id', updateExistingGroup);
+app.patch('/api/groups/:id/skills', requireAdminMiddleware, updateGroupHostedSkills);
 
 const nativeGroupId = '11111111-1111-4111-8111-111111111111';
 const toolsGroupId = '22222222-2222-4222-8222-222222222222';
@@ -413,6 +416,61 @@ it('serves skills via MCP tools on tools/both groups, pages multibyte text & bin
     .set('X-Test-Admin', 'yes')
     .expect(200);
   expect(publishEvent).toHaveBeenCalledWith({ kind: 'tools_list_changed' });
+});
+
+it('updates only the specified Skill links and exposes the resulting selection over MCP', async () => {
+  const importNamedSkill = (name: string) =>
+    importSkill(name, [['SKILL.md', Buffer.from(`---\nname: ${name}\ndescription: Test\n---\nBody`)]]);
+  const added = await importNamedSkill('added');
+  const removed = await importNamedSkill('removed');
+  const paused = await importNamedSkill('paused');
+  await publishSkill(added.id, [nativeGroupId]);
+  await request(server)
+    .put(`/api/skills/${removed.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [nativeGroupId, emptyToolsGroupId] })
+    .expect(200);
+  const update = (changes: GroupSkillChanges, admin = true, groupId = emptyToolsGroupId) =>
+    request(server)
+      .patch(`/api/groups/${groupId}/skills`)
+      .set('X-Test-Admin', admin ? 'yes' : 'no')
+      .send(changes);
+  const changes = { add: [added.id, paused.id], remove: [removed.id] };
+  await update(changes, false).expect(403);
+  await update(changes, true, 'unknown').expect(404);
+  await update({ ...changes, add: [added.id, removed.id] }).expect(400);
+  await update({ ...changes, add: [added.id, 'unknown'] }).expect(400);
+  const session = await legacySession('/mcp/empty-tools-group');
+  const list = () => session.call('tools/call', { name: 'mcphub_list_skills', arguments: {} });
+  expect((await list()).result.structuredContent.skills).toEqual([
+    expect.objectContaining({ name: 'removed' }),
+  ]);
+  const publishEvent = jest.spyOn(mcpEventBus, 'publish').mockClear();
+  try {
+    const result = await update(changes).expect(200);
+    expect(result.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: added.id, groupIds: [nativeGroupId, emptyToolsGroupId] }),
+        expect.objectContaining({
+          id: removed.id,
+          global: true,
+          enabled: true,
+          groupIds: [nativeGroupId],
+        }),
+        expect.objectContaining({ id: paused.id, enabled: false, groupIds: [emptyToolsGroupId] }),
+      ]),
+    );
+    expect(publishEvent).toHaveBeenCalledTimes(1);
+    expect((await list()).result.structuredContent.skills).toEqual([
+      expect.objectContaining({ name: 'added' }),
+    ]);
+    publishEvent.mockClear();
+    await update(changes).expect(200);
+    expect(publishEvent).not.toHaveBeenCalled();
+    await update({ add: [], remove: [added.id, paused.id] }).expect(200);
+  } finally {
+    publishEvent.mockRestore();
+  }
 });
 
 it('validates skillsDelivery on group create and update APIs', async () => {

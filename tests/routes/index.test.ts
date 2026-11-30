@@ -222,6 +222,7 @@ jest.mock('../../src/controllers/hostedSkillController.js', () => ({
   uploadSkillDirectory: uploadMiddleware,
   importHostedSkill: routeHandler,
   publishHostedSkill: routeHandler,
+  updateGroupHostedSkills: routeHandler,
   deleteHostedSkill: routeHandler,
 }));
 

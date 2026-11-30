@@ -10,6 +10,11 @@ export interface SkillPublication {
   groupIds: string[];
 }
 
+export interface GroupSkillChanges {
+  add: string[];
+  remove: string[];
+}
+
 export type HostedSkillSource =
   | { type: 'directory'; name: string }
   | { type: 'github' | 'skills-sh'; url: string; commit: string };
