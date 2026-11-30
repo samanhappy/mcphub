@@ -34,7 +34,6 @@ const ServersPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const {
-    servers,
     allServers,
     error,
     setError,
@@ -348,12 +347,12 @@ const ServersPage: React.FC = () => {
         </div>
 
         <div className="ml-auto hub-mono text-[12px]" style={{ color: 'var(--hub-ink-3)' }}>
-          {clientPagination.total}/{allServers.length}
+          {hasLoadedServers ? `${clientPagination.total}/${allServers.length}` : '—'}
         </div>
       </div>
 
       {/* List */}
-      {isLoading && servers.length === 0 ? (
+      {isLoading && allServers.length === 0 ? (
         <div className="hub-card p-6 flex items-center justify-center">
           <div className="flex flex-col items-center gap-2">
             <RefreshCw size={20} className="animate-spin" style={{ color: 'var(--hub-ink-3)' }} />
@@ -362,7 +361,7 @@ const ServersPage: React.FC = () => {
         </div>
       ) : visibleServers.length === 0 ? (
         <div className="hub-card p-10 text-center" style={{ color: 'var(--hub-ink-3)' }}>
-          <p>{servers.length === 0 ? t('app.noServers') : t('market.noServers')}</p>
+          <p>{allServers.length === 0 ? t('app.noServers') : t('market.noServers')}</p>
         </div>
       ) : (
         <>

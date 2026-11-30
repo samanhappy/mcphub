@@ -1798,6 +1798,123 @@ test('batch tool status uses the owner personal inventory and immediately gates 
   }
 });
 
+test.each(['stdio', 'streamable-http'] as const)(
+  'the dashboard lists an idle personal %s server without reopening its transport',
+  async (type) => {
+    const name = `idle-dashboard-${type}`;
+    const starts = path.join(directory, `${name}-starts.log`);
+    const idleTimeoutMs = 50;
+    const endpoint = `/${name}`;
+    let initializations = 0;
+    if (type === 'streamable-http') {
+      app.post(endpoint, async (req, res) => {
+        if (req.body?.method === 'initialize') initializations++;
+        const upstream = new McpServer(
+          { name, version: '1.0' },
+          {
+            capabilities: { tools: {}, prompts: {}, resources: {} },
+          },
+        );
+        upstream.setRequestHandler('tools/list', async () => ({
+          tools: (req.headers.authorization?.startsWith('full-')
+            ? ['identity', 'rotate_identity']
+            : ['identity']
+          ).map((tool) => ({ name: tool, inputSchema: { type: 'object' } })),
+        }));
+        upstream.setRequestHandler('prompts/list', async () => ({
+          prompts: [{ name: 'identity' }],
+        }));
+        upstream.setRequestHandler('resources/list', async () => ({
+          resources: [{ name: 'identity', uri: 'personal://identity' }],
+        }));
+        const transport = new NodeStreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
+        });
+        res.on('close', () => void upstream.close());
+        await upstream.connect(transport);
+        await transport.handleRequest(req, res, req.body);
+      });
+    }
+    await getServerDao().create({
+      name,
+      type,
+      ...(type === 'stdio'
+        ? {
+            command: process.execPath,
+            args: [fixture],
+            env: { MCPHUB_TEST_START_LOG: starts },
+          }
+        : { url: `${baseUrl}${endpoint}` }),
+      owner: 'admin',
+      visibility: 'public',
+      idleTimeoutMs,
+      credentialTemplate: [
+        type === 'stdio'
+          ? { target: 'env', name: 'PERSONAL_KEY' }
+          : { target: 'headers', name: 'Authorization' },
+      ],
+    });
+    await initializeClientsFromSettings(false, name);
+    const list = async (username: string) => {
+      const [info] = await getServersInfo(
+        undefined,
+        undefined,
+        {
+          username,
+          isAdmin: false,
+        },
+        new Set([name]),
+        { preferIdleCatalog: true },
+      );
+      return info;
+    };
+    const save = (username: string, key: string) =>
+      request(app)
+        .put(`/api/credentials/${name}`)
+        .set('x-auth-token', apiToken(username))
+        .send({
+          values: {
+            [type === 'stdio' ? 'env.PERSONAL_KEY' : 'headers.Authorization']: key,
+          },
+        });
+    const count = () =>
+      type === 'stdio'
+        ? fs.readFileSync(starts, 'utf8').trim().split('\n').length
+        : initializations;
+    try {
+      await save(alice, 'limited-alice').expect(200);
+      await save(bob, 'full-bob').expect(200);
+      const first = await list(alice);
+      expect(first.status).toBe('connected');
+      expect(first.tools).toHaveLength(1);
+      expect(first.prompts).toHaveLength(1);
+      expect(first.resources).toHaveLength(1);
+      expect((await list(bob)).tools).toHaveLength(2);
+      await new Promise((resolve) => setTimeout(resolve, idleTimeoutMs * 2));
+      expect(await list(alice)).toMatchObject({
+        status: 'disconnected',
+        tools: first.tools,
+        prompts: first.prompts,
+        resources: first.resources,
+      });
+      expect((await list(bob)).tools).toHaveLength(2);
+      expect(count()).toBe(2);
+      await save(alice, 'full-alice').expect(200);
+      expect((await list(alice)).tools).toHaveLength(2);
+      expect(count()).toBe(3);
+      await new Promise((resolve) => setTimeout(resolve, idleTimeoutMs * 2));
+      await request(app)
+        .delete(`/api/credentials/${name}`)
+        .set('x-auth-token', apiToken(alice))
+        .expect(200);
+      expect((await list(alice)).tools).toEqual([]);
+      expect(count()).toBe(3);
+    } finally {
+      await removeServer(name);
+    }
+  },
+);
+
 test('on-demand personal snapshots restore isolated tools without spawning and recheck credential rotation (#1219)', async () => {
   const name = 'snapshot-personal';
   const starts = path.join(directory, 'snapshot-starts.log');

@@ -143,7 +143,7 @@ test('tools-only acquisition restores a directory without creating a child, but 
   const cached = { ...info(), status: 'disconnected' as const };
   const restore = jest.fn(async () => cached);
   const pool = new PrincipalRuntimeService(connect, jest.fn(), restore);
-  const directory = await pool.acquire('shared', alice, true);
+  const directory = await pool.acquire('shared', alice, 'tools');
   expect(directory.info).toBe(cached);
   expect(connect).not.toHaveBeenCalled();
   expect(restore).toHaveBeenCalledWith('shared', mockDefinition, {
@@ -153,7 +153,7 @@ test('tools-only acquisition restores a directory without creating a child, but 
   directory.release();
   const live = await pool.acquire('shared', alice);
   expect(connect).toHaveBeenCalledTimes(1);
-  const repeatedList = await pool.acquire('shared', alice, true);
+  const repeatedList = await pool.acquire('shared', alice, 'tools');
   expect(repeatedList.info).toBe(live.info);
   expect(restore).toHaveBeenCalledTimes(1);
   repeatedList.release();
@@ -170,5 +170,5 @@ test('tools-only restoration rejects a binding rotation during cache lookup', as
       return info();
     },
   );
-  await expect(pool.acquire('shared', alice, true)).rejects.toThrow('changed');
+  await expect(pool.acquire('shared', alice, 'tools')).rejects.toThrow('changed');
 });
