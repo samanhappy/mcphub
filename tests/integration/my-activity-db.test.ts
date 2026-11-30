@@ -17,6 +17,7 @@ import { auth } from '../../src/middlewares/auth.js';
 import { getActivityLoggingService } from '../../src/services/activityLoggingService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { IUser } from '../../src/types/index.js';
+import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
 import { signDashboardToken } from '../../src/utils/userSession.js';
 
 let mockSource: DataSource;
@@ -41,11 +42,11 @@ dbSuite('personal activity in PostgreSQL', () => {
   const users = new UserDaoDbImpl();
   const app = express();
   const path = '/api/activities';
-  app.get(path, auth, getActivities);
-  app.get(`${path}/stats`, auth, getActivityStats);
-  app.get(`${path}/filters`, auth, getActivityFilterOptions);
-  app.get(`${path}/:id`, auth, getActivityById);
-  app.delete(`${path}/cleanup`, auth, deleteOldActivities);
+  app.get(path, authenticatedRouteRateLimiter, auth, getActivities);
+  app.get(`${path}/stats`, authenticatedRouteRateLimiter, auth, getActivityStats);
+  app.get(`${path}/filters`, authenticatedRouteRateLimiter, auth, getActivityFilterOptions);
+  app.get(`${path}/:id`, authenticatedRouteRateLimiter, auth, getActivityById);
+  app.delete(`${path}/cleanup`, authenticatedRouteRateLimiter, auth, deleteOldActivities);
 
   beforeAll(async () => {
     mockSource = new DataSource({
