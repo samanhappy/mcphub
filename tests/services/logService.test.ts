@@ -1,4 +1,4 @@
-describe('logService error serialization', () => {
+describe('logService formatting', () => {
   let logService: typeof import('../../src/services/logService.js').default;
 
   beforeAll(async () => {
@@ -7,6 +7,22 @@ describe('logService error serialization', () => {
 
   beforeEach(() => {
     logService.clearLogs();
+  });
+
+  it('captures info events with compact fields and escaped line breaks', () => {
+    console.info('[123] [worker] start\r\nnext\u2028last\u2029end', {
+      jobId: 4,
+      token: 'top-secret',
+    });
+
+    expect(logService.getLogs()).toEqual([
+      expect.objectContaining({
+        type: 'info',
+        source: 'worker',
+        processId: '123',
+        message: 'start\\r\\nnext\\u2028last\\u2029end {"jobId":4,"token":"[REDACTED]"}',
+      }),
+    ]);
   });
 
   it('keeps nested Error details when logging structured objects', () => {
@@ -24,7 +40,8 @@ describe('logService error serialization', () => {
     expect(lastLog?.message).toContain('Structured log failure');
     expect(lastLog?.message).toContain('structured failure');
     expect(lastLog?.message).toContain('E_STRUCTURED');
-    expect(lastLog?.message).not.toContain('"error": {}');
+    expect(lastLog?.message).toContain('"stack":"Error: structured failure\\n');
+    expect(lastLog?.message).not.toMatch(/[\r\n]/);
   });
 
   it('redacts direct remote HTTP errors when logging Error instances', () => {
@@ -48,8 +65,8 @@ describe('logService error serialization', () => {
     expect(lastLog).toBeDefined();
     expect(lastLog?.message).toContain('OAuth exchange failed:');
     expect(lastLog?.message).toContain('oauth access_token=[REDACTED]');
-    expect(lastLog?.message).toContain('"status": 400');
-    expect(lastLog?.message).toContain('"requestId": "req-remote"');
+    expect(lastLog?.message).toContain('"status":400');
+    expect(lastLog?.message).toContain('"requestId":"req-remote"');
     expect(lastLog?.message).not.toContain('top-secret');
   });
 });

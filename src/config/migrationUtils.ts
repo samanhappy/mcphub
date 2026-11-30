@@ -231,8 +231,7 @@ export async function generateMigrationReport(): Promise<any> {
       },
     };
 
-    logger.log('📈 Migration Report:');
-    logger.log(JSON.stringify(report, null, 2));
+    logger.log('📈 Migration Report:', report);
 
     return report;
   } catch (error) {
