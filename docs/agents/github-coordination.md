@@ -10,6 +10,8 @@
 
 Workflow labels identify **who acts next**, not task ownership. A tracked task retains its local binding (branch, PR, worktree, history) while waiting on owner decisions, PR review, contributor revisions, release, or verification.
 
+Keep one writer per PR. Route a manual `$ship` request for a tracked task through its existing worker unless the coordinator hands off the write responsibility. The [independent scheduled follow-up](scheduled-pr-follow-up.md) observes tracked PRs in read-only mode.
+
 ## Task identity and linked artifacts
 
 Every tracked task is keyed by its primary artifact: `issue#<N>` or `pr#<N>`. Confirm artifact type from the GitHub API since issues and PRs share a number namespace.
