@@ -215,12 +215,9 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
     };
   }
 
-  // Separate credential for the spec document download (#1079). Only emitted
-  // when explicitly enabled; absent means "share the main `security`". oauth2
-  // here is a static token only — the dynamic client-credentials fetch exists
-  // just for the main `security`.
+  // Omitted spec security inherits API credentials. Explicit `none` downloads anonymously.
   const specSecurityType = formData.openapi?.specSecurityType;
-  if (specSecurityType && specSecurityType !== 'none') {
+  if (specSecurityType) {
     openapi.specSecurity = {
       type: specSecurityType,
       ...(specSecurityType === 'apiKey' && {

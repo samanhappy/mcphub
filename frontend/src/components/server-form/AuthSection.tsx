@@ -533,16 +533,15 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
           </div>
         </SectionCard>
 
-        <SectionCard title={t('server.openapi.specSecurityToggle')}>
+        <SectionCard title={t('server.openapi.specSecurityTitle')}>
           <div className="space-y-3">
-            <label
-              htmlFor="openapiSpecSecurity"
-              className="flex items-start gap-2.5 cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                id="openapiSpecSecurity"
-                checked={(formData.openapi?.specSecurityType || 'none') !== 'none'}
+            <div>
+              <FieldLabel htmlFor="openapi-specSecurityType">
+                {t('server.openapi.security')}
+              </FieldLabel>
+              <select
+                id="openapi-specSecurityType"
+                value={formData.openapi?.specSecurityType ?? ''}
                 onChange={(e) => {
                   onFieldMutated();
                   setFormData((prev) => ({
@@ -550,24 +549,23 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                     openapi: {
                       ...prev.openapi,
                       url: prev.openapi?.url || '',
-                      specSecurityType: e.target.checked ? 'http' : 'none',
-                      specHttpScheme: prev.openapi?.specHttpScheme || 'basic',
+                      specSecurityType: (e.target.value || undefined) as NonNullable<
+                        ServerFormData['openapi']
+                      >['specSecurityType'],
                     },
                   }));
                 }}
-                className="mt-0.5"
-              />
-              <div>
-                <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
-                  {t('server.openapi.specSecurityToggle')}
-                </span>
-                <span className="text-xs text-[var(--hub-ink-3)] block mt-0.5">
-                  {t('server.openapi.specSecurityHelp')}
-                </span>
-              </div>
-            </label>
+                className={FORM_CONTROL_CLASS}
+              >
+                <option value="">{t('server.openapi.specSecurityInherit')}</option>
+                <option value="none">{t('server.openapi.securityNone')}</option>
+                <option value="http">{t('server.openapi.securityHttp')}</option>
+                <option value="apiKey">{t('server.openapi.securityApiKey')}</option>
+                <option value="oauth2">{t('server.openapi.securityOAuth2')}</option>
+              </select>
+            </div>
 
-            {(formData.openapi?.specSecurityType || 'none') !== 'none' && (
+            {formData.openapi?.specSecurityType && formData.openapi.specSecurityType !== 'none' && (
               <div
                 className="rounded-lg p-3.5 space-y-3"
                 style={{
@@ -575,32 +573,6 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                   background: 'var(--hub-bg-2)',
                 }}
               >
-                <div>
-                  <FieldLabel htmlFor="openapi-specSecurityType">
-                    {t('server.openapi.security')}
-                  </FieldLabel>
-                  <select
-                    id="openapi-specSecurityType"
-                    value={formData.openapi?.specSecurityType || 'http'}
-                    onChange={(e) => {
-                      onFieldMutated();
-                      setFormData((prev) => ({
-                        ...prev,
-                        openapi: {
-                          ...prev.openapi,
-                          url: prev.openapi?.url || '',
-                          specSecurityType: e.target.value as 'http' | 'apiKey' | 'oauth2',
-                        },
-                      }));
-                    }}
-                    className={FORM_CONTROL_CLASS}
-                  >
-                    <option value="http">{t('server.openapi.securityHttp')}</option>
-                    <option value="apiKey">{t('server.openapi.securityApiKey')}</option>
-                    <option value="oauth2">{t('server.openapi.securityOAuth2')}</option>
-                  </select>
-                </div>
-
                 {formData.openapi?.specSecurityType === 'http' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>

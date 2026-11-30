@@ -106,13 +106,14 @@ MCPHub 使用几个配置文件：
 | ---- | ---- | ---- | ---- |
 | `openapi.url` | string | `url`/`schema` 二选一 | MCPHub 将下载的 OpenAPI 文档 URL。 |
 | `openapi.schema` | object | `url`/`schema` 二选一 | 内联的 OpenAPI 文档。 |
-| `headers` | object | 否 | 应用于所有出站请求的静态请求头，包括文档下载本身。 |
+| `openapi.specSecurity` | object | 否 | 下载规范文档时使用的认证。省略时沿用 API 认证，公开文档可设置为 `{ "type": "none" }`。 |
+| `headers` | object | 否 | 应用于出站请求的静态请求头。设置 `specSecurity.type: "none"` 时，下载规范文档会跳过这些请求头。 |
 | `openapi.passthroughHeaders` | string[] | 否 | 从调用方转发到上游的请求头名称。 |
 
 每个字段的权威定义见 [src/types/index.ts](src/types/index.ts) 中的 `ServerConfig` 类型；如需此处未描述的行为，请查阅该类型。
 
 <Note>
-受保护的 `openapi.url` 会通过 MCPHub 的已认证客户端下载，因此配置的 `headers` 与 OpenAPI `security` 凭证（HTTP Basic/Bearer、API Key、OAuth2 令牌）会用于该次拉取的认证。凭证仅作用于文档所在源，不会转发给外部 `$ref` 解析或跨源重定向。若受保护的文档引用了同样需要认证的外部 `$ref`，请改用 `openapi.schema` 内联文档。
+如果规范文档公开但 API 需要认证，请在 **认证与安全 → 规范文档下载** 中选择 **无**。下载时会跳过 API 凭据和静态请求头。选择 **沿用 API 认证** 可共用 API 凭据，也可选择其他认证类型为文档单独配置凭据。外部 `$ref` 的获取不带凭据，且下载禁用重定向。若文档引用了需要认证的外部 `$ref`，请使用 `openapi.schema` 内联文档。
 </Note>
 
 #### OpenAPI 个人 OAuth

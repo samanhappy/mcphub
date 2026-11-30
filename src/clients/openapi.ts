@@ -127,14 +127,8 @@ function toBasicAuthCredentials(credentials: string): string {
 
 export class OpenAPIClient {
   private httpClient: AxiosInstance;
-  // Dedicated client used ONLY for the specification document download when
-  // `openapi.specSecurity` names a credential different from
-  // `openapi.security` (#1079) — e.g. Basic-protected /v3/api-docs behind a
-  // Bearer-protected API. A separate instance (rather than per-request header
-  // overrides) guarantees the two credentials never mix: the main client's
-  // query-param interceptor and default headers cannot leak into the spec
-  // fetch, and vice versa. Absent when the two share one credential, in which
-  // case the spec download uses httpClient exactly as before.
+  // Explicit spec security uses a separate client so API headers and query
+  // interceptors are isolated from the document download.
   private specHttpClient?: AxiosInstance;
   private spec: OpenAPIV3.Document | null = null;
   private tools: OpenAPIToolInfo[] = [];
@@ -188,7 +182,7 @@ export class OpenAPIClient {
     this.staticCookieHeader = mainCookie.staticCookieHeader;
 
     const specSecurity = config.openapi?.specSecurity;
-    if (specSecurity && specSecurity.type !== 'none') {
+    if (specSecurity) {
       // The dynamic OAuth2 client-credentials flow persists refreshed tokens
       // back into `security`, so `specSecurity` only supports a static token.
       if (
@@ -199,17 +193,15 @@ export class OpenAPIClient {
           'openapi.specSecurity: oauth2/openIdConnect requires a pre-obtained token; dynamic token fetch is only supported for openapi.security',
         );
       }
-      this.specHttpClient = this.createHttpClient(config);
+      this.specHttpClient = this.createHttpClient(config, specSecurity.type !== 'none');
       const specCookie = this.applySecurityToClient(this.specHttpClient, specSecurity);
       this.specStaticCookieHeader = specCookie.staticCookieHeader;
     }
   }
 
   // Shared instance factory so the main client and the spec-download client
-  // (#1079) get identical base behavior: no redirects (credentials must never
-  // cross origins), OpenAPI array query serialization, and operator-supplied
-  // static headers.
-  private createHttpClient(config: ServerConfig): AxiosInstance {
+  // get identical base behavior: no redirects and OpenAPI array query serialization.
+  private createHttpClient(config: ServerConfig, includeStaticHeaders = true): AxiosInstance {
     return axios.create({
       timeout: config.options?.timeout || 30000,
       maxRedirects: 0,
@@ -218,7 +210,7 @@ export class OpenAPIClient {
       paramsSerializer: { indexes: null },
       headers: {
         'Content-Type': 'application/json',
-        ...config.headers,
+        ...(includeStaticHeaders ? config.headers : undefined),
       },
     });
   }
@@ -481,8 +473,8 @@ export class OpenAPIClient {
           transformResponse: [(data: unknown) => data],
         };
         // Download through the client whose credentials match the spec
-        // endpoint: the dedicated specHttpClient when `specSecurity` names one
-        // (#1079), otherwise the main client whose defaults already carry
+        // endpoint: the dedicated specHttpClient for explicit `specSecurity`,
+        // otherwise the main client whose defaults already carry
         // `security` (and the apiKey-in-query interceptor). Uses maxRedirects:
         // 0 so credentials are never forwarded across a cross-origin redirect;
         // external $ref resolution keeps using the unauthenticated resolver
