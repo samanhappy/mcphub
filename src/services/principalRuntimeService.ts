@@ -233,6 +233,7 @@ export class PrincipalRuntimeService {
           const info = held.info;
           this.invalidate({ serverName, username: principal.username });
           if (info?.status !== 'connected' || !info.config) return;
+          const config = personalOAuthContexts.get(info.config)?.config ?? info.config;
           // Keep only dashboard metadata after closing the transport and discarding resolved credentials.
           const {
             tools,
@@ -244,7 +245,7 @@ export class PrincipalRuntimeService {
             capabilityCache,
           } = info;
           this.idleCatalogs.set(key, {
-            fingerprint: catalogFingerprint(held.revision, info.config),
+            fingerprint: catalogFingerprint(held.revision, config),
             info: {
               name: serverName,
               principalUsername: principal.username,

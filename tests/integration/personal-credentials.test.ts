@@ -1517,15 +1517,36 @@ test('a user who sees fewer tools does not remove the others from the shared ind
   expect(removeTools).not.toHaveBeenCalled();
 });
 
-test('a runtime keeps active leases after its own token refresh but rejects external rotation', async () => {
-  const { PersonalOAuthContext, personalOAuthContexts } = await import('../../src/services/personalOAuthService.js');
-  await getServerDao().create({ name: 'refreshOAuth', type: 'streamable-http', owner: 'admin', visibility: 'public', url: `${baseUrl}/unused`, oauth: { identityMode: 'personal' } });
+test('a runtime keeps active leases and idle catalogs after its own token refresh but rejects external rotation', async () => {
+  const { PersonalOAuthContext, personalOAuthContexts } = await import(
+    '../../src/services/personalOAuthService.js'
+  );
+  await getServerDao().create({
+    name: 'refreshOAuth',
+    type: 'streamable-http',
+    owner: 'admin',
+    visibility: 'public',
+    url: `${baseUrl}/unused`,
+    oauth: { identityMode: 'personal' },
+    idleTimeoutMs: 20,
+  });
   const close = jest.fn();
   let runtimeContext: InstanceType<typeof PersonalOAuthContext> | undefined;
-  const connectRuntime = jest.fn(async (name: string, config: import('../../src/types/index.js').ServerConfig) => {
-    runtimeContext = personalOAuthContexts.get(config);
-    return { name, status: 'connected' as const, tools: [], prompts: [], resources: [], error: null, createTime: Date.now() };
-  });
+  const connectRuntime = jest.fn(
+    async (name: string, config: import('../../src/types/index.js').ServerConfig) => {
+      runtimeContext = personalOAuthContexts.get(config);
+      return {
+        name,
+        config,
+        status: 'connected' as const,
+        tools: [],
+        prompts: [],
+        resources: [],
+        error: null,
+        createTime: Date.now(),
+      };
+    },
+  );
   const pool = new PrincipalRuntimeService(connectRuntime, close);
   try {
     const definition = (await getServerDao().findById('refreshOAuth'))!;
@@ -1542,7 +1563,16 @@ test('a runtime keeps active leases after its own token refresh but rejects exte
     const rotated = await pool.acquire('refreshOAuth', { username: alice });
     expect(rotated.info).not.toBe(first.info);
     expect(close).toHaveBeenCalledWith(first.info);
-    first.release(); next.release(); rotated.release();
+    await runtimeContext!.persistTokens('refreshOAuth', { accessToken: 'refreshed-again' });
+    first.release();
+    next.release();
+    rotated.release();
+    await settleUntil(() => close.mock.calls.length === 2);
+
+    const cached = await pool.acquire('refreshOAuth', { username: alice }, 'dashboard');
+    expect(cached.info.status).toBe('disconnected');
+    expect(connectRuntime).toHaveBeenCalledTimes(2);
+    cached.release();
   } finally {
     pool.invalidate();
     await getCredentialBindingDao().delete({ serverName: 'refreshOAuth' });
