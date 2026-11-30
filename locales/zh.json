@@ -253,6 +253,7 @@
     "enabled": "已启用",
     "enable": "启用",
     "disable": "禁用",
+    "disabled": "已停用",
     "reload": "重载",
     "reloadSuccess": "服务器重载成功",
     "reloadError": "重载服务器 {{serverName}} 失败",

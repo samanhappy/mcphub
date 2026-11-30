@@ -253,6 +253,7 @@
     "enabled": "Enabled",
     "enable": "Enable",
     "disable": "Disable",
+    "disabled": "Disabled",
     "reload": "Reload",
     "reloadSuccess": "Server reloaded successfully",
     "reloadError": "Failed to reload server {{serverName}}",

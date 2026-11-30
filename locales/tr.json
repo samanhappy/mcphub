@@ -253,6 +253,7 @@
     "enabled": "Etkin",
     "enable": "Etkinleştir",
     "disable": "Devre Dışı Bırak",
+    "disabled": "Devre dışı",
     "reload": "Yeniden Yükle",
     "reloadSuccess": "Sunucu başarıyla yeniden yüklendi",
     "reloadError": "Sunucu {{serverName}} yeniden yüklenemedi",

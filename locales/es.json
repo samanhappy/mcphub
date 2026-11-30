@@ -253,6 +253,7 @@
     "enabled": "Habilitado",
     "enable": "Habilitar",
     "disable": "Deshabilitar",
+    "disabled": "Desactivado",
     "reload": "Recargar",
     "reloadSuccess": "Servidor recargado correctamente",
     "reloadError": "Error al recargar el servidor {{serverName}}",

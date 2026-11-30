@@ -253,6 +253,7 @@
     "enabled": "Đã bật",
     "enable": "Bật",
     "disable": "Tắt",
+    "disabled": "Đã tắt",
     "reload": "Tải lại",
     "reloadSuccess": "Tải lại máy chủ thành công",
     "reloadError": "Tải lại máy chủ {{serverName}} thất bại",

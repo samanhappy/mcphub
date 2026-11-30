@@ -59,7 +59,6 @@ const GroupForm = ({
     (key) => JSON.stringify(formData[key]) !== JSON.stringify(savedGroup[key]),
   );
   const groupChanged = changedFields.length > 0;
-  const availableServers = allServers.filter((server) => server.enabled !== false);
   const changes: GroupSkillChanges = { add: [], remove: [] };
   let affectedSkills = 0;
   for (const skill of skills ?? []) {
@@ -277,7 +276,7 @@ const GroupForm = ({
 
             {section === 'servers' && (
               <ServerToolConfig
-                servers={availableServers}
+                servers={allServers}
                 value={formData.servers as IGroupServerConfig[]}
                 onChange={(servers) => setFormData((prev) => ({ ...prev, servers }))}
                 className="border border-[var(--hub-line)] rounded-lg p-4 bg-[var(--hub-bg-2)]"
