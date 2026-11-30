@@ -7,6 +7,10 @@ const mockClient = {
   listResources: jest.fn().mockResolvedValue({ resources: [] }),
 };
 
+jest.mock('node:dns/promises', () => ({
+  lookup: jest.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}));
+
 jest.mock('@modelcontextprotocol/client', () => ({
   ...jest.requireActual('@modelcontextprotocol/client'),
   Client: jest.fn().mockImplementation(() => mockClient),
@@ -106,6 +110,7 @@ import {
   getServerByName,
   initUpstreamServers,
   reconnectServer,
+  waitForServerConnect,
 } from '../../src/services/mcpService.js';
 import { setupClientKeepAlive } from '../../src/services/keepAliveService.js';
 
@@ -247,8 +252,7 @@ describe('mcpService request options defaults', () => {
     ]);
 
     await initUpstreamServers();
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(await waitForServerConnect('flaky-http')).toBe(true);
 
     const serverInfo = getServerByName('flaky-http');
     expect(serverInfo?.status).toBe('disconnected');
@@ -286,8 +290,7 @@ describe('mcpService request options defaults', () => {
     });
 
     await initUpstreamServers();
-    await Promise.resolve();
-    await Promise.resolve();
+    expect(await waitForServerConnect('flaky-http')).toBe(true);
 
     const reconnectOptions = (setupClientKeepAlive as jest.Mock).mock.calls[0][2];
     mockFindAll.mockRejectedValueOnce(new Error('settings unavailable'));
