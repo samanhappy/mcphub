@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   Activity,
   ActivityStats,
@@ -8,6 +10,7 @@ import {
   ActivityStatus,
 } from '@/types';
 import {
+  checkActivityAvailable,
   getActivities,
   getActivityById,
   getActivityStats,
@@ -15,6 +18,7 @@ import {
   deleteOldActivities,
 } from '@/services/activityService';
 import Pagination from '@/components/ui/Pagination';
+import AppLoading from '@/components/ui/AppLoading';
 
 // Pagination info type
 interface PaginationInfo {
@@ -32,6 +36,25 @@ const isValidStatus = (value: string): value is ActivityStatus =>
   STATUS_OPTIONS.includes(value as ActivityStatus);
 
 const ActivityPage: React.FC = () => {
+  const [available, setAvailable] = useState<boolean>();
+
+  useEffect(() => {
+    let active = true;
+    void checkActivityAvailable().then((enabled) => {
+      if (active) setAvailable(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (available === undefined) return <AppLoading />;
+  return available ? <ActivityView /> : <Navigate to="/" replace />;
+};
+
+const ActivityView: React.FC = () => {
+  const { auth } = useAuth();
+  const isAdmin = auth.user?.isAdmin === true;
   const { t } = useTranslation();
 
   // State
@@ -148,7 +171,7 @@ const ActivityPage: React.FC = () => {
       filters.status = searchStatus;
     }
     if (searchGroup) filters.group = searchGroup;
-    if (searchUsername) filters.username = searchUsername;
+    if (isAdmin && searchUsername) filters.username = searchUsername;
     if (searchKeyName) filters.keyName = searchKeyName;
 
     setAppliedFilters(filters);
@@ -414,50 +437,52 @@ const ActivityPage: React.FC = () => {
               </datalist>
             )}
           </div>
-          <div className="flex-1 min-w-[140px]">
-            <label className="sr-only" htmlFor="activity-username">
-              {t('activity.user')}
-            </label>
-            <div className="relative">
-              <input
-                id="activity-username"
-                type="text"
-                value={searchUsername}
-                onChange={(e) => setSearchUsername(e.target.value)}
-                placeholder={t('activity.searchUsername')}
-                className="hub-input pr-9"
-                list="username-options"
-              />
-              {searchUsername && (
-                <button
-                  onClick={() => setSearchUsername('')}
-                  className="absolute inset-y-0 right-2 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                  aria-label={t('common.clear')}
-                  type="button"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-4 w-4"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
+          {isAdmin && (
+            <div className="flex-1 min-w-[140px]">
+              <label className="sr-only" htmlFor="activity-username">
+                {t('activity.user')}
+              </label>
+              <div className="relative">
+                <input
+                  id="activity-username"
+                  type="text"
+                  value={searchUsername}
+                  onChange={(e) => setSearchUsername(e.target.value)}
+                  placeholder={t('activity.searchUsername')}
+                  className="hub-input pr-9"
+                  list="username-options"
+                />
+                {searchUsername && (
+                  <button
+                    onClick={() => setSearchUsername('')}
+                    className="absolute inset-y-0 right-2 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                    aria-label={t('common.clear')}
+                    type="button"
                   >
-                    <path
-                      fillRule="evenodd"
-                      d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                </button>
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="h-4 w-4"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  </button>
+                )}
+              </div>
+              {filterOptions?.usernames && (
+                <datalist id="username-options">
+                  {filterOptions.usernames.map((username) => (
+                    <option key={username} value={username} />
+                  ))}
+                </datalist>
               )}
             </div>
-            {filterOptions?.usernames && (
-              <datalist id="username-options">
-                {filterOptions.usernames.map((username) => (
-                  <option key={username} value={username} />
-                ))}
-              </datalist>
-            )}
-          </div>
+          )}
           <div className="flex-1 min-w-[140px]">
             <label className="sr-only" htmlFor="activity-keyname">
               {t('activity.keyName')}
@@ -599,28 +624,20 @@ const ActivityPage: React.FC = () => {
                     {formatDuration(activity.duration)}
                   </td>
                   <td style={{ padding: '10px 14px' }} className="whitespace-nowrap">
-                    <span
-                      className={`hub-status ${activity.status === 'success' ? 'ok' : 'err'}`}
-                    >
+                    <span className={`hub-status ${activity.status === 'success' ? 'ok' : 'err'}`}>
                       <span className="hub-dot" />
                       {activity.status === 'success'
                         ? t('activity.statusSuccess')
                         : t('activity.statusError')}
                     </span>
                   </td>
-                  <td
-                    style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}
-                  >
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}>
                     {activity.group || '—'}
                   </td>
-                  <td
-                    style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}
-                  >
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}>
                     {activity.username || '—'}
                   </td>
-                  <td
-                    style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}
-                  >
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}>
                     {activity.keyName || '—'}
                   </td>
                   <td
@@ -800,26 +817,28 @@ const ActivityPage: React.FC = () => {
     <div>
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
-          <h1 className="hub-h1">{t('activity.title')}</h1>
+          <h1 className="hub-h1">{t(isAdmin ? 'activity.title' : 'activity.myTitle')}</h1>
           <p className="hub-sub">
             <span className="hub-num">{pagination?.total ?? activities.length}</span> entries
           </p>
         </div>
-        <button onClick={handleCleanup} className="hub-btn danger">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-3.5 w-3.5"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-          >
-            <path
-              fillRule="evenodd"
-              d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-              clipRule="evenodd"
-            />
-          </svg>
-          {t('activity.cleanup')}
-        </button>
+        {isAdmin && (
+          <button onClick={handleCleanup} className="hub-btn danger">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-3.5 w-3.5"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+            >
+              <path
+                fillRule="evenodd"
+                d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                clipRule="evenodd"
+              />
+            </svg>
+            {t('activity.cleanup')}
+          </button>
+        )}
       </div>
 
       {error && (

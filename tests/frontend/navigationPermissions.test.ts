@@ -59,7 +59,7 @@ describe('navigationPermissions', () => {
   describe('canViewActivity & canManageSkills', () => {
     it('allows only admins', () => {
       expect(canViewActivity({ isAdmin: true })).toBe(true);
-      expect(canViewActivity({ isAdmin: false })).toBe(false);
+      expect(canViewActivity({ isAdmin: false })).toBe(true);
       expect(canViewActivity(null)).toBe(false);
 
       expect(canManageSkills({ isAdmin: true })).toBe(true);

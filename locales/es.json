@@ -1734,6 +1734,7 @@
     "deleteWarning": "¿Seguro que quieres eliminar el recurso \"{{name}}\"? Esta acción no se puede deshacer."
   },
   "activity": {
+    "myTitle": "Mi actividad",
     "title": "Actividad",
     "totalCalls": "Llamadas totales",
     "successCount": "Correctas",

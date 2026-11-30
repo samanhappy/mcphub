@@ -39,6 +39,7 @@ const makeRes = () =>
   ({
     json: jest.fn().mockReturnThis(),
     status: jest.fn().mockReturnThis(),
+    setHeader: jest.fn(),
   }) as unknown as Response;
 
 const makeReq = (overrides: Record<string, any> = {}) =>
@@ -87,6 +88,7 @@ describe('activityController', () => {
       expect.objectContaining({
         username: 'alice',
       }),
+      undefined,
     );
   });
 
@@ -106,6 +108,37 @@ describe('activityController', () => {
         usernames: ['alice'],
       },
     });
+  });
+
+  it('uses the authenticated account for personal activity queries', async () => {
+    const id = 'e50f1a15-441c-43db-aea9-1ea8169e64ac';
+    const req = makeReq({
+      user: { id, username: 'alice', isAdmin: false },
+      query: { username: 'admin', ownerId: 'other', server: 'echo' },
+      params: { id: 'activity-1' },
+    });
+    const detail = makeRes();
+
+    await getActivities(req, makeRes());
+    await getActivityStats(req, makeRes());
+    await getActivityFilterOptions(req, makeRes());
+    await getActivityById(req, detail);
+    await deleteOldActivities(req, makeRes());
+
+    expect(mockFindPaginated).toHaveBeenCalledWith(1, 20, { server: 'echo' }, id);
+    expect(mockGetStats).toHaveBeenCalledWith({ server: 'echo' }, id);
+    for (const getDistinct of [
+      mockGetDistinctServers,
+      mockGetDistinctTools,
+      mockGetDistinctGroups,
+      mockGetDistinctKeyNames,
+    ]) {
+      expect(getDistinct).toHaveBeenCalledWith(id);
+    }
+    expect(mockGetDistinctUsernames).not.toHaveBeenCalled();
+    expect(mockFindById).toHaveBeenCalledWith('activity-1', id);
+    expect(detail.status).toHaveBeenCalledWith(404);
+    expect(mockDeleteOlderThan).not.toHaveBeenCalled();
   });
 
   it('rejects non-admin access to every sensitive activity endpoint', async () => {

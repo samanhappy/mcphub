@@ -1732,6 +1732,7 @@
     "deleteWarning": "Êtes-vous sûr de vouloir supprimer la ressource \"{{name}}\" ? Cette action est irréversible."
   },
   "activity": {
+    "myTitle": "Mon activité",
     "title": "Activité",
     "totalCalls": "Total des appels",
     "successCount": "Réussites",

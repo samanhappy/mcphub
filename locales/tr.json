@@ -1729,6 +1729,7 @@
     "deleteWarning": "\"{{name}}\" kaynağını silmek istediğinizden emin misiniz? Bu işlem geri alınamaz."
   },
   "activity": {
+    "myTitle": "Etkinliğim",
     "title": "Etkinlik",
     "totalCalls": "Toplam çağrı",
     "successCount": "Başarılı",

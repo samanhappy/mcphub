@@ -1733,6 +1733,7 @@
     "deleteWarning": "Are you sure you want to delete the resource \"{{name}}\"? This action cannot be undone."
   },
   "activity": {
+    "myTitle": "My activity",
     "title": "Activity",
     "totalCalls": "Total Calls",
     "successCount": "Successful",
