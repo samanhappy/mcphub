@@ -32,5 +32,6 @@ MCPHub (`@samanhappy/mcphub`) is a TypeScript/Node.js ESM hub that aggregates MC
 - [Domain documentation](docs/agents/domain.md)
 - [GitHub issue and PR tracker](docs/agents/issue-tracker.md)
 - [Triage labels](docs/agents/triage-labels.md)
+- [Scheduled PR follow-up in Codex](docs/agents/scheduled-pr-follow-up.md)
 - [GitHub coordinator/worker protocol](docs/agents/github-coordination.md)
 - [Security advisory lifecycle](docs/agents/security-advisories.md)

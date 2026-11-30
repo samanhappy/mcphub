@@ -16,6 +16,7 @@ Start with the root [AGENTS.md](../../AGENTS.md), then read only the guide that 
 | Domain vocabulary and ADRs | [domain.md](domain.md) |
 | Issue and PR operations | [issue-tracker.md](issue-tracker.md) |
 | Triage labels | [triage-labels.md](triage-labels.md) |
+| Repository-wide CI and review follow-up in a Codex chat | [scheduled-pr-follow-up.md](scheduled-pr-follow-up.md) |
 | Coordinator/worker roles, local queue state, and dispatch | [github-coordination.md](github-coordination.md) |
 | Security advisory lifecycle | [security-advisories.md](security-advisories.md) |
 
@@ -35,6 +36,7 @@ docs/
 │   ├── domain.md
 │   ├── issue-tracker.md
 │   ├── triage-labels.md
+│   ├── scheduled-pr-follow-up.md
 │   ├── github-coordination.md
 │   └── security-advisories.md
 ├── adr/                 # Accepted architectural decisions
