@@ -58,7 +58,8 @@ describe('Hub default auto upstream over real HTTP', () => {
         const server = new Server(
           { name: 'modern-upstream', version: '1' },
           {
-            capabilities: { tools: {}, prompts: {}, resources: {} },
+            capabilities:
+              kind === 'isolated' ? { tools: {} } : { tools: {}, prompts: {}, resources: {} },
           },
         );
         if (kind === 'isolated') {
