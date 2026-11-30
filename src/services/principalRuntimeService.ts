@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomBytes, scryptSync } from 'node:crypto';
 import {
   hasPersonalOAuth,
   resolvePersonalOAuth,
@@ -25,10 +25,10 @@ interface RuntimeEntry {
 }
 
 const MAX_IDLE_CATALOGS = 256;
+const catalogSalt = randomBytes(32);
+// Resolved configurations can contain secrets. This process-local salt never leaves memory.
 const catalogFingerprint = (revision: string, config: ServerConfig) =>
-  createHash('sha256')
-    .update(JSON.stringify([revision, config]))
-    .digest('hex');
+  scryptSync(JSON.stringify([revision, config]), catalogSalt, 32, { N: 2048 }).toString('hex');
 
 /** Reuses children across MCP sessions, but never across authenticated principals. */
 export class PrincipalRuntimeService {
@@ -115,9 +115,11 @@ export class PrincipalRuntimeService {
         existing?.valid &&
         existing.revision === revision &&
         existing.info?.status !== 'disconnected';
-      const idle = mode === 'dashboard' ? this.idleCatalogs.get(key) : undefined;
+      const idle = !live && mode === 'dashboard' ? this.idleCatalogs.get(key) : undefined;
       const idleMatch =
-        idle?.fingerprint === catalogFingerprint(revision, resolved.config) ? idle : undefined;
+        idle && idle.fingerprint === catalogFingerprint(revision, resolved.config)
+          ? idle
+          : undefined;
       const cached = live
         ? undefined
         : (idleMatch?.info ??
