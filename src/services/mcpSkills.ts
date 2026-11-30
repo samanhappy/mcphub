@@ -140,12 +140,20 @@ export function registerSkillHandlers(server: Server) {
       const snapshot = await getVisibleSnapshot(uri);
       const all = listSkillDirectory(snapshot, uri);
       if (!all) throw unknownSkill();
-      const filtered = cursor ? all.filter((entry) => entry.uri > cursor) : all;
-      const resources = filtered.slice(0, 20);
+      let startIndex = 0;
+      if (cursor !== undefined) {
+        const cursorIndex = all.findIndex((entry) => entry.uri === cursor);
+        if (cursorIndex === -1) {
+          throw new ProtocolError(-32602, 'Invalid cursor');
+        }
+        startIndex = cursorIndex + 1;
+      }
+      const remaining = all.slice(startIndex);
+      const resources = remaining.slice(0, 20);
       return {
         resultType: 'complete',
         resources,
-        ...(filtered.length > resources.length
+        ...(remaining.length > resources.length
           ? { nextCursor: resources[resources.length - 1].uri }
           : {}),
         ...cache,

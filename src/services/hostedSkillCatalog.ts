@@ -479,17 +479,21 @@ export function listSkillDirectory(
       const encodedSegment = rest.slice(0, slashIdx);
       const childUri = `${prefix}${encodedSegment}`;
       if (!children.has(childUri)) {
+        const childName = decodeURIComponent(encodedSegment);
+        if (!fileStat(containedPath(directory, childName))?.isDirectory()) continue;
         children.set(childUri, {
           uri: childUri,
-          name: decodeURIComponent(encodedSegment),
+          name: childName,
           mimeType: 'inode/directory',
         });
       }
     } else {
+      const childName = decodeURIComponent(rest);
+      if (!fileStat(containedPath(directory, childName))?.isFile()) continue;
       const mimeType = skillMimeTypes[extname(file.path).toLowerCase()];
       children.set(file.uri, {
         uri: file.uri,
-        name: decodeURIComponent(rest),
+        name: childName,
         ...(mimeType ? { mimeType } : {}),
       });
     }
