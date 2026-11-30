@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import './services/logService.js';
 import AppServer from './server.js';
 import { initializeDatabaseMode } from './utils/migration.js';
 import { createFetchWithProxy, getProxyConfigFromEnv } from './services/proxy.js';
