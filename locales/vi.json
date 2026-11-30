@@ -1,5 +1,7 @@
 {
   "skills": {
+    "about": "Giới thiệu Skill này",
+    "managePublication": "Quản lý xuất bản",
     "targetAdded": "Sẽ thêm",
     "targetRemoved": "Sẽ gỡ",
     "unpublished": "Chưa xuất bản",

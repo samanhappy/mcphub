@@ -1,5 +1,7 @@
 {
   "skills": {
+    "about": "Acerca de esta Skill",
+    "managePublication": "Gestionar publicación",
     "targetAdded": "Se añadirá",
     "targetRemoved": "Se quitará",
     "unpublished": "Sin publicar",

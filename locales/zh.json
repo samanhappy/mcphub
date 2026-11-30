@@ -1,5 +1,7 @@
 {
   "skills": {
+    "about": "技能简介",
+    "managePublication": "管理发布",
     "targetAdded": "将新增",
     "targetRemoved": "将移除",
     "unpublished": "未发布",

@@ -1,5 +1,7 @@
 {
   "skills": {
+    "about": "Bu Skill hakkında",
+    "managePublication": "Yayını yönet",
     "targetAdded": "Eklenecek",
     "targetRemoved": "Kaldırılacak",
     "unpublished": "Yayımlanmadı",

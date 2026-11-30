@@ -319,12 +319,15 @@ function SkillManager() {
   });
   const [skills, setSkills] = useState<HostedSkill[]>([]);
   const selected = skills.find((skill) => skill.id === id);
+  const publicationStatus = selected && skillPublicationStatus(selected, groups);
   const importedUrls = new Set(
     skills.flatMap(({ source }) => (source.type === 'skills-sh' ? [source.url] : [])),
   );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [publicationError, setPublicationError] = useState('');
+  const publicationDialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]>('installed');
   const [installedQuery, setInstalledQuery] = useState('');
   const installedTerm = installedQuery.trim().toLowerCase();
@@ -354,8 +357,9 @@ function SkillManager() {
   const run = async (
     action: () => Promise<ApiResponse>,
     onSuccess: (data: HostedSkill) => void,
+    reportError = setError,
   ) => {
-    setError('');
+    reportError('');
     setBusy(true);
     try {
       const result = await action();
@@ -363,9 +367,9 @@ function SkillManager() {
         onSuccess(result.data);
         return true;
       }
-      setError(result.message || t('skills.requestFailed'));
+      reportError(result.message || t('skills.requestFailed'));
     } catch {
-      setError(t('skills.requestFailed'));
+      reportError(t('skills.requestFailed'));
     } finally {
       setBusy(false);
     }
@@ -399,7 +403,7 @@ function SkillManager() {
   };
 
   const publish = (skillId: string, publication: SkillPublication) =>
-    run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill);
+    run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill, setPublicationError);
 
   const refresh = () => {
     setLoading(true);
@@ -668,15 +672,63 @@ function SkillManager() {
           {loading ? t('app.loading') : !error && t('skills.notFound')}
         </p>
       )}
-      {selected && (
+      {selected && publicationStatus && (
         <>
-          <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
+          <header className="mb-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <h1 className="hub-h1 [overflow-wrap:anywhere]">{selected.name}</h1>
+              <div className="flex max-w-full flex-wrap items-center gap-2">
+                <span
+                  className={`hub-status ${publicationStatus.label === 'skills.published' ? 'ok' : 'muted'}`}
+                  role="status"
+                >
+                  {groupsLoading || settingsLoading
+                    ? t('app.loading')
+                    : t(publicationStatus.label, {
+                        count:
+                          publicationStatus.label === 'skills.paused'
+                            ? publicationStatus.configured
+                            : publicationStatus.available,
+                      })}
+                </span>
+                <button
+                  type="button"
+                  className="hub-btn"
+                  aria-haspopup="dialog"
+                  disabled={busy || loading}
+                  onClick={() => {
+                    setPublicationError('');
+                    publicationDialog.current?.showModal();
+                  }}
+                >
+                  <Settings2 size={14} aria-hidden="true" />
+                  {t('skills.managePublication')}
+                </button>
+                <button
+                  type="button"
+                  className="hub-btn"
+                  disabled={busy || loading}
+                  onClick={refresh}
+                  aria-label={t('common.refresh')}
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="hub-btn danger"
+                  disabled={busy}
+                  onClick={() => setRemoval(selected)}
+                >
+                  {t('common.delete')}
+                </button>
+              </div>
+            </div>
+            <details>
+              <summary className="hub-sub w-fit cursor-pointer">{t('skills.about')}</summary>
               <p className="skill-description max-w-[74ch]">{selected.description}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="hub-sect">{t('skills.source')}</span>
-                <span className="hub-sub [overflow-wrap:anywhere]">
+                <span className="hub-sub min-w-0 [overflow-wrap:anywhere]">
                   {selected.source.type === 'directory'
                     ? t('skills.directory')
                     : selected.source.url.replace(/^https:\/\//, '')}
@@ -685,42 +737,30 @@ function SkillManager() {
                   <code className="hub-tag">{selected.source.commit.slice(0, 12)}</code>
                 )}
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="hub-btn"
-                disabled={busy || loading}
-                onClick={refresh}
-                aria-label={t('common.refresh')}
-              >
-                <RefreshCw size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="hub-btn danger"
-                disabled={busy}
-                onClick={() => setRemoval(selected)}
-              >
-                {t('common.delete')}
-              </button>
-            </div>
+            </details>
           </header>
-          <div className="skill-overview">
+          <SkillFileBrowser key={selected.id} skill={selected} revision={revision} />
+          <dialog
+            key={selected.id}
+            ref={publicationDialog}
+            aria-labelledby="skill-publication-title"
+            className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
+            onCancel={(event) => {
+              if (busy) event.preventDefault();
+            }}
+          >
             <SkillPublicationForm
-              key={selected.id}
               skill={selected}
               groups={groups}
               groupsLoading={groupsLoading || settingsLoading}
               groupsError={groupsError}
               globalRoute={routingConfig.enableGlobalRoute}
               busy={busy || loading}
+              error={publicationError}
+              onClose={() => publicationDialog.current?.close()}
               onSave={(publication) => publish(selected.id, publication)}
             />
-            <div className="[container-type:inline-size]">
-              <SkillFileBrowser key={selected.id} skill={selected} revision={revision} />
-            </div>
-          </div>
+          </dialog>
         </>
       )}
     </>

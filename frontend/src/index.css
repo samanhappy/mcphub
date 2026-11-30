@@ -1640,19 +1640,6 @@ button.hub-btn.primary.is-loading::after {
   }
 }
 
-.skill-overview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-}
-
-@container (min-width: 820px) {
-  .skill-overview {
-    grid-template-columns: minmax(330px, 38%) minmax(0, 1fr);
-  }
-}
-
 /* Server Add/Edit segmented navigation modal */
 .hub-server-modal {
   display: flex;

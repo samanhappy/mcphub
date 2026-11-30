@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Group } from '@/types';
 import { getSmartRoutingPath } from '@/utils/runtime';
@@ -14,6 +15,8 @@ interface SkillPublicationFormProps {
   groupsError: string | null;
   globalRoute: boolean;
   busy: boolean;
+  error: string;
+  onClose: () => void;
   onSave: (publication: SkillPublication) => Promise<boolean>;
 }
 
@@ -24,6 +27,8 @@ export default function SkillPublicationForm({
   groupsError,
   globalRoute,
   busy,
+  error,
+  onClose,
   onSave,
 }: SkillPublicationFormProps) {
   const { t } = useTranslation();
@@ -60,7 +65,7 @@ export default function SkillPublicationForm({
 
   return (
     <form
-      className="hub-card hub-card-pad min-w-0 space-y-4 text-sm"
+      className="min-w-0 space-y-4 text-sm"
       aria-labelledby="skill-publication-title"
       aria-busy={busy}
       onSubmit={(event) => {
@@ -72,16 +77,27 @@ export default function SkillPublicationForm({
         <h2 className="font-semibold" id="skill-publication-title">
           {t('skills.publication')}
         </h2>
-        <span
-          className={`hub-status ${status.available > 0 && skill.enabled ? 'ok' : 'muted'}`}
-          role="status"
-        >
-          {groupsLoading
-            ? t('app.loading')
-            : t(status.label, {
-                count: status.label === 'skills.paused' ? status.configured : status.available,
-              })}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`hub-status ${status.available > 0 && skill.enabled ? 'ok' : 'muted'}`}
+            role="status"
+          >
+            {groupsLoading
+              ? t('app.loading')
+              : t(status.label, {
+                  count: status.label === 'skills.paused' ? status.configured : status.available,
+                })}
+          </span>
+          <button
+            type="button"
+            className="hub-icon-btn"
+            aria-label={t('common.close')}
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <fieldset disabled={disabled} className="min-w-0">
         <legend className="hub-sect">{t('skills.publishTo')}</legend>
@@ -104,8 +120,8 @@ export default function SkillPublicationForm({
                 <span className="hub-sub block">{changeLabel(scope.global, skill.global)}</span>
               )}
             </span>
-            <span className="flex shrink-0 flex-col items-end gap-1">
-              <span className="hub-tag">{t(skillDeliveryLabels.native)}</span>
+            <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
+              <span className="hub-tag whitespace-normal!">{t(skillDeliveryLabels.native)}</span>
               {!globalRoute && <span className="hub-sub">{t('skills.globalRouteDisabled')}</span>}
             </span>
           </label>
@@ -134,8 +150,8 @@ export default function SkillPublicationForm({
                   </span>
                 )}
               </span>
-              <span className="flex shrink-0 flex-col items-end gap-1">
-                <span className="hub-tag">
+              <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
+                <span className="hub-tag whitespace-normal!">
                   {t(skillDeliveryLabels[group.skillsDelivery ?? 'native'])}
                 </span>
                 {group.visibility && (
@@ -153,6 +169,11 @@ export default function SkillPublicationForm({
       {groupsError && (
         <p role="alert" className="text-[var(--hub-err)]">
           {groupsError}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-[var(--hub-err)]">
+          {error}
         </p>
       )}
       {dirty && (
