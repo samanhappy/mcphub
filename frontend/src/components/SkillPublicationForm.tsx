@@ -5,7 +5,11 @@ import UserGroupSelection from '@/components/UserGroupSelection';
 import type { Group } from '@/types';
 import { apiGet } from '@/utils/fetchInterceptor';
 import { getSmartRoutingPath } from '@/utils/runtime';
-import { skillDeliveryLabels, skillPublicationStatus } from '@/utils/skillPublication';
+import {
+  buildSkillPublicationUpdate,
+  skillDeliveryLabels,
+  skillPublicationStatus,
+} from '@/utils/skillPublication';
 import type {
   HostedSkill,
   SkillPublicationUpdate,
@@ -160,24 +164,16 @@ export default function SkillPublicationForm({
     patchDraft({ sharedWithUsers: Array.from(nextSelected) });
   };
 
-  const save = async (enabled: boolean, destination: Draft) => {
-    const groupIds = destination.groupIds.filter((id) => mutableGroupIds.has(id));
-    const globalValue = isAdmin ? destination.global : skill.global;
-    const hasTargets =
-      globalValue ||
-      groupIds.length > 0 ||
-      skill.groupIds.some((id) => !mutableGroupIds.has(id));
-    if (
-      await onSave({
-        enabled: enabled && hasTargets,
-        global: globalValue,
-        groupIds,
-        visibility: destination.visibility,
-        sharedWithUsers: destination.visibility === 'group' ? destination.sharedWithUsers : [],
-        sharedWithUserGroups:
-          destination.visibility === 'group' ? destination.sharedWithUserGroups : [],
-      })
-    ) {
+  const save = async (enabled: boolean, destination: Draft, preserveEnabled = false) => {
+    const payload = buildSkillPublicationUpdate({
+      skill,
+      destination,
+      mutableGroupIds,
+      isAdmin,
+      enabled,
+      preserveEnabled,
+    });
+    if (await onSave(payload)) {
       setDraft(null);
     }
   };
@@ -191,7 +187,7 @@ export default function SkillPublicationForm({
         event.preventDefault();
         if (!disabled && dirty) {
           const nextEnabled = scopeDirty ? skill.enabled || !status.configured : skill.enabled;
-          void save(nextEnabled, scope);
+          void save(nextEnabled, scope, !scopeDirty);
         }
       }}
     >
