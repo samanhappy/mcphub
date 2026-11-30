@@ -1,6 +1,6 @@
 import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 import { credentialBindingEvents } from '../../src/services/credentialBindingService.js';
-import type { ServerInfo, ServerConfigWithName } from '../../src/types/index.js';
+import type { ServerConfig, ServerInfo, ServerConfigWithName } from '../../src/types/index.js';
 
 const mockDefinition: ServerConfigWithName = {
   name: 'shared',
@@ -10,13 +10,17 @@ const mockDefinition: ServerConfigWithName = {
   credentialTemplate: [{ target: 'env', name: 'KEY' }],
 };
 let mockRevision = 'first';
+let mockResolvedKey: string | undefined;
 jest.mock('../../src/dao/DaoFactory.js', () => ({
   getUserDao: () => ({ findByUsername: async () => ({ isAdmin: true }) }),
   getServerDao: () => ({ findById: async () => mockDefinition }),
 }));
 jest.mock('../../src/services/credentialBindingService.js', () => ({
   credentialBindingEvents: new (jest.requireActual('node:events').EventEmitter)(),
-  resolveCredentialBinding: async () => ({ config: mockDefinition, revision: mockRevision }),
+  resolveCredentialBinding: async () => ({
+    config: mockResolvedKey ? { ...mockDefinition, env: { KEY: mockResolvedKey } } : mockDefinition,
+    revision: mockRevision,
+  }),
 }));
 
 const info = (): ServerInfo => ({
@@ -31,6 +35,7 @@ const info = (): ServerInfo => ({
 const alice = { username: 'alice@example.com' };
 beforeEach(() => {
   mockRevision = 'first';
+  mockResolvedKey = undefined;
   mockDefinition.args = [];
 });
 afterEach(() => {
@@ -143,7 +148,7 @@ test('tools-only acquisition restores a directory without creating a child, but 
   const cached = { ...info(), status: 'disconnected' as const };
   const restore = jest.fn(async () => cached);
   const pool = new PrincipalRuntimeService(connect, jest.fn(), restore);
-  const directory = await pool.acquire('shared', alice, true);
+  const directory = await pool.acquire('shared', alice, 'tools');
   expect(directory.info).toBe(cached);
   expect(connect).not.toHaveBeenCalled();
   expect(restore).toHaveBeenCalledWith('shared', mockDefinition, {
@@ -153,7 +158,7 @@ test('tools-only acquisition restores a directory without creating a child, but 
   directory.release();
   const live = await pool.acquire('shared', alice);
   expect(connect).toHaveBeenCalledTimes(1);
-  const repeatedList = await pool.acquire('shared', alice, true);
+  const repeatedList = await pool.acquire('shared', alice, 'tools');
   expect(repeatedList.info).toBe(live.info);
   expect(restore).toHaveBeenCalledTimes(1);
   repeatedList.release();
@@ -170,5 +175,32 @@ test('tools-only restoration rejects a binding rotation during cache lookup', as
       return info();
     },
   );
-  await expect(pool.acquire('shared', alice, true)).rejects.toThrow('changed');
+  await expect(pool.acquire('shared', alice, 'tools')).rejects.toThrow('changed');
+});
+
+test('idle dashboard catalogs require a matching resolved configuration', async () => {
+  jest.useFakeTimers();
+  const connect = jest.fn(async (_name: string, config: ServerConfig) => ({ ...info(), config }));
+  const pool = new PrincipalRuntimeService(connect, jest.fn());
+  try {
+    mockResolvedKey = 'first-key';
+    const first = await pool.acquire('shared', alice, 'dashboard');
+    first.release();
+    await jest.advanceTimersByTimeAsync(300_000);
+
+    const cached = await pool.acquire('shared', alice, 'dashboard');
+    expect(cached.info.status).toBe('disconnected');
+    expect(cached.info.config).toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(1);
+    cached.release();
+
+    mockResolvedKey = 'changed-key';
+    const refreshed = await pool.acquire('shared', alice, 'dashboard');
+    expect(refreshed.info.status).toBe('connected');
+    expect(connect).toHaveBeenCalledTimes(2);
+    refreshed.release();
+  } finally {
+    pool.invalidate();
+    jest.useRealTimers();
+  }
 });

@@ -273,6 +273,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
     // Get current user for filtering
     const currentUser = UserContextService.getInstance().getCurrentUser();
     const isAdmin = !currentUser || currentUser.isAdmin;
+    const listOptions = { preferIdleCatalog: true };
 
     // Get servers info with pagination if limit is specified
     let serversInfo: Omit<ServerInfo, 'client' | 'transport'>[];
@@ -287,8 +288,8 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
         : await serverDao.findVisibleToUserPaginated(currentUser!.username, page, limit);
 
       // Get runtime info for paginated servers
-      serversInfo = await getServersInfo(page, limit, currentUser);
-      allServers = await getServersInfo(undefined, undefined, currentUser);
+      serversInfo = await getServersInfo(page, limit, currentUser, undefined, listOptions);
+      allServers = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
 
       pagination = {
         page: paginatedResult.page,
@@ -300,7 +301,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       };
     } else {
       // No pagination, get all servers (will be filtered by mcpService)
-      serversInfo = await getServersInfo();
+      serversInfo = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
     }
 
     // #1036 Phase 1: withhold OAuth session-recovery fields from principals

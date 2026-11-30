@@ -3053,6 +3053,7 @@ export const getServersInfo = async (
   limit?: number,
   user?: any,
   serverNames?: ReadonlySet<string>,
+  options?: { preferIdleCatalog: boolean },
 ): Promise<Omit<ServerInfo, 'client' | 'transport'>[]> => {
   const dataService = getDataService();
   const isNonAdminUser = Boolean(user && !user.isAdmin);
@@ -3143,7 +3144,11 @@ export const getServersInfo = async (
               authorizationUrl: personal.authorizationUrl,
             }
           : undefined;
-        const lease = await principalRuntimes.acquire(info.name, principal, true);
+        const lease = await principalRuntimes.acquire(
+          info.name,
+          principal,
+          options?.preferIdleCatalog ? 'dashboard' : 'tools',
+        );
         try {
           return { ...lease.info, config: info.config, ...(ownOAuth ? { oauth: ownOAuth } : {}) };
         } finally {
@@ -4659,7 +4664,7 @@ const withPrincipalServers =
             const lease = await principalRuntimes.acquire(
               info.name,
               user,
-              operation === 'tools-list',
+              operation === 'tools-list' ? 'tools' : 'live',
             );
             releases.push(lease.release);
             scoped.set(info.name, lease.info);

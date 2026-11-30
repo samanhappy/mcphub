@@ -2954,8 +2954,9 @@ describe('serverController - getAllServers', () => {
 
     await getAllServers(req, res);
 
-    expect(mockGetServersInfo).toHaveBeenNthCalledWith(1, 1, 5, undefined);
-    expect(mockGetServersInfo).toHaveBeenNthCalledWith(2, undefined, undefined, undefined);
+    const options = { preferIdleCatalog: true };
+    expect(mockGetServersInfo).toHaveBeenNthCalledWith(1, 1, 5, undefined, undefined, options);
+    expect(mockGetServersInfo).toHaveBeenNthCalledWith(2, undefined, undefined, undefined, undefined, options);
     expect(json).toHaveBeenCalledWith({
       success: true,
       data: [{ name: 'alpha', status: 'connected', tools: [] }],
