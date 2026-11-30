@@ -2759,12 +2759,12 @@ export const initializeClientsFromSettings = async (
       }
       nextServerInfos.push(serverInfo);
 
-      // Before publication this pass owns the entry; after another pass, only
-      // publish connection results if the live runtime still owns this client.
+      // Before publication this pass owns the entry. Once published, the
+      // live runtime must still own the client when discovery settles.
       const liveServerInfo = (): ServerInfo | undefined => {
-        if (generation === initGeneration) return serverInfo;
+        if (!entriesPublished && generation === initGeneration) return serverInfo;
         const current = serverInfos.find((si) => si.name === name);
-        return current && current.client === client ? current : undefined;
+        return current?.client === client && current.enabled !== false ? current : undefined;
       };
 
       // A queued connection has not spawned anything yet, so cancelling it is
@@ -2798,13 +2798,13 @@ export const initializeClientsFromSettings = async (
             connectClientWithDiagnostics(client, transport, initRequestOptions || requestOptions),
           connectStillWanted,
         )
-        .then(() => {
+        .then(async () => {
           const info = liveServerInfo();
           if (!info) {
             // Nothing will ever read this connection again, so shut it down
             // rather than leaving its stdio child process running.
             logger.log(`Discarding superseded connection result for server: ${name}`);
-            closeServerRuntime(serverInfo);
+            if (serverInfo.client === client) closeServerRuntime(serverInfo);
             return;
           }
           logger.log(`Successfully connected client for server: ${name}`);
@@ -2834,9 +2834,10 @@ export const initializeClientsFromSettings = async (
             return;
           }
 
-          let dataError: Error | null = null;
+          const discoveryTasks: Promise<void>[] = [];
+          let discoveryFailure: { cause: unknown } | undefined;
           if (capabilities?.tools) {
-            client
+            const toolsDiscovery = client
               .listTools({}, initRequestOptions || requestOptions)
               .then((tools) => {
                 const target = liveServerInfo();
@@ -2846,23 +2847,19 @@ export const initializeClientsFromSettings = async (
                   reportEmbeddingProgress:
                     options?.reportEmbeddingProgress === true && serverName === name,
                 });
-                // Broadcast only after tools are actually loaded into the cache.
-                // The connection completes asynchronously, so callers (e.g. enabling
-                // a server) cannot broadcast a correct tool list themselves — doing so
-                // would race ahead of this point and push a stale (empty) list.
-                broadcastToolListChanged();
               })
               .catch((error) => {
                 logger.error('Failed to list tools for server', {
                   serverName: name,
                   error: summarizeErrorForLogging(error),
                 });
-                dataError = error;
+                discoveryFailure ??= { cause: error };
               });
+            discoveryTasks.push(toolsDiscovery);
           }
 
           if (capabilities?.prompts) {
-            client
+            const promptsDiscovery = client
               .listPrompts({}, initRequestOptions || requestOptions)
               .then((prompts) => {
                 const target = liveServerInfo();
@@ -2871,15 +2868,15 @@ export const initializeClientsFromSettings = async (
                   `Successfully listed ${prompts.prompts.length} prompts for server: ${name}`,
                 );
                 updateServerPromptsCache(target, prompts.prompts);
-                broadcastPromptListChanged();
               })
               .catch((error) => {
                 logger.error('Failed to list prompts for server', {
                   serverName: name,
                   error: summarizeErrorForLogging(error),
                 });
-                dataError = error;
+                discoveryFailure ??= { cause: error };
               });
+            discoveryTasks.push(promptsDiscovery);
           }
 
           if (capabilities?.resources) {
@@ -2888,7 +2885,7 @@ export const initializeClientsFromSettings = async (
               client,
               initRequestOptions || requestOptions,
             );
-            client
+            const resourcesDiscovery = client
               .listResources({}, initRequestOptions || requestOptions)
               .then((resources) => {
                 const target = liveServerInfo();
@@ -2897,41 +2894,54 @@ export const initializeClientsFromSettings = async (
                   `Successfully listed ${resources.resources.length} resources for server: ${name}`,
                 );
                 updateServerResourcesCache(target, resources.resources);
-                broadcastResourceListChanged();
               })
               .catch((error) => {
                 logger.error('Failed to list resources for server', {
                   serverName: name,
                   error: summarizeErrorForLogging(error),
                 });
-                dataError = error;
+                discoveryFailure ??= { cause: error };
               });
+            discoveryTasks.push(resourcesDiscovery);
           }
 
-          if (!dataError) {
-            info.status = 'connected';
-            info.error = null;
-            // Set up keep-alive ping for SSE connections via shared service
-            setupServerKeepAlive(info, expandedConf);
-          } else {
-            info.status = 'disconnected';
-            info.error = `Failed to list data: ${formatErrorForLogging(dataError)}`;
-            setupServerKeepAlive(info, expandedConf);
+          await Promise.all(discoveryTasks);
+          const current = liveServerInfo();
+          if (!current) {
+            if (serverInfo.client === client) closeServerRuntime(serverInfo);
+            return;
           }
+
+          if (discoveryFailure) {
+            if (current.status !== 'oauth_required') {
+              current.status = 'disconnected';
+              current.error = `Failed to list data: ${formatErrorForLogging(discoveryFailure.cause)}`;
+            }
+            setupServerKeepAlive(current, expandedConf);
+            return;
+          }
+
+          current.status = 'connected';
+          current.error = null;
+          setupServerKeepAlive(current, expandedConf);
+          // List handlers only expose capabilities from connected servers.
+          if (capabilities?.tools) broadcastToolListChanged();
+          if (capabilities?.prompts) broadcastPromptListChanged();
+          if (capabilities?.resources) broadcastResourceListChanged();
         })
         .catch(async (error) => {
           if (error instanceof QueuedConnectCancelledError) {
             logger.log(
               `Cancelled queued connection for server: ${name} (disabled, removed or superseded while queued)`,
             );
-            closeServerRuntime(serverInfo);
+            if (serverInfo.client === client) closeServerRuntime(serverInfo);
             return;
           }
 
           const info = liveServerInfo();
           if (!info) {
             logger.log(`Discarding superseded connection failure for server: ${name}`);
-            closeServerRuntime(serverInfo);
+            if (serverInfo.client === client) closeServerRuntime(serverInfo);
             return;
           }
 
