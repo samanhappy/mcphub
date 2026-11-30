@@ -1,3 +1,4 @@
+import type { SkillsDeliveryMode } from './hostedSkill.js';
 import type { FakeIpException } from './network.js';
 import type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -40,6 +41,8 @@ export interface IUser {
   stagingSalt?: string;
 }
 
+export type { SkillsDeliveryMode } from './hostedSkill.js';
+
 // Group interface for server grouping
 export interface IGroup {
   visibility?: 'private' | 'group' | 'public';
@@ -49,6 +52,7 @@ export interface IGroup {
   name: string; // Display name of the group
   description?: string; // Optional description of the group
   instructions?: string; // Sent as the MCP initialize instructions on this group's routes
+  skillsDelivery?: SkillsDeliveryMode; // How Skills are delivered on this group's routes (default: 'native')
   servers: string[] | IGroupServerConfig[]; // Array of server names or server configurations that belong to this group
   owner?: string; // Owner of the group, defaults to 'admin' user
 }
@@ -958,6 +962,7 @@ export interface AddGroupRequest {
   name: string; // Name of the group to add
   description?: string; // Optional description of the group
   instructions?: string; // Optional MCP initialize instructions for the group's routes
+  skillsDelivery?: SkillsDeliveryMode; // How Skills are delivered on this group's routes
   servers?: string[] | IGroupServerConfig[]; // Array of server names or server configurations
 }
 
@@ -1046,6 +1051,7 @@ export interface TemplateServerConfig extends Omit<ServerConfig, 'owner' | 'oaut
 export interface TemplateGroup {
   name: string;
   description?: string;
+  skillsDelivery?: SkillsDeliveryMode;
   servers: IGroupServerConfig[];
 }
 

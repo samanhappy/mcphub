@@ -9,6 +9,7 @@ import { Server } from '../db/entities/Server.js';
 import { CredentialBinding } from '../db/entities/CredentialBinding.js';
 import { Group } from '../db/entities/Group.js';
 import { expandServerConfig } from '../services/serverConfigEnvironment.js';
+import { SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { ServerConfig } from '../types/index.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
@@ -110,6 +111,7 @@ const declarationSchema = z.object({
         name,
         description: z.string().optional(),
         instructions: z.string().optional(),
+        skillsDelivery: z.enum(SKILLS_DELIVERY_MODES).optional(),
         owner: z.string().optional(),
         visibility: z.enum(['private', 'group', 'public']).optional(),
         sharedWithUserGroups: z.array(z.string()).optional(),
@@ -305,6 +307,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
         servers: group.servers,
         description: group.description ?? null,
         instructions: group.instructions ?? null,
+        skillsDelivery: group.skillsDelivery ?? null,
         owner: group.owner ?? null,
         visibility: group.visibility ?? null,
         sharedWithUserGroups: group.sharedWithUserGroups ?? null,

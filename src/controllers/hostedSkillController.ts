@@ -10,6 +10,7 @@ import {
   SkillInputError,
   SkillNameConflict,
   skillsAvailable,
+  updateGroupSkillLinks,
   updateSkillPublication,
 } from '../services/hostedSkillCatalog.js';
 import {
@@ -18,6 +19,7 @@ import {
   searchSkillsCatalog,
   SkillSearchError,
 } from '../services/hostedSkillImport.js';
+import { broadcastToolListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 
 const failure = (res: Response, status: number, message: string) =>
@@ -98,13 +100,15 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
   res.status(201).json({ success: true, data: skill });
 });
 
+const isIdList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((id) => typeof id === 'string');
+
 export const publishHostedSkill = withSkillsApi(async (req, res) => {
   const { enabled, global, groupIds } = req.body ?? {};
   if (
     typeof enabled !== 'boolean' ||
     typeof global !== 'boolean' ||
-    !Array.isArray(groupIds) ||
-    !groupIds.every((id: unknown) => typeof id === 'string')
+    !isIdList(groupIds)
   ) {
     throw new SkillInputError('Invalid Skill publication settings');
   }
@@ -112,22 +116,42 @@ export const publishHostedSkill = withSkillsApi(async (req, res) => {
   if (groupIds.some((id: string) => !validGroups.has(id))) {
     throw new SkillInputError('Unknown publication group');
   }
-  const skill = updateSkillPublication(req.params.id, {
+  const result = updateSkillPublication(req.params.id, {
     enabled,
     global,
     groupIds: [...new Set<string>(groupIds)],
   });
-  if (!skill) {
+  if (!result) {
     failure(res, 404, 'Skill not found');
     return;
   }
-  res.json({ success: true, data: skill });
+  if (result.publicationChanged) broadcastToolListChanged();
+  res.json({ success: true, data: result.skill });
+});
+
+export const updateGroupHostedSkills = withSkillsApi(async (req, res) => {
+  const { add, remove } = req.body ?? {};
+  if (!isIdList(add) || !isIdList(remove)) throw new SkillInputError('Invalid Skill link changes');
+  const additions = new Set(add);
+  const removals = new Set(remove);
+  if (remove.some((id) => additions.has(id))) {
+    throw new SkillInputError('A Skill cannot be added and removed in the same request');
+  }
+  const group = await getGroupDao().findById(req.params.id);
+  if (!group) {
+    failure(res, 404, 'Group not found');
+    return;
+  }
+  const data = updateGroupSkillLinks(group.id, additions, removals, broadcastToolListChanged);
+  res.json({ success: true, data });
 });
 
 export const deleteHostedSkill = withSkillsApi((req, res) => {
-  if (!removeSkill(req.params.id)) {
+  const result = removeSkill(req.params.id);
+  if (!result) {
     failure(res, 404, 'Skill not found');
     return;
   }
+  if (result.wasPublished) broadcastToolListChanged();
   res.json({ success: true });
 });

@@ -9,6 +9,7 @@ import {
   IGroupServerConfig,
   ServerConfig,
 } from '../types/index.js';
+import { isSkillsDeliveryMode } from '../types/hostedSkill.js';
 import { getServerDao, getGroupDao } from '../dao/index.js';
 import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { isPrivilegedServerConfig } from '../utils/serverConfigValidation.js';
@@ -491,6 +492,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const normalizedGroups = selectedGroups.map((group) => ({
     name: group.name,
     description: group.description,
+    ...(group.skillsDelivery ? { skillsDelivery: group.skillsDelivery } : {}),
     servers: group.servers.map((s) =>
       typeof s === 'string'
         ? { name: s, tools: 'all' as const, prompts: 'all' as const, resources: 'all' as const }
@@ -583,8 +585,11 @@ function validateTemplate(data: unknown): data is ConfigTemplate {
   if (typeof t.version !== 'string') return false;
   if (typeof t.name !== 'string') return false;
   if (!t.servers || typeof t.servers !== 'object') return false;
-  if (!Array.isArray(t.groups)) return false;
-  return true;
+  return Array.isArray(t.groups) && t.groups.every((group: unknown) => {
+    if (!group || typeof group !== 'object') return false;
+    const { skillsDelivery } = group as { skillsDelivery?: unknown };
+    return skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery);
+  });
 }
 
 /**
@@ -698,6 +703,7 @@ export async function importTemplate(
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
+        { skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
         details.push({ type: 'group', name: groupDef.name, action: 'created' });

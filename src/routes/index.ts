@@ -220,6 +220,7 @@ import {
   listHostedSkills,
   previewHostedSkillFile,
   publishHostedSkill,
+  updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
 import {
@@ -426,6 +427,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/groups', createNewGroup);
   authenticatedRouter.post('/groups/batch', batchCreateGroups);
   authenticatedRouter.put('/groups/:id', updateExistingGroup);
+  authenticatedRouter.patch('/groups/:id/skills', requireAdminMiddleware, updateGroupHostedSkills);
   authenticatedRouter.delete('/groups/:id', deleteExistingGroup);
   authenticatedRouter.post('/groups/:id/servers', addServerToExistingGroup);
   authenticatedRouter.delete('/groups/:id/servers/:serverName', removeServerFromExistingGroup);
