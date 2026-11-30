@@ -215,6 +215,16 @@ jest.mock('../../src/controllers/hostedInternalController.js', () => ({
   getHostedInternalRuntimeCatalog: routeHandler,
 }));
 
+jest.mock('../../src/controllers/hostedSkillController.js', () => ({
+  listHostedSkills: routeHandler,
+  discoverHostedSkills: routeHandler,
+  previewHostedSkillFile: routeHandler,
+  uploadSkillDirectory: uploadMiddleware,
+  importHostedSkill: routeHandler,
+  publishHostedSkill: routeHandler,
+  deleteHostedSkill: routeHandler,
+}));
+
 jest.mock('../../src/controllers/templateController.js', () => ({
   exportConfigTemplate: routeHandler,
   exportGroupAsTemplate: routeHandler,
