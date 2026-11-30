@@ -15,6 +15,8 @@ import {
   type SkillEntry,
   type SkillPreview,
   type SkillPublication,
+  type SkillPublicationUpdate,
+  type SkillVisibility,
 } from '../types/hostedSkill.js';
 
 export const skillsAvailable = () => !isReplicaMode() && !isHostedModeEnabled();
@@ -93,11 +95,46 @@ const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmat
   throw new SkillInputError('Invalid SKILL.md frontmatter or name does not match its directory');
 };
 
+const isSkillVisibility = (value: unknown): value is SkillVisibility =>
+  value === 'private' || value === 'group' || value === 'public';
+
+const normalizeShareList = (values: unknown): string[] | undefined => {
+  if (!Array.isArray(values)) return undefined;
+  const normalized = [
+    ...new Set(
+      values
+        .filter((entry): entry is string => typeof entry === 'string')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return normalized.length > 0 ? normalized : undefined;
+};
+
+const normalizeSkillAccess = (skill: HostedSkill): HostedSkill => {
+  const owner = typeof skill.owner === 'string' && skill.owner.trim() ? skill.owner.trim() : 'admin';
+  const visibility: SkillVisibility = isSkillVisibility(skill.visibility)
+    ? skill.visibility
+    : 'private';
+  const sharedWithUsers =
+    visibility === 'group' ? normalizeShareList(skill.sharedWithUsers) : undefined;
+  const sharedWithUserGroups =
+    visibility === 'group' ? normalizeShareList(skill.sharedWithUserGroups) : undefined;
+  skill.owner = owner;
+  skill.visibility = visibility;
+  if (sharedWithUsers) skill.sharedWithUsers = sharedWithUsers;
+  else delete skill.sharedWithUsers;
+  if (sharedWithUserGroups) skill.sharedWithUserGroups = sharedWithUserGroups;
+  else delete skill.sharedWithUserGroups;
+  return skill;
+};
+
 export function buildSkillSnapshot(
   directory: string,
   source: HostedSkillSource,
   files: InputFile[],
   id: string = randomUUID(),
+  owner = 'admin',
 ): Snapshot & { contents: Buffer[] } {
   if (
     files.length > MAX_SKILL_FILES ||
@@ -143,6 +180,8 @@ export function buildSkillSnapshot(
       id,
       name: frontmatter.name,
       description: frontmatter.description,
+      owner: owner.trim() || 'admin',
+      visibility: 'private',
       source,
       enabled: false,
       global: false,
@@ -195,7 +234,10 @@ function readMetadata(root: string, name: string): Snapshot | undefined {
   const bytes = readRegularFile(join(directory, metadataFile), 8 * MAX_SKILL_BYTES);
   if (!bytes) return;
   const snapshot: Snapshot = JSON.parse(bytes.toString('utf8'));
-  if (snapshot.skill.name === name && skillIdPattern.test(snapshot.skill.id)) return snapshot;
+  if (snapshot.skill.name === name && skillIdPattern.test(snapshot.skill.id)) {
+    normalizeSkillAccess(snapshot.skill);
+    return snapshot;
+  }
 }
 
 function writeMetadata(directory: string, snapshot: Snapshot) {
@@ -280,8 +322,18 @@ function prepareStore(): string {
           })),
           entry.slice(0, -5),
         );
-        const { enabled, global, groupIds } = legacy.skill;
-        Object.assign(snapshot.skill, { enabled, global, groupIds });
+        const { enabled, global, groupIds, owner, visibility, sharedWithUsers, sharedWithUserGroups } =
+          legacy.skill;
+        Object.assign(snapshot.skill, {
+          enabled,
+          global,
+          groupIds,
+          ...(owner !== undefined ? { owner } : {}),
+          ...(visibility !== undefined ? { visibility } : {}),
+          ...(sharedWithUsers !== undefined ? { sharedWithUsers } : {}),
+          ...(sharedWithUserGroups !== undefined ? { sharedWithUserGroups } : {}),
+        });
+        normalizeSkillAccess(snapshot.skill);
         const current = readMetadata(root, snapshot.skill.name);
         const metadata = { skill: snapshot.skill, entries: snapshot.entries };
         if (JSON.stringify(current) !== JSON.stringify(metadata)) {
@@ -314,6 +366,10 @@ function readSnapshot(root: string, id: string): Snapshot | undefined {
   }
 }
 
+export function readSkillSnapshotById(id: string): Snapshot | undefined {
+  return readSnapshot(prepareStore(), id);
+}
+
 export function readSkillPreview(id: string, path: string): SkillPreview | undefined {
   validateSkillPath(path);
   const snapshot = readSnapshot(prepareStore(), id);
@@ -343,16 +399,42 @@ const publishedTargets = (skill: SkillPublication): string[] =>
 
 export function updateSkillPublication(
   id: string,
-  publication: SkillPublication,
+  publication: SkillPublicationUpdate,
 ): { skill: HostedSkill; publicationChanged: boolean } | undefined {
   const root = prepareStore();
   const snapshot = readSnapshot(root, id);
   if (!snapshot) return;
-  const publicationChanged = !isDeepStrictEqual(
+  const nextVisibility: SkillVisibility = publication.visibility ?? snapshot.skill.visibility;
+  const nextSharedUsers =
+    nextVisibility === 'group'
+      ? publication.sharedWithUsers !== undefined
+        ? normalizeShareList(publication.sharedWithUsers)
+        : snapshot.skill.sharedWithUsers
+      : undefined;
+  const nextSharedUserGroups =
+    nextVisibility === 'group'
+      ? publication.sharedWithUserGroups !== undefined
+        ? normalizeShareList(publication.sharedWithUserGroups)
+        : snapshot.skill.sharedWithUserGroups
+      : undefined;
+  const targetsChanged = !isDeepStrictEqual(
     publishedTargets(snapshot.skill),
     publishedTargets(publication),
   );
-  Object.assign(snapshot.skill, publication);
+  const accessChanged =
+    (snapshot.skill.enabled || publication.enabled) &&
+    (snapshot.skill.visibility !== nextVisibility ||
+      !isDeepStrictEqual(snapshot.skill.sharedWithUsers ?? [], nextSharedUsers ?? []) ||
+      !isDeepStrictEqual(snapshot.skill.sharedWithUserGroups ?? [], nextSharedUserGroups ?? []));
+  const publicationChanged = targetsChanged || accessChanged;
+  snapshot.skill.enabled = publication.enabled;
+  snapshot.skill.global = publication.global;
+  snapshot.skill.groupIds = publication.groupIds;
+  snapshot.skill.visibility = nextVisibility;
+  if (nextSharedUsers) snapshot.skill.sharedWithUsers = nextSharedUsers;
+  else delete snapshot.skill.sharedWithUsers;
+  if (nextSharedUserGroups) snapshot.skill.sharedWithUserGroups = nextSharedUserGroups;
+  else delete snapshot.skill.sharedWithUserGroups;
   writeMetadata(containedPath(root, snapshot.skill.name), snapshot);
   return { skill: snapshot.skill, publicationChanged };
 }
@@ -362,10 +444,11 @@ export function updateGroupSkillLinks(
   add: Set<string>,
   remove: Set<string>,
   onPublicationChanged: () => void,
+  canSelect?: (skill: HostedSkill) => boolean,
 ): HostedSkill[] {
   const root = prepareStore();
-  const affected = Array.from(storedSnapshots(root)).filter(({ skill }) =>
-    add.has(skill.id) || remove.has(skill.id),
+  const affected = Array.from(storedSnapshots(root)).filter(
+    ({ skill }) => (add.has(skill.id) || remove.has(skill.id)) && (!canSelect || canSelect(skill)),
   );
   if (affected.length !== add.size + remove.size) throw new SkillInputError('Unknown Skill');
 
@@ -386,6 +469,33 @@ export function updateGroupSkillLinks(
     if (publicationChanged) onPublicationChanged();
   }
   return affected.map(({ skill }) => skill);
+}
+
+export function removeUserFromSkillShares(username: string): boolean {
+  if (!skillsAvailable()) return false;
+  const root = prepareStore();
+  let publicationChanged = false;
+  for (const snapshot of storedSnapshots(root)) {
+    const shared = snapshot.skill.sharedWithUsers;
+    if (!shared?.includes(username)) continue;
+    const remaining = shared.filter((name) => name !== username);
+    if (remaining.length > 0) snapshot.skill.sharedWithUsers = remaining;
+    else delete snapshot.skill.sharedWithUsers;
+    writeMetadata(containedPath(root, snapshot.skill.name), snapshot);
+    publicationChanged ||= publishedTargets(snapshot.skill).length > 0;
+  }
+  return publicationChanged;
+}
+
+export function isUsernameReferencedBySkills(username: string): boolean {
+  if (!skillsAvailable()) return false;
+  const root = prepareStore();
+  for (const { skill } of storedSnapshots(root)) {
+    if (skill.owner === username || skill.sharedWithUsers?.includes(username) === true) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function removeSkill(id: string): { wasPublished: boolean } | undefined {

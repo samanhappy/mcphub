@@ -307,6 +307,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [normalizeToolNames, setNormalizeToolNames] = useState(false);
   const [nameSeparator, setNameSeparator] = useState<string>('-');
   const [skillImportProxy, setSkillImportProxy] = useState('server');
+  const [allowUserSkillImport, setAllowUserSkillImport] = useState(false);
   const [enableSessionRebuild, setEnableSessionRebuild] = useState<boolean>(false);
   const [fakeIpExceptions, setFakeIpExceptions] = useState<FakeIpException[]>([]);
   const [allowedCidrs, setAllowedCidrs] = useState<string[]>([]);
@@ -509,6 +510,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setAllowedCidrs(data.data?.systemConfig?.network?.allowedCidrs ?? []);
         setNormalizeToolNames(data.data?.systemConfig?.normalizeToolNames === true);
         setSkillImportProxy(data.data?.systemConfig?.install?.skillImportProxy ?? 'server');
+        setAllowUserSkillImport(data.data?.systemConfig?.install?.allowUserSkillImport === true);
       }
       if (data.success && data.data?.systemConfig?.nameSeparator !== undefined) {
         setNameSeparator(data.data.systemConfig.nameSeparator);
@@ -603,17 +605,28 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   );
 
   const updateInstallConfigBatch = useCallback(
-    async (updates: Partial<InstallConfig & { skillImportProxy?: string }>) =>
+    async (
+      updates: Partial<
+        InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }
+      >,
+    ) =>
       runSystemConfigUpdate(
         'install',
         { install: updates },
         () => {
-          const { skillImportProxy: nextProxy, ...installFields } = updates;
+          const {
+            skillImportProxy: nextProxy,
+            allowUserSkillImport: nextAllowImport,
+            ...installFields
+          } = updates;
           if (Object.keys(installFields).length > 0) {
             setInstallConfig((prev) => ({ ...prev, ...installFields }));
           }
           if (nextProxy !== undefined) {
             setSkillImportProxy(nextProxy);
+          }
+          if (nextAllowImport !== undefined) {
+            setAllowUserSkillImport(nextAllowImport);
           }
         },
         'errors.failedToUpdateInstallConfig',
@@ -630,6 +643,18 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         () => setSkillImportProxy(value),
         'skills.proxySaveFailed',
         'Failed to update skill import proxy',
+      ),
+    [runSystemConfigUpdate],
+  );
+
+  const updateAllowUserSkillImport = useCallback(
+    async (value: boolean): Promise<boolean> =>
+      runSystemConfigUpdate(
+        'allowUserSkillImport',
+        { install: { allowUserSkillImport: value } },
+        () => setAllowUserSkillImport(value),
+        'errors.failedToUpdateInstallConfig',
+        'Failed to update skill import permission',
       ),
     [runSystemConfigUpdate],
   );
@@ -1001,6 +1026,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,
       allowedCidrs,
@@ -1022,6 +1048,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,
       allowedCidrs,
@@ -1048,6 +1075,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateInstallConfig,
       updateInstallConfigBatch,
       updateSkillImportProxy,
+      updateAllowUserSkillImport,
       updateSmartRoutingConfig,
       updateSmartRoutingConfigBatch,
       updateToolResultCompressionConfig,
@@ -1085,6 +1113,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateInstallConfig,
       updateInstallConfigBatch,
       updateSkillImportProxy,
+      updateAllowUserSkillImport,
       updateSmartRoutingConfig,
       updateSmartRoutingConfigBatch,
       updateToolResultCompressionConfig,

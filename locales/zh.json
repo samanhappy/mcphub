@@ -1,6 +1,12 @@
 {
   "skills": {
     "about": "技能简介",
+    "owner": "所有者",
+    "visibilityDescription": "私有技能仅所有者和管理员可见。共享技能对选定用户和用户组可见。公开技能对所有已认证用户可见。",
+    "shareWithUsersDescription": "选定用户可以查看和使用此技能，但无法编辑或删除。",
+    "noMutableGroups": "创建一个由你拥有的分组后，即可将此技能发布到该端点。",
+    "allowUserImport": "允许用户导入技能",
+    "allowUserImportHelp": "允许非管理员用户从本地文件夹、GitHub 或 skills.sh 导入技能。关闭后，用户仍可管理自己已有的技能。",
     "managePublication": "管理发布",
     "targetAdded": "将新增",
     "targetRemoved": "将移除",

@@ -1,10 +1,11 @@
 import type { Request, RequestHandler, Response } from 'express';
 import multer from 'multer';
-import { getGroupDao } from '../dao/DaoFactory.js';
+import { getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
 import {
   listSkillSnapshots,
   MAX_SKILL_BYTES,
   readSkillPreview,
+  readSkillSnapshotById,
   removeSkill,
   saveSkillSnapshot,
   SkillInputError,
@@ -19,11 +20,70 @@ import {
   searchSkillsCatalog,
   SkillSearchError,
 } from '../services/hostedSkillImport.js';
+import { canMutateGroup } from '../services/groupService.js';
 import { broadcastToolListChanged } from '../services/mcpService.js';
+import { getDataService } from '../services/services.js';
+import { UserContextService } from '../services/userContextService.js';
+import type { HostedSkill } from '../types/hostedSkill.js';
+import type { IUser } from '../types/index.js';
+import { validateGroupAccess } from '../utils/groupAccess.js';
 import { logger } from '../utils/logger.js';
 
 const failure = (res: Response, status: number, message: string) =>
   res.status(status).json({ success: false, message });
+
+const getRequestUser = (req: Request): IUser | undefined =>
+  ((req as Request & { user?: IUser }).user ??
+    UserContextService.getInstance().getCurrentUser() ??
+    undefined);
+
+const canViewSkillForUser = (skill: HostedSkill, user?: IUser): boolean => {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  if (!user.username) return false;
+  return getDataService().filterData([skill], user).length > 0;
+};
+
+const canMutateSkill = (skill: HostedSkill, user?: IUser): boolean => {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  if (!user.username) return false;
+  return (skill.owner?.trim() || 'admin') === user.username;
+};
+
+const getVisibleGroupIds = async (user?: IUser): Promise<Set<string> | undefined> => {
+  if (!user || user.isAdmin) return undefined;
+  const groups = await getGroupDao().findAll();
+  return new Set(
+    getDataService()
+      .filterData(groups, user)
+      .map((group: { id: string }) => group.id),
+  );
+};
+
+const presentSkill = (
+  skill: HostedSkill,
+  user: IUser | undefined,
+  visibleGroupIds?: Set<string>,
+): HostedSkill => {
+  if (user?.isAdmin) return skill;
+  const groupIds = visibleGroupIds
+    ? skill.groupIds.filter((id) => visibleGroupIds.has(id))
+    : skill.groupIds;
+  if (canMutateSkill(skill, user)) {
+    return { ...skill, groupIds };
+  }
+  const { sharedWithUsers: _users, sharedWithUserGroups: _groups, ...rest } = skill;
+  return { ...rest, groupIds };
+};
+
+const isUserSkillImportAllowed = async (user?: IUser): Promise<boolean> => {
+  if (!user) return false;
+  if (user.isAdmin) return true;
+  if (!user.username) return false;
+  const systemConfig = await getSystemConfigDao().get({ failClosed: true });
+  return systemConfig?.install?.allowUserSkillImport === true;
+};
 
 export const withSkillsApi =
   (handle: (req: Request, res: Response) => Promise<void> | void): RequestHandler =>
@@ -52,6 +112,23 @@ export const withSkillsApi =
     }
   };
 
+export const requireSkillImportAllowed: RequestHandler = async (req, res, next) => {
+  if (!skillsAvailable()) {
+    failure(res, 503, 'The Skills catalog is available in single-instance mode');
+    return;
+  }
+  try {
+    if (!(await isUserSkillImportAllowed(getRequestUser(req)))) {
+      failure(res, 403, 'Skill import is disabled for non-admin users');
+      return;
+    }
+    next();
+  } catch (error) {
+    logger.error('Failed to verify Skill import permission', error);
+    failure(res, 500, 'Skills catalog request failed');
+  }
+};
+
 const receiveDirectory = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: Math.ceil((MAX_SKILL_BYTES * 4) / 3) + 1024 * 1024, files: 1, fields: 0 },
@@ -68,13 +145,28 @@ export const uploadSkillDirectory: RequestHandler = (req, res, next) => {
   });
 };
 
-export const listHostedSkills = withSkillsApi((_req, res) => {
-  res.json({ success: true, data: listSkillSnapshots(({ skill }) => skill) });
+export const listHostedSkills = withSkillsApi(async (req, res) => {
+  const user = getRequestUser(req);
+  if (!user || (!user.isAdmin && !user.username)) {
+    failure(res, 403, 'Authentication required');
+    return;
+  }
+  const visibleGroupIds = await getVisibleGroupIds(user);
+  const skills = listSkillSnapshots(({ skill }) => skill)
+    .filter((skill) => canViewSkillForUser(skill, user))
+    .map((skill) => presentSkill(skill, user, visibleGroupIds));
+  res.json({ success: true, data: skills });
 });
 
 export const previewHostedSkillFile = withSkillsApi((req, res) => {
+  const user = getRequestUser(req);
   const { path } = req.query;
   if (typeof path !== 'string') throw new SkillInputError('Provide a Skill file path');
+  const snapshot = readSkillSnapshotById(req.params.id);
+  if (!snapshot || !canViewSkillForUser(snapshot.skill, user)) {
+    failure(res, 404, 'Skill file not found');
+    return;
+  }
   const preview = readSkillPreview(req.params.id, path);
   if (!preview) {
     failure(res, 404, 'Skill file not found');
@@ -83,11 +175,38 @@ export const previewHostedSkillFile = withSkillsApi((req, res) => {
   res.set('Cache-Control', 'private, no-store').json({ success: true, data: preview });
 });
 
+export const getHostedSkillShareCandidates = withSkillsApi(async (req, res) => {
+  const user = getRequestUser(req);
+  const snapshot = readSkillSnapshotById(req.params.id);
+  if (!snapshot || !canMutateSkill(snapshot.skill, user)) {
+    failure(res, 404, 'Skill not found');
+    return;
+  }
+  const users = await getUserDao().findAll();
+  res.json({
+    success: true,
+    userGroups: [...new Set(users.flatMap((entry) => entry.userGroups ?? []))].sort(),
+    data: users
+      .map((entry) => entry.username)
+      .filter((username) => username !== snapshot.skill.owner)
+      .sort((a, b) => a.localeCompare(b)),
+  });
+});
+
 export const discoverHostedSkills = withSkillsApi(async (req, res) => {
+  if (!(await isUserSkillImportAllowed(getRequestUser(req)))) {
+    failure(res, 403, 'Skill import is disabled for non-admin users');
+    return;
+  }
   res.json({ success: true, data: await searchSkillsCatalog(req.query.q) });
 });
 
 export const importHostedSkill = withSkillsApi(async (req, res) => {
+  const user = getRequestUser(req);
+  if (!(await isUserSkillImportAllowed(user))) {
+    failure(res, 403, 'Skill import is disabled for non-admin users');
+    return;
+  }
   const url: unknown = req.body?.url;
   const snapshot = req.file
     ? importSkillDirectory(req.file.buffer)
@@ -96,6 +215,8 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
       : undefined;
   if (!snapshot)
     throw new SkillInputError('Provide a directory, GitHub directory URL, or skills.sh Skill URL');
+  snapshot.skill.owner = user?.username?.trim() || 'admin';
+  snapshot.skill.visibility = 'private';
   const skill = saveSkillSnapshot(snapshot);
   res.status(201).json({ success: true, data: skill });
 });
@@ -104,7 +225,18 @@ const isIdList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((id) => typeof id === 'string');
 
 export const publishHostedSkill = withSkillsApi(async (req, res) => {
-  const { enabled, global, groupIds } = req.body ?? {};
+  const user = getRequestUser(req);
+  const snapshot = readSkillSnapshotById(req.params.id);
+  if (!snapshot || !canViewSkillForUser(snapshot.skill, user)) {
+    failure(res, 404, 'Skill not found');
+    return;
+  }
+  if (!canMutateSkill(snapshot.skill, user)) {
+    failure(res, 403, 'Only the Skill owner or an administrator can modify this Skill');
+    return;
+  }
+  const { enabled, global, groupIds, visibility, sharedWithUsers, sharedWithUserGroups } =
+    req.body ?? {};
   if (
     typeof enabled !== 'boolean' ||
     typeof global !== 'boolean' ||
@@ -112,24 +244,59 @@ export const publishHostedSkill = withSkillsApi(async (req, res) => {
   ) {
     throw new SkillInputError('Invalid Skill publication settings');
   }
-  const validGroups = new Set((await getGroupDao().findAll()).map(({ id }) => id));
-  if (groupIds.some((id: string) => !validGroups.has(id))) {
-    throw new SkillInputError('Unknown publication group');
+  const accessError = validateGroupAccess({ visibility, sharedWithUsers, sharedWithUserGroups });
+  if (accessError) {
+    throw new SkillInputError(accessError);
+  }
+  if (!user?.isAdmin && global !== snapshot.skill.global) {
+    failure(res, 403, 'Only administrators can publish Skills globally');
+    return;
+  }
+  const allGroups = await getGroupDao().findAll();
+  const groupById = new Map(allGroups.map((group) => [group.id, group]));
+  for (const id of groupIds) {
+    const group = groupById.get(id);
+    if (!group) {
+      throw new SkillInputError('Unknown publication group');
+    }
+    if (!user?.isAdmin && !canMutateGroup(group) && !snapshot.skill.groupIds.includes(id)) {
+      failure(res, 403, 'You do not have permission to publish to one or more selected groups');
+      return;
+    }
+  }
+  const requestedUniqueIds = [...new Set<string>(groupIds)];
+  let finalGroupIds = requestedUniqueIds;
+  if (!user?.isAdmin) {
+    // Preserve links on groups the Skill owner cannot mutate (e.g. linked by another group owner).
+    const preservedUnmutableIds = snapshot.skill.groupIds.filter((id) => {
+      const group = groupById.get(id);
+      return group !== undefined && !canMutateGroup(group);
+    });
+    const mutableRequestedIds = requestedUniqueIds.filter((id) => {
+      const group = groupById.get(id);
+      return group !== undefined && canMutateGroup(group);
+    });
+    finalGroupIds = [...new Set<string>([...mutableRequestedIds, ...preservedUnmutableIds])];
   }
   const result = updateSkillPublication(req.params.id, {
     enabled,
     global,
-    groupIds: [...new Set<string>(groupIds)],
+    groupIds: finalGroupIds,
+    ...(visibility !== undefined ? { visibility } : {}),
+    ...(sharedWithUsers !== undefined ? { sharedWithUsers } : {}),
+    ...(sharedWithUserGroups !== undefined ? { sharedWithUserGroups } : {}),
   });
   if (!result) {
     failure(res, 404, 'Skill not found');
     return;
   }
   if (result.publicationChanged) broadcastToolListChanged();
-  res.json({ success: true, data: result.skill });
+  const visibleGroupIds = await getVisibleGroupIds(user);
+  res.json({ success: true, data: presentSkill(result.skill, user, visibleGroupIds) });
 });
 
 export const updateGroupHostedSkills = withSkillsApi(async (req, res) => {
+  const user = getRequestUser(req);
   const { add, remove } = req.body ?? {};
   if (!isIdList(add) || !isIdList(remove)) throw new SkillInputError('Invalid Skill link changes');
   const additions = new Set(add);
@@ -142,11 +309,35 @@ export const updateGroupHostedSkills = withSkillsApi(async (req, res) => {
     failure(res, 404, 'Group not found');
     return;
   }
-  const data = updateGroupSkillLinks(group.id, additions, removals, broadcastToolListChanged);
-  res.json({ success: true, data });
+  if (!user?.isAdmin && !canMutateGroup(group)) {
+    failure(res, 403, 'You do not have permission to manage Skills for this group');
+    return;
+  }
+  const data = updateGroupSkillLinks(
+    group.id,
+    additions,
+    removals,
+    broadcastToolListChanged,
+    user?.isAdmin ? undefined : (skill) => canViewSkillForUser(skill, user),
+  );
+  const visibleGroupIds = await getVisibleGroupIds(user);
+  res.json({
+    success: true,
+    data: data.map((skill) => presentSkill(skill, user, visibleGroupIds)),
+  });
 });
 
 export const deleteHostedSkill = withSkillsApi((req, res) => {
+  const user = getRequestUser(req);
+  const snapshot = readSkillSnapshotById(req.params.id);
+  if (!snapshot || !canViewSkillForUser(snapshot.skill, user)) {
+    failure(res, 404, 'Skill not found');
+    return;
+  }
+  if (!canMutateSkill(snapshot.skill, user)) {
+    failure(res, 403, 'Only the Skill owner or an administrator can delete this Skill');
+    return;
+  }
   const result = removeSkill(req.params.id);
   if (!result) {
     failure(res, 404, 'Skill not found');

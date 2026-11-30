@@ -226,6 +226,11 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
           );
         }
       }
+      const { removeUserFromSkillShares } = await import('./hostedSkillCatalog.js');
+      if (removeUserFromSkillShares(username)) {
+        const { broadcastToolListChanged } = await import('./mcpService.js');
+        broadcastToolListChanged();
+      }
     }
     return userToDelete ? await userDao.delete(username) : false;
   }).catch((error) => {

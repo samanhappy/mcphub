@@ -497,6 +497,7 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
               systemConfig: {
                 install: {
                   baseUrl: systemConfigForResponse.install?.baseUrl,
+                  allowUserSkillImport: systemConfigForResponse.install?.allowUserSkillImport === true,
                 },
               },
               bearerKeys: settings.bearerKeys?.filter(
@@ -2367,6 +2368,14 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
       return;
     }
+    const allowUserSkillImport: unknown = install?.allowUserSkillImport;
+    if (allowUserSkillImport !== undefined && typeof allowUserSkillImport !== 'boolean') {
+      res.status(400).json({
+        success: false,
+        message: 'install.allowUserSkillImport must be a boolean',
+      });
+      return;
+    }
     const { smartRouting } = migrateLegacySmartRoutingConfig(requestSmartRouting);
 
     let fileStagingUpdate: ReturnType<typeof normalizeFileStagingSettings>;
@@ -2394,7 +2403,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       (typeof install.pythonIndexUrl === 'string' ||
         typeof install.npmRegistry === 'string' ||
         typeof install.baseUrl === 'string' ||
-        skillImportProxy !== undefined);
+        skillImportProxy !== undefined ||
+        typeof allowUserSkillImport === 'boolean');
 
     const hasSmartRoutingUpdate =
       smartRouting &&
@@ -2695,6 +2705,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.install.baseUrl = install.baseUrl;
       }
       if (skillImportProxy !== undefined) systemConfig.install.skillImportProxy = skillImportProxy;
+      if (typeof allowUserSkillImport === 'boolean') {
+        systemConfig.install.allowUserSkillImport = allowUserSkillImport;
+      }
     }
 
     // Track smartRouting state and configuration changes

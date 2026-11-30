@@ -6,7 +6,8 @@ import { getGroupLookupName } from '../utils/mcpRouteNames.js';
 import { RequestContextService } from './requestContextService.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { UserContextService } from './userContextService.js';
-import type { SkillPublication } from '../types/hostedSkill.js';
+import { getDataService } from './services.js';
+import type { HostedSkill } from '../types/hostedSkill.js';
 import {
   describeSkillEntry,
   findSkillSnapshot,
@@ -66,19 +67,25 @@ export function clientCanUseNativeSkills(mode: SkillsDeliveryMode): boolean {
   return Object.prototype.hasOwnProperty.call(extensions, SKILLS_EXTENSION_ID);
 }
 
+const canUserSeeSkill = (skill: HostedSkill): boolean => {
+  const user = UserContextService.getInstance().getCurrentUser();
+  if (!user || user.isAdmin) return true;
+  return getDataService().filterData([skill], user).length > 0;
+};
+
 export async function getPublicationFilter(
   routeGroup?: string,
   options?: { allowNativeOnly?: boolean },
-): Promise<(skill: SkillPublication) => boolean> {
+): Promise<(skill: HostedSkill) => boolean> {
   if (!skillsAvailable()) return () => false;
   const target = resolveLookupTarget(routeGroup);
-  if (!target) return (skill) => skill.enabled && skill.global;
+  if (!target) return (skill) => skill.enabled && skill.global && canUserSeeSkill(skill);
   const group = await resolveAccessibleSkillGroup(routeGroup);
   if (!group || group.skillsDelivery === 'off') return () => false;
   if (options?.allowNativeOnly && group.skillsDelivery === 'tools') {
     return () => false;
   }
-  return (skill) => skill.enabled && skill.groupIds.includes(group.id);
+  return (skill) => skill.enabled && skill.groupIds.includes(group.id) && canUserSeeSkill(skill);
 }
 
 async function getVisibleSnapshot(uri: string) {

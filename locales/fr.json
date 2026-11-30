@@ -1,6 +1,12 @@
 {
   "skills": {
     "about": "À propos de cette Skill",
+    "owner": "Propriétaire",
+    "visibilityDescription": "Les Skills privées ne sont visibles que par le propriétaire et les administrateurs. Les Skills partagées sont visibles par les utilisateurs et groupes d’utilisateurs sélectionnés. Les Skills publiques sont visibles par tous les utilisateurs authentifiés.",
+    "shareWithUsersDescription": "Les utilisateurs sélectionnés peuvent consulter et utiliser cette Skill, mais ne peuvent ni la modifier ni la supprimer.",
+    "noMutableGroups": "Créez un groupe dont vous êtes propriétaire pour publier cette Skill sur un point d’accès.",
+    "allowUserImport": "Autoriser les utilisateurs à importer des Skills",
+    "allowUserImportHelp": "Permet aux utilisateurs non administrateurs d’importer des Skills depuis des dossiers locaux, GitHub ou skills.sh. Lorsqu’elle est désactivée, les propriétaires peuvent toujours gérer leurs Skills existantes.",
     "managePublication": "Gérer la publication",
     "targetAdded": "Sera ajouté",
     "targetRemoved": "Sera retiré",

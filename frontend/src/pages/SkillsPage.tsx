@@ -25,9 +25,17 @@ import type { ApiResponse } from '@/types';
 import { apiDelete, apiGet, apiPut, apiRequest } from '@/utils/fetchInterceptor';
 import type {
   HostedSkill,
-  SkillPublication,
+  SkillPublicationUpdate,
   SkillSearchResult,
+  SkillVisibility,
 } from '../../../src/types/hostedSkill';
+
+const visibilityShortKey = (visibility?: SkillVisibility) =>
+  visibility === 'group'
+    ? 'server.visibilityGroupShort'
+    : visibility === 'public'
+      ? 'server.visibilityPublicShort'
+      : 'server.visibilityPrivateShort';
 
 const readBase64 = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -216,11 +224,12 @@ function SkillImportDialog({
 function SkillProxySettings({ hidden }: { hidden: boolean }) {
   const { t } = useTranslation();
   const { showToast } = useToast();
-  const { skillImportProxy, initialLoading: loading } = useRuntimeSettings();
-  const { fetchSettings } = useSettingsActions();
+  const { skillImportProxy, allowUserSkillImport, initialLoading: loading } = useRuntimeSettings();
+  const { fetchSettings, updateAllowUserSkillImport, isSectionSaving } = useSettingsActions();
   const [proxyMode, setProxyMode] = useState('server');
   const [proxyAddress, setProxyAddress] = useState('');
   const [savingSkillProxy, setSavingSkillProxy] = useState(false);
+  const savingAllowImport = isSectionSaving('allowUserSkillImport');
   useEffect(() => {
     const custom = skillImportProxy !== 'direct' && skillImportProxy !== 'server';
     setProxyMode(custom ? 'custom' : skillImportProxy);
@@ -250,56 +259,76 @@ function SkillProxySettings({ hidden }: { hidden: boolean }) {
       role="tabpanel"
       aria-labelledby="skills-tab-configuration"
       hidden={hidden}
-      className="hub-card skill-toolbar max-w-3xl"
+      className="max-w-3xl space-y-4"
     >
-      <div className="mb-5 flex items-start gap-3">
-        <span className="skill-emblem size-9">
-          <Settings2 size={18} aria-hidden="true" />
-        </span>
-        <div>
-          <h2 className="text-base font-semibold">{t('skills.proxySettings')}</h2>
-          <p className="skill-description">{t('skills.proxyHelp')}</p>
+      <div className="hub-card skill-toolbar">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-semibold">{t('skills.allowUserImport')}</h2>
+            <p className="skill-description">{t('skills.allowUserImportHelp')}</p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 pt-0.5 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={allowUserSkillImport}
+              disabled={loading || savingAllowImport}
+              onChange={(event) => void updateAllowUserSkillImport(event.target.checked)}
+            />
+            <span>{t(allowUserSkillImport ? 'skills.enabled' : 'skills.disabled')}</span>
+          </label>
         </div>
       </div>
-      <form onSubmit={saveSkillProxy} className="space-y-4">
-        <fieldset disabled={loading || savingSkillProxy}>
-          <legend className="hub-sect mb-2">{t('skills.proxyMode')}</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(['server', 'direct', 'custom'] as const).map((mode) => (
-              <label key={mode} className="skill-proxy-option">
-                <input
-                  type="radio"
-                  name="skill-proxy"
-                  value={mode}
-                  checked={proxyMode === mode}
-                  onChange={() => setProxyMode(mode)}
-                />
-                {t(`skills.proxy${{ server: 'Server', direct: 'Direct', custom: 'Custom' }[mode]}`)}
-              </label>
-            ))}
+
+      <div className="hub-card skill-toolbar">
+        <div className="mb-5 flex items-start gap-3">
+          <span className="skill-emblem size-9">
+            <Settings2 size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold">{t('skills.proxySettings')}</h2>
+            <p className="skill-description">{t('skills.proxyHelp')}</p>
           </div>
-        </fieldset>
-        {proxyMode === 'custom' && (
-          <label className="block text-sm">
-            {t('skills.proxyAddress')}
-            <input
-              className="hub-input mt-1 block w-full"
-              type="text"
-              spellCheck={false}
-              autoComplete="off"
-              value={proxyAddress}
-              onChange={(event) => setProxyAddress(event.target.value)}
-              placeholder="http://proxy.example.com:8080"
-              maxLength={2048}
-              disabled={loading || savingSkillProxy}
-              required
-            />
-          </label>
-        )}
-        <button type="submit" className="hub-btn primary" disabled={loading || savingSkillProxy}>
-          {t('common.save')}
-        </button>
-      </form>
+        </div>
+        <form onSubmit={saveSkillProxy} className="space-y-4">
+          <fieldset disabled={loading || savingSkillProxy}>
+            <legend className="hub-sect mb-2">{t('skills.proxyMode')}</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {(['server', 'direct', 'custom'] as const).map((mode) => (
+                <label key={mode} className="skill-proxy-option">
+                  <input
+                    type="radio"
+                    name="skill-proxy"
+                    value={mode}
+                    checked={proxyMode === mode}
+                    onChange={() => setProxyMode(mode)}
+                  />
+                  {t(`skills.proxy${{ server: 'Server', direct: 'Direct', custom: 'Custom' }[mode]}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {proxyMode === 'custom' && (
+            <label className="block text-sm">
+              {t('skills.proxyAddress')}
+              <input
+                className="hub-input mt-1 block w-full"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={proxyAddress}
+                onChange={(event) => setProxyAddress(event.target.value)}
+                placeholder="http://proxy.example.com:8080"
+                maxLength={2048}
+                disabled={loading || savingSkillProxy}
+                required
+              />
+            </label>
+          )}
+          <button type="submit" className="hub-btn primary" disabled={loading || savingSkillProxy}>
+            {t('common.save')}
+          </button>
+        </form>
+      </div>
     </section>
   );
 }
@@ -308,12 +337,24 @@ const tabs = ['installed', 'discover', 'configuration'] as const;
 const tabIcons = { installed: BookOpen, discover: Compass, configuration: Settings2 };
 
 function SkillManager() {
+  const { auth } = useAuth();
+  const isAdmin = auth.user?.isAdmin === true;
+  const currentUsername = auth.user?.username;
   const [searchParams] = useSearchParams();
   const id = searchParams.get('skill');
   const navigate = useNavigate();
   const [revision, setRevision] = useState(0);
   const { t, i18n } = useTranslation();
-  const { routingConfig, initialLoading: settingsLoading } = useRuntimeSettings();
+  const { routingConfig, allowUserSkillImport, initialLoading: settingsLoading } =
+    useRuntimeSettings();
+  const canImport = isAdmin || allowUserSkillImport;
+  const canManageSkill = (skill: HostedSkill) => isAdmin || skill.owner === currentUsername;
+  const visibleTabs = tabs.filter(
+    (item) =>
+      item === 'installed' ||
+      (item === 'discover' && canImport) ||
+      (item === 'configuration' && isAdmin),
+  );
   const { groups, loading: groupsLoading, error: groupsError, triggerRefresh: refreshGroups } = useGroupData({
     refreshOnMount: true,
   });
@@ -329,6 +370,7 @@ function SkillManager() {
   const [publicationError, setPublicationError] = useState('');
   const publicationDialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]>('installed');
+  const activeTab = visibleTabs.includes(tab) ? tab : 'installed';
   const [installedQuery, setInstalledQuery] = useState('');
   const installedTerm = installedQuery.trim().toLowerCase();
   const visibleSkills = skills.filter(({ name, description }) =>
@@ -402,7 +444,7 @@ function SkillManager() {
     if (next === 'discover' && !results && !searchError) void search('');
   };
 
-  const publish = (skillId: string, publication: SkillPublication) =>
+  const publish = (skillId: string, publication: SkillPublicationUpdate) =>
     run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill, setPublicationError);
 
   const refresh = () => {
@@ -416,15 +458,17 @@ function SkillManager() {
     <>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 className="hub-h1">{t('skills.title')}</h1>
-        <button
-          type="button"
-          className="hub-btn primary"
-          disabled={busy || loading}
-          onClick={() => setImportTarget({})}
-        >
-          <Plus size={14} aria-hidden="true" />
-          {t('skills.manualImport')}
-        </button>
+        {canImport && (
+          <button
+            type="button"
+            className="hub-btn primary"
+            disabled={busy || loading}
+            onClick={() => setImportTarget({})}
+          >
+            <Plus size={14} aria-hidden="true" />
+            {t('skills.manualImport')}
+          </button>
+        )}
       </header>
       <div
         className="skill-tabs mb-5 flex flex-wrap gap-1"
@@ -435,16 +479,18 @@ function SkillManager() {
           event.preventDefault();
           const next =
             event.key === 'Home' || event.key === 'End'
-              ? tabs[event.key === 'Home' ? 0 : tabs.length - 1]
-              : tabs[
-                  (tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) %
-                    tabs.length
+              ? visibleTabs[event.key === 'Home' ? 0 : visibleTabs.length - 1]
+              : visibleTabs[
+                  (visibleTabs.indexOf(activeTab) +
+                    (event.key === 'ArrowRight' ? 1 : -1) +
+                    visibleTabs.length) %
+                    visibleTabs.length
                 ];
           document.getElementById(`skills-tab-${next}`)?.focus();
           openTab(next);
         }}
       >
-        {tabs.map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = tabIcons[item];
           return (
             <button
@@ -453,8 +499,8 @@ function SkillManager() {
               type="button"
               role="tab"
               aria-controls={`skills-panel-${item}`}
-              aria-selected={tab === item}
-              tabIndex={tab === item ? 0 : -1}
+              aria-selected={activeTab === item}
+              tabIndex={activeTab === item ? 0 : -1}
               className="skill-tab"
               onClick={() => openTab(item)}
             >
@@ -467,14 +513,15 @@ function SkillManager() {
           );
         })}
       </div>
-      <SkillProxySettings hidden={tab !== 'configuration'} />
-      <section
-        id="skills-panel-discover"
-        role="tabpanel"
-        aria-labelledby="skills-tab-discover"
-        hidden={tab !== 'discover'}
-        className="space-y-4"
-      >
+      {isAdmin && <SkillProxySettings hidden={activeTab !== 'configuration'} />}
+      {canImport && (
+        <section
+          id="skills-panel-discover"
+          role="tabpanel"
+          aria-labelledby="skills-tab-discover"
+          hidden={activeTab !== 'discover'}
+          className="space-y-4"
+        >
         <form
           className="hub-card skill-toolbar flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
@@ -557,12 +604,13 @@ function SkillManager() {
             ))}
           </ul>
         )}
-      </section>
+        </section>
+      )}
       <div
         id="skills-panel-installed"
         role="tabpanel"
         aria-labelledby="skills-tab-installed"
-        hidden={tab !== 'installed'}
+        hidden={activeTab !== 'installed'}
       >
         {error && (
           <p className="mb-4 text-[13px] text-[var(--hub-err)]" role="alert">
@@ -596,7 +644,7 @@ function SkillManager() {
               <BookOpen size={19} aria-hidden="true" />
             </span>
             <p role="status">{t(skills.length ? 'skills.noResults' : 'skills.empty')}</p>
-            {!skills.length && (
+            {!skills.length && canImport && (
               <button
                 type="button"
                 className="hub-btn"
@@ -641,8 +689,14 @@ function SkillManager() {
                     <p className="skill-description line-clamp-3">{skill.description}</p>
                   </div>
                   <div className="hub-border-t mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-[var(--hub-ink-2)]">
-                    {t('skills.files', { count: skill.files.length })}
-                    <ArrowRight size={16} aria-hidden="true" />
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span>{t('skills.files', { count: skill.files.length })}</span>
+                      <span className="hub-tag">{t(visibilityShortKey(skill.visibility))}</span>
+                      {skill.owner && (
+                        <span className="truncate text-[var(--hub-ink-3)]">{skill.owner}</span>
+                      )}
+                    </span>
+                    <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
                   </div>
                 </Link>
               </li>
@@ -691,19 +745,21 @@ function SkillManager() {
                             : publicationStatus.available,
                       })}
                 </span>
-                <button
-                  type="button"
-                  className="hub-btn"
-                  aria-haspopup="dialog"
-                  disabled={busy || loading}
-                  onClick={() => {
-                    setPublicationError('');
-                    publicationDialog.current?.showModal();
-                  }}
-                >
-                  <Settings2 size={14} aria-hidden="true" />
-                  {t('skills.managePublication')}
-                </button>
+                {canManageSkill(selected) && (
+                  <button
+                    type="button"
+                    className="hub-btn"
+                    aria-haspopup="dialog"
+                    disabled={busy || loading}
+                    onClick={() => {
+                      setPublicationError('');
+                      publicationDialog.current?.showModal();
+                    }}
+                  >
+                    <Settings2 size={14} aria-hidden="true" />
+                    {t('skills.managePublication')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="hub-btn"
@@ -713,19 +769,26 @@ function SkillManager() {
                 >
                   <RefreshCw size={14} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  className="hub-btn danger"
-                  disabled={busy}
-                  onClick={() => setRemoval(selected)}
-                >
-                  {t('common.delete')}
-                </button>
+                {canManageSkill(selected) && (
+                  <button
+                    type="button"
+                    className="hub-btn danger"
+                    disabled={busy}
+                    onClick={() => setRemoval(selected)}
+                  >
+                    {t('common.delete')}
+                  </button>
+                )}
               </div>
             </div>
             <details>
               <summary className="hub-sub w-fit cursor-pointer">{t('skills.about')}</summary>
               <p className="skill-description max-w-[74ch]">{selected.description}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="hub-sect">{t('skills.owner')}</span>
+                <span className="hub-sub">{selected.owner}</span>
+                <span className="hub-tag">{t(visibilityShortKey(selected.visibility))}</span>
+              </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="hub-sect">{t('skills.source')}</span>
                 <span className="hub-sub min-w-0 [overflow-wrap:anywhere]">
@@ -740,27 +803,31 @@ function SkillManager() {
             </details>
           </header>
           <SkillFileBrowser key={selected.id} skill={selected} revision={revision} />
-          <dialog
-            key={selected.id}
-            ref={publicationDialog}
-            aria-labelledby="skill-publication-title"
-            className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
-            onCancel={(event) => {
-              if (busy) event.preventDefault();
-            }}
-          >
-            <SkillPublicationForm
-              skill={selected}
-              groups={groups}
-              groupsLoading={groupsLoading || settingsLoading}
-              groupsError={groupsError}
-              globalRoute={routingConfig.enableGlobalRoute}
-              busy={busy || loading}
-              error={publicationError}
-              onClose={() => publicationDialog.current?.close()}
-              onSave={(publication) => publish(selected.id, publication)}
-            />
-          </dialog>
+          {canManageSkill(selected) && (
+            <dialog
+              key={selected.id}
+              ref={publicationDialog}
+              aria-labelledby="skill-publication-title"
+              className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
+              onCancel={(event) => {
+                if (busy) event.preventDefault();
+              }}
+            >
+              <SkillPublicationForm
+                skill={selected}
+                groups={groups}
+                groupsLoading={groupsLoading || settingsLoading}
+                groupsError={groupsError}
+                globalRoute={routingConfig.enableGlobalRoute}
+                isAdmin={isAdmin}
+                currentUsername={currentUsername}
+                busy={busy || loading}
+                error={publicationError}
+                onClose={() => publicationDialog.current?.close()}
+                onSave={(publication) => publish(selected.id, publication)}
+              />
+            </dialog>
+          )}
         </>
       )}
     </>
@@ -806,5 +873,5 @@ function SkillManager() {
 
 export default function SkillsPage() {
   const { auth } = useAuth();
-  return auth.user?.isAdmin ? <SkillManager /> : <Navigate to="/" replace />;
+  return auth.user ? <SkillManager /> : <Navigate to="/login" replace />;
 }

@@ -63,7 +63,7 @@ describe('navigationRegistry', () => {
       activityAvailable: true,
     });
     expect(userSections.map((s) => s.id)).toEqual(['workspace', 'capabilities', 'system']);
-    expect(userSections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources']);
+    expect(userSections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources', 'skills']);
     expect(userSections[2].items.map((i) => i.id)).toEqual(['settings']);
   });
 

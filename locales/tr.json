@@ -1,6 +1,12 @@
 {
   "skills": {
     "about": "Bu Skill hakkında",
+    "owner": "Sahip",
+    "visibilityDescription": "Özel beceriler yalnızca sahip ve yöneticiler tarafından görülebilir. Paylaşılan beceriler seçili kullanıcılar ve kullanıcı grupları tarafından görülebilir. Herkese açık beceriler kimliği doğrulanmış tüm kullanıcılar tarafından görülebilir.",
+    "shareWithUsersDescription": "Seçili kullanıcılar bu beceriyi görüntüleyebilir ve kullanabilir, ancak düzenleyemez veya silemez.",
+    "noMutableGroups": "Bu beceriyi bir uç noktada yayımlamak için size ait bir grup oluşturun.",
+    "allowUserImport": "Kullanıcıların beceri içe aktarmasına izin ver",
+    "allowUserImportHelp": "Yönetici olmayan kullanıcıların yerel klasörlerden, GitHub’dan veya skills.sh’den beceri içe aktarmasına izin verir. Kapalıyken mevcut beceriler sahipleri tarafından yönetilmeye devam edebilir.",
     "managePublication": "Yayını yönet",
     "targetAdded": "Eklenecek",
     "targetRemoved": "Kaldırılacak",

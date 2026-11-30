@@ -272,6 +272,19 @@ it('imports directories, restricts all reads by publication scope, and removes s
     .set('X-Test-Admin', 'yes')
     .send({ enabled: true, global: false, groupIds: [team] })
     .expect(200);
+  // Default 'private' visibility hides an admin-owned Skill from non-admin members.
+  expect((await groupCall('skills/list')).body.result.skills).toEqual([]);
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({
+      enabled: true,
+      global: false,
+      groupIds: [team],
+      visibility: 'group',
+      sharedWithUsers: ['member'],
+    })
+    .expect(200);
 
   const listed = (await groupCall('skills/list')).body.result.skills;
   expect(listed).toHaveLength(1);

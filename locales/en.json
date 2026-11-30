@@ -1,6 +1,12 @@
 {
   "skills": {
     "about": "About this Skill",
+    "owner": "Owner",
+    "visibilityDescription": "Private Skills are visible only to the owner and administrators. Shared Skills are visible to selected users and user groups. Public Skills are visible to all authenticated users.",
+    "shareWithUsersDescription": "Selected users can view and use this Skill, but cannot edit or delete it.",
+    "noMutableGroups": "Create a group you own to publish this Skill to an endpoint.",
+    "allowUserImport": "Allow users to import Skills",
+    "allowUserImportHelp": "Let non-admin users import Skills from local directories, GitHub, or skills.sh. Existing Skills remain manageable by their owners when disabled.",
     "managePublication": "Manage publication",
     "targetAdded": "Will be added",
     "targetRemoved": "Will be removed",

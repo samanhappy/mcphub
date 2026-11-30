@@ -1,12 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import UserGroupSelection from '@/components/UserGroupSelection';
 import type { Group } from '@/types';
+import { apiGet } from '@/utils/fetchInterceptor';
 import { getSmartRoutingPath } from '@/utils/runtime';
 import { skillDeliveryLabels, skillPublicationStatus } from '@/utils/skillPublication';
-import type { HostedSkill, SkillPublication } from '../../../src/types/hostedSkill';
+import type {
+  HostedSkill,
+  SkillPublicationUpdate,
+  SkillVisibility,
+} from '../../../src/types/hostedSkill';
 
-type Scope = Pick<SkillPublication, 'global' | 'groupIds'>;
+type Draft = {
+  global: boolean;
+  groupIds: string[];
+  visibility: SkillVisibility;
+  sharedWithUsers: string[];
+  sharedWithUserGroups: string[];
+};
+
+const sameStringSet = (a: string[], b: string[]) => {
+  const left = [...new Set(a)].sort();
+  const right = [...new Set(b)].sort();
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+};
 
 interface SkillPublicationFormProps {
   skill: HostedSkill;
@@ -14,10 +32,12 @@ interface SkillPublicationFormProps {
   groupsLoading: boolean;
   groupsError: string | null;
   globalRoute: boolean;
+  isAdmin: boolean;
+  currentUsername?: string;
   busy: boolean;
   error: string;
   onClose: () => void;
-  onSave: (publication: SkillPublication) => Promise<boolean>;
+  onSave: (publication: SkillPublicationUpdate) => Promise<boolean>;
 }
 
 export default function SkillPublicationForm({
@@ -26,37 +46,136 @@ export default function SkillPublicationForm({
   groupsLoading,
   groupsError,
   globalRoute,
+  isAdmin,
+  currentUsername,
   busy,
   error,
   onClose,
   onSave,
 }: SkillPublicationFormProps) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<Scope | null>(null);
-  const scope = draft ?? skill;
+  const mutableGroups = useMemo(
+    () => (isAdmin ? groups : groups.filter((group) => group.owner === currentUsername)),
+    [groups, isAdmin, currentUsername],
+  );
+  const mutableGroupIds = useMemo(
+    () => new Set(mutableGroups.map((group) => group.id)),
+    [mutableGroups],
+  );
+  const savedDraft: Draft = useMemo(
+    () => ({
+      global: skill.global,
+      groupIds: skill.groupIds.filter((id) => mutableGroupIds.has(id)),
+      visibility: skill.visibility ?? 'private',
+      sharedWithUsers: skill.sharedWithUsers ?? [],
+      sharedWithUserGroups: skill.sharedWithUserGroups ?? [],
+    }),
+    [skill, mutableGroupIds],
+  );
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const scope = draft ?? savedDraft;
+
+  const [shareUsers, setShareUsers] = useState<string[]>([]);
+  const [shareUserGroups, setShareUserGroups] = useState<string[]>([]);
+  const [shareSearch, setShareSearch] = useState('');
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareError, setShareError] = useState(false);
+
+  useEffect(() => {
+    if (scope.visibility !== 'group') return;
+    let cancelled = false;
+    setShareLoading(true);
+    setShareError(false);
+    apiGet<{ success: boolean; data?: string[]; userGroups?: string[] }>(
+      `/skills/${encodeURIComponent(skill.id)}/share-candidates`,
+    )
+      .then((result) => {
+        if (cancelled) return;
+        if (result.success && Array.isArray(result.data)) {
+          setShareUsers(result.data);
+          setShareUserGroups(result.userGroups || []);
+        } else {
+          setShareError(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setShareError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setShareLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [skill.id, scope.visibility]);
+
   const status = skillPublicationStatus(skill, groups);
-  const next = skillPublicationStatus({ ...scope, enabled: true }, groups);
-  const dirty =
-    scope.global !== skill.global ||
-    scope.groupIds.length !== skill.groupIds.length ||
-    scope.groupIds.some((id) => !skill.groupIds.includes(id));
+  const effectiveGroupIds = [
+    ...new Set([
+      ...scope.groupIds,
+      ...skill.groupIds.filter((id) => !mutableGroupIds.has(id)),
+    ]),
+  ];
+  const next = skillPublicationStatus(
+    { global: isAdmin ? scope.global : skill.global, groupIds: effectiveGroupIds, enabled: true },
+    groups,
+  );
+  const scopeDirty =
+    (isAdmin && scope.global !== savedDraft.global) ||
+    !sameStringSet(scope.groupIds, savedDraft.groupIds);
+  const accessDirty =
+    scope.visibility !== savedDraft.visibility ||
+    (scope.visibility === 'group' &&
+      (!sameStringSet(scope.sharedWithUsers, savedDraft.sharedWithUsers) ||
+        !sameStringSet(scope.sharedWithUserGroups, savedDraft.sharedWithUserGroups)));
+  const dirty = scopeDirty || accessDirty;
   const disabled = busy || groupsLoading || !!groupsError;
-  const savedIds = new Set(skill.groupIds);
+
+  const savedIds = new Set(savedDraft.groupIds);
   const currentIds = new Set(scope.groupIds);
   const changeLabel = (selected: boolean, saved: boolean) =>
     selected === saved ? null : t(selected ? 'skills.targetAdded' : 'skills.targetRemoved');
   const added =
-    scope.groupIds.filter((id) => !savedIds.has(id)).length + Number(scope.global && !skill.global);
+    scope.groupIds.filter((id) => !savedIds.has(id)).length +
+    Number(isAdmin && scope.global && !savedDraft.global);
   const removed =
-    skill.groupIds.filter((id) => !currentIds.has(id)).length +
-    Number(!scope.global && skill.global);
-  const save = async (enabled: boolean, destination: Scope) => {
-    const groupIds = destination.groupIds.filter((id) => groups.some((group) => group.id === id));
+    savedDraft.groupIds.filter((id) => !currentIds.has(id)).length +
+    Number(isAdmin && !scope.global && savedDraft.global);
+
+  const selectedUsers = new Set(scope.sharedWithUsers);
+  const candidates = [...new Set([...shareUsers, ...scope.sharedWithUsers])]
+    .sort()
+    .filter((username) => username.toLowerCase().includes(shareSearch.toLowerCase()));
+  const allCandidatesSelected =
+    candidates.length > 0 && candidates.every((username) => selectedUsers.has(username));
+  const noCandidatesSelected =
+    candidates.length === 0 || candidates.every((username) => !selectedUsers.has(username));
+
+  const patchDraft = (patch: Partial<Draft>) => setDraft({ ...scope, ...patch });
+
+  const toggleSharedUser = (username: string) => {
+    const nextSelected = new Set(scope.sharedWithUsers);
+    if (nextSelected.has(username)) nextSelected.delete(username);
+    else nextSelected.add(username);
+    patchDraft({ sharedWithUsers: Array.from(nextSelected) });
+  };
+
+  const save = async (enabled: boolean, destination: Draft) => {
+    const groupIds = destination.groupIds.filter((id) => mutableGroupIds.has(id));
+    const globalValue = isAdmin ? destination.global : skill.global;
+    const hasTargets =
+      globalValue ||
+      groupIds.length > 0 ||
+      skill.groupIds.some((id) => !mutableGroupIds.has(id));
     if (
       await onSave({
-        enabled: enabled && (destination.global || groupIds.length > 0),
-        global: destination.global,
+        enabled: enabled && hasTargets,
+        global: globalValue,
         groupIds,
+        visibility: destination.visibility,
+        sharedWithUsers: destination.visibility === 'group' ? destination.sharedWithUsers : [],
+        sharedWithUserGroups:
+          destination.visibility === 'group' ? destination.sharedWithUserGroups : [],
       })
     ) {
       setDraft(null);
@@ -70,7 +189,10 @@ export default function SkillPublicationForm({
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!disabled && dirty) void save(skill.enabled || !status.configured, scope);
+        if (!disabled && dirty) {
+          const nextEnabled = scopeDirty ? skill.enabled || !status.configured : skill.enabled;
+          void save(nextEnabled, scope);
+        }
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -99,33 +221,156 @@ export default function SkillPublicationForm({
           </button>
         </div>
       </div>
+
+      <fieldset disabled={disabled} className="min-w-0 space-y-3">
+        <legend className="hub-sect">{t('server.visibility')}</legend>
+        <div>
+          <label htmlFor="skill-visibility" className="sr-only">
+            {t('server.visibility')}
+          </label>
+          <select
+            id="skill-visibility"
+            className="hub-input w-full"
+            value={scope.visibility}
+            onChange={(event) =>
+              patchDraft({ visibility: event.target.value as SkillVisibility })
+            }
+          >
+            <option value="private">{t('server.visibilityPrivate')}</option>
+            <option value="group">{t('server.visibilityGroup')}</option>
+            <option value="public">{t('server.visibilityPublic')}</option>
+          </select>
+          <p className="hub-sub mt-1">{t('skills.visibilityDescription')}</p>
+        </div>
+
+        {scope.visibility === 'group' && (
+          <div className="rounded border border-[var(--hub-line)] p-3">
+            <UserGroupSelection
+              options={shareUserGroups}
+              selected={scope.sharedWithUserGroups}
+              disabled={disabled || shareLoading || shareError}
+              onChange={(sharedWithUserGroups) => patchDraft({ sharedWithUserGroups })}
+            />
+            <div className="text-sm font-medium text-[var(--hub-ink-2)]">
+              {t('server.shareWithUsers')}
+            </div>
+            <p className="mt-1 mb-3 text-xs text-[var(--hub-ink-3)]">
+              {t('skills.shareWithUsersDescription')}
+            </p>
+            {shareLoading && (
+              <p className="text-sm text-[var(--hub-ink-3)]">
+                {t('server.shareCandidatesLoading')}
+              </p>
+            )}
+            {shareError && (
+              <p role="alert" className="text-sm text-[var(--hub-err)]">
+                {t('server.shareCandidatesError')}
+              </p>
+            )}
+            {!shareLoading && !shareError && candidates.length === 0 && (
+              <p className="text-sm text-[var(--hub-ink-3)]">
+                {shareSearch ? t('server.noMatchingShareUsers') : t('server.noShareCandidates')}
+              </p>
+            )}
+            {candidates.length > 0 && (
+              <>
+                <div className="mb-3 space-y-2">
+                  <label
+                    htmlFor="skill-share-search"
+                    className="block text-xs font-medium text-[var(--hub-ink-2)]"
+                  >
+                    {t('server.shareUserSearchLabel')}
+                  </label>
+                  <input
+                    id="skill-share-search"
+                    type="search"
+                    value={shareSearch}
+                    onChange={(event) => setShareSearch(event.target.value)}
+                    placeholder={t('server.shareUserSearchPlaceholder')}
+                    className="hub-input w-full text-sm"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchDraft({
+                          sharedWithUsers: [...new Set([...scope.sharedWithUsers, ...candidates])],
+                        })
+                      }
+                      disabled={allCandidatesSelected}
+                      className="hub-btn text-sm"
+                    >
+                      {t('server.selectAllShareUsers')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchDraft({
+                          sharedWithUsers: scope.sharedWithUsers.filter(
+                            (name) => !candidates.includes(name),
+                          ),
+                        })
+                      }
+                      disabled={noCandidatesSelected}
+                      className="hub-btn text-sm"
+                    >
+                      {t('server.deselectAllShareUsers')}
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {candidates.map((username) => (
+                    <label
+                      key={username}
+                      className="flex items-center gap-2 rounded border border-[var(--hub-line)] px-3 py-2 text-sm text-[var(--hub-ink-2)]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedUsers.has(username)}
+                        onChange={() => toggleSharedUser(username)}
+                      />
+                      <span>{username}</span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </fieldset>
+
       <fieldset disabled={disabled} className="min-w-0">
         <legend className="hub-sect">{t('skills.publishTo')}</legend>
         <div className="divide-y divide-[var(--hub-line-2)] [&_input]:accent-[var(--hub-ink-2)]">
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
-            <input
-              type="checkbox"
-              name="global"
-              checked={scope.global}
-              onChange={(event) =>
-                setDraft({ global: event.target.checked, groupIds: scope.groupIds })
-              }
-            />
-            <span className="min-w-0 grow">
-              <span className="block font-medium">{t('skills.global')}</span>
-              <code className="hub-sub">
-                {globalRoute ? '/mcp' : `/mcp/${getSmartRoutingPath()}`}
-              </code>
-              {scope.global !== skill.global && (
-                <span className="hub-sub block">{changeLabel(scope.global, skill.global)}</span>
-              )}
-            </span>
-            <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
-              <span className="hub-tag whitespace-normal!">{t(skillDeliveryLabels.native)}</span>
-              {!globalRoute && <span className="hub-sub">{t('skills.globalRouteDisabled')}</span>}
-            </span>
-          </label>
-          {groups.map((group) => (
+          {isAdmin && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+              <input
+                type="checkbox"
+                name="global"
+                checked={scope.global}
+                onChange={(event) => patchDraft({ global: event.target.checked })}
+              />
+              <span className="min-w-0 grow">
+                <span className="block font-medium">{t('skills.global')}</span>
+                <code className="hub-sub">
+                  {globalRoute ? '/mcp' : `/mcp/${getSmartRoutingPath()}`}
+                </code>
+                {scope.global !== savedDraft.global && (
+                  <span className="hub-sub block">
+                    {changeLabel(scope.global, savedDraft.global)}
+                  </span>
+                )}
+              </span>
+              <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
+                <span className="hub-tag whitespace-normal!">{t(skillDeliveryLabels.native)}</span>
+                {!globalRoute && <span className="hub-sub">{t('skills.globalRouteDisabled')}</span>}
+              </span>
+            </label>
+          )}
+          {!isAdmin && mutableGroups.length === 0 && (
+            <p className="hub-sub py-2">{t('skills.noMutableGroups')}</p>
+          )}
+          {mutableGroups.map((group) => (
             <label key={group.id} className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
               <input
                 type="checkbox"
@@ -133,8 +378,7 @@ export default function SkillPublicationForm({
                 value={group.id}
                 checked={currentIds.has(group.id)}
                 onChange={(event) =>
-                  setDraft({
-                    global: scope.global,
+                  patchDraft({
                     groupIds: event.target.checked
                       ? [...scope.groupIds, group.id]
                       : scope.groupIds.filter((id) => id !== group.id),
@@ -176,7 +420,7 @@ export default function SkillPublicationForm({
           {error}
         </p>
       )}
-      {dirty && (
+      {scopeDirty && (
         <p className="hub-sub" aria-live="polite">
           {t('skills.scopeChanges', { added, removed })}{' '}
           {!next.configured
@@ -197,7 +441,7 @@ export default function SkillPublicationForm({
             type="button"
             className="hub-btn"
             disabled={disabled || (!skill.enabled && !status.available)}
-            onClick={() => void save(!skill.enabled, skill)}
+            onClick={() => void save(!skill.enabled, savedDraft)}
           >
             {t(skill.enabled ? 'skills.pausePublication' : 'skills.resumePublication')}
           </button>
@@ -205,7 +449,9 @@ export default function SkillPublicationForm({
         <button type="submit" className="hub-btn primary" disabled={disabled || !dirty}>
           {busy
             ? t('common.submitting')
-            : t(status.configured ? 'skills.saveScope' : 'skills.publishSkill')}
+            : !scopeDirty && accessDirty
+              ? t('common.save')
+              : t(status.configured ? 'skills.saveScope' : 'skills.publishSkill')}
         </button>
       </div>
     </form>

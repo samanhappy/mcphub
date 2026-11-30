@@ -12,7 +12,7 @@ export const canViewSystemLogs = (user: NavigationUser): boolean => Boolean(user
 
 export const canViewActivity = (user: NavigationUser): boolean => Boolean(user?.isAdmin);
 
-export const canManageSkills = (user: NavigationUser): boolean => Boolean(user?.isAdmin);
+export const canManageSkills = (user: NavigationUser): boolean => Boolean(user);
 
 export const canManageUsers = (user: NavigationUser): boolean =>
   Boolean(user?.isAdmin && (user.permissions || []).includes(PERMISSIONS.USERS_MANAGE));

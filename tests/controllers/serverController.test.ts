@@ -641,6 +641,7 @@ describe('serverController - getAllSettings', () => {
         systemConfig: {
           install: {
             baseUrl: 'https://hub.example.com',
+            allowUserSkillImport: false,
           },
         },
         bearerKeys: [
