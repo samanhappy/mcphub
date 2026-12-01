@@ -440,7 +440,7 @@
     "stagingGlobalDisabledBanner": "Le transit de fichiers global est actuellement désactivé. Activez-le dans Paramètres pour qu'il prenne effet.",
     "stagingOpenGlobalSettings": "Ouvrir les paramètres de transit de fichiers",
     "stagingRestartNotice": "L'enregistrement reconnecte le serveur pour appliquer immédiatement les modifications.",
-    "stagingSshPinRequirement": "L'adaptateur ssh exige que la commande de démarrage (npx recommandé, ou node) fixe {{packageSpec}} comme premier élément positionnel dans args. Si le paquet ou la version ne correspond pas, le serveur ne pourra pas se connecter lorsque la mise en attente des outils est activée.",
+    "stagingSshPinRequirement": "L'adaptateur ssh exige de démarrer le serveur avec npx et de fixer {{packageSpec}} comme premier élément positionnel dans args (par exemple, \"-y\", \"{{packageSpec}}\"). Si le paquet ou la version ne correspond pas, le serveur ne pourra pas se connecter lorsque la mise en attente des outils est activée.",
     "stagingSaveSuccess": "Paramètres de transit de fichiers du serveur mis à jour",
     "stagingSaveFailed": "Échec de la mise à jour du transit de fichiers du serveur",
     "repositoryUrl": "URL du dépôt",

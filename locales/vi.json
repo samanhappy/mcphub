@@ -440,7 +440,7 @@
     "stagingGlobalDisabledBanner": "Trung chuyển tệp toàn cục hiện đang tắt. Hãy bật trong Cài đặt để có hiệu lực.",
     "stagingOpenGlobalSettings": "Mở cài đặt Trung chuyển tệp",
     "stagingRestartNotice": "Lưu sẽ kết nối lại máy chủ để thay đổi có hiệu lực ngay lập tức.",
-    "stagingSshPinRequirement": "Bộ điều hợp ssh yêu cầu lệnh khởi động (khuyến nghị npx, hoặc node) ghim {{packageSpec}} làm mục vị trí đầu tiên trong args. Nếu gói hoặc phiên bản không khớp, máy chủ sẽ không kết nối được khi bật trung chuyển cho công cụ.",
+    "stagingSshPinRequirement": "Bộ điều hợp ssh yêu cầu khởi động máy chủ bằng npx và ghim {{packageSpec}} làm mục vị trí đầu tiên trong args (ví dụ: \"-y\", \"{{packageSpec}}\"). Nếu gói hoặc phiên bản không khớp, máy chủ sẽ không kết nối được khi bật trung chuyển cho công cụ.",
     "stagingSaveSuccess": "Đã cập nhật cài đặt trung chuyển tệp của máy chủ",
     "stagingSaveFailed": "Cập nhật cài đặt trung chuyển tệp của máy chủ thất bại",
     "repositoryUrl": "URL kho lưu trữ",

@@ -440,7 +440,7 @@
     "stagingGlobalDisabledBanner": "全局文件暂存当前已关闭。请在设置中启用后生效。",
     "stagingOpenGlobalSettings": "打开文件暂存设置",
     "stagingRestartNotice": "保存后会重连服务器以使更改立即生效。",
-    "stagingSshPinRequirement": "ssh 适配器要求启动命令（推荐 npx，或 node）在 args 中将 {{packageSpec}} 作为第一个位置参数固定。若包名或版本不匹配，启用工具暂存后服务器将无法连接。",
+    "stagingSshPinRequirement": "ssh 适配器要求使用 npx 启动服务器，并在 args 中将 {{packageSpec}} 固定为第一个位置参数（例如 \"-y\"、\"{{packageSpec}}\"）。若包名或版本不匹配，启用工具暂存后服务器将无法连接。",
     "stagingSaveSuccess": "服务器文件暂存设置已更新",
     "stagingSaveFailed": "更新服务器文件暂存设置失败",
     "repositoryUrl": "仓库地址",

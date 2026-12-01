@@ -440,7 +440,7 @@
     "stagingGlobalDisabledBanner": "El almacenamiento temporal de archivos global está deshabilitado. Habilítalo en Configuración para que surta efecto.",
     "stagingOpenGlobalSettings": "Abrir configuración de almacenamiento temporal",
     "stagingRestartNotice": "Guardar reconecta el servidor para que los cambios surtan efecto de inmediato.",
-    "stagingSshPinRequirement": "El adaptador ssh exige que el comando de arranque (se recomienda npx, o node) fije {{packageSpec}} como primer elemento posicional en args. Si el paquete o la versión no coinciden, el servidor no podrá conectarse cuando el almacenamiento temporal de herramientas esté habilitado.",
+    "stagingSshPinRequirement": "El adaptador ssh exige iniciar el servidor con npx y fijar {{packageSpec}} como primer elemento posicional en args (por ejemplo, \"-y\", \"{{packageSpec}}\"). Si el paquete o la versión no coinciden, el servidor no podrá conectarse cuando el almacenamiento temporal de herramientas esté habilitado.",
     "stagingSaveSuccess": "Configuración de almacenamiento temporal del servidor actualizada",
     "stagingSaveFailed": "No se pudo actualizar el almacenamiento temporal del servidor",
     "repositoryUrl": "URL del repositorio",

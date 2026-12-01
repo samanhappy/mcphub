@@ -440,7 +440,7 @@
     "stagingGlobalDisabledBanner": "Genel dosya hazırlama şu anda devre dışı. Etkili olması için Ayarlar bölümünden etkinleştirin.",
     "stagingOpenGlobalSettings": "Dosya Hazırlama ayarlarını aç",
     "stagingRestartNotice": "Kaydetme işlemi değişikliklerin hemen geçerli olması için sunucuyu yeniden bağlar.",
-    "stagingSshPinRequirement": "ssh bağdaştırıcısı, başlatma komutunun (önerilen npx veya node) args içinde {{packageSpec}} paketini ilk konumsal öğe olarak sabitlemesini gerektirir. Paket veya sürüm eşleşmezse, araç hazırlama etkinleştirildiğinde sunucu bağlanamaz.",
+    "stagingSshPinRequirement": "ssh bağdaştırıcısı, sunucunun npx ile başlatılmasını ve {{packageSpec}} paketinin args içinde ilk konumsal öğe olarak sabitlenmesini gerektirir (örneğin, \"-y\", \"{{packageSpec}}\"). Paket veya sürüm eşleşmezse, araç hazırlama etkinleştirildiğinde sunucu bağlanamaz.",
     "stagingSaveSuccess": "Sunucu dosya hazırlama ayarları güncellendi",
     "stagingSaveFailed": "Sunucu dosya hazırlama ayarları güncellenemedi",
     "repositoryUrl": "Depo URL'si",
