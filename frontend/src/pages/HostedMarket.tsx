@@ -247,7 +247,7 @@ function HostedMarketDetail({ entry }: { entry: string }) {
             <p role="status">{t('registry.installed')}</p>
           ) : (
             methods.map(({ method, config }) => {
-              const permission = getServerConfigPermissionError(config, auth.user?.isAdmin);
+              const permission = getServerConfigPermissionError(config, auth.user);
               return (
                 <button
                   key={method}

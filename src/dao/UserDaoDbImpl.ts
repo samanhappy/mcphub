@@ -21,6 +21,7 @@ export class UserDaoDbImpl implements UserDao {
       userGroups: u.userGroups ?? undefined,
       password: u.password,
       isAdmin: u.isAdmin,
+      allowStdioInstall: Boolean(u.allowStdioInstall),
       disabled: u.disabled,
       suspendedAt: u.suspendedAt ?? undefined,
       email: u.email ?? undefined,
@@ -61,6 +62,7 @@ export class UserDaoDbImpl implements UserDao {
       userGroups: entity.userGroups,
       password: entity.password,
       isAdmin: entity.isAdmin || false,
+      allowStdioInstall: entity.allowStdioInstall ?? false,
       disabled: entity.disabled ?? false,
       suspendedAt: entity.suspendedAt,
       email: entity.email ?? null,
@@ -75,9 +77,17 @@ export class UserDaoDbImpl implements UserDao {
     isAdmin: boolean,
     email?: string,
     ssoUserId?: string,
+    allowStdioInstall?: boolean,
   ): Promise<IUser> {
     const hashedPassword = await bcrypt.hash(password, 10);
-    return await this.create({ username, password: hashedPassword, isAdmin, email, ssoUserId });
+    return await this.create({
+      username,
+      password: hashedPassword,
+      isAdmin,
+      allowStdioInstall: allowStdioInstall ?? false,
+      email,
+      ssoUserId,
+    });
   }
 
   async update(username: string, entity: Partial<IUser>): Promise<IUser | null> {
@@ -87,6 +97,9 @@ export class UserDaoDbImpl implements UserDao {
     if (entity.userGroups !== undefined) updateData.userGroups = entity.userGroups;
     if (entity.password !== undefined) updateData.password = entity.password;
     if (entity.isAdmin !== undefined) updateData.isAdmin = entity.isAdmin;
+    if (entity.allowStdioInstall !== undefined) {
+      updateData.allowStdioInstall = entity.allowStdioInstall;
+    }
     if (entity.email !== undefined) updateData.email = entity.email ?? null;
     if (entity.ssoUserId !== undefined) updateData.ssoUserId = entity.ssoUserId ?? null;
 

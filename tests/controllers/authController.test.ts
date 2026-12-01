@@ -43,7 +43,7 @@ jest.mock('../../src/services/registrationService.js', () => ({
   isRegistrationUsernameReserved: async () => false,
 }));
 
-import { login, register } from '../../src/controllers/authController.js';
+import { login, register, getCurrentUser } from '../../src/controllers/authController.js';
 
 describe('authController.register', () => {
   beforeEach(() => {
@@ -119,5 +119,29 @@ describe('authController.login with password login disabled', () => {
 
     expect(findUserByUsernameMock).toHaveBeenCalledWith('admin');
     expect(status).toHaveBeenCalledWith(401);
+  });
+});
+
+describe('authController.getCurrentUser', () => {
+  it('exposes allowStdioInstall on the current user response', () => {
+    const json = jest.fn();
+    const status = jest.fn(() => ({ json }));
+    getCurrentUser(
+      {
+        user: { username: 'alice', isAdmin: false, allowStdioInstall: true },
+      } as unknown as Request,
+      { json, status } as unknown as Response,
+    );
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        user: expect.objectContaining({
+          username: 'alice',
+          isAdmin: false,
+          allowStdioInstall: true,
+        }),
+      }),
+    );
   });
 });

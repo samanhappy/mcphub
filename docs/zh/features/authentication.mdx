@@ -23,6 +23,18 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 `POST /api/auth/register` 遵循上文默认关闭的自助注册策略，并始终创建普通用户。角色分配请使用管理员用户管理 API。
 
+### 单用户 stdio 服务器权限
+
+默认情况下，只有管理员可以创建、修改或导入本地 `stdio` 服务器。管理员可以在 **用户 → 添加/编辑用户 → 允许安装 stdio 服务器**（或通过 `POST /api/users`、`PUT /api/users/:username` 的 `allowStdioInstall` 字段）为指定的普通用户授予该权限。获得权限的用户可以创建、编辑和导入自己的本地 `stdio` 服务器（包括从市场和注册表安装），但仍保持普通用户身份，无法查看其他用户的服务器配置、环境变量或系统设置。
+
+<Warning>
+  `stdio` 服务器会以 MCPHub 操作系统进程身份执行任意本地命令，并可访问该进程可读的文件。`allowStdioInstall` 用于在受信任的团队成员之间分离控制台/API 管理可见性与本地服务器安装能力，并非操作系统级多租户沙箱，请仅授予受信任的用户。
+</Warning>
+
+即使开启了 `allowStdioInstall`，仅限管理员的高级服务器能力仍保持管理员独占，包括调用方请求头转发（`passthroughHeaders`）、HTTP OAuth 令牌端点例外（`oauth.allowInsecureTokenEndpoint`）、OAuth 授权中继（`oauth.authorizationRelay`）、共享文件暂存（`staging.shared`）以及 `.mcpb` 上传（`/api/mcpb/upload`）。普通用户的 `stdio` 服务器也不会继承主进程的 `process.env` 环境变量。
+
+权限变更会立即对现有会话生效。撤销 `allowStdioInstall`（或取消未开启 `allowStdioInstall` 用户的管理员角色）会立即断开该用户正在运行的 `stdio` 服务器，并阻止后续启动或修改，直至重新授权。PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请先执行 `docs/migrations/0014-user-stdio-permission.sql`。
+
 内置 OAuth token 可用于 MCP 传输接口及 `/oauth/userinfo`，不能访问 `/api/*` 管理接口。管理操作请使用 Dashboard JWT、Better Auth session、已配置的 forward auth 或系统级全访问 bearer key。
 
 ## 通行密钥（Passkey）

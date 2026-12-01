@@ -24,6 +24,7 @@ export interface AuthorizableServer {
 
 export type RequestPrincipal = Pick<IUser, 'username' | 'userGroups'> & {
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   credentialEligible?: boolean;
 };
 

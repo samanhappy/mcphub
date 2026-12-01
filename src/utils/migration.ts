@@ -121,6 +121,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             username: user.username,
             password: user.password,
             isAdmin: user.isAdmin || false,
+            allowStdioInstall: user.allowStdioInstall ?? false,
             email: user.email ?? null,
             ssoUserId: (user as any).ssoUserId ?? null,
             disabled: user.disabled ?? false,

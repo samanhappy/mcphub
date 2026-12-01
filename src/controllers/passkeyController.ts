@@ -249,6 +249,7 @@ export const loginWithPasskey = async (req: Request, res: Response): Promise<voi
       user: {
         username: user.username,
         isAdmin: user.isAdmin,
+        allowStdioInstall: Boolean(user.allowStdioInstall),
         permissions: getDataService().getPermissions(user),
       },
     });

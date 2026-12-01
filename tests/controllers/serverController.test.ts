@@ -2652,6 +2652,141 @@ describe('serverController - authorization hardening', () => {
     );
   });
 
+  it('allows a non-admin with allowStdioInstall to create and update their own stdio server', async () => {
+    const createJson = jest.fn();
+    const createStatus = jest.fn().mockReturnThis();
+    mockAddServer.mockResolvedValue({ success: true });
+
+    await createServer(
+      {
+        body: {
+          name: 'alice-stdio',
+          config: {
+            type: 'stdio',
+            command: 'node',
+            args: ['server.js'],
+            owner: 'admin',
+          },
+        },
+        user: { username: 'alice', isAdmin: false, allowStdioInstall: true },
+      } as unknown as Request,
+      { json: createJson, status: createStatus } as unknown as Response,
+    );
+
+    expect(createStatus).not.toHaveBeenCalledWith(403);
+    expect(mockAddServer).toHaveBeenCalledWith(
+      'alice-stdio',
+      expect.objectContaining({ type: 'stdio', command: 'node', owner: 'alice' }),
+    );
+
+    const updateJson = jest.fn();
+    const updateStatus = jest.fn().mockReturnThis();
+    mockServerDao.findById.mockResolvedValue({
+      name: 'alice-stdio',
+      owner: 'alice',
+      type: 'stdio',
+      command: 'node',
+      args: ['server.js'],
+      tools: {},
+    });
+    mockAddOrUpdateServer.mockResolvedValue({ success: true });
+
+    await updateServer(
+      {
+        params: { name: 'alice-stdio' },
+        body: {
+          config: {
+            type: 'stdio',
+            command: 'node',
+            args: ['updated.js'],
+          },
+        },
+        user: { username: 'alice', isAdmin: false, allowStdioInstall: true },
+      } as unknown as Request,
+      { json: updateJson, status: updateStatus } as unknown as Response,
+    );
+
+    expect(updateStatus).not.toHaveBeenCalledWith(403);
+    expect(updateJson).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+  });
+
+  it('still rejects admin-only options for a non-admin with allowStdioInstall', async () => {
+    const trustedUser = { username: 'alice', isAdmin: false, allowStdioInstall: true };
+    const cases = [
+      {
+        name: 'shared-staging',
+        config: {
+          type: 'stdio',
+          command: 'npx',
+          args: ['-y', '@fangjunjie/ssh-mcp-server@1.11.0'],
+          staging: { adapter: 'ssh', shared: true },
+        },
+      },
+      {
+        name: 'passthrough-http',
+        config: {
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          passthroughHeaders: ['X-Tenant'],
+        },
+      },
+      {
+        name: 'insecure-oauth',
+        config: {
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          oauth: { allowInsecureTokenEndpoint: true },
+        },
+      },
+    ];
+
+    for (const testCase of cases) {
+      const json = jest.fn();
+      const status = jest.fn().mockReturnThis();
+      await createServer(
+        {
+          body: testCase,
+          user: trustedUser,
+        } as unknown as Request,
+        { json, status } as unknown as Response,
+      );
+      expect(status).toHaveBeenCalledWith(403);
+    }
+    expect(mockAddServer).not.toHaveBeenCalled();
+  });
+
+  it('allows batch-creating stdio servers for a non-admin with allowStdioInstall', async () => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnThis();
+    mockAddServer.mockResolvedValue({ success: true });
+
+    await batchCreateServers(
+      {
+        body: {
+          servers: [
+            {
+              name: 'batch-stdio',
+              config: { type: 'stdio', command: 'node', args: ['index.js'] },
+            },
+          ],
+        },
+        user: { username: 'alice', isAdmin: false, allowStdioInstall: true },
+      } as unknown as Request,
+      { json, status } as unknown as Response,
+    );
+
+    expect(mockAddServer).toHaveBeenCalledWith(
+      'batch-stdio',
+      expect.objectContaining({ type: 'stdio', command: 'node', owner: 'alice' }),
+    );
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        data: expect.objectContaining({ successCount: 1, failureCount: 0 }),
+      }),
+    );
+  });
+
   it('rejects reading another user server by direct name lookup', async () => {
     mockServerDao.findById.mockResolvedValue({
       name: 'shared-server',

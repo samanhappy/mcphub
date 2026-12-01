@@ -7,6 +7,7 @@ import { IUser } from '../types/index.js';
 import { getBearerKeyDao, getUserDao, getGroupDao, getServerDao } from '../dao/index.js';
 import type { RequestPrincipal } from './authorizationService.js';
 import { logger } from '../utils/logger.js';
+import { isStdioServerConfig } from '../utils/serverConfigValidation.js';
 
 // Get all users
 export const getAllUsers = async (): Promise<IUser[]> => {
@@ -42,6 +43,7 @@ export const createNewUser = async (
   password: string,
   isAdmin: boolean = false,
   email?: string,
+  allowStdioInstall?: boolean,
 ): Promise<IUser | null> => {
   try {
     const reservedError = checkReservedUsername(username);
@@ -56,6 +58,16 @@ export const createNewUser = async (
       return null; // User already exists
     }
 
+    if (allowStdioInstall !== undefined) {
+      return await userDao.createWithHashedPassword(
+        username,
+        password,
+        isAdmin,
+        email || undefined,
+        undefined,
+        allowStdioInstall,
+      );
+    }
     return await userDao.createWithHashedPassword(username, password, isAdmin, email || undefined);
   } catch (error) {
     logger.error('Failed to create user:', error);
@@ -112,6 +124,7 @@ export const updateUser = async (
   username: string,
   data: {
     isAdmin?: boolean;
+    allowStdioInstall?: boolean;
     newPassword?: string;
     email?: string;
     userGroups?: string[];
@@ -123,6 +136,9 @@ export const updateUser = async (
     const userDao = getUserDao();
     const user = await userDao.findByUsername(username);
     if (!user) return null;
+
+    const hadStdioPermission =
+      !user.disabled && Boolean(user.isAdmin || user.allowStdioInstall);
 
     if (actor && actor.credentialEligible !== false) {
       const currentActor = await userDao.findByUsername(actor.username);
@@ -147,6 +163,23 @@ export const updateUser = async (
       }
     }
 
+    // Update stdio installation permission if provided
+    if (data.allowStdioInstall !== undefined) {
+      const result = await userDao.update(username, {
+        allowStdioInstall: data.allowStdioInstall,
+      });
+      if (!result) {
+        return null;
+      }
+      if (data.allowStdioInstall !== Boolean(user.allowStdioInstall)) {
+        logger.log('User stdio installation permission changed', {
+          actor: actor?.username,
+          target: username,
+          allowStdioInstall: data.allowStdioInstall,
+        });
+      }
+    }
+
     // Update email if provided
     if (data.email !== undefined) {
       const result = await userDao.update(username, { email: data.email || null });
@@ -163,6 +196,7 @@ export const updateUser = async (
       }
     }
 
+    let finalUser: IUser | null;
     if (data.disabled !== undefined && data.disabled !== Boolean(user.disabled)) {
       if (data.disabled) await revokeUserAuthorizationCodes(username);
       const updated = await userDao.update(username, {
@@ -181,10 +215,28 @@ export const updateUser = async (
         target: username,
         disabled: data.disabled,
       });
-      return updated;
+      finalUser = updated;
+    } else {
+      finalUser = await userDao.findByUsername(username);
     }
 
-    return userDao.findByUsername(username);
+    const effectiveDisabled = data.disabled !== undefined ? data.disabled : Boolean(user.disabled);
+    const effectiveIsAdmin = data.isAdmin !== undefined ? data.isAdmin : Boolean(user.isAdmin);
+    const effectiveAllowStdio =
+      data.allowStdioInstall !== undefined
+        ? data.allowStdioInstall
+        : Boolean(user.allowStdioInstall);
+    const hasStdioPermission =
+      !effectiveDisabled && Boolean(effectiveIsAdmin || effectiveAllowStdio);
+
+    if (hadStdioPermission && !hasStdioPermission) {
+      const mcpService = await import('./mcpService.js');
+      (
+        mcpService as { disconnectStdioServersForUser?: (owner: string) => void }
+      ).disconnectStdioServersForUser?.(username);
+    }
+
+    return finalUser;
   });
 };
 
@@ -213,7 +265,14 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
         }
       }
       const serverDao = getServerDao();
-      for (const server of await serverDao.findAll()) {
+      const allServers = await serverDao.findAll();
+      if (allServers.some((server) => server.owner === username && isStdioServerConfig(server))) {
+        const mcpService = await import('./mcpService.js');
+        (
+          mcpService as { disconnectStdioServersForUser?: (owner: string) => void }
+        ).disconnectStdioServersForUser?.(username);
+      }
+      for (const server of allServers) {
         if (server.sharedWithUsers?.includes(username)) {
           const sharedWithUsers = server.sharedWithUsers.filter((name) => name !== username);
           await serverDao.update(server.name, { sharedWithUsers });

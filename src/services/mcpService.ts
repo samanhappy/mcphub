@@ -174,6 +174,7 @@ import { replaceEnvVars, getNameSeparator } from '../config/index.js';
 import config from '../config/index.js';
 import { validateMaxBufferSize } from '../utils/stdioOptions.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
+import { isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { getGroup } from './sseService.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import { getServerConfigInGroup, normalizeGroupServers } from './groupService.js';
@@ -1985,6 +1986,22 @@ export const createTransportFromConfig = async (
 
     transport = new SSEClientTransport(new URL(conf.url), options);
   } else if (conf.command) {
+    // Enforce live owner permission before spawning any owned stdio child.
+    // Ownerless operator configs and built-in operator owners without a local
+    // user row (e.g. skipAuth/bearer-key deployments) remain trusted.
+    if (conf.owner) {
+      const isSyntheticOperatorOwner =
+        !ownerUser && (conf.owner === 'admin' || conf.owner === 'system' || conf.owner === 'guest');
+      if (
+        !isSyntheticOperatorOwner &&
+        (!ownerUser || ownerUser.disabled || (!ownerUser.isAdmin && !ownerUser.allowStdioInstall))
+      ) {
+        throw new Error(
+          `Server "${name}" requires admin or stdio installation permission for owner "${conf.owner}"`,
+        );
+      }
+    }
+
     // Stdio transport
     env['PATH'] = resolveStdioPath();
 
@@ -3665,6 +3682,25 @@ export function closeServer(name: string) {
   const serverInfo = serverInfos.find((serverInfo) => serverInfo.name === name);
   if (serverInfo) {
     closeServerRuntime(serverInfo);
+  }
+}
+
+// Disconnect all running stdio servers owned by `username` (e.g., when their
+// stdio installation permission is revoked, admin role is removed, or account
+// is suspended/deleted).
+export function disconnectStdioServersForUser(username: string): void {
+  let disconnectedAny = false;
+  for (const serverInfo of serverInfos) {
+    if (serverInfo.config?.owner === username && isStdioServerConfig(serverInfo.config)) {
+      closeServer(serverInfo.name);
+      serverInfo.status = 'disconnected';
+      serverInfo.error =
+        'Stdio server execution requires admin or stdio installation permission';
+      disconnectedAny = true;
+    }
+  }
+  if (disconnectedAny) {
+    broadcastToolListChanged();
   }
 }
 

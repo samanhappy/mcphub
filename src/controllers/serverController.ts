@@ -80,7 +80,8 @@ import {
 } from '../utils/serverConfigPersistence.js';
 import { hasConnectionRelevantChange, type ServerRecord } from '../utils/connectionRelevantConfig.js';
 import {
-  isPrivilegedServerConfig,
+  getPrivilegedServerConfigError,
+  hasAdminOnlyServerConfig,
   ServerConfigValidationError,
 } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
@@ -119,6 +120,7 @@ type DescribableConfig = Record<
 type RequestUser = {
   username: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
 };
 
 const getRequestUser = (req: Request): RequestUser | null => {
@@ -184,20 +186,11 @@ const ensureNonAdminCanManageConfig = (
   config: ServerConfig,
 ): boolean => {
   const currentUser = getRequestUser(req);
-  if (currentUser?.isAdmin) {
-    return true;
-  }
-
-  if (isPrivilegedServerConfig(config)) {
+  const denialMessage = getPrivilegedServerConfigError(config, currentUser, 'manage');
+  if (denialMessage) {
     res.status(403).json({
       success: false,
-      message: config.oauth?.authorizationRelay
-        ? 'Only admins can create or modify servers using an OAuth authorization relay'
-        : config.oauth?.allowInsecureTokenEndpoint === true
-          ? 'Only admins can create or modify servers allowing HTTP OAuth token endpoints'
-          : config.passthroughHeaders?.length || config.openapi?.passthroughHeaders?.length
-            ? 'Only admins can create or modify servers forwarding caller headers'
-            : 'Only admins can create or modify stdio-based servers',
+      message: denialMessage,
     });
     return false;
   }
@@ -849,18 +842,16 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
           normalizedConfig.keepAliveInterval = 60000; // Default 60 seconds for SSE servers
         }
 
-        if (isPrivilegedServerConfig(normalizedConfig) && currentUser?.isAdmin !== true) {
+        const privilegeError = getPrivilegedServerConfigError(
+          normalizedConfig,
+          currentUser,
+          'manage',
+        );
+        if (privilegeError) {
           results.push({
             name: serverName,
             success: false,
-            message: normalizedConfig.oauth?.authorizationRelay
-              ? 'Only admins can create or modify servers using an OAuth authorization relay'
-              : normalizedConfig.oauth?.allowInsecureTokenEndpoint === true
-                ? 'Only admins can create or modify servers allowing HTTP OAuth token endpoints'
-                : normalizedConfig.passthroughHeaders?.length ||
-                    normalizedConfig.openapi?.passthroughHeaders?.length
-                  ? 'Only admins can create or modify servers forwarding caller headers'
-                  : 'Only admins can create or modify stdio-based servers',
+            message: privilegeError,
           });
           failureCount++;
           continue;
@@ -1138,12 +1129,7 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
     }
 
     if (
-      ((Boolean(existingServer.oauth?.authorizationRelay) ||
-        existingServer.oauth?.allowInsecureTokenEndpoint === true ||
-        Boolean(
-          existingServer.passthroughHeaders?.length ||
-            existingServer.openapi?.passthroughHeaders?.length,
-        )) &&
+      (hasAdminOnlyServerConfig(existingServer) &&
         !ensureNonAdminCanManageConfig(req, res, existingServer)) ||
       !ensureNonAdminCanManageConfig(req, res, normalizedConfig)
     ) {

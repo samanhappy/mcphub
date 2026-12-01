@@ -91,7 +91,18 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
   if (!(await requireAdmin(req, res))) return;
 
   try {
-    const { username, password, isAdmin, email } = req.body;
+    const { username, password, isAdmin, email, allowStdioInstall } = req.body;
+
+    if (
+      (isAdmin !== undefined && typeof isAdmin !== 'boolean') ||
+      (allowStdioInstall !== undefined && typeof allowStdioInstall !== 'boolean')
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'isAdmin and allowStdioInstall must be boolean',
+      });
+      return;
+    }
 
     if (!username || !password) {
       res.status(400).json({
@@ -122,7 +133,10 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const newUser = await createNewUser(username, password, isAdmin || false, email);
+    const newUser =
+      allowStdioInstall !== undefined
+        ? await createNewUser(username, password, isAdmin || false, email, allowStdioInstall)
+        : await createNewUser(username, password, isAdmin || false, email);
     if (!newUser) {
       res.status(400).json({
         success: false,
@@ -152,12 +166,16 @@ export const updateExistingUser = async (req: Request, res: Response): Promise<v
 
   try {
     const { username } = req.params;
-    const { isAdmin, newPassword, email, userGroups, disabled } = req.body;
+    const { isAdmin, allowStdioInstall, newPassword, email, userGroups, disabled } = req.body;
     if (
       (disabled !== undefined && typeof disabled !== 'boolean') ||
-      (isAdmin !== undefined && typeof isAdmin !== 'boolean')
+      (isAdmin !== undefined && typeof isAdmin !== 'boolean') ||
+      (allowStdioInstall !== undefined && typeof allowStdioInstall !== 'boolean')
     ) {
-      res.status(400).json({ success: false, message: 'disabled and isAdmin must be boolean' });
+      res.status(400).json({
+        success: false,
+        message: 'disabled, isAdmin, and allowStdioInstall must be boolean',
+      });
       return;
     }
     if (
@@ -184,6 +202,7 @@ export const updateExistingUser = async (req: Request, res: Response): Promise<v
     if (userGroups !== undefined)
       updateData.userGroups = [...new Set<string>(userGroups.map((name: string) => name.trim()))];
     if (isAdmin !== undefined) updateData.isAdmin = isAdmin;
+    if (allowStdioInstall !== undefined) updateData.allowStdioInstall = allowStdioInstall;
     if (email !== undefined) updateData.email = email;
     if (newPassword) {
       // Validate new password strength

@@ -90,7 +90,9 @@ describe('staging cwd at the transport seam', () => {
   });
 
   it('starts a non-staged stdio server in the hub cwd as before', async () => {
+    mockFindByUsername.mockResolvedValue({ username: 'admin', isAdmin: true });
     const config = stagedConfig({
+      owner: 'admin',
       staging: undefined,
       tools: { upload: { enabled: true } },
     } as Partial<ServerConfig>);

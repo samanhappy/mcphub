@@ -597,6 +597,7 @@ export interface BearerKeyWritePayload extends Partial<Omit<BearerKey, 'id' | 't
 export interface IUser {
   username: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   permissions?: string[];
 }
 
@@ -606,6 +607,7 @@ export interface User {
   userGroups?: string[];
   username: string;
   isAdmin: boolean;
+  allowStdioInstall?: boolean;
   email?: string;
 }
 
@@ -613,6 +615,7 @@ export interface UserFormData {
   username: string;
   password: string;
   isAdmin: boolean;
+  allowStdioInstall?: boolean;
   email?: string;
 }
 
@@ -620,6 +623,7 @@ export interface UserUpdateData {
   disabled?: boolean;
   userGroups?: string[];
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   newPassword?: string;
   email?: string;
 }

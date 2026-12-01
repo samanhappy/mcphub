@@ -92,6 +92,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         user: {
           username: user.username,
           isAdmin: user.isAdmin,
+          allowStdioInstall: Boolean(user.allowStdioInstall),
           permissions: dataService.getPermissions(user),
         },
         isUsingDefaultPassword,
@@ -171,6 +172,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         user: {
           username: newUser.username,
           isAdmin: newUser.isAdmin,
+          allowStdioInstall: Boolean(newUser.allowStdioInstall),
           permissions: dataService.getPermissions(newUser),
         },
       });
@@ -192,6 +194,7 @@ export const getCurrentUser = (req: Request, res: Response): void => {
       user: {
         username: user.username,
         isAdmin: user.isAdmin,
+        allowStdioInstall: Boolean(user.allowStdioInstall),
         permissions: dataService.getPermissions(user),
       },
     });

@@ -104,6 +104,48 @@ describe('userController', () => {
       expect(res.status).toHaveBeenCalledWith(400);
       expect(mockCreateNewUser).not.toHaveBeenCalled();
     });
+
+    it('should pass allowStdioInstall to createNewUser and reject non-boolean values', async () => {
+      mockCreateNewUser.mockResolvedValue({
+        username: 'trusted',
+        isAdmin: false,
+        allowStdioInstall: true,
+      });
+
+      const resOk = makeRes();
+      await createUser(
+        makeReq({
+          body: {
+            username: 'trusted',
+            password: 'Password1!',
+            isAdmin: false,
+            allowStdioInstall: true,
+          },
+        }),
+        resOk,
+      );
+      expect(mockCreateNewUser).toHaveBeenCalledWith(
+        'trusted',
+        'Password1!',
+        false,
+        undefined,
+        true,
+      );
+      expect(resOk.status).toHaveBeenCalledWith(201);
+
+      const resBad = makeRes();
+      await createUser(
+        makeReq({
+          body: {
+            username: 'bad',
+            password: 'Password1!',
+            allowStdioInstall: 'yes',
+          },
+        }),
+        resBad,
+      );
+      expect(resBad.status).toHaveBeenCalledWith(400);
+    });
   });
 
   // ── updateExistingUser ───────────────────────────────────────
@@ -192,6 +234,38 @@ describe('userController', () => {
       await updateExistingUser(req, res);
 
       expect(res.status).toHaveBeenCalledWith(403);
+    });
+
+    it('should update allowStdioInstall and reject non-boolean values', async () => {
+      mockUpdateUser.mockResolvedValue({
+        username: 'alice',
+        isAdmin: false,
+        allowStdioInstall: true,
+      });
+
+      const resOk = makeRes();
+      await updateExistingUser(
+        makeReq({
+          params: { username: 'alice' },
+          body: { allowStdioInstall: true },
+        }),
+        resOk,
+      );
+      expect(mockUpdateUser).toHaveBeenCalledWith(
+        'alice',
+        { allowStdioInstall: true },
+        { username: 'admin', isAdmin: true },
+      );
+
+      const resBad = makeRes();
+      await updateExistingUser(
+        makeReq({
+          params: { username: 'alice' },
+          body: { allowStdioInstall: 'true' },
+        }),
+        resBad,
+      );
+      expect(resBad.status).toHaveBeenCalledWith(400);
     });
   });
 });

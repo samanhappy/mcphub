@@ -33,6 +33,7 @@ export interface IUser {
   username: string;
   password: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   email?: string | null;
   ssoUserId?: string | null;
   /** Stable identity for per-principal paths (DB users); never rendered. */
