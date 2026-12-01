@@ -460,8 +460,7 @@ const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']
 type ToolConfig = NonNullable<ServerConfig['tools']>[string];
 
 /**
- * Normalize one tool config entry, preserving every field other than
- * `fileStaging` verbatim. Throws a ServerConfigValidationError when the entry
+ * Normalize one tool config entry. Throws a ServerConfigValidationError when the entry
  * is malformed, when its key claims the hub's reserved staging namespace
  * (#1056, R12), or when its staging params collide with hidden params.
  *
@@ -481,6 +480,12 @@ export const normalizeToolConfig = (key: string, tool: unknown): ToolConfig => {
     throw new ServerConfigValidationError(`tools.${key} must be an object`);
   }
   const entry = tool as ToolConfig;
+  if (
+    entry.disableResultCompression !== undefined &&
+    typeof entry.disableResultCompression !== 'boolean'
+  ) {
+    throw new ServerConfigValidationError(`tools.${key}.disableResultCompression must be a boolean`);
+  }
   const fileStaging = normalizeToolFileStaging(entry.fileStaging, key);
   if (fileStaging?.enabled) {
     const declared = [...(fileStaging.inputParams ?? []), ...(fileStaging.outputParams ?? [])];

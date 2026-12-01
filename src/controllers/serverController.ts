@@ -2108,6 +2108,50 @@ export const updateToolDescription = async (req: Request, res: Response): Promis
   }
 };
 
+export const updateToolResultCompression = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const serverName = decodeURIComponent(req.params.serverName);
+    const toolName = decodeURIComponent(req.params.toolName);
+    const disableResultCompression: unknown = req.body?.disableResultCompression;
+
+    if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
+      res.status(400).json({ success: false, message: 'Server name and tool name are required' });
+      return;
+    }
+    if (typeof disableResultCompression !== 'boolean') {
+      res.status(400).json({ success: false, message: 'disableResultCompression must be a boolean' });
+      return;
+    }
+
+    const server = await loadAuthorizedServer(req, res, serverName);
+    if (!server) return;
+
+    const tools = { ...server.tools };
+    const configKey = findToolConfigKey(tools, serverName, toolName, liveToolNames(serverName));
+    tools[configKey] = normalizeToolConfig(configKey, {
+      ...(tools[configKey] ?? { enabled: true }),
+      disableResultCompression,
+    });
+
+    if (!(await getServerDao().updateTools(serverName, tools))) {
+      res.status(500).json({ success: false, message: 'Failed to save settings' });
+      return;
+    }
+
+    const liveServer = getServerByName(serverName);
+    if (liveServer?.config) {
+      liveServer.config = { ...liveServer.config, tools };
+    }
+    res.json({ success: true, data: { disableResultCompression } });
+  } catch (error) {
+    if (error instanceof ServerConfigValidationError) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
 // Set the top-level input parameters of a tool that models do not see. An
 // empty list removes the setting.
 export const updateToolHiddenParams = async (req: Request, res: Response): Promise<void> => {

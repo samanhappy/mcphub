@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tool } from '@/types';
 import {
@@ -16,6 +16,7 @@ import {
   updateToolDescription,
   resetToolDescription,
   updateToolHiddenParams,
+  updateToolResultCompression,
 } from '@/services/toolService';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { useToast } from '@/contexts/ToastContext';
@@ -87,6 +88,9 @@ const ToolCard = ({
   const [copiedToolName, setCopiedToolName] = useState(false);
   const [hiddenParams, setHiddenParams] = useState<string[]>(tool.hiddenParams || []);
   const [isSavingHiddenParams, setIsSavingHiddenParams] = useState(false);
+  const compressionId = useId();
+  const [skipCompression, setSkipCompression] = useState(tool.disableResultCompression === true);
+  const [isSavingCompression, setIsSavingCompression] = useState(false);
 
   // Focus the input when editing mode is activated
   useEffect(() => {
@@ -113,6 +117,24 @@ const ToolCard = ({
   useEffect(() => {
     setHiddenParams(tool.hiddenParams || []);
   }, [tool.hiddenParams]);
+
+  useEffect(() => {
+    setSkipCompression(tool.disableResultCompression === true);
+  }, [server, tool.name, tool.disableResultCompression]);
+
+  const handleCompressionChange = async (disabled: boolean) => {
+    setIsSavingCompression(true);
+    try {
+      const result = await updateToolResultCompression(server, tool.name, disabled);
+      if (result.success) {
+        setSkipCompression(disabled);
+      } else {
+        showToast(result.message || t('tool.resultCompressionSaveFailed'), 'error');
+      }
+    } finally {
+      setIsSavingCompression(false);
+    }
+  };
 
   const schemaProperties = Object.keys(tool.inputSchema?.properties || {});
   const requiredParams: string[] = Array.isArray(tool.inputSchema?.required)
@@ -477,6 +499,40 @@ const ToolCard = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {!showRunForm && (
+            <div
+              className="flex items-center justify-between gap-3"
+              style={{
+                background: 'var(--hub-bg-2)',
+                borderRadius: 7,
+                padding: '8px 12px',
+                border: '1px solid var(--hub-line)',
+              }}
+            >
+              <div>
+                <label className="hub-sect" htmlFor={compressionId}>
+                  {t('tool.skipResultCompression')}
+                </label>
+                <div
+                  id={`${compressionId}-help`}
+                  className="mt-1"
+                  style={{ fontSize: 11.5, color: 'var(--hub-ink-3)' }}
+                >
+                  {t('tool.skipResultCompressionHelp')}
+                </div>
+              </div>
+              <Switch
+                id={compressionId}
+                aria-describedby={`${compressionId}-help`}
+                checked={skipCompression}
+                onCheckedChange={handleCompressionChange}
+                disabled={readOnly || isSavingCompression}
+                size="compact"
+                className="shrink-0"
+              />
             </div>
           )}
 

@@ -764,6 +764,8 @@ Compression only applies to successful tool responses. Responses with `isError: 
 
 The activity log records the original upstream output before compression, so operators can inspect full results in MCPHub even when clients receive compressed content.
 
+Tools inherit the global setting by default. To preserve the full response for one tool, expand it under **Servers → Tools** and turn on **Skip result compression**. In `mcp_settings.json`, set `disableResultCompression: true` on the tool entry, for example `"tools": { "get_note": { "enabled": true, "disableResultCompression": true } }` on the KeepIT-MCP server. An omitted value or `false` inherits the global setting.
+
 ## Best Practices
 
 ### Security

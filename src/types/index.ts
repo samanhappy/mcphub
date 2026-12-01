@@ -639,7 +639,13 @@ export interface ServerConfig {
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms for SSE servers)
   tools?: Record<
     string,
-    { enabled: boolean; description?: string; hiddenParams?: string[]; fileStaging?: ToolFileStagingConfig }
+    {
+      enabled: boolean;
+      description?: string;
+      hiddenParams?: string[];
+      fileStaging?: ToolFileStagingConfig;
+      disableResultCompression?: boolean;
+    }
   >; // Tool-specific configurations: enable/disable state, custom description, top-level input parameters hidden from models, optional file staging (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions
@@ -856,6 +862,7 @@ export interface Tool {
   defaultDescription?: string; // Upstream tool description before any MCPHub override is applied
   hasDescriptionOverride?: boolean; // Whether MCPHub is currently overriding the upstream description
   hiddenParams?: string[]; // Configured top-level input parameters hidden from models (dashboard/API projection)
+  disableResultCompression?: boolean; // Dashboard/API projection
   fileStaging?: ToolFileStagingConfig; // Configured staging direction for this tool (#1056)
   inputSchema: Record<string, unknown>; // Input schema for the tool
   outputSchema?: Record<string, unknown>; // Optional schema for structured output

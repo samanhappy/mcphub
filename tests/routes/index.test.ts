@@ -29,6 +29,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   updateToolDescription: routeHandler,
   resetToolDescription: routeHandler,
   updateToolHiddenParams: routeHandler,
+  updateToolResultCompression: routeHandler,
   togglePrompt: routeHandler,
   updatePromptDescription: routeHandler,
   resetPromptDescription: routeHandler,
@@ -353,6 +354,13 @@ describe('initRoutes authenticated API rate limiting', () => {
     );
     expect(routerContainsRoute(protectedRouter!, 'get', '/servers/:name')).toBe(true);
     expect(routerContainsRoute(protectedRouter!, 'post', '/servers/:serverName/tools/toggle')).toBe(true);
+    expect(
+      routerContainsRoute(
+        protectedRouter!,
+        'put',
+        '/servers/:serverName/tools/:toolName/result-compression',
+      ),
+    ).toBe(true);
     expect(routerContainsRoute(protectedRouter!, 'post', '/servers/:name/oauth/disconnect')).toBe(
       true,
     );

@@ -282,6 +282,15 @@ import { Card, Cards } from 'mintlify';
   - `hiddenParams` (string[], 必填): 顶层参数名。空数组表示移除该设置。
 - **错误**: 参数名不属于该工具或列在其 `required` 中时返回 `400`。这些检查在服务器已连接时进行；否则按原样保存，且必填参数始终不会被隐藏。
 
+### 设置单个工具的结果压缩选项
+
+管理员和服务器所有者可以修改此设置，无需重新连接服务器。
+
+- **端点** `PUT /api/servers/:serverName/tools/:toolName/result-compression`
+- **工具名称** 可使用原始名称或带服务器前缀的名称。
+- **正文** `{ "disableResultCompression": true }` 跳过此工具的结果压缩。使用 `false` 恢复继承全局设置。
+- **响应** `data.disableResultCompression` 包含保存的布尔值。缺少布尔值或值无效时返回 `400`。
+
 ---
 
 ### 更新系统配置

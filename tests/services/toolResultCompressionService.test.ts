@@ -44,6 +44,30 @@ describe('toolResultCompressionService', () => {
     await expect(maybeCompressToolResult(result)).resolves.toBe(result);
   });
 
+  it('preserves the full response for an opted-out tool while other tools inherit compression', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: { enabled: true, minTokens: 1, maxOutputTokens: 160, strategy: 'json' },
+    });
+    const data = {
+      checklistItems: Array.from({ length: 39 }, (_, id) => ({
+        id,
+        title: `Checklist item ${id} with a long description`,
+      })),
+    };
+    const result = {
+      content: [{ type: 'text', text: JSON.stringify(data) }],
+      structuredContent: data,
+    };
+    const optedOutTool = { serverName: 'notes', toolName: 'get_note', disableResultCompression: true };
+
+    await expect(maybeCompressToolResult(result, optedOutTool)).resolves.toBe(result);
+    const compressed = await maybeCompressToolResult(result, {
+      serverName: 'other-notes',
+      toolName: 'get_note',
+    });
+    expect(compressed.content[0].text).toContain('omitted_items=');
+  });
+
   it('leaves small text blocks unchanged below minTokens', async () => {
     setCachedSystemConfig({
       toolResultCompression: {
