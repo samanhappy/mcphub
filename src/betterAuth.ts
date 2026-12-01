@@ -58,12 +58,22 @@ if (
   process.env.OIDC_CLIENT_ID &&
   process.env.OIDC_CLIENT_SECRET
 ) {
+  const configuredLogoutRedirect = process.env.BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL?.trim();
+  const logoutRedirectUrl =
+    configuredLogoutRedirect && URL.canParse(configuredLogoutRedirect)
+      ? new URL(configuredLogoutRedirect)
+      : undefined;
+  const postLogoutRedirectURI =
+    logoutRedirectUrl?.protocol === 'https:' || logoutRedirectUrl?.protocol === 'http:'
+      ? logoutRedirectUrl.href
+      : undefined;
   plugins.push(
     genericOAuth({
       config: [
         {
           providerId: runtimeConfig.providers.oidc.providerId,
           discoveryUrl: runtimeConfig.providers.oidc.discoveryUrl,
+          postLogoutRedirectURI,
           clientId: process.env.OIDC_CLIENT_ID,
           clientSecret: process.env.OIDC_CLIENT_SECRET,
           scopes: runtimeConfig.providers.oidc.scopes,
