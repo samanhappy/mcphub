@@ -11,6 +11,7 @@ import {
   PasswordInput,
   SectionCard,
 } from './FormPrimitives';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 interface AuthSectionProps {
   formData: ServerFormData;
@@ -791,29 +792,8 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
             </div>
 
             <div className="pt-3 border-t border-[var(--hub-line-2)]">
-              <label
-                htmlFor="openapiCookieSession"
-                className="flex items-start gap-2.5 cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  id="openapiCookieSession"
-                  checked={formData.openapi?.cookieSession || false}
-                  onChange={(e) => {
-                    onFieldMutated();
-                    setFormData((prev) => ({
-                      ...prev,
-                      openapi: {
-                        ...prev.openapi,
-                        passthroughHeaders: prev.openapi?.passthroughHeaders || '',
-                        url: prev.openapi?.url || '',
-                        cookieSession: e.target.checked,
-                      },
-                    }));
-                  }}
-                  className="mt-0.5"
-                />
-                <div>
+              <div className="flex items-start justify-between gap-4">
+                <label htmlFor="openapiCookieSession" className="min-w-0 flex-1 cursor-pointer">
                   <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
                     {t('server.openapi.cookieSession', 'Cookie Session Handling')}
                   </span>
@@ -823,8 +803,26 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                       'Capture Set-Cookie from upstream login responses and replay them on later calls within the same downstream session. Isolated per MCP session; not persisted.',
                     )}
                   </span>
-                </div>
-              </label>
+                </label>
+                <Switch
+                  id="openapiCookieSession"
+                  size="compact"
+                  className="mt-0.5 shrink-0"
+                  checked={formData.openapi?.cookieSession || false}
+                  onCheckedChange={(checked) => {
+                    onFieldMutated();
+                    setFormData((prev) => ({
+                      ...prev,
+                      openapi: {
+                        ...prev.openapi,
+                        passthroughHeaders: prev.openapi?.passthroughHeaders || '',
+                        url: prev.openapi?.url || '',
+                        cookieSession: checked,
+                      },
+                    }));
+                  }}
+                />
+              </div>
             </div>
           </div>
         </SectionCard>
@@ -896,30 +894,30 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
         {(serverType === 'sse' || serverType === 'streamable-http') &&
           (isAdmin || formData.oauth?.allowInsecureTokenEndpoint) && (
             <div className="pt-3 border-t border-[var(--hub-line-2)]">
-              <label
-                htmlFor="oauth-allowInsecureTokenEndpoint"
-                className="flex items-start gap-2.5 cursor-pointer"
-              >
-                <input
-                  id="oauth-allowInsecureTokenEndpoint"
-                  type="checkbox"
-                  checked={formData.oauth?.allowInsecureTokenEndpoint === true}
-                  disabled={!isAdmin}
-                  onChange={(e) => {
-                    onFieldMutated();
-                    onOAuthChange('allowInsecureTokenEndpoint', e.target.checked);
-                  }}
-                  className="mt-0.5"
-                />
-                <div>
+              <div className="flex items-start justify-between gap-4">
+                <label
+                  htmlFor="oauth-allowInsecureTokenEndpoint"
+                  className="min-w-0 flex-1 cursor-pointer"
+                >
                   <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
                     {t('server.oauth.allowInsecureTokenEndpoint')}
                   </span>
                   <span className="text-xs text-amber-700 dark:text-amber-400 block mt-0.5">
                     {t('server.oauth.allowInsecureTokenEndpointHelp')}
                   </span>
-                </div>
-              </label>
+                </label>
+                <Switch
+                  id="oauth-allowInsecureTokenEndpoint"
+                  size="compact"
+                  className="mt-0.5 shrink-0"
+                  checked={formData.oauth?.allowInsecureTokenEndpoint === true}
+                  disabled={!isAdmin}
+                  onCheckedChange={(checked) => {
+                    onFieldMutated();
+                    onOAuthChange('allowInsecureTokenEndpoint', checked);
+                  }}
+                />
+              </div>
             </div>
           )}
 
@@ -933,33 +931,30 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                 background: 'var(--hub-bg-2)',
               }}
             >
-              <label
-                htmlFor="oauthAuthorizationRelay"
-                className="flex items-start gap-2.5 cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  id="oauthAuthorizationRelay"
-                  checked={Boolean(formData.oauth.authorizationRelay)}
-                  disabled={!isAdmin}
-                  onChange={(e) => {
-                    onFieldMutated();
-                    onOAuthChange(
-                      'authorizationRelay',
-                      e.target.checked ? { allowedRedirectOrigins: [] } : undefined,
-                    );
-                  }}
-                  className="mt-0.5"
-                />
-                <div>
+              <div className="flex items-start justify-between gap-4">
+                <label htmlFor="oauthAuthorizationRelay" className="min-w-0 flex-1 cursor-pointer">
                   <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
                     {t('server.oauth.relayEnabled')}
                   </span>
                   <span className="text-xs text-[var(--hub-ink-3)] block mt-0.5">
                     {t('server.oauth.relayHelp')}
                   </span>
-                </div>
-              </label>
+                </label>
+                <Switch
+                  id="oauthAuthorizationRelay"
+                  size="compact"
+                  className="mt-0.5 shrink-0"
+                  checked={Boolean(formData.oauth.authorizationRelay)}
+                  disabled={!isAdmin}
+                  onCheckedChange={(checked) => {
+                    onFieldMutated();
+                    onOAuthChange(
+                      'authorizationRelay',
+                      checked ? { allowedRedirectOrigins: [] } : undefined,
+                    );
+                  }}
+                />
+              </div>
 
               {formData.oauth.authorizationRelay && (
                 <div className="space-y-3 pt-2 border-t border-[var(--hub-line-2)]">

@@ -17,6 +17,7 @@ import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
 import { skillPublicationStatus } from '@/utils/skillPublication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { Switch } from '@/components/ui/ToggleGroup';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGroupData } from '@/hooks/useGroupData';
@@ -262,20 +263,24 @@ function SkillProxySettings({ hidden }: { hidden: boolean }) {
       className="max-w-3xl space-y-4"
     >
       <div className="hub-card skill-toolbar">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold">{t('skills.allowUserImport')}</h2>
-            <p className="skill-description">{t('skills.allowUserImportHelp')}</p>
+            <h2 id="skills-allow-user-import-label" className="text-base font-semibold">
+              {t('skills.allowUserImport')}
+            </h2>
+            <p id="skills-allow-user-import-desc" className="skill-description">
+              {t('skills.allowUserImportHelp')}
+            </p>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 pt-0.5 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={allowUserSkillImport}
-              disabled={loading || savingAllowImport}
-              onChange={(event) => void updateAllowUserSkillImport(event.target.checked)}
-            />
-            <span>{t(allowUserSkillImport ? 'skills.enabled' : 'skills.disabled')}</span>
-          </label>
+          <Switch
+            id="skills-allow-user-import"
+            aria-labelledby="skills-allow-user-import-label"
+            aria-describedby="skills-allow-user-import-desc"
+            className="mt-0.5 shrink-0"
+            checked={allowUserSkillImport}
+            disabled={loading || savingAllowImport}
+            onCheckedChange={(checked) => void updateAllowUserSkillImport(checked)}
+          />
         </div>
       </div>
 
