@@ -25,6 +25,16 @@ const parseCommaSeparated = (value: string): string[] =>
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 
+const getSuggestedLogoutRedirectUrl = (publicBaseUrl: string): string | undefined => {
+  const normalized = normalizeOidcLogoutRedirectUrl(publicBaseUrl);
+  if (!normalized) return undefined;
+
+  const base = new URL(normalized);
+  const login = new URL(base.origin);
+  login.pathname = `${base.pathname.replace(/\/+$/, '')}/login`;
+  return login.href;
+};
+
 interface BetterAuthSectionProps {
   highlightedSection?: string | null;
   onDirtyChange?: (sectionId: string, dirty: boolean) => void;
@@ -35,7 +45,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   onDirtyChange,
 }) => {
   const { t } = useTranslation();
-  const { betterAuthConfig, initialLoading } = useRuntimeSettings();
+  const { betterAuthConfig, installConfig, initialLoading } = useRuntimeSettings();
   const { isSectionSaving, updateBetterAuthConfigBatch } = useSettingsActions();
 
   const remoteForm = useMemo(
@@ -56,6 +66,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   const draft = useSettingsDraft(remoteForm);
   const saving = isSectionSaving('betterAuth');
   const busy = initialLoading || saving;
+  const suggestedLogoutRedirectUrl = getSuggestedLogoutRedirectUrl(installConfig.baseUrl);
   const logoutRedirectUrl = draft.values.oidcLogoutRedirectUrl.trim();
   const normalizedLogoutRedirectUrl = normalizeOidcLogoutRedirectUrl(logoutRedirectUrl);
   const invalidLogoutRedirect = Boolean(logoutRedirectUrl && !normalizedLogoutRedirectUrl);
@@ -362,12 +373,24 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
                 type="url"
                 value={draft.values.oidcLogoutRedirectUrl}
                 onChange={(e) => draft.setField('oidcLogoutRedirectUrl', e.target.value)}
-                placeholder="https://mcphub.example.com/login"
+                placeholder={suggestedLogoutRedirectUrl}
                 className={`${settingsInputClass} mono`}
                 aria-describedby="better-auth-oidc-logout-redirect-description"
                 aria-invalid={invalidLogoutRedirect}
                 disabled={busy}
               />
+              {suggestedLogoutRedirectUrl && (
+                <button
+                  type="button"
+                  className="hub-btn mt-2"
+                  disabled={busy || logoutRedirectUrl === suggestedLogoutRedirectUrl}
+                  onClick={() =>
+                    draft.setField('oidcLogoutRedirectUrl', suggestedLogoutRedirectUrl)
+                  }
+                >
+                  {t('settings.betterAuthOidcUseSuggestedLogoutRedirectUrl')}
+                </button>
+              )}
             </SettingsRow>
 
             <SettingsToggleRow

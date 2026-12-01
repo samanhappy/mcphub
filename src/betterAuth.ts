@@ -59,11 +59,9 @@ if (
   process.env.OIDC_CLIENT_ID &&
   process.env.OIDC_CLIENT_SECRET
 ) {
-  const postLogoutRedirectURI =
-    normalizeOidcLogoutRedirectUrl(process.env.BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL) ??
-    normalizeOidcLogoutRedirectUrl(
-      systemConfig?.auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl,
-    );
+  const postLogoutRedirectURI = normalizeOidcLogoutRedirectUrl(
+    systemConfig?.auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl,
+  );
   plugins.push(
     genericOAuth({
       config: [

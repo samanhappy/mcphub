@@ -90,7 +90,7 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 
 `discoveryUrl` 应指向 OIDC Provider 的 `/.well-known/openid-configuration`。如果仍然使用配置文件插值，`OIDC_DISCOVERY_URL` 也会继续生效。
 
-如需让用户在 OIDC 退出登录后返回 MCPHub，可在「设置 → Better Auth」填写 **OIDC 退出登录重定向 URL**，或设置 `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`。请填写 HTTP(S) 绝对 URL，并包含 MCPHub 的基础路径（如有）。身份提供方需要在发现文档中声明 `end_session_endpoint`，并注册该完整 URL。在 Casdoor 中，请将该 URL 添加到应用的 Redirect URLs 列表。有效的 `BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL` 会覆盖已保存的值。重启 MCPHub 后生效。
+如需让用户在 OIDC 退出登录后返回 MCPHub，可在「设置 → Better Auth」填写 **OIDC 退出登录重定向 URL**，或设置 `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`。界面会根据公开安装基础地址建议登录页 URL，并保留部署子路径。身份提供方需要在发现文档中声明 `end_session_endpoint`，并注册完整的 HTTP(S) 绝对 URL。在 Casdoor 中，请将该 URL 添加到应用的 Redirect URLs 列表。保存后重启 MCPHub 即可生效。留空时沿用身份提供方的退出行为。
 
 如果 Dashboard 通过不同的公网来源发起登录，请设置 `BETTER_AUTH_TRUSTED_ORIGINS`（或 `systemConfig.auth.betterAuth.trustedOrigins`）来允许该来源。如果没有显式配置 `trustedOrigins`，MCPHub 会自动信任 `BETTER_AUTH_URL` 和 `systemConfig.install.baseUrl` 的来源。
 
