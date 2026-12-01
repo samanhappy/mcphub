@@ -2,24 +2,27 @@ import { IActivity, IActivityFilter, IActivityStats } from '../types/index.js';
 import { PaginatedResult } from './index.js';
 import { ActivityRepository } from '../db/repositories/ActivityRepository.js';
 
+type NewActivity = Omit<IActivity, 'id'> & { ownerId?: string };
+
 /**
  * Activity DAO interface - only available in database mode
  */
 export interface ActivityDao {
-  create(activity: Omit<IActivity, 'id'>): Promise<IActivity>;
-  findById(id: string): Promise<IActivity | null>;
+  create(activity: NewActivity): Promise<IActivity>;
+  findById(id: string, ownerId?: string): Promise<IActivity | null>;
   findPaginated(
     page: number,
     limit: number,
     filter?: IActivityFilter,
+    ownerId?: string,
   ): Promise<PaginatedResult<IActivity>>;
-  getStats(filter?: IActivityFilter): Promise<IActivityStats>;
+  getStats(filter?: IActivityFilter, ownerId?: string): Promise<IActivityStats>;
   deleteOlderThan(date: Date): Promise<number>;
-  getDistinctServers(): Promise<string[]>;
-  getDistinctTools(): Promise<string[]>;
-  getDistinctGroups(): Promise<string[]>;
+  getDistinctServers(ownerId?: string): Promise<string[]>;
+  getDistinctTools(ownerId?: string): Promise<string[]>;
+  getDistinctGroups(ownerId?: string): Promise<string[]>;
   getDistinctUsernames(): Promise<string[]>;
-  getDistinctKeyNames(): Promise<string[]>;
+  getDistinctKeyNames(ownerId?: string): Promise<string[]>;
 }
 
 /**
@@ -33,7 +36,7 @@ export class ActivityDaoDbImpl implements ActivityDao {
     this.repository = new ActivityRepository();
   }
 
-  async create(activity: Omit<IActivity, 'id'>): Promise<IActivity> {
+  async create(activity: NewActivity): Promise<IActivity> {
     const created = await this.repository.create({
       policy: activity.policy,
       timestamp: activity.timestamp,
@@ -45,6 +48,7 @@ export class ActivityDaoDbImpl implements ActivityDao {
       output: activity.output,
       group: activity.group,
       username: activity.username,
+      ownerId: activity.ownerId,
       keyId: activity.keyId,
       keyName: activity.keyName,
       sourceIp: activity.sourceIp,
@@ -54,8 +58,8 @@ export class ActivityDaoDbImpl implements ActivityDao {
     return this.mapToActivity(created);
   }
 
-  async findById(id: string): Promise<IActivity | null> {
-    const activity = await this.repository.findById(id);
+  async findById(id: string, ownerId?: string): Promise<IActivity | null> {
+    const activity = await this.repository.findById(id, ownerId);
     return activity ? this.mapToActivity(activity) : null;
   }
 
@@ -63,8 +67,9 @@ export class ActivityDaoDbImpl implements ActivityDao {
     page: number,
     limit: number,
     filter?: IActivityFilter,
+    ownerId?: string,
   ): Promise<PaginatedResult<IActivity>> {
-    const { data, total } = await this.repository.findPaginated(page, limit, filter);
+    const { data, total } = await this.repository.findPaginated(page, limit, filter, ownerId);
     const totalPages = Math.ceil(total / limit);
 
     return {
@@ -76,32 +81,32 @@ export class ActivityDaoDbImpl implements ActivityDao {
     };
   }
 
-  async getStats(filter?: IActivityFilter): Promise<IActivityStats> {
-    return await this.repository.getStats(filter);
+  async getStats(filter?: IActivityFilter, ownerId?: string): Promise<IActivityStats> {
+    return await this.repository.getStats(filter, ownerId);
   }
 
   async deleteOlderThan(date: Date): Promise<number> {
     return await this.repository.deleteOlderThan(date);
   }
 
-  async getDistinctServers(): Promise<string[]> {
-    return await this.repository.getDistinctServers();
+  async getDistinctServers(ownerId?: string): Promise<string[]> {
+    return await this.repository.getDistinctServers(ownerId);
   }
 
-  async getDistinctTools(): Promise<string[]> {
-    return await this.repository.getDistinctTools();
+  async getDistinctTools(ownerId?: string): Promise<string[]> {
+    return await this.repository.getDistinctTools(ownerId);
   }
 
-  async getDistinctGroups(): Promise<string[]> {
-    return await this.repository.getDistinctGroups();
+  async getDistinctGroups(ownerId?: string): Promise<string[]> {
+    return await this.repository.getDistinctGroups(ownerId);
   }
 
   async getDistinctUsernames(): Promise<string[]> {
     return await this.repository.getDistinctUsernames();
   }
 
-  async getDistinctKeyNames(): Promise<string[]> {
-    return await this.repository.getDistinctKeyNames();
+  async getDistinctKeyNames(ownerId?: string): Promise<string[]> {
+    return await this.repository.getDistinctKeyNames(ownerId);
   }
 
   private mapToActivity(entity: any): IActivity {

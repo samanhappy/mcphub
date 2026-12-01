@@ -1,8 +1,20 @@
 import { Request, Response } from 'express';
 import { getActivityDao, isActivityLoggingEnabled } from '../dao/DaoFactory.js';
-import { IActivityFilter } from '../types/index.js';
+import { IActivityFilter, IUser } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
+
+function getActivityReadScope(req: Request, res: Response): { ownerId?: string } | null {
+  const { user } = req as Request & { user?: Pick<IUser, 'id' | 'isAdmin'> };
+  if (user?.isAdmin) return {};
+  if (user?.id) {
+    res.setHeader('Cache-Control', 'no-store');
+    return { ownerId: user.id };
+  }
+
+  res.status(403).json({ success: false, message: 'Admin privileges required' });
+  return null;
+}
 
 /**
  * Check if activity feature is available (database mode only)
@@ -20,7 +32,9 @@ export const checkActivityAvailable = async (req: Request, res: Response): Promi
  * Get paginated list of activities
  */
 export const getActivities = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  const scope = getActivityReadScope(req, res);
+  if (!scope) return;
+  const { ownerId } = scope;
 
   try {
     const activityDao = getActivityDao();
@@ -67,7 +81,7 @@ export const getActivities = async (req: Request, res: Response): Promise<void> 
     if (req.query.group) {
       filter.group = req.query.group as string;
     }
-    if (req.query.username) {
+    if (!ownerId && req.query.username) {
       filter.username = req.query.username as string;
     }
     if (req.query.keyId) {
@@ -83,7 +97,7 @@ export const getActivities = async (req: Request, res: Response): Promise<void> 
       filter.endDate = new Date(req.query.endDate as string);
     }
 
-    const result = await activityDao.findPaginated(page, limit, filter);
+    const result = await activityDao.findPaginated(page, limit, filter, ownerId);
 
     res.json({
       success: true,
@@ -110,7 +124,9 @@ export const getActivities = async (req: Request, res: Response): Promise<void> 
  * Get activity by ID (for viewing full details including input/output)
  */
 export const getActivityById = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  const scope = getActivityReadScope(req, res);
+  if (!scope) return;
+  const { ownerId } = scope;
 
   try {
     const activityDao = getActivityDao();
@@ -123,7 +139,7 @@ export const getActivityById = async (req: Request, res: Response): Promise<void
     }
 
     const { id } = req.params;
-    const activity = await activityDao.findById(id);
+    const activity = await activityDao.findById(id, ownerId);
 
     if (!activity) {
       res.status(404).json({
@@ -150,7 +166,9 @@ export const getActivityById = async (req: Request, res: Response): Promise<void
  * Get activity statistics
  */
 export const getActivityStats = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  const scope = getActivityReadScope(req, res);
+  if (!scope) return;
+  const { ownerId } = scope;
 
   try {
     const activityDao = getActivityDao();
@@ -176,7 +194,7 @@ export const getActivityStats = async (req: Request, res: Response): Promise<voi
     if (req.query.group) {
       filter.group = req.query.group as string;
     }
-    if (req.query.username) {
+    if (!ownerId && req.query.username) {
       filter.username = req.query.username as string;
     }
     if (req.query.keyId) {
@@ -192,7 +210,7 @@ export const getActivityStats = async (req: Request, res: Response): Promise<voi
       filter.endDate = new Date(req.query.endDate as string);
     }
 
-    const stats = await activityDao.getStats(filter);
+    const stats = await activityDao.getStats(filter, ownerId);
 
     res.json({
       success: true,
@@ -211,7 +229,9 @@ export const getActivityStats = async (req: Request, res: Response): Promise<voi
  * Get distinct filter options (servers, tools, groups)
  */
 export const getActivityFilterOptions = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  const scope = getActivityReadScope(req, res);
+  if (!scope) return;
+  const { ownerId } = scope;
 
   try {
     const activityDao = getActivityDao();
@@ -224,11 +244,11 @@ export const getActivityFilterOptions = async (req: Request, res: Response): Pro
     }
 
     const [servers, tools, groups, usernames, keyNames] = await Promise.all([
-      activityDao.getDistinctServers(),
-      activityDao.getDistinctTools(),
-      activityDao.getDistinctGroups(),
-      activityDao.getDistinctUsernames(),
-      activityDao.getDistinctKeyNames(),
+      activityDao.getDistinctServers(ownerId),
+      activityDao.getDistinctTools(ownerId),
+      activityDao.getDistinctGroups(ownerId),
+      ownerId ? [] : activityDao.getDistinctUsernames(),
+      activityDao.getDistinctKeyNames(ownerId),
     ]);
 
     res.json({

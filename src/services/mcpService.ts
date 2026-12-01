@@ -5014,7 +5014,9 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
       ? current
       : await getUserDao().findByUsername(current.username)
     : null;
-  if (current && !user) throw new Error('User no longer exists');
+  if (current && (!user || (current.id && current.id !== user.id))) {
+    throw new Error('User no longer exists');
+  }
   const definitions = getDataService().filterData(
     await getServerDao().findAll(),
     user ?? undefined,

@@ -50,7 +50,9 @@ MCPHub 维护一个滚动的进程内存日志缓冲区（`src/services/logServi
 
 ## 活动日志（数据库模式）
 
-当 MCPHub 使用 PostgreSQL 运行时（参见[数据库配置](/zh/configuration/database-configuration)），每个 MCP 请求和响应都会由 `src/services/activityLoggingService.ts` 持久化到 `mcphub_activity` 表。控制台通过以下端点提供访问：
+在 PostgreSQL 模式下（参见[数据库配置](/zh/configuration/database-configuration)），MCPHub 将工具调用记录到 `activities` 表。管理员可以查看全部记录并执行清理。已登录用户可以通过**我的活动**查看归属于当前账号的新记录，包括使用个人密钥发起的调用。列表、统计和筛选选项均限定在当前账号。详情会展示已保存的请求和响应体，访问其他账号的记录会返回 404。缺少账号 ID 的历史记录仍可由管理员查看。现有的正文存储规则继续生效。
+
+PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0013-activity-ownership.sql`。
 
 | 方法与路径                       | 说明                                                                                                                                                |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,7 +63,7 @@ MCPHub 维护一个滚动的进程内存日志缓冲区（`src/services/logServi
 | `GET /api/activities/:id`        | 返回包含请求输入和响应输出的完整记录。                                                                                                              |
 | `DELETE /api/activities/cleanup` | 删除早于配置保留期限的活动记录。                                                                                                                    |
 
-在文件模式下，这些端点返回 `404`，控制台也会隐藏活动页面。
+在文件模式下，可用性端点返回 `available: false`，控制台会隐藏活动页面。
 
 ## 进程级指标
 

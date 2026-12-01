@@ -1732,6 +1732,7 @@
     "deleteWarning": "Bạn có chắc chắn muốn xóa tài nguyên \"{{name}}\"? Hành động này không thể hoàn tác."
   },
   "activity": {
+    "myTitle": "Hoạt động của tôi",
     "title": "Hoạt động",
     "totalCalls": "Tổng số lệnh gọi",
     "successCount": "Thành công",

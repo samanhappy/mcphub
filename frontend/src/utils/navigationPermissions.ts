@@ -10,7 +10,7 @@ export type NavigationUser =
 
 export const canViewSystemLogs = (user: NavigationUser): boolean => Boolean(user?.isAdmin);
 
-export const canViewActivity = (user: NavigationUser): boolean => Boolean(user?.isAdmin);
+export const canViewActivity = (user: NavigationUser): boolean => Boolean(user);
 
 export const canManageSkills = (user: NavigationUser): boolean => Boolean(user?.isAdmin);
 

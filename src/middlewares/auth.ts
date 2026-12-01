@@ -134,6 +134,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
   }
   if (forwardAuthResult.status === 'authenticated') {
     (req as any).user = {
+      ...(forwardAuthResult.user.id ? { id: forwardAuthResult.user.id } : {}),
       username: forwardAuthResult.user.username,
       isAdmin: forwardAuthResult.user.isAdmin || false,
       userGroups: forwardAuthResult.user.userGroups,
@@ -168,6 +169,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
     const betterAuthUser = await resolveBetterAuthUserSafe(req);
     if (betterAuthUser) {
       (req as any).user = {
+        ...(betterAuthUser.id ? { id: betterAuthUser.id } : {}),
         username: betterAuthUser.username,
         isAdmin: betterAuthUser.isAdmin || false,
         userGroups: betterAuthUser.userGroups,
@@ -202,6 +204,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       return;
     }
     (req as any).user = {
+      ...(user.id ? { id: user.id } : {}),
       username: user.username,
       isAdmin: user.isAdmin || false,
       userGroups: user.userGroups,

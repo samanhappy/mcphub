@@ -1734,6 +1734,7 @@
     "deleteWarning": "确定要删除资源 \"{{name}}\" 吗？此操作无法撤销。"
   },
   "activity": {
+    "myTitle": "我的活动",
     "title": "活动",
     "totalCalls": "总调用次数",
     "successCount": "成功次数",
