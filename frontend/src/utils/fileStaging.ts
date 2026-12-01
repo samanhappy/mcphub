@@ -3,6 +3,10 @@ import type { ServerConfig, Tool, ToolInputSchema } from '../types';
 export type StagingAdapterValue = '' | 'ssh';
 export type FileStagingParamRole = 'none' | 'input' | 'output';
 
+/** Pinned SSH staging package identity — must match `src/services/fileStaging/adapter.ts`. */
+export const SSH_STAGING_PACKAGE = '@fangjunjie/ssh-mcp-server';
+export const SSH_STAGING_VERSION = '1.11.0';
+export const SSH_STAGING_PINNED_SPEC = `${SSH_STAGING_PACKAGE}@${SSH_STAGING_VERSION}`;
 export interface StagingParamCandidate {
   path: string;
   description?: string;

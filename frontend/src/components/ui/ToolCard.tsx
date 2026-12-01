@@ -27,6 +27,7 @@ import ToolFileStagingEditor from './ToolFileStagingEditor';
 import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
 import { nextHiddenParams } from '@/utils/hiddenParams';
+import type { StagingAdapterValue } from '@/utils/fileStaging';
 import { upstreamToolName } from '@/utils/toolChanges';
 
 interface ToolCardProps {
@@ -37,6 +38,7 @@ interface ToolCardProps {
   readOnly?: boolean;
   isStdioServer?: boolean;
   serverHasStagingAdapter?: boolean;
+  serverStagingAdapter?: StagingAdapterValue | undefined;
   onToggle?: (toolName: string, enabled: boolean) => void;
   onDescriptionUpdate?: (
     toolName: string,
@@ -63,6 +65,7 @@ const ToolCard = ({
   readOnly = false,
   isStdioServer = false,
   serverHasStagingAdapter = false,
+  serverStagingAdapter,
   onToggle,
   onDescriptionUpdate,
   onFileStagingUpdate,
@@ -486,6 +489,7 @@ const ToolCard = ({
               hiddenParams={hiddenParams}
               readOnly={readOnly}
               serverHasStagingAdapter={serverHasStagingAdapter}
+              serverStagingAdapter={serverStagingAdapter}
               onSaved={onFileStagingUpdate}
             />
           )}

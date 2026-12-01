@@ -218,7 +218,8 @@ const ServerCard = ({
   const isStdioServer =
     server.config?.type === 'stdio' ||
     (!server.config?.type && Boolean(server.config?.command));
-  const serverHasStagingAdapter = Boolean(server.config?.staging?.adapter);
+  const serverStagingAdapter = server.config?.staging?.adapter;
+  const serverHasStagingAdapter = Boolean(serverStagingAdapter);
   // Reinstall is only available for stdio servers using npx or uvx
   const supportsReinstall =
     server.config?.command === 'npx' || server.config?.command === 'uvx';
@@ -1154,6 +1155,7 @@ const ServerCard = ({
                     readOnly={!canManage}
                     isStdioServer={isStdioServer}
                     serverHasStagingAdapter={serverHasStagingAdapter}
+                    serverStagingAdapter={serverStagingAdapter}
                     onToggle={handleToolToggle}
                     onDescriptionUpdate={handleToolDescriptionUpdate}
                     onFileStagingUpdate={onRefresh}

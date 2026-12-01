@@ -6,6 +6,7 @@ import { PERMISSIONS } from '@/constants/permissions';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import type { FileStagingConfig } from '@/types';
+import { SSH_STAGING_PINNED_SPEC } from '@/utils/fileStaging';
 import {
   SettingsCard,
   SettingsRow,
@@ -257,6 +258,33 @@ export const FileStagingSection: React.FC<FileStagingSectionProps> = ({
           disabled={busy}
           onCheckedChange={(checked) => void updateFileStagingConfigBatch({ enabled: checked })}
         />
+
+        <div
+          className="rounded-md border px-3 py-2.5"
+          style={{
+            borderColor: 'var(--hub-line)',
+            background: 'var(--hub-bg-2)',
+          }}
+        >
+          <div
+            className="text-[12px] font-medium mb-1.5"
+            style={{ color: 'var(--hub-ink)' }}
+          >
+            {t('settings.fileStagingChecklistTitle')}
+          </div>
+          <ol
+            className="m-0 pl-4 list-decimal space-y-1.5 text-[11.5px]"
+            style={{ color: 'var(--hub-ink-2)' }}
+          >
+            <li>{t('settings.fileStagingChecklistGlobal')}</li>
+            <li>
+              {t('settings.fileStagingChecklistServer', {
+                packageSpec: SSH_STAGING_PINNED_SPEC,
+              })}
+            </li>
+            <li>{t('settings.fileStagingChecklistTool')}</li>
+          </ol>
+        </div>
 
         <div className="grid gap-3 md:grid-cols-2">
           {FILE_STAGING_FIELDS.map((spec) => (
