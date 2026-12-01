@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Edit, Trash, Plus, FileText, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 // Form dialog for creating/editing a built-in resource
 interface ResourceFormDialogProps {
@@ -146,16 +147,18 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
               />
             </div>
 
-            <div className="flex items-center pt-2">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2.5 pt-2">
+              <Switch
                 id="enabled"
+                size="compact"
                 checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                onCheckedChange={setEnabled}
                 disabled={isSubmitting}
               />
-              <label htmlFor="enabled" className="ml-2 block text-sm text-gray-700 dark:text-gray-300">
+              <label
+                htmlFor="enabled"
+                className="block cursor-pointer text-sm text-gray-700 dark:text-gray-300"
+              >
                 {t('builtinResources.enabled')}
               </label>
             </div>

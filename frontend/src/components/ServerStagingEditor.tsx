@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { useToast } from '@/contexts/ToastContext';
 import { updateServerStaging } from '@/services/toolService';
+import { Switch } from '@/components/ui/ToggleGroup';
 import {
   buildServerStagingPayload,
   getServerStagingSyncKey,
@@ -176,24 +177,31 @@ const ServerStagingEditor = ({ server, onSaved }: ServerStagingEditorProps) => {
         </label>
 
         {isAdmin ? (
-          <label
-            className="flex items-center gap-1.5 text-[12px]"
+          <div
+            className="flex items-center gap-2 text-[12px]"
             style={{
               color: draftAdapter ? 'var(--hub-ink-2)' : 'var(--hub-ink-3)',
-              cursor: draftAdapter && !isSaving ? 'pointer' : 'not-allowed',
             }}
           >
-            <input
-              type="checkbox"
+            <Switch
+              id={`server-staging-shared-${server.name}`}
+              size="compact"
               checked={draftShared}
               disabled={!draftAdapter || isSaving}
-              onChange={(e) => {
+              onCheckedChange={(checked) => {
                 setError(null);
-                setDraftShared(e.target.checked);
+                setDraftShared(checked);
               }}
             />
-            <span>{t('server.stagingSharedLabel')}</span>
-          </label>
+            <label
+              htmlFor={`server-staging-shared-${server.name}`}
+              style={{
+                cursor: draftAdapter && !isSaving ? 'pointer' : 'not-allowed',
+              }}
+            >
+              {t('server.stagingSharedLabel')}
+            </label>
+          </div>
         ) : (
           <span className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
             {initialShared

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserData } from '@/hooks/useUserData';
+import { Switch } from '@/components/ui/ToggleGroup';
 import { User, UserUpdateData } from '@/types';
 import {
   validatePasswordStrength,
@@ -114,19 +115,19 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
           )}
 
           <div className="space-y-5">
-            <div className="flex items-center pt-2">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-3 pt-2">
+              <Switch
                 id="isAdmin"
-                name="isAdmin"
+                size="compact"
                 checked={formData.isAdmin}
-                onChange={handleInputChange}
-                className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded transition-colors duration-200"
+                onCheckedChange={(checked) =>
+                  setFormData((prev) => ({ ...prev, isAdmin: checked }))
+                }
                 disabled={isSubmitting}
               />
               <label
                 htmlFor="isAdmin"
-                className="ml-3 block text-sm font-medium text-gray-700 cursor-pointer select-none"
+                className="block text-sm font-medium text-gray-700 cursor-pointer select-none"
               >
                 {t('users.adminRole')}
               </label>

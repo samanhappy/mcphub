@@ -272,6 +272,19 @@ it('imports directories, restricts all reads by publication scope, and removes s
     .set('X-Test-Admin', 'yes')
     .send({ enabled: true, global: false, groupIds: [team] })
     .expect(200);
+  // Default 'private' visibility hides an admin-owned Skill from non-admin members.
+  expect((await groupCall('skills/list')).body.result.skills).toEqual([]);
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({
+      enabled: true,
+      global: false,
+      groupIds: [team],
+      visibility: 'group',
+      sharedWithUsers: ['member'],
+    })
+    .expect(200);
 
   const listed = (await groupCall('skills/list')).body.result.skills;
   expect(listed).toHaveLength(1);
@@ -476,12 +489,6 @@ it('lists Skill directories with resources/directory/read and enforces scope and
       ['references/sub/deep.md', Buffer.from('# Deep')],
     ]).expect(201)
   ).body.data;
-  await request(server)
-    .put(`/api/skills/${created.id}`)
-    .set('X-Test-Admin', 'yes')
-    .send({ enabled: true, global: false, groupIds: [team] })
-    .expect(200);
-
   const skillUri: string = created.files.find(
     (file: { path: string }) => file.path === 'SKILL.md',
   ).uri;
@@ -489,6 +496,26 @@ it('lists Skill directories with resources/directory/read and enforces scope and
   const refDirUri = `${rootDirUri}/references`;
   const groupCall = (method: string, params?: Record<string, unknown>) =>
     rpc(method, params, `/mcp/${team}`, memberToken);
+
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: false, groupIds: [team] })
+    .expect(200);
+  expect((await groupCall('resources/directory/read', { uri: rootDirUri })).body.error.code).toBe(
+    -32602,
+  );
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({
+      enabled: true,
+      global: false,
+      groupIds: [team],
+      visibility: 'group',
+      sharedWithUsers: ['member'],
+    })
+    .expect(200);
 
   const rootDir = (await groupCall('resources/directory/read', { uri: rootDirUri }).expect(200))
     .body.result;

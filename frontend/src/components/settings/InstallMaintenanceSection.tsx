@@ -13,6 +13,7 @@ import {
   SettingsCard,
   SettingsRow,
   SettingsSaveBar,
+  SettingsToggleRow,
   settingsInputClass,
   settingsSelectClass,
 } from './SettingsPrimitives';
@@ -28,8 +29,13 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
 }) => {
   const { t } = useTranslation();
   const { showToast } = useToast();
-  const { installConfig, skillImportProxy, mcpRouterConfig, initialLoading } =
-    useRuntimeSettings();
+  const {
+    installConfig,
+    skillImportProxy,
+    allowUserSkillImport,
+    mcpRouterConfig,
+    initialLoading,
+  } = useRuntimeSettings();
   const {
     isSectionSaving,
     updateInstallConfigBatch,
@@ -51,8 +57,9 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
       npmRegistry: installConfig.npmRegistry || '',
       skillProxyMode: customProxy ? 'custom' : skillImportProxy || 'server',
       skillProxyAddress: customProxy ? skillImportProxy : '',
+      allowUserSkillImport,
     };
-  }, [installConfig, skillImportProxy]);
+  }, [installConfig, skillImportProxy, allowUserSkillImport]);
 
   const installDraft = useSettingsDraft(remoteInstall);
 
@@ -112,6 +119,7 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
       pythonIndexUrl: string;
       npmRegistry: string;
       skillImportProxy: string;
+      allowUserSkillImport: boolean;
     }> = {};
 
     if ('baseUrl' in installDraft.dirtyFields) {
@@ -131,6 +139,9 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
         installDraft.values.skillProxyMode === 'custom'
           ? installDraft.values.skillProxyAddress.trim()
           : installDraft.values.skillProxyMode;
+    }
+    if ('allowUserSkillImport' in installDraft.dirtyFields) {
+      updates.allowUserSkillImport = installDraft.values.allowUserSkillImport;
     }
 
     if (Object.keys(updates).length === 0) {
@@ -317,6 +328,15 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
               )}
             </div>
           </SettingsRow>
+
+          <SettingsToggleRow
+            id="install-allow-user-skill-import"
+            label={t('skills.allowUserImport')}
+            description={t('skills.allowUserImportHelp')}
+            checked={installDraft.values.allowUserSkillImport}
+            disabled={installBusy}
+            onCheckedChange={(checked) => installDraft.setField('allowUserSkillImport', checked)}
+          />
 
           <SettingsSaveBar
             dirty={installDraft.dirty}

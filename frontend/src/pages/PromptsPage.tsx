@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Edit, Trash, Plus, MessageSquare, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 // Form dialog for creating/editing a built-in prompt
 interface PromptFormDialogProps {
@@ -181,16 +182,18 @@ const PromptFormDialog: React.FC<PromptFormDialogProps> = ({ prompt, onSave, onC
                     className="flex-1 px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     disabled={isSubmitting}
                   />
-                  <label className="flex items-center text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    <Switch
+                      id={`prompt-arg-required-${index}`}
+                      size="compact"
                       checked={arg.required || false}
-                      onChange={(e) => handleArgChange(index, 'required', e.target.checked)}
-                      className="mr-1"
+                      onCheckedChange={(checked) => handleArgChange(index, 'required', checked)}
                       disabled={isSubmitting}
                     />
-                    {t('builtinPrompts.argRequired')}
-                  </label>
+                    <label htmlFor={`prompt-arg-required-${index}`} className="cursor-pointer">
+                      {t('builtinPrompts.argRequired')}
+                    </label>
+                  </div>
                   <button
                     type="button"
                     onClick={() => handleRemoveArg(index)}
@@ -203,16 +206,18 @@ const PromptFormDialog: React.FC<PromptFormDialogProps> = ({ prompt, onSave, onC
               ))}
             </div>
 
-            <div className="flex items-center pt-2">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2.5 pt-2">
+              <Switch
                 id="enabled"
+                size="compact"
                 checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                onCheckedChange={setEnabled}
                 disabled={isSubmitting}
               />
-              <label htmlFor="enabled" className="ml-2 block text-sm text-gray-700 dark:text-gray-300">
+              <label
+                htmlFor="enabled"
+                className="block cursor-pointer text-sm text-gray-700 dark:text-gray-300"
+              >
                 {t('builtinPrompts.enabled')}
               </label>
             </div>

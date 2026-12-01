@@ -216,10 +216,12 @@ import { requireAdminMiddleware } from '../utils/requireAdmin.js';
 import {
   deleteHostedSkill,
   discoverHostedSkills,
+  getHostedSkillShareCandidates,
   importHostedSkill,
   listHostedSkills,
   previewHostedSkillFile,
   publishHostedSkill,
+  requireSkillImportAllowed,
   updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
@@ -427,7 +429,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/groups', createNewGroup);
   authenticatedRouter.post('/groups/batch', batchCreateGroups);
   authenticatedRouter.put('/groups/:id', updateExistingGroup);
-  authenticatedRouter.patch('/groups/:id/skills', requireAdminMiddleware, updateGroupHostedSkills);
+  authenticatedRouter.patch('/groups/:id/skills', updateGroupHostedSkills);
   authenticatedRouter.delete('/groups/:id', deleteExistingGroup);
   authenticatedRouter.post('/groups/:id/servers', addServerToExistingGroup);
   authenticatedRouter.delete('/groups/:id/servers/:serverName', removeServerFromExistingGroup);
@@ -519,17 +521,18 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete('/resources/:id', deleteBuiltinResource);
   authenticatedRouter.post('/resources/read', readResource);
 
-  authenticatedRouter.get('/skills', requireAdminMiddleware, listHostedSkills);
-  authenticatedRouter.get('/skills/discover', requireAdminMiddleware, discoverHostedSkills);
-  authenticatedRouter.get('/skills/:id/file', requireAdminMiddleware, previewHostedSkillFile);
+  authenticatedRouter.get('/skills', listHostedSkills);
+  authenticatedRouter.get('/skills/discover', discoverHostedSkills);
+  authenticatedRouter.get('/skills/:id/file', previewHostedSkillFile);
+  authenticatedRouter.get('/skills/:id/share-candidates', getHostedSkillShareCandidates);
   authenticatedRouter.post(
     '/skills',
-    requireAdminMiddleware,
+    requireSkillImportAllowed,
     uploadSkillDirectory,
     importHostedSkill,
   );
-  authenticatedRouter.put('/skills/:id', requireAdminMiddleware, publishHostedSkill);
-  authenticatedRouter.delete('/skills/:id', requireAdminMiddleware, deleteHostedSkill);
+  authenticatedRouter.put('/skills/:id', publishHostedSkill);
+  authenticatedRouter.delete('/skills/:id', deleteHostedSkill);
 
   // MCPB upload routes. Admin-only: the handler replaces the code at the
   // deterministic `data/uploads/mcpb/server-<name>` path that existing stdio

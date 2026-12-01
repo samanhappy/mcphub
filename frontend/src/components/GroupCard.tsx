@@ -140,7 +140,7 @@ const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCard
   const availableSkills =
     skills && (skillsDelivery === 'off' ? 0 : skills.filter((skill) => skill.enabled).length);
   const linksToMcp = !!availableSkills;
-  const addSkills = skills?.length === 0 && canManage && auth.user?.isAdmin;
+  const addSkills = skills?.length === 0 && canManage;
   const skillNodeLabel = addSkills ? t('groups.addSkills') : t('skills.title');
   const skillNodeStatus =
     skillsDelivery === 'off'

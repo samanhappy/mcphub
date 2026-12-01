@@ -57,13 +57,13 @@ describe('navigationPermissions', () => {
   });
 
   describe('canViewActivity & canManageSkills', () => {
-    it('allows only admins', () => {
+    it('allows authenticated users to access activity and skills', () => {
       expect(canViewActivity({ isAdmin: true })).toBe(true);
       expect(canViewActivity({ isAdmin: false })).toBe(true);
       expect(canViewActivity(null)).toBe(false);
 
       expect(canManageSkills({ isAdmin: true })).toBe(true);
-      expect(canManageSkills({ isAdmin: false })).toBe(false);
+      expect(canManageSkills({ isAdmin: false })).toBe(true);
       expect(canManageSkills(undefined)).toBe(false);
     });
   });

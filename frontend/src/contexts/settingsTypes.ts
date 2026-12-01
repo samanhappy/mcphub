@@ -21,6 +21,7 @@ export type SettingsSectionKey =
   | 'allowedCidrs'
   | 'storeToolPayload'
   | 'skillImportProxy'
+  | 'allowUserSkillImport'
   | 'exportConfig'
   | 'bearerKeys';
 
@@ -182,7 +183,10 @@ export interface SystemSettings {
   systemConfig?: {
     toolPolicies?: ToolPolicyRule[];
     routing?: RoutingConfig;
-    install?: InstallConfig & { skillImportProxy?: string };
+    install?: InstallConfig & {
+      skillImportProxy?: string;
+      allowUserSkillImport?: boolean;
+    };
     smartRouting?: SmartRoutingConfig;
     toolResultCompression?: ToolResultCompressionConfig;
     fileStaging?: FileStagingConfig;
@@ -233,6 +237,7 @@ export interface RuntimeSettingsContextValue {
   normalizeToolNames: boolean;
   nameSeparator: string;
   skillImportProxy: string;
+  allowUserSkillImport: boolean;
   enableSessionRebuild: boolean;
   fakeIpExceptions: FakeIpException[];
   allowedCidrs: string[];
@@ -260,9 +265,12 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<InstallConfig & { skillImportProxy?: string }>,
+    updates: Partial<
+      InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }
+    >,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
+  updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;
   updateSmartRoutingConfig: (
     key: keyof SmartRoutingConfig,
     value: unknown,

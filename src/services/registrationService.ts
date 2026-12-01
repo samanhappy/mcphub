@@ -6,6 +6,7 @@ import {
   getBearerKeyDao,
   getUserConfigDao,
 } from '../dao/DaoFactory.js';
+import { isUsernameReferencedBySkills } from './hostedSkillCatalog.js';
 
 /**
  * Usernames are authorization identities. A missing user record does not make a
@@ -34,6 +35,7 @@ export const isRegistrationUsernameReserved = async (username: string): Promise<
     groups.some(referencesUser) ||
     clients.some(referencesUser) ||
     keys.some(referencesUser) ||
-    tokens.some((token) => token.username === username)
+    tokens.some((token) => token.username === username) ||
+    isUsernameReferencedBySkills(username)
   );
 };

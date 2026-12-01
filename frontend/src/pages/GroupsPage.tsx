@@ -18,7 +18,9 @@ import { useCostData } from '@/hooks/useCostData';
 const GroupsPage: React.FC = () => {
   const { t } = useTranslation();
   const { auth } = useAuth();
-  const canManageSkills = auth.user?.isAdmin === true;
+  const isAuthenticated = Boolean(auth.user);
+  const canManageGroupSkills = (group?: Group) =>
+    Boolean(auth.user && (!group || auth.user.isAdmin || group.owner === auth.user.username));
   const {
     groups,
     loading: groupsLoading,
@@ -38,7 +40,7 @@ const GroupsPage: React.FC = () => {
   const [skillsFailed, setSkillsFailed] = useState(false);
 
   useEffect(() => {
-    if (!canManageSkills) return;
+    if (!isAuthenticated) return;
     const controller = new AbortController();
     void apiGet<ApiResponse<HostedSkill[]>>('/skills', { signal: controller.signal }).then(
       (result) => {
@@ -48,7 +50,7 @@ const GroupsPage: React.FC = () => {
       },
     );
     return () => controller.abort();
-  }, [canManageSkills]);
+  }, [isAuthenticated]);
 
   const updateSkills = (updated: HostedSkill[]) => {
     const byId = new Map(updated.map((skill) => [skill.id, skill]));
@@ -131,7 +133,7 @@ const GroupsPage: React.FC = () => {
               onDelete={handleDeleteGroup}
               cost={groupCosts.find((c) => c.id === group.id)}
               skills={
-                canManageSkills ? skills?.filter((skill) => skill.groupIds.includes(group.id)) : undefined
+                isAuthenticated ? skills?.filter((skill) => skill.groupIds.includes(group.id)) : undefined
               }
             />
           ))}
@@ -181,8 +183,8 @@ const GroupsPage: React.FC = () => {
         <GroupForm
           group={groupForm.group}
           initialSection={groupForm.section}
-          canManageSkills={canManageSkills}
-          skills={canManageSkills ? skills : undefined}
+          canManageSkills={canManageGroupSkills(groupForm.group)}
+          skills={canManageGroupSkills(groupForm.group) ? skills : undefined}
           skillsFailed={skillsFailed}
           onSkillsSaved={updateSkills}
           onClose={() => setGroupForm(null)}
