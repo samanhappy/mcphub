@@ -102,11 +102,11 @@ describe('toolResultCompressionService: encoded binary payloads', () => {
   });
 
   it('never compresses results of an excluded server', async () => {
-    enableCompression({ excludedServers: ['synology-joel'] });
+    enableCompression({ excludedServers: ['files-server'] });
     const big = Array.from({ length: 2000 }, (_v, i) => `log line ${i} with payload`).join('\n');
     const result = { content: [{ type: 'text', text: big }] };
 
-    await expect(maybeCompressToolResult(result, { serverName: 'synology-joel' })).resolves.toBe(
+    await expect(maybeCompressToolResult(result, { serverName: 'files-server' })).resolves.toBe(
       result,
     );
     const other = await maybeCompressToolResult(result, { serverName: 'other' });

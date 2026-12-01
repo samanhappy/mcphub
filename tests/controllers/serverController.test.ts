@@ -982,7 +982,7 @@ describe('serverController - updateSystemConfig', () => {
     mockRequest.body = {
       toolResultCompression: {
         binaryPayloadMaxTokens: 40000.7,
-        excludedServers: [' synology-joel ', 'synology-joel', '', 'immich'],
+        excludedServers: [' files-server ', 'files-server', '', 'immich'],
       },
     };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);
@@ -990,7 +990,7 @@ describe('serverController - updateSystemConfig', () => {
       expect.objectContaining({
         toolResultCompression: expect.objectContaining({
           binaryPayloadMaxTokens: 40000,
-          excludedServers: ['synology-joel', 'immich'],
+          excludedServers: ['files-server', 'immich'],
         }),
       }),
     );
