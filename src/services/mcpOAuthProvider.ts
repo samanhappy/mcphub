@@ -1,4 +1,8 @@
 import { oauthServerMetadataSchema } from '../utils/oauthServerMetadata.js';
+import {
+  applyAuthorizationParams,
+  validateAuthorizationParams,
+} from '../utils/oauthAuthorizationParams.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { withOAuthPendingAuthLock, withReplicaLock } from './replicaLock.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
@@ -37,7 +41,7 @@ import type {
   OAuthClientMetadata,
   OAuthTokens,
 } from '@modelcontextprotocol/client';
-import { ServerConfig } from '../types/index.js';
+import type { PendingPersonalOAuthContinuation, ServerConfig } from '../types/index.js';
 import { getSystemConfigDao } from '../dao/index.js';
 import {
   buildRedirectUriFromBase,
@@ -62,6 +66,13 @@ import { logger } from '../utils/logger.js';
 type OAuthClientInformationWithAuthMethod = OAuthClientInformation &
   Pick<OAuthClientMetadata, 'token_endpoint_auth_method'>;
 
+export class OAuthAuthorizationRequiredError extends Error {}
+export class OAuthDiscoveryUnavailableError extends Error {}
+
+interface ExplicitAuthorization {
+  clientContinuation?: PendingPersonalOAuthContinuation;
+}
+
 /**
  * MCPHub OAuth Provider for server-side OAuth flows
  *
@@ -81,8 +92,16 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   private _currentState?: string;
   private _systemInstallBaseUrl?: string;
   private renewal?: Promise<void>;
+  private requireDiscoveredMetadata = false;
+  private pendingClient?: OAuthClientInformationFull;
+  private exchangingAuthorizationCode = false;
 
-  constructor(serverName: string, serverConfig: ServerConfig, systemInstallBaseUrl?: string) {
+  constructor(
+    serverName: string,
+    serverConfig: ServerConfig,
+    systemInstallBaseUrl?: string,
+    private explicitAuthorization?: ExplicitAuthorization,
+  ) {
     this.personal = personalOAuthContexts.get(serverConfig);
     if (hasPersonalOAuth(serverConfig) && !this.personal)
       throw personalAuthorizationRequired(serverName);
@@ -92,6 +111,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       ? { ...serverConfig, oauth: this.personal.config.oauth }
       : serverConfig;
     this._systemInstallBaseUrl = systemInstallBaseUrl;
+    validateAuthorizationParams(this.serverConfig.oauth?.authorizationParams);
   }
 
   /**
@@ -100,11 +120,17 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   static async create(
     serverName: string,
     serverConfig: ServerConfig,
+    explicitAuthorization?: ExplicitAuthorization,
   ): Promise<MCPHubOAuthProvider> {
     const systemConfigDao = getSystemConfigDao();
     const systemConfig = await systemConfigDao.get();
     const systemInstallBaseUrl = resolveInstallBaseUrl(systemConfig);
-    return new MCPHubOAuthProvider(serverName, serverConfig, systemInstallBaseUrl);
+    return new MCPHubOAuthProvider(
+      serverName,
+      serverConfig,
+      systemInstallBaseUrl,
+      explicitAuthorization,
+    );
   }
 
   private getSystemInstallBaseUrl(): string | undefined {
@@ -142,7 +168,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
    */
   get redirectUrl(): string {
     const pendingUrl = this.serverConfig.oauth?.pendingAuthorization?.authorizationUrl;
-    if (this.serverConfig.type === 'openapi' && pendingUrl) {
+    if (this.serverConfig.type === 'openapi' && pendingUrl && !this.explicitAuthorization) {
       // Redeem the code with the redirect URI used to start this flow.
       const redirectUri = new URL(pendingUrl).searchParams.get('redirect_uri');
       if (!redirectUri) throw new Error('Missing OpenAPI authorization redirect URI');
@@ -301,6 +327,12 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
    * Called by SDK after successful dynamic registration
    */
   async saveClientInformation(info: OAuthClientInformationFull): Promise<void> {
+    if (this.explicitAuthorization) {
+      // The SDK also calls this to annotate an existing client with its issuer.
+      // Stage any registration until the authorization URL is ready to publish.
+      if (!this.clientInformation()) this.pendingClient = info;
+      return;
+    }
     logger.log('Saving OAuth client information', { serverName: this.serverName });
 
     const scopeString = info.scope?.trim();
@@ -358,22 +390,28 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     };
   }
 
-  private openApiOAuthParameters() {
+  private configuredAuthorizationMetadata() {
     const oauth = this.serverConfig.oauth;
-    const clientInformation = this.clientInformation();
-    if (!oauth || !clientInformation || !this.personal)
-      throw new Error('OpenAPI personal OAuth requires a configured client');
-    const authorizationEndpoint = oauth.authorizationEndpoint;
-    const metadata = oauthServerMetadataSchema.parse(
-      oauth.authorizationServerMetadata ?? {
-        issuer:
-          oauth.dynamicRegistration?.issuer ??
-          (authorizationEndpoint && new URL(authorizationEndpoint).origin),
+    if (oauth?.authorizationServerMetadata !== undefined)
+      return oauthServerMetadataSchema.parse(oauth.authorizationServerMetadata);
+    const authorizationEndpoint = oauth?.authorizationEndpoint;
+    if (this.personal && authorizationEndpoint && oauth?.tokenEndpoint) {
+      return oauthServerMetadataSchema.parse({
+        issuer: oauth.dynamicRegistration?.issuer ?? new URL(authorizationEndpoint).origin,
         authorization_endpoint: authorizationEndpoint,
         token_endpoint: oauth.tokenEndpoint,
         response_types_supported: ['code'],
-      },
-    );
+      });
+    }
+    return undefined;
+  }
+
+  private openApiOAuthParameters() {
+    const oauth = this.serverConfig.oauth;
+    const clientInformation = this.clientInformation();
+    const metadata = this.configuredAuthorizationMetadata();
+    if (!oauth || !clientInformation || !metadata || !this.personal)
+      throw new Error('OpenAPI personal OAuth requires a configured client and endpoints');
     return {
       metadata,
       clientInformation,
@@ -396,10 +434,31 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     await this.settings.updatePendingAuthorization(this.serverName, {
       state,
       codeVerifier,
-      authorizationUrl: authorizationUrl.href,
+      authorizationUrl: applyAuthorizationParams(
+        authorizationUrl,
+        this.serverConfig.oauth?.authorizationParams,
+      ).href,
       issuer: parameters.metadata.issuer,
       issRequired: parameters.metadata.authorization_response_iss_parameter_supported === true,
+      clientContinuation: this.explicitAuthorization?.clientContinuation,
     });
+  }
+
+  async startMcpAuthorization(): Promise<void> {
+    const serverUrl = this.serverConfig.url;
+    if (!this.explicitAuthorization || !serverUrl)
+      throw new Error('Missing explicit OAuth flow or resource URL');
+    this.requireDiscoveredMetadata = true;
+    try {
+      await auth(this, {
+        serverUrl,
+        scope: this.serverConfig.oauth?.scopes?.join(' '),
+        forceReauthorization: true,
+        fetchFn: await createOAuthFetch(this.serverConfig, { explicitAuthorization: true }),
+      });
+    } finally {
+      this.requireDiscoveredMetadata = false;
+    }
   }
 
   async finishOpenApiAuthorization(code: string, iss?: string): Promise<void> {
@@ -413,13 +472,13 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
         resource: parameters.resource,
         authorizationCode: code,
         iss,
-        fetchFn: await createOAuthFetch(this.serverConfig, true),
+        fetchFn: await createOAuthFetch(this.serverConfig, { rejectRedirects: true }),
       }),
     );
   }
 
   tokens(): Promise<OAuthTokens | undefined> {
-    return this.getTokens();
+    return this.explicitAuthorization ? Promise.resolve(undefined) : this.getTokens();
   }
 
   async openApiAccessToken(rejectedAccessToken?: string): Promise<string> {
@@ -455,7 +514,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
               ...parameters,
               refreshToken: oauth.refreshToken!,
               allowInsecureTokenEndpoint: this.allowInsecureTokenEndpoint.bind(this),
-              fetchFn: await createOAuthFetch(this.serverConfig, true),
+              fetchFn: await createOAuthFetch(this.serverConfig, { rejectRedirects: true }),
             }),
           );
           return;
@@ -529,12 +588,16 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     const expiryChanged =
       accessTokenExpiresAt !== undefined &&
       currentOAuth?.accessTokenExpiresAt !== (accessTokenExpiresAt ?? undefined);
-    const refreshTokenProvided = tokens.refresh_token !== undefined;
+    const pending = currentOAuth?.pendingAuthorization;
+    const replacingGrant = Boolean(this.personal && this.exchangingAuthorizationCode);
+    const refreshTokenProvided = tokens.refresh_token !== undefined || replacingGrant;
     const refreshTokenChanged =
       refreshTokenProvided && currentOAuth?.refreshToken !== tokens.refresh_token;
-    const hadPending = Boolean(currentOAuth?.pendingAuthorization);
+    const clearPending = Boolean(
+      pending && (!this.personal || !pending.state || replacingGrant || !currentOAuth?.accessToken),
+    );
 
-    if (!accessTokenChanged && !refreshTokenChanged && !expiryChanged && !hadPending) {
+    if (!accessTokenChanged && !refreshTokenChanged && !expiryChanged && !clearPending) {
       return;
     }
 
@@ -548,7 +611,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       accessToken: tokens.access_token,
       accessTokenExpiresAt,
       refreshToken: refreshTokenProvided ? (tokens.refresh_token ?? null) : undefined,
-      clearPendingAuthorization: hadPending,
+      clearPendingAuthorization: clearPending,
     });
 
     if (updatedConfig) {
@@ -560,6 +623,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     this._discoveryState = undefined;
     this._issuer = undefined;
     this._issRequired = undefined;
+    this.exchangingAuthorizationCode = false;
 
     const serverInfo = this.personal ? undefined : getServerByName(this.serverName);
     if (serverInfo) {
@@ -572,6 +636,9 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   // Capture the SDK's actual discovery result before redirecting. Keep this
   // snapshot with the pending flow so callback validation survives restarts.
   saveDiscoveryState(state: OAuthDiscoveryState): void {
+    if (this.requireDiscoveredMetadata && !state.authorizationServerMetadata) {
+      throw new OAuthDiscoveryUnavailableError('No OAuth authorization server metadata discovered');
+    }
     this._discoveryState = state;
     const metadata = state.authorizationServerMetadata;
     this._issuer = metadata?.issuer;
@@ -585,17 +652,24 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   async discoveryState(): Promise<OAuthDiscoveryState | undefined> {
     if (this._discoveryState) return this._discoveryState;
 
-    const storedConfig = await this.settings.loadServerConfig(this.serverName);
-    const state = storedConfig?.oauth?.pendingAuthorization?.discoveryState;
+    const storedConfig = this.explicitAuthorization
+      ? undefined
+      : await this.settings.loadServerConfig(this.serverName);
+    const pending = storedConfig?.oauth?.pendingAuthorization;
+    // A refresh must not use the authority for a pending replacement flow.
+    // Callbacks consume state before the exchange, then use the pending snapshot.
+    const state =
+      this.personal && pending?.state && storedConfig?.oauth?.accessToken
+        ? undefined
+        : pending?.discoveryState;
     if (state && storedConfig) {
       this.serverConfig = storedConfig;
       this.saveDiscoveryState(state);
     }
     if (state) return state;
 
-    const configured = this.serverConfig.oauth?.authorizationServerMetadata;
-    if (configured !== undefined) {
-      const metadata = oauthServerMetadataSchema.parse(configured);
+    const metadata = this.configuredAuthorizationMetadata();
+    if (metadata) {
       // Seed the authority only; the SDK still discovers and validates the MCP resource.
       const override: OAuthDiscoveryState = {
         authorizationServerUrl: metadata.issuer,
@@ -613,10 +687,8 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
    * Instead, we store the URL in ServerInfo for the frontend to access
    */
   async redirectToAuthorization(url: URL): Promise<void> {
-    logger.log('='.repeat(80));
-    logger.log(`OAuth Authorization Required for server: ${this.serverName}`);
-    if (!this.personal) logger.log(`Authorization URL: ${url.toString()}`);
-    logger.log('='.repeat(80));
+    url = applyAuthorizationParams(url, this.serverConfig.oauth?.authorizationParams);
+    logger.log('OAuth authorization required', { serverName: this.serverName });
     let state = url.searchParams.get('state') || undefined;
 
     if (!state) {
@@ -646,10 +718,18 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           pendingUpdate.codeVerifier = this._codeVerifier;
         }
 
-        const updatedConfig = await this.settings.updatePendingAuthorization(
-          this.serverName,
-          pendingUpdate,
-        );
+        if (this.explicitAuthorization) {
+          pendingUpdate.clientContinuation = this.explicitAuthorization.clientContinuation;
+        }
+        const updatedConfig =
+          this.personal && this.pendingClient
+            ? await this.personal.updatePendingAuthorization(this.serverName, pendingUpdate, {
+                clientId: this.pendingClient.client_id,
+                clientSecret: this.pendingClient.client_secret,
+                scopes:
+                  this.pendingClient.scope?.trim().split(/\s+/) || this.serverConfig.oauth?.scopes,
+              })
+            : await this.settings.updatePendingAuthorization(this.serverName, pendingUpdate);
         if (updatedConfig) {
           this.serverConfig = updatedConfig;
         }
@@ -705,7 +785,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
 
     // Throw error to indicate authorization is needed
     // The error will be caught in the connection flow and handled appropriately
-    throw new Error(
+    throw new OAuthAuthorizationRequiredError(
       `OAuth authorization required for server ${this.serverName}. Please complete OAuth flow via web UI.`,
     );
   }
@@ -715,6 +795,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
    */
   async saveCodeVerifier(verifier: string): Promise<void> {
     this._codeVerifier = verifier;
+    if (this.explicitAuthorization) return;
     try {
       // Persist the verifier together with its state so state + codeVerifier
       // always move as a pair: a concurrent flow can replace both (the stale
@@ -754,6 +835,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
         this._codeVerifier = undefined;
       }
       if (this._codeVerifier) {
+        this.exchangingAuthorizationCode = true;
         return this._codeVerifier;
       }
 
@@ -773,6 +855,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       if (storedVerifier) {
         this.serverConfig = storedConfig || this.serverConfig;
         this._codeVerifier = storedVerifier;
+        this.exchangingAuthorizationCode = true;
         return storedVerifier;
       }
 
@@ -787,6 +870,8 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   async invalidateCredentials(
     scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery',
   ): Promise<void> {
+    if (this.explicitAuthorization || (this.personal && this.exchangingAuthorizationCode))
+      throw new Error('Unable to complete OAuth authorization');
     if (scope === 'discovery' || scope === 'verifier' || scope === 'all') {
       this._discoveryState = undefined;
       this._issuer = undefined;
@@ -946,6 +1031,7 @@ const createOAuthProviderUnlocked = async (
         oauth.accessToken ||
         oauth.refreshToken ||
         oauth.authorizationServerMetadata ||
+        oauth.authorizationParams ||
         oauth.authorizationEndpoint ||
         oauth.tokenEndpoint ||
         oauth.dynamicRegistration?.enabled ||

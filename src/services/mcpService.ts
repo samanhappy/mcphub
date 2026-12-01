@@ -1868,6 +1868,7 @@ export const createTransportFromConfig = async (
   name: string,
   conf: ServerConfig,
   principalUsername?: string,
+  authorizationProvider?: MCPHubOAuthProvider,
 ): Promise<any> => {
   // Resolved before any transport branch, and only for a server that actually
   // stages: an unresolvable staging root fails this server closed. Starting the
@@ -1914,7 +1915,7 @@ export const createTransportFromConfig = async (
     // Create OAuth provider if configured - SDK will handle authentication automatically
     const authProvider = hasCredentialTemplate(conf)
       ? undefined
-      : await createOAuthProvider(name, conf);
+      : (authorizationProvider ?? (await createOAuthProvider(name, conf)));
     if (authProvider) {
       options.authProvider = authProvider;
       // When the OAuth provider is active, strip any static Authorization
@@ -1957,7 +1958,7 @@ export const createTransportFromConfig = async (
     // Create OAuth provider if configured - SDK will handle authentication automatically
     const authProvider = hasCredentialTemplate(conf)
       ? undefined
-      : await createOAuthProvider(name, conf);
+      : (authorizationProvider ?? (await createOAuthProvider(name, conf)));
     if (authProvider) {
       options.authProvider = authProvider;
       // Drop static Authorization header when OAuth manages auth (see above).

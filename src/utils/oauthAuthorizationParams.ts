@@ -1,0 +1,52 @@
+import { ServerConfigValidationError } from './serverConfigValidation.js';
+
+// Only fixed, non-secret values are allowed in the front-channel URL.
+// Protocol fields and extensions that need dedicated handling are excluded.
+export const validateAuthorizationParams = (input: unknown): Record<string, string> | undefined => {
+  if (input === undefined) return undefined;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new ServerConfigValidationError('oauth.authorizationParams must be an object');
+  }
+  const params: Record<string, string> = {};
+  for (const [name, value] of Object.entries(input)) {
+    if (name === 'access_type') {
+      if (value !== 'offline' && value !== 'online')
+        throw new ServerConfigValidationError(
+          'oauth.authorizationParams.access_type must be offline or online',
+        );
+    } else if (name === 'prompt') {
+      if (
+        value !== 'consent' &&
+        value !== 'login' &&
+        value !== 'select_account' &&
+        value !== 'none'
+      )
+        throw new ServerConfigValidationError(
+          'oauth.authorizationParams.prompt must be consent, login, select_account or none',
+        );
+    } else {
+      throw new ServerConfigValidationError(
+        'oauth.authorizationParams supports only access_type and prompt',
+      );
+    }
+    params[name] = value;
+  }
+  return Object.keys(params).length ? params : undefined;
+};
+
+export const applyAuthorizationParams = (url: URL, input: unknown): URL => {
+  const params = validateAuthorizationParams(input);
+  if (!params) return url;
+  const result = new URL(url);
+  for (const [name, value] of Object.entries(params)) {
+    for (const [existingName, existingValue] of result.searchParams) {
+      if (existingName.toLowerCase() === name && (existingName !== name || existingValue !== value))
+        throw new ServerConfigValidationError(
+          `oauth.authorizationParams.${name} conflicts with the authorization URL`,
+        );
+    }
+    // The SDK may already have supplied prompt=consent when requesting offline_access.
+    result.searchParams.set(name, value);
+  }
+  return result;
+};

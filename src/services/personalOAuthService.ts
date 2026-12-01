@@ -90,6 +90,10 @@ const declarationOAuth = (oauth?: OAuth): OAuth => {
   } = oauth || {};
   return declaration;
 };
+const grantDeclaration = (oauth?: OAuth) => {
+  const { authorizationParams: _params, ...declaration } = declarationOAuth(oauth);
+  return declaration;
+};
 // JSON.stringify is key-order sensitive, and the dashboard save path normalizes the
 // OAuth object into a fixed key order (normalizeOAuth in serverConfigPersistence.ts),
 // so a share-list-only edit could still flip a naive stringify (#1362). Canonicalize
@@ -114,7 +118,7 @@ const fingerprint = (expanded: ServerConfig): string =>
   canonicalJson([
     expanded.type ?? 'sse',
     expanded.type === 'openapi' ? [expanded.openapi?.url, expanded.openapi?.schema] : expanded.url,
-    declarationOAuth(expanded.oauth),
+    grantDeclaration(expanded.oauth),
   ]);
 // Bindings persisted before #1362 stored the whole declaration:
 // JSON.stringify([declaration, expanded.url, expanded.oauth]). Normalize such a stored
@@ -140,7 +144,7 @@ const normalizeLegacyDeclaration = (stored: string): string | undefined => {
   return canonicalJson([
     (declaration as { type?: string }).type ?? 'sse',
     url,
-    declarationOAuth(oauth as OAuth | undefined),
+    grantDeclaration(oauth as OAuth | undefined),
   ]);
 };
 export class PersonalOAuthContext {
@@ -178,7 +182,8 @@ export class PersonalOAuthContext {
         (values.oauthDeclaration === context.declaration ||
           (legacy !== undefined && legacy === context.declaration))
       ) {
-        context.config.oauth = { ...context.config.oauth, ...JSON.parse(values.oauth) };
+        const { authorizationParams: _params, ...storedOAuth } = JSON.parse(values.oauth) as OAuth;
+        context.config.oauth = { ...context.config.oauth, ...storedOAuth };
       }
       context.revision = binding.encryptedValues;
     }
@@ -306,7 +311,9 @@ export class PersonalOAuthContext {
         else oauth.accessTokenExpiresAt = tokens.accessTokenExpiresAt;
       }
       if (tokens.refreshToken !== undefined) oauth.refreshToken = tokens.refreshToken || undefined;
-      const metadata = oauth.pendingAuthorization?.discoveryState?.authorizationServerMetadata;
+      const metadata = tokens.clearPendingAuthorization
+        ? oauth.pendingAuthorization?.discoveryState?.authorizationServerMetadata
+        : undefined;
       if (
         metadata &&
         'revocation_endpoint' in metadata &&
@@ -346,8 +353,10 @@ export class PersonalOAuthContext {
   updatePendingAuthorization(
     _name: string,
     pending: Partial<NonNullable<OAuth['pendingAuthorization']>>,
+    client?: Pick<OAuth, 'clientId' | 'clientSecret' | 'scopes'>,
   ) {
     return this.mutate(({ oauth }) => {
+      if (client) Object.assign(oauth, client);
       const existing = oauth.pendingAuthorization;
       // Mirror oauthSettingsStore.updatePendingAuthorization: the verifier and
       // any client sign-in continuation are bound to their state (drop stale

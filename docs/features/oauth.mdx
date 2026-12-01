@@ -163,10 +163,29 @@ You can rely on auto-detection for most servers or declare OAuth settings explic
 
 Tokens saved before expiry tracking, or issued without `expires_in`, retain HTTP 401-based SDK recovery; MCPHub cannot infer an opaque token's expiry. Reauthorize an existing personal connection to establish expiry tracking. Early revocation can still appear as an error inside a successful MCP tool response rather than an HTTP 401. MCPHub returns that error without automatically replaying the tool, because a retry could duplicate side effects. Reconnect through the dashboard for supported recovery; there is no separate personal refresh endpoint.
 
+## Authorization request parameters
+
+For shared or personal HTTP MCP OAuth and personal OpenAPI OAuth, set optional `oauth.authorizationParams` in the server JSON or choose **Access type** and **Authorization prompt** under **Auth & Security** in the Dashboard. These values apply the next time MCPHub starts authorization.
+
+```json
+{
+  "oauth": {
+    "authorizationParams": {
+      "access_type": "offline",
+      "prompt": "consent"
+    }
+  }
+}
+```
+
+The example opts in to offline access and a consent prompt for Google Workspace. Supported values are `online` and `offline` for `access_type`, and `consent`, `login`, `select_account` and `none` for `prompt`. Leave these fields unset to use the provider and SDK defaults. The SDK can add `prompt=consent` when requesting the `offline_access` scope. A custom value must match any value already supplied by the SDK or the authorization endpoint.
+
+MCPHub rejects other keys, including `scope`, `resource`, `state`, and parameters for signed requests, alternate response modes or token binding. Use the existing OAuth scope and resource settings where applicable. Keep credentials and personal data out of authorization URLs, which pass through the browser and may go through an authorization relay.
+
 ## Tips & Troubleshooting
 - Confirm that the redirect URI used during authorization exactly matches one of the `redirect_uris` registered with the authorization server.
 - When running behind HTTPS, expose the callback URL publicly or configure a reverse proxy at `/oauth/callback`.
-- If discovery fails, supply `authorizationEndpoint` and `tokenEndpoint` explicitly to bypass metadata lookup.
+- If authorization-server discovery fails for personal OAuth, configure a pre-registered client and supply `authorizationEndpoint` and `tokenEndpoint`, or configure the full authorization server metadata below.
 - Remove stale tokens from `mcp_settings.json` if an authorization server revokes access—MCPHub will prompt for a fresh login on the next request.
 
 ## Explicit authorization server metadata
