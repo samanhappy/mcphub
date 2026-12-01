@@ -199,15 +199,26 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           ? 'client_secret_post'
           : 'none';
 
-    // With nothing configured or detected, no scope is requested: inventing one (such as
-    // 'openid') makes authorization servers that don't offer it reject the request (#1622).
-    const scope = metadata.scope || this.serverConfig.oauth?.scopes?.join(' ');
+    const grantTypes = metadata.grant_types || ['authorization_code', 'refresh_token'];
+
+    // With nothing configured or detected, only scopes the issuer advertises may be requested:
+    // inventing one makes servers that don't offer it reject the request (#1622). The SDK adds
+    // offline_access only to a non-empty scope, so an issuer offering it is asked here.
+    let scope = metadata.scope || this.serverConfig.oauth?.scopes?.join(' ');
+    const advertised = this._discoveryState?.authorizationServerMetadata?.scopes_supported;
+    if (
+      scope === undefined &&
+      grantTypes.includes('refresh_token') &&
+      advertised?.includes('offline_access')
+    ) {
+      scope = ['openid', 'offline_access'].filter((value) => advertised.includes(value)).join(' ');
+    }
 
     return {
       ...metadata, // Include any additional custom metadata
       client_name: metadata.client_name || `MCPHub - ${this.serverName}`,
       redirect_uris: redirectUris,
-      grant_types: metadata.grant_types || ['authorization_code', 'refresh_token'],
+      grant_types: grantTypes,
       response_types: metadata.response_types || ['code'],
       token_endpoint_auth_method: tokenEndpointAuthMethod,
       scope,
