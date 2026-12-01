@@ -1,6 +1,7 @@
 import { oauthServerMetadataSchema } from '../utils/oauthServerMetadata.js';
 import {
   applyAuthorizationParams,
+  defaultOfflineScope,
   validateAuthorizationParams,
 } from '../utils/oauthAuthorizationParams.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
@@ -201,18 +202,13 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
 
     const grantTypes = metadata.grant_types || ['authorization_code', 'refresh_token'];
 
-    // With nothing configured or detected, only scopes the issuer advertises may be requested:
-    // inventing one makes servers that don't offer it reject the request (#1622). The SDK adds
-    // offline_access only to a non-empty scope, so an issuer offering it is asked here.
-    let scope = metadata.scope || this.serverConfig.oauth?.scopes?.join(' ');
-    const advertised = this._discoveryState?.authorizationServerMetadata?.scopes_supported;
-    if (
-      scope === undefined &&
-      grantTypes.includes('refresh_token') &&
-      advertised?.includes('offline_access')
-    ) {
-      scope = ['openid', 'offline_access'].filter((value) => advertised.includes(value)).join(' ');
-    }
+    const scope =
+      metadata.scope ||
+      (this.serverConfig.oauth?.scopes?.join(' ') ??
+        defaultOfflineScope(
+          this._discoveryState?.authorizationServerMetadata?.scopes_supported,
+          grantTypes,
+        ));
 
     return {
       ...metadata, // Include any additional custom metadata

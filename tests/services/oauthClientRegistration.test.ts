@@ -18,6 +18,7 @@ jest.mock('openid-client', () => ({
 }));
 
 jest.mock('../../src/services/oauthSettingsStore.js', () => ({
+  loadServerConfig: jest.fn(),
   mutateOAuthSettings: jest.fn(),
   persistClientCredentials: jest.fn(),
   persistTokens: jest.fn(),
@@ -39,6 +40,9 @@ import {
 } from '../../src/services/oauthClientRegistration.js';
 import { UnsafeUrlError } from '../../src/utils/ssrf.js';
 import * as client from 'openid-client';
+import type { ServerConfig } from '../../src/types/index.js';
+import { auth } from '@modelcontextprotocol/client';
+import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
 
 describe('registerClient redirect URI handling', () => {
   const originalEnv = process.env;
@@ -81,6 +85,44 @@ describe('registerClient redirect URI handling', () => {
     expect(result).toBeNull();
     expect(mockDiscovery).not.toHaveBeenCalled();
     expect(mockDynamicClientRegistration).not.toHaveBeenCalled();
+  });
+
+  it('registers at startup with the scope the SDK later requests for that client ID', async () => {
+    const issuer = 'https://issuer.example.com';
+    const scopes_supported = ['openid', 'offline_access'];
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockResolvedValue({ serverMetadata: () => ({ scopes_supported }) });
+    const config: ServerConfig = {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    };
+    await initializeOAuthForServer('notion', config);
+    const [, registration] = mockDynamicClientRegistration.mock.calls[0];
+
+    const provider = new MCPHubOAuthProvider('notion', config);
+    const redirect = jest.spyOn(provider, 'redirectToAuthorization').mockResolvedValue();
+    await auth(provider, {
+      serverUrl: config.url!,
+      fetchFn: async (input) =>
+        String(input).includes('oauth-protected-resource')
+          ? Response.json({ resource: config.url, authorization_servers: [issuer] })
+          : Response.json({
+              issuer,
+              authorization_endpoint: `${issuer}/authorize`,
+              token_endpoint: `${issuer}/token`,
+              response_types_supported: ['code'],
+              code_challenge_methods_supported: ['S256'],
+              scopes_supported,
+            }),
+    });
+
+    const { searchParams } = redirect.mock.calls[0][0];
+    expect(searchParams.get('client_id')).toBe('registered-client');
+    expect(registration.scope).toBe('openid offline_access');
+    expect(searchParams.get('scope')).toBe(registration.scope);
   });
 
   it('uses oauth.redirectUri for dynamic client registration when provided', async () => {

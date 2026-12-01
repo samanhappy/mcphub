@@ -20,6 +20,7 @@ import { ServerConfig } from '../types/index.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { resolvePreferredRedirectUris } from '../utils/oauthRedirectUri.js';
 import { logger } from '../utils/logger.js';
+import { defaultOfflineScope } from '../utils/oauthAuthorizationParams.js';
 import {
   assertSafeUrl,
   createRedirectValidatingFetch,
@@ -364,8 +365,7 @@ const registerAndPersistClient = async (
     // autoDetectedScopes and serverConfig.oauth.scopes are `string[] | undefined`: `undefined`
     // means "not detected / not configured", while `[]` is a valid, meaningful result (the
     // upstream server published an empty `scopes_supported` list, i.e. it uses no scopes at
-    // all), so check `!== undefined`, not `.length > 0` (#1227). With nothing at all, no scope is
-    // sent: authorization servers reject scopes they don't offer, 'openid' included (#1622).
+    // all), so check `!== undefined`, not `.length > 0` (#1227).
     let scopeValue: string | undefined;
     if (metadata.scope) {
       scopeValue = metadata.scope;
@@ -375,9 +375,24 @@ const registerAndPersistClient = async (
       scopeValue = serverConfig.oauth?.scopes?.join(' ');
     }
 
+    const grantTypes = metadata.grant_types || ['authorization_code', 'refresh_token'];
+    const safeFetch = await createOAuthFetch(serverConfig);
+
+    // The SDK later reuses this client ID, so register the scope it will request.
+    if (scopeValue === undefined) {
+      try {
+        const issuer = await client.discovery(serverUrl, 'mcphub-temp', undefined, client.None(), {
+          [client.customFetch]: toOpenIdClientFetch(safeFetch),
+        });
+        scopeValue = defaultOfflineScope(issuer.serverMetadata().scopes_supported, grantTypes);
+      } catch (error) {
+        logger.log('Could not read issuer scopes; registering without a scope', { error });
+      }
+    }
+
     const clientMetadata: Partial<client.ClientMetadata> = {
       client_name: metadata.client_name || `MCPHub - ${serverName}`,
-      grant_types: metadata.grant_types || ['authorization_code', 'refresh_token'],
+      grant_types: grantTypes,
       response_types: metadata.response_types || ['code'],
       token_endpoint_auth_method: metadata.token_endpoint_auth_method || 'client_secret_post',
       scope: scopeValue,
@@ -394,7 +409,6 @@ const registerAndPersistClient = async (
     const clientAuth = dynamicConfig?.initialAccessToken
       ? client.ClientSecretPost(dynamicConfig.initialAccessToken)
       : client.None();
-    const safeFetch = await createOAuthFetch(serverConfig);
 
     const config = await client.dynamicClientRegistration(serverUrl, clientMetadata, clientAuth, {
       [client.customFetch]: toOpenIdClientFetch(safeFetch),
