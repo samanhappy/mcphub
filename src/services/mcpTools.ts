@@ -153,6 +153,14 @@ const needsOnDemandDiscovery = (serverInfo: ServerInfo): boolean =>
       (Boolean(serverInfo.spawningPromise) ||
         (serverInfo.tools.length === 0 && serverInfo.capabilityCache?.state !== 'fresh'))));
 
+const getServerToolConfig = (server: ServerInfo, tool: Tool) =>
+  findToolConfig(
+    server.config?.tools,
+    server.name,
+    tool.name,
+    server.tools.map((candidate) => candidate.name),
+  );
+
 export const findToolOnServer = (
   serverInfo: ServerInfo,
   toolName: string,
@@ -191,12 +199,7 @@ export const findToolOnServer = (
   // dashboard writes it, or under the bare upstream name, as a settings file
   // or a direct API call may. findToolConfig checks both, and never reads
   // another tool's runtime key as this tool's bare name.
-  const toolConfig = findToolConfig(
-    serverInfo.config?.tools,
-    serverInfo.name,
-    tool.name,
-    serverInfo.tools.map((candidate) => candidate.name),
-  );
+  const toolConfig = getServerToolConfig(serverInfo, tool);
   if (toolConfig && toolConfig.enabled === false) {
     return undefined;
   }
@@ -1115,6 +1118,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             serverName: targetServerInfo.name,
             toolName: cleanToolName,
             group,
+            disableResultCompression: getServerToolConfig(targetServerInfo, tool)
+              ?.disableResultCompression,
           });
         }
 
@@ -1210,6 +1215,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           serverName: targetServerInfo.name,
           toolName: cleanToolName,
           group,
+          disableResultCompression: getServerToolConfig(targetServerInfo, tool)
+            ?.disableResultCompression,
         });
       }
 
@@ -1381,6 +1388,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             serverName: serverInfo.name,
             toolName: cleanToolName,
             group,
+            disableResultCompression: getServerToolConfig(serverInfo, tool)?.disableResultCompression,
           },
         );
       }
@@ -1459,6 +1467,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         serverName: serverInfo.name,
         toolName: cleanToolName,
         group,
+        disableResultCompression: getServerToolConfig(serverInfo, tool)?.disableResultCompression,
       });
     } catch (error) {
       const unavailable =

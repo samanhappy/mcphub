@@ -142,6 +142,7 @@ export interface Tool {
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
   hiddenParams?: string[];
+  disableResultCompression?: boolean;
   fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] };
   inputSchema: ToolInputSchema;
   annotations?: Record<string, unknown>;

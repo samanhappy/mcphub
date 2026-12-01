@@ -286,6 +286,15 @@ Sets the top-level input parameters of a tool that models do not see. They are r
   - `hiddenParams` (string[], required): Top-level parameter names. An empty array removes the setting.
 - **Errors**: `400` when a name is not a parameter of the tool or is listed in its `required`. These checks run when the server is connected; otherwise the list is stored as given, and a required parameter is still never hidden.
 
+### Set a tool's result compression opt-out
+
+Administrators and server owners can change this setting without reconnecting the server.
+
+- **Endpoint** `PUT /api/servers/:serverName/tools/:toolName/result-compression`
+- **Tool name** Supply the bare or server-prefixed name.
+- **Body** `{ "disableResultCompression": true }` bypasses compression for this tool. Use `false` to inherit the global setting.
+- **Response** `data.disableResultCompression` contains the saved boolean. A missing or invalid boolean returns `400`.
+
 ---
 
 ### Prompts

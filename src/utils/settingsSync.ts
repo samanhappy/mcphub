@@ -70,6 +70,7 @@ const declarationSchema = z.object({
                 enabled: z.boolean(),
                 description: z.string().optional(),
                 hiddenParams: z.array(z.string()).optional(),
+                disableResultCompression: z.boolean().optional(),
                 fileStaging: z
                   .object({
                     enabled: z.boolean(),

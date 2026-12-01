@@ -43,6 +43,7 @@ import {
   updateServerStaging,
   resetToolDescription,
   updateToolHiddenParams,
+  updateToolResultCompression,
   togglePrompt,
   updatePromptDescription,
   resetPromptDescription,
@@ -392,6 +393,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.put(
     '/servers/:serverName/tools/:toolName/hidden-params',
     updateToolHiddenParams,
+  );
+  authenticatedRouter.put(
+    '/servers/:serverName/tools/:toolName/result-compression',
+    updateToolResultCompression,
   );
   authenticatedRouter.post('/servers/:serverName/prompts/:promptName/toggle', togglePrompt);
   authenticatedRouter.put(

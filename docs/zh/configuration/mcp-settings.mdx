@@ -660,6 +660,8 @@ MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文�
 
 活动日志仍记录上游工具的原始输出，压缩只发生在返回 MCP 客户端之前，因此运维人员仍可在 MCPHub 中查看完整结果。
 
+工具默认继承全局设置。要保留某个工具的完整响应，请在 **服务器 → 工具** 中展开该工具并开启 **跳过结果压缩**。在 `mcp_settings.json` 中，可以为工具设置 `disableResultCompression: true`，例如在 KeepIT-MCP 服务器下配置 `"tools": { "get_note": { "enabled": true, "disableResultCompression": true } }`。省略此字段或设为 `false` 时，工具将继承全局设置。
+
 ## 最佳实践
 
 ### 安全
