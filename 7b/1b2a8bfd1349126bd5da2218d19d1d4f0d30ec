@@ -1,0 +1,76 @@
+src/utils/settingsSync.ts
+  s_f3fc2f09622be2::t_fc68f382ba8eee 73
+locales/fr.json
+  s_f3fc2f09622be2::t_a9dc8b56684512 984-986
+tests/routes/index.test.ts
+  s_f3fc2f09622be2::t_91293d1c2bd99b 357-363
+  s_f3fc2f09622be2::t_33ea408b1feb48 32
+src/services/toolResultCompressionService.ts
+  s_f3fc2f09622be2::t_fc68f382ba8eee 58,470,472-473
+locales/vi.json
+  s_f3fc2f09622be2::t_a9dc8b56684512 983-985
+tests/controllers/serverController-hiddenParams.test.ts
+  s_f3fc2f09622be2::t_2ccbc6db26aa5e 2,244-254,257-261,264-271,277-280,288-291,295-298
+  s_f3fc2f09622be2::t_70ba68822ff20d 4,6,185,214,236-243,255-256,262-263,272-276,281-287,292-294,299-302
+  s_f3fc2f09622be2::t_c94e03f97dd327 303
+docs/zh/api-reference/servers.mdx
+  s_f3fc2f09622be2::t_aa422ca9026bf1 285-293
+docs/api-reference/servers.mdx
+  s_f3fc2f09622be2::t_aa422ca9026bf1 289-297
+src/utils/serverConfigPersistence.ts
+  s_f3fc2f09622be2::t_fc68f382ba8eee 463,487-488
+  s_f3fc2f09622be2::t_1bc6b093955326 483-486
+src/services/mcpService.ts
+  s_f3fc2f09622be2::t_fc68f382ba8eee 966
+docs/zh/configuration/mcp-settings.mdx
+  s_f3fc2f09622be2::t_aa422ca9026bf1 663-664
+tests/services/toolResultCompressionService.test.ts
+  s_f3fc2f09622be2::t_cc03c7378b550d 47-60,62-70
+  s_f3fc2f09622be2::t_fc68f382ba8eee 61
+src/services/mcpTools.ts
+  s_f3fc2f09622be2::t_1bc6b093955326 1121-1122,1218-1219
+  s_f3fc2f09622be2::t_332fb769069a93 156-163,202,1391,1470
+src/routes/index.ts
+  s_f3fc2f09622be2::t_dda86c4371155e 46,397-399
+  s_f3fc2f09622be2::t_7e974d46fa926f 400
+frontend/src/types/index.ts
+  s_f3fc2f09622be2::t_2ccbc6db26aa5e 145
+docs/configuration/mcp-settings.mdx
+  s_f3fc2f09622be2::t_aa422ca9026bf1 767-768
+src/controllers/serverController.ts
+  s_f3fc2f09622be2::t_c773623c3f6992 2131-2134
+  s_f3fc2f09622be2::t_dda86c4371155e 2111-2130,2135-2154
+frontend/src/services/toolService.ts
+  s_f3fc2f09622be2::t_2ccbc6db26aa5e 167
+  s_f3fc2f09622be2::t_ad4211314fb4c0 162-166,168-171
+locales/en.json
+  s_f3fc2f09622be2::t_a9dc8b56684512 984-986
+src/types/index.ts
+  s_f3fc2f09622be2::t_fc68f382ba8eee 642-648,865
+locales/es.json
+  s_f3fc2f09622be2::t_a9dc8b56684512 985-987
+locales/tr.json
+  s_f3fc2f09622be2::t_a9dc8b56684512 982-984
+locales/zh.json
+  s_f3fc2f09622be2::t_a9dc8b56684512 985-987
+frontend/src/components/ui/ToolCard.tsx
+  s_f3fc2f09622be2::t_1bc6b093955326 508-513,519-523
+  s_f3fc2f09622be2::t_2d04943e94a61b 1,19,91-93,121-138,505-507,514-518,524-535
+  s_f3fc2f09622be2::t_ec1d8aef2ad585 536-538
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b1b2a8bfd1349126bd5da2218d19d1d4f0d30ec",
+  "prompts": {},
+  "sessions": {
+    "s_f3fc2f09622be2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e8-8457-7ab2-b77a-cd893f821da5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
