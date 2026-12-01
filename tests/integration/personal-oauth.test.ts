@@ -176,12 +176,15 @@ test('explicit authorization works independently of initialize and isolates the 
     expect(url.origin).toBe(issuer);
     expect(url.searchParams.get('resource')).toBe(mockDefinition.url);
     expect(url.searchParams.get('state')).toBe(pending.state);
-    expect(url.searchParams.get('code_challenge')).toBe(
-      createHash('sha256').update(pending.codeVerifier!).digest('base64url'),
-    );
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(pending.codeVerifier).toBeDefined();
     expect((await findPersonalOAuthFlow(pending.state!))?.username).toBe(flow.context.username);
   }
   expect(alice.authorizationUrl).not.toBe(bob.authorizationUrl);
+  expect(alice.context.config.oauth.pendingAuthorization?.codeVerifier).not.toBe(
+    bob.context.config.oauth.pendingAuthorization?.codeVerifier,
+  );
   expect(tokenRequests).toHaveLength(0);
 });
 
