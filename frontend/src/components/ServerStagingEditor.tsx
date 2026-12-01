@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Package } from 'lucide-react';
+import { AlertCircle, Info, Package } from 'lucide-react';
 import type { Server } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
@@ -11,6 +11,7 @@ import {
   buildServerStagingPayload,
   getServerStagingSyncKey,
   isServerStagingDirty,
+  SSH_STAGING_PINNED_SPEC,
   type StagingAdapterValue,
 } from '@/utils/fileStaging';
 
@@ -26,6 +27,7 @@ const ServerStagingEditor = ({ server, onSaved }: ServerStagingEditorProps) => {
   const { showToast } = useToast();
 
   const isAdmin = auth.user?.isAdmin === true;
+  const sshPinHintId = `server-staging-ssh-pin-${server.name}`;
   const initialStaging = server.config?.staging;
   const initialAdapter: StagingAdapterValue = initialStaging?.adapter ?? '';
   const initialShared = Boolean(initialStaging?.shared);
@@ -45,7 +47,6 @@ const ServerStagingEditor = ({ server, onSaved }: ServerStagingEditorProps) => {
   const dirty = isServerStagingDirty(draftAdapter, draftShared, initialStaging, isAdmin);
   const cannotClearBecauseShared = !isAdmin && initialShared;
   const hasCredentialSlots = Boolean(server.config?.credentialTemplate?.length);
-
   const handleAdapterChange = (nextAdapter: StagingAdapterValue) => {
     setError(null);
     setDraftAdapter(nextAdapter);
@@ -165,6 +166,7 @@ const ServerStagingEditor = ({ server, onSaved }: ServerStagingEditorProps) => {
             className="rounded-md border px-2 py-1 text-[12px] bg-[var(--hub-surface)] text-[var(--hub-ink)]"
             style={{ borderColor: 'var(--hub-line-2)' }}
             aria-label={t('server.stagingAdapterLabel')}
+            aria-describedby={draftAdapter === 'ssh' ? sshPinHintId : undefined}
           >
             <option value="" disabled={cannotClearBecauseShared}>
               {t('server.stagingAdapterNone')}
@@ -200,6 +202,26 @@ const ServerStagingEditor = ({ server, onSaved }: ServerStagingEditorProps) => {
           </span>
         )}
       </div>
+
+      {draftAdapter === 'ssh' && (
+        <div
+          id={sshPinHintId}
+          role="note"
+          className="mt-2 flex items-start gap-1.5 rounded-md border px-2.5 py-1.5 text-[11.5px]"
+          style={{
+            borderColor: 'var(--hub-line)',
+            color: 'var(--hub-ink-2)',
+            background: 'var(--hub-bg-2)',
+          }}
+        >
+          <Info size={13} className="mt-0.5 flex-shrink-0" style={{ color: 'var(--hub-ink-3)' }} />
+          <span>
+            {t('server.stagingSshPinRequirement', {
+              packageSpec: SSH_STAGING_PINNED_SPEC,
+            })}
+          </span>
+        </div>
+      )}
 
       {isAdmin && draftShared && !hasCredentialSlots && (
         <div className="mt-1.5 text-[11.5px]" style={{ color: 'var(--hub-warn)' }}>

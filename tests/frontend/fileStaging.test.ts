@@ -9,6 +9,7 @@ import {
   getToolFileStagingSyncKey,
   isServerStagingDirty,
   isToolFileStagingDirty,
+  SSH_STAGING_PINNED_SPEC,
 } from '../../frontend/src/utils/fileStaging';
 
 describe('frontend fileStaging utils', () => {
@@ -158,5 +159,9 @@ describe('frontend fileStaging utils', () => {
     expect(getServerStagingSyncKey('ssh', { adapter: 'ssh' })).not.toBe(
       getServerStagingSyncKey('ssh2', { adapter: 'ssh' }),
     );
+  });
+
+  it('exposes the pinned SSH staging package spec', () => {
+    expect(SSH_STAGING_PINNED_SPEC).toBe('@fangjunjie/ssh-mcp-server@1.11.0');
   });
 });
