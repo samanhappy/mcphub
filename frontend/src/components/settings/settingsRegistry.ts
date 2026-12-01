@@ -162,6 +162,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       'github',
       'oidc',
       'trusted origins',
+      'logout redirect',
       'password login',
       '单点登录',
     ],

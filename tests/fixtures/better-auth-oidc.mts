@@ -1,36 +1,38 @@
 import assert from 'node:assert/strict';
 import { betterAuth } from 'better-auth';
-import { genericOAuth } from 'better-auth/plugins';
 
 // Run in Node's ESM runtime so the installed Better Auth is exercised without Jest mocks.
 const origin = 'http://localhost:3000';
 const issuer = 'https://issuer.example.com';
 const nativeFetch = globalThis.fetch;
+const [, , savedLogoutRedirect, expectedLogoutRedirect] = process.argv;
+Object.assign(process.env, {
+  USE_DB: 'true',
+  DB_URL: 'postgresql://unused:unused@localhost:5432/unused',
+  BETTER_AUTH_ENABLED: 'true',
+  BETTER_AUTH_GOOGLE_ENABLED: 'false',
+  BETTER_AUTH_GITHUB_ENABLED: 'false',
+  BETTER_AUTH_OIDC_ENABLED: 'true',
+  BETTER_AUTH_OIDC_PROVIDER_ID: 'local-oidc',
+  BETTER_AUTH_OIDC_DISCOVERY_URL: `${issuer}/.well-known/openid-configuration`,
+  BETTER_AUTH_OIDC_SCOPES: 'openid,profile,email',
+  BETTER_AUTH_OIDC_PKCE: 'true',
+  BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL: 'https://hub.example.com/ignored',
+  OIDC_CLIENT_ID: 'test-client',
+  OIDC_CLIENT_SECRET: 'test-secret',
+});
+const { setCachedSystemConfig } = await import('../../src/utils/systemConfigCache.ts');
+setCachedSystemConfig({
+  install: { baseUrl: 'https://hub.example.com/mcphub' },
+  auth: { betterAuth: { providers: { oidc: { logoutRedirectUrl: savedLogoutRedirect } } } },
+});
 for (const [basePath, authPath] of [
   ['', '/api/auth/better'],
   ['/hub', '/custom/auth'],
 ]) {
   let authorizationURL = '';
   let cookies = '';
-  const auth = betterAuth({
-    baseURL: `${origin}${basePath}${authPath}`,
-    basePath: `${basePath}${authPath}`,
-    secret: 'oidc-integration-test-secret-at-least-32-characters',
-    plugins: [
-      genericOAuth({
-        config: [
-          {
-            providerId: 'local-oidc',
-            discoveryUrl: `${issuer}/.well-known/openid-configuration`,
-            clientId: 'test-client',
-            clientSecret: 'test-secret',
-            scopes: ['openid', 'profile', 'email'],
-            pkce: true,
-          },
-        ],
-      }),
-    ],
-  });
+  let auth: ReturnType<typeof betterAuth>;
   globalThis.window = {
     __MCPHUB_CONFIG__: { basePath },
     location: {
@@ -49,6 +51,7 @@ for (const [basePath, authPath] of [
         authorization_endpoint: `${issuer}/authorize`,
         token_endpoint: `${issuer}/token`,
         userinfo_endpoint: `${issuer}/userinfo`,
+        end_session_endpoint: `${issuer}/logout`,
       });
     }
     if (url === `${issuer}/token`) {
@@ -70,6 +73,13 @@ for (const [basePath, authPath] of [
     return response;
   };
   try {
+    const { auth: hubAuth } = await import('../../src/betterAuth.ts');
+    auth = betterAuth({
+      baseURL: `${origin}${basePath}${authPath}`,
+      basePath: `${basePath}${authPath}`,
+      secret: 'oidc-integration-test-secret-at-least-32-characters',
+      plugins: hubAuth.options.plugins,
+    });
     const { startOidcLogin } = await import('../../frontend/src/services/betterAuthClient.ts');
     await startOidcLogin({
       providerId: 'local-oidc',
@@ -98,8 +108,25 @@ for (const [basePath, authPath] of [
       }),
     );
     assert.equal((await session.json()).user.email, 'oidc@example.com');
+
+    const signOut = await auth.handler(
+      new Request(`${origin}${basePath}${authPath}/sign-out`, {
+        method: 'POST',
+        headers: { cookie: sessionCookies, origin },
+      }),
+    );
+    assert.equal(signOut.status, 200);
+    const logout = new URL(signOut.headers.get('location')!);
+    assert.equal(`${logout.origin}${logout.pathname}`, `${issuer}/logout`);
+    assert.equal(
+      logout.searchParams.get('post_logout_redirect_uri'),
+      expectedLogoutRedirect || null,
+    );
+    assert.ok(
+      signOut.headers.getSetCookie().some((cookie) => cookie.includes('session_token=; Max-Age=0')),
+    );
   } finally {
     globalThis.fetch = nativeFetch;
   }
 }
-console.log('OIDC sign-in, PKCE, callback and session passed for default and custom base paths');
+console.log('OIDC sign-in, PKCE, callback, session and sign-out passed for both base paths');

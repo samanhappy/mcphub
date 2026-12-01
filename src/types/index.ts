@@ -228,6 +228,7 @@ export interface BetterAuthProviderToggle {
 export interface BetterAuthOidcProviderConfig extends BetterAuthProviderToggle {
   providerId?: string; // Provider identifier used by Better Auth generic OAuth plugin
   discoveryUrl?: string; // OIDC discovery URL for a local issuer
+  logoutRedirectUrl?: string; // Public URL registered with the issuer for post-logout redirection
   scopes?: string[]; // Requested scopes for login
   pkce?: boolean; // Enable/disable PKCE for the provider
   prompt?:

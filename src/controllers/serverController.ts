@@ -85,6 +85,7 @@ import {
 } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
+import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { setCachedSystemConfig } from '../utils/systemConfigCache.js';
 import { getDefaultInstallBaseUrl, withResolvedInstallBaseUrl } from '../utils/installBaseUrl.js';
 import {
@@ -2412,6 +2413,20 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
       return;
     }
+    const rawOidcLogoutRedirect: unknown = auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl;
+    const oidcLogoutRedirect =
+      typeof rawOidcLogoutRedirect === 'string' ? rawOidcLogoutRedirect.trim() : undefined;
+    const normalizedOidcLogoutRedirect = normalizeOidcLogoutRedirectUrl(oidcLogoutRedirect);
+    if (
+      rawOidcLogoutRedirect !== undefined &&
+      (oidcLogoutRedirect === undefined || (oidcLogoutRedirect && !normalizedOidcLogoutRedirect))
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'OIDC logout redirect must be an absolute HTTP or HTTPS URL, or empty',
+      });
+      return;
+    }
     const allowUserSkillImport: unknown = install?.allowUserSkillImport;
     if (allowUserSkillImport !== undefined && typeof allowUserSkillImport !== 'boolean') {
       res.status(400).json({
@@ -2536,6 +2551,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
               (typeof auth.betterAuth.providers.oidc.enabled === 'boolean' ||
                 typeof auth.betterAuth.providers.oidc.providerId === 'string' ||
                 typeof auth.betterAuth.providers.oidc.discoveryUrl === 'string' ||
+                oidcLogoutRedirect !== undefined ||
                 Array.isArray(auth.betterAuth.providers.oidc.scopes) ||
                 typeof auth.betterAuth.providers.oidc.pkce === 'boolean' ||
                 typeof auth.betterAuth.providers.oidc.prompt === 'string' ||
@@ -3226,6 +3242,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
           if (typeof auth.betterAuth.providers.oidc.discoveryUrl === 'string') {
             oidcTarget.discoveryUrl = auth.betterAuth.providers.oidc.discoveryUrl.trim();
+          }
+
+          if (oidcLogoutRedirect !== undefined) {
+            oidcTarget.logoutRedirectUrl = normalizedOidcLogoutRedirect;
           }
 
           if (Array.isArray(auth.betterAuth.providers.oidc.scopes)) {

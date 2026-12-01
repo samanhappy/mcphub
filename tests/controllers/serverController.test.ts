@@ -1531,6 +1531,45 @@ describe('serverController - updateSystemConfig', () => {
     );
   });
 
+  it.each([
+    [' https://mcp.example.com/signed-out ', 'https://mcp.example.com/signed-out'],
+    ['  ', undefined],
+  ])(
+    'sets or clears an OIDC logout redirect without modifying other settings',
+    async (value, expected) => {
+      mockRequest.body = {
+        auth: { betterAuth: { providers: { oidc: { logoutRedirectUrl: value } } } },
+      };
+      mockSystemConfigDao.get.mockResolvedValue({
+        auth: {
+          betterAuth: {
+            providers: { oidc: { enabled: true, logoutRedirectUrl: 'https://old.example.com/' } },
+          },
+        },
+      });
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      const oidc = mockSystemConfigDao.update.mock.calls[0]?.[0].auth.betterAuth.providers.oidc;
+      expect(oidc).toEqual({ enabled: true, logoutRedirectUrl: expected });
+    },
+  );
+
+  it.each(['/relative', 'javascript:void(0)', 123])(
+    'rejects an invalid OIDC logout redirect %j',
+    async (logoutRedirectUrl) => {
+      mockRequest.body = {
+        dashboardName: 'Other change',
+        auth: { betterAuth: { providers: { oidc: { logoutRedirectUrl } } } },
+      };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    },
+  );
+
   it('persists a baseUrl-only Better Auth update', async () => {
     mockRequest.body = {
       auth: {

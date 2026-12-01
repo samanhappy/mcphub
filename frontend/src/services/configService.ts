@@ -62,6 +62,7 @@ export interface SystemConfig {
           enabled?: boolean;
           providerId?: string;
           discoveryUrl?: string;
+          logoutRedirectUrl?: string;
           scopes?: string[];
           pkce?: boolean;
           prompt?: string;
