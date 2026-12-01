@@ -294,6 +294,7 @@ export interface SettingsSaveBarProps {
   dirty: boolean;
   saving?: boolean;
   disabled?: boolean;
+  saveDisabled?: boolean;
   saveLabel?: string;
   onSave: () => void;
   onDiscard?: () => void;
@@ -304,6 +305,7 @@ export const SettingsSaveBar: React.FC<SettingsSaveBarProps> = ({
   dirty,
   saving = false,
   disabled = false,
+  saveDisabled = false,
   saveLabel,
   onSave,
   onDiscard,
@@ -338,7 +340,7 @@ export const SettingsSaveBar: React.FC<SettingsSaveBarProps> = ({
         <button
           type="button"
           className={cn('hub-btn primary', saving && 'is-loading')}
-          disabled={!dirty || saving || disabled}
+          disabled={!dirty || saving || disabled || saveDisabled}
           onClick={onSave}
         >
           {saving ? t('common.saving') : saveLabel || t('common.save')}

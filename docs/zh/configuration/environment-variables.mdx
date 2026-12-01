@@ -81,7 +81,7 @@ MCPHub 里的 Better Auth 目前依赖 PostgreSQL 会话存储，因此需要配
 | `BETTER_AUTH_OIDC_ENABLED` | 启用或禁用通用 OIDC Provider，默认 `false`。 |
 | `BETTER_AUTH_OIDC_PROVIDER_ID` | 传给 Better Auth generic OAuth 插件的 Provider 标识，默认 `oidc`。 |
 | `BETTER_AUTH_OIDC_DISCOVERY_URL` | 本地 OIDC Issuer 的 discovery 地址。 |
-| `BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL` | 可选的启动配置，指定 OIDC 退出登录后返回的 HTTP(S) 绝对 URL。提供商需要在发现文档中声明退出端点，并注册此完整 URL，包括 MCPHub 的基础路径（如有）。 |
+| `BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL` | 可选的 HTTP(S) 绝对 URL，用于指定 OIDC 退出登录后的返回地址。有效的环境变量值优先于「设置 → Better Auth」中保存的 URL。修改任一配置后都需要重启 MCPHub。 |
 | `OIDC_DISCOVERY_URL` | `BETTER_AUTH_OIDC_DISCOVERY_URL` 的兼容别名；如果仍在配置文件里使用 `${OIDC_DISCOVERY_URL}` 插值，也可以继续保留。 |
 | `BETTER_AUTH_OIDC_SCOPES` | 本地 OIDC 登录请求的 scopes。支持逗号分隔、空白分隔或 JSON 数组，默认 `openid profile email`。 |
 | `BETTER_AUTH_OIDC_PKCE` | 是否启用本地 OIDC 登录的 PKCE，默认 `true`。 |

@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiResponse, BearerKey, BearerKeyWritePayload, FileStagingConfig } from '@/types';
 import type { FakeIpException } from '../../../src/types/network.js';
 import type { ToolPolicyRule } from '../../../src/types/toolPolicy.js';
+import { normalizeOidcLogoutRedirectUrl } from '../../../src/utils/oidcLogoutRedirect.js';
 import { validateToolPolicies } from '../../../src/utils/toolPolicy.js';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -86,6 +87,7 @@ const getDefaultBetterAuthConfig = (): BetterAuthConfig => ({
       enabled: false,
       providerId: 'oidc',
       discoveryUrl: '',
+      logoutRedirectUrl: '',
       scopes: [...DEFAULT_OIDC_SCOPES],
       pkce: true,
       prompt: '',
@@ -125,6 +127,8 @@ const normalizeBetterAuthConfig = (config?: Partial<BetterAuthConfig>): BetterAu
         providerId:
           config?.providers?.oidc?.providerId?.trim() || defaults.providers.oidc.providerId,
         discoveryUrl: config?.providers?.oidc?.discoveryUrl?.trim() || '',
+        logoutRedirectUrl:
+          normalizeOidcLogoutRedirectUrl(config?.providers?.oidc?.logoutRedirectUrl) ?? '',
         scopes: normalizeStringArray(config?.providers?.oidc?.scopes, DEFAULT_OIDC_SCOPES),
         pkce: config?.providers?.oidc?.pkce ?? defaults.providers.oidc.pkce,
         prompt: config?.providers?.oidc?.prompt?.trim() || '',

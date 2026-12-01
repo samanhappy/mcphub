@@ -6,6 +6,7 @@ import { PERMISSIONS } from '@/constants/permissions';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import type { BetterAuthConfig } from '@/contexts/settingsTypes';
+import { normalizeOidcLogoutRedirectUrl } from '../../../../src/utils/oidcLogoutRedirect.js';
 import {
   SettingsAlert,
   SettingsCard,
@@ -44,6 +45,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
       trustedOrigins: betterAuthConfig.trustedOrigins?.join(', ') || '',
       oidcProviderId: betterAuthConfig.providers.oidc.providerId || 'oidc',
       oidcDiscoveryUrl: betterAuthConfig.providers.oidc.discoveryUrl || '',
+      oidcLogoutRedirectUrl: betterAuthConfig.providers.oidc.logoutRedirectUrl,
       oidcScopes:
         betterAuthConfig.providers.oidc.scopes?.join(', ') || DEFAULT_OIDC_SCOPES.join(', '),
       oidcPrompt: betterAuthConfig.providers.oidc.prompt || '',
@@ -54,6 +56,9 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   const draft = useSettingsDraft(remoteForm);
   const saving = isSectionSaving('betterAuth');
   const busy = initialLoading || saving;
+  const logoutRedirectUrl = draft.values.oidcLogoutRedirectUrl.trim();
+  const normalizedLogoutRedirectUrl = normalizeOidcLogoutRedirectUrl(logoutRedirectUrl);
+  const invalidLogoutRedirect = Boolean(logoutRedirectUrl && !normalizedLogoutRedirectUrl);
 
   useEffect(() => {
     onDirtyChange?.('better-auth', draft.dirty);
@@ -61,6 +66,8 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   }, [draft.dirty, onDirtyChange]);
 
   const handleSave = async () => {
+    if (invalidLogoutRedirect) return;
+
     const updates: Partial<BetterAuthConfig> = {};
     const normalizedBaseUrl = draft.values.baseUrl.trim();
     const normalizedBasePath = draft.values.basePath.trim() || '/api/auth/better';
@@ -87,6 +94,9 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
     }
     if (normalizedDiscoveryUrl !== (betterAuthConfig.providers.oidc.discoveryUrl || '')) {
       oidcUpdates.discoveryUrl = normalizedDiscoveryUrl;
+    }
+    if ((normalizedLogoutRedirectUrl || '') !== betterAuthConfig.providers.oidc.logoutRedirectUrl) {
+      oidcUpdates.logoutRedirectUrl = normalizedLogoutRedirectUrl || '';
     }
     if (normalizedScopes.join('|') !== betterAuthConfig.providers.oidc.scopes.join('|')) {
       oidcUpdates.scopes = normalizedScopes;
@@ -333,6 +343,33 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
               </SettingsRow>
             </div>
 
+            <SettingsRow
+              htmlFor="better-auth-oidc-logout-redirect-url"
+              label={t('settings.betterAuthOidcLogoutRedirectUrl')}
+              description={
+                <span id="better-auth-oidc-logout-redirect-description">
+                  {t('settings.betterAuthOidcLogoutRedirectUrlDescription')}
+                </span>
+              }
+              error={
+                invalidLogoutRedirect
+                  ? t('settings.betterAuthOidcLogoutRedirectUrlError')
+                  : undefined
+              }
+            >
+              <input
+                id="better-auth-oidc-logout-redirect-url"
+                type="url"
+                value={draft.values.oidcLogoutRedirectUrl}
+                onChange={(e) => draft.setField('oidcLogoutRedirectUrl', e.target.value)}
+                placeholder="https://mcphub.example.com/login"
+                className={`${settingsInputClass} mono`}
+                aria-describedby="better-auth-oidc-logout-redirect-description"
+                aria-invalid={invalidLogoutRedirect}
+                disabled={busy}
+              />
+            </SettingsRow>
+
             <SettingsToggleRow
               id="better-auth-oidc-pkce"
               label={t('settings.betterAuthOidcPkce') || 'Enable PKCE'}
@@ -355,6 +392,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
           dirty={draft.dirty}
           saving={saving}
           disabled={initialLoading}
+          saveDisabled={invalidLogoutRedirect}
           onSave={handleSave}
           onDiscard={draft.discard}
         />

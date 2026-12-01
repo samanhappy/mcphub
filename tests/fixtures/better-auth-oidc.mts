@@ -5,7 +5,7 @@ import { betterAuth } from 'better-auth';
 const origin = 'http://localhost:3000';
 const issuer = 'https://issuer.example.com';
 const nativeFetch = globalThis.fetch;
-const [, , logoutRedirectSetting, expectedLogoutRedirect] = process.argv;
+const [, , envLogoutRedirect, savedLogoutRedirect, expectedLogoutRedirect] = process.argv;
 Object.assign(process.env, {
   USE_DB: 'true',
   DB_URL: 'postgresql://unused:unused@localhost:5432/unused',
@@ -17,9 +17,13 @@ Object.assign(process.env, {
   BETTER_AUTH_OIDC_DISCOVERY_URL: `${issuer}/.well-known/openid-configuration`,
   BETTER_AUTH_OIDC_SCOPES: 'openid,profile,email',
   BETTER_AUTH_OIDC_PKCE: 'true',
-  BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL: logoutRedirectSetting,
+  BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL: envLogoutRedirect,
   OIDC_CLIENT_ID: 'test-client',
   OIDC_CLIENT_SECRET: 'test-secret',
+});
+const { setCachedSystemConfig } = await import('../../src/utils/systemConfigCache.ts');
+setCachedSystemConfig({
+  auth: { betterAuth: { providers: { oidc: { logoutRedirectUrl: savedLogoutRedirect } } } },
 });
 for (const [basePath, authPath] of [
   ['', '/api/auth/better'],

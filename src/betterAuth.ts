@@ -10,6 +10,7 @@ import {
 } from './services/betterAuthConfig.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConfigCache.js';
 import { logger } from './utils/logger.js';
+import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
 
 const resolveSystemConfig = () => {
   const cachedSystemConfig = getCachedSystemConfig();
@@ -58,15 +59,11 @@ if (
   process.env.OIDC_CLIENT_ID &&
   process.env.OIDC_CLIENT_SECRET
 ) {
-  const configuredLogoutRedirect = process.env.BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL?.trim();
-  const logoutRedirectUrl =
-    configuredLogoutRedirect && URL.canParse(configuredLogoutRedirect)
-      ? new URL(configuredLogoutRedirect)
-      : undefined;
   const postLogoutRedirectURI =
-    logoutRedirectUrl?.protocol === 'https:' || logoutRedirectUrl?.protocol === 'http:'
-      ? logoutRedirectUrl.href
-      : undefined;
+    normalizeOidcLogoutRedirectUrl(process.env.BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL) ??
+    normalizeOidcLogoutRedirectUrl(
+      systemConfig?.auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl,
+    );
   plugins.push(
     genericOAuth({
       config: [

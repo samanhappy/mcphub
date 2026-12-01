@@ -184,6 +184,8 @@ For a local issuer (for example Keycloak, Authentik, or Dex), you can either con
 
 The `discoveryUrl` should point at the provider's `/.well-known/openid-configuration` endpoint. `OIDC_DISCOVERY_URL` remains supported as a legacy alias for `BETTER_AUTH_OIDC_DISCOVERY_URL`, and it can still be referenced from config files via `${OIDC_DISCOVERY_URL}`. The login page shows a generic **Continue with OIDC** button when this provider is enabled.
 
+To return users to MCPHub after OIDC sign-out, set **OIDC logout redirect URL** in Settings → Better Auth or set `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`. Enter an absolute HTTP(S) URL including any MCPHub base path. The issuer must advertise an `end_session_endpoint` and have the exact URL registered. For Casdoor, add it to the application's Redirect URLs. A valid `BETTER_AUTH_OIDC_LOGOUT_REDIRECT_URL` overrides the saved value. Restart MCPHub to apply the change.
+
 If the dashboard runs behind a different public origin, set `BETTER_AUTH_TRUSTED_ORIGINS` (or `systemConfig.auth.betterAuth.trustedOrigins`) to allow that origin to start the login flow. If no explicit trusted origins are configured, MCPHub automatically trusts the origins from `BETTER_AUTH_URL` and `systemConfig.install.baseUrl` when they are set.
 
 <Note>
