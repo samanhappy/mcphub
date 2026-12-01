@@ -1,0 +1,38 @@
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 17-23
+frontend/src/components/AddUserForm.tsx
+  h_18676a549cd52a 4,153-154,156,158-160,165
+frontend/src/components/EditUserForm.tsx
+  h_18676a549cd52a 4,118-119,121,123-125,130
+frontend/src/components/LogViewer.tsx
+  h_18676a549cd52a 4,126-129,131,133-136
+frontend/src/components/ServerStagingEditor.tsx
+  h_18676a549cd52a 10,180-181,186-188,191,193,196-204
+frontend/src/components/ServerToolConfig.tsx
+  h_18676a549cd52a 10,488-491,493,497,503-509
+frontend/src/components/TemplateExportForm.tsx
+  h_18676a549cd52a 5,156-159,161,163-169
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 14,795-807,809-810,812,820,825,897-901,908-920,934-943,945-946,949,953,957
+frontend/src/components/server-form/RuntimeSection.tsx
+  h_18676a549cd52a 6,108-109,116-127,139-146,148-149,151,157,162,212-213,223-237,241-242,252-266
+frontend/src/components/ui/DynamicForm.tsx
+  h_18676a549cd52a 4,358-362,633,636-641,643
+frontend/src/pages/PromptsPage.tsx
+  h_18676a549cd52a 9,185-188,190,193-196,209-210,212,214,217-220
+frontend/src/pages/ResourcesPage.tsx
+  h_18676a549cd52a 9,150-151,153,155,158-161
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 20,266,268-273,275-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b59e03354efbcc74ed3ad634c94a342c9fc7ecd0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

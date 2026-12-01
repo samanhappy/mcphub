@@ -1,0 +1,142 @@
+docs/agents/github-coordination.md
+  h_18676a549cd52a 8,13-14,76,82,91-98
+docs/agents/scheduled-pr-follow-up.md
+  h_18676a549cd52a 3-5,10,19,21,23,25
+docs/agents/triage-labels.md
+  h_18676a549cd52a 57-58,82,88-90
+docs/features/monitoring.mdx
+  h_18676a549cd52a 77-79,90
+docs/features/oauth.mdx
+  h_18676a549cd52a 166-184,188
+docs/features/per-user-credentials.mdx
+  h_18676a549cd52a 149-150
+docs/features/skills.mdx
+  h_18676a549cd52a 28
+docs/migrations/0013-activity-ownership.sql
+  h_18676a549cd52a 1-3
+docs/zh/features/monitoring.mdx
+  h_18676a549cd52a 53-55,66
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 221-222,1158
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 140
+frontend/src/components/ServerStagingEditor.tsx
+  h_18676a549cd52a 4,14,30,169,206-225
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 58-93,465,894-895
+frontend/src/components/settings/FileStagingSection.tsx
+  h_18676a549cd52a 9,262-288
+frontend/src/components/ui/ToolCard.tsx
+  h_18676a549cd52a 30,41,68,492
+frontend/src/components/ui/ToolFileStagingEditor.tsx
+  h_18676a549cd52a 15,25,38,70-73,177-208
+frontend/src/pages/ActivityPage.tsx
+  h_18676a549cd52a 3-4,13,21,39-57,174,440-460,462-482,485,627,634,637,640,820,825-841
+frontend/src/types/index.ts
+  h_18676a549cd52a 307,493,913
+frontend/src/utils/fileStaging.ts
+  h_18676a549cd52a 6-9,282
+frontend/src/utils/navigationPermissions.ts
+  h_18676a549cd52a 13
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 119-120
+locales/en.json
+  h_18676a549cd52a 371-373,452,1004-1005,1291-1294,1752
+locales/es.json
+  h_18676a549cd52a 371-373,452,1005-1006,1414-1417,1753
+locales/fr.json
+  h_18676a549cd52a 371-373,452,1004-1005,1413-1416,1751
+locales/tr.json
+  h_18676a549cd52a 371-373,452,1002-1003,1410-1413,1748
+locales/vi.json
+  h_18676a549cd52a 371-373,452,1003-1004,1412-1415,1751
+locales/zh.json
+  h_18676a549cd52a 371-373,452,1005-1006,1293-1296,1753
+scripts/inspect-github-queue.js
+  h_18676a549cd52a 10-18,146,154-156,166-169,172,228
+scripts/sync-issue-labels.sh
+  h_18676a549cd52a 10,19-21
+src/controllers/activityController.ts
+  h_18676a549cd52a 3,7-18,35-37,84,100,127-129,142,169-171,197,213,232-234,247-251
+src/controllers/personalOAuthController.ts
+  h_18676a549cd52a 19,96-98,100
+src/dao/ActivityDao.ts
+  h_18676a549cd52a 5-6,11-12,17,19,21-23,25,39,51,61-62,70,72,84-85,92-93,96-97,100-101,108-109
+src/db/entities/Activity.ts
+  h_18676a549cd52a 15,50-52
+src/db/repositories/ActivityRepository.ts
+  h_18676a549cd52a 6-19,39-47,53-54,68,91,94,98,110-111,124-125,151-152,155-156,159-160,164-165,167-168,171-176,178-183
+src/middlewares/auth.ts
+  h_18676a549cd52a 137,172,207
+src/services/activityLoggingService.ts
+  h_18676a549cd52a 6,85-89,95,106
+src/services/hostedSkillCatalog.ts
+  h_18676a549cd52a 30-41,555-614,635-636
+src/services/mcpOAuthProvider.ts
+  h_18676a549cd52a 2-5,44,69-75,95-97,99-104,114,123,128-133,171,330-335,393,395-400,404-414,437-440,443,447-463,475,481,517,591-593,596-598,600,614,626,639-641,655-664,671-672,690-691,721-732,788,798,838,858,873-874,1034
+src/services/mcpService.ts
+  h_18676a549cd52a 1871,1918,1961,5018-5020
+src/services/mcpSkills.ts
+  h_18676a549cd52a 14,108-115,118,143-169
+src/services/oauthClientRegistration.ts
+  h_18676a549cd52a 16-17,23-28,51,56-66,70-75,78-83,85-95
+src/services/personalOAuthFlowService.ts
+  h_18676a549cd52a 56-61,66,68-86,92,110-127,129-132
+src/services/personalOAuthService.ts
+  h_18676a549cd52a 93-96,121,147,185-186,314-316,356,359
+src/services/queryEmbeddingCache.ts
+  h_18676a549cd52a 1-86
+src/services/serverConfigEnvironment.ts
+  h_18676a549cd52a 4,25
+src/services/templateService.ts
+  h_18676a549cd52a 13,188-189
+src/services/vectorSearchService.ts
+  h_18676a549cd52a 21-22,30-36,59,96,102-106,112,139-141,148-150,157-158,170-175,822-861,866,879-932,943,946,964,993,1026,1054
+src/types/index.ts
+  h_18676a549cd52a 706
+src/utils/oauthAuthorizationParams.ts
+  h_18676a549cd52a 1-52
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 2,309-310,539-548
+tests/controllers/activityController.test.ts
+  h_18676a549cd52a 42,91,113-143
+tests/frontend/fileStaging.test.ts
+  h_18676a549cd52a 12,163-166
+tests/frontend/navigationPermissions.test.ts
+  h_18676a549cd52a 60,62
+tests/frontend/navigationRegistry.test.ts
+  h_18676a549cd52a 67
+tests/frontend/serverFormPayload.test.ts
+  h_18676a549cd52a 306-321
+tests/integration/hosted-skills.test.ts
+  h_18676a549cd52a 174,179,425-427,432-435,484-606
+tests/integration/my-activity-db.test.ts
+  h_18676a549cd52a 1-177
+tests/integration/personal-credentials.test.ts
+  h_18676a549cd52a 91-94
+tests/integration/personal-oauth.test.ts
+  h_18676a549cd52a 21,124-126,147-303,1016,1030-1031
+tests/scripts/inspect-github-queue.test.ts
+  h_18676a549cd52a 48-50,61-63,72-73,111,118-119,123-130
+tests/services/mcpOAuthProvider.test.ts
+  h_18676a549cd52a 36,317-349
+tests/services/queryEmbeddingCache.test.ts
+  h_18676a549cd52a 1-119
+tests/services/templateService.test.ts
+  h_18676a549cd52a 187,194-200
+tests/services/vectorSearchService.test.ts
+  h_18676a549cd52a 77,83-84,88,932-1227,1242,1269,1277,1391
+tests/utils/serverConfigPersistence.test.ts
+  h_18676a549cd52a 11-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0fdac8df60edca130fdd36849fae00600d27fc01",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
