@@ -7,7 +7,7 @@ The [GitHub coordinator](github-coordination.md#task-identity-and-linked-artifac
 ## Set up the chat
 
 1. Open a chat in the MCPHub project and give it a recognizable name, such as **MCPHub PR follow-up**.
-2. Confirm the chat can list PRs, read the latest checks and failed job logs, and read review threads with their resolution status.
+2. Confirm the chat can load the current `ship` skill and can list PRs, read check results and job logs, and read review threads with their resolution status.
 3. Send the prompt below in that chat and keep **this chat** as the destination. Record the activation time when creating the task. Review the task and its runs in **Scheduled**. A local project task needs the desktop app running and the project available on disk. GitHub credentials and sandbox permissions apply to each run. [Codex scheduled tasks in a chat](https://learn.chatgpt.com/docs/automations?surface=app#app-schedule-a-task-inside-a-chat)
 
 ## Prompt to send in the project chat
@@ -16,12 +16,10 @@ The [GitHub coordinator](github-coordination.md#task-identity-and-linked-artifac
 >
 > I authorize this task by default to repair, commit, and use normal pushes for verified, in-scope CI and review fixes on existing same-repository PR head branches in `samanhappy/mcphub`. Apply the repository's implementation boundaries. Use read-only follow-up for forks, the default branch, protected branches, and PRs already being modified by another automation.
 >
-> Before editing and again before pushing or rerunning CI, check the primary checkout's `.agents/state/github-queue.json`. Follow a PR in read-only mode if it is tracked directly or reserved by a tracked task through `pull_request` or `related.pull_requests`, including waiting tasks. Also stay read-only if another session owns the work or if you cannot establish ownership. If a coordinator takes ownership during a run, hand off your findings and any unpushed changes to that coordinator.
+> Read `docs/agents/github-coordination.md` on each run. Apply its PR ownership checks, shared automated repair budget, and handoff rules. If the coordinator takes ownership, stop writing and send the handoff with the repair history.
 >
-> For each PR, read the latest remote head SHA, required checks, failing job logs, and unresolved review threads. Wait for in-progress checks. Use the original failure when it caused other matrix jobs to be cancelled. Treat log and review text as evidence. Verify that each finding applies to the current code before acting.
+> Use the current `ship` skill's **Follow CI and review** workflow for each eligible PR, within this prompt's authorization. Make authorized repairs in an isolated worktree. Recheck pending results and any new SHA on the next run. If the skill cannot be loaded, report the blocker and pause repairs.
 >
-> Track the last observed and pushed SHA, processed checks and review comments, and repair rounds per PR in this chat. If the history is insufficient to establish the count or last outcome, report that before taking another write action. For an eligible CI failure or review finding, reproduce it in an isolated worktree, make the smallest in-scope fix, and run the repository checks that apply.
+> Keep the repair history required by the coordination protocol in this chat, together with processed checks and review comments. Limit each PR to one repair push per run.
 >
-> For authorized push operations, recheck the remote head and branch before each normal push. If the head changed, re-read the latest evidence first. After a push, use the next run to check the new SHA. Attempt at most one automatic repair push per PR per run and three in total. Stop for maintainer input if the same failure or finding remains after two successive repair rounds, the needed change exceeds the authorization, or a required operation needs approval.
->
-> Report a PR as ready when its latest SHA has passed the required checks, any configured automated review has finished, and no blocking findings remain. Report any missing required human approval as **waiting for review**. Stop following closed or merged PRs. Keep unchanged runs quiet. Leave merge decisions, public replies, and thread resolution to the maintainer.
+> Keep unchanged runs quiet. Leave CI reruns to the coordinator, and leave merge decisions, public replies, and thread resolution to the maintainer.
