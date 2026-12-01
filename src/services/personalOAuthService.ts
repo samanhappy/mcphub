@@ -306,7 +306,9 @@ export class PersonalOAuthContext {
         else oauth.accessTokenExpiresAt = tokens.accessTokenExpiresAt;
       }
       if (tokens.refreshToken !== undefined) oauth.refreshToken = tokens.refreshToken || undefined;
-      const metadata = oauth.pendingAuthorization?.discoveryState?.authorizationServerMetadata;
+      const metadata = tokens.clearPendingAuthorization
+        ? oauth.pendingAuthorization?.discoveryState?.authorizationServerMetadata
+        : undefined;
       if (
         metadata &&
         'revocation_endpoint' in metadata &&
@@ -346,8 +348,10 @@ export class PersonalOAuthContext {
   updatePendingAuthorization(
     _name: string,
     pending: Partial<NonNullable<OAuth['pendingAuthorization']>>,
+    client?: Pick<OAuth, 'clientId' | 'clientSecret' | 'scopes'>,
   ) {
     return this.mutate(({ oauth }) => {
+      if (client) Object.assign(oauth, client);
       const existing = oauth.pendingAuthorization;
       // Mirror oauthSettingsStore.updatePendingAuthorization: the verifier and
       // any client sign-in continuation are bound to their state (drop stale

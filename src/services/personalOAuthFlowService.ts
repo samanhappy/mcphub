@@ -52,43 +52,45 @@ export const startPersonalOAuthFlow = async (
       };
     }
 
-    // Starting a new flow supersedes the previous flow and invalidates live sessions.
-    await context.clearOAuthData(definition.name, 'tokens');
-    await context.clearOAuthData(definition.name, 'verifier');
-    credentialBindingEvents.emit('invalidate', {
-      serverName: definition.name,
-      username,
-    });
-
     const config = context.config;
+    const { MCPHubOAuthProvider, OAuthAuthorizationRequiredError, OAuthDiscoveryUnavailableError } =
+      await import('./mcpOAuthProvider.js');
+    const provider = await MCPHubOAuthProvider.create(definition.name, config, {
+      clientContinuation: options.clientContinuation,
+    });
+    const previousState = config.oauth.pendingAuthorization?.state;
     if (config.type === 'openapi') {
-      const { MCPHubOAuthProvider } = await import('./mcpOAuthProvider.js');
-      const provider = await MCPHubOAuthProvider.create(definition.name, config);
       await provider.startOpenApiAuthorization();
     } else {
-      const transport = await createTransportFromConfig(definition.name, config);
-      const client = new LegacyMcpClient({ name: 'mcphub-personal-oauth', version: '1.0.0' });
       try {
-        await client.connect(transport);
+        await provider.startMcpAuthorization();
       } catch (discoveryError) {
-        if (!context.config.oauth.pendingAuthorization?.authorizationUrl) {
-          throw new Error('Authorization discovery failed', { cause: discoveryError });
+        if (discoveryError instanceof OAuthDiscoveryUnavailableError) {
+          // Some upstreams only advertise their metadata URL in a 401 challenge.
+          const transport = await createTransportFromConfig(
+            definition.name,
+            config,
+            undefined,
+            provider,
+          );
+          const client = new LegacyMcpClient({ name: 'mcphub-personal-oauth', version: '1.0.0' });
+          try {
+            await client.connect(transport);
+          } catch (challengeError) {
+            if (!(challengeError instanceof OAuthAuthorizationRequiredError)) throw challengeError;
+          } finally {
+            await client.close().catch(() => undefined);
+            await transport.close().catch(() => undefined);
+          }
+        } else if (!(discoveryError instanceof OAuthAuthorizationRequiredError)) {
+          throw discoveryError;
         }
-      } finally {
-        await client.close().catch(() => undefined);
-        await transport.close().catch(() => undefined);
       }
     }
 
     const pending = context.config.oauth.pendingAuthorization;
-    if (!pending?.authorizationUrl || !pending.state) {
+    if (!pending?.authorizationUrl || !pending.state || pending.state === previousState) {
       throw new Error('Authorization discovery failed');
-    }
-
-    if (options.clientContinuation) {
-      await context.updatePendingAuthorization(definition.name, {
-        clientContinuation: options.clientContinuation,
-      });
     }
 
     return {
@@ -104,29 +106,28 @@ export const finishPersonalOAuthExchange = async (
   iss?: string,
 ): Promise<void> => {
   const config = context.config;
-  if (config.type === 'openapi') {
-    const { MCPHubOAuthProvider } = await import('./mcpOAuthProvider.js');
-    const provider = await MCPHubOAuthProvider.create(context.serverName, config);
-    await provider.finishOpenApiAuthorization(code, iss);
-    credentialBindingEvents.emit('invalidate', {
-      serverName: context.serverName,
-      username: context.username,
-    });
-    return;
-  }
-
-  const transport = await createTransportFromConfig(context.serverName, config);
   try {
-    if (!('finishAuth' in transport)) throw new Error('OAuth transport required');
-    await (transport as { finishAuth: (code: string, iss?: string) => Promise<void> }).finishAuth(
-      code,
-      iss,
-    );
-    credentialBindingEvents.emit('invalidate', {
-      serverName: context.serverName,
-      username: context.username,
-    });
-  } finally {
-    await transport.close().catch(() => undefined);
+    if (config.type === 'openapi') {
+      const { MCPHubOAuthProvider } = await import('./mcpOAuthProvider.js');
+      const provider = await MCPHubOAuthProvider.create(context.serverName, config);
+      await provider.finishOpenApiAuthorization(code, iss);
+    } else {
+      const transport = await createTransportFromConfig(context.serverName, config);
+      try {
+        if (!('finishAuth' in transport)) throw new Error('OAuth transport required');
+        await (
+          transport as { finishAuth: (code: string, iss?: string) => Promise<void> }
+        ).finishAuth(code, iss);
+      } finally {
+        await transport.close().catch(() => undefined);
+      }
+    }
+  } catch (error) {
+    await context.clearPendingAuthorizationIfCurrentRevision().catch(() => false);
+    throw error;
   }
+  credentialBindingEvents.emit('invalidate', {
+    serverName: context.serverName,
+    username: context.username,
+  });
 };

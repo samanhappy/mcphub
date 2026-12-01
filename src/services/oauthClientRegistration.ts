@@ -13,13 +13,19 @@ import * as client from 'openid-client';
 import { withReplicaLock } from './replicaLock.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { loadServerConfig } from './oauthSettingsStore.js';
-import { expandServerConfig } from './serverConfigEnvironment.js';
+import { expandServerConfig, getServerEnvironment } from './serverConfigEnvironment.js';
+import { createFetchWithProxy, getProxyConfigFromEnv } from './proxy.js';
 import { getSystemConfigDao, getUserDao } from '../dao/index.js';
 import { ServerConfig } from '../types/index.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { resolvePreferredRedirectUris } from '../utils/oauthRedirectUri.js';
 import { logger } from '../utils/logger.js';
-import { createRedirectValidatingFetch, type FetchLike } from '../utils/ssrf.js';
+import {
+  assertSafeUrl,
+  createRedirectValidatingFetch,
+  UnsafeUrlError,
+  type FetchLike,
+} from '../utils/ssrf.js';
 import {
   mutateOAuthSettings,
   persistClientCredentials,
@@ -42,24 +48,51 @@ const pendingRegistrations = new Map<string, Promise<RegisteredClientInfo>>();
 
 export const createOAuthFetch = async (
   serverConfig?: ServerConfig,
-  rejectRedirects = false,
+  { rejectRedirects = false, explicitAuthorization = false } = {},
 ): Promise<FetchLike> => {
   const ownerUser = serverConfig?.owner
     ? await getUserDao().findByUsername(serverConfig.owner)
     : undefined;
-  const fetchToken: FetchLike = async (url, init) => {
-    const response = await fetch(url, {
+  const allowInternal = ownerUser?.isAdmin === true;
+  const serverId = explicitAuthorization ? serverConfig?.id : undefined;
+  if (explicitAuthorization && serverConfig?.url) {
+    await assertSafeUrl(serverConfig.url, { allowInternal, serverId });
+  }
+  const baseFetch =
+    explicitAuthorization && serverConfig
+      ? createFetchWithProxy(getProxyConfigFromEnv(await getServerEnvironment(serverConfig)))
+      : fetch;
+  const fetchWithTimeout: FetchLike = async (url, init) => {
+    const response = await baseFetch(url, {
       ...init,
       signal: init?.signal ?? AbortSignal.timeout(serverConfig?.options?.timeout || 30_000),
     });
-    if (response.status >= 300 && response.status < 400)
-      throw new Error('OAuth token endpoint redirected');
+    if (
+      response.status >= 300 &&
+      response.status < 400 &&
+      (rejectRedirects || (explicitAuthorization && init?.method === 'POST'))
+    )
+      throw new Error('OAuth endpoint redirected');
     return response;
   };
-  return createRedirectValidatingFetch(
-    rejectRedirects ? fetchToken : fetch,
-    ownerUser?.isAdmin === true,
+  const safeFetch = createRedirectValidatingFetch(
+    rejectRedirects || explicitAuthorization ? fetchWithTimeout : baseFetch,
+    allowInternal,
+    undefined,
+    undefined,
+    serverId,
   );
+  if (!explicitAuthorization) return safeFetch;
+  return async (input, init) => {
+    try {
+      return await safeFetch(input, init);
+    } catch (error) {
+      // SDK discovery falls back on missing metadata, but propagates TypeError.
+      if (error instanceof UnsafeUrlError)
+        throw new TypeError('OAuth discovery request blocked by URL policy', { cause: error });
+      throw error;
+    }
+  };
 };
 
 const toOpenIdClientFetch =
