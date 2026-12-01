@@ -199,13 +199,9 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           ? 'client_secret_post'
           : 'none';
 
-    // `oauth.scopes` is `string[] | undefined`: `undefined` means "not configured/detected",
-    // `[]` means the upstream server explicitly publishes no scopes and should get none. Using
-    // `||` here would treat `''` (from an empty array) the same as "unset" and always fall back
-    // to 'openid', which zero-scope authorization servers commonly reject (see #1227).
-    const configuredScopes = this.serverConfig.oauth?.scopes;
-    const scope =
-      metadata.scope || (configuredScopes !== undefined ? configuredScopes.join(' ') : 'openid');
+    // With nothing configured or detected, no scope is requested: inventing one (such as
+    // 'openid') makes authorization servers that don't offer it reject the request (#1622).
+    const scope = metadata.scope || this.serverConfig.oauth?.scopes?.join(' ');
 
     return {
       ...metadata, // Include any additional custom metadata
@@ -970,7 +966,7 @@ const prepopulateScopesIfMissing = async (
     // `scopes !== undefined`: persist and honor an explicitly empty result too (see #1227).
     if (scopes !== undefined) {
       // Update the in-memory config first: if the DAO write below throws, this connection
-      // attempt still proceeds with the correct scopes instead of falling back to 'openid'.
+      // attempt still proceeds with the correct scopes instead of requesting no scope.
       if (!serverConfig.oauth) {
         serverConfig.oauth = {};
       }

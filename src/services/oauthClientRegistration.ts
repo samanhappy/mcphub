@@ -360,22 +360,19 @@ const registerAndPersistClient = async (
       resolveInstallBaseUrl(systemConfig),
     );
 
-    // Determine scopes: priority is metadata.scope > autoDetectedScopes > configured scopes > 'openid'.
+    // Determine scopes: priority is metadata.scope > autoDetectedScopes > configured scopes > none.
     // autoDetectedScopes and serverConfig.oauth.scopes are `string[] | undefined`: `undefined`
     // means "not detected / not configured", while `[]` is a valid, meaningful result (the
     // upstream server published an empty `scopes_supported` list, i.e. it uses no scopes at
-    // all). Checking `.length > 0` instead of `!== undefined` collapses that distinction and
-    // silently falls back to 'openid', which many zero-scope authorization servers reject
-    // outright during dynamic client registration (see #1227).
-    let scopeValue: string;
+    // all), so check `!== undefined`, not `.length > 0` (#1227). With nothing at all, no scope is
+    // sent: authorization servers reject scopes they don't offer, 'openid' included (#1622).
+    let scopeValue: string | undefined;
     if (metadata.scope) {
       scopeValue = metadata.scope;
     } else if (autoDetectedScopes !== undefined) {
       scopeValue = autoDetectedScopes.join(' ');
-    } else if (serverConfig.oauth?.scopes !== undefined) {
-      scopeValue = serverConfig.oauth.scopes.join(' ');
     } else {
-      scopeValue = 'openid';
+      scopeValue = serverConfig.oauth?.scopes?.join(' ');
     }
 
     const clientMetadata: Partial<client.ClientMetadata> = {
@@ -470,15 +467,15 @@ export const getAuthorizationUrl = async (
     // Generate code challenge for PKCE (required by MCP spec)
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
 
-    // Build authorization parameters. See the comment in registerAndPersistClient for why
-    // `!== undefined` (not `.length > 0` / truthiness) is required here.
+    // Build authorization parameters. `scope` is sent only when scopes are configured; `[]` is
+    // sent as an empty scope (#1227).
     const configuredScopes = serverConfig.oauth?.scopes;
     const params: Record<string, string> = {
       redirect_uri: redirectUri,
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
-      scope: configuredScopes !== undefined ? configuredScopes.join(' ') : 'openid',
+      ...(configuredScopes !== undefined && { scope: configuredScopes.join(' ') }),
     };
 
     // Add resource parameter for MCP (RFC8707)
@@ -642,7 +639,7 @@ export const getRegisteredClient = (serverName: string): RegisteredClientInfo | 
  * of through `createOAuthProvider` (which already runs its own pre-registration discovery for
  * the "no oauth block at all" case). Without this, a server pre-registered at startup or via
  * `getServerOAuthToken` with `dynamicRegistration.enabled: true` and no configured scopes would
- * register with the default `scope: 'openid'`, reproducing #1227 in these two call sites too.
+ * register without the discovered scopes, reproducing #1227 in these two call sites too.
  */
 const ensureScopesResolved = async (serverName: string, serverConfig: ServerConfig): Promise<void> => {
   if (!serverConfig.oauth || serverConfig.oauth.scopes !== undefined || !serverConfig.url) {

@@ -250,7 +250,7 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
     );
   });
 
-  it('falls back to openid when no scopes were ever detected or configured', async () => {
+  it('registers without a scope when none was detected or configured', async () => {
     await registerClient(
       'pcloud',
       { url: 'https://mcp.pcloud.com/mcp' } as any,
@@ -260,13 +260,13 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
 
     expect(mockDynamicClientRegistration).toHaveBeenCalledWith(
       expect.any(URL),
-      expect.objectContaining({ scope: 'openid' }),
+      expect.objectContaining({ scope: undefined }),
       expect.any(Function),
       expect.any(Object),
     );
   });
 
-  it('prefers a configured empty scopes array over the openid default', async () => {
+  it('prefers a configured empty scopes array over no scope', async () => {
     await registerClient(
       'pcloud',
       {
@@ -305,9 +305,29 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
     );
   });
 
-  it('builds the authorization URL with openid when no scopes are configured', async () => {
+  it('builds the authorization URL with the configured scopes', async () => {
     (client.buildAuthorizationUrl as jest.Mock).mockReturnValue(
-      new URL('https://example.com/authorize?scope=openid'),
+      new URL('https://example.com/authorize'),
+    );
+
+    await getAuthorizationUrl(
+      'example',
+      { url: 'https://example.com/mcp', oauth: { scopes: ['read', 'write'] } } as any,
+      { clientId: 'c', config: {} } as any,
+      'https://gateway.example.com/oauth/callback',
+      'state-value',
+      'verifier-value',
+    );
+
+    expect(client.buildAuthorizationUrl).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ scope: 'read write' }),
+    );
+  });
+
+  it('builds the authorization URL without a scope when none is configured', async () => {
+    (client.buildAuthorizationUrl as jest.Mock).mockReturnValue(
+      new URL('https://example.com/authorize'),
     );
 
     await getAuthorizationUrl(
@@ -319,10 +339,8 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
       'verifier-value',
     );
 
-    expect(client.buildAuthorizationUrl).toHaveBeenCalledWith(
-      {},
-      expect.objectContaining({ scope: 'openid' }),
-    );
+    const params = (client.buildAuthorizationUrl as jest.Mock).mock.lastCall[1];
+    expect(params).not.toHaveProperty('scope');
   });
 
   it('persists an explicitly empty discovered scope list for a static (pre-configured clientId) server too', async () => {

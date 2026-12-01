@@ -264,7 +264,7 @@ describe('createOAuthProvider - scope discovery before first registration (#1227
     expect((provider as MCPHubOAuthProvider).clientMetadata.scope).toBe('');
   });
 
-  it('keeps the openid default when discovery finds nothing, without persisting anything', async () => {
+  it('requests no scope when discovery finds nothing, without persisting anything', async () => {
     (fetchScopesFromServer as jest.Mock).mockResolvedValue(undefined);
 
     const provider = await createOAuthProvider('undiscoverable', {
@@ -277,10 +277,10 @@ describe('createOAuthProvider - scope discovery before first registration (#1227
       expect.any(Function),
     );
     expect(mutateOAuthSettings).not.toHaveBeenCalled();
-    expect((provider as MCPHubOAuthProvider).clientMetadata.scope).toBe('openid');
+    expect((provider as MCPHubOAuthProvider).clientMetadata.scope).toBeUndefined();
   });
 
-  it('does not throw and keeps the openid default when discovery itself fails', async () => {
+  it('does not throw and requests no scope when discovery itself fails', async () => {
     (fetchScopesFromServer as jest.Mock).mockRejectedValue(new Error('network error'));
 
     const provider = await createOAuthProvider('flaky', {
@@ -289,7 +289,7 @@ describe('createOAuthProvider - scope discovery before first registration (#1227
     } as any);
 
     expect(mutateOAuthSettings).not.toHaveBeenCalled();
-    expect((provider as MCPHubOAuthProvider).clientMetadata.scope).toBe('openid');
+    expect((provider as MCPHubOAuthProvider).clientMetadata.scope).toBeUndefined();
   });
 
   it('does not re-fetch scopes when they were already resolved to an empty array', async () => {
