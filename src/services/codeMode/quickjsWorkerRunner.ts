@@ -129,6 +129,24 @@ const port = parentPort;
     return parsed.value;
   };
 
+  // Error kinds the bridge rejects with (carried in the guest error's name), plus the worker's own
+  // kinds, so an uncaught sandbox error keeps its documented kind.
+  const GUEST_ERROR_KINDS = [
+    'timeout',
+    'cpu_timeout',
+    'memory_limit',
+    'call_budget_exceeded',
+    'source_too_large',
+    'output_too_large',
+    'tool_result_too_large',
+    'tool_timeout',
+    'concurrency_limit',
+    'unauthorized',
+    'readonly_violation',
+    'elicitation_unsupported',
+    'disabled',
+  ];
+
   const classifyGuestError = (errObj) => {
     if (cpuTimedOut) {
       return { kind: 'cpu_timeout', message: 'Script exceeded CPU time limit (' + cpuTimeoutMs + 'ms)' };
@@ -147,6 +165,12 @@ const port = parentPort;
     }
     if (name === 'SyntaxError') {
       return { kind: 'syntax_error', message: message || 'Syntax error in script' };
+    }
+    // Bridge rejections arrive as guest errors named after their sandbox error kind. Preserve
+    // that kind when the script does not catch it, so the documented taxonomy holds instead of
+    // collapsing every uncaught sandbox error into a generic runtime_error.
+    if (GUEST_ERROR_KINDS.indexOf(name) !== -1) {
+      return { kind: name, message: message || name };
     }
     return { kind: 'runtime_error', message: message || 'Script execution failed' };
   };

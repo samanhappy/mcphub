@@ -378,25 +378,29 @@ export const handleExecuteCodeRequest = async (
               );
             }
 
-            if (params.readOnly) {
-              const tool = await deps.resolveToolMetadata(toolName);
-              // Fail closed: a read-only run may only call tools it can positively verify.
-              if (!tool) {
-                throw new CodeSandboxError(
-                  'readonly_violation',
-                  `Tool '${toolName}' metadata is unavailable, so execute_code_read cannot verify it is read-only`,
-                );
-              }
-              if (!isToolReadOnly(tool)) {
-                throw new CodeSandboxError(
-                  'readonly_violation',
-                  `Tool '${toolName}' is not permitted in execute_code_read (requires readOnlyHint: true and destructiveHint !== true)`,
-                );
-              }
-            }
-
+            // The deadline covers read-only metadata verification as well as the upstream call:
+            // a slow lookup must not consume budget outside the per-call timeout, or the worker's
+            // wall clock can fire first and discard results the script could still have produced.
             const raw = await withDeadline(
-              deps.callTool(toolName, args ?? {}),
+              (async () => {
+                if (params.readOnly) {
+                  const tool = await deps.resolveToolMetadata(toolName);
+                  // Fail closed: a read-only run may only call tools it can positively verify.
+                  if (!tool) {
+                    throw new CodeSandboxError(
+                      'readonly_violation',
+                      `Tool '${toolName}' metadata is unavailable, so execute_code_read cannot verify it is read-only`,
+                    );
+                  }
+                  if (!isToolReadOnly(tool)) {
+                    throw new CodeSandboxError(
+                      'readonly_violation',
+                      `Tool '${toolName}' is not permitted in execute_code_read (requires readOnlyHint: true and destructiveHint !== true)`,
+                    );
+                  }
+                }
+                return deps.callTool(toolName, args ?? {});
+              })(),
               effectiveTimeoutMs,
               toolName,
             );

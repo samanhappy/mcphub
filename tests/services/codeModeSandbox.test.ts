@@ -113,6 +113,25 @@ describe('QuickJsWorkerSandboxRunner', () => {
     ]);
   });
 
+  it('keeps the documented error kind for an uncaught sandbox error', async () => {
+    const bridge: CodeSandboxBridge = {
+      search: async () => [],
+      call: async () => ({ ok: true }),
+    };
+
+    await expect(
+      runner.run({
+        code: `
+          const err = new Error("Tool 'demo-hang' did not respond within 50ms");
+          err.name = "tool_timeout";
+          throw err;
+        `,
+        limits: baseLimits,
+        bridge,
+      }),
+    ).rejects.toMatchObject({ kind: 'tool_timeout' });
+  });
+
   it('exposes zero ambient Node/Web capabilities and freezes tools/console', async () => {
     const result = await runner.run({
       code: `

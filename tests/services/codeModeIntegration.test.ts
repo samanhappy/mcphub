@@ -338,6 +338,64 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(Date.now() - startedAt).toBeLessThan(3_000);
   });
 
+  it('applies the per-call deadline to read-only metadata resolution', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
+    const callTool = jest.fn<any>(async () => ({
+      content: [{ type: 'text', text: '{"ran":true}' }],
+    }));
+    const startedAt = Date.now();
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          try {
+            await tools.call("demo-slowmeta", {}, { timeoutMs: 250 });
+            return "answered";
+          } catch (e) {
+            return e.name + ":" + e.message;
+          }
+        `,
+        readOnly: true,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool,
+        // Never resolves: the deadline must cover the lookup, not just the upstream call.
+        resolveToolMetadata: async () => new Promise<never>(() => {}),
+      },
+    );
+
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^tool_timeout:.*demo-slowmeta.*250ms/);
+    expect(callTool).not.toHaveBeenCalled();
+    // The 5s wall clock did not end this run; the 250ms per-call deadline did.
+    expect(Date.now() - startedAt).toBeLessThan(4_000);
+  });
+
+  it('reports an uncaught per-call timeout as tool_timeout, not runtime_error', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `return await tools.call("demo-hang", {}, { timeoutMs: 100 });`,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async () => new Promise<never>(() => {}),
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(res.isError).toBe(true);
+    const body = JSON.parse(res.content[0].text);
+    expect(body.error.kind).toBe('tool_timeout');
+    expect(body.error.message).toMatch(/demo-hang/);
+    expect(body.toolCalls).toHaveLength(1);
+    expect(body.toolCalls[0]).toMatchObject({ name: 'demo-hang', ok: false });
+  });
+
   it('reuses call_tool dispatch with toolCallGuard, skips intermediate compression, and rejects elicitation', async () => {
     const prevGuard = process.env.TOOL_CALL_GUARD_ENABLED;
     process.env.TOOL_CALL_GUARD_ENABLED = 'true';
