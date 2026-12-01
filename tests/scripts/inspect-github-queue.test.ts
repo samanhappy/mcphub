@@ -45,8 +45,9 @@ function runInspection(queue: string | null) {
       `#!/usr/bin/env node
 const [type, operation, number] = process.argv.slice(2);
 const args = process.argv.slice(2);
-const item = (number, label = 'agent:pending', extra = {}) => ({
-  number, title: 'Fixture', state: 'OPEN', labels: [{ name: label }], assignees: [],
+const item = (number, labels = 'agent:pending', extra = {}) => ({
+  number, title: 'Fixture', state: 'OPEN',
+  labels: [labels].flat().map((name) => ({ name })), assignees: [],
   createdAt: '${past}', updatedAt: '${recent}', ...extra,
 });
 let result;
@@ -57,6 +58,9 @@ if (type === 'issue' && operation === 'list') {
     item(4, 'agent:pending', { updatedAt: '${past}' }),
     item(6),
     item(7, 'agent:pending', { assignees: [{ login: 'contributor' }] }),
+    item(106, 'enhancement'),
+    item(107, ['agent:pending', 'priority:p2']),
+    item(108, ['agent:pending', 'deferred']),
     ...Array.from({ length: 96 }, (_, n) => item(n + 10, 'owner:decision')),
   ];
   result = full.slice(0, Number(args[args.indexOf('--limit') + 1]));
@@ -65,6 +69,8 @@ if (type === 'issue' && operation === 'list') {
     item(2, 'agent:pending', { headRefOid: 'new-head' }),
     item(8, 'agent:pending', { isDraft: true }),
     item(9, 'user:verification'),
+    item(109, []),
+    item(110, ['owner:decision', 'owner:review']),
   ];
 } else if (type === 'issue' && operation === 'view' && number === '3') {
   result = { comments: [{ createdAt: '${past}' }] };
@@ -102,16 +108,26 @@ console.log(JSON.stringify(result));
 describe('inspect-github-queue', () => {
   it('keeps older pending candidates, detects quiet time and reconciles tracked PR heads', () => {
     const report = runInspection(JSON.stringify(state));
-    expect(Object.keys(report.open)).toHaveLength(104);
+    expect(Object.keys(report.open)).toHaveLength(109);
     expect(report.queue).toMatchObject({ status: 'valid', running: 1, availableSlots: 1 });
     expect(report.candidates).toEqual([
       { key: 'issue#1', excludedBy: ['tracked'] },
       { key: 'issue#4', excludedBy: [] },
       { key: 'issue#6', excludedBy: ['tracked'] },
       { key: 'issue#7', excludedBy: ['assigned'] },
+      { key: 'issue#107', excludedBy: [] },
+      { key: 'issue#108', excludedBy: ['workflow-label-conflict'] },
       { key: 'pr#2', excludedBy: ['tracked'] },
       { key: 'pr#8', excludedBy: ['draft'] },
     ]);
+    expect(report.triage).toEqual({
+      untriaged: ['issue#106', 'pr#109'],
+      pendingWithoutPriority: ['issue#1', 'issue#4', 'issue#6', 'issue#7', 'pr#2', 'pr#8'],
+      workflowConflicts: [
+        { key: 'issue#108', labels: ['agent:pending', 'deferred'] },
+        { key: 'pr#110', labels: ['owner:decision', 'owner:review'] },
+      ],
+    });
     expect(report.open['issue#4'].updatedSinceSync).toBe(false);
     expect(report.open['issue#3'].activity.stale).toBe(true);
     expect(report.open['pr#9'].activity.stale).toBe(false);

@@ -54,6 +54,8 @@ An open issue or PR without a workflow label is untriaged. Closed/merged artifac
 
 Investigation, design and implementation are internal agent stages, not separate queue labels. Neither `agent:pending` nor `agent:in-progress` grants implementation authorization. Record the maintainer's explicit task or bounded standing approval in the issue, a linked comment or the authoritative task instructions. Without such approval, agents may investigate and propose but must not implement. See [issue tracker](issue-tracker.md) for the implementation gate and [GitHub coordination](github-coordination.md) for local task tracking and dispatch. Only the coordinator changes workflow labels; workers report proposed handoffs. A waiting label preserves the task's local binding without consuming active run concurrency.
 
+Use the [queue inspection report](github-coordination.md#dispatch-handoff-and-release) to find items awaiting triage, pending items with undecided priority, and conflicting workflow labels. Resolve a conflict from the latest evidence before dispatching the item.
+
 ## Maintainer decision gate
 
 Do not use `owner:decision` as a backlog or a generic request to approve an uninvestigated proposal. Default triaged, actionable work to `agent:pending`. Keep `owner:decision` focused on high-leverage, irreversible, or blocking decisions (target ≤ 3 active items):
@@ -77,13 +79,15 @@ If any condition is missing, keep the issue in the agent queue unless another pa
 
 | Skill role | MCPHub label / action |
 | --- | --- |
-| `needs-triage` | Leave untriaged or use `agent:pending` |
+| `needs-triage` | Leave untriaged until the coordinator determines the next action |
 | `needs-info` | `user:feedback` if an external user must respond; otherwise continue agent work |
 | `ready-for-agent` | `agent:pending`; implementation still requires recorded maintainer authorization |
 | `ready-for-human` | Retain as a human-only exclusion; use the appropriate owner workflow label for the next action |
 | `wontfix` | Retain for rejected work; close only with maintainer authorization |
 
-Preserve unrelated labels (e.g. `help wanted`, `good first issue`, `ready-for-human`). Do not create a second workflow label. Deprecated labels `agent:investigate`, `agent:ready`, `agent:needs-owner`, `agent:waiting-feedback`, and `agent:deferred` must not be applied to new work. When migrating legacy ready issues, first preserve the original explicit implementation approval in a durable issue record; the new pending label alone is not authorization.
+Use `help wanted` when maintainers invite a community contribution. Add `good first issue` when the scope and acceptance criteria are clear enough for a first-time contributor. If a task is reserved for a human contributor, apply `ready-for-human` so the agent queue excludes it.
+
+Reserve legacy labels for historical records and use the current labels for new work. When migrating an open item, reassess its next action. Use `user:feedback` for `needs-info` or `agent:waiting-feedback` if external input is still needed, `deferred` for `maybe-later` or `agent:deferred` if postponement is confirmed, and `owner:decision` for `agent:needs-owner` if it meets the decision gate. Use `agent:pending` for actionable `agent:investigate` or `agent:ready` items. Preserve any original explicit implementation approval in a durable issue record before replacing `agent:ready`.
 
 ## Label maintenance
 

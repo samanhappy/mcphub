@@ -7,6 +7,15 @@ const idleThreshold = 14 * 24 * 60 * 60 * 1000;
 const issueFields = 'number,title,state,labels,assignees,createdAt,updatedAt';
 const prFields =
   'number,title,state,labels,isDraft,headRefOid,baseRefOid,reviewDecision,closingIssuesReferences,createdAt,updatedAt';
+const workflowLabels = new Set([
+  'owner:decision',
+  'owner:review',
+  'agent:pending',
+  'agent:in-progress',
+  'user:feedback',
+  'user:verification',
+  'deferred',
+]);
 
 function readQueue(repository) {
   let raw;
@@ -134,6 +143,7 @@ function inspect(repository) {
   const queue = readQueue(repository);
   const candidates = [];
   const open = new Map();
+  const triage = { untriaged: [], pendingWithoutPriority: [], workflowConflicts: [] };
   for (const [type, fields] of [
     ['issue', issueFields],
     ['pr', prFields],
@@ -141,6 +151,9 @@ function inspect(repository) {
     for (const entry of listOpen(type, fields, repository)) {
       const key = `${type}#${entry.number}`;
       const item = { ...entry, labels: entry.labels.map(({ name }) => name) };
+      const workflow = item.labels.filter((label) => workflowLabels.has(label));
+      if (workflow.length === 0) triage.untriaged.push(key);
+      if (workflow.length > 1) triage.workflowConflicts.push({ key, labels: workflow });
       const trackedBy = queue.reservations?.get(key) ?? null;
       open.set(key, {
         ...item,
@@ -150,9 +163,13 @@ function inspect(repository) {
         activity: activity(type, item, repository, now),
       });
 
-      if (!item.labels.includes('agent:pending')) continue;
+      if (!workflow.includes('agent:pending')) continue;
+      if (workflow.length === 1 && !item.labels.some((label) => /^priority:p[0-3]$/.test(label))) {
+        triage.pendingWithoutPriority.push(key);
+      }
       const excludedBy = [];
       if (queue.status === 'invalid') excludedBy.push('invalid-queue');
+      if (workflow.length > 1) excludedBy.push('workflow-label-conflict');
       if (trackedBy) excludedBy.push('tracked');
       if (item.labels.includes('ready-for-human')) excludedBy.push('human-only');
       if (item.assignees?.length) excludedBy.push('assigned');
@@ -208,6 +225,7 @@ function inspect(repository) {
         queue.status === 'invalid' ? null : Math.max(0, queue.maxConcurrentRuns - running),
     },
     open: Object.fromEntries(open),
+    triage,
     candidates,
     tracked,
   };
