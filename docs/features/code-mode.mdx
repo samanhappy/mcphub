@@ -16,7 +16,7 @@ Code Mode is **off by default** and must be explicitly enabled by an administrat
 When enabled under **Settings → Smart Routing → Code Mode**, `$smart` and `$smart/<group>` routes expose:
 
 - **`execute_code({ code })`**: Runs an async JavaScript function body in an isolated QuickJS-NG WebAssembly worker and returns `{ value, logs, toolCalls }`.
-- **`execute_code_read({ code })`** *(enabled by default when Code Mode is on; can be toggled off separately)*: Runs the same sandbox, but restricts `tools.call(...)` to tools whose descriptors declare `readOnlyHint: true` and do not set `destructiveHint: true`.
+- **`execute_code_read({ code })`** *(enabled by default when Code Mode is on; can be toggled off separately)*: Runs the same sandbox, but restricts `tools.call(...)` to tools whose descriptors declare `readOnlyHint: true` and do not set `destructiveHint: true`. The check fails closed: a call whose tool metadata cannot be resolved is refused rather than allowed.
 
 Existing Smart Routing meta-tools (`search_tools`, `describe_tool`, `call_tool`) remain available. `describe_tool` also returns a generated `typescriptSignature` derived from each tool's `inputSchema` to help models write accurate `tools.call(...)` invocations.
 
@@ -55,8 +55,9 @@ return failing;
 ### Globals Available Inside the Sandbox
 
 - `tools.search(query, { limit? })`: Runs caller-scoped semantic tool search (`search_tools`).
-- `tools.call(toolName, args?)`: Invokes an authorized tool through MCPHub's `$smart call_tool` path.
+- `tools.call(toolName, args?, { timeoutMs? })`: Invokes an authorized tool through MCPHub's `$smart call_tool` path.
   - If the upstream tool returns `isError: true`, `tools.call` throws a JavaScript `Error`.
+  - Each call carries its own deadline. `timeoutMs` defaults to whatever is left of the run's wall-clock budget, minus a small reserve, and is never allowed to exceed that budget. An expired call rejects with an `Error` whose `name` is `tool_timeout`, which the script can catch to keep working with the time it has left. The abandoned upstream request is not cancelled; its result is discarded.
   - If `structuredContent` is present, it is returned directly.
   - Otherwise, a single JSON text block is parsed and returned as a JS value; plain text is returned as a string; mixed/binary results return the raw `CallToolResult`.
 - `console.log / info / warn / error`: Captured up to `maxLogBytes` and returned in `logs` (with `truncatedLogs: true` if capped).
@@ -94,6 +95,7 @@ When execution fails, `execute_code` returns `isError: true` with a structured e
 - `disabled` — Code Mode or `execute_code_read` is turned off, or the route is not `$smart`.
 - `syntax_error` / `runtime_error` — Invalid JavaScript or uncaught exception.
 - `timeout` / `cpu_timeout` — Wall-clock timeout or JS CPU budget exceeded (worker terminated).
+- `tool_timeout` — A single `tools.call()` exceeded its per-call deadline. Scripts can catch this and continue, so it only ends the run when nothing handles it.
 - `memory_limit` — QuickJS heap limit exceeded.
 - `call_budget_exceeded` — Script exceeded `maxToolCalls`.
 - `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload exceeded configured byte limits.

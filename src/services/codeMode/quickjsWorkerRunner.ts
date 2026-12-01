@@ -22,6 +22,7 @@ import {
   type CodeSandboxRunRequest,
   type CodeSandboxRunResult,
   type CodeSandboxRunner,
+  type CodeSandboxToolCallOptions,
 } from './types.js';
 
 export const resolvePackageFileUrl = (specifier: string): string => {
@@ -257,10 +258,11 @@ const port = parentPort;
     const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
     return sendRpc('search', { query, options });
   });
-  const callFn = vm.newFunction('call', (toolNameHandle, argsHandle) => {
+  const callFn = vm.newFunction('call', (toolNameHandle, argsHandle, optionsHandle) => {
     const toolName = toolNameHandle ? vm.dump(toolNameHandle) : undefined;
     const args = argsHandle ? vm.dump(argsHandle) : undefined;
-    return sendRpc('call', { toolName, args });
+    const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
+    return sendRpc('call', { toolName, args, options });
   });
   vm.setProp(toolsObj, 'search', searchFn);
   vm.setProp(toolsObj, 'call', callFn);
@@ -507,7 +509,13 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
                   msg.payload?.args && typeof msg.payload.args === 'object'
                     ? (msg.payload.args as Record<string, unknown>)
                     : undefined;
-                value = await bridge.call(toolName, args);
+                // Pass per-call options through unvalidated; the bridge validates them so
+                // a bad value surfaces as a catchable guest error rather than a dropped knob.
+                const options =
+                  msg.payload?.options && typeof msg.payload.options === 'object'
+                    ? (msg.payload.options as CodeSandboxToolCallOptions)
+                    : undefined;
+                value = await bridge.call(toolName, args, options);
               }
               if (!settled) {
                 worker.postMessage({ type: 'rpc_reply', rpcId: msg.rpcId, ok: true, value });

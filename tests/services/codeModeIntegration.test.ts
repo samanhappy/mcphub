@@ -232,6 +232,112 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(roBody.value.blocked).toMatch(/not permitted in execute_code_read/i);
   });
 
+  it('refuses execute_code_read calls whose tool metadata is unavailable (fails closed)', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const callTool = jest.fn<any>(async () => ({
+      content: [{ type: 'text', text: '{"ran":true}' }],
+    }));
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          let blocked = "";
+          try {
+            await tools.call("ghost-tool", {});
+          } catch (e) {
+            blocked = e.name + ":" + e.message;
+          }
+          return blocked;
+        `,
+        readOnly: true,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool,
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^readonly_violation:.*metadata is unavailable/i);
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it('lets a script catch a per-call timeout and continue within the overall budget', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 10_000 }));
+    const neverSettles = new Promise<never>(() => {});
+    const startedAt = Date.now();
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          let timedOut = "";
+          try {
+            await tools.call("demo-hang", {}, { timeoutMs: 150 });
+          } catch (e) {
+            timedOut = e.name + ":" + e.message;
+          }
+          const after = await tools.call("demo-echo", {});
+          return { timedOut, after };
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async (name) =>
+          name === 'demo-hang'
+            ? neverSettles
+            : { content: [{ type: 'text', text: '{"ok":true}' }] },
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value.timedOut).toMatch(/^tool_timeout:.*demo-hang.*150ms/);
+    expect(body.value.after).toEqual({ ok: true });
+    expect(body.toolCalls).toHaveLength(2);
+    expect(body.toolCalls[0]).toMatchObject({ name: 'demo-hang', ok: false });
+    expect(body.toolCalls[1]).toMatchObject({ name: 'demo-echo', ok: true });
+    // The run finished on its own, well before the 10s wall clock.
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+  });
+
+  it('clamps a per-call timeout to the remaining wall-clock budget', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 2_000 }));
+    const neverSettles = new Promise<never>(() => {});
+    const startedAt = Date.now();
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          try {
+            await tools.call("demo-hang", {}, { timeoutMs: 60000 });
+            return "answered";
+          } catch (e) {
+            return e.name + ":" + e.message;
+          }
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async () => neverSettles,
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    // The wall clock must not be what ends this run: the clamped per-call deadline
+    // fires first, so the script returns a value instead of the worker being killed.
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^tool_timeout:.*within \d+ms/);
+    const clampedMs = Number((body.value as string).match(/within (\d+)ms/)![1]);
+    expect(clampedMs).toBeGreaterThan(0);
+    expect(clampedMs).toBeLessThan(2_000);
+    expect(Date.now() - startedAt).toBeLessThan(3_000);
+  });
+
   it('reuses call_tool dispatch with toolCallGuard, skips intermediate compression, and rejects elicitation', async () => {
     const prevGuard = process.env.TOOL_CALL_GUARD_ENABLED;
     process.env.TOOL_CALL_GUARD_ENABLED = 'true';

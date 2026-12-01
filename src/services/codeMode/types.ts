@@ -119,6 +119,7 @@ export type CodeSandboxErrorKind =
   | 'source_too_large'
   | 'output_too_large'
   | 'tool_result_too_large'
+  | 'tool_timeout'
   | 'concurrency_limit'
   | 'unauthorized'
   | 'readonly_violation'
@@ -142,9 +143,18 @@ export interface CodeModeToolCallSummary {
   error?: string;
 }
 
+export interface CodeSandboxToolCallOptions {
+  /** Per-call deadline in milliseconds. Defaults to the run's remaining wall-clock budget. */
+  timeoutMs?: number;
+}
+
 export interface CodeSandboxBridge {
   search(query: string, options?: { limit?: number }): Promise<unknown>;
-  call(toolName: string, args?: Record<string, unknown>): Promise<unknown>;
+  call(
+    toolName: string,
+    args?: Record<string, unknown>,
+    options?: CodeSandboxToolCallOptions,
+  ): Promise<unknown>;
 }
 
 export interface CodeSandboxRunRequest {
