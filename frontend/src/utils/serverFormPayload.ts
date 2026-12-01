@@ -116,6 +116,8 @@ const buildOAuthConfig = (
   if (authorizationEndpoint) nextOAuth.authorizationEndpoint = authorizationEndpoint;
   if (tokenEndpoint) nextOAuth.tokenEndpoint = tokenEndpoint;
   if (resource) nextOAuth.resource = resource;
+  if (oauth.authorizationParams && Object.keys(oauth.authorizationParams).length > 0)
+    nextOAuth.authorizationParams = oauth.authorizationParams;
 
   // Faithful pass-through of the non-editable OAuth sub-fields: the
   // `dynamicRegistration` sub-object (RFC7591) plus `revocationEndpoint`

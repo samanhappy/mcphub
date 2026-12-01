@@ -1,4 +1,5 @@
 import { oauthServerMetadataSchema, validateAuthorizationRelay } from './oauthServerMetadata.js';
+import { validateAuthorizationParams } from './oauthAuthorizationParams.js';
 import { resolveUpstreamProtocolMode } from './mcpProtocol.js';
 import { validateCredentialTemplate } from './credentialTemplate.js';
 import { validateMaxBufferSize } from './stdioOptions.js';
@@ -305,6 +306,8 @@ export const normalizeOAuth = (
   }
 
   const normalized: NonNullable<ServerConfig['oauth']> = {};
+  const authorizationParams = validateAuthorizationParams(oauth.authorizationParams);
+  if (authorizationParams) normalized.authorizationParams = authorizationParams;
 
   if (oauth.identityMode !== undefined) {
     if (!['shared', 'personal'].includes(oauth.identityMode))
@@ -533,6 +536,16 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     config.idleTimeoutMs,
   );
   const oauth = normalizeOAuth(config.oauth);
+  if (
+    oauth?.authorizationParams &&
+    normalizedType !== 'sse' &&
+    normalizedType !== 'streamable-http' &&
+    !(normalizedType === 'openapi' && oauth.identityMode === 'personal')
+  ) {
+    throw new ServerConfigValidationError(
+      'oauth.authorizationParams requires HTTP MCP or personal OpenAPI OAuth',
+    );
+  }
   if (
     oauth?.identityMode === 'personal' &&
     (!['sse', 'streamable-http', 'openapi'].includes(normalizedType || '') ||

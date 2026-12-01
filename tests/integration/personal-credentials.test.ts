@@ -88,7 +88,10 @@ jest.mock('../../src/services/vectorSearchService.js', () => ({
   saveToolsAsVectorEmbeddings: jest.fn(),
   syncAllServerToolsEmbeddings: jest.fn(),
 }));
-jest.mock('../../src/services/mcpOAuthProvider.js', () => ({ createOAuthProvider: jest.fn() }));
+jest.mock('../../src/services/mcpOAuthProvider.js', () => ({
+  ...jest.requireActual('../../src/services/mcpOAuthProvider.js'),
+  createOAuthProvider: jest.fn(),
+}));
 const mockActivityLogToolCall = jest.fn();
 jest.mock('../../src/services/activityLoggingService.js', () => ({
   getActivityLoggingService: () => ({ logToolCall: mockActivityLogToolCall }),

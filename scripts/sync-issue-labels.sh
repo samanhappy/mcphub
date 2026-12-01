@@ -7,7 +7,7 @@ sync_label() {
   gh label create "$1" --repo "$repo" --color "$2" --description "$3" --force
 }
 
-# Preserve the existing GitHub default label colors/descriptions.
+# Preserve existing colors/descriptions for labels that use GitHub's default meanings.
 ensure_label() {
   if ! gh label list --repo "$repo" --limit 1000 --json name --jq '.[].name' | grep -Fx "$1" >/dev/null; then
     gh label create "$1" --repo "$repo" --color "$2" --description "$3"
@@ -16,7 +16,9 @@ ensure_label() {
 ensure_label bug d73a4a "Something isn't working"
 ensure_label enhancement a2eeef "New feature or request"
 ensure_label documentation 0075ca "Improvements or additions to documentation"
-ensure_label question d876e3 "Further information is requested"
+ensure_label 'help wanted' 008672 "Maintainers welcome contributions on this issue"
+ensure_label 'good first issue' 7057ff "Suitable for first-time contributors"
+sync_label question d876e3 "Usage or support question"
 
 sync_label refactor c5def5 "Technical debt or internal improvement"
 sync_label exploration d4c5f9 "Research or feasibility study"

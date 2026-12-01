@@ -74,7 +74,9 @@ The buffer is process-local. For multi-instance deployments, ship `stdout` to yo
 
 ## Activity log (database mode)
 
-When MCPHub runs against PostgreSQL (see [Database Configuration](/configuration/database-configuration)), every MCP request/response is persisted to the `mcphub_activity` table by `src/services/activityLoggingService.ts`. The dashboard exposes it through:
+In PostgreSQL mode (see [Database Configuration](/configuration/database-configuration)), MCPHub records tool calls in the `activities` table. Administrators can read all recorded activity and run cleanup. Signed-in users can open **My activity** to see new calls attributed to their account, including calls made with their personal keys. Lists, statistics, and filter options are scoped to that account. The detail view includes stored input and output and returns 404 for records outside that account. Older records without an account ID are visible to administrators. Existing payload storage rules still apply.
+
+Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0013-activity-ownership.sql`.
 
 | Method & Path | Description |
 | ------------- | ----------- |
@@ -85,7 +87,7 @@ When MCPHub runs against PostgreSQL (see [Database Configuration](/configuration
 | `GET /api/activities/:id` | Full record including request input and response output. |
 | `DELETE /api/activities/cleanup` | Delete activities older than a configured retention threshold. |
 
-In file mode these endpoints return `404` and the dashboard hides the Activity page.
+In file mode, the availability endpoint reports `available: false` and the dashboard hides the Activity page.
 
 ## Process-level metrics
 

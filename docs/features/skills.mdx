@@ -25,7 +25,7 @@ When serving over MCP (both native Skills and Skills tools), a user-authenticate
 | Mode | Behavior |
 | --- | --- |
 | Automatic compatibility (`both`) | Uses the native extension when the connection supports it and the client declares support. Other connections get MCP tools. |
-| Native only (`native`, default) | Uses `skills/list`, `skills/get`, and `resources/read` on MCP 2026-07-28. |
+| Native only (`native`, default) | Uses `skills/list`, `skills/get`, `resources/read`, and `resources/directory/read` on MCP 2026-07-28. |
 | MCP tools only (`tools`) | Exposes `mcphub_list_skills`, `mcphub_get_skill`, and `mcphub_get_skill_file`. |
 | Skills off (`off`) | Stops serving Skills for this Group and keeps its existing links. |
 

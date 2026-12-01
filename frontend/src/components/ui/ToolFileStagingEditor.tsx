@@ -12,6 +12,7 @@ import {
   getToolFileStagingSyncKey,
   isToolFileStagingDirty,
   type FileStagingParamRole,
+  type StagingAdapterValue,
 } from '@/utils/fileStaging';
 
 interface ToolFileStagingEditorProps {
@@ -21,6 +22,7 @@ interface ToolFileStagingEditorProps {
   hiddenParams: string[];
   readOnly?: boolean;
   serverHasStagingAdapter?: boolean;
+  serverStagingAdapter?: StagingAdapterValue | undefined;
   onSaved?: () => void;
 }
 
@@ -33,6 +35,7 @@ const ToolFileStagingEditor = ({
   hiddenParams,
   readOnly = false,
   serverHasStagingAdapter = false,
+  serverStagingAdapter,
   onSaved,
 }: ToolFileStagingEditorProps) => {
   const { t } = useTranslation();
@@ -64,6 +67,10 @@ const ToolFileStagingEditor = ({
   }, [syncKey, initialEnabled, initialRoles]);
 
   const dirty = isToolFileStagingDirty(draftEnabled, draftRoles, tool.fileStaging);
+  const remotePathRole = draftRoles['remotePath'];
+  const showRemotePathWarning =
+    serverStagingAdapter === 'ssh' &&
+    (remotePathRole === 'input' || remotePathRole === 'output');
 
   const handleRoleChange = (path: string, role: FileStagingParamRole) => {
     setError(null);
@@ -166,6 +173,38 @@ const ToolFileStagingEditor = ({
       <div style={{ fontSize: 11.5, color: 'var(--hub-ink-3)', marginBottom: 8 }}>
         {t('tool.fileStagingHelp')}
       </div>
+
+      {serverStagingAdapter === 'ssh' && (
+        <div
+          className="mb-2 rounded-md border px-2.5 py-1.5 text-[11.5px]"
+          style={{
+            borderColor: 'var(--hub-line)',
+            background: 'var(--hub-surface)',
+            color: 'var(--hub-ink-2)',
+          }}
+        >
+          {t('tool.fileStagingSshMappingExample')}
+        </div>
+      )}
+
+      {showRemotePathWarning && (
+        <div
+          role="status"
+          className="mb-2 flex items-start gap-1.5 rounded-md border px-2.5 py-1.5 text-[11.5px]"
+          style={{
+            borderColor: 'var(--hub-warn)',
+            color: 'var(--hub-ink-2)',
+            background: 'var(--hub-surface)',
+          }}
+        >
+          <AlertCircle
+            size={13}
+            className="mt-0.5 flex-shrink-0"
+            style={{ color: 'var(--hub-warn)' }}
+          />
+          <span>{t('tool.fileStagingRemotePathWarning')}</span>
+        </div>
+      )}
 
       {!serverHasStagingAdapter && (
         <div

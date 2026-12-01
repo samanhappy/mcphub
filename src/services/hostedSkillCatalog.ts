@@ -27,6 +27,18 @@ const SKILL_URI_PREFIX = 'skill://mcphub/';
 const skillIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const metadataFile = '.mcphub.json';
+const skillMimeTypes: Record<string, string> = {
+  '.md': 'text/markdown',
+  '.txt': 'text/plain',
+  '.json': 'application/json',
+  '.yaml': 'application/yaml',
+  '.yml': 'application/yaml',
+  '.html': 'text/html',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.pdf': 'application/pdf',
+};
 
 type InputFile = { path: string; bytes: Buffer };
 type Snapshot = {
@@ -540,6 +552,66 @@ export function describeSkillEntry(
   };
 }
 
+export function listSkillDirectory(
+  snapshot: Snapshot,
+  uri: string,
+): Array<{ uri: string; name: string; mimeType?: string }> | undefined {
+  if (uri.endsWith('/')) return;
+  const rootUri = `${SKILL_URI_PREFIX}${snapshot.skill.id}/${snapshot.skill.name}`;
+  if (uri !== rootUri && !uri.startsWith(`${rootUri}/`)) return;
+  if (snapshot.skill.files.some((file) => file.uri === uri)) return;
+
+  const prefix = `${uri}/`;
+  const matching = snapshot.skill.files.filter((file) => file.uri.startsWith(prefix));
+  if (matching.length === 0) return;
+
+  let directory = containedPath(storePath(), snapshot.skill.name);
+  if (!fileStat(directory)?.isDirectory()) return;
+  if (uri !== rootUri) {
+    const relEncoded = uri.slice(rootUri.length + 1);
+    let relSegments: string[];
+    try {
+      relSegments = relEncoded.split('/').map(decodeURIComponent);
+    } catch {
+      return;
+    }
+    for (const part of relSegments) {
+      directory = containedPath(directory, part);
+      if (!fileStat(directory)?.isDirectory()) return;
+    }
+  }
+
+  const children = new Map<string, { uri: string; name: string; mimeType?: string }>();
+  for (const file of matching) {
+    const rest = file.uri.slice(prefix.length);
+    const slashIdx = rest.indexOf('/');
+    if (slashIdx !== -1) {
+      const encodedSegment = rest.slice(0, slashIdx);
+      const childUri = `${prefix}${encodedSegment}`;
+      if (!children.has(childUri)) {
+        const childName = decodeURIComponent(encodedSegment);
+        if (!fileStat(containedPath(directory, childName))?.isDirectory()) continue;
+        children.set(childUri, {
+          uri: childUri,
+          name: childName,
+          mimeType: 'inode/directory',
+        });
+      }
+    } else {
+      const childName = decodeURIComponent(rest);
+      if (!fileStat(containedPath(directory, childName))?.isFile()) continue;
+      const mimeType = skillMimeTypes[extname(file.path).toLowerCase()];
+      children.set(file.uri, {
+        uri: file.uri,
+        name: childName,
+        ...(mimeType ? { mimeType } : {}),
+      });
+    }
+  }
+
+  return Array.from(children.values()).sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
+}
+
 export function readSkillFile(snapshot: Snapshot, uri: string) {
   const file = snapshot.skill.files.find((file) => file.uri === uri);
   if (!file) return;
@@ -558,21 +630,10 @@ export function readSkillFile(snapshot: Snapshot, uri: string) {
     Math.min(size, MAX_SKILL_BYTES),
   );
   if (!bytes || bytes.length !== size || `sha256:${sha256(bytes)}` !== digest) return;
-  const mimeTypes: Record<string, string> = {
-    '.md': 'text/markdown',
-    '.txt': 'text/plain',
-    '.json': 'application/json',
-    '.yaml': 'application/yaml',
-    '.yml': 'application/yaml',
-    '.html': 'text/html',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.pdf': 'application/pdf',
-  };
   const text = isUtf8(bytes);
   const mimeType =
-    mimeTypes[extname(path).toLowerCase()] ?? (text ? 'text/plain' : 'application/octet-stream');
+    skillMimeTypes[extname(path).toLowerCase()] ??
+    (text ? 'text/plain' : 'application/octet-stream');
   return {
     uri,
     mimeType,

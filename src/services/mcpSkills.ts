@@ -11,6 +11,7 @@ import type { HostedSkill } from '../types/hostedSkill.js';
 import {
   describeSkillEntry,
   findSkillSnapshot,
+  listSkillDirectory,
   listSkillSnapshots,
   readSkillFile,
   skillsAvailable,
@@ -104,9 +105,17 @@ const getParams = fromJsonSchema<{ uri: string }>({
   properties: { uri: { type: 'string', maxLength: 16384 } },
   required: ['uri'],
 });
+const directoryReadParams = fromJsonSchema<{ uri: string; cursor?: string }>({
+  type: 'object',
+  properties: {
+    uri: { type: 'string', maxLength: 16384 },
+    cursor: { type: 'string', maxLength: 16384 },
+  },
+  required: ['uri'],
+});
 
 export function registerSkillHandlers(server: Server) {
-  server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: {} } });
+  server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: { directoryRead: true } } });
   server.setRequestHandler('skills/list', { params: listParams }, async ({ cursor }) => {
     const allowed = await getPublicationFilter(undefined, { allowNativeOnly: true });
     const entries = listSkillSnapshots((snapshot) =>
@@ -131,6 +140,33 @@ export function registerSkillHandlers(server: Server) {
     if (!skill) throw unknownSkill();
     return { resultType: 'complete', skill: describeSkillEntry(snapshot, skill), ...cache };
   });
+  server.setRequestHandler(
+    'resources/directory/read',
+    { params: directoryReadParams },
+    async ({ uri, cursor }) => {
+      const snapshot = await getVisibleSnapshot(uri);
+      const all = listSkillDirectory(snapshot, uri);
+      if (!all) throw unknownSkill();
+      let startIndex = 0;
+      if (cursor !== undefined) {
+        const cursorIndex = all.findIndex((entry) => entry.uri === cursor);
+        if (cursorIndex === -1) {
+          throw new ProtocolError(-32602, 'Invalid cursor');
+        }
+        startIndex = cursorIndex + 1;
+      }
+      const remaining = all.slice(startIndex);
+      const resources = remaining.slice(0, 20);
+      return {
+        resultType: 'complete',
+        resources,
+        ...(remaining.length > resources.length
+          ? { nextCursor: resources[resources.length - 1].uri }
+          : {}),
+        ...cache,
+      };
+    },
+  );
 }
 
 export async function readHostedSkillResource(uri: string) {

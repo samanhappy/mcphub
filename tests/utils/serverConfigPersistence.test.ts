@@ -8,6 +8,36 @@ import {
 import { logger } from '../../src/utils/logger.js';
 
 describe('normalizeServerConfigForPersistence', () => {
+  it('preserves opt-in authorization parameters', () => {
+    const authorizationParams = { access_type: 'offline', prompt: 'consent' };
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { authorizationParams },
+      }).oauth?.authorizationParams,
+    ).toEqual(authorizationParams);
+  });
+
+  it.each([
+    'state',
+    'STATE',
+    'resource',
+    'request_uri',
+    'response_mode',
+    'dpop_jkt',
+    'id_token_hint',
+    'client_secret',
+  ])('rejects unsupported authorization parameter %s', (key) => {
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { authorizationParams: { [key]: 'test' } },
+      }),
+    ).toThrow(/oauth.authorizationParams/);
+  });
+
   it('preserves absolute OAuth expiry alongside its shared access token', () => {
     const config = {
       type: 'streamable-http' as const,

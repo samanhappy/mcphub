@@ -16,6 +16,7 @@ import {
 } from '../services/personalOAuthFlowService.js';
 import { validateAuthorizationIss } from '../utils/oauthIssuer.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
+import { ServerConfigValidationError } from '../utils/serverConfigValidation.js';
 
 export const managePersonalOAuth = async (req: Request, res: Response): Promise<void> => {
   const user = (req as Request & { user?: RequestPrincipal }).user;
@@ -92,12 +93,11 @@ export const managePersonalOAuth = async (req: Request, res: Response): Promise<
       },
     });
   } catch (error) {
-    res.status(error instanceof CredentialBindingError ? 400 : 502).json({
+    const invalidConfig =
+      error instanceof CredentialBindingError || error instanceof ServerConfigValidationError;
+    res.status(invalidConfig ? 400 : 502).json({
       success: false,
-      message:
-        error instanceof CredentialBindingError
-          ? error.message
-          : 'Unable to prepare personal authorization',
+      message: invalidConfig ? error.message : 'Unable to prepare personal authorization',
     });
   }
 };

@@ -64,7 +64,7 @@ describe('navigationRegistry', () => {
     });
     expect(userSections.map((s) => s.id)).toEqual(['workspace', 'capabilities', 'system']);
     expect(userSections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources', 'skills']);
-    expect(userSections[2].items.map((i) => i.id)).toEqual(['settings']);
+    expect(userSections[2].items.map((i) => i.id)).toEqual(['activity', 'settings']);
   });
 
   it('detects account routes accurately', () => {

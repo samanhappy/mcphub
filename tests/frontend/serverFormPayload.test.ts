@@ -303,6 +303,22 @@ describe('buildServerPayload', () => {
     },
   });
 
+  it.each(['shared', 'personal'] as const)(
+    'saves %s OAuth authorization parameters',
+    (identityMode) => {
+      const authorizationParams = { access_type: 'offline', prompt: 'consent' };
+      const build = (params: Record<string, string>) =>
+        buildServerPayload({
+          formData: buildSseForm({ identityMode, authorizationParams: params }),
+          serverType: 'sse',
+          envVars: [],
+          headerVars: [],
+        }).config.oauth;
+      expect(build(authorizationParams)).toMatchObject({ identityMode, authorizationParams });
+      expect(build({})).not.toHaveProperty('authorizationParams');
+    },
+  );
+
   it('uses personal OAuth for OpenAPI calls and keeps the specification auth separate', () => {
     const formData = buildSseForm({
       identityMode: 'personal',

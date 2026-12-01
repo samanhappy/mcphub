@@ -3,6 +3,7 @@ import { IActivity, ActivityStatus, ToolPolicyAudit } from '../types/index.js';
 import { stringifyWithoutRedaction, sanitizeStringForLogging } from '../utils/serialization.js';
 import { getCachedSystemConfig } from '../utils/systemConfigCache.js';
 import { logger } from '../utils/logger.js';
+import { UserContextService } from './userContextService.js';
 
 const PAYLOAD_OMITTED = JSON.stringify({
   _omitted: true,
@@ -81,18 +82,17 @@ export class ActivityLoggingService {
         this.shouldStoreToolPayload() &&
         !params.hasCredentialTemplate &&
         params.suppressPayload !== true;
-      const omittedPayload =
-        params.hasCredentialTemplate
-          ? CREDENTIAL_TEMPLATE_PAYLOAD_OMITTED
-          : params.suppressPayload === true
-            ? STAGING_PAYLOAD_OMITTED
-            : PAYLOAD_OMITTED;
+      const omittedPayload = params.hasCredentialTemplate
+        ? CREDENTIAL_TEMPLATE_PAYLOAD_OMITTED
+        : params.suppressPayload === true
+          ? STAGING_PAYLOAD_OMITTED
+          : PAYLOAD_OMITTED;
       const errorMessage = params.errorMessage
         ? params.hasCredentialTemplate
           ? CREDENTIAL_TEMPLATE_ERROR
           : sanitizeStringForLogging(params.errorMessage)
         : undefined;
-      const activity: Omit<IActivity, 'id'> = {
+      const activity: Omit<IActivity, 'id'> & { ownerId?: string } = {
         policy: params.policy,
         timestamp: new Date(),
         server: params.server,
@@ -103,6 +103,7 @@ export class ActivityLoggingService {
         output: this.serializePayload(params.output, storePayload, omittedPayload),
         group: params.group,
         username: params.username,
+        ownerId: UserContextService.getInstance().getCurrentUser()?.id,
         keyId: params.keyId,
         keyName: params.keyName,
         sourceIp: params.sourceIp,

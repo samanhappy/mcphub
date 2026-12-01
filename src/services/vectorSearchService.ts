@@ -18,7 +18,8 @@ import {
 } from '../utils/tokenTruncation.js';
 import { safeStringify, summarizeErrorForLogging } from '../utils/serialization.js';
 import logService from './logService.js';
-import { scryptSync } from 'node:crypto';
+import { QueryEmbeddingCache } from './queryEmbeddingCache.js';
+import { createHash, scryptSync } from 'node:crypto';
 import OpenAI from 'openai';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
@@ -26,6 +27,13 @@ import { logger } from '../utils/logger.js';
 // Stable salt for the toolset cache key derivation. Not secret material — it
 // only domain-separates the derivation so identical inputs remain deterministic.
 const TOOLSET_HASH_KEY = 'mcphub:toolset-embedding-cache:v1';
+const OPENAI_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+const queryEmbeddingCache = new QueryEmbeddingCache();
+
+/** Clears cached query embeddings and detaches pending loads from the cache. */
+export const clearQueryEmbeddingCache = (): void => queryEmbeddingCache.clear();
+
+const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 const maskApiKey = (apiKey: string): string => {
   if (!apiKey) {
@@ -48,7 +56,7 @@ const buildEmbeddingsDebugCurl = (
     dimensions?: number;
   },
 ): string => {
-  const normalizedBaseURL = (baseURL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const normalizedBaseURL = (baseURL || OPENAI_DEFAULT_BASE_URL).replace(/\/+$/, '');
   const payloadJson = JSON.stringify(payload);
   return [
     `curl -s -X POST ${normalizedBaseURL}/embeddings`,
@@ -85,20 +93,24 @@ const getLlmProviderConfig = async (snapshot?: SmartRoutingConfig) => {
 };
 
 const getAzureOpenAIConfig = (smartRoutingConfig: SmartRoutingConfig) => {
+  const embeddingModel = smartRoutingConfig.azureOpenaiEmbeddingModel || 'text-embedding-3-small';
   return {
     endpoint: smartRoutingConfig.azureOpenaiEndpoint,
     apiKey: smartRoutingConfig.azureOpenaiApiKey,
     apiVersion: smartRoutingConfig.azureOpenaiApiVersion,
     embeddingDeployment: smartRoutingConfig.azureOpenaiEmbeddingDeployment,
+    embeddingModel,
+    maxTokens: smartRoutingConfig.embeddingMaxTokens ?? getModelDefaultTokenLimit(embeddingModel),
+    dimensions: smartRoutingConfig.embeddingDimensions,
+    dimensionsApiPassthrough: smartRoutingConfig.embeddingDimensionsApiPassthrough ?? false,
+    tokenizerApiKey: smartRoutingConfig.llmProviderApiKey,
   };
 };
 
 const generateAzureOpenAIEmbedding = async (
   text: string,
-  smartRoutingConfig: SmartRoutingConfig,
+  azureConfig: ReturnType<typeof getAzureOpenAIConfig>,
 ): Promise<number[]> => {
-  const azureConfig = getAzureOpenAIConfig(smartRoutingConfig);
-
   if (!azureConfig.endpoint || !azureConfig.apiKey) {
     throw new Error('Azure OpenAI endpoint/apiKey is not configured');
   }
@@ -122,31 +134,28 @@ const generateAzureOpenAIEmbedding = async (
   // (e.g. text-embedding-3-small) so they share the same cl100k_base BPE tokenizer.
   // Use the dedicated azureOpenaiEmbeddingModel field (the actual underlying OpenAI model name)
   // so that truncation uses the correct token limit and tokenizer family.
-  const embeddingModel = smartRoutingConfig.azureOpenaiEmbeddingModel || 'text-embedding-3-small';
-  const azureMaxTokens =
-    smartRoutingConfig.embeddingMaxTokens ?? getModelDefaultTokenLimit(embeddingModel);
   text = await truncateToTokenLimit(
     text,
-    azureMaxTokens,
-    embeddingModel,
-    smartRoutingConfig.llmProviderApiKey,
+    azureConfig.maxTokens,
+    azureConfig.embeddingModel,
+    azureConfig.tokenizerApiKey,
   );
 
   // Only forward `dimensions` for models known to support it (or when the user
   // explicitly opts into passthrough). Non-MRL deployments reject the parameter
   // outright (issue #1131).
   const forwardDimensions = shouldForwardDimensionsToApi(
-    embeddingModel,
-    smartRoutingConfig.embeddingDimensions,
-    smartRoutingConfig.embeddingDimensionsApiPassthrough,
+    azureConfig.embeddingModel,
+    azureConfig.dimensions,
+    azureConfig.dimensionsApiPassthrough,
   );
 
   const response = await axios.post(
     url,
     {
       input: text,
-      ...(forwardDimensions && smartRoutingConfig.embeddingDimensions !== undefined
-        ? { dimensions: smartRoutingConfig.embeddingDimensions }
+      ...(forwardDimensions && azureConfig.dimensions !== undefined
+        ? { dimensions: azureConfig.dimensions }
         : {}),
     },
     {
@@ -158,8 +167,12 @@ const generateAzureOpenAIEmbedding = async (
   );
 
   const embedding = response?.data?.data?.[0]?.embedding;
-  if (!Array.isArray(embedding)) {
-    throw new Error('Azure embeddings response missing embedding data');
+  if (
+    !Array.isArray(embedding) ||
+    !embedding.length ||
+    !embedding.every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    throw new Error('Azure embeddings response must contain a non-empty array of finite numbers');
   }
 
   return normalizeEmbedding(embedding);
@@ -727,15 +740,6 @@ const shouldForwardDimensionsToApi = (
   return forcePassthrough === true || supportsDimensionsParameter(model);
 };
 
-// Initialize the OpenAI client with smartRouting configuration
-const getOpenAIClient = async (snapshot?: SmartRoutingConfig) => {
-  const config = await getLlmProviderConfig(snapshot);
-  return new OpenAI({
-    apiKey: config.apiKey, // Get API key from smartRouting settings or environment variables
-    baseURL: config.baseURL, // Get base URL from smartRouting settings or fallback to default
-  });
-};
-
 // Only explicit encoding rejections qualify for negotiation, never generic request failures.
 const isEncodingRejected = (error: unknown): boolean => {
   if (extractErrorStatus(error) !== 400 && extractErrorStatus(error) !== 422) return false;
@@ -790,7 +794,6 @@ async function generateEmbedding(
   snapshot?: SmartRoutingConfig,
 ): Promise<number[]> {
   const smartRoutingConfig = snapshot ?? (await getSmartRoutingConfig());
-  applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
   const provider = smartRoutingConfig.embeddingProvider || 'openai';
 
   // Normalize whitespace before generating the embedding (issue #639):
@@ -816,32 +819,51 @@ async function generateEmbedding(
       return generateFallbackEmbedding(text);
     }
 
-    try {
-      return await withEmbeddingQueue(() =>
-        executeWithRetry(() => generateAzureOpenAIEmbedding(input, smartRoutingConfig), {
-          provider: 'azure_openai',
-          model: smartRoutingConfig.azureOpenaiEmbeddingModel,
-          baseURL: azureConfig.endpoint,
-        }),
-      );
-    } catch (error: any) {
-      const status = extractErrorStatus(error);
-      logger.warn('Azure OpenAI embeddings request failed after retries', {
-        status: status ?? 'unknown',
-        endpoint: azureConfig.endpoint || 'missing',
-        deployment: azureConfig.embeddingDeployment || 'missing',
-        apiVersion: azureConfig.apiVersion || 'missing',
-        error,
-      });
-      throw error;
-    }
+    const load = async () => {
+      applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
+      try {
+        return await withEmbeddingQueue(() =>
+          executeWithRetry(() => generateAzureOpenAIEmbedding(input, azureConfig), {
+            provider,
+            model: smartRoutingConfig.azureOpenaiEmbeddingModel,
+            baseURL: azureConfig.endpoint,
+          }),
+        );
+      } catch (error) {
+        const status = extractErrorStatus(error);
+        logger.warn('Azure OpenAI embeddings request failed after retries', {
+          status: status ?? 'unknown',
+          endpoint: azureConfig.endpoint || 'missing',
+          deployment: azureConfig.embeddingDeployment || 'missing',
+          apiVersion: azureConfig.apiVersion || 'missing',
+          error,
+        });
+        throw error;
+      }
+    };
+
+    if (kind !== 'query' || !text) return load();
+    // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
+    const cacheKey = JSON.stringify([
+      provider,
+      sha256(text),
+      sha256(prefix),
+      azureConfig.endpoint,
+      azureConfig.embeddingDeployment,
+      azureConfig.apiVersion,
+      azureConfig.embeddingModel,
+      azureConfig.dimensions,
+      azureConfig.dimensionsApiPassthrough,
+      azureConfig.maxTokens,
+      sha256(azureConfig.apiKey),
+      azureConfig.tokenizerApiKey ? sha256(azureConfig.tokenizerApiKey) : undefined,
+    ]);
+    return queryEmbeddingCache.getOrCreate(cacheKey, load);
   }
 
   const config = await getLlmProviderConfig(smartRoutingConfig);
-  const openai = await getOpenAIClient(smartRoutingConfig);
 
-  // Check if API key is configured
-  if (!openai.apiKey) {
+  if (!config.apiKey) {
     logger.warn('OpenAI API key is not configured. Using fallback embedding method.');
     return generateFallbackEmbedding(text);
   }
@@ -854,6 +876,60 @@ async function generateEmbedding(
   const rawMaxTokens =
     smartRoutingConfig.embeddingMaxTokens ?? getModelDefaultTokenLimit(config.embeddingModel);
   const maxTokens = isSiliconFlow ? Math.floor(rawMaxTokens * TOKEN_SAFETY_FACTOR) : rawMaxTokens;
+  const encodingFormatSetting = smartRoutingConfig.embeddingEncodingFormat || 'auto';
+  const dimensionsApiPassthrough = smartRoutingConfig.embeddingDimensionsApiPassthrough ?? false;
+  const customHeaders = process.env.OPENAI_CUSTOM_HEADERS;
+  // The SDK also accepts these environment overrides for provider routing.
+  const encodingIdentity = [
+    provider,
+    (config.baseURL ?? process.env.OPENAI_BASE_URL) || OPENAI_DEFAULT_BASE_URL,
+    config.embeddingModel,
+    sha256(config.apiKey),
+    config.embeddingDimensions,
+    dimensionsApiPassthrough,
+    encodingFormatSetting,
+    process.env.OPENAI_ORG_ID,
+    process.env.OPENAI_PROJECT_ID,
+    customHeaders ? sha256(customHeaders) : undefined,
+  ];
+  const load = () => {
+    applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
+    return generateOpenAIEmbedding(input, config, {
+      maxTokens,
+      encodingFormatSetting,
+      dimensionsApiPassthrough,
+      encodingCacheKey: JSON.stringify(encodingIdentity),
+    });
+  };
+
+  if (kind !== 'query' || !text) return load();
+  // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
+  const cacheKey = JSON.stringify([
+    encodingIdentity,
+    sha256(text),
+    sha256(prefix),
+    maxTokens,
+  ]);
+  return queryEmbeddingCache.getOrCreate(cacheKey, load);
+}
+
+/** Requests an OpenAI-compatible vector using the resolved embedding options. */
+async function generateOpenAIEmbedding(
+  input: string,
+  config: Awaited<ReturnType<typeof getLlmProviderConfig>>,
+  {
+    maxTokens,
+    encodingFormatSetting,
+    dimensionsApiPassthrough,
+    encodingCacheKey,
+  }: {
+    maxTokens: number;
+    encodingFormatSetting: NonNullable<SmartRoutingConfig['embeddingEncodingFormat']>;
+    dimensionsApiPassthrough: boolean;
+    encodingCacheKey: string;
+  },
+): Promise<number[]> {
+  const openai = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL });
 
   let truncatedText: string;
   const _truncateStart = Date.now();
@@ -864,10 +940,10 @@ async function generateEmbedding(
       config.embeddingModel,
       config.apiKey,
     );
-  } catch (truncationError: any) {
+  } catch (truncationError) {
     logger.warn(
       `Token truncation failed for model ${config.embeddingModel}: ${
-        truncationError?.message ?? String(truncationError)
+        truncationError instanceof Error ? truncationError.message : String(truncationError)
       }. Falling back to character-based truncation.`,
     );
     // As a fallback, use the shared conservative character-based heuristic (~3 chars/token)
@@ -878,17 +954,6 @@ async function generateEmbedding(
     `[Embedding] Truncation: ${input.length} → ${truncatedText.length} chars (${Date.now() - _truncateStart}ms, maxTokens=${maxTokens})`,
   );
 
-  // Determine encoding format based on configuration
-  const encodingFormatSetting = smartRoutingConfig.embeddingEncodingFormat || 'auto';
-  const encodingCacheKey = JSON.stringify([
-    provider,
-    config.baseURL,
-    config.embeddingModel,
-    config.apiKey,
-    config.embeddingDimensions,
-    smartRoutingConfig.embeddingDimensionsApiPassthrough,
-    encodingFormatSetting,
-  ]);
   // Only forward `dimensions` for models known to support it (or when the user
   // explicitly opts into passthrough). Non-MRL deployments reject the parameter
   // outright — even when the value equals the model's native dimension
@@ -896,7 +961,7 @@ async function generateEmbedding(
   const forwardDimensions = shouldForwardDimensionsToApi(
     config.embeddingModel,
     config.embeddingDimensions,
-    smartRoutingConfig.embeddingDimensionsApiPassthrough,
+    dimensionsApiPassthrough,
   );
 
   const embeddingPayload = {
@@ -925,7 +990,7 @@ async function generateEmbedding(
           logger.log(
             `[Embedding] HTTP request details: ${JSON.stringify(
               {
-                url: `${(config.baseURL || 'https://api.openai.com/v1').replace(/\/+$/, '')}/embeddings`,
+                url: `${(config.baseURL || OPENAI_DEFAULT_BASE_URL).replace(/\/+$/, '')}/embeddings`,
                 method: 'POST',
                 headers: {
                   Authorization: `Bearer ${maskApiKey(config.apiKey || '')}`,
@@ -958,7 +1023,7 @@ async function generateEmbedding(
               : openai.embeddings.create(payload);
           },
           {
-            provider,
+            provider: 'openai',
             model: config.embeddingModel,
             baseURL: config.baseURL,
           },
@@ -986,7 +1051,7 @@ async function generateEmbedding(
       }
       return embedding;
     });
-  } catch (error: any) {
+  } catch (error) {
     const status = extractErrorStatus(error);
     logger.warn('OpenAI-compatible embeddings request failed after retries', {
       status: status ?? 'unknown',

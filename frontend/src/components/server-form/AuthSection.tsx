@@ -55,6 +55,42 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
   const { t } = useTranslation();
   const openApiPersonalOAuth = formData.oauth?.identityMode === 'personal';
   const specHttpScheme = formData.openapi?.specHttpScheme || 'basic';
+  const authorizationParams = (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {(
+        [
+          ['access_type', 'accessType', ['offline', 'online']],
+          ['prompt', 'prompt', ['consent', 'login', 'select_account', 'none']],
+        ] as const
+      ).map(([name, label, values]) => {
+        const inputId = `oauth-authorization-${name}`;
+        return (
+          <div key={name}>
+            <FieldLabel htmlFor={inputId}>{t(`server.oauth.${label}`)}</FieldLabel>
+            <select
+              id={inputId}
+              className={FORM_CONTROL_CLASS}
+              value={formData.oauth?.authorizationParams?.[name] ?? ''}
+              onChange={(event) => {
+                onFieldMutated();
+                const params = { ...formData.oauth?.authorizationParams };
+                if (event.target.value) params[name] = event.target.value;
+                else delete params[name];
+                onOAuthChange('authorizationParams', params);
+              }}
+            >
+              <option value="">{t('server.oauth.providerDefault')}</option>
+              {values.map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   if (serverType === 'openapi') {
     return (
@@ -426,6 +462,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                     );
                   })}
                 </div>
+                {authorizationParams}
               </div>
             )}
 
@@ -853,6 +890,8 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
             />
           </div>
         </div>
+
+        {(serverType === 'sse' || serverType === 'streamable-http') && authorizationParams}
 
         {(serverType === 'sse' || serverType === 'streamable-http') &&
           (isAdmin || formData.oauth?.allowInsecureTokenEndpoint) && (

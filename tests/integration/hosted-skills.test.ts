@@ -171,12 +171,12 @@ afterEach(() => {
 const catalogPath = () => path.join(directory, 'data', 'skills');
 const skillPath = () => path.join(catalogPath(), 'team-guide');
 
-it('advertises the extension, without the optional directory method', async () => {
+it('advertises the extension with directoryRead support', async () => {
   const discovery = await rpc('server/discover').expect(200);
   expect(discovery.body).toHaveProperty('result.capabilities');
   expect(discovery.body.result.capabilities.extensions).toHaveProperty(
     ['io.modelcontextprotocol/skills'],
-    {},
+    { directoryRead: true },
   );
   expect(discovery.body.result.capabilities).toHaveProperty('resources');
   const listing = await rpc('skills/list').expect(200);
@@ -422,10 +422,17 @@ itWithFileSymlinks('ignores linked Skill directories and linked resource parents
   const resourceTarget = path.join(directory, 'linked-references');
   fs.renameSync(resourceDir, resourceTarget);
   fs.symlinkSync(resourceTarget, resourceDir, 'dir');
+  const skillUri = created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri;
+  const rootDirUri = skillUri.slice(0, -'/SKILL.md'.length);
+  const refDirUri = `${rootDirUri}/references`;
   const resourceUri = created.files.find(
     (file: { path: string }) => file.path === 'references/guide.txt',
   ).uri;
   expect((await rpc('resources/read', { uri: resourceUri })).body.error.code).toBe(-32602);
+  expect((await rpc('resources/directory/read', { uri: refDirUri })).body.error.code).toBe(-32602);
+  const parentListing = (await rpc('resources/directory/read', { uri: rootDirUri }).expect(200))
+    .body.result.resources;
+  expect(parentListing.map((entry: { uri: string }) => entry.uri)).toEqual([skillUri]);
   fs.unlinkSync(resourceDir);
   fs.renameSync(resourceTarget, resourceDir);
 
@@ -472,6 +479,129 @@ it('publishes only the nested Skill subtree in its manifest', async () => {
     uri,
     uri.replace('SKILL.md', 'guide.txt'),
   ]);
+});
+
+it('lists Skill directories with resources/directory/read and enforces scope and URI rules', async () => {
+  const created = (
+    await importDirectory([
+      ['SKILL.md', manifest],
+      ['references/guide.txt', Buffer.from('guide')],
+      ['references/sub/deep.md', Buffer.from('# Deep')],
+    ]).expect(201)
+  ).body.data;
+  const skillUri: string = created.files.find(
+    (file: { path: string }) => file.path === 'SKILL.md',
+  ).uri;
+  const rootDirUri = skillUri.slice(0, -'/SKILL.md'.length);
+  const refDirUri = `${rootDirUri}/references`;
+  const groupCall = (method: string, params?: Record<string, unknown>) =>
+    rpc(method, params, `/mcp/${team}`, memberToken);
+
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: false, groupIds: [team] })
+    .expect(200);
+  expect((await groupCall('resources/directory/read', { uri: rootDirUri })).body.error.code).toBe(
+    -32602,
+  );
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({
+      enabled: true,
+      global: false,
+      groupIds: [team],
+      visibility: 'group',
+      sharedWithUsers: ['member'],
+    })
+    .expect(200);
+
+  const rootDir = (await groupCall('resources/directory/read', { uri: rootDirUri }).expect(200))
+    .body.result;
+  expect(rootDir).toMatchObject({
+    resultType: 'complete',
+    resources: [
+      { uri: skillUri, name: 'SKILL.md', mimeType: 'text/markdown' },
+      { uri: refDirUri, name: 'references', mimeType: 'inode/directory' },
+    ],
+    ttlMs: 0,
+    cacheScope: 'private',
+  });
+
+  const refDir = (await groupCall('resources/directory/read', { uri: refDirUri }).expect(200)).body
+    .result;
+  expect(refDir).toMatchObject({
+    resultType: 'complete',
+    resources: [
+      { uri: `${refDirUri}/guide.txt`, name: 'guide.txt', mimeType: 'text/plain' },
+      { uri: `${refDirUri}/sub`, name: 'sub', mimeType: 'inode/directory' },
+    ],
+    ttlMs: 0,
+    cacheScope: 'private',
+  });
+
+  // Reject trailing slash, file URI, unknown directory, and unauthorized scope with -32602
+  expect(
+    (await groupCall('resources/directory/read', { uri: `${rootDirUri}/` })).body.error.code,
+  ).toBe(-32602);
+  expect((await groupCall('resources/directory/read', { uri: skillUri })).body.error.code).toBe(
+    -32602,
+  );
+  expect(
+    (await groupCall('resources/directory/read', { uri: `${rootDirUri}/missing` })).body.error.code,
+  ).toBe(-32602);
+  expect((await rpc('resources/directory/read', { uri: rootDirUri })).body.error.code).toBe(-32602);
+});
+
+it('paginates resources/directory/read and rejects cursors from other directories', async () => {
+  const files: Array<[string, Buffer]> = [
+    ['SKILL.md', manifest],
+    ['other/note.txt', Buffer.from('note')],
+  ];
+  for (let i = 1; i <= 25; i++) {
+    const padded = String(i).padStart(2, '0');
+    files.push([`items/item-${padded}.txt`, Buffer.from(`item ${padded}`)]);
+  }
+  const created = (await importDirectory(files).expect(201)).body.data;
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [] })
+    .expect(200);
+
+  const skillUri: string = created.files.find(
+    (file: { path: string }) => file.path === 'SKILL.md',
+  ).uri;
+  const rootDirUri = skillUri.slice(0, -'/SKILL.md'.length);
+  const itemsDirUri = `${rootDirUri}/items`;
+  const otherFileUri = `${rootDirUri}/other/note.txt`;
+
+  const page1 = (await rpc('resources/directory/read', { uri: itemsDirUri }).expect(200)).body
+    .result;
+  expect(page1.resources).toHaveLength(20);
+  expect(page1.nextCursor).toBe(page1.resources[19].uri);
+
+  const page2 = (
+    await rpc('resources/directory/read', { uri: itemsDirUri, cursor: page1.nextCursor }).expect(
+      200,
+    )
+  ).body.result;
+  expect(page2.resources).toHaveLength(5);
+  expect(page2.nextCursor).toBeUndefined();
+  expect([...page1.resources, ...page2.resources].map((r: { name: string }) => r.name)).toEqual(
+    Array.from({ length: 25 }, (_, i) => `item-${String(i + 1).padStart(2, '0')}.txt`),
+  );
+
+  // Reject cursor from another directory or arbitrary invalid cursor string with -32602
+  expect(
+    (await rpc('resources/directory/read', { uri: itemsDirUri, cursor: otherFileUri })).body.error
+      .code,
+  ).toBe(-32602);
+  expect(
+    (await rpc('resources/directory/read', { uri: itemsDirUri, cursor: 'not-a-valid-cursor' })).body
+      .error.code,
+  ).toBe(-32602);
 });
 
 it('restores the previous Skill when a replacement is interrupted', async () => {
