@@ -112,6 +112,8 @@ In file mode, the same configuration looks like this in `mcp_settings.json`. Thr
 
 Only `ready` references can be inputs; only `reserved` references can be outputs. When the tool schema is available, a declared parameter must exist in that schema and must be a string. `hiddenParams` must not overlap `inputParams` or `outputParams`. Enabling `fileStaging` without any parameter is rejected at save time.
 
+On routes that expose staging to a signed-in user, `tools/list` and Smart Routing's `search_tools` and `describe_tool` include a `[File staging]` note for staged tools. The note names the visible input and output parameters and explains how to obtain their references. When a result includes the input schema, each staged property also carries its own direction hint.
+
 Configuration and group templates do not export a server's `staging` declaration or per-tool `fileStaging`; an imported template never enables staging on its own.
 
 ## Directions

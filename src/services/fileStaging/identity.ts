@@ -25,6 +25,22 @@ const inflight = new Map<string, Promise<StagingPrincipal>>();
 /** Names that must never receive a staging root. */
 const RESERVED_NAMES = new Set(['system', 'api-session', 'openapi-session', 'guest', 'anonymous']);
 
+const stagingUsername = (username: string | undefined): string | undefined => {
+  const name = username?.trim();
+  return name && !RESERVED_NAMES.has(name.toLowerCase()) ? name : undefined;
+};
+
+/** Check discovery eligibility without creating a staging identity for a file-mode user. */
+export const hasStagingPrincipal = async (username: string): Promise<boolean> => {
+  const name = stagingUsername(username);
+  if (!name) return false;
+  try {
+    return Boolean(await getUserDao().findByUsername(name));
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Resolve a stable per-principal identity for staging paths.
  *
@@ -33,8 +49,8 @@ const RESERVED_NAMES = new Set(['system', 'api-session', 'openapi-session', 'gue
  * salt is persisted on first use. A username is never used as the hash input.
  */
 export const resolveStagingPrincipal = async (username: string | undefined): Promise<StagingPrincipal> => {
-  const name = username?.trim();
-  if (!name || RESERVED_NAMES.has(name.toLowerCase())) {
+  const name = stagingUsername(username);
+  if (!name) {
     throw new StagingError('unauthenticated', 'A signed-in user is required for file staging');
   }
 

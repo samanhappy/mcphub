@@ -5,6 +5,14 @@
  * points rather than at the dispatch seam (which has its own suite).
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type {
+  BearerKeyKind,
+  IGroup,
+  ServerConfig,
+  ServerInfo,
+  Tool,
+} from '../../src/types/index.js';
+import { legacyServerId } from '../../src/utils/serverIdentity.js';
 
 const mockGetSystemConfig = jest.fn(async () => ({ normalizeToolNames: true }));
 const mockAliceUser = {
@@ -15,36 +23,51 @@ const mockAliceUser = {
 const mockCallTool = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'upstream' }] });
 const mockGetFileStagingSettings = jest.fn(async () => ({ enabled: false }));
 const mockGetStagingStateStore = jest.fn(async () => ({}));
+const mockIsStagingRuntimeSupported = jest.fn(() => true);
+const mockFindGroupByName = jest.fn<(name: string) => Promise<IGroup | undefined>>();
+const mockFindServerById = jest.fn<(name: string) => Promise<ServerConfig | undefined>>();
+const mockFindUserByUsername =
+  jest.fn<(name: string) => Promise<typeof mockAliceUser | undefined>>();
+const mockGetCurrentUser = jest.fn<() => typeof mockAliceUser | null>(() => mockAliceUser);
+const mockGetUsernameContext = jest.fn<() => string | undefined>(() => 'alice');
+const mockGetKeyKindContext = jest.fn<() => BearerKeyKind | undefined>(() => 'user');
 
 jest.mock('../../src/dao/index.js', () => ({
   getGroupDao: jest.fn(() => ({
-    findByName: jest.fn(async () => undefined),
+    findByName: mockFindGroupByName,
     findById: jest.fn(async () => undefined),
   })),
   getServerDao: jest.fn(() => ({
     findAll: jest.fn(async () => []),
-    findById: jest.fn(async () => undefined),
+    findById: mockFindServerById,
   })),
   getSystemConfigDao: jest.fn(() => ({ get: mockGetSystemConfig })),
   getBuiltinPromptDao: jest.fn(() => ({ findEnabled: jest.fn(async () => []) })),
   getBuiltinResourceDao: jest.fn(() => ({ findEnabled: jest.fn(async () => []) })),
   getUserDao: jest.fn(() => ({
-    findByUsername: jest.fn(async () => mockAliceUser),
+    findByUsername: mockFindUserByUsername,
   })),
 }));
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
-  getUserDao: jest.fn(() => ({
-    findByUsername: jest.fn(async () => mockAliceUser),
+  getGroupDao: jest.fn(() => ({
+    findByName: mockFindGroupByName,
+    findById: jest.fn(async () => undefined),
   })),
-  getServerDao: jest.fn(() => ({ findAll: jest.fn(async () => []), findById: jest.fn(async () => undefined) })),
+  getUserDao: jest.fn(() => ({
+    findByUsername: mockFindUserByUsername,
+  })),
+  getServerDao: jest.fn(() => ({
+    findAll: jest.fn(async () => []),
+    findById: jest.fn(async () => undefined),
+  })),
   getSystemConfigDao: jest.fn(() => ({ get: jest.fn(async () => ({})) })),
 }));
 
 jest.mock('../../src/services/fileStaging/settings.js', () => ({
   getFileStagingSettings: (...args: unknown[]) => mockGetFileStagingSettings(...(args as [])),
   getStagingStateStore: (...args: unknown[]) => mockGetStagingStateStore(...(args as [])),
-  isStagingRuntimeSupported: () => true,
+  isStagingRuntimeSupported: () => mockIsStagingRuntimeSupported(),
 }));
 
 jest.mock('../../src/services/services.js', () => ({
@@ -54,7 +77,7 @@ jest.mock('../../src/services/services.js', () => ({
 jest.mock('../../src/services/userContextService.js', () => ({
   UserContextService: {
     getInstance: jest.fn(() => ({
-      getCurrentUser: jest.fn(() => ({ username: 'alice', isAdmin: false })),
+      getCurrentUser: mockGetCurrentUser,
       hasUser: jest.fn(() => true),
       isAdmin: jest.fn(() => false),
       setCurrentUser: jest.fn(),
@@ -70,8 +93,8 @@ jest.mock('../../src/services/requestContextService.js', () => ({
       getHostedAuthContext: jest.fn(() => null),
       getBearerKeyContext: jest.fn(() => ({})),
       getGroupContext: jest.fn(),
-      getUsernameContext: jest.fn(() => 'alice'),
-      getKeyKindContext: jest.fn(() => 'user'),
+      getUsernameContext: mockGetUsernameContext,
+      getKeyKindContext: mockGetKeyKindContext,
       getRequestContext: jest.fn(() => ({})),
       getBearerKeyExclusions: jest.fn(() => undefined),
       getSessionId: jest.fn(),
@@ -101,7 +124,9 @@ jest.mock('../../src/services/smartRoutingService.js', () => ({
     ],
   })),
   handleDescribeToolRequest: (...args: unknown[]) => mockDescribeTool(...args),
-  isSmartRoutingGroup: jest.fn(() => true),
+  isSmartRoutingGroup: jest.fn(
+    (group?: string) => group === '$smart' || group?.startsWith('$smart/') === true,
+  ),
 }));
 jest.mock('../../src/services/oauthService.js', () => ({ initializeAllOAuthClients: jest.fn() }));
 jest.mock('../../src/services/mcpOAuthProvider.js', () => ({ createOAuthProvider: jest.fn() }));
@@ -166,13 +191,16 @@ import * as mcpService from '../../src/services/mcpService.js';
 
 const textOf = (result: any): string => result?.content?.[0]?.text ?? '';
 
-const makeSshStagingServer = (version: string | undefined): any => ({
+const makeSshStagingServer = (
+  version: string | undefined,
+): ServerInfo & { config: ServerConfig } => ({
   name: 'shared-cred',
   owner: 'admin',
   visibility: 'public',
   status: 'connected',
   enabled: true,
   error: null,
+  createTime: 0,
   version,
   tools: [
     {
@@ -196,10 +224,14 @@ const makeSshStagingServer = (version: string | undefined): any => ({
     args: [
       '-y',
       '@fangjunjie/ssh-mcp-server@1.11.0',
-      '--host', '{{args.ssh_host}}',
-      '--port', '{{args.ssh_port}}',
-      '--username', '{{args.ssh_user}}',
-      '--privateKey', '{{args.ssh_key}}',
+      '--host',
+      '{{args.ssh_host}}',
+      '--port',
+      '{{args.ssh_port}}',
+      '--username',
+      '{{args.ssh_user}}',
+      '--privateKey',
+      '{{args.ssh_key}}',
     ],
     enabled: true,
     visibility: 'public',
@@ -218,6 +250,61 @@ const makeSshStagingServer = (version: string | undefined): any => ({
     },
   },
 });
+
+const makeListedStagingServer = () => {
+  const server = makeSshStagingServer('1.11.0');
+  server.owner = 'alice';
+  server.visibility = 'private';
+  server.config = {
+    ...server.config,
+    visibility: 'private',
+    owner: 'alice',
+    args: ['-y', '@fangjunjie/ssh-mcp-server@1.11.0'],
+    staging: { adapter: 'ssh' },
+    credentialTemplate: undefined,
+    tools: {
+      upload: {
+        enabled: true,
+        hiddenParams: ['privateOptions', 'hiddenOutput'],
+        fileStaging: {
+          enabled: true,
+          inputParams: ['localPath', 'privateOptions.source'],
+          outputParams: ['options.dest', 'hiddenOutput'],
+        },
+      },
+    },
+  };
+  server.tools[0].inputSchema = {
+    type: 'object',
+    required: ['localPath', 'remotePath'],
+    properties: {
+      localPath: { type: 'string', description: 'Source file' },
+      remotePath: { type: 'string', description: 'Remote path' },
+      options: {
+        type: 'object',
+        properties: { dest: { type: 'string', description: 'Destination file' } },
+      },
+      privateOptions: { type: 'object', properties: { source: { type: 'string' } } },
+      hiddenOutput: { type: 'string' },
+    },
+  };
+  server.tools.push({
+    name: 'shared-cred-list',
+    description: 'List files',
+    inputSchema: { type: 'object', properties: { remotePath: { type: 'string' } } },
+  });
+  return server;
+};
+
+const registerListedServer = (server: ReturnType<typeof makeListedStagingServer>) => {
+  mcpService.setServerInfosForTest([server]);
+  mockFindServerById.mockImplementation(async (name) =>
+    name === server.name ? server.config : undefined,
+  );
+};
+
+const listTools = (group = ''): Promise<{ tools: Tool[]; stagingTools?: boolean }> =>
+  mcpService.handleListToolsRequest({}, { sessionId: 's1', group });
 
 const enableStaging = () => {
   mockGetFileStagingSettings.mockResolvedValue({
@@ -249,7 +336,17 @@ const callUpload = () =>
 describe('hub staging tools at the public MCP entry points', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetFileStagingSettings.mockResolvedValue({ enabled: false } as any);
+    mockGetSystemConfig.mockResolvedValue({ normalizeToolNames: true });
+    mockGetFileStagingSettings.mockResolvedValue({ enabled: false });
+    mockIsStagingRuntimeSupported.mockReturnValue(true);
+    mockFindGroupByName.mockResolvedValue(undefined);
+    mockFindServerById.mockResolvedValue(undefined);
+    mockFindUserByUsername.mockImplementation(async (name) =>
+      name === mockAliceUser.username ? mockAliceUser : undefined,
+    );
+    mockGetCurrentUser.mockReturnValue(mockAliceUser);
+    mockGetUsernameContext.mockReturnValue('alice');
+    mockGetKeyKindContext.mockReturnValue('user');
   });
 
   afterEach(() => {
@@ -291,7 +388,7 @@ describe('hub staging tools at the public MCP entry points', () => {
 
     const result = await mcpService.handleCallToolRequest(
       { params: { name: 'describe_tool', arguments: { toolName: 'mcphub_file_upload' } } },
-      { sessionId: 's1' },
+      { sessionId: 's1', group: '$smart' },
     );
 
     // The guard exists to block call_tool, not describe_tool (#1056 PR3).
@@ -318,8 +415,8 @@ describe('hub staging tools at the public MCP entry points', () => {
   });
 
   it('does not advertise hub tools on a $smart route when staging is disabled', async () => {
-    const listed = await mcpService.handleListToolsRequest({}, { sessionId: 's1' });
-    expect(listed.tools.some((tool: any) => tool.name.startsWith('mcphub_file_'))).toBe(false);
+    const listed = await listTools('$smart');
+    expect(listed.tools.some((tool) => tool.name.startsWith('mcphub_file_'))).toBe(false);
   });
 
   it('resolves a shared credential server before its per-user runtime reports a version', async () => {
@@ -368,14 +465,234 @@ describe('hub staging tools at the public MCP entry points', () => {
     enableStaging();
     mcpService.setServerInfosForTest([makeSshStagingServer(undefined)]);
 
-    const listed = await mcpService.handleListToolsRequest({}, { sessionId: 's1' });
-    const names = listed.tools.map((tool: any) => tool.name);
+    const listed = await listTools('$smart');
+    const names = listed.tools.map((tool) => tool.name);
 
     // The route is a $smart route in this harness, so the meta-tools and the
     // hub built-ins must both be present.
     expect(names).toContain('mcphub_file_upload');
     expect(names).toContain('mcphub_file_request_upload');
-    expect((listed as { stagingTools?: boolean }).stagingTools).toBe(true);
+    expect(listed.stagingTools).toBe(true);
+  });
+
+  it('describes the staging ref workflow in the hub tool definitions', async () => {
+    enableStaging();
+    mcpService.setServerInfosForTest([makeSshStagingServer(undefined)]);
+
+    const { tools } = await listTools('$smart');
+    const findTool = (name: string) => tools.find((tool) => tool.name === name);
+    const upload = findTool('mcphub_file_upload');
+    expect(upload?.description).toMatch(
+      /ready mcpfile:\/\/.*input.*reserved mcpfile:\/\/.*output/i,
+    );
+    expect(upload?.description).toMatch(/never use a reserved ref as input/i);
+    expect(upload?.description).toMatch(/same ref twice/i);
+    expect(upload?.description).toMatch(/mcphub_file_status.*mcphub_file_download/);
+    expect(upload?.inputSchema).toMatchObject({
+      properties: {
+        content_base64: { description: expect.stringMatching(/ready input.*reserved output/i) },
+      },
+    });
+
+    const requestUpload = findTool('mcphub_file_request_upload');
+    expect(requestUpload?.description).toMatch(/one-time browser upload.*reserved.*becomes ready/i);
+    expect(requestUpload?.description).toMatch(/poll mcphub_file_status with upload_token.*input/i);
+
+    const status = findTool('mcphub_file_status');
+    expect(status?.description).toMatch(/reserved.*ready.*failed.*expired/i);
+    expect(status?.description).toMatch(/size.*sha-256.*expiry.*ref.*upload_token/i);
+    expect(status?.inputSchema).toMatchObject({
+      properties: { upload_token: { description: expect.stringMatching(/poll.*ready.*input/i) } },
+    });
+
+    const download = findTool('mcphub_file_download');
+    expect(download?.description).toMatch(/one-time download url.*ready mcpfile:\/\//i);
+    expect(download?.inputSchema).toMatchObject({
+      properties: { ref: { description: expect.stringMatching(/ready mcpfile:\/\//i) } },
+    });
+  });
+
+  it('annotates only visible staged parameters without altering the upstream catalog', async () => {
+    enableStaging();
+    const server = makeListedStagingServer();
+    const upstreamTools = structuredClone(server.tools);
+    registerListedServer(server);
+
+    const { tools } = await listTools();
+
+    const staged = tools.find((tool) => tool.name === 'shared-cred-upload');
+    expect(staged?.description).toMatch(/^upload\s+\[File staging\]/);
+    expect(staged?.description).toMatch(/localPath.*ready/i);
+    expect(staged?.description).toMatch(/options\.dest.*reserved/i);
+    expect(staged?.description).not.toMatch(/remotePath|privateOptions|hiddenOutput/);
+    expect(staged?.inputSchema).toMatchObject({
+      required: ['localPath', 'remotePath'],
+      properties: {
+        localPath: {
+          type: 'string',
+          description: expect.stringMatching(/^Source file\s+\[File staging input:/),
+        },
+        remotePath: { type: 'string', description: 'Remote path' },
+        options: {
+          type: 'object',
+          properties: {
+            dest: {
+              type: 'string',
+              description: expect.stringMatching(/^Destination file\s+\[File staging output:/),
+            },
+          },
+        },
+      },
+    });
+    expect(staged?.inputSchema.properties).not.toHaveProperty('privateOptions');
+    expect(staged?.inputSchema.properties).not.toHaveProperty('hiddenOutput');
+    expect(tools.find((tool) => tool.name === 'shared-cred-list')).toEqual(upstreamTools[1]);
+    expect(server.tools).toEqual(upstreamTools);
+  });
+
+  it('omits staging hints for optional hidden parameters while keeping required staged parameters', async () => {
+    enableStaging();
+    const server = makeListedStagingServer();
+    const upstreamUpload = server.tools[0];
+    server.tools = [
+      {
+        ...upstreamUpload,
+        inputSchema: {
+          ...upstreamUpload.inputSchema,
+          required: ['localPath'],
+        },
+      },
+      ...server.tools.slice(1),
+    ];
+    registerListedServer(server);
+    const upload = server.config.tools?.upload;
+    mockFindServerById.mockResolvedValue({
+      ...server.config,
+      tools: {
+        upload: {
+          ...upload,
+          enabled: true,
+          hiddenParams: [...(upload?.hiddenParams ?? []), 'localPath', 'options'],
+        },
+      },
+    });
+
+    const { tools } = await listTools();
+    const staged = tools.find((tool) => tool.name === 'shared-cred-upload');
+
+    expect(staged?.description).toMatch(/localPath.*ready/i);
+    expect(staged?.inputSchema.properties.localPath.description).toContain('[File staging input:');
+    expect(staged?.description).not.toContain('options.dest');
+    expect(staged?.inputSchema.properties).not.toHaveProperty('options');
+  });
+
+  it.each<[string, boolean, string]>([
+    ['team', false, 'transfers-upload'],
+    ['team', true, 'upload'],
+    ['$smart/team', false, 'transfers-upload'],
+    ['$smart/team', true, 'upload'],
+    ['shared-cred', false, 'upload'],
+  ])(
+    'annotates %s with preserveToolNames=%s as %s',
+    async (group, preserveToolNames, exposedName) => {
+      enableStaging();
+      const server = makeListedStagingServer();
+      registerListedServer(server);
+      mockFindGroupByName.mockImplementation(async (name) =>
+        name === 'team'
+          ? {
+              id: 'team-1',
+              name,
+              servers: [
+                {
+                  name: server.name,
+                  alias: 'transfers',
+                  preserveToolNames,
+                  pinnedTools: ['upload'],
+                },
+              ],
+            }
+          : undefined,
+      );
+
+      const listed = await listTools(group);
+
+      expect(listed.stagingTools).toBe(true);
+      expect(listed.tools.find((tool) => tool.name === exposedName)?.description).toContain(
+        '[File staging]',
+      );
+    },
+  );
+
+  it('does not copy staging hints to a pinned tool with the same projected name', async () => {
+    enableStaging();
+    const staged = makeListedStagingServer();
+    const ordinary: ServerInfo = {
+      ...staged,
+      name: 'shared',
+      config: { type: 'stdio' },
+      tools: [{ name: 'shared-cred-upload', description: 'Ordinary upload', inputSchema: {} }],
+    };
+    mcpService.setServerInfosForTest([ordinary, staged]);
+    mockFindGroupByName.mockResolvedValue({
+      id: 'team-1',
+      name: 'team',
+      servers: [
+        { name: ordinary.name, pinnedTools: ['cred-upload'] },
+        { name: staged.name },
+      ],
+    });
+
+    const { tools, stagingTools } = await listTools('$smart/team');
+
+    expect(stagingTools).toBe(true);
+    expect(tools.find((tool) => tool.name === 'shared-cred-upload')).toEqual(ordinary.tools[0]);
+  });
+
+  it.each<[string, (server: ReturnType<typeof makeListedStagingServer>) => void]>([
+    ['staging is disabled', () => mockGetFileStagingSettings.mockResolvedValue({ enabled: false })],
+    ['replica mode is active', () => mockIsStagingRuntimeSupported.mockReturnValue(false)],
+    [
+      'there is no authenticated user',
+      () => {
+        mockGetUsernameContext.mockReturnValue(undefined);
+        mockGetCurrentUser.mockReturnValue(null);
+      },
+    ],
+    ['the caller uses a system key', () => mockGetKeyKindContext.mockReturnValue('system')],
+    ['the caller has no matching user', () => mockFindUserByUsername.mockResolvedValue(undefined)],
+    [
+      'the server has a mismatched version',
+      (server) => {
+        server.version = '1.11.1';
+      },
+    ],
+    [
+      'the server has an invalid config',
+      (server) => {
+        server.config.command = 'ssh';
+      },
+    ],
+    [
+      'the server has a legacy id',
+      (server) => {
+        server.config.id = legacyServerId(server.name);
+      },
+    ],
+  ])('omits staging annotations and hub definitions when %s', async (_reason, configure) => {
+    enableStaging();
+    const server = makeListedStagingServer();
+    configure(server);
+    registerListedServer(server);
+
+    const listed = await listTools();
+
+    expect(listed.stagingTools).toBeUndefined();
+    expect(listed.tools.map((tool) => tool.name)).toEqual([
+      'shared-cred-upload',
+      'shared-cred-list',
+    ]);
+    expect(JSON.stringify(listed.tools)).not.toContain('[File staging');
   });
 
   it('surfaces the hub tools in a $smart search_tools answer', async () => {
@@ -384,7 +701,7 @@ describe('hub staging tools at the public MCP entry points', () => {
 
     const result = await mcpService.handleCallToolRequest(
       { params: { name: 'search_tools', arguments: { query: 'upload a file' } } },
-      { sessionId: 's1' },
+      { sessionId: 's1', group: '$smart' },
     );
     const payload = JSON.parse(result.content[0].text);
 

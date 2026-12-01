@@ -28,7 +28,7 @@ export const STAGING_TOOL_DEFINITIONS = [
     name: 'mcphub_file_upload',
     title: 'Upload or reserve a staged file',
     description:
-      'Stage a file for a stdio tool behind the hub. With content_base64, upload a small file and pass the returned mcpfile:// reference to a tool parameter that expects a file. Without content, reserve an empty output destination; after the tool writes it, poll mcphub_file_status and fetch it with mcphub_file_download.',
+      'Stage a file for a stdio tool behind the hub. With content_base64, create a ready mcpfile:// ref for a staged input parameter. Omit content_base64 to create a reserved mcpfile:// ref for a staged output parameter. Never use a reserved ref as input or reuse the same ref twice in one tool call. After the tool writes the output, check it with mcphub_file_status and fetch it with mcphub_file_download.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -38,7 +38,8 @@ export const STAGING_TOOL_DEFINITIONS = [
         },
         content_base64: {
           type: 'string',
-          description: 'Base64 file content for a small upload. Omit to reserve a tool output.',
+          description:
+            'Base64 file content for a small upload. Supply it for a ready input ref or omit it for a reserved output ref.',
         },
         server: {
           type: 'string',
@@ -57,7 +58,7 @@ export const STAGING_TOOL_DEFINITIONS = [
     name: 'mcphub_file_request_upload',
     title: 'Create a browser upload link',
     description:
-      'Create a short-lived link for a person to upload a file from their own machine into the hub. Send the link to the user, then poll mcphub_file_status with upload_token until it is ready and pass the returned mcpfile:// reference to a tool parameter.',
+      'Create a one-time browser upload URL and a reserved mcpfile:// ref that becomes ready when the user finishes uploading. Send the URL to the user and poll mcphub_file_status with upload_token until state is "ready". Then pass the mcpfile:// ref to a staged input parameter.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -79,12 +80,16 @@ export const STAGING_TOOL_DEFINITIONS = [
     name: 'mcphub_file_status',
     title: 'Check a staged file',
     description:
-      'Report the state, size, hash and expiry of a staged file, by mcpfile:// reference or by an upload token.',
+      'Report the state (reserved, ready, failed, or expired), size, SHA-256 and expiry of a staged file by ref or upload_token.',
     inputSchema: {
       type: 'object',
       properties: {
-        ref: { type: 'string', description: 'mcpfile:// reference' },
-        upload_token: { type: 'string', description: 'Token from mcphub_file_request_upload' },
+        ref: { type: 'string', description: 'mcpfile:// ref to check.' },
+        upload_token: {
+          type: 'string',
+          description:
+            'The uploadToken returned by mcphub_file_request_upload. Poll until state is "ready" before using the ref as input.',
+        },
       },
       additionalProperties: false,
     },
@@ -92,10 +97,10 @@ export const STAGING_TOOL_DEFINITIONS = [
   {
     name: 'mcphub_file_download',
     title: 'Download a staged file',
-    description: 'Return a short-lived one-time download URL for a ready staged file.',
+    description: 'Return a short-lived one-time download URL for a ready mcpfile:// ref.',
     inputSchema: {
       type: 'object',
-      properties: { ref: { type: 'string', description: 'mcpfile:// reference' } },
+      properties: { ref: { type: 'string', description: 'Ready mcpfile:// ref to download.' } },
       required: ['ref'],
       additionalProperties: false,
     },

@@ -11,6 +11,8 @@ import type {
   FilteredGroupServersResult,
   IsolatedClientContext,
   McpAppsRouteContext,
+  ProjectedRouteTool,
+  StagedToolAnnotator,
 } from '../types/mcpRouting.js';
 import { getServerDao } from '../dao/index.js';
 import { getNameSeparator } from '../config/index.js';
@@ -107,7 +109,11 @@ interface ToolRoutingDependencies {
     extra?: Pick<ServerContext, 'mcpReq'>,
   ): ReturnType<Client['callTool']>;
   withoutHiddenArguments<T>(info: ServerInfo, toolName: string, args: T): T;
-  withStagingTools(group: string | undefined, tools: Tool[], extra: unknown): Promise<Tool[]>;
+  withStagingTools(
+    group: string | undefined,
+    tools: ProjectedRouteTool[],
+    extra: unknown,
+  ): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }>;
   dispatchCodeModeToolCall(request: any, extra: any): Promise<any>;
 }
 
@@ -409,7 +415,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     filteredServerInfos: ServerInfo[],
     serverConfigsByName: Map<string, IGroupServerConfig>,
     appsRouteContext: McpAppsRouteContext,
-  ): Promise<Tool[]> => {
+  ): Promise<ProjectedRouteTool[]> => {
     // If the startup prime of an on-demand server is still in flight, wait for it
     // so this list reflects the freshly cached tools instead of returning empty.
     // No wake is triggered from list itself; the prime handles that. See #1029.
@@ -426,7 +432,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     );
 
     const useRawName = !!group && !isSmartRoutingGroup(group) && !(await findRouteGroup(group));
-    const allTools = [];
+    const allTools: ProjectedRouteTool[] = [];
     for (const serverInfo of filteredServerInfos) {
       if (serverInfo.tools && serverInfo.tools.length > 0) {
         const groupServerConfig = serverConfigsByName.get(serverInfo.name);
@@ -438,7 +444,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         tools = await filterToolsByGroup(group, serverInfo.name, tools, groupServerConfig);
 
         // Apply custom descriptions and hidden parameters from server configuration
-        const serverConfig = await getServerDao().findById(serverInfo.name);
+        const serverConfig = (await getServerDao().findById(serverInfo.name)) ?? serverInfo.config;
         const runtimeNames = serverInfo.tools.map((tool) => tool.name);
         const toolsWithCustomDescriptions = tools.map((tool) => {
           const toolConfig = findToolConfig(
@@ -462,14 +468,14 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
               groupServerConfig,
               useRawName,
             );
-            return projectedTool ? [projectedTool] : [];
+            return projectedTool ? [{ tool: projectedTool, serverName: serverInfo.name }] : [];
           }),
         );
       }
     }
 
     if ([...serverConfigsByName.values()].some((config) => config.preserveToolNames)) {
-      assertValidGroupToolNames(allTools);
+      assertValidGroupToolNames(allTools.map(({ tool }) => tool));
     }
     return allTools;
   };
@@ -523,7 +529,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
   const getPinnedSmartRoutingTools = async (
     group: string | undefined,
     appsRouteContext: McpAppsRouteContext = { enabled: false },
-  ): Promise<Tool[]> => {
+  ): Promise<ProjectedRouteTool[]> => {
     const pinned = await resolvePinnedSmartRoutingServers(group);
     if (!pinned) {
       return [];
@@ -546,14 +552,14 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     // Support both $smart and $smart/{group} patterns
     if (isSmartRoutingGroup(group)) {
       const smartRoutingTools = await getSmartRoutingTools(group);
-      let pinnedTools: Tool[] = [];
+      let pinnedTools: ProjectedRouteTool[] = [];
       try {
         const appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
         // A pin named like a meta-tool (e.g. alias "describe" + separator "_" +
         // tool "tool") would be intercepted by it on call, even in a mode that
         // does not list that meta-tool, so it is not listed at all
         pinnedTools = (await getPinnedSmartRoutingTools(group, appsRouteContext)).filter(
-          (tool) => !SMART_ROUTING_META_TOOL_NAMES.has(tool.name),
+          ({ tool }) => !SMART_ROUTING_META_TOOL_NAMES.has(tool.name),
         );
       } catch (error) {
         // Pins are an optimisation: failing to resolve them must not cost the meta-tools
@@ -563,7 +569,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       // calls them directly, and the meta-tools cannot reach a hub built-in.
       // Pins go through the same filter, so a pinned upstream tool that shadows
       // `mcphub_file_*` is dropped instead of listed beside the hub definition.
-      const routeTools = await withStagingTools(group, pinnedTools, extra);
+      const { tools: routeTools } = await withStagingTools(group, pinnedTools, extra);
       // Nothing to add: return the generator's own object, so callers that
       // compare the response by identity keep working.
       if (routeTools.length === 0) return smartRoutingTools;
@@ -583,7 +589,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       serverConfigsByName,
       appsRouteContext,
     );
-    const tools = await withStagingTools(group, listed, extra);
+    const { tools } = await withStagingTools(group, listed, extra);
     // Hub tools are generated per route, not part of the upstream snapshot, so
     // the list must not be cached across calls.
     return tools.some((tool) => isReservedStagingName(tool.name))
@@ -780,10 +786,13 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       // Special handling for smart routing tools
       if (!upstreamOwnsMetaName && request.params.name === 'search_tools') {
         const { query, limit = 10 } = request.params.arguments || {};
-        const result = await handleSearchToolsRequest(query, limit, sessionId, group);
         // Hub built-ins are not in the vector index, so a $smart client would
         // never discover the staging tools from search alone (#1056 PR3).
-        const stagingTools = await withStagingTools(group, [], extra);
+        const { tools: stagingTools, annotateTool } = await withStagingTools(group, [], extra);
+        const result =
+          annotateTool && isSmartRoutingGroup(group)
+            ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
+            : await handleSearchToolsRequest(query, limit, sessionId, group);
         if (stagingTools.length === 0) return result;
         return appendStagingToolsToSearchResult(result, stagingTools);
       }
@@ -791,6 +800,12 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       // Special handling for describe_tool (progressive disclosure mode)
       if (!upstreamOwnsMetaName && request.params.name === 'describe_tool') {
         const { toolName } = request.params.arguments || {};
+        if (isSmartRoutingGroup(group) && !isReservedStagingName(toolName)) {
+          const { annotateTool } = await withStagingTools(group, [], extra);
+          if (annotateTool) {
+            return await handleDescribeToolRequest(toolName, sessionId, group, annotateTool);
+          }
+        }
         return await handleDescribeToolRequest(toolName, sessionId, group);
       }
 

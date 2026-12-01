@@ -6,6 +6,7 @@ import {
   normalizeToolNameForServer,
   resolveNameFromGroup,
 } from '../utils/mcpRouteNames.js';
+import { projectGroupToolName } from '../utils/groupToolNames.js';
 import { ToolUnavailableError } from '../utils/toolUnavailableError.js';
 export { ToolUnavailableError } from '../utils/toolUnavailableError.js';
 export {
@@ -27,13 +28,14 @@ import {
   dispatchStagedToolCall as dispatchStagingCall,
   resolveStagingServerId,
 } from './fileStaging/dispatch.js';
-import { resolveStagingPrincipal } from './fileStaging/identity.js';
+import { hasStagingPrincipal, resolveStagingPrincipal } from './fileStaging/identity.js';
 import {
   getFileStagingSettings,
   getStagingStateStore,
   isStagingRuntimeSupported,
 } from './fileStaging/settings.js';
 import { StagingError } from './fileStaging/types.js';
+import { annotateStagedToolDefinition } from './fileStaging/toolHints.js';
 import {
   STAGING_TOOL_DEFINITIONS,
   executeStagingTool,
@@ -97,10 +99,13 @@ import type {
   FilteredGroupServersResult,
   IsolatedClientContext,
   McpAppsRouteContext,
+  ProjectedRouteTool,
+  StagedToolAnnotator,
 } from '../types/mcpRouting.js';
 import {
   applyHiddenParams,
   findToolConfig,
+  getEffectiveHiddenParams,
   removeHiddenArguments,
   type ToolConfig,
 } from '../utils/toolConfig.js';
@@ -3890,7 +3895,7 @@ const getMcpAppsRouteContext = async (
 // ---------------------------------------------------------------------------
 
 interface StagingToolTarget {
-  toolName: string;
+  exposedName: string;
   inputParams: string[];
   outputParams: string[];
 }
@@ -3902,7 +3907,7 @@ interface StagingTarget {
   tools: StagingToolTarget[];
 }
 
-const stagingAskUsername = (extra: any): string | undefined => {
+const stagingAskUsername = (_extra: unknown): string | undefined => {
   const requestContext = RequestContextService.getInstance();
   // System/bearer-key callers have no per-user identity to own staged files.
   if (requestContext.getKeyKindContext() === 'system') return undefined;
@@ -3924,13 +3929,15 @@ const resolveStagingTargets = async (group: string | undefined): Promise<Staging
   const lookupGroup = getGroupLookupName(group);
   const { filteredServerInfos, serverConfigsByName } =
     await getFilteredServerInfosForGroup(lookupGroup);
+  const useRawNames = lookupGroup && !isSmartRoutingGroup(group) && serverConfigsByName.size === 0;
+  const separator = getNameSeparator();
   const targets: StagingTarget[] = [];
 
   for (const serverInfo of filteredServerInfos) {
     // Cheap pre-check: most routes have no staging server and must not pay a
     // config read per server on every tools/list.
     if (!serverInfo.config?.staging && !hasStagedTools(serverInfo.config ?? {})) continue;
-    const config = serverInfo.config ?? (await getServerDao().findById(serverInfo.name)) ?? undefined;
+    const config = (await getServerDao().findById(serverInfo.name)) ?? serverInfo.config;
     if (!config || !hasStagedTools(config)) continue;
     const validation = validateSshServerConfig(config);
     if (!validation.ok) {
@@ -3967,56 +3974,42 @@ const resolveStagingTargets = async (group: string | undefined): Promise<Staging
       );
       continue;
     }
-    if (
-      serverInfo.tools.length === 0 &&
-      (serverInfo.config?.startOnDemand || hasCredentialTemplate(config))
-    ) {
-      // Config-only catalog (on-demand or per-user credential server): keep the
-      // configured parameter names, never guess. A credential server is never
-      // connected globally, so this is the only way its route lists the hub
-      // tools before the first per-user call.
-      const groupConfig = serverConfigsByName.get(serverInfo.name);
-      const selectedTools = Array.isArray(groupConfig?.tools)
-        ? new Set(groupConfig.tools)
-        : undefined;
-      const staged: StagingToolTarget[] = Object.entries(config.tools ?? {})
-        .filter(([toolName, toolConfig]) =>
-          (!selectedTools || selectedTools.has(toolName)) &&
-          toolConfig?.enabled !== false &&
-          toolConfig.fileStaging?.enabled,
-        )
-        .map(([toolName, toolConfig]) => ({
-          toolName,
-          inputParams: [...(toolConfig.fileStaging?.inputParams ?? [])],
-          outputParams: [...(toolConfig.fileStaging?.outputParams ?? [])],
-        }));
-      if (staged.length > 0) {
-        targets.push({
-          serverName: serverInfo.name,
-          serverId: resolveStagingServerId(config, serverInfo.name),
-          shared: config.staging?.shared === true,
-          tools: staged,
-        });
-      }
-      continue;
+    let catalog = serverInfo.tools;
+    if (catalog.length === 0 && (config.startOnDemand || hasCredentialTemplate(config))) {
+      // Group selection and name projection both expect qualified tool names.
+      const prefix = `${serverInfo.name}${separator}`;
+      const names = new Set(
+        Object.keys(config.tools ?? {}).map((name) =>
+          name.startsWith(prefix) ? name : `${prefix}${name}`,
+        ),
+      );
+      catalog = [...names].map((name) => ({ name, description: '', inputSchema: {} }));
     }
 
-    const runtimeNames = serverInfo.tools.map((tool) => tool.name);
-    let visibleTools = await filterToolsByConfig(serverInfo.name, serverInfo.tools);
-    visibleTools = await filterToolsByGroup(
+    const runtimeNames = catalog.map((tool) => tool.name);
+    const groupConfig = serverConfigsByName.get(serverInfo.name);
+    const visibleTools = await filterToolsByGroup(
       lookupGroup,
       serverInfo.name,
-      visibleTools,
-      serverConfigsByName.get(serverInfo.name),
+      catalog,
+      groupConfig,
     );
     const staged: StagingToolTarget[] = [];
     for (const tool of visibleTools) {
       const toolConfig = findToolConfig(config.tools, serverInfo.name, tool.name, runtimeNames);
       if (toolConfig?.enabled === false || !toolConfig?.fileStaging?.enabled) continue;
+      // Required parameters stay visible via applyHiddenParams, so keep their staging hints too.
+      const hidden = new Set(getEffectiveHiddenParams(tool.inputSchema, toolConfig));
+      const isVisible = (param: string) => {
+        const name = param.trim();
+        return !hidden.has(name) && !hidden.has(name.split('.')[0]);
+      };
       staged.push({
-        toolName: tool.name,
-        inputParams: [...(toolConfig.fileStaging.inputParams ?? [])],
-        outputParams: [...(toolConfig.fileStaging.outputParams ?? [])],
+        exposedName: useRawNames
+          ? normalizeToolNameForServer(serverInfo.name, tool.name)
+          : projectGroupToolName(tool.name, serverInfo.name, groupConfig, separator),
+        inputParams: (toolConfig.fileStaging.inputParams ?? []).filter(isVisible),
+        outputParams: (toolConfig.fileStaging.outputParams ?? []).filter(isVisible),
       });
     }
     if (staged.length === 0) continue;
@@ -4078,15 +4071,31 @@ const handleHubSkillToolCall = async (request: any, extra: any) => {
 /** Prepend the hub's virtual tools when the route has a staging target or active skill tools. */
 const withStagingTools = async (
   group: string | undefined,
-  tools: Tool[],
-  extra: any,
-): Promise<Tool[]> => {
-  const result = await withSkillTools(group, tools);
+  tools: ProjectedRouteTool[],
+  extra: unknown,
+): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }> => {
   // A route with no resolvable principal (system key, anonymous, hosted
   // identity the hub cannot map) must not advertise tools it would refuse.
-  if (!stagingAskUsername(extra)) return result;
-  const targets = await resolveStagingTargets(group);
-  if (targets.length === 0) return result;
+  const username = stagingAskUsername(extra);
+  const targets = username ? await resolveStagingTargets(group) : [];
+  if (!username || targets.length === 0 || !(await hasStagingPrincipal(username))) {
+    return { tools: await withSkillTools(group, tools.map(({ tool }) => tool)) };
+  }
+  const targetsByServer = new Map(
+    targets.map(({ serverName, tools }) => [
+      serverName,
+      new Map(tools.map((spec) => [spec.exposedName, spec])),
+    ]),
+  );
+  const annotateTool: StagedToolAnnotator = (tool, serverName) => {
+    if (isReservedStagingName(tool.name) || isReservedSkillToolName(tool.name)) return tool;
+    const spec = targetsByServer.get(serverName)?.get(tool.name);
+    return spec ? annotateStagedToolDefinition(tool, spec) : tool;
+  };
+  const result = await withSkillTools(
+    group,
+    tools.map(({ tool, serverName }) => annotateTool(tool, serverName)),
+  );
   const shadowed = result.filter((tool) => isReservedStagingName(tool.name));
   if (shadowed.length > 0) {
     // The hub name wins and fails closed, so the upstream tool is unreachable;
@@ -4106,7 +4115,10 @@ const withStagingTools = async (
     description: tool.description,
     inputSchema: tool.inputSchema as Tool['inputSchema'],
   }));
-  return [...injected, ...result.filter((tool) => !isReservedStagingName(tool.name))];
+  return {
+    tools: [...injected, ...result.filter((tool) => !isReservedStagingName(tool.name))],
+    annotateTool,
+  };
 };
 
 /**
