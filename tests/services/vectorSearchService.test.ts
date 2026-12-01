@@ -1145,28 +1145,63 @@ describe('vectorSearchService', () => {
       },
     );
 
-    it('stores credential digests in the cache keys', async () => {
+    it('stores credential digests and bounded hashed query keys without retaining long queries', async () => {
       const getOrCreate = jest.spyOn(QueryEmbeddingCache.prototype, 'getOrCreate');
       try {
-        await query();
-        mockGetSmartRoutingConfig.mockResolvedValue(azureConfig);
-        await query();
+        const longQueryBase = 'a'.repeat(50_000);
+        const longQueryA = `${longQueryBase} alpha`;
+        const longQueryB = `${longQueryBase} beta`;
 
-        const [openAIKey, azureKey] = getOrCreate.mock.calls.map(([key]) => key);
-        for (const key of [openAIKey, azureKey]) {
+        await query(longQueryA);
+        await query(longQueryA);
+        await query(longQueryB);
+
+        mockGetSmartRoutingConfig.mockResolvedValue(azureConfig);
+        await query(longQueryA);
+        await query(longQueryA);
+
+        expect(mockEmbeddingCreate).toHaveBeenCalledTimes(2);
+        expect(mockAxiosPost).toHaveBeenCalledTimes(1);
+
+        const keys = getOrCreate.mock.calls.map(([key]) => key);
+        expect(keys).toHaveLength(5);
+        for (const key of keys) {
+          expect(key.length).toBeLessThan(1024);
+          expect(key).not.toContain(longQueryBase);
           expect(key).not.toContain(openAIConfig.llmProviderApiKey);
           expect(key).not.toContain(azureConfig.azureOpenaiApiKey);
         }
-        expect(openAIKey).toContain(
+        const [openAIKeyA, , openAIKeyB, azureKeyA] = keys;
+        expect(openAIKeyA).not.toBe(openAIKeyB);
+        expect(openAIKeyA).toContain(
           createHash('sha256').update(openAIConfig.llmProviderApiKey).digest('hex'),
         );
-        expect(azureKey).toContain(
+        expect(openAIKeyA).toContain(createHash('sha256').update(longQueryA).digest('hex'));
+        expect(azureKeyA).toContain(
           createHash('sha256').update(azureConfig.azureOpenaiApiKey).digest('hex'),
         );
+        expect(azureKeyA).toContain(createHash('sha256').update(longQueryA).digest('hex'));
       } finally {
         getOrCreate.mockRestore();
       }
     });
+
+    it.each([undefined, [], [NaN], [Infinity], ['3'], 'invalid'])(
+      'rejects malformed Azure vectors %j without caching and recovers on the next request',
+      async (badEmbedding) => {
+        mockGetSmartRoutingConfig.mockResolvedValue(azureConfig);
+        mockVectorRepository.searchSimilar.mockClear();
+        mockAxiosPost.mockResolvedValueOnce({ data: { data: [{ embedding: badEmbedding }] } });
+
+        await expect(query()).resolves.toEqual([]);
+        expect(mockVectorRepository.searchSimilar).not.toHaveBeenCalled();
+
+        await expect(query()).resolves.toEqual([]);
+        await expect(query()).resolves.toEqual([]);
+        expect(mockAxiosPost).toHaveBeenCalledTimes(2);
+        expect(mockVectorRepository.searchSimilar).toHaveBeenCalledTimes(4);
+      },
+    );
 
     it('bypasses the cache for document embeddings with the same input as a query', async () => {
       const text = 'redis-get Get a cache value';

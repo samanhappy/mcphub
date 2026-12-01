@@ -167,8 +167,12 @@ const generateAzureOpenAIEmbedding = async (
   );
 
   const embedding = response?.data?.data?.[0]?.embedding;
-  if (!Array.isArray(embedding)) {
-    throw new Error('Azure embeddings response missing embedding data');
+  if (
+    !Array.isArray(embedding) ||
+    !embedding.length ||
+    !embedding.every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    throw new Error('Azure embeddings response must contain a non-empty array of finite numbers');
   }
 
   return normalizeEmbedding(embedding);
@@ -839,10 +843,11 @@ async function generateEmbedding(
     };
 
     if (kind !== 'query' || !text) return load();
+    // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
     const cacheKey = JSON.stringify([
       provider,
-      text,
-      prefix,
+      sha256(text),
+      sha256(prefix),
       azureConfig.endpoint,
       azureConfig.embeddingDeployment,
       azureConfig.apiVersion,
@@ -898,7 +903,13 @@ async function generateEmbedding(
   };
 
   if (kind !== 'query' || !text) return load();
-  const cacheKey = JSON.stringify([encodingIdentity, text, prefix, maxTokens]);
+  // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
+  const cacheKey = JSON.stringify([
+    encodingIdentity,
+    sha256(text),
+    sha256(prefix),
+    maxTokens,
+  ]);
   return queryEmbeddingCache.getOrCreate(cacheKey, load);
 }
 
