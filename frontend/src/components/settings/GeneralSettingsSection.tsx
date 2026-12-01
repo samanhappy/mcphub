@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fallbackLanguage, languageOptions } from '@/i18n';
 import { Globe, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
 import { useBranding } from '@/contexts/BrandingContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -18,15 +19,6 @@ import {
   settingsInputClass,
   settingsSelectClass,
 } from './SettingsPrimitives';
-
-const AVAILABLE_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'zh', label: '中文' },
-  { code: 'es', label: 'Español' },
-  { code: 'fr', label: 'Français' },
-  { code: 'tr', label: 'Türkçe' },
-  { code: 'vi', label: 'Tiếng Việt' },
-];
 
 interface GeneralSettingsSectionProps {
   highlightedSection?: string | null;
@@ -73,13 +65,7 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     return () => onDirtyChange?.('system', false);
   }, [draft.dirty, onDirtyChange]);
 
-  const currentLang =
-    AVAILABLE_LANGUAGES.find((lang) => i18n.language?.startsWith(lang.code))?.code || 'en';
-
-  const handleLanguageChange = (lang: string) => {
-    localStorage.setItem('i18nextLng', lang);
-    void i18n.changeLanguage(lang);
-  };
+  const currentLang = i18n.resolvedLanguage ?? fallbackLanguage;
 
   const handleSaveSystem = async () => {
     if (!draft.dirty) return;
@@ -185,9 +171,9 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
               id="settings-language-select"
               className={settingsSelectClass}
               value={currentLang}
-              onChange={(e) => handleLanguageChange(e.target.value)}
+              onChange={(e) => void i18n.changeLanguage(e.target.value)}
             >
-              {AVAILABLE_LANGUAGES.map((lang) => (
+              {languageOptions.map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.label}
                 </option>
