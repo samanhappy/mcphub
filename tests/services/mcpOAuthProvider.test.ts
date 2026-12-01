@@ -33,6 +33,7 @@ import { MCPHubOAuthProvider, createOAuthProvider } from '../../src/services/mcp
 import * as replicaMode from '../../src/utils/replicaMode.js';
 import * as replicaLock from '../../src/services/replicaLock.js';
 import { loadServerConfig, persistTokens } from '../../src/services/oauthSettingsStore.js';
+import { logger } from '../../src/utils/logger.js';
 
 describe('MCPHubOAuthProvider redirect URI resolution', () => {
   const originalEnv = process.env;
@@ -313,6 +314,39 @@ describe('createOAuthProvider - scope discovery before first registration (#1227
 });
 
 describe('MCPHubOAuthProvider issuer snapshot', () => {
+  it('publishes shared custom parameters without logging the authorization URL', async () => {
+    const { updatePendingAuthorization } = await import('../../src/services/oauthSettingsStore.js');
+    const log = jest.spyOn(logger, 'log').mockImplementation(() => undefined);
+    try {
+      const provider = new MCPHubOAuthProvider('upstream', {
+        url: 'https://mcp.example.com',
+        oauth: { authorizationParams: { access_type: 'offline', prompt: 'consent' } },
+      });
+      await expect(
+        provider.redirectToAuthorization(
+          new URL('https://login.example.com/authorize?state=private-state&prompt=consent'),
+        ),
+      ).rejects.toThrow('OAuth authorization required');
+      expect(updatePendingAuthorization).toHaveBeenLastCalledWith(
+        'upstream',
+        expect.objectContaining({
+          authorizationUrl:
+            'https://login.example.com/authorize?state=private-state&prompt=consent&access_type=offline',
+        }),
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(
+        /private-state|access_type|login\.example/,
+      );
+      await expect(
+        provider.redirectToAuthorization(
+          new URL('https://login.example.com/authorize?prompt=login'),
+        ),
+      ).rejects.toThrow('conflicts with the authorization URL');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it.each([true, false, undefined])(
     'persists advertised support %s with the flow',
     async (supported) => {

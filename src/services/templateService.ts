@@ -10,6 +10,7 @@ import {
   ServerConfig,
 } from '../types/index.js';
 import { isSkillsDeliveryMode } from '../types/hostedSkill.js';
+import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.js';
 import { getServerDao, getGroupDao } from '../dao/index.js';
 import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { isPrivilegedServerConfig } from '../utils/serverConfigValidation.js';
@@ -184,6 +185,8 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   if (oauth.identityMode) sanitized.identityMode = oauth.identityMode;
   if (oauth.authorizationRelay)
     sanitized.authorizationRelay = structuredClone(oauth.authorizationRelay);
+  const authorizationParams = validateAuthorizationParams(oauth.authorizationParams);
+  if (authorizationParams) sanitized.authorizationParams = authorizationParams;
   if (oauth.authorizationServerMetadata) {
     sanitized.authorizationServerMetadata = structuredClone(oauth.authorizationServerMetadata);
   }

@@ -1,4 +1,8 @@
 import { oauthServerMetadataSchema } from '../utils/oauthServerMetadata.js';
+import {
+  applyAuthorizationParams,
+  validateAuthorizationParams,
+} from '../utils/oauthAuthorizationParams.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { withOAuthPendingAuthLock, withReplicaLock } from './replicaLock.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
@@ -107,6 +111,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       ? { ...serverConfig, oauth: this.personal.config.oauth }
       : serverConfig;
     this._systemInstallBaseUrl = systemInstallBaseUrl;
+    validateAuthorizationParams(this.serverConfig.oauth?.authorizationParams);
   }
 
   /**
@@ -429,7 +434,10 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     await this.settings.updatePendingAuthorization(this.serverName, {
       state,
       codeVerifier,
-      authorizationUrl: authorizationUrl.href,
+      authorizationUrl: applyAuthorizationParams(
+        authorizationUrl,
+        this.serverConfig.oauth?.authorizationParams,
+      ).href,
       issuer: parameters.metadata.issuer,
       issRequired: parameters.metadata.authorization_response_iss_parameter_supported === true,
       clientContinuation: this.explicitAuthorization?.clientContinuation,
@@ -679,10 +687,8 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
    * Instead, we store the URL in ServerInfo for the frontend to access
    */
   async redirectToAuthorization(url: URL): Promise<void> {
-    logger.log('='.repeat(80));
-    logger.log(`OAuth Authorization Required for server: ${this.serverName}`);
-    if (!this.personal) logger.log(`Authorization URL: ${url.toString()}`);
-    logger.log('='.repeat(80));
+    url = applyAuthorizationParams(url, this.serverConfig.oauth?.authorizationParams);
+    logger.log('OAuth authorization required', { serverName: this.serverName });
     let state = url.searchParams.get('state') || undefined;
 
     if (!state) {
@@ -1025,6 +1031,7 @@ const createOAuthProviderUnlocked = async (
         oauth.accessToken ||
         oauth.refreshToken ||
         oauth.authorizationServerMetadata ||
+        oauth.authorizationParams ||
         oauth.authorizationEndpoint ||
         oauth.tokenEndpoint ||
         oauth.dynamicRegistration?.enabled ||

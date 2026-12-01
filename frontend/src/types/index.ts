@@ -304,6 +304,7 @@ export interface ServerConfig {
     };
     resource?: string; // OAuth resource parameter (RFC8707)
     authorizationRelay?: { allowedRedirectOrigins: string[] };
+    authorizationParams?: Record<string, string>;
     authorizationServerMetadata?: {
       issuer: string;
       authorization_endpoint: string;
@@ -489,6 +490,7 @@ export interface ServerFormData {
     accessToken?: string;
     refreshToken?: string;
     authorizationRelay?: { allowedRedirectOrigins: string[] };
+    authorizationParams?: Record<string, string>;
     authorizationServerMetadata?: NonNullable<ServerConfig['oauth']>['authorizationServerMetadata'];
     authorizationEndpoint?: string;
     tokenEndpoint?: string;
@@ -908,6 +910,7 @@ export interface TemplateServerConfig {
     };
     resource?: string;
     authorizationRelay?: { allowedRedirectOrigins: string[] };
+    authorizationParams?: Record<string, string>;
     authorizationServerMetadata?: NonNullable<ServerConfig['oauth']>['authorizationServerMetadata'];
     authorizationEndpoint?: string;
     tokenEndpoint?: string;

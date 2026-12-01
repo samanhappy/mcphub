@@ -137,6 +137,7 @@ const ServerForm = ({
       authorizationEndpoint: oauth?.authorizationEndpoint || '',
       tokenEndpoint: oauth?.tokenEndpoint || '',
       resource: oauth?.resource || '',
+      authorizationParams: oauth?.authorizationParams,
       // Faithful pass-through (#F1): carry non-editable OAuth sub-fields through round-trip.
       ...(oauth?.authorizationRelay && { authorizationRelay: oauth.authorizationRelay }),
       ...(oauth?.authorizationServerMetadata && {

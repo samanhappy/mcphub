@@ -123,6 +123,7 @@ beforeEach(() => {
   delete mockDefinition.oauth!.authorizationServerMetadata;
   delete mockDefinition.oauth!.authorizationEndpoint;
   delete mockDefinition.oauth!.tokenEndpoint;
+  delete mockDefinition.oauth!.authorizationParams;
   delete mockDefinition.oauth!.clientSecret;
   jest.mocked(getServerDao).mockReturnValue({ findById: async () => mockDefinition } as any);
   jest.spyOn(logger, 'log').mockImplementation(() => undefined);
@@ -220,6 +221,7 @@ test('the endpoint pair can start a replacement while failed discovery preserves
   Object.assign(mockDefinition.oauth!, {
     authorizationEndpoint: `${issuer}/authorize`,
     tokenEndpoint: `${issuer}/token`,
+    authorizationParams: { access_type: 'offline', prompt: 'consent' },
   });
   const alice = await provider('alice');
   await alice.provider.saveTokens({
@@ -231,6 +233,8 @@ test('the endpoint pair can start a replacement while failed discovery preserves
   const authorizationUrl = new URL(flow.authorizationUrl!);
   const state = authorizationUrl.searchParams.get('state')!;
   expect(authorizationUrl.origin).toBe(issuer);
+  expect(authorizationUrl.searchParams.get('access_type')).toBe('offline');
+  expect(authorizationUrl.searchParams.get('prompt')).toBe('consent');
   expect(requestedUrls).not.toContain(`${issuer}/.well-known/oauth-authorization-server`);
   expect(tokenRequests).toHaveLength(0);
 
@@ -278,6 +282,20 @@ test('a failed replacement callback preserves the active grant and consumes the 
   });
   expect(restarted.context.config.oauth.pendingAuthorization).toBeUndefined();
   await expect(completePersonalOAuth(state, 'rejected-code')).resolves.toBe(false);
+});
+
+test('changing authorization parameters applies to the next flow without replacing a personal grant', async () => {
+  const alice = await provider('alice');
+  await alice.provider.saveTokens({ access_token: 'existing-access', token_type: 'Bearer' });
+  mockDefinition.oauth!.authorizationParams = { access_type: 'offline' };
+  const started = await startPersonalOAuthFlow(mockDefinition, 'alice');
+  expect(new URL(started.authorizationUrl!).searchParams.get('access_type')).toBe('offline');
+  expect(started.context.config.oauth.accessToken).toBe('existing-access');
+  mockDefinition.oauth!.authorizationParams = { prompt: 'select_account' };
+  const next = await startPersonalOAuthFlow(mockDefinition, 'alice');
+  expect(new URL(next.authorizationUrl!).searchParams.get('access_type')).toBeNull();
+  expect(new URL(next.authorizationUrl!).searchParams.get('prompt')).toBe('select_account');
+  expect(next.context.config.oauth.accessToken).toBe('existing-access');
 });
 
 test('#1432 persists absolute expiry and saves expiry-only changes', async () => {
@@ -992,6 +1010,7 @@ test('OpenAPI personal OAuth exchanges PKCE codes and uses isolated, rotated tok
         authorizationEndpoint: origin + '/authorize',
         tokenEndpoint: origin + '/token',
         redirectUri: origin + '/oauth/callback',
+        authorizationParams: { access_type: 'offline', prompt: 'consent' },
       },
     });
     jest
@@ -1005,6 +1024,8 @@ test('OpenAPI personal OAuth exchanges PKCE codes and uses isolated, rotated tok
       const started = await http.post('/personal/gitlab').set('x-test-user', username).expect(200);
       const url = new URL(started.body.data.authorizationUrl);
       expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+      expect(url.searchParams.get('access_type')).toBe('offline');
+      expect(url.searchParams.get('prompt')).toBe('consent');
       url.searchParams.set('user', username);
       const authorized = await http.get(url.pathname + url.search).expect(302);
       const callback = new URL(authorized.headers.location);
