@@ -230,6 +230,7 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
     const userToDelete = (await userDao.findAll()).find((user) => user.username === username);
     if (userToDelete) await requireOtherEnabledAdmin(userToDelete);
 
+    let mcpService: typeof import('./mcpService.js') | undefined;
     if (userToDelete) {
       await getBearerKeyDao().deleteByOwner(username);
       await revokeUserTokens(username);
@@ -245,6 +246,9 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
       }
       const serverDao = getServerDao();
       const allServers = await serverDao.findAll();
+      if (allServers.some((server) => server.owner === username && server.requiresStdioOwnerGrant === true)) {
+        mcpService = await import('./mcpService.js');
+      }
       for (const server of allServers) {
         if (server.sharedWithUsers?.includes(username)) {
           const sharedWithUsers = server.sharedWithUsers.filter((name) => name !== username);
@@ -265,9 +269,10 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
       }
     }
     if (!userToDelete) return false;
-    const mcpService = await import('./mcpService.js');
     const deleted = await userDao.delete(username);
-    if (deleted) afterCommit(() => mcpService.disconnectStdioServersForUser?.(username));
+    if (deleted && mcpService) {
+      afterCommit(() => mcpService?.disconnectStdioServersForUser?.(username));
+    }
     return deleted;
   }).catch((error) => {
     logger.error('Failed to delete user:', error);
