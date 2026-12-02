@@ -177,6 +177,7 @@ import { usesStdioTransport } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { getGroup } from './sseService.js';
 import { mcpEventBus } from './mcpEventBus.js';
+import { userAccessEvents } from './userAccessEvents.js';
 import { getServerConfigInGroup, normalizeGroupServers } from './groupService.js';
 import {
   enqueueServerCleanup,
@@ -3797,6 +3798,8 @@ export function disconnectStdioServersForUser(username: string): void {
     broadcastPromptListChanged();
   }
 }
+
+userAccessEvents.on('stdioRevoked', disconnectStdioServersForUser);
 
 const { beginOnDemandToolCall, ensureServerReady, shutdownOnDemandServer } =
   createOnDemandLifecycle({

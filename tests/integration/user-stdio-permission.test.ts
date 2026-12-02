@@ -85,7 +85,6 @@ jest.mock('../../src/services/services.js', () => ({
 jest.mock('../../src/services/mcpService.js', () => ({
   addServer: (name: string, config: ServerConfig) => mockAddServer(name, config),
   addOrUpdateServer: (name: string, config: ServerConfig) => mockAddOrUpdateServer(name, config),
-  disconnectStdioServersForUser: (username: string) => mockDisconnectStdioServersForUser(username),
   getServersInfo: async () => [],
   getServerByName: () => undefined,
   updateServerInfoVisibility: jest.fn(),
@@ -120,9 +119,18 @@ import {
   getServerConfig,
   updateServer,
 } from '../../src/controllers/serverController.js';
+import { userAccessEvents } from '../../src/services/userAccessEvents.js';
 import { signDashboardToken } from '../../src/utils/userSession.js';
 
 describe('per-user allowStdioInstall integration flow', () => {
+  beforeAll(() => {
+    userAccessEvents.on('stdioRevoked', mockDisconnectStdioServersForUser);
+  });
+
+  afterAll(() => {
+    userAccessEvents.off('stdioRevoked', mockDisconnectStdioServersForUser);
+  });
+
   const buildApp = () => {
     const app = express();
     app.use(rateLimit({ windowMs: 60_000, limit: 1000 }));

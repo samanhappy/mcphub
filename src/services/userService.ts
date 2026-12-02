@@ -7,6 +7,7 @@ import { IUser } from '../types/index.js';
 import { getBearerKeyDao, getUserDao, getGroupDao, getServerDao } from '../dao/index.js';
 import type { RequestPrincipal } from './authorizationService.js';
 import { logger } from '../utils/logger.js';
+import { userAccessEvents } from './userAccessEvents.js';
 
 // Get all users
 export const getAllUsers = async (): Promise<IUser[]> => {
@@ -193,14 +194,13 @@ export const updateUser = async (
     ) && Boolean(
       (accessUpdate.isAdmin ?? user.isAdmin) || (accessUpdate.allowStdioInstall ?? user.allowStdioInstall),
     );
-    const mcpService = hadStdioPermission && !hasStdioPermission
-      ? await import('./mcpService.js')
-      : undefined;
     if (Object.keys(accessUpdate).length === 0) return userDao.findByUsername(username);
     const updated = await userDao.update(username, accessUpdate);
     if (!updated) return null;
 
-    afterCommit(() => mcpService?.disconnectStdioServersForUser?.(username));
+    if (hadStdioPermission && !hasStdioPermission) {
+      afterCommit(() => userAccessEvents.emit('stdioRevoked', username));
+    }
     if (data.allowStdioInstall !== undefined && data.allowStdioInstall !== Boolean(user.allowStdioInstall)) {
       logger.log('User stdio installation permission changed', {
         actor: actor?.username,
@@ -230,7 +230,6 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
     const userToDelete = (await userDao.findAll()).find((user) => user.username === username);
     if (userToDelete) await requireOtherEnabledAdmin(userToDelete);
 
-    let mcpService: typeof import('./mcpService.js') | undefined;
     if (userToDelete) {
       await getBearerKeyDao().deleteByOwner(username);
       await revokeUserTokens(username);
@@ -246,9 +245,6 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
       }
       const serverDao = getServerDao();
       const allServers = await serverDao.findAll();
-      if (allServers.some((server) => server.owner === username && server.requiresStdioOwnerGrant === true)) {
-        mcpService = await import('./mcpService.js');
-      }
       for (const server of allServers) {
         if (server.sharedWithUsers?.includes(username)) {
           const sharedWithUsers = server.sharedWithUsers.filter((name) => name !== username);
@@ -270,9 +266,7 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
     }
     if (!userToDelete) return false;
     const deleted = await userDao.delete(username);
-    if (deleted && mcpService) {
-      afterCommit(() => mcpService?.disconnectStdioServersForUser?.(username));
-    }
+    if (deleted) afterCommit(() => userAccessEvents.emit('stdioRevoked', username));
     return deleted;
   }).catch((error) => {
     logger.error('Failed to delete user:', error);

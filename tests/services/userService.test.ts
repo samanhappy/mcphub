@@ -15,7 +15,6 @@ const mockUpdateServerVisibility = jest.fn();
 const mockDisconnectStdioServersForUser = jest.fn();
 jest.mock('../../src/services/mcpService.js', () => ({
   updateServerInfoVisibility: mockUpdateServerVisibility,
-  disconnectStdioServersForUser: mockDisconnectStdioServersForUser,
 }));
 
 jest.mock('../../src/dao/index.js', () => ({
@@ -41,9 +40,18 @@ jest.mock('../../src/dao/index.js', () => ({
 
 jest.mock('../../src/models/OAuth.js', () => ({ revokeUserTokens: jest.fn() }));
 
+import { userAccessEvents } from '../../src/services/userAccessEvents.js';
 import { createNewUser, updateUser, deleteUser } from '../../src/services/userService.js';
 
 describe('userService', () => {
+  beforeAll(() => {
+    userAccessEvents.on('stdioRevoked', mockDisconnectStdioServersForUser);
+  });
+
+  afterAll(() => {
+    userAccessEvents.off('stdioRevoked', mockDisconnectStdioServersForUser);
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockFindServers.mockResolvedValue([]);
@@ -205,6 +213,10 @@ describe('userService', () => {
 
       expect(result).toBe(true);
       expect(mockDelete).toHaveBeenCalledWith('user1');
+      expect(mockDisconnectStdioServersForUser).toHaveBeenCalledWith('user1');
+      expect(mockDisconnectStdioServersForUser.mock.invocationCallOrder[0]).toBeGreaterThan(
+        mockDelete.mock.invocationCallOrder[0],
+      );
       expect(mockDeleteBearerKeysByOwner).toHaveBeenCalledWith('user1');
     });
 
