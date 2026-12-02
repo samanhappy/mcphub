@@ -7,20 +7,22 @@ export type BuiltinPublicationItem =
   | Pick<BuiltinResource, 'id' | 'name' | 'uri' | 'groupIds'>;
 export const builtinKinds = ['prompts', 'resources'] as const;
 export type BuiltinKind = (typeof builtinKinds)[number];
-export type BuiltinCatalog = Record<BuiltinKind, BuiltinPublicationItem[]>;
+export type BuiltinCatalog = Partial<Record<BuiltinKind, BuiltinPublicationItem[]>>;
 export type BuiltinSelection = Record<BuiltinKind, Record<string, boolean>>;
 
 interface Props {
   groupId?: string;
-  catalog?: BuiltinCatalog;
+  kind: BuiltinKind;
+  items?: BuiltinPublicationItem[];
   error: string | null;
-  selection: BuiltinSelection;
-  onChange: (kind: BuiltinKind, id: string, selected: boolean) => void;
+  selection: Record<string, boolean>;
+  onChange: (id: string, selected: boolean) => void;
 }
 
 export default function GroupBuiltinPublication({
   groupId,
-  catalog,
+  kind,
+  items,
   error,
   selection,
   onChange,
@@ -35,12 +37,18 @@ export default function GroupBuiltinPublication({
         {error}
       </p>
     );
-  if (!catalog)
+  if (!items)
     return (
       <p role="status" className="hub-sub">
         {t('app.loading')}
       </p>
     );
+
+  const matches = items.filter((item) =>
+    [item.name, 'uri' in item ? item.uri : undefined].some((value) =>
+      value?.toLowerCase().includes(search),
+    ),
+  );
 
   return (
     <div className="space-y-4">
@@ -53,74 +61,55 @@ export default function GroupBuiltinPublication({
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      {builtinKinds.map((kind) => {
-        const items = catalog[kind].filter((item) =>
-          [item.name, 'uri' in item ? item.uri : undefined].some((value) =>
-            value?.toLowerCase().includes(search),
-          ),
-        );
-        return (
-          <section
-            key={kind}
-            aria-labelledby={`group-builtin-${kind}`}
-            className="overflow-hidden rounded-lg border border-[var(--hub-line)]"
-          >
-            <h3
-              id={`group-builtin-${kind}`}
-              className="border-b border-[var(--hub-line)] bg-[var(--hub-bg-2)] px-3 py-2 text-sm font-semibold"
-            >
-              {t(kind === 'prompts' ? 'nav.prompts' : 'nav.resources')}
-            </h3>
-            {items.length ? (
-              <ul className="divide-y divide-[var(--hub-line-2)]">
-                {items.map((item) => {
-                  const selected =
-                    selection[kind][item.id] ??
-                    (groupId !== undefined && Boolean(item.groupIds?.includes(groupId)));
-                  const uri = 'uri' in item ? item.uri : undefined;
-                  return (
-                    <li key={item.id}>
-                      <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-[var(--hub-bg-2)]">
-                        <input
-                          type="checkbox"
-                          className="mt-1"
-                          checked={selected}
-                          onChange={(event) => onChange(kind, item.id, event.target.checked)}
-                        />
-                        <span className="min-w-0 wrap-anywhere">
-                          <span className="block font-medium">{item.name || uri}</span>
-                          {uri && item.name && item.name !== uri && (
-                            <span className="hub-sub block">{uri}</span>
-                          )}
-                          {item.groupIds == null && (
-                            <span className="hub-sub block">
-                              {t(
-                                selected
-                                  ? 'builtinPublication.restrict'
-                                  : 'builtinPublication.globalStatus',
-                              )}
-                            </span>
+      <div className="overflow-hidden rounded-lg border border-[var(--hub-line)]">
+        {matches.length ? (
+          <ul className="divide-y divide-[var(--hub-line-2)]">
+            {matches.map((item) => {
+              const selected =
+                selection[item.id] ??
+                (groupId !== undefined && Boolean(item.groupIds?.includes(groupId)));
+              const uri = 'uri' in item ? item.uri : undefined;
+              return (
+                <li key={item.id}>
+                  <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-[var(--hub-bg-2)]">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={selected}
+                      onChange={(event) => onChange(item.id, event.target.checked)}
+                    />
+                    <span className="min-w-0 wrap-anywhere">
+                      <span className="block font-medium">{item.name || uri}</span>
+                      {uri && item.name && item.name !== uri && (
+                        <span className="hub-sub block">{uri}</span>
+                      )}
+                      {item.groupIds == null && (
+                        <span className="hub-sub block">
+                          {t(
+                            selected
+                              ? 'builtinPublication.restrict'
+                              : 'builtinPublication.globalStatus',
                           )}
                         </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="hub-sub px-3 py-2.5">
-                {t(
-                  catalog[kind].length
-                    ? 'builtinPublication.noResults'
-                    : kind === 'prompts'
-                      ? 'builtinPrompts.noPrompts'
-                      : 'builtinResources.noResources',
-                )}
-              </p>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="hub-sub px-3 py-2.5">
+            {t(
+              items.length
+                ? 'builtinPublication.noResults'
+                : kind === 'prompts'
+                  ? 'builtinPrompts.noPrompts'
+                  : 'builtinResources.noResources',
             )}
-          </section>
-        );
-      })}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

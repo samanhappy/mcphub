@@ -4,7 +4,7 @@
     "title": "Publication MCP",
     "help": "La sélection de groupes limite uniquement la publication MCP. Les utilisateurs connectés peuvent toujours consulter cet élément dans le tableau de bord. Une sélection vide empêche sa publication.",
     "global": "Publier globalement",
-    "groupHelp": "Sélectionnez les invites et ressources intégrées à publier sur le point de terminaison MCP de ce groupe. La sélection d’un élément global le limite à ce groupe.",
+    "groupHelp": "Sélectionnez les éléments intégrés à publier sur le point de terminaison MCP de ce groupe. La sélection d’un élément global le limite à ce groupe.",
     "globalStatus": "Publié globalement",
     "noResults": "Aucun élément ne correspond à la recherche.",
     "saveFailed": "Impossible d’enregistrer la publication MCP. {{message}}",

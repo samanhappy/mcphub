@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import GroupBuiltinPublication, {
   builtinKinds,
   type BuiltinCatalog,
+  type BuiltinKind,
   type BuiltinPublicationItem,
   type BuiltinSelection,
 } from './GroupBuiltinPublication';
@@ -18,7 +19,7 @@ import GroupSkillSelection from './GroupSkillSelection';
 import { apiGet, apiPut, apiRequest } from '@/utils/fetchInterceptor';
 import type { GroupSkillChanges, HostedSkill } from '../../../src/types/hostedSkill';
 
-export type GroupFormSection = 'general' | 'servers' | 'skills' | 'builtins';
+export type GroupFormSection = 'general' | 'servers' | 'skills' | BuiltinKind;
 
 interface GroupFormProps {
   group?: Group;
@@ -49,8 +50,13 @@ const GroupForm = ({
   const [groupId, setGroupId] = useState(group?.id);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const canManageBuiltins = Boolean(auth.user?.isAdmin);
-  const [builtinCatalog, setBuiltinCatalog] = useState<BuiltinCatalog>();
-  const [builtinLoadError, setBuiltinLoadError] = useState<string | null>(null);
+  const builtinKind = section === 'prompts' || section === 'resources' ? section : undefined;
+  const [builtinCatalog, setBuiltinCatalog] = useState<BuiltinCatalog>({});
+  const builtinItems = builtinKind ? builtinCatalog[builtinKind] : undefined;
+  const [builtinLoadError, setBuiltinLoadError] = useState<{
+    kind: BuiltinKind;
+    message: string;
+  } | null>(null);
   const [builtinSelection, setBuiltinSelection] = useState<BuiltinSelection>({
     prompts: {},
     resources: {},
@@ -85,7 +91,7 @@ const GroupForm = ({
   const skillsChanged = changes.add.length + changes.remove.length > 0;
 
   const builtinChanges = builtinKinds.flatMap((kind) =>
-    (builtinCatalog?.[kind] ?? []).flatMap((item) => {
+    (builtinCatalog[kind] ?? []).flatMap((item) => {
       const linked = groupId !== undefined && Boolean(item.groupIds?.includes(groupId));
       const selected = builtinSelection[kind][item.id];
       return typeof selected === 'boolean' && selected !== linked
@@ -95,25 +101,24 @@ const GroupForm = ({
   );
 
   useEffect(() => {
-    if (!canManageBuiltins || section !== 'builtins' || builtinCatalog) return;
+    if (!canManageBuiltins || !builtinKind || builtinItems) return;
     const controller = new AbortController();
     setBuiltinLoadError(null);
-    Promise.all(
-      builtinKinds.map((kind) =>
-        apiGet<ApiResponse<BuiltinPublicationItem[]>>('/' + kind, { signal: controller.signal }),
-      ),
-    ).then(([prompts, resources]) => {
+    apiGet<ApiResponse<BuiltinPublicationItem[]>>(`/${builtinKind}`, {
+      signal: controller.signal,
+    }).then((result) => {
       if (controller.signal.aborted) return;
-      if (!prompts.success || !resources.success) {
-        setBuiltinLoadError(
-          (prompts.success ? resources.message : prompts.message) || t('builtinPublication.failed'),
-        );
+      if (!result.success) {
+        setBuiltinLoadError({
+          kind: builtinKind,
+          message: result.message || t('builtinPublication.failed'),
+        });
       } else {
-        setBuiltinCatalog({ prompts: prompts.data ?? [], resources: resources.data ?? [] });
+        setBuiltinCatalog((current) => ({ ...current, [builtinKind]: result.data ?? [] }));
       }
     });
     return () => controller.abort();
-  }, [builtinCatalog, canManageBuiltins, section, t]);
+  }, [builtinItems, builtinKind, canManageBuiltins, t]);
 
   useEffect(() => {
     const element = dialog.current;
@@ -174,18 +179,15 @@ const GroupForm = ({
         const result = await apiPut<ApiResponse<BuiltinPublicationItem>>(endpoint, { linked });
         const updated = result.data;
         if (!result.success || !updated) {
-          setSection('builtins');
+          setSection(kind);
           throw new Error(
             `${item.name || ('uri' in item ? item.uri : item.id)} · ${result.message || t('builtinPublication.failed')}`,
           );
         }
-        setBuiltinCatalog(
-          (catalog) =>
-            catalog && {
-              ...catalog,
-              [kind]: catalog[kind].map((entry) => (entry.id === item.id ? updated : entry)),
-            },
-        );
+        setBuiltinCatalog((catalog) => ({
+          ...catalog,
+          [kind]: catalog[kind]?.map((entry) => (entry.id === item.id ? updated : entry)),
+        }));
         setBuiltinSelection((current) => {
           const remaining = { ...current[kind] };
           delete remaining[item.id];
@@ -280,7 +282,12 @@ const GroupForm = ({
                 ['general', 'groups.generalSettings'],
                 ['servers', 'nav.servers'],
                 ['skills', 'skills.title'],
-                ...(canManageBuiltins ? [['builtins', 'builtinPublication.title'] as const] : []),
+                ...(canManageBuiltins
+                  ? ([
+                      ['prompts', 'nav.prompts'],
+                      ['resources', 'nav.resources'],
+                    ] as const)
+                  : []),
               ] as const
             ).map(([item, label]) => (
               <button
@@ -312,16 +319,17 @@ const GroupForm = ({
             disabled={isSubmitting}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2 [scrollbar-gutter:stable]"
           >
-            {section === 'builtins' && canManageBuiltins && (
+            {builtinKind && canManageBuiltins && (
               <GroupBuiltinPublication
                 groupId={groupId}
-                catalog={builtinCatalog}
-                error={builtinLoadError}
-                selection={builtinSelection}
-                onChange={(kind, id, selected) =>
+                kind={builtinKind}
+                items={builtinItems}
+                error={builtinLoadError?.kind === builtinKind ? builtinLoadError.message : null}
+                selection={builtinSelection[builtinKind]}
+                onChange={(id, selected) =>
                   setBuiltinSelection((current) => ({
                     ...current,
-                    [kind]: { ...current[kind], [id]: selected },
+                    [builtinKind]: { ...current[builtinKind], [id]: selected },
                   }))
                 }
               />

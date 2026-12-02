@@ -4,7 +4,7 @@
     "title": "MCP yayını",
     "help": "Grup seçimi yalnızca MCP yayınını sınırlar. Oturum açan kullanıcılar bu öğeyi kontrol panelinden okumaya devam edebilir. Grup seçilmezse öğe yayımlanmaz.",
     "global": "Genel olarak yayımla",
-    "groupHelp": "Bu grubun MCP uç noktası üzerinden yayımlanacak yerleşik istemleri ve kaynakları seçin. Genel bir öğeyi seçmek, öğeyi bu grupla sınırlar.",
+    "groupHelp": "Bu grubun MCP uç noktası üzerinden yayımlanacak yerleşik öğeleri seçin. Genel bir öğeyi seçmek, öğeyi bu grupla sınırlar.",
     "globalStatus": "Genel olarak yayımlanıyor",
     "noResults": "Aramanızla eşleşen öğe yok.",
     "saveFailed": "MCP yayını kaydedilemedi. {{message}}",
