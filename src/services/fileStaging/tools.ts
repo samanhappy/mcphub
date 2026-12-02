@@ -8,6 +8,8 @@ export const STAGING_TOOL_PREFIX = 'mcphub_file_';
 
 export interface StagingToolTargetSummary {
   serverName: string;
+  /** Route-exposed server name / alias when distinct from `serverName`. */
+  exposedServerName?: string;
   serverId: string;
   shared: boolean;
 }
@@ -179,9 +181,17 @@ const selectTarget = (
   requested: unknown,
 ): StagingToolTargetSummary => {
   if (typeof requested === 'string' && requested.trim()) {
-    const match = targets.find((target) => target.serverName === requested.trim());
-    if (!match) throw new StagingError('server-mismatch', 'Server is not a staging target');
-    return match;
+    const trimmed = requested.trim();
+    const routeNameOf = (target: StagingToolTargetSummary) =>
+      target.exposedServerName?.trim() || target.serverName;
+    const exposedMatches = targets.filter((target) => routeNameOf(target) === trimmed);
+    if (exposedMatches.length === 1) return exposedMatches[0];
+    if (exposedMatches.length > 1) {
+      throw new StagingError('server-mismatch', 'Server is not a staging target');
+    }
+    const internalMatches = targets.filter((target) => target.serverName === trimmed);
+    if (internalMatches.length === 1) return internalMatches[0];
+    throw new StagingError('server-mismatch', 'Server is not a staging target');
   }
   if (targets.length === 1) return targets[0];
   throw new StagingError('server-mismatch', 'A server is required when the route has several');

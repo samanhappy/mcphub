@@ -695,6 +695,167 @@ describe('hub staging tools at the public MCP entry points', () => {
     expect(JSON.stringify(listed.tools)).not.toContain('[File staging');
   });
 
+  it('guides multi-target routes with exact server aliases and accepts them on upload tools', async () => {
+    mockGetSystemConfig.mockResolvedValue({
+      normalizeToolNames: true,
+      install: { baseUrl: 'https://hub.example' },
+    });
+    mockGetFileStagingSettings.mockResolvedValue({
+      enabled: true,
+      maxFileBytes: 104857600,
+      inlineMaxBytes: 1048576,
+      perUserQuotaBytes: 1073741824,
+      uploadTtlSeconds: 900,
+    } as any);
+    const createReadyRef = jest.fn(async () => ({
+      ref: 'mcpfile://11111111-1111-4111-8111-111111111111',
+      state: 'ready',
+      size: 1,
+    }));
+    const createUploadLink = jest.fn(async () => ({
+      record: { ref: 'mcpfile://22222222-2222-4222-8222-222222222222', state: 'reserved' },
+      token: 'tok-1',
+      expiresAt: '2026-12-03T00:00:00.000Z',
+    }));
+    mockGetStagingStateStore.mockResolvedValue({ createReadyRef, createUploadLink } as any);
+
+    const first = makeListedStagingServer();
+    const second = makeListedStagingServer();
+    second.name = 'sftp-box';
+    second.config.id = '44444444-4444-4444-4444-444444444444';
+    second.tools = [
+      {
+        name: 'sftp-box-upload',
+        description: 'sftp upload',
+        inputSchema: structuredClone(first.tools[0].inputSchema),
+      },
+    ];
+    mcpService.setServerInfosForTest([first, second]);
+    mockFindServerById.mockImplementation(async (name) =>
+      name === first.name ? first.config : name === second.name ? second.config : undefined,
+    );
+    mockFindGroupByName.mockImplementation(async (name) =>
+      name === 'team'
+        ? {
+            id: 'team-1',
+            name,
+            servers: [
+              { name: first.name, alias: 'files-a', preserveToolNames: true, pinnedTools: ['upload'] },
+              { name: second.name, alias: 'files-b', pinnedTools: ['upload'] },
+            ],
+          }
+        : undefined,
+    );
+
+    const listed = await listTools('$smart/team');
+    const pinnedUpload = listed.tools.find((tool) => tool.name === 'upload');
+    const secondUpload = listed.tools.find((tool) => tool.name === 'files-b-upload');
+    expect(pinnedUpload?.description).toContain(
+      'Pass server "files-a" to mcphub_file_upload and mcphub_file_request_upload.',
+    );
+    expect(secondUpload?.description).toContain(
+      'Pass server "files-b" to mcphub_file_upload and mcphub_file_request_upload.',
+    );
+
+    const uploadedByAlias = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'a.txt', content_base64: 'YQ==', server: 'files-a' },
+        },
+      },
+      { sessionId: 's1', group: '$smart/team' },
+    );
+    expect(uploadedByAlias.isError).toBeFalsy();
+    expect(createReadyRef).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: first.name,
+        serverId: first.config.id,
+      }),
+      expect.any(Buffer),
+    );
+
+    const linkByAlias = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_request_upload',
+          arguments: { filename: 'b.txt', server: 'files-b' },
+        },
+      },
+      { sessionId: 's1', group: '$smart/team' },
+    );
+    expect(linkByAlias.isError).toBeFalsy();
+    expect(createUploadLink).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: second.name,
+        serverId: second.config.id,
+      }),
+      900,
+    );
+
+    const uploadedByInternalName = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'c.txt', content_base64: 'YQ==', server: first.name },
+        },
+      },
+      { sessionId: 's1', group: '$smart/team' },
+    );
+    expect(uploadedByInternalName.isError).toBeFalsy();
+
+    // Ambiguous group aliases fall back to internal server names in hints and fail closed on alias calls.
+    mockFindGroupByName.mockImplementation(async (name) =>
+      name === 'team'
+        ? {
+            id: 'team-1',
+            name,
+            servers: [
+              { name: first.name, alias: 'dup' },
+              { name: second.name, alias: 'dup' },
+            ],
+          }
+        : undefined,
+    );
+    const dupListed = await listTools('team');
+    expect(dupListed.tools.find((tool) => tool.name === 'dup-upload')?.description).toContain(
+      `Pass server "${first.name}" to mcphub_file_upload and mcphub_file_request_upload.`,
+    );
+    const ambiguousCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'd.txt', content_base64: 'YQ==', server: 'dup' },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(ambiguousCall.isError).toBe(true);
+    expect(textOf(ambiguousCall)).toBe('Staging reference not found');
+    expect(createReadyRef).toHaveBeenCalledTimes(2);
+  });
+
+  it('omits staging annotations and hub tools when all declared params fail known schema checks', async () => {
+    enableStaging();
+    const server = makeListedStagingServer();
+    server.config.tools = {
+      upload: {
+        enabled: true,
+        fileStaging: { enabled: true, inputParams: ['missingPath'] },
+      },
+    };
+    registerListedServer(server);
+
+    const listed = await listTools();
+
+    expect(listed.stagingTools).toBeUndefined();
+    expect(listed.tools.map((tool) => tool.name)).toEqual([
+      'shared-cred-upload',
+      'shared-cred-list',
+    ]);
+    expect(JSON.stringify(listed.tools)).not.toContain('[File staging');
+  });
+
   it('surfaces the hub tools in a $smart search_tools answer', async () => {
     enableStaging();
     mcpService.setServerInfosForTest([makeSshStagingServer(undefined)]);

@@ -391,4 +391,100 @@ describe('staged upstream tools through Smart Routing MCP requests', () => {
       expect(JSON.stringify(tool)).not.toMatch(/File staging|hiddenPath|hiddenOptions/);
     }
   });
+
+  it('includes the exposed server alias in search and describe hints for multi-target routes', async () => {
+    const secondConfig: ServerConfig = {
+      ...config,
+      id: '44444444-4444-4444-4444-444444444444',
+      tools: {
+        sync: {
+          enabled: true,
+          fileStaging: { enabled: true, inputParams: ['localPath'] },
+        },
+      },
+    };
+    const secondTool: Tool = {
+      name: 'sftp-sync',
+      description: 'Sync files',
+      inputSchema: { type: 'object', properties: { localPath: { type: 'string' } } },
+    };
+    const secondServer: ServerInfo = {
+      name: 'sftp',
+      status: 'connected',
+      enabled: true,
+      version: '1.11.0',
+      error: null,
+      tools: [secondTool],
+      prompts: [],
+      resources: [],
+      createTime: 0,
+      config: secondConfig,
+    };
+    group.servers = [
+      { name: server.name, alias: 'files' },
+      { name: secondServer.name, alias: 'archive' },
+    ];
+    mockFindServer.mockImplementation(async (name) =>
+      name === server.name ? config : name === secondServer.name ? secondConfig : undefined,
+    );
+    mockFindServers.mockResolvedValue([
+      { ...config, name: server.name },
+      { ...secondConfig, name: secondServer.name },
+    ]);
+    setServerInfosForTest([server, secondServer]);
+    initSmartRoutingService(
+      () => [server, secondServer],
+      async (_serverName, tools) => tools,
+      async (_group, _serverName, tools) => tools,
+    );
+
+    const discovered = await getDiscoveredTools('$smart/team', 'files-transfer');
+
+    for (const tool of discovered) {
+      expect(tool?.serverName).toBe('files');
+      expect(tool?.description).toContain(
+        'Pass server "files" to mcphub_file_upload and mcphub_file_request_upload.',
+      );
+    }
+  });
+
+  it.each<[reason: string, patch: () => void]>([
+    [
+      'missing parameter',
+      () => {
+        config.tools = {
+          transfer: {
+            enabled: true,
+            description: 'Configured transfer description',
+            fileStaging: { enabled: true, inputParams: ['nonexistent'] },
+          },
+        };
+      },
+    ],
+    [
+      'non-string parameter',
+      () => {
+        upstreamTool.inputSchema = {
+          ...upstreamTool.inputSchema,
+          properties: {
+            ...upstreamTool.inputSchema.properties,
+            localPath: { type: 'number', description: 'Source path' },
+          },
+        };
+      },
+    ],
+  ])('omits search and describe staging hints when the schema rejects a declaration (%s)', async (_reason, patch) => {
+    const originalSchema = upstreamTool.inputSchema;
+    try {
+      patch();
+      const discovered = await getDiscoveredTools('$smart', upstreamTool.name);
+
+      for (const tool of discovered) {
+        expect(tool?.description).toBe('Configured transfer description');
+        expect(JSON.stringify(tool)).not.toContain('[File staging');
+      }
+    } finally {
+      upstreamTool.inputSchema = originalSchema;
+    }
+  });
 });

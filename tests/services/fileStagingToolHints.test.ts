@@ -98,18 +98,65 @@ describe('annotateStagedToolDefinition', () => {
     expect(annotateStagedToolDefinition(annotated, spec)).toBe(annotated);
   });
 
-  it('skips missing paths, boolean schemas, and non-object intermediates', () => {
+  it('suppresses all staging hints when a declared path is missing, non-string, false, or traverses a non-object', () => {
+    const missingTool = {
+      description: 'Transfer.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          flag: false,
+          count: { type: 'number' },
+          options: { type: 'string' },
+          validPath: { type: 'string' },
+        },
+      },
+    };
+
+    expect(annotateStagedToolDefinition(missingTool, { inputParams: ['missing'] })).toBe(
+      missingTool,
+    );
+    expect(annotateStagedToolDefinition(missingTool, { inputParams: ['flag'] })).toBe(missingTool);
+    expect(annotateStagedToolDefinition(missingTool, { inputParams: ['options.dest'] })).toBe(
+      missingTool,
+    );
+    expect(annotateStagedToolDefinition(missingTool, { outputParams: ['count'] })).toBe(
+      missingTool,
+    );
+    expect(
+      annotateStagedToolDefinition(missingTool, {
+        inputParams: ['validPath'],
+        outputParams: ['missing'],
+      }),
+    ).toBe(missingTool);
+    expect(
+      annotateStagedToolDefinition(
+        {
+          description: 'Boolean schema leaf.',
+          inputSchema: { type: 'object', properties: { flag: true } },
+        },
+        { inputParams: ['flag'] },
+      ).description,
+    ).toMatch(/^Boolean schema leaf\.\n\n\[File staging\]/);
+  });
+
+  it('documents the exact server argument when multiple staging targets exist', () => {
     const tool = {
-      description: '',
-      inputSchema: { properties: { flag: true, options: { type: 'string' } } },
+      name: 'upload',
+      description: 'Upload a file.',
+      inputSchema: { type: 'object', properties: { localPath: { type: 'string' } } },
     };
 
     const annotated = annotateStagedToolDefinition(tool, {
-      inputParams: ['missing', 'flag', 'options.dest'],
+      inputParams: ['localPath'],
+      server: 'transfers',
     });
 
-    expect(annotated.description).toMatch(/^\[File staging\]/);
-    expect(annotated.inputSchema).toBe(tool.inputSchema);
+    expect(annotated.description).toContain(
+      'Pass server "transfers" to mcphub_file_upload and mcphub_file_request_upload.',
+    );
+    expect(
+      annotateStagedToolDefinition(annotated, { inputParams: ['localPath'], server: 'transfers' }),
+    ).toBe(annotated);
   });
 
   it('adds only the description when a tool has no input schema', () => {

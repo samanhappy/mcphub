@@ -15,6 +15,7 @@ import {
 import { resolveStagingPrincipal } from './identity.js';
 import { applyRewrite, planRewrite } from './rewrite.js';
 import { getFileStagingSettings, getStagingStateStore } from './settings.js';
+import { findInvalidStagedParamInSchema } from './toolHints.js';
 import { StagingError } from './types.js';
 
 /**
@@ -60,24 +61,6 @@ export const resolveStagingServerId = (config: ServerConfig, name: string): stri
 const errorText = (error: unknown): string => {
   if (error instanceof StagingError) return error.message;
   return 'File staging request failed';
-};
-
-/** Resolve the declared JSON-Schema type at a dot path; null means "unknown". */
-const schemaTypeAt = (
-  properties: Record<string, any>,
-  param: string,
-): string | null | undefined => {
-  let node: any = { type: 'object', properties };
-  for (const segment of param.split('.')) {
-    if (!node || typeof node !== 'object') return null;
-    const next =
-      node.properties && typeof node.properties === 'object'
-        ? node.properties[segment]
-        : undefined;
-    if (!next) return undefined;
-    node = next;
-  }
-  return typeof node?.type === 'string' ? node.type : null;
 };
 
 /** The staging target for one concrete tool call, or undefined for a normal call. */
@@ -132,25 +115,14 @@ export const resolveStagedCall = async (
     name.startsWith(prefix) ? name.slice(prefix.length) : name;
   const wanted = bareName(toolName);
   const toolDefinition = serverInfo.tools.find((tool) => bareName(tool.name) === wanted);
-  const properties = toolDefinition?.inputSchema?.properties;
-  if (properties && typeof properties === 'object') {
-    for (const param of declared) {
-      const type = schemaTypeAt(properties as Record<string, any>, param);
-      if (type === undefined) {
-        throw new StagingError(
-          'invalid-ref',
-          `Staged parameter "${param}" is not part of the tool input schema`,
-        );
-      }
-      // A ref is a string. A declared number/boolean parameter can never carry
-      // one, so the configuration is wrong and the call must not be rewritten.
-      if (type !== null && type !== 'string') {
-        throw new StagingError(
-          'invalid-ref',
-          `Staged parameter "${param}" is declared as ${type}, not a string`,
-        );
-      }
-    }
+  const invalid = findInvalidStagedParamInSchema(toolDefinition?.inputSchema, declared);
+  if (invalid) {
+    throw new StagingError(
+      'invalid-ref',
+      invalid.reason === 'missing'
+        ? `Staged parameter "${invalid.param}" is not part of the tool input schema`
+        : `Staged parameter "${invalid.param}" is declared as ${invalid.declaredType}, not a string`,
+    );
   }
   return {
     serverName: serverInfo.name,

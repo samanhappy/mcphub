@@ -35,7 +35,10 @@ import {
   isStagingRuntimeSupported,
 } from './fileStaging/settings.js';
 import { StagingError } from './fileStaging/types.js';
-import { annotateStagedToolDefinition } from './fileStaging/toolHints.js';
+import {
+  annotateStagedToolDefinition,
+  findInvalidStagedParamInSchema,
+} from './fileStaging/toolHints.js';
 import {
   STAGING_TOOL_DEFINITIONS,
   executeStagingTool,
@@ -3902,6 +3905,7 @@ interface StagingToolTarget {
 
 interface StagingTarget {
   serverName: string;
+  exposedServerName: string;
   serverId: string;
   shared: boolean;
   tools: StagingToolTarget[];
@@ -3998,6 +4002,11 @@ const resolveStagingTargets = async (group: string | undefined): Promise<Staging
     for (const tool of visibleTools) {
       const toolConfig = findToolConfig(config.tools, serverInfo.name, tool.name, runtimeNames);
       if (toolConfig?.enabled === false || !toolConfig?.fileStaging?.enabled) continue;
+      const declared = [
+        ...(toolConfig.fileStaging.inputParams ?? []),
+        ...(toolConfig.fileStaging.outputParams ?? []),
+      ];
+      if (findInvalidStagedParamInSchema(tool.inputSchema, declared)) continue;
       // Required parameters stay visible via applyHiddenParams, so keep their staging hints too.
       const hidden = new Set(getEffectiveHiddenParams(tool.inputSchema, toolConfig));
       const isVisible = (param: string) => {
@@ -4015,6 +4024,7 @@ const resolveStagingTargets = async (group: string | undefined): Promise<Staging
     if (staged.length === 0) continue;
     targets.push({
       serverName: serverInfo.name,
+      exposedServerName: groupConfig?.alias?.trim() || serverInfo.name,
       serverId: resolveStagingServerId(config, serverInfo.name),
       shared: config.staging?.shared === true,
       tools: staged,
@@ -4081,11 +4091,27 @@ const withStagingTools = async (
   if (!username || targets.length === 0 || !(await hasStagingPrincipal(username))) {
     return { tools: await withSkillTools(group, tools.map(({ tool }) => tool)) };
   }
+  const exposedCounts = new Map<string, number>();
+  for (const target of targets) {
+    exposedCounts.set(
+      target.exposedServerName,
+      (exposedCounts.get(target.exposedServerName) ?? 0) + 1,
+    );
+  }
+  const serverArgFor = (target: StagingTarget): string | undefined => {
+    if (targets.length <= 1) return undefined;
+    return exposedCounts.get(target.exposedServerName) === 1
+      ? target.exposedServerName
+      : target.serverName;
+  };
   const targetsByServer = new Map(
-    targets.map(({ serverName, tools }) => [
-      serverName,
-      new Map(tools.map((spec) => [spec.exposedName, spec])),
-    ]),
+    targets.map((target) => {
+      const serverArg = serverArgFor(target);
+      return [
+        target.serverName,
+        new Map(target.tools.map((spec) => [spec.exposedName, { ...spec, server: serverArg }])),
+      ];
+    }),
   );
   const annotateTool: StagedToolAnnotator = (tool, serverName) => {
     if (isReservedStagingName(tool.name) || isReservedSkillToolName(tool.name)) return tool;
@@ -4184,6 +4210,7 @@ const handleHubStagingCall = async (request: any, extra: any) => {
     return await executeStagingTool(name, request?.params?.arguments ?? {}, {
       targets: targets.map((target) => ({
         serverName: target.serverName,
+        exposedServerName: target.exposedServerName,
         serverId: target.serverId,
         shared: target.shared,
       })),
