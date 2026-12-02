@@ -33,7 +33,7 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 即使开启了 `allowStdioInstall`，仅限管理员的高级服务器能力仍保持管理员独占，包括调用方请求头转发（`passthroughHeaders`）、HTTP OAuth 令牌端点例外（`oauth.allowInsecureTokenEndpoint`）、OAuth 授权中继（`oauth.authorizationRelay`）、共享文件暂存（`staging.shared`）以及 `.mcpb` 上传（`/api/mcpb/upload`）。普通用户的 `stdio` 服务器也不会继承主进程的 `process.env` 环境变量。
 
-权限变更会立即对现有会话生效。撤销 `allowStdioInstall`（或取消未开启 `allowStdioInstall` 用户的管理员角色）会立即断开该用户正在运行的 `stdio` 服务器，并阻止后续启动或修改，直至重新授权。PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请先执行 `docs/migrations/0014-user-stdio-permission.sql`。
+权限变更对现有会话立即生效。撤销 `allowStdioInstall`（或取消未获该授权的用户的管理员身份）会断开该用户自行安装的 `stdio` 服务，并在恢复权限前阻止重新启动。此功能上线前的配置和管理员保存的配置保留原有运行资格。普通用户保存 `stdio` 配置后，该配置的运行依赖其授权。使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署应在升级前应用 `docs/migrations/0014-user-stdio-permission.sql`。
 
 内置 OAuth token 可用于 MCP 传输接口及 `/oauth/userinfo`，不能访问 `/api/*` 管理接口。管理操作请使用 Dashboard JWT、Better Auth session、已配置的 forward auth 或系统级全访问 bearer key。
 

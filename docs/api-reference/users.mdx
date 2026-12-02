@@ -98,7 +98,7 @@ Returns `404` if the user does not exist.
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `isAdmin` | boolean | Promote/demote the user. |
-| `allowStdioInstall` | boolean | Grant or revoke permission for a non-admin user to create, modify, import, and run their own `stdio` servers. Revoking disconnects the user's running `stdio` servers immediately. |
+| `allowStdioInstall` | boolean | Grant or revoke permission for a non-admin user to create, modify, import, and run their own `stdio` servers. Revoking blocks calls to the user's self-installed `stdio` servers and disconnects their processes. Administrator-managed servers retain their runtime eligibility. |
 | `userGroups` | string[] | Replace case-sensitive user-group memberships (admin only). Empty array removes all memberships; names are trimmed and deduplicated. |
 | `newPassword` | string | Replace the user's password. Must satisfy the password policy. |
 

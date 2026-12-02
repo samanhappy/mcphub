@@ -48,6 +48,7 @@ jest.mock('../../src/services/sseService.js', () => ({
   getGroup: jest.fn(),
 }));
 
+const mockFindUser = jest.fn();
 const mockServerDao = {
   findById: jest.fn(),
   findAll: jest.fn(() => Promise.resolve([] as any[])),
@@ -56,6 +57,7 @@ const mockServerDao = {
 
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: jest.fn(() => mockServerDao),
+  getUserDao: () => ({ findByUsername: mockFindUser }),
   getSystemConfigDao: jest.fn(() => ({
     get: jest.fn(),
   })),
@@ -204,6 +206,30 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
     } as any]);
     await reconcileReplicaServers([declaration]);
     expect(getServerByName('test-server')?.enabled).not.toBe(false);
+    expect(mockClientConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes an unchanged stdio runtime when another replica revokes its owner grant', async () => {
+    const declaration = { name: 'test-server', owner: 'alice', command: 'node', requiresStdioOwnerGrant: true };
+    const close = jest.fn();
+    setServerInfosForTest([{
+      name: declaration.name,
+      status: 'connected',
+      error: null,
+      tools: [], prompts: [], resources: [], createTime: 1,
+      config: declaration,
+      client: { close },
+    } as any]);
+    mockFindUser.mockResolvedValue({ username: 'alice', allowStdioInstall: false });
+
+    await reconcileReplicaServers([declaration]);
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(getServerByName(declaration.name)?.status).toBe('disconnected');
+    expect(mockClientConnect).not.toHaveBeenCalled();
+
+    mockFindUser.mockResolvedValue({ username: 'alice', allowStdioInstall: true });
+    await reconcileReplicaServers([declaration]);
     expect(mockClientConnect).toHaveBeenCalledTimes(1);
   });
 

@@ -38,6 +38,7 @@ export const CONNECTION_RELEVANT_CONFIG_FIELDS = [
   'type',
   'url',
   'command',
+  'requiresStdioOwnerGrant',
   'args',
   'env',
   'headers',
@@ -75,6 +76,7 @@ export const toConnectionRelevantConfig = (
   // staging root. Toggling `fileStaging.enabled` on one tool changes the
   // effective cwd, so it must count as a connection-relevant edit even though
   // `tools` itself is otherwise a read-time override (#1056).
+  picked.requiresStdioOwnerGrant = normalized.requiresStdioOwnerGrant === true ? true : undefined;
   picked.stagedTools = hasStagedTools(normalized as ServerConfig);
   const comparable = stripUndefinedDeep(picked) as Record<string, unknown>;
   // Treat the default request timeout (60000, the dashboard form default) as

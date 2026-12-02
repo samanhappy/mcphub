@@ -40,6 +40,9 @@ export class Server {
   @Column({ type: 'varchar', length: 500, nullable: true })
   command?: string;
 
+  @Column({ name: 'requires_stdio_owner_grant', type: 'boolean', default: false })
+  requiresStdioOwnerGrant?: boolean;
+
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   args?: string[];
 

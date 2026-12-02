@@ -7,7 +7,6 @@ import { IUser } from '../types/index.js';
 import { getBearerKeyDao, getUserDao, getGroupDao, getServerDao } from '../dao/index.js';
 import type { RequestPrincipal } from './authorizationService.js';
 import { logger } from '../utils/logger.js';
-import { isStdioServerConfig } from '../utils/serverConfigValidation.js';
 
 // Get all users
 export const getAllUsers = async (): Promise<IUser[]> => {
@@ -79,9 +78,11 @@ export class UserAdminConflict extends Error {}
 
 let pendingFileMutation: Promise<unknown> = Promise.resolve();
 
-const withUserAdminLock = async <T>(run: () => Promise<T>): Promise<T> => {
+const withUserAdminLock = async <T>(
+  run: (afterCommit: (action: () => void) => void) => Promise<T>,
+): Promise<T> => {
   if (!(getUserDao() instanceof UserDaoDbImpl)) {
-    const mutation = pendingFileMutation.then(run);
+    const mutation = pendingFileMutation.then(() => run((action) => action()));
     pendingFileMutation = mutation.catch(() => undefined);
     return mutation;
   }
@@ -89,15 +90,18 @@ const withUserAdminLock = async <T>(run: () => Promise<T>): Promise<T> => {
   const existing = databaseTransaction.getStore();
   if (existing?.isTransactionActive) {
     await existing.query('SELECT pg_advisory_xact_lock(1527, 0)');
-    return run();
+    // Replica reconciliation closes affected runtimes after the request commits.
+    return run(() => undefined);
   }
 
   const runner = getAppDataSource().createQueryRunner();
   try {
     await runner.startTransaction();
     await runner.query('SELECT pg_advisory_xact_lock(1527, 0)');
-    const result = await databaseTransaction.run(runner, run);
+    const committed: Array<() => void> = [];
+    const result = await databaseTransaction.run(runner, () => run((action) => committed.push(action)));
     await runner.commitTransaction();
+    for (const action of committed) action();
     return result;
   } catch (error) {
     if (runner.isTransactionActive) await runner.rollbackTransaction();
@@ -132,7 +136,7 @@ export const updateUser = async (
   },
   actor?: RequestPrincipal,
 ): Promise<IUser | null> => {
-  return withUserAdminLock(async () => {
+  return withUserAdminLock(async (afterCommit) => {
     const userDao = getUserDao();
     const user = await userDao.findByUsername(username);
     if (!user) return null;
@@ -155,31 +159,6 @@ export const updateUser = async (
       if (!(await userDao.update(username, { userGroups: data.userGroups }))) return null;
     }
 
-    // Update admin status if provided
-    if (data.isAdmin !== undefined) {
-      const result = await userDao.update(username, { isAdmin: data.isAdmin });
-      if (!result) {
-        return null;
-      }
-    }
-
-    // Update stdio installation permission if provided
-    if (data.allowStdioInstall !== undefined) {
-      const result = await userDao.update(username, {
-        allowStdioInstall: data.allowStdioInstall,
-      });
-      if (!result) {
-        return null;
-      }
-      if (data.allowStdioInstall !== Boolean(user.allowStdioInstall)) {
-        logger.log('User stdio installation permission changed', {
-          actor: actor?.username,
-          target: username,
-          allowStdioInstall: data.allowStdioInstall,
-        });
-      }
-    }
-
     // Update email if provided
     if (data.email !== undefined) {
       const result = await userDao.update(username, { email: data.email || null });
@@ -196,53 +175,53 @@ export const updateUser = async (
       }
     }
 
-    let finalUser: IUser | null;
-    if (data.disabled !== undefined && data.disabled !== Boolean(user.disabled)) {
-      if (data.disabled) await revokeUserAuthorizationCodes(username);
-      const updated = await userDao.update(username, {
-        disabled: data.disabled,
-        ...(data.disabled
-          ? {
-              suspendedAt: new Date(
-                Math.max(Date.now(), (Date.parse(user.suspendedAt ?? '') || 0) + 1),
-              ).toISOString(),
-            }
-          : {}),
+    const accessUpdate: Partial<IUser> = {};
+    if (data.isAdmin !== undefined) accessUpdate.isAdmin = data.isAdmin;
+    if (data.allowStdioInstall !== undefined) accessUpdate.allowStdioInstall = data.allowStdioInstall;
+    const statusChanged = data.disabled !== undefined && data.disabled !== Boolean(user.disabled);
+    if (statusChanged) {
+      accessUpdate.disabled = data.disabled;
+      if (data.disabled) {
+        await revokeUserAuthorizationCodes(username);
+        accessUpdate.suspendedAt = new Date(
+          Math.max(Date.now(), (Date.parse(user.suspendedAt ?? '') || 0) + 1),
+        ).toISOString();
+      }
+    }
+    const hasStdioPermission = !(
+      accessUpdate.disabled ?? user.disabled
+    ) && Boolean(
+      (accessUpdate.isAdmin ?? user.isAdmin) || (accessUpdate.allowStdioInstall ?? user.allowStdioInstall),
+    );
+    const mcpService = hadStdioPermission && !hasStdioPermission
+      ? await import('./mcpService.js')
+      : undefined;
+    if (Object.keys(accessUpdate).length === 0) return userDao.findByUsername(username);
+    const updated = await userDao.update(username, accessUpdate);
+    if (!updated) return null;
+
+    afterCommit(() => mcpService?.disconnectStdioServersForUser?.(username));
+    if (data.allowStdioInstall !== undefined && data.allowStdioInstall !== Boolean(user.allowStdioInstall)) {
+      logger.log('User stdio installation permission changed', {
+        actor: actor?.username,
+        target: username,
+        allowStdioInstall: data.allowStdioInstall,
       });
-      if (!updated) return null;
+    }
+    if (statusChanged) {
       logger.log('User account status changed', {
         actor: actor?.username,
         target: username,
         disabled: data.disabled,
       });
-      finalUser = updated;
-    } else {
-      finalUser = await userDao.findByUsername(username);
     }
-
-    const effectiveDisabled = data.disabled !== undefined ? data.disabled : Boolean(user.disabled);
-    const effectiveIsAdmin = data.isAdmin !== undefined ? data.isAdmin : Boolean(user.isAdmin);
-    const effectiveAllowStdio =
-      data.allowStdioInstall !== undefined
-        ? data.allowStdioInstall
-        : Boolean(user.allowStdioInstall);
-    const hasStdioPermission =
-      !effectiveDisabled && Boolean(effectiveIsAdmin || effectiveAllowStdio);
-
-    if (hadStdioPermission && !hasStdioPermission) {
-      const mcpService = await import('./mcpService.js');
-      (
-        mcpService as { disconnectStdioServersForUser?: (owner: string) => void }
-      ).disconnectStdioServersForUser?.(username);
-    }
-
-    return finalUser;
+    return statusChanged ? updated : userDao.findByUsername(username);
   });
 };
 
 // Delete a user
 export const deleteUser = async (username: string, actor?: RequestPrincipal): Promise<boolean> => {
-  return withUserAdminLock(async () => {
+  return withUserAdminLock(async (afterCommit) => {
     const userDao = getUserDao();
     if (actor && actor.credentialEligible !== false) {
       const currentActor = await userDao.findByUsername(actor.username);
@@ -266,12 +245,6 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
       }
       const serverDao = getServerDao();
       const allServers = await serverDao.findAll();
-      if (allServers.some((server) => server.owner === username && isStdioServerConfig(server))) {
-        const mcpService = await import('./mcpService.js');
-        (
-          mcpService as { disconnectStdioServersForUser?: (owner: string) => void }
-        ).disconnectStdioServersForUser?.(username);
-      }
       for (const server of allServers) {
         if (server.sharedWithUsers?.includes(username)) {
           const sharedWithUsers = server.sharedWithUsers.filter((name) => name !== username);
@@ -291,7 +264,11 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
         broadcastToolListChanged();
       }
     }
-    return userToDelete ? await userDao.delete(username) : false;
+    if (!userToDelete) return false;
+    const mcpService = await import('./mcpService.js');
+    const deleted = await userDao.delete(username);
+    if (deleted) afterCommit(() => mcpService.disconnectStdioServersForUser?.(username));
+    return deleted;
   }).catch((error) => {
     logger.error('Failed to delete user:', error);
     return false;

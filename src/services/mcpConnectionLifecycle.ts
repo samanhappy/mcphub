@@ -263,6 +263,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
 
       const transport = await createTransportFromConfig(name, expandedConf);
       spawnTransport = transport;
+      if (stale()) throw new Error('Server runtime changed');
       const client = createUpstreamMcpClient(name, () => serverInfo, expandedConf);
       spawnClient = client;
 

@@ -173,8 +173,8 @@ import {
 import { replaceEnvVars, getNameSeparator } from '../config/index.js';
 import config from '../config/index.js';
 import { validateMaxBufferSize } from '../utils/stdioOptions.js';
+import { usesStdioTransport } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
-import { isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { getGroup } from './sseService.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import { getServerConfigInGroup, normalizeGroupServers } from './groupService.js';
@@ -785,6 +785,7 @@ const getOrCreateIsolatedClient = async (
     }
 
     const reservedClients = sessionIsolatedClients.get(sessionId);
+    const generation = serverInfo.runtimeGeneration;
     const transport = await createTransportFromConfig(serverInfo.name, serverConfig);
     const client = createUpstreamMcpClient(
       serverInfo.name,
@@ -794,10 +795,10 @@ const getOrCreateIsolatedClient = async (
     );
 
     try {
+      if (serverInfo.runtimeGeneration !== generation) throw new Error('Server runtime changed');
       await connectClientWithDiagnostics(client, transport, serverInfo.options || {});
+      if (serverInfo.runtimeGeneration !== generation) throw new Error('Server runtime changed');
     } catch (connectError) {
-      // Connect failed — close the client/transport and kill any spawned
-      // process tree so a failed handshake doesn't leak resources.
       closeIsolatedClient(serverInfo.name, client, transport);
       throw connectError;
     }
@@ -1288,16 +1289,36 @@ const acquireClientState = (
   };
 };
 
+const stdioGrantForTransport = new WeakMap<Transport, { owner: string; name: string; revoked: boolean }>();
+const pendingStdioConnections = new Map<string, Set<() => void>>();
+
 export const connectClientWithDiagnostics = async (
   client: Client,
   transport: Transport,
   options?: RequestOptions,
 ): Promise<void> => {
+  const grant = stdioGrantForTransport.get(transport);
+  const cancel = () => {
+    if (!grant || grant.revoked) return;
+    grant.revoked = true;
+    closeIsolatedClient(grant.name, client, transport);
+  };
+  const pending = grant ? pendingStdioConnections.get(grant.owner) ?? new Set<() => void>() : undefined;
+  if (grant && pending) {
+    pending.add(cancel);
+    pendingStdioConnections.set(grant.owner, pending);
+  }
   try {
     await client.connect(transport, options);
+    if (grant?.revoked) throw new Error(STDIO_PERMISSION_REVOKED);
   } catch (error) {
     cleanupTransportProxychainsConfig(transport);
     throw addStdioErrorContext(error, transport);
+  } finally {
+    if (grant && pending) {
+      pending.delete(cancel);
+      if (!pending.size) pendingStdioConnections.delete(grant.owner);
+    }
   }
 };
 
@@ -1865,6 +1886,18 @@ const stripAuthorizationHeader = (headers: Record<string, string>): Record<strin
   );
 };
 
+const STDIO_PERMISSION_REVOKED =
+  'Stdio server execution requires admin or stdio installation permission';
+
+const hasStdioOwnerPermission = (user: IUser | null): boolean =>
+  Boolean(user && !user.disabled && (user.isAdmin || user.allowStdioInstall));
+
+const runsOwnedStdio = (conf: ServerConfig | undefined): conf is ServerConfig & { owner: string } =>
+  Boolean(
+    conf?.requiresStdioOwnerGrant === true &&
+      conf.owner && usesStdioTransport(conf),
+  );
+
 export const createTransportFromConfig = async (
   name: string,
   conf: ServerConfig,
@@ -1986,20 +2019,10 @@ export const createTransportFromConfig = async (
 
     transport = new SSEClientTransport(new URL(conf.url), options);
   } else if (conf.command) {
-    // Enforce live owner permission before spawning any owned stdio child.
-    // Ownerless operator configs and built-in operator owners without a local
-    // user row (e.g. skipAuth/bearer-key deployments) remain trusted.
-    if (conf.owner) {
-      const isSyntheticOperatorOwner =
-        !ownerUser && (conf.owner === 'admin' || conf.owner === 'system' || conf.owner === 'guest');
-      if (
-        !isSyntheticOperatorOwner &&
-        (!ownerUser || ownerUser.disabled || (!ownerUser.isAdmin && !ownerUser.allowStdioInstall))
-      ) {
-        throw new Error(
-          `Server "${name}" requires admin or stdio installation permission for owner "${conf.owner}"`,
-        );
-      }
+    if (conf.requiresStdioOwnerGrant === true && !hasStdioOwnerPermission(ownerUser)) {
+      throw new Error(
+        `Server "${name}" requires admin or stdio installation permission for owner "${conf.owner}"`,
+      );
     }
 
     // Stdio transport
@@ -2058,7 +2081,7 @@ export const createTransportFromConfig = async (
       }
 
       // Create STDIO transport with potentially wrapped command
-      transport = new StdioClientTransport({
+      const stdio = new StdioClientTransport({
         cwd: stagingCwd ?? process.cwd(),
         command: finalCommand,
         args: resolvedStagingArgs,
@@ -2066,6 +2089,19 @@ export const createTransportFromConfig = async (
         stderr: 'pipe',
         maxBufferSize: validateMaxBufferSize(conf.options?.maxBufferSize),
       });
+      if (conf.requiresStdioOwnerGrant === true && conf.owner) {
+        const grant = { owner: conf.owner, name, revoked: false };
+        stdioGrantForTransport.set(stdio, grant);
+        const start = stdio.start;
+        stdio.start = async () => {
+          const owner = await getUserDao().findByUsername(grant.owner);
+          if (grant.revoked || !hasStdioOwnerPermission(owner)) {
+            throw new Error(STDIO_PERMISSION_REVOKED);
+          }
+          await start.call(stdio);
+        };
+      }
+      transport = stdio;
       if (generatedConfigPath) {
         attachProxychainsConfigCleanup(transport, generatedConfigPath);
       }
@@ -3049,11 +3085,29 @@ export const reconcileReplicaServers = async (
     } = config;
     return stripNullishDeep(rest);
   };
-  const changed = serverInfos.filter(
-    (info) =>
-      !isDeepStrictEqual(comparable(info.config), comparable(expanded.get(info.name))) ||
-      (info.enabled !== false) !== (expanded.get(info.name)?.enabled !== false),
+  const deniedOwners = new Set<string>();
+  const stdioOwners = new Set(
+    [...expanded.values()].filter(runsOwnedStdio).map((conf) => conf.owner),
   );
+  for (const owner of stdioOwners) {
+    if (!hasStdioOwnerPermission(await getUserDao().findByUsername(owner))) {
+      deniedOwners.add(owner);
+      for (const cancel of pendingStdioConnections.get(owner) ?? []) cancel();
+    }
+  }
+  const changed = serverInfos.filter((info) => {
+    const next = expanded.get(info.name);
+    if (runsOwnedStdio(next) && deniedOwners.has(next.owner)) {
+      if (info.error !== STDIO_PERMISSION_REVOKED) disconnectStdioRuntime(info);
+      info.enabled = next.enabled !== false;
+      return false;
+    }
+    return (
+      info.error === STDIO_PERMISSION_REVOKED ||
+      !isDeepStrictEqual(comparable(info.config), comparable(next)) ||
+      (info.enabled !== false) !== (next?.enabled !== false)
+    );
+  });
   for (const info of serverInfos) {
     const next = expanded.get(info.name);
     if (next && !changed.includes(info)) info.config = next;
@@ -3685,22 +3739,34 @@ export function closeServer(name: string) {
   }
 }
 
-// Disconnect all running stdio servers owned by `username` (e.g., when their
-// stdio installation permission is revoked, admin role is removed, or account
-// is suspended/deleted).
+function disconnectStdioRuntime(info: ServerInfo): void {
+  info.runtimeGeneration = (info.runtimeGeneration ?? 0) + 1;
+  closeServer(info.name);
+  for (const clients of sessionIsolatedClients.values()) {
+    const isolated = clients.get(info.name);
+    if (isolated) {
+      clients.delete(info.name);
+      closeIsolatedClient(info.name, isolated.client, isolated.transport);
+    }
+  }
+  info.status = 'disconnected';
+  info.error = STDIO_PERMISSION_REVOKED;
+}
+
+// Disconnect all running stdio servers owned by an account losing permission.
 export function disconnectStdioServersForUser(username: string): void {
+  for (const cancel of pendingStdioConnections.get(username) ?? []) cancel();
   let disconnectedAny = false;
   for (const serverInfo of serverInfos) {
-    if (serverInfo.config?.owner === username && isStdioServerConfig(serverInfo.config)) {
-      closeServer(serverInfo.name);
-      serverInfo.status = 'disconnected';
-      serverInfo.error =
-        'Stdio server execution requires admin or stdio installation permission';
+    if (runsOwnedStdio(serverInfo.config) && serverInfo.config.owner === username) {
+      disconnectStdioRuntime(serverInfo);
       disconnectedAny = true;
     }
   }
   if (disconnectedAny) {
     broadcastToolListChanged();
+    broadcastResourceListChanged();
+    broadcastPromptListChanged();
   }
 }
 
@@ -4427,7 +4493,7 @@ const createPrincipalRuntime = async (
       );
       info.transport = transport;
       info.client = protectPersonalClient(client, info, resolvedConfig);
-      await info.client.connect(transport, resolvedConfig.options || {});
+      await connectClientWithDiagnostics(info.client, transport, resolvedConfig.options || {});
       const capabilities = client.getServerCapabilities();
       if (capabilities?.tools) {
         const { tools } = await info.client.listTools({}, resolvedConfig.options);
@@ -5038,9 +5104,24 @@ export const handleListToolsRequest = async (request: any, extra: any) => {
   };
 };
 
+// A runtime can outlive a committed permission change until teardown finishes.
+const withStdioOwnerScope = async <T>(action: () => Promise<T>): Promise<T> => {
+  const infos = getRequestServers(serverInfos);
+  const owners = new Set(infos.map((info) => info.config).filter(runsOwnedStdio).map((conf) => conf.owner));
+  if (!owners.size) return action();
+  const denied = new Set<string>();
+  for (const owner of owners) {
+    if (!hasStdioOwnerPermission(await getUserDao().findByUsername(owner))) denied.add(owner);
+  }
+  return withRequestServers(
+    infos.filter((info) => !runsOwnedStdio(info.config) || !denied.has(info.config.owner)),
+    action,
+  );
+};
+
 // Polling refreshes connections; authorization always reads the current shared records.
 const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> => {
-  if (!isReplicaMode()) return action();
+  if (!isReplicaMode()) return withStdioOwnerScope(action);
   const context = UserContextService.getInstance();
   const current = context.getCurrentUser() as (IUser & RequestPrincipal) | null;
   const externalPrincipal =
@@ -5061,12 +5142,26 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
   const byName = new Map<string, ServerConfigWithName>(
     definitions.map((server) => [server.name, server]),
   );
-  const visible = getRequestServers(serverInfos).flatMap((info) => {
+  const ownerPermissions = new Map<string, Promise<boolean>>();
+  const visible: ServerInfo[] = [];
+  for (const info of getRequestServers(serverInfos)) {
     const live = byName.get(info.name);
-    if (!live || live.enabled === false) return [];
-    if (hasPersonalAuthentication(live) !== hasPersonalAuthentication(info.config)) return [];
+    if (!live || live.enabled === false) continue;
+    if (hasPersonalAuthentication(live) !== hasPersonalAuthentication(info.config)) continue;
+    const stdio = runsOwnedStdio(live) ? live : info.config;
+    if (runsOwnedStdio(stdio)) {
+      const owner = stdio.owner;
+      let allowed = ownerPermissions.get(owner);
+      if (!allowed) {
+        allowed = getUserDao()
+          .findByUsername(owner)
+          .then(hasStdioOwnerPermission);
+        ownerPermissions.set(owner, allowed);
+      }
+      if (!(await allowed)) continue;
+    }
     // Project request authorization while keeping all lifecycle reads/writes on the runtime.
-    return [
+    visible.push(
       new Proxy(info, {
         get(target, property) {
           switch (property) {
@@ -5087,8 +5182,8 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
           }
         },
       }),
-    ];
-  });
+    );
+  }
   return context.runWithContext(() => withRequestServers(visible, action), user ?? null);
 };
 const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?: string) => {
@@ -5149,7 +5244,7 @@ export const handleCallToolRequest = async (request: any, extra: any, policyGrou
   return handleOriginalToolCallRequest(request, extra, policyGroupId);
 };
 
-export const handleGetPromptRequest = withPrincipalServers(
+const getPromptWithPrincipal = withPrincipalServers(
   withModernLists(handleGetPromptRequestImpl, ['prompts']),
   'prompt',
 );
@@ -5167,10 +5262,15 @@ export const handleListResourceTemplatesRequest = withPrincipalServers(
   withCacheHints(handleListResourceTemplatesRequestImpl, false, 'resourceTemplates'),
   'list',
 );
-export const handleReadResourceRequest = withPrincipalServers(
+const readResourceWithPrincipal = withPrincipalServers(
   withModernLists(withCacheHints(handleReadResourceRequestImpl, true), ['resources']),
   'resource',
 );
+
+export const handleGetPromptRequest: McpHandler = (request, extra) =>
+  withStdioOwnerScope(() => getPromptWithPrincipal(request, extra));
+export const handleReadResourceRequest: McpHandler = (request, extra) =>
+  withStdioOwnerScope(() => readResourceWithPrincipal(request, extra));
 
 // Create McpServer instance
 type CreateMcpServerOptions = {

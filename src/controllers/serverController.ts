@@ -82,6 +82,7 @@ import { hasConnectionRelevantChange, type ServerRecord } from '../utils/connect
 import {
   getPrivilegedServerConfigError,
   hasAdminOnlyServerConfig,
+  isStdioServerConfig,
   ServerConfigValidationError,
 } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
@@ -198,14 +199,18 @@ const ensureNonAdminCanManageConfig = (
   return true;
 };
 
-const assignServerOwner = (req: Request, config: ServerConfig, existingOwner?: string): void => {
+const assignServerOwner = (req: Request, config: ServerConfig, existing?: ServerConfig): void => {
   const currentUser = getRequestUser(req);
+  delete config.requiresStdioOwnerGrant;
+  if (isStdioServerConfig(config) || existing?.requiresStdioOwnerGrant === true) {
+    config.requiresStdioOwnerGrant = isStdioServerConfig(config) && Boolean(currentUser && !currentUser.isAdmin);
+  }
   if (!currentUser) {
     return;
   }
 
   if (currentUser.isAdmin) {
-    config.owner = config.owner || existingOwner || currentUser.username;
+    config.owner = config.owner || existing?.owner || currentUser.username;
     return;
   }
 
@@ -857,10 +862,8 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
           continue;
         }
 
-        // Set owner property if not provided
-        normalizedConfig.owner = currentUser?.isAdmin
-          ? normalizedConfig.owner || defaultOwner
-          : defaultOwner;
+        assignServerOwner(req, normalizedConfig);
+        normalizedConfig.owner ??= defaultOwner;
 
         // Attempt to add server
         const result = await addServer(serverName, normalizedConfig);
@@ -1145,7 +1148,7 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
     }
 
     // Set owner property if not provided - use current user's username, default to 'admin'
-    assignServerOwner(req, normalizedConfig, existingServer.owner);
+    assignServerOwner(req, normalizedConfig, existingServer);
 
     // Check if server name is being changed
     const isRenaming = newName && newName !== name;

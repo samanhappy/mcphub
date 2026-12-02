@@ -13,7 +13,7 @@ import { isSkillsDeliveryMode } from '../types/hostedSkill.js';
 import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.js';
 import { getServerDao, getGroupDao } from '../dao/index.js';
 import type { ServerConfigWithName } from '../dao/ServerDao.js';
-import { getPrivilegedServerConfigError } from '../utils/serverConfigValidation.js';
+import { getPrivilegedServerConfigError, isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersistence.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { createGroup } from './groupService.js';
@@ -669,7 +669,9 @@ export async function importTemplate(
           throw new Error(privilegeError);
         }
       }
-      await addServer(serverName, normalizeServerConfigForPersistence(serverConfig));
+      const normalized = normalizeServerConfigForPersistence(serverConfig);
+      normalized.requiresStdioOwnerGrant = isStdioServerConfig(normalized) && Boolean(requestingUser && !requestingUser.isAdmin);
+      await addServer(serverName, normalized);
       details.push({ type: 'server', name: serverName, action: 'created' });
       serversCreated++;
     } catch (error) {

@@ -2,6 +2,10 @@ import { ServerConfig } from '../types/index.js';
 
 export class ServerConfigValidationError extends Error {}
 
+// Match createTransportFromConfig's local command branch after configuration expansion.
+export const usesStdioTransport = (config: ServerConfig): boolean =>
+  Boolean(config.command && !config.url && config.type !== 'openapi' && config.type !== 'streamable-http');
+
 export type StdioPermissionSubject = {
   isAdmin?: boolean;
   allowStdioInstall?: boolean;

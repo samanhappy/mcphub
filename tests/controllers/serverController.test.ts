@@ -2666,6 +2666,7 @@ describe('serverController - authorization hardening', () => {
             command: 'node',
             args: ['server.js'],
             owner: 'admin',
+            requiresStdioOwnerGrant: false,
           },
         },
         user: { username: 'alice', isAdmin: false, allowStdioInstall: true },
@@ -2676,7 +2677,7 @@ describe('serverController - authorization hardening', () => {
     expect(createStatus).not.toHaveBeenCalledWith(403);
     expect(mockAddServer).toHaveBeenCalledWith(
       'alice-stdio',
-      expect.objectContaining({ type: 'stdio', command: 'node', owner: 'alice' }),
+      expect.objectContaining({ type: 'stdio', command: 'node', owner: 'alice', requiresStdioOwnerGrant: true }),
     );
 
     const updateJson = jest.fn();

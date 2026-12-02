@@ -189,6 +189,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             documentationUrl: normalized.documentationUrl,
             url: config.url,
             command: config.command,
+            requiresStdioOwnerGrant: config.requiresStdioOwnerGrant === true,
             args: config.args,
             env: config.env,
             headers: config.headers,

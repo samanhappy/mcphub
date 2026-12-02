@@ -1,4 +1,5 @@
 const mockFindByUsername = jest.fn();
+const mockStart = jest.fn().mockResolvedValue(undefined);
 
 // `openid-client` is ESM-only and reaches mcpService through oauthService.
 jest.mock('../../src/services/oauthService.js', () => ({
@@ -59,6 +60,7 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 jest.mock('@modelcontextprotocol/client/stdio', () => ({
   StdioClientTransport: jest.fn().mockImplementation((options: unknown) => ({
     options,
+    start: mockStart,
     close: jest.fn(),
   })),
 }));
@@ -66,9 +68,12 @@ jest.mock('@modelcontextprotocol/client/stdio', () => ({
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   createTransportFromConfig,
+  connectClientWithDiagnostics,
   disconnectStdioServersForUser,
   getServerByName,
   setServerInfosForTest,
+  setIsolatedClientForTest,
+  deleteMcpServer,
 } from '../../src/services/mcpService.js';
 import type { ServerConfig } from '../../src/types/index.js';
 
@@ -101,7 +106,7 @@ describe('runtime stdio owner permission enforcement', () => {
       disabled: false,
     });
 
-    await createTransportFromConfig('alice-stdio', stdioConfig('alice'));
+    await createTransportFromConfig('alice-stdio', { ...stdioConfig('alice'), requiresStdioOwnerGrant: true });
 
     expect(StdioClientTransport).toHaveBeenCalledTimes(1);
     const options = (StdioClientTransport as unknown as jest.Mock).mock.calls[0][0] as {
@@ -112,6 +117,12 @@ describe('runtime stdio owner permission enforcement', () => {
     expect(typeof options.env.PATH).toBe('string');
   });
 
+  it('preserves operator-managed stdio assigned to an owner without a grant', async () => {
+    mockFindByUsername.mockResolvedValue({ username: 'alice', isAdmin: false });
+    await createTransportFromConfig('admin-managed', stdioConfig('alice'));
+    expect(StdioClientTransport).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses to spawn stdio server when owner lacks allowStdioInstall', async () => {
     mockFindByUsername.mockResolvedValue({
       username: 'alice',
@@ -120,7 +131,7 @@ describe('runtime stdio owner permission enforcement', () => {
       disabled: false,
     });
 
-    await expect(createTransportFromConfig('alice-stdio', stdioConfig('alice'))).rejects.toThrow(
+    await expect(createTransportFromConfig('alice-stdio', { ...stdioConfig('alice'), requiresStdioOwnerGrant: true })).rejects.toThrow(
       /stdio installation permission/i,
     );
     expect(StdioClientTransport).not.toHaveBeenCalled();
@@ -133,20 +144,60 @@ describe('runtime stdio owner permission enforcement', () => {
       allowStdioInstall: true,
       disabled: true,
     });
-    await expect(createTransportFromConfig('alice-stdio', stdioConfig('alice'))).rejects.toThrow(
+    await expect(createTransportFromConfig('alice-stdio', { ...stdioConfig('alice'), requiresStdioOwnerGrant: true })).rejects.toThrow(
       /stdio installation permission/i,
     );
 
     mockFindByUsername.mockResolvedValueOnce(null);
-    await expect(createTransportFromConfig('ghost-stdio', stdioConfig('ghost'))).rejects.toThrow(
+    await expect(createTransportFromConfig('ghost-stdio', { ...stdioConfig('ghost'), requiresStdioOwnerGrant: true })).rejects.toThrow(
       /stdio installation permission/i,
     );
     expect(StdioClientTransport).not.toHaveBeenCalled();
   });
 
+  it('rechecks the owner grant when a transport created before revocation starts', async () => {
+    mockFindByUsername.mockResolvedValue({ username: 'alice', allowStdioInstall: true });
+    const transport = await createTransportFromConfig('alice-stdio', {
+      ...stdioConfig('alice'),
+      requiresStdioOwnerGrant: true,
+    });
+
+    mockFindByUsername.mockResolvedValue({ username: 'alice', allowStdioInstall: false });
+
+    await expect(transport.start()).rejects.toThrow(/stdio installation permission/i);
+    expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it('cancels a stdio handshake before it has a published runtime', async () => {
+    mockFindByUsername.mockResolvedValue({ username: 'alice', allowStdioInstall: true });
+    const transport = await createTransportFromConfig('alice-stdio', {
+      ...stdioConfig('alice'),
+      requiresStdioOwnerGrant: true,
+    });
+    let finishHandshake!: () => void;
+    const handshake = new Promise<void>((resolve) => { finishHandshake = resolve; });
+    const client = {
+      connect: async () => {
+        await transport.start();
+        await handshake;
+      },
+      close: jest.fn(),
+    };
+    const connection = connectClientWithDiagnostics(client as any, transport);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mockStart).toHaveBeenCalledTimes(1);
+
+    disconnectStdioServersForUser('alice');
+    expect(client.close).toHaveBeenCalledTimes(1);
+    expect(transport.close).toHaveBeenCalledTimes(1);
+    finishHandshake();
+    await expect(connection).rejects.toThrow(/stdio installation permission/i);
+  });
+
   it('disconnectStdioServersForUser closes only the target user stdio servers', () => {
     const aliceStdioClientClose = jest.fn();
     const aliceStdioTransportClose = jest.fn();
+    const isolatedClose = jest.fn();
     const aliceHttpClientClose = jest.fn();
     const bobStdioClientClose = jest.fn();
 
@@ -162,7 +213,7 @@ describe('runtime stdio owner permission enforcement', () => {
         createTime: 1,
         client: { close: aliceStdioClientClose } as any,
         transport: { close: aliceStdioTransportClose } as any,
-        config: { type: 'stdio', command: 'node', args: ['a.js'], owner: 'alice' },
+        config: { type: 'stdio', command: 'node', args: ['a.js'], owner: 'alice', requiresStdioOwnerGrant: true },
       },
       {
         name: 'alice-http',
@@ -186,12 +237,17 @@ describe('runtime stdio owner permission enforcement', () => {
         resources: [],
         createTime: 1,
         client: { close: bobStdioClientClose } as any,
-        config: { type: 'stdio', command: 'node', args: ['b.js'], owner: 'bob' },
+        config: { type: 'stdio', command: 'node', args: ['b.js'], owner: 'bob', requiresStdioOwnerGrant: true },
       },
     ]);
 
+    setIsolatedClientForTest('isolated-stdio-permission', 'alice-stdio', {
+      client: { close: isolatedClose } as any,
+      transport: { close: jest.fn() },
+    });
     try {
       disconnectStdioServersForUser('alice');
+      expect(isolatedClose).toHaveBeenCalledTimes(1);
 
       expect(aliceStdioClientClose).toHaveBeenCalledTimes(1);
       expect(aliceStdioTransportClose).toHaveBeenCalledTimes(1);
@@ -204,6 +260,7 @@ describe('runtime stdio owner permission enforcement', () => {
       expect(bobStdioClientClose).not.toHaveBeenCalled();
       expect(getServerByName('bob-stdio')?.status).toBe('connected');
     } finally {
+      deleteMcpServer('isolated-stdio-permission');
       setServerInfosForTest([]);
     }
   });

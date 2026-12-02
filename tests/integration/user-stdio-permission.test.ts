@@ -1,7 +1,6 @@
 import { rateLimit } from 'express-rate-limit';
 import express from 'express';
 import request from 'supertest';
-import bcrypt from 'bcryptjs';
 import type { IUser, ServerConfig } from '../../src/types/index.js';
 
 let users: IUser[] = [];
@@ -33,26 +32,6 @@ jest.mock('../../src/dao/index.js', () => ({
     delete: async (username: string) => {
       users = users.filter((u) => u.username !== username);
       return true;
-    },
-    createWithHashedPassword: async (
-      username: string,
-      password: string,
-      isAdmin = false,
-      email?: string,
-      ssoUserId?: string,
-      allowStdioInstall = false,
-    ) => {
-      const user: IUser = {
-        username,
-        password: await bcrypt.hash(password, 4),
-        isAdmin,
-        allowStdioInstall,
-        disabled: false,
-        email,
-        ssoUserId,
-      };
-      users.push(user);
-      return user;
     },
   }),
   getServerDao: () => ({
@@ -164,15 +143,13 @@ describe('per-user allowStdioInstall integration flow', () => {
   let adminToken: string;
   let aliceToken: string;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     jest.clearAllMocks();
-    const adminPassword = await bcrypt.hash('AdminPass1!', 4);
-    const alicePassword = await bcrypt.hash('AlicePass1!', 4);
-    const bobPassword = await bcrypt.hash('BobPass1!', 4);
+    // Only the session-version comparison reads these inert fixture values.
     users = [
-      { username: 'admin', password: adminPassword, isAdmin: true, allowStdioInstall: false },
-      { username: 'alice', password: alicePassword, isAdmin: false, allowStdioInstall: false },
-      { username: 'bob', password: bobPassword, isAdmin: false, allowStdioInstall: false },
+      { username: 'admin', password: 'admin-session-fixture', isAdmin: true, allowStdioInstall: false },
+      { username: 'alice', password: 'alice-session-fixture', isAdmin: false, allowStdioInstall: false },
+      { username: 'bob', password: 'bob-session-fixture', isAdmin: false, allowStdioInstall: false },
     ];
     servers = [
       {
@@ -227,7 +204,10 @@ describe('per-user allowStdioInstall integration flow', () => {
         config: { type: 'stdio', command: 'node', args: ['server.js'] },
       });
     expect(createRes.status).toBe(200);
-    expect(servers.find((s) => s.name === 'alice-local')?.owner).toBe('alice');
+    expect(servers.find((s) => s.name === 'alice-local')).toMatchObject({
+      owner: 'alice',
+      requiresStdioOwnerGrant: true,
+    });
 
     const updateRes = await request(app)
       .put('/api/servers/alice-local')
