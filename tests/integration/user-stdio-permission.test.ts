@@ -1,3 +1,4 @@
+import { rateLimit } from 'express-rate-limit';
 import express from 'express';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
@@ -135,12 +136,17 @@ jest.mock('../../src/services/smartRoutingService.js', () => ({
 import { auth } from '../../src/middlewares/auth.js';
 import { getCurrentUser } from '../../src/controllers/authController.js';
 import { getUsers, updateExistingUser } from '../../src/controllers/userController.js';
-import { createServer, getServerConfig, updateServer } from '../../src/controllers/serverController.js';
+import {
+  createServer,
+  getServerConfig,
+  updateServer,
+} from '../../src/controllers/serverController.js';
 import { signDashboardToken } from '../../src/utils/userSession.js';
 
 describe('per-user allowStdioInstall integration flow', () => {
   const buildApp = () => {
     const app = express();
+    app.use(rateLimit({ windowMs: 60_000, limit: 1000 }));
     app.use(express.json());
     app.use((req, _res, next) => {
       (req as any).t = (key: string) => key;
