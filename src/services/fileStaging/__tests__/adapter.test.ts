@@ -108,10 +108,19 @@ describe('ssh staging adapter', () => {
       ok: false,
       reason: expect.stringMatching(/--allowed-local-paths.*args or credentialTemplate.*reload/),
     });
-    expect(validateResolvedSshArgs(['--exec', 'rm -rf /'])).toEqual({
+    const unknownOptionResult = validateResolvedSshArgs([
+      '--host',
+      'h',
+      '--synthetic-secret-token=super-secret-value',
+    ]);
+    expect(unknownOptionResult).toEqual({
       ok: false,
-      reason: expect.stringMatching(/--exec.*args or credentialTemplate.*reload/),
+      reason: expect.stringMatching(
+        /Unknown SSH option in resolved args.*args or credentialTemplate.*\/api\/servers\/:name\/reload/,
+      ),
     });
+    expect(unknownOptionResult.reason).not.toContain('synthetic-secret-token');
+    expect(unknownOptionResult.reason).not.toContain('super-secret-value');
   });
 
   it('requires credential slots and staging.shared for a shared server', () => {

@@ -76,7 +76,7 @@ curl -X PATCH http://localhost:3000/api/servers/ssh/file-staging \
 
 - 服务器必须是 **stdio** 类型，HTTP/SSE 和 OpenAPI 服务器无法使用暂存。
 - 服务器声明 `staging.adapter: "ssh"`，每个需要暂存的工具单独开启 `fileStaging`。
-- 目前只验证了固定版本 `@fangjunjie/ssh-mcp-server@1.11.0` 这一种适配器配置。请使用 `npx` 启动服务器，并将该精确版本说明作为第一个位置参数（例如 `"-y", "@fangjunjie/ssh-mcp-server@1.11.0"`）。一旦服务器上有任意工具启用了 `fileStaging.enabled`，若包名、版本或启动器不符，hub 会在连接阶段 fail closed 并拒绝启动该 stdio 子进程（避免子进程回退到 hub 工作目录）；修正 `command` 或 `args` 并保存（或调用 `POST /api/servers/:name/reload`）即可恢复连接。若已连接的服务器在调用阶段未通过持久化配置校验，或在握手后上报的运行时版本不是 `1.11.0`，则在调用阶段保持暂存关闭并记录警告（普通非暂存调用仍可执行，`mcpfile://` 引用会被拒绝）。
+- 目前只验证了固定版本 `@fangjunjie/ssh-mcp-server@1.11.0` 这一种适配器配置。请使用 `npx` 启动服务器，并将该精确版本说明作为第一个位置参数（例如 `"-y", "@fangjunjie/ssh-mcp-server@1.11.0"`）。一旦服务器上有任意工具启用了 `fileStaging.enabled`，若配置的包说明符或启动器不符，hub 会在连接阶段 fail closed 并拒绝启动该 stdio 子进程（避免子进程回退到 hub 工作目录）；修正 `command` 或 `args` 并保存（或调用 `POST /api/servers/:name/reload`）即可恢复连接。若已连接的服务器在调用阶段未通过持久化配置校验，或在握手后上报的运行时版本不是 `1.11.0`，则在调用阶段保持暂存关闭并记录警告（普通非暂存调用仍可执行，`mcpfile://` 引用会被拒绝）。
 - 解析后的命令行（包括 `credentialTemplate` 凭据替换后的参数）会按每个用户检查 SSH 参数白名单。会扩大子进程本地根目录的参数——`--allowed-local-paths`、`--config-file`，以及携带同一设置的 `--ssh`/`--ssh-config-file` 连接对象——在存在已启用 `fileStaging` 的工具时会在连接阶段 fail closed（拒绝启动子进程）；若服务器持久化 `args` 中仍残留这些参数，调用阶段也会关闭暂存并拒绝 `mcpfile://` 引用。
 - 共享、分组或公开服务器还需要 `"staging": { "adapter": "ssh", "shared": true }` 和带按用户槽位的 `credentialTemplate`；两者缺一，已启用 `fileStaging` 工具的服务器会在连接阶段 fail closed（拒绝启动子进程），并在调用阶段拒绝暂存引用。
 - 需要下载链接时，必须配置 `install.baseUrl`（或 `INSTALL_BASE_URL`），因为远程客户端无法解析 hub 的 `localhost`。

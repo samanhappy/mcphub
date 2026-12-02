@@ -186,7 +186,8 @@ export const validateResolvedSshArgs = (argv: readonly string[]): AdapterValidat
     if (!ALLOWED_SSH_OPTIONS.has(option) && !option.startsWith('--http-')) {
       return {
         ok: false,
-        reason: `Unknown SSH option ${option} in resolved args; remove it from args or credentialTemplate and save or POST /api/servers/:name/reload`,
+        reason:
+          'Unknown SSH option in resolved args; remove it from args or credentialTemplate and save or POST /api/servers/:name/reload',
       };
     }
     // A boolean flag never consumes the next token; only a value option does.
