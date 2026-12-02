@@ -1,3 +1,4 @@
+import BuiltinPublicationFields from '@/components/BuiltinPublicationFields';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BuiltinResource } from '@/types';
@@ -25,6 +26,7 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
   const [description, setDescription] = useState(resource?.description || '');
   const [mimeType, setMimeType] = useState(resource?.mimeType || 'text/plain');
   const [content, setContent] = useState(resource?.content || '');
+  const [groupIds, setGroupIds] = useState<string[] | null>(resource?.groupIds ?? null);
   const [enabled, setEnabled] = useState(resource?.enabled !== false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -48,6 +50,7 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
         description: description.trim() || undefined,
         mimeType: mimeType.trim() || 'text/plain',
         content,
+        ...(groupIds !== (resource?.groupIds ?? null) && { groupIds }),
         enabled,
       });
       if (!result.success) {
@@ -75,6 +78,7 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
           )}
 
           <div className="space-y-5">
+            <BuiltinPublicationFields value={groupIds} onChange={setGroupIds} />
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 {t('builtinResources.uri')} <span className="text-red-500">*</span>

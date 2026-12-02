@@ -122,6 +122,7 @@ jest.mock('../../src/controllers/promptController.js', () => ({
 }));
 
 jest.mock('../../src/controllers/builtinPromptController.js', () => ({
+  setBuiltinPromptGroupLink: routeHandler,
   listBuiltinPrompts: routeHandler,
   getBuiltinPrompt: routeHandler,
   createBuiltinPrompt: routeHandler,
@@ -130,6 +131,7 @@ jest.mock('../../src/controllers/builtinPromptController.js', () => ({
 }));
 
 jest.mock('../../src/controllers/builtinResourceController.js', () => ({
+  setBuiltinResourceGroupLink: routeHandler,
   listBuiltinResources: routeHandler,
   getBuiltinResource: routeHandler,
   createBuiltinResource: routeHandler,

@@ -8,6 +8,7 @@ import type {
 } from '../types/index.js';
 import type { FilteredGroupServersResult, McpAppsRouteContext } from '../types/mcpRouting.js';
 import { getBuiltinResourceDao, getServerDao } from '../dao/index.js';
+import { filterBuiltinPublication, isPublishedBuiltin } from './builtinPublication.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { combineListFreshness } from '../utils/listFreshness.js';
 import { uriMatchesResourceTemplate } from '../utils/resourceTemplateMatch.js';
@@ -101,7 +102,11 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
     const appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
 
     // Start with built-in resources (only enabled ones)
-    const builtinResources = await getBuiltinResourceDao().findEnabled();
+    const builtinResources = await filterBuiltinPublication(
+      await getBuiltinResourceDao().findEnabled(),
+      group,
+      extra?.server,
+    );
     const allResources: any[] = builtinResources.map((br) =>
       normalizeResourceForList({
         uri: br.uri,
@@ -314,7 +319,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
 
       // Check built-in resources first
       const builtinResource = await getBuiltinResourceDao().findByUri(uri);
-      if (builtinResource && builtinResource.enabled !== false) {
+      if (builtinResource && await isPublishedBuiltin(builtinResource, group, extra?.server)) {
         return {
           contents: [
             {

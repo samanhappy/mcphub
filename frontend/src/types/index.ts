@@ -185,6 +185,8 @@ export interface PromptArgument {
 
 // Built-in prompt defined via configuration
 export interface BuiltinPrompt {
+  /** null or omitted publishes globally; an empty list publishes nowhere. */
+  groupIds?: string[] | null;
   id: string;
   name: string;
   title?: string;
@@ -196,6 +198,8 @@ export interface BuiltinPrompt {
 
 // Built-in resource defined via configuration
 export interface BuiltinResource {
+  /** null or omitted publishes globally; an empty list publishes nowhere. */
+  groupIds?: string[] | null;
   id: string;
   uri: string;
   name?: string;

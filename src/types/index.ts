@@ -911,6 +911,8 @@ export interface Resource {
 
 // Built-in prompt defined via configuration
 export interface BuiltinPrompt {
+  /** null or omitted publishes globally; an empty list publishes nowhere. */
+  groupIds?: string[] | null;
   id: string; // Unique identifier (UUID)
   name: string; // Prompt name used in MCP protocol
   title?: string; // Human-readable title
@@ -922,6 +924,8 @@ export interface BuiltinPrompt {
 
 // Built-in resource defined via configuration
 export interface BuiltinResource {
+  /** null or omitted publishes globally; an empty list publishes nowhere. */
+  groupIds?: string[] | null;
   id: string; // Unique identifier (UUID)
   uri: string; // Resource URI (e.g., 'resource://docs/guide')
   name?: string; // Human-readable name

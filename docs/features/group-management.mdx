@@ -9,6 +9,12 @@ Group Management in MCPHub allows you to organize your MCP servers into logical 
 
 ## Core Concepts
 
+### Publish built-in prompts and resources
+
+Administrators can open **Edit Group → MCP publication** to search for built-in prompts and resources and change one membership at a time. Changes take effect immediately. In the item editor, **Publish globally** retains legacy visibility. Turn it off to select groups. An empty selection publishes nowhere. Membership does not enable a paused item.
+
+Group publication applies to MCP discovery and retrieval, including smart group routes. Authenticated dashboard and management API users retain catalog access. The item API accepts stable group IDs in `groupIds`, with `null` for global publication and `[]` for no groups.
+
 ### What are Groups?
 
 Groups are named collections of MCP servers that can be accessed through dedicated endpoints. Instead of connecting to all servers at once, AI clients can connect to specific groups to access only relevant tools.

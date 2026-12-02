@@ -1,7 +1,7 @@
 import { fromJsonSchema, ProtocolError, type Server } from '@modelcontextprotocol/server';
-import { getGroupDao } from '../dao/DaoFactory.js';
-import type { IGroup, SkillsDeliveryMode } from '../types/index.js';
-import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import { resolvePublicationGroup as resolveAccessibleSkillGroup } from './publicationGroup.js';
+export { resolveAccessibleSkillGroup };
+import type { SkillsDeliveryMode } from '../types/index.js';
 import { getGroupLookupName } from '../utils/mcpRouteNames.js';
 import { RequestContextService } from './requestContextService.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
@@ -24,24 +24,6 @@ const unknownSkill = () => new ProtocolError(-32602, 'Unknown Skill or resource'
 
 function resolveLookupTarget(routeGroup?: string): string | undefined {
   return getGroupLookupName(routeGroup ?? getMcpRequestGroup()) || undefined;
-}
-
-export async function resolveAccessibleSkillGroup(routeGroup?: string): Promise<IGroup | null> {
-  const target = resolveLookupTarget(routeGroup);
-  if (!target) return null;
-  const dao = getGroupDao();
-  const group =
-    (await dao.findByName(target)) ??
-    (/^[a-f0-9-]{36}$/i.test(target) ? await dao.findById(target) : null);
-  const user = UserContextService.getInstance().getCurrentUser();
-  if (
-    !group ||
-    ((group.visibility === 'private' || group.visibility === 'group') && !user) ||
-    !canAccessGroupRoute(group, user ?? undefined)
-  ) {
-    return null;
-  }
-  return group;
 }
 
 export async function getGroupSkillsDelivery(routeGroup?: string): Promise<SkillsDeliveryMode> {

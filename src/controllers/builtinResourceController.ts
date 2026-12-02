@@ -3,6 +3,8 @@ import { ApiResponse, BuiltinResource } from '../types/index.js';
 import { getBuiltinResourceDao } from '../dao/index.js';
 import { handleReadResourceRequest } from '../services/mcpService.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
+import { validPublicationGroups } from '../services/builtinPublication.js';
+import { broadcastResourceListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -53,6 +55,10 @@ export const getBuiltinResource = async (req: Request, res: Response): Promise<v
 export const createBuiltinResource = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAdmin(req, res))) return;
   try {
+    if (!(await validPublicationGroups(req.body.groupIds))) {
+      res.status(400).json({ success: false, message: 'Invalid publication group IDs' });
+      return;
+    }
     const { uri, name, description, mimeType, content, enabled } = req.body;
     if (!uri || !content) {
       res.status(400).json({ success: false, message: 'uri and content are required' });
@@ -64,9 +70,11 @@ export const createBuiltinResource = async (req: Request, res: Response): Promis
       description,
       mimeType: mimeType || 'text/plain',
       content,
+      groupIds: req.body.groupIds,
       enabled: enabled !== false,
     });
     const response: ApiResponse<BuiltinResource> = { success: true, data: resource };
+    broadcastResourceListChanged();
     res.status(201).json(response);
   } catch (error) {
     logger.error('Error creating built-in resource:', error);
@@ -85,12 +93,17 @@ export const updateBuiltinResource = async (req: Request, res: Response): Promis
   if (!(await requireAdmin(req, res))) return;
   try {
     const { id } = req.params;
+    if (!(await validPublicationGroups(req.body.groupIds))) {
+      res.status(400).json({ success: false, message: 'Invalid publication group IDs' });
+      return;
+    }
     const updates = req.body;
     const resource = await getBuiltinResourceDao().update(id, updates);
     if (!resource) {
       res.status(404).json({ success: false, message: 'Built-in resource not found' });
       return;
     }
+    broadcastResourceListChanged();
     const response: ApiResponse<BuiltinResource> = { success: true, data: resource };
     res.json(response);
   } catch (error) {
@@ -146,3 +159,24 @@ export const readResource = async (req: Request, res: Response): Promise<void> =
     });
   }
 };
+
+export async function setBuiltinResourceGroupLink(req: Request, res: Response): Promise<void> {
+  if (!(await requireAdmin(req, res))) return;
+  const { id, groupId } = req.params;
+  try {
+    if (typeof req.body?.linked !== 'boolean' || !(await validPublicationGroups([groupId]))) {
+      res.status(400).json({ success: false, message: 'Invalid group or membership' });
+      return;
+    }
+    const item = await getBuiltinResourceDao().setGroupLink(id, groupId, req.body.linked);
+    if (!item) {
+      res.status(404).json({ success: false, message: 'Built-in resource not found' });
+      return;
+    }
+    broadcastResourceListChanged();
+    res.json({ success: true, data: item });
+  } catch (error) {
+    logger.error('Failed to change resource group membership', error);
+    res.status(500).json({ success: false, message: 'Failed to change group membership' });
+  }
+}

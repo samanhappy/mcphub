@@ -44,6 +44,7 @@ describe('BuiltinPromptDaoDbImpl', () => {
       description: 'Summarize text',
       template: 'Please summarize: {{text}}',
       arguments: [{ name: 'text', required: true }],
+      groupIds: ['g1'],
       enabled: true,
     });
 
@@ -53,6 +54,7 @@ describe('BuiltinPromptDaoDbImpl', () => {
       description: 'Summarize text',
       template: 'Please summarize: {{text}}',
       arguments: [{ name: 'text', required: true }],
+      groupIds: ['g1'],
       enabled: true,
     });
 
@@ -61,9 +63,11 @@ describe('BuiltinPromptDaoDbImpl', () => {
       expect.objectContaining({
         name: 'summarize',
         template: 'Please summarize: {{text}}',
+        groupIds: ['g1'],
         enabled: true,
       }),
     );
+    expect(created).toHaveProperty('groupIds', ['g1']);
     expect(created.id).toBe('prompt-1');
   });
 
@@ -95,6 +99,7 @@ describe('BuiltinResourceDaoDbImpl', () => {
       description: 'Introduction',
       mimeType: 'text/plain',
       content: 'hello',
+      groupIds: ['g1'],
       enabled: true,
     });
 
@@ -104,6 +109,7 @@ describe('BuiltinResourceDaoDbImpl', () => {
       description: 'Introduction',
       mimeType: 'text/plain',
       content: 'hello',
+      groupIds: ['g1'],
       enabled: true,
     });
 
@@ -112,9 +118,11 @@ describe('BuiltinResourceDaoDbImpl', () => {
       expect.objectContaining({
         uri: 'resource://docs/intro',
         content: 'hello',
+        groupIds: ['g1'],
         enabled: true,
       }),
     );
+    expect(created).toHaveProperty('groupIds', ['g1']);
     expect(created.id).toBe('resource-1');
   });
 

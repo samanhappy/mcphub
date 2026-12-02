@@ -7,11 +7,13 @@ import { useCostData } from '@/hooks/useCostData';
 import { ServerToolConfig } from './ServerToolConfig';
 import GroupVisibilityFields from './GroupVisibilityFields';
 import GroupSkillsDelivery from './GroupSkillsDelivery';
+import { useAuth } from '@/contexts/AuthContext';
+import GroupBuiltinPublication from './GroupBuiltinPublication';
 import GroupSkillSelection from './GroupSkillSelection';
 import { apiRequest } from '@/utils/fetchInterceptor';
 import type { GroupSkillChanges, HostedSkill } from '../../../src/types/hostedSkill';
 
-export type GroupFormSection = 'general' | 'servers' | 'skills';
+export type GroupFormSection = 'general' | 'servers' | 'skills' | 'builtins';
 
 interface GroupFormProps {
   group?: Group;
@@ -32,6 +34,7 @@ const GroupForm = ({
   onSkillsSaved,
   onClose,
 }: GroupFormProps) => {
+  const { auth } = useAuth();
   const { t } = useTranslation();
   const { createGroup, updateGroup } = useGroupData();
   const { allServers } = useServerData();
@@ -193,6 +196,9 @@ const GroupForm = ({
                 ['general', 'groups.generalSettings'],
                 ['servers', 'nav.servers'],
                 ['skills', 'skills.title'],
+                ...(auth.user?.isAdmin && groupId
+                  ? [['builtins', 'builtinPublication.title'] as const]
+                  : []),
               ] as const
             ).map(([item, label]) => (
               <button
@@ -224,6 +230,9 @@ const GroupForm = ({
             disabled={isSubmitting}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2 [scrollbar-gutter:stable]"
           >
+            {section === 'builtins' && groupId && auth.user?.isAdmin && (
+              <GroupBuiltinPublication groupId={groupId} />
+            )}
             {section === 'general' && (
               <div className="space-y-4">
                 <div>

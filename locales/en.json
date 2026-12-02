@@ -1,4 +1,12 @@
 {
+  "builtinPublication": {
+    "failed": "Could not update the publication catalog.",
+    "title": "MCP publication",
+    "help": "Group selection limits MCP publication only. Signed-in users can still read this item in the dashboard. An empty selection publishes nowhere.",
+    "global": "Publish globally",
+    "immediate": "Changes are saved immediately. Restricting a global item removes it from other routes.",
+    "restrict": "Restrict to this group"
+  },
   "skills": {
     "about": "About this Skill",
     "owner": "Owner",

@@ -22,16 +22,20 @@ jest.mock('../../src/dao/index.js', () => ({
 }));
 
 jest.mock('../../src/services/mcpService.js', () => ({
+  broadcastPromptListChanged: jest.fn(),
+  broadcastResourceListChanged: jest.fn(),
   handleReadResourceRequest: jest.fn(),
 }));
 
 import {
+  setBuiltinPromptGroupLink,
   createBuiltinPrompt,
   updateBuiltinPrompt,
   deleteBuiltinPrompt,
   listBuiltinPrompts,
 } from '../../src/controllers/builtinPromptController.js';
 import {
+  setBuiltinResourceGroupLink,
   createBuiltinResource,
   updateBuiltinResource,
   deleteBuiltinResource,
@@ -163,4 +167,10 @@ describe('built-in prompt/resource write authorization (GHSA-6cvf)', () => {
       expect(res.status).toHaveBeenCalledWith(201);
     });
   });
+});
+
+it.each([setBuiltinPromptGroupLink, setBuiltinResourceGroupLink])('requires an administrator to change group publication', async handler => {
+  const res = makeRes();
+  await handler(makeReq({ params: { id: 'item', groupId: 'group' }, body: { linked: true } }), res);
+  expect(res.status).toHaveBeenCalledWith(403);
 });

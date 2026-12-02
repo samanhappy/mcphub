@@ -389,6 +389,17 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       }
     }
 
+    async function migratedPublicationGroups(ids?: string[] | null) {
+      if (ids == null) return null;
+      const mapped = [];
+      for (const id of ids) {
+        const source = settings.groups?.find((group) => group.id === id);
+        const target = source && (await groupRepo.findByName(source.name));
+        if (target) mapped.push(target.id);
+      }
+      return mapped;
+    }
+
     // Migrate built-in prompts
     if (settings.prompts && settings.prompts.length > 0) {
       logger.log(`Migrating ${settings.prompts.length} built-in prompts...`);
@@ -401,6 +412,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: prompt.description,
             template: prompt.template,
             arguments: prompt.arguments,
+            groupIds: await migratedPublicationGroups(prompt.groupIds),
             enabled: prompt.enabled !== false,
           } as any);
           logger.log(`  - Created built-in prompt: ${prompt.name}`);
@@ -422,6 +434,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: resource.description,
             mimeType: resource.mimeType,
             content: resource.content,
+            groupIds: await migratedPublicationGroups(resource.groupIds),
             enabled: resource.enabled !== false,
           } as any);
           logger.log(`  - Created built-in resource: ${resource.uri}`);

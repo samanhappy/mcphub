@@ -1,3 +1,4 @@
+import BuiltinPublicationFields from '@/components/BuiltinPublicationFields';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BuiltinPrompt, PromptArgument } from '@/types';
@@ -24,6 +25,7 @@ const PromptFormDialog: React.FC<PromptFormDialogProps> = ({ prompt, onSave, onC
   const [title, setTitle] = useState(prompt?.title || '');
   const [description, setDescription] = useState(prompt?.description || '');
   const [template, setTemplate] = useState(prompt?.template || '');
+  const [groupIds, setGroupIds] = useState<string[] | null>(prompt?.groupIds ?? null);
   const [enabled, setEnabled] = useState(prompt?.enabled !== false);
   const [args, setArgs] = useState<PromptArgument[]>(prompt?.arguments || []);
 
@@ -60,6 +62,7 @@ const PromptFormDialog: React.FC<PromptFormDialogProps> = ({ prompt, onSave, onC
         description: description.trim() || undefined,
         template,
         arguments: args.length > 0 ? args.filter((a) => a.name.trim()) : undefined,
+        ...(groupIds !== (prompt?.groupIds ?? null) && { groupIds }),
         enabled,
       });
       if (!result.success) {
@@ -87,6 +90,7 @@ const PromptFormDialog: React.FC<PromptFormDialogProps> = ({ prompt, onSave, onC
           )}
 
           <div className="space-y-5">
+            <BuiltinPublicationFields value={groupIds} onChange={setGroupIds} />
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 {t('builtinPrompts.name')} <span className="text-red-500">*</span>
