@@ -148,7 +148,20 @@ export const readResource = async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ success: false, message: 'uri is required' });
       return;
     }
-    const result = await handleReadResourceRequest({ params: { uri } }, {});
+    // Dashboard catalog reads are independent of an item's MCP publication scope.
+    const resource = await getBuiltinResourceDao().findByUri(uri);
+    const result =
+      resource && resource.enabled !== false
+        ? {
+            contents: [
+              {
+                uri: resource.uri,
+                mimeType: resource.mimeType || 'text/plain',
+                text: resource.content,
+              },
+            ],
+          }
+        : await handleReadResourceRequest({ params: { uri } }, {});
     const response: ApiResponse = { success: true, data: result };
     res.json(response);
   } catch (error) {

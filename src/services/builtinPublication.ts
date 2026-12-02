@@ -6,7 +6,9 @@ export async function validPublicationGroups(ids: unknown): Promise<boolean> {
   if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && id.length > 0))
     return false;
   if (new Set(ids).size !== ids.length) return false;
-  return (await Promise.all(ids.map((id) => getGroupDao().findById(id)))).every(Boolean);
+  if (ids.length === 0) return true;
+  const knownIds = new Set((await getGroupDao().findAll()).map((group) => group.id));
+  return ids.every((id) => knownIds.has(id));
 }
 
 export async function filterBuiltinPublication<T extends { groupIds?: string[] | null }>(

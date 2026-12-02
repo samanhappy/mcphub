@@ -9,6 +9,7 @@ const mockPromptDao = {
   delete: jest.fn(),
 };
 const mockResourceDao = {
+  findByUri: jest.fn(),
   findAll: jest.fn(),
   findById: jest.fn(),
   create: jest.fn(),
@@ -35,6 +36,7 @@ import {
   listBuiltinPrompts,
 } from '../../src/controllers/builtinPromptController.js';
 import {
+  readResource,
   setBuiltinResourceGroupLink,
   createBuiltinResource,
   updateBuiltinResource,
@@ -173,4 +175,12 @@ it.each([setBuiltinPromptGroupLink, setBuiltinResourceGroupLink])('requires an a
   const res = makeRes();
   await handler(makeReq({ params: { id: 'item', groupId: 'group' }, body: { linked: true } }), res);
   expect(res.status).toHaveBeenCalledWith(403);
+});
+
+it('retains dashboard URI reads for a group-scoped resource', async () => {
+  const uri = 'catalog://guide';
+  mockResourceDao.findByUri.mockResolvedValue({ uri, content: 'guide', groupIds: [] });
+  const res = makeRes();
+  await readResource(makeReq({ body: { uri } }), res);
+  expect(res.json).toHaveBeenCalledWith({success:true,data:{contents:[{uri,mimeType:'text/plain',text:'guide'}]}});
 });

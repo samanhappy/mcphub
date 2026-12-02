@@ -9,7 +9,8 @@ export default function BuiltinPublicationFields({
   onChange: (value: string[] | null) => void;
 }) {
   const { t } = useTranslation();
-  const { groups, error } = useGroupData({ refreshOnMount: true });
+  const { groups, loading, error } = useGroupData({ refreshOnMount: true });
+  const selected = groups.filter((group) => value?.includes(group.id)).map((group) => group.id);
   return (
     <fieldset className="space-y-2">
       <legend>{t('builtinPublication.title')}</legend>
@@ -27,12 +28,13 @@ export default function BuiltinPublicationFields({
           <label className="block" key={group.id}>
             <input
               type="checkbox"
+              disabled={loading || !!error}
               checked={value.includes(group.id)}
               onChange={(event) =>
                 onChange(
                   event.target.checked
-                    ? [...value, group.id]
-                    : value.filter((id) => id !== group.id),
+                    ? [...selected, group.id]
+                    : selected.filter((id) => id !== group.id),
                 )
               }
             />{' '}
