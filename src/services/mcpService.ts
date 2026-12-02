@@ -1322,11 +1322,26 @@ export const setIsolatedClientForTest = (
   sessionIsolatedClients.set(sessionId, existing);
 };
 
+const serverCacheVersions = new WeakMap<
+  ServerInfo,
+  { tools: number; prompts: number; resources: number }
+>();
+
+const getServerCacheVersions = (serverInfo: ServerInfo) => {
+  let versions = serverCacheVersions.get(serverInfo);
+  if (!versions) {
+    versions = { tools: 0, prompts: 0, resources: 0 };
+    serverCacheVersions.set(serverInfo, versions);
+  }
+  return versions;
+};
+
 export const updateServerToolsCache = (
   serverInfo: ServerInfo,
   tools: McpTool[],
   options?: { reportEmbeddingProgress?: boolean; restored?: boolean },
 ): void => {
+  getServerCacheVersions(serverInfo).tools += 1;
   if (!options?.restored) recordCapabilitySnapshot(serverInfo, tools);
   serverInfo.tools = preserveListFreshness(
     tools,
@@ -1340,6 +1355,7 @@ export const updateServerToolsCache = (
 };
 
 const updateServerPromptsCache = (serverInfo: ServerInfo, prompts: McpPrompt[]): void => {
+  getServerCacheVersions(serverInfo).prompts += 1;
   serverInfo.prompts = preserveListFreshness(
     prompts,
     prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
@@ -1347,6 +1363,7 @@ const updateServerPromptsCache = (serverInfo: ServerInfo, prompts: McpPrompt[]):
 };
 
 const updateServerResourcesCache = (serverInfo: ServerInfo, resources: McpResource[]): void => {
+  getServerCacheVersions(serverInfo).resources += 1;
   serverInfo.resources = preserveListFreshness(resources, normalizeResourcesForCache(resources));
 };
 
@@ -1555,6 +1572,10 @@ const createUpstreamMcpClient = (
             if (ignoreSelfConnectionListChange(client, serverInfo, 'tool')) {
               return;
             }
+            // Mark newer notification delivery even if the normalized list matches
+            // an empty pre-publication cache, so deferred initial discovery cannot
+            // overwrite a notification-driven removal or update.
+            getServerCacheVersions(serverInfo).tools += 1;
             if (
               !hasNormalizedListChanged(serverInfo.tools, tools, (tool) =>
                 normalizeToolForCache(serverInfo.name, tool),
@@ -1580,6 +1601,7 @@ const createUpstreamMcpClient = (
             if (ignoreSelfConnectionListChange(client, serverInfo, 'prompt')) {
               return;
             }
+            getServerCacheVersions(serverInfo).prompts += 1;
             if (
               !hasNormalizedListChanged(serverInfo.prompts, prompts, (prompt) =>
                 normalizePromptForCache(serverInfo.name, prompt),
@@ -1605,6 +1627,7 @@ const createUpstreamMcpClient = (
             if (ignoreSelfConnectionListChange(client, serverInfo, 'resource')) {
               return;
             }
+            getServerCacheVersions(serverInfo).resources += 1;
             const resourcesChanged = hasNormalizedResourceListChanged(
               serverInfo.resources,
               resources,
@@ -2857,6 +2880,7 @@ export const initializeClientsFromSettings = async (
             return;
           }
 
+          const initialCacheVersions = { ...getServerCacheVersions(info) };
           const discoveryTasks: Promise<void>[] = [];
           let fatalDiscoveryFailure: { cause: unknown } | undefined;
           let secondaryDeterministicFailure: { cause: unknown } | undefined;
@@ -2977,16 +3001,26 @@ export const initializeClientsFromSettings = async (
             return;
           }
 
-          if (discoveredTools !== undefined) {
+          const currentCacheVersions = getServerCacheVersions(current);
+          if (
+            discoveredTools !== undefined &&
+            currentCacheVersions.tools === initialCacheVersions.tools
+          ) {
             updateServerToolsCache(current, discoveredTools, {
               reportEmbeddingProgress:
                 options?.reportEmbeddingProgress === true && serverName === name,
             });
           }
-          if (discoveredPrompts !== undefined) {
+          if (
+            discoveredPrompts !== undefined &&
+            currentCacheVersions.prompts === initialCacheVersions.prompts
+          ) {
             updateServerPromptsCache(current, discoveredPrompts);
           }
-          if (discoveredResources !== undefined) {
+          if (
+            discoveredResources !== undefined &&
+            currentCacheVersions.resources === initialCacheVersions.resources
+          ) {
             updateServerResourcesCache(current, discoveredResources);
           }
 
