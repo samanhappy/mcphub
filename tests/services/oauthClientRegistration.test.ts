@@ -87,6 +87,39 @@ describe('registerClient redirect URI handling', () => {
     expect(mockDynamicClientRegistration).not.toHaveBeenCalled();
   });
 
+  it('reads issuer scopes from oauth-authorization-server first, like the SDK', async () => {
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockImplementation(async (_s, _c, _m, _a, options) => ({
+      serverMetadata: () => ({
+        scopes_supported: options.algorithm === 'oauth2' ? ['openid', 'offline_access'] : [],
+      }),
+    }));
+    await initializeOAuthForServer('notion', {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer: 'https://issuer.example.com' },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    });
+    expect(mockDynamicClientRegistration.mock.calls[0][1].scope).toBe('openid offline_access');
+  });
+
+  it('falls back to openid-configuration when the OAuth metadata document is missing', async () => {
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockImplementation(async (_s, _c, _m, _a, options) => {
+      if (options.algorithm === 'oauth2') throw new Error('404');
+      return { serverMetadata: () => ({ scopes_supported: ['openid', 'offline_access'] }) };
+    });
+    await initializeOAuthForServer('notion', {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer: 'https://issuer.example.com' },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    });
+    expect(mockDynamicClientRegistration.mock.calls[0][1].scope).toBe('openid offline_access');
+  });
+
   it('registers at startup with the scope the SDK later requests for that client ID', async () => {
     const issuer = 'https://issuer.example.com';
     const scopes_supported = ['openid', 'offline_access'];

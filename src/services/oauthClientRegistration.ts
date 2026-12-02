@@ -381,9 +381,14 @@ const registerAndPersistClient = async (
     // The SDK later reuses this client ID, so register the scope it will request.
     if (scopeValue === undefined) {
       try {
-        const issuer = await client.discovery(serverUrl, 'mcphub-temp', undefined, client.None(), {
-          [client.customFetch]: toOpenIdClientFetch(safeFetch),
-        });
+        // Same order as the MCP SDK: oauth-authorization-server first, then openid-configuration
+        // (openid-client alone would try openid-configuration first).
+        const discover = (algorithm: 'oauth2' | 'oidc') =>
+          client.discovery(serverUrl, 'mcphub-temp', undefined, client.None(), {
+            [client.customFetch]: toOpenIdClientFetch(safeFetch),
+            algorithm,
+          });
+        const issuer = await discover('oauth2').catch(() => discover('oidc'));
         scopeValue = defaultOfflineScope(issuer.serverMetadata().scopes_supported, grantTypes);
       } catch (error) {
         logger.log('Could not read issuer scopes; registering without a scope', { error });
