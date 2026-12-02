@@ -22,7 +22,7 @@ overrides:
   brace-expansion@>=4 <6: ^5.0.12
   defu@6.1.4: 6.1.6
   diff: 4.0.4
-  express-rate-limit: 8.3.0
+  express-rate-limit: 8.7.5
   flatted@3.3.3: 3.4.2
   glob@10.4.5: 10.5.0
   handlebars: '>=4.7.10'
@@ -136,8 +136,8 @@ importers:
         specifier: ^4.21.2
         version: 4.22.0
       express-rate-limit:
-        specifier: 8.3.0
-        version: 8.3.0(express@4.22.0)
+        specifier: 8.7.5
+        version: 8.7.5(express@4.22.0)
       express-validator:
         specifier: ^7.3.1
         version: 7.3.1
@@ -3303,8 +3303,8 @@ packages:
     resolution: {integrity: sha512-1zQrciTiQfRdo7qJM1uG4navm8DayFa2TgCSRlzUyNkhcJ6XUZF3hjnpkyr3VhAqPH7i/9GkG7Tv5abz6fqz0Q==}
     engines: {node: ^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0}
 
-  express-rate-limit@8.3.0:
-    resolution: {integrity: sha512-KJzBawY6fB9FiZGdE/0aftepZ91YlaGIrV8vgblRM3J8X+dHx/aiowJWwkx6LIGyuqGiANsjSwwrbb8mifOJ4Q==}
+  express-rate-limit@8.7.5:
+    resolution: {integrity: sha512-wi+v38cx2EqD0JnhE/e74o5tFqKWUOAPFJIgyEiqJ8v2MNpoOAA3kI2hXYOI+YM+HE5yqbdAlVxm2GqOIeYOgA==}
     engines: {node: '>= 16'}
     peerDependencies:
       express: '>= 4.11'
@@ -3666,8 +3666,8 @@ packages:
   inline-style-parser@0.2.7:
     resolution: {integrity: sha512-Nb2ctOyNR8DqQoR0OwRG95uNWIC0C1lCgf5Naz5H6Ji72KZ8OcFZLz2P5sNgwlyoJ8Yif11oMuYs5pBQa86csA==}
 
-  ip-address@10.7.3:
-    resolution: {integrity: sha512-A1kdq/tSb5QjvKvAMgIoEvDBIgL7qaqVP/jkvSwYYRZ9iEzvPpopxp2wQfu3SuZRHtpHNxMn8Fs0bS+gf5Xmwg==}
+  ip-address@10.7.7:
+    resolution: {integrity: sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==}
     engines: {node: '>= 12'}
 
   ipaddr.js@1.9.1:
@@ -6657,7 +6657,7 @@ snapshots:
       eventsource: 3.0.7
       eventsource-parser: 3.0.6
       express: 5.2.1
-      express-rate-limit: 8.3.0(express@5.2.1)
+      express-rate-limit: 8.7.5(express@5.2.1)
       hono: 4.13.16
       jose: 6.2.4
       json-schema-typed: 8.0.2
@@ -6673,12 +6673,14 @@ snapshots:
       '@modelcontextprotocol/core': 2.3.1
       content-type: 1.0.5
       cors: 2.8.6
-      express-rate-limit: 8.3.0(express@4.22.0)
+      express-rate-limit: 8.7.5(express@4.22.0)
       pkce-challenge: 5.0.1
       raw-body: 3.0.2
       zod: 4.6.6
     optionalDependencies:
       express: 4.22.0
+    transitivePeerDependencies:
+      - supports-color
 
   '@modelcontextprotocol/server@2.3.0':
     dependencies:
@@ -8624,15 +8626,21 @@ snapshots:
       jest-mock: 30.3.0
       jest-util: 30.3.0
 
-  express-rate-limit@8.3.0(express@4.22.0):
+  express-rate-limit@8.7.5(express@4.22.0):
     dependencies:
+      debug: 4.4.3
       express: 4.22.0
-      ip-address: 10.7.3
+      ip-address: 10.7.7
+    transitivePeerDependencies:
+      - supports-color
 
-  express-rate-limit@8.3.0(express@5.2.1):
+  express-rate-limit@8.7.5(express@5.2.1):
     dependencies:
+      debug: 4.4.3
       express: 5.2.1
-      ip-address: 10.7.3
+      ip-address: 10.7.7
+    transitivePeerDependencies:
+      - supports-color
 
   express-validator@7.3.1:
     dependencies:
@@ -9096,7 +9104,7 @@ snapshots:
 
   inline-style-parser@0.2.7: {}
 
-  ip-address@10.7.3: {}
+  ip-address@10.7.7: {}
 
   ipaddr.js@1.9.1: {}
 
