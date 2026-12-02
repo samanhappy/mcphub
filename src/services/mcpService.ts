@@ -44,6 +44,7 @@ import {
   executeStagingTool,
   isReservedStagingName,
   isStagingToolName,
+  resolvePreferredServerArg,
 } from './fileStaging/tools.js';
 import { isDeepStrictEqual } from 'node:util';
 import { isReplicaMode } from '../utils/replicaMode.js';
@@ -4091,22 +4092,9 @@ const withStagingTools = async (
   if (!username || targets.length === 0 || !(await hasStagingPrincipal(username))) {
     return { tools: await withSkillTools(group, tools.map(({ tool }) => tool)) };
   }
-  const exposedCounts = new Map<string, number>();
-  for (const target of targets) {
-    exposedCounts.set(
-      target.exposedServerName,
-      (exposedCounts.get(target.exposedServerName) ?? 0) + 1,
-    );
-  }
-  const serverArgFor = (target: StagingTarget): string | undefined => {
-    if (targets.length <= 1) return undefined;
-    return exposedCounts.get(target.exposedServerName) === 1
-      ? target.exposedServerName
-      : target.serverName;
-  };
   const targetsByServer = new Map(
     targets.map((target) => {
-      const serverArg = serverArgFor(target);
+      const serverArg = resolvePreferredServerArg(targets, target);
       return [
         target.serverName,
         new Map(target.tools.map((spec) => [spec.exposedName, { ...spec, server: serverArg }])),
