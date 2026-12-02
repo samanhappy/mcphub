@@ -290,7 +290,7 @@ Forward-auth settings are read on each request, so changes do not require a rest
 Set `READONLY=true` to prevent any mutating request from succeeding. The middleware permits:
 
 - All `GET` requests.
-- All paths starting with `${basePath}/tools/` (so OpenAPI tool execution still works).
+- All paths starting with `${basePath}/api/tools/` (so OpenAPI tool execution still works).
 
 Other methods receive `403`.
 

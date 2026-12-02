@@ -63,6 +63,7 @@ jest.mock('../services/betterAuthConfig.js', () => ({
 }));
 
 import { auth } from './auth.js';
+import config from '../config/index.js';
 
 describe('auth middleware', () => {
   beforeEach(() => {
@@ -501,6 +502,42 @@ describe('auth middleware', () => {
         username: 'jwt-user',
         isAdmin: false,
       });
+    });
+  });
+
+  describe('read-only mode', () => {
+    afterEach(() => {
+      config.readonly = false;
+      config.basePath = '';
+    });
+
+    // Mounted like initMiddlewares: under `${basePath}/api`, so req.path has no base path.
+    const createApiApp = (basePath: string) => {
+      config.readonly = true;
+      config.basePath = basePath;
+      const app = express();
+      app.use(`${basePath}/api`, (req, res, next) => {
+        (req as any).t = (value: string) => value;
+        auth(req, res, next);
+      });
+      app.use(`${basePath}/api`, (_req, res) => {
+        res.status(200).json({ success: true });
+      });
+      return app;
+    };
+
+    it.each(['', '/hub'])('allows tool calls under base path "%s"', async (basePath) => {
+      const app = createApiApp(basePath);
+
+      const toolCall = await request(app)
+        .post(`${basePath}/api/tools/call/demo`)
+        .set('Authorization', 'Bearer test-key');
+      const mutation = await request(app)
+        .post(`${basePath}/api/servers`)
+        .set('Authorization', 'Bearer test-key');
+
+      expect(toolCall.status).toBe(200);
+      expect(mutation.status).toBe(403);
     });
   });
 
