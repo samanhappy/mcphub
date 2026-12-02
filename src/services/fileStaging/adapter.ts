@@ -177,9 +177,18 @@ export const validateResolvedSshArgs = (argv: readonly string[]): AdapterValidat
     const token = tokens[i];
     if (!token.startsWith('-')) continue;
     const option = optionNameOf(token);
-    if (FORBIDDEN_OPTIONS.has(option)) return { ok: false, reason: `Forbidden SSH option: ${option}` };
+    if (FORBIDDEN_OPTIONS.has(option)) {
+      return {
+        ok: false,
+        reason: `Forbidden SSH option ${option} in resolved args; remove it from args or credentialTemplate and save or POST /api/servers/:name/reload`,
+      };
+    }
     if (!ALLOWED_SSH_OPTIONS.has(option) && !option.startsWith('--http-')) {
-      return { ok: false, reason: `Unknown SSH option: ${option}` };
+      return {
+        ok: false,
+        reason:
+          'Unknown SSH option in resolved args; remove it from args or credentialTemplate and save or POST /api/servers/:name/reload',
+      };
     }
     // A boolean flag never consumes the next token; only a value option does.
     if (!token.includes('=') && VALUE_OPTIONS.has(option)) i += 1;
@@ -190,10 +199,16 @@ export const validateResolvedSshArgs = (argv: readonly string[]): AdapterValidat
 /** The unresolved config must already pin the exact package version. */
 export const validateSshServerConfig = (config: ServerConfig): AdapterValidation => {
   if (config.staging?.adapter !== 'ssh') {
-    return { ok: false, reason: 'staging.adapter must be ssh' };
+    return {
+      ok: false,
+      reason: 'staging.adapter must be "ssh" (update the server staging settings or PATCH /api/servers/:name/staging)',
+    };
   }
   if (!isStdioServerConfig(config)) {
-    return { ok: false, reason: 'File staging requires a stdio server' };
+    return {
+      ok: false,
+      reason: 'File staging requires a stdio server (set type: "stdio", configure command, and clear url)',
+    };
   }
   if (!hasStagedTools(config)) {
     return { ok: false, reason: 'No tool has fileStaging enabled' };
@@ -202,23 +217,38 @@ export const validateSshServerConfig = (config: ServerConfig): AdapterValidation
   // is owner-only; only an explicit group/public server is shared.
   const visibility = config.visibility ?? 'private';
   if (visibility !== 'private' && config.staging.shared !== true) {
-    return { ok: false, reason: 'Shared/group servers require staging.shared' };
+    return {
+      ok: false,
+      reason: 'Shared/group/public servers require staging.shared: true (update server staging settings or PATCH /api/servers/:name/staging)',
+    };
   }
   if (config.staging.shared === true && !config.credentialTemplate?.length) {
-    return { ok: false, reason: 'Shared staging requires per-user credential slots' };
+    return {
+      ok: false,
+      reason: 'Shared staging requires per-user credential slots in credentialTemplate',
+    };
   }
   const specifier = findPinnedSpecifier(config.command, config.args);
   if (!specifier) {
-    return { ok: false, reason: `Server args must run ${PINNED_SPEC} via npx` };
+    return {
+      ok: false,
+      reason: `Server command must use npx with ${PINNED_SPEC} as the first positional item in args (for example, "-y", "${PINNED_SPEC}"); update command/args and save or POST /api/servers/:name/reload`,
+    };
   }
   if (specifier !== PINNED_SPEC) {
-    return { ok: false, reason: `Server must pin ${PINNED_SPEC}, got ${specifier}` };
+    return {
+      ok: false,
+      reason: `Server args must use npx and pin ${PINNED_SPEC} as the first positional item (for example, "-y", "${PINNED_SPEC}"); update args and save or POST /api/servers/:name/reload`,
+    };
   }
   for (const token of config.args ?? []) {
     if (!token.startsWith('-')) continue;
     const option = optionNameOf(token);
     if (FORBIDDEN_OPTIONS.has(option)) {
-      return { ok: false, reason: `Forbidden SSH option: ${option}` };
+      return {
+        ok: false,
+        reason: `Forbidden SSH option ${option} in server args; remove it from args and save or POST /api/servers/:name/reload`,
+      };
     }
   }
   return { ok: true };
@@ -270,10 +300,16 @@ export const resolveStagingCwd = async (
 ): Promise<string | undefined> => {
   if (!hasStagedTools(config)) return undefined;
   if (config.staging?.adapter !== 'ssh') {
-    throw new Error('File staging requires the ssh adapter');
+    throw new Error(
+      'File staging failed to start this stdio server: staging.adapter must be "ssh" (update the server staging settings or PATCH /api/servers/:name/staging)',
+    );
   }
   const validation = validateSshServerConfig(config);
-  if (!validation.ok) throw new Error(`File staging is not available: ${validation.reason}`);
+  if (!validation.ok) {
+    throw new Error(
+      `File staging failed to start this stdio server: ${validation.reason}`,
+    );
+  }
 
   if (config.staging.shared === true && !principalUsername) {
     const placeholder = getStagingPlaceholderRoot();
