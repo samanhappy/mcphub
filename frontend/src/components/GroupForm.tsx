@@ -8,9 +8,14 @@ import { ServerToolConfig } from './ServerToolConfig';
 import GroupVisibilityFields from './GroupVisibilityFields';
 import GroupSkillsDelivery from './GroupSkillsDelivery';
 import { useAuth } from '@/contexts/AuthContext';
-import GroupBuiltinPublication from './GroupBuiltinPublication';
+import GroupBuiltinPublication, {
+  builtinKinds,
+  type BuiltinCatalog,
+  type BuiltinPublicationItem,
+  type BuiltinSelection,
+} from './GroupBuiltinPublication';
 import GroupSkillSelection from './GroupSkillSelection';
-import { apiRequest } from '@/utils/fetchInterceptor';
+import { apiGet, apiPut, apiRequest } from '@/utils/fetchInterceptor';
 import type { GroupSkillChanges, HostedSkill } from '../../../src/types/hostedSkill';
 
 export type GroupFormSection = 'general' | 'servers' | 'skills' | 'builtins';
@@ -43,6 +48,13 @@ const GroupForm = ({
   const [section, setSection] = useState(initialSection);
   const [groupId, setGroupId] = useState(group?.id);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
+  const canManageBuiltins = Boolean(auth.user?.isAdmin);
+  const [builtinCatalog, setBuiltinCatalog] = useState<BuiltinCatalog>();
+  const [builtinLoadError, setBuiltinLoadError] = useState<string | null>(null);
+  const [builtinSelection, setBuiltinSelection] = useState<BuiltinSelection>({
+    prompts: {},
+    resources: {},
+  });
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -72,6 +84,37 @@ const GroupForm = ({
   }
   const skillsChanged = changes.add.length + changes.remove.length > 0;
 
+  const builtinChanges = builtinKinds.flatMap((kind) =>
+    (builtinCatalog?.[kind] ?? []).flatMap((item) => {
+      const linked = groupId !== undefined && Boolean(item.groupIds?.includes(groupId));
+      const selected = builtinSelection[kind][item.id];
+      return typeof selected === 'boolean' && selected !== linked
+        ? [{ kind, item, linked: selected }]
+        : [];
+    }),
+  );
+
+  useEffect(() => {
+    if (!canManageBuiltins || section !== 'builtins' || builtinCatalog) return;
+    const controller = new AbortController();
+    setBuiltinLoadError(null);
+    Promise.all(
+      builtinKinds.map((kind) =>
+        apiGet<ApiResponse<BuiltinPublicationItem[]>>('/' + kind, { signal: controller.signal }),
+      ),
+    ).then(([prompts, resources]) => {
+      if (controller.signal.aborted) return;
+      if (!prompts.success || !resources.success) {
+        setBuiltinLoadError(
+          (prompts.success ? resources.message : prompts.message) || t('builtinPublication.failed'),
+        );
+      } else {
+        setBuiltinCatalog({ prompts: prompts.data ?? [], resources: resources.data ?? [] });
+      }
+    });
+    return () => controller.abort();
+  }, [builtinCatalog, canManageBuiltins, section, t]);
+
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
@@ -95,6 +138,8 @@ const GroupForm = ({
 
     let groupSaved = false;
     let skillsSaved = false;
+    let builtinsSaved = false;
+    let savingBuiltins = false;
     const saveGroup = async (id: string) => {
       if (!groupChanged) return;
       const result = await updateGroup(
@@ -121,41 +166,80 @@ const GroupForm = ({
       skillsSaved = true;
     };
 
+    const saveBuiltins = async (id: string) => {
+      if (!canManageBuiltins) return;
+      savingBuiltins = true;
+      for (const { kind, item, linked } of builtinChanges) {
+        const endpoint = `/${kind}/${encodeURIComponent(item.id)}/groups/${encodeURIComponent(id)}`;
+        const result = await apiPut<ApiResponse<BuiltinPublicationItem>>(endpoint, { linked });
+        const updated = result.data;
+        if (!result.success || !updated) {
+          setSection('builtins');
+          throw new Error(
+            `${item.name || ('uri' in item ? item.uri : item.id)} · ${result.message || t('builtinPublication.failed')}`,
+          );
+        }
+        setBuiltinCatalog(
+          (catalog) =>
+            catalog && {
+              ...catalog,
+              [kind]: catalog[kind].map((entry) => (entry.id === item.id ? updated : entry)),
+            },
+        );
+        setBuiltinSelection((current) => {
+          const remaining = { ...current[kind] };
+          delete remaining[item.id];
+          return { ...current, [kind]: remaining };
+        });
+        builtinsSaved = true;
+      }
+    };
+
     try {
       if (!formData.name.trim()) {
         setSection('general');
         setError(t('groups.nameRequired'));
         return;
       }
-      if (!groupId) {
+      let id = groupId;
+      if (!id) {
         const { name, description, servers, ...settings } = formData;
         const result = await createGroup(name, description, servers, settings);
         const createdId = result?.data?.id;
         if (!result?.success || !createdId) {
           throw new Error(result?.message || t('groups.createError'));
         }
-        setGroupId(createdId);
+        id = createdId;
+        setGroupId(id);
         setSavedGroup(formData);
         groupSaved = true;
-        await saveSkills(createdId);
+        await saveSkills(id);
       } else if (savedGroup.skillsDelivery === 'off' && formData.skillsDelivery !== 'off') {
         // Update the selection before the endpoint starts serving Skills again.
-        await saveSkills(groupId);
-        await saveGroup(groupId);
+        await saveSkills(id);
+        await saveGroup(id);
       } else {
-        await saveGroup(groupId);
-        await saveSkills(groupId);
+        await saveGroup(id);
+        await saveSkills(id);
       }
+      await saveBuiltins(id);
       dialog.current?.close();
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(
-        groupSaved
-          ? t('groups.skillsSaveAfterGroup', { message })
-          : skillsSaved
-            ? t('groups.groupSaveAfterSkills', { message })
-            : message,
+        savingBuiltins
+          ? t(
+              groupSaved || skillsSaved || builtinsSaved
+                ? 'builtinPublication.partialSave'
+                : 'builtinPublication.saveFailed',
+              { message },
+            )
+          : groupSaved
+            ? t('groups.skillsSaveAfterGroup', { message })
+            : skillsSaved
+              ? t('groups.groupSaveAfterSkills', { message })
+              : message,
       );
     } finally {
       setIsSubmitting(false);
@@ -196,9 +280,7 @@ const GroupForm = ({
                 ['general', 'groups.generalSettings'],
                 ['servers', 'nav.servers'],
                 ['skills', 'skills.title'],
-                ...(auth.user?.isAdmin && groupId
-                  ? [['builtins', 'builtinPublication.title'] as const]
-                  : []),
+                ...(canManageBuiltins ? [['builtins', 'builtinPublication.title'] as const] : []),
               ] as const
             ).map(([item, label]) => (
               <button
@@ -230,8 +312,19 @@ const GroupForm = ({
             disabled={isSubmitting}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2 [scrollbar-gutter:stable]"
           >
-            {section === 'builtins' && groupId && auth.user?.isAdmin && (
-              <GroupBuiltinPublication groupId={groupId} />
+            {section === 'builtins' && canManageBuiltins && (
+              <GroupBuiltinPublication
+                groupId={groupId}
+                catalog={builtinCatalog}
+                error={builtinLoadError}
+                selection={builtinSelection}
+                onChange={(kind, id, selected) =>
+                  setBuiltinSelection((current) => ({
+                    ...current,
+                    [kind]: { ...current[kind], [id]: selected },
+                  }))
+                }
+              />
             )}
             {section === 'general' && (
               <div className="space-y-4">
@@ -325,7 +418,10 @@ const GroupForm = ({
             <button
               type="submit"
               className="hub-btn primary"
-              disabled={isSubmitting || (!!groupId && !groupChanged && !skillsChanged)}
+              disabled={
+                isSubmitting ||
+                (!!groupId && !groupChanged && !skillsChanged && !builtinChanges.length)
+              }
             >
               {isSubmitting ? t('common.submitting') : t(groupId ? 'common.save' : 'common.create')}
             </button>

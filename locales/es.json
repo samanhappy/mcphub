@@ -1,4 +1,16 @@
 {
+  "builtinPublication": {
+    "failed": "No se pudo cargar el catálogo de publicación.",
+    "title": "Publicación MCP",
+    "help": "La selección de grupos solo limita la publicación MCP. Los usuarios que inicien sesión aún pueden leer este elemento en el panel. Una selección vacía impide su publicación.",
+    "global": "Publicar globalmente",
+    "groupHelp": "Selecciona los prompts y recursos integrados que quieres publicar en el endpoint MCP de este grupo. Al seleccionar un elemento global, lo restringes a este grupo.",
+    "globalStatus": "Publicado globalmente",
+    "noResults": "Ningún elemento coincide con la búsqueda.",
+    "saveFailed": "No se pudo guardar la publicación MCP. {{message}}",
+    "partialSave": "Se guardaron algunos cambios. No se pudo completar la publicación MCP. {{message}}",
+    "restrict": "Limitar a este grupo"
+  },
   "skills": {
     "about": "Acerca de esta Skill",
     "owner": "Propietario",

@@ -1,4 +1,16 @@
 {
+  "builtinPublication": {
+    "failed": "Không thể tải danh mục xuất bản.",
+    "title": "Xuất bản MCP",
+    "help": "Việc chọn nhóm chỉ giới hạn phạm vi xuất bản MCP. Người dùng đã đăng nhập vẫn có thể đọc mục này trong bảng điều khiển. Mục sẽ không được xuất bản nếu không chọn nhóm nào.",
+    "global": "Xuất bản toàn cục",
+    "groupHelp": "Chọn lời nhắc và tài nguyên tích hợp để xuất bản qua điểm cuối MCP của nhóm này. Chọn một mục toàn cục sẽ giới hạn mục đó trong nhóm này.",
+    "globalStatus": "Đã xuất bản toàn cục",
+    "noResults": "Không có mục nào khớp với tìm kiếm.",
+    "saveFailed": "Không thể lưu thiết lập xuất bản MCP. {{message}}",
+    "partialSave": "Một số thay đổi đã được lưu. Không thể lưu toàn bộ thiết lập xuất bản MCP. {{message}}",
+    "restrict": "Chỉ xuất bản trong nhóm này"
+  },
   "skills": {
     "about": "Giới thiệu Skill này",
     "owner": "Chủ sở hữu",

@@ -4,7 +4,11 @@
     "title": "MCP publication",
     "help": "Group selection limits MCP publication only. Signed-in users can still read this item in the dashboard. An empty selection publishes nowhere.",
     "global": "Publish globally",
-    "immediate": "Changes are saved immediately. Restricting a global item removes it from other routes.",
+    "groupHelp": "Select the built-in prompts and resources to publish through this group’s MCP endpoint. Selecting a global item restricts it to this group.",
+    "globalStatus": "Published globally",
+    "noResults": "No items match your search.",
+    "saveFailed": "Could not save MCP publication. {{message}}",
+    "partialSave": "Some changes were saved. Could not finish saving MCP publication. {{message}}",
     "restrict": "Restrict to this group"
   },
   "skills": {

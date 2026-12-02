@@ -1,97 +1,126 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiGet, apiPut } from '@/utils/fetchInterceptor';
-import type { ApiResponse } from '@/types';
+import type { BuiltinPrompt, BuiltinResource } from '@/types';
 
-type Item = { id: string; name?: string; uri?: string; groupIds?: string[] | null };
-type Kind = 'prompts' | 'resources';
-const kinds: Kind[] = ['prompts', 'resources'];
+export type BuiltinPublicationItem =
+  | Pick<BuiltinPrompt, 'id' | 'name' | 'groupIds'>
+  | Pick<BuiltinResource, 'id' | 'name' | 'uri' | 'groupIds'>;
+export const builtinKinds = ['prompts', 'resources'] as const;
+export type BuiltinKind = (typeof builtinKinds)[number];
+export type BuiltinCatalog = Record<BuiltinKind, BuiltinPublicationItem[]>;
+export type BuiltinSelection = Record<BuiltinKind, Record<string, boolean>>;
 
-export default function GroupBuiltinPublication({ groupId }: { groupId: string }) {
+interface Props {
+  groupId?: string;
+  catalog?: BuiltinCatalog;
+  error: string | null;
+  selection: BuiltinSelection;
+  onChange: (kind: BuiltinKind, id: string, selected: boolean) => void;
+}
+
+export default function GroupBuiltinPublication({
+  groupId,
+  catalog,
+  error,
+  selection,
+  onChange,
+}: Props) {
   const { t } = useTranslation();
-  const [catalog, setCatalog] = useState<Record<Kind, Item[]>>({ prompts: [], resources: [] });
   const [query, setQuery] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all(
-      kinds.map((kind) => apiGet<ApiResponse<Item[]>>('/' + kind, { signal: controller.signal })),
-    )
-      .then(([p, r]) => {
-        if (controller.signal.aborted) return;
-        if (!p.success || !r.success)
-          throw new Error(p.message || r.message || t('builtinPublication.failed'));
-        setCatalog({ prompts: p.data ?? [], resources: r.data ?? [] });
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, [t]);
-  async function toggle(kind: Kind, item: Item) {
-    setBusy(true);
-    setError('');
-    try {
-      const result = await apiPut<ApiResponse<Item>>(
-        '/' + kind + '/' + item.id + '/groups/' + groupId,
-        { linked: !item.groupIds?.includes(groupId) },
-      );
-      const updated = result.data;
-      if (!result.success || !updated)
-        throw new Error(result.message || t('builtinPublication.failed'));
-      setCatalog((prev) => ({
-        ...prev,
-        [kind]: prev[kind].map((entry) => (entry.id === item.id ? updated : entry)),
-      }));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('builtinPublication.failed'));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const search = query.trim().toLowerCase();
+
+  if (error)
+    return (
+      <p role="alert" className="hub-sub">
+        {error}
+      </p>
+    );
+  if (!catalog)
+    return (
+      <p role="status" className="hub-sub">
+        {t('app.loading')}
+      </p>
+    );
+
   return (
-    <div className="space-y-3">
-      <p className="hub-sub">{t('builtinPublication.immediate')}</p>
+    <div className="space-y-4">
+      <p className="hub-sub">{t('builtinPublication.groupHelp')}</p>
       <input
-        className="hub-input"
+        className="hub-input w-full"
         type="search"
         aria-label={t('common.search')}
         placeholder={t('common.search')}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(event) => setQuery(event.target.value)}
       />
-      {error && <p role="alert">{error}</p>}
-      {kinds.map((kind) => (
-        <section key={kind}>
-          <h3>{t(kind === 'prompts' ? 'nav.prompts' : 'nav.resources')}</h3>
-          {catalog[kind]
-            .filter((item) =>
-              [item.name, item.uri].some((value) =>
-                value?.toLowerCase().includes(query.trim().toLowerCase()),
-              ),
-            )
-            .map((item) => (
-              <div className="flex justify-between items-center gap-2 py-1" key={item.id}>
-                <span>{item.name || item.uri}</span>
-                <button
-                  type="button"
-                  className="skill-tab"
-                  disabled={busy}
-                  onClick={() => void toggle(kind, item)}
-                >
-                  {t(
-                    item.groupIds == null
-                      ? 'builtinPublication.restrict'
-                      : item.groupIds.includes(groupId)
-                        ? 'common.remove'
-                        : 'groups.add',
-                  )}
-                </button>
-              </div>
-            ))}
-        </section>
-      ))}
+      {builtinKinds.map((kind) => {
+        const items = catalog[kind].filter((item) =>
+          [item.name, 'uri' in item ? item.uri : undefined].some((value) =>
+            value?.toLowerCase().includes(search),
+          ),
+        );
+        return (
+          <section
+            key={kind}
+            aria-labelledby={`group-builtin-${kind}`}
+            className="overflow-hidden rounded-lg border border-[var(--hub-line)]"
+          >
+            <h3
+              id={`group-builtin-${kind}`}
+              className="border-b border-[var(--hub-line)] bg-[var(--hub-bg-2)] px-3 py-2 text-sm font-semibold"
+            >
+              {t(kind === 'prompts' ? 'nav.prompts' : 'nav.resources')}
+            </h3>
+            {items.length ? (
+              <ul className="divide-y divide-[var(--hub-line-2)]">
+                {items.map((item) => {
+                  const selected =
+                    selection[kind][item.id] ??
+                    (groupId !== undefined && Boolean(item.groupIds?.includes(groupId)));
+                  const uri = 'uri' in item ? item.uri : undefined;
+                  return (
+                    <li key={item.id}>
+                      <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-[var(--hub-bg-2)]">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={selected}
+                          onChange={(event) => onChange(kind, item.id, event.target.checked)}
+                        />
+                        <span className="min-w-0 wrap-anywhere">
+                          <span className="block font-medium">{item.name || uri}</span>
+                          {uri && item.name && item.name !== uri && (
+                            <span className="hub-sub block">{uri}</span>
+                          )}
+                          {item.groupIds == null && (
+                            <span className="hub-sub block">
+                              {t(
+                                selected
+                                  ? 'builtinPublication.restrict'
+                                  : 'builtinPublication.globalStatus',
+                              )}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="hub-sub px-3 py-2.5">
+                {t(
+                  catalog[kind].length
+                    ? 'builtinPublication.noResults'
+                    : kind === 'prompts'
+                      ? 'builtinPrompts.noPrompts'
+                      : 'builtinResources.noResources',
+                )}
+              </p>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

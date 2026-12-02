@@ -4,7 +4,11 @@
     "title": "MCP 发布范围",
     "help": "分组选择仅限制 MCP 发布范围。已登录用户仍可在管理界面读取此条目。未选择分组时不会发布。",
     "global": "全局发布",
-    "immediate": "修改会立即保存。将全局条目限制到此组后，其他路由将无法获取该条目。",
+    "groupHelp": "勾选要通过此分组的 MCP 端点发布的内置提示词和资源。勾选全局条目后，该条目将仅发布到此分组。",
+    "globalStatus": "全局发布",
+    "noResults": "没有符合搜索条件的条目。",
+    "saveFailed": "无法保存 MCP 发布设置。{{message}}",
+    "partialSave": "部分更改已保存。MCP 发布设置未能全部保存。{{message}}",
     "restrict": "仅发布到此组"
   },
   "skills": {
