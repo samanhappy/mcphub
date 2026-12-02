@@ -1357,6 +1357,27 @@ const updateServerResourceTemplatesCache = (
   serverInfo.resourceTemplates = Array.isArray(resourceTemplates) ? resourceTemplates : [];
 };
 
+// Deterministic local SDK validation / unsupported-method errors and JSON-RPC
+// MethodNotFound (-32601) will not clear through reconnect backoff.
+const DETERMINISTIC_DISCOVERY_SDK_ERROR_CODES = new Set<string>([
+  'INVALID_RESULT',
+  'UNSUPPORTED_RESULT_TYPE',
+  'CAPABILITY_NOT_SUPPORTED',
+  'METHOD_NOT_SUPPORTED_BY_PROTOCOL_VERSION',
+]);
+const JSON_RPC_METHOD_NOT_FOUND = -32601;
+
+const isDeterministicCapabilityDiscoveryError = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' && DETERMINISTIC_DISCOVERY_SDK_ERROR_CODES.has(code)) {
+    return true;
+  }
+  return code === JSON_RPC_METHOD_NOT_FOUND;
+};
+
 // Best effort: many servers do not implement resources/templates/list.
 const refreshServerResourceTemplatesCache = async (
   getTarget: () => ServerInfo | undefined,
@@ -1368,7 +1389,7 @@ const refreshServerResourceTemplatesCache = async (
     if (!client.getServerCapabilities?.()?.resources) return undefined;
     const { resourceTemplates } = await client.listResourceTemplates({}, options || {});
     const target = getTarget();
-    if (target && target.client === owner) {
+    if (target && target.client === owner && target.status !== 'disconnected') {
       updateServerResourceTemplatesCache(target, resourceTemplates);
     }
     return resourceTemplates;
@@ -2837,25 +2858,28 @@ export const initializeClientsFromSettings = async (
           }
 
           const discoveryTasks: Promise<void>[] = [];
-          let discoveryFailure: { cause: unknown } | undefined;
+          let fatalDiscoveryFailure: { cause: unknown } | undefined;
+          let secondaryDeterministicFailure: { cause: unknown } | undefined;
+          let discoveredTools: McpTool[] | undefined;
+          let discoveredPrompts: McpPrompt[] | undefined;
+          let discoveredResources: McpResource[] | undefined;
+          let succeededCapabilities = 0;
+
           if (capabilities?.tools) {
             const toolsDiscovery = client
               .listTools({}, initRequestOptions || requestOptions)
               .then((tools) => {
-                const target = liveServerInfo();
-                if (!target) return;
+                if (!liveServerInfo()) return;
                 logger.log(`Successfully listed ${tools.tools.length} tools for server: ${name}`);
-                updateServerToolsCache(target, tools.tools, {
-                  reportEmbeddingProgress:
-                    options?.reportEmbeddingProgress === true && serverName === name,
-                });
+                discoveredTools = tools.tools;
+                succeededCapabilities += 1;
               })
               .catch((error) => {
                 logger.error('Failed to list tools for server', {
                   serverName: name,
                   error: summarizeErrorForLogging(error),
                 });
-                discoveryFailure ??= { cause: error };
+                fatalDiscoveryFailure ??= { cause: error };
               });
             discoveryTasks.push(toolsDiscovery);
           }
@@ -2864,19 +2888,30 @@ export const initializeClientsFromSettings = async (
             const promptsDiscovery = client
               .listPrompts({}, initRequestOptions || requestOptions)
               .then((prompts) => {
-                const target = liveServerInfo();
-                if (!target) return;
+                if (!liveServerInfo()) return;
                 logger.log(
                   `Successfully listed ${prompts.prompts.length} prompts for server: ${name}`,
                 );
-                updateServerPromptsCache(target, prompts.prompts);
+                discoveredPrompts = prompts.prompts;
+                succeededCapabilities += 1;
               })
               .catch((error) => {
-                logger.error('Failed to list prompts for server', {
-                  serverName: name,
-                  error: summarizeErrorForLogging(error),
-                });
-                discoveryFailure ??= { cause: error };
+                if (isDeterministicCapabilityDiscoveryError(error)) {
+                  logger.warn(
+                    'Failed to list prompts for server with non-retryable protocol error',
+                    {
+                      serverName: name,
+                      error: summarizeErrorForLogging(error),
+                    },
+                  );
+                  secondaryDeterministicFailure ??= { cause: error };
+                } else {
+                  logger.error('Failed to list prompts for server', {
+                    serverName: name,
+                    error: summarizeErrorForLogging(error),
+                  });
+                  fatalDiscoveryFailure ??= { cause: error };
+                }
               });
             discoveryTasks.push(promptsDiscovery);
           }
@@ -2890,19 +2925,30 @@ export const initializeClientsFromSettings = async (
             const resourcesDiscovery = client
               .listResources({}, initRequestOptions || requestOptions)
               .then((resources) => {
-                const target = liveServerInfo();
-                if (!target) return;
+                if (!liveServerInfo()) return;
                 logger.log(
                   `Successfully listed ${resources.resources.length} resources for server: ${name}`,
                 );
-                updateServerResourcesCache(target, resources.resources);
+                discoveredResources = resources.resources;
+                succeededCapabilities += 1;
               })
               .catch((error) => {
-                logger.error('Failed to list resources for server', {
-                  serverName: name,
-                  error: summarizeErrorForLogging(error),
-                });
-                discoveryFailure ??= { cause: error };
+                if (isDeterministicCapabilityDiscoveryError(error)) {
+                  logger.warn(
+                    'Failed to list resources for server with non-retryable protocol error',
+                    {
+                      serverName: name,
+                      error: summarizeErrorForLogging(error),
+                    },
+                  );
+                  secondaryDeterministicFailure ??= { cause: error };
+                } else {
+                  logger.error('Failed to list resources for server', {
+                    serverName: name,
+                    error: summarizeErrorForLogging(error),
+                  });
+                  fatalDiscoveryFailure ??= { cause: error };
+                }
               });
             discoveryTasks.push(resourcesDiscovery);
           }
@@ -2914,7 +2960,15 @@ export const initializeClientsFromSettings = async (
             return;
           }
 
+          const discoveryFailure =
+            fatalDiscoveryFailure ??
+            (succeededCapabilities === 0 ? secondaryDeterministicFailure : undefined);
+
           if (discoveryFailure) {
+            current.tools = [];
+            current.prompts = [];
+            current.resources = [];
+            current.resourceTemplates = undefined;
             if (current.status !== 'oauth_required') {
               current.status = 'disconnected';
               current.error = `Failed to list data: ${formatErrorForLogging(discoveryFailure.cause)}`;
@@ -2923,13 +2977,26 @@ export const initializeClientsFromSettings = async (
             return;
           }
 
+          if (discoveredTools !== undefined) {
+            updateServerToolsCache(current, discoveredTools, {
+              reportEmbeddingProgress:
+                options?.reportEmbeddingProgress === true && serverName === name,
+            });
+          }
+          if (discoveredPrompts !== undefined) {
+            updateServerPromptsCache(current, discoveredPrompts);
+          }
+          if (discoveredResources !== undefined) {
+            updateServerResourcesCache(current, discoveredResources);
+          }
+
           current.status = 'connected';
           current.error = null;
           setupServerKeepAlive(current, expandedConf);
           // List handlers only expose capabilities from connected servers.
-          if (capabilities?.tools) broadcastToolListChanged();
-          if (capabilities?.prompts) broadcastPromptListChanged();
-          if (capabilities?.resources) broadcastResourceListChanged();
+          if (discoveredTools !== undefined) broadcastToolListChanged();
+          if (discoveredPrompts !== undefined) broadcastPromptListChanged();
+          if (discoveredResources !== undefined) broadcastResourceListChanged();
         })
         .catch(async (error) => {
           if (error instanceof QueuedConnectCancelledError) {
@@ -4394,6 +4461,7 @@ const createPrincipalRuntime = async (
       info.client = protectPersonalClient(client, info, resolvedConfig);
       await info.client.connect(transport, resolvedConfig.options || {});
       const capabilities = client.getServerCapabilities();
+      let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
         const { tools } = await info.client.listTools({}, resolvedConfig.options);
         info.tools = preserveListFreshness(
@@ -4401,16 +4469,34 @@ const createPrincipalRuntime = async (
           tools.map((tool) => normalizeToolForCache(name, tool)),
         );
         recordCapabilitySnapshot(info, tools);
+        succeededPersonalCapabilities += 1;
       } else {
         recordCapabilitySnapshot(info, []);
       }
       await flushCapabilitySnapshot(info);
+      let personalSecondaryFailure: unknown;
       if (capabilities?.prompts) {
-        const { prompts } = await client.listPrompts({}, resolvedConfig.options);
-        info.prompts = preserveListFreshness(
-          prompts,
-          prompts.map((prompt) => normalizePromptForCache(name, prompt)),
-        );
+        try {
+          const { prompts } = await client.listPrompts({}, resolvedConfig.options);
+          info.prompts = preserveListFreshness(
+            prompts,
+            prompts.map((prompt) => normalizePromptForCache(name, prompt)),
+          );
+          succeededPersonalCapabilities += 1;
+        } catch (error) {
+          if (isDeterministicCapabilityDiscoveryError(error)) {
+            logger.warn(
+              'Failed to list prompts for personal server with non-retryable protocol error',
+              {
+                serverName: name,
+                error: summarizeErrorForLogging(error),
+              },
+            );
+            personalSecondaryFailure ??= error;
+          } else {
+            throw error;
+          }
+        }
       }
       if (capabilities?.resources) {
         // The raw client: the protected one holds the replica credential lock while listing.
@@ -4420,8 +4506,27 @@ const createPrincipalRuntime = async (
           resolvedConfig.options,
           info.client,
         );
-        const { resources } = await client.listResources({}, resolvedConfig.options);
-        info.resources = preserveListFreshness(resources, normalizeResourcesForCache(resources));
+        try {
+          const { resources } = await client.listResources({}, resolvedConfig.options);
+          info.resources = preserveListFreshness(resources, normalizeResourcesForCache(resources));
+          succeededPersonalCapabilities += 1;
+        } catch (error) {
+          if (isDeterministicCapabilityDiscoveryError(error)) {
+            logger.warn(
+              'Failed to list resources for personal server with non-retryable protocol error',
+              {
+                serverName: name,
+                error: summarizeErrorForLogging(error),
+              },
+            );
+            personalSecondaryFailure ??= error;
+          } else {
+            throw error;
+          }
+        }
+      }
+      if (personalSecondaryFailure !== undefined && succeededPersonalCapabilities === 0) {
+        throw personalSecondaryFailure;
       }
       info.version = client.getServerVersion()?.version;
       // Record the resolved npx/uvx package version backing this server.

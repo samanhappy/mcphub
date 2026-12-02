@@ -8,12 +8,41 @@ import { invalidateListFreshness, recordListFreshness } from '../utils/listFresh
 import { Client, type Tool } from './mcpSdkClient.js';
 import { LEGACY_PROTOCOL_VERSIONS } from '../utils/mcpProtocol.js';
 
+const MODERN_CACHEABLE_METHODS = new Set([
+  'tools/list',
+  'prompts/list',
+  'resources/list',
+  'resources/templates/list',
+  'resources/read',
+]);
+const MAX_PENDING_CACHEABLE_IDS = 1024;
+
+type TransportLike = NonNullable<Client['transport']>;
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const getCacheableRequestId = (message: unknown): string | number | undefined => {
+  if (!isPlainObject(message)) return undefined;
+  const { id, method } = message;
+  if (
+    (typeof id === 'string' || typeof id === 'number') &&
+    typeof method === 'string' &&
+    MODERN_CACHEABLE_METHODS.has(method)
+  ) {
+    return id;
+  }
+  return undefined;
+};
+
 /** Keep v1's output validation and discover all upstream pages while using SDK v2. */
 export class LegacyMcpClient extends Client {
   readonly [upstreamListOwner] = {};
   private readonly listVersions = new Map<string, number>();
   private readonly listSnapshots = new Map<string, object>();
   private readonly listedTools = new Map<string, Tool>();
+  private readonly pendingCacheableIds = new Set<string | number>();
+  private detachCacheHintAdapter?: () => void;
 
   constructor(...[info, options]: ConstructorParameters<typeof Client>) {
     super(info, {
@@ -22,6 +51,107 @@ export class LegacyMcpClient extends Client {
       supportedProtocolVersions: LEGACY_PROTOCOL_VERSIONS,
       enforceStrictCapabilities: true,
     });
+  }
+
+  private trackCacheableRequestId(id: string | number): void {
+    this.pendingCacheableIds.delete(id);
+    if (this.pendingCacheableIds.size >= MAX_PENDING_CACHEABLE_IDS) {
+      const oldest = this.pendingCacheableIds.values().next().value;
+      if (oldest !== undefined) this.pendingCacheableIds.delete(oldest);
+    }
+    this.pendingCacheableIds.add(id);
+  }
+
+  // Some early 2026-07-28 upstreams (e.g. rmcp <3.8 hand-written resource handlers)
+  // emit complete cacheable results without SEP-2549 ttlMs/cacheScope hints.
+  // Default only omitted fields conservatively to immediately-stale private,
+  // leaving malformed values and missing resultType to strict SDK validation.
+  private applyModernCacheHintDefaults<T>(message: T): T {
+    if (!isPlainObject(message)) return message;
+    const { id } = message;
+    if (typeof id !== 'string' && typeof id !== 'number') return message;
+    if (!this.pendingCacheableIds.delete(id)) return message;
+    if (this.getProtocolEra() !== 'modern') return message;
+
+    const { result } = message;
+    if (!isPlainObject(result) || result.resultType !== 'complete') return message;
+
+    const missingTtl = result.ttlMs === undefined;
+    const missingScope = result.cacheScope === undefined;
+    if (!missingTtl && !missingScope) return message;
+
+    return {
+      ...message,
+      result: {
+        ...result,
+        ...(missingTtl ? { ttlMs: 0 } : {}),
+        ...(missingScope ? { cacheScope: 'private' } : {}),
+      },
+    } as T;
+  }
+
+  private attachCacheHintAdapter(transport: TransportLike): void {
+    const hadOwnSend = Object.prototype.hasOwnProperty.call(transport, 'send');
+    const previousSend = transport.send;
+    const hadOwnOnMessage = Object.prototype.hasOwnProperty.call(transport, 'onmessage');
+    const previousOnMessage = transport.onmessage;
+    const hadOwnOnClose = Object.prototype.hasOwnProperty.call(transport, 'onclose');
+    const previousOnClose = transport.onclose;
+
+    const wrappedSend: TransportLike['send'] = (message, sendOptions) => {
+      const trackedId = getCacheableRequestId(message);
+      if (trackedId !== undefined) this.trackCacheableRequestId(trackedId);
+      try {
+        const pending = previousSend.call(transport, message, sendOptions);
+        if (trackedId !== undefined) {
+          pending.catch(() => {
+            this.pendingCacheableIds.delete(trackedId);
+          });
+        }
+        return pending;
+      } catch (error) {
+        if (trackedId !== undefined) this.pendingCacheableIds.delete(trackedId);
+        throw error;
+      }
+    };
+
+    const wrappedOnMessage: NonNullable<TransportLike['onmessage']> = (message, extra) => {
+      previousOnMessage?.(this.applyModernCacheHintDefaults(message), extra);
+    };
+
+    const wrappedOnClose: NonNullable<TransportLike['onclose']> = () => {
+      this.pendingCacheableIds.clear();
+      previousOnClose?.();
+    };
+
+    transport.send = wrappedSend;
+    transport.onmessage = wrappedOnMessage;
+    transport.onclose = wrappedOnClose;
+
+    this.detachCacheHintAdapter = () => {
+      this.pendingCacheableIds.clear();
+      if (transport.send === wrappedSend) {
+        if (hadOwnSend) transport.send = previousSend;
+        else delete (transport as Partial<TransportLike>).send;
+      }
+      if (transport.onmessage === wrappedOnMessage) {
+        if (hadOwnOnMessage) transport.onmessage = previousOnMessage;
+        else delete transport.onmessage;
+      }
+      if (transport.onclose === wrappedOnClose) {
+        if (hadOwnOnClose) transport.onclose = previousOnClose;
+        else delete transport.onclose;
+      }
+    };
+  }
+
+  override async connect(...[transport, options]: Parameters<Client['connect']>): Promise<void> {
+    this.detachCacheHintAdapter?.();
+    this.detachCacheHintAdapter = undefined;
+    await super.connect(transport, options);
+    if (this.getProtocolEra() === 'modern' && this.transport) {
+      this.attachCacheHintAdapter(this.transport);
+    }
   }
 
   private async freshList<T extends { ttlMs?: number; nextCursor?: string }>(
@@ -65,6 +195,8 @@ export class LegacyMcpClient extends Client {
   }
 
   override async close(): Promise<void> {
+    this.detachCacheHintAdapter?.();
+    this.detachCacheHintAdapter = undefined;
     clearUpstreamLists(this);
     for (const snapshot of this.listSnapshots.values()) invalidateListFreshness(snapshot);
     this.listSnapshots.clear();
