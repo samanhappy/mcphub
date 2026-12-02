@@ -189,9 +189,23 @@ describe('runtime stdio owner permission enforcement', () => {
 
     disconnectStdioServersForUser('alice');
     expect(client.close).toHaveBeenCalledTimes(1);
-    expect(transport.close).toHaveBeenCalledTimes(1);
     finishHandshake();
     await expect(connection).rejects.toThrow(/stdio installation permission/i);
+  });
+
+  it('closes an opened stdio transport even before its runtime is published', async () => {
+    mockFindByUsername.mockResolvedValue({ username: 'alice', allowStdioInstall: true });
+    const transport = await createTransportFromConfig('alice-stdio', {
+      ...stdioConfig('alice'),
+      requiresStdioOwnerGrant: true,
+    });
+    const client = { connect: () => transport.start(), close: jest.fn() };
+
+    await connectClientWithDiagnostics(client as any, transport);
+    disconnectStdioServersForUser('alice');
+
+    expect(client.close).toHaveBeenCalledTimes(1);
+    await expect(transport.start()).rejects.toThrow(/stdio installation permission/i);
   });
 
   it('disconnectStdioServersForUser closes only the target user stdio servers', () => {

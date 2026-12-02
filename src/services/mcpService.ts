@@ -1289,8 +1289,17 @@ const acquireClientState = (
   };
 };
 
-const stdioGrantForTransport = new WeakMap<Transport, { owner: string; name: string; revoked: boolean }>();
-const pendingStdioConnections = new Map<string, Set<() => void>>();
+type StdioGrantConnection = {
+  owner: string;
+  name: string;
+  revoked: boolean;
+  started?: boolean;
+  release?: () => void;
+};
+
+const stdioGrantForTransport = new WeakMap<Transport, StdioGrantConnection>();
+// A process can be running before a regular, personal, or session runtime is published.
+const stdioConnections = new Map<string, Map<StdioGrantConnection, () => void>>();
 
 export const connectClientWithDiagnostics = async (
   client: Client,
@@ -1298,27 +1307,29 @@ export const connectClientWithDiagnostics = async (
   options?: RequestOptions,
 ): Promise<void> => {
   const grant = stdioGrantForTransport.get(transport);
-  const cancel = () => {
-    if (!grant || grant.revoked) return;
-    grant.revoked = true;
-    closeIsolatedClient(grant.name, client, transport);
-  };
-  const pending = grant ? pendingStdioConnections.get(grant.owner) ?? new Set<() => void>() : undefined;
-  if (grant && pending) {
-    pending.add(cancel);
-    pendingStdioConnections.set(grant.owner, pending);
+  if (grant) {
+    const connections = stdioConnections.get(grant.owner) ?? new Map();
+    stdioConnections.set(grant.owner, connections);
+    connections.set(grant, () => {
+      grant.revoked = true;
+      closeIsolatedClient(grant.name, client, transport);
+    });
+    grant.release = () => {
+      connections.delete(grant);
+      if (!connections.size) stdioConnections.delete(grant.owner);
+      grant.started = false;
+      grant.release = undefined;
+    };
   }
   try {
     await client.connect(transport, options);
     if (grant?.revoked) throw new Error(STDIO_PERMISSION_REVOKED);
   } catch (error) {
+    if (grant?.started) closeIsolatedClient(grant.name, client, transport);
     cleanupTransportProxychainsConfig(transport);
     throw addStdioErrorContext(error, transport);
   } finally {
-    if (grant && pending) {
-      pending.delete(cancel);
-      if (!pending.size) pendingStdioConnections.delete(grant.owner);
-    }
+    if (grant && !grant.started) grant.release?.();
   }
 };
 
@@ -2090,14 +2101,25 @@ export const createTransportFromConfig = async (
         maxBufferSize: validateMaxBufferSize(conf.options?.maxBufferSize),
       });
       if (conf.requiresStdioOwnerGrant === true && conf.owner) {
-        const grant = { owner: conf.owner, name, revoked: false };
+        const grant: StdioGrantConnection = { owner: conf.owner, name, revoked: false };
         stdioGrantForTransport.set(stdio, grant);
         const start = stdio.start;
+        const close = stdio.close;
+        stdio.close = async () => {
+          grant.release?.();
+          await close.call(stdio);
+        };
         stdio.start = async () => {
           const owner = await getUserDao().findByUsername(grant.owner);
           if (grant.revoked || !hasStdioOwnerPermission(owner)) {
             throw new Error(STDIO_PERMISSION_REVOKED);
           }
+          const onclose = stdio.onclose;
+          stdio.onclose = () => {
+            grant.release?.();
+            onclose?.call(stdio);
+          };
+          grant.started = true;
           await start.call(stdio);
         };
       }
@@ -2816,6 +2838,7 @@ export const initializeClientsFromSettings = async (
       // Before publication this pass owns the entry. Once published, the
       // live runtime must still own the client when discovery settles.
       const liveServerInfo = (): ServerInfo | undefined => {
+        if (stdioGrantForTransport.get(transport)?.revoked) return undefined;
         if (!entriesPublished && generation === initGeneration) return serverInfo;
         const current = serverInfos.find((si) => si.name === name);
         return current?.client === client && current.enabled !== false ? current : undefined;
@@ -3092,7 +3115,7 @@ export const reconcileReplicaServers = async (
   for (const owner of stdioOwners) {
     if (!hasStdioOwnerPermission(await getUserDao().findByUsername(owner))) {
       deniedOwners.add(owner);
-      for (const cancel of pendingStdioConnections.get(owner) ?? []) cancel();
+      for (const cancel of stdioConnections.get(owner)?.values() ?? []) cancel();
     }
   }
   const changed = serverInfos.filter((info) => {
@@ -3735,27 +3758,31 @@ export function closeServer(name: string) {
   principalRuntimes.invalidate({ serverName: name });
   const serverInfo = serverInfos.find((serverInfo) => serverInfo.name === name);
   if (serverInfo) {
+    serverInfo.runtimeGeneration = (serverInfo.runtimeGeneration ?? 0) + 1;
     closeServerRuntime(serverInfo);
+  }
+  for (const clients of sessionIsolatedClients.values()) {
+    const isolated = clients.get(name);
+    if (isolated) {
+      clients.delete(name);
+      closeIsolatedClient(name, isolated.client, isolated.transport);
+    }
+  }
+  for (const connections of stdioConnections.values()) {
+    for (const [grant, cancel] of connections) {
+      if (grant.name === name) cancel();
+    }
   }
 }
 
 function disconnectStdioRuntime(info: ServerInfo): void {
-  info.runtimeGeneration = (info.runtimeGeneration ?? 0) + 1;
   closeServer(info.name);
-  for (const clients of sessionIsolatedClients.values()) {
-    const isolated = clients.get(info.name);
-    if (isolated) {
-      clients.delete(info.name);
-      closeIsolatedClient(info.name, isolated.client, isolated.transport);
-    }
-  }
   info.status = 'disconnected';
   info.error = STDIO_PERMISSION_REVOKED;
 }
 
 // Disconnect all running stdio servers owned by an account losing permission.
 export function disconnectStdioServersForUser(username: string): void {
-  for (const cancel of pendingStdioConnections.get(username) ?? []) cancel();
   let disconnectedAny = false;
   for (const serverInfo of serverInfos) {
     if (runsOwnedStdio(serverInfo.config) && serverInfo.config.owner === username) {
@@ -3763,6 +3790,7 @@ export function disconnectStdioServersForUser(username: string): void {
       disconnectedAny = true;
     }
   }
+  for (const cancel of stdioConnections.get(username)?.values() ?? []) cancel();
   if (disconnectedAny) {
     broadcastToolListChanged();
     broadcastResourceListChanged();
