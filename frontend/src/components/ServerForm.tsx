@@ -11,7 +11,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useServerContext } from '../contexts/ServerContext';
 import { getServerTagOptions, normalizeTags } from '../utils/serverTags';
-import { getServerConfigPermissionError } from '../utils/serverPermissions.js';
+import { canInstallStdio, getServerConfigPermissionError } from '../utils/serverPermissions.js';
 import type { Server, EnvVar, ServerFormData, OpenApiToolStats } from '@/types';
 import { apiGet, apiPost } from '../utils/fetchInterceptor';
 import { parseOAuthRelayForm } from '../utils/oauthRelayForm';
@@ -385,6 +385,7 @@ const ServerForm = ({
   const isEdit = mode ? mode === 'edit' : Boolean(initialData);
   const isSubmitting = externalSubmitting || localSubmitting;
   const isAdmin = auth.user?.isAdmin === true;
+  const canUseStdio = canInstallStdio(auth.user);
 
   const availableTabs = useMemo(() => getAvailableServerFormTabs(serverType), [serverType]);
   const configuredTabs = useMemo(
@@ -688,7 +689,7 @@ const ServerForm = ({
         headerVars,
       });
 
-      const permissionError = getServerConfigPermissionError(payload.config, auth.user?.isAdmin);
+      const permissionError = getServerConfigPermissionError(payload.config, auth.user);
       if (permissionError) {
         setError(t(permissionError));
         return;
@@ -838,7 +839,7 @@ const ServerForm = ({
               setFormData={setFormData}
               serverType={serverType}
               onServerTypeChange={updateServerType}
-              isAdmin={isAdmin}
+              canInstallStdio={canUseStdio}
               isEdit={isEdit}
               enforceNamePattern={enforceNamePattern}
               tagSuggestions={tagSuggestions}

@@ -36,6 +36,7 @@ export interface UserDao extends BaseDao<IUser, string> {
     isAdmin?: boolean,
     email?: string,
     ssoUserId?: string,
+    allowStdioInstall?: boolean,
   ): Promise<IUser>;
 
   /**
@@ -126,6 +127,7 @@ export class UserDaoImpl extends JsonFileBaseDao implements UserDao {
     isAdmin: boolean = false,
     email?: string,
     ssoUserId?: string,
+    allowStdioInstall: boolean = false,
   ): Promise<IUser> {
     // Hash outside the write lock: it is slow and needs no shared state.
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -148,6 +150,7 @@ export class UserDaoImpl extends JsonFileBaseDao implements UserDao {
         username,
         password: hashedPassword,
         isAdmin,
+        allowStdioInstall: Boolean(allowStdioInstall),
         disabled: false,
         email,
         ssoUserId,

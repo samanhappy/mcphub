@@ -33,6 +33,7 @@ export interface IUser {
   username: string;
   password: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   email?: string | null;
   ssoUserId?: string | null;
   /** Stable identity for per-principal paths (DB users); never rendered. */
@@ -611,6 +612,8 @@ export interface PendingPersonalOAuthContinuation {
 }
 
 export interface ServerConfig {
+  /** Set by the hub for stdio configured by a non-admin. */
+  requiresStdioOwnerGrant?: boolean;
   id?: string; // Stable policy identity; runtime routing remains name-based.
   credentialTemplate?: CredentialSlot[]; // Metadata only; every slot requires a personal binding.
   staging?: ServerStagingConfig; // Server-level file staging trust (#1056); adapter required, shared is admin-only.

@@ -1784,6 +1784,7 @@ test('a share-list edit keeps personal OAuth for retained users, and access remo
 test('batch tool status uses the owner personal inventory and immediately gates discovery and calls', async () => {
   const name = 'batchPersonal';
   const prefix = `${name}${getNameSeparator()}`;
+  await getUserDao().update(alice, { allowStdioInstall: true });
   await getServerDao().create({
     name,
     type: 'stdio',
@@ -1827,6 +1828,7 @@ test('batch tool status uses the owner personal inventory and immediately gates 
     await toggle(true).expect(200);
     expect((await ownerClient.callTool({ name: 'identity' })).isError).toBeFalsy();
   } finally {
+    await getUserDao().update(alice, { allowStdioInstall: false });
     await removeServer(name);
   }
 });

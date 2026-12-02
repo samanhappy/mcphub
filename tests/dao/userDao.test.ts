@@ -70,4 +70,24 @@ describe('UserDaoImpl (JSON) write atomicity', () => {
     expect(users.map((u) => u.username).sort()).toEqual(['existing', 'newcomer']);
     expect(users.find((u) => u.username === 'existing').isAdmin).toBe(true);
   });
+
+  it('persists and updates allowStdioInstall with a false default', async () => {
+    const dao = new UserDaoImpl();
+    const regular = await dao.createWithHashedPassword('regular', 'pw', false);
+    const trusted = await dao.createWithHashedPassword(
+      'trusted',
+      'pw',
+      false,
+      'trusted@example.test',
+      undefined,
+      true,
+    );
+
+    expect(regular.allowStdioInstall).toBe(false);
+    expect(trusted.allowStdioInstall).toBe(true);
+
+    const revoked = await dao.update('trusted', { allowStdioInstall: false });
+    expect(revoked?.allowStdioInstall).toBe(false);
+    expect((await dao.findByUsername('trusted'))?.allowStdioInstall).toBe(false);
+  });
 });

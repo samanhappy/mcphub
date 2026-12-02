@@ -40,6 +40,18 @@ Administrators assign user groups in **Users → Edit → User groups**, using c
 
 The visibility is editable per server from the dashboard (Server form → Advanced Options → Visibility). Edit an existing server to select local usernames for `'group'` sharing. For deployments where every user should see every server (single-user self-hosted, small trusted team), an operator can set the relevant servers to `'public'` from the dashboard.
 
+### Per-user stdio server permission
+
+By default, only administrators can create, modify, or import local `stdio` servers. An administrator can grant `allowStdioInstall` to a specific non-admin account from **Users → Add/Edit User → Allow stdio servers** (or via `POST /api/users` and `PUT /api/users/:username`). A user with `allowStdioInstall` can create, edit, and import their own `stdio` servers (including from the Market and Registry) while remaining a regular user with standard non-admin visibility into other users' servers, environment variables, and system settings.
+
+<Warning>
+  `stdio` servers execute arbitrary local commands as the MCPHub OS process and can read files accessible to that process. `allowStdioInstall` separates dashboard and API administration from local server installation for trusted teammates — it is not an OS-level tenant sandbox. Only grant it to trusted users.
+</Warning>
+
+Admin-only server capabilities remain restricted to administrators even when `allowStdioInstall` is enabled, including caller header forwarding (`passthroughHeaders`), HTTP OAuth token exceptions (`oauth.allowInsecureTokenEndpoint`), OAuth authorization relays (`oauth.authorizationRelay`), shared file staging (`staging.shared`), and `.mcpb` archive uploads (`/api/mcpb/upload`). Non-admin `stdio` servers continue to exclude the hub's inherited `process.env` variables.
+
+Permission changes apply immediately to active sessions. Revoking `allowStdioInstall` (or removing administrator access from a user without `allowStdioInstall`) disconnects the user's self-installed `stdio` servers and blocks new starts until the user regains permission. Existing configurations from before this feature and configurations saved by an administrator retain their runtime eligibility. Saving a `stdio` configuration as a non-admin makes it dependent on that user's grant. Before upgrading PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0014-user-stdio-permission.sql`.
+
 ## Login (JWT)
 
 The dashboard and any script that does not present a bearer key uses the JWT flow:

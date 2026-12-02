@@ -80,7 +80,9 @@ import {
 } from '../utils/serverConfigPersistence.js';
 import { hasConnectionRelevantChange, type ServerRecord } from '../utils/connectionRelevantConfig.js';
 import {
-  isPrivilegedServerConfig,
+  getPrivilegedServerConfigError,
+  hasAdminOnlyServerConfig,
+  isStdioServerConfig,
   ServerConfigValidationError,
 } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
@@ -120,6 +122,7 @@ type DescribableConfig = Record<
 type RequestUser = {
   username: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
 };
 
 const getRequestUser = (req: Request): RequestUser | null => {
@@ -185,20 +188,11 @@ const ensureNonAdminCanManageConfig = (
   config: ServerConfig,
 ): boolean => {
   const currentUser = getRequestUser(req);
-  if (currentUser?.isAdmin) {
-    return true;
-  }
-
-  if (isPrivilegedServerConfig(config)) {
+  const denialMessage = getPrivilegedServerConfigError(config, currentUser, 'manage');
+  if (denialMessage) {
     res.status(403).json({
       success: false,
-      message: config.oauth?.authorizationRelay
-        ? 'Only admins can create or modify servers using an OAuth authorization relay'
-        : config.oauth?.allowInsecureTokenEndpoint === true
-          ? 'Only admins can create or modify servers allowing HTTP OAuth token endpoints'
-          : config.passthroughHeaders?.length || config.openapi?.passthroughHeaders?.length
-            ? 'Only admins can create or modify servers forwarding caller headers'
-            : 'Only admins can create or modify stdio-based servers',
+      message: denialMessage,
     });
     return false;
   }
@@ -206,14 +200,18 @@ const ensureNonAdminCanManageConfig = (
   return true;
 };
 
-const assignServerOwner = (req: Request, config: ServerConfig, existingOwner?: string): void => {
+const assignServerOwner = (req: Request, config: ServerConfig, existing?: ServerConfig): void => {
   const currentUser = getRequestUser(req);
+  delete config.requiresStdioOwnerGrant;
+  if (isStdioServerConfig(config) || existing?.requiresStdioOwnerGrant === true) {
+    config.requiresStdioOwnerGrant = isStdioServerConfig(config) && Boolean(currentUser && !currentUser.isAdmin);
+  }
   if (!currentUser) {
     return;
   }
 
   if (currentUser.isAdmin) {
-    config.owner = config.owner || existingOwner || currentUser.username;
+    config.owner = config.owner || existing?.owner || currentUser.username;
     return;
   }
 
@@ -850,27 +848,23 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
           normalizedConfig.keepAliveInterval = 60000; // Default 60 seconds for SSE servers
         }
 
-        if (isPrivilegedServerConfig(normalizedConfig) && currentUser?.isAdmin !== true) {
+        const privilegeError = getPrivilegedServerConfigError(
+          normalizedConfig,
+          currentUser,
+          'manage',
+        );
+        if (privilegeError) {
           results.push({
             name: serverName,
             success: false,
-            message: normalizedConfig.oauth?.authorizationRelay
-              ? 'Only admins can create or modify servers using an OAuth authorization relay'
-              : normalizedConfig.oauth?.allowInsecureTokenEndpoint === true
-                ? 'Only admins can create or modify servers allowing HTTP OAuth token endpoints'
-                : normalizedConfig.passthroughHeaders?.length ||
-                    normalizedConfig.openapi?.passthroughHeaders?.length
-                  ? 'Only admins can create or modify servers forwarding caller headers'
-                  : 'Only admins can create or modify stdio-based servers',
+            message: privilegeError,
           });
           failureCount++;
           continue;
         }
 
-        // Set owner property if not provided
-        normalizedConfig.owner = currentUser?.isAdmin
-          ? normalizedConfig.owner || defaultOwner
-          : defaultOwner;
+        assignServerOwner(req, normalizedConfig);
+        normalizedConfig.owner ??= defaultOwner;
 
         // Attempt to add server
         const result = await addServer(serverName, normalizedConfig);
@@ -1139,12 +1133,7 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
     }
 
     if (
-      ((Boolean(existingServer.oauth?.authorizationRelay) ||
-        existingServer.oauth?.allowInsecureTokenEndpoint === true ||
-        Boolean(
-          existingServer.passthroughHeaders?.length ||
-            existingServer.openapi?.passthroughHeaders?.length,
-        )) &&
+      (hasAdminOnlyServerConfig(existingServer) &&
         !ensureNonAdminCanManageConfig(req, res, existingServer)) ||
       !ensureNonAdminCanManageConfig(req, res, normalizedConfig)
     ) {
@@ -1160,7 +1149,7 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
     }
 
     // Set owner property if not provided - use current user's username, default to 'admin'
-    assignServerOwner(req, normalizedConfig, existingServer.owner);
+    assignServerOwner(req, normalizedConfig, existingServer);
 
     // Check if server name is being changed
     const isRenaming = newName && newName !== name;

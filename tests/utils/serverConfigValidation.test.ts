@@ -1,4 +1,8 @@
-import { isPrivilegedServerConfig } from '../../src/utils/serverConfigValidation.js';
+import {
+  isPrivilegedServerConfig,
+  isStdioServerConfig,
+  getPrivilegedServerConfigError,
+} from '../../src/utils/serverConfigValidation.js';
 import { ServerConfig } from '../../src/types/index.js';
 
 const config = (partial: Partial<ServerConfig>): ServerConfig => partial as ServerConfig;
@@ -40,5 +44,70 @@ describe('isPrivilegedServerConfig', () => {
     expect(isPrivilegedServerConfig(config({ openapi: { schema: { openapi: '3.1.0' } } }))).toBe(
       false,
     );
+  });
+});
+
+describe('per-user allowStdioInstall permission checks', () => {
+  const trustedMember = { isAdmin: false, allowStdioInstall: true };
+  const regularMember = { isAdmin: false, allowStdioInstall: false };
+
+  it('allows stdio and private staging configs for users with allowStdioInstall', () => {
+    expect(isStdioServerConfig(config({ type: 'stdio', command: 'npx', args: ['-y', 'demo'] }))).toBe(
+      true,
+    );
+    expect(
+      getPrivilegedServerConfigError(
+        config({ type: 'stdio', command: 'npx', args: ['-y', 'demo'] }),
+        trustedMember,
+      ),
+    ).toBeNull();
+    expect(
+      getPrivilegedServerConfigError(
+        config({
+          type: 'stdio',
+          command: 'npx',
+          args: ['-y', '@fangjunjie/ssh-mcp-server@1.11.0'],
+          staging: { adapter: 'ssh' },
+        }),
+        trustedMember,
+      ),
+    ).toBeNull();
+    expect(
+      getPrivilegedServerConfigError(
+        config({ type: 'stdio', command: 'npx', args: ['-y', 'demo'] }),
+        regularMember,
+      ),
+    ).toBe('Only admins can create or modify stdio-based servers');
+  });
+
+  it.each([
+    {
+      type: 'stdio' as const,
+      command: 'npx',
+      args: ['-y', 'demo'],
+      staging: { adapter: 'ssh' as const, shared: true },
+    },
+    {
+      type: 'streamable-http' as const,
+      url: 'https://example.com/mcp',
+      passthroughHeaders: ['X-Tenant'],
+    },
+    {
+      type: 'openapi' as const,
+      openapi: { url: 'https://example.com/openapi.json', passthroughHeaders: ['X-Tenant'] },
+    },
+    {
+      type: 'streamable-http' as const,
+      url: 'https://example.com/mcp',
+      oauth: { allowInsecureTokenEndpoint: true },
+    },
+    {
+      type: 'streamable-http' as const,
+      url: 'https://example.com/mcp',
+      oauth: { authorizationRelay: { allowedRedirectOrigins: ['https://login.example.com'] } },
+    },
+  ])('keeps admin-only options blocked even when allowStdioInstall is true: %p', (value) => {
+    expect(getPrivilegedServerConfigError(config(value), trustedMember)).toBeTruthy();
+    expect(getPrivilegedServerConfigError(config(value), { isAdmin: true })).toBeNull();
   });
 });

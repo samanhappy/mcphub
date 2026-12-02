@@ -33,7 +33,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
   const { auth } = useAuth();
   const installPermissionError = getServerConfigPermissionError(
     { type: 'stdio' },
-    auth.user?.isAdmin,
+    auth.user,
   );
   const { server, _meta } = serverEntry;
 

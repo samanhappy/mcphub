@@ -20,7 +20,7 @@ interface ConnectionSectionProps {
   setFormData: React.Dispatch<React.SetStateAction<ServerFormData>>;
   serverType: ServerType;
   onServerTypeChange: (type: ServerType) => void;
-  isAdmin: boolean;
+  canInstallStdio: boolean;
   isEdit: boolean;
   enforceNamePattern: boolean;
   tagSuggestions: string[];
@@ -44,7 +44,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
   setFormData,
   serverType,
   onServerTypeChange,
-  isAdmin,
+  canInstallStdio,
   isEdit,
   enforceNamePattern,
   tagSuggestions,
@@ -166,9 +166,9 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
               onFieldMutated();
               onServerTypeChange(nextType);
             }}
-            isAdmin={isAdmin}
+            canInstallStdio={canInstallStdio}
           />
-          {!isAdmin && (
+          {!canInstallStdio && (
             <p
               id="local-execution-permission"
               className="text-xs text-amber-700 dark:text-amber-300 mt-2"

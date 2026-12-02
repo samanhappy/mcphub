@@ -264,6 +264,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
         enabled: config.enabled ?? true,
         visibility: config.visibility ?? 'private',
         enableKeepAlive: config.enableKeepAlive ?? false,
+        requiresStdioOwnerGrant: config.requiresStdioOwnerGrant === true,
         settingsSyncHash: hash,
         settingsSyncManaged: true,
       };

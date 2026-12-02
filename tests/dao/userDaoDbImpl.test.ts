@@ -159,6 +159,31 @@ describe('UserDaoDbImpl', () => {
 
       expect(result.ssoUserId).toBe('ba-xyz');
       expect(result.email).toBe('new@example.com');
+      expect(result.allowStdioInstall).toBe(false);
+    });
+
+    it('should pass allowStdioInstall through to create and update', async () => {
+      mockRepo.create.mockImplementation(async (u: any) => dbUser(u));
+      const created = await dao.createWithHashedPassword(
+        'trusted',
+        'plainpass',
+        false,
+        undefined,
+        undefined,
+        true,
+      );
+      expect(mockRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ allowStdioInstall: true }),
+      );
+      expect(created.allowStdioInstall).toBe(true);
+
+      mockRepo.update.mockResolvedValue(dbUser({ allowStdioInstall: false }));
+      const updated = await dao.update('trusted', { allowStdioInstall: false });
+      expect(mockRepo.update).toHaveBeenCalledWith(
+        'trusted',
+        expect.objectContaining({ allowStdioInstall: false }),
+      );
+      expect(updated?.allowStdioInstall).toBe(false);
     });
   });
 

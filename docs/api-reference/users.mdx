@@ -26,8 +26,8 @@ For OAuth/social accounts created via Better Auth, see `/api/better-auth/*` inst
 {
   "success": true,
   "data": [
-    { "username": "admin", "isAdmin": true },
-    { "username": "alice", "isAdmin": false }
+    { "username": "admin", "isAdmin": true, "allowStdioInstall": false },
+    { "username": "alice", "isAdmin": false, "allowStdioInstall": true }
   ]
 }
 ```
@@ -43,7 +43,7 @@ For OAuth/social accounts created via Better Auth, see `/api/better-auth/*` inst
 ```json
 {
   "success": true,
-  "data": { "username": "alice", "isAdmin": false }
+  "data": { "username": "alice", "isAdmin": false, "allowStdioInstall": false }
 }
 ```
 
@@ -61,7 +61,8 @@ Returns `404` if the user does not exist.
 {
   "username": "alice",
   "password": "P@ssw0rd-123",
-  "isAdmin": false
+  "isAdmin": false,
+  "allowStdioInstall": false
 }
 ```
 
@@ -70,6 +71,7 @@ Returns `404` if the user does not exist.
 | `username` | string | yes | Must be unique. |
 | `password` | string | yes | Must satisfy the configured password policy (see `src/utils/passwordValidation.ts`). |
 | `isAdmin` | boolean | no | Defaults to `false`. |
+| `allowStdioInstall` | boolean | no | Defaults to `false`. Permits a non-admin user to create and manage their own local `stdio` servers without granting administrator visibility. |
 
 - Returns `400` if `username`/`password` are missing, the password is too weak, or the username is already taken.
 - Returns `201` with the new user (password stripped) on success.
@@ -96,6 +98,7 @@ Returns `404` if the user does not exist.
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `isAdmin` | boolean | Promote/demote the user. |
+| `allowStdioInstall` | boolean | Grant or revoke permission for a non-admin user to create, modify, import, and run their own `stdio` servers. Revoking blocks calls to the user's self-installed `stdio` servers and disconnects their processes. Administrator-managed servers retain their runtime eligibility. |
 | `userGroups` | string[] | Replace case-sensitive user-group memberships (admin only). Empty array removes all memberships; names are trimmed and deduplicated. |
 | `newPassword` | string | Replace the user's password. Must satisfy the password policy. |
 

@@ -137,6 +137,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       ...(forwardAuthResult.user.id ? { id: forwardAuthResult.user.id } : {}),
       username: forwardAuthResult.user.username,
       isAdmin: forwardAuthResult.user.isAdmin || false,
+      ...(forwardAuthResult.user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: forwardAuthResult.user.userGroups,
     };
     (req as any).forwardAuthUser = forwardAuthResult.user;
@@ -172,6 +173,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
         ...(betterAuthUser.id ? { id: betterAuthUser.id } : {}),
         username: betterAuthUser.username,
         isAdmin: betterAuthUser.isAdmin || false,
+        ...(betterAuthUser.allowStdioInstall ? { allowStdioInstall: true } : {}),
         userGroups: betterAuthUser.userGroups,
       };
       next();
@@ -207,6 +209,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       ...(user.id ? { id: user.id } : {}),
       username: user.username,
       isAdmin: user.isAdmin || false,
+      ...(user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: user.userGroups,
     };
     next();

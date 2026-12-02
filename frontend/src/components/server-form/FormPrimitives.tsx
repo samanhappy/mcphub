@@ -243,7 +243,7 @@ export const ArgumentListEditor: React.FC<ArgumentListEditorProps> = ({
 interface ServerTypeSelectorProps {
   value: ServerType;
   onChange: (type: ServerType) => void;
-  isAdmin: boolean;
+  canInstallStdio: boolean;
 }
 
 const SERVER_TYPE_OPTIONS: Array<{
@@ -291,7 +291,7 @@ const SERVER_TYPE_OPTIONS: Array<{
 export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
   value,
   onChange,
-  isAdmin,
+  canInstallStdio,
 }) => {
   const { t } = useTranslation();
 
@@ -299,7 +299,7 @@ export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
     <div role="radiogroup" aria-label={t('server.type')} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
       {SERVER_TYPE_OPTIONS.map(({ type, id, labelKey, hintKey, fallbackHint, icon: Icon }) => {
         const selected = value === type;
-        const disabled = type === 'stdio' && !isAdmin;
+        const disabled = type === 'stdio' && !canInstallStdio;
 
         return (
           <label

@@ -121,10 +121,11 @@ const UsersPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="hub-card overflow-hidden">
+        <div className="hub-card overflow-x-auto">
+          <div className="min-w-[680px]">
           <div
             className="hub-row head hub-mono"
-            style={{ gridTemplateColumns: '1.6fr 1.2fr 80px 100px 180px' }}
+            style={{ gridTemplateColumns: 'minmax(140px, 1.4fr) minmax(160px, 1.3fr) 125px 90px 175px' }}
           >
             <div>{t('users.username')}</div>
             <div>{t('users.email')}</div>
@@ -138,7 +139,7 @@ const UsersPage: React.FC = () => {
               <div
                 key={user.username}
                 className="hub-row hover"
-                style={{ gridTemplateColumns: '1.6fr 1.2fr 80px 100px 180px' }}
+                style={{ gridTemplateColumns: 'minmax(140px, 1.4fr) minmax(160px, 1.3fr) 125px 90px 175px' }}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
@@ -179,11 +180,20 @@ const UsersPage: React.FC = () => {
                     {user.email || '—'}
                   </span>
                 </div>
-                <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <StatusDot
                     kind={user.isAdmin ? 'ok' : 'muted'}
                     label={user.isAdmin ? t('users.admin') : t('users.user')}
                   />
+                  {!user.isAdmin && user.allowStdioInstall && (
+                    <span
+                      className="hub-tag"
+                      style={{ fontSize: 10 }}
+                      title={t('users.allowStdioInstall')}
+                    >
+                      {t('users.stdioBadge')}
+                    </span>
+                  )}
                 </div>
                 <StatusDot
                   kind={user.disabled ? 'muted' : 'ok'}
@@ -240,6 +250,7 @@ const UsersPage: React.FC = () => {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

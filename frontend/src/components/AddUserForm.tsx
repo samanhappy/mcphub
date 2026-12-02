@@ -24,8 +24,12 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
     username: '',
     password: '',
     isAdmin: false,
+    allowStdioInstall: false,
     email: '',
   });
+  const [stdioRiskConfirmed, setStdioRiskConfirmed] = useState(false);
+
+  const requiresStdioConfirmation = !formData.isAdmin && Boolean(formData.allowStdioInstall);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +43,11 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
 
     if (!formData.password.trim()) {
       setError(t('users.passwordRequired'));
+      return;
+    }
+
+    if (requiresStdioConfirmation && !stdioRiskConfirmed) {
+      setError(t('users.allowStdioInstallConfirmRequired'));
       return;
     }
 
@@ -155,17 +164,67 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
                 id="isAdmin"
                 size="compact"
                 checked={formData.isAdmin}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({ ...prev, isAdmin: checked }))
-                }
+                onCheckedChange={(checked) => {
+                  setFormData((prev) => ({ ...prev, isAdmin: checked }));
+                  if (checked) setStdioRiskConfirmed(false);
+                }}
                 disabled={isSubmitting}
               />
               <label
                 htmlFor="isAdmin"
-                className="block text-sm font-medium text-gray-700 cursor-pointer select-none"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
               >
                 {t('users.adminRole')}
               </label>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div className="flex items-start gap-3">
+                <div className="pt-0.5">
+                  <Switch
+                    id="allowStdioInstall"
+                    size="compact"
+                    checked={formData.isAdmin || Boolean(formData.allowStdioInstall)}
+                    onCheckedChange={(checked) => {
+                      setFormData((prev) => ({ ...prev, allowStdioInstall: checked }));
+                      if (!checked) setStdioRiskConfirmed(false);
+                    }}
+                    disabled={isSubmitting || formData.isAdmin}
+                    aria-describedby="allowStdioInstall-hint"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="allowStdioInstall"
+                    className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
+                  >
+                    {t('users.allowStdioInstall')}
+                  </label>
+                  <p id="allowStdioInstall-hint" className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    {formData.isAdmin
+                      ? t('users.allowStdioInstallAdminNote')
+                      : t('users.allowStdioInstallHint')}
+                  </p>
+                </div>
+              </div>
+
+              {requiresStdioConfirmation && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:border-amber-700/70 dark:bg-amber-950/30 p-3 space-y-2">
+                  <p className="text-xs text-amber-900 dark:text-amber-200">
+                    {t('users.allowStdioInstallWarning')}
+                  </p>
+                  <label className="flex items-start gap-2 text-xs font-medium text-amber-950 dark:text-amber-100 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={stdioRiskConfirmed}
+                      onChange={(e) => setStdioRiskConfirmed(e.target.checked)}
+                      disabled={isSubmitting}
+                      className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span>{t('users.allowStdioInstallConfirm')}</span>
+                  </label>
+                </div>
+              )}
             </div>
           </div>
 
@@ -181,7 +240,7 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
             <button
               type="submit"
               className="hub-btn primary"
-              disabled={isSubmitting}
+              disabled={isSubmitting || (requiresStdioConfirmation && !stdioRiskConfirmed)}
             >
               {isSubmitting && (
                 <svg

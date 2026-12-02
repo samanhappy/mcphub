@@ -21,6 +21,7 @@ export const getBetterAuthUser = async (req: Request, res: Response): Promise<vo
       user: {
         username: user.username,
         isAdmin: user.isAdmin,
+        allowStdioInstall: Boolean(user.allowStdioInstall),
         permissions: dataService.getPermissions(user),
       },
     });

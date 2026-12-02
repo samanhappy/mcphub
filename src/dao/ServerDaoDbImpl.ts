@@ -101,6 +101,7 @@ export class ServerDaoDbImpl implements ServerDao {
       documentationUrl: entity.documentationUrl,
       url: entity.url,
       command: entity.command,
+      requiresStdioOwnerGrant: entity.requiresStdioOwnerGrant === true,
       args: entity.args,
       env: entity.env,
       headers: entity.headers,
@@ -159,6 +160,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('documentationUrl');
     assignNullable('url');
     assignNullable('command');
+    assign('requiresStdioOwnerGrant');
     assignNullable('args');
     assignNullable('env');
     assignNullable('headers');
@@ -306,6 +308,7 @@ export class ServerDaoDbImpl implements ServerDao {
     documentationUrl?: string;
     url?: string;
     command?: string;
+    requiresStdioOwnerGrant?: boolean;
     args?: string[];
     env?: Record<string, string>;
     headers?: Record<string, string>;
@@ -353,6 +356,7 @@ export class ServerDaoDbImpl implements ServerDao {
       ),
       url: server.url,
       command: server.command,
+      ...(server.requiresStdioOwnerGrant === true ? { requiresStdioOwnerGrant: true } : {}),
       args: server.args,
       env: server.env,
       headers: server.headers,

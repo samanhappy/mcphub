@@ -99,6 +99,7 @@ jest.mock('../../src/services/proxy.js', () => ({
 
 const mockFindAll = jest.fn(async () => []);
 const mockFindById = jest.fn();
+const mockFindUser = jest.fn().mockResolvedValue(undefined);
 const mockExists = jest.fn().mockResolvedValue(true);
 const mockUpdate = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/dao/index.js', () => ({
@@ -145,7 +146,7 @@ jest.mock('../../src/dao/index.js', () => ({
     findEnabled: jest.fn(async () => []),
   })),
   getUserDao: jest.fn(() => ({
-    findByUsername: jest.fn(async () => undefined),
+    findByUsername: mockFindUser,
   })),
 }));
 
@@ -307,6 +308,33 @@ describe('startOnDemand lifecycle', () => {
     // start a fresh spawn instead of queueing behind a dead promise.
     expect(serverInfo.spawningPromise).toBeUndefined();
     if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
+  });
+
+  it('discards a self-installed stdio connection that finishes after revocation', async () => {
+    const config = { ...ON_DEMAND_CONFIG, owner: 'alice', requiresStdioOwnerGrant: true };
+    mockFindUser.mockResolvedValueOnce({ username: 'alice', allowStdioInstall: true });
+    const info = createSleepingServerInfo({ config, owner: 'alice' });
+    mockFindById.mockResolvedValue(config);
+    mcpService.setServerInfosForTest([info as any]);
+    const connecting = deferred<void>();
+    const connected = deferred<void>();
+    mockConnect.mockImplementationOnce(() => {
+      connecting.resolve();
+      return connected.promise;
+    });
+    const pending = mcpService.handleCallToolRequest(
+      { params: { name: 'demo::ping', arguments: {} } },
+      { sessionId: 'session-1' },
+    ).catch(() => undefined);
+
+    await connecting.promise;
+    mcpService.disconnectStdioServersForUser('alice');
+    connected.resolve();
+    await pending;
+    expect(mockClient.close).toHaveBeenCalledTimes(1);
+    expect(mockCallTool).not.toHaveBeenCalled();
+    expect(mcpService.getServerByName('demo')?.client).toBeUndefined();
+    expect(info.status).toBe('disconnected');
   });
 
   it('coalesces concurrent replica calls to a sleeping runtime and publishes the live client', async () => {

@@ -23,16 +23,28 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
 
   const [formData, setFormData] = useState({
     isAdmin: user.isAdmin,
+    allowStdioInstall: Boolean(user.allowStdioInstall),
     email: user.email || '',
     userGroups: (user.userGroups || []).join(', '),
     newPassword: '',
     confirmPassword: '',
   });
+  const [stdioRiskConfirmed, setStdioRiskConfirmed] = useState(false);
+
+  const isGrantingStdio =
+    !user.allowStdioInstall && !formData.isAdmin && formData.allowStdioInstall;
+  const isRevokingStdio =
+    Boolean(user.allowStdioInstall) && !formData.isAdmin && !formData.allowStdioInstall;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setPasswordErrors([]);
+
+    if (isGrantingStdio && !stdioRiskConfirmed) {
+      setError(t('users.allowStdioInstallConfirmRequired'));
+      return;
+    }
 
     // Validate passwords match if changing password
     if (formData.newPassword && formData.newPassword !== formData.confirmPassword) {
@@ -54,6 +66,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
     try {
       const updateData: UserUpdateData = {
         isAdmin: formData.isAdmin,
+        allowStdioInstall: formData.allowStdioInstall,
         email: formData.email,
         userGroups: [
           ...new Set(
@@ -120,17 +133,73 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                 id="isAdmin"
                 size="compact"
                 checked={formData.isAdmin}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({ ...prev, isAdmin: checked }))
-                }
+                onCheckedChange={(checked) => {
+                  setFormData((prev) => ({ ...prev, isAdmin: checked }));
+                  if (checked) setStdioRiskConfirmed(false);
+                }}
                 disabled={isSubmitting}
               />
               <label
                 htmlFor="isAdmin"
-                className="block text-sm font-medium text-gray-700 cursor-pointer select-none"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
               >
                 {t('users.adminRole')}
               </label>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-start gap-3">
+                <div className="pt-0.5">
+                  <Switch
+                    id="allowStdioInstall"
+                    size="compact"
+                    checked={formData.isAdmin || formData.allowStdioInstall}
+                    onCheckedChange={(checked) => {
+                      setFormData((prev) => ({ ...prev, allowStdioInstall: checked }));
+                      if (!checked) setStdioRiskConfirmed(false);
+                    }}
+                    disabled={isSubmitting || formData.isAdmin}
+                    aria-describedby="allowStdioInstall-hint"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="allowStdioInstall"
+                    className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
+                  >
+                    {t('users.allowStdioInstall')}
+                  </label>
+                  <p id="allowStdioInstall-hint" className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    {formData.isAdmin
+                      ? t('users.allowStdioInstallAdminNote')
+                      : t('users.allowStdioInstallHint')}
+                  </p>
+                </div>
+              </div>
+
+              {isGrantingStdio && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:border-amber-700/70 dark:bg-amber-950/30 p-3 space-y-2">
+                  <p className="text-xs text-amber-900 dark:text-amber-200">
+                    {t('users.allowStdioInstallWarning')}
+                  </p>
+                  <label className="flex items-start gap-2 text-xs font-medium text-amber-950 dark:text-amber-100 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={stdioRiskConfirmed}
+                      onChange={(e) => setStdioRiskConfirmed(e.target.checked)}
+                      disabled={isSubmitting}
+                      className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span>{t('users.allowStdioInstallConfirm')}</span>
+                  </label>
+                </div>
+              )}
+
+              {isRevokingStdio && (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  {t('users.allowStdioInstallRevokeNotice')}
+                </p>
+              )}
             </div>
 
             <div>
@@ -230,7 +299,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
             <button
               type="submit"
               className="hub-btn primary"
-              disabled={isSubmitting}
+              disabled={isSubmitting || (isGrantingStdio && !stdioRiskConfirmed)}
             >
               {isSubmitting && (
                 <svg
