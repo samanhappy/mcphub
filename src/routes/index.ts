@@ -129,6 +129,7 @@ import {
 import { callTool } from '../controllers/toolController.js';
 import { getPrompt } from '../controllers/promptController.js';
 import {
+  setBuiltinPromptGroupLink,
   listBuiltinPrompts,
   getBuiltinPrompt,
   createBuiltinPrompt,
@@ -136,6 +137,7 @@ import {
   deleteBuiltinPrompt,
 } from '../controllers/builtinPromptController.js';
 import {
+  setBuiltinResourceGroupLink,
   listBuiltinResources,
   getBuiltinResource,
   createBuiltinResource,
@@ -514,6 +516,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   // Built-in prompt management routes
   authenticatedRouter.get('/prompts', listBuiltinPrompts);
   authenticatedRouter.get('/prompts/:id', getBuiltinPrompt);
+  authenticatedRouter.put('/prompts/:id/groups/:groupId', setBuiltinPromptGroupLink);
   authenticatedRouter.post('/prompts', createBuiltinPrompt);
   authenticatedRouter.put('/prompts/:id', updateBuiltinPrompt);
   authenticatedRouter.delete('/prompts/:id', deleteBuiltinPrompt);
@@ -521,6 +524,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   // Built-in resource management routes
   authenticatedRouter.get('/resources', listBuiltinResources);
   authenticatedRouter.get('/resources/:id', getBuiltinResource);
+  authenticatedRouter.put('/resources/:id/groups/:groupId', setBuiltinResourceGroupLink);
   authenticatedRouter.post('/resources', createBuiltinResource);
   authenticatedRouter.put('/resources/:id', updateBuiltinResource);
   authenticatedRouter.delete('/resources/:id', deleteBuiltinResource);
@@ -617,11 +621,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Public passkey sign-in; exempted from the /api auth gate in isApiAuthExemptPath
   router.post('/auth/passkey/options', passkeyChallengeRateLimiter, createPasskeyLoginOptions);
+
+
   router.post('/auth/passkey/login', authAttemptRateLimiter, loginWithPasskey);
 
   router.get('/auth/user', authenticatedRouteRateLimiter, auth, getCurrentUser);
-
-
 
   // Add change password route
   router.post(

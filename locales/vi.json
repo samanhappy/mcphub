@@ -1,4 +1,17 @@
 {
+  "builtinPublication": {
+    "retry": "Thử lại",
+    "failed": "Không thể tải danh mục xuất bản.",
+    "title": "Xuất bản MCP",
+    "help": "Việc chọn nhóm chỉ giới hạn phạm vi xuất bản MCP. Người dùng đã đăng nhập vẫn có thể đọc mục này trong bảng điều khiển. Mục sẽ không được xuất bản nếu không chọn nhóm nào.",
+    "global": "Xuất bản toàn cục",
+    "groupHelp": "Chọn các mục tích hợp để xuất bản qua điểm cuối MCP của nhóm này. Chọn một mục toàn cục sẽ giới hạn mục đó trong nhóm này.",
+    "globalStatus": "Đã xuất bản toàn cục",
+    "noResults": "Không có mục nào khớp với tìm kiếm.",
+    "saveFailed": "Không thể lưu thiết lập xuất bản MCP. {{message}}",
+    "partialSave": "Một số thay đổi đã được lưu. Không thể lưu toàn bộ thiết lập xuất bản MCP. {{message}}",
+    "restrict": "Chỉ xuất bản trong nhóm này"
+  },
   "skills": {
     "about": "Giới thiệu Skill này",
     "owner": "Chủ sở hữu",
@@ -719,7 +732,8 @@
     "skillsDeliveryImpact": "Sau khi lưu, nhóm sẽ ngừng cung cấp {{count}} Skills đang hoạt động. Các liên kết vẫn được giữ.",
     "skillsAvailableCount": "{{available}}/{{linked}} khả dụng",
     "skillsCountLabel": "kỹ năng",
-    "addSkills": "Thêm kỹ năng",
+    "promptsCountLabel": "lời nhắc",
+    "resourcesCountLabel": "tài nguyên",
     "allSkillsPaused": "Tất cả đã tạm dừng",
     "instructionsPlaceholder": "Ví dụ: Dùng lệnh fetch cho các trang web; nếu thất bại, hãy dùng firecrawl_scrape.",
     "nameRequired": "Bắt buộc phải nhập tên nhóm",

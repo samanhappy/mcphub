@@ -11,6 +11,7 @@ jest.mock('../../src/services/sseService.js', () => ({
 }));
 
 jest.mock('../../src/services/groupService.js', () => ({
+  normalizeGroupServers: (servers: unknown[]) => servers,
   getServersInGroup: jest.fn(),
   getServerConfigInGroup: jest.fn(),
 }));
@@ -46,6 +47,7 @@ const mockGetBuiltinPromptDao = {
 };
 
 const mockGetBuiltinResourceDao = {
+  findByUri: jest.fn(),
   findEnabled: jest.fn(),
 };
 
@@ -53,7 +55,17 @@ const mockGetServerDao = {
   findById: jest.fn(),
 };
 
+const mockGroupDao = {
+  findByName: async (name: string) =>
+    ['A', 'B'].includes(name) ? { id: name.toLowerCase(), name, servers: [] } : null,
+};
+jest.mock('../../src/dao/DaoFactory.js', () => ({
+  ...jest.requireActual('../../src/dao/DaoFactory.js'),
+  getGroupDao: () => mockGroupDao,
+}));
+
 jest.mock('../../src/dao/index.js', () => ({
+  getGroupDao: () => mockGroupDao,
   getServerDao: jest.fn(() => mockGetServerDao),
   getSystemConfigDao: jest.fn(() => ({ get: jest.fn() })),
   getBuiltinPromptDao: jest.fn(() => mockGetBuiltinPromptDao),
@@ -76,6 +88,7 @@ import {
   filterPromptsByGroup,
   filterResourceTemplatesByGroup,
   filterResourcesByGroup,
+  handleReadResourceRequest,
   handleGetPromptRequest,
   handleListPromptsRequest,
   handleListResourcesRequest,
@@ -299,5 +312,36 @@ describe('mcpService handleGetPromptRequest built-in template substitution', () 
     expect(result.messages[0].content.text).toBe(
       'val=$& $$ $1 {{b}} next=secret proto={{toString}} ctor={{constructor}}',
     );
+  });
+});
+
+describe.each([
+  ['A', true],
+  ['$smart/A', true],
+  ['B', false],
+  ['', false],
+  ['upstream', false],
+] as const)('built-in MCP publication on %s', (group, published) => {
+  it('uses the same group for listing and direct retrieval', async () => {
+    const prompt = { name: 'guide', template: 'prompt body', groupIds: ['a'] };
+    const resource = {
+      name: 'guide',
+      uri: 'test://guide',
+      content: 'resource body',
+      groupIds: ['a'],
+    };
+    mockGetBuiltinPromptDao.findByName.mockResolvedValue(prompt);
+    mockGetBuiltinPromptDao.findEnabled.mockResolvedValue([prompt]);
+    mockGetBuiltinResourceDao.findByUri.mockResolvedValue(resource);
+    mockGetBuiltinResourceDao.findEnabled.mockResolvedValue([resource]);
+    expect((await handleListPromptsRequest({}, { group })).prompts).toHaveLength(Number(published));
+    expect((await handleListResourcesRequest({}, { group })).resources).toHaveLength(
+      Number(published),
+    );
+    const got = await handleGetPromptRequest({ params: { name: prompt.name } }, { group });
+    expect(got.messages?.[0].content.text).toBe(published ? prompt.template : undefined);
+    const read = await handleReadResourceRequest({ params: { uri: resource.uri } }, { group });
+    if (published) expect(read.contents[0].text).toBe(resource.content);
+    else expect(read.contents[0].text).toMatch(/Resource not found/);
   });
 });

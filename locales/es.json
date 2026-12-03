@@ -1,4 +1,17 @@
 {
+  "builtinPublication": {
+    "retry": "Reintentar",
+    "failed": "No se pudo cargar el catálogo de publicación.",
+    "title": "Publicación MCP",
+    "help": "La selección de grupos solo limita la publicación MCP. Los usuarios que inicien sesión aún pueden leer este elemento en el panel. Una selección vacía impide su publicación.",
+    "global": "Publicar globalmente",
+    "groupHelp": "Selecciona los elementos integrados que quieres publicar en el endpoint MCP de este grupo. Al seleccionar un elemento global, lo restringes a este grupo.",
+    "globalStatus": "Publicado globalmente",
+    "noResults": "Ningún elemento coincide con la búsqueda.",
+    "saveFailed": "No se pudo guardar la publicación MCP. {{message}}",
+    "partialSave": "Se guardaron algunos cambios. No se pudo completar la publicación MCP. {{message}}",
+    "restrict": "Limitar a este grupo"
+  },
   "skills": {
     "about": "Acerca de esta Skill",
     "owner": "Propietario",
@@ -720,8 +733,13 @@
     "skillsAvailableCount": "{{available}}/{{linked}} disponibles",
     "skillsCountLabel_one": "habilidad",
     "skillsCountLabel_other": "habilidades",
+    "promptsCountLabel_one": "prompt",
+    "promptsCountLabel_other": "prompts",
+    "resourcesCountLabel_one": "recurso",
+    "resourcesCountLabel_other": "recursos",
     "skillsCountLabel_many": "habilidades",
-    "addSkills": "Añadir habilidades",
+    "promptsCountLabel_many": "prompts",
+    "resourcesCountLabel_many": "recursos",
     "allSkillsPaused": "Todas en pausa",
     "instructionsPlaceholder": "p. ej., Usa fetch para páginas web; si falla, usa firecrawl_scrape.",
     "nameRequired": "El nombre del grupo es obligatorio",

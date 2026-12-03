@@ -9,6 +9,7 @@ const mockPromptDao = {
   delete: jest.fn(),
 };
 const mockResourceDao = {
+  findByUri: jest.fn(),
   findAll: jest.fn(),
   findById: jest.fn(),
   create: jest.fn(),
@@ -22,16 +23,21 @@ jest.mock('../../src/dao/index.js', () => ({
 }));
 
 jest.mock('../../src/services/mcpService.js', () => ({
+  broadcastPromptListChanged: jest.fn(),
+  broadcastResourceListChanged: jest.fn(),
   handleReadResourceRequest: jest.fn(),
 }));
 
 import {
+  setBuiltinPromptGroupLink,
   createBuiltinPrompt,
   updateBuiltinPrompt,
   deleteBuiltinPrompt,
   listBuiltinPrompts,
 } from '../../src/controllers/builtinPromptController.js';
 import {
+  readResource,
+  setBuiltinResourceGroupLink,
   createBuiltinResource,
   updateBuiltinResource,
   deleteBuiltinResource,
@@ -163,4 +169,18 @@ describe('built-in prompt/resource write authorization (GHSA-6cvf)', () => {
       expect(res.status).toHaveBeenCalledWith(201);
     });
   });
+});
+
+it.each([setBuiltinPromptGroupLink, setBuiltinResourceGroupLink])('requires an administrator to change group publication', async handler => {
+  const res = makeRes();
+  await handler(makeReq({ params: { id: 'item', groupId: 'group' }, body: { linked: true } }), res);
+  expect(res.status).toHaveBeenCalledWith(403);
+});
+
+it('retains dashboard URI reads for a group-scoped resource', async () => {
+  const uri = 'catalog://guide';
+  mockResourceDao.findByUri.mockResolvedValue({ uri, content: 'guide', groupIds: [] });
+  const res = makeRes();
+  await readResource(makeReq({ body: { uri } }), res);
+  expect(res.json).toHaveBeenCalledWith({success:true,data:{contents:[{uri,mimeType:'text/plain',text:'guide'}]}});
 });

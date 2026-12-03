@@ -1,4 +1,17 @@
 {
+  "builtinPublication": {
+    "retry": "重试",
+    "failed": "无法更新发布目录。",
+    "title": "MCP 发布范围",
+    "help": "分组选择仅限制 MCP 发布范围。已登录用户仍可在管理界面读取此条目。未选择分组时不会发布。",
+    "global": "全局发布",
+    "groupHelp": "勾选要通过此分组的 MCP 端点发布的内置条目。勾选全局条目后，该条目将仅发布到此分组。",
+    "globalStatus": "全局发布",
+    "noResults": "没有符合搜索条件的条目。",
+    "saveFailed": "无法保存 MCP 发布设置。{{message}}",
+    "partialSave": "部分更改已保存。MCP 发布设置未能全部保存。{{message}}",
+    "restrict": "仅发布到此组"
+  },
   "skills": {
     "about": "技能简介",
     "owner": "所有者",
@@ -721,7 +734,8 @@
     "skillsDeliveryImpact": "保存后，此分组将停止交付 {{count}} 项正在发布的技能，现有关联会保留。",
     "skillsAvailableCount": "{{available}}/{{linked}} 可用",
     "skillsCountLabel": "技能",
-    "addSkills": "添加技能",
+    "promptsCountLabel": "提示词",
+    "resourcesCountLabel": "资源",
     "allSkillsPaused": "全部暂停",
     "instructionsPlaceholder": "例如：网页先用 fetch；失败时改用 firecrawl_scrape。",
     "nameRequired": "分组名称不能为空",

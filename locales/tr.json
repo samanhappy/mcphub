@@ -1,4 +1,17 @@
 {
+  "builtinPublication": {
+    "retry": "Yeniden dene",
+    "failed": "Yayın kataloğu yüklenemedi.",
+    "title": "MCP yayını",
+    "help": "Grup seçimi yalnızca MCP yayınını sınırlar. Oturum açan kullanıcılar bu öğeyi kontrol panelinden okumaya devam edebilir. Grup seçilmezse öğe yayımlanmaz.",
+    "global": "Genel olarak yayımla",
+    "groupHelp": "Bu grubun MCP uç noktası üzerinden yayımlanacak yerleşik öğeleri seçin. Genel bir öğeyi seçmek, öğeyi bu grupla sınırlar.",
+    "globalStatus": "Genel olarak yayımlanıyor",
+    "noResults": "Aramanızla eşleşen öğe yok.",
+    "saveFailed": "MCP yayını kaydedilemedi. {{message}}",
+    "partialSave": "Bazı değişiklikler kaydedildi. MCP yayınının kaydı tamamlanamadı. {{message}}",
+    "restrict": "Bu grupla sınırla"
+  },
   "skills": {
     "about": "Bu Skill hakkında",
     "owner": "Sahip",
@@ -718,7 +731,8 @@
     "skillsDeliveryImpact": "Kaydettikten sonra bu grupta {{count}} etkin Skill sunulmayacak. Mevcut bağlantılar korunur.",
     "skillsAvailableCount": "{{available}}/{{linked}} kullanılabilir",
     "skillsCountLabel": "beceri",
-    "addSkills": "Beceri ekle",
+    "promptsCountLabel": "istem",
+    "resourcesCountLabel": "kaynak",
     "allSkillsPaused": "Tümü duraklatıldı",
     "instructionsPlaceholder": "Ör: Web sayfaları için fetch kullanın; başarısız olursa firecrawl_scrape.",
     "nameRequired": "Grup adı gereklidir",

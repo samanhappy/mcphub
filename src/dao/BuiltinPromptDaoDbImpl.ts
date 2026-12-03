@@ -22,6 +22,7 @@ export class BuiltinPromptDaoDbImpl implements BuiltinPromptDao {
       description: entity.description,
       template: entity.template,
       arguments: entity.arguments,
+      groupIds: entity.groupIds,
       enabled: entity.enabled,
     };
   }
@@ -58,6 +59,7 @@ export class BuiltinPromptDaoDbImpl implements BuiltinPromptDao {
       description: data.description,
       template: data.template,
       arguments: data.arguments,
+      groupIds: data.groupIds,
       enabled: data.enabled ?? true,
     } as any);
 
@@ -86,10 +88,20 @@ export class BuiltinPromptDaoDbImpl implements BuiltinPromptDao {
       description: data.description,
       template: data.template,
       arguments: data.arguments,
+      groupIds: data.groupIds,
       enabled: data.enabled,
     } as any);
 
     return updated ? this.toModel(updated) : null;
+  }
+
+  async setGroupLink(
+    id: string,
+    groupId: string,
+    linked: boolean,
+  ): Promise<BuiltinPromptModel | null> {
+    const item = await this.repository.setGroupLink(id, groupId, linked);
+    return item ? this.toModel(item) : null;
   }
 
   async delete(id: string): Promise<boolean> {

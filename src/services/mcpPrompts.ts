@@ -2,6 +2,7 @@ import type { IGroupServerConfig, ServerInfo } from '../types/index.js';
 import type { FilteredGroupServersResult } from '../types/mcpRouting.js';
 import { getBuiltinPromptDao, getServerDao } from '../dao/index.js';
 import { getNameSeparator } from '../config/index.js';
+import { filterBuiltinPublication, isPublishedBuiltin } from './builtinPublication.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import {
   getGroupLookupName,
@@ -125,7 +126,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
 
       // Check built-in prompts first
       const builtinPrompt = !extra?.server && (await getBuiltinPromptDao().findByName(name));
-      if (builtinPrompt && builtinPrompt.enabled !== false) {
+      if (builtinPrompt && await isPublishedBuiltin(builtinPrompt, group, extra?.server)) {
         // Perform {{param}} template substitution
         let content = builtinPrompt.template;
         if (promptArgs && typeof promptArgs === 'object' && !Array.isArray(promptArgs)) {
@@ -230,7 +231,11 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
     logger.log(`Handling ListPromptsRequest for group: ${group}`);
 
     // Start with built-in prompts (only enabled ones)
-    const builtinPrompts = await getBuiltinPromptDao().findEnabled();
+    const builtinPrompts = await filterBuiltinPublication(
+      await getBuiltinPromptDao().findEnabled(),
+      group,
+      extra?.server,
+    );
     const allPrompts: any[] = builtinPrompts.map((bp) =>
       normalizePromptForList({
         name: bp.name,

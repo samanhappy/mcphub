@@ -1,3 +1,4 @@
+import { isPublishedBuiltin } from './builtinPublication.js';
 import { createToolHandlers, findToolOnServer } from './mcpTools.js';
 import { createPromptHandlers, normalizePromptForList } from './mcpPrompts.js';
 import {
@@ -4767,11 +4768,11 @@ const withModernLists =
     // Built-in content must not depend on an unrelated upstream being healthy.
     if (fields[0] === 'prompts' && request.method === 'prompts/get' && !extra?.server) {
       const builtin = await getBuiltinPromptDao().findByName(request.params?.name);
-      if (builtin && builtin.enabled !== false) return handler(request, extra);
+      if (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra), extra?.server)) return handler(request, extra);
     }
     if (fields[0] === 'resources' && request.method === 'resources/read') {
       const builtin = await getBuiltinResourceDao().findByUri(request.params?.uri);
-      if (builtin && builtin.enabled !== false) return handler(request, extra);
+      if (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra), extra?.server)) return handler(request, extra);
     }
     const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(
       getGroupLookupName(getMcpRequestGroup(extra)),
@@ -4886,10 +4887,10 @@ const withPrincipalServers =
     // Built-in content does not require an upstream credential.
     if (operation === 'prompt' && !extra?.server) {
       const builtin = await getBuiltinPromptDao().findByName(request.params?.name);
-      if (builtin && builtin.enabled !== false) return handler(request, extra);
+      if (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra), extra?.server)) return handler(request, extra);
     } else if (operation === 'resource') {
       const builtin = await getBuiltinResourceDao().findByUri(request.params?.uri);
-      if (builtin && builtin.enabled !== false) return handler(request, extra);
+      if (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra), extra?.server)) return handler(request, extra);
     }
     const group = getMcpRequestGroup(extra);
     const { filteredServerInfos: candidates, serverConfigsByName } =

@@ -1559,10 +1559,6 @@ button.hub-btn.primary.is-loading::after {
   overflow-wrap: anywhere;
 }
 
-button.group-route-node:hover {
-  background: var(--hub-surface-hover);
-}
-
 @container (min-width: 460px) {
   .group-route-diagram {
     grid-template-columns: minmax(0, 1fr) clamp(2rem, 12cqw, 5rem) minmax(0, 1fr);
