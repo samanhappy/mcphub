@@ -1004,6 +1004,7 @@
     "descriptionUpdateFailed": "Error al actualizar la descripción de la herramienta",
     "descriptionModifiedBadge": "Modificada",
     "defaultDescriptionLabel": "Descripción predeterminada",
+    "advancedSettings": "Configuración avanzada",
     "visibleParams": "Parámetros visibles para los modelos",
     "visibleParamsHelp": "Los parámetros sin marcar se eliminan del esquema que reciben los modelos y se descartan de sus llamadas. Los parámetros obligatorios (*) no se pueden ocultar.",
     "skipResultCompression": "Omitir la compresión de resultados",

@@ -1003,6 +1003,7 @@
     "descriptionUpdateFailed": "Échec de la mise à jour de la description de l'outil",
     "descriptionModifiedBadge": "Modifiée",
     "defaultDescriptionLabel": "Description par défaut",
+    "advancedSettings": "Paramètres avancés",
     "visibleParams": "Paramètres visibles par les modèles",
     "visibleParamsHelp": "Les paramètres décochés sont retirés du schéma reçu par les modèles et ignorés dans leurs appels. Les paramètres obligatoires (*) ne peuvent pas être masqués.",
     "skipResultCompression": "Ignorer la compression des résultats",

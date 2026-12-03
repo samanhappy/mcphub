@@ -1001,6 +1001,7 @@
     "descriptionUpdateFailed": "Failed to update tool description",
     "descriptionModifiedBadge": "Modified",
     "defaultDescriptionLabel": "Default description",
+    "advancedSettings": "Advanced settings",
     "visibleParams": "Parameters shown to models",
     "visibleParamsHelp": "Unchecked parameters are removed from the schema models receive and dropped from their calls. Required parameters (*) cannot be hidden.",
     "skipResultCompression": "Skip result compression",

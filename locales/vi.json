@@ -998,6 +998,7 @@
     "descriptionUpdateFailed": "Cập nhật mô tả công cụ thất bại",
     "descriptionModifiedBadge": "Đã chỉnh sửa",
     "defaultDescriptionLabel": "Mô tả mặc định",
+    "advancedSettings": "Cài đặt nâng cao",
     "visibleParams": "Các tham số hiển thị cho mô hình",
     "visibleParamsHelp": "Các tham số không được chọn sẽ bị loại bỏ khỏi lược đồ mà các mô hình nhận được, đồng thời cũng bị lược bỏ khỏi các lệnh gọi của chúng. Các tham số bắt buộc (*) không thể ẩn đi.",
     "skipResultCompression": "Bỏ qua nén kết quả",
