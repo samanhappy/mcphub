@@ -8,6 +8,7 @@ import { getToolPolicy } from './toolPolicyService.js';
 
 import { projectGroupToolName, assertValidGroupToolNames } from '../utils/groupToolNames.js';
 import { Tool, ServerInfo, IGroupServerConfig } from '../types/index.js';
+import type { StagedToolAnnotator } from '../types/mcpRouting.js';
 import {
   getGroupServerExposedName,
   getServerConfigsInGroup,
@@ -177,7 +178,10 @@ const validateOriginalToolNames = async (
   assertValidGroupToolNames(tools);
 };
 
-const projectToolForGroup = (tool: any, serverConfigsByName: Map<string, IGroupServerConfig>) => {
+const projectToolForGroup = <T extends { name: string; serverName?: string }>(
+  tool: T,
+  serverConfigsByName: Map<string, IGroupServerConfig>,
+): T => {
   if (!tool.serverName) {
     return tool;
   }
@@ -519,6 +523,7 @@ export const handleSearchToolsRequest = async (
   limit: number,
   sessionId: string,
   requestGroup?: string,
+  annotateTool?: StagedToolAnnotator,
 ): Promise<any> => {
   if (!query || typeof query !== 'string') {
     throw new Error('Query parameter is required and must be a string');
@@ -595,7 +600,7 @@ export const handleSearchToolsRequest = async (
           const tools = await filterToolsByConfigFn(server.name, [actualTool]);
           if (tools.length > 0) {
             // Apply custom description and hidden parameters from configuration
-            const serverConfig = await getServerDao().findById(server.name);
+            const serverConfig = (await getServerDao().findById(server.name)) ?? server.config;
             const toolConfig = findToolConfig(
               serverConfig?.tools,
               server.name,
@@ -632,12 +637,22 @@ export const handleSearchToolsRequest = async (
           serverName: result.serverName,
         };
       } else {
-        return {
-          name: result.toolName,
-          description: result.description || '',
-          inputSchema: cleanInputSchema(result.inputSchema || {}),
-          serverName: result.serverName,
-        };
+        const serverConfig = server && ((await getServerDao().findById(server.name)) ?? server.config);
+        const toolConfig = findToolConfig(
+          serverConfig?.tools,
+          result.serverName,
+          result.toolName,
+          server?.tools.map((tool) => tool.name),
+        );
+        return applyHiddenParams(
+          {
+            name: result.toolName,
+            description: result.description || '',
+            inputSchema: cleanInputSchema(result.inputSchema || {}),
+            serverName: result.serverName,
+          },
+          toolConfig,
+        );
       }
     }),
   );
@@ -669,7 +684,10 @@ export const handleSearchToolsRequest = async (
   );
   const tools = modelVisibleTools
     .filter((_, i) => filterResults[i])
-    .map((tool) => projectToolForGroup(tool, serverConfigsByName))
+    .map((tool) => {
+      const projected = projectToolForGroup(tool, serverConfigsByName);
+      return annotateTool ? annotateTool(projected, tool.serverName) : projected;
+    })
     // Past the first fullSchemaTopN hits, keep only what is needed to pick a tool
     .map((tool, index) =>
       fullSchemaTopN === undefined || index < fullSchemaTopN
@@ -744,6 +762,7 @@ export const handleDescribeToolRequest = async (
   toolName: string,
   sessionId: string,
   requestGroup?: string,
+  annotateTool?: StagedToolAnnotator,
 ): Promise<any> => {
   if (!toolName || typeof toolName !== 'string') {
     throw new Error('toolName parameter is required and must be a string');
@@ -811,7 +830,7 @@ export const handleDescribeToolRequest = async (
     }
 
     // Get custom description and hidden parameters from configuration
-    const serverConfig = await getServerDao().findById(serverInfo.name);
+    const serverConfig = (await getServerDao().findById(serverInfo.name)) ?? serverInfo.config;
     const toolConfig = findToolConfig(
       serverConfig?.tools,
       serverInfo.name,
@@ -848,7 +867,7 @@ export const handleDescribeToolRequest = async (
         {
           type: 'text',
           text: JSON.stringify({
-            tool: toolInfo,
+            tool: annotateTool ? annotateTool(toolInfo, serverInfo.name) : toolInfo,
             metadata: {
               message: `Full schema for tool '${toolName}'. Use call_tool with the toolName and arguments based on the inputSchema.`,
             },

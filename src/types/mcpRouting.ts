@@ -1,6 +1,18 @@
 import type { Transport } from '@modelcontextprotocol/server';
 import type { Client } from '../clients/mcpSdkClient.js';
-import type { IGroupServerConfig, ServerInfo } from './index.js';
+import type { IGroupServerConfig, ServerInfo, Tool } from './index.js';
+
+export type ProjectedRouteTool = {
+  tool: Tool;
+  serverName: string;
+};
+
+export type StagedToolAnnotator = <
+  T extends Pick<Tool, 'name'> & Partial<Pick<Tool, 'description' | 'inputSchema'>>,
+>(
+  tool: T,
+  serverName: string,
+) => T;
 
 export type McpAppsRouteContext = {
   enabled: boolean;

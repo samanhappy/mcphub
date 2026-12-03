@@ -112,6 +112,8 @@ curl -X PATCH http://localhost:3000/api/servers/ssh/file-staging \
 
 只有 `ready` 引用能作为输入，只有 `reserved` 引用能作为输出。能拿到工具 schema 时，声明过的参数必须存在于该 schema 中，且类型必须是字符串。`hiddenParams` 不能与 `inputParams`/`outputParams` 重叠。启用了 `fileStaging` 却没有任何参数，会在保存时被拒绝。
 
+登录用户所在的路由提供文件暂存时，`tools/list` 和智能路由的 `search_tools`、`describe_tool` 会给暂存工具加上 `[File staging]` 说明，列出可见的输入与输出参数，以及如何取得对应引用（路由存在多个暂存目标时，还会标明调用上传工具需传入的 `server` 参数，支持分组别名）。返回结果包含输入 schema 时，每个暂存参数的描述也会标明方向和用法。
+
 配置模板和分组模板不会导出服务器的 `staging` 声明或按工具的 `fileStaging`；导入模板本身不会启用暂存。
 
 ## 方向

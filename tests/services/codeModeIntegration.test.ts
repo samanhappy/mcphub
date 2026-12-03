@@ -287,7 +287,7 @@ describe('Code Mode smart routing & dispatch integration', () => {
           } as any;
         },
         withoutHiddenArguments: (_info, _toolName, args) => args,
-        withStagingTools: async (_g, tools) => tools,
+        withStagingTools: async (_g, tools) => ({ tools: tools.map(({ tool }) => tool) }),
         dispatchCodeModeToolCall: (req, extra) =>
           capturedHandlers.handleCallToolRequestImpl(req, extra),
       });
@@ -402,7 +402,7 @@ describe('Code Mode smart routing & dispatch integration', () => {
         getOrCreateIsolatedClient: async () => ({ client: {} as any, transport: {} as any }),
         callToolWithReconnect,
         withoutHiddenArguments: (_info, _toolName, args) => args,
-        withStagingTools: async (_g, tools) => tools,
+        withStagingTools: async (_g, tools) => ({ tools: tools.map(({ tool }) => tool) }),
         dispatchCodeModeToolCall: async () => ({}),
       });
 
