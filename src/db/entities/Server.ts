@@ -1,4 +1,4 @@
-import type { CredentialSlot } from '../../types/index.js';
+import type { CredentialSlot, ServerConfig } from '../../types/index.js';
 import { emptySafeJsonTransformer } from '../transformers/emptySafeJson.js';
 import {
   Entity,
@@ -51,6 +51,9 @@ export class Server {
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   headers?: Record<string, string>;
+
+  @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
+  visibleValues?: ServerConfig['visibleValues'];
 
   @Column({ type: 'boolean', default: true })
   enabled: boolean;

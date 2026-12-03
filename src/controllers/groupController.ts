@@ -4,6 +4,18 @@ import { getGroupDao, getUserDao } from '../dao/index.js';
 import { validateGroupAccess } from '../utils/groupAccess.js';
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger.js';
+import { recordAuditEvent } from '../services/auditService.js';
+
+const GROUP_AUDIT_FIELDS = new Set([
+  'name',
+  'description',
+  'instructions',
+  'skillsDelivery',
+  'servers',
+  'visibility',
+  'sharedWithUsers',
+  'sharedWithUserGroups',
+]);
 import {
   ApiResponse,
   IGroup,
@@ -220,6 +232,18 @@ export const createNewGroup = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    await recordAuditEvent(req, {
+      action: 'group.create',
+      targetType: 'group',
+      targetId: newGroup.id,
+      changedFields: Object.keys(req.body ?? {}),
+      changedFieldAllowlist: GROUP_AUDIT_FIELDS,
+      detail: {
+        groupName: newGroup.name,
+        serverCount: newGroup.servers?.length ?? 0,
+      },
+    });
+
     const response: ApiResponse = {
       success: true,
       data: await presentGroup(newGroup),
@@ -329,6 +353,7 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
 
     // Process each group
     const results: BatchGroupResult[] = [];
+    const createdIds: string[] = [];
     let successCount = 0;
     let failureCount = 0;
 
@@ -380,6 +405,7 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
             success: true,
             message: 'Group created successfully',
           });
+          createdIds.push(newGroup.id);
           successCount++;
         } else {
           results.push({
@@ -406,6 +432,19 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
       failureCount,
       results,
     };
+
+    if (createdIds.length > 0) {
+      await recordAuditEvent(req, {
+        action: 'group.batch_create',
+        targetType: 'group',
+        targetId: 'batch',
+        detail: {
+          count: createdIds.length,
+          targetIds: createdIds,
+          skippedCount: failureCount,
+        },
+      });
+    }
 
     // Use 207 Multi-Status if there were partial failures, 200 if all succeeded
     const statusCode = failureCount > 0 && successCount > 0 ? 207 : successCount > 0 ? 200 : 400;
@@ -494,6 +533,17 @@ export const updateExistingGroup = async (req: Request, res: Response): Promise<
       });
       return;
     }
+
+    await recordAuditEvent(req, {
+      action: 'group.update',
+      targetType: 'group',
+      targetId: updatedGroup.id,
+      changedFields: Object.keys(updateData),
+      changedFieldAllowlist: GROUP_AUDIT_FIELDS,
+      detail: {
+        groupName: updatedGroup.name,
+      },
+    });
 
     const response: ApiResponse = {
       success: true,
@@ -585,6 +635,18 @@ export const updateGroupServersBatch = async (req: Request, res: Response): Prom
       return;
     }
 
+    await recordAuditEvent(req, {
+      action: 'group.servers.update',
+      targetType: 'group',
+      targetId: updatedGroup.id,
+      changedFields: ['servers'],
+      changedFieldAllowlist: GROUP_AUDIT_FIELDS,
+      detail: {
+        groupName: updatedGroup.name,
+        serverCount: servers.length,
+      },
+    });
+
     const response: ApiResponse = {
       success: true,
       data: await presentGroup(updatedGroup),
@@ -611,6 +673,7 @@ export const deleteExistingGroup = async (req: Request, res: Response): Promise<
       return;
     }
 
+    const existingGroup = await getGroupByIdOrName(id);
     const success = await deleteGroup(id);
     if (!success) {
       res.status(404).json({
@@ -619,6 +682,13 @@ export const deleteExistingGroup = async (req: Request, res: Response): Promise<
       });
       return;
     }
+
+    await recordAuditEvent(req, {
+      action: 'group.delete',
+      targetType: 'group',
+      targetId: existingGroup?.id ?? id,
+      detail: existingGroup?.name ? { groupName: existingGroup.name } : undefined,
+    });
 
     res.json({
       success: true,
@@ -662,6 +732,18 @@ export const addServerToExistingGroup = async (req: Request, res: Response): Pro
       return;
     }
 
+    await recordAuditEvent(req, {
+      action: 'group.server.add',
+      targetType: 'group',
+      targetId: updatedGroup.id,
+      changedFields: ['servers'],
+      changedFieldAllowlist: GROUP_AUDIT_FIELDS,
+      detail: {
+        groupName: updatedGroup.name,
+        serverName,
+      },
+    });
+
     const response: ApiResponse = {
       success: true,
       data: await presentGroup(updatedGroup),
@@ -696,6 +778,18 @@ export const removeServerFromExistingGroup = async (req: Request, res: Response)
       });
       return;
     }
+
+    await recordAuditEvent(req, {
+      action: 'group.server.remove',
+      targetType: 'group',
+      targetId: updatedGroup.id,
+      changedFields: ['servers'],
+      changedFieldAllowlist: GROUP_AUDIT_FIELDS,
+      detail: {
+        groupName: updatedGroup.name,
+        serverName,
+      },
+    });
 
     const response: ApiResponse = {
       success: true,
@@ -839,6 +933,18 @@ export const updateGroupServerTools = async (req: Request, res: Response): Promi
       });
       return;
     }
+
+    await recordAuditEvent(req, {
+      action: 'group.server.tools.update',
+      targetType: 'group',
+      targetId: updatedGroup.id,
+      changedFields: ['servers'],
+      changedFieldAllowlist: GROUP_AUDIT_FIELDS,
+      detail: {
+        groupName: updatedGroup.name,
+        serverName,
+      },
+    });
 
     const response: ApiResponse = {
       success: true,

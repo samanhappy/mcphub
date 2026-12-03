@@ -26,6 +26,7 @@ import { BearerKeyDaoDbImpl } from './BearerKeyDaoDbImpl.js';
 import { BuiltinPromptDaoDbImpl } from './BuiltinPromptDaoDbImpl.js';
 import { BuiltinResourceDaoDbImpl } from './BuiltinResourceDaoDbImpl.js';
 import { ActivityDao, ActivityDaoDbImpl } from './ActivityDao.js';
+import { AuditDao, AuditDaoDbImpl } from './AuditDao.js';
 
 /**
  * Database-backed DAO factory implementation
@@ -44,6 +45,7 @@ export class DatabaseDaoFactory implements DaoFactory {
   private builtinPromptDao: BuiltinPromptDao | null = null;
   private builtinResourceDao: BuiltinResourceDao | null = null;
   private activityDao: ActivityDao | null = null;
+  private auditDao: AuditDao | null = null;
 
   /**
    * Get singleton instance
@@ -152,6 +154,13 @@ export class DatabaseDaoFactory implements DaoFactory {
     return this.activityDao!;
   }
 
+  getAuditDao(): AuditDao {
+    if (!this.auditDao) {
+      this.auditDao = new AuditDaoDbImpl();
+    }
+    return this.auditDao!;
+  }
+
   /**
    * Reset all cached DAO instances (useful for testing)
    */
@@ -167,5 +176,6 @@ export class DatabaseDaoFactory implements DaoFactory {
     this.builtinPromptDao = null;
     this.builtinResourceDao = null;
     this.activityDao = null;
+    this.auditDao = null;
   }
 }

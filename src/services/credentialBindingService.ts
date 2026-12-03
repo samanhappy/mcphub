@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { getSettingsPath } from '../config/index.js';
 import { getCredentialBindingDao } from '../dao/DaoFactory.js';
 import { RequestContextService } from './requestContextService.js';
+import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import { getT } from '../utils/i18n.js';
 import { isDatabaseModeEnabled } from '../utils/systemConfigCache.js';
 import { logger } from '../utils/logger.js';
@@ -226,7 +227,9 @@ export const saveCredentialBinding = async (
     if (!(await dao.compareAndSave(binding, guard.expected)))
       throw new CredentialBindingError('Target credentials changed; refresh and try again');
   } else await dao.save(binding);
-  credentialBindingEvents.emit('invalidate', { serverName, username });
+  await runAfterTransactionCommit(() => {
+    credentialBindingEvents.emit('invalidate', { serverName, username });
+  });
 };
 
 // Copy only declared slots for one user; never return plaintext to the dashboard.
@@ -273,7 +276,9 @@ export const deleteCredentialBindings = async (filter: {
   username?: string;
 }): Promise<void> => {
   await getCredentialBindingDao().delete(filter);
-  credentialBindingEvents.emit('invalidate', filter);
+  await runAfterTransactionCommit(() => {
+    credentialBindingEvents.emit('invalidate', filter);
+  });
 };
 
 // Copies every binding of a server being renamed to the new name. The server
@@ -315,7 +320,9 @@ export const copyCredentialBindings = async (oldName: string, newName: string): 
     );
     throw error;
   }
-  credentialBindingEvents.emit('invalidate', { serverName: newName });
+  await runAfterTransactionCommit(() => {
+    credentialBindingEvents.emit('invalidate', { serverName: newName });
+  });
 };
 
 export const resolveCredentialBinding = async (

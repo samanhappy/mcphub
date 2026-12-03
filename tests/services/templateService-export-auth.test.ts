@@ -113,7 +113,7 @@ describe('template export authorization (GHSA-p589 & server.config.read isolatio
     const tpl = await exportTemplate({ name: 't', requestingUser: alice });
     expect(tpl.groups.map((g) => g.name).sort()).toEqual(['AliceG', 'MixedG', 'SharedOnlyG']);
     expect(Object.keys(tpl.servers).sort()).toEqual(['alice-private']);
-    expect(tpl.requiredEnvVars).not.toContain('BOB_API_KEY');
+    expect(tpl.requiredEnvVars).toEqual([]);
     const mixedGroup = tpl.groups.find((g) => g.name === 'MixedG');
     expect(mixedGroup?.servers.map((s) => s.name)).toEqual(['alice-private']);
     const sharedOnlyGroup = tpl.groups.find((g) => g.name === 'SharedOnlyG');
@@ -135,7 +135,7 @@ describe('template export authorization (GHSA-p589 & server.config.read isolatio
       'bob-shared-group',
       'legacy-admin-public',
     ]);
-    expect(tpl.requiredEnvVars).toContain('BOB_API_KEY');
+    expect(tpl.requiredEnvVars).toContain('MCPHUB_BOB_PUBLIC_ENV_BOB_API_KEY');
   });
 
   it('no requestingUser keeps the legacy unfiltered behavior (system callers)', async () => {

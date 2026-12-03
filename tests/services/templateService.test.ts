@@ -75,8 +75,8 @@ describe('templateService', () => {
       expect(template.servers['server1']).toBeDefined();
       expect(template.servers['server2']).toBeDefined();
       // Secret should be stripped
-      expect(template.servers['server1'].env?.API_KEY).toBe('${API_KEY}');
-      expect(template.requiredEnvVars).toContain('API_KEY');
+      expect(template.servers['server1'].env?.API_KEY).toBe('${MCPHUB_SERVER1_ENV_API_KEY}');
+      expect(template.requiredEnvVars).toContain('MCPHUB_SERVER1_ENV_API_KEY');
     });
 
     it('should filter by specific group IDs', async () => {
@@ -233,24 +233,41 @@ describe('templateService', () => {
       expect(template.servers.s2).not.toHaveProperty('tags');
     });
 
-    it('should preserve existing ${PLACEHOLDER} patterns', async () => {
+    it('preserves standalone variable references and replaces hidden literal values', async () => {
       mockServerDao.findAll.mockResolvedValue([
-        { name: 's1', command: 'npx', env: { TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' } },
+        {
+          name: 's1',
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          env: { TOKEN: '${MY_TOKEN}', CUSTOM: '${team-token}', REGION: 'us-east-1' },
+          headers: { 'X-Key': '$HEADER_TOKEN', Authorization: 'synthetic ${OTHER_TOKEN}' },
+          visibleValues: { env: ['REGION'] },
+        },
       ]);
-      mockGroupDao.findAll.mockResolvedValue([
-        { id: 'g1', name: 'G', servers: ['s1'] },
-      ]);
+      mockGroupDao.findAll.mockResolvedValue([{ id: 'g1', name: 'G', servers: ['s1'] }]);
 
       const template = await exportTemplate({ name: 'Test' });
 
-      expect(template.servers['s1'].env?.TOKEN).toBe('${MY_TOKEN}');
-      expect(template.servers['s1'].env?.REGION).toBe('us-east-1');
-      expect(template.requiredEnvVars).toContain('MY_TOKEN');
+      expect(template.servers.s1.env).toEqual({
+        TOKEN: '${MY_TOKEN}',
+        CUSTOM: '${team-token}',
+        REGION: 'us-east-1',
+      });
+      expect(template.servers.s1.headers).toEqual({
+        'X-Key': '$HEADER_TOKEN',
+        Authorization: '${MCPHUB_S1_HEADER_AUTHORIZATION}',
+      });
+      expect(template.requiredEnvVars).toEqual([
+        'HEADER_TOKEN',
+        'MCPHUB_S1_HEADER_AUTHORIZATION',
+        'MY_TOKEN',
+        'team-token',
+      ]);
     });
 
     it('should strip Authorization headers', async () => {
       mockServerDao.findAll.mockResolvedValue([
-        { name: 's1', type: 'sse', url: 'http://example.com', headers: { Authorization: 'Bearer secret', 'Content-Type': 'application/json' } },
+        { name: 's1', type: 'sse', url: 'http://example.com', headers: { Authorization: 'Bearer secret', 'Content-Type': 'application/json' }, visibleValues: { headers: ['Content-Type'] } },
       ]);
       mockGroupDao.findAll.mockResolvedValue([
         { id: 'g1', name: 'G', servers: [{ name: 's1', tools: 'all' }] },
@@ -258,9 +275,48 @@ describe('templateService', () => {
 
       const template = await exportTemplate({ name: 'Test' });
 
-      expect(template.servers['s1'].headers?.Authorization).toBe('${AUTHORIZATION}');
+      expect(template.servers['s1'].headers?.Authorization).toBe('${MCPHUB_S1_HEADER_AUTHORIZATION}');
       expect(template.servers['s1'].headers?.['Content-Type']).toBe('application/json');
-      expect(template.requiredEnvVars).toContain('AUTHORIZATION');
+      expect(template.requiredEnvVars).toContain('MCPHUB_S1_HEADER_AUTHORIZATION');
+    });
+
+    it('gives distinct placeholders to hidden keys across servers and header names', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        { name: 'remote-a', url: 'https://example.com/a', headers: { 'X-Key': 'a', 'X_Key': 'b' } },
+        { name: 'remote_a', url: 'https://example.com/b', headers: { 'X-Key': 'c' } },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'G', servers: ['remote-a', 'remote_a'] },
+      ]);
+      const result = await exportTemplate({ name: 'Test' });
+      const placeholders = Object.values(result.servers).flatMap(({ headers }) =>
+        Object.values(headers ?? {}),
+      );
+
+      expect(new Set(placeholders).size).toBe(3);
+      for (const value of placeholders) expect(value).toMatch(/^\$\{[A-Z_][A-Z0-9_]*\}$/);
+      expect(result.requiredEnvVars).toHaveLength(3);
+    });
+
+    it('reserves explicit references before assigning placeholders to hidden values', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        { name: 'remote', url: 'https://example.com/a', headers: { 'X-Key': 'test-value' } },
+        {
+          name: 'other',
+          url: 'https://example.com/b',
+          headers: { 'X-Custom': '${MCPHUB_REMOTE_HEADER_X_KEY}' },
+        },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'G', servers: ['remote', 'other'] },
+      ]);
+      const result = await exportTemplate({ name: 'Test' });
+
+      expect(result.servers.other.headers?.['X-Custom']).toBe('${MCPHUB_REMOTE_HEADER_X_KEY}');
+      expect(result.servers.remote.headers?.['X-Key']).toBe('${MCPHUB_REMOTE_HEADER_X_KEY_2}');
+      expect(result.requiredEnvVars).toEqual([
+        'MCPHUB_REMOTE_HEADER_X_KEY', 'MCPHUB_REMOTE_HEADER_X_KEY_2',
+      ]);
     });
 
     it('should preserve non-secret proxy and oauth metadata and inline OpenAPI schema', async () => {

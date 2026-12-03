@@ -124,7 +124,9 @@ describe('ConfigController - getMcpSettingsJson', () => {
         args: ['--test'],
         env: {
           TEST_VAR: 'test-value',
+          REGION: 'eu-west',
         },
+        visibleValues: { env: ['REGION'] },
       };
 
       mockRequest.query = { serverName: 'test-server' };
@@ -140,9 +142,9 @@ describe('ConfigController - getMcpSettingsJson', () => {
             'test-server': {
               command: 'test',
               args: ['--test'],
-              env: {
-                TEST_VAR: 'test-value',
-              },
+              env: { REGION: 'eu-west' },
+              visibleValues: { env: ['REGION'] },
+              hiddenValues: { env: ['TEST_VAR'] },
             },
           },
         },

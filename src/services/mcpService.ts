@@ -1,3 +1,4 @@
+import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
 import {
   createRequestScopedTransport,
@@ -8,6 +9,7 @@ import {
   requiresRequestCredentials,
   type RequestScopedCredential,
 } from './requestScopedRuntime.js';
+import { isInDatabaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
 import { createToolHandlers, findToolOnServer } from './mcpTools.js';
 import { createPromptHandlers, normalizePromptForList } from './mcpPrompts.js';
 import {
@@ -3436,6 +3438,7 @@ export const getServersInfo = async (
       }) => {
         const serverConfig = allServers.find((server) => server.name === name);
         const enabled = serverConfig ? serverConfig.enabled !== false : true;
+        const hasHiddenValues = serverConfig && hasHiddenServerValues(serverConfig);
         const resolvedType = inferServerType(serverConfig);
         const oauthConnected = Boolean(
           serverConfig?.oauth?.accessToken || serverConfig?.oauth?.refreshToken,
@@ -3484,7 +3487,7 @@ export const getServersInfo = async (
           owner,
           visibility,
           status,
-          error,
+          error: error && hasHiddenValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
           prompts: promptsWithEnabled,
@@ -3819,20 +3822,23 @@ export const removeServer = async (
     return { success: false, message: 'Failed to remove server' };
   }
 
-  // Close the client and terminate the underlying child process tree BEFORE
-  // dropping the serverInfos reference. Without this, a stdio child launched
-  // via npx / npm exec outlives the request and becomes an unkillable orphan
-  // that leaks memory until the container is restarted.
-  closeServer(name);
   await deleteCredentialBindings({ serverName: name });
 
-  try {
-    await enqueueServerCleanup(name);
-  } catch (error) {
-    logger.warn('Failed to remove embeddings for server', { serverName: name, error });
-  }
+  await runAfterTransactionCommit(async () => {
+    // Close the client and terminate the underlying child process tree BEFORE
+    // dropping the serverInfos reference. Without this, a stdio child launched
+    // via npx / npm exec outlives the request and becomes an unkillable orphan
+    // that leaks memory until the container is restarted.
+    closeServer(name);
 
-  serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+    try {
+      await enqueueServerCleanup(name);
+    } catch (error) {
+      logger.warn('Failed to remove embeddings for server', { serverName: name, error });
+    }
+
+    serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+  });
   return { success: true, message: 'Server removed successfully' };
 };
 
@@ -3850,18 +3856,19 @@ export const addOrUpdateServer = async (
       return { success: false, message: 'Server name already exists' };
     }
 
-    // If overriding an existing server, close connections and clear keep-alive timers
-    if (exists) {
-      // Close existing server connections (clears keep-alive intervals as well)
-      closeServer(name);
-      // Remove from server infos
-      serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
-    }
-
     if (exists) {
       await getServerDao().update(name, config);
     } else {
       await getServerDao().create({ name, ...config });
+    }
+
+    // Defer closing old connections and pruning serverInfos until DB commit
+    // so an audit or transaction rollback never leaves runtime disconnected.
+    if (exists) {
+      await runAfterTransactionCommit(() => {
+        closeServer(name);
+        serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+      });
     }
 
     const action = exists ? 'updated' : 'added';
@@ -4043,50 +4050,78 @@ export const toggleServerStatus = async (
   name: string,
   enabled: boolean,
 ): Promise<{ success: boolean; message?: string }> => {
-  // Serialize enable/disable toggles per server: two toggles in quick
-  // succession would otherwise run overlapping `initializeClientsFromSettings`
-  // passes, spawning concurrent transports whose OAuth `state()` /
-  // `saveCodeVerifier()` / `redirectToAuthorization()` calls interleave and
-  // overwrite each other's `pendingAuthorization` (state + PKCE verifier).
+  const applyRuntimeToggle = async (targetEnabled: boolean): Promise<void> => {
+    // If disabling, disconnect the server and remove from active servers
+    if (!targetEnabled) {
+      closeServer(name);
+
+      // Update the server info to show as disconnected and disabled
+      const index = serverInfos.findIndex((s) => s.name === name);
+      if (index !== -1) {
+        serverInfos[index] = {
+          ...serverInfos[index],
+          status: 'disconnected',
+          enabled: false,
+        };
+      }
+
+      // Remove tool embeddings when server is disabled (for smart routing consistency)
+      try {
+        await enqueueServerCleanup(name);
+        logger.log(`Removed tool embeddings for disabled server: ${name}`);
+      } catch (embeddingError) {
+        logger.warn('Failed to remove embeddings for server', {
+          serverName: name,
+          error: summarizeErrorForLogging(embeddingError),
+        });
+      }
+    } else {
+      // If enabling, reconnect the server to restore connection and sync tool embeddings
+      try {
+        await initializeClientsFromSettings(false, name);
+        logger.log(`Re-enabled server ${name} and triggered tool embedding sync`);
+      } catch (reconnectError) {
+        logger.warn('Failed to reconnect server during enable', {
+          serverName: name,
+          error: summarizeErrorForLogging(reconnectError),
+        });
+      }
+    }
+  };
+
+  // In an active DB transaction, avoid acquiring the per-server lock while holding
+  // a PG connection, and re-read committed state under the lock after commit so
+  // overlapping enable/disable toggles stay serialized without lock-order deadlocks.
+  if (isInDatabaseTransaction()) {
+    try {
+      const updated = await getServerDao().setEnabled(name, enabled);
+      if (updated === false) {
+        return { success: false, message: 'Server not found' };
+      }
+
+      await runAfterTransactionCommit(() =>
+        withKeyedLock(`server-status:${name}`, async () => {
+          const latest = await getServerDao().findById(name);
+          const effectiveEnabled = latest ? latest.enabled !== false : false;
+          await applyRuntimeToggle(effectiveEnabled);
+        }),
+      );
+
+      return { success: true, message: `Server ${enabled ? 'enabled' : 'disabled'} successfully` };
+    } catch (error) {
+      logger.error('Failed to toggle server status', { serverName: name, error });
+      return { success: false, message: 'Failed to toggle server status' };
+    }
+  }
+
   return withKeyedLock(`server-status:${name}`, async () => {
     try {
-      await getServerDao().setEnabled(name, enabled);
-      // If disabling, disconnect the server and remove from active servers
-      if (!enabled) {
-        closeServer(name);
-
-        // Update the server info to show as disconnected and disabled
-        const index = serverInfos.findIndex((s) => s.name === name);
-        if (index !== -1) {
-          serverInfos[index] = {
-            ...serverInfos[index],
-            status: 'disconnected',
-            enabled: false,
-          };
-        }
-
-        // Remove tool embeddings when server is disabled (for smart routing consistency)
-        try {
-          await enqueueServerCleanup(name);
-          logger.log(`Removed tool embeddings for disabled server: ${name}`);
-        } catch (embeddingError) {
-          logger.warn('Failed to remove embeddings for server', {
-            serverName: name,
-            error: summarizeErrorForLogging(embeddingError),
-          });
-        }
-      } else {
-        // If enabling, reconnect the server to restore connection and sync tool embeddings
-        try {
-          await initializeClientsFromSettings(false, name);
-          logger.log(`Re-enabled server ${name} and triggered tool embedding sync`);
-        } catch (reconnectError) {
-          logger.warn('Failed to reconnect server during enable', {
-            serverName: name,
-            error: summarizeErrorForLogging(reconnectError),
-          });
-        }
+      const updated = await getServerDao().setEnabled(name, enabled);
+      if (updated === false) {
+        return { success: false, message: 'Server not found' };
       }
+
+      await applyRuntimeToggle(enabled);
 
       return { success: true, message: `Server ${enabled ? 'enabled' : 'disabled'} successfully` };
     } catch (error) {
@@ -5298,12 +5333,15 @@ const withToolPolicy = async (
           requiresRequestCredentials(info.config) &&
           policy.authorize(info.name, request.params?.name).decision === 'deny',
     );
+  const smartRoute = isSmartRoutingGroup(group);
   const wrapper =
-    !upstreamOwnsName && ['call_tool', 'describe_tool'].includes(request.params?.name);
+    !upstreamOwnsName &&
+    (request.params?.name === 'call_tool' ||
+      (smartRoute && request.params?.name === 'describe_tool'));
   const requested = wrapper ? request.params.arguments?.toolName : request.params?.name;
-  const nonTargetMetaTool = ['search_tools', 'execute_code', 'execute_code_read'].includes(
-    request.params?.name,
-  );
+  const nonTargetMetaTool =
+    smartRoute &&
+    ['search_tools', 'execute_code', 'execute_code_read'].includes(request.params?.name);
   const targetCall = invocation && (upstreamOwnsName || !nonTargetMetaTool);
   let denied: { server: ServerInfo; tool: string; decision: ToolPolicyAudit } | undefined;
   const eligible = candidates.filter((info) => {
@@ -5389,7 +5427,9 @@ const withToolPolicy = async (
 };
 
 export const handleListToolsRequest = async (request: any, extra: any) => {
-  const result = await withToolPolicy(listToolsWithPrincipal, request, extra, false);
+  const result = await withReplicaServerScope(() =>
+    withToolPolicy(listToolsWithPrincipal, request, extra, false),
+  );
   if ((await getSystemConfigDao().get())?.normalizeToolNames !== true) return result;
   const aliases = compatibleToolNames(result.tools);
   return {
@@ -5426,7 +5466,7 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
       ? current
       : await getUserDao().findByUsername(current.username)
     : null;
-  if (current && (!user || (current.id && current.id !== user.id))) {
+  if (current && (!user || user.disabled || (current.id && current.id !== user.id))) {
     throw new Error('User no longer exists');
   }
   const definitions = getDataService().filterData(
@@ -5536,7 +5576,9 @@ export const handleCallToolRequest = async (request: any, extra: any, policyGrou
   }
   if ((await getSystemConfigDao().get())?.normalizeToolNames === true && !extra?.server) {
     // Resolve through the caller's current catalog; never retain aliases across principals.
-    const catalog = await withToolPolicy(listToolsWithPrincipal, {}, extra, false);
+    const catalog = await withReplicaServerScope(() =>
+      withToolPolicy(listToolsWithPrincipal, {}, extra, false),
+    );
     const aliases = compatibleToolNames(catalog.tools);
     const original = [...aliases].find(([, alias]) => alias === request.params?.name)?.[0];
     if (original !== undefined) {
@@ -5550,17 +5592,15 @@ const getPromptWithPrincipal = withPrincipalServers(
   withModernLists(handleGetPromptRequestImpl, ['prompts']),
   'prompt',
 );
-export const handleListPromptsRequest = withPrincipalServers(
+const listPromptsWithPrincipal = withPrincipalServers(
   withModernLists(withCacheHints(handleListPromptsRequestImpl, false, 'prompts'), ['prompts']),
   'list',
 );
-export const handleListResourcesRequest = withPrincipalServers(
-  withModernLists(withCacheHints(handleListResourcesRequestImpl, false, 'resources'), [
-    'resources',
-  ]),
+const listResourcesWithPrincipal = withPrincipalServers(
+  withModernLists(withCacheHints(handleListResourcesRequestImpl, false, 'resources'), ['resources']),
   'list',
 );
-export const handleListResourceTemplatesRequest = withPrincipalServers(
+const listResourceTemplatesWithPrincipal = withPrincipalServers(
   withCacheHints(handleListResourceTemplatesRequestImpl, false, 'resourceTemplates'),
   'list',
 );
@@ -5569,10 +5609,16 @@ const readResourceWithPrincipal = withPrincipalServers(
   'resource',
 );
 
+export const handleListPromptsRequest: McpHandler = (request, extra) =>
+  withReplicaServerScope(() => listPromptsWithPrincipal(request, extra));
+export const handleListResourcesRequest: McpHandler = (request, extra) =>
+  withReplicaServerScope(() => listResourcesWithPrincipal(request, extra));
+export const handleListResourceTemplatesRequest: McpHandler = (request, extra) =>
+  withReplicaServerScope(() => listResourceTemplatesWithPrincipal(request, extra));
 export const handleGetPromptRequest: McpHandler = (request, extra) =>
-  withStdioOwnerScope(() => getPromptWithPrincipal(request, extra));
+  withReplicaServerScope(() => getPromptWithPrincipal(request, extra));
 export const handleReadResourceRequest: McpHandler = (request, extra) =>
-  withStdioOwnerScope(() => readResourceWithPrincipal(request, extra));
+  withReplicaServerScope(() => readResourceWithPrincipal(request, extra));
 
 // Create McpServer instance
 type CreateMcpServerOptions = {

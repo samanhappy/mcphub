@@ -348,7 +348,7 @@ it('serves YAML on a direct server route and preserves legacy access for all-acc
     .get('/api/team/openapi.json')
     .set('Authorization', 'Bearer all-token');
   expect(legacy.status).toBe(200);
-  expect(new URL(legacy.body.servers[0].url).pathname).toBe('/api');
+  expect(new URL(legacy.body.servers[0].url).pathname).toBe('/api/team');
 });
 
 it('does not prepare an out-of-scope personal server for a spec or tool call', async () => {

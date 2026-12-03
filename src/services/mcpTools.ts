@@ -787,24 +787,23 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           (tool) => normalizeToolNameForServer(lookupRoute, tool.name) === request.params.name,
         );
 
-      // Special handling for smart routing tools
-      if (!upstreamOwnsMetaName && request.params.name === 'search_tools') {
+      // Special handling for smart routing tools (only on $smart / $smart/<group> routes)
+      if (!upstreamOwnsMetaName && isSmartRoutingGroup(group) && request.params.name === 'search_tools') {
         const { query, limit = 10 } = request.params.arguments || {};
         // Hub built-ins are not in the vector index, so a $smart client would
         // never discover the staging tools from search alone (#1056 PR3).
         const { tools: stagingTools, annotateTool } = await withStagingTools(group, [], extra);
-        const result =
-          annotateTool && isSmartRoutingGroup(group)
-            ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
-            : await handleSearchToolsRequest(query, limit, sessionId, group);
+        const result = annotateTool
+          ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
+          : await handleSearchToolsRequest(query, limit, sessionId, group);
         if (stagingTools.length === 0) return result;
         return appendStagingToolsToSearchResult(result, stagingTools);
       }
 
-      // Special handling for describe_tool (progressive disclosure mode)
-      if (!upstreamOwnsMetaName && request.params.name === 'describe_tool') {
+      // Special handling for describe_tool (progressive disclosure mode, $smart routes only)
+      if (!upstreamOwnsMetaName && isSmartRoutingGroup(group) && request.params.name === 'describe_tool') {
         const { toolName } = request.params.arguments || {};
-        if (isSmartRoutingGroup(group) && !isReservedStagingName(toolName)) {
+        if (!isReservedStagingName(toolName)) {
           const { annotateTool } = await withStagingTools(group, [], extra);
           if (annotateTool) {
             return await handleDescribeToolRequest(toolName, sessionId, group, annotateTool);

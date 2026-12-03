@@ -1,0 +1,119 @@
+---
+title: "审计日志"
+description: "查询和清理 PostgreSQL 配置与访问审计事件。"
+---
+
+import { Card } from 'mintlify';
+
+所有审计接口均要求已认证的**管理员**权限，并且仅在 MCPHub 使用 PostgreSQL 数据库模式时启用。如果在本地开发环境中开启了全局 `routing.skipAuth`，未认证请求会遵循[认证说明](/zh/features/authentication)获得合成管理员身份（`actorVia: "skip-auth"`），生产环境请勿开启 `skipAuth`。
+
+<Card
+  title="GET /api/audit/available"
+  href="#检查审计可用性"
+>
+  检查当前实例是否已启用配置审计日志。
+</Card>
+
+<Card
+  title="GET /api/audit"
+  href="#查询审计事件"
+>
+  使用 keyset cursor 分页和元数据筛选条件查询审计事件。
+</Card>
+
+<Card
+  title="DELETE /api/audit/cleanup"
+  href="#清理过期审计事件"
+>
+  按系统保留天数或指定的天数清理过期审计事件。
+</Card>
+
+---
+
+### 检查审计可用性
+
+检查当前部署是否处于启用了配置审计的 PostgreSQL 数据库模式。
+
+- **端点**: `/api/audit/available`
+- **方法**: `GET`
+- **权限**: 仅限管理员（非管理员返回 `403`）
+- **成功响应**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "available": true
+    }
+  }
+  ```
+
+---
+
+### 查询审计事件
+
+按 `(occurredAt DESC, id DESC)` 倒序返回配置与访问审计事件，使用稳定的 keyset cursor 分页。文件模式下返回 `404`。
+
+- **端点**: `/api/audit`
+- **方法**: `GET`
+- **权限**: 仅限管理员
+- **查询参数**:
+  - `limit`（可选，整数 `1`–`100`，默认 `50`）：每页返回条数。
+  - `cursor`（可选，不透明字符串）：上一次响应中返回的 `pagination.nextCursor`。
+  - `actor`（可选，字符串）：按 `actorUsername` 精确匹配。
+  - `actionPrefix`（可选，字符串）：按 `action` 前缀筛选（如 `server.`、`group.`、`key.`、`config.`）。
+  - `targetType`（可选，枚举）：`server`、`group`、`bearer_key`、`user`、`system_config`、`template` 之一。
+  - `targetId`（可选，字符串）：按 `targetId` 精确匹配。
+  - `startDate`（可选，ISO 8601 时间字符串）：`occurredAt` 起始时间（含）。
+  - `endDate`（可选，ISO 8601 时间字符串）：`occurredAt` 结束时间（含）。
+- **成功响应**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": "42",
+        "occurredAt": "2026-12-03T10:00:00.123Z",
+        "actorUsername": "admin",
+        "actorVia": "jwt",
+        "actorKeyId": null,
+        "action": "server.update",
+        "targetType": "server",
+        "targetId": "srv1",
+        "outcome": "success",
+        "changedFields": ["description", "enabled"],
+        "detail": null,
+        "ip": "127.0.0.1",
+        "requestId": "req-9b1deb4d"
+      }
+    ],
+    "pagination": {
+      "limit": 50,
+      "hasMore": false,
+      "nextCursor": null
+    }
+  }
+  ```
+
+---
+
+### 清理过期审计事件
+
+删除早于系统保留天数（`system_config.audit.retentionDays`，默认 `365`）或显式指定 `days` 之前的审计事件。内部通过 PostgreSQL 事务级 advisory lock 协调副本并分批删除，避免多副本并发清理冲突。
+
+- **端点**: `/api/audit/cleanup`
+- **方法**: `DELETE`
+- **权限**: 仅限管理员
+- **查询参数**:
+  - `days`（可选，整数 `1`–`3650`）：临时覆盖系统配置的 `audit.retentionDays`。
+- **成功响应**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "deletedCount": 120,
+      "retentionDays": 365,
+      "skipped": false
+    }
+  }
+  ```
+- **锁冲突响应（`409`）**: 当其他副本正在持有清理 advisory lock 时返回 `409`（`data.skipped === true`，`deletedCount === 0`）。

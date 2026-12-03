@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Server, ApiResponse } from '@/types';
+import { Server, ServerConfig, ApiResponse } from '@/types';
 import { createServerPollingPolicy } from '@/utils/serverPolling';
 import { applyServerListPatch } from '@/utils/serverListState';
 import { disconnectServerOAuth as disconnectServerOAuthRequest } from '@/services/serverOAuthService';
@@ -250,7 +250,7 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           name: string;
           status: string;
           tools: any[];
-          config: Record<string, any>;
+          config: ServerConfig;
         }> = await apiGet(`/servers/${encodedServerName}`);
 
         if (!serverData || !serverData.success || !serverData.data?.config) {
@@ -258,9 +258,14 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           return false;
         }
 
+        const config = serverData.data.config;
         const result = await apiPut(`/servers/${encodedServerName}`, {
           config: {
-            ...serverData.data.config,
+            ...config,
+            env: undefined,
+            headers: undefined,
+            removeValues: { env: [], headers: [] },
+            expectedVisibleValues: config.visibleValues ?? {},
             visibility,
           },
         });

@@ -211,6 +211,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             passthroughHeaders: config.passthroughHeaders,
             perSessionClient: config.perSessionClient,
             credentialTemplate: config.credentialTemplate,
+            visibleValues: normalized.visibleValues,
           });
           logger.log(`  - Created server: ${name}`);
         } else {

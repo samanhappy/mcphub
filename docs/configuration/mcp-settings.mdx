@@ -142,6 +142,14 @@ MCPHub stores tokens per user and refreshes them on expiry or once after an upst
 }
 ```
 
+### Saved environment variables and headers
+
+Saved `env` and `headers` values are hidden by default, including from administrators. In the server editor, turn on **Allow display** for individual entries that are safe to display. The stored value becomes visible after saving and reopening the editor. Editing another field preserves a saved value, and deleting its row removes it. In the settings file, `visibleValues` accepts an `env` and a `headers` array of key names.
+
+Configuration exports retain the names of hidden entries and omit their values. Template exports preserve standalone variable references for users who can read the configuration and use new placeholders for hidden literal values. Keep a storage-level backup for migrations that need every original value. This setting controls display, and database and settings-file copies still contain the stored values.
+
+For PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0016-server-value-visibility.sql` before upgrading.
+
 ## Common MCP Server Examples
 
 ### Web and API Servers

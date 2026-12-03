@@ -65,6 +65,25 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 
 在文件模式下，可用性端点返回 `available: false`，控制台会隐藏活动页面。
 
+## 配置审计日志（PostgreSQL 模式）
+
+在 PostgreSQL 数据库模式下，MCPHub 会将配置与访问权限变更记录到 `audit_events` 表。文件模式不支持审计日志，`GET /api/audit/available` 会返回 `{ available: false }`，控制台同步隐藏审计页面。
+
+每次受覆盖的配置变更与其 `audit_events` 写入都在同一个数据库事务中执行（同时覆盖单节点 PostgreSQL 与副本集群）。如果审计记录写入失败，配置修改会被整体回滚，且提交后的运行时副作用（例如 MCP 客户端重连或列表变更广播）也会被跳过；被拒绝或校验失败的请求（`4xx`/`5xx`）不会写入审计事件。
+
+- **覆盖范围**：服务器增删改、启停、暂存配置与工具/提示词/资源设置变更；分组增删改、成员服务器编排与分组工具配置；模板导入；Bearer 密钥创建/更新/重置/删除；用户管理员权限授予或撤销；以及 `PUT /api/system-config` 系统配置更新。
+- **仅记录白名单元数据**：审计事件只保存操作者信息（`actorUsername`、`actorVia`、使用 Bearer 鉴权时的 `actorKeyId`）、`action`、`targetType`、`targetId`、`ip`、`requestId`，以及白名单约束后的变更字段名或标量摘要（`changedFields`、`detail`）。绝不保存原始请求体、密钥、密码、Bearer Token、环境变量、请求头键值或任意配置 diff。
+- **保留周期**：在**设置 → 常规 → 系统设置**中配置 `audit.retentionDays`（`1`–`3650`，默认 `365` 天），或通过 `PUT /api/system-config` 更新。后台定时清理使用 PostgreSQL advisory lock 协调副本节点，管理员也可以通过 `DELETE /api/audit/cleanup` 手动清理。
+- **手动数据库迁移（`DB_SYNCHRONIZE=false`）**：升级前请先执行 `docs/migrations/0016-audit-events.sql`。
+
+| 方法与路径                 | 说明                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET /api/audit/available` | 仅限管理员；在 PostgreSQL 数据库模式下返回 `{ available: true }`。                                                |
+| `GET /api/audit`           | 仅限管理员；基于 keyset cursor 分页查询审计事件（支持 `limit`、`cursor`、`actor`、`actionPrefix`、`targetType`、`targetId`、`startDate`、`endDate`）。 |
+| `DELETE /api/audit/cleanup` | 仅限管理员；按系统保留天数或可选查询参数 `days`（`1`–`3650`）清理过期审计事件，若其他节点正持有清理锁则返回 `409`（`skipped: true`）。 |
+
+请求与响应示例见 [审计接口文档](/zh/api-reference/audit)。
+
 ## 进程级指标
 
 控制台通过 `getServerConnectionStats()` 展示基础的服务器连接统计信息，该信息也嵌入在 `/health` 响应中。如需导出更丰富的进程指标，可以：

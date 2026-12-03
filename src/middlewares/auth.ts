@@ -141,6 +141,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       ...(forwardAuthResult.user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: forwardAuthResult.user.userGroups,
     };
+    (req as any).authVia = 'forward-auth';
     (req as any).forwardAuthUser = forwardAuthResult.user;
     next();
     return;
@@ -161,6 +162,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       isAdmin: true,
       credentialEligible: false,
     };
+    (req as any).authVia = 'bearer';
     (req as any).bearerKey = matchingBearerKey;
     next();
     return;
@@ -177,6 +179,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
         ...(betterAuthUser.allowStdioInstall ? { allowStdioInstall: true } : {}),
         userGroups: betterAuthUser.userGroups,
       };
+      (req as any).authVia = 'sso';
       next();
       return;
     }
@@ -189,6 +192,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
 
   if (!token && routingConfig.skipAuth && isDashboardApiRequest(req)) {
     (req as any).user = createSkipAuthUser();
+    (req as any).authVia = 'skip-auth';
     next();
     return;
   }
@@ -213,6 +217,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       ...(user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: user.userGroups,
     };
+    (req as any).authVia = 'jwt';
     next();
   } catch (error) {
     res.status(401).json({ success: false, message: 'Token is not valid' });

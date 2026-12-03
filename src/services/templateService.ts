@@ -1,3 +1,5 @@
+import { SERVER_VALUE_FIELDS, visibleServerValueKeys } from '../utils/serverValueVisibility.js';
+import { authorizationService } from './authorizationService.js';
 import {
   ConfigTemplate,
   TemplateServerConfig,
@@ -12,42 +14,31 @@ import {
 import { isSkillsDeliveryMode } from '../types/hostedSkill.js';
 import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.js';
 import { getServerDao, getGroupDao } from '../dao/index.js';
+import { withDatabaseSavepoint } from '../db/transactionContext.js';
 import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { getPrivilegedServerConfigError, isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersistence.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
-import { authorizationService } from './authorizationService.js';
 import { getDataService } from './services.js';
 import type { IUser } from '../types/index.js';
 
 const TEMPLATE_VERSION = '1.0';
 
-// Env var placeholder pattern: ${VAR_NAME}
-const ENV_PLACEHOLDER_RE = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
-
 type TemplateOAuthConfig = NonNullable<TemplateServerConfig['oauth']>;
 type TemplateOpenApiConfig = NonNullable<TemplateServerConfig['openapi']>;
 type TemplateOpenApiSecurityConfig = NonNullable<TemplateOpenApiConfig['security']>;
 
-// Fields that commonly contain secrets and should be replaced with placeholders
-const SECRET_ENV_KEYS = new Set([
-  'api_key',
-  'apikey',
-  'secret',
-  'token',
-  'password',
-  'passwd',
-  'access_key',
-  'secret_key',
-  'private_key',
-  'auth',
-]);
-
 function extractPlaceholderName(value: string): string | null {
   const match = value.match(/^\$\{(.+)\}$/);
   return match ? match[1] : null;
+}
+
+function extractStandaloneVariable(value: string): string | undefined {
+  // Braced references use an exact lookup key. Only bare names use the shell-style grammar.
+  const match = /^\$(?:\{([^}]+)\}|([A-Z_][A-Z0-9_]*))$/.exec(value);
+  return match?.[0] === value ? match[1] ?? match[2] : undefined;
 }
 
 function toPlaceholderName(value: string, fallback: string): string {
@@ -83,80 +74,31 @@ function cloneJsonObject<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function isSecretKey(key: string): boolean {
-  const lower = key.toLowerCase();
-  return (
-    SECRET_ENV_KEYS.has(lower) ||
-    lower.includes('secret') ||
-    lower.includes('token') ||
-    lower.includes('password') ||
-    lower.includes('api_key') ||
-    lower.includes('apikey') ||
-    lower.includes('auth_key')
-  );
-}
-
-/**
- * Strip secrets from a server config's env vars.
- * Values that are already ${PLACEHOLDER} are kept as-is.
- * Values for keys that look like secrets are replaced with ${KEY_NAME}.
- */
-function stripEnvSecrets(env: Record<string, string>): {
-  sanitized: Record<string, string>;
-  placeholders: string[];
-} {
-  const sanitized: Record<string, string> = {};
+function exportServerValues(
+  values: Record<string, string>,
+  visibleKeys: string[],
+  prefix: string,
+  generated: Set<string>,
+) {
+  const visible = new Set(visibleKeys);
   const placeholders: string[] = [];
-
-  for (const [key, value] of Object.entries(env)) {
-    const existingPlaceholder = extractPlaceholderName(value);
-
-    if (existingPlaceholder) {
-      // Already a placeholder — keep as-is
-      sanitized[key] = value;
-      placeholders.push(existingPlaceholder);
-    } else if (isSecretKey(key)) {
-      // Replace with placeholder
-      const { sanitizedValue, placeholder } = sanitizeSecretValue(value, key);
-      sanitized[key] = sanitizedValue;
+  const sanitized = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => {
+      if (visible.has(key)) {
+        const placeholder = extractStandaloneVariable(value);
+        if (placeholder) placeholders.push(placeholder);
+        return [key, value];
+      }
+      const base = `${prefix}_${toPlaceholderName(key, 'KEY')}`;
+      let placeholder = base;
+      for (let suffix = 2; generated.has(placeholder); suffix += 1) {
+        placeholder = `${base}_${suffix}`;
+      }
+      generated.add(placeholder);
       placeholders.push(placeholder);
-    } else {
-      sanitized[key] = value;
-    }
-  }
-
-  return { sanitized, placeholders };
-}
-
-/**
- * Strip secrets from header values.
- */
-function stripHeaderSecrets(headers: Record<string, string>): {
-  sanitized: Record<string, string>;
-  placeholders: string[];
-} {
-  const sanitized: Record<string, string> = {};
-  const placeholders: string[] = [];
-
-  for (const [key, value] of Object.entries(headers)) {
-    const lower = key.toLowerCase();
-    if (lower === 'authorization' || lower.includes('token') || lower.includes('auth')) {
-      const placeholder = toPlaceholderName(key, 'HEADER_SECRET');
-      const { sanitizedValue, placeholder: placeholderName } = sanitizeSecretValue(
-        value,
-        placeholder,
-      );
-      sanitized[key] = sanitizedValue;
-      placeholders.push(placeholderName);
-    } else if (ENV_PLACEHOLDER_RE.test(value)) {
-      sanitized[key] = value;
-      const existingPlaceholder = extractPlaceholderName(value);
-      if (existingPlaceholder) placeholders.push(existingPlaceholder);
-    } else {
-      sanitized[key] = value;
-    }
-  }
-
+      return [key, `\${${placeholder}}`];
+    }),
+  );
   return { sanitized, placeholders };
 }
 
@@ -380,18 +322,6 @@ function serverConfigToTemplate(config: ServerConfig): {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
   }
 
-  if (config.env) {
-    const { sanitized, placeholders } = stripEnvSecrets(config.env);
-    templateConfig.env = sanitized;
-    envVars.push(...placeholders);
-  }
-
-  if (config.headers) {
-    const { sanitized, placeholders } = stripHeaderSecrets(config.headers);
-    templateConfig.headers = sanitized;
-    envVars.push(...placeholders);
-  }
-
   if (config.tools) {
     // `fileStaging` names parameters for the staging seam; it does not grant
     // access, so it travels with the template instead of being silently lost
@@ -527,19 +457,57 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
     }
   }
 
-  // Build server configs for template
-  const templateServers: Record<string, TemplateServerConfig> = {};
+  const templateServers: Record<string, TemplateServerConfig> = Object.create(null);
   const allEnvVars: string[] = [];
-  const includedServerNames = new Set<string>();
+  const includedServers = exportableServers.filter(
+    (server) =>
+      referencedServerNames.has(server.name) &&
+      (options.includeDisabledServers || server.enabled !== false),
+  );
+  const includedServerNames = new Set(includedServers.map(({ name }) => name));
 
-  for (const server of exportableServers) {
-    if (!referencedServerNames.has(server.name)) continue;
-    if (!options.includeDisabledServers && server.enabled === false) continue;
-
+  for (const server of includedServers) {
     const { templateConfig, envVars } = serverConfigToTemplate(server);
+    if (
+      !hasRequestingUser ||
+      authorizationService.can('server.config.read', server, requestingUser)
+    ) {
+      for (const field of SERVER_VALUE_FIELDS) {
+        const visible = visibleServerValueKeys(server, field);
+        if (server[field]) {
+          templateConfig[field] = Object.fromEntries(
+            Object.entries(server[field]).filter(
+              ([key, value]) => visible.includes(key) || extractStandaloneVariable(value),
+            ),
+          );
+        }
+      }
+    }
     templateServers[server.name] = templateConfig;
-    includedServerNames.add(server.name);
     allEnvVars.push(...envVars);
+  }
+
+  // Allocate names only after reserving references in every exported definition.
+  const reserved = new Set(allEnvVars);
+  const variablePattern = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+  for (const match of JSON.stringify(templateServers).matchAll(variablePattern)) {
+    reserved.add(match[1] ?? match[2]);
+  }
+  for (const server of includedServers) {
+    const templateConfig = templateServers[server.name];
+    const prefix = `MCPHUB_${toPlaceholderName(server.name, 'SERVER')}`;
+    for (const field of SERVER_VALUE_FIELDS) {
+      const values = server[field];
+      if (!values) continue;
+      const { sanitized, placeholders } = exportServerValues(
+        values,
+        Object.keys(templateConfig[field] ?? {}),
+        `${prefix}_${field === 'env' ? 'ENV' : 'HEADER'}`,
+        reserved,
+      );
+      templateConfig[field] = sanitized;
+      allEnvVars.push(...placeholders);
+    }
   }
 
   const templateGroups: TemplateGroup[] = normalizedGroups.map((group) => ({
@@ -686,7 +654,16 @@ export async function importTemplate(
       }
       const normalized = normalizeServerConfigForPersistence(serverConfig);
       normalized.requiresStdioOwnerGrant = isStdioServerConfig(normalized) && Boolean(requestingUser && !requestingUser.isAdmin);
-      await addServer(serverName, normalized);
+      const addResult = await withDatabaseSavepoint(() => addServer(serverName, normalized));
+      if (addResult?.success === false) {
+        details.push({
+          type: 'server',
+          name: serverName,
+          action: 'failed',
+          message: addResult.message || 'Failed to add server',
+        });
+        continue;
+      }
       details.push({ type: 'server', name: serverName, action: 'created' });
       serversCreated++;
     } catch (error) {

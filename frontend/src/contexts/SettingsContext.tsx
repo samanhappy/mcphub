@@ -317,6 +317,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [allowedCidrs, setAllowedCidrs] = useState<string[]>([]);
   const [toolPolicies, setToolPolicies] = useState<ToolPolicyRule[]>();
   const [storeToolPayload, setStoreToolPayload] = useState<boolean>(true);
+  const [auditRetentionDays, setAuditRetentionDays] = useState<number>(365);
   const [bearerKeys, setBearerKeys] = useState<BearerKey[]>([]);
 
   const [initialLoading, setInitialLoading] = useState(true);
@@ -524,6 +525,16 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       }
       if (data.success && data.data?.systemConfig?.activityLog?.storeToolPayload !== undefined) {
         setStoreToolPayload(data.data.systemConfig.activityLog.storeToolPayload);
+      }
+      const rawRetentionDays = data.data?.systemConfig?.audit?.retentionDays;
+      if (
+        data.success &&
+        typeof rawRetentionDays === 'number' &&
+        Number.isInteger(rawRetentionDays) &&
+        rawRetentionDays >= 1 &&
+        rawRetentionDays <= 3650
+      ) {
+        setAuditRetentionDays(rawRetentionDays);
       }
       if (data.success && Array.isArray(data.data?.bearerKeys)) {
         setBearerKeys(data.data.bearerKeys);
@@ -890,6 +901,18 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     [runSystemConfigUpdate],
   );
 
+  const updateAuditRetentionDays = useCallback(
+    async (value: number) =>
+      runSystemConfigUpdate(
+        'auditRetention',
+        { audit: { retentionDays: value } },
+        () => setAuditRetentionDays(value),
+        'settings.auditRetentionUpdateFailed',
+        'Failed to update audit retention days',
+      ),
+    [runSystemConfigUpdate],
+  );
+
   const exportMCPSettings = useCallback(
     async (serverName?: string): Promise<ApiResponse<ExportedMcpSettingsData> | undefined> => {
       setSectionSaving('exportConfig', true);
@@ -1035,6 +1058,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       fakeIpExceptions,
       allowedCidrs,
       storeToolPayload,
+      auditRetentionDays,
       initialLoading,
       error,
     }),
@@ -1057,6 +1081,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       fakeIpExceptions,
       allowedCidrs,
       storeToolPayload,
+      auditRetentionDays,
       initialLoading,
       error,
     ],
@@ -1097,6 +1122,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateAuditRetentionDays,
       exportMCPSettings,
       refreshBearerKeys,
       createBearerKey,
@@ -1135,6 +1161,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateAuditRetentionDays,
       exportMCPSettings,
       refreshBearerKeys,
       createBearerKey,

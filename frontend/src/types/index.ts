@@ -250,6 +250,11 @@ export interface ServerConfig {
   args?: string[];
   env?: Record<string, string>;
   headers?: Record<string, string>;
+  visibleValues?: ServerValueKeys;
+  hiddenValues?: ServerValueKeys;
+  retainValues?: ServerValueKeys;
+  removeValues?: ServerValueKeys;
+  expectedVisibleValues?: ServerValueKeys;
   passthroughHeaders?: string[];
   enabled?: boolean;
   // Per-server visibility for non-admin users.
@@ -436,9 +441,15 @@ export interface Group {
 }
 
 // Environment variable types
+export type ServerValueKeys = Partial<Record<'env' | 'headers', string[]>>;
+
 export interface EnvVar {
   key: string;
   value: string;
+  visible?: boolean;
+  retain?: boolean;
+  hidden?: boolean;
+  missing?: boolean;
 }
 
 // Form data types
@@ -1033,4 +1044,56 @@ export interface OAuthApproval {
   resource?: string;
   approvedAt: string;
   expiresAt: string;
+}
+
+// Configuration & access audit trail types (#1530)
+export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth';
+
+export type AuditTargetType =
+  | 'server'
+  | 'group'
+  | 'bearer_key'
+  | 'user'
+  | 'system_config'
+  | 'template';
+
+export type AuditOutcome = 'success' | 'denied' | 'error';
+
+export type AuditDetailValue = string | number | boolean | string[];
+
+export interface AuditEvent {
+  id: string;
+  occurredAt: string;
+  actorUsername: string;
+  actorVia: AuditActorVia | string;
+  actorKeyId?: string | null;
+  action: string;
+  targetType: AuditTargetType | string;
+  targetId: string;
+  outcome: AuditOutcome | string;
+  changedFields?: string[] | null;
+  detail?: Record<string, AuditDetailValue> | null;
+  ip?: string | null;
+  requestId?: string | null;
+}
+
+export interface AuditEventFilter {
+  actor?: string;
+  actionPrefix?: string;
+  targetType?: AuditTargetType | '';
+  targetId?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface AuditPagination {
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+export interface AuditCleanupResult {
+  deletedCount: number;
+  retentionDays: number;
+  skipped?: boolean;
 }

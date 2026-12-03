@@ -1,6 +1,7 @@
 import { Repository } from 'typeorm';
 import { SystemConfig } from '../entities/SystemConfig.js';
 import { getAppDataSource, reconnectDatabase } from '../connection.js';
+import { isInDatabaseTransaction } from '../transactionContext.js';
 import { cloneDefaultOAuthServerConfig } from '../../constants/oauthServerDefaults.js';
 import { isRetryableDbError } from '../../utils/dbRetry.js';
 import { logger } from '../../utils/logger.js';
@@ -22,7 +23,7 @@ export class SystemConfigRepository {
     try {
       return await operation(this.getRepository());
     } catch (error) {
-      if (!isRetryableDbError(error)) {
+      if (isInDatabaseTransaction() || !isRetryableDbError(error)) {
         throw error;
       }
 

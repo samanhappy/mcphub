@@ -22,10 +22,12 @@ export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser |
   if (!dbUser) return null;
 
   return {
+    ...(dbUser.id ? { id: dbUser.id } : {}),
     username: oauthToken.username,
     password: '',
     userGroups: dbUser.userGroups,
     isAdmin: dbUser?.isAdmin || false,
+    ...(dbUser.allowStdioInstall ? { allowStdioInstall: true } : {}),
   };
 };
 

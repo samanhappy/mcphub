@@ -1,3 +1,4 @@
+import { presentServerValues } from '../utils/serverValueVisibility.js';
 import type { CredentialSlot } from '../types/index.js';
 import { authorizationService, RequestPrincipal } from './authorizationService.js';
 
@@ -84,7 +85,7 @@ export const presentServerForPrincipal = <T extends object>(
   principal?: RequestPrincipal | null,
 ): PresentedServer<T> => {
   if (authorizationService.can('server.config.read', config as ServerConfigLike, principal)) {
-    return { view: 'full', data: clone(config) };
+    return { view: 'full', data: presentServerValues(clone(config)) };
   }
   return { view: 'safe', data: presentSafeServerConfig(config as ServerConfigLike) as T };
 };
@@ -113,7 +114,10 @@ export const presentServerInfoForPrincipal = <T extends object>(
   principal?: RequestPrincipal | null,
 ): T => {
   if (authorizationService.can('server.config.read', info as ServerConfigLike, principal)) {
-    return info;
+    const config = (info as ServerConfigLike).config;
+    return config && typeof config === 'object' && ('env' in config || 'headers' in config)
+      ? { ...info, config: presentServerValues(config) }
+      : info;
   }
 
   const entry = { ...(info as ServerConfigLike) };
