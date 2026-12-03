@@ -1,3 +1,4 @@
+import { withKeyedLock } from '../services/replicaLock.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import {
@@ -1051,7 +1052,7 @@ const bareToolNameCheck = (serverName: string): ((key: string) => boolean) => {
   return (key) => bareNames.has(key);
 };
 
-export const updateServer = async (req: Request, res: Response): Promise<void> => {
+const updateServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name } = req.params;
     const { config, newName } = req.body;
@@ -1364,6 +1365,11 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
       });
   }
 };
+
+export const updateServer = (req: Request, res: Response): Promise<void> =>
+  withKeyedLock(JSON.stringify(['server-config', req.params.name]), () =>
+    updateServerConfig(req, res),
+  );
 
 export const getServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {

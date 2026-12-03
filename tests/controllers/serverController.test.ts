@@ -3528,6 +3528,39 @@ describe('serverController - updateServer write-path stays owner/admin-only (#10
     expect(mockAddOrUpdateServer.mock.calls[0][1]).not.toHaveProperty('retainValues');
   });
 
+  it('keeps hidden values when a config read is echoed to change server visibility', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'org-search',
+      type: 'streamable-http',
+      url: 'https://mcp.example.com/mcp',
+      owner: 'bob',
+      visibility: 'private',
+      headers: { Authorization: 'saved-value' },
+    });
+    const req = {
+      params: { name: 'org-search' },
+      user: { username: 'bob', isAdmin: false },
+      body: {
+        config: {
+          type: 'streamable-http',
+          url: 'https://mcp.example.com/mcp',
+          visibility: 'public',
+          headers: {},
+          hiddenValues: { headers: ['Authorization'] },
+        },
+      },
+    } as unknown as Request;
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
+    mockServerDao.update = jest.fn().mockResolvedValue(true);
+    await updateServer(req, res);
+
+    expect(mockServerDao.update).toHaveBeenCalledWith(
+      'org-search',
+      expect.objectContaining({ visibility: 'public', headers: { Authorization: 'saved-value' } }),
+    );
+    expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
+  });
+
   it('rejects stale edit metadata after a saved value has been hidden', async () => {
     mockServerDao.findById.mockResolvedValue({
       name: 'org-search',

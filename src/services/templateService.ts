@@ -67,7 +67,12 @@ function cloneJsonObject<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function exportServerValues(values: Record<string, string>, visibleKeys: string[], fallback: string) {
+function exportServerValues(
+  values: Record<string, string>,
+  visibleKeys: string[],
+  prefix: string,
+  generated: Set<string>,
+) {
   const visible = new Set(visibleKeys);
   const placeholders: string[] = [];
   const sanitized = Object.fromEntries(
@@ -77,7 +82,12 @@ function exportServerValues(values: Record<string, string>, visibleKeys: string[
         if (placeholder) placeholders.push(placeholder);
         return [key, value];
       }
-      const placeholder = toPlaceholderName(key, fallback);
+      const base = `${prefix}_${toPlaceholderName(key, 'KEY')}`;
+      let placeholder = base;
+      for (let suffix = 2; generated.has(placeholder); suffix += 1) {
+        placeholder = `${base}_${suffix}`;
+      }
+      generated.add(placeholder);
       placeholders.push(placeholder);
       return [key, `\${${placeholder}}`];
     }),
@@ -281,7 +291,11 @@ function stripOpenApiSecuritySecrets(
 /**
  * Convert a full ServerConfig to a TemplateServerConfig with secrets stripped.
  */
-function serverConfigToTemplate(config: ServerConfig, canReadConfig: boolean): {
+function serverConfigToTemplate(
+  config: ServerConfigWithName,
+  canReadConfig: boolean,
+  generated: Set<string>,
+): {
   templateConfig: TemplateServerConfig;
   envVars: string[];
 } {
@@ -305,14 +319,19 @@ function serverConfigToTemplate(config: ServerConfig, canReadConfig: boolean): {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
   }
 
+  const prefix = `MCPHUB_${toPlaceholderName(config.name, 'SERVER')}`;
   if (config.env) {
-    const { sanitized, placeholders } = exportServerValues(config.env, canReadConfig ? visibleServerValueKeys(config, 'env') : [], 'ENV_VAR');
+    const { sanitized, placeholders } = exportServerValues(
+      config.env, canReadConfig ? visibleServerValueKeys(config, 'env') : [], `${prefix}_ENV`, generated,
+    );
     templateConfig.env = sanitized;
     envVars.push(...placeholders);
   }
 
   if (config.headers) {
-    const { sanitized, placeholders } = exportServerValues(config.headers, canReadConfig ? visibleServerValueKeys(config, 'headers') : [], 'HEADER');
+    const { sanitized, placeholders } = exportServerValues(
+      config.headers, canReadConfig ? visibleServerValueKeys(config, 'headers') : [], `${prefix}_HEADER`, generated,
+    );
     templateConfig.headers = sanitized;
     envVars.push(...placeholders);
   }
@@ -443,6 +462,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   // Build server configs for template
   const templateServers: Record<string, TemplateServerConfig> = {};
   const allEnvVars: string[] = [];
+  const generatedValuePlaceholders = new Set<string>();
   const includedServerNames = new Set<string>();
 
   for (const server of visibleServers) {
@@ -453,6 +473,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
       server,
       !options.requestingUser ||
         authorizationService.can('server.config.read', server, options.requestingUser),
+      generatedValuePlaceholders,
     );
     templateServers[server.name] = templateConfig;
     includedServerNames.add(server.name);

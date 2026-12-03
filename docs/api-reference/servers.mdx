@@ -149,7 +149,7 @@ Updates the configuration of an existing MCP server.
   ```
   - `config` (object, required): The updated server configuration object. See "Create a New Server" for details.
 
-To edit a redacted configuration, send `config.removeValues` with an array for each map you want to patch, including an empty array when keeping every existing key. The `env` and `headers` maps supply replacements. A literal empty string sets an empty value. `config.retainValues` can list keys that must still exist. To opt into showing a value, include its key in the corresponding `config.visibleValues` array. To guard against stale edits, send the original visibility lists as `config.expectedVisibleValues`. Keep `hiddenValues` out of write payloads.
+To edit a redacted configuration, send `config.removeValues` with an array for each map you want to patch, including an empty array when keeping every existing key. The `env` and `headers` maps supply replacements. A literal empty string sets an empty value. `config.retainValues` can list keys that must still exist. To opt into showing a value, include its key in the corresponding `config.visibleValues` array. To guard against stale edits, send the original visibility lists as `config.expectedVisibleValues`. If you send a configuration read back to the update endpoint, it retains the keys listed in `hiddenValues` unless you explicitly replace or remove them.
 
 ---
 

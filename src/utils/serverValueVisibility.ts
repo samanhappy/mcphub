@@ -55,10 +55,11 @@ export const applyServerValueUpdates = (
     retainValues?: ServerValueKeys;
     removeValues?: ServerValueKeys;
     expectedVisibleValues?: ServerValueKeys;
+    hiddenValues?: ServerValueKeys;
   },
   stored: ServerConfig,
 ): ServerConfig => {
-  const { retainValues, removeValues, expectedVisibleValues, ...config } = input;
+  const { retainValues, removeValues, expectedVisibleValues, hiddenValues, ...config } = input;
   if (expectedVisibleValues !== undefined) {
     const expected = readServerValueKeys(expectedVisibleValues);
     const changed = SERVER_VALUE_FIELDS.some(
@@ -73,12 +74,18 @@ export const applyServerValueUpdates = (
   }
   const retained = readServerValueKeys(retainValues);
   const removed = readServerValueKeys(removeValues);
+  const echoed = readServerValueKeys(hiddenValues);
+
   for (const field of SERVER_VALUE_FIELDS) {
-    const keep = retained[field];
-    const remove = removed[field];
-    if (!keep?.length && !remove) continue;
     const current = stored[field] ?? {};
     const replacements = config[field] ?? {};
+    const remove = removed[field];
+    const keep =
+      retained[field] ??
+      echoed[field]?.filter(
+        (key) => !Object.prototype.hasOwnProperty.call(replacements, key) && !remove?.includes(key),
+      );
+    if (!keep?.length && !remove) continue;
     const entries = (keep ?? []).map((key) => {
       if (
         !Object.prototype.hasOwnProperty.call(current, key) ||
