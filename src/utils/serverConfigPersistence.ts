@@ -1,3 +1,4 @@
+import { readServerValueKeys, SERVER_VALUE_FIELDS } from './serverValueVisibility.js';
 import { oauthServerMetadataSchema, validateAuthorizationRelay } from './oauthServerMetadata.js';
 import { validateAuthorizationParams } from './oauthAuthorizationParams.js';
 import { resolveUpstreamProtocolMode } from './mcpProtocol.js';
@@ -639,6 +640,25 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   // Runtime-only fields surfaced on the API response (npx/uvx package version
   // and update hint, #1166) must never be persisted into the config blob, even
   // if a client round-trips the fetched config verbatim.
+  const responseFields = normalized as ServerConfig & {
+    hiddenValues?: unknown;
+    retainValues?: unknown;
+    removeValues?: unknown;
+    expectedVisibleValues?: unknown;
+  };
+  delete responseFields.hiddenValues;
+  delete responseFields.retainValues;
+  delete responseFields.removeValues;
+  delete responseFields.expectedVisibleValues;
+  const visibleValues = readServerValueKeys(config.visibleValues ?? undefined);
+  for (const field of SERVER_VALUE_FIELDS) {
+    const keys = visibleValues[field]?.filter((key) =>
+      Object.prototype.hasOwnProperty.call((field === 'env' ? env : headers) ?? {}, key),
+    );
+    if (keys?.length) visibleValues[field] = keys;
+    else delete visibleValues[field];
+  }
+  if (config.visibleValues !== undefined) normalized.visibleValues = visibleValues;
   delete (normalized as unknown as Record<string, unknown>).packageVersion;
   delete (normalized as unknown as Record<string, unknown>).latestVersion;
   delete (normalized as unknown as Record<string, unknown>).updateAvailable;

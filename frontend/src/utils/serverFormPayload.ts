@@ -1,4 +1,4 @@
-import type { EnvVar, ServerConfig, ServerFormData } from '../types';
+import type { EnvVar, ServerConfig, ServerFormData, ServerValueKeys } from '../types';
 import { normalizeTags } from './serverTags';
 
 type ServerType = NonNullable<ServerConfig['type']>;
@@ -8,19 +8,14 @@ interface BuildServerPayloadInput {
   serverType: ServerType;
   envVars: EnvVar[];
   headerVars: EnvVar[];
+  originalKeys?: ServerValueKeys;
 }
 
 const buildKeyValueRecord = (vars: EnvVar[]): Record<string, string> => {
-  const record: Record<string, string> = {};
-
-  vars.forEach(({ key, value }) => {
-    const trimmedKey = key.trim();
-    if (trimmedKey) {
-      record[trimmedKey] = value;
-    }
-  });
-
-  return record;
+  return Object.fromEntries(
+    vars.filter(({ key, retain, missing }) => key.trim() && !retain && !missing)
+      .map(({ key, value }) => [key.trim(), value]),
+  );
 };
 
 const parseCommaSeparatedList = (value?: string): string[] => {
@@ -251,6 +246,7 @@ export const buildServerPayload = ({
   serverType,
   envVars,
   headerVars,
+  originalKeys,
 }: BuildServerPayloadInput) => {
   const env = buildKeyValueRecord(envVars);
   const headers = buildKeyValueRecord(headerVars);
@@ -321,6 +317,21 @@ export const buildServerPayload = ({
     config.command = formData.command.trim();
     config.args = formData.args;
     config.env = env;
+  }
+
+  for (const [field, rows] of [['env', envVars], ['headers', headerVars]] as const) {
+    if (config[field] === undefined) continue;
+    const visible = rows.filter((row) => row.visible && !row.missing && row.key.trim())
+      .map((row) => row.key.trim());
+    const retained = rows.filter((row) => row.retain && row.key.trim()).map((row) => row.key);
+    if (visible.length) (config.visibleValues ??= {})[field] = visible;
+    if (retained.length) (config.retainValues ??= {})[field] = retained;
+    if (originalKeys) {
+      const currentKeys = new Set(rows.map((row) => row.retain ? row.key : row.key.trim()));
+      (config.removeValues ??= {})[field] = (originalKeys[field] ?? [])
+        .filter((key) => !currentKeys.has(key));
+      config.visibleValues ??= {};
+    }
   }
 
   return {

@@ -80,14 +80,23 @@ describe('serverConfigPresenter (#1036 Phase 1)', () => {
   });
 
   describe('presentServerForPrincipal', () => {
-    it('returns a full deep copy to admins and owners without mutating the input', () => {
-      const raw = buildRawServerConfig();
+    it('returns only opted-in values to config readers without mutating the input', () => {
+      const raw = {
+        ...buildRawServerConfig(),
+        headers: { Authorization: SENTINELS[0], Accept: 'application/json' },
+        visibleValues: { headers: ['Accept'] },
+      };
       const snapshot = JSON.stringify(raw);
 
       const presented = presentServerForPrincipal(raw, bob);
 
       expect(presented.view).toBe('full');
-      expect(presented.data).toEqual(raw);
+      expect(presented.data).toMatchObject({
+        env: {},
+        headers: { Accept: 'application/json' },
+        hiddenValues: { env: ['UPSTREAM_API_KEY'], headers: ['Authorization'] },
+      });
+      expect(presentServerForPrincipal(raw, admin).data).toEqual(presented.data);
       expect(JSON.stringify(raw)).toBe(snapshot);
       // Deep copy: mutating the presented data must not touch the source
       (presented.data as Record<string, unknown>).description = 'tampered';

@@ -611,6 +611,8 @@ export interface PendingPersonalOAuthContinuation {
   expiresAt: number;
 }
 
+export type ServerValueKeys = Partial<Record<'env' | 'headers', string[]>>;
+
 export interface ServerConfig {
   /** Set by the hub for stdio configured by a non-admin. */
   requiresStdioOwnerGrant?: boolean;
@@ -625,6 +627,7 @@ export interface ServerConfig {
   url?: string; // URL for SSE or streamable HTTP servers
   command?: string; // Command to execute for stdio-based servers
   args?: string[]; // Arguments for the command
+  visibleValues?: ServerValueKeys;
   env?: Record<string, string>; // Environment variables
   headers?: Record<string, string>; // HTTP headers for SSE/streamable-http/openapi servers
   passthroughHeaders?: string[]; // Header names to pass through from MCP requests to upstream SSE/streamable-http servers

@@ -1,3 +1,4 @@
+import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
 import {
   createRequestScopedTransport,
@@ -3436,6 +3437,7 @@ export const getServersInfo = async (
       }) => {
         const serverConfig = allServers.find((server) => server.name === name);
         const enabled = serverConfig ? serverConfig.enabled !== false : true;
+        const hasHiddenValues = serverConfig && hasHiddenServerValues(serverConfig);
         const resolvedType = inferServerType(serverConfig);
         const oauthConnected = Boolean(
           serverConfig?.oauth?.accessToken || serverConfig?.oauth?.refreshToken,
@@ -3484,7 +3486,7 @@ export const getServersInfo = async (
           owner,
           visibility,
           status,
-          error,
+          error: error && hasHiddenValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
           prompts: promptsWithEnabled,

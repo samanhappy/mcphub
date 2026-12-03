@@ -250,6 +250,11 @@ export interface ServerConfig {
   args?: string[];
   env?: Record<string, string>;
   headers?: Record<string, string>;
+  visibleValues?: ServerValueKeys;
+  hiddenValues?: ServerValueKeys;
+  retainValues?: ServerValueKeys;
+  removeValues?: ServerValueKeys;
+  expectedVisibleValues?: ServerValueKeys;
   passthroughHeaders?: string[];
   enabled?: boolean;
   // Per-server visibility for non-admin users.
@@ -436,9 +441,15 @@ export interface Group {
 }
 
 // Environment variable types
+export type ServerValueKeys = Partial<Record<'env' | 'headers', string[]>>;
+
 export interface EnvVar {
   key: string;
   value: string;
+  visible?: boolean;
+  retain?: boolean;
+  hidden?: boolean;
+  missing?: boolean;
 }
 
 // Form data types

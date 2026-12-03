@@ -105,6 +105,7 @@ export class ServerDaoDbImpl implements ServerDao {
       args: entity.args,
       env: entity.env,
       headers: entity.headers,
+      visibleValues: entity.visibleValues ?? undefined,
       enabled: entity.enabled !== undefined ? entity.enabled : true,
       owner: entity.owner,
       visibility: entity.visibility ?? 'private',
@@ -164,6 +165,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('args');
     assignNullable('env');
     assignNullable('headers');
+    assignNullable('visibleValues');
     assign('enabled');
     assignNullable('owner');
     assign('visibility');
@@ -312,6 +314,7 @@ export class ServerDaoDbImpl implements ServerDao {
     args?: string[];
     env?: Record<string, string>;
     headers?: Record<string, string>;
+    visibleValues?: ServerConfig['visibleValues'];
     enabled: boolean;
     owner?: string;
     visibility?: 'private' | 'group' | 'public';
@@ -360,6 +363,7 @@ export class ServerDaoDbImpl implements ServerDao {
       args: server.args,
       env: server.env,
       headers: server.headers,
+      visibleValues: server.visibleValues,
       enabled: server.enabled,
       owner: server.owner,
       visibility: server.visibility ?? 'private',
