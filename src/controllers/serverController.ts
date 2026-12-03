@@ -1366,10 +1366,18 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-export const updateServer = (req: Request, res: Response): Promise<void> =>
-  withKeyedLock(JSON.stringify(['server-config', req.params.name]), () =>
-    updateServerConfig(req, res),
-  );
+export const updateServer = (req: Request, res: Response): Promise<void> => {
+  const name = req.params.name ?? '';
+  const target = validateServerName(req.body?.newName).normalized;
+  const lock = (serverName: string) => JSON.stringify(['server-config', serverName]);
+  const update = () => updateServerConfig(req, res);
+
+  if (!target || target === name) return withKeyedLock(lock(name), update);
+
+  // A rename can publish the target name before its configuration write finishes.
+  const [first, second] = [name, target].sort();
+  return withKeyedLock(lock(first), () => withKeyedLock(lock(second), update));
+};
 
 export const getServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {

@@ -281,6 +281,28 @@ describe('templateService', () => {
       expect(result.requiredEnvVars).toHaveLength(3);
     });
 
+    it('reserves explicit references before assigning placeholders to hidden values', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        { name: 'remote', url: 'https://example.com/a', headers: { 'X-Key': 'test-value' } },
+        {
+          name: 'other',
+          url: 'https://example.com/b',
+          headers: { 'X-Custom': '${MCPHUB_REMOTE_HEADER_X_KEY}' },
+          visibleValues: { headers: ['X-Custom'] },
+        },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'G', servers: ['remote', 'other'] },
+      ]);
+      const result = await exportTemplate({ name: 'Test' });
+
+      expect(result.servers.other.headers?.['X-Custom']).toBe('${MCPHUB_REMOTE_HEADER_X_KEY}');
+      expect(result.servers.remote.headers?.['X-Key']).toBe('${MCPHUB_REMOTE_HEADER_X_KEY_2}');
+      expect(result.requiredEnvVars).toEqual([
+        'MCPHUB_REMOTE_HEADER_X_KEY', 'MCPHUB_REMOTE_HEADER_X_KEY_2',
+      ]);
+    });
+
     it('should preserve non-secret proxy and oauth metadata and inline OpenAPI schema', async () => {
       const schema = {
         openapi: '3.1.0',

@@ -1,4 +1,4 @@
-import { visibleServerValueKeys } from '../utils/serverValueVisibility.js';
+import { SERVER_VALUE_FIELDS, visibleServerValueKeys } from '../utils/serverValueVisibility.js';
 import { authorizationService } from './authorizationService.js';
 import {
   ConfigTemplate,
@@ -291,11 +291,7 @@ function stripOpenApiSecuritySecrets(
 /**
  * Convert a full ServerConfig to a TemplateServerConfig with secrets stripped.
  */
-function serverConfigToTemplate(
-  config: ServerConfigWithName,
-  canReadConfig: boolean,
-  generated: Set<string>,
-): {
+function serverConfigToTemplate(config: ServerConfig): {
   templateConfig: TemplateServerConfig;
   envVars: string[];
 } {
@@ -317,23 +313,6 @@ function serverConfigToTemplate(
   if (config.enableKeepAlive !== undefined) templateConfig.enableKeepAlive = config.enableKeepAlive;
   if (config.keepAliveInterval !== undefined) {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
-  }
-
-  const prefix = `MCPHUB_${toPlaceholderName(config.name, 'SERVER')}`;
-  if (config.env) {
-    const { sanitized, placeholders } = exportServerValues(
-      config.env, canReadConfig ? visibleServerValueKeys(config, 'env') : [], `${prefix}_ENV`, generated,
-    );
-    templateConfig.env = sanitized;
-    envVars.push(...placeholders);
-  }
-
-  if (config.headers) {
-    const { sanitized, placeholders } = exportServerValues(
-      config.headers, canReadConfig ? visibleServerValueKeys(config, 'headers') : [], `${prefix}_HEADER`, generated,
-    );
-    templateConfig.headers = sanitized;
-    envVars.push(...placeholders);
   }
 
   if (config.tools) {
@@ -459,25 +438,54 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
     }
   }
 
-  // Build server configs for template
-  const templateServers: Record<string, TemplateServerConfig> = {};
+  const templateServers: Record<string, TemplateServerConfig> = Object.create(null);
   const allEnvVars: string[] = [];
-  const generatedValuePlaceholders = new Set<string>();
-  const includedServerNames = new Set<string>();
+  const includedServers = visibleServers.filter(
+    (server) => referencedServerNames.has(server.name) &&
+      (options.includeDisabledServers || server.enabled !== false),
+  );
+  const includedServerNames = new Set(includedServers.map(({ name }) => name));
 
-  for (const server of visibleServers) {
-    if (!referencedServerNames.has(server.name)) continue;
-    if (!options.includeDisabledServers && server.enabled === false) continue;
-
-    const { templateConfig, envVars } = serverConfigToTemplate(
-      server,
+  for (const server of includedServers) {
+    const { templateConfig, envVars } = serverConfigToTemplate(server);
+    if (
       !options.requestingUser ||
-        authorizationService.can('server.config.read', server, options.requestingUser),
-      generatedValuePlaceholders,
-    );
+      authorizationService.can('server.config.read', server, options.requestingUser)
+    ) {
+      for (const field of SERVER_VALUE_FIELDS) {
+        const visible = visibleServerValueKeys(server, field);
+        if (visible.length) {
+          templateConfig[field] = Object.fromEntries(
+            Object.entries(server[field] ?? {}).filter(([key]) => visible.includes(key)),
+          );
+        }
+      }
+    }
     templateServers[server.name] = templateConfig;
-    includedServerNames.add(server.name);
     allEnvVars.push(...envVars);
+  }
+
+  // Allocate names only after reserving references in every exported definition.
+  const reserved = new Set(allEnvVars);
+  const variablePattern = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+  for (const match of JSON.stringify(templateServers).matchAll(variablePattern)) {
+    reserved.add(match[1] ?? match[2]);
+  }
+  for (const server of includedServers) {
+    const templateConfig = templateServers[server.name];
+    const prefix = `MCPHUB_${toPlaceholderName(server.name, 'SERVER')}`;
+    for (const field of SERVER_VALUE_FIELDS) {
+      const values = server[field];
+      if (!values) continue;
+      const { sanitized, placeholders } = exportServerValues(
+        values,
+        Object.keys(templateConfig[field] ?? {}),
+        `${prefix}_${field === 'env' ? 'ENV' : 'HEADER'}`,
+        reserved,
+      );
+      templateConfig[field] = sanitized;
+      allEnvVars.push(...placeholders);
+    }
   }
 
   const templateGroups: TemplateGroup[] = normalizedGroups.map((group) => ({
