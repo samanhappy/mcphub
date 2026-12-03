@@ -8,6 +8,7 @@ import {
 import { getServerDao } from '../dao/DaoFactory.js';
 import {
   authorizeRequestScopedAccess,
+  findRequestScopedStrategy,
   isRequestScopedTarget,
   type RequestScopedCredential,
   type RequestScopedGrantSet,
@@ -102,7 +103,6 @@ export class PrincipalRuntimeService {
     const definition = await getServerDao().findById(serverName);
     if (
       !definition ||
-      !isRequestScopedTarget(definition) ||
       definition.enabled === false ||
       hasPersonalAuthentication(definition) ||
       !authorizationService.can('server.invoke', definition, principal)
@@ -111,25 +111,57 @@ export class PrincipalRuntimeService {
     }
 
     const definitionSnapshot = JSON.stringify(definition);
+    const expandedDefinition = await expandServerConfig(definition);
+    const rawTarget = isRequestScopedTarget(definition);
+    const expandedStrategy = findRequestScopedStrategy(expandedDefinition);
+    const rawStrategy = findRequestScopedStrategy(definition);
+    if (
+      expandedDefinition.type !== 'streamable-http' ||
+      !expandedDefinition.url ||
+      hasPersonalAuthentication(expandedDefinition) ||
+      !expandedStrategy ||
+      (rawTarget && rawStrategy?.id !== expandedStrategy.id)
+    ) {
+      throw new CredentialBindingError('Request-scoped access denied');
+    }
+
     const credential = await authorizeRequestScopedAccess(
       serverName,
-      definition,
+      expandedDefinition,
       principal,
       grants,
       signal,
       operation,
     );
-    const current = await getServerDao().findById(serverName);
-    if (credential.signal.aborted || !current || JSON.stringify(current) !== definitionSnapshot) {
+    const beforeConnect = await getServerDao().findById(serverName);
+    if (
+      credential.signal.aborted ||
+      credential.expiresAt <= Date.now() ||
+      !beforeConnect ||
+      beforeConnect.enabled === false ||
+      JSON.stringify(beforeConnect) !== definitionSnapshot ||
+      !authorizationService.can('server.invoke', beforeConnect, principal)
+    ) {
       throw new CredentialBindingError('Request-scoped target configuration changed');
     }
-    const info = await this.connect(
-      serverName,
-      await expandServerConfig(current),
-      undefined,
-      credential,
-    );
-    return { info, release: () => this.close(info) };
+    const info = await this.connect(serverName, expandedDefinition, undefined, credential);
+    try {
+      const afterConnect = await getServerDao().findById(serverName);
+      if (
+        credential.signal.aborted ||
+        credential.expiresAt <= Date.now() ||
+        !afterConnect ||
+        afterConnect.enabled === false ||
+        JSON.stringify(afterConnect) !== definitionSnapshot ||
+        !authorizationService.can('server.invoke', afterConnect, principal)
+      ) {
+        throw new CredentialBindingError('Request-scoped target configuration changed');
+      }
+      return { info, release: () => this.close(info) };
+    } catch (error) {
+      await this.close(info);
+      throw error;
+    }
   }
 
   async acquire(

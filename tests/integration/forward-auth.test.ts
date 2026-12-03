@@ -27,6 +27,7 @@ import {
 import { UserContextService } from '../../src/services/userContextService.js';
 import { RequestContextService } from '../../src/services/requestContextService.js';
 import { clearSettingsCache } from '../../src/config/index.js';
+import { logger } from '../../src/utils/logger.js';
 import { createUserToken } from '../utils/testHelpers.js';
 import type { McpSettings } from '../../src/types/index.js';
 
@@ -215,6 +216,23 @@ test('only passes verified and mapped claims to an optional request consumer', a
   expect(consume).not.toHaveBeenCalled();
   expect((await authenticateForwardAuthToken(valid, config, consume)).status).toBe('authenticated');
   expect(consume).toHaveBeenCalledWith(expect.objectContaining({ sub: 'verified-context' }), valid);
+
+  const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+  const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+  try {
+    const throwingResult = await authenticateForwardAuthToken(valid, config, (_payload, token) => {
+      throw new Error(`strategy failed with raw token ${token}`);
+    });
+    expect(throwingResult).toEqual({
+      status: 'rejected',
+      reason: 'verified token consumer failed',
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(valid);
+  } finally {
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  }
 });
 
 describe('forward auth (JWKS) on the dashboard API', () => {

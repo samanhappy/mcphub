@@ -2,6 +2,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import type { RequestPrincipal } from '../../src/services/authorizationService.js';
 import {
   authorizeRequestScopedAccess,
+  createRequestScopedTransport,
   findRequestScopedStrategy,
   grantRequestScopedAccess,
   isRequestScopedOperationSupported,
@@ -246,5 +247,77 @@ describe('requestScopedRuntime SPI', () => {
     await expect(sharedFetch.dispose()).resolves.toBeUndefined();
     await expect(customFetch.dispose()).resolves.toBeUndefined();
     await expect(internalFetch.dispose()).resolves.toBeUndefined();
+  });
+
+  it('rejects responses arriving after credential expiry and aborts in-flight transport requests on deadline', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    cleanups.push(registerRequestScopedRuntimeStrategy(makeStrategy({ id: 'expiring' })));
+
+    const config: ServerConfig = {
+      id: 'target-expiring',
+      type: 'streamable-http',
+      url: 'http://127.0.0.1:19999/mcp',
+    };
+    const slowClient = {
+      callTool: jest.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return { content: [{ type: 'text', text: 'late-result' }] };
+      }),
+    } as unknown as Client;
+
+    const protectedClient = protectRequestScopedClient(
+      slowClient,
+      'srv-expiring',
+      config,
+      {
+        value: 'short-lived-token',
+        expiresAt: Date.now() + 15,
+        signal: new AbortController().signal,
+      },
+      guardedMethods,
+    );
+
+    await expect(protectedClient.callTool({ name: 'slow' })).rejects.toThrow(
+      'Request-scoped upstream unavailable',
+    );
+    expect(warnSpy).toHaveBeenCalledWith(
+      'Request-scoped upstream response discarded',
+      expect.objectContaining({
+        serverName: 'srv-expiring',
+        method: 'callTool',
+        reason: 'credential_expired',
+      }),
+    );
+
+    // Verify transport expiry timer aborts an in-flight fetch and cleans up cleanly on close.
+    let observedSignal: AbortSignal | undefined;
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      observedSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        observedSignal?.addEventListener(
+          'abort',
+          () => reject(observedSignal?.reason ?? new Error('aborted')),
+          { once: true },
+        );
+      });
+    });
+    const transport = createRequestScopedTransport(
+      config,
+      {
+        value: 'short-lived-token',
+        expiresAt: Date.now() + 25,
+        signal: new AbortController().signal,
+      },
+      true,
+    );
+    try {
+      await expect(
+        transport.send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      ).rejects.toThrow();
+      expect(observedSignal?.aborted).toBe(true);
+    } finally {
+      await transport.close();
+      fetchSpy.mockRestore();
+    }
   });
 });

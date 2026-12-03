@@ -13,6 +13,7 @@ import { exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import { clearSettingsCache } from '../../src/config/index.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { getActivityLoggingService } from '../../src/services/activityLoggingService.js';
 import { resetForwardAuthStateForTests } from '../../src/services/forwardAuthService.js';
 import {
@@ -234,10 +235,20 @@ describe('request-scoped runtime integration', () => {
 
     const hubApp = express();
     hubApp.use(express.json());
-    hubApp.post('/mcp', sseUserContextMiddleware, handleMcpPostRequest);
-    hubApp.post('/mcp/:group', sseUserContextMiddleware, handleMcpPostRequest);
-    hubApp.all('/mcp', sseUserContextMiddleware, handleMcpOtherRequest);
-    hubApp.all('/mcp/:group', sseUserContextMiddleware, handleMcpOtherRequest);
+    hubApp.post('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
+    hubApp.post(
+      '/mcp/:group',
+      mcpConnectionRateLimiter,
+      sseUserContextMiddleware,
+      handleMcpPostRequest,
+    );
+    hubApp.all('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
+    hubApp.all(
+      '/mcp/:group',
+      mcpConnectionRateLimiter,
+      sseUserContextMiddleware,
+      handleMcpOtherRequest,
+    );
     hubUrl = await listen(hubApp);
   });
 

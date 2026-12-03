@@ -1,6 +1,7 @@
 import { isPublishedBuiltin } from './builtinPublication.js';
 import {
   createRequestScopedTransport,
+  hasRegisteredRequestScopedStrategies,
   isRequestScopedOperationSupported,
   isRequestScopedTarget,
   protectRequestScopedClient,
@@ -1974,6 +1975,9 @@ export const createTransportFromConfig = async (
   if (isRequestScopedTarget(conf) && !credential) {
     throw new Error('Request-scoped access required');
   }
+  if (credential && conf.type !== 'streamable-http') {
+    throw new Error('Request-scoped transport requires streamable-http');
+  }
 
   // Resolved before any transport branch, and only for a server that actually
   // stages: an unresolvable staging root fails this server closed. Starting the
@@ -2582,7 +2586,7 @@ export const initializeClientsFromSettings = async (
         continue;
       }
 
-      if (requiresRequestCredentials(expandedConf)) {
+      if (requiresRequestCredentials(conf) || requiresRequestCredentials(expandedConf)) {
         if (hasPersonalAuthentication(expandedConf)) {
           validateCredentialTemplate(expandedConf);
         }
@@ -3419,6 +3423,7 @@ export const getServersInfo = async (
         error,
         recovery,
         oauth,
+        config: runtimeConfig,
       }) => {
         const serverConfig = allServers.find((server) => server.name === name);
         const enabled = serverConfig ? serverConfig.enabled !== false : true;
@@ -3477,7 +3482,9 @@ export const getServersInfo = async (
           resources: resourcesWithEnabled,
           createTime,
           enabled,
-          ...(isRequestScopedTarget(serverConfig) ? { requestScoped: true } : {}),
+          ...(isRequestScopedTarget(runtimeConfig) || isRequestScopedTarget(serverConfig)
+            ? { requestScoped: true }
+            : {}),
           // Resolved npx/uvx package version + registry update hint (#1166).
           // Runtime state, kept at the top level like `version` so it can never
           // be round-tripped into a persisted ServerConfig.
@@ -4646,6 +4653,9 @@ const createPrincipalRuntime = async (
     return info;
   }
   try {
+    if (credential && resolvedConfig.type !== 'streamable-http') {
+      throw new CredentialBindingError('Request-scoped upstream unavailable');
+    }
     if (resolvedConfig.type === 'openapi') {
       const personal = personalOAuthContexts.get(resolvedConfig);
       const provider = personal
@@ -5404,11 +5414,15 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
   for (const info of getRequestServers(serverInfos)) {
     const live = byName.get(info.name);
     if (!live || live.enabled === false) continue;
+    if (hasPersonalAuthentication(live) !== hasPersonalAuthentication(info.config)) continue;
     if (
-      hasPersonalAuthentication(live) !== hasPersonalAuthentication(info.config) ||
-      isRequestScopedTarget(live) !== isRequestScopedTarget(info.config)
-    )
+      hasRegisteredRequestScopedStrategies() &&
+      (isRequestScopedTarget(await expandServerConfig(live)) !==
+        isRequestScopedTarget(info.config) ||
+        (isRequestScopedTarget(live) && !isRequestScopedTarget(info.config)))
+    ) {
       continue;
+    }
     const stdio = runsOwnedStdio(live) ? live : info.config;
     if (runsOwnedStdio(stdio)) {
       const owner = stdio.owner;

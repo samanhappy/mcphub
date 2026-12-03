@@ -92,6 +92,9 @@ export const findRequestScopedStrategy = (
   return matches.length === 1 ? matches[0] : undefined;
 };
 
+/** Whether any request-scoped runtime strategy is currently registered. */
+export const hasRegisteredRequestScopedStrategies = (): boolean => strategies.size > 0;
+
 /**
  * Whether any registered strategy claims `config`. Ambiguous matches still
  * return true so the server never falls back to a shared unauthenticated runtime.
@@ -205,6 +208,14 @@ export const protectRequestScopedClient = (
             });
             throw new CredentialBindingError('Request-scoped upstream unavailable');
           }
+          if (credential.expiresAt <= Date.now()) {
+            logger.warn('Request-scoped upstream response discarded', {
+              serverName,
+              method,
+              reason: 'credential_expired',
+            });
+            throw new CredentialBindingError('Request-scoped upstream unavailable');
+          }
           let serialized: string | undefined;
           try {
             serialized = JSON.stringify(result);
@@ -240,7 +251,11 @@ export const protectRequestScopedClient = (
           logger.warn('Request-scoped upstream call failed', {
             serverName,
             method,
-            reason: credential.signal.aborted ? 'request_aborted' : 'upstream_error',
+            reason: credential.signal.aborted
+              ? 'request_aborted'
+              : credential.expiresAt <= Date.now()
+                ? 'credential_expired'
+                : 'upstream_error',
             errorName: error instanceof Error ? error.name : 'UnknownError',
           });
           throw new CredentialBindingError('Request-scoped upstream unavailable');
@@ -257,11 +272,38 @@ export const createRequestScopedTransport = (
   allowInternal: boolean,
 ): StreamableHTTPClientTransport => {
   const targetUrl = new URL(config.url!);
+  const deadlineController = new AbortController();
+  let expiryTimer: NodeJS.Timeout | undefined;
+  const clearExpiryTimer = () => {
+    if (expiryTimer !== undefined) {
+      clearTimeout(expiryTimer);
+      expiryTimer = undefined;
+    }
+  };
+  const remainingMs = credential.expiresAt - Date.now();
+  if (remainingMs <= 0) {
+    deadlineController.abort(new Error('Request-scoped credential expired'));
+  } else {
+    expiryTimer = setTimeout(
+      () => {
+        expiryTimer = undefined;
+        deadlineController.abort(new Error('Request-scoped credential expired'));
+      },
+      Math.min(remainingMs, 2_147_483_647),
+    );
+    expiryTimer.unref?.();
+    if (credential.signal.aborted) {
+      clearExpiryTimer();
+    } else {
+      credential.signal.addEventListener('abort', clearExpiryTimer, { once: true });
+    }
+  }
+  const effectiveSignal = AbortSignal.any([credential.signal, deadlineController.signal]);
   const guardedFetch = createRedirectValidatingFetch(
     async (url, init) => {
       const signal = init?.signal
-        ? AbortSignal.any([credential.signal, init.signal])
-        : credential.signal;
+        ? AbortSignal.any([effectiveSignal, init.signal])
+        : effectiveSignal;
       signal.throwIfAborted();
       if (credential.expiresAt <= Date.now()) throw new Error('Request-scoped credential expired');
       const headers = new Headers(init?.headers);
@@ -287,6 +329,11 @@ export const createRequestScopedTransport = (
   const transport = new StreamableHTTPClientTransport(targetUrl, options);
   const close = transport.close.bind(transport);
   let closing: Promise<void> | undefined;
-  transport.close = () => (closing ??= close().finally(() => guardedFetch.dispose()));
+  transport.close = () =>
+    (closing ??= close().finally(() => {
+      clearExpiryTimer();
+      credential.signal.removeEventListener('abort', clearExpiryTimer);
+      return guardedFetch.dispose();
+    }));
   return transport;
 };

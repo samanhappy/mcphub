@@ -383,8 +383,13 @@ export const authenticateForwardAuthToken = async (
     const result = await resolveForwardAuthUser(payload, config);
     if (result.status === 'rejected') {
       logger.warn(`Forward auth rejected token: ${result.reason}`);
-    } else if (result.status === 'authenticated') {
-      onVerified?.(payload, token);
+    } else if (result.status === 'authenticated' && onVerified) {
+      try {
+        onVerified(payload, token);
+      } catch {
+        logger.warn('Forward auth verified-token consumer failed');
+        return { status: 'rejected', reason: 'verified token consumer failed' };
+      }
     }
     return result;
   } catch (error) {
