@@ -436,6 +436,17 @@ Smart Routing now supports group-scoped searches, allowing you to limit tool dis
   </Accordion>
 </AccordionGroup>
 
+### Initialize Instructions
+
+MCP clients put the `instructions` string from the `initialize` response into the model's system prompt. Clients that defer tool loading show the model only tool names, so without a hint a model rarely knows that `search_tools` reaches tools from every server, or when Code Mode is the better choice.
+
+When Smart Routing is enabled, `$smart` and `$smart/{group}` send built-in instructions:
+
+- Always: the route exposes tools from many servers behind search, so when the model does not know which tool fits it should call `search_tools` first, then `call_tool`.
+- When [Code Mode](/features/code-mode) is enabled: prefer `execute_code` when a task needs several tool calls, feeds one result into the next, spans servers, or returns large output that only needs filtering or counting. The hint points to the `execute_code` tool description for the sandbox API and the configured limits, which stay there as the single source. It mentions `execute_code_read` only when the read-only variant is enabled.
+
+On `$smart/{group}`, the group's own [instructions](/features/group-management#group-instructions) follow the built-in text, so operators can add guidance per group. With Smart Routing disabled, nothing is added. Clients read instructions once per session: reconnect after changing these settings.
+
 ### Pinned Tools
 
 A `$smart/{group}` endpoint lists only the meta-tools, so even a tool the model calls in nearly every session costs a `search_tools` round trip first. Pin such tools on the group's server entry and the endpoint lists their full definitions next to the meta-tools:

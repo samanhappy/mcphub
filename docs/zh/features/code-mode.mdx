@@ -18,6 +18,8 @@ description: '在 QuickJS WebAssembly 沙箱中运行模型编写的 JavaScript�
 - **`execute_code({ code })`**：在隔离的 QuickJS-NG WebAssembly Worker 中运行异步 JavaScript 函数体，返回 `{ value, logs, toolCalls }`。
 - **`execute_code_read({ code })`**（启用代码模式后默认开启，可单独关闭）：运行相同的沙箱，但限制 `tools.call(...)` 仅能调用声明了 `readOnlyHint: true` 且未标记 `destructiveHint: true` 的工具。
 
+这些路由还会告诉模型何时使用这些工具：`initialize` 的 instructions 中会加入一段简短提示，建议在多步、跨服务器或大输出的任务中优先使用 `execute_code`。沙箱 API 与限额仍只写在工具描述中。参见[初始化说明](/zh/features/smart-routing#初始化说明)。
+
 原有的智能路由元工具（`search_tools`、`describe_tool`、`call_tool`）保持不变。`describe_tool` 还会根据工具的 `inputSchema` 生成 `typescriptSignature` 字段，帮助模型准确编写 `tools.call(...)` 调用。
 
 <Warning>

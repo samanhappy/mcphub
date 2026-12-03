@@ -223,6 +223,7 @@ import { initializeAllOAuthClients } from './oauthService.js';
 import { createOAuthProvider, MCPHubOAuthProvider } from './mcpOAuthProvider.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { initSmartRoutingService, isSmartRoutingGroup } from './smartRoutingService.js';
+import { getSmartRoutingInstructions } from './smartRoutingInstructions.js';
 import { getActivityLoggingService } from './activityLoggingService.js';
 import { filterHostedTools } from './hostedAuthService.js';
 import {
@@ -629,11 +630,14 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     getGroupSkillsDelivery(group),
   ]);
   if (!group || isSmartRoutingGroup(group)) {
+    // Built-in smart routing hints first, then the group's own text and the skills hint
+    const smartRoutingInstructions =
+      group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
-      instructions: joinInstructions(groupInstructions),
+      instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
     };
   }

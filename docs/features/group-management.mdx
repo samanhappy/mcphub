@@ -324,7 +324,7 @@ Set it with the group's `instructions` field (dashboard, `POST`/`PUT
 - `/mcp/{group}`: for a group with several servers, the group's text alone.
   For a single-server group, the group's text followed by the server's own
   upstream instructions (a single-server group already forwarded those).
-- `/mcp/$smart/{group}`: the group's text.
+- `/mcp/$smart/{group}`: the group's text, after the built-in Smart Routing hints (see [Initialize Instructions](/features/smart-routing#initialize-instructions)).
 
 Bare `/mcp/$smart`, the global route and server-name routes have no group, so
 they send no group instructions. Clients read instructions once per session:
