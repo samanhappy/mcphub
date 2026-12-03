@@ -18,6 +18,7 @@ import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersis
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
+import { authorizationService } from './authorizationService.js';
 import { getDataService } from './services.js';
 import type { IUser } from '../types/index.js';
 
@@ -463,9 +464,12 @@ function serverConfigToTemplate(config: ServerConfig): {
 /**
  * Export configuration as a shareable template.
  *
- * When `options.requestingUser` is a non-admin, servers and groups are
- * filtered with the same ownership/visibility rules as every other read path
- * (GHSA-p589-v5cm-35qg) so a user can only export what they can already see.
+ * When `options.requestingUser` is provided:
+ * - Groups follow visibility/ownership filtering (GHSA-p589-v5cm-35qg).
+ * - Server configurations require `server.config.read` (owner or admin),
+ *   matching `serverConfigPresenter` so shared consumers cannot export
+ *   connection URLs, commands, args, headers, proxy, OAuth, or OpenAPI configs
+ *   for servers they do not own.
  */
 export async function exportTemplate(options: TemplateExportOptions): Promise<ConfigTemplate> {
   const serverDao = getServerDao();
@@ -474,15 +478,19 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const allServers = await serverDao.findAll();
   const allGroups = await groupDao.findAll();
 
-  // Apply visibility filtering for non-admin callers. No requestingUser means
-  // a trusted system caller — keep the legacy unfiltered behavior.
-  const visibleServers: ServerConfigWithName[] =
-    options.requestingUser && !options.requestingUser.isAdmin
-      ? getDataService().filterData(allServers, options.requestingUser)
-      : allServers;
+  // Apply authorization filtering when a requestingUser is present. No
+  // requestingUser means a trusted system caller — keep the legacy unfiltered
+  // behavior.
+  const exportableServers: ServerConfigWithName[] = options.requestingUser
+    ? allServers.filter((server) =>
+        authorizationService.can('server.config.read', server, options.requestingUser),
+      )
+    : allServers;
   const visibleGroups: IGroup[] =
     options.requestingUser && !options.requestingUser.isAdmin
-      ? getDataService().filterData(allGroups, options.requestingUser)
+      ? options.requestingUser.username
+        ? getDataService().filterData(allGroups, options.requestingUser)
+        : []
       : allGroups;
 
   // Determine which groups to include (only among groups the caller can see)
@@ -519,7 +527,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const allEnvVars: string[] = [];
   const includedServerNames = new Set<string>();
 
-  for (const server of visibleServers) {
+  for (const server of exportableServers) {
     if (!referencedServerNames.has(server.name)) continue;
     if (!options.includeDisabledServers && server.enabled === false) continue;
 
@@ -565,6 +573,7 @@ export async function exportGroupTemplate(
   if (!group) return null;
 
   if (requestingUser && !requestingUser.isAdmin) {
+    if (!requestingUser.username) return null;
     const visible = getDataService()
       .filterData([group], requestingUser);
     if (visible.length === 0) return null;
