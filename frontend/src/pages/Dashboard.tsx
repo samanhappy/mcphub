@@ -93,13 +93,16 @@ const DashboardPage: React.FC = () => {
   const stats = useMemo(
     () => ({
       total: allServers.length,
-      online: allServers.filter((s: Server) => s.status === 'connected').length,
+      online: allServers.filter((s: Server) => !s.requestScoped && s.status === 'connected').length,
       disabled: allServers.filter((s: Server) => s.enabled === false).length,
-      offline: allServers.filter((s: Server) => s.status === 'disconnected' && s.enabled !== false)
-        .length,
+      offline: allServers.filter(
+        (s: Server) => !s.requestScoped && s.status === 'disconnected' && s.enabled !== false,
+      ).length,
       connecting: allServers.filter(
         (s: Server) =>
-          (s.status === 'connecting' || s.status === 'oauth_required') && s.enabled !== false,
+          !s.requestScoped &&
+          (s.status === 'connecting' || s.status === 'oauth_required') &&
+          s.enabled !== false,
       ).length,
       tools: allServers.reduce((acc, s) => acc + (s.tools?.length || 0), 0),
     }),
@@ -280,7 +283,11 @@ const DashboardPage: React.FC = () => {
                 )}
               </div>
               <div className="min-w-0">
-                <ServerStatusDot status={s.status} enabled={s.enabled} />
+                <ServerStatusDot
+                  status={s.status}
+                  enabled={s.enabled}
+                  requestScoped={s.requestScoped}
+                />
               </div>
               <div className="min-w-0">
                 {s.config?.type ? (

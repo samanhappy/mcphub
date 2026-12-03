@@ -6,6 +6,13 @@ import {
   withPersonalOAuthLock,
 } from './personalOAuthService.js';
 import { getServerDao } from '../dao/DaoFactory.js';
+import {
+  authorizeRequestScopedAccess,
+  isRequestScopedTarget,
+  type RequestScopedCredential,
+  type RequestScopedGrantSet,
+  type RequestScopedOperation,
+} from './requestScopedRuntime.js';
 import { credentialBindingEvents, resolveCredentialBinding } from './credentialBindingService.js';
 import { authorizationService, type RequestPrincipal } from './authorizationService.js';
 import { CredentialBindingError, hasPersonalAuthentication } from '../utils/credentialTemplate.js';
@@ -51,8 +58,9 @@ export class PrincipalRuntimeService {
       name: string,
       config: ServerConfig,
       scope?: CapabilityScope,
+      credential?: RequestScopedCredential,
     ) => Promise<ServerInfo>,
-    private readonly close: (info: ServerInfo) => void,
+    private readonly close: (info: ServerInfo) => void | Promise<void>,
     private readonly restoreTools?: (
       name: string,
       config: ServerConfig,
@@ -81,6 +89,47 @@ export class PrincipalRuntimeService {
       this.entries.delete(key);
       void entry.promise.then((info) => this.close(info)).catch(() => undefined);
     }
+  }
+
+  /** Connects a request-scoped server with a credential minted for this request alone. */
+  async acquireRequestScoped(
+    serverName: string,
+    principal: RequestPrincipal,
+    grants: RequestScopedGrantSet | undefined,
+    signal: AbortSignal | undefined,
+    operation: RequestScopedOperation = 'tool',
+  ): Promise<{ info: ServerInfo; release: () => void | Promise<void> }> {
+    const definition = await getServerDao().findById(serverName);
+    if (
+      !definition ||
+      !isRequestScopedTarget(definition) ||
+      definition.enabled === false ||
+      hasPersonalAuthentication(definition) ||
+      !authorizationService.can('server.invoke', definition, principal)
+    ) {
+      throw new CredentialBindingError('Request-scoped access denied');
+    }
+
+    const definitionSnapshot = JSON.stringify(definition);
+    const credential = await authorizeRequestScopedAccess(
+      serverName,
+      definition,
+      principal,
+      grants,
+      signal,
+      operation,
+    );
+    const current = await getServerDao().findById(serverName);
+    if (credential.signal.aborted || !current || JSON.stringify(current) !== definitionSnapshot) {
+      throw new CredentialBindingError('Request-scoped target configuration changed');
+    }
+    const info = await this.connect(
+      serverName,
+      await expandServerConfig(current),
+      undefined,
+      credential,
+    );
+    return { info, release: () => this.close(info) };
   }
 
   async acquire(

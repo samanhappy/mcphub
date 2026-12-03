@@ -475,6 +475,7 @@
     "documentationLink": "Docs"
   },
   "status": {
+    "requestScoped": "Per-request connection",
     "sleeping": "Sleeping",
     "sleepingDescription": "On-demand server - will start automatically when a tool is called",
     "online": "Online",

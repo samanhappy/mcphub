@@ -25,6 +25,7 @@ import { projectGroupToolName, assertValidGroupToolNames } from '../utils/groupT
 import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
+import { isRequestScopedTarget, requiresRequestCredentials } from './requestScopedRuntime.js';
 import { applyHiddenParams, findToolConfig } from '../utils/toolConfig.js';
 import { isAppOnlyTool, stripMcpAppsMetadata } from '../utils/mcpApps.js';
 import {
@@ -1128,7 +1129,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         let isolatedCtx: IsolatedClientContext | undefined;
         if (
           targetServerInfo.config?.perSessionClient &&
-          !hasPersonalAuthentication(targetServerInfo.config)
+          !requiresRequestCredentials(targetServerInfo.config) &&
+          !targetServerInfo.requestScoped
         ) {
           const stateId = getToolStateId(targetServerInfo, sessionId);
           if (!stateId) {
@@ -1203,6 +1205,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           keyName,
           sourceIp,
           hasCredentialTemplate: hasPersonalAuthentication(targetServerInfo.config),
+          requestScoped: Boolean(
+            targetServerInfo.requestScoped || isRequestScopedTarget(targetServerInfo.config),
+          ),
           // A nested call forwards its inner arguments, which may carry a ref.
           suppressPayload: containsStagingRef(finalArgs),
           errorMessage: result.isError ? 'Tool returned error response' : undefined,
@@ -1396,7 +1401,11 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       // Handle MCP servers
       // For servers with perSessionClient: true, use a per-session dedicated client
       let isolatedCtx: IsolatedClientContext | undefined;
-      if (serverInfo.config?.perSessionClient && !hasPersonalAuthentication(serverInfo.config)) {
+      if (
+        serverInfo.config?.perSessionClient &&
+        !requiresRequestCredentials(serverInfo.config) &&
+        !serverInfo.requestScoped
+      ) {
         const stateId = getToolStateId(serverInfo, sessionId);
         if (!stateId) {
           throw new Error(
@@ -1457,6 +1466,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         keyName,
         sourceIp,
         hasCredentialTemplate: hasPersonalAuthentication(serverInfo.config),
+        requestScoped: Boolean(
+          serverInfo.requestScoped || isRequestScopedTarget(serverInfo.config),
+        ),
         // A staged call carries refs and staging paths; the ref is a download
         // capability, so it never enters the activity record.
         suppressPayload: containsStagingRef(request.params.arguments),
@@ -1512,6 +1524,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         keyName,
         sourceIp,
         hasCredentialTemplate: hasPersonalAuthentication(serverInfo?.config),
+        requestScoped: Boolean(
+          serverInfo?.requestScoped || isRequestScopedTarget(serverInfo?.config),
+        ),
         // An error path can still carry a ref (a staging call that failed after
         // rewriting); the payload rule applies to it as well.
         suppressPayload: containsStagingRef(request.params.arguments),

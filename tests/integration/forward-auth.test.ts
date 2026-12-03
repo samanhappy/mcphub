@@ -9,13 +9,21 @@ import request from 'supertest';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { getUserDao, JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import {
+  getSystemConfigDao,
+  getUserDao,
+  JsonFileDaoFactory,
+  setDaoFactory,
+} from '../../src/dao/DaoFactory.js';
 import { auth } from '../../src/middlewares/auth.js';
 import { getBetterAuthUser } from '../../src/controllers/betterAuthController.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import { handleMcpPostRequest, transports } from '../../src/services/sseService.js';
 import { cleanupAllServers, initializeClientsFromSettings } from '../../src/services/mcpService.js';
-import { resetForwardAuthStateForTests } from '../../src/services/forwardAuthService.js';
+import {
+  authenticateForwardAuthToken,
+  resetForwardAuthStateForTests,
+} from '../../src/services/forwardAuthService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { RequestContextService } from '../../src/services/requestContextService.js';
 import { clearSettingsCache } from '../../src/config/index.js';
@@ -194,6 +202,19 @@ afterAll(async () => {
   delete process.env.FORWARD_AUTH_AUTO_CREATE;
   clearSettingsCache();
   JsonFileDaoFactory.getInstance().resetInstances();
+});
+
+test('only passes verified and mapped claims to an optional request consumer', async () => {
+  const config = await getSystemConfigDao().get();
+  const consume = jest.fn();
+  const claims = { username: 'verified.context', email: 'verified.context@example.test' };
+  const valid = await signToken({ sub: 'verified-context', claims });
+  const invalid = await signToken({ sub: 'verified-context', claims, audience: 'other' });
+
+  expect((await authenticateForwardAuthToken(invalid, config, consume)).status).toBe('rejected');
+  expect(consume).not.toHaveBeenCalled();
+  expect((await authenticateForwardAuthToken(valid, config, consume)).status).toBe('authenticated');
+  expect(consume).toHaveBeenCalledWith(expect.objectContaining({ sub: 'verified-context' }), valid);
 });
 
 describe('forward auth (JWKS) on the dashboard API', () => {

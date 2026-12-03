@@ -792,6 +792,7 @@ export interface ServerInfo {
   capabilityCache?: CapabilityCacheStatus;
   name: string; // Unique name of the server
   protocolVersion?: string; // Negotiated MCP protocol version for the current connection
+  requestScoped?: boolean; // Upstream connections exist only during authorized requests
   // Principal whose per-user runtime this is (#1056); set only on personal
   // runtimes, never persisted, and used to give staged stdio children the
   // matching per-principal cwd on reconnect.

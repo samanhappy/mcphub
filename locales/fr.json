@@ -475,6 +475,7 @@
     "documentationLink": "Documentation"
   },
   "status": {
+    "requestScoped": "Connexion par requête",
     "sleeping": "En veille",
     "sleepingDescription": "Serveur à la demande - démarrera automatiquement lorsqu'un outil est appelé",
     "online": "En ligne",

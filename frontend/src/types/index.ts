@@ -384,6 +384,7 @@ export interface OpenAPISecurityConfig {
 export interface Server {
   name: string;
   protocolVersion?: string;
+  requestScoped?: boolean;
   version?: string;
   owner?: string;
   visibility?: 'private' | 'group' | 'public';
