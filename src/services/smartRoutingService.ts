@@ -20,7 +20,7 @@ import {
   DEFAULT_TOOL_DEFINITION_FIELDS,
   type ToolDefinitionField,
 } from '../constants/smartRoutingDefaults.js';
-import { getServerDao } from '../dao/index.js';
+import { getGroupDao, getServerDao } from '../dao/index.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { isAppOnlyTool } from '../utils/mcpApps.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
@@ -105,6 +105,31 @@ const buildModelFacingTool = (
 
 const getSmartTargetGroup = (group: string | undefined): string | undefined => {
   return group?.startsWith('$smart/') ? group.substring(7) || undefined : undefined;
+};
+
+const getScopedTarget = (
+  group: string | undefined,
+): { targetGroup: string | undefined; allowDirectServer: boolean } => {
+  if (!group || group === '$smart') {
+    return { targetGroup: undefined, allowDirectServer: false };
+  }
+  if (group.startsWith('$smart/')) {
+    return { targetGroup: group.substring(7) || undefined, allowDirectServer: false };
+  }
+  return { targetGroup: group, allowDirectServer: true };
+};
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const groupExists = async (reference: string): Promise<boolean> => {
+  const groupDao = getGroupDao();
+  if (await groupDao.findByName(reference)) {
+    return true;
+  }
+  if (UUID_REGEX.test(reference) && typeof groupDao.findById === 'function') {
+    return Boolean(await groupDao.findById(reference));
+  }
+  return false;
 };
 
 const getGroupServerConfigMap = async (
@@ -400,7 +425,10 @@ Available servers: ${serversList}`,
  * describe_tool all use this one set, so they cannot disagree about what is
  * available.
  */
-const getAvailableServers = async (targetGroup: string | undefined): Promise<ServerInfo[]> => {
+const getAvailableServers = async (
+  targetGroup: string | undefined,
+  allowDirectServer = false,
+): Promise<ServerInfo[]> => {
   const policy = await getToolPolicy(targetGroup);
   const servers = getServerInfos()
     .filter(canServeToolRequests)
@@ -409,7 +437,10 @@ const getAvailableServers = async (targetGroup: string | undefined): Promise<Ser
     return servers;
   }
   const serversInGroup = new Set(await getServersInGroup(targetGroup));
-  return servers.filter((server) => serversInGroup.has(server.name));
+  if (serversInGroup.size > 0 || !allowDirectServer || (await groupExists(targetGroup))) {
+    return servers.filter((server) => serversInGroup.has(server.name));
+  }
+  return servers.filter((server) => server.name === targetGroup);
 };
 
 const computeSmartRoutingScope = async (
@@ -541,15 +572,15 @@ export const handleSearchToolsRequest = async (
 
   logger.log(`Using similarity threshold: ${thresholdNum} for query: "${query}"`);
 
-  // Determine server filtering based on group ($smart/{group})
+  // Determine server filtering based on route scope ($smart, $smart/{group}, or explicit group/server)
   let group = getMcpRequestGroup({ sessionId, group: requestGroup });
-  const targetGroup = getSmartTargetGroup(group);
+  const { targetGroup, allowDirectServer } = getScopedTarget(group);
   if (targetGroup) {
     group = targetGroup;
   }
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
   await validateOriginalToolNames(targetGroup, serverConfigsByName);
-  const availableServers = await getAvailableServers(targetGroup);
+  const availableServers = await getAvailableServers(targetGroup, allowDirectServer);
   const servers = availableServers.map((server) => server.name);
   if (targetGroup) {
     logger.log(
@@ -796,9 +827,9 @@ export const handleDescribeToolRequest = async (
 
   logger.log(`Handling describe_tool request for: ${toolName}`);
 
-  // Determine group filtering
+  // Determine route scope filtering
   let group = getMcpRequestGroup({ sessionId, group: requestGroup });
-  const targetGroup = getSmartTargetGroup(group);
+  const { targetGroup, allowDirectServer } = getScopedTarget(group);
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
   await validateOriginalToolNames(targetGroup, serverConfigsByName);
   if (targetGroup) {
@@ -806,7 +837,7 @@ export const handleDescribeToolRequest = async (
   }
 
   // Find the tool across the available servers, an idle one included: call_tool wakes it
-  for (const serverInfo of await getAvailableServers(targetGroup)) {
+  for (const serverInfo of await getAvailableServers(targetGroup, allowDirectServer)) {
     const resolvedToolName = resolveNameFromGroup(toolName, serverInfo.name, serverConfigsByName);
 
     // Check if this server has the tool

@@ -1,0 +1,994 @@
+jest.mock('openid-client', () => ({}));
+
+import fs from 'node:fs';
+import http, { type Server as HttpServer } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { Server as McpServer } from '@modelcontextprotocol/server';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { clearSettingsCache, getNameSeparator } from '../../src/config/index.js';
+import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import { getServerDao, getSystemConfigDao, getUserDao } from '../../src/dao/index.js';
+import { auth } from '../../src/middlewares/auth.js';
+import { smartRoutingPathMiddleware } from '../../src/utils/smartRoutingPath.js';
+import {
+  sseUserContextMiddleware,
+  userContextMiddleware,
+} from '../../src/middlewares/userContext.js';
+import { callTool } from '../../src/controllers/toolController.js';
+import {
+  executeToolViaOpenAPI,
+  getGroupOpenAPISpec,
+  getOpenAPISpec,
+} from '../../src/controllers/openApiController.js';
+import {
+  cleanupAllServers,
+  getServerByName,
+  handleCallToolRequest,
+  handleGetPromptRequest,
+  handleListPromptsRequest,
+  handleListResourcesRequest,
+  handleListToolsRequest,
+  handleReadResourceRequest,
+  initUpstreamServers,
+} from '../../src/services/mcpService.js';
+import {
+  handleDescribeToolRequest,
+  handleSearchToolsRequest,
+} from '../../src/services/smartRoutingService.js';
+import {
+  closeModernMcpHandler,
+  handleMcpOtherRequest,
+  handleMcpPostRequest,
+  handleSseConnection,
+  handleSseMessage,
+  transports,
+} from '../../src/services/sseService.js';
+import { UserContextService } from '../../src/services/userContextService.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
+import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
+import type { McpSettings } from '../../src/types/index.js';
+import type { ToolPolicyRule } from '../../src/types/toolPolicy.js';
+import { createUserToken } from '../utils/testHelpers.js';
+
+const mockLogToolCall = jest.fn();
+const mockSearchToolsByVector = jest.fn();
+
+jest.mock('../../src/services/oauthService.js', () => ({ initializeAllOAuthClients: jest.fn() }));
+jest.mock('../../src/services/mcpOAuthProvider.js', () => ({ createOAuthProvider: jest.fn() }));
+jest.mock('../../src/services/vectorSearchService.js', () => ({
+  removeServerToolEmbeddings: jest.fn(),
+  removeToolEmbeddings: jest.fn(),
+  saveToolsAsVectorEmbeddings: jest.fn(),
+  syncAllServerToolsEmbeddings: jest.fn(),
+  searchToolsByVector: (...args: unknown[]) => mockSearchToolsByVector(...args),
+}));
+jest.mock('../../src/services/activityLoggingService.js', () => ({
+  getActivityLoggingService: () => ({ logToolCall: mockLogToolCall }),
+}));
+jest.mock('../../src/services/toolResultCompressionService.js', () => ({
+  maybeCompressToolResult: (result: unknown) => result,
+}));
+jest.mock('../../src/services/betterAuthConfig.js', () => ({
+  getBetterAuthRuntimeConfig: jest.fn(async () => ({ enabled: false })),
+}));
+
+const alice = 'alice';
+const bob = 'bob';
+const upstreamToolCalls: Array<{ server: string; name: string }> = [];
+const clients: Client[] = [];
+const activeSseResponses: http.IncomingMessage[] = [];
+
+let app: express.Express;
+let httpServer: HttpServer;
+let baseUrl: string;
+let directory: string;
+
+const originalEnv = {
+  MCPHUB_SETTING_PATH: process.env.MCPHUB_SETTING_PATH,
+  USE_DB: process.env.USE_DB,
+  MCPHUB_REPLICA_MODE: process.env.MCPHUB_REPLICA_MODE,
+};
+
+const sep = () => getNameSeparator();
+
+const buildUpstreamServer = (
+  serverName: string,
+  tools: Array<{ name: string; description: string }>,
+  promptName: string,
+  resourceUri: string,
+): express.RequestHandler => {
+  return async (req, res) => {
+    const upstream = new McpServer(
+      { name: `${serverName}-fixture`, version: '1.0.0' },
+      { capabilities: { tools: {}, prompts: {}, resources: {} } },
+    );
+
+    upstream.setRequestHandler('tools/list', async () => ({
+      tools: tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: {
+          type: 'object',
+          properties: {
+            note: { type: 'string' },
+          },
+        },
+      })),
+    }));
+
+    upstream.setRequestHandler('tools/call', async ({ params }) => {
+      upstreamToolCalls.push({ server: serverName, name: params.name });
+      return {
+        content: [{ type: 'text', text: `${serverName}:${params.name}:ok` }],
+      };
+    });
+
+    upstream.setRequestHandler('prompts/list', async () => ({
+      prompts: [{ name: promptName, description: `${serverName} prompt` }],
+    }));
+
+    upstream.setRequestHandler('prompts/get', async ({ params }) => ({
+      description: `${serverName} prompt`,
+      messages: [
+        {
+          role: 'user',
+          content: { type: 'text', text: `prompt:${serverName}:${params.name}` },
+        },
+      ],
+    }));
+
+    upstream.setRequestHandler('resources/list', async () => ({
+      resources: [{ uri: resourceUri, name: `${serverName}-resource`, mimeType: 'text/plain' }],
+    }));
+
+    upstream.setRequestHandler('resources/read', async ({ params }) => ({
+      contents: [
+        {
+          uri: params.uri,
+          mimeType: 'text/plain',
+          text: `resource:${serverName}:${params.uri}`,
+        },
+      ],
+    }));
+
+    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on('close', () => {
+      void transport.close();
+      void upstream.close();
+    });
+    await upstream.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  };
+};
+
+const connectMcpClient = async (route: string, token: string, protocolVersion?: string) => {
+  const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}${route}`), {
+    requestInit: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  });
+  const client = new Client(
+    { name: 'authz-parity-client', version: '1.0.0' },
+    {
+      capabilities: {},
+      ...(protocolVersion ? { versionNegotiation: { mode: { pin: protocolVersion } } } : {}),
+    },
+  );
+  await client.connect(transport);
+  clients.push(client);
+  return client;
+};
+
+const initLegacyStreamableSession = async (route: string, token?: string): Promise<string> => {
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+  };
+  if (token) {
+    headers.authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(`${baseUrl}${route}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'legacy-client', version: '1.0.0' },
+      },
+    }),
+  });
+  expect(response.status).toBe(200);
+  const sessionId = response.headers.get('mcp-session-id');
+  expect(sessionId).toBeTruthy();
+  // Drain response body so keep-alive sockets do not hang.
+  await response.text();
+  return sessionId!;
+};
+
+const openLegacySseSession = (
+  route: string,
+  token?: string,
+): Promise<{ sessionId: string; close: () => void }> =>
+  new Promise((resolve, reject) => {
+    const url = new URL(`${baseUrl}${route}`);
+    const req = http.request(
+      url,
+      {
+        method: 'GET',
+        headers: {
+          accept: 'text/event-stream',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        activeSseResponses.push(res);
+        if (res.statusCode !== 200) {
+          reject(new Error(`Unexpected SSE status: ${res.statusCode}`));
+          res.resume();
+          return;
+        }
+        let buffer = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          buffer += chunk;
+          const match = buffer.match(/sessionId=([a-zA-Z0-9-]+)/);
+          if (match) {
+            resolve({
+              sessionId: match[1],
+              close: () => {
+                req.destroy();
+                res.destroy();
+              },
+            });
+          }
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+
+const buildInitialSettings = (serverBaseUrl: string): McpSettings => {
+  const toolPolicies: ToolPolicyRule[] = [
+    {
+      id: 'policy-sys-deny-secret',
+      effect: 'deny',
+      keyId: 'sys-all-key',
+      serverId: 'srv-a-id',
+      tool: 'secret_tool',
+    },
+    {
+      id: 'policy-group-deny-secret',
+      effect: 'deny',
+      groupId: 'team-a-id',
+      serverId: 'srv-a-id',
+      tool: 'secret_tool',
+    },
+  ];
+
+  return {
+    mcpServers: {
+      'server-a': {
+        id: 'srv-a-id',
+        type: 'streamable-http',
+        url: `${serverBaseUrl}/upstream/server-a`,
+        owner: 'admin',
+        visibility: 'public',
+        enabled: true,
+      },
+      'server-b': {
+        id: 'srv-b-id',
+        type: 'streamable-http',
+        url: `${serverBaseUrl}/upstream/server-b`,
+        owner: 'admin',
+        visibility: 'public',
+        enabled: true,
+      },
+    },
+    users: [
+      { id: 'uid-admin', username: 'admin', password: 'unused', isAdmin: true },
+      { id: 'uid-alice', username: alice, password: 'unused', isAdmin: false },
+      { id: 'uid-bob', username: bob, password: 'unused', isAdmin: false },
+    ],
+    groups: [
+      {
+        id: 'team-a-id',
+        name: 'team-a',
+        owner: 'admin',
+        visibility: 'public',
+        servers: [{ name: 'server-a', tools: ['ping', 'secret_tool'] }],
+      },
+      {
+        id: 'alice-priv-id',
+        name: 'alice-priv',
+        owner: alice,
+        visibility: 'private',
+        servers: [{ name: 'server-a', tools: ['ping'] }],
+      },
+    ],
+    bearerKeys: [
+      {
+        id: 'sys-all-key',
+        name: 'system-all',
+        token: 'sys-all-token',
+        kind: 'system',
+        accessType: 'all',
+        enabled: true,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'alice-key',
+        name: 'alice-personal',
+        token: 'alice-token',
+        kind: 'user',
+        owner: alice,
+        accessType: 'all',
+        enabled: true,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'bob-key',
+        name: 'bob-personal',
+        token: 'bob-token',
+        kind: 'user',
+        owner: bob,
+        accessType: 'all',
+        enabled: true,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    systemConfig: {
+      network: { allowedCidrs: ['127.0.0.1/32'] },
+      routing: {
+        enableGlobalRoute: true,
+        enableGroupNameRoute: true,
+        enableBearerAuth: true,
+        skipAuth: false,
+      },
+      smartRouting: {
+        enabled: true,
+      },
+      toolPolicies,
+      oauthServer: { enabled: false },
+    },
+  };
+};
+
+describe('authorization route parity and fail-closed hardening (PR-1)', () => {
+  beforeAll(async () => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-authz-parity-'));
+    process.env.MCPHUB_SETTING_PATH = path.join(directory, 'settings.json');
+    process.env.USE_DB = 'false';
+    delete process.env.MCPHUB_REPLICA_MODE;
+
+    app = express();
+    // Apply JSON body parser everywhere except /sse and /messages (mirrors initMiddlewares).
+    app.use((req, res, next) => {
+      if (
+        req.path === '/sse' ||
+        req.path.startsWith('/sse/') ||
+        req.path === '/messages' ||
+        /^\/[^/]+\/messages$/.test(req.path) ||
+        /^\/[^/]+\/sse(\/.*)?$/.test(req.path)
+      ) {
+        next();
+        return;
+      }
+      express.json()(req, res, next);
+    });
+
+    // Upstream fixtures
+    app.post(
+      '/upstream/server-a',
+      buildUpstreamServer(
+        'server-a',
+        [
+          { name: 'ping', description: 'Alpha ping tool' },
+          { name: 'secret_tool', description: 'Alpha secret tool' },
+          { name: 'extra_tool', description: 'Alpha extra tool excluded from team-a' },
+        ],
+        'alpha_prompt',
+        'memo://alpha',
+      ),
+    );
+    app.post(
+      '/upstream/server-b',
+      buildUpstreamServer(
+        'server-b',
+        [
+          { name: 'beta_secret', description: 'Beta secret tool outside team-a' },
+          { name: 'ping', description: 'Beta ping tool' },
+        ],
+        'beta_prompt',
+        'memo://beta',
+      ),
+    );
+
+    // Dashboard & legacy OpenAPI routes behind auth + userContextMiddleware
+    app.use('/api', auth, userContextMiddleware);
+    app.post('/api/tools/call/:server', callTool);
+    app.get('/api/openapi.json', getOpenAPISpec);
+    app.get('/api/:name/openapi.json', getGroupOpenAPISpec);
+    app.post('/api/tools/:serverName/:toolName', executeToolViaOpenAPI);
+    app.post('/api/:name/tools/:serverName/:toolName', executeToolViaOpenAPI);
+
+    // MCP & SSE routes (rate-limited as required)
+    app.get(
+      '/sse/:group(.*)?',
+      mcpConnectionRateLimiter,
+      smartRoutingPathMiddleware,
+      sseUserContextMiddleware,
+      (req, res) => handleSseConnection(req, res),
+    );
+    app.post('/messages', mcpConnectionRateLimiter, sseUserContextMiddleware, handleSseMessage);
+    app.post(
+      '/mcp/:group(.*)?',
+      mcpConnectionRateLimiter,
+      smartRoutingPathMiddleware,
+      sseUserContextMiddleware,
+      handleMcpPostRequest,
+    );
+    app.get(
+      '/mcp/:group(.*)?',
+      mcpConnectionRateLimiter,
+      smartRoutingPathMiddleware,
+      sseUserContextMiddleware,
+      handleMcpOtherRequest,
+    );
+    app.delete(
+      '/mcp/:group(.*)?',
+      mcpConnectionRateLimiter,
+      smartRoutingPathMiddleware,
+      sseUserContextMiddleware,
+      handleMcpOtherRequest,
+    );
+
+    httpServer = await new Promise<HttpServer>((resolve) => {
+      const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+    });
+    baseUrl = `http://127.0.0.1:${(httpServer.address() as { port: number }).port}`;
+
+    fs.writeFileSync(
+      process.env.MCPHUB_SETTING_PATH,
+      JSON.stringify(buildInitialSettings(baseUrl), null, 2),
+    );
+    clearSettingsCache();
+    setCachedSystemConfig(null);
+    JsonFileDaoFactory.getInstance().resetInstances();
+    setDaoFactory(JsonFileDaoFactory.getInstance());
+
+    await initUpstreamServers();
+
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      if (
+        getServerByName('server-a')?.status === 'connected' &&
+        getServerByName('server-b')?.status === 'connected'
+      ) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(getServerByName('server-a')?.status).toBe('connected');
+    expect(getServerByName('server-b')?.status).toBe('connected');
+  });
+
+  beforeEach(() => {
+    upstreamToolCalls.length = 0;
+    mockLogToolCall.mockClear();
+    mockSearchToolsByVector.mockReset();
+    mockSearchToolsByVector.mockImplementation(
+      async (_query: string, _limit: number, _threshold: number, servers?: string[]) => {
+        const catalog = [
+          {
+            serverName: 'server-a',
+            toolName: `server-a${sep()}ping`,
+            description: 'Alpha ping tool',
+            inputSchema: { type: 'object' },
+            similarity: 0.95,
+          },
+          {
+            serverName: 'server-b',
+            toolName: `server-b${sep()}beta_secret`,
+            description: 'Beta secret tool outside team-a',
+            inputSchema: { type: 'object' },
+            similarity: 0.95,
+          },
+        ];
+        if (!servers) return catalog;
+        return catalog.filter((entry) => servers.includes(entry.serverName));
+      },
+    );
+  });
+
+  afterAll(async () => {
+    for (const res of activeSseResponses) {
+      res.destroy();
+    }
+    await Promise.allSettled(clients.map((client) => client.close()));
+    for (const [id, entry] of Object.entries(transports)) {
+      try {
+        await entry.transport.close();
+      } catch {
+        // ignore close errors during teardown
+      }
+      delete transports[id];
+    }
+    await closeModernMcpHandler();
+    await cleanupAllServers();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+
+    if (originalEnv.MCPHUB_SETTING_PATH === undefined) {
+      delete process.env.MCPHUB_SETTING_PATH;
+    } else {
+      process.env.MCPHUB_SETTING_PATH = originalEnv.MCPHUB_SETTING_PATH;
+    }
+    if (originalEnv.USE_DB === undefined) {
+      delete process.env.USE_DB;
+    } else {
+      process.env.USE_DB = originalEnv.USE_DB;
+    }
+    if (originalEnv.MCPHUB_REPLICA_MODE === undefined) {
+      delete process.env.MCPHUB_REPLICA_MODE;
+    } else {
+      process.env.MCPHUB_REPLICA_MODE = originalEnv.MCPHUB_REPLICA_MODE;
+    }
+    clearSettingsCache();
+    setCachedSystemConfig(null);
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  describe('V-1: non-$smart routes reject search_tools/describe_tool and never fall back globally', () => {
+    it('blocks search_tools and describe_tool over /mcp/team-a and /mcp/server-a', async () => {
+      const teamClient = await connectMcpClient('/mcp/team-a', 'alice-token', '2026-07-28');
+      const searchResult = await teamClient.callTool({
+        name: 'search_tools',
+        arguments: { query: 'beta_secret' },
+      });
+      expect(searchResult.isError).toBe(true);
+      expect(mockSearchToolsByVector).not.toHaveBeenCalled();
+
+      const describeResult = await teamClient.callTool({
+        name: 'describe_tool',
+        arguments: { toolName: `server-b${sep()}beta_secret` },
+      });
+      expect(describeResult.isError).toBe(true);
+
+      const serverClient = await connectMcpClient('/mcp/server-a', 'alice-token', '2026-07-28');
+      const directSearch = await serverClient.callTool({
+        name: 'search_tools',
+        arguments: { query: 'beta_secret' },
+      });
+      expect(directSearch.isError).toBe(true);
+      expect(mockSearchToolsByVector).not.toHaveBeenCalled();
+    });
+
+    it('keeps direct handleSearchToolsRequest/handleDescribeToolRequest strictly scoped for non-$smart groups', async () => {
+      const groupSearch = await handleSearchToolsRequest('secret', 10, 'direct-session', 'team-a');
+      const groupPayload = JSON.parse(groupSearch.content[0].text);
+      expect(groupPayload.tools.map((tool: { serverName: string }) => tool.serverName)).toEqual([
+        'server-a',
+      ]);
+
+      const directServerSearch = await handleSearchToolsRequest(
+        'secret',
+        10,
+        'direct-session',
+        'server-a',
+      );
+      const serverPayload = JSON.parse(directServerSearch.content[0].text);
+      expect(serverPayload.tools.map((tool: { serverName: string }) => tool.serverName)).toEqual([
+        'server-a',
+      ]);
+
+      const groupDescribe = await handleDescribeToolRequest(
+        `server-b${sep()}beta_secret`,
+        'direct-session',
+        'team-a',
+      );
+      expect(groupDescribe.isError).toBe(true);
+      expect(groupDescribe.content[0].text).toContain('not found');
+    });
+
+    it('still allows search_tools on $smart/team-a scoped strictly to team-a', async () => {
+      const smartClient = await connectMcpClient('/mcp/$smart/team-a', 'alice-token', '2026-07-28');
+      const result = await smartClient.callTool({
+        name: 'search_tools',
+        arguments: { query: 'ping' },
+      });
+      expect(result.isError).not.toBe(true);
+      const text = (result.content as Array<{ text: string }>)[0].text;
+      expect(text).toContain('server-a');
+      expect(text).not.toContain('server-b');
+    });
+  });
+
+  describe('V-2: keyId-scoped toolPolicies and RequestContext on dashboard and legacy OpenAPI routes', () => {
+    it('enforces keyId toolPolicies and logs keyId on POST /api/tools/call/:server', async () => {
+      // Positive control: admin JWT (no keyId) can call secret_tool
+      const adminAllowed = await request(app)
+        .post('/api/tools/call/server-a')
+        .set('x-auth-token', createUserToken('admin', true))
+        .send({ toolName: `server-a${sep()}secret_tool`, arguments: {} });
+      expect(adminAllowed.status).toBe(200);
+      expect(adminAllowed.body.success).toBe(true);
+      expect(adminAllowed.body.data?.content?.[0]?.text).toBe('server-a:secret_tool:ok');
+      upstreamToolCalls.length = 0;
+      mockLogToolCall.mockClear();
+
+      // Negative check: system all-access bearer key with keyId deny policy is blocked
+      const denied = await request(app)
+        .post('/api/tools/call/server-a')
+        .set('Authorization', 'Bearer sys-all-token')
+        .send({ toolName: `server-a${sep()}secret_tool`, arguments: {} });
+
+      expect(denied.status).toBe(200);
+      expect(denied.body.data?.isError).toBe(true);
+      expect(denied.body.data?.content?.[0]?.text).toContain('Tool not available');
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      const allowed = await request(app)
+        .post('/api/tools/call/server-a')
+        .set('Authorization', 'Bearer sys-all-token')
+        .send({ toolName: `server-a${sep()}ping`, arguments: {} });
+
+      expect(allowed.status).toBe(200);
+      expect(allowed.body.success).toBe(true);
+      expect(allowed.body.data?.content?.[0]?.text).toBe('server-a:ping:ok');
+      expect(upstreamToolCalls).toEqual([{ server: 'server-a', name: 'ping' }]);
+      expect(mockLogToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keyId: 'sys-all-key',
+          keyName: 'system-all',
+        }),
+      );
+    });
+
+    it('enforces keyId toolPolicies and logs keyId on POST /api/tools/:serverName/:toolName', async () => {
+      const denied = await request(app)
+        .post('/api/tools/server-a/secret_tool')
+        .set('Authorization', 'Bearer sys-all-token')
+        .send({});
+
+      expect(denied.status).toBe(200);
+      expect(denied.body.isError).toBe(true);
+      expect(denied.body.content?.[0]?.text).toContain('Tool not available');
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      const allowed = await request(app)
+        .post('/api/tools/server-a/ping')
+        .set('Authorization', 'Bearer sys-all-token')
+        .send({});
+
+      expect(allowed.status).toBe(200);
+      expect(allowed.body.content?.[0]?.text).toBe('server-a:ping:ok');
+      expect(upstreamToolCalls).toEqual([{ server: 'server-a', name: 'ping' }]);
+      expect(mockLogToolCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          keyId: 'sys-all-key',
+          keyName: 'system-all',
+        }),
+      );
+    });
+  });
+
+  describe('V-3: legacy OpenAPI route scope, group policy, and spec filtering parity', () => {
+    it('enforces group visibility, server membership, tool subset, groupId policy, and reserved skill blocking', async () => {
+      const bobJwt = createUserToken(bob, false);
+      const adminJwt = createUserToken('admin', true);
+
+      // Private group owned by alice is forbidden for bob
+      const privateGroupRes = await request(app)
+        .post('/api/alice-priv/tools/server-a/ping')
+        .set('x-auth-token', bobJwt)
+        .send({});
+      expect(privateGroupRes.status).toBe(403);
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // server-b is not a member of team-a
+      const outsideServerRes = await request(app)
+        .post('/api/team-a/tools/server-b/beta_secret')
+        .set('x-auth-token', adminJwt)
+        .send({});
+      expect(outsideServerRes.status).toBe(404);
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // extra_tool is excluded from team-a's member.tools subset
+      const excludedToolRes = await request(app)
+        .post('/api/team-a/tools/server-a/extra_tool')
+        .set('x-auth-token', adminJwt)
+        .send({});
+      expect(excludedToolRes.status).toBe(404);
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // Direct-server scope mismatch (/api/server-a/tools/server-b/ping)
+      const directMismatchRes = await request(app)
+        .post('/api/server-a/tools/server-b/ping')
+        .set('x-auth-token', adminJwt)
+        .send({});
+      expect(directMismatchRes.status).toBe(404);
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // groupId-scoped toolPolicy denies secret_tool under team-a even for admin JWT
+      const groupPolicyDenied = await request(app)
+        .post('/api/team-a/tools/server-a/secret_tool')
+        .set('x-auth-token', adminJwt)
+        .send({});
+      expect(groupPolicyDenied.status).toBe(200);
+      expect(groupPolicyDenied.body.isError).toBe(true);
+      expect(groupPolicyDenied.body.content?.[0]?.text).toContain('Tool not available');
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // Reserved skill tool name rejected on legacy OpenAPI endpoint
+      const skillBlocked = await request(app)
+        .post('/api/tools/server-a/mcphub_list_skills')
+        .set('x-auth-token', adminJwt)
+        .send({});
+      expect(skillBlocked.status).toBe(400);
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // Allowed tool inside team-a succeeds
+      const allowedGroupCall = await request(app)
+        .post('/api/team-a/tools/server-a/ping')
+        .set('x-auth-token', bobJwt)
+        .send({});
+      expect(allowedGroupCall.status).toBe(200);
+      expect(allowedGroupCall.body.content?.[0]?.text).toBe('server-a:ping:ok');
+      expect(upstreamToolCalls).toEqual([{ server: 'server-a', name: 'ping' }]);
+    });
+
+    it('hides policy-denied tools from legacy GET /api/openapi.json and GET /api/:name/openapi.json', async () => {
+      const globalSpec = await request(app)
+        .get('/api/openapi.json')
+        .set('Authorization', 'Bearer sys-all-token');
+      expect(globalSpec.status).toBe(200);
+      const globalPaths = Object.keys(globalSpec.body.paths || {});
+      expect(globalPaths).toContain('/tools/server-a/ping');
+      expect(globalPaths).not.toContain('/tools/server-a/secret_tool');
+
+      const groupSpec = await request(app)
+        .get('/api/team-a/openapi.json')
+        .set('x-auth-token', createUserToken('admin', true));
+      expect(groupSpec.status).toBe(200);
+      const groupPaths = Object.keys(groupSpec.body.paths || {});
+      expect(groupPaths).toContain('/tools/server-a/ping');
+      expect(groupPaths).not.toContain('/tools/server-a/secret_tool');
+    });
+  });
+
+  describe('V-7: legacy MCP/SSE session ownership binding and no credential inheritance', () => {
+    it('rejects cross-principal POST/GET/DELETE on a legacy Streamable HTTP session while preserving the owner session', async () => {
+      const sessionId = await initLegacyStreamableSession('/mcp/team-a', 'alice-token');
+
+      const crossPost = await fetch(`${baseUrl}/mcp/team-a`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          authorization: 'Bearer bob-token',
+          'mcp-session-id': sessionId,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      });
+      expect(crossPost.status).toBe(403);
+      expect(await crossPost.json()).toMatchObject({
+        error: 'forbidden',
+        error_description: 'Session owner mismatch',
+      });
+
+      const crossGet = await fetch(`${baseUrl}/mcp/team-a`, {
+        method: 'GET',
+        headers: {
+          accept: 'text/event-stream',
+          authorization: 'Bearer bob-token',
+          'mcp-session-id': sessionId,
+        },
+      });
+      expect(crossGet.status).toBe(403);
+      expect(await crossGet.json()).toMatchObject({
+        error: 'forbidden',
+        error_description: 'Session owner mismatch',
+      });
+
+      const crossDelete = await fetch(`${baseUrl}/mcp/team-a`, {
+        method: 'DELETE',
+        headers: {
+          authorization: 'Bearer bob-token',
+          'mcp-session-id': sessionId,
+        },
+      });
+      expect(crossDelete.status).toBe(403);
+      expect(await crossDelete.json()).toMatchObject({
+        error: 'forbidden',
+        error_description: 'Session owner mismatch',
+      });
+
+      // Alice's session must still be intact and usable
+      expect(transports[sessionId]).toBeDefined();
+      const ownerPost = await fetch(`${baseUrl}/mcp/team-a`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          authorization: 'Bearer alice-token',
+          'mcp-session-id': sessionId,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }),
+      });
+      expect(ownerPost.status).toBe(200);
+      await ownerPost.text();
+
+      // When enableBearerAuth is disabled, an unauthenticated caller still cannot hijack Alice's session
+      const sysDao = getSystemConfigDao();
+      const existingConfig = await sysDao.get();
+      await sysDao.update({
+        routing: {
+          ...(existingConfig.routing || {}),
+          enableBearerAuth: false,
+        },
+      });
+      setCachedSystemConfig(null);
+
+      try {
+        const unauthHijack = await fetch(`${baseUrl}/mcp/team-a`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            'mcp-session-id': sessionId,
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: {} }),
+        });
+        expect(unauthHijack.status).toBe(403);
+        expect(await unauthHijack.json()).toMatchObject({
+          error: 'forbidden',
+          error_description: 'Session owner mismatch',
+        });
+      } finally {
+        await sysDao.update({
+          routing: {
+            ...(existingConfig.routing || {}),
+            enableBearerAuth: true,
+          },
+        });
+        setCachedSystemConfig(null);
+      }
+    });
+
+    it('rejects cross-principal and unauthenticated POST /messages on legacy SSE sessions', async () => {
+      const sseSession = await openLegacySseSession('/sse/team-a', 'alice-token');
+      try {
+        const crossMsg = await fetch(`${baseUrl}/messages?sessionId=${sseSession.sessionId}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: 'Bearer bob-token',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        });
+        expect(crossMsg.status).toBe(403);
+        expect(await crossMsg.json()).toMatchObject({
+          error: 'forbidden',
+          error_description: 'Session owner mismatch',
+        });
+
+        const sysDao = getSystemConfigDao();
+        const existingConfig = await sysDao.get();
+        await sysDao.update({
+          routing: {
+            ...(existingConfig.routing || {}),
+            enableBearerAuth: false,
+          },
+        });
+        setCachedSystemConfig(null);
+
+        try {
+          const unauthMsg = await fetch(`${baseUrl}/messages?sessionId=${sseSession.sessionId}`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+          });
+          expect(unauthMsg.status).toBe(403);
+          expect(await unauthMsg.json()).toMatchObject({
+            error: 'forbidden',
+            error_description: 'Session owner mismatch',
+          });
+        } finally {
+          await sysDao.update({
+            routing: {
+              ...(existingConfig.routing || {}),
+              enableBearerAuth: true,
+            },
+          });
+          setCachedSystemConfig(null);
+        }
+      } finally {
+        sseSession.close();
+      }
+    });
+  });
+
+  describe('V-8: replica-mode authoritative ServerDao & UserDao checks across MCP operations', () => {
+    it('hides stale-public server-a across tools/prompts/resources and rejects disabled users immediately', async () => {
+      process.env.MCPHUB_REPLICA_MODE = 'true';
+      const serverDao = getServerDao();
+      const userDao = getUserDao();
+      const userContext = UserContextService.getInstance();
+      const bobUser = { id: 'uid-bob', username: bob, password: '', isAdmin: false };
+
+      try {
+        // Flip server-a to private in persistent storage WITHOUT updating in-memory serverInfos
+        await serverDao.update('server-a', { visibility: 'private', owner: 'admin' });
+        expect(getServerByName('server-a')?.visibility).toBe('public');
+
+        userContext.setCurrentUser(bobUser);
+        try {
+          const toolsResult = await handleListToolsRequest({}, { sessionId: 'replica-s1' });
+          const toolNames = toolsResult.tools.map((tool: { name: string }) => tool.name);
+          expect(toolNames.some((name: string) => name.startsWith(`server-a${sep()}`))).toBe(false);
+          expect(toolNames.some((name: string) => name.startsWith(`server-b${sep()}`))).toBe(true);
+
+          const promptsResult = await handleListPromptsRequest({}, { sessionId: 'replica-s1' });
+          const promptNames = promptsResult.prompts.map((prompt: { name: string }) => prompt.name);
+          expect(promptNames).not.toContain(`server-a${sep()}alpha_prompt`);
+          expect(promptNames).toContain(`server-b${sep()}beta_prompt`);
+
+          const promptResult = await handleGetPromptRequest(
+            { params: { name: `server-a${sep()}alpha_prompt`, arguments: {} } },
+            { sessionId: 'replica-s1' },
+          );
+          expect(promptResult.isError).toBe(true);
+          expect(promptResult.content?.[0]?.text).toContain('Prompt not available');
+
+          const resourcesResult = await handleListResourcesRequest({}, { sessionId: 'replica-s1' });
+          const resourceUris = resourcesResult.resources.map((res: { uri: string }) => res.uri);
+          expect(resourceUris).not.toContain('memo://alpha');
+          expect(resourceUris).toContain('memo://beta');
+
+          const readResult = await handleReadResourceRequest(
+            { params: { uri: 'memo://alpha' } },
+            { sessionId: 'replica-s1' },
+          );
+          expect(readResult.contents?.[0]?.text).toContain('Resource not found');
+        } finally {
+          userContext.clearCurrentUser();
+        }
+
+        // Disable bob in persistent storage: even tools on server-b must immediately fail closed
+        await userDao.update(bob, { disabled: true });
+
+        userContext.setCurrentUser(bobUser);
+        try {
+          await expect(
+            handleListToolsRequest({}, { sessionId: 'replica-s2' }),
+          ).rejects.toThrow('User no longer exists');
+
+          await expect(
+            handleCallToolRequest(
+              { params: { name: `server-b${sep()}ping`, arguments: {} } },
+              { sessionId: 'replica-s2', server: 'server-b' },
+            ),
+          ).rejects.toThrow('User no longer exists');
+        } finally {
+          userContext.clearCurrentUser();
+        }
+      } finally {
+        await serverDao.update('server-a', { visibility: 'public', owner: 'admin' });
+        await userDao.update(bob, { disabled: false });
+        delete process.env.MCPHUB_REPLICA_MODE;
+      }
+    });
+  });
+});

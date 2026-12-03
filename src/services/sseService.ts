@@ -54,10 +54,18 @@ import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protected
 import { logger } from '../utils/logger.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 
+export interface SessionOwner {
+  username?: string;
+  keyId?: string;
+  hostedUserId?: string;
+  hostedApiKeyId?: string;
+}
+
 export interface SessionContext {
   transport: Transport;
   group: string;
   needsInitialization?: boolean;
+  owner?: SessionOwner;
   keyId?: string;
   keyName?: string;
   excludedServerNames?: string[];
@@ -666,14 +674,44 @@ export const validateBearerAuth = async (
   return { valid: false, reason: 'invalid' };
 };
 
+const buildSessionOwner = (
+  username: string | undefined,
+  bearerAuthResult: Extract<BearerAuthResult, { valid: true }>,
+): SessionOwner => ({
+  username,
+  keyId: bearerAuthResult.keyId,
+  hostedUserId: bearerAuthResult.hostedAuth?.userId,
+  hostedApiKeyId: bearerAuthResult.hostedAuth?.apiKeyId,
+});
+
+const sessionOwnerMatches = (
+  sessionOwner: SessionOwner | undefined,
+  currentOwner: SessionOwner,
+): boolean => {
+  if (!sessionOwner) {
+    return true;
+  }
+  return (
+    sessionOwner.username === currentOwner.username &&
+    sessionOwner.keyId === currentOwner.keyId &&
+    sessionOwner.hostedUserId === currentOwner.hostedUserId &&
+    sessionOwner.hostedApiKeyId === currentOwner.hostedApiKeyId
+  );
+};
+
 // Recheck every request, including existing sessions and smart group routes.
 const authorizeGroupRoute = async (
   req: Request,
   res: Response,
   legacySession = true,
+  currentOwner?: SessionOwner,
 ): Promise<boolean> => {
   const sessionId = legacySession ? getRequestSessionId(req) : undefined;
   const session = sessionId ? transports[sessionId] : undefined;
+  if (session && currentOwner && !sessionOwnerMatches(session.owner, currentOwner)) {
+    res.status(403).json({ error: 'forbidden', error_description: 'Session owner mismatch' });
+    return false;
+  }
   if (session && !(await groupRouteReferencesMatch(req.params.group, session.group))) {
     res.status(403).json({ error: 'forbidden', error_description: 'Session route mismatch' });
     return false;
@@ -790,10 +828,10 @@ export const handleSseConnection = async (req: Request, res: Response): Promise<
   }
 
   attachUserContextFromBearer(bearerAuthResult, res);
-  if (!(await authorizeGroupRoute(req, res))) return;
-
   const currentUser = userContextService.getCurrentUser();
   const username = currentUser?.username;
+  const currentOwner = buildSessionOwner(username, bearerAuthResult);
+  if (!(await authorizeGroupRoute(req, res, true, currentOwner))) return;
 
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -829,6 +867,7 @@ export const handleSseConnection = async (req: Request, res: Response): Promise<
   transports[transport.sessionId] = {
     transport,
     group: group,
+    owner: currentOwner,
     keyId: bearerAuthResult.keyId,
     keyName: bearerAuthResult.keyName,
     excludedServerNames: bearerAuthResult.excludedServerNames,
@@ -868,10 +907,10 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
   }
 
   attachUserContextFromBearer(bearerAuthResult, res);
-  if (!(await authorizeGroupRoute(req, res))) return;
-
   const currentUser = userContextService.getCurrentUser();
   const username = currentUser?.username;
+  const currentOwner = buildSessionOwner(username, bearerAuthResult);
+  if (!(await authorizeGroupRoute(req, res, true, currentOwner))) return;
 
   const sessionId = req.query.sessionId as string;
 
@@ -890,7 +929,7 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
     return;
   }
 
-  const { transport, group, keyId, keyName, excludedServerNames } = transportData;
+  const { transport, group } = transportData;
   req.params.group = group;
   req.query.group = group;
   logger.log(
@@ -898,20 +937,15 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
   );
 
   const requestContextService = RequestContextService.getInstance();
-  const currentKeyId = bearerAuthResult.keyId || keyId;
-  const currentKeyName = bearerAuthResult.keyName || keyName;
-  const currentHostedAuth = bearerAuthResult.hostedAuth || transportData.hostedAuth;
 
   await requestContextService.runWithRequestContext(req, async () => {
-    // Set bearer key and group context for activity logging (from session or current request)
-    requestContextService.setBearerKeyContext(currentKeyId, currentKeyName);
+    // Use only the freshly authenticated request context; never inherit session credentials.
+    requestContextService.setBearerKeyContext(bearerAuthResult.keyId, bearerAuthResult.keyName);
     requestContextService.setGroupContext(group);
     requestContextService.setUsernameContext(username);
-    requestContextService.setHostedAuthContext(currentHostedAuth);
+    requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
     requestContextService.setKeyKindContext(bearerAuthResult.kind);
-    requestContextService.setBearerKeyExclusions(
-      bearerAuthResult.excludedServerNames ?? excludedServerNames,
-    );
+    requestContextService.setBearerKeyExclusions(bearerAuthResult.excludedServerNames);
 
     await (transport as SSEServerTransport).handlePostMessage(req, res);
   });
@@ -923,6 +957,7 @@ async function createSessionWithId(
   group: string,
   username?: string,
   hostedAuth?: HostedAuthContext,
+  owner?: SessionOwner,
 ): Promise<NodeStreamableHTTPServerTransport> {
   logger.log(
     `[SESSION REBUILD] Starting session rebuild for ID: ${sessionId}${username ? ` for user: ${username}` : ''}`,
@@ -938,7 +973,7 @@ async function createSessionWithId(
         `[SESSION REBUILD] onsessioninitialized triggered for ID: ${initializedSessionId}`,
       ); // New log
       if (initializedSessionId === sessionId) {
-        transports[sessionId] = { transport, group, hostedAuth };
+        transports[sessionId] = { transport, group, owner, hostedAuth };
         logger.log(
           `[SESSION REBUILD] Session ${sessionId} initialized successfully${username ? ` for user: ${username}` : ''}`,
         );
@@ -965,7 +1000,7 @@ async function createSessionWithId(
     throw new Error('Failed to rebuild session transport state');
   }
 
-  transports[sessionId] = { transport, group, hostedAuth };
+  transports[sessionId] = { transport, group, owner, hostedAuth };
 
   logger.log(`[SESSION REBUILD] Rehydrated session ${sessionId} for immediate request handling.`);
 
@@ -977,6 +1012,7 @@ async function createNewSession(
   group: string,
   username?: string,
   hostedAuth?: HostedAuthContext,
+  owner?: SessionOwner,
 ): Promise<NodeStreamableHTTPServerTransport> {
   const newSessionId = randomUUID();
   logger.log(
@@ -986,7 +1022,7 @@ async function createNewSession(
   const transport = new NodeStreamableHTTPServerTransport({
     sessionIdGenerator: () => newSessionId,
     onsessioninitialized: (sessionId) => {
-      transports[sessionId] = { transport, group, hostedAuth };
+      transports[sessionId] = { transport, group, owner, hostedAuth };
       logger.log(
         `[SESSION NEW] New session ${sessionId} initialized successfully${username ? ` for user: ${username}` : ''}`,
       );
@@ -1026,10 +1062,10 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   }
 
   attachUserContextFromBearer(bearerAuthResult, res);
-  if (!(await authorizeGroupRoute(req, res, legacyRequest))) return;
-
   const currentUser = userContextService.getCurrentUser();
   const username = currentUser?.username;
+  const currentOwner = buildSessionOwner(username, bearerAuthResult);
+  if (!(await authorizeGroupRoute(req, res, legacyRequest, currentOwner))) return;
 
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
   const group = req.params.group;
@@ -1121,6 +1157,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
           group,
           username,
           bearerAuthResult.hostedAuth,
+          currentOwner,
         );
       } else {
         logger.log(
@@ -1150,9 +1187,13 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
         }
       }
 
-      // Get the updated transport info after rebuild
+      // Get the updated transport info after rebuild and verify owner on raced rebuilds
       if (sessionId) {
         transportInfo = transports[sessionId];
+        if (transportInfo && !sessionOwnerMatches(transportInfo.owner, currentOwner)) {
+          res.status(403).json({ error: 'forbidden', error_description: 'Session owner mismatch' });
+          return;
+        }
       }
     } else {
       // Session rebuild is disabled, return error
@@ -1167,7 +1208,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     logger.log(
       `[SESSION CREATE] No session ID provided for initialize request, creating new session${username ? ` for user: ${username}` : ''}`,
     );
-    transport = await createNewSession(group, username, bearerAuthResult.hostedAuth);
+    transport = await createNewSession(group, username, bearerAuthResult.hostedAuth, currentOwner);
   } else if (
     req.body &&
     typeof req.body.method === 'string' &&
@@ -1199,17 +1240,13 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
 
   const requestContextService = RequestContextService.getInstance();
   await requestContextService.runWithRequestContext(req, async () => {
-    // Set bearer key and group context for activity logging
+    // Use only the freshly authenticated request context; never inherit session credentials.
     requestContextService.setBearerKeyContext(bearerAuthResult.keyId, bearerAuthResult.keyName);
     requestContextService.setGroupContext(group);
     requestContextService.setUsernameContext(username);
     requestContextService.setKeyKindContext(bearerAuthResult.kind);
-    requestContextService.setBearerKeyExclusions(
-      bearerAuthResult.excludedServerNames ?? transportInfo?.excludedServerNames,
-    );
-    requestContextService.setHostedAuthContext(
-      bearerAuthResult.hostedAuth || transportInfo?.hostedAuth,
-    );
+    requestContextService.setBearerKeyExclusions(bearerAuthResult.excludedServerNames);
+    requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
 
     try {
       await transport.handleRequest(req, res, req.body);
@@ -1247,10 +1284,10 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   }
 
   attachUserContextFromBearer(bearerAuthResult, res);
-  if (!(await authorizeGroupRoute(req, res))) return;
-
   const currentUser = userContextService.getCurrentUser();
   const username = currentUser?.username;
+  const currentOwner = buildSessionOwner(username, bearerAuthResult);
+  if (!(await authorizeGroupRoute(req, res, true, currentOwner))) return;
 
   logger.log(`Handling MCP other request${username ? ` for user: ${username}` : ''}`);
 
@@ -1287,6 +1324,7 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
           group,
           currentUser.username,
           bearerAuthResult.hostedAuth,
+          currentOwner,
         );
         if (rebuiltSession) {
           logger.log(
