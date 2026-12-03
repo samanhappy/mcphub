@@ -1,4 +1,6 @@
-import { Request, Response } from 'express';
+import express, { Request, Response } from 'express';
+import request from 'supertest';
+import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
 
 const mockCallCloudServerTool = jest.fn();
 const mockLogToolCall = jest.fn();
@@ -34,8 +36,8 @@ const makeRes = () => {
 const makeReq = (overrides: Record<string, unknown> = {}) =>
   ({
     params: {
-      serverName: 'org%2Fcloud-server',
-      toolName: 'search%2Fdocs',
+      serverName: 'org/cloud-server',
+      toolName: 'search/docs',
     },
     body: {
       arguments: { query: 'mcp' },
@@ -174,8 +176,8 @@ describe('cloudController callCloudTool authorization and audit', () => {
   });
 
   it('sanitizes control characters and clamps oversized audit identifiers on denied calls', async () => {
-    const oversizedServer = `${'a'.repeat(300)}%00%0a%0d`;
-    const oversizedTool = `bad%00%0a${'t'.repeat(300)}`;
+    const oversizedServer = `${'a'.repeat(300)}\0\n\r`;
+    const oversizedTool = `bad\0\n${'t'.repeat(300)}`;
     const res = makeRes();
 
     await callCloudTool(
@@ -201,19 +203,81 @@ describe('cloudController callCloudTool authorization and audit', () => {
     expect(hasControlChars(auditEntry.tool)).toBe(false);
     expect(auditEntry.tool.startsWith('badttt')).toBe(true);
   });
+});
 
-  it('returns 400 on malformed percent-encoded parameters for admins', async () => {
-    const res = makeRes();
+describe('cloudController Express route parameter decoding', () => {
+  const createTestApp = (user: { username: string; isAdmin: boolean }) => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api', authenticatedRouteRateLimiter, (req, _res, next) => {
+      (req as any).user = user;
+      next();
+    });
+    app.post('/api/cloud/servers/:serverName/tools/:toolName/call', callCloudTool);
+    return app;
+  };
 
-    await callCloudTool(
-      makeReq({
-        user: { username: 'admin', isAdmin: true },
-        params: { serverName: '%E0%A4%A', toolName: 'tool' },
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockLogToolCall.mockResolvedValue(undefined);
+  });
+
+  it('preserves slashes, literal percent signs, and literal percent escapes decoded once by Express', async () => {
+    mockCallCloudServerTool.mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
+    const app = createTestApp({ username: 'admin', isAdmin: true });
+
+    const serverName = 'org/server%2Fprod';
+    const toolName = 'calc_100%_rate%2Ftest';
+    const res = await request(app)
+      .post(
+        `/api/cloud/servers/${encodeURIComponent(serverName)}/tools/${encodeURIComponent(toolName)}/call`,
+      )
+      .send({ arguments: { value: 42 } });
+
+    expect(res.status).toBe(200);
+    expect(mockCallCloudServerTool).toHaveBeenCalledWith(serverName, toolName, { value: 42 });
+    expect(mockLogToolCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        server: `cloud:${serverName}`,
+        tool: toolName,
+        status: 'success',
+        username: 'admin',
       }),
-      res,
     );
+  });
 
-    expect(res.status).toHaveBeenCalledWith(400);
+  it('preserves Express-decoded names with literal percent signs in denial audit logs', async () => {
+    const app = createTestApp({ username: 'alice', isAdmin: false });
+    const serverName = 'org/cloud%2Fserver';
+    const toolName = 'calc_100%';
+
+    const res = await request(app)
+      .post(
+        `/api/cloud/servers/${encodeURIComponent(serverName)}/tools/${encodeURIComponent(toolName)}/call`,
+      )
+      .send({ arguments: { secret: 'ignored' } });
+
+    expect(res.status).toBe(403);
+    expect(mockCallCloudServerTool).not.toHaveBeenCalled();
+    expect(mockLogToolCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        server: `cloud:${serverName}`,
+        tool: toolName,
+        status: 'error',
+        username: 'alice',
+        policy: { decision: 'deny', reason: 'admin-required' },
+      }),
+    );
+  });
+
+  it('lets Express reject malformed wire percent-encoding with 400 before invoking callCloudServerTool', async () => {
+    const app = createTestApp({ username: 'admin', isAdmin: true });
+
+    const res = await request(app)
+      .post('/api/cloud/servers/%E0%A4%A/tools/tool/call')
+      .send({ arguments: {} });
+
+    expect(res.status).toBe(400);
     expect(mockCallCloudServerTool).not.toHaveBeenCalled();
   });
 });

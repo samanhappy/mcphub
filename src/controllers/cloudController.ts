@@ -21,17 +21,6 @@ const CLOUD_ACTIVITY_SERVER_PREFIX = 'cloud:';
 const MAX_CLOUD_SERVER_IDENTIFIER_LENGTH =
   MAX_ACTIVITY_IDENTIFIER_LENGTH - CLOUD_ACTIVITY_SERVER_PREFIX.length;
 
-const safeDecodeParam = (value: string | undefined): string => {
-  if (!value) {
-    return '';
-  }
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
 const sanitizeAuditIdentifier = (value: string, maxLength: number): string => {
   let cleaned = '';
   for (let i = 0; i < value.length && cleaned.length < maxLength; i += 1) {
@@ -281,14 +270,15 @@ export const callCloudTool = async (req: Request, res: Response): Promise<void> 
   const bearerKey = (req as any).bearerKey as { id?: string; name?: string } | undefined;
   const sourceIp = req.ip || req.socket?.remoteAddress;
   const activityLogger = getActivityLoggingService();
+  // Express already decodes route params once; preserve literal `%` sequences.
+  const serverName = req.params?.serverName || '';
+  const toolName = req.params?.toolName || '';
 
   if (!(await requireAdmin(req, res))) {
-    const rawServerName = safeDecodeParam(req.params?.serverName);
-    const rawToolName = safeDecodeParam(req.params?.toolName);
     await activityLogger.logToolCall({
       policy: { decision: 'deny', reason: 'admin-required' },
-      server: formatCloudActivityServer(rawServerName),
-      tool: formatCloudActivityTool(rawToolName),
+      server: formatCloudActivityServer(serverName),
+      tool: formatCloudActivityTool(toolName),
       duration: 0,
       status: 'error',
       username: user?.username,
@@ -296,20 +286,6 @@ export const callCloudTool = async (req: Request, res: Response): Promise<void> 
       keyName: bearerKey?.name,
       sourceIp,
       errorMessage: 'Admin privileges required',
-    });
-    return;
-  }
-
-  let serverName: string;
-  let toolName: string;
-  try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    serverName = req.params?.serverName ? decodeURIComponent(req.params.serverName) : '';
-    toolName = req.params?.toolName ? decodeURIComponent(req.params.toolName) : '';
-  } catch {
-    res.status(400).json({
-      success: false,
-      message: 'Invalid server or tool name encoding',
     });
     return;
   }
