@@ -5298,12 +5298,15 @@ const withToolPolicy = async (
           requiresRequestCredentials(info.config) &&
           policy.authorize(info.name, request.params?.name).decision === 'deny',
     );
+  const smartRoute = isSmartRoutingGroup(group);
   const wrapper =
-    !upstreamOwnsName && ['call_tool', 'describe_tool'].includes(request.params?.name);
+    !upstreamOwnsName &&
+    (request.params?.name === 'call_tool' ||
+      (smartRoute && request.params?.name === 'describe_tool'));
   const requested = wrapper ? request.params.arguments?.toolName : request.params?.name;
-  const nonTargetMetaTool = ['search_tools', 'execute_code', 'execute_code_read'].includes(
-    request.params?.name,
-  );
+  const nonTargetMetaTool =
+    smartRoute &&
+    ['search_tools', 'execute_code', 'execute_code_read'].includes(request.params?.name);
   const targetCall = invocation && (upstreamOwnsName || !nonTargetMetaTool);
   let denied: { server: ServerInfo; tool: string; decision: ToolPolicyAudit } | undefined;
   const eligible = candidates.filter((info) => {
@@ -5389,7 +5392,9 @@ const withToolPolicy = async (
 };
 
 export const handleListToolsRequest = async (request: any, extra: any) => {
-  const result = await withToolPolicy(listToolsWithPrincipal, request, extra, false);
+  const result = await withReplicaServerScope(() =>
+    withToolPolicy(listToolsWithPrincipal, request, extra, false),
+  );
   if ((await getSystemConfigDao().get())?.normalizeToolNames !== true) return result;
   const aliases = compatibleToolNames(result.tools);
   return {
@@ -5426,7 +5431,7 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
       ? current
       : await getUserDao().findByUsername(current.username)
     : null;
-  if (current && (!user || (current.id && current.id !== user.id))) {
+  if (current && (!user || user.disabled || (current.id && current.id !== user.id))) {
     throw new Error('User no longer exists');
   }
   const definitions = getDataService().filterData(
@@ -5536,7 +5541,9 @@ export const handleCallToolRequest = async (request: any, extra: any, policyGrou
   }
   if ((await getSystemConfigDao().get())?.normalizeToolNames === true && !extra?.server) {
     // Resolve through the caller's current catalog; never retain aliases across principals.
-    const catalog = await withToolPolicy(listToolsWithPrincipal, {}, extra, false);
+    const catalog = await withReplicaServerScope(() =>
+      withToolPolicy(listToolsWithPrincipal, {}, extra, false),
+    );
     const aliases = compatibleToolNames(catalog.tools);
     const original = [...aliases].find(([, alias]) => alias === request.params?.name)?.[0];
     if (original !== undefined) {
@@ -5550,17 +5557,15 @@ const getPromptWithPrincipal = withPrincipalServers(
   withModernLists(handleGetPromptRequestImpl, ['prompts']),
   'prompt',
 );
-export const handleListPromptsRequest = withPrincipalServers(
+const listPromptsWithPrincipal = withPrincipalServers(
   withModernLists(withCacheHints(handleListPromptsRequestImpl, false, 'prompts'), ['prompts']),
   'list',
 );
-export const handleListResourcesRequest = withPrincipalServers(
-  withModernLists(withCacheHints(handleListResourcesRequestImpl, false, 'resources'), [
-    'resources',
-  ]),
+const listResourcesWithPrincipal = withPrincipalServers(
+  withModernLists(withCacheHints(handleListResourcesRequestImpl, false, 'resources'), ['resources']),
   'list',
 );
-export const handleListResourceTemplatesRequest = withPrincipalServers(
+const listResourceTemplatesWithPrincipal = withPrincipalServers(
   withCacheHints(handleListResourceTemplatesRequestImpl, false, 'resourceTemplates'),
   'list',
 );
@@ -5569,10 +5574,16 @@ const readResourceWithPrincipal = withPrincipalServers(
   'resource',
 );
 
+export const handleListPromptsRequest: McpHandler = (request, extra) =>
+  withReplicaServerScope(() => listPromptsWithPrincipal(request, extra));
+export const handleListResourcesRequest: McpHandler = (request, extra) =>
+  withReplicaServerScope(() => listResourcesWithPrincipal(request, extra));
+export const handleListResourceTemplatesRequest: McpHandler = (request, extra) =>
+  withReplicaServerScope(() => listResourceTemplatesWithPrincipal(request, extra));
 export const handleGetPromptRequest: McpHandler = (request, extra) =>
-  withStdioOwnerScope(() => getPromptWithPrincipal(request, extra));
+  withReplicaServerScope(() => getPromptWithPrincipal(request, extra));
 export const handleReadResourceRequest: McpHandler = (request, extra) =>
-  withStdioOwnerScope(() => readResourceWithPrincipal(request, extra));
+  withReplicaServerScope(() => readResourceWithPrincipal(request, extra));
 
 // Create McpServer instance
 type CreateMcpServerOptions = {

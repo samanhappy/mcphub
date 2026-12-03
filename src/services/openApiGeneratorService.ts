@@ -10,7 +10,7 @@ import { filterHostedTools } from './hostedAuthService.js';
 import { isReservedStagingName } from './fileStaging/tools.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
 import { RequestContextService } from './requestContextService.js';
-import type { getToolPolicy } from './toolPolicyService.js';
+import { getToolPolicy } from './toolPolicyService.js';
 import { collectDefinitions, toOpenApiSchema } from '../utils/openApiSchema.js';
 
 /**
@@ -222,10 +222,12 @@ export async function generateOpenAPISpec(
 
   // Apply group filter if specified
   const groupConfig: Map<string, string[] | 'all'> = new Map();
+  let resolvedGroupId: string | undefined;
   if (options.groupFilter) {
     const { getGroupByIdOrName } = await import('./groupService.js');
     const group = await getGroupByIdOrName(options.groupFilter);
     if (group) {
+      resolvedGroupId = group.id;
       // Extract server names and their tool configurations from group
       const groupServerNames: string[] = [];
       for (const server of group.servers) {
@@ -245,6 +247,10 @@ export async function generateOpenAPISpec(
     }
   }
 
+  const legacyPolicy = options.scope
+    ? undefined
+    : await getToolPolicy(undefined, resolvedGroupId);
+
   // Collect all tools from filtered servers
   const allTools: Array<{ tool: Tool; serverName: string }> = [];
 
@@ -258,7 +264,7 @@ export async function generateOpenAPISpec(
     // Apply group-specific tool filtering if group filter is specified
     let filteredTools = options.scope
       ? getScopedOpenAPITools(options.scope, serverInfo.name, tools)
-      : tools;
+      : legacyPolicy!.filterTools(serverInfo.name, tools);
     if (options.groupFilter && groupConfig.has(serverInfo.name)) {
       const allowedTools = groupConfig.get(serverInfo.name);
       if (allowedTools !== 'all') {
@@ -315,10 +321,16 @@ export async function generateOpenAPISpec(
       options.scope ? undefined : `http://localhost:${config.port}`,
     ) ||
     '';
-  const routeName = options.scope?.routeName;
-  const serverPath = options.scope
-    ? `/openapi${routeName ? `/${encodeURIComponent(routeName)}` : ''}`
-    : '/api';
+  const enableGroupNameRoute = systemConfig?.routing?.enableGroupNameRoute ?? true;
+  const legacyGroupRoute =
+    resolvedGroupId && options.groupFilter
+      ? enableGroupNameRoute
+        ? options.groupFilter
+        : resolvedGroupId
+      : undefined;
+  const routeName = options.scope?.routeName ?? legacyGroupRoute;
+  const encodedRoute = routeName ? `/${encodeURIComponent(routeName)}` : '';
+  const serverPath = options.scope ? `/openapi${encodedRoute}` : `/api${encodedRoute}`;
   const serverUrl = `${baseUrl}${config.basePath}${serverPath}`;
 
   // Generate OpenAPI document
