@@ -394,9 +394,12 @@ function serverConfigToTemplate(config: ServerConfig): {
 /**
  * Export configuration as a shareable template.
  *
- * When `options.requestingUser` is a non-admin, servers and groups are
- * filtered with the same ownership/visibility rules as every other read path
- * (GHSA-p589-v5cm-35qg) so a user can only export what they can already see.
+ * When `options.requestingUser` is provided:
+ * - Groups follow visibility/ownership filtering (GHSA-p589-v5cm-35qg).
+ * - Server configurations require `server.config.read` (owner or admin),
+ *   matching `serverConfigPresenter` so shared consumers cannot export
+ *   connection URLs, commands, args, headers, proxy, OAuth, or OpenAPI configs
+ *   for servers they do not own.
  */
 export async function exportTemplate(options: TemplateExportOptions): Promise<ConfigTemplate> {
   const serverDao = getServerDao();
@@ -405,16 +408,25 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const allServers = await serverDao.findAll();
   const allGroups = await groupDao.findAll();
 
-  // Apply visibility filtering for non-admin callers. No requestingUser means
-  // a trusted system caller — keep the legacy unfiltered behavior.
-  const visibleServers: ServerConfigWithName[] =
-    options.requestingUser && !options.requestingUser.isAdmin
-      ? getDataService().filterData(allServers, options.requestingUser)
-      : allServers;
-  const visibleGroups: IGroup[] =
-    options.requestingUser && !options.requestingUser.isAdmin
-      ? getDataService().filterData(allGroups, options.requestingUser)
-      : allGroups;
+  // Apply authorization filtering whenever requestingUser is specified. Only
+  // `requestingUser === undefined` represents a trusted system caller; explicit
+  // `null` or empty-username principals fail closed uniformly across servers
+  // and groups.
+  const hasRequestingUser = options.requestingUser !== undefined;
+  const requestingUser = options.requestingUser;
+  const hasValidPrincipal = Boolean(requestingUser?.username);
+  const exportableServers: ServerConfigWithName[] = hasRequestingUser
+    ? allServers.filter((server) =>
+        authorizationService.can('server.config.read', server, requestingUser),
+      )
+    : allServers;
+  const visibleGroups: IGroup[] = hasRequestingUser
+    ? !hasValidPrincipal
+      ? []
+      : requestingUser!.isAdmin
+        ? allGroups
+        : getDataService().filterData(allGroups, requestingUser!)
+    : allGroups;
 
   // Determine which groups to include (only among groups the caller can see)
   const selectedGroups = options.groupIds?.length
@@ -447,8 +459,9 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
 
   const templateServers: Record<string, TemplateServerConfig> = Object.create(null);
   const allEnvVars: string[] = [];
-  const includedServers = visibleServers.filter(
-    (server) => referencedServerNames.has(server.name) &&
+  const includedServers = exportableServers.filter(
+    (server) =>
+      referencedServerNames.has(server.name) &&
       (options.includeDisabledServers || server.enabled !== false),
   );
   const includedServerNames = new Set(includedServers.map(({ name }) => name));
@@ -456,8 +469,8 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   for (const server of includedServers) {
     const { templateConfig, envVars } = serverConfigToTemplate(server);
     if (
-      !options.requestingUser ||
-      authorizationService.can('server.config.read', server, options.requestingUser)
+      !hasRequestingUser ||
+      authorizationService.can('server.config.read', server, requestingUser)
     ) {
       for (const field of SERVER_VALUE_FIELDS) {
         const visible = visibleServerValueKeys(server, field);
@@ -532,10 +545,12 @@ export async function exportGroupTemplate(
   const group = await groupDao.findById(groupId);
   if (!group) return null;
 
-  if (requestingUser && !requestingUser.isAdmin) {
-    const visible = getDataService()
-      .filterData([group], requestingUser);
-    if (visible.length === 0) return null;
+  if (requestingUser !== undefined) {
+    if (!requestingUser?.username) return null;
+    if (!requestingUser.isAdmin) {
+      const visible = getDataService().filterData([group], requestingUser);
+      if (visible.length === 0) return null;
+    }
   }
 
   return exportTemplate({

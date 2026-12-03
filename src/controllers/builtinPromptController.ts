@@ -2,16 +2,23 @@ import { Request, Response } from 'express';
 import { ApiResponse, BuiltinPrompt } from '../types/index.js';
 import { getBuiltinPromptDao } from '../dao/index.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
-import { validPublicationGroups } from '../services/builtinPublication.js';
+import {
+  filterVisibleBuiltinItems,
+  presentVisibleBuiltinItem,
+  validPublicationGroups,
+} from '../services/builtinPublication.js';
 import { broadcastPromptListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 
 /**
- * List all built-in prompts
+ * List built-in prompts visible to the requesting user
  */
-export const listBuiltinPrompts = async (_req: Request, res: Response): Promise<void> => {
+export const listBuiltinPrompts = async (req: Request, res: Response): Promise<void> => {
   try {
-    const prompts = await getBuiltinPromptDao().findAll();
+    const prompts = await filterVisibleBuiltinItems(
+      await getBuiltinPromptDao().findAll(),
+      (req as any).user,
+    );
     const response: ApiResponse<BuiltinPrompt[]> = {
       success: true,
       data: prompts,
@@ -32,7 +39,10 @@ export const listBuiltinPrompts = async (_req: Request, res: Response): Promise<
 export const getBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const prompt = await getBuiltinPromptDao().findById(id);
+    const prompt = await presentVisibleBuiltinItem(
+      await getBuiltinPromptDao().findById(id),
+      (req as any).user,
+    );
     if (!prompt) {
       res.status(404).json({ success: false, message: 'Built-in prompt not found' });
       return;

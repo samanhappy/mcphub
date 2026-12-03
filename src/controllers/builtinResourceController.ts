@@ -3,16 +3,23 @@ import { ApiResponse, BuiltinResource } from '../types/index.js';
 import { getBuiltinResourceDao } from '../dao/index.js';
 import { handleReadResourceRequest } from '../services/mcpService.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
-import { validPublicationGroups } from '../services/builtinPublication.js';
+import {
+  filterVisibleBuiltinItems,
+  presentVisibleBuiltinItem,
+  validPublicationGroups,
+} from '../services/builtinPublication.js';
 import { broadcastResourceListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 
 /**
- * List all built-in resources
+ * List built-in resources visible to the requesting user
  */
-export const listBuiltinResources = async (_req: Request, res: Response): Promise<void> => {
+export const listBuiltinResources = async (req: Request, res: Response): Promise<void> => {
   try {
-    const resources = await getBuiltinResourceDao().findAll();
+    const resources = await filterVisibleBuiltinItems(
+      await getBuiltinResourceDao().findAll(),
+      (req as any).user,
+    );
     const response: ApiResponse<BuiltinResource[]> = {
       success: true,
       data: resources,
@@ -33,7 +40,10 @@ export const listBuiltinResources = async (_req: Request, res: Response): Promis
 export const getBuiltinResource = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const resource = await getBuiltinResourceDao().findById(id);
+    const resource = await presentVisibleBuiltinItem(
+      await getBuiltinResourceDao().findById(id),
+      (req as any).user,
+    );
     if (!resource) {
       res.status(404).json({ success: false, message: 'Built-in resource not found' });
       return;
@@ -143,25 +153,35 @@ export const deleteBuiltinResource = async (req: Request, res: Response): Promis
  */
 export const readResource = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { uri } = req.body;
-    if (!uri) {
+    const user = (req as any).user;
+    if (!user?.username) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
+    const uri = req.body && typeof req.body === 'object' ? req.body.uri : undefined;
+    if (typeof uri !== 'string' || !uri) {
       res.status(400).json({ success: false, message: 'uri is required' });
       return;
     }
-    // Dashboard catalog reads are independent of an item's MCP publication scope.
+    // Administrators can preview any enabled built-in resource; non-admin
+    // callers can only read enabled built-in resources published globally or
+    // to at least one group visible to them.
     const resource = await getBuiltinResourceDao().findByUri(uri);
-    const result =
+    const visibleBuiltin =
       resource && resource.enabled !== false
-        ? {
-            contents: [
-              {
-                uri: resource.uri,
-                mimeType: resource.mimeType || 'text/plain',
-                text: resource.content,
-              },
-            ],
-          }
-        : await handleReadResourceRequest({ params: { uri } }, {});
+        ? await presentVisibleBuiltinItem(resource, user)
+        : null;
+    const result = visibleBuiltin
+      ? {
+          contents: [
+            {
+              uri: visibleBuiltin.uri,
+              mimeType: visibleBuiltin.mimeType || 'text/plain',
+              text: visibleBuiltin.content,
+            },
+          ],
+        }
+      : await handleReadResourceRequest({ params: { uri } }, {});
     const response: ApiResponse = { success: true, data: result };
     res.json(response);
   } catch (error) {
