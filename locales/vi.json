@@ -475,6 +475,7 @@
     "documentationLink": "Tài liệu"
   },
   "status": {
+    "requestScoped": "Kết nối theo yêu cầu",
     "sleeping": "Đang ngủ",
     "sleepingDescription": "Máy chủ theo yêu cầu - sẽ tự động khởi động khi có lệnh gọi công cụ",
     "online": "Trực tuyến",

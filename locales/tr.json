@@ -475,6 +475,7 @@
     "documentationLink": "Dokümanlar"
   },
   "status": {
+    "requestScoped": "İstek başına bağlantı",
     "sleeping": "Uykuda",
     "sleepingDescription": "Talep üzerine sunucu - bir araç çağrıldığında otomatik olarak başlar",
     "online": "Çevrimiçi",

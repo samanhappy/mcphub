@@ -10,6 +10,7 @@ import { NodeStreamableHTTPServerTransport, toNodeHandler } from '@modelcontextp
 import { clearSettingsCache, getNameSeparator } from '../../src/config/index.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import {
   cleanupAllServers,
   getServerByName,
@@ -64,9 +65,9 @@ beforeAll(async () => {
   app = express();
   app.use(express.json());
   const routes = ['/mcp', '/mcp/:group'];
-  app.post(routes, sseUserContextMiddleware, handleMcpPostRequest);
-  app.get(routes, sseUserContextMiddleware, handleMcpOtherRequest);
-  app.delete(routes, sseUserContextMiddleware, handleMcpOtherRequest);
+  app.post(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
+  app.get(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
+  app.delete(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
 
   // Modern 2026-07-28 upstream matching arr-mcp v2.6.1's `declared.extensions` check
   const modernArrHandler = toNodeHandler(

@@ -1,4 +1,13 @@
 import { isPublishedBuiltin } from './builtinPublication.js';
+import {
+  createRequestScopedTransport,
+  hasRegisteredRequestScopedStrategies,
+  isRequestScopedOperationSupported,
+  isRequestScopedTarget,
+  protectRequestScopedClient,
+  requiresRequestCredentials,
+  type RequestScopedCredential,
+} from './requestScopedRuntime.js';
 import { createToolHandlers, findToolOnServer } from './mcpTools.js';
 import { createPromptHandlers, normalizePromptForList } from './mcpPrompts.js';
 import {
@@ -1765,15 +1774,15 @@ export const summarizeServerConnections = (
 };
 
 export const getServerConnectionStats = (): ServerConnectionStats => {
-  // Personal definitions have no shared connection whose readiness can be checked.
+  // Per-principal and request-scoped definitions have no shared connection whose readiness can be checked.
   return summarizeServerConnections(
-    serverInfos.filter((info) => !hasPersonalAuthentication(info.config)),
+    serverInfos.filter((info) => !requiresRequestCredentials(info.config)),
   );
 };
 
 export const getMetricsServerSnapshot = () =>
   serverInfos
-    .filter((info) => info.enabled !== false && !hasPersonalAuthentication(info.config))
+    .filter((info) => info.enabled !== false && !requiresRequestCredentials(info.config))
     .map((info) => ({ status: info.status, type: inferServerType(info.config) || 'unknown' }));
 
 // Returns true if all enabled servers are connected
@@ -1970,7 +1979,15 @@ export const createTransportFromConfig = async (
   conf: ServerConfig,
   principalUsername?: string,
   authorizationProvider?: MCPHubOAuthProvider,
+  credential?: RequestScopedCredential,
 ): Promise<any> => {
+  if (isRequestScopedTarget(conf) && !credential) {
+    throw new Error('Request-scoped access required');
+  }
+  if (credential && conf.type !== 'streamable-http') {
+    throw new Error('Request-scoped transport requires streamable-http');
+  }
+
   // Resolved before any transport branch, and only for a server that actually
   // stages: an unresolvable staging root fails this server closed. Starting the
   // child in the hub cwd instead would root an ssh/filesystem tool at /app,
@@ -1999,6 +2016,8 @@ export const createTransportFromConfig = async (
 
   if (conf.type === 'streamable-http') {
     const options: StreamableHTTPClientTransportOptions = {};
+    if (credential) return createRequestScopedTransport(conf, credential, allowInternal);
+
     let headers = conf.headers
       ? hasPersonalAuthentication(conf)
         ? conf.headers
@@ -2278,6 +2297,10 @@ const callToolWithReconnectInner = async (
     ...toolParams,
     arguments: withoutHiddenArguments(serverInfo, toolParams.name, toolParams.arguments),
   };
+
+  if (serverInfo.requestScoped) {
+    return client.callTool(toolParams, options || {});
+  }
 
   if (hasPersonalAuthentication(serverInfo.config)) {
     try {
@@ -2572,8 +2595,10 @@ export const initializeClientsFromSettings = async (
         continue;
       }
 
-      if (hasPersonalAuthentication(expandedConf)) {
-        validateCredentialTemplate(expandedConf);
+      if (requiresRequestCredentials(conf) || requiresRequestCredentials(expandedConf)) {
+        if (hasPersonalAuthentication(expandedConf)) {
+          validateCredentialTemplate(expandedConf);
+        }
         nextServerInfos.push({
           name,
           owner: expandedConf.owner,
@@ -3407,6 +3432,7 @@ export const getServersInfo = async (
         error,
         recovery,
         oauth,
+        config: runtimeConfig,
       }) => {
         const serverConfig = allServers.find((server) => server.name === name);
         const enabled = serverConfig ? serverConfig.enabled !== false : true;
@@ -3465,6 +3491,9 @@ export const getServersInfo = async (
           resources: resourcesWithEnabled,
           createTime,
           enabled,
+          ...(isRequestScopedTarget(runtimeConfig) || isRequestScopedTarget(serverConfig)
+            ? { requestScoped: true }
+            : {}),
           // Resolved npx/uvx package version + registry update hint (#1166).
           // Runtime state, kept at the top level like `version` so it can never
           // be round-tripped into a persisted ServerConfig.
@@ -4590,6 +4619,23 @@ const protectPersonalClient = <T extends object>(
     },
   });
 
+// Unlike closeServerRuntime, this waits for the transport so the request-owned
+// connection resources are released before the lease ends.
+const closeRequestScopedRuntime = async (info: ServerInfo): Promise<void> => {
+  const { client, transport } = info;
+  info.client = undefined;
+  info.transport = undefined;
+  try {
+    if (client?.transport === transport && client) await client.close();
+    else await transport?.close();
+  } catch {
+    logger.warn('Failed to close request-scoped upstream runtime');
+  }
+};
+
+const closePrincipalRuntime = async (info: ServerInfo): Promise<void> =>
+  info.requestScoped ? closeRequestScopedRuntime(info) : closeServerRuntime(info);
+
 // Personal runtimes never enter serverInfos or config exports. Their tool list
 // is added to the rows under the server name, the index the reindex endpoint
 // rebuilds from every binding.
@@ -4598,9 +4644,11 @@ const createPrincipalRuntime = async (
   resolvedConfig: ServerConfig,
   scope?: CapabilityScope,
   toolsOnly = false,
+  credential?: RequestScopedCredential,
 ): Promise<ServerInfo | undefined> => {
   const info: ServerInfo = {
     name,
+    requestScoped: credential !== undefined,
     principalUsername: scope?.username,
     owner: resolvedConfig.owner,
     visibility: resolvedConfig.visibility,
@@ -4608,7 +4656,9 @@ const createPrincipalRuntime = async (
     sharedWithUsers: resolvedConfig.sharedWithUsers,
     enabled: true,
     config: resolvedConfig,
-    options: resolvedConfig.options,
+    options: credential
+      ? { ...resolvedConfig.options, signal: credential.signal }
+      : resolvedConfig.options,
     status: 'connecting',
     error: null,
     tools: [],
@@ -4616,7 +4666,10 @@ const createPrincipalRuntime = async (
     resources: [],
     createTime: Date.now(),
   };
-  const cachedTools = await prepareCapabilitySnapshot(info, resolvedConfig, scope);
+  if (credential) requestDiscoveryInfos.add(info);
+  const cachedTools = info.requestScoped
+    ? undefined
+    : await prepareCapabilitySnapshot(info, resolvedConfig, scope);
   if (toolsOnly) {
     if (cachedTools === undefined) return undefined;
     info.tools = cachedTools.map((tool) => normalizeToolForCache(name, tool));
@@ -4627,6 +4680,9 @@ const createPrincipalRuntime = async (
     return info;
   }
   try {
+    if (credential && resolvedConfig.type !== 'streamable-http') {
+      throw new CredentialBindingError('Request-scoped upstream unavailable');
+    }
     if (resolvedConfig.type === 'openapi') {
       const personal = personalOAuthContexts.get(resolvedConfig);
       const provider = personal
@@ -4643,7 +4699,13 @@ const createPrincipalRuntime = async (
         inputSchema: cleanInputSchema(tool.inputSchema),
       }));
     } else {
-      const transport = await createTransportFromConfig(name, resolvedConfig, scope?.username);
+      const transport = await createTransportFromConfig(
+        name,
+        resolvedConfig,
+        scope?.username,
+        undefined,
+        credential,
+      );
       const client = new LegacyMcpClient(
         { name: `mcp-client-${name}`, version: '1.0.0' },
         {
@@ -4653,24 +4715,32 @@ const createPrincipalRuntime = async (
         },
       );
       info.transport = transport;
-      info.client = protectPersonalClient(client, info, resolvedConfig);
-      await connectClientWithDiagnostics(info.client, transport, resolvedConfig.options || {});
+      info.client = credential
+        ? protectRequestScopedClient(
+            client,
+            name,
+            resolvedConfig,
+            credential,
+            personalClientMethods,
+          )
+        : protectPersonalClient(client, info, resolvedConfig);
+      await connectClientWithDiagnostics(info.client, transport, info.options || {});
       const capabilities = client.getServerCapabilities();
       let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
-        const { tools } = await info.client.listTools({}, resolvedConfig.options);
+        const { tools } = await info.client.listTools({}, info.options);
         info.tools = preserveListFreshness(
           tools,
           tools.map((tool) => normalizeToolForCache(name, tool)),
         );
-        recordCapabilitySnapshot(info, tools);
+        if (!info.requestScoped) recordCapabilitySnapshot(info, tools);
         succeededPersonalCapabilities += 1;
       } else {
-        recordCapabilitySnapshot(info, []);
+        if (!info.requestScoped) recordCapabilitySnapshot(info, []);
       }
-      await flushCapabilitySnapshot(info);
+      if (!info.requestScoped) await flushCapabilitySnapshot(info);
       let personalSecondaryFailure: unknown;
-      if (capabilities?.prompts) {
+      if (!info.requestScoped && capabilities?.prompts) {
         try {
           const { prompts } = await client.listPrompts({}, resolvedConfig.options);
           info.prompts = preserveListFreshness(
@@ -4693,7 +4763,7 @@ const createPrincipalRuntime = async (
           }
         }
       }
-      if (capabilities?.resources) {
+      if (!info.requestScoped && capabilities?.resources) {
         // The raw client: the protected one holds the replica credential lock while listing.
         void refreshServerResourceTemplatesCache(
           () => info,
@@ -4723,7 +4793,7 @@ const createPrincipalRuntime = async (
       if (personalSecondaryFailure !== undefined && succeededPersonalCapabilities === 0) {
         throw personalSecondaryFailure;
       }
-      info.version = client.getServerVersion()?.version;
+      if (!info.requestScoped) info.version = client.getServerVersion()?.version;
       // Record the resolved npx/uvx package version backing this server.
       applyResolvedPackageVersion(info, resolvedConfig);
       client.onclose = () => {
@@ -4734,17 +4804,27 @@ const createPrincipalRuntime = async (
     // A credential server never connects globally, so this is the only place
     // its tools are seen outside a reindex. One user's list is not the whole
     // server's, so this only adds and refreshes rows; unchanged ones are skipped.
-    syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-      logger.warn(`[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`);
-    });
+    if (!info.requestScoped) {
+      void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
+        logger.warn(`[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`);
+      });
+    }
     return info;
   } catch (error) {
-    closeServerRuntime(info);
+    await closePrincipalRuntime(info);
     if (
       hasPersonalOAuth(resolvedConfig) &&
       personalOAuthContexts.get(resolvedConfig)?.config.oauth.pendingAuthorization
     )
       throw personalAuthorizationRequired(name);
+    if (credential) {
+      logger.warn('Failed to initialize request-scoped upstream runtime', {
+        serverName: name,
+        reason: credential.signal.aborted ? 'request_aborted' : 'connect_failed',
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      throw new CredentialBindingError('Request-scoped upstream unavailable');
+    }
     const failure = createUpstreamRequestError(name, 'connect', error, resolvedConfig);
     logger.error(failure.message);
     throw failure;
@@ -4752,8 +4832,9 @@ const createPrincipalRuntime = async (
 };
 
 const principalRuntimes = new PrincipalRuntimeService(
-  async (name, config, scope) => (await createPrincipalRuntime(name, config, scope))!,
-  closeServerRuntime,
+  async (name, config, scope, credential) =>
+    (await createPrincipalRuntime(name, config, scope, false, credential))!,
+  closePrincipalRuntime,
   (name, config, scope) => createPrincipalRuntime(name, config, scope, true),
 );
 
@@ -4838,6 +4919,7 @@ const withModernLists =
             if (
               info.status === 'connected' &&
               info.client?.getProtocolEra?.() === 'modern' &&
+              !info.requestScoped &&
               serverConfig?.passthroughHeaders?.some(isSafePassthroughHeader)
             ) {
               // Reuse neither snapshots nor pending work across forwarded identities.
@@ -4891,7 +4973,7 @@ const withModernLists =
           ...new Set([
             ...requestClients,
             ...[...scoped.values()]
-              .filter((info) => requestDiscoveryInfos.has(info))
+              .filter((info) => requestDiscoveryInfos.has(info) && !info.requestScoped)
               .flatMap((info) => (info.client ? [info.client] : [])),
           ]),
         ].map((client) =>
@@ -4909,7 +4991,7 @@ const withPrincipalServers =
     operation: 'list' | 'tools-list' | 'tool' | 'prompt' | 'resource',
   ): McpHandler =>
   async (request, extra) => {
-    if (!serverInfos.some((info) => hasPersonalAuthentication(info.config)))
+    if (!serverInfos.some((info) => requiresRequestCredentials(info.config)))
       return handler(request, extra);
     // Built-in content does not require an upstream credential.
     if (operation === 'prompt' && !extra?.server) {
@@ -4955,10 +5037,10 @@ const withPrincipalServers =
     // A call to a known target must not spawn or keep unrelated personal children alive.
     const selected =
       target && (operation === 'tool' || operation === 'prompt') ? [target] : candidates;
-    const templated = selected.filter((info) => hasPersonalAuthentication(info.config));
+    const templated = selected.filter((info) => requiresRequestCredentials(info.config));
     if (!templated.length) return handler(request, extra);
     const user = UserContextService.getInstance().getCurrentUser() as RequestPrincipal | null;
-    const releases: Array<() => void> = [];
+    const releases: Array<() => void | Promise<void>> = [];
     const scoped = createRequestServerProjection(serverInfos);
     const failures = new Map<string, Error>();
     try {
@@ -4973,11 +5055,21 @@ const withPrincipalServers =
               throw hasPersonalOAuth(info.config)
                 ? personalAuthorizationRequired(info.name)
                 : missingCredentialError(info.name);
-            const lease = await principalRuntimes.acquire(
-              info.name,
-              user,
-              operation === 'tools-list' ? 'tools' : 'live',
-            );
+            const lease = isRequestScopedTarget(info.config)
+              ? await principalRuntimes.acquireRequestScoped(
+                  info.name,
+                  user,
+                  isRequestScopedOperationSupported(info.config!, operation)
+                    ? RequestContextService.getInstance().getRequestContext()?.requestScopedGrants
+                    : undefined,
+                  extra?.mcpReq?.signal,
+                  operation,
+                )
+              : await principalRuntimes.acquire(
+                  info.name,
+                  user,
+                  operation === 'tools-list' ? 'tools' : 'live',
+                );
             releases.push(lease.release);
             scoped.set(info.name, lease.info);
           } catch (error) {
@@ -5013,7 +5105,7 @@ const withPrincipalServers =
       if (
         operation === 'tool' &&
         extra?.server &&
-        hasPersonalAuthentication(scoped.get(extra.server)?.config)
+        requiresRequestCredentials(scoped.get(extra.server)?.config)
       ) {
         const prefix = `${extra.server}${getNameSeparator()}`;
         if (typeof requestedName === 'string' && !requestedName.startsWith(prefix)) {
@@ -5052,7 +5144,7 @@ const withPrincipalServers =
       }
       return result;
     } finally {
-      for (const release of releases) release();
+      await Promise.all(releases.map((release) => release()));
     }
   };
 
@@ -5106,8 +5198,10 @@ const listProjectionInputs = async (group: string | undefined, field: ListField)
 const withCacheHints =
   (handler: McpHandler, passthroughTtl = false, listField?: ListField): McpHandler =>
   async (request, extra) => {
-    if (!RequestContextService.getInstance().getRequestContext()?.stateless) {
-      return handler(request, extra);
+    const context = RequestContextService.getInstance().getRequestContext();
+    if (!context?.stateless) return handler(request, extra);
+    if (context.requestScopedGrants) {
+      return { ...(await handler(request, extra)), ttlMs: 0, cacheScope: 'private' };
     }
     const startedAt = performance.now();
     const group = getMcpRequestGroup(extra);
@@ -5201,7 +5295,7 @@ const withToolPolicy = async (
             (tool) => normalizeToolNameForServer(info.name, tool.name) === request.params?.name,
           )
         : // Until discovery disambiguates a raw meta-name, require it to be authorized too.
-          hasPersonalAuthentication(info.config) &&
+          requiresRequestCredentials(info.config) &&
           policy.authorize(info.name, request.params?.name).decision === 'deny',
     );
   const wrapper =
@@ -5243,7 +5337,7 @@ const withToolPolicy = async (
       targetCall &&
       direct &&
       !preflightInfo(info).tools.length &&
-      hasPersonalAuthentication(info.config)
+      requiresRequestCredentials(info.config)
     ) {
       // Without a catalog, both raw and prefixed/wrapper interpretations must be allowed.
       for (const alternative of [requested, request.params?.name]) {
@@ -5284,6 +5378,7 @@ const withToolPolicy = async (
       policy: denied.decision,
       sourceIp: context.getRequestContext()?.remoteAddress,
       hasCredentialTemplate: hasPersonalAuthentication(denied.server.config),
+      requestScoped: isRequestScopedTarget(denied.server.config),
     });
     return {
       content: [{ type: 'text', text: `Error: Tool not available: ${requested}` }],
@@ -5347,6 +5442,14 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
     const live = byName.get(info.name);
     if (!live || live.enabled === false) continue;
     if (hasPersonalAuthentication(live) !== hasPersonalAuthentication(info.config)) continue;
+    if (
+      hasRegisteredRequestScopedStrategies() &&
+      (isRequestScopedTarget(await expandServerConfig(live)) !==
+        isRequestScopedTarget(info.config) ||
+        (isRequestScopedTarget(live) && !isRequestScopedTarget(info.config)))
+    ) {
+      continue;
+    }
     const stdio = runsOwnedStdio(live) ? live : info.config;
     if (runsOwnedStdio(stdio)) {
       const owner = stdio.owner;

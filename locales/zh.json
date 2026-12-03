@@ -475,6 +475,7 @@
     "documentationLink": "文档"
   },
   "status": {
+    "requestScoped": "按请求连接",
     "sleeping": "休眠",
     "sleepingDescription": "按需启动服务器 - 调用工具时将自动启动",
     "online": "在线",

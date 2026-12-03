@@ -475,6 +475,7 @@
     "documentationLink": "Documentación"
   },
   "status": {
+    "requestScoped": "Conexión por solicitud",
     "sleeping": "En suspensión",
     "sleepingDescription": "Servidor bajo demanda: se iniciará automáticamente cuando se llame a una herramienta",
     "online": "En línea",

@@ -3,6 +3,7 @@ import { Request } from 'express';
 import ipaddr from 'ipaddr.js';
 import type { BearerKeyKind } from '../types/index.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
+import type { RequestScopedGrantSet } from './requestScopedRuntime.js';
 
 /**
  * Request context interface for MCP request handling
@@ -25,6 +26,8 @@ export interface RequestContext {
   /** Server names hidden from a system bearer key with accessType 'exclude'. */
   excludedServers?: string[];
   hostedAuth?: HostedAuthContext;
+  /** Opaque per-strategy grants derived from a verified inbound token. */
+  requestScopedGrants?: RequestScopedGrantSet;
 }
 
 const normalizeRemoteAddress = (remoteAddress?: string): string | undefined => {

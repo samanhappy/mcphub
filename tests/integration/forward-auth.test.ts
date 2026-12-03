@@ -9,16 +9,26 @@ import request from 'supertest';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import type { CryptoKey } from 'jose';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { getUserDao, JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import {
+  getSystemConfigDao,
+  getUserDao,
+  JsonFileDaoFactory,
+  setDaoFactory,
+} from '../../src/dao/DaoFactory.js';
 import { auth } from '../../src/middlewares/auth.js';
 import { getBetterAuthUser } from '../../src/controllers/betterAuthController.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { handleMcpPostRequest, transports } from '../../src/services/sseService.js';
 import { cleanupAllServers, initializeClientsFromSettings } from '../../src/services/mcpService.js';
-import { resetForwardAuthStateForTests } from '../../src/services/forwardAuthService.js';
+import {
+  authenticateForwardAuthToken,
+  resetForwardAuthStateForTests,
+} from '../../src/services/forwardAuthService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { RequestContextService } from '../../src/services/requestContextService.js';
 import { clearSettingsCache } from '../../src/config/index.js';
+import { logger } from '../../src/utils/logger.js';
 import { createUserToken } from '../utils/testHelpers.js';
 import type { McpSettings } from '../../src/types/index.js';
 
@@ -170,8 +180,8 @@ beforeAll(async () => {
     res.json({ user: (req as any).user });
   });
   app.get('/api/better-auth/user', auth, getBetterAuthUser);
-  app.post('/mcp', sseUserContextMiddleware, handleMcpPostRequest);
-  app.post('/:user/mcp', sseUserContextMiddleware, handleMcpPostRequest);
+  app.post('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
+  app.post('/:user/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
   hubServer = await listen(app);
   hubUrl = `http://127.0.0.1:${(hubServer.address() as { port: number }).port}`;
 });
@@ -194,6 +204,36 @@ afterAll(async () => {
   delete process.env.FORWARD_AUTH_AUTO_CREATE;
   clearSettingsCache();
   JsonFileDaoFactory.getInstance().resetInstances();
+});
+
+test('only passes verified and mapped claims to an optional request consumer', async () => {
+  const config = await getSystemConfigDao().get();
+  const consume = jest.fn();
+  const claims = { username: 'verified.context', email: 'verified.context@example.test' };
+  const valid = await signToken({ sub: 'verified-context', claims });
+  const invalid = await signToken({ sub: 'verified-context', claims, audience: 'other' });
+
+  expect((await authenticateForwardAuthToken(invalid, config, consume)).status).toBe('rejected');
+  expect(consume).not.toHaveBeenCalled();
+  expect((await authenticateForwardAuthToken(valid, config, consume)).status).toBe('authenticated');
+  expect(consume).toHaveBeenCalledWith(expect.objectContaining({ sub: 'verified-context' }), valid);
+
+  const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+  const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+  try {
+    const throwingResult = await authenticateForwardAuthToken(valid, config, (_payload, token) => {
+      throw new Error(`strategy failed with raw token ${token}`);
+    });
+    expect(throwingResult).toEqual({
+      status: 'rejected',
+      reason: 'verified token consumer failed',
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(valid);
+  } finally {
+    errorSpy.mockRestore();
+    warnSpy.mockRestore();
+  }
 });
 
 describe('forward auth (JWKS) on the dashboard API', () => {

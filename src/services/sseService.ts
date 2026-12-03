@@ -46,6 +46,10 @@ import {
 import type { HostedAuthContext } from './hostedAuthService.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import { authenticateForwardAuthToken } from './forwardAuthService.js';
+import {
+  grantRequestScopedAccess,
+  type RequestScopedGrantSet,
+} from './requestScopedRuntime.js';
 import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
@@ -192,6 +196,7 @@ type BearerAuthResult =
       kind?: BearerKeyKind;
       excludedServerNames?: string[];
       hostedAuth?: HostedAuthContext;
+      requestScopedGrants?: RequestScopedGrantSet;
     }
   | {
       valid: false;
@@ -481,6 +486,7 @@ const oauthUserResult = (req: Request, user: IUser): BearerAuthResult => {
 export const validateBearerAuth = async (
   req: Request,
   resolvedGroup?: IGroup | null,
+  stateless = false,
 ): Promise<BearerAuthResult> => {
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -532,9 +538,15 @@ export const validateBearerAuth = async (
 
   // Forward auth runs before keys and OAuth tokens: a JWT from the configured
   // issuer either authenticates here or is rejected, with no fallback.
+  let requestScopedGrants: RequestScopedGrantSet | undefined;
   const forwardAuthResult = await authenticateForwardAuthToken(
     getForwardAuthTokenFromHeaders(req.headers, systemConfig),
     systemConfig,
+    stateless
+      ? (payload, token) => {
+          requestScopedGrants = grantRequestScopedAccess(payload, token);
+        }
+      : undefined,
   );
   if (forwardAuthResult.status === 'rejected') {
     return { valid: false, reason: 'invalid' };
@@ -549,6 +561,7 @@ export const validateBearerAuth = async (
       valid: true,
       user: forwardAuthResult.user,
       keyName: FORWARD_AUTH_METHOD_LABEL,
+      requestScopedGrants,
     };
   }
 
@@ -1006,7 +1019,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   }
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, !legacyRequest);
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;
@@ -1055,6 +1068,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
 
       const context = requestContextService.getRequestContext()!;
       context.stateless = true;
+      context.requestScopedGrants = bearerAuthResult.requestScopedGrants;
       context.sessionId = undefined;
       const requestMeta = (Array.isArray(req.body) ? req.body[0] : req.body)?.params?._meta;
       context.clientCapabilities = requestMeta?.['io.modelcontextprotocol/clientCapabilities'];
@@ -1064,7 +1078,10 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
         bearerAuthResult.keyName === FORWARD_AUTH_METHOD_LABEL
           ? getForwardAuthTokenFromHeaders(req.headers, systemConfig)
           : getBearerTokenFromHeaders(req.headers, systemConfig);
-      if (token && (systemConfig?.routing?.enableBearerAuth ?? true)) {
+      if (
+        token &&
+        (context.requestScopedGrants || (systemConfig?.routing?.enableBearerAuth ?? true))
+      ) {
         context.clientStateScope = createHash('sha256')
           .update(JSON.stringify([token, username || '', group || '']))
           .digest('hex');

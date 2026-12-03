@@ -710,13 +710,14 @@ const ServerCard = ({
 
           {/* Status */}
           <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
-            {server.config?.oauth?.identityMode === 'personal' ? (
+            {!server.requestScoped && server.config?.oauth?.identityMode === 'personal' ? (
               <PersonalOAuthControls serverName={server.name} enabled={enabled} />
             ) : (
               <ServerStatusDot
                 status={server.status}
                 enabled={server.enabled}
                 startOnDemand={server.config?.startOnDemand === true}
+                requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
                 className="hub-server-card-status"
               />
@@ -754,7 +755,7 @@ const ServerCard = ({
             ) : (
               <span style={{ color: 'var(--hub-ink-3)', fontSize: 12 }}>—</span>
             )}
-            {server.config?.type !== 'openapi' && (
+            {!server.requestScoped && server.config?.type !== 'openapi' && (
               <span className="hub-server-card-protocol" title={t('server.protocolVersion')}>
                 MCP{' '}
                 {enabled && server.status === 'connected' && server.protocolVersion ? (

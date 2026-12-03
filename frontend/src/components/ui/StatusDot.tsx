@@ -42,6 +42,7 @@ interface ServerStatusDotProps {
   status: ServerStatus;
   enabled?: boolean;
   startOnDemand?: boolean;
+  requestScoped?: boolean;
   onAuthClick?: (e: React.MouseEvent) => void;
   className?: string;
 }
@@ -50,12 +51,16 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   status,
   enabled,
   startOnDemand,
+  requestScoped,
   onAuthClick,
   className,
 }) => {
   const { t } = useTranslation();
   if (enabled === false) {
     return <StatusDot kind="muted" label={t('server.disable') || 'Disabled'} className={className} />;
+  }
+  if (requestScoped) {
+    return <StatusDot kind="muted" label={t('status.requestScoped')} className={className} />;
   }
   // On-demand servers that are disconnected are "sleeping", not offline
   if (startOnDemand && status === 'disconnected') {

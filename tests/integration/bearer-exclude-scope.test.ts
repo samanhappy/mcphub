@@ -9,6 +9,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { getGroupDao } from '../../src/dao/index.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import {
   handleMcpOtherRequest,
   handleMcpPostRequest,
@@ -170,10 +171,10 @@ beforeAll(async () => {
 
   app = express();
   app.use(express.json());
-  app.post('/mcp', sseUserContextMiddleware, handleMcpPostRequest);
-  app.get('/mcp', sseUserContextMiddleware, handleMcpOtherRequest);
-  app.delete('/mcp', sseUserContextMiddleware, handleMcpOtherRequest);
-  app.post('/mcp/:group', sseUserContextMiddleware, handleMcpPostRequest);
+  app.post('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
+  app.get('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
+  app.delete('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
+  app.post('/mcp/:group', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
 
   initMiddlewares(app);
   await initRoutes(app);
