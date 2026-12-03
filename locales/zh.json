@@ -1000,6 +1000,7 @@
     "descriptionUpdateFailed": "更新工具描述失败",
     "descriptionModifiedBadge": "已修改",
     "defaultDescriptionLabel": "默认描述",
+    "advancedSettings": "高级设置",
     "visibleParams": "向模型展示的参数",
     "visibleParamsHelp": "未勾选的参数会从模型收到的 schema 中移除，并从其调用参数中丢弃。必填参数（*）不能隐藏。",
     "skipResultCompression": "跳过结果压缩",

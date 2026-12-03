@@ -1012,9 +1012,6 @@ const ServerCard = ({
                 </p>
               </section>
             )}
-            {isStdioServer && canManage && (
-              <ServerStagingEditor server={server} onSaved={onRefresh} />
-            )}
             {/* Capability tabs + endpoint on same row */}
             <div className="flex items-center gap-1 mb-2 flex-wrap">
               {capabilitySummaries.map((tab) => {
@@ -1110,6 +1107,17 @@ const ServerCard = ({
                 </div>
               </div>
             </div>
+
+            {isStdioServer && canManage && (
+              <details className="mb-2">
+                <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
+                  {t('settings.fileStagingTitle')}
+                </summary>
+                <div className="mt-2">
+                  <ServerStagingEditor server={server} onSaved={onRefresh} />
+                </div>
+              </details>
+            )}
 
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (
