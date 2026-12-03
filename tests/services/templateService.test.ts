@@ -233,19 +233,31 @@ describe('templateService', () => {
       expect(template.servers.s2).not.toHaveProperty('tags');
     });
 
-    it('preserves opted-in values and uses key-based placeholders for hidden values', async () => {
+    it('preserves standalone variable references and replaces hidden literal values', async () => {
       mockServerDao.findAll.mockResolvedValue([
-        { name: 's1', command: 'npx', env: { TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' }, visibleValues: { env: ['REGION'] } },
+        {
+          name: 's1',
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          env: { TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' },
+          headers: { 'X-Key': '$HEADER_TOKEN', Authorization: 'synthetic ${OTHER_TOKEN}' },
+          visibleValues: { env: ['REGION'] },
+        },
       ]);
-      mockGroupDao.findAll.mockResolvedValue([
-        { id: 'g1', name: 'G', servers: ['s1'] },
-      ]);
+      mockGroupDao.findAll.mockResolvedValue([{ id: 'g1', name: 'G', servers: ['s1'] }]);
 
       const template = await exportTemplate({ name: 'Test' });
 
-      expect(template.servers['s1'].env?.TOKEN).toBe('${MCPHUB_S1_ENV_TOKEN}');
-      expect(template.servers['s1'].env?.REGION).toBe('us-east-1');
-      expect(template.requiredEnvVars).toContain('MCPHUB_S1_ENV_TOKEN');
+      expect(template.servers.s1.env).toEqual({ TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' });
+      expect(template.servers.s1.headers).toEqual({
+        'X-Key': '$HEADER_TOKEN',
+        Authorization: '${MCPHUB_S1_HEADER_AUTHORIZATION}',
+      });
+      expect(template.requiredEnvVars).toEqual([
+        'HEADER_TOKEN',
+        'MCPHUB_S1_HEADER_AUTHORIZATION',
+        'MY_TOKEN',
+      ]);
     });
 
     it('should strip Authorization headers', async () => {
@@ -288,7 +300,6 @@ describe('templateService', () => {
           name: 'other',
           url: 'https://example.com/b',
           headers: { 'X-Custom': '${MCPHUB_REMOTE_HEADER_X_KEY}' },
-          visibleValues: { headers: ['X-Custom'] },
         },
       ]);
       mockGroupDao.findAll.mockResolvedValue([

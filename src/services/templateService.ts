@@ -34,6 +34,11 @@ function extractPlaceholderName(value: string): string | null {
   return match ? match[1] : null;
 }
 
+function extractStandaloneVariable(value: string): string | undefined {
+  const match = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Z_][A-Z0-9_]*))$/.exec(value);
+  return match?.[0] === value ? match[1] ?? match[2] : undefined;
+}
+
 function toPlaceholderName(value: string, fallback: string): string {
   const normalized = value
     .toUpperCase()
@@ -78,7 +83,7 @@ function exportServerValues(
   const sanitized = Object.fromEntries(
     Object.entries(values).map(([key, value]) => {
       if (visible.has(key)) {
-        const placeholder = extractPlaceholderName(value);
+        const placeholder = extractStandaloneVariable(value);
         if (placeholder) placeholders.push(placeholder);
         return [key, value];
       }
@@ -454,9 +459,11 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
     ) {
       for (const field of SERVER_VALUE_FIELDS) {
         const visible = visibleServerValueKeys(server, field);
-        if (visible.length) {
+        if (server[field]) {
           templateConfig[field] = Object.fromEntries(
-            Object.entries(server[field] ?? {}).filter(([key]) => visible.includes(key)),
+            Object.entries(server[field]).filter(
+              ([key, value]) => visible.includes(key) || extractStandaloneVariable(value),
+            ),
           );
         }
       }
