@@ -162,6 +162,8 @@ export const getAppDataSource = (): DataSource => {
   return scopedDataSource(appDataSource);
 };
 
+export const isDatabaseInitialized = (): boolean => Boolean(appDataSource?.isInitialized);
+
 // Reconnect the database using the current DataSource configuration
 export const reconnectDatabase = async (): Promise<DataSource> => {
   try {

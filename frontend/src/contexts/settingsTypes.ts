@@ -20,6 +20,7 @@ export type SettingsSectionKey =
   | 'fakeIpExceptions'
   | 'allowedCidrs'
   | 'storeToolPayload'
+  | 'auditRetention'
   | 'skillImportProxy'
   | 'allowUserSkillImport'
   | 'exportConfig'
@@ -204,6 +205,9 @@ export interface SystemSettings {
     activityLog?: {
       storeToolPayload?: boolean;
     };
+    audit?: {
+      retentionDays?: number;
+    };
   };
   bearerKeys?: BearerKey[];
 }
@@ -243,6 +247,7 @@ export interface RuntimeSettingsContextValue {
   fakeIpExceptions: FakeIpException[];
   allowedCidrs: string[];
   storeToolPayload: boolean;
+  auditRetentionDays: number;
   initialLoading: boolean;
   error: string | null;
 }
@@ -309,6 +314,7 @@ export interface SettingsActionsContextValue {
   updateFakeIpExceptions: (value: FakeIpException[]) => Promise<boolean>;
   updateAllowedCidrs: (value: string[]) => Promise<boolean>;
   updateStoreToolPayload: (value: boolean) => Promise<boolean | undefined>;
+  updateAuditRetentionDays: (value: number) => Promise<boolean | undefined>;
   exportMCPSettings: (
     serverName?: string,
   ) => Promise<ApiResponse<ExportedMcpSettingsData> | undefined>;

@@ -638,6 +638,7 @@
     "cloud": "Chợ đám mây (Cloud Market)",
     "logs": "Nhật ký (Logs)",
     "activity": "Hoạt động",
+    "audit": "Kiểm toán",
     "workspace": "Không gian làm việc",
     "capabilities": "Khả năng",
     "system": "Hệ thống",
@@ -1331,6 +1332,11 @@
     "storeToolPayload": "Lưu Trữ Payload gọi Công cụ",
     "storeToolPayloadDescription": "Khi được bật, đầu vào và đầu ra đầy đủ của mỗi lần gọi công cụ sẽ được lưu trong nhật ký hoạt động. Các payload công cụ được lưu nguyên văn (verbatim) mà không bị che giấu (redaction); hãy tắt tính năng này nếu đối số công cụ có thể chứa dữ liệu nhạy cảm và không nên được lưu trữ lâu dài.",
     "storeToolPayloadUpdateFailed": "Cập nhật thiết lập lưu trữ payload công cụ thất bại",
+    "auditRetentionDaysLabel": "Thời gian lưu nhật ký kiểm toán (ngày)",
+    "auditRetentionDaysDescription": "Số ngày lưu giữ sự kiện kiểm toán cấu hình và truy cập trong PostgreSQL (1–3650).",
+    "auditRetentionDaysInvalid": "Số ngày lưu trữ kiểm toán phải là số nguyên từ 1 đến 3650",
+    "auditRetentionUpdated": "Đã cập nhật thời gian lưu nhật ký kiểm toán",
+    "auditRetentionUpdateFailed": "Cập nhật thời gian lưu nhật ký kiểm toán thất bại",
     "restartRequired": "Đã lưu cấu hình. Khuyến cáo khởi động lại ứng dụng để đảm bảo toàn bộ dịch vụ tải cài đặt mới một cách chính xác.",
     "exportMcpSettings": "Xuất Cài đặt",
     "mcpSettingsJson": "MCP Settings JSON",
@@ -1816,6 +1822,77 @@
     "cleanupSuccess": "Đã xóa {{count}} hoạt động cũ",
     "cleanupError": "Dọn dẹp các hoạt động cũ thất bại",
     "notAvailable": "Theo dõi hoạt động chỉ khả dụng ở chế độ sử dụng cơ sở dữ liệu"
+  },
+  "audit": {
+    "title": "Nhật ký kiểm toán",
+    "subtitle": "Nhật ký các thay đổi cấu hình và quyền truy cập được lưu trong PostgreSQL",
+    "unavailableTitle": "Nhật ký kiểm toán không khả dụng",
+    "unavailableDescription": "Ghi nhật ký kiểm toán cấu hình chỉ khả dụng khi MCPHub chạy ở chế độ cơ sở dữ liệu PostgreSQL.",
+    "refresh": "Làm mới",
+    "cleanup": "Dọn dẹp sự kiện cũ",
+    "fetchError": "Tải sự kiện kiểm toán thất bại",
+    "empty": "Không tìm thấy sự kiện kiểm toán phù hợp.",
+    "viewDetails": "Chi tiết",
+    "paginationSummary": "Trang {{page}} · Đang hiển thị {{count}} sự kiện",
+    "cleanupDaysInvalid": "Số ngày lưu trữ phải là số nguyên từ 1 đến 3650",
+    "cleanupError": "Dọn dẹp sự kiện kiểm toán hết hạn thất bại",
+    "cleanupSuccess": "Đã xóa {{count}} sự kiện kiểm toán cũ hơn {{days}} ngày",
+    "filters": {
+      "actor": "Tác nhân",
+      "actorPlaceholder": "Tên người dùng",
+      "actionPrefix": "Tiền tố hành động",
+      "actionPrefixPlaceholder": "vd. server. hoặc key.",
+      "targetType": "Loại đích",
+      "allTargets": "Tất cả mục tiêu",
+      "targetId": "ID đích",
+      "targetIdPlaceholder": "Tên máy chủ, ID nhóm, ID khóa...",
+      "startDate": "Thời gian bắt đầu",
+      "endDate": "Thời gian kết thúc",
+      "pageSize": "Mỗi trang",
+      "reset": "Đặt lại",
+      "apply": "Áp dụng bộ lọc"
+    },
+    "targetTypes": {
+      "server": "Máy chủ",
+      "group": "Nhóm",
+      "bearer_key": "Khóa Bearer",
+      "user": "Người dùng",
+      "system_config": "Cấu hình hệ thống",
+      "template": "Mẫu"
+    },
+    "columns": {
+      "timestamp": "Thời gian",
+      "actor": "Tác nhân",
+      "action": "Hành động",
+      "target": "Đích",
+      "changedFields": "Trường thay đổi",
+      "details": "Chi tiết"
+    },
+    "pagination": {
+      "previous": "Trước",
+      "next": "Sau"
+    },
+    "detailModal": {
+      "title": "Chi tiết sự kiện kiểm toán",
+      "occurredAt": "Thời điểm",
+      "outcome": "Kết quả",
+      "actor": "Tác nhân",
+      "actorKeyId": "ID khóa Bearer",
+      "target": "Đích",
+      "ip": "IP nguồn",
+      "requestId": "ID yêu cầu",
+      "changedFields": "Trường thay đổi",
+      "metadata": "Siêu dữ liệu an toàn"
+    },
+    "cleanupModal": {
+      "title": "Dọn dẹp sự kiện kiểm toán hết hạn",
+      "description": "Xóa các sự kiện kiểm toán cũ hơn khoảng thời gian lưu trữ chỉ định (mặc định: {{days}} ngày).",
+      "daysLabel": "Số ngày lưu trữ (1–3650)",
+      "confirm": "Xóa sự kiện hết hạn",
+      "running": "Đang dọn dẹp...",
+      "daysPlaceholder": "Để trống để dùng mặc định hệ thống ({{days}} ngày)"
+    },
+    "cleanupSkipped": "Tiến trình dọn dẹp kiểm toán đang chạy trên worker khác; vui lòng thử lại sau"
   },
   "template": {
     "exportButton": "Xuất Mẫu (Template)",

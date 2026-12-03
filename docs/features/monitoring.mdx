@@ -89,6 +89,25 @@ Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/
 
 In file mode, the availability endpoint reports `available: false` and the dashboard hides the Activity page.
 
+## Configuration audit trail (PostgreSQL mode)
+
+In PostgreSQL database mode, MCPHub records administrative configuration and access changes in the `audit_events` table. File mode does not support audit logging, and `GET /api/audit/available` returns `{ available: false }` so non-database deployments keep hiding the Audit view.
+
+Each covered mutation executes together with its `audit_events` insert inside one database transaction (on both single-node PostgreSQL and replica deployments). If recording the audit row fails, the configuration change is rolled back and post-commit runtime side effects (such as MCP client reconnects or list-change broadcasts) are skipped. Denied or invalid requests (`4xx`/`5xx`) do not write audit rows.
+
+- **Covered actions**: Server creation/updates/deletion/toggles/staging edits and tool, prompt, and resource configuration changes; group creation/updates/deletion/server assignments and per-group tool policies; template imports; bearer key create/update/reset/delete; admin role grants or revocations on users; and `PUT /api/system-config` updates.
+- **Allowlisted metadata only**: Records store actor identity (`actorUsername`, `actorVia`, `actorKeyId` for bearer auth), `action`, `targetType`, `targetId`, `ip`, `requestId`, and allowlisted field names or scalar counts (`changedFields`, `detail`). Request bodies, secrets, passwords, bearer tokens, environment variables, header keys/values, and arbitrary diffs are never persisted.
+- **Retention**: Configure `audit.retentionDays` (`1`–`3650`, default `365`) under **Settings → General → System Settings** or via `PUT /api/system-config`. Background retention pruning coordinates replicas via a PostgreSQL advisory lock, and admins can also trigger cleanup manually via `DELETE /api/audit/cleanup`.
+- **Manual schema migration (`DB_SYNCHRONIZE=false`)**: Apply `docs/migrations/0016-audit-events.sql` before upgrading.
+
+| Method & Path | Description |
+| ------------- | ----------- |
+| `GET /api/audit/available` | Admin-only; returns `{ available: true }` in PostgreSQL database mode. |
+| `GET /api/audit` | Admin-only; keyset-paginated audit events (`limit`, `cursor`, `actor`, `actionPrefix`, `targetType`, `targetId`, `startDate`, `endDate`). |
+| `DELETE /api/audit/cleanup` | Admin-only; deletes audit events older than the configured threshold or optional `days` query parameter (`1`–`3650`), returning `409` (`skipped: true`) if another worker already holds the cleanup lock. |
+
+See the [Audit API reference](/api-reference/audit) for request and response schemas.
+
 ## Process-level metrics
 
 The dashboard surfaces basic server connection statistics from `getServerConnectionStats()` (also embedded in `/health`). To export richer process metrics:

@@ -15,6 +15,7 @@ import OAuthToken from './OAuthToken.js';
 import BearerKey from './BearerKey.js';
 import BearerKeyUsage from './BearerKeyUsage.js';
 import Activity from './Activity.js';
+import AuditEvent from './AuditEvent.js';
 import BuiltinPrompt from './BuiltinPrompt.js';
 import BuiltinResource from './BuiltinResource.js';
 import { FileStagingRefEntity } from './FileStagingRef.js';
@@ -39,6 +40,7 @@ export default [
   BearerKey,
   BearerKeyUsage,
   Activity,
+  AuditEvent,
   BuiltinPrompt,
   BuiltinResource,
   FileStagingRefEntity,
@@ -64,6 +66,7 @@ export {
   BearerKey,
   BearerKeyUsage,
   Activity,
+  AuditEvent,
   BuiltinPrompt,
   BuiltinResource,
   FileStagingRefEntity,

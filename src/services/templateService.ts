@@ -671,7 +671,16 @@ export async function importTemplate(
       }
       const normalized = normalizeServerConfigForPersistence(serverConfig);
       normalized.requiresStdioOwnerGrant = isStdioServerConfig(normalized) && Boolean(requestingUser && !requestingUser.isAdmin);
-      await addServer(serverName, normalized);
+      const addResult = await addServer(serverName, normalized);
+      if (addResult?.success === false) {
+        details.push({
+          type: 'server',
+          name: serverName,
+          action: 'failed',
+          message: addResult.message || 'Failed to add server',
+        });
+        continue;
+      }
       details.push({ type: 'server', name: serverName, action: 'created' });
       serversCreated++;
     } catch (error) {

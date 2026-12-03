@@ -5,6 +5,7 @@ import {
   exportGroupTemplate,
   importTemplate,
 } from '../services/templateService.js';
+import { recordAuditEvent } from '../services/auditService.js';
 
 // Export full configuration template
 export const exportConfigTemplate = async (req: Request, res: Response): Promise<void> => {
@@ -97,6 +98,19 @@ export const importConfigTemplate = async (req: Request, res: Response): Promise
     const owner = currentUser?.username || 'admin';
 
     const result = await importTemplate(template, owner, currentUser);
+
+    if (result.success) {
+      await recordAuditEvent(req, {
+        action: 'template.import',
+        targetType: 'template',
+        targetId: 'import',
+        detail: {
+          createdServers: result.serversCreated,
+          createdGroups: result.groupsCreated,
+          skippedCount: (result.serversSkipped ?? 0) + (result.groupsSkipped ?? 0),
+        },
+      });
+    }
 
     const statusCode = result.success ? 200 : 400;
     res.status(statusCode).json({

@@ -365,6 +365,9 @@ export interface SystemConfig {
     // Defaults to true.
     storeToolPayload?: boolean;
   };
+  audit?: {
+    retentionDays?: number;
+  };
   fileStaging?: FileStagingSettings;
 }
 
@@ -1185,4 +1188,53 @@ export interface BatchToggleToolsRequest {
 export interface BatchToggleToolsResponse {
   matchedTools: string[];
   enabled: boolean;
+}
+
+export type AuditActorVia = 'jwt' | 'bearer' | 'forward-auth' | 'sso' | 'skip-auth';
+
+export type AuditTargetType =
+  | 'server'
+  | 'group'
+  | 'bearer_key'
+  | 'user'
+  | 'system_config'
+  | 'template';
+
+export type AuditOutcome = 'success' | 'failure';
+
+export interface IAuditEvent {
+  id: string;
+  occurredAt: Date;
+  actorUsername: string;
+  actorVia: AuditActorVia;
+  actorKeyId?: string | null;
+  action: string;
+  targetType: AuditTargetType;
+  targetId: string;
+  outcome: AuditOutcome;
+  changedFields?: string[] | null;
+  detail?: Record<string, string | number | boolean | string[]> | null;
+  ip?: string | null;
+  requestId?: string | null;
+}
+
+export interface IAuditEventFilter {
+  actor?: string;
+  actionPrefix?: string;
+  targetType?: AuditTargetType;
+  targetId?: string;
+  startDate?: Date;
+  endDate?: Date;
+}
+
+export interface IAuditCursor {
+  occurredAt: Date;
+  id: string;
+}
+
+export interface IAuditPage {
+  data: IAuditEvent[];
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
 }

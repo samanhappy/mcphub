@@ -206,6 +206,7 @@ describe('userController', () => {
           email: 'admin@example.com',
         },
         { username: 'admin', isAdmin: true },
+        expect.objectContaining({ onBeforeUpdate: expect.any(Function) }),
       );
     });
 

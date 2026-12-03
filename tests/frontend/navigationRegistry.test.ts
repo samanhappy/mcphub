@@ -39,28 +39,53 @@ describe('navigationRegistry', () => {
     expect(new Set(allIcons).size).toBe(allIcons.length);
   });
 
-  it('returns all sections and items for admins when activity is enabled', () => {
+  it('returns all sections and items for admins when activity and audit are enabled', () => {
     const sections = getVisibleSidebarSections({
       user: fullAdmin,
       activityAvailable: true,
+      auditAvailable: true,
     });
 
     expect(sections.map((s) => s.id)).toEqual(['workspace', 'capabilities', 'system']);
     expect(sections[0].items.map((i) => i.id)).toEqual(['dashboard', 'servers', 'groups', 'market']);
     expect(sections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources', 'skills']);
-    expect(sections[2].items.map((i) => i.id)).toEqual(['users', 'activity', 'logs', 'settings']);
+    expect(sections[2].items.map((i) => i.id)).toEqual([
+      'users',
+      'activity',
+      'audit',
+      'logs',
+      'settings',
+    ]);
   });
 
-  it('hides activity when unavailable and hides admin-only entries from ordinary users', () => {
-    const adminWithoutActivity = getVisibleSidebarSections({
+  it('hides activity and audit when unavailable and hides admin-only entries from ordinary users', () => {
+    const adminWithoutActivityOrAudit = getVisibleSidebarSections({
       user: fullAdmin,
       activityAvailable: false,
+      auditAvailable: false,
     });
-    expect(adminWithoutActivity[2].items.map((i) => i.id)).toEqual(['users', 'logs', 'settings']);
+    expect(adminWithoutActivityOrAudit[2].items.map((i) => i.id)).toEqual([
+      'users',
+      'logs',
+      'settings',
+    ]);
+
+    const adminWithAuditOnly = getVisibleSidebarSections({
+      user: fullAdmin,
+      activityAvailable: false,
+      auditAvailable: true,
+    });
+    expect(adminWithAuditOnly[2].items.map((i) => i.id)).toEqual([
+      'users',
+      'audit',
+      'logs',
+      'settings',
+    ]);
 
     const userSections = getVisibleSidebarSections({
       user: ordinaryUser,
       activityAvailable: true,
+      auditAvailable: true,
     });
     expect(userSections.map((s) => s.id)).toEqual(['workspace', 'capabilities', 'system']);
     expect(userSections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources', 'skills']);
@@ -99,6 +124,11 @@ describe('navigationRegistry', () => {
       { label: 'MCPHub', to: '/' },
       { label: 'nav.account', to: '/settings?category=account' },
       { label: 'credentials.title' },
+    ]);
+
+    expect(resolveBreadcrumbs('/audit', {}, 'MCPHub', t)).toEqual([
+      { label: 'MCPHub', to: '/' },
+      { label: 'nav.audit' },
     ]);
   });
 });

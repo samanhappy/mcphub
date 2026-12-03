@@ -639,6 +639,7 @@
     "cloud": "Bulut Market",
     "logs": "Günlükler",
     "activity": "Etkinlik",
+    "audit": "Denetim",
     "workspace": "Çalışma Alanı",
     "capabilities": "Yetenekler",
     "system": "Sistem",
@@ -1329,6 +1330,11 @@
     "storeToolPayload": "Araç Çağrısı İçeriğini Sakla",
     "storeToolPayloadDescription": "Etkinleştirildiğinde, her araç çağrısının tam girdisi ve çıktısı etkinlik günlüklerinde saklanır. Araç içeriği maskelenmeden olduğu gibi kaydedilir; araç argümanları hassas veri içerebiliyorsa ve saklanmaması gerekiyorsa bunu kapatın.",
     "storeToolPayloadUpdateFailed": "Araç içeriği saklama ayarı güncellenemedi",
+    "auditRetentionDaysLabel": "Denetim Günlüğü Saklama Süresi (Gün)",
+    "auditRetentionDaysDescription": "Yapılandırma ve erişim denetim olaylarının PostgreSQL içinde saklanacağı gün sayısı (1–3650).",
+    "auditRetentionDaysInvalid": "Denetim saklama süresi 1 ile 3650 arasında bir tam sayı olmalıdır",
+    "auditRetentionUpdated": "Denetim saklama süresi güncellendi",
+    "auditRetentionUpdateFailed": "Denetim saklama süresi güncellenemedi",
     "restartRequired": "Yapılandırma kaydedildi. Tüm hizmetlerin yeni ayarları doğru şekilde yüklemesini sağlamak için uygulamayı yeniden başlatmanız önerilir.",
     "exportMcpSettings": "Ayarları Dışa Aktar",
     "mcpSettingsJson": "MCP Ayarları JSON",
@@ -1813,6 +1819,77 @@
     "cleanupSuccess": "{{count}} eski etkinlik silindi",
     "cleanupError": "Eski etkinlikler temizlenemedi",
     "notAvailable": "Etkinlik takibi yalnızca veritabanı modunda kullanılabilir"
+  },
+  "audit": {
+    "title": "Denetim İzi",
+    "subtitle": "PostgreSQL içinde saklanan yapılandırma ve erişim değişiklikleri günlüğü",
+    "unavailableTitle": "Denetim izi kullanılamıyor",
+    "unavailableDescription": "Yapılandırma denetim günlüğü yalnızca MCPHub PostgreSQL veritabanı modunda çalışırken kullanılabilir.",
+    "refresh": "Yenile",
+    "cleanup": "Eski Olayları Temizle",
+    "fetchError": "Denetim olayları yüklenemedi",
+    "empty": "Eşleşen denetim olayı bulunamadı.",
+    "viewDetails": "Ayrıntılar",
+    "paginationSummary": "Sayfa {{page}} · {{count}} olay gösteriliyor",
+    "cleanupDaysInvalid": "Saklama süresi 1 ile 3650 arasında bir tam sayı olmalıdır",
+    "cleanupError": "Süresi dolan denetim olayları temizlenemedi",
+    "cleanupSuccess": "{{days}} günden eski {{count}} denetim olayı silindi",
+    "filters": {
+      "actor": "İşlemi Yapan",
+      "actorPlaceholder": "Kullanıcı adı",
+      "actionPrefix": "İşlem Ön Eki",
+      "actionPrefixPlaceholder": "örn. server. veya key.",
+      "targetType": "Hedef Türü",
+      "allTargets": "Tüm hedefler",
+      "targetId": "Hedef Kimliği",
+      "targetIdPlaceholder": "Sunucu, grup, anahtar...",
+      "startDate": "Başlangıç Zamanı",
+      "endDate": "Bitiş Zamanı",
+      "pageSize": "Sayfa Başına",
+      "reset": "Sıfırla",
+      "apply": "Filtreleri Uygula"
+    },
+    "targetTypes": {
+      "server": "Sunucu",
+      "group": "Grup",
+      "bearer_key": "Bearer Anahtarı",
+      "user": "Kullanıcı",
+      "system_config": "Sistem Yapılandırması",
+      "template": "Şablon"
+    },
+    "columns": {
+      "timestamp": "Zaman Damgası",
+      "actor": "İşlemi Yapan",
+      "action": "İşlem",
+      "target": "Hedef",
+      "changedFields": "Değişen Alanlar",
+      "details": "Ayrıntılar"
+    },
+    "pagination": {
+      "previous": "Önceki",
+      "next": "Sonraki"
+    },
+    "detailModal": {
+      "title": "Denetim Olayı Ayrıntıları",
+      "occurredAt": "Oluşma Zamanı",
+      "outcome": "Sonuç",
+      "actor": "İşlemi Yapan",
+      "actorKeyId": "Bearer Anahtar Kimliği",
+      "target": "Hedef",
+      "ip": "Kaynak IP",
+      "requestId": "İstek Kimliği",
+      "changedFields": "Değişen Alanlar",
+      "metadata": "Güvenli Meta Veriler"
+    },
+    "cleanupModal": {
+      "title": "Süresi Dolan Denetim Olaylarını Temizle",
+      "description": "Belirtilen saklama süresinden daha eski denetim olaylarını silin (varsayılan: {{days}} gün).",
+      "daysLabel": "Saklama Günleri (1–3650)",
+      "confirm": "Süresi Dolanları Sil",
+      "running": "Temizleniyor...",
+      "daysPlaceholder": "Yapılandırılan varsayılanı kullanmak için boş bırakın ({{days}} gün)"
+    },
+    "cleanupSkipped": "Denetim temizliği başka bir çalışan üzerinde zaten yürütülüyor; daha sonra tekrar deneyin"
   },
   "template": {
     "exportButton": "Şablon Dışa Aktar",

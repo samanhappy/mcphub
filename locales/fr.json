@@ -639,6 +639,7 @@
     "cloud": "Marché Cloud",
     "logs": "Journaux",
     "activity": "Activité",
+    "audit": "Audit",
     "workspace": "Espace de travail",
     "capabilities": "Capacités",
     "system": "Système",
@@ -1336,6 +1337,11 @@
     "storeToolPayload": "Stocker le contenu des appels d'outils",
     "storeToolPayloadDescription": "Lorsqu'il est activé, l'entrée et la sortie complètes de chaque appel d'outil sont stockées dans les journaux d'activité. Le contenu des outils est enregistré tel quel, sans masquage ; désactivez cette option si les arguments des outils peuvent contenir des données sensibles à ne pas conserver.",
     "storeToolPayloadUpdateFailed": "Échec de la mise à jour du paramètre de stockage du contenu des outils",
+    "auditRetentionDaysLabel": "Rétention du journal d’audit (jours)",
+    "auditRetentionDaysDescription": "Nombre de jours de conservation des événements d’audit de configuration et d’accès dans PostgreSQL (1–3650).",
+    "auditRetentionDaysInvalid": "Le nombre de jours de rétention doit être un entier compris entre 1 et 3650",
+    "auditRetentionUpdated": "Durée de rétention d’audit mise à jour",
+    "auditRetentionUpdateFailed": "Échec de la mise à jour de la rétention d’audit",
     "restartRequired": "Configuration enregistrée. Il est recommandé de redémarrer l'application pour s'assurer que tous les services chargent correctement les nouveaux paramètres.",
     "exportMcpSettings": "Exporter les paramètres",
     "mcpSettingsJson": "JSON des paramètres MCP",
@@ -1820,6 +1826,77 @@
     "cleanupSuccess": "{{count}} anciennes activités supprimées",
     "cleanupError": "Échec du nettoyage des anciennes activités",
     "notAvailable": "Le suivi des activités est disponible uniquement en mode base de données"
+  },
+  "audit": {
+    "title": "Journal d’audit",
+    "subtitle": "Journal des modifications de configuration et d’accès enregistré dans PostgreSQL",
+    "unavailableTitle": "Le journal d’audit est indisponible",
+    "unavailableDescription": "La journalisation d’audit de configuration est disponible uniquement en mode base de données PostgreSQL.",
+    "refresh": "Actualiser",
+    "cleanup": "Nettoyer les anciens événements",
+    "fetchError": "Échec du chargement des événements d’audit",
+    "empty": "Aucun événement d’audit correspondant trouvé.",
+    "viewDetails": "Détails",
+    "paginationSummary": "Page {{page}} · {{count}} événements affichés",
+    "cleanupDaysInvalid": "Le nombre de jours doit être un entier entre 1 et 3650",
+    "cleanupError": "Échec du nettoyage des événements d’audit expirés",
+    "cleanupSuccess": "{{count}} événements d’audit de plus de {{days}} jours supprimés",
+    "filters": {
+      "actor": "Acteur",
+      "actorPlaceholder": "Nom d’utilisateur",
+      "actionPrefix": "Préfixe d’action",
+      "actionPrefixPlaceholder": "ex. server. ou key.",
+      "targetType": "Type de cible",
+      "allTargets": "Toutes les cibles",
+      "targetId": "ID de cible",
+      "targetIdPlaceholder": "Serveur, groupe, clé...",
+      "startDate": "Date de début",
+      "endDate": "Date de fin",
+      "pageSize": "Par page",
+      "reset": "Réinitialiser",
+      "apply": "Appliquer"
+    },
+    "targetTypes": {
+      "server": "Serveur",
+      "group": "Groupe",
+      "bearer_key": "Clé Bearer",
+      "user": "Utilisateur",
+      "system_config": "Configuration système",
+      "template": "Modèle"
+    },
+    "columns": {
+      "timestamp": "Horodatage",
+      "actor": "Acteur",
+      "action": "Action",
+      "target": "Cible",
+      "changedFields": "Champs modifiés",
+      "details": "Détails"
+    },
+    "pagination": {
+      "previous": "Précédent",
+      "next": "Suivant"
+    },
+    "detailModal": {
+      "title": "Détails de l’événement d’audit",
+      "occurredAt": "Date",
+      "outcome": "Résultat",
+      "actor": "Acteur",
+      "actorKeyId": "ID de clé Bearer",
+      "target": "Cible",
+      "ip": "IP source",
+      "requestId": "ID de requête",
+      "changedFields": "Champs modifiés",
+      "metadata": "Métadonnées sûres"
+    },
+    "cleanupModal": {
+      "title": "Nettoyer les événements d’audit expirés",
+      "description": "Supprime les événements d’audit antérieurs à la durée indiquée (par défaut : {{days}} jours).",
+      "daysLabel": "Jours de rétention (1–3650)",
+      "confirm": "Supprimer les événements expirés",
+      "running": "Nettoyage...",
+      "daysPlaceholder": "Laisser vide pour utiliser la valeur configurée ({{days}} jours)"
+    },
+    "cleanupSkipped": "Le nettoyage d’audit est déjà en cours sur un autre worker ; réessayez plus tard"
   },
   "template": {
     "exportButton": "Exporter le modèle",

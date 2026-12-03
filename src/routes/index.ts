@@ -206,6 +206,11 @@ import {
   deleteOldActivities,
 } from '../controllers/activityController.js';
 import {
+  checkAuditAvailable,
+  cleanupAuditEvents,
+  getAuditEvents,
+} from '../controllers/auditController.js';
+import {
   getHostedInternalRuntimeCatalog,
   receiveHostedInternalEvent,
 } from '../controllers/hostedInternalController.js';
@@ -496,6 +501,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.get('/activities/filters', getActivityFilterOptions);
   authenticatedRouter.get('/activities/:id', getActivityById);
   authenticatedRouter.delete('/activities/cleanup', deleteOldActivities);
+
+  // Configuration audit routes (PostgreSQL database mode only, admin only)
+  authenticatedRouter.get('/audit/available', checkAuditAvailable);
+  authenticatedRouter.get('/audit', getAuditEvents);
+  authenticatedRouter.delete('/audit/cleanup', cleanupAuditEvents);
 
   // Configuration template routes
   authenticatedRouter.post('/templates/export', templateRateLimiter, auth, exportConfigTemplate);

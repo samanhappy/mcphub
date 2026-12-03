@@ -9,13 +9,16 @@ import {
 import { getDataService } from './services.js';
 import { UserContextService } from './userContextService.js';
 import { getGroupDao, getServerDao, getSystemConfigDao } from '../dao/index.js';
+import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import { logger } from '../utils/logger.js';
 
 // Group edits change capability exposure, not upstream connection configuration.
 const broadcastGroupListsChanged = (): void => {
-  broadcastToolListChanged();
-  broadcastPromptListChanged();
-  broadcastResourceListChanged();
+  void runAfterTransactionCommit(() => {
+    broadcastToolListChanged();
+    broadcastPromptListChanged();
+    broadcastResourceListChanged();
+  });
 };
 
 // Helper function to normalize group servers configuration
@@ -440,7 +443,9 @@ export const updateServerToolsInGroup = async (
     const updatedGroup = await groupDao.update(groupId, { servers: normalizedServers });
 
     if (updatedGroup) {
-      broadcastToolListChanged();
+      void runAfterTransactionCommit(() => {
+        broadcastToolListChanged();
+      });
     }
 
     return updatedGroup;

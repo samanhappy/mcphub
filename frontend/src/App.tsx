@@ -15,6 +15,7 @@ import {
   canManageSkills,
   canManageUsers,
   canViewActivity,
+  canViewAudit,
   canViewSystemLogs,
 } from './utils/navigationPermissions';
 
@@ -31,6 +32,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MarketPage = lazy(() => import('./pages/MarketPage'));
 const LogsPage = lazy(() => import('./pages/LogsPage'));
 const ActivityPage = lazy(() => import('./pages/ActivityPage'));
+const AuditPage = lazy(() => import('./pages/AuditPage'));
 const PromptsPage = lazy(() => import('./pages/PromptsPage'));
 const ResourcesPage = lazy(() => import('./pages/ResourcesPage'));
 const SkillsPage = lazy(() => import('./pages/SkillsPage'));
@@ -106,6 +108,9 @@ function App() {
                         </Route>
                         <Route element={<ProtectedRoute canAccess={canViewActivity} />}>
                           <Route path="/activity" element={<ActivityPage />} />
+                        </Route>
+                        <Route element={<ProtectedRoute canAccess={canViewAudit} />}>
+                          <Route path="/audit" element={<AuditPage />} />
                         </Route>
                       </Route>
                     </Route>

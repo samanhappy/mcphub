@@ -8,6 +8,7 @@ import {
   requiresRequestCredentials,
   type RequestScopedCredential,
 } from './requestScopedRuntime.js';
+import { isInDatabaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
 import { createToolHandlers, findToolOnServer } from './mcpTools.js';
 import { createPromptHandlers, normalizePromptForList } from './mcpPrompts.js';
 import {
@@ -3819,20 +3820,23 @@ export const removeServer = async (
     return { success: false, message: 'Failed to remove server' };
   }
 
-  // Close the client and terminate the underlying child process tree BEFORE
-  // dropping the serverInfos reference. Without this, a stdio child launched
-  // via npx / npm exec outlives the request and becomes an unkillable orphan
-  // that leaks memory until the container is restarted.
-  closeServer(name);
   await deleteCredentialBindings({ serverName: name });
 
-  try {
-    await enqueueServerCleanup(name);
-  } catch (error) {
-    logger.warn('Failed to remove embeddings for server', { serverName: name, error });
-  }
+  await runAfterTransactionCommit(async () => {
+    // Close the client and terminate the underlying child process tree BEFORE
+    // dropping the serverInfos reference. Without this, a stdio child launched
+    // via npx / npm exec outlives the request and becomes an unkillable orphan
+    // that leaks memory until the container is restarted.
+    closeServer(name);
 
-  serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+    try {
+      await enqueueServerCleanup(name);
+    } catch (error) {
+      logger.warn('Failed to remove embeddings for server', { serverName: name, error });
+    }
+
+    serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+  });
   return { success: true, message: 'Server removed successfully' };
 };
 
@@ -3850,18 +3854,19 @@ export const addOrUpdateServer = async (
       return { success: false, message: 'Server name already exists' };
     }
 
-    // If overriding an existing server, close connections and clear keep-alive timers
-    if (exists) {
-      // Close existing server connections (clears keep-alive intervals as well)
-      closeServer(name);
-      // Remove from server infos
-      serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
-    }
-
     if (exists) {
       await getServerDao().update(name, config);
     } else {
       await getServerDao().create({ name, ...config });
+    }
+
+    // Defer closing old connections and pruning serverInfos until DB commit
+    // so an audit or transaction rollback never leaves runtime disconnected.
+    if (exists) {
+      await runAfterTransactionCommit(() => {
+        closeServer(name);
+        serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+      });
     }
 
     const action = exists ? 'updated' : 'added';
@@ -4043,50 +4048,78 @@ export const toggleServerStatus = async (
   name: string,
   enabled: boolean,
 ): Promise<{ success: boolean; message?: string }> => {
-  // Serialize enable/disable toggles per server: two toggles in quick
-  // succession would otherwise run overlapping `initializeClientsFromSettings`
-  // passes, spawning concurrent transports whose OAuth `state()` /
-  // `saveCodeVerifier()` / `redirectToAuthorization()` calls interleave and
-  // overwrite each other's `pendingAuthorization` (state + PKCE verifier).
+  const applyRuntimeToggle = async (targetEnabled: boolean): Promise<void> => {
+    // If disabling, disconnect the server and remove from active servers
+    if (!targetEnabled) {
+      closeServer(name);
+
+      // Update the server info to show as disconnected and disabled
+      const index = serverInfos.findIndex((s) => s.name === name);
+      if (index !== -1) {
+        serverInfos[index] = {
+          ...serverInfos[index],
+          status: 'disconnected',
+          enabled: false,
+        };
+      }
+
+      // Remove tool embeddings when server is disabled (for smart routing consistency)
+      try {
+        await enqueueServerCleanup(name);
+        logger.log(`Removed tool embeddings for disabled server: ${name}`);
+      } catch (embeddingError) {
+        logger.warn('Failed to remove embeddings for server', {
+          serverName: name,
+          error: summarizeErrorForLogging(embeddingError),
+        });
+      }
+    } else {
+      // If enabling, reconnect the server to restore connection and sync tool embeddings
+      try {
+        await initializeClientsFromSettings(false, name);
+        logger.log(`Re-enabled server ${name} and triggered tool embedding sync`);
+      } catch (reconnectError) {
+        logger.warn('Failed to reconnect server during enable', {
+          serverName: name,
+          error: summarizeErrorForLogging(reconnectError),
+        });
+      }
+    }
+  };
+
+  // In an active DB transaction, avoid acquiring the per-server lock while holding
+  // a PG connection, and re-read committed state under the lock after commit so
+  // overlapping enable/disable toggles stay serialized without lock-order deadlocks.
+  if (isInDatabaseTransaction()) {
+    try {
+      const updated = await getServerDao().setEnabled(name, enabled);
+      if (updated === false) {
+        return { success: false, message: 'Server not found' };
+      }
+
+      await runAfterTransactionCommit(() =>
+        withKeyedLock(`server-status:${name}`, async () => {
+          const latest = await getServerDao().findById(name);
+          const effectiveEnabled = latest ? latest.enabled !== false : false;
+          await applyRuntimeToggle(effectiveEnabled);
+        }),
+      );
+
+      return { success: true, message: `Server ${enabled ? 'enabled' : 'disabled'} successfully` };
+    } catch (error) {
+      logger.error('Failed to toggle server status', { serverName: name, error });
+      return { success: false, message: 'Failed to toggle server status' };
+    }
+  }
+
   return withKeyedLock(`server-status:${name}`, async () => {
     try {
-      await getServerDao().setEnabled(name, enabled);
-      // If disabling, disconnect the server and remove from active servers
-      if (!enabled) {
-        closeServer(name);
-
-        // Update the server info to show as disconnected and disabled
-        const index = serverInfos.findIndex((s) => s.name === name);
-        if (index !== -1) {
-          serverInfos[index] = {
-            ...serverInfos[index],
-            status: 'disconnected',
-            enabled: false,
-          };
-        }
-
-        // Remove tool embeddings when server is disabled (for smart routing consistency)
-        try {
-          await enqueueServerCleanup(name);
-          logger.log(`Removed tool embeddings for disabled server: ${name}`);
-        } catch (embeddingError) {
-          logger.warn('Failed to remove embeddings for server', {
-            serverName: name,
-            error: summarizeErrorForLogging(embeddingError),
-          });
-        }
-      } else {
-        // If enabling, reconnect the server to restore connection and sync tool embeddings
-        try {
-          await initializeClientsFromSettings(false, name);
-          logger.log(`Re-enabled server ${name} and triggered tool embedding sync`);
-        } catch (reconnectError) {
-          logger.warn('Failed to reconnect server during enable', {
-            serverName: name,
-            error: summarizeErrorForLogging(reconnectError),
-          });
-        }
+      const updated = await getServerDao().setEnabled(name, enabled);
+      if (updated === false) {
+        return { success: false, message: 'Server not found' };
       }
+
+      await applyRuntimeToggle(enabled);
 
       return { success: true, message: `Server ${enabled ? 'enabled' : 'disabled'} successfully` };
     } catch (error) {

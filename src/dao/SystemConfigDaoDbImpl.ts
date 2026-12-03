@@ -39,6 +39,7 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       enableSessionRebuild: config.enableSessionRebuild,
       discovery: config.discovery as any,
       activityLog: config.activityLog as any,
+      audit: config.audit as any,
       fileStaging: config.fileStaging as any,
     };
   }
@@ -63,6 +64,7 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       enableSessionRebuild: updated.enableSessionRebuild,
       discovery: updated.discovery as any,
       activityLog: updated.activityLog as any,
+      audit: updated.audit as any,
       fileStaging: updated.fileStaging as any,
     };
   }
@@ -86,6 +88,7 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       enableSessionRebuild: config.enableSessionRebuild,
       discovery: config.discovery as any,
       activityLog: config.activityLog as any,
+      audit: config.audit as any,
       fileStaging: config.fileStaging as any,
     };
   }
