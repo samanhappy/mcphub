@@ -179,32 +179,45 @@ const sanitizeFilename = (value: unknown): string => {
 const routeNameOf = (target: Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName'>) =>
   target.exposedServerName?.trim() || target.serverName;
 
-const matchTargetsByServerArg = <
-  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName'>,
+const findTargetByServerArg = <
+  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName' | 'serverId'>,
 >(
   targets: readonly T[],
   candidate: string,
-): T[] =>
-  targets.filter(
-    (target) => routeNameOf(target) === candidate || target.serverName === candidate,
-  );
+): T | undefined => {
+  // Route-exposed names (group aliases when set) are the route's primary namespace,
+  // so distinct swapped aliases (e.g. alpha <-> beta) stay unambiguously selectable.
+  const exposedMatches = targets.filter((target) => routeNameOf(target) === candidate);
+  if (exposedMatches.length === 1) return exposedMatches[0];
+  if (exposedMatches.length > 1) return undefined;
+
+  const internalMatches = targets.filter((target) => target.serverName === candidate);
+  if (internalMatches.length === 1) return internalMatches[0];
+  if (internalMatches.length > 1) return undefined;
+
+  // Final fallback when a target's exposed name is duplicated and its internal
+  // name is also claimed as another target's exposed alias.
+  const idMatches = targets.filter((target) => target.serverId === candidate);
+  if (idMatches.length === 1) return idMatches[0];
+  return undefined;
+};
 
 /**
  * Pick the exact `server` value to advertise for a target on a multi-target route.
  * Mirrors `selectTarget` so every hinted value resolves unambiguously to `target`.
  */
 export const resolvePreferredServerArg = <
-  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName'>,
+  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName' | 'serverId'>,
 >(
   targets: readonly T[],
   target: T,
 ): string | undefined => {
   if (targets.length <= 1) return undefined;
-  const exposed = routeNameOf(target);
-  const exposedMatches = matchTargetsByServerArg(targets, exposed);
-  if (exposedMatches.length === 1 && exposedMatches[0] === target) return exposed;
-  const internalMatches = matchTargetsByServerArg(targets, target.serverName);
-  if (internalMatches.length === 1 && internalMatches[0] === target) return target.serverName;
+  for (const candidate of [routeNameOf(target), target.serverName, target.serverId]) {
+    if (candidate && findTargetByServerArg(targets, candidate) === target) {
+      return candidate;
+    }
+  }
   return undefined;
 };
 
@@ -213,8 +226,8 @@ const selectTarget = (
   requested: unknown,
 ): StagingToolTargetSummary => {
   if (typeof requested === 'string' && requested.trim()) {
-    const matches = matchTargetsByServerArg(targets, requested.trim());
-    if (matches.length === 1) return matches[0];
+    const match = findTargetByServerArg(targets, requested.trim());
+    if (match) return match;
     throw new StagingError('server-mismatch', 'Server is not a staging target');
   }
   if (targets.length === 1) return targets[0];

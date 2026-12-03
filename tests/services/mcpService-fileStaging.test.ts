@@ -834,7 +834,16 @@ describe('hub staging tools at the public MCP entry points', () => {
     expect(textOf(ambiguousCall)).toBe('Staging reference not found');
     expect(createReadyRef).toHaveBeenCalledTimes(2);
 
-    // Cross-collision: one server's alias matches another server's internal name.
+    const extractHintedServer = (description?: string): string => {
+      const match = description?.match(
+        /Pass server "([^"]+)" to mcphub_file_upload and mcphub_file_request_upload\./,
+      );
+      expect(match?.[1]).toBeTruthy();
+      return match![1];
+    };
+
+    // Swapped aliases: first is aliased as second.name and second is aliased as first.name.
+    createReadyRef.mockClear();
     mockFindGroupByName.mockImplementation(async (name) =>
       name === 'team'
         ? {
@@ -842,42 +851,43 @@ describe('hub staging tools at the public MCP entry points', () => {
             name,
             servers: [
               { name: first.name, alias: second.name },
-              { name: second.name, alias: 'archive' },
+              { name: second.name, alias: first.name },
             ],
           }
         : undefined,
     );
-    const crossListed = await listTools('team');
-    expect(crossListed.tools.find((tool) => tool.name === `${second.name}-upload`)?.description).toContain(
-      `Pass server "${first.name}" to mcphub_file_upload and mcphub_file_request_upload.`,
+    const swappedListed = await listTools('team');
+    const firstSwappedHint = extractHintedServer(
+      swappedListed.tools.find((tool) => tool.name === `${second.name}-upload`)?.description,
     );
-    expect(crossListed.tools.find((tool) => tool.name === 'archive-upload')?.description).toContain(
-      'Pass server "archive" to mcphub_file_upload and mcphub_file_request_upload.',
+    const secondSwappedHint = extractHintedServer(
+      swappedListed.tools.find((tool) => tool.name === `${first.name}-upload`)?.description,
     );
+    expect(firstSwappedHint).toBe(second.name);
+    expect(secondSwappedHint).toBe(first.name);
 
-    const crossCollisionCall = await mcpService.handleCallToolRequest(
+    const omittedServerCall = await mcpService.handleCallToolRequest(
       {
         params: {
           name: 'mcphub_file_upload',
-          arguments: { filename: 'e.txt', content_base64: 'YQ==', server: second.name },
+          arguments: { filename: 'missing.txt', content_base64: 'YQ==' },
         },
       },
       { sessionId: 's1', group: 'team' },
     );
-    expect(crossCollisionCall.isError).toBe(true);
-    expect(textOf(crossCollisionCall)).toBe('Staging reference not found');
-    expect(createReadyRef).toHaveBeenCalledTimes(2);
+    expect(omittedServerCall.isError).toBe(true);
+    expect(createReadyRef).not.toHaveBeenCalled();
 
-    const fallbackInternalCall = await mcpService.handleCallToolRequest(
+    const firstSwappedCall = await mcpService.handleCallToolRequest(
       {
         params: {
           name: 'mcphub_file_upload',
-          arguments: { filename: 'f.txt', content_base64: 'YQ==', server: first.name },
+          arguments: { filename: 'e.txt', content_base64: 'YQ==', server: firstSwappedHint },
         },
       },
       { sessionId: 's1', group: 'team' },
     );
-    expect(fallbackInternalCall.isError).toBeFalsy();
+    expect(firstSwappedCall.isError).toBeFalsy();
     expect(createReadyRef).toHaveBeenLastCalledWith(
       expect.objectContaining({
         serverName: first.name,
@@ -886,16 +896,16 @@ describe('hub staging tools at the public MCP entry points', () => {
       expect.any(Buffer),
     );
 
-    const archiveAliasCall = await mcpService.handleCallToolRequest(
+    const secondSwappedCall = await mcpService.handleCallToolRequest(
       {
         params: {
           name: 'mcphub_file_upload',
-          arguments: { filename: 'g.txt', content_base64: 'YQ==', server: 'archive' },
+          arguments: { filename: 'f.txt', content_base64: 'YQ==', server: secondSwappedHint },
         },
       },
       { sessionId: 's1', group: 'team' },
     );
-    expect(archiveAliasCall.isError).toBeFalsy();
+    expect(secondSwappedCall.isError).toBeFalsy();
     expect(createReadyRef).toHaveBeenLastCalledWith(
       expect.objectContaining({
         serverName: second.name,
@@ -903,6 +913,74 @@ describe('hub staging tools at the public MCP entry points', () => {
       }),
       expect.any(Buffer),
     );
+    expect(createReadyRef).toHaveBeenCalledTimes(2);
+
+    // Duplicate exposed name where first has no alias and second uses alias: first.name.
+    createReadyRef.mockClear();
+    mockFindGroupByName.mockImplementation(async (name) =>
+      name === 'team'
+        ? {
+            id: 'team-1',
+            name,
+            servers: [{ name: first.name }, { name: second.name, alias: first.name }],
+          }
+        : undefined,
+    );
+    const collidedListed = await listTools('team');
+    const collidedHints = collidedListed.tools
+      .filter((tool) => tool.name === `${first.name}-upload`)
+      .map((tool) => extractHintedServer(tool.description));
+    expect(collidedHints).toEqual([first.config.id, second.name]);
+
+    const ambiguousExposedCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'g.txt', content_base64: 'YQ==', server: first.name },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(ambiguousExposedCall.isError).toBe(true);
+    expect(textOf(ambiguousExposedCall)).toBe('Staging reference not found');
+    expect(createReadyRef).not.toHaveBeenCalled();
+
+    const firstIdFallbackCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'h.txt', content_base64: 'YQ==', server: collidedHints[0] },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(firstIdFallbackCall.isError).toBeFalsy();
+    expect(createReadyRef).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: first.name,
+        serverId: first.config.id,
+      }),
+      expect.any(Buffer),
+    );
+
+    const secondInternalFallbackCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'i.txt', content_base64: 'YQ==', server: collidedHints[1] },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(secondInternalFallbackCall.isError).toBeFalsy();
+    expect(createReadyRef).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: second.name,
+        serverId: second.config.id,
+      }),
+      expect.any(Buffer),
+    );
+    expect(createReadyRef).toHaveBeenCalledTimes(2);
   });
 
   it('omits staging annotations and hub tools when all declared params fail known schema checks', async () => {
