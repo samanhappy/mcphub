@@ -80,8 +80,9 @@ const checkReadonly = (req: Request): boolean => {
     return true;
   }
 
+  // req.path is relative to the `${basePath}/api` mount, so it never carries the base path.
   for (const path of readonlyAllowPaths) {
-    if (req.path.startsWith(defaultConfig.basePath + path)) {
+    if (req.path.startsWith(path)) {
       return true;
     }
   }
