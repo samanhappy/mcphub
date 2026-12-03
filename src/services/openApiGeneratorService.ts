@@ -321,10 +321,11 @@ export async function generateOpenAPISpec(
       options.scope ? undefined : `http://localhost:${config.port}`,
     ) ||
     '';
-  const routeName = options.scope?.routeName;
-  const serverPath = options.scope
-    ? `/openapi${routeName ? `/${encodeURIComponent(routeName)}` : ''}`
-    : '/api';
+  const routeName =
+    options.scope?.routeName ??
+    (resolvedGroupId && options.groupFilter ? options.groupFilter : undefined);
+  const encodedRoute = routeName ? `/${encodeURIComponent(routeName)}` : '';
+  const serverPath = options.scope ? `/openapi${encodedRoute}` : `/api${encodedRoute}`;
   const serverUrl = `${baseUrl}${config.basePath}${serverPath}`;
 
   // Generate OpenAPI document

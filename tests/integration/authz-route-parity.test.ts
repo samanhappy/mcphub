@@ -26,6 +26,7 @@ import {
 } from '../../src/controllers/openApiController.js';
 import {
   cleanupAllServers,
+  deleteMcpServer,
   getServerByName,
   handleCallToolRequest,
   handleGetPromptRequest,
@@ -48,7 +49,7 @@ import {
   transports,
 } from '../../src/services/sseService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
-import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
+import { apiAuthGateRateLimiter, mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
 import type { McpSettings } from '../../src/types/index.js';
 import type { ToolPolicyRule } from '../../src/types/toolPolicy.js';
@@ -414,8 +415,8 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
       ),
     );
 
-    // Dashboard & legacy OpenAPI routes behind auth + userContextMiddleware
-    app.use('/api', auth, userContextMiddleware);
+    // Dashboard & legacy OpenAPI routes behind rate limiter + auth + userContextMiddleware
+    app.use('/api', apiAuthGateRateLimiter, auth, userContextMiddleware);
     app.post('/api/tools/call/:server', callTool);
     app.get('/api/openapi.json', getOpenAPISpec);
     app.get('/api/:name/openapi.json', getGroupOpenAPISpec);
@@ -747,7 +748,7 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
       expect(upstreamToolCalls).toEqual([{ server: 'server-a', name: 'ping' }]);
     });
 
-    it('hides policy-denied tools from legacy GET /api/openapi.json and GET /api/:name/openapi.json', async () => {
+    it('hides policy-denied tools from legacy specs and advertises the group-scoped execution URL', async () => {
       const globalSpec = await request(app)
         .get('/api/openapi.json')
         .set('Authorization', 'Bearer sys-all-token');
@@ -755,14 +756,53 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
       const globalPaths = Object.keys(globalSpec.body.paths || {});
       expect(globalPaths).toContain('/tools/server-a/ping');
       expect(globalPaths).not.toContain('/tools/server-a/secret_tool');
+      expect(new URL(globalSpec.body.servers[0].url).pathname).toBe('/api');
 
+      const adminJwt = createUserToken('admin', true);
       const groupSpec = await request(app)
         .get('/api/team-a/openapi.json')
-        .set('x-auth-token', createUserToken('admin', true));
+        .query({ serverUrl: baseUrl })
+        .set('x-auth-token', adminJwt);
       expect(groupSpec.status).toBe(200);
       const groupPaths = Object.keys(groupSpec.body.paths || {});
       expect(groupPaths).toContain('/tools/server-a/ping');
       expect(groupPaths).not.toContain('/tools/server-a/secret_tool');
+
+      // Group spec must advertise the group-scoped execution base URL so imported clients
+      // stay inside the group's membership and toolPolicies boundary.
+      const advertisedServerUrl = groupSpec.body.servers[0].url as string;
+      expect(advertisedServerUrl).toBe(`${baseUrl}/api/team-a`);
+
+      const advertisedAllowed = await fetch(`${advertisedServerUrl}/tools/server-a/ping`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-auth-token': adminJwt },
+        body: JSON.stringify({}),
+      });
+      expect(advertisedAllowed.status).toBe(200);
+      expect((await advertisedAllowed.json()).content?.[0]?.text).toBe('server-a:ping:ok');
+      expect(upstreamToolCalls).toEqual([{ server: 'server-a', name: 'ping' }]);
+      upstreamToolCalls.length = 0;
+
+      // Executing a group-denied tool through the advertised URL is still blocked by team-a policy.
+      const advertisedDenied = await fetch(`${advertisedServerUrl}/tools/server-a/secret_tool`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-auth-token': adminJwt },
+        body: JSON.stringify({}),
+      });
+      expect(advertisedDenied.status).toBe(200);
+      const deniedBody = await advertisedDenied.json();
+      expect(deniedBody.isError).toBe(true);
+      expect(deniedBody.content?.[0]?.text).toContain('Tool not available');
+      expect(upstreamToolCalls).toHaveLength(0);
+
+      // Out-of-group server through the advertised URL returns 404.
+      const advertisedOutside = await fetch(`${advertisedServerUrl}/tools/server-b/beta_secret`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-auth-token': adminJwt },
+        body: JSON.stringify({}),
+      });
+      expect(advertisedOutside.status).toBe(404);
+      expect(upstreamToolCalls).toHaveLength(0);
     });
   });
 
@@ -916,6 +956,92 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
         }
       } finally {
         sseSession.close();
+      }
+    });
+
+    it('enforces original owner binding across session recovery on POST and auxiliary requests', async () => {
+      const sysDao = getSystemConfigDao();
+      const existingConfig = await sysDao.get();
+      await sysDao.update({ enableSessionRebuild: true });
+      setCachedSystemConfig(null);
+
+      try {
+        const aliceSessionId = await initLegacyStreamableSession('/mcp/team-a', 'alice-token');
+        // Simulate transport eviction / process restart while retaining the same JWT_SECRET
+        delete transports[aliceSessionId];
+        deleteMcpServer(aliceSessionId);
+
+        // Bob cannot recover Alice's evicted session via POST, GET, or DELETE
+        const bobPost = await fetch(`${baseUrl}/mcp/team-a`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            authorization: 'Bearer bob-token',
+            'mcp-session-id': aliceSessionId,
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        });
+        expect(bobPost.status).toBe(404);
+        expect(transports[aliceSessionId]).toBeUndefined();
+
+        const bobGet = await fetch(`${baseUrl}/mcp/team-a`, {
+          method: 'GET',
+          headers: {
+            accept: 'text/event-stream',
+            authorization: 'Bearer bob-token',
+            'mcp-session-id': aliceSessionId,
+          },
+        });
+        expect(bobGet.status).toBe(404);
+        expect(transports[aliceSessionId]).toBeUndefined();
+
+        const bobDelete = await fetch(`${baseUrl}/mcp/team-a`, {
+          method: 'DELETE',
+          headers: {
+            authorization: 'Bearer bob-token',
+            'mcp-session-id': aliceSessionId,
+          },
+        });
+        expect(bobDelete.status).toBe(404);
+        expect(transports[aliceSessionId]).toBeUndefined();
+
+        // Unbound / fabricated session IDs require a fresh handshake
+        const unboundPost = await fetch(`${baseUrl}/mcp/team-a`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            authorization: 'Bearer alice-token',
+            'mcp-session-id': 'unbound-fabricated-session-id',
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+        });
+        expect(unboundPost.status).toBe(404);
+        expect(transports['unbound-fabricated-session-id']).toBeUndefined();
+
+        // Original owner Alice recovers transparently and retains her owner binding
+        const aliceRecover = await fetch(`${baseUrl}/mcp/team-a`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            authorization: 'Bearer alice-token',
+            'mcp-session-id': aliceSessionId,
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: {} }),
+        });
+        expect(aliceRecover.status).toBe(200);
+        await aliceRecover.text();
+        expect(transports[aliceSessionId]?.owner).toMatchObject({
+          username: alice,
+          keyId: 'alice-key',
+        });
+      } finally {
+        await sysDao.update({
+          enableSessionRebuild: existingConfig.enableSessionRebuild ?? false,
+        });
+        setCachedSystemConfig(null);
       }
     });
   });

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
   NodeStreamableHTTPServerTransport,
@@ -16,6 +16,8 @@ import {
 import { deleteMcpServer, getMcpServer } from './mcpService.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import config from '../config/index.js';
+import { JWT_SECRET } from '../config/jwt.js';
+import { safeCompare } from '../utils/safeCompare.js';
 import {
   getBearerKeyDao,
   getGroupDao,
@@ -699,6 +701,50 @@ const sessionOwnerMatches = (
   );
 };
 
+const getSessionOwnerHmacKey = (): Buffer =>
+  createHmac('sha256', JWT_SECRET).update('mcphub:legacy-session-owner:v1').digest();
+
+const serializeSessionOwner = (owner?: SessionOwner): string =>
+  JSON.stringify([
+    owner?.username ?? '',
+    owner?.keyId ?? '',
+    owner?.hostedUserId ?? '',
+    owner?.hostedApiKeyId ?? '',
+  ]);
+
+const signSessionOwnerTag = (nonce: string, owner?: SessionOwner): string =>
+  createHmac('sha256', getSessionOwnerHmacKey())
+    .update(`${nonce}\0${serializeSessionOwner(owner)}`)
+    .digest('base64url');
+
+/**
+ * Create a legacy Streamable HTTP session ID cryptographically bound to its
+ * original authenticated owner so recovery (`enableSessionRebuild`) can verify
+ * ownership without keeping session state in memory.
+ */
+export const createOwnerBoundSessionId = (owner?: SessionOwner): string => {
+  const nonce = randomUUID();
+  const tag = signSessionOwnerTag(nonce, owner);
+  return `${nonce}.${tag}`;
+};
+
+const verifySessionRebuildOwner = (
+  sessionId: string,
+  currentOwner?: SessionOwner,
+): boolean => {
+  const dotIndex = sessionId.indexOf('.');
+  if (dotIndex <= 0 || dotIndex !== sessionId.lastIndexOf('.')) {
+    return false;
+  }
+  const nonce = sessionId.slice(0, dotIndex);
+  const providedTag = sessionId.slice(dotIndex + 1);
+  if (!providedTag) {
+    return false;
+  }
+  const expectedTag = signSessionOwnerTag(nonce, currentOwner);
+  return safeCompare(providedTag, expectedTag);
+};
+
 // Recheck every request, including existing sessions and smart group routes.
 const authorizeGroupRoute = async (
   req: Request,
@@ -1014,7 +1060,7 @@ async function createNewSession(
   hostedAuth?: HostedAuthContext,
   owner?: SessionOwner,
 ): Promise<NodeStreamableHTTPServerTransport> {
-  const newSessionId = randomUUID();
+  const newSessionId = createOwnerBoundSessionId(owner);
   logger.log(
     `[SESSION NEW] Creating new session with ID: ${newSessionId}${username ? ` for user: ${username}` : ''}`,
   );
@@ -1146,6 +1192,14 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     const enableSessionRebuild = !isReplicaMode() && (systemConfig?.enableSessionRebuild || false);
 
     if (enableSessionRebuild) {
+      if (!verifySessionRebuildOwner(sessionId, currentOwner)) {
+        logger.warn(
+          `[SESSION AUTO-REBUILD] Rejecting rebuild for session ${sessionId}: original owner binding is unavailable or does not match caller`,
+        );
+        sendSessionNotFoundJsonRpc(res);
+        return;
+      }
+
       logger.log(
         `[SESSION AUTO-REBUILD] Session ${sessionId} not found, initiating transparent rebuild${username ? ` for user: ${username}` : ''}`,
       );
@@ -1306,6 +1360,14 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
     const enableSessionRebuild = !isReplicaMode() && (systemConfig?.enableSessionRebuild || false);
 
     if (enableSessionRebuild) {
+      if (!verifySessionRebuildOwner(sessionId, currentOwner)) {
+        logger.warn(
+          `[SESSION AUTO-REBUILD] Rejecting auxiliary rebuild for session ${sessionId}: original owner binding is unavailable or does not match caller`,
+        );
+        sendSessionNotFoundText(res);
+        return;
+      }
+
       logger.log(
         `[SESSION AUTO-REBUILD] Session ${sessionId} not found in handleMcpOtherRequest, initiating transparent rebuild`,
       );
@@ -1331,6 +1393,12 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
             `[SESSION AUTO-REBUILD] Successfully transparently rebuilt session: ${sessionId}`,
           );
           transportEntry = transports[sessionId];
+          if (transportEntry && !sessionOwnerMatches(transportEntry.owner, currentOwner)) {
+            res
+              .status(403)
+              .json({ error: 'forbidden', error_description: 'Session owner mismatch' });
+            return;
+          }
         }
       } catch (error) {
         logger.error('[SESSION AUTO-REBUILD] Failed to rebuild session', {
