@@ -1,5 +1,6 @@
 {
   "builtinPublication": {
+    "retry": "重试",
     "failed": "无法更新发布目录。",
     "title": "MCP 发布范围",
     "help": "分组选择仅限制 MCP 发布范围。已登录用户仍可在管理界面读取此条目。未选择分组时不会发布。",
@@ -733,7 +734,6 @@
     "skillsDeliveryImpact": "保存后，此分组将停止交付 {{count}} 项正在发布的技能，现有关联会保留。",
     "skillsAvailableCount": "{{available}}/{{linked}} 可用",
     "skillsCountLabel": "技能",
-    "addSkills": "添加技能",
     "allSkillsPaused": "全部暂停",
     "instructionsPlaceholder": "例如：网页先用 fetch；失败时改用 firecrawl_scrape。",
     "nameRequired": "分组名称不能为空",

@@ -8,15 +8,15 @@ import { ServerToolConfig } from './ServerToolConfig';
 import GroupVisibilityFields from './GroupVisibilityFields';
 import GroupSkillsDelivery from './GroupSkillsDelivery';
 import { useAuth } from '@/contexts/AuthContext';
-import GroupBuiltinPublication, {
+import GroupBuiltinPublication, { type BuiltinSelection } from './GroupBuiltinPublication';
+import {
   builtinKinds,
   type BuiltinCatalog,
   type BuiltinKind,
   type BuiltinPublicationItem,
-  type BuiltinSelection,
-} from './GroupBuiltinPublication';
+} from '@/hooks/useBuiltinCatalog';
 import GroupSkillSelection from './GroupSkillSelection';
-import { apiGet, apiPut, apiRequest } from '@/utils/fetchInterceptor';
+import { apiPut, apiRequest } from '@/utils/fetchInterceptor';
 import type { GroupSkillChanges, HostedSkill } from '../../../src/types/hostedSkill';
 
 export type GroupFormSection = 'general' | 'servers' | 'skills' | BuiltinKind;
@@ -27,6 +27,7 @@ interface GroupFormProps {
   canManageSkills: boolean;
   skills?: HostedSkill[];
   skillsFailed: boolean;
+  builtins: BuiltinCatalog;
   onSkillsSaved: (updated: HostedSkill[]) => void;
   onClose: () => void;
 }
@@ -37,6 +38,7 @@ const GroupForm = ({
   canManageSkills,
   skills,
   skillsFailed,
+  builtins,
   onSkillsSaved,
   onClose,
 }: GroupFormProps) => {
@@ -51,12 +53,7 @@ const GroupForm = ({
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const canManageBuiltins = Boolean(auth.user?.isAdmin);
   const builtinKind = section === 'prompts' || section === 'resources' ? section : undefined;
-  const [builtinCatalog, setBuiltinCatalog] = useState<BuiltinCatalog>({});
-  const builtinItems = builtinKind ? builtinCatalog[builtinKind] : undefined;
-  const [builtinLoadError, setBuiltinLoadError] = useState<{
-    kind: BuiltinKind;
-    message: string;
-  } | null>(null);
+  const builtinCatalog = builtinKind ? builtins[builtinKind] : undefined;
   const [builtinSelection, setBuiltinSelection] = useState<BuiltinSelection>({
     prompts: {},
     resources: {},
@@ -82,43 +79,36 @@ const GroupForm = ({
   const groupChanged = changedFields.length > 0;
   const changes: GroupSkillChanges = { add: [], remove: [] };
   let affectedSkills = 0;
+  let selectedSkills = 0;
   for (const skill of skills ?? []) {
     const linked = groupId !== undefined && skill.groupIds.includes(groupId);
     const selected = selection[skill.id] ?? linked;
     if (selected !== linked) changes[selected ? 'add' : 'remove'].push(skill.id);
-    if (selected && skill.enabled) affectedSkills++;
+    if (selected) {
+      selectedSkills++;
+      if (skill.enabled) affectedSkills++;
+    }
   }
   const skillsChanged = changes.add.length + changes.remove.length > 0;
 
-  const builtinChanges = builtinKinds.flatMap((kind) =>
-    (builtinCatalog[kind] ?? []).flatMap((item) => {
+  const tabCounts: Partial<Record<GroupFormSection, number>> = {
+    servers: formData.servers.length,
+    skills: skills ? selectedSkills : undefined,
+  };
+  const builtinChanges = builtinKinds.flatMap((kind) => {
+    const items = builtins[kind].items;
+    if (!items) return [];
+    let selectedCount = 0;
+    const changes = items.flatMap((item) => {
       const linked = groupId !== undefined && Boolean(item.groupIds?.includes(groupId));
-      const selected = builtinSelection[kind][item.id];
-      return typeof selected === 'boolean' && selected !== linked
-        ? [{ kind, item, linked: selected }]
-        : [];
-    }),
-  );
-
-  useEffect(() => {
-    if (!canManageBuiltins || !builtinKind || builtinItems) return;
-    const controller = new AbortController();
-    setBuiltinLoadError(null);
-    apiGet<ApiResponse<BuiltinPublicationItem[]>>(`/${builtinKind}`, {
-      signal: controller.signal,
-    }).then((result) => {
-      if (controller.signal.aborted) return;
-      if (!result.success) {
-        setBuiltinLoadError({
-          kind: builtinKind,
-          message: result.message || t('builtinPublication.failed'),
-        });
-      } else {
-        setBuiltinCatalog((current) => ({ ...current, [builtinKind]: result.data ?? [] }));
-      }
+      const draft = builtinSelection[kind][item.id];
+      const selected = typeof draft === 'boolean' ? draft : linked;
+      if (selected) selectedCount++;
+      return selected !== linked ? [{ kind, item, linked: selected }] : [];
     });
-    return () => controller.abort();
-  }, [builtinItems, builtinKind, canManageBuiltins, t]);
+    tabCounts[kind] = selectedCount;
+    return changes;
+  });
 
   useEffect(() => {
     const element = dialog.current;
@@ -184,10 +174,7 @@ const GroupForm = ({
             `${item.name || ('uri' in item ? item.uri : item.id)} · ${result.message || t('builtinPublication.failed')}`,
           );
         }
-        setBuiltinCatalog((catalog) => ({
-          ...catalog,
-          [kind]: catalog[kind]?.map((entry) => (entry.id === item.id ? updated : entry)),
-        }));
+        builtins[kind].update(updated);
         setBuiltinSelection((current) => {
           const remaining = { ...current[kind] };
           delete remaining[item.id];
@@ -299,6 +286,7 @@ const GroupForm = ({
                 onClick={() => setSection(item)}
               >
                 {t(label)}
+                {tabCounts[item] !== undefined && ` (${tabCounts[item]})`}
               </button>
             ))}
           </div>
@@ -319,12 +307,13 @@ const GroupForm = ({
             disabled={isSubmitting}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2 [scrollbar-gutter:stable]"
           >
-            {builtinKind && canManageBuiltins && (
+            {builtinKind && builtinCatalog && canManageBuiltins && (
               <GroupBuiltinPublication
                 groupId={groupId}
                 kind={builtinKind}
-                items={builtinItems}
-                error={builtinLoadError?.kind === builtinKind ? builtinLoadError.message : null}
+                items={builtinCatalog.items}
+                error={builtinCatalog.error}
+                onRetry={builtinCatalog.retry}
                 selection={builtinSelection[builtinKind]}
                 onChange={(id, selected) =>
                   setBuiltinSelection((current) => ({

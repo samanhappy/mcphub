@@ -1,5 +1,6 @@
 {
   "builtinPublication": {
+    "retry": "Reintentar",
     "failed": "No se pudo cargar el catálogo de publicación.",
     "title": "Publicación MCP",
     "help": "La selección de grupos solo limita la publicación MCP. Los usuarios que inicien sesión aún pueden leer este elemento en el panel. Una selección vacía impide su publicación.",
@@ -733,7 +734,6 @@
     "skillsCountLabel_one": "habilidad",
     "skillsCountLabel_other": "habilidades",
     "skillsCountLabel_many": "habilidades",
-    "addSkills": "Añadir habilidades",
     "allSkillsPaused": "Todas en pausa",
     "instructionsPlaceholder": "p. ej., Usa fetch para páginas web; si falla, usa firecrawl_scrape.",
     "nameRequired": "El nombre del grupo es obligatorio",

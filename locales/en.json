@@ -1,5 +1,6 @@
 {
   "builtinPublication": {
+    "retry": "Retry",
     "failed": "Could not update the publication catalog.",
     "title": "MCP publication",
     "help": "Group selection limits MCP publication only. Signed-in users can still read this item in the dashboard. An empty selection publishes nowhere.",
@@ -732,7 +733,6 @@
     "skillsAvailableCount": "{{available}}/{{linked}} available",
     "skillsCountLabel_one": "skill",
     "skillsCountLabel_other": "skills",
-    "addSkills": "Add Skills",
     "allSkillsPaused": "All paused",
     "instructionsPlaceholder": "e.g. Use fetch for web pages; if it fails, use firecrawl_scrape.",
     "nameRequired": "Group name is required",

@@ -1,13 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BuiltinPrompt, BuiltinResource } from '@/types';
+import type { BuiltinKind, BuiltinPublicationItem } from '@/hooks/useBuiltinCatalog';
 
-export type BuiltinPublicationItem =
-  | Pick<BuiltinPrompt, 'id' | 'name' | 'groupIds'>
-  | Pick<BuiltinResource, 'id' | 'name' | 'uri' | 'groupIds'>;
-export const builtinKinds = ['prompts', 'resources'] as const;
-export type BuiltinKind = (typeof builtinKinds)[number];
-export type BuiltinCatalog = Partial<Record<BuiltinKind, BuiltinPublicationItem[]>>;
 export type BuiltinSelection = Record<BuiltinKind, Record<string, boolean>>;
 
 interface Props {
@@ -15,6 +9,7 @@ interface Props {
   kind: BuiltinKind;
   items?: BuiltinPublicationItem[];
   error: string | null;
+  onRetry: () => void;
   selection: Record<string, boolean>;
   onChange: (id: string, selected: boolean) => void;
 }
@@ -24,6 +19,7 @@ export default function GroupBuiltinPublication({
   kind,
   items,
   error,
+  onRetry,
   selection,
   onChange,
 }: Props) {
@@ -31,11 +27,16 @@ export default function GroupBuiltinPublication({
   const [query, setQuery] = useState('');
   const search = query.trim().toLowerCase();
 
-  if (error)
+  if (error !== null)
     return (
-      <p role="alert" className="hub-sub">
-        {error}
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="alert" className="hub-sub">
+          {error || t('builtinPublication.failed')}
+        </p>
+        <button type="button" className="hub-btn sm" onClick={onRetry}>
+          {t('builtinPublication.retry')}
+        </button>
+      </div>
     );
   if (!items)
     return (

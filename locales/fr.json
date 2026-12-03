@@ -1,5 +1,6 @@
 {
   "builtinPublication": {
+    "retry": "Réessayer",
     "failed": "Impossible de charger le catalogue de publication.",
     "title": "Publication MCP",
     "help": "La sélection de groupes limite uniquement la publication MCP. Les utilisateurs connectés peuvent toujours consulter cet élément dans le tableau de bord. Une sélection vide empêche sa publication.",
@@ -732,7 +733,6 @@
     "skillsCountLabel_one": "compétence",
     "skillsCountLabel_other": "compétences",
     "skillsCountLabel_many": "compétences",
-    "addSkills": "Ajouter des compétences",
     "allSkillsPaused": "Toutes en pause",
     "instructionsPlaceholder": "Ex. : Utilisez fetch pour les pages web ; en cas d'échec, firecrawl_scrape.",
     "nameRequired": "Le nom du groupe est requis",
