@@ -26,7 +26,9 @@ export interface SmartRoutingConfig {
    * increase automatically after retryable throttling responses.
    */
   basePacingDelayMs?: number;
-  embeddingProvider?: 'openai' | 'azure_openai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'vertex_ai';
+  vertexProject?: string;
+  vertexLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   /**
    * Optional output dimensionality passed to providers that support it.
@@ -241,11 +243,33 @@ export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
         const normalized = String(value || '')
           .trim()
           .toLowerCase();
+        if (normalized === 'vertex_ai') return 'vertex_ai';
         if (normalized === 'azure' || normalized === 'azure_openai') {
           return 'azure_openai';
         }
         return 'openai';
       },
+    ),
+
+    vertexProject: cfg(
+      'vertexProject',
+      {
+        VERTEX_PROJECT_ID: process.env.VERTEX_PROJECT_ID,
+        GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
+      },
+      smartRoutingSettings.vertexProject,
+      '',
+      expandEnvVars,
+    ),
+    vertexLocation: cfg(
+      'vertexLocation',
+      {
+        VERTEX_LOCATION: process.env.VERTEX_LOCATION,
+        GOOGLE_CLOUD_LOCATION: process.env.GOOGLE_CLOUD_LOCATION,
+      },
+      smartRoutingSettings.vertexLocation,
+      'us-central1',
+      expandEnvVars,
     ),
 
     embeddingEncodingFormat: cfg(
@@ -402,7 +426,8 @@ export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
     embeddingDocumentPrefix: cfg(
       'embeddingDocumentPrefix',
       {
-        SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX: process.env.SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX,
+        SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX:
+          process.env.SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX,
       },
       smartRoutingSettings.embeddingDocumentPrefix,
       '',
@@ -664,3 +689,14 @@ export function parseBooleanEnvVar(value: string): boolean {
   logger.warn(`Unrecognized boolean value for smart routing: "${value}", defaulting to false`);
   return false;
 }
+
+/** Identity of the embedding space persisted in the vector store. */
+export const persistedEmbeddingModel = (config: SmartRoutingConfig): string => {
+  if (config.embeddingProvider === 'vertex_ai') {
+    return `vertex_ai:${config.vertexProject}:${config.vertexLocation}:${config.embeddingModel}:${config.embeddingDimensions ?? 'default'}`;
+  }
+  if (config.embeddingProvider === 'azure_openai') {
+    return config.azureOpenaiEmbeddingModel?.trim() || 'text-embedding-3-small';
+  }
+  return config.embeddingModel?.trim() || '';
+};

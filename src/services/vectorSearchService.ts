@@ -8,7 +8,11 @@ import {
   reconnectDatabase,
 } from '../db/connection.js';
 import { getServerDao } from '../dao/index.js';
-import { getSmartRoutingConfig, type SmartRoutingConfig } from '../utils/smartRouting.js';
+import {
+  getSmartRoutingConfig,
+  persistedEmbeddingModel as resolvePersistedModel,
+  type SmartRoutingConfig,
+} from '../utils/smartRouting.js';
 import { filterModelVisibleTools } from '../utils/mcpApps.js';
 import { toFloat32Array } from '../utils/base64.js';
 import {
@@ -23,6 +27,7 @@ import { createHash, scryptSync } from 'node:crypto';
 import OpenAI from 'openai';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
+import { generateVertexEmbedding } from './vertexEmbeddingService.js';
 
 // Stable salt for the toolset cache key derivation. Not secret material — it
 // only domain-separates the derivation so identical inputs remain deterministic.
@@ -811,6 +816,33 @@ async function generateEmbedding(
       : smartRoutingConfig.embeddingDocumentPrefix) || '';
   const input = prefix + text;
 
+  if (provider === 'vertex_ai') {
+    const maxTokens =
+      smartRoutingConfig.embeddingMaxTokens ??
+      getModelDefaultTokenLimit(smartRoutingConfig.embeddingModel);
+    const truncatedInput = truncateWithHeuristic(input, maxTokens);
+    const options = {
+      project: smartRoutingConfig.vertexProject || '',
+      location: smartRoutingConfig.vertexLocation || 'us-central1',
+      model: smartRoutingConfig.embeddingModel,
+      dimensions: smartRoutingConfig.embeddingDimensions,
+    };
+    const load = () => {
+      applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
+      return withEmbeddingQueue(() =>
+        executeWithRetry(() => generateVertexEmbedding(truncatedInput, kind, options), {
+          provider,
+          model: options.model,
+        }),
+      );
+    };
+    if (kind !== 'query' || !text) return load();
+    return queryEmbeddingCache.getOrCreate(
+      JSON.stringify([provider, options, maxTokens, sha256(text), sha256(prefix)]),
+      load,
+    );
+  }
+
   if (provider === 'azure_openai') {
     const azureConfig = getAzureOpenAIConfig(smartRoutingConfig);
 
@@ -904,12 +936,7 @@ async function generateEmbedding(
 
   if (kind !== 'query' || !text) return load();
   // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
-  const cacheKey = JSON.stringify([
-    encodingIdentity,
-    sha256(text),
-    sha256(prefix),
-    maxTokens,
-  ]);
+  const cacheKey = JSON.stringify([encodingIdentity, sha256(text), sha256(prefix), maxTokens]);
   return queryEmbeddingCache.getOrCreate(cacheKey, load);
 }
 
@@ -1311,6 +1338,8 @@ const embeddingConfigIdentity = (config: SmartRoutingConfig): string =>
     config.enabled,
     config.dbUrl,
     config.embeddingProvider,
+    config.vertexProject,
+    config.vertexLocation,
     config.embeddingModel,
     config.embeddingDimensions,
     config.embeddingDimensionsApiPassthrough,
@@ -1382,11 +1411,7 @@ export const saveToolsAsVectorEmbeddings = async (
     }
 
     const config = await getLlmProviderConfig(smartRoutingConfig);
-    const embeddingProvider = smartRoutingConfig.embeddingProvider || 'openai';
-    const persistedEmbeddingModel =
-      embeddingProvider === 'azure_openai'
-        ? smartRoutingConfig.azureOpenaiEmbeddingModel || 'text-embedding-3-small'
-        : config.embeddingModel;
+    const persistedEmbeddingModel = resolvePersistedModel(smartRoutingConfig);
     const serverConfig = await getServerDao().findById(serverName);
     if (!serverConfig || serverConfig.enabled === false || batch.invalidated) return;
     const serverDescription = serverConfig.description || '';
@@ -1699,7 +1724,9 @@ export const searchToolsByVector = async (
     const vectorRepository = getRepositoryFactory(
       'vectorEmbeddings',
     )() as VectorEmbeddingRepository;
-    const queryEmbedding = await generateEmbedding(query, 'query');
+    const searchConfig = await getSmartRoutingConfig();
+    const queryEmbedding = await generateEmbedding(query, 'query', searchConfig);
+    const model = resolvePersistedModel(searchConfig);
 
     // Scope the search in SQL, not after the fact: `limit` has to count rows the
     // caller can actually use. Embeddings are keyed per server, and the same tool
@@ -1719,8 +1746,17 @@ export const searchToolsByVector = async (
         ['tool'],
         scopedServerNames,
         allowedToolIds,
+        model,
       ),
-      vectorRepository.searchSimilar(queryEmbedding, 50, 0.1, ['server'], scopedServerNames),
+      vectorRepository.searchSimilar(
+        queryEmbedding,
+        50,
+        0.1,
+        ['server'],
+        scopedServerNames,
+        undefined,
+        model,
+      ),
     ]);
 
     const allowedServerNames = scopedServerNames ? new Set(scopedServerNames) : null;

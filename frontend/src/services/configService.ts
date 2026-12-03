@@ -24,7 +24,9 @@ export interface SystemConfig {
     enabled?: boolean;
     dbUrl?: string;
     basePacingDelayMs?: number;
-    embeddingProvider?: 'openai' | 'azure_openai';
+    embeddingProvider?: 'openai' | 'azure_openai' | 'vertex_ai';
+    vertexProject?: string;
+    vertexLocation?: string;
     embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
     embeddingDimensions?: number;
     embeddingDimensionsApiPassthrough?: boolean;

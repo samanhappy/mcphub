@@ -21,6 +21,10 @@ const SMART_ROUTING_ENV_VARS = [
   'DB_URL',
   'SMART_ROUTING_BASE_PACING_DELAY_MS',
   'SMART_ROUTING_EMBEDDING_PROVIDER',
+  'VERTEX_PROJECT_ID',
+  'GOOGLE_CLOUD_PROJECT',
+  'VERTEX_LOCATION',
+  'GOOGLE_CLOUD_LOCATION',
   'SMART_ROUTING_EMBEDDING_ENCODING_FORMAT',
   'EMBEDDING_DIMENSIONS',
   'EMBEDDING_DIMENSIONS_API_PASSTHROUGH',
@@ -44,6 +48,16 @@ const SMART_ROUTING_ENV_VARS = [
 ];
 
 describe('smartRouting config resolution', () => {
+  it('resolves Vertex ADC provider and project/location env', async () => {
+    process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'vertex_ai';
+    process.env.VERTEX_PROJECT_ID = 'project-123';
+    process.env.VERTEX_LOCATION = 'us-central1';
+    const config = await getSmartRoutingConfig();
+    expect(config.embeddingProvider).toBe('vertex_ai');
+    expect(config.vertexProject).toBe('project-123');
+    expect(config.vertexLocation).toBe('us-central1');
+  });
+
   const originalEnv = process.env;
 
   beforeEach(() => {
@@ -303,6 +317,8 @@ describe('smartRouting config resolution', () => {
         enabled: false,
         dbUrl: '',
         basePacingDelayMs: 0,
+        vertexProject: '',
+        vertexLocation: 'us-central1',
         embeddingProvider: 'openai',
         embeddingEncodingFormat: 'auto',
         embeddingDimensions: undefined,

@@ -91,7 +91,9 @@ export interface SmartRoutingConfig {
   enabled: boolean;
   dbUrl: string;
   basePacingDelayMs?: number | null;
-  embeddingProvider?: 'openai' | 'azure_openai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'vertex_ai';
+  vertexProject?: string;
+  vertexLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   embeddingDimensions?: number | null;
   embeddingDimensionsApiPassthrough: boolean;
@@ -271,9 +273,7 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<
-      InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }
-    >,
+    updates: Partial<InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }>,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
   updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;
@@ -322,10 +322,7 @@ export interface SettingsActionsContextValue {
   createBearerKey: (
     payload: Pick<BearerKey, 'name'> & BearerKeyWritePayload,
   ) => Promise<BearerKey | null>;
-  updateBearerKey: (
-    id: string,
-    updates: BearerKeyWritePayload,
-  ) => Promise<BearerKey | null>;
+  updateBearerKey: (id: string, updates: BearerKeyWritePayload) => Promise<BearerKey | null>;
   deleteBearerKey: (id: string) => Promise<boolean>;
 }
 

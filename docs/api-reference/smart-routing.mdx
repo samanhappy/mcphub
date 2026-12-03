@@ -69,3 +69,11 @@ rejected with `409 A reindex pass is already running`. The
 curl -X POST http://localhost:3000/api/smart-routing/reindex \
   -H "Authorization: Bearer YOUR_JWT_OR_BEARER_KEY"
 ```
+
+## Google Vertex AI with Application Default Credentials
+
+Select **Google Vertex AI** as the embedding provider in Smart Routing settings. Set the Google Cloud project, location, embedding model (for example `gemini-embedding-001`), and optionally the output dimensions. Vertex uses Application Default Credentials (ADC); it does not require an OpenAI API key. In GKE, configure Workload Identity Federation and grant the workload the Vertex AI prediction permissions it needs. For local development, set up ADC using the Google Cloud CLI. Granting Workload Identity alone does not grant Vertex AI permissions.
+
+The equivalent environment variables are `SMART_ROUTING_EMBEDDING_PROVIDER=vertex_ai`, `VERTEX_PROJECT_ID` (or `GOOGLE_CLOUD_PROJECT`), `VERTEX_LOCATION` (or `GOOGLE_CLOUD_LOCATION`), `EMBEDDING_MODEL`, and optionally `EMBEDDING_DIMENSIONS`. The default location is `us-central1`. Environment variables take precedence over dashboard values.
+
+Tool and server descriptions are embedded with `RETRIEVAL_DOCUMENT`; search queries use `RETRIEVAL_QUERY`. Changing providers, project, location, model, or output dimensions requires regenerating the index. Only compatible embeddings should be searched together. Text sent to the embedding model is transmitted to Vertex AI.

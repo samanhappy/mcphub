@@ -70,10 +70,7 @@ const EMBEDDING_PROVIDER_PRESETS: Record<
   custom: {},
 };
 
-function getEmbeddingProviderPresetId(
-  baseUrl: string,
-  model: string,
-): EmbeddingProviderPresetId {
+function getEmbeddingProviderPresetId(baseUrl: string, model: string): EmbeddingProviderPresetId {
   const normalizedBaseUrl = baseUrl.trim().replace(/\/+$/, '').toLowerCase();
   const normalizedModel = model.trim().toLowerCase();
 
@@ -189,7 +186,9 @@ const DEFAULT_TOOL_DEFINITION_FIELDS: readonly string[] = ['title', 'annotations
 type SmartRoutingFormValues = {
   dbUrl: string;
   basePacingDelayMs: string;
-  embeddingProvider: 'openai' | 'azure_openai';
+  embeddingProvider: 'openai' | 'azure_openai' | 'vertex_ai';
+  vertexProject: string;
+  vertexLocation: string;
   embeddingProviderPreset: EmbeddingProviderPresetId;
   embeddingEncodingFormat: 'auto' | 'base64' | 'float';
   embeddingDimensions: string;
@@ -241,7 +240,13 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           ? String(smartRoutingConfig.basePacingDelayMs)
           : '',
       embeddingProvider:
-        smartRoutingConfig.embeddingProvider === 'azure_openai' ? 'azure_openai' : 'openai',
+        smartRoutingConfig.embeddingProvider === 'vertex_ai'
+          ? 'vertex_ai'
+          : smartRoutingConfig.embeddingProvider === 'azure_openai'
+            ? 'azure_openai'
+            : 'openai',
+      vertexProject: smartRoutingConfig.vertexProject || '',
+      vertexLocation: smartRoutingConfig.vertexLocation || 'us-central1',
       embeddingProviderPreset: getEmbeddingProviderPresetId(
         smartRoutingConfig.llmProviderBaseUrl || '',
         smartRoutingConfig.embeddingModel || '',
@@ -387,7 +392,11 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ['codeModeMaxToolCalls', 'maxToolCalls', t('settings.codeModeMaxToolCalls')],
       ['codeModeMaxSourceBytes', 'maxSourceBytes', t('settings.codeModeMaxSourceBytes')],
       ['codeModeMaxLogBytes', 'maxLogBytes', t('settings.codeModeMaxLogBytes')],
-      ['codeModeMaxToolResultBytes', 'maxToolResultBytes', t('settings.codeModeMaxToolResultBytes')],
+      [
+        'codeModeMaxToolResultBytes',
+        'maxToolResultBytes',
+        t('settings.codeModeMaxToolResultBytes'),
+      ],
       ['codeModeMaxOutputBytes', 'maxOutputBytes', t('settings.codeModeMaxOutputBytes')],
       ['codeModeMaxConcurrentRuns', 'maxConcurrentRuns', t('settings.codeModeMaxConcurrentRuns')],
     ];
@@ -430,6 +439,10 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
     if (v.llmProviderBaseUrl !== smartRoutingConfig.llmProviderBaseUrl) {
       updates.llmProviderBaseUrl = v.llmProviderBaseUrl;
     }
+    if (v.vertexProject !== (smartRoutingConfig.vertexProject || ''))
+      updates.vertexProject = v.vertexProject;
+    if (v.vertexLocation !== (smartRoutingConfig.vertexLocation || 'us-central1'))
+      updates.vertexLocation = v.vertexLocation;
     if (v.llmProviderApiKey !== smartRoutingConfig.llmProviderApiKey) {
       updates.llmProviderApiKey = v.llmProviderApiKey;
     }
@@ -521,7 +534,11 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
     const missingFields: string[] = [];
     if (!currentDbUrl) missingFields.push(t('settings.dbUrl') || 'Database URL');
 
-    if (v.embeddingProvider === 'azure_openai') {
+    if (v.embeddingProvider === 'vertex_ai') {
+      if (!v.vertexProject.trim()) missingFields.push(t('settings.vertexProject'));
+      if (!v.vertexLocation.trim()) missingFields.push(t('settings.vertexLocation'));
+      if (!v.embeddingModel.trim()) missingFields.push(t('settings.embeddingModel'));
+    } else if (v.embeddingProvider === 'azure_openai') {
       const endpoint = v.azureOpenaiEndpoint || smartRoutingConfig.azureOpenaiEndpoint;
       const key = v.azureOpenaiApiKey || smartRoutingConfig.azureOpenaiApiKey;
       const apiVersion = v.azureOpenaiApiVersion || smartRoutingConfig.azureOpenaiApiVersion;
@@ -662,7 +679,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
 
         {/* Workflow diagram */}
         <div className="rounded-lg border border-[var(--hub-line)] bg-[var(--hub-surface)] p-4">
-          <h3 className="hub-card-title mb-1">{t('settings.smartRoutingWorkflow') || 'Workflow'}</h3>
+          <h3 className="hub-card-title mb-1">
+            {t('settings.smartRoutingWorkflow') || 'Workflow'}
+          </h3>
           <p className="mb-4 text-xs text-[var(--hub-ink-3)]">
             {t('settings.smartRoutingWorkflowDescription') ||
               'Prompt is embedded, top-k similar tools are retrieved from pgvector, only relevant tools are exposed.'}
@@ -675,7 +694,11 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               {[
                 { icon: <CodeIcon size={16} />, title: 'Prompt', sub: 'client' },
                 null,
-                { icon: <Zap size={16} />, title: 'Embedding', sub: 'openai · 1536d' },
+                {
+                  icon: <Zap size={16} />,
+                  title: 'Embedding',
+                  sub: `${draft.values.embeddingProvider} · ${draft.values.embeddingDimensions || 'auto'}d`,
+                },
                 null,
                 { icon: <Database size={16} />, title: 'pgvector', sub: 'ann · cosine' },
                 null,
@@ -716,7 +739,11 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           </div>
         </div>
 
-        <SettingsAlert variant="info">{t('settings.smartRoutingRequiredFields')}</SettingsAlert>
+        <SettingsAlert variant="info">
+          {draft.values.embeddingProvider === 'vertex_ai'
+            ? t('settings.vertexAdcDescription')
+            : t('settings.smartRoutingRequiredFields')}
+        </SettingsAlert>
 
         <div className="space-y-3">
           {smartRoutingConfig.dbUrl !== '${DB_URL}' && (
@@ -743,12 +770,16 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 className={settingsSelectClass}
                 value={draft.values.embeddingProvider}
                 onChange={(e) =>
-                  setField('embeddingProvider', e.target.value as 'openai' | 'azure_openai')
+                  setField(
+                    'embeddingProvider',
+                    e.target.value as 'openai' | 'azure_openai' | 'vertex_ai',
+                  )
                 }
                 disabled={busy}
               >
                 <option value="openai">OpenAI (or compatible)</option>
                 <option value="azure_openai">Azure OpenAI</option>
+                <option value="vertex_ai">Google Vertex AI</option>
               </select>
             </SettingsRow>
 
@@ -761,9 +792,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 <select
                   id="sr-provider-preset"
                   value={draft.values.embeddingProviderPreset}
-                  onChange={(e) =>
-                    handlePresetChange(e.target.value as EmbeddingProviderPresetId)
-                  }
+                  onChange={(e) => handlePresetChange(e.target.value as EmbeddingProviderPresetId)}
                   className={settingsSelectClass}
                   disabled={busy}
                 >
@@ -842,6 +871,53 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   required
                 />
               </SettingsRow>
+            </div>
+          ) : draft.values.embeddingProvider === 'vertex_ai' ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              <SettingsRow
+                htmlFor="sr-vertex-project"
+                label={t('settings.vertexProject')}
+                required
+                warning={renderEnvOverrideWarning('vertexProject')}
+              >
+                <input
+                  id="sr-vertex-project"
+                  value={draft.values.vertexProject}
+                  onChange={(e) => setField('vertexProject', e.target.value)}
+                  className={`${settingsInputClass} mono`}
+                  disabled={busy}
+                />
+              </SettingsRow>
+              <SettingsRow
+                htmlFor="sr-vertex-location"
+                label={t('settings.vertexLocation')}
+                required
+                warning={renderEnvOverrideWarning('vertexLocation')}
+              >
+                <input
+                  id="sr-vertex-location"
+                  value={draft.values.vertexLocation}
+                  onChange={(e) => setField('vertexLocation', e.target.value)}
+                  className={`${settingsInputClass} mono`}
+                  disabled={busy}
+                />
+              </SettingsRow>
+              <SettingsRow
+                htmlFor="sr-vertex-model"
+                label={t('settings.embeddingModel')}
+                required
+                warning={renderEnvOverrideWarning('embeddingModel')}
+              >
+                <input
+                  id="sr-vertex-model"
+                  value={draft.values.embeddingModel}
+                  onChange={(e) => setField('embeddingModel', e.target.value)}
+                  placeholder="gemini-embedding-001"
+                  className={`${settingsInputClass} mono`}
+                  disabled={busy}
+                />
+              </SettingsRow>
+              <p className="text-sm text-muted-foreground">{t('settings.vertexAdcDescription')}</p>
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
@@ -955,7 +1031,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 step="1"
                 value={draft.values.embeddingDimensions}
                 onChange={(e) => setField('embeddingDimensions', e.target.value)}
-                placeholder={t('settings.embeddingDimensionsPlaceholder') || 'Empty = model default'}
+                placeholder={
+                  t('settings.embeddingDimensionsPlaceholder') || 'Empty = model default'
+                }
                 className={settingsInputClass}
                 disabled={busy}
               />
@@ -1014,10 +1092,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 id="sr-encoding-format"
                 value={draft.values.embeddingEncodingFormat}
                 onChange={(e) =>
-                  setField(
-                    'embeddingEncodingFormat',
-                    e.target.value as 'auto' | 'base64' | 'float',
-                  )
+                  setField('embeddingEncodingFormat', e.target.value as 'auto' | 'base64' | 'float')
                 }
                 className={settingsSelectClass}
                 disabled={busy}
@@ -1249,7 +1324,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 <Switch
                   id="sr-code-mode-readonly"
                   disabled={
-                    busy || !smartRoutingConfig.enabled || !(smartRoutingConfig.codeMode?.enabled ?? false)
+                    busy ||
+                    !smartRoutingConfig.enabled ||
+                    !(smartRoutingConfig.codeMode?.enabled ?? false)
                   }
                   checked={smartRoutingConfig.codeMode?.readOnlyVariantEnabled ?? true}
                   onCheckedChange={(checked) =>

@@ -50,10 +50,7 @@ import {
   updateServerInfoVisibility,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
-import {
-  enqueueServerCleanup,
-  requestFullResync,
-} from '../services/embeddingSyncScheduler.js';
+import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
 import appConfig, { getNameSeparator } from '../config/index.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
@@ -80,7 +77,10 @@ import {
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
 } from '../utils/serverConfigPersistence.js';
-import { hasConnectionRelevantChange, type ServerRecord } from '../utils/connectionRelevantConfig.js';
+import {
+  hasConnectionRelevantChange,
+  type ServerRecord,
+} from '../utils/connectionRelevantConfig.js';
 import {
   getPrivilegedServerConfigError,
   hasAdminOnlyServerConfig,
@@ -92,10 +92,7 @@ import { isSkillImportProxy } from '../services/proxy.js';
 import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
-import {
-  normalizeAuditRetentionDays,
-  recordAuditEvent,
-} from '../services/auditService.js';
+import { normalizeAuditRetentionDays, recordAuditEvent } from '../services/auditService.js';
 
 const SERVER_AUDIT_FIELDS = new Set([
   'name',
@@ -180,7 +177,6 @@ type DescribableConfig = Record<
   string,
   { enabled: boolean; description?: string; hiddenParams?: string[] }
 >;
-
 
 type RequestUser = {
   username: string;
@@ -267,7 +263,8 @@ const assignServerOwner = (req: Request, config: ServerConfig, existing?: Server
   const currentUser = getRequestUser(req);
   delete config.requiresStdioOwnerGrant;
   if (isStdioServerConfig(config) || existing?.requiresStdioOwnerGrant === true) {
-    config.requiresStdioOwnerGrant = isStdioServerConfig(config) && Boolean(currentUser && !currentUser.isAdmin);
+    config.requiresStdioOwnerGrant =
+      isStdioServerConfig(config) && Boolean(currentUser && !currentUser.isAdmin);
   }
   if (!currentUser) {
     return;
@@ -306,8 +303,6 @@ const clearDescriptionOverride = (
 
   return nextItems;
 };
-
-
 
 export const getAllServers = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -520,6 +515,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
           ? {
               smartRouting: {
                 ...systemConfig.smartRouting,
+                vertexProject: effectiveSmartRoutingConfig.vertexProject,
+                vertexLocation: effectiveSmartRoutingConfig.vertexLocation,
                 codeMode: normalizeCodeModeConfig(
                   systemConfig.smartRouting.codeMode ?? effectiveSmartRoutingConfig.codeMode,
                 ),
@@ -559,7 +556,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
               systemConfig: {
                 install: {
                   baseUrl: systemConfigForResponse.install?.baseUrl,
-                  allowUserSkillImport: systemConfigForResponse.install?.allowUserSkillImport === true,
+                  allowUserSkillImport:
+                    systemConfigForResponse.install?.allowUserSkillImport === true,
                 },
               },
               bearerKeys: settings.bearerKeys?.filter(
@@ -631,9 +629,10 @@ export const previewOpenApiToolStatsHandler = async (
     if (!usedSavedValues) logger.warn('Failed to preview OpenAPI tool stats:', error);
     res.status(400).json({
       success: false,
-      message: !usedSavedValues && error instanceof Error
-        ? error.message
-        : 'Failed to analyze OpenAPI specification',
+      message:
+        !usedSavedValues && error instanceof Error
+          ? error.message
+          : 'Failed to analyze OpenAPI specification',
     });
   }
 };
@@ -1168,7 +1167,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
 
     const normalizedConfig = normalizeServerConfigForPersistence(
       applyServerValueUpdates(
-        { ...config, visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined) },
+        {
+          ...config,
+          visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined),
+        },
         existingServer,
       ),
     );
@@ -1381,10 +1383,7 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
     // in-memory access metadata without tearing down the runtime. This covers
     // visibility/sharedWithUsers edits, description-only edits, owner changes,
     // and no-op edits alike - none of them need a reconnect.
-    const updatedFields = [
-      ...Object.keys(config),
-      ...(isRenaming ? ['name'] : []),
-    ];
+    const updatedFields = [...Object.keys(config), ...(isRenaming ? ['name'] : [])];
 
     if (!isRenaming && !hasConnectionRelevantChange(existingServer, normalizedConfig)) {
       const serverDao = getServerDao();
@@ -1773,13 +1772,11 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
         (pattern) => typeof pattern !== 'string' || !pattern.trim() || pattern.length > 256,
       )
     ) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message:
-            'Provide enabled (boolean) and 1–100 non-empty tool names or patterns (up to 256 characters each)',
-        });
+      res.status(400).json({
+        success: false,
+        message:
+          'Provide enabled (boolean) and 1–100 non-empty tool names or patterns (up to 256 characters each)',
+      });
       return;
     }
     const server = await loadAuthorizedServer(req, res, serverName);
@@ -1798,18 +1795,17 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
       } catch {
         res.status(409).json({
           success: false,
-          message: 'Personal tool inventory is unavailable; connect with your personal authentication first',
+          message:
+            'Personal tool inventory is unavailable; connect with your personal authentication first',
         });
         return;
       }
     }
     if (!inventory) {
-      res
-        .status(409)
-        .json({
-          success: false,
-          message: 'Server tool inventory is unavailable; connect the server first',
-        });
+      res.status(409).json({
+        success: false,
+        message: 'Server tool inventory is unavailable; connect the server first',
+      });
       return;
     }
     const runtimeNames = inventory.map((tool) => tool.name);
@@ -2006,12 +2002,7 @@ const respondToStagingUpdate = (
 export const updateToolFileStaging = async (req: Request, res: Response): Promise<void> => {
   try {
     const serverName = decodeURIComponent(req.params.name);
-    const {
-      tool,
-      enabled,
-      inputParams,
-      outputParams,
-    } = (req.body ?? {}) as {
+    const { tool, enabled, inputParams, outputParams } = (req.body ?? {}) as {
       tool?: unknown;
       enabled?: unknown;
       inputParams?: unknown;
@@ -2146,8 +2137,7 @@ export const updateServerStaging = async (req: Request, res: Response): Promise<
     const existing = server.staging ?? {};
     const staging = normalizeServerStaging({
       shared: shared !== undefined ? shared : existing.shared,
-      adapter:
-        adapter === undefined ? existing.adapter : adapter === null ? undefined : adapter,
+      adapter: adapter === undefined ? existing.adapter : adapter === null ? undefined : adapter,
     });
     assertStagingConfigConsistent({ ...server, staging });
 
@@ -2267,7 +2257,9 @@ export const updateToolResultCompression = async (req: Request, res: Response): 
       return;
     }
     if (typeof disableResultCompression !== 'boolean') {
-      res.status(400).json({ success: false, message: 'disableResultCompression must be a boolean' });
+      res
+        .status(400)
+        .json({ success: false, message: 'disableResultCompression must be a boolean' });
       return;
     }
 
@@ -2551,12 +2543,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       dashboardName !== undefined &&
       (typeof dashboardName !== 'string' || dashboardName.trim().length > 100)
     ) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: 'dashboardName must be a string of at most 100 characters',
-        });
+      res.status(400).json({
+        success: false,
+        message: 'dashboardName must be a string of at most 100 characters',
+      });
       return;
     }
     if (
@@ -2650,6 +2640,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof smartRouting.basePacingDelayMs === 'number' ||
         smartRouting.basePacingDelayMs === null ||
         typeof smartRouting.embeddingProvider === 'string' ||
+        typeof smartRouting.vertexProject === 'string' ||
+        typeof smartRouting.vertexLocation === 'string' ||
         typeof smartRouting.embeddingEncodingFormat === 'string' ||
         typeof smartRouting.embeddingDimensions === 'number' ||
         smartRouting.embeddingDimensions === null ||
@@ -2978,7 +2970,11 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       if (typeof smartRouting.embeddingProvider === 'string') {
         const normalized = smartRouting.embeddingProvider.trim().toLowerCase();
         systemConfig.smartRouting.embeddingProvider =
-          normalized === 'azure' || normalized === 'azure_openai' ? 'azure_openai' : 'openai';
+          normalized === 'vertex_ai'
+            ? 'vertex_ai'
+            : normalized === 'azure' || normalized === 'azure_openai'
+              ? 'azure_openai'
+              : 'openai';
       }
 
       if (typeof smartRouting.embeddingEncodingFormat === 'string') {
@@ -3016,12 +3012,39 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             return;
           }
 
-          const effectiveProvider =
+          const effectiveProviderRaw =
+            process.env.SMART_ROUTING_EMBEDDING_PROVIDER ||
             (typeof smartRouting.embeddingProvider === 'string'
               ? smartRouting.embeddingProvider
-              : systemConfig.smartRouting.embeddingProvider) || 'openai';
+              : systemConfig.smartRouting.embeddingProvider) ||
+            'openai';
+          const effectiveProvider = effectiveProviderRaw.trim().toLowerCase();
 
-          if (effectiveProvider === 'azure_openai') {
+          if (effectiveProvider === 'vertex_ai') {
+            const project =
+              process.env.VERTEX_PROJECT_ID ||
+              process.env.GOOGLE_CLOUD_PROJECT ||
+              smartRouting.vertexProject ||
+              systemConfig.smartRouting.vertexProject;
+            const location =
+              process.env.VERTEX_LOCATION ||
+              process.env.GOOGLE_CLOUD_LOCATION ||
+              smartRouting.vertexLocation ||
+              systemConfig.smartRouting.vertexLocation ||
+              'us-central1';
+            const model =
+              process.env.EMBEDDING_MODEL ||
+              process.env.OPENAI_API_EMBEDDING_MODEL ||
+              smartRouting.embeddingModel ||
+              systemConfig.smartRouting.embeddingModel;
+            if (!project?.trim() || !location?.trim() || !model?.trim()) {
+              res.status(400).json({
+                message:
+                  'Smart routing with Vertex AI requires project, location, and embedding model.',
+              });
+              return;
+            }
+          } else if (effectiveProvider === 'azure_openai') {
             const currentAzureEndpoint =
               smartRouting.azureOpenaiEndpoint || systemConfig.smartRouting.azureOpenaiEndpoint;
             const currentAzureKey =
@@ -3081,6 +3104,12 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.smartRouting.basePacingDelayMs = Math.floor(smartRouting.basePacingDelayMs);
       } else if (smartRouting.basePacingDelayMs === null) {
         systemConfig.smartRouting.basePacingDelayMs = undefined;
+      }
+      if (typeof smartRouting.vertexProject === 'string') {
+        systemConfig.smartRouting.vertexProject = smartRouting.vertexProject.trim();
+      }
+      if (typeof smartRouting.vertexLocation === 'string') {
+        systemConfig.smartRouting.vertexLocation = smartRouting.vertexLocation.trim();
       }
       if (typeof smartRouting.llmProviderBaseUrl === 'string') {
         systemConfig.smartRouting.llmProviderBaseUrl = smartRouting.llmProviderBaseUrl?.trim();
@@ -3240,6 +3269,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         previousSmartRoutingConfig.dbUrl !== systemConfig.smartRouting.dbUrl ||
         previousSmartRoutingConfig.embeddingProvider !==
           systemConfig.smartRouting.embeddingProvider ||
+        previousSmartRoutingConfig.vertexProject !== systemConfig.smartRouting.vertexProject ||
+        previousSmartRoutingConfig.vertexLocation !== systemConfig.smartRouting.vertexLocation ||
         previousSmartRoutingConfig.embeddingEncodingFormat !==
           systemConfig.smartRouting.embeddingEncodingFormat ||
         previousSmartRoutingConfig.embeddingDimensions !==
