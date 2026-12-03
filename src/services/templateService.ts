@@ -35,7 +35,8 @@ function extractPlaceholderName(value: string): string | null {
 }
 
 function extractStandaloneVariable(value: string): string | undefined {
-  const match = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Z_][A-Z0-9_]*))$/.exec(value);
+  // Braced references use an exact lookup key. Only bare names use the shell-style grammar.
+  const match = /^\$(?:\{([^}]+)\}|([A-Z_][A-Z0-9_]*))$/.exec(value);
   return match?.[0] === value ? match[1] ?? match[2] : undefined;
 }
 

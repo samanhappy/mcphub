@@ -239,7 +239,7 @@ describe('templateService', () => {
           name: 's1',
           type: 'streamable-http',
           url: 'https://example.com/mcp',
-          env: { TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' },
+          env: { TOKEN: '${MY_TOKEN}', CUSTOM: '${team-token}', REGION: 'us-east-1' },
           headers: { 'X-Key': '$HEADER_TOKEN', Authorization: 'synthetic ${OTHER_TOKEN}' },
           visibleValues: { env: ['REGION'] },
         },
@@ -248,7 +248,11 @@ describe('templateService', () => {
 
       const template = await exportTemplate({ name: 'Test' });
 
-      expect(template.servers.s1.env).toEqual({ TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' });
+      expect(template.servers.s1.env).toEqual({
+        TOKEN: '${MY_TOKEN}',
+        CUSTOM: '${team-token}',
+        REGION: 'us-east-1',
+      });
       expect(template.servers.s1.headers).toEqual({
         'X-Key': '$HEADER_TOKEN',
         Authorization: '${MCPHUB_S1_HEADER_AUTHORIZATION}',
@@ -257,6 +261,7 @@ describe('templateService', () => {
         'HEADER_TOKEN',
         'MCPHUB_S1_HEADER_AUTHORIZATION',
         'MY_TOKEN',
+        'team-token',
       ]);
     });
 
