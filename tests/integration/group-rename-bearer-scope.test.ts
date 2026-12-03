@@ -12,7 +12,10 @@ import {
   sseUserContextMiddleware,
   userContextMiddleware,
 } from '../../src/middlewares/userContext.js';
-import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
+import {
+  authenticatedRouteRateLimiter,
+  mcpConnectionRateLimiter,
+} from '../../src/utils/rateLimit.js';
 import { handleMcpPostRequest, transports } from '../../src/services/sseService.js';
 import { cleanupAllServers, initializeClientsFromSettings } from '../../src/services/mcpService.js';
 import { clearSettingsCache } from '../../src/config/index.js';
@@ -87,7 +90,7 @@ beforeAll(async () => {
   app.post('/api/groups', createNewGroup);
   app.put('/api/groups/:id', updateExistingGroup);
   app.post('/api/auth/keys', createBearerKey);
-  app.post('/mcp/:group', sseUserContextMiddleware, handleMcpPostRequest);
+  app.post('/mcp/:group', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
 });
 
 afterAll(async () => {

@@ -18,6 +18,7 @@ import {
 import { auth } from '../../src/middlewares/auth.js';
 import { getBetterAuthUser } from '../../src/controllers/betterAuthController.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { handleMcpPostRequest, transports } from '../../src/services/sseService.js';
 import { cleanupAllServers, initializeClientsFromSettings } from '../../src/services/mcpService.js';
 import {
@@ -179,8 +180,8 @@ beforeAll(async () => {
     res.json({ user: (req as any).user });
   });
   app.get('/api/better-auth/user', auth, getBetterAuthUser);
-  app.post('/mcp', sseUserContextMiddleware, handleMcpPostRequest);
-  app.post('/:user/mcp', sseUserContextMiddleware, handleMcpPostRequest);
+  app.post('/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
+  app.post('/:user/mcp', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
   hubServer = await listen(app);
   hubUrl = `http://127.0.0.1:${(hubServer.address() as { port: number }).port}`;
 });
