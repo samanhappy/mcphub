@@ -5,6 +5,21 @@ import { getBearerKeyDao, getGroupDao, getUserDao } from '../dao/index.js';
 import { logger } from '../utils/logger.js';
 import { maskBearerKey, toStoredToken } from '../utils/bearerKeyToken.js';
 import { parseBearerKeyExpiryInput } from '../utils/bearerKeyExpiry.js';
+import { recordAuditEvent } from '../services/auditService.js';
+
+const BEARER_KEY_AUDIT_FIELDS = new Set([
+  'name',
+  'enabled',
+  'kind',
+  'owner',
+  'accessType',
+  'allowedGroups',
+  'allowedServers',
+  'excludedGroups',
+  'excludedServers',
+  'expiresAt',
+  'token',
+]);
 
 const VALID_ACCESS_TYPES: BearerKeyAccessType[] = [
   'all',
@@ -218,6 +233,18 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
       ...personalScope,
     });
 
+    await recordAuditEvent(req, {
+      action: 'key.create',
+      targetType: 'bearer_key',
+      targetId: key.id,
+      changedFields: Object.keys(req.body ?? {}),
+      changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
+      detail: {
+        kind: key.kind ?? 'system',
+        accessType: key.accessType,
+      },
+    });
+
     const { tokenHash: _hash, ...created } = key;
     res.status(201).json({
       success: true,
@@ -318,6 +345,17 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
     }
 
     const updated = await dao.update(id, updates);
+    await recordAuditEvent(req, {
+      action: 'key.update',
+      targetType: 'bearer_key',
+      targetId: id,
+      changedFields: Object.keys(updates),
+      changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
+      detail: {
+        kind: existing.kind ?? 'system',
+        accessType: updated?.accessType ?? existing.accessType,
+      },
+    });
     res.json({ success: true, data: sanitizeKey(updated!) } satisfies ApiResponse);
   } catch (error) {
     logger.error('Failed to update bearer key:', error);
@@ -358,6 +396,16 @@ export const resetBearerKey = async (req: Request, res: Response): Promise<void>
       res.status(404).json({ success: false, message: 'Bearer key not found' });
       return;
     }
+    await recordAuditEvent(req, {
+      action: 'key.reset',
+      targetType: 'bearer_key',
+      targetId: id,
+      changedFields: expiryResult.specified ? ['token', 'expiresAt'] : ['token'],
+      changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
+      detail: {
+        kind: existing.kind ?? 'system',
+      },
+    });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data: { ...sanitizeKey(updated), token } } satisfies ApiResponse);
   } catch (error) {
@@ -386,7 +434,19 @@ export const deleteBearerKey = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    await dao.delete(id);
+    const deleted = await dao.delete(id);
+    if (!deleted) {
+      res.status(404).json({ success: false, message: 'Bearer key not found' });
+      return;
+    }
+    await recordAuditEvent(req, {
+      action: 'key.delete',
+      targetType: 'bearer_key',
+      targetId: id,
+      detail: {
+        kind: existing.kind ?? 'system',
+      },
+    });
     res.json({ success: true } satisfies ApiResponse);
   } catch (error) {
     logger.error('Failed to delete bearer key:', error);

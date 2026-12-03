@@ -1,6 +1,6 @@
 import { getOAuthApprovalDao, getPasskeyDao } from '../dao/index.js';
 import { getAppDataSource } from '../db/connection.js';
-import { databaseTransaction } from '../db/transactionContext.js';
+import { databaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
 import { UserDaoDbImpl } from '../dao/UserDaoDbImpl.js';
 import { revokeUserAuthorizationCodes, revokeUserTokens } from '../models/OAuth.js';
 import { IUser } from '../types/index.js';
@@ -80,10 +80,21 @@ export class UserAdminConflict extends Error {}
 let pendingFileMutation: Promise<unknown> = Promise.resolve();
 
 const withUserAdminLock = async <T>(
-  run: (afterCommit: (action: () => void) => void) => Promise<T>,
+  run: (afterCommit: (action: () => void | Promise<void>) => void) => Promise<T>,
 ): Promise<T> => {
   if (!(getUserDao() instanceof UserDaoDbImpl)) {
-    const mutation = pendingFileMutation.then(() => run((action) => action()));
+    const mutation = pendingFileMutation.then(async () => {
+      const committed: Array<() => void | Promise<void>> = [];
+      const result = await run((action) => committed.push(action));
+      for (const action of committed) {
+        try {
+          await action();
+        } catch (error) {
+          logger.error('Post-commit user cleanup hook failed:', error);
+        }
+      }
+      return result;
+    });
     pendingFileMutation = mutation.catch(() => undefined);
     return mutation;
   }
@@ -91,18 +102,30 @@ const withUserAdminLock = async <T>(
   const existing = databaseTransaction.getStore();
   if (existing?.isTransactionActive) {
     await existing.query('SELECT pg_advisory_xact_lock(1527, 0)');
-    // Replica reconciliation closes affected runtimes after the request commits.
-    return run(() => undefined);
+    const committed: Array<() => void | Promise<void>> = [];
+    const result = await run((action) => committed.push(action));
+    for (const action of committed) {
+      await runAfterTransactionCommit(action);
+    }
+    return result;
   }
 
   const runner = getAppDataSource().createQueryRunner();
   try {
     await runner.startTransaction();
     await runner.query('SELECT pg_advisory_xact_lock(1527, 0)');
-    const committed: Array<() => void> = [];
-    const result = await databaseTransaction.run(runner, () => run((action) => committed.push(action)));
+    const committed: Array<() => void | Promise<void>> = [];
+    const result = await databaseTransaction.run(runner, () =>
+      run((action) => committed.push(action)),
+    );
     await runner.commitTransaction();
-    for (const action of committed) action();
+    for (const action of committed) {
+      try {
+        await action();
+      } catch (error) {
+        logger.error('Post-commit user cleanup hook failed:', error);
+      }
+    }
     return result;
   } catch (error) {
     if (runner.isTransactionActive) await runner.rollbackTransaction();
@@ -136,12 +159,14 @@ export const updateUser = async (
     disabled?: boolean;
   },
   actor?: RequestPrincipal,
+  options?: { onBeforeUpdate?: (before: IUser) => void },
 ): Promise<IUser | null> => {
   return withUserAdminLock(async (afterCommit) => {
     const userDao = getUserDao();
     const user = await userDao.findByUsername(username);
     if (!user) return null;
 
+    const beforeSnapshot: IUser = { ...user };
     const hadStdioPermission =
       !user.disabled && Boolean(user.isAdmin || user.allowStdioInstall);
 
@@ -194,12 +219,20 @@ export const updateUser = async (
     ) && Boolean(
       (accessUpdate.isAdmin ?? user.isAdmin) || (accessUpdate.allowStdioInstall ?? user.allowStdioInstall),
     );
-    if (Object.keys(accessUpdate).length === 0) return userDao.findByUsername(username);
+    if (Object.keys(accessUpdate).length === 0) {
+      const currentUser = await userDao.findByUsername(username);
+      if (currentUser) {
+        options?.onBeforeUpdate?.(beforeSnapshot);
+      }
+      return currentUser;
+    }
     const updated = await userDao.update(username, accessUpdate);
     if (!updated) return null;
 
     if (hadStdioPermission && !hasStdioPermission) {
-      afterCommit(() => userAccessEvents.emit('stdioRevoked', username));
+      afterCommit(() => {
+        userAccessEvents.emit('stdioRevoked', username);
+      });
     }
     if (data.allowStdioInstall !== undefined && data.allowStdioInstall !== Boolean(user.allowStdioInstall)) {
       logger.log('User stdio installation permission changed', {
@@ -215,12 +248,20 @@ export const updateUser = async (
         disabled: data.disabled,
       });
     }
-    return statusChanged ? updated : userDao.findByUsername(username);
+    const resultUser = statusChanged ? updated : await userDao.findByUsername(username);
+    if (resultUser) {
+      options?.onBeforeUpdate?.(beforeSnapshot);
+    }
+    return resultUser;
   });
 };
 
 // Delete a user
-export const deleteUser = async (username: string, actor?: RequestPrincipal): Promise<boolean> => {
+export const deleteUser = async (
+  username: string,
+  actor?: RequestPrincipal,
+  options?: { onBeforeDelete?: (before: IUser) => void },
+): Promise<boolean> => {
   return withUserAdminLock(async (afterCommit) => {
     const userDao = getUserDao();
     if (actor && actor.credentialEligible !== false) {
@@ -229,6 +270,13 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
     }
     const userToDelete = (await userDao.findAll()).find((user) => user.username === username);
     if (userToDelete) await requireOtherEnabledAdmin(userToDelete);
+
+    const visibilityUpdates: Array<{
+      name: string;
+      visibility: 'private' | 'group' | 'public' | undefined;
+      sharedWithUsers: string[];
+      sharedWithUserGroups: string[] | undefined;
+    }> = [];
 
     if (userToDelete) {
       await getBearerKeyDao().deleteByOwner(username);
@@ -249,24 +297,44 @@ export const deleteUser = async (username: string, actor?: RequestPrincipal): Pr
         if (server.sharedWithUsers?.includes(username)) {
           const sharedWithUsers = server.sharedWithUsers.filter((name) => name !== username);
           await serverDao.update(server.name, { sharedWithUsers });
-          const { updateServerInfoVisibility } = await import('./mcpService.js');
-          updateServerInfoVisibility(
-            server.name,
-            server.visibility,
+          visibilityUpdates.push({
+            name: server.name,
+            visibility: server.visibility,
             sharedWithUsers,
-            server.sharedWithUserGroups,
-          );
+            sharedWithUserGroups: server.sharedWithUserGroups,
+          });
         }
-      }
-      const { removeUserFromSkillShares } = await import('./hostedSkillCatalog.js');
-      if (removeUserFromSkillShares(username)) {
-        const { broadcastToolListChanged } = await import('./mcpService.js');
-        broadcastToolListChanged();
       }
     }
     if (!userToDelete) return false;
+    const beforeSnapshot: IUser = { ...userToDelete };
     const deleted = await userDao.delete(username);
-    if (deleted) afterCommit(() => userAccessEvents.emit('stdioRevoked', username));
+    if (deleted) {
+      options?.onBeforeDelete?.(beforeSnapshot);
+      if (visibilityUpdates.length > 0) {
+        afterCommit(async () => {
+          const { updateServerInfoVisibility } = await import('./mcpService.js');
+          for (const item of visibilityUpdates) {
+            updateServerInfoVisibility(
+              item.name,
+              item.visibility,
+              item.sharedWithUsers,
+              item.sharedWithUserGroups,
+            );
+          }
+        });
+      }
+      afterCommit(async () => {
+        const { removeUserFromSkillShares } = await import('./hostedSkillCatalog.js');
+        if (removeUserFromSkillShares(username)) {
+          const { broadcastToolListChanged } = await import('./mcpService.js');
+          broadcastToolListChanged();
+        }
+      });
+      afterCommit(() => {
+        userAccessEvents.emit('stdioRevoked', username);
+      });
+    }
     return deleted;
   }).catch((error) => {
     logger.error('Failed to delete user:', error);

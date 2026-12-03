@@ -2,6 +2,7 @@ import {
   canManageSkills,
   canManageUsers,
   canViewActivity,
+  canViewAudit,
   canViewSystemLogs,
 } from '../../frontend/src/utils/navigationPermissions';
 import { PERMISSIONS } from '../../frontend/src/constants/permissions';
@@ -65,6 +66,15 @@ describe('navigationPermissions', () => {
       expect(canManageSkills({ isAdmin: true })).toBe(true);
       expect(canManageSkills({ isAdmin: false })).toBe(true);
       expect(canManageSkills(undefined)).toBe(false);
+    });
+  });
+
+  describe('canViewAudit', () => {
+    it('allows admins to view audit trail and hides it from ordinary users or guests', () => {
+      expect(canViewAudit({ isAdmin: true })).toBe(true);
+      expect(canViewAudit({ isAdmin: false })).toBe(false);
+      expect(canViewAudit(null)).toBe(false);
+      expect(canViewAudit(undefined)).toBe(false);
     });
   });
 });

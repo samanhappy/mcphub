@@ -1,4 +1,5 @@
 import { logger } from './logger.js';
+import { isInDatabaseTransaction } from '../db/transactionContext.js';
 /**
  * Database retry utility for handling connection failures gracefully
  * Implements exponential backoff with jitter for resilient database operations
@@ -186,6 +187,12 @@ export async function withDbRetry<T>(
   operation: () => Promise<T>,
   options: RetryOptions = {},
 ): Promise<T> {
+  // Never retry inside an active transaction: any failed SQL statement aborts
+  // the PostgreSQL transaction and must roll back as a single unit.
+  if (isInDatabaseTransaction()) {
+    return operation();
+  }
+
   const { maxRetries, initialDelayMs, maxDelayMs, backoffMultiplier, jitter } = {
     ...DEFAULT_OPTIONS,
     ...options,

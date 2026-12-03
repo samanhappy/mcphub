@@ -14,6 +14,7 @@ import {
 import { isSkillsDeliveryMode } from '../types/hostedSkill.js';
 import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.js';
 import { getServerDao, getGroupDao } from '../dao/index.js';
+import { withDatabaseSavepoint } from '../db/transactionContext.js';
 import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { getPrivilegedServerConfigError, isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersistence.js';
@@ -638,7 +639,16 @@ export async function importTemplate(
       }
       const normalized = normalizeServerConfigForPersistence(serverConfig);
       normalized.requiresStdioOwnerGrant = isStdioServerConfig(normalized) && Boolean(requestingUser && !requestingUser.isAdmin);
-      await addServer(serverName, normalized);
+      const addResult = await withDatabaseSavepoint(() => addServer(serverName, normalized));
+      if (addResult?.success === false) {
+        details.push({
+          type: 'server',
+          name: serverName,
+          action: 'failed',
+          message: addResult.message || 'Failed to add server',
+        });
+        continue;
+      }
       details.push({ type: 'server', name: serverName, action: 'created' });
       serversCreated++;
     } catch (error) {

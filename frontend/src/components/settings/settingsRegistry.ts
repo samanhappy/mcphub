@@ -107,9 +107,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       'rebuild',
       'payload',
       'activity',
+      'audit',
+      'retention',
       '系统',
       '分隔符',
       '名称',
+      '审计',
+      '保留',
     ],
   },
   {

@@ -641,6 +641,7 @@
     "cloud": "Mercado cloud",
     "logs": "Registros",
     "activity": "Actividad",
+    "audit": "Auditoría",
     "workspace": "Espacio de trabajo",
     "capabilities": "Capacidades",
     "system": "Sistema",
@@ -1341,6 +1342,11 @@
     "storeToolPayload": "Almacenar cargas de llamadas de herramientas",
     "storeToolPayloadDescription": "Cuando está habilitado, la entrada y salida completa de cada llamada de herramienta se almacena en los registros de actividad. Las cargas de las herramientas se guardan literalmente sin redacción; desactívalo si los argumentos de las herramientas pueden contener datos sensibles que no deban persistirse.",
     "storeToolPayloadUpdateFailed": "Error al actualizar el ajuste de almacenamiento de cargas de herramientas",
+    "auditRetentionDaysLabel": "Retención de registros de auditoría (días)",
+    "auditRetentionDaysDescription": "Número de días para conservar eventos de auditoría de configuración y acceso en PostgreSQL (1–3650).",
+    "auditRetentionDaysInvalid": "Los días de retención de auditoría deben ser un entero entre 1 y 3650",
+    "auditRetentionUpdated": "Días de retención de auditoría actualizados",
+    "auditRetentionUpdateFailed": "Error al actualizar los días de retención de auditoría",
     "restartRequired": "Configuración guardada. Se recomienda reiniciar la aplicación para asegurar que todos los servicios cargan correctamente los nuevos ajustes.",
     "exportMcpSettings": "Exportar ajustes",
     "mcpSettingsJson": "JSON de ajustes MCP",
@@ -1826,6 +1832,77 @@
     "cleanupSuccess": "Se han eliminado {{count}} actividades antiguas",
     "cleanupError": "Error al limpiar las actividades antiguas",
     "notAvailable": "El seguimiento de actividad solo está disponible en modo base de datos"
+  },
+  "audit": {
+    "title": "Registro de auditoría",
+    "subtitle": "Registro de cambios de configuración y acceso almacenado en PostgreSQL",
+    "unavailableTitle": "El registro de auditoría no está disponible",
+    "unavailableDescription": "El registro de auditoría solo está disponible cuando MCPHub se ejecuta con base de datos PostgreSQL.",
+    "refresh": "Actualizar",
+    "cleanup": "Limpiar eventos antiguos",
+    "fetchError": "Error al cargar los eventos de auditoría",
+    "empty": "No se encontraron eventos de auditoría coincidentes.",
+    "viewDetails": "Detalles",
+    "paginationSummary": "Página {{page}} · {{count}} eventos mostrados",
+    "cleanupDaysInvalid": "Los días de retención deben ser un entero entre 1 y 3650",
+    "cleanupError": "Error al limpiar los eventos de auditoría caducados",
+    "cleanupSuccess": "Se eliminaron {{count}} eventos de auditoría de más de {{days}} días",
+    "filters": {
+      "actor": "Actor",
+      "actorPlaceholder": "Usuario",
+      "actionPrefix": "Prefijo de acción",
+      "actionPrefixPlaceholder": "p. ej. server. o key.",
+      "targetType": "Tipo de destino",
+      "allTargets": "Todos los destinos",
+      "targetId": "ID de destino",
+      "targetIdPlaceholder": "Servidor, grupo, clave...",
+      "startDate": "Fecha de inicio",
+      "endDate": "Fecha de fin",
+      "pageSize": "Por página",
+      "reset": "Restablecer",
+      "apply": "Aplicar filtros"
+    },
+    "targetTypes": {
+      "server": "Servidor",
+      "group": "Grupo",
+      "bearer_key": "Clave Bearer",
+      "user": "Usuario",
+      "system_config": "Configuración del sistema",
+      "template": "Plantilla"
+    },
+    "columns": {
+      "timestamp": "Fecha y hora",
+      "actor": "Actor",
+      "action": "Acción",
+      "target": "Destino",
+      "changedFields": "Campos modificados",
+      "details": "Detalles"
+    },
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Siguiente"
+    },
+    "detailModal": {
+      "title": "Detalles del evento de auditoría",
+      "occurredAt": "Fecha",
+      "outcome": "Resultado",
+      "actor": "Actor",
+      "actorKeyId": "ID de clave Bearer",
+      "target": "Destino",
+      "ip": "IP de origen",
+      "requestId": "ID de solicitud",
+      "changedFields": "Campos modificados",
+      "metadata": "Metadatos seguros"
+    },
+    "cleanupModal": {
+      "title": "Limpiar eventos de auditoría caducados",
+      "description": "Elimina los eventos de auditoría anteriores al periodo especificado (predeterminado: {{days}} días).",
+      "daysLabel": "Días de retención (1–3650)",
+      "confirm": "Eliminar eventos caducados",
+      "running": "Limpiando...",
+      "daysPlaceholder": "Déjalo vacío para usar el valor configurado ({{days}} días)"
+    },
+    "cleanupSkipped": "La limpieza de auditoría ya se está ejecutando en otro worker; inténtalo de nuevo más tarde"
   },
   "template": {
     "exportButton": "Exportar plantilla",

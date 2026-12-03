@@ -18,6 +18,10 @@ import {
   STDIO_TERMINATION_DRAIN_BUDGET_MS,
 } from './services/mcpService.js';
 import { startReplicaSync, stopReplicaSync } from './services/replicaService.js';
+import {
+  startAuditRetentionScheduler,
+  stopAuditRetentionScheduler,
+} from './services/auditService.js';
 import { replicaRequestContext } from './middlewares/replicaConfig.js';
 import { isReplicaMode } from './utils/replicaMode.js';
 import { initMiddlewares } from './middlewares/index.js';
@@ -156,6 +160,7 @@ export class AppServer {
       // R4b): the process/DB lock must fail at startup, not on the first tool
       // call that needs staging. Failure is logged, never fatal.
       await this.initializeFileStaging();
+      startAuditRetentionScheduler();
 
       logger.log('Server initialized successfully');
 
@@ -355,6 +360,7 @@ export class AppServer {
    */
   async shutdown(): Promise<void> {
     logger.log('[SHUTDOWN] Starting graceful shutdown...');
+    stopAuditRetentionScheduler();
     await stopReplicaSync();
 
     // Stop accepting new connections while existing requests finish within the grace period.

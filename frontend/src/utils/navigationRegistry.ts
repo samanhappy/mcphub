@@ -2,6 +2,7 @@ import {
   canManageSkills,
   canManageUsers,
   canViewActivity,
+  canViewAudit,
   canViewSystemLogs,
   type NavigationUser,
 } from './navigationPermissions';
@@ -18,6 +19,7 @@ export type NavIconId =
   | 'skills'
   | 'users'
   | 'activity'
+  | 'audit'
   | 'logs'
   | 'settings'
   | 'credentials'
@@ -30,7 +32,8 @@ export type NavAccessRule =
   | 'manageUsers'
   | 'manageSkills'
   | 'viewLogs'
-  | 'viewActivity';
+  | 'viewActivity'
+  | 'viewAudit';
 
 export interface NavItemMeta {
   id: string;
@@ -59,6 +62,7 @@ export interface AccountMenuItemMeta {
 export interface NavAccessContext {
   user: NavigationUser;
   activityAvailable?: boolean;
+  auditAvailable?: boolean;
 }
 
 export interface BreadcrumbItem {
@@ -150,6 +154,13 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         access: 'viewActivity',
       },
       {
+        id: 'audit',
+        path: '/audit',
+        labelKey: 'nav.audit',
+        icon: 'audit',
+        access: 'viewAudit',
+      },
+      {
         id: 'logs',
         path: '/logs',
         labelKey: 'nav.logs',
@@ -209,6 +220,8 @@ export const canAccessNavRule = (rule: NavAccessRule, context: NavAccessContext)
       return canViewSystemLogs(context.user);
     case 'viewActivity':
       return Boolean(context.activityAvailable) && canViewActivity(context.user);
+    case 'viewAudit':
+      return Boolean(context.auditAvailable) && canViewAudit(context.user);
   }
 };
 
