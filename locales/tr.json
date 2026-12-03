@@ -731,6 +731,8 @@
     "skillsDeliveryImpact": "Kaydettikten sonra bu grupta {{count}} etkin Skill sunulmayacak. Mevcut bağlantılar korunur.",
     "skillsAvailableCount": "{{available}}/{{linked}} kullanılabilir",
     "skillsCountLabel": "beceri",
+    "promptsCountLabel": "istem",
+    "resourcesCountLabel": "kaynak",
     "allSkillsPaused": "Tümü duraklatıldı",
     "instructionsPlaceholder": "Ör: Web sayfaları için fetch kullanın; başarısız olursa firecrawl_scrape.",
     "nameRequired": "Grup adı gereklidir",

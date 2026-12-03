@@ -496,16 +496,30 @@ const GroupCard = ({
       >
         <div>
           <div className="hub-mono">
-            <span style={{ color: 'var(--hub-ink-2)' }}>{groupServers.length}</span>{' '}
-            {t('nav.servers').toLowerCase()} ·{' '}
-            <span style={{ color: 'var(--hub-ink-2)' }}>{totalVisibleTools}</span>{' '}
-            {t('server.tools').toLowerCase()}
+            <span className="inline-block whitespace-nowrap">
+              <span style={{ color: 'var(--hub-ink-2)' }}>{groupServers.length}</span>{' '}
+              {t('nav.servers').toLowerCase()}
+            </span>
+            <span className="inline-block whitespace-nowrap">
+              {' · '}
+              <span style={{ color: 'var(--hub-ink-2)' }}>{totalVisibleTools}</span>{' '}
+              {t('server.tools').toLowerCase()}
+            </span>
             {availableSkills !== undefined && (
-              <>
+              <span className="inline-block whitespace-nowrap">
                 {' · '}
                 <span style={{ color: 'var(--hub-ink-2)' }}>{availableSkills}</span>{' '}
                 {t('groups.skillsCountLabel', { count: availableSkills })}
-              </>
+              </span>
+            )}
+            {builtinNodes.map(({ kind, count }) =>
+              count !== undefined ? (
+                <span key={kind} className="inline-block whitespace-nowrap">
+                  {' · '}
+                  <span style={{ color: 'var(--hub-ink-2)' }}>{count}</span>{' '}
+                  {t(`groups.${kind}CountLabel`, { count })}
+                </span>
+              ) : null,
             )}
           </div>
           {cost && (

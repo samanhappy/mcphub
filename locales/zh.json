@@ -734,6 +734,8 @@
     "skillsDeliveryImpact": "保存后，此分组将停止交付 {{count}} 项正在发布的技能，现有关联会保留。",
     "skillsAvailableCount": "{{available}}/{{linked}} 可用",
     "skillsCountLabel": "技能",
+    "promptsCountLabel": "提示词",
+    "resourcesCountLabel": "资源",
     "allSkillsPaused": "全部暂停",
     "instructionsPlaceholder": "例如：网页先用 fetch；失败时改用 firecrawl_scrape。",
     "nameRequired": "分组名称不能为空",

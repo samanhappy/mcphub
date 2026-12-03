@@ -732,6 +732,8 @@
     "skillsDeliveryImpact": "Sau khi lưu, nhóm sẽ ngừng cung cấp {{count}} Skills đang hoạt động. Các liên kết vẫn được giữ.",
     "skillsAvailableCount": "{{available}}/{{linked}} khả dụng",
     "skillsCountLabel": "kỹ năng",
+    "promptsCountLabel": "lời nhắc",
+    "resourcesCountLabel": "tài nguyên",
     "allSkillsPaused": "Tất cả đã tạm dừng",
     "instructionsPlaceholder": "Ví dụ: Dùng lệnh fetch cho các trang web; nếu thất bại, hãy dùng firecrawl_scrape.",
     "nameRequired": "Bắt buộc phải nhập tên nhóm",
