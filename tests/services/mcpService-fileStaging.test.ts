@@ -842,6 +842,85 @@ describe('hub staging tools at the public MCP entry points', () => {
       return match![1];
     };
 
+    // Existing internal-name compatibility when another server uses that name as its group alias.
+    createReadyRef.mockClear();
+    mockFindGroupByName.mockImplementation(async (name) =>
+      name === 'team'
+        ? {
+            id: 'team-1',
+            name,
+            servers: [
+              { name: first.name, alias: second.name },
+              { name: second.name, alias: 'files' },
+            ],
+          }
+        : undefined,
+    );
+    const collisionListed = await listTools('team');
+    const firstCollisionHint = extractHintedServer(
+      collisionListed.tools.find((tool) => tool.name === `${second.name}-upload`)?.description,
+    );
+    const secondCollisionHint = extractHintedServer(
+      collisionListed.tools.find((tool) => tool.name === 'files-upload')?.description,
+    );
+    expect(firstCollisionHint).toBe(first.name);
+    expect(secondCollisionHint).toBe('files');
+
+    const legacyInternalCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'legacy.txt', content_base64: 'YQ==', server: second.name },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(legacyInternalCall.isError).toBeFalsy();
+    expect(createReadyRef).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: second.name,
+        serverId: second.config.id,
+      }),
+      expect.any(Buffer),
+    );
+
+    const firstFallbackCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'd1.txt', content_base64: 'YQ==', server: firstCollisionHint },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(firstFallbackCall.isError).toBeFalsy();
+    expect(createReadyRef).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: first.name,
+        serverId: first.config.id,
+      }),
+      expect.any(Buffer),
+    );
+
+    const secondFilesCall = await mcpService.handleCallToolRequest(
+      {
+        params: {
+          name: 'mcphub_file_upload',
+          arguments: { filename: 'd2.txt', content_base64: 'YQ==', server: secondCollisionHint },
+        },
+      },
+      { sessionId: 's1', group: 'team' },
+    );
+    expect(secondFilesCall.isError).toBeFalsy();
+    expect(createReadyRef).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serverName: second.name,
+        serverId: second.config.id,
+      }),
+      expect.any(Buffer),
+    );
+    expect(createReadyRef).toHaveBeenCalledTimes(3);
+
     // Swapped aliases: first is aliased as second.name and second is aliased as first.name.
     createReadyRef.mockClear();
     mockFindGroupByName.mockImplementation(async (name) =>
@@ -863,8 +942,8 @@ describe('hub staging tools at the public MCP entry points', () => {
     const secondSwappedHint = extractHintedServer(
       swappedListed.tools.find((tool) => tool.name === `${first.name}-upload`)?.description,
     );
-    expect(firstSwappedHint).toBe(second.name);
-    expect(secondSwappedHint).toBe(first.name);
+    expect(firstSwappedHint).toBe(first.name);
+    expect(secondSwappedHint).toBe(second.name);
 
     const omittedServerCall = await mcpService.handleCallToolRequest(
       {
@@ -906,73 +985,6 @@ describe('hub staging tools at the public MCP entry points', () => {
       { sessionId: 's1', group: 'team' },
     );
     expect(secondSwappedCall.isError).toBeFalsy();
-    expect(createReadyRef).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        serverName: second.name,
-        serverId: second.config.id,
-      }),
-      expect.any(Buffer),
-    );
-    expect(createReadyRef).toHaveBeenCalledTimes(2);
-
-    // Duplicate exposed name where first has no alias and second uses alias: first.name.
-    createReadyRef.mockClear();
-    mockFindGroupByName.mockImplementation(async (name) =>
-      name === 'team'
-        ? {
-            id: 'team-1',
-            name,
-            servers: [{ name: first.name }, { name: second.name, alias: first.name }],
-          }
-        : undefined,
-    );
-    const collidedListed = await listTools('team');
-    const collidedHints = collidedListed.tools
-      .filter((tool) => tool.name === `${first.name}-upload`)
-      .map((tool) => extractHintedServer(tool.description));
-    expect(collidedHints).toEqual([first.config.id, second.name]);
-
-    const ambiguousExposedCall = await mcpService.handleCallToolRequest(
-      {
-        params: {
-          name: 'mcphub_file_upload',
-          arguments: { filename: 'g.txt', content_base64: 'YQ==', server: first.name },
-        },
-      },
-      { sessionId: 's1', group: 'team' },
-    );
-    expect(ambiguousExposedCall.isError).toBe(true);
-    expect(textOf(ambiguousExposedCall)).toBe('Staging reference not found');
-    expect(createReadyRef).not.toHaveBeenCalled();
-
-    const firstIdFallbackCall = await mcpService.handleCallToolRequest(
-      {
-        params: {
-          name: 'mcphub_file_upload',
-          arguments: { filename: 'h.txt', content_base64: 'YQ==', server: collidedHints[0] },
-        },
-      },
-      { sessionId: 's1', group: 'team' },
-    );
-    expect(firstIdFallbackCall.isError).toBeFalsy();
-    expect(createReadyRef).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        serverName: first.name,
-        serverId: first.config.id,
-      }),
-      expect.any(Buffer),
-    );
-
-    const secondInternalFallbackCall = await mcpService.handleCallToolRequest(
-      {
-        params: {
-          name: 'mcphub_file_upload',
-          arguments: { filename: 'i.txt', content_base64: 'YQ==', server: collidedHints[1] },
-        },
-      },
-      { sessionId: 's1', group: 'team' },
-    );
-    expect(secondInternalFallbackCall.isError).toBeFalsy();
     expect(createReadyRef).toHaveBeenLastCalledWith(
       expect.objectContaining({
         serverName: second.name,

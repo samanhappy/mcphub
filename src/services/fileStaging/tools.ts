@@ -180,25 +180,19 @@ const routeNameOf = (target: Pick<StagingToolTargetSummary, 'serverName' | 'expo
   target.exposedServerName?.trim() || target.serverName;
 
 const findTargetByServerArg = <
-  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName' | 'serverId'>,
+  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName'>,
 >(
   targets: readonly T[],
   candidate: string,
 ): T | undefined => {
-  // Route-exposed names (group aliases when set) are the route's primary namespace,
-  // so distinct swapped aliases (e.g. alpha <-> beta) stay unambiguously selectable.
-  const exposedMatches = targets.filter((target) => routeNameOf(target) === candidate);
-  if (exposedMatches.length === 1) return exposedMatches[0];
-  if (exposedMatches.length > 1) return undefined;
-
+  // Keep internal server names authoritative so existing callers passing a
+  // server's internal name are never redirected by another server's group alias.
   const internalMatches = targets.filter((target) => target.serverName === candidate);
   if (internalMatches.length === 1) return internalMatches[0];
   if (internalMatches.length > 1) return undefined;
 
-  // Final fallback when a target's exposed name is duplicated and its internal
-  // name is also claimed as another target's exposed alias.
-  const idMatches = targets.filter((target) => target.serverId === candidate);
-  if (idMatches.length === 1) return idMatches[0];
+  const exposedMatches = targets.filter((target) => routeNameOf(target) === candidate);
+  if (exposedMatches.length === 1) return exposedMatches[0];
   return undefined;
 };
 
@@ -207,13 +201,13 @@ const findTargetByServerArg = <
  * Mirrors `selectTarget` so every hinted value resolves unambiguously to `target`.
  */
 export const resolvePreferredServerArg = <
-  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName' | 'serverId'>,
+  T extends Pick<StagingToolTargetSummary, 'serverName' | 'exposedServerName'>,
 >(
   targets: readonly T[],
   target: T,
 ): string | undefined => {
   if (targets.length <= 1) return undefined;
-  for (const candidate of [routeNameOf(target), target.serverName, target.serverId]) {
+  for (const candidate of [routeNameOf(target), target.serverName]) {
     if (candidate && findTargetByServerArg(targets, candidate) === target) {
       return candidate;
     }
