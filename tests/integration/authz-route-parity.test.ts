@@ -79,6 +79,7 @@ jest.mock('../../src/services/betterAuthConfig.js', () => ({
 
 const alice = 'alice';
 const bob = 'bob';
+const TEAM_A_ID = '11111111-1111-4111-8111-111111111111';
 const upstreamToolCalls: Array<{ server: string; name: string }> = [];
 const clients: Client[] = [];
 const activeSseResponses: http.IncomingMessage[] = [];
@@ -271,7 +272,7 @@ const buildInitialSettings = (serverBaseUrl: string): McpSettings => {
     {
       id: 'policy-group-deny-secret',
       effect: 'deny',
-      groupId: 'team-a-id',
+      groupId: TEAM_A_ID,
       serverId: 'srv-a-id',
       tool: 'secret_tool',
     },
@@ -303,7 +304,7 @@ const buildInitialSettings = (serverBaseUrl: string): McpSettings => {
     ],
     groups: [
       {
-        id: 'team-a-id',
+        id: TEAM_A_ID,
         name: 'team-a',
         owner: 'admin',
         visibility: 'public',
@@ -803,6 +804,81 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
       });
       expect(advertisedOutside.status).toBe(404);
       expect(upstreamToolCalls).toHaveLength(0);
+    });
+
+    it('advertises and executes through the resolved group ID when enableGroupNameRoute is false', async () => {
+      const sysDao = getSystemConfigDao();
+      const existingConfig = await sysDao.get();
+      await sysDao.update({
+        routing: {
+          ...(existingConfig.routing || {}),
+          enableGroupNameRoute: false,
+        },
+      });
+      setCachedSystemConfig(null);
+
+      try {
+        const adminJwt = createUserToken('admin', true);
+
+        // Name-based group spec and execution are disabled when enableGroupNameRoute is false.
+        const byNameSpec = await request(app)
+          .get('/api/team-a/openapi.json')
+          .query({ serverUrl: baseUrl })
+          .set('x-auth-token', adminJwt);
+        expect(byNameSpec.status).toBe(404);
+
+        const byNameExec = await request(app)
+          .post('/api/team-a/tools/server-a/ping')
+          .set('x-auth-token', adminJwt)
+          .send({});
+        expect(byNameExec.status).toBe(403);
+        expect(upstreamToolCalls).toHaveLength(0);
+
+        // ID-based group spec advertises /api/<group-id> and executes cleanly with groupId policy.
+        const byIdSpec = await request(app)
+          .get(`/api/${TEAM_A_ID}/openapi.json`)
+          .query({ serverUrl: baseUrl })
+          .set('x-auth-token', adminJwt);
+        expect(byIdSpec.status).toBe(200);
+        const advertisedUrl = byIdSpec.body.servers[0].url as string;
+        expect(advertisedUrl).toBe(`${baseUrl}/api/${TEAM_A_ID}`);
+
+        const byQuerySpec = await request(app)
+          .get('/api/openapi.json')
+          .query({ group: TEAM_A_ID, serverUrl: baseUrl })
+          .set('x-auth-token', adminJwt);
+        expect(byQuerySpec.status).toBe(200);
+        expect(byQuerySpec.body.servers[0].url).toBe(`${baseUrl}/api/${TEAM_A_ID}`);
+
+        const allowed = await fetch(`${advertisedUrl}/tools/server-a/ping`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-auth-token': adminJwt },
+          body: JSON.stringify({}),
+        });
+        expect(allowed.status).toBe(200);
+        expect((await allowed.json()).content?.[0]?.text).toBe('server-a:ping:ok');
+        expect(upstreamToolCalls).toEqual([{ server: 'server-a', name: 'ping' }]);
+        upstreamToolCalls.length = 0;
+
+        const denied = await fetch(`${advertisedUrl}/tools/server-a/secret_tool`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-auth-token': adminJwt },
+          body: JSON.stringify({}),
+        });
+        expect(denied.status).toBe(200);
+        const deniedBody = await denied.json();
+        expect(deniedBody.isError).toBe(true);
+        expect(deniedBody.content?.[0]?.text).toContain('Tool not available');
+        expect(upstreamToolCalls).toHaveLength(0);
+      } finally {
+        await sysDao.update({
+          routing: {
+            ...(existingConfig.routing || {}),
+            enableGroupNameRoute: true,
+          },
+        });
+        setCachedSystemConfig(null);
+      }
     });
   });
 

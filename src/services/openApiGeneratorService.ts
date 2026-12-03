@@ -321,9 +321,14 @@ export async function generateOpenAPISpec(
       options.scope ? undefined : `http://localhost:${config.port}`,
     ) ||
     '';
-  const routeName =
-    options.scope?.routeName ??
-    (resolvedGroupId && options.groupFilter ? options.groupFilter : undefined);
+  const enableGroupNameRoute = systemConfig?.routing?.enableGroupNameRoute ?? true;
+  const legacyGroupRoute =
+    resolvedGroupId && options.groupFilter
+      ? enableGroupNameRoute
+        ? options.groupFilter
+        : resolvedGroupId
+      : undefined;
+  const routeName = options.scope?.routeName ?? legacyGroupRoute;
   const encodedRoute = routeName ? `/${encodeURIComponent(routeName)}` : '';
   const serverPath = options.scope ? `/openapi${encodedRoute}` : `/api${encodedRoute}`;
   const serverUrl = `${baseUrl}${config.basePath}${serverPath}`;
