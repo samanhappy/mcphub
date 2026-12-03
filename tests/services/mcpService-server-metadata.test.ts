@@ -446,6 +446,36 @@ describe('mcpService initialize metadata', () => {
       expect(instructions!.indexOf(SMART_HINT)).toBeLessThan(instructions!.indexOf(CODE_MODE_HINT));
     });
 
+    it('tells clients to fetch the schema with describe_tool under progressive disclosure', async () => {
+      withSmartRouting({ enabled: true, progressiveDisclosure: true });
+
+      const instructions = await instructionsFor('$smart');
+
+      expect(instructions).toContain('call search_tools');
+      expect(instructions).toContain('Results carry no parameter schema: call describe_tool');
+      expect(instructions!.indexOf('describe_tool')).toBeLessThan(
+        instructions!.indexOf('call_tool'),
+      );
+    });
+
+    it('tells clients to use describe_tool for hits past fullSchemaTopN, without the number', async () => {
+      withSmartRouting({ enabled: true, fullSchemaTopN: 3 });
+      const withTopN3 = await instructionsFor('$smart');
+      withSmartRouting({ enabled: true, fullSchemaTopN: 0 });
+      const withTopN0 = await instructionsFor('$smart');
+
+      expect(withTopN3).toContain(SMART_HINT);
+      expect(withTopN3).toContain('If the result you pick has no inputSchema, call describe_tool');
+      expect(withTopN3).not.toMatch(/\d/);
+      expect(withTopN0).toBe(withTopN3);
+    });
+
+    it('does not mention describe_tool when every hit carries its schema', async () => {
+      withSmartRouting({ enabled: true, codeMode: { enabled: true } });
+
+      expect(await instructionsFor('$smart')).not.toContain('describe_tool');
+    });
+
     it('leaves limits to the tool description: the text has no numbers and ignores them', async () => {
       withSmartRouting({ enabled: true, codeMode: { enabled: true } });
       const withDefaults = await instructionsFor('$smart');

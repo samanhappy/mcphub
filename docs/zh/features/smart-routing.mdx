@@ -123,6 +123,7 @@ MCP 客户端会把 `initialize` 响应中的 `instructions` 字符串放入模�
 启用智能路由后，`$smart` 与 `$smart/{group}` 会发送内置说明：
 
 - 始终发送：该路由通过搜索暴露来自多个服务器的工具，模型不确定该用哪个工具时，应先调用 `search_tools`，再调用 `call_tool`。
+- 搜索结果可能不带 `inputSchema` 时（即列出了 `describe_tool`）：启用渐进式披露时，提示模型先对选中的工具调用 `describe_tool`，再调用 `call_tool`；设置了 `fullSchemaTopN` 时，提示模型在选中的结果没有 schema 时先调用 `describe_tool`。具体数量仍只写在 `search_tools` 的描述中。
 - 启用[代码模式](/zh/features/code-mode)时：如果任务需要多次工具调用、需要把一个结果传给下一个调用、跨越多个服务器，或返回的大量输出只需过滤或计数，应优先使用 `execute_code`。沙箱 API 和配置的限额只写在 `execute_code` 的工具描述中，提示会引导模型去查看该描述。只有启用只读变体时才会提到 `execute_code_read`。
 
 在 `$smart/{group}` 上，分组自身的[说明](/zh/features/group-management#分组说明)紧跟在内置文本之后，管理员可以按分组补充指引。智能路由关闭时不添加任何内容。客户端每个会话只读取一次 instructions：修改这些设置后需重新连接。

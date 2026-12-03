@@ -443,6 +443,7 @@ MCP clients put the `instructions` string from the `initialize` response into th
 When Smart Routing is enabled, `$smart` and `$smart/{group}` send built-in instructions:
 
 - Always: the route exposes tools from many servers behind search, so when the model does not know which tool fits it should call `search_tools` first, then `call_tool`.
+- When search results can come back without an `inputSchema` (`describe_tool` is listed): under Progressive Disclosure the hint says to call `describe_tool` on the chosen tool before `call_tool`; with `fullSchemaTopN` set, it says to do so when the chosen result has no schema. The count itself stays in the `search_tools` description.
 - When [Code Mode](/features/code-mode) is enabled: prefer `execute_code` when a task needs several tool calls, feeds one result into the next, spans servers, or returns large output that only needs filtering or counting. The hint points to the `execute_code` tool description for the sandbox API and the configured limits, which stay there as the single source. It mentions `execute_code_read` only when the read-only variant is enabled.
 
 On `$smart/{group}`, the group's own [instructions](/features/group-management#group-instructions) follow the built-in text, so operators can add guidance per group. With Smart Routing disabled, nothing is added. Clients read instructions once per session: reconnect after changing these settings.

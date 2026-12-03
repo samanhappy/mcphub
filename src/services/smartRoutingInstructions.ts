@@ -5,8 +5,26 @@ import { normalizeCodeModeConfig, type ResolvedCodeModeConfig } from './codeMode
 // them in the system prompt; those that defer tool loading show the model only
 // tool names, so this says when to reach for the meta-tools, not how they work.
 
-export const SMART_ROUTING_INSTRUCTION =
-  "This server exposes tools from many MCP servers behind search. When you need a capability and don't know which tool provides it, call search_tools with a short description of the task, then call_tool with the exact tool name from the results and the arguments its schema asks for.";
+const SEARCH_PREFIX =
+  "This server exposes tools from many MCP servers behind search. When you need a capability and don't know which tool provides it, call search_tools with a short description of the task";
+
+export const SMART_ROUTING_INSTRUCTION = `${SEARCH_PREFIX}, then call_tool with the exact tool name from the results and the arguments its schema asks for.`;
+
+// describe_tool exists exactly when search hits can come back without an
+// inputSchema (see buildSmartRoutingMetaTools): always under progressive
+// disclosure, past the first fullSchemaTopN hits otherwise.
+export const buildSearchInstruction = (
+  progressiveDisclosure: boolean,
+  fullSchemaTopN: number | undefined,
+): string => {
+  if (progressiveDisclosure) {
+    return `${SEARCH_PREFIX}. Results carry no parameter schema: call describe_tool on the tool you pick to get it, then call_tool with the exact tool name and the arguments that schema asks for.`;
+  }
+  if (fullSchemaTopN !== undefined) {
+    return `${SMART_ROUTING_INSTRUCTION} If the result you pick has no inputSchema, call describe_tool on it first to get one.`;
+  }
+  return SMART_ROUTING_INSTRUCTION;
+};
 
 // Only when and why: the execute_code description carries the sandbox API and
 // the configured limits, so they are not repeated (or allowed to drift) here.
@@ -29,5 +47,9 @@ export const getSmartRoutingInstructions = async (): Promise<string | undefined>
   const codeModeHint = buildCodeModeInstruction(
     normalizeCodeModeConfig(smartRoutingConfig.codeMode),
   );
-  return [SMART_ROUTING_INSTRUCTION, codeModeHint].filter(Boolean).join('\n\n');
+  const searchHint = buildSearchInstruction(
+    smartRoutingConfig.progressiveDisclosure ?? false,
+    smartRoutingConfig.fullSchemaTopN,
+  );
+  return [searchHint, codeModeHint].filter(Boolean).join('\n\n');
 };
