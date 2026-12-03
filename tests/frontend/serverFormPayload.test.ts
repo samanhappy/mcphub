@@ -2,6 +2,31 @@ import type { ServerFormData } from '../../frontend/src/types';
 import { buildServerPayload } from '../../frontend/src/utils/serverFormPayload';
 
 describe('buildServerPayload', () => {
+  it('sends keep, replace and remove metadata without echoing saved values', () => {
+    const { config } = buildServerPayload({
+      formData: {
+        name: 'remote', url: 'https://example.com/mcp', command: '', arguments: '',
+        env: [], headers: [],
+      },
+      serverType: 'streamable-http',
+      envVars: [{ key: 'SECRET', value: '', retain: true }],
+      headerVars: [
+        { key: 'Accept', value: 'application/json', visible: true, retain: true },
+        { key: 'X-Empty', value: '' },
+      ],
+      originalKeys: { env: ['SECRET'], headers: ['Accept', 'X-Remove'] },
+    });
+
+    expect(config).toMatchObject({
+      env: {},
+      headers: { 'X-Empty': '' },
+      visibleValues: { headers: ['Accept'] },
+      retainValues: { env: ['SECRET'], headers: ['Accept'] },
+      removeValues: { env: [], headers: ['X-Remove'] },
+    });
+    expect(config.headers).not.toHaveProperty('Accept');
+  });
+
   it('preserves args credential targets and placeholders when editing stdio servers', () => {
     const credentialTemplate: ServerFormData['credentialTemplate'] = [
       { target: 'env', name: 'ENV_KEY' },

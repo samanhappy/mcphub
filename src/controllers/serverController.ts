@@ -1,3 +1,4 @@
+import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import {
   assertStagingConfigConsistent,
@@ -389,7 +390,7 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
     const mcpServers: McpSettings['mcpServers'] = {};
     for (const server of servers) {
       const { name, ...config } = server;
-      mcpServers[name] = config;
+      mcpServers[name] = presentServerValues(config);
     }
 
     const systemConfig = systemConfigResult || {};
@@ -525,8 +526,9 @@ export const previewOpenApiToolStatsHandler = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
+  let usedSavedValues = false;
   try {
-    const { config } = req.body as AddServerRequest;
+    const { config, serverName } = req.body as AddServerRequest & { serverName?: string };
     if (!config || typeof config !== 'object') {
       res.status(400).json({
         success: false,
@@ -535,7 +537,18 @@ export const previewOpenApiToolStatsHandler = async (
       return;
     }
 
-    const normalizedConfig = normalizeServerConfigForPersistence(config);
+    let input = config;
+    if (serverName && typeof serverName === 'string' && config.openapi?.url) {
+      const stored = await loadAuthorizedServer(req, res, serverName);
+      if (!stored || !ensureNonAdminCanManageConfig(req, res, stored)) return;
+      // Saved headers may be used to preview the existing spec URL. A new URL
+      // receives only values explicitly supplied for that preview.
+      if (stored.openapi?.url === config.openapi.url) {
+        usedSavedValues = true;
+        input = applyServerValueUpdates(config, stored);
+      }
+    }
+    const normalizedConfig = normalizeServerConfigForPersistence(input);
 
     if (!normalizedConfig.openapi?.url && !normalizedConfig.openapi?.schema) {
       res.status(400).json({
@@ -553,10 +566,12 @@ export const previewOpenApiToolStatsHandler = async (
     const stats = await previewOpenApiToolStats(normalizedConfig);
     res.json({ success: true, data: stats });
   } catch (error) {
-    logger.warn('Failed to preview OpenAPI tool stats:', error);
+    if (!usedSavedValues) logger.warn('Failed to preview OpenAPI tool stats:', error);
     res.status(400).json({
       success: false,
-      message: error instanceof Error ? error.message : 'Failed to analyze OpenAPI specification',
+      message: !usedSavedValues && error instanceof Error
+        ? error.message
+        : 'Failed to analyze OpenAPI specification',
     });
   }
 };
@@ -1056,7 +1071,17 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const normalizedConfig = normalizeServerConfigForPersistence(config);
+    const existingServer = await loadAuthorizedServer(req, res, name);
+    if (!existingServer) {
+      return;
+    }
+
+    const normalizedConfig = normalizeServerConfigForPersistence(
+      applyServerValueUpdates(
+        { ...config, visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined) },
+        existingServer,
+      ),
+    );
 
     if (
       !normalizedConfig.url &&
@@ -1124,11 +1149,6 @@ export const updateServer = async (req: Request, res: Response): Promise<void> =
         success: false,
         message: 'Headers are not supported for stdio server type',
       });
-      return;
-    }
-
-    const existingServer = await loadAuthorizedServer(req, res, name);
-    if (!existingServer) {
       return;
     }
 

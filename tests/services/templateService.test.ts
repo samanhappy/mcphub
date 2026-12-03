@@ -233,9 +233,9 @@ describe('templateService', () => {
       expect(template.servers.s2).not.toHaveProperty('tags');
     });
 
-    it('should preserve existing ${PLACEHOLDER} patterns', async () => {
+    it('preserves opted-in values and uses key-based placeholders for hidden values', async () => {
       mockServerDao.findAll.mockResolvedValue([
-        { name: 's1', command: 'npx', env: { TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' } },
+        { name: 's1', command: 'npx', env: { TOKEN: '${MY_TOKEN}', REGION: 'us-east-1' }, visibleValues: { env: ['REGION'] } },
       ]);
       mockGroupDao.findAll.mockResolvedValue([
         { id: 'g1', name: 'G', servers: ['s1'] },
@@ -243,14 +243,14 @@ describe('templateService', () => {
 
       const template = await exportTemplate({ name: 'Test' });
 
-      expect(template.servers['s1'].env?.TOKEN).toBe('${MY_TOKEN}');
+      expect(template.servers['s1'].env?.TOKEN).toBe('${TOKEN}');
       expect(template.servers['s1'].env?.REGION).toBe('us-east-1');
-      expect(template.requiredEnvVars).toContain('MY_TOKEN');
+      expect(template.requiredEnvVars).toContain('TOKEN');
     });
 
     it('should strip Authorization headers', async () => {
       mockServerDao.findAll.mockResolvedValue([
-        { name: 's1', type: 'sse', url: 'http://example.com', headers: { Authorization: 'Bearer secret', 'Content-Type': 'application/json' } },
+        { name: 's1', type: 'sse', url: 'http://example.com', headers: { Authorization: 'Bearer secret', 'Content-Type': 'application/json' }, visibleValues: { headers: ['Content-Type'] } },
       ]);
       mockGroupDao.findAll.mockResolvedValue([
         { id: 'g1', name: 'G', servers: [{ name: 's1', tools: 'all' }] },

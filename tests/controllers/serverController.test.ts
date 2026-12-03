@@ -3465,7 +3465,7 @@ describe('serverController - getServerConfig shared use / private config (#1036)
     expect(status).toHaveBeenCalledWith(403);
   });
 
-  it('keeps the full configuration available to the owner', async () => {
+  it('shows saved key names to the owner without returning hidden values', async () => {
     mockServerDao.findById.mockResolvedValue({
       ...secretServer,
       visibility: 'public',
@@ -3476,8 +3476,9 @@ describe('serverController - getServerConfig shared use / private config (#1036)
     const data = json.mock.calls[0][0].data;
     expect(data.config).toEqual(
       expect.objectContaining({
-        headers: { Authorization: 'Bearer mcphub-phase1-secret' },
-        env: { UPSTREAM_API_KEY: 'mcphub-phase1-api-key' },
+        headers: {},
+        env: {},
+        hiddenValues: { headers: ['Authorization'], env: ['UPSTREAM_API_KEY'] },
         oauth: expect.objectContaining({ clientSecret: 'mcphub-phase1-client-secret' }),
       }),
     );
@@ -3498,6 +3499,64 @@ describe('serverController - getServerConfig shared use / private config (#1036)
 describe('serverController - updateServer write-path stays owner/admin-only (#1036)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('retains, replaces and deletes saved values while updating visibility by key', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'org-search', type: 'streamable-http', url: 'https://mcp.example.com/mcp',
+      owner: 'bob', visibility: 'private',
+      headers: { Authorization: 'saved-credential', Accept: 'old-value', 'X-Remove': 'old-value', 'X-New': 'another-edit' },
+    });
+    mockAddOrUpdateServer.mockResolvedValue({ success: true });
+    const req = {
+      params: { name: 'org-search' },
+      user: { username: 'bob', isAdmin: false },
+      body: { config: {
+        type: 'streamable-http', url: 'https://mcp.example.com/mcp',
+        headers: { Accept: '' },
+        retainValues: { headers: ['Authorization'] },
+        removeValues: { headers: ['X-Remove'] },
+        visibleValues: { headers: ['Accept'] },
+      } },
+    } as unknown as Request;
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
+    await updateServer(req, res);
+    expect(mockAddOrUpdateServer).toHaveBeenCalledWith('org-search', expect.objectContaining({
+      headers: { Authorization: 'saved-credential', Accept: '', 'X-New': 'another-edit' },
+      visibleValues: { headers: ['Accept'] },
+    }), true);
+    expect(mockAddOrUpdateServer.mock.calls[0][1]).not.toHaveProperty('retainValues');
+  });
+
+  it('rejects stale edit metadata after a saved value has been hidden', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'org-search',
+      type: 'streamable-http',
+      url: 'https://mcp.example.com/mcp',
+      owner: 'bob',
+      headers: { Accept: 'application/json' },
+      visibleValues: {},
+    });
+    const req = {
+      params: { name: 'org-search' },
+      user: { username: 'bob', isAdmin: false },
+      body: {
+        config: {
+          type: 'streamable-http',
+          url: 'https://mcp.example.com/mcp',
+          retainValues: { headers: ['Accept'] },
+          visibleValues: { headers: ['Accept'] },
+          expectedVisibleValues: { headers: ['Accept'] },
+        },
+      },
+    } as unknown as Request;
+    const status = jest.fn().mockReturnThis();
+    const res = { json: jest.fn(), status } as unknown as Response;
+    await updateServer(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(mockServerDao.update).not.toHaveBeenCalled();
+    expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
   });
 
   it('rejects a shared user from writing a public server so secrets cannot be overwritten', async () => {

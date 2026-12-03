@@ -70,6 +70,17 @@ interface ServerFormProps {
   shareCandidatesFrom?: string | null;
 }
 
+const updateValueRow = (
+  row: EnvVar,
+  field: 'key' | 'value' | 'visible',
+  value: string | boolean,
+): EnvVar => {
+  if (field === 'visible') return { ...row, visible: value === true };
+  if (typeof value !== 'string' || row[field] === value) return row;
+  if (field === 'key') return { ...row, key: value, retain: false };
+  return { ...row, value, retain: false, missing: false };
+};
+
 const ServerForm = ({
   onSubmit,
   onCancel,
@@ -110,14 +121,18 @@ const ServerForm = ({
     }
   };
 
-  const getInitialServerEnvVars = (data: Server | null): EnvVar[] => {
-    if (!data || !data.config || !data.config.env) return [];
-
-    return Object.entries(data.config.env).map(([key, value]) => ({
-      key,
-      value,
-      description: '',
-    }));
+  const isEdit = mode ? mode === 'edit' : Boolean(initialData);
+  const getInitialValues = (field: 'env' | 'headers'): EnvVar[] => {
+    const config = initialData?.config;
+    const visible = config?.visibleValues?.[field] ?? [];
+    return [
+      ...Object.entries(config?.[field] ?? {}).map(([key, value]) => ({
+        key, value, visible: visible.includes(key), retain: isEdit,
+      })),
+      ...(config?.hiddenValues?.[field] ?? []).map((key) => ({
+        key, value: '', retain: isEdit, missing: !isEdit,
+      })),
+    ];
   };
 
   const getInitialOAuthConfig = (data: Server | null): ServerFormData['oauth'] => {
@@ -168,7 +183,7 @@ const ServerForm = ({
     arguments: '',
     args: (initialData && initialData.config && initialData.config.args) || [],
     type: getInitialServerType(),
-    env: getInitialServerEnvVars(initialData),
+    env: getInitialValues('env'),
     headers: [],
     passthroughHeaders: initialData?.config?.passthroughHeaders?.join(', ') || '',
     visibility: (initialData?.config?.visibility ?? 'private') as 'private' | 'group' | 'public',
@@ -342,17 +357,8 @@ const ServerForm = ({
     }));
   };
 
-  const [envVars, setEnvVars] = useState<EnvVar[]>(
-    initialData && initialData.config && initialData.config.env
-      ? Object.entries(initialData.config.env).map(([key, value]) => ({ key, value }))
-      : [],
-  );
-
-  const [headerVars, setHeaderVars] = useState<EnvVar[]>(
-    initialData && initialData.config && initialData.config.headers
-      ? Object.entries(initialData.config.headers).map(([key, value]) => ({ key, value }))
-      : [],
-  );
+  const [envVars, setEnvVars] = useState<EnvVar[]>(() => getInitialValues('env'));
+  const [headerVars, setHeaderVars] = useState<EnvVar[]>(() => getInitialValues('headers'));
 
   // OpenAPI source analysis (#1082, #1093)
   const [openApiStats, setOpenApiStats] = useState<OpenApiToolStats | null>(null);
@@ -382,7 +388,6 @@ const ServerForm = ({
       : '',
   );
   const [error, setError] = useState<string | null>(null);
-  const isEdit = mode ? mode === 'edit' : Boolean(initialData);
   const isSubmitting = externalSubmitting || localSubmitting;
   const isAdmin = auth.user?.isAdmin === true;
   const canUseStdio = canInstallStdio(auth.user);
@@ -444,9 +449,11 @@ const ServerForm = ({
     setFormData((prev) => ({ ...prev, type }));
   };
 
-  const handleEnvVarChange = (index: number, field: 'key' | 'value', value: string) => {
+  const handleEnvVarChange = (
+    index: number, field: 'key' | 'value' | 'visible', value: string | boolean,
+  ) => {
     setEnvVars((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => (i === index ? updateValueRow(item, field, value) : item)),
     );
   };
 
@@ -458,9 +465,11 @@ const ServerForm = ({
     setEnvVars((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleHeaderVarChange = (index: number, field: 'key' | 'value', value: string) => {
+  const handleHeaderVarChange = (
+    index: number, field: 'key' | 'value' | 'visible', value: string | boolean,
+  ) => {
     setHeaderVars((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => (i === index ? updateValueRow(item, field, value) : item)),
     );
   };
 
@@ -504,7 +513,7 @@ const ServerForm = ({
     try {
       const response = await apiPost<{ success: boolean; data?: OpenApiToolStats }>(
         '/servers/openapi/tool-stats',
-        { config: payload.config },
+        { config: payload.config, serverName: isEdit ? initialData?.name : undefined },
         { signal: AbortSignal.timeout(60000) },
       );
       return response.success && response.data ? response.data : null;
@@ -687,8 +696,15 @@ const ServerForm = ({
         serverType,
         envVars,
         headerVars,
+        originalKeys: isEdit
+          ? {
+              env: getInitialValues('env').map(({ key }) => key),
+              headers: getInitialValues('headers').map(({ key }) => key),
+            }
+          : undefined,
       });
 
+      if (isEdit) payload.config.expectedVisibleValues = initialData?.config?.visibleValues ?? {};
       const permissionError = getServerConfigPermissionError(payload.config, auth.user);
       if (permissionError) {
         setError(t(permissionError));

@@ -1,3 +1,5 @@
+import { visibleServerValueKeys } from '../utils/serverValueVisibility.js';
+import { authorizationService } from './authorizationService.js';
 import {
   ConfigTemplate,
   TemplateServerConfig,
@@ -23,26 +25,9 @@ import type { IUser } from '../types/index.js';
 
 const TEMPLATE_VERSION = '1.0';
 
-// Env var placeholder pattern: ${VAR_NAME}
-const ENV_PLACEHOLDER_RE = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
-
 type TemplateOAuthConfig = NonNullable<TemplateServerConfig['oauth']>;
 type TemplateOpenApiConfig = NonNullable<TemplateServerConfig['openapi']>;
 type TemplateOpenApiSecurityConfig = NonNullable<TemplateOpenApiConfig['security']>;
-
-// Fields that commonly contain secrets and should be replaced with placeholders
-const SECRET_ENV_KEYS = new Set([
-  'api_key',
-  'apikey',
-  'secret',
-  'token',
-  'password',
-  'passwd',
-  'access_key',
-  'secret_key',
-  'private_key',
-  'auth',
-]);
 
 function extractPlaceholderName(value: string): string | null {
   const match = value.match(/^\$\{(.+)\}$/);
@@ -82,80 +67,21 @@ function cloneJsonObject<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function isSecretKey(key: string): boolean {
-  const lower = key.toLowerCase();
-  return (
-    SECRET_ENV_KEYS.has(lower) ||
-    lower.includes('secret') ||
-    lower.includes('token') ||
-    lower.includes('password') ||
-    lower.includes('api_key') ||
-    lower.includes('apikey') ||
-    lower.includes('auth_key')
-  );
-}
-
-/**
- * Strip secrets from a server config's env vars.
- * Values that are already ${PLACEHOLDER} are kept as-is.
- * Values for keys that look like secrets are replaced with ${KEY_NAME}.
- */
-function stripEnvSecrets(env: Record<string, string>): {
-  sanitized: Record<string, string>;
-  placeholders: string[];
-} {
-  const sanitized: Record<string, string> = {};
+function exportServerValues(values: Record<string, string>, visibleKeys: string[], fallback: string) {
+  const visible = new Set(visibleKeys);
   const placeholders: string[] = [];
-
-  for (const [key, value] of Object.entries(env)) {
-    const existingPlaceholder = extractPlaceholderName(value);
-
-    if (existingPlaceholder) {
-      // Already a placeholder — keep as-is
-      sanitized[key] = value;
-      placeholders.push(existingPlaceholder);
-    } else if (isSecretKey(key)) {
-      // Replace with placeholder
-      const { sanitizedValue, placeholder } = sanitizeSecretValue(value, key);
-      sanitized[key] = sanitizedValue;
+  const sanitized = Object.fromEntries(
+    Object.entries(values).map(([key, value]) => {
+      if (visible.has(key)) {
+        const placeholder = extractPlaceholderName(value);
+        if (placeholder) placeholders.push(placeholder);
+        return [key, value];
+      }
+      const placeholder = toPlaceholderName(key, fallback);
       placeholders.push(placeholder);
-    } else {
-      sanitized[key] = value;
-    }
-  }
-
-  return { sanitized, placeholders };
-}
-
-/**
- * Strip secrets from header values.
- */
-function stripHeaderSecrets(headers: Record<string, string>): {
-  sanitized: Record<string, string>;
-  placeholders: string[];
-} {
-  const sanitized: Record<string, string> = {};
-  const placeholders: string[] = [];
-
-  for (const [key, value] of Object.entries(headers)) {
-    const lower = key.toLowerCase();
-    if (lower === 'authorization' || lower.includes('token') || lower.includes('auth')) {
-      const placeholder = toPlaceholderName(key, 'HEADER_SECRET');
-      const { sanitizedValue, placeholder: placeholderName } = sanitizeSecretValue(
-        value,
-        placeholder,
-      );
-      sanitized[key] = sanitizedValue;
-      placeholders.push(placeholderName);
-    } else if (ENV_PLACEHOLDER_RE.test(value)) {
-      sanitized[key] = value;
-      const existingPlaceholder = extractPlaceholderName(value);
-      if (existingPlaceholder) placeholders.push(existingPlaceholder);
-    } else {
-      sanitized[key] = value;
-    }
-  }
-
+      return [key, `\${${placeholder}}`];
+    }),
+  );
   return { sanitized, placeholders };
 }
 
@@ -355,7 +281,7 @@ function stripOpenApiSecuritySecrets(
 /**
  * Convert a full ServerConfig to a TemplateServerConfig with secrets stripped.
  */
-function serverConfigToTemplate(config: ServerConfig): {
+function serverConfigToTemplate(config: ServerConfig, canReadConfig: boolean): {
   templateConfig: TemplateServerConfig;
   envVars: string[];
 } {
@@ -380,13 +306,13 @@ function serverConfigToTemplate(config: ServerConfig): {
   }
 
   if (config.env) {
-    const { sanitized, placeholders } = stripEnvSecrets(config.env);
+    const { sanitized, placeholders } = exportServerValues(config.env, canReadConfig ? visibleServerValueKeys(config, 'env') : [], 'ENV_VAR');
     templateConfig.env = sanitized;
     envVars.push(...placeholders);
   }
 
   if (config.headers) {
-    const { sanitized, placeholders } = stripHeaderSecrets(config.headers);
+    const { sanitized, placeholders } = exportServerValues(config.headers, canReadConfig ? visibleServerValueKeys(config, 'headers') : [], 'HEADER');
     templateConfig.headers = sanitized;
     envVars.push(...placeholders);
   }
@@ -523,7 +449,11 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
     if (!referencedServerNames.has(server.name)) continue;
     if (!options.includeDisabledServers && server.enabled === false) continue;
 
-    const { templateConfig, envVars } = serverConfigToTemplate(server);
+    const { templateConfig, envVars } = serverConfigToTemplate(
+      server,
+      !options.requestingUser ||
+        authorizationService.can('server.config.read', server, options.requestingUser),
+    );
     templateServers[server.name] = templateConfig;
     includedServerNames.add(server.name);
     allEnvVars.push(...envVars);

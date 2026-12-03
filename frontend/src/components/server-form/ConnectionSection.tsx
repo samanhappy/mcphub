@@ -26,11 +26,11 @@ interface ConnectionSectionProps {
   tagSuggestions: string[];
   envVars: EnvVar[];
   onAddEnvVar: () => void;
-  onEnvVarChange: (index: number, field: 'key' | 'value', value: string) => void;
+  onEnvVarChange: (index: number, field: 'key' | 'value' | 'visible', value: string | boolean) => void;
   onRemoveEnvVar: (index: number) => void;
   headerVars: EnvVar[];
   onAddHeaderVar: () => void;
-  onHeaderVarChange: (index: number, field: 'key' | 'value', value: string) => void;
+  onHeaderVarChange: (index: number, field: 'key' | 'value' | 'visible', value: string | boolean) => void;
   onRemoveHeaderVar: (index: number) => void;
   openApiSourcePresent: boolean;
   openApiStats: OpenApiToolStats | null;
@@ -318,6 +318,8 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
               <KeyValueListEditor
                 label={t('server.headers')}
                 addLabel={t('server.addHeader', 'Add header')}
+                visibilityLabel={t('server.valueVisible')}
+                savedValuePlaceholder={t('server.valueSaved')}
                 items={headerVars}
                 onAdd={() => {
                   onFieldMutated();
@@ -367,6 +369,8 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
               <KeyValueListEditor
                 label={t('server.headers')}
                 addLabel={t('server.addHeader', 'Add header')}
+                visibilityLabel={t('server.valueVisible')}
+                savedValuePlaceholder={t('server.valueSaved')}
                 items={headerVars}
                 onAdd={() => {
                   onFieldMutated();
@@ -390,6 +394,8 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
               <KeyValueListEditor
                 label={t('server.envVars')}
                 addLabel={t('server.addEnvVar', 'Add variable')}
+                visibilityLabel={t('server.valueVisible')}
+                savedValuePlaceholder={t('server.valueSaved')}
                 items={envVars}
                 onAdd={() => {
                   onFieldMutated();
@@ -463,6 +469,8 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
               <KeyValueListEditor
                 label={t('server.envVars')}
                 addLabel={t('server.addEnvVar', 'Add variable')}
+                visibilityLabel={t('server.valueVisible')}
+                savedValuePlaceholder={t('server.valueSaved')}
                 items={envVars}
                 onAdd={() => {
                   onFieldMutated();

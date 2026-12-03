@@ -61,6 +61,8 @@ Connected, enabled MCP servers include an optional `protocolVersion` field conta
 
 Returns the configuration of a single server, including upstream tools/prompts/resources when connected.
 
+For users with configuration access, `config.env` and `config.headers` contain only keys listed in `config.visibleValues.env` and `config.visibleValues.headers`. The response lists the remaining key names in `config.hiddenValues`. Shared users with invocation access alone receive server metadata.
+
 - **Endpoint**: `GET /api/servers/:name`
 - **Authentication**: Required.
 - Returns `404` if the server is not configured.
@@ -146,6 +148,8 @@ Updates the configuration of an existing MCP server.
   }
   ```
   - `config` (object, required): The updated server configuration object. See "Create a New Server" for details.
+
+To edit a redacted configuration, send `config.removeValues` with an array for each map you want to patch, including an empty array when keeping every existing key. The `env` and `headers` maps supply replacements. A literal empty string sets an empty value. `config.retainValues` can list keys that must still exist. To opt into showing a value, include its key in the corresponding `config.visibleValues` array. To guard against stale edits, send the original visibility lists as `config.expectedVisibleValues`. Keep `hiddenValues` out of write payloads.
 
 ---
 

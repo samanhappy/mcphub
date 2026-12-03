@@ -1,3 +1,4 @@
+import { Switch } from '@/components/ui/ToggleGroup';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -120,10 +121,12 @@ interface KeyValueListEditorProps {
   addLabel: string;
   items: EnvVar[];
   onAdd: () => void;
-  onChange: (index: number, field: 'key' | 'value', value: string) => void;
+  onChange: (index: number, field: 'key' | 'value' | 'visible', value: string | boolean) => void;
   onRemove: (index: number) => void;
   keyPlaceholder: string;
   valuePlaceholder: string;
+  visibilityLabel: string;
+  savedValuePlaceholder: string;
   getRemoveAriaLabel: (index: number) => string;
   separator?: string;
 }
@@ -137,6 +140,8 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
   onRemove,
   keyPlaceholder,
   valuePlaceholder,
+  visibilityLabel,
+  savedValuePlaceholder,
   getRemoveAriaLabel,
   separator = ':',
 }) => (
@@ -151,22 +156,33 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
     {items.length > 0 && (
       <div className="space-y-2">
         {items.map((item, index) => (
-          <div key={index} className="flex items-center gap-2">
+          <div key={index} className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               value={item.key}
+              readOnly={item.retain && !item.value}
               onChange={(e) => onChange(index, 'key', e.target.value)}
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0 hub-mono`}
               placeholder={keyPlaceholder}
             />
             <span className="text-xs text-[var(--hub-ink-3)] select-none">{separator}</span>
             <input
-              type="text"
+              type={item.visible ? 'text' : 'password'}
+              autoComplete="new-password"
               value={item.value}
               onChange={(e) => onChange(index, 'value', e.target.value)}
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0`}
-              placeholder={valuePlaceholder}
+              placeholder={item.retain && !item.value ? savedValuePlaceholder : valuePlaceholder}
             />
+            <label className="inline-flex shrink-0 items-center gap-1.5 text-xs">
+              <Switch
+                checked={item.visible === true}
+                onCheckedChange={(checked) => onChange(index, 'visible', checked)}
+                size="compact"
+                aria-label={`${visibilityLabel} ${item.key || index + 1}`}
+              />
+              {visibilityLabel}
+            </label>
             <button
               type="button"
               onClick={() => onRemove(index)}

@@ -1,3 +1,4 @@
+import { presentServerValues } from '../utils/serverValueVisibility.js';
 import { isHostedModeEnabled } from '../services/hostedMode.js';
 import { Request, Response } from 'express';
 import config from '../config/index.js';
@@ -163,7 +164,7 @@ export const getMcpSettingsJson = async (req: Request, res: Response): Promise<v
       // Remove the 'name' field from config as it's used as the key
       const { name, ...configWithoutName } = serverConfig;
       // Remove null values from the config
-      const cleanedConfig = removeNullValues(configWithoutName);
+      const cleanedConfig = removeNullValues(presentServerValues(configWithoutName));
       res.json({
         success: true,
         data: {
@@ -196,7 +197,7 @@ export const getMcpSettingsJson = async (req: Request, res: Response): Promise<v
 
       const mcpServers: Record<string, any> = {};
       for (const { name: serverConfigName, ...config } of servers) {
-        mcpServers[serverConfigName] = removeNullValues(config);
+        mcpServers[serverConfigName] = removeNullValues(presentServerValues(config));
       }
 
       const settings = {
