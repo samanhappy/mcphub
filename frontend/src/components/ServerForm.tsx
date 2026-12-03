@@ -130,7 +130,7 @@ const ServerForm = ({
         key, value, visible: visible.includes(key), retain: isEdit,
       })),
       ...(config?.hiddenValues?.[field] ?? []).map((key) => ({
-        key, value: '', retain: isEdit, missing: !isEdit,
+        key, value: '', retain: isEdit, hidden: isEdit, missing: !isEdit,
       })),
     ];
   };

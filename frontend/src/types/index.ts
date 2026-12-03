@@ -447,6 +447,7 @@ export interface EnvVar {
   value: string;
   visible?: boolean;
   retain?: boolean;
+  hidden?: boolean;
   missing?: boolean;
 }
 

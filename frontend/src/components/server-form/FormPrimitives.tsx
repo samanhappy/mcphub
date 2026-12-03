@@ -127,6 +127,7 @@ interface KeyValueListEditorProps {
   valuePlaceholder: string;
   visibilityLabel: string;
   savedValuePlaceholder: string;
+  visibleAfterSavePlaceholder: string;
   getRemoveAriaLabel: (index: number) => string;
   separator?: string;
 }
@@ -142,6 +143,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
   valuePlaceholder,
   visibilityLabel,
   savedValuePlaceholder,
+  visibleAfterSavePlaceholder,
   getRemoveAriaLabel,
   separator = ':',
 }) => (
@@ -163,7 +165,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
             <input
               type="text"
               value={item.key}
-              readOnly={item.retain && !item.value}
+              readOnly={item.retain && item.hidden}
               onChange={(e) => onChange(index, 'key', e.target.value)}
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0 hub-mono`}
               placeholder={keyPlaceholder}
@@ -175,7 +177,13 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
               value={item.value}
               onChange={(e) => onChange(index, 'value', e.target.value)}
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0`}
-              placeholder={item.retain && !item.value ? savedValuePlaceholder : valuePlaceholder}
+              placeholder={
+                item.retain && item.hidden
+                  ? item.visible
+                    ? visibleAfterSavePlaceholder
+                    : savedValuePlaceholder
+                  : valuePlaceholder
+              }
             />
             <label className="col-span-2 row-start-2 inline-flex items-center gap-1.5 text-xs sm:col-span-1 sm:col-start-4 sm:row-start-1">
               <Switch
@@ -185,6 +193,9 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
                 aria-label={`${visibilityLabel} ${item.key || index + 1}`}
               />
               {visibilityLabel}
+              <span aria-live="polite" className="sr-only">
+                {item.retain && item.hidden && item.visible ? visibleAfterSavePlaceholder : ''}
+              </span>
             </label>
             <button
               type="button"

@@ -320,6 +320,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
                 addLabel={t('server.addHeader', 'Add header')}
                 visibilityLabel={t('server.valueVisible')}
                 savedValuePlaceholder={t('server.valueSaved')}
+                visibleAfterSavePlaceholder={t('server.valueVisibleAfterSave')}
                 items={headerVars}
                 onAdd={() => {
                   onFieldMutated();
@@ -371,6 +372,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
                 addLabel={t('server.addHeader', 'Add header')}
                 visibilityLabel={t('server.valueVisible')}
                 savedValuePlaceholder={t('server.valueSaved')}
+                visibleAfterSavePlaceholder={t('server.valueVisibleAfterSave')}
                 items={headerVars}
                 onAdd={() => {
                   onFieldMutated();
@@ -396,6 +398,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
                 addLabel={t('server.addEnvVar', 'Add variable')}
                 visibilityLabel={t('server.valueVisible')}
                 savedValuePlaceholder={t('server.valueSaved')}
+                visibleAfterSavePlaceholder={t('server.valueVisibleAfterSave')}
                 items={envVars}
                 onAdd={() => {
                   onFieldMutated();
@@ -471,6 +474,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
                 addLabel={t('server.addEnvVar', 'Add variable')}
                 visibilityLabel={t('server.valueVisible')}
                 savedValuePlaceholder={t('server.valueSaved')}
+                visibleAfterSavePlaceholder={t('server.valueVisibleAfterSave')}
                 items={envVars}
                 onAdd={() => {
                   onFieldMutated();

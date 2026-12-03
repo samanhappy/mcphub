@@ -269,6 +269,7 @@
     "removeArgument": "移除参数 {{index}}",
     "envVars": "环境变量",
     "valueVisible": "可显示",
+    "valueVisibleAfterSave": "保存后显示",
     "valueSaved": "•••• 已配置",
     "headers": "HTTP 请求头",
     "key": "键",
