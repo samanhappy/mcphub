@@ -16,6 +16,11 @@ import {
   filterCloudServersByTag,
 } from '../services/cloudService.js';
 
+const MAX_ACTIVITY_IDENTIFIER_LENGTH = 255;
+const CLOUD_ACTIVITY_SERVER_PREFIX = 'cloud:';
+const MAX_CLOUD_SERVER_IDENTIFIER_LENGTH =
+  MAX_ACTIVITY_IDENTIFIER_LENGTH - CLOUD_ACTIVITY_SERVER_PREFIX.length;
+
 const safeDecodeParam = (value: string | undefined): string => {
   if (!value) {
     return '';
@@ -26,6 +31,27 @@ const safeDecodeParam = (value: string | undefined): string => {
     return value;
   }
 };
+
+const sanitizeAuditIdentifier = (value: string, maxLength: number): string => {
+  let cleaned = '';
+  for (let i = 0; i < value.length && cleaned.length < maxLength; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f) {
+      cleaned += value[i];
+    }
+  }
+  return cleaned;
+};
+
+const formatCloudActivityServer = (serverName: string): string => {
+  const sanitized = sanitizeAuditIdentifier(serverName, MAX_CLOUD_SERVER_IDENTIFIER_LENGTH);
+  return sanitized
+    ? `${CLOUD_ACTIVITY_SERVER_PREFIX}${sanitized}`
+    : `${CLOUD_ACTIVITY_SERVER_PREFIX}unknown`;
+};
+
+const formatCloudActivityTool = (toolName: string): string =>
+  sanitizeAuditIdentifier(toolName, MAX_ACTIVITY_IDENTIFIER_LENGTH) || 'unknown';
 
 // Get all cloud market servers
 export const getAllCloudServers = async (_: Request, res: Response): Promise<void> => {
@@ -261,8 +287,8 @@ export const callCloudTool = async (req: Request, res: Response): Promise<void> 
     const rawToolName = safeDecodeParam(req.params?.toolName);
     await activityLogger.logToolCall({
       policy: { decision: 'deny', reason: 'admin-required' },
-      server: rawServerName ? `cloud:${rawServerName}` : 'cloud:unknown',
-      tool: rawToolName || 'unknown',
+      server: formatCloudActivityServer(rawServerName),
+      tool: formatCloudActivityTool(rawToolName),
       duration: 0,
       status: 'error',
       username: user?.username,
@@ -309,19 +335,24 @@ export const callCloudTool = async (req: Request, res: Response): Promise<void> 
     rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
   const startTime = Date.now();
 
+  const auditServer = formatCloudActivityServer(serverName);
+  const auditTool = formatCloudActivityTool(toolName);
+
   try {
     const result = await callCloudServerTool(serverName, toolName, toolArgs);
+    const isToolError = Boolean(result?.isError);
     await activityLogger.logToolCall({
-      server: `cloud:${serverName}`,
-      tool: toolName,
+      server: auditServer,
+      tool: auditTool,
       duration: Date.now() - startTime,
-      status: 'success',
+      status: isToolError ? 'error' : 'success',
       input: toolArgs,
       output: result,
       username: user?.username,
       keyId: bearerKey?.id,
       keyName: bearerKey?.name,
       sourceIp,
+      errorMessage: isToolError ? 'Tool returned error response' : undefined,
     });
     const response: ApiResponse = {
       success: true,
@@ -331,8 +362,8 @@ export const callCloudTool = async (req: Request, res: Response): Promise<void> 
   } catch (error) {
     logger.error('Error calling cloud server tool:', error);
     await activityLogger.logToolCall({
-      server: `cloud:${serverName}`,
-      tool: toolName,
+      server: auditServer,
+      tool: auditTool,
       duration: Date.now() - startTime,
       status: 'error',
       input: toolArgs,

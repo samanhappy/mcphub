@@ -37,6 +37,7 @@ const servers = [
     visibility: 'public',
     enabled: true,
     url: 'http://internal.bob.local/mcp',
+    env: { BOB_API_KEY: 'super-secret-value' },
     headers: { 'X-Internal-Tenant': 'secret-tenant' },
   },
   {
@@ -112,6 +113,7 @@ describe('template export authorization (GHSA-p589 & server.config.read isolatio
     const tpl = await exportTemplate({ name: 't', requestingUser: alice });
     expect(tpl.groups.map((g) => g.name).sort()).toEqual(['AliceG', 'MixedG', 'SharedOnlyG']);
     expect(Object.keys(tpl.servers).sort()).toEqual(['alice-private']);
+    expect(tpl.requiredEnvVars).not.toContain('BOB_API_KEY');
     const mixedGroup = tpl.groups.find((g) => g.name === 'MixedG');
     expect(mixedGroup?.servers.map((s) => s.name)).toEqual(['alice-private']);
     const sharedOnlyGroup = tpl.groups.find((g) => g.name === 'SharedOnlyG');
@@ -133,6 +135,7 @@ describe('template export authorization (GHSA-p589 & server.config.read isolatio
       'bob-shared-group',
       'legacy-admin-public',
     ]);
+    expect(tpl.requiredEnvVars).toContain('BOB_API_KEY');
   });
 
   it('no requestingUser keeps the legacy unfiltered behavior (system callers)', async () => {
@@ -140,12 +143,22 @@ describe('template export authorization (GHSA-p589 & server.config.read isolatio
     expect(Object.keys(tpl.servers)).toHaveLength(5);
   });
 
-  it('fails closed when requestingUser has no valid username', async () => {
-    const tpl = await exportTemplate({
-      name: 't',
-      requestingUser: { username: '', isAdmin: false },
-    });
-    expect(Object.keys(tpl.servers)).toEqual([]);
+  it('fails closed uniformly when requestingUser is null or has an empty username', async () => {
+    for (const invalidUser of [
+      null as any,
+      { username: '', isAdmin: false },
+      { username: '', isAdmin: true },
+    ]) {
+      const tpl = await exportTemplate({
+        name: 't',
+        requestingUser: invalidUser,
+      });
+      expect(Object.keys(tpl.servers)).toEqual([]);
+      expect(tpl.groups).toEqual([]);
+
+      mockGroupDao.findById.mockResolvedValue(groups[0]);
+      await expect(exportGroupTemplate('g-alice', undefined, invalidUser)).resolves.toBeNull();
+    }
   });
 
   it('non-admin cannot export another user’s private group by ID', async () => {

@@ -142,6 +142,66 @@ describe('cloudController callCloudTool authorization and audit', () => {
     );
   });
 
+  it('records an error activity log when MCPRouter returns a tool-level isError result', async () => {
+    mockCallCloudServerTool.mockResolvedValue({
+      isError: true,
+      content: [{ type: 'text', text: 'tool failed' }],
+    });
+    const res = makeRes();
+
+    await callCloudTool(
+      makeReq({
+        user: { username: 'admin', isAdmin: true },
+      }),
+      res,
+    );
+
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      data: {
+        isError: true,
+        content: [{ type: 'text', text: 'tool failed' }],
+      },
+    });
+    expect(mockLogToolCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        server: 'cloud:org/cloud-server',
+        tool: 'search/docs',
+        status: 'error',
+        errorMessage: 'Tool returned error response',
+      }),
+    );
+  });
+
+  it('sanitizes control characters and clamps oversized audit identifiers on denied calls', async () => {
+    const oversizedServer = `${'a'.repeat(300)}%00%0a%0d`;
+    const oversizedTool = `bad%00%0a${'t'.repeat(300)}`;
+    const res = makeRes();
+
+    await callCloudTool(
+      makeReq({
+        params: {
+          serverName: oversizedServer,
+          toolName: oversizedTool,
+        },
+      }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mockCallCloudServerTool).not.toHaveBeenCalled();
+    expect(mockLogToolCall).toHaveBeenCalledTimes(1);
+    const auditEntry = mockLogToolCall.mock.calls[0][0];
+    expect(auditEntry.server.startsWith('cloud:')).toBe(true);
+    expect(auditEntry.server.length).toBe(255);
+    expect(auditEntry.tool.length).toBe(255);
+    const hasControlChars = (value: string) =>
+      [...value].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f);
+    expect(hasControlChars(auditEntry.server)).toBe(false);
+    expect(hasControlChars(auditEntry.tool)).toBe(false);
+    expect(auditEntry.tool.startsWith('badttt')).toBe(true);
+  });
+
   it('returns 400 on malformed percent-encoded parameters for admins', async () => {
     const res = makeRes();
 

@@ -478,20 +478,25 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const allServers = await serverDao.findAll();
   const allGroups = await groupDao.findAll();
 
-  // Apply authorization filtering when a requestingUser is present. No
-  // requestingUser means a trusted system caller — keep the legacy unfiltered
-  // behavior.
-  const exportableServers: ServerConfigWithName[] = options.requestingUser
+  // Apply authorization filtering whenever requestingUser is specified. Only
+  // `requestingUser === undefined` represents a trusted system caller; explicit
+  // `null` or empty-username principals fail closed uniformly across servers
+  // and groups.
+  const hasRequestingUser = options.requestingUser !== undefined;
+  const requestingUser = options.requestingUser;
+  const hasValidPrincipal = Boolean(requestingUser?.username);
+  const exportableServers: ServerConfigWithName[] = hasRequestingUser
     ? allServers.filter((server) =>
-        authorizationService.can('server.config.read', server, options.requestingUser),
+        authorizationService.can('server.config.read', server, requestingUser),
       )
     : allServers;
-  const visibleGroups: IGroup[] =
-    options.requestingUser && !options.requestingUser.isAdmin
-      ? options.requestingUser.username
-        ? getDataService().filterData(allGroups, options.requestingUser)
-        : []
-      : allGroups;
+  const visibleGroups: IGroup[] = hasRequestingUser
+    ? !hasValidPrincipal
+      ? []
+      : requestingUser!.isAdmin
+        ? allGroups
+        : getDataService().filterData(allGroups, requestingUser!)
+    : allGroups;
 
   // Determine which groups to include (only among groups the caller can see)
   const selectedGroups = options.groupIds?.length
@@ -572,11 +577,12 @@ export async function exportGroupTemplate(
   const group = await groupDao.findById(groupId);
   if (!group) return null;
 
-  if (requestingUser && !requestingUser.isAdmin) {
-    if (!requestingUser.username) return null;
-    const visible = getDataService()
-      .filterData([group], requestingUser);
-    if (visible.length === 0) return null;
+  if (requestingUser !== undefined) {
+    if (!requestingUser?.username) return null;
+    if (!requestingUser.isAdmin) {
+      const visible = getDataService().filterData([group], requestingUser);
+      if (visible.length === 0) return null;
+    }
   }
 
   return exportTemplate({
