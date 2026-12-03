@@ -156,7 +156,10 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
     {items.length > 0 && (
       <div className="space-y-2">
         {items.map((item, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-2">
+          <div
+            key={index}
+            className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto]"
+          >
             <input
               type="text"
               value={item.key}
@@ -174,7 +177,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0`}
               placeholder={item.retain && !item.value ? savedValuePlaceholder : valuePlaceholder}
             />
-            <label className="inline-flex shrink-0 items-center gap-1.5 text-xs">
+            <label className="col-span-2 row-start-2 inline-flex items-center gap-1.5 text-xs sm:col-span-1 sm:col-start-4 sm:row-start-1">
               <Switch
                 checked={item.visible === true}
                 onCheckedChange={(checked) => onChange(index, 'visible', checked)}
@@ -187,7 +190,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
               type="button"
               onClick={() => onRemove(index)}
               aria-label={getRemoveAriaLabel(index + 1)}
-              className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+              className="hub-icon-btn sm col-start-3 row-start-2 justify-self-end hover:text-[var(--hub-err)] sm:col-start-5 sm:row-start-1"
             >
               <Trash2 size={14} />
             </button>
