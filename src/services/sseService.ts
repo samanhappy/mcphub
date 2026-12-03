@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
   NodeStreamableHTTPServerTransport,
@@ -704,18 +705,20 @@ const sessionOwnerMatches = (
 const getSessionOwnerHmacKey = (): Buffer =>
   createHmac('sha256', JWT_SECRET).update('mcphub:legacy-session-owner:v1').digest();
 
-const serializeSessionOwner = (owner?: SessionOwner): string =>
-  JSON.stringify([
-    owner?.username ?? '',
-    owner?.keyId ?? '',
-    owner?.hostedUserId ?? '',
-    owner?.hostedApiKeyId ?? '',
-  ]);
-
-const signSessionOwnerTag = (nonce: string, owner?: SessionOwner): string =>
-  createHmac('sha256', getSessionOwnerHmacKey())
-    .update(`${nonce}\0${serializeSessionOwner(owner)}`)
-    .digest('base64url');
+const signSessionOwnerTag = (nonce: string, owner?: SessionOwner): string => {
+  const token = jwt.sign(
+    {
+      n: nonce,
+      u: owner?.username ?? '',
+      k: owner?.keyId ?? '',
+      hu: owner?.hostedUserId ?? '',
+      hk: owner?.hostedApiKeyId ?? '',
+    },
+    getSessionOwnerHmacKey(),
+    { algorithm: 'HS256', noTimestamp: true },
+  );
+  return token.split('.')[2];
+};
 
 /**
  * Create a legacy Streamable HTTP session ID cryptographically bound to its
