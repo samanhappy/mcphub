@@ -16,7 +16,8 @@ const mockBroadcastPromptListChanged = jest.fn();
 const mockBroadcastResourceListChanged = jest.fn();
 const mockSyncToolEmbedding = jest.fn();
 const mockReconnectServer = jest.fn(async () => undefined);
-const mockWaitForServerConnect = jest.fn(async () => undefined);
+const mockWaitForServerConnect = jest.fn(async () => true);
+let mockRuntimeError: string | null = null;
 const mockAddServer = jest.fn(async (name: string) => ({ success: true, message: `added ${name}` }));
 const mockAddOrUpdateServer = jest.fn(async () => ({ success: true, message: 'updated' }));
 const mockRemoveServer = jest.fn(async () => ({ success: true, message: 'removed' }));
@@ -230,9 +231,9 @@ jest.mock('../../src/services/mcpService.js', () => ({
     if (!s) return undefined;
     return {
       name,
-      status: 'connected',
+      status: mockRuntimeError ? 'disconnected' : 'connected',
       enabled: s.enabled ?? true,
-      error: null,
+      error: mockRuntimeError,
       tools: [
         {
           name: `${name}-toolA`,
@@ -333,6 +334,7 @@ jest.mock('../../src/services/userService.js', () => {
 });
 
 import { replicaConfiguration, replicaRequestContext } from '../../src/middlewares/replicaConfig.js';
+import { databaseTransaction } from '../../src/db/transactionContext.js';
 import {
   createBearerKey,
   deleteBearerKey,
@@ -398,7 +400,7 @@ const makeFakeRunner = (): QueryRunner & {
     committed: false,
     rolledBack: false,
     released: false,
-    manager: {},
+    manager: { transaction: (work: () => Promise<unknown>) => work() },
     connect: jest.fn(async () => undefined),
     startTransaction: jest.fn(async () => {
       runner.isTransactionActive = true;
@@ -507,6 +509,7 @@ const buildRouterApp = (actor: { username: string; isAdmin: boolean; authVia?: s
 describe('Audit trail route matrix, credential scrubbing, and transaction rollback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockRuntimeError = null;
     recordedAudits.length = 0;
     failNextAuditInsert = false;
     replicaModeFlag = false;
@@ -1270,5 +1273,66 @@ describe('Audit trail route matrix, credential scrubbing, and transaction rollba
     expect(currentRunner.committed).toBe(true);
     expect(mockReconnectServer).toHaveBeenCalledWith('srv1');
     expect(mockBroadcastToolListChanged).toHaveBeenCalledTimes(1);
+  });
+
+  describe.each([
+    {
+      route: 'file-staging',
+      payload: { tool: 'srv1-toolA', enabled: true, inputParams: ['path'] },
+      saved: { tools: { 'srv1-toolA': { fileStaging: { enabled: true, inputParams: ['path'] } } } },
+      action: 'server.tool.file_staging.update',
+    },
+    {
+      route: 'staging',
+      payload: { shared: true },
+      saved: { staging: { shared: true, adapter: 'ssh' } },
+      action: 'server.staging.update',
+    },
+  ])('PATCH $route after commit', ({ route, payload, saved, action }) => {
+    it.each(['reconnect', 'startup', 'repeated startup', 'startup timeout'] as const)(
+      'reports a %s failure while retaining the saved configuration and audit',
+      async (failure) => {
+        let restartState: unknown;
+        mockReconnectServer.mockImplementationOnce(async () => {
+          restartState = {
+            committed: currentRunner.committed,
+            released: currentRunner.released,
+            transaction: databaseTransaction.getStore(),
+          };
+          if (failure === 'reconnect') throw new Error('offline');
+        });
+        const startupError = 'failed to start test process';
+        if (failure === 'repeated startup') mockRuntimeError = startupError;
+        if (failure === 'startup' || failure === 'repeated startup') {
+          mockWaitForServerConnect.mockImplementationOnce(async () => {
+            mockRuntimeError = startupError;
+            return true;
+          });
+        } else if (failure === 'startup timeout') {
+          mockWaitForServerConnect.mockResolvedValueOnce(false);
+        }
+
+        const response = await request(buildRouterApp())
+          .patch(`/api/servers/srv1/${route}`)
+          .send(payload)
+          .expect(500);
+
+        expect(response.body).toEqual({
+          success: false,
+          message:
+            failure === 'reconnect'
+              ? 'Saved, but the server could not be restarted with the new staging setting'
+              : 'Saved, but the server did not start with the new staging setting',
+        });
+        expect(restartState).toEqual({
+          committed: true,
+          released: true,
+          transaction: undefined,
+        });
+        expect(currentRunner.rolledBack).toBe(false);
+        expect(serverStore.get('srv1')).toMatchObject(saved);
+        expect(recordedAudits).toMatchObject([{ action, targetId: 'srv1' }]);
+      },
+    );
   });
 });

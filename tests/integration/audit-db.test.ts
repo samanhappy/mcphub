@@ -3,7 +3,10 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { AuditEvent, SystemConfig } from '../../src/db/entities/index.js';
+import { AuditEvent, Group, Server, SystemConfig } from '../../src/db/entities/index.js';
+import { GroupDaoDbImpl } from '../../src/dao/GroupDaoDbImpl.js';
+import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
+import type { ServerConfig } from '../../src/types/index.js';
 import { SystemConfigDaoDbImpl } from '../../src/dao/SystemConfigDaoDbImpl.js';
 import { AuditDaoDbImpl } from '../../src/dao/AuditDao.js';
 import { installReplicaSchema } from '../../src/db/replicaSchema.js';
@@ -53,7 +56,11 @@ jest.mock('../../src/services/embeddingSyncScheduler.js', () => ({
 jest.mock('../../src/services/mcpService.js', () => ({
   getServersInfo: jest.fn(() => []),
   getServerByName: jest.fn(),
-  addServer: jest.fn(),
+  addServer: jest.fn(async (name: string, config: ServerConfig) => {
+    // Exercise the real database write without initializing upstream servers.
+    const server = await new ServerDaoDbImpl().create({ name, ...config });
+    return { success: Boolean(server) };
+  }),
   addOrUpdateServer: jest.fn(),
   removeServer: jest.fn(),
   closeServer: jest.fn(),
@@ -73,8 +80,8 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
   getSystemConfigDao: () => new SystemConfigDaoDbImpl(),
   getAuditDao: () => new AuditDaoDbImpl(),
   isAuditLoggingEnabled: () => true,
-  getServerDao: () => ({ findAll: jest.fn(async () => []) }),
-  getGroupDao: () => ({ findAll: jest.fn(async () => []) }),
+  getServerDao: () => new ServerDaoDbImpl(),
+  getGroupDao: () => new GroupDaoDbImpl(),
   getBearerKeyDao: () => ({ findAll: jest.fn(async () => []) }),
   getUserDao: () => ({ findAll: jest.fn(async () => []) }),
   getUserConfigDao: () => ({ getAll: jest.fn(async () => ({})) }),
@@ -88,8 +95,8 @@ jest.mock('../../src/dao/index.js', () => ({
   getSystemConfigDao: () => new SystemConfigDaoDbImpl(),
   getAuditDao: () => new AuditDaoDbImpl(),
   isAuditLoggingEnabled: () => true,
-  getServerDao: () => ({ findAll: jest.fn(async () => []) }),
-  getGroupDao: () => ({ findAll: jest.fn(async () => []) }),
+  getServerDao: () => new ServerDaoDbImpl(),
+  getGroupDao: () => new GroupDaoDbImpl(),
   getBearerKeyDao: () => ({ findAll: jest.fn(async () => []) }),
   getUserDao: () => ({ findAll: jest.fn(async () => []) }),
   getUserConfigDao: () => ({ getAll: jest.fn(async () => ({})) }),
@@ -100,7 +107,9 @@ jest.mock('../../src/dao/index.js', () => ({
 }));
 
 import { replicaConfiguration, replicaRequestContext } from '../../src/middlewares/replicaConfig.js';
-import { updateSystemConfig } from '../../src/controllers/serverController.js';
+import { batchCreateGroups } from '../../src/controllers/groupController.js';
+import { batchCreateServers, updateSystemConfig } from '../../src/controllers/serverController.js';
+import { importConfigTemplate } from '../../src/controllers/templateController.js';
 
 const createPgDataSource = (synchronize: boolean): DataSource =>
   new DataSource({
@@ -110,11 +119,11 @@ const createPgDataSource = (synchronize: boolean): DataSource =>
     username: process.env.MCPHUB_TEST_PG_USER || 'mcphub_test',
     password: process.env.MCPHUB_TEST_PG_PASSWORD || 'mcphub_test',
     database: process.env.MCPHUB_TEST_PG_DB || 'mcphub_test',
-    entities: [SystemConfig, AuditEvent],
+    entities: [SystemConfig, AuditEvent, Server, Group],
     synchronize,
   });
 
-const buildSystemConfigApp = () => {
+const buildAuditApp = () => {
   const app = express();
   app.use(express.json());
   app.use(replicaRequestContext);
@@ -126,6 +135,9 @@ const buildSystemConfigApp = () => {
   });
   app.use('/api', replicaConfiguration);
   app.put('/api/system-config', updateSystemConfig);
+  app.post('/api/servers/batch', batchCreateServers);
+  app.post('/api/groups/batch', batchCreateGroups);
+  app.post('/api/templates/import', importConfigTemplate);
   return app;
 };
 
@@ -137,6 +149,14 @@ const MIGRATION_SQL_PATH = path.resolve(
 // Only run against an explicitly supplied disposable local PostgreSQL database.
 const dbSuite = process.env.MCPHUB_TEST_PG_PORT ? describe : describe.skip;
 
+const batchNames = ['batch-first', 'batch-rejected', 'batch-last'];
+const batchSuccessNames = ['batch-first', 'batch-last'];
+const batchConfig = { type: 'streamable-http', url: 'https://example.com/mcp' };
+const batchResults = batchNames.map((name) => ({
+  name,
+  success: name !== 'batch-rejected',
+}));
+
 dbSuite('audit trail PostgreSQL integration', () => {
   jest.setTimeout(30000);
 
@@ -146,13 +166,16 @@ dbSuite('audit trail PostgreSQL integration', () => {
     try {
       await setupSource.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
       await setupSource.query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";');
-      await setupSource.query('CREATE EXTENSION IF NOT EXISTS vector;');
     } finally {
       await setupSource.destroy();
     }
 
     mockSource = createPgDataSource(true);
     await mockSource.initialize();
+    await mockSource.query(`
+      ALTER TABLE servers ADD CONSTRAINT test_server_name CHECK (name <> 'batch-rejected');
+      ALTER TABLE groups ADD CONSTRAINT test_group_name CHECK (name <> 'batch-rejected');
+    `);
   }, 60000);
 
   beforeEach(async () => {
@@ -163,6 +186,8 @@ dbSuite('audit trail PostgreSQL integration', () => {
     );
     await mockSource.getRepository(AuditEvent).clear();
     await mockSource.getRepository(SystemConfig).clear();
+    await mockSource.getRepository(Server).clear();
+    await mockSource.getRepository(Group).clear();
   }, 30000);
 
   afterAll(async () => {
@@ -198,7 +223,7 @@ dbSuite('audit trail PostgreSQL integration', () => {
     expect(indexNames.has('idx_audit_events_action')).toBe(true);
     expect(indexNames.has('idx_audit_events_target')).toBe(true);
 
-    const app = buildSystemConfigApp();
+    const app = buildAuditApp();
     await request(app).put('/api/system-config').send({ audit: { retentionDays: 200 } }).expect(200);
 
     const cfg = await new SystemConfigDaoDbImpl().get();
@@ -210,7 +235,7 @@ dbSuite('audit trail PostgreSQL integration', () => {
   });
 
   it('commits and rolls back atomically in single-node PostgreSQL', async () => {
-    const app = buildSystemConfigApp();
+    const app = buildAuditApp();
     const dao = new SystemConfigDaoDbImpl();
     await dao.update({ audit: { retentionDays: 365 } });
 
@@ -262,7 +287,7 @@ dbSuite('audit trail PostgreSQL integration', () => {
       FOR EACH ROW EXECUTE FUNCTION fail_audit_insert();
     `);
 
-    const app = buildSystemConfigApp();
+    const app = buildAuditApp();
     const failRes = await request(app)
       .put('/api/system-config')
       .set('If-Match', `"${baselineVersion}"`)
@@ -290,6 +315,85 @@ dbSuite('audit trail PostgreSQL integration', () => {
       'SELECT version::text FROM mcphub_revision WHERE id = 1',
     )) as Array<{ version: string }>;
     expect(BigInt(committedVersion)).toBeGreaterThan(BigInt(baselineVersion));
+  });
+
+  it('keeps successful server batch items and their audit after a PostgreSQL constraint failure', async () => {
+    const response = await request(buildAuditApp())
+      .post('/api/servers/batch')
+      .send({ servers: batchNames.map((name) => ({ name, config: batchConfig })) })
+      .expect(207);
+
+    expect(response.body.data).toMatchObject({
+      success: true,
+      successCount: 2,
+      failureCount: 1,
+      results: batchResults,
+    });
+    const servers = await mockSource.getRepository(Server).find({ order: { name: 'ASC' } });
+    expect(servers.map(({ name }) => name)).toEqual(batchSuccessNames);
+    expect(await mockSource.getRepository(AuditEvent).find()).toMatchObject([
+      {
+        action: 'server.batch_create',
+        detail: { count: 2, targetIds: batchSuccessNames, skippedCount: 1 },
+      },
+    ]);
+  });
+
+  it('keeps successful group batch items and their audit after a PostgreSQL constraint failure', async () => {
+    const response = await request(buildAuditApp())
+      .post('/api/groups/batch')
+      .send({ groups: batchNames.map((name) => ({ name })) })
+      .expect(207);
+
+    expect(response.body).toMatchObject({
+      success: true,
+      successCount: 2,
+      failureCount: 1,
+      results: batchResults,
+    });
+    const groups = await mockSource.getRepository(Group).find({ order: { name: 'ASC' } });
+    expect(groups.map(({ name }) => name)).toEqual(batchSuccessNames);
+    expect(await mockSource.getRepository(AuditEvent).find()).toMatchObject([
+      {
+        action: 'group.batch_create',
+        detail: { count: 2, targetIds: groups.map(({ id }) => id), skippedCount: 1 },
+      },
+    ]);
+  });
+
+  it('keeps successful template servers and groups and their audit after PostgreSQL constraint failures', async () => {
+    const response = await request(buildAuditApp())
+      .post('/api/templates/import')
+      .send({
+        version: '1.0',
+        name: 'Partial import',
+        servers: Object.fromEntries(batchNames.map((name) => [name, batchConfig])),
+        groups: batchNames.map((name) => ({ name, servers: [] })),
+      })
+      .expect(200);
+
+    expect(response.body.data).toMatchObject({
+      success: true,
+      serversCreated: 2,
+      groupsCreated: 2,
+      details: ['server', 'group'].flatMap((type) =>
+        batchResults.map(({ name, success }) => ({
+          type,
+          name,
+          action: success ? 'created' : 'failed',
+        })),
+      ),
+    });
+    const servers = await mockSource.getRepository(Server).find({ order: { name: 'ASC' } });
+    const groups = await mockSource.getRepository(Group).find({ order: { name: 'ASC' } });
+    expect(servers.map(({ name }) => name)).toEqual(batchSuccessNames);
+    expect(groups.map(({ name }) => name)).toEqual(batchSuccessNames);
+    expect(await mockSource.getRepository(AuditEvent).find()).toMatchObject([
+      {
+        action: 'template.import',
+        detail: { createdServers: 2, createdGroups: 2 },
+      },
+    ]);
   });
 
   it('paginates identical-millisecond events without gaps and escapes LIKE wildcards', async () => {

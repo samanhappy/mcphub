@@ -88,7 +88,8 @@ import {
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
 import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
-import { isInDatabaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
+import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
+import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
 import {
   normalizeAuditRetentionDays,
   recordAuditEvent,
@@ -936,7 +937,7 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         normalizedConfig.owner ??= defaultOwner;
 
         // Attempt to add server
-        const result = await addServer(serverName, normalizedConfig);
+        const result = await withDatabaseSavepoint(() => addServer(serverName, normalizedConfig));
         if (result.success) {
           results.push({
             name: serverName,
@@ -1912,18 +1913,50 @@ export const toggleTool = async (req: Request, res: Response): Promise<void> => 
  * A staging edit is only live once the child has been rebuilt in the new cwd.
  * `initializeClientsFromSettings` publishes the entry and fires the handshake,
  * so a resolved reconnect is not proof of success: wait (bounded) for the
- * connect to settle, then report only a failure this restart produced. An
- * on-demand server spawns on the next call, so there is nothing to wait for.
+ * connect to settle. An on-demand server spawns on the next call.
  */
-const restartFailureOf = async (serverName: string, errorBefore: string | null): Promise<boolean> => {
+const restartFailureOf = async (serverName: string): Promise<boolean> => {
   const runtime = getServerByName(serverName);
-  if (!runtime || runtime.config?.startOnDemand === true) return false;
-  if (runtime.enabled === false) return false;
-  await waitForServerConnect(serverName);
+  if (!runtime || runtime.config?.startOnDemand === true || runtime.enabled === false) return false;
+  const settled = await waitForServerConnect(serverName);
   const after = getServerByName(serverName);
   if (!after || after.enabled === false) return false;
-  return after.status === 'disconnected' && Boolean(after.error) && after.error !== errorBefore;
+  return !settled || (after.status === 'disconnected' && Boolean(after.error));
 };
+
+const respondToStagingUpdate = (
+  res: Response,
+  serverName: string,
+  config: Pick<ServerConfig, 'staging' | 'tools'>,
+  data: unknown,
+): Promise<void> =>
+  respondAfterConfigurationCommit(res, async () => {
+    try {
+      // Stop the old child before advertising settings that can change its staging cwd.
+      await reconnectServer(serverName);
+      const liveServer = getServerByName(serverName);
+      if (liveServer?.config) {
+        liveServer.config = { ...liveServer.config, ...config };
+      }
+      broadcastToolListChanged();
+
+      if (await restartFailureOf(serverName)) {
+        res.status(500).json({
+          success: false,
+          message: 'Saved, but the server did not start with the new staging setting',
+        });
+        return;
+      }
+    } catch (error) {
+      logger.error(`[staging] failed to restart ${serverName} after a staging change`, error);
+      res.status(500).json({
+        success: false,
+        message: 'Saved, but the server could not be restarted with the new staging setting',
+      });
+      return;
+    }
+    res.json({ success: true, data });
+  });
 
 /**
  * Per-tool file staging opt-in (#1056, design §9.5, R13).
@@ -2027,54 +2060,7 @@ export const updateToolFileStaging = async (req: Request, res: Response): Promis
       detail: { toolName: tool, enabled },
     });
 
-    if (isInDatabaseTransaction()) {
-      await runAfterTransactionCommit(async () => {
-        try {
-          await reconnectServer(serverName);
-        } catch (error) {
-          logger.error(`[staging] failed to reconnect ${serverName} after a tool change`, error);
-        }
-        const liveServer = getServerByName(serverName);
-        if (liveServer?.config) {
-          liveServer.config = { ...liveServer.config, tools: nextTools };
-        }
-        broadcastToolListChanged();
-      });
-
-      res.json({ success: true, data: nextTools[configKey] });
-      return;
-    }
-
-    broadcastToolListChanged();
-    const errorBeforeRestart = getServerByName(serverName)?.error ?? null;
-    // `stagedTools` is connection-relevant: the child must be rebuilt into (or
-    // out of) the per-principal staging root now, not on the next restart. The
-    // old child is closed before the live config advertises staging, so no call
-    // can be dispatched to a child that still runs in the hub cwd.
-    try {
-      await reconnectServer(serverName);
-    } catch (error) {
-      logger.error(`[staging] failed to reconnect ${serverName} after a tool change`, error);
-      res.status(500).json({
-        success: false,
-        message: 'Saved, but the server could not be restarted with the new staging setting',
-      });
-      return;
-    }
-    const liveServer = getServerByName(serverName);
-    if (liveServer?.config) {
-      liveServer.config = { ...liveServer.config, tools: nextTools };
-    }
-
-    if (await restartFailureOf(serverName, errorBeforeRestart)) {
-      res.status(500).json({
-        success: false,
-        message: 'Saved, but the server did not start with the new staging setting',
-      });
-      return;
-    }
-
-    res.json({ success: true, data: nextTools[configKey] });
+    await respondToStagingUpdate(res, serverName, { tools: nextTools }, nextTools[configKey]);
   } catch (error) {
     if (error instanceof ServerConfigValidationError) {
       res.status(400).json({ success: false, message: error.message });
@@ -2144,52 +2130,7 @@ export const updateServerStaging = async (req: Request, res: Response): Promise<
       ...(shared !== undefined ? { detail: { enabled: shared } } : {}),
     });
 
-    if (isInDatabaseTransaction()) {
-      await runAfterTransactionCommit(async () => {
-        try {
-          await reconnectServer(serverName);
-        } catch (error) {
-          logger.error(`[staging] failed to reconnect ${serverName} after a staging change`, error);
-        }
-        const liveServer = getServerByName(serverName);
-        if (liveServer?.config) {
-          liveServer.config = { ...liveServer.config, staging };
-        }
-        broadcastToolListChanged();
-      });
-
-      res.json({ success: true, data: staging ?? null });
-      return;
-    }
-
-    broadcastToolListChanged();
-    const errorBeforeRestart = getServerByName(serverName)?.error ?? null;
-    // Same ordering as the tool PATCH: the old child must be gone before the
-    // live config says the server is staged.
-    try {
-      await reconnectServer(serverName);
-    } catch (error) {
-      logger.error(`[staging] failed to reconnect ${serverName} after a staging change`, error);
-      res.status(500).json({
-        success: false,
-        message: 'Saved, but the server could not be restarted with the new staging setting',
-      });
-      return;
-    }
-    const liveServer = getServerByName(serverName);
-    if (liveServer?.config) {
-      liveServer.config = { ...liveServer.config, staging };
-    }
-
-    if (await restartFailureOf(serverName, errorBeforeRestart)) {
-      res.status(500).json({
-        success: false,
-        message: 'Saved, but the server did not start with the new staging setting',
-      });
-      return;
-    }
-
-    res.json({ success: true, data: staging ?? null });
+    await respondToStagingUpdate(res, serverName, { staging }, staging ?? null);
   } catch (error) {
     if (error instanceof ServerConfigValidationError) {
       res.status(400).json({ success: false, message: error.message });

@@ -9,7 +9,7 @@ import {
 import { getDataService } from './services.js';
 import { UserContextService } from './userContextService.js';
 import { getGroupDao, getServerDao, getSystemConfigDao } from '../dao/index.js';
-import { runAfterTransactionCommit } from '../db/transactionContext.js';
+import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { logger } from '../utils/logger.js';
 
 // Group edits change capability exposure, not upstream connection configuration.
@@ -166,7 +166,7 @@ export const createGroup = async (
     'visibility' | 'sharedWithUsers' | 'sharedWithUserGroups' | 'instructions' | 'skillsDelivery'
   > = {},
 ): Promise<IGroup | null> => {
-  try {
+  return withDatabaseSavepoint(async () => {
     const groupDao = getGroupDao();
 
     if (validateGroupAccess(access)) return null;
@@ -199,10 +199,10 @@ export const createGroup = async (
 
     const createdGroup = await groupDao.create(newGroup);
     return createdGroup;
-  } catch (error) {
+  }).catch((error) => {
     logger.error('Failed to create group:', error);
     return null;
-  }
+  });
 };
 
 // Update an existing group

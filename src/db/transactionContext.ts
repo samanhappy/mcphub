@@ -13,6 +13,12 @@ const transactionLifecycle = new AsyncLocalStorage<TransactionLifecycle>();
 export const isInDatabaseTransaction = (): boolean =>
   Boolean(databaseTransaction.getStore()?.isTransactionActive);
 
+// TypeORM creates a savepoint when the request's PostgreSQL transaction is already active.
+export const withDatabaseSavepoint = <T>(work: () => Promise<T>): Promise<T> => {
+  const runner = databaseTransaction.getStore();
+  return runner?.isTransactionActive ? runner.manager.transaction(work) : work();
+};
+
 export const createTransactionLifecycle = (): TransactionLifecycle => ({
   afterCommit: [],
   aborted: false,
@@ -56,6 +62,7 @@ export const markTransactionAborted = (): void => {
 
 export const flushAfterCommitHooks = async (
   lifecycle: TransactionLifecycle,
+  respond?: () => Promise<void>,
 ): Promise<void> => {
   await databaseTransaction.exit(() =>
     transactionLifecycle.exit(async () => {
@@ -66,6 +73,7 @@ export const flushAfterCommitHooks = async (
           logger.error('Post-commit hook failed:', error);
         }
       }
+      await respond?.();
     }),
   );
 };

@@ -60,6 +60,20 @@ const isConfigurationPath = (rawPath: string): boolean => {
 };
 
 const allowInternalCleanupSql = new AsyncLocalStorage<boolean>();
+const deferredResponses = new WeakMap<Response, (() => Promise<void>) | null>();
+
+// Let the middleware commit before the handler computes and sends its response.
+export const respondAfterConfigurationCommit = async (
+  res: Response,
+  respond: () => Promise<void>,
+): Promise<void> => {
+  if (!deferredResponses.has(res)) {
+    await respond();
+    return;
+  }
+  deferredResponses.set(res, respond);
+  res.end();
+};
 
 const isClientDisconnected = (req: Request, res: Response): boolean =>
   Boolean(res.destroyed || (req.destroyed && !req.complete) || req.socket?.destroyed);
@@ -218,6 +232,8 @@ export const replicaConfiguration: RequestHandler = async (req, res, next) => {
     res.end = ((...args: Parameters<typeof end>) => {
       if (ending) return res;
       ending = true;
+      const respond = deferredResponses.get(res) ?? undefined;
+      deferredResponses.delete(res);
       void (async () => {
         try {
           if (lifecycle.aborted && res.statusCode < 400) {
@@ -235,7 +251,17 @@ export const replicaConfiguration: RequestHandler = async (req, res, next) => {
           }
           await finish(shouldCommit);
           if (shouldCommit) {
-            await flushAfterCommitHooks(lifecycle);
+            if (respond) res.end = end;
+            await flushAfterCommitHooks(lifecycle, respond).catch((error) => {
+              logger.error('Configuration response failed after commit', error);
+              if (!res.headersSent) {
+                res.status(500).json({
+                  success: false,
+                  message: 'Configuration saved, but the response could not be generated',
+                });
+              }
+            });
+            if (respond) return;
           }
           end(...args);
         } catch (error) {
@@ -253,6 +279,7 @@ export const replicaConfiguration: RequestHandler = async (req, res, next) => {
       })();
       return res;
     }) as typeof res.end;
+    deferredResponses.set(res, null);
     runWithTransactionLifecycle(runner, lifecycle, next);
   } catch (error) {
     detachEarlyClose();
