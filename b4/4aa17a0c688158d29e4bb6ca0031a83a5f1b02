@@ -1,0 +1,19 @@
+frontend/src/components/GroupCard.tsx
+  s_5f9bcf2375d5eb::t_a72ee5e4407394 154,157,160-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b44aa17a0c688158d29e4bb6ca0031a83a5f1b02",
+  "prompts": {},
+  "sessions": {
+    "s_5f9bcf2375d5eb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ef2-e626-7471-b852-f53ddbdae916",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
