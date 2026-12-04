@@ -1,0 +1,38 @@
+src/controllers/builtinPromptController.ts
+  h_18676a549cd52a 12-13,20-33,54-64
+src/controllers/builtinResourceController.ts
+  h_18676a549cd52a 13-14,21-34,55-65,185-213
+src/controllers/dashboardContentContext.ts
+  h_18676a549cd52a 1-30
+src/controllers/promptController.ts
+  h_18676a549cd52a 5,26-28
+src/services/authorization/legacyEvaluator.ts
+  h_18676a549cd52a 192-207
+src/services/mcpContentPolicy.ts
+  h_18676a549cd52a 1-70
+src/services/mcpPrompts.ts
+  h_18676a549cd52a 7,127,131-139,199-204,250-258,300-305
+src/services/mcpResources.ts
+  h_18676a549cd52a 19,106-114,148-156,201,205-208,222,228-235,347,350-353,368-371,373,440-441,489
+src/services/mcpService.ts
+  h_18676a549cd52a 30,5632-5703,5725-5733,5735,5737,5739,5741,5743
+tests/controllers/builtinConfigAuth.test.ts
+  h_18676a549cd52a 2-8,79,413-655
+tests/integration/authz-route-parity.test.ts
+  h_18676a549cd52a 14-22,60-64,97,147,151-163,166,170-172,175-188,211-217,525,589-946
+tests/services/mcpService-prompts.test.ts
+  h_18676a549cd52a 56,87-89,91-97,359-572
+tests/services/mcpService-resource-templates.test.ts
+  h_18676a549cd52a 140-144,151,586-878
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f10f72a3630fac5c1d0f6357081e88f93350452",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
