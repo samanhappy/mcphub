@@ -92,4 +92,20 @@ describe('server id backfill for staging', () => {
       (await dao.findById('ssh-renamed'))?.id,
     ]);
   });
+
+  it('pins a single persistent ID for concurrent personal key bindings', async () => {
+    const { JsonFileDaoFactory } = await import('../../src/dao/DaoFactory.js');
+    const { legacyServerId } = await import('../../src/utils/serverIdentity.js');
+    const { pinPersonalKeyServerId } = await import('../../src/services/personalKeyServerScope.js');
+    const server = { id: legacyServerId('ssh'), name: 'ssh' };
+    const [first, second] = await Promise.all([
+      pinPersonalKeyServerId(server),
+      pinPersonalKeyServerId(server),
+    ]);
+    const dao = JsonFileDaoFactory.getInstance().getServerDao();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(first).not.toBe(server.id);
+    expect(first).toBe(second);
+    expect(first).toBe((await dao.findById('ssh'))?.id);
+  });
 });

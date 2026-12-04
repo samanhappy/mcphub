@@ -47,6 +47,7 @@ const team = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
 const publicToken = 'public-key';
 const memberToken = 'team-member-key';
+const serverScopedToken = 'personal-server-key';
 
 const rpc = (
   method: string,
@@ -141,6 +142,16 @@ beforeAll(async () => {
           accessType: 'groups',
           allowedGroups: [team],
         },
+        {
+          id: 'server-scoped',
+          name: 'server-scoped',
+          token: serverScopedToken,
+          kind: 'user',
+          owner: 'member',
+          enabled: true,
+          accessType: 'servers',
+          allowedServers: ['44444444-4444-4444-8444-444444444444'],
+        },
       ],
       systemConfig: { routing: { enableBearerAuth: true }, oauthServer: { enabled: false } },
     }),
@@ -170,6 +181,32 @@ afterEach(() => {
 
 const catalogPath = () => path.join(directory, 'data', 'skills');
 const skillPath = () => path.join(catalogPath(), 'team-guide');
+
+it('keeps shared hub Skills outside a personal server allowlist', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [], visibility: 'public' })
+    .expect(200);
+  try {
+    const { uri } = created.files[0];
+    expect((await rpc('skills/list').expect(200)).body.result.skills).toHaveLength(1);
+    expect((await rpc('resources/read', { uri })).body.result.contents).toHaveLength(1);
+
+    const scoped = (method: string, params = {}) => rpc(method, params, '/mcp', serverScopedToken);
+    const discovery = await scoped('server/discover').expect(200);
+    expect(
+      discovery.body.result.capabilities.extensions?.['io.modelcontextprotocol/skills'],
+    ).toBeUndefined();
+    await scoped('skills/list').expect(404);
+    expect((await scoped('resources/read', { uri })).body.result.contents[0].text).toContain(
+      'Resource not found',
+    );
+  } finally {
+    await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(200);
+  }
+});
 
 it('advertises the extension with directoryRead support', async () => {
   const discovery = await rpc('server/discover').expect(200);

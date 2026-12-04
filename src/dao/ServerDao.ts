@@ -120,6 +120,25 @@ export interface ServerConfigWithName extends ServerConfig {
  * JSON file-based Server DAO implementation
  */
 export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
+  private idBackfills: Promise<unknown> = Promise.resolve();
+  private pendingIdBackfills = new Map<string, Promise<string | undefined>>();
+
+  async pinLegacyId(name: string, id: string): Promise<string | undefined> {
+    const pending = this.pendingIdBackfills.get(id);
+    if (pending) return pending;
+    // Serialize simultaneous key bindings that would backfill the settings file.
+    const backfill = this.idBackfills.then(async () =>
+      (await this.update(name, {}, { expectedId: id }))?.id,
+    );
+    this.pendingIdBackfills.set(id, backfill);
+    this.idBackfills = backfill.catch(() => undefined);
+    try {
+      return await backfill;
+    } finally {
+      this.pendingIdBackfills.delete(id);
+    }
+  }
+
   protected async getAll(): Promise<ServerConfigWithName[]> {
     const settings = await this.loadSettings();
     const servers: ServerConfigWithName[] = [];
@@ -244,11 +263,12 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
   async update(
     name: string,
     updates: Partial<ServerConfigWithName>,
+    options?: { runtimeOAuth?: boolean; expectedId?: string },
   ): Promise<ServerConfigWithName | null> {
     const servers = await this.getAll();
     const index = servers.findIndex((server) => server.name === name);
 
-    if (index === -1) {
+    if (index === -1 || (options?.expectedId && servers[index].id !== options.expectedId)) {
       return null;
     }
 

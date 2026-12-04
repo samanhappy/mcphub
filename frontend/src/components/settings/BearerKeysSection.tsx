@@ -51,7 +51,7 @@ import {
   settingsSelectClass,
 } from './SettingsPrimitives';
 
-const usePersonalServerOptions = (owner: string | undefined) => {
+const usePersonalServerOptions = (owner: string | undefined, selection = '') => {
   const [result, setResult] = useState<{
     owner: string;
     options: { value: string; label: string }[];
@@ -71,7 +71,7 @@ const usePersonalServerOptions = (owner: string | undefined) => {
       }
     });
     return () => controller.abort();
-  }, [owner]);
+  }, [owner, selection]);
   return result && result.owner === owner ? result.options : [];
 };
 
@@ -230,12 +230,17 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
 
     setSaving(true);
     try {
+      const savedServerIds = keyData.allowedServers ?? [];
+      const serverSelectionUnchanged =
+        !isSystemKey && keyData.accessType === 'servers' && accessType === 'servers' &&
+        selectedServers.length === savedServerIds.length &&
+        selectedServers.every((id) => savedServerIds.includes(id));
       const saved = await onSave(keyData.id, {
         name,
         enabled,
         accessType,
         allowedGroups: selectedGroups.join(', '),
-        allowedServers: selectedServers.join(', '),
+        allowedServers: serverSelectionUnchanged ? '' : selectedServers.join(', '),
         excludedGroups: excludedGroups.join(', '),
         excludedServers: excludedServers.join(', '),
         ...(expiresInDays !== undefined ? { expiresInDays } : {}),
@@ -824,6 +829,7 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
     !isAdmin && (creatingPersonalServerKey || bearerKeys.some((key) => key.accessType === 'servers'))
       ? ''
       : undefined,
+    bearerKeys.flatMap((key) => key.allowedServers ?? []).join(','),
   );
   const newOwnerServerOptions = usePersonalServerOptions(
     isAdmin && creatingPersonalServerKey ? newBearerKey.owner || undefined : undefined,

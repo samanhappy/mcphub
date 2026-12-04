@@ -6,7 +6,10 @@ import { logger } from '../utils/logger.js';
 import { maskBearerKey, toStoredToken } from '../utils/bearerKeyToken.js';
 import { parseBearerKeyExpiryInput } from '../utils/bearerKeyExpiry.js';
 import { recordAuditEvent } from '../services/auditService.js';
-import { listVisiblePersonalKeyServers } from '../services/personalKeyServerScope.js';
+import {
+  listVisiblePersonalKeyServers,
+  pinPersonalKeyServerId,
+} from '../services/personalKeyServerScope.js';
 
 const BEARER_KEY_AUDIT_FIELDS = new Set([
   'name',
@@ -29,6 +32,7 @@ const VALID_ACCESS_TYPES: BearerKeyAccessType[] = [
   'custom',
   'exclude',
 ];
+const UUID_REFERENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const normalizeStringList = (value: unknown): string[] | undefined =>
   Array.isArray(value)
@@ -98,17 +102,27 @@ const resolvePersonalServers = async (
     return;
   }
   const options = await personalServerOptions(owner);
-  const ids = new Set<string>();
+  const selected = new Map<string, { id: string; name: string }>();
   for (const reference of references) {
     const server =
-      options.find(({ id }) => id === reference) ?? options.find(({ name }) => name === reference);
+      options.find(({ id }) => id === reference) ??
+      (!UUID_REFERENCE.test(reference) && options.find(({ name }) => name === reference));
     if (!server) {
       res.status(400).json({ success: false, message: 'Allowed server is unavailable' });
       return;
     }
-    ids.add(server.id);
+    selected.set(server.id, server);
   }
-  return [...ids];
+  const ids: string[] = [];
+  for (const server of selected.values()) {
+    const id = await pinPersonalKeyServerId(server);
+    if (!id) {
+      res.status(400).json({ success: false, message: 'Allowed server is unavailable' });
+      return;
+    }
+    ids.push(id);
+  }
+  return ids;
 };
 
 const resolvePersonalScope = async (
@@ -140,7 +154,7 @@ const resolvePersonalScope = async (
     const dao = getGroupDao();
     for (const reference of allowedGroups as string[]) {
       const group =
-        (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)
+        (UUID_REFERENCE.test(reference)
           ? await dao.findById(reference)
           : null) || (await dao.findByName(reference));
       if (!group) {
@@ -360,33 +374,28 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
       updates.expiresAt = expiryResult.expiresAt;
     }
 
-    if (
-      existing.kind === 'user' &&
-      existing.owner &&
-      accessType === undefined &&
-      existing.accessType === 'servers' &&
-      allowedServers !== undefined
-    ) {
-      const serverIds = await resolvePersonalServers(existing.owner, allowedServers, res);
-      if (!serverIds) return;
-      updates.allowedServers = serverIds;
-    } else if (
-      existing.kind === 'user' &&
-      existing.owner &&
-      (accessType !== undefined ||
-        (existing.accessType === 'groups' && allowedGroups !== undefined))
-    ) {
-      const scope = await resolvePersonalScope(
-        accessType === undefined ? existing.accessType : accessType,
-        allowedGroups === undefined ? existing.allowedGroups : allowedGroups,
-        allowedServers === undefined && existing.accessType === 'servers'
-          ? existing.allowedServers
-          : allowedServers,
-        existing.owner,
-        res,
-      );
-      if (!scope) return;
-      Object.assign(updates, scope);
+    if (existing.kind === 'user' && existing.owner) {
+      const resultingScope = accessType === undefined ? existing.accessType : accessType;
+      if (existing.accessType === 'servers' && resultingScope === 'servers') {
+        if (allowedServers !== undefined) {
+          const serverIds = await resolvePersonalServers(existing.owner, allowedServers, res);
+          if (!serverIds) return;
+          updates.allowedServers = serverIds;
+        }
+      } else if (
+        accessType !== undefined ||
+        (resultingScope === 'groups' && allowedGroups !== undefined)
+      ) {
+        const scope = await resolvePersonalScope(
+          resultingScope,
+          allowedGroups === undefined ? existing.allowedGroups : allowedGroups,
+          allowedServers,
+          existing.owner,
+          res,
+        );
+        if (!scope) return;
+        Object.assign(updates, scope);
+      }
     }
 
     if (existing.kind !== 'user' && user?.isAdmin) {

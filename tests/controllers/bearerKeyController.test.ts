@@ -223,6 +223,36 @@ describe('bearerKeyController', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('cannot rebind a stale server ID to a matching server name during an edit', async () => {
+    const staleId = '11111111-1111-4111-8111-111111111112';
+    mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+    mockFindServers.mockResolvedValue([
+      { id: '22222222-2222-4222-8222-222222222223', name: staleId, visibility: 'public' },
+    ]);
+    mockFindById.mockResolvedValue({
+      id: 'key-1',
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'servers',
+      allowedServers: [staleId],
+    });
+    mockUpdate.mockImplementation(async (id, data) => ({ id, ...data }));
+    await updateBearerKey(
+      makeReq({ params: { id: 'key-1' }, body: { name: 'new name', accessType: 'servers' } }),
+      makeRes(),
+    );
+    expect(mockUpdate).toHaveBeenCalledWith('key-1', { name: 'new name' });
+    mockUpdate.mockClear();
+
+    const res = makeRes();
+    await updateBearerKey(
+      makeReq({ params: { id: 'key-1' }, body: { allowedServers: [staleId] } }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
   it('updates the scope of an owned personal key without changing its identity', async () => {
     mockFindById.mockResolvedValue({
       id: 'key-1',
