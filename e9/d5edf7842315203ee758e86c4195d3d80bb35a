@@ -1,0 +1,58 @@
+src/controllers/openApiController.ts
+  h_18676a549cd52a 8,28,59-78,85-87,96-102,429-431,437-439,486
+src/controllers/toolController.ts
+  h_18676a549cd52a 5,92-107,115-121
+src/db/replicaSchema.ts
+  h_18676a549cd52a 3-45,60
+src/middlewares/auth.ts
+  h_18676a549cd52a 146-148
+src/middlewares/userContext.ts
+  h_18676a549cd52a 5-6,11,56-75,87-107
+src/services/authorization/engine.ts
+  h_18676a549cd52a 1-428
+src/services/authorization/index.ts
+  h_18676a549cd52a 1-39
+src/services/authorization/legacyEvaluator.ts
+  h_18676a549cd52a 1-240
+src/services/authorization/subjectResolver.ts
+  h_18676a549cd52a 1-181
+src/services/authorization/types.ts
+  h_18676a549cd52a 1-249
+src/services/authorizationService.ts
+  h_18676a549cd52a 2-9,25-26,34,40-42,44-62,70-71,73-89
+src/services/forwardAuthService.ts
+  h_18676a549cd52a 11,78,228-263,423-432,434-435
+src/services/mcpService.ts
+  h_18676a549cd52a 30,5317-5325,5335-5341,5344-5362,5364-5365,5367,5373-5374,5376-5378,5402-5408,5417-5422,5432,5434-5435,5818-5821
+src/services/mcpTools.ts
+  h_18676a549cd52a 744-747,861-875,877-882
+src/services/openApiGeneratorService.ts
+  h_18676a549cd52a 66-92,279,293-296
+src/services/requestContextService.ts
+  h_18676a549cd52a 7-11,36-43,93,95,294-358
+src/services/smartRoutingService.ts
+  h_18676a549cd52a 433-443,611-615
+src/services/sseService.ts
+  h_18676a549cd52a 34-38,212-213,472-478,495-502,511-521,569,605-606,1030-1031,1187-1188,1343-1344
+src/services/toolPolicyService.ts
+  h_18676a549cd52a 1-4,8-18,20-37,41-85,87-88,90-91,93-100,104,107-186,192-194
+src/utils/oauthBearer.ts
+  h_18676a549cd52a 5,9-15,17-18,20-39,52,60-82
+src/utils/serverIdReferences.ts
+  h_18676a549cd52a 21-55,95-112
+tests/services/authorizationEngine.test.ts
+  h_18676a549cd52a 1-617
+tests/services/authorizationRouteParity.test.ts
+  h_18676a549cd52a 1-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9d5edf7842315203ee758e86c4195d3d80bb35a",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
