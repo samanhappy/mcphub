@@ -53,22 +53,11 @@ export const registerServerIdRemapListener = (
   };
 };
 
-export const remapServerIdReferences = async (
+export const rewriteConfigServerIdReferences = (
+  config: SystemConfigShape | null | undefined,
   oldId: string,
   newId: string,
-  manager?: EntityManager,
-): Promise<void> => {
-  if (!oldId || !newId || oldId === newId) return;
-  // Inside a caller's transaction the config row is read and written through
-  // that transaction, so an id rotation and its references move together.
-  const dao = manager ? undefined : (await import('../dao/DaoFactory.js')).getSystemConfigDao();
-  // The table is a singleton keyed by a fixed primary key; read that row by id
-  // rather than "the first row", and write it back by the same key (`update({})`
-  // is rejected by TypeORM as empty criteria).
-  const configRow = manager
-    ? await manager.getRepository(SystemConfig).findOne({ where: { id: SYSTEM_CONFIG_ID } })
-    : undefined;
-  const config = (configRow ?? (manager ? null : await dao!.get())) as SystemConfigShape | null;
+) => {
   let policiesChanged = 0;
   let exceptionsChanged = 0;
 
@@ -92,11 +81,48 @@ export const remapServerIdReferences = async (
     }
   }
 
-  if (policiesChanged > 0 || exceptionsChanged > 0) {
-    const patch = {
+  return {
+    policiesChanged,
+    exceptionsChanged,
+    patch: {
       ...(policiesChanged > 0 ? { toolPolicies: policies } : {}),
       ...(exceptionsChanged > 0 ? { network } : {}),
-    };
+    },
+  };
+};
+
+export const notifyServerIdRemap = async (
+  oldId: string,
+  newId: string,
+  manager?: EntityManager,
+): Promise<void> => {
+  for (const listener of serverIdRemapListeners.values()) {
+    await listener(oldId, newId, manager);
+  }
+};
+
+export const remapServerIdReferences = async (
+  oldId: string,
+  newId: string,
+  manager?: EntityManager,
+): Promise<void> => {
+  if (!oldId || !newId || oldId === newId) return;
+  // Inside a caller's transaction the config row is read and written through
+  // that transaction, so an id rotation and its references move together.
+  const dao = manager ? undefined : (await import('../dao/DaoFactory.js')).getSystemConfigDao();
+  // The table is a singleton keyed by a fixed primary key; read that row by id
+  // rather than "the first row", and write it back by the same key (`update({})`
+  // is rejected by TypeORM as empty criteria).
+  const configRow = manager
+    ? await manager.getRepository(SystemConfig).findOne({ where: { id: SYSTEM_CONFIG_ID } })
+    : undefined;
+  const config = (configRow ?? (manager ? null : await dao!.get())) as SystemConfigShape | null;
+  const { patch, policiesChanged, exceptionsChanged } = rewriteConfigServerIdReferences(
+    config,
+    oldId,
+    newId,
+  );
+  if (policiesChanged > 0 || exceptionsChanged > 0) {
     if (manager)
       await manager
         .getRepository(SystemConfig)
@@ -107,7 +133,5 @@ export const remapServerIdReferences = async (
     );
   }
 
-  for (const listener of serverIdRemapListeners.values()) {
-    await listener(oldId, newId, manager);
-  }
+  await notifyServerIdRemap(oldId, newId, manager);
 };

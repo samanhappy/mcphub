@@ -108,4 +108,50 @@ describe('server id backfill for staging', () => {
     expect(first).toBe(second);
     expect(first).toBe((await dao.findById('ssh'))?.id);
   });
+
+  it('writes the ID and policy references together without overwriting a concurrent delete', async () => {
+    const { ServerDaoImpl } = await import('../../src/dao/ServerDao.js');
+    const { legacyServerId } = await import('../../src/utils/serverIdentity.js');
+    const { registerServerIdRemapListener } = await import('../../src/utils/serverIdReferences.js');
+    const dao = new ServerDaoImpl();
+    const oldId = legacyServerId('ssh');
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    settings.systemConfig = { toolPolicies: [{ serverId: oldId, effect: 'deny' }] };
+    fs.writeFileSync(settingsPath, JSON.stringify(settings));
+
+    let signal!: () => void;
+    let release!: () => void;
+    const observed = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    const resume = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let stateAtNotification: [string, string];
+    const unregister = registerServerIdRemapListener('pin-test', async () => {
+      const persisted = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      stateAtNotification = [
+        persisted.mcpServers.ssh.id,
+        persisted.systemConfig.toolPolicies[0].serverId,
+      ];
+      signal();
+      await resume;
+    });
+    try {
+      const pin = dao.pinLegacyId('ssh', oldId);
+      await observed;
+      const remove = dao.delete('ssh');
+      // Let an unserialized delete run to completion before the listener returns.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      release();
+      const [newId, deleted] = await Promise.all([pin, remove]);
+      expect(newId).not.toBe(oldId);
+      expect(stateAtNotification!).toEqual([newId, newId]);
+      expect(deleted).toBe(true);
+      expect(await dao.findById('ssh')).toBeNull();
+    } finally {
+      release();
+      unregister();
+    }
+  });
 });
