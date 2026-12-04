@@ -1,0 +1,28 @@
+src/controllers/builtinPromptController.ts
+  h_18676a549cd52a 5-9,14,16,18-21,42-45
+src/controllers/builtinResourceController.ts
+  h_18676a549cd52a 6-10,15,17,19-22,43-46,156-162,166-168,170,172-184
+src/controllers/cloudController.ts
+  h_18676a549cd52a 4-6,19-29,254-278,281-289,291-297,299-305,307-325,333-344
+src/services/builtinPublication.ts
+  h_18676a549cd52a 2,4-9,46-110
+src/services/templateService.ts
+  h_18676a549cd52a 21,467-472,481-488,491-493,530,576
+tests/controllers/builtinConfigAuth.test.ts
+  h_18676a549cd52a 19-24,29-33,39,48,56-57,194,198-403
+tests/controllers/cloudController.test.ts
+  h_18676a549cd52a 1-159
+tests/services/templateService-export-auth.test.ts
+  h_18676a549cd52a 1-5,28,39-56,84,86-87,91-101,110-111,113-118,123-128,133-134,140-148,156,160-169,177,185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "310f6b536929c0e547acc11c0847551b18499231",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
