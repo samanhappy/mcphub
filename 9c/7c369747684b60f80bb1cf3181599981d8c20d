@@ -1,0 +1,32 @@
+src/controllers/openApiController.ts
+  h_18676a549cd52a 18,28,58-77,94,158-193,213-220,243-247,288,325
+src/controllers/toolController.ts
+  h_18676a549cd52a 2,4,89-99
+src/services/mcpService.ts
+  h_18676a549cd52a 5301,5303-5305,5307-5309,5395-5397,5434,5544-5546,5560,5564-5565,5568,5577-5582,5584,5586
+src/services/mcpTools.ts
+  h_18676a549cd52a 790-791,796-798,803-804,806
+src/services/openApiGeneratorService.ts
+  h_18676a549cd52a 13,225,230,250-253,267
+src/services/smartRoutingService.ts
+  h_18676a549cd52a 23,110-134,428-431,440-443,575,577,583,830,832,840
+src/services/sseService.ts
+  h_18676a549cd52a 57-63,68,677-701,707,711-714,833-834,870,912-913,932,942-943,946,948,960,976,1003,1015,1025,1067-1068,1160,1190,1193-1196,1211,1243,1248-1249,1289-1290,1327
+src/utils/oauthBearer.ts
+  h_18676a549cd52a 25,30
+tests/integration/authz-route-parity.test.ts
+  h_18676a549cd52a 1-994
+tests/utils/oauthBearer.test.ts
+  h_18676a549cd52a 1-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c7c369747684b60f80bb1cf3181599981d8c20d",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
