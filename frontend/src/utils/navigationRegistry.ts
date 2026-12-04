@@ -1,3 +1,9 @@
+import type { ComponentType } from 'react';
+import {
+  getFrontendExtensionNavItems,
+  type FrontendExtensionAccessCheck,
+  type FrontendExtensionIconProps,
+} from '../extensions/registry';
 import {
   canManageSkills,
   canManageUsers,
@@ -25,7 +31,8 @@ export type NavIconId =
   | 'credentials'
   | 'passkeys'
   | 'oauthApplications'
-  | 'changePassword';
+  | 'changePassword'
+  | 'extension';
 
 export type NavAccessRule =
   | 'authenticated'
@@ -43,6 +50,10 @@ export interface NavItemMeta {
   end?: boolean;
   access: NavAccessRule;
   badgeKey?: 'servers' | 'groups';
+  /** Custom icon supplied by a frontend extension; overrides `icon` when set. */
+  iconComponent?: ComponentType<FrontendExtensionIconProps>;
+  /** Additional visibility check supplied by a frontend extension. */
+  canAccess?: FrontendExtensionAccessCheck;
 }
 
 export interface NavSectionMeta {
@@ -225,11 +236,67 @@ export const canAccessNavRule = (rule: NavAccessRule, context: NavAccessContext)
   }
 };
 
-export const getVisibleSidebarSections = (context: NavAccessContext): NavSectionMeta[] =>
+const BUILT_IN_SIDEBAR_IDS = new Set(
+  SIDEBAR_SECTIONS.flatMap((section) => section.items.map((item) => item.id)),
+);
+const BUILT_IN_SIDEBAR_PATHS = new Set(
+  SIDEBAR_SECTIONS.flatMap((section) => section.items.map((item) => item.path)),
+);
+
+/**
+ * Returns extension navigation items for one section, sorted by `order` and
+ * excluding any item that collides with a built-in entry.
+ */
+const getExtensionSectionItems = (sectionId: NavSectionId): NavItemMeta[] =>
+  getFrontendExtensionNavItems()
+    .filter(
+      (item) =>
+        item.section === sectionId &&
+        !BUILT_IN_SIDEBAR_IDS.has(item.id) &&
+        !BUILT_IN_SIDEBAR_PATHS.has(item.path),
+    )
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0) || a.index - b.index)
+    .map(({ item }) => ({
+      id: item.id,
+      path: item.path,
+      labelKey: item.labelKey,
+      icon: 'extension' as const,
+      iconComponent: item.icon,
+      end: item.end,
+      access: 'authenticated' as const,
+      canAccess: item.canAccess,
+    }));
+
+/** Built-in sidebar sections merged with registered extension items. */
+export const getSidebarSections = (): NavSectionMeta[] =>
   SIDEBAR_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => canAccessNavRule(item.access, context)),
-  })).filter((section) => section.items.length > 0);
+    items: [...section.items, ...getExtensionSectionItems(section.id)],
+  }));
+
+const canAccessNavItem = (item: NavItemMeta, context: NavAccessContext): boolean => {
+  if (!canAccessNavRule(item.access, context)) {
+    return false;
+  }
+  if (!item.canAccess) {
+    return true;
+  }
+  try {
+    return item.canAccess(context.user);
+  } catch {
+    // Fail closed when an extension visibility check throws.
+    return false;
+  }
+};
+
+export const getVisibleSidebarSections = (context: NavAccessContext): NavSectionMeta[] =>
+  getSidebarSections()
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canAccessNavItem(item, context)),
+    }))
+    .filter((section) => section.items.length > 0);
 
 const ACCOUNT_ROUTE_PREFIXES = ACCOUNT_MENU_ITEMS.map((item) => item.matchPath).filter(
   (matchPath): matchPath is string => Boolean(matchPath),
@@ -237,8 +304,6 @@ const ACCOUNT_ROUTE_PREFIXES = ACCOUNT_MENU_ITEMS.map((item) => item.matchPath).
 
 export const isAccountRoute = (pathname: string): boolean =>
   ACCOUNT_ROUTE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-
-const ALL_SIDEBAR_ITEMS = SIDEBAR_SECTIONS.flatMap((section) => section.items);
 
 export const resolveBreadcrumbs = (
   pathname: string,
@@ -274,10 +339,12 @@ export const resolveBreadcrumbs = (
     return [{ label: rootLabel, to: '/' }, { label: translate('nav.market') }];
   }
 
-  const matchedItem = ALL_SIDEBAR_ITEMS.find(
-    (item) =>
-      item.path !== '/' && (pathname === item.path || pathname.startsWith(`${item.path}/`)),
-  );
+  const matchedItem = getSidebarSections()
+    .flatMap((section) => section.items)
+    .find(
+      (item) =>
+        item.path !== '/' && (pathname === item.path || pathname.startsWith(`${item.path}/`)),
+    );
   if (matchedItem) {
     return [{ label: rootLabel, to: '/' }, { label: translate(matchedItem.labelKey) }];
   }

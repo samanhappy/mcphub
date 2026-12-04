@@ -5,6 +5,8 @@ import { BrandingProvider } from './contexts/BrandingContext';
 import './index.css';
 // Import the i18n configuration
 import './i18n';
+// Register optional dashboard extension modules before the app renders
+import './extensions/loadExtensions';
 // Setup fetch interceptors
 import './utils/setupInterceptors';
 import { loadRuntimeConfig } from './utils/runtime';

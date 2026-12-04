@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import AppLoading from './components/ui/AppLoading';
 import EmbeddingSyncAlertListener from './components/EmbeddingSyncAlertListener';
 import { getBasePath } from './utils/runtime';
+import { getFrontendExtensionRoutes } from './extensions/registry';
 import {
   canManageSkills,
   canManageUsers,
@@ -47,6 +48,7 @@ const RouteFallback: React.FC = () => <AppLoading fullScreen />;
 
 function App() {
   const basename = getBasePath();
+  const extensionRoutes = getFrontendExtensionRoutes();
   return (
     <ThemeProvider>
       <AuthProvider>
@@ -112,6 +114,16 @@ function App() {
                         <Route element={<ProtectedRoute canAccess={canViewAudit} />}>
                           <Route path="/audit" element={<AuditPage />} />
                         </Route>
+
+                        {/* Routes registered by optional frontend extensions */}
+                        {extensionRoutes.map((route) => (
+                          <Route
+                            key={`extension:${route.path}`}
+                            element={<ProtectedRoute canAccess={route.canAccess} />}
+                          >
+                            <Route path={route.path} element={<route.component />} />
+                          </Route>
+                        ))}
                       </Route>
                     </Route>
 
