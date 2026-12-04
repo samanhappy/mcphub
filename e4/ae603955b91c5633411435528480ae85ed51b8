@@ -1,0 +1,18 @@
+src/services/authorization/engine.ts
+  h_18676a549cd52a 190-201
+src/services/authorization/types.ts
+  h_18676a549cd52a 224-226
+tests/services/authorizationEngine.test.ts
+  h_18676a549cd52a 458,460-468,474-478,507-508,510
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e4ae603955b91c5633411435528480ae85ed51b8",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
