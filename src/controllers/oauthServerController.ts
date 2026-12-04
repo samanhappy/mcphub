@@ -469,6 +469,7 @@ async function validateClientRequestForContinuation(
     !(await isApprovalGrantValid(
       { ...user, username: user.username, sessionVersion },
       client.clientId,
+      rawResource,
     ))
   ) {
     return { valid: false, error: 'invalid_grant', errorDescription: 'Consent has been revoked' };
@@ -570,7 +571,10 @@ export async function issueAuthorizationCodeForContinuation(
       sessionVersion: continuation.sessionVersion,
       suspendedAt: continuation.suspendedAt,
       ...(continuation.approvalId ? { approvalId: continuation.approvalId } : {}),
-      ...(continuation.approvalContext ? { approvalContext: continuation.approvalContext } : {}),
+      approvalContext: continuation.approvalContext ?? {
+        redirectUri: continuation.redirectUri,
+        resource: continuation.resource,
+      },
     },
     continuation.redirectUri,
     continuation.state,
@@ -807,7 +811,11 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
         await authorizeAndRedirect(
           req,
           res,
-          { ...user, approvalId: approval.id },
+          {
+            ...user,
+            approvalId: approval.id,
+            approvalContext: { redirectUri: redirect_uri, resource: resource || '' },
+          },
           redirect_uri,
           state,
         );
