@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
 import { withKeyedLock } from '../services/replicaLock.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
@@ -2998,13 +2999,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
     if (smartRouting) {
       if (typeof smartRouting.embeddingProvider === 'string') {
-        const normalized = smartRouting.embeddingProvider.trim().toLowerCase();
-        systemConfig.smartRouting.embeddingProvider =
-          normalized === 'google_gemini'
-            ? 'google_gemini'
-            : normalized === 'azure' || normalized === 'azure_openai'
-              ? 'azure_openai'
-              : 'openai';
+        systemConfig.smartRouting.embeddingProvider = normalizeEmbeddingProvider(
+          smartRouting.embeddingProvider,
+        );
       }
 
       if (typeof smartRouting.embeddingEncodingFormat === 'string') {
@@ -3048,7 +3045,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
               ? smartRouting.embeddingProvider
               : systemConfig.smartRouting.embeddingProvider) ||
             'openai';
-          const effectiveProvider = effectiveProviderRaw.trim().toLowerCase();
+          const effectiveProvider = normalizeEmbeddingProvider(effectiveProviderRaw);
 
           if (effectiveProvider === 'google_gemini') {
             const project =

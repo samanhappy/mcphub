@@ -1018,6 +1018,30 @@ describe('serverController - updateSystemConfig', () => {
     },
   );
 
+  it('validates the azure environment alias using Azure settings', async () => {
+    const previous = process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+    process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'azure';
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: false,
+        dbUrl: 'postgres://localhost/test',
+        azureOpenaiEndpoint: 'https://example.openai.azure.com',
+        azureOpenaiApiKey: 'test-key',
+        azureOpenaiApiVersion: '2024-02-15-preview',
+        azureOpenaiEmbeddingDeployment: 'embeddings',
+      },
+    });
+    mockRequest.body = { smartRouting: { enabled: true } };
+    try {
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).not.toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+      else process.env.SMART_ROUTING_EMBEDDING_PROVIDER = previous;
+    }
+  });
+
   it('updates remembered OAuth consent settings without unrelated config fields', async () => {
     mockRequest.body = { oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime: 86400 } };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);

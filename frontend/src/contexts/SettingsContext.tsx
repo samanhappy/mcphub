@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from '../../../src/utils/embeddingProvider.js';
 import React, {
   createContext,
   useContext,
@@ -392,12 +393,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           enabled: sr.enabled ?? false,
           dbUrl: sr.dbUrl || '',
           basePacingDelayMs: sr.basePacingDelayMs,
-          embeddingProvider:
-            sr.embeddingProvider === 'google_gemini'
-              ? 'google_gemini'
-              : sr.embeddingProvider === 'azure_openai'
-                ? 'azure_openai'
-                : 'openai',
+          embeddingProvider: normalizeEmbeddingProvider(sr.embeddingProvider),
           googleCloudProject: sr.googleCloudProject || '',
           googleCloudLocation: sr.googleCloudLocation || 'us-central1',
           embeddingEncodingFormat:

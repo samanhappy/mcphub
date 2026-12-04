@@ -12,6 +12,7 @@ import {
   parseSimilarityThreshold,
   parseToolDefinitionFields,
 } from '../../src/utils/smartRouting.js';
+import { normalizeEmbeddingProvider } from '../../src/utils/embeddingProvider.js';
 
 // List of every smart-routing-related env var this suite manipulates. We delete
 // them all in beforeEach so global setup (tests/setup.ts sets DB_URL, etc.) does
@@ -47,6 +48,15 @@ const SMART_ROUTING_ENV_VARS = [
 ];
 
 describe('smartRouting config resolution', () => {
+  it.each([
+    ['google_gemini', 'google_gemini'],
+    [' AZURE ', 'azure_openai'],
+    ['azure_openai', 'azure_openai'],
+    ['unexpected', 'openai'],
+    [undefined, 'openai'],
+  ])('normalizes provider %s to %s', (input, expected) => {
+    expect(normalizeEmbeddingProvider(input)).toBe(expected);
+  });
   it('resolves Google Cloud settings and their embedding index identity', async () => {
     process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
     process.env.GOOGLE_CLOUD_PROJECT = 'project-123';

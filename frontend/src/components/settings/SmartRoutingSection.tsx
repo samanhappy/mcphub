@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from '../../../../src/utils/embeddingProvider.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -239,12 +240,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
         smartRoutingConfig.basePacingDelayMs != null
           ? String(smartRoutingConfig.basePacingDelayMs)
           : '',
-      embeddingProvider:
-        smartRoutingConfig.embeddingProvider === 'google_gemini'
-          ? 'google_gemini'
-          : smartRoutingConfig.embeddingProvider === 'azure_openai'
-            ? 'azure_openai'
-            : 'openai',
+      embeddingProvider: normalizeEmbeddingProvider(smartRoutingConfig.embeddingProvider),
       googleCloudProject: smartRoutingConfig.googleCloudProject || '',
       googleCloudLocation: smartRoutingConfig.googleCloudLocation || 'us-central1',
       embeddingProviderPreset: getEmbeddingProviderPresetId(
@@ -818,7 +814,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
             )}
           </div>
 
-          {draft.values.embeddingProvider === 'openai' ? (
+          {draft.values.embeddingProvider === 'openai' && (
             <div className="grid gap-3 md:grid-cols-2">
               <SettingsRow
                 htmlFor="sr-openai-key"
@@ -874,7 +870,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 />
               </SettingsRow>
             </div>
-          ) : draft.values.embeddingProvider === 'google_gemini' ? (
+          )}
+
+          {draft.values.embeddingProvider === 'google_gemini' && (
             <div className="grid gap-3 md:grid-cols-2">
               <SettingsRow
                 htmlFor="sr-google-cloud-project"
@@ -923,7 +921,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 {t('settings.googleCloudAdcDescription')}
               </p>
             </div>
-          ) : (
+          )}
+
+          {draft.values.embeddingProvider === 'azure_openai' && (
             <div className="grid gap-3 md:grid-cols-2">
               <SettingsRow
                 htmlFor="sr-azure-endpoint"

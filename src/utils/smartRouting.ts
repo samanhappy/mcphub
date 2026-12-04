@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from './embeddingProvider.js';
 import { expandEnvVars } from '../config/index.js';
 import { getSystemConfigDao } from '../dao/DaoFactory.js';
 import { migrateLegacySmartRoutingConfig } from '../dao/SystemConfigDao.js';
@@ -241,16 +242,7 @@ export async function getSmartRoutingConfig(
       { SMART_ROUTING_EMBEDDING_PROVIDER: process.env.SMART_ROUTING_EMBEDDING_PROVIDER },
       smartRoutingSettings.embeddingProvider,
       'openai',
-      (value: any) => {
-        const normalized = String(value || '')
-          .trim()
-          .toLowerCase();
-        if (normalized === 'google_gemini') return 'google_gemini';
-        if (normalized === 'azure' || normalized === 'azure_openai') {
-          return 'azure_openai';
-        }
-        return 'openai';
-      },
+      normalizeEmbeddingProvider,
     ),
 
     googleCloudProject: cfg(
