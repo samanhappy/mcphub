@@ -149,6 +149,60 @@ describe('buildOperationTool - input schema derivation', () => {
     });
   });
 
+  it('breaks a mutually recursive input type at the cycle, not at the first repeat', () => {
+    const mutuallyRecursive = buildSchema(`
+      input A { b: B }
+      input B { a: A }
+      type Query { things(a: A): [String!]! }
+    `);
+
+    const { inputSchema } = buildOperationTool(
+      mutuallyRecursive,
+      `query GetThings($a: A) { things(a: $a) }`,
+    );
+
+    // B expands in full; only the member that re-enters A, already on the
+    // resolution path, becomes unconstrained.
+    expect((inputSchema.properties as any).a).toEqual({
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            b: {
+              anyOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    a: { anyOf: [{}, { type: 'null' }] },
+                  },
+                },
+                { type: 'null' },
+              ],
+            },
+          },
+        },
+        { type: 'null' },
+      ],
+    });
+  });
+
+  it('expands a shared input type at every use instead of breaking it', () => {
+    const { inputSchema } = buildOperationTool(
+      SCHEMA,
+      `query GetThings($first: DateRange, $second: DateRange) {
+         first: things(range: $first) { id }
+         second: things(range: $second) { id }
+       }`,
+    );
+
+    expect((inputSchema.properties as any).first).toEqual({
+      anyOf: [DATE_RANGE_SCHEMA, { type: 'null' }],
+    });
+    expect((inputSchema.properties as any).second).toEqual({
+      anyOf: [DATE_RANGE_SCHEMA, { type: 'null' }],
+    });
+  });
+
   it('coerces defaults following GraphQL input coercion', () => {
     const { inputSchema } = buildOperationTool(
       SCHEMA,

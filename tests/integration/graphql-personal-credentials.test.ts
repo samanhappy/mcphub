@@ -10,7 +10,8 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-const mockServerDao = { findById: jest.fn() };
+const mockServerDaoUpdate = jest.fn(async () => undefined);
+const mockServerDao = { findById: jest.fn(), update: mockServerDaoUpdate };
 const mockCredentialBindingDao = {
   get: jest.fn(),
   hasBindings: jest.fn(async () => true),
@@ -136,7 +137,7 @@ jest.mock('../../src/dao/index.js', () => ({
   getServerDao: jest.fn(() => ({
     findAll: jest.fn(async () => []),
     findById: jest.fn(async () => undefined),
-    update: jest.fn(async () => undefined),
+    update: mockServerDaoUpdate,
   })),
   getSystemConfigDao: jest.fn(() => ({
     get: jest.fn(async () => ({})),
@@ -187,6 +188,7 @@ describe('graphql server with per-user credentials (#1657)', () => {
   let server: Server;
   let origin: string;
   let lastHeaders: Record<string, unknown>;
+  let tokenRequests: number;
 
   beforeAll(() => {
     process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = randomBytes(32).toString('base64');
@@ -198,11 +200,17 @@ describe('graphql server with per-user credentials (#1657)', () => {
 
   beforeEach(async () => {
     lastHeaders = {};
+    tokenRequests = 0;
     server = createServer((req, res) => {
       lastHeaders = req.headers as Record<string, unknown>;
       req.on('data', () => undefined);
       req.on('end', () => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (req.url?.startsWith('/token')) {
+          tokenRequests += 1;
+          res.end(JSON.stringify({ access_token: 'principal-token', expires_in: 3600 }));
+          return;
+        }
         res.end(JSON.stringify({ data: { customer: { id: '1', name: 'Ada' } } }));
       });
     });
@@ -210,7 +218,9 @@ describe('graphql server with per-user credentials (#1657)', () => {
     await once(server, 'listening');
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}/graphql`;
 
-    mockServerDao.findById.mockResolvedValue({
+    // The real DAO hands back a fresh definition per read, and the runtime
+    // compares two of them, so the mock must not share one object.
+    mockServerDao.findById.mockImplementation(async () => ({
       name: SERVER_NAME,
       type: 'graphql',
       owner: 'admin',
@@ -219,7 +229,7 @@ describe('graphql server with per-user credentials (#1657)', () => {
       url: origin,
       credentialTemplate: [{ target: 'headers', name: 'X-Api-Key' }],
       graphql: { schema: SCHEMA, operations: [{ document: OPERATION }] },
-    });
+    }));
     // The revision is the ciphertext, so one stored binding must answer every read.
     mockCredentialBindingDao.get.mockResolvedValue({
       serverName: SERVER_NAME,
@@ -275,5 +285,37 @@ describe('graphql server with per-user credentials (#1657)', () => {
       data: { customer: { id: '1', name: 'Ada' } },
     });
     expect(lastHeaders['x-api-key']).toBe('alice-key');
+  });
+
+  it('keeps a refreshed oauth2 token out of the shared server configuration', async () => {
+    const tokenUrl = `${origin.replace(/\/graphql$/, '')}/token`;
+    mockServerDao.findById.mockImplementation(async () => ({
+      name: SERVER_NAME,
+      type: 'graphql',
+      owner: 'admin',
+      visibility: 'public',
+      enabled: true,
+      url: origin,
+      credentialTemplate: [{ target: 'headers', name: 'X-Api-Key' }],
+      graphql: {
+        schema: SCHEMA,
+        operations: [{ document: OPERATION }],
+        security: { type: 'oauth2', oauth2: { tokenUrl, clientId: 'client' } },
+      },
+    }));
+    mockServerDaoUpdate.mockClear();
+
+    const tools = await mcpService.getServerToolsForPrincipal(SERVER_NAME, {
+      username: USERNAME,
+      userGroups: [],
+    });
+
+    expect(tools.map((tool) => tool.name)).toEqual([TOOL_NAME]);
+    // The exchange really happened, so a missing write is a decision rather
+    // than an unexercised path.
+    expect(tokenRequests).toBe(1);
+    expect(mockServerDaoUpdate).not.toHaveBeenCalled();
+    const stored: any = await mockServerDao.findById();
+    expect(stored.graphql.security.oauth2.token).toBeUndefined();
   });
 });
