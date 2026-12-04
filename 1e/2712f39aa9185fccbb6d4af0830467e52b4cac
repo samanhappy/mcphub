@@ -1,0 +1,14 @@
+src/services/sseService.ts
+  h_18676a549cd52a 3,708-721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e2712f39aa9185fccbb6d4af0830467e52b4cac",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
