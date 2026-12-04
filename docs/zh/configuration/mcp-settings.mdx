@@ -152,7 +152,7 @@ MCPHub 按用户保存令牌，在令牌过期时刷新，或在上游返回 401
 | `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。仅管理员可用。 |
 | `headers` | object | 否 | 应用于出站请求的静态请求头。 |
 
-每个操作必须是具名查询，mutation 与 subscription 会被拒绝。操作名即工具名，`graphql.operations[].description` 可覆盖生成的描述。变量类型、可空性与默认值由操作和 schema 推导：可空变量生成 `anyOf: [T, { "type": "null" }]`，枚举与输入对象输出到 `$defs`，无法用 JSON Schema 表达的输入类型会让服务器失败并提示 `Unsupported input type '<name>'`。自定义标量没有 JSON Schema 表示，因此接受任意值并产生一条警告。
+每个操作必须是具名查询，mutation 与 subscription 会被拒绝。操作名即工具名，`graphql.operations[].description` 可覆盖生成的描述。变量类型、可空性与默认值由操作和 schema 推导：可空变量生成 `anyOf: [T, { "type": "null" }]`，枚举与输入对象会被内联，工具 schema 无需解析 `$ref`，无法用 JSON Schema 表达的输入类型会让服务器失败并提示 `Unsupported input type '<name>'`。自定义标量没有 JSON Schema 表示，因此接受任意值并产生一条警告。递归输入类型无法有限展开，因此其递归成员会变成接受任意值的无约束 schema。
 
 从本地文件读取文档要求服务器归属管理员。仪表盘会对其他用户禁用 **文件路径** 来源，配置与连接两个阶段都会拒绝非管理员服务器的路径。
 

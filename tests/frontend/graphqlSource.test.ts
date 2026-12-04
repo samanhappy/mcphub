@@ -146,6 +146,7 @@ describe('validateServerForm for graphql', () => {
         createGraphQLForm({
           graphql: {
             ...base,
+            root: '/srv/gql',
             operations: [
               { inputMode: 'inline', document: 'query A { customer(id: "1") }' },
               { inputMode: 'path', path: '' },
@@ -157,6 +158,25 @@ describe('validateServerForm for graphql', () => {
       tab: 'connection',
       messageKey: 'server.validationGraphQLOperationPathRequired',
       focusId: 'graphql-operation-1',
+    });
+  });
+
+  it('requires the root when an operation reads from a file in inline schema mode', () => {
+    const base = createGraphQLForm().graphql!;
+    expect(
+      validate(
+        createGraphQLForm({
+          graphql: {
+            ...base,
+            root: '',
+            operations: [{ inputMode: 'path', path: 'ops/find.graphql' }],
+          },
+        }),
+      ),
+    ).toEqual({
+      tab: 'connection',
+      messageKey: 'server.validationGraphQLRootRequired',
+      focusId: 'graphql-root',
     });
   });
 
@@ -209,6 +229,21 @@ describe('getGraphQLSource', () => {
       ),
     ).toBe(false);
     expect(isGraphQLSourceReady(getGraphQLSource(createGraphQLForm()))).toBe(true);
+  });
+
+  it('needs the root before a file-backed operation is ready', () => {
+    const base = createGraphQLForm().graphql!;
+    const operations = [{ inputMode: 'path' as const, path: 'ops/find.graphql' }];
+    const withoutRoot = getGraphQLSource(
+      createGraphQLForm({ graphql: { ...base, root: '', operations } }),
+    );
+    const withRoot = getGraphQLSource(
+      createGraphQLForm({ graphql: { ...base, root: '/srv/gql', operations } }),
+    );
+
+    expect(isGraphQLSourceReady(withoutRoot)).toBe(false);
+    expect(isGraphQLSourceReady(withRoot)).toBe(true);
+    expect(withoutRoot.key).not.toBe(withRoot.key);
   });
 });
 
@@ -304,6 +339,26 @@ describe('buildServerPayload for graphql', () => {
     expect(config.graphql?.schema).toBeUndefined();
     expect(config.graphql?.schemaPath).toBe('schema.graphql');
     expect(config.graphql?.root).toBe('/srv/gql');
+  });
+
+  it('emits the root for a file-backed operation beside an inline schema', () => {
+    const base = createGraphQLForm().graphql!;
+    const { config } = buildServerPayload({
+      formData: createGraphQLForm({
+        graphql: {
+          ...base,
+          root: ' /srv/gql ',
+          operations: [{ inputMode: 'path', path: ' ops/find.graphql ' }],
+        },
+      }),
+      serverType: 'graphql',
+      envVars: [],
+      headerVars: [],
+    });
+
+    expect(config.graphql?.schema).toBe(SCHEMA);
+    expect(config.graphql?.root).toBe('/srv/gql');
+    expect(config.graphql?.operations).toEqual([{ path: 'ops/find.graphql' }]);
   });
 
   it('emits the configured security block', () => {

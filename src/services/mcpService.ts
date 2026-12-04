@@ -4823,6 +4823,21 @@ const createPrincipalRuntime = async (
         name: `${name}${getNameSeparator()}${tool.name}`,
         inputSchema: cleanInputSchema(tool.inputSchema),
       }));
+    } else if (resolvedConfig.type === 'graphql') {
+      // A credentialed GraphQL server has no MCP transport, so it must not fall
+      // through to the SSE/HTTP branch below. The refreshed OAuth2 token stays
+      // in this runtime instead of being written to the shared configuration.
+      const client = new GraphQLClient(resolvedConfig);
+      await client.initialize();
+      info.graphqlClient = protectPersonalClient(client, info, resolvedConfig);
+      info.tools = client.getTools().map((tool) => ({
+        name: `${name}${getNameSeparator()}${tool.name}`,
+        description: tool.description,
+        inputSchema: cleanInputSchema(tool.inputSchema),
+      }));
+      for (const warning of client.getWarnings()) {
+        logger.warn(`GraphQL server '${name}': ${warning}`);
+      }
     } else {
       const transport = await createTransportFromConfig(
         name,

@@ -248,9 +248,15 @@ const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig[
 
   if (formData.graphql?.schemaInputMode === 'path') {
     graphql.schemaPath = formData.graphql.schemaPath?.trim() || '';
-    graphql.root = formData.graphql.root?.trim() || '';
   } else {
     graphql.schema = formData.graphql?.schema || '';
+  }
+
+  // The root bounds every file-backed source, so an operation that reads from a
+  // file needs it even when the schema itself is inline.
+  const root = formData.graphql?.root?.trim();
+  if (root) {
+    graphql.root = root;
   }
 
   const operations = (formData.graphql?.operations ?? []).map((operation) => ({

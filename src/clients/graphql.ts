@@ -57,7 +57,12 @@ export class GraphQLClient {
     this.httpClient = axios.create({
       timeout: config.options?.timeout || 30000,
       maxRedirects: 0,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        // Static headers also carry the values a principal bound through a
+        // credential template, so dropping them would send unauthenticated calls.
+        ...config.headers,
+      },
     });
     const { staticCookieHeader } = applySecurityToClient(this.httpClient, config.graphql?.security);
     this.staticCookieHeader = staticCookieHeader;

@@ -4,8 +4,9 @@
  * A GraphQL source is fully determined by its configuration, so the preview
  * measures exactly what a real connection would expose: it builds the same
  * throwaway client, which validates the schema and every operation and rejects
- * mutations and subscriptions. Nothing is persisted and no upstream request is
- * made — only the endpoint URL is SSRF-checked.
+ * mutations and subscriptions. Nothing is persisted and the GraphQL endpoint
+ * itself is only SSRF-checked; the one request a preview can make is an OAuth2
+ * client-credentials exchange when the configuration declares one.
  *
  * Token estimation reuses the Context Footprint estimator so preview numbers
  * agree with the per-server footprint shown elsewhere in the dashboard.

@@ -6,6 +6,10 @@ export interface GraphQLSource {
   mode: GraphQLSchemaMode;
   /** The schema document text when inline; the path when reading from a file. */
   value: string;
+  /** Directory that bounds every file-backed source. */
+  root: string;
+  /** True when a file-backed schema or operation needs `root` to be readable. */
+  requiresRoot: boolean;
   /** Stable identity of the whole analyzed input, including operations. */
   key: string;
   /** True when every operation entry names the source its mode requires. */
@@ -16,7 +20,10 @@ export function getGraphQLSource(formData: ServerFormData): GraphQLSource {
   const mode: GraphQLSchemaMode = formData.graphql?.schemaInputMode === 'path' ? 'path' : 'inline';
   const value =
     (mode === 'path' ? formData.graphql?.schemaPath : formData.graphql?.schema)?.trim() || '';
+  const root = formData.graphql?.root?.trim() || '';
   const operations = formData.graphql?.operations ?? [];
+  const requiresRoot =
+    mode === 'path' || operations.some((operation) => operation.inputMode === 'path');
 
   const operationsReady =
     operations.length > 0 &&
@@ -37,13 +44,21 @@ export function getGraphQLSource(formData: ServerFormData): GraphQLSource {
   return {
     mode,
     value,
+    root,
+    requiresRoot,
     operationsReady,
-    key: value ? `${mode}:${value}\u0000${operationsKey}` : '',
+    key: value
+      ? `${mode}:${value}\u0000${requiresRoot ? `root:${root}\u0000` : ''}${operationsKey}`
+      : '',
   };
 }
 
 export function isGraphQLSourceReady(source: GraphQLSource): boolean {
-  return Boolean(source.value) && source.operationsReady;
+  return (
+    Boolean(source.value) &&
+    source.operationsReady &&
+    (!source.requiresRoot || Boolean(source.root))
+  );
 }
 
 export function shouldAutoAnalyzeGraphQLSource(options: {

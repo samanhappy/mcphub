@@ -113,26 +113,35 @@ const SCHEMA = `
   type Query { customer(id: ID!): Customer }
 `;
 
-const buildDeclaration = (url: string, operations: any[], schema = SCHEMA) => ({
+const buildDeclaration = (
+  url: string,
+  operations: any[],
+  schema = SCHEMA,
+  extra: Record<string, unknown> = {},
+) => ({
   name: 'gql',
   type: 'graphql' as const,
   owner: 'admin',
   visibility: 'public' as const,
   url,
   graphql: { schema, operations },
+  ...extra,
 });
 
 describe('graphql server type end to end (#1657)', () => {
   let server: Server;
   let origin: string;
   let respond: (body: unknown, status?: number) => void;
+  let lastHeaders: Record<string, unknown>;
 
   beforeEach(async () => {
     let next: { body: unknown; status: number } = { body: { data: {} }, status: 200 };
     respond = (body, status = 200) => {
       next = { body, status };
     };
+    lastHeaders = {};
     server = createServer((req, res) => {
+      lastHeaders = req.headers as Record<string, unknown>;
       let payload = '';
       req.on('data', (chunk) => (payload += chunk));
       req.on('end', () => {
@@ -238,5 +247,27 @@ describe('graphql server type end to end (#1657)', () => {
     const info = infos.find((entry) => entry.name === 'gql');
     expect(info?.status).toBe('disconnected');
     expect(info?.error).toContain('Operation must be a query');
+  });
+
+  it('sends the configured static headers with every call', async () => {
+    const infos = await mcpService.initializeClientsFromSettings(false, undefined, {
+      declarations: [
+        buildDeclaration(
+          origin,
+          [{ document: 'query FindCustomer($id: ID!) { customer(id: $id) { id name } }' }],
+          SCHEMA,
+          { headers: { 'X-Api-Key': 'secret-key' } },
+        ),
+      ],
+    });
+    mcpService.setServerInfosForTest(infos);
+
+    respond({ data: { customer: { id: '1', name: 'Ada' } } });
+    await mcpService.handleCallToolRequest(
+      { params: { name: 'gql::FindCustomer', arguments: { id: '1' } } },
+      { sessionId: 'session-1' },
+    );
+
+    expect(lastHeaders['x-api-key']).toBe('secret-key');
   });
 });

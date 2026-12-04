@@ -123,6 +123,10 @@ export const GraphQLConnectionFields: React.FC<GraphQLConnectionFieldsProps> = (
   const graphql = formData.graphql;
   const operations = graphql?.operations ?? [];
   const schemaMode = graphql?.schemaInputMode === 'path' ? 'path' : 'inline';
+  // The root bounds every file-backed source, so an operation that reads from a
+  // file needs it even when the schema itself is inline.
+  const usesFileSource =
+    schemaMode === 'path' || operations.some((operation) => operation.inputMode === 'path');
 
   return (
     <>
@@ -164,48 +168,49 @@ export const GraphQLConnectionFields: React.FC<GraphQLConnectionFieldsProps> = (
         )}
       </div>
 
+      {usesFileSource && (
+        <div>
+          <FieldLabel htmlFor="graphql-root" required>
+            {t('server.graphql.root')}
+          </FieldLabel>
+          <input
+            type="text"
+            name="graphql-root"
+            id="graphql-root"
+            value={graphql?.root || ''}
+            onChange={(e) => {
+              onFieldMutated();
+              setGraphQL(setFormData, { root: e.target.value });
+            }}
+            className={`${FORM_CONTROL_CLASS} hub-mono`}
+            placeholder="/srv/graphql"
+            required
+            aria-required="true"
+          />
+          <p className="text-xs text-[var(--hub-ink-3)] mt-1">{t('server.graphql.rootHelp')}</p>
+        </div>
+      )}
+
       {schemaMode === 'path' ? (
-        <>
-          <div>
-            <FieldLabel htmlFor="graphql-root" required>
-              {t('server.graphql.root')}
-            </FieldLabel>
-            <input
-              type="text"
-              name="graphql-root"
-              id="graphql-root"
-              value={graphql?.root || ''}
-              onChange={(e) => {
-                onFieldMutated();
-                setGraphQL(setFormData, { root: e.target.value });
-              }}
-              className={`${FORM_CONTROL_CLASS} hub-mono`}
-              placeholder="/srv/graphql"
-              required
-              aria-required="true"
-            />
-            <p className="text-xs text-[var(--hub-ink-3)] mt-1">{t('server.graphql.rootHelp')}</p>
-          </div>
-          <div>
-            <FieldLabel htmlFor="graphql-schema-path" required>
-              {t('server.graphql.schemaPath')}
-            </FieldLabel>
-            <input
-              type="text"
-              name="graphql-schema-path"
-              id="graphql-schema-path"
-              value={graphql?.schemaPath || ''}
-              onChange={(e) => {
-                onFieldMutated();
-                setGraphQL(setFormData, { schemaPath: e.target.value });
-              }}
-              className={`${FORM_CONTROL_CLASS} hub-mono`}
-              placeholder="schema.graphql"
-              required
-              aria-required="true"
-            />
-          </div>
-        </>
+        <div>
+          <FieldLabel htmlFor="graphql-schema-path" required>
+            {t('server.graphql.schemaPath')}
+          </FieldLabel>
+          <input
+            type="text"
+            name="graphql-schema-path"
+            id="graphql-schema-path"
+            value={graphql?.schemaPath || ''}
+            onChange={(e) => {
+              onFieldMutated();
+              setGraphQL(setFormData, { schemaPath: e.target.value });
+            }}
+            className={`${FORM_CONTROL_CLASS} hub-mono`}
+            placeholder="schema.graphql"
+            required
+            aria-required="true"
+          />
+        </div>
       ) : (
         <div>
           <FieldLabel htmlFor="graphql-schema" required>

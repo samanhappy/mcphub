@@ -353,4 +353,15 @@ describe('GraphQLClient - execution', () => {
       'Bearer token-123',
     );
   });
+
+  it('applies the configured static headers', () => {
+    const client = new GraphQLClient(
+      buildConfig({ headers: { 'X-Api-Key': 'secret-key', 'X-Tenant': 'acme' } }),
+    );
+
+    expect((client as TestClient).httpClient.defaults.headers).toMatchObject({
+      'X-Api-Key': 'secret-key',
+      'X-Tenant': 'acme',
+    });
+  });
 });

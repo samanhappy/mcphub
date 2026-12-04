@@ -49,6 +49,23 @@ const SCHEMA = buildSchema(`
   }
 `);
 
+const STATUS_SCHEMA = {
+  type: 'string',
+  enum: ['OPEN', 'CLOSED'],
+  description:
+    'Lifecycle state of a thing.\n\nValues:\nOPEN: Open for business\nCLOSED: No longer accepting requests',
+};
+
+const DATE_RANGE_SCHEMA = {
+  type: 'object',
+  description: 'A creation-date window. Omit `before` for an open-ended range.',
+  properties: {
+    after: { type: 'string' },
+    before: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+  },
+  required: ['after'],
+};
+
 describe('buildOperationTool - input schema derivation', () => {
   it('maps variables to JSON Schema types with nullability and required', () => {
     const { inputSchema } = buildOperationTool(
@@ -63,7 +80,7 @@ describe('buildOperationTool - input schema derivation', () => {
     expect(inputSchema.properties).toEqual({
       statuses: {
         description: 'Only things with one of these statuses.',
-        anyOf: [{ type: 'array', items: { $ref: '#/$defs/Status' } }, { type: 'null' }],
+        anyOf: [{ type: 'array', items: STATUS_SCHEMA }, { type: 'null' }],
       },
       isActive: {
         description: 'Only active (true) or inactive (false) things.',
@@ -86,7 +103,7 @@ describe('buildOperationTool - input schema derivation', () => {
     expect((inputSchema.properties as any).id).toEqual({ type: 'string' });
   });
 
-  it('emits named input types once under $defs and references them', () => {
+  it('inlines named input types so the schema needs no reference resolution', () => {
     const { inputSchema } = buildOperationTool(
       SCHEMA,
       `query GetThings($statuses: [Status!], $range: DateRange) {
@@ -94,26 +111,18 @@ describe('buildOperationTool - input schema derivation', () => {
        }`,
     );
 
-    expect(inputSchema.$defs).toEqual({
-      Status: {
-        type: 'string',
-        enum: ['OPEN', 'CLOSED'],
-        description:
-          'Lifecycle state of a thing.\n\nValues:\nOPEN: Open for business\nCLOSED: No longer accepting requests',
-      },
-      DateRange: {
-        type: 'object',
-        description: 'A creation-date window. Omit `before` for an open-ended range.',
-        properties: {
-          after: { type: 'string' },
-          before: { anyOf: [{ type: 'string' }, { type: 'null' }] },
-        },
-        required: ['after'],
-      },
+    expect(inputSchema.$defs).toBeUndefined();
+    expect(JSON.stringify(inputSchema)).not.toContain('$ref');
+    expect((inputSchema.properties as any).statuses).toEqual({
+      description: 'Only things with one of these statuses.',
+      anyOf: [{ type: 'array', items: STATUS_SCHEMA }, { type: 'null' }],
+    });
+    expect((inputSchema.properties as any).range).toEqual({
+      anyOf: [DATE_RANGE_SCHEMA, { type: 'null' }],
     });
   });
 
-  it('keeps recursive input types finite', () => {
+  it('breaks a recursive input type instead of expanding it forever', () => {
     const recursive = buildSchema(`
       input Filter { and: [Filter!], name: String }
       type Query { things(filter: Filter): [String!]! }
@@ -124,16 +133,19 @@ describe('buildOperationTool - input schema derivation', () => {
       `query GetThings($filter: Filter) { things(filter: $filter) }`,
     );
 
-    expect(inputSchema.$defs).toEqual({
-      Filter: {
-        type: 'object',
-        properties: {
-          and: {
-            anyOf: [{ type: 'array', items: { $ref: '#/$defs/Filter' } }, { type: 'null' }],
+    expect(inputSchema.$defs).toBeUndefined();
+    // The cycle becomes an unconstrained schema, which accepts any value.
+    expect((inputSchema.properties as any).filter).toEqual({
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            and: { anyOf: [{ type: 'array', items: {} }, { type: 'null' }] },
+            name: { anyOf: [{ type: 'string' }, { type: 'null' }] },
           },
-          name: { anyOf: [{ type: 'string' }, { type: 'null' }] },
         },
-      },
+        { type: 'null' },
+      ],
     });
   });
 

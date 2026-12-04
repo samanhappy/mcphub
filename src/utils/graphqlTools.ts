@@ -152,7 +152,6 @@ function buildInputSchema(
   operation: OperationDefinitionNode,
   warnings: string[],
 ): JsonSchema {
-  const definitions: Record<string, JsonSchema> = {};
   const properties: Record<string, JsonSchema> = {};
   const required: string[] = [];
   const argumentDescriptions = collectArgumentDescriptions(schema, document);
@@ -168,7 +167,7 @@ function buildInputSchema(
 
     const property = nullableTypeToJsonSchema(
       type,
-      definitions,
+      [],
       warnings,
       `Variable $${variableName}`,
     );
@@ -198,7 +197,6 @@ function buildInputSchema(
     type: 'object',
     properties,
     ...(required.length > 0 ? { required } : {}),
-    ...(Object.keys(definitions).length > 0 ? { $defs: definitions } : {}),
   };
 }
 
@@ -287,39 +285,40 @@ function schemaDerivedDescription(
 
 function nullableTypeToJsonSchema(
   type: GraphQLInputType,
-  definitions: Record<string, JsonSchema>,
+  resolving: readonly string[],
   warnings: string[],
   context: string,
 ): JsonSchema {
   if (isNonNullType(type)) {
-    return typeToJsonSchema(type.ofType, definitions, warnings, context);
+    return typeToJsonSchema(type.ofType, resolving, warnings, context);
   }
   // `anyOf` rather than a `type` array: strict function-calling modes accept
-  // `anyOf` and this also covers `$ref` members, which cannot carry a type list.
-  return { anyOf: [typeToJsonSchema(type, definitions, warnings, context), { type: 'null' }] };
+  // `anyOf`, and a nullable enum or input object needs a member it can pair
+  // with `{ type: 'null' }`.
+  return { anyOf: [typeToJsonSchema(type, resolving, warnings, context), { type: 'null' }] };
 }
 
 function typeToJsonSchema(
   type: GraphQLInputType,
-  definitions: Record<string, JsonSchema>,
+  resolving: readonly string[],
   warnings: string[],
   context: string,
 ): JsonSchema {
   if (isNonNullType(type)) {
-    return typeToJsonSchema(type.ofType, definitions, warnings, context);
+    return typeToJsonSchema(type.ofType, resolving, warnings, context);
   }
   if (isListType(type)) {
     return {
       type: 'array',
-      items: nullableTypeToJsonSchema(type.ofType, definitions, warnings, context),
+      items: nullableTypeToJsonSchema(type.ofType, resolving, warnings, context),
     };
   }
-  return namedTypeToJsonSchema(type, definitions, warnings, context);
+  return namedTypeToJsonSchema(type, resolving, warnings, context);
 }
 
 function namedTypeToJsonSchema(
   type: GraphQLInputType,
-  definitions: Record<string, JsonSchema>,
+  resolving: readonly string[],
   warnings: string[],
   context: string,
 ): JsonSchema {
@@ -335,20 +334,23 @@ function namedTypeToJsonSchema(
     return named.description ? { description: named.description } : {};
   }
 
-  // Register the definition before filling it so a recursive input type
-  // references itself instead of expanding indefinitely.
-  if (!Object.prototype.hasOwnProperty.call(definitions, name)) {
-    definitions[name] = {};
-    definitions[name] = isEnumType(named)
-      ? enumToJsonSchema(named)
-      : isInputObjectType(named)
-        ? inputObjectToJsonSchema(named, definitions, warnings)
-        : (() => {
-            throw new GraphQLOperationError(`Unsupported input type '${name}'`);
-          })();
+  // Named types are inlined rather than referenced: a tool schema is handed to
+  // clients that do not resolve `#/$defs`, so a reference would make the whole
+  // variable unusable there.
+  if (resolving.includes(name)) {
+    // A recursive input type cannot be expanded finitely; an unconstrained
+    // schema accepts any value, which is the only lossless-enough option left.
+    return {};
   }
 
-  return { $ref: `#/$defs/${name}` };
+  const nested = [...resolving, name];
+  return isEnumType(named)
+    ? enumToJsonSchema(named)
+    : isInputObjectType(named)
+      ? inputObjectToJsonSchema(named, nested, warnings)
+      : (() => {
+          throw new GraphQLOperationError(`Unsupported input type '${name}'`);
+        })();
 }
 
 function enumToJsonSchema(enumType: {
@@ -383,7 +385,7 @@ function inputObjectToJsonSchema(
       }
     >;
   },
-  definitions: Record<string, JsonSchema>,
+  resolving: readonly string[],
   warnings: string[],
 ): JsonSchema {
   const properties: Record<string, JsonSchema> = {};
@@ -392,7 +394,7 @@ function inputObjectToJsonSchema(
   for (const [fieldName, field] of Object.entries(inputType.getFields())) {
     const property = nullableTypeToJsonSchema(
       field.type,
-      definitions,
+      resolving,
       warnings,
       `Input field ${inputType.name}.${fieldName}`,
     );

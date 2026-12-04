@@ -166,14 +166,18 @@ export const validateServerForm = ({
         focusId: 'graphql-endpoint',
       };
     }
+    const operations = formData.graphql?.operations ?? [];
+    const usesFileSource =
+      formData.graphql?.schemaInputMode === 'path' ||
+      operations.some((operation) => operation.inputMode === 'path');
+    if (usesFileSource && !formData.graphql?.root?.trim()) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationGraphQLRootRequired',
+        focusId: 'graphql-root',
+      };
+    }
     if (formData.graphql?.schemaInputMode === 'path') {
-      if (!formData.graphql.root?.trim()) {
-        return {
-          tab: 'connection',
-          messageKey: 'server.validationGraphQLRootRequired',
-          focusId: 'graphql-root',
-        };
-      }
       if (!formData.graphql.schemaPath?.trim()) {
         return {
           tab: 'connection',
@@ -188,7 +192,6 @@ export const validateServerForm = ({
         focusId: 'graphql-schema',
       };
     }
-    const operations = formData.graphql?.operations ?? [];
     if (operations.length === 0) {
       return {
         tab: 'connection',
