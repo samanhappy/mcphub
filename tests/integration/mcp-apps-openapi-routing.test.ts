@@ -17,7 +17,7 @@ import {
   sseUserContextMiddleware,
   userContextMiddleware,
 } from '../../src/middlewares/userContext.js';
-import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
+import { apiAuthGateRateLimiter, mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import {
   cleanupAllServers,
   getServerByName,
@@ -72,7 +72,7 @@ beforeAll(async () => {
   process.env.USE_DB = 'false';
   app = express();
   app.use(express.json());
-  app.use('/api', auth, userContextMiddleware);
+  app.use('/api', apiAuthGateRateLimiter, auth, userContextMiddleware);
   app.put('/api/credentials/:name', updateMyCredential);
   const routes = ['/mcp', '/mcp/:group'];
   app.post(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);

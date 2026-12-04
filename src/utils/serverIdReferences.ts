@@ -18,6 +18,41 @@ import type { SystemConfig as SystemConfigShape } from '../types/index.js';
 /** The singleton `system_config` row. */
 const SYSTEM_CONFIG_ID = 'default';
 
+export type ServerIdRemapListener = (
+  oldId: string,
+  newId: string,
+  manager?: EntityManager,
+) => Promise<void> | void;
+
+const serverIdRemapListeners = new Map<string, ServerIdRemapListener>();
+
+/**
+ * Register a listener invoked whenever a server's canonical ID is remapped
+ * (e.g., from a legacy name-derived ID to a persisted UUID).
+ *
+ * When the caller passes a TypeORM `EntityManager`, listeners receive the same
+ * manager so external reference tables stay consistent inside the same
+ * transaction. Returns an idempotent unregister callback.
+ */
+export const registerServerIdRemapListener = (
+  id: string,
+  listener: ServerIdRemapListener,
+): (() => void) => {
+  const normalizedId = id.trim();
+  if (!normalizedId) {
+    throw new Error('Server ID remap listener requires a non-empty id');
+  }
+  if (serverIdRemapListeners.has(normalizedId)) {
+    throw new Error(`Server ID remap listener '${normalizedId}' is already registered`);
+  }
+  serverIdRemapListeners.set(normalizedId, listener);
+  return () => {
+    if (serverIdRemapListeners.get(normalizedId) === listener) {
+      serverIdRemapListeners.delete(normalizedId);
+    }
+  };
+};
+
 export const remapServerIdReferences = async (
   oldId: string,
   newId: string,
@@ -57,17 +92,22 @@ export const remapServerIdReferences = async (
     }
   }
 
-  if (policiesChanged === 0 && exceptionsChanged === 0) return;
-  const patch = {
-    ...(policiesChanged > 0 ? { toolPolicies: policies } : {}),
-    ...(exceptionsChanged > 0 ? { network } : {}),
-  };
-  if (manager)
-    await manager
-      .getRepository(SystemConfig)
-      .update({ id: configRow?.id ?? SYSTEM_CONFIG_ID }, patch as never);
-  else await dao!.update(patch);
-  logger.info(
-    `[staging] remapped server id ${oldId} -> ${newId} (${policiesChanged} tool policies, ${exceptionsChanged} fake-IP exceptions)`,
-  );
+  if (policiesChanged > 0 || exceptionsChanged > 0) {
+    const patch = {
+      ...(policiesChanged > 0 ? { toolPolicies: policies } : {}),
+      ...(exceptionsChanged > 0 ? { network } : {}),
+    };
+    if (manager)
+      await manager
+        .getRepository(SystemConfig)
+        .update({ id: configRow?.id ?? SYSTEM_CONFIG_ID }, patch as never);
+    else await dao!.update(patch);
+    logger.info(
+      `[staging] remapped server id ${oldId} -> ${newId} (${policiesChanged} tool policies, ${exceptionsChanged} fake-IP exceptions)`,
+    );
+  }
+
+  for (const listener of serverIdRemapListeners.values()) {
+    await listener(oldId, newId, manager);
+  }
 };

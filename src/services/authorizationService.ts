@@ -1,6 +1,12 @@
 import { IUser, ServerVisibility } from '../types/index.js';
-import { DataService } from './dataService.js';
-import { UserContextService } from './userContextService.js';
+import {
+  authorizationEngine,
+  buildServerAuthorizationResource,
+  resolveAuthorizationSubject,
+  type AuthorizationContext,
+  type AuthorizationDecision,
+} from './authorization/index.js';
+import { RequestContextService } from './requestContextService.js';
 
 // Phase 1 authorization boundary for issue #1036: server usage
 // (discover/invoke) is a separate decision from configuration disclosure
@@ -16,6 +22,8 @@ export type ServerAuthorizationAction =
 // Minimal structural shape needed to authorize a server. Compatible with
 // ServerConfig, ServerInfo and DAO server records.
 export interface AuthorizableServer {
+  id?: string;
+  name?: string;
   owner?: string;
   visibility?: ServerVisibility;
   sharedWithUsers?: string[];
@@ -23,23 +31,42 @@ export interface AuthorizableServer {
 }
 
 export type RequestPrincipal = Pick<IUser, 'username' | 'userGroups'> & {
+  id?: string;
   isAdmin?: boolean;
   allowStdioInstall?: boolean;
   credentialEligible?: boolean;
 };
 
-// Records may predate owner tracking; those are administered by the 'admin'
-// account (same normalization as the share-candidates endpoint).
-const effectiveOwner = (server: AuthorizableServer): string => server.owner?.trim() || 'admin';
-
-// Principal resolution semantics:
-//   undefined -> fall back to the ambient UserContext
-//   null      -> anonymous (explicitly unauthenticated, never falls back)
-//   user      -> that exact principal
-const resolvePrincipal = (
+const buildServerRequest = (
+  action: ServerAuthorizationAction,
+  server: AuthorizableServer,
   principal?: RequestPrincipal | null,
-): RequestPrincipal | null | undefined =>
-  principal === undefined ? UserContextService.getInstance().getCurrentUser() : principal;
+  context?: Partial<AuthorizationContext>,
+) => {
+  const requestContextService = RequestContextService.getInstance?.();
+  const ambientRouteKind = requestContextService?.getRouteKind?.();
+  const ambientGroup = requestContextService?.getGroupContext?.();
+  const inferredRouteKind =
+    ambientRouteKind ??
+    (ambientGroup
+      ? ambientGroup === '$smart' || ambientGroup.startsWith('$smart/')
+        ? 'mcp_smart'
+        : 'mcp_group'
+      : 'dashboard_api');
+  const routeKind = context?.routeKind ?? inferredRouteKind;
+  return {
+    subject: resolveAuthorizationSubject({ principal }),
+    action,
+    resource: buildServerAuthorizationResource(server),
+    context: {
+      routeKind,
+      ...(context?.routeGroupId ? { routeGroupId: context.routeGroupId } : {}),
+      ...(context?.potential !== undefined ? { potential: context.potential } : {}),
+      ...(context?.correlationId ? { correlationId: context.correlationId } : {}),
+      ...(context?.memo ? { memo: context.memo } : {}),
+    },
+  };
+};
 
 export class AuthorizationService {
   can(
@@ -47,19 +74,26 @@ export class AuthorizationService {
     server: AuthorizableServer,
     principal?: RequestPrincipal | null,
   ): boolean {
-    const user = resolvePrincipal(principal);
-    if (!user?.username) {
-      return false;
-    }
+    return authorizationEngine.evaluateSync(buildServerRequest(action, server, principal)).allowed;
+  }
 
-    switch (action) {
-      case 'server.config.read':
-      case 'server.manage':
-        return Boolean(user.isAdmin) || user.username === effectiveOwner(server);
-      case 'server.discover':
-      case 'server.invoke':
-        return new DataService().filterData([server], user as IUser).length > 0;
-    }
+  evaluate(
+    action: ServerAuthorizationAction,
+    server: AuthorizableServer,
+    principal?: RequestPrincipal | null,
+    context?: Partial<AuthorizationContext>,
+  ): Promise<AuthorizationDecision> {
+    return authorizationEngine.evaluate(buildServerRequest(action, server, principal, context));
+  }
+
+  async canAsync(
+    action: ServerAuthorizationAction,
+    server: AuthorizableServer,
+    principal?: RequestPrincipal | null,
+    context?: Partial<AuthorizationContext>,
+  ): Promise<boolean> {
+    const decision = await this.evaluate(action, server, principal, context);
+    return decision.allowed;
   }
 }
 

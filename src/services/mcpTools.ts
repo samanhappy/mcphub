@@ -741,7 +741,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
     const reserveHostedIfNeeded = async (serverName: string, toolName: string) => {
       const policy = await getToolPolicy(group, extra?.policyGroupId);
-      const decision = policy.authorize(serverName, toolName);
+      const decision =
+        typeof policy.authorizeAsync === 'function'
+          ? await policy.authorizeAsync(serverName, toolName, false, 'tool.invoke')
+          : policy.authorize(serverName, toolName);
       policyAudit = { ...decision, serverId: policy.serverId(serverName), groupId: policy.groupId };
       logger.log('Tool policy decision', {
         username,
@@ -855,31 +858,45 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           },
           {
             group,
-            searchTools: (query, limit) =>
-              handleSearchToolsRequest(query, limit, sessionId, group),
-            callTool: (toolName, args) =>
-              dispatchCodeModeToolCall(
-                {
-                  ...request,
-                  params: {
-                    name: 'call_tool',
-                    arguments: { toolName, arguments: args },
+            searchTools: (query, limit) => {
+              const runSearch = () => handleSearchToolsRequest(query, limit, sessionId, group);
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runSearch)
+                : runSearch();
+            },
+            callTool: (toolName, args) => {
+              const runCall = () =>
+                dispatchCodeModeToolCall(
+                  {
+                    ...request,
+                    params: {
+                      name: 'call_tool',
+                      arguments: { toolName, arguments: args },
+                    },
                   },
-                },
-                codeModeExtra,
-              ),
-            resolveToolMetadata: async (toolName) => {
-              if (getGroupLookupName(group)) {
-                const resolved = await resolveToolInGroup(group, toolName, appsRouteContext);
-                return resolved?.tool;
-              }
-              const matchedServer = getVisibleServerInfos().find(
-                (serverInfo) =>
-                  serverInfo.enabled !== false &&
-                  (serverInfo.status === 'connected' || serverInfo.config?.startOnDemand === true) &&
-                  serverInfo.tools.some((candidate) => candidate.name === toolName),
-              );
-              return matchedServer ? findToolOnServer(matchedServer, toolName, false) : undefined;
+                  codeModeExtra,
+                );
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runCall)
+                : runCall();
+            },
+            resolveToolMetadata: (toolName) => {
+              const runResolve = async () => {
+                if (getGroupLookupName(group)) {
+                  const resolved = await resolveToolInGroup(group, toolName, appsRouteContext);
+                  return resolved?.tool;
+                }
+                const matchedServer = getVisibleServerInfos().find(
+                  (serverInfo) =>
+                    serverInfo.enabled !== false &&
+                    (serverInfo.status === 'connected' || serverInfo.config?.startOnDemand === true) &&
+                    serverInfo.tools.some((candidate) => candidate.name === toolName),
+                );
+                return matchedServer ? findToolOnServer(matchedServer, toolName, false) : undefined;
+              };
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runResolve)
+                : runResolve();
             },
           },
         );

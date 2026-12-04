@@ -31,7 +31,15 @@ import { UserContextService } from './userContextService.js';
 import { RequestContextService } from './requestContextService.js';
 import { IUser, IGroup, BearerKey, BearerKeyKind } from '../types/index.js';
 import { isOAuthServerEnabled } from './oauthServerService.js';
-import { resolveOAuthUserFromToken } from '../utils/oauthBearer.js';
+import {
+  getVerifiedOAuthActorForUser,
+  resolveOAuthUserFromToken,
+} from '../utils/oauthBearer.js';
+import type {
+  AuthMethod,
+  AuthorizationRouteKind,
+  VerifiedActor,
+} from './authorization/types.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
@@ -205,6 +213,8 @@ type BearerAuthResult =
       keyId?: string;
       keyName?: string;
       kind?: BearerKeyKind;
+      authMethod?: AuthMethod;
+      verifiedActor?: VerifiedActor;
       excludedServerNames?: string[];
       hostedAuth?: HostedAuthContext;
       requestScopedGrants?: RequestScopedGrantSet;
@@ -220,6 +230,16 @@ type BearerAuthResult =
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   return uuidRegex.test(str);
+};
+
+const resolveMcpRouteKind = (group?: string): AuthorizationRouteKind | undefined => {
+  if (!group) {
+    return 'mcp_global';
+  }
+  if (group === '$smart' || group.startsWith('$smart/')) {
+    return 'mcp_smart';
+  }
+  return undefined;
 };
 
 const normalizeBearerScopeParam = (groupParam?: string): string | undefined => {
@@ -463,7 +483,13 @@ const attachExcludedServerNames = async (
 
 const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<BearerAuthResult> => {
   if (key.kind !== 'user') {
-    return { valid: true, keyId: key.id, keyName: key.name, kind: key.kind || 'system' };
+    return {
+      valid: true,
+      keyId: key.id,
+      keyName: key.name,
+      kind: key.kind || 'system',
+      authMethod: 'bearer_key_system',
+    };
   }
 
   if (!key.owner) {
@@ -480,7 +506,14 @@ const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<Be
     return { valid: false, reason: 'forbidden' };
   }
 
-  return { valid: true, user, keyId: key.id, keyName: key.name, kind: 'user' };
+  return {
+    valid: true,
+    user,
+    keyId: key.id,
+    keyName: key.name,
+    kind: 'user',
+    authMethod: 'bearer_key_user',
+  };
 };
 
 // User routes only accept the matching user, whichever credential selected it.
@@ -489,7 +522,17 @@ const oauthUserResult = (req: Request, user: IUser): BearerAuthResult => {
   if (requestedUsername && requestedUsername !== user.username) {
     return { valid: false, reason: 'forbidden' };
   }
-  return { valid: true, user, keyName: OAUTH_AUTH_METHOD_LABEL };
+  const actor =
+    typeof getVerifiedOAuthActorForUser === 'function'
+      ? getVerifiedOAuthActorForUser(user)
+      : undefined;
+  return {
+    valid: true,
+    user,
+    keyName: OAUTH_AUTH_METHOD_LABEL,
+    authMethod: 'oauth_server',
+    ...(actor ? { verifiedActor: actor } : {}),
+  };
 };
 
 // A resolved group (or null) binds REST callers to literal route names instead
@@ -537,6 +580,7 @@ export const validateBearerAuth = async (
         keyId: hostedAuth.apiKeyId,
         keyName: hostedAuth.apiKeyPrefix,
         kind: 'system',
+        authMethod: 'hosted_key',
         hostedAuth,
       };
     } catch (error) {
@@ -572,6 +616,8 @@ export const validateBearerAuth = async (
       valid: true,
       user: forwardAuthResult.user,
       keyName: FORWARD_AUTH_METHOD_LABEL,
+      authMethod: 'forward_auth',
+      ...(forwardAuthResult.actor ? { verifiedActor: forwardAuthResult.actor } : {}),
       requestScopedGrants,
     };
   }
@@ -995,6 +1041,9 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
     requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
     requestContextService.setKeyKindContext(bearerAuthResult.kind);
     requestContextService.setBearerKeyExclusions(bearerAuthResult.excludedServerNames);
+    requestContextService.setAuthMethod(bearerAuthResult.authMethod);
+    requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
+    requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     await (transport as SSEServerTransport).handlePostMessage(req, res);
   });
@@ -1150,6 +1199,9 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
       requestContextService.setKeyKindContext(bearerAuthResult.kind);
       requestContextService.setBearerKeyExclusions(bearerAuthResult.excludedServerNames);
       requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
+      requestContextService.setAuthMethod(bearerAuthResult.authMethod);
+      requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
+      requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
       const context = requestContextService.getRequestContext()!;
       context.stateless = true;
@@ -1304,6 +1356,9 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setKeyKindContext(bearerAuthResult.kind);
     requestContextService.setBearerKeyExclusions(bearerAuthResult.excludedServerNames);
     requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
+    requestContextService.setAuthMethod(bearerAuthResult.authMethod);
+    requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
+    requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     try {
       await transport.handleRequest(req, res, req.body);

@@ -2,13 +2,41 @@ import { resolveUserSession } from './userSession.js';
 import { isOAuthServerEnabled } from '../services/oauthServerService.js';
 import { getToken as getOAuthStoredToken } from '../models/OAuth.js';
 import { IUser, SystemConfig } from '../types/index.js';
+import type { VerifiedActor } from '../services/authorization/types.js';
 import { safeCompare } from './safeCompare.js';
 import { getBearerTokenFromHeaders, parseBearerAuthorization } from './bearerAuth.js';
 
+export interface ResolvedOAuthAuth {
+  user: IUser;
+  actor?: VerifiedActor;
+}
+
+const verifiedOAuthActors = new WeakMap<IUser, VerifiedActor>();
+
 /**
- * Resolve an MCPHub user from a raw OAuth bearer token.
+ * Retrieve the verified OAuth client actor associated with a user object
+ * returned by `resolveOAuthUserFromToken` without adding enumerable properties.
  */
-export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser | null> => {
+export const getVerifiedOAuthActorForUser = (user?: IUser | null): VerifiedActor | undefined =>
+  user ? verifiedOAuthActors.get(user) : undefined;
+
+const parseOAuthScopes = (scope?: string): string[] | undefined => {
+  if (!scope || typeof scope !== 'string') {
+    return undefined;
+  }
+  const scopes = scope
+    .split(/\s+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return scopes.length > 0 ? scopes : undefined;
+};
+
+/**
+ * Resolve an MCPHub user and verified OAuth client actor from a raw OAuth bearer token.
+ */
+export const resolveOAuthAuthFromToken = async (
+  token?: string,
+): Promise<ResolvedOAuthAuth | null> => {
   if (!token || !isOAuthServerEnabled()) {
     return null;
   }
@@ -21,7 +49,7 @@ export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser |
   const dbUser = await resolveUserSession(oauthToken);
   if (!dbUser) return null;
 
-  return {
+  const user: IUser = {
     ...(dbUser.id ? { id: dbUser.id } : {}),
     username: oauthToken.username,
     password: '',
@@ -29,6 +57,29 @@ export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser |
     isAdmin: dbUser?.isAdmin || false,
     ...(dbUser.allowStdioInstall ? { allowStdioInstall: true } : {}),
   };
+
+  const clientId = typeof oauthToken.clientId === 'string' ? oauthToken.clientId.trim() : '';
+  const scopes = parseOAuthScopes(oauthToken.scope);
+  const actor: VerifiedActor | undefined = clientId
+    ? {
+        type: 'oauth_client',
+        id: clientId,
+        ...(scopes ? { scopes } : {}),
+      }
+    : undefined;
+
+  if (actor) {
+    verifiedOAuthActors.set(user, actor);
+  }
+  return actor ? { user, actor } : { user };
+};
+
+/**
+ * Resolve an MCPHub user from a raw OAuth bearer token.
+ */
+export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser | null> => {
+  const resolved = await resolveOAuthAuthFromToken(token);
+  return resolved?.user ?? null;
 };
 
 /**

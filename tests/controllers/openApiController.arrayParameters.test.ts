@@ -14,6 +14,7 @@ jest.mock('../../src/config/index.js', () => ({ getNameSeparator: () => '-' }));
 
 import { executeToolViaOpenAPI } from '../../src/controllers/openApiController.js';
 import { callTool } from '../../src/controllers/toolController.js';
+import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
 
 describe('Dashboard tool array parameters', () => {
   it('converts primitive array form values before forwarding the POST request', async () => {
@@ -102,6 +103,7 @@ describe('HTTP tool numeric parameters', () => {
       };
       const app = express();
       app.use(express.json());
+      app.use(authenticatedRouteRateLimiter);
       app.get('/tools/:serverName/:toolName', executeToolViaOpenAPI);
       app.post('/tools/:serverName/:toolName', executeToolViaOpenAPI);
       app.post('/dashboard/:server', callTool);
@@ -157,6 +159,7 @@ describe('HTTP tool nullable, union and single-item array parameters', () => {
     mockHandleCallToolRequest.mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
     const app = express();
     app.use(express.json());
+    app.use(authenticatedRouteRateLimiter);
     app.get('/tools/:serverName/:toolName', executeToolViaOpenAPI);
     app.post('/tools/:serverName/:toolName', executeToolViaOpenAPI);
 

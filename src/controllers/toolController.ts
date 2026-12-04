@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { ApiResponse, BearerKey } from '../types/index.js';
 import { handleCallToolRequest, getServerByName } from '../services/mcpService.js';
 import { RequestContextService } from '../services/requestContextService.js';
+import { mapAuthViaToAuthMethod } from '../services/authorization/subjectResolver.js';
+import type { VerifiedActor } from '../services/authorization/types.js';
 import { convertParametersToTypes } from '../utils/parameterConversion.js';
 import { getNameSeparator } from '../config/index.js';
 import { logger } from '../utils/logger.js';
@@ -88,6 +90,9 @@ export const callTool = async (req: Request, res: Response): Promise<void> => {
 
     const bearerKey = (req as Request & { bearerKey?: BearerKey }).bearerKey;
     const currentUser = (req as Request & { user?: { username?: string } }).user;
+    const authVia = (req as Request & { authVia?: string }).authVia;
+    const verifiedActor = (req as Request & { verifiedActor?: VerifiedActor }).verifiedActor;
+    const authMethod = mapAuthViaToAuthMethod(authVia, bearerKey);
     const requestContextService = RequestContextService.getInstance();
     const result = (await requestContextService.runWithRequestContext(req, async () => {
       if (bearerKey) {
@@ -95,6 +100,13 @@ export const callTool = async (req: Request, res: Response): Promise<void> => {
         requestContextService.setKeyKindContext(bearerKey.kind ?? 'system');
       }
       requestContextService.setUsernameContext(currentUser?.username);
+      if (authMethod) {
+        requestContextService.setAuthMethod?.(authMethod);
+      }
+      if (verifiedActor) {
+        requestContextService.setVerifiedActor?.(verifiedActor);
+      }
+      requestContextService.setRouteKind?.('dashboard_api');
       return handleCallToolRequest(mockRequest, extra);
     })) as ToolCallResult;
 
