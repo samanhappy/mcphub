@@ -221,7 +221,9 @@ export interface AuthorizationAuditEvent {
   policyRevision?: string;
 }
 
-export type AuthorizationAuditListener = (event: AuthorizationAuditEvent) => void;
+export type AuthorizationAuditListener = (
+  event: AuthorizationAuditEvent,
+) => void | Promise<void>;
 
 /**
  * Multi-strategy Policy Decision Point (PDP) SPI.

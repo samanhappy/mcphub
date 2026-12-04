@@ -187,7 +187,18 @@ const emitAuditEvent = (
   }
   for (const listener of auditListeners) {
     try {
-      listener(event);
+      const result: unknown = listener(event);
+      if (
+        result !== null &&
+        (typeof result === 'object' || typeof result === 'function') &&
+        typeof (result as PromiseLike<unknown>).then === 'function'
+      ) {
+        void Promise.resolve(result).catch((error) => {
+          logger.warn('Authorization audit listener rejected', {
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+          });
+        });
+      }
     } catch (error) {
       logger.warn('Authorization audit listener failed', {
         errorName: error instanceof Error ? error.name : 'UnknownError',

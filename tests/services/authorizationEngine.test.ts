@@ -455,11 +455,25 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
   });
 
   describe('audit listener redaction and error isolation', () => {
-    it('emits structured redacted audit events and isolates listener errors', async () => {
+    it('emits structured redacted audit events and isolates sync and async listener errors', async () => {
       const events: AuthorizationAuditEvent[] = [];
+      const unhandledRejections: unknown[] = [];
+      const onUnhandledRejection = (reason: unknown) => {
+        unhandledRejections.push(reason);
+      };
+      process.on('unhandledRejection', onUnhandledRejection);
+      cleanups.push(() => {
+        process.off('unhandledRejection', onUnhandledRejection);
+      });
+
       cleanups.push(
         registerAuthorizationAuditListener(() => {
           throw new Error('sink offline');
+        }),
+      );
+      cleanups.push(
+        registerAuthorizationAuditListener(async () => {
+          throw new Error('async sink offline');
         }),
       );
       cleanups.push(
@@ -490,7 +504,10 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
         }),
       );
 
+      await new Promise((resolve) => setImmediate(resolve));
+
       expect(decision.allowed).toBe(true);
+      expect(unhandledRejections).toEqual([]);
       expect(events).toHaveLength(1);
       expect(events[0]).toMatchObject({
         action: 'server.invoke',
