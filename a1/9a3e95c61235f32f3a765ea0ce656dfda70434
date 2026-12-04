@@ -1,0 +1,102 @@
+frontend/src/utils/serverFormPayload.ts
+  s_a13c6d0b6c2dd3::t_363d98640dd3f0 244-307,363-367
+frontend/src/utils/serverFormUi.ts
+  s_a13c6d0b6c2dd3::t_34e1d97dca8a8f 5,23-24,62-65,87,161-215,308
+package.json
+  s_a13c6d0b6c2dd3::t_6ecddc05e89179 83
+pnpm-lock.yaml
+  s_a13c6d0b6c2dd3::t_cb5930698391f7 147-149,3549-3552,8960-8961
+src/cli/commands/servers.ts
+  s_a13c6d0b6c2dd3::t_a8f8f85cd652a1 94
+src/clients/openapi.ts
+  s_a13c6d0b6c2dd3::t_4c25fa76226b43 25-31,53,202-203,208,212,243,269-271,275-276
+src/controllers/serverController.ts
+  s_a13c6d0b6c2dd3::t_0fa8a19ab22f0f 117,172,643-688,716,730,734,739,741-743,885,898,902,906,908-910,1234,1248,1252,1257,1259-1261
+src/middlewares/replicaConfig.ts
+  s_a13c6d0b6c2dd3::t_91995670d31dc1 52
+src/routes/index.ts
+  s_a13c6d0b6c2dd3::t_c15b9c7adc0876 32,379
+src/services/credentialBindingService.ts
+  s_a13c6d0b6c2dd3::t_b5e4431861c25c 374-380
+src/services/graphqlToolStatsService.ts
+  s_a13c6d0b6c2dd3::t_e91becbbce78a8 1-39
+src/services/mcpConnectionLifecycle.ts
+  s_a13c6d0b6c2dd3::t_f918aece233315 254-256
+src/services/mcpService.ts
+  s_a13c6d0b6c2dd3::t_c890c1a26b1521 212,1736,1738,1744,1755-1759,2730-2811,3573
+src/services/mcpTools.ts
+  s_a13c6d0b6c2dd3::t_a6991e26e05d06 1158-1240,1511-1590
+src/services/serverConfigPresenter.ts
+  s_a13c6d0b6c2dd3::t_81407b3242c7b0 19
+src/services/templateService.ts
+  s_a13c6d0b6c2dd3::t_2cb8b45159325b 32,392-415
+src/types/index.ts
+  s_a13c6d0b6c2dd3::t_4b98f4b7cb3b0a 625,761-778,848,1204-1218
+src/utils/connectionRelevantConfig.ts
+  s_a13c6d0b6c2dd3::t_011251887c1779 49
+src/utils/fileStagingConfig.ts
+  s_a13c6d0b6c2dd3::t_04aec8585b50cd 227-233
+src/utils/httpSecurity.ts
+  s_a13c6d0b6c2dd3::t_c8ce24fbe1626a 1-185
+src/utils/serverConfigPersistence.ts
+  s_a13c6d0b6c2dd3::t_e8baccaac76394 17,441-505,515-518,637,761-775,802
+tests/utils/serverConfigPersistence.test.ts
+  s_a13c6d0b6c2dd3::t_b31656f79c6657 320-401
+src/dao/ServerDaoDbImpl.ts
+  s_ce9d2ab8e5b363::t_fbf0f6e037f7c2 125,187,335,354,386
+src/db/entities/Server.ts
+  s_ce9d2ab8e5b363::t_8a0f75e40de6b3 23,111-113
+src/utils/__tests__/graphqlTools.test.ts
+  s_cf4dbcb55d384d::t_e776e367cfd142 1-329
+src/utils/graphqlTools.ts
+  s_a13c6d0b6c2dd3::t_037e16ff802233 1-413
+src/utils/migration.ts
+  s_ce9d2ab8e5b363::t_b252208a1b310b 211
+src/utils/serverConfigValidation.ts
+  s_a13c6d0b6c2dd3::t_9b5a201d2b0029 7-13,29-36,46-50,52-53,99-103,106-108
+src/utils/settingsSync.ts
+  s_a13c6d0b6c2dd3::t_dd51cd89b03f22 45,200-201
+tests/integration/settings-sync.test.ts
+  s_a13c6d0b6c2dd3::t_9a08ee8f525e38 336-360,362
+tests/routes/index.test.ts
+  s_a13c6d0b6c2dd3::t_a9b68eea82b76b 18
+tests/utils/serverConfigValidation.test.ts
+  s_a13c6d0b6c2dd3::t_8393762f797b96 48-59,111-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a19a3e95c61235f32f3a765ea0ce656dfda70434",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a13c6d0b6c2dd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-a007-7b40-a8b2-4e1b2c1f2595",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    },
+    "s_ce9d2ab8e5b363": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24165-65ff-7292-b189-c9f9976a07fb",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    },
+    "s_cf4dbcb55d384d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-e08b-7803-bd76-031cfd1dc176",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
