@@ -2794,17 +2794,15 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       });
       if (
         effective.enabled &&
-        effective.embeddingProvider === 'vertex_ai' &&
+        effective.embeddingProvider === 'google_gemini' &&
         (!effective.vertexProject?.trim() ||
           !effective.vertexLocation?.trim() ||
           !effective.embeddingModel?.trim())
       ) {
-        res
-          .status(400)
-          .json({
-            message:
-              'Smart routing with Vertex AI requires project, location, and embedding model.',
-          });
+        res.status(400).json({
+          message:
+            'Smart routing with Google Cloud Gemini requires project, location, and embedding model.',
+        });
         return;
       }
     }
@@ -3002,8 +3000,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       if (typeof smartRouting.embeddingProvider === 'string') {
         const normalized = smartRouting.embeddingProvider.trim().toLowerCase();
         systemConfig.smartRouting.embeddingProvider =
-          normalized === 'vertex_ai'
-            ? 'vertex_ai'
+          normalized === 'google_gemini' || normalized === 'vertex_ai'
+            ? 'google_gemini'
             : normalized === 'azure' || normalized === 'azure_openai'
               ? 'azure_openai'
               : 'openai';
@@ -3052,7 +3050,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             'openai';
           const effectiveProvider = effectiveProviderRaw.trim().toLowerCase();
 
-          if (effectiveProvider === 'vertex_ai') {
+          if (effectiveProvider === 'google_gemini' || effectiveProvider === 'vertex_ai') {
             const project =
               process.env.VERTEX_PROJECT_ID ||
               process.env.GOOGLE_CLOUD_PROJECT ||
@@ -3072,7 +3070,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             if (!project?.trim() || !location?.trim() || !model?.trim()) {
               res.status(400).json({
                 message:
-                  'Smart routing with Vertex AI requires project, location, and embedding model.',
+                  'Smart routing with Google Cloud Gemini requires project, location, and embedding model.',
               });
               return;
             }

@@ -94,7 +94,7 @@ describe('vectorSearchService', () => {
     mockGetSmartRoutingConfig.mockResolvedValue({
       enabled: true,
       dbUrl: 'postgres://localhost/test',
-      embeddingProvider: 'vertex_ai',
+      embeddingProvider: 'google_gemini',
       vertexProject: 'nitraai',
       vertexLocation: 'us-central1',
       embeddingModel: 'gemini-embedding-001',
@@ -114,7 +114,7 @@ describe('vectorSearchService', () => {
     mockGetSmartRoutingConfig.mockResolvedValue({
       enabled: true,
       dbUrl: 'postgres://localhost/test',
-      embeddingProvider: 'vertex_ai',
+      embeddingProvider: 'google_gemini',
       vertexProject: 'another-project',
       vertexLocation: 'us-central1',
       embeddingModel: 'gemini-embedding-001',

@@ -7,6 +7,7 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 
 import {
   getSmartRoutingConfig,
+  persistedEmbeddingModel,
   parseFullSchemaTopN,
   parseSimilarityThreshold,
   parseToolDefinitionFields,
@@ -48,12 +49,30 @@ const SMART_ROUTING_ENV_VARS = [
 ];
 
 describe('smartRouting config resolution', () => {
+  it.each(['google_gemini', 'vertex_ai'])(
+    'normalizes %s to Google Cloud Gemini and preserves the existing index identity',
+    async (provider) => {
+      process.env.SMART_ROUTING_EMBEDDING_PROVIDER = provider;
+      process.env.VERTEX_PROJECT_ID = 'project-123';
+      const config = await getSmartRoutingConfig();
+      expect(config.embeddingProvider).toBe('google_gemini');
+      expect(persistedEmbeddingModel(config)).toBe(
+        'vertex_ai:project-123:us-central1:text-embedding-3-small:default',
+      );
+    },
+  );
+
+  it('accepts a legacy provider in saved settings', async () => {
+    mockGet.mockResolvedValue({ smartRouting: { embeddingProvider: 'vertex_ai' } });
+    expect((await getSmartRoutingConfig()).embeddingProvider).toBe('google_gemini');
+  });
+
   it('resolves Vertex ADC provider and project/location env', async () => {
     process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'vertex_ai';
     process.env.VERTEX_PROJECT_ID = 'project-123';
     process.env.VERTEX_LOCATION = 'us-central1';
     const config = await getSmartRoutingConfig();
-    expect(config.embeddingProvider).toBe('vertex_ai');
+    expect(config.embeddingProvider).toBe('google_gemini');
     expect(config.vertexProject).toBe('project-123');
     expect(config.vertexLocation).toBe('us-central1');
   });

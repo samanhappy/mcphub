@@ -816,7 +816,7 @@ async function generateEmbedding(
       : smartRoutingConfig.embeddingDocumentPrefix) || '';
   const input = prefix + text;
 
-  if (provider === 'vertex_ai') {
+  if (provider === 'google_gemini') {
     const maxTokens =
       smartRoutingConfig.embeddingMaxTokens ??
       getModelDefaultTokenLimit(smartRoutingConfig.embeddingModel);

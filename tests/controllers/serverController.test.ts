@@ -871,7 +871,7 @@ describe('serverController - getAllSettings', () => {
     it('shows the effective Vertex provider and model without changing stored settings', async () => {
       const oldProvider = process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
       const oldModel = process.env.EMBEDDING_MODEL;
-      process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'vertex_ai';
+      process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
       process.env.EMBEDDING_MODEL = 'gemini-embedding-001';
       const persisted = {
         smartRouting: { embeddingProvider: 'openai', embeddingModel: 'old-model' },
@@ -882,7 +882,7 @@ describe('serverController - getAllSettings', () => {
         await getAllSettings(adminReq, res);
         expect((res.json as jest.Mock).mock.calls[0][0].data.systemConfig.smartRouting).toEqual(
           expect.objectContaining({
-            embeddingProvider: 'vertex_ai',
+            embeddingProvider: 'google_gemini',
             embeddingModel: 'gemini-embedding-001',
           }),
         );
@@ -947,7 +947,7 @@ describe('serverController - updateSystemConfig', () => {
     const config = {
       enabled: true,
       dbUrl: 'postgres://localhost/test',
-      embeddingProvider: 'vertex_ai',
+      embeddingProvider: 'google_gemini',
       vertexProject: 'project',
       vertexLocation: 'us-central1',
       embeddingModel: 'gemini-embedding-001',
@@ -967,7 +967,7 @@ describe('serverController - updateSystemConfig', () => {
       smartRouting: {
         enabled: true,
         dbUrl: 'postgres://localhost/test',
-        embeddingProvider: 'vertex_ai',
+        embeddingProvider: 'google_gemini',
         vertexProject: 'stored-project',
         vertexLocation: 'us-central1',
         embeddingModel: 'gemini-embedding-001',
@@ -991,7 +991,7 @@ describe('serverController - updateSystemConfig', () => {
       smartRouting: {
         enabled: false,
         dbUrl: 'postgres://localhost/test',
-        embeddingProvider: 'vertex_ai',
+        embeddingProvider: 'google_gemini',
         vertexProject: 'stored-project',
         vertexLocation: 'us-central1',
         embeddingModel: 'gemini-embedding-001',
@@ -1004,6 +1004,19 @@ describe('serverController - updateSystemConfig', () => {
       expect.objectContaining({ smartRouting: expect.objectContaining({ vertexProject: '' }) }),
     );
   });
+
+  it.each(['vertex_ai', 'google_gemini'])(
+    'stores %s as the canonical Google Cloud provider',
+    async (provider) => {
+      mockRequest.body = { smartRouting: { embeddingProvider: provider } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          smartRouting: expect.objectContaining({ embeddingProvider: 'google_gemini' }),
+        }),
+      );
+    },
+  );
 
   it('updates remembered OAuth consent settings without unrelated config fields', async () => {
     mockRequest.body = { oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime: 86400 } };

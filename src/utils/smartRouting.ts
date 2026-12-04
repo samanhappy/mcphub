@@ -26,7 +26,7 @@ export interface SmartRoutingConfig {
    * increase automatically after retryable throttling responses.
    */
   basePacingDelayMs?: number;
-  embeddingProvider?: 'openai' | 'azure_openai' | 'vertex_ai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
   vertexProject?: string;
   vertexLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
@@ -245,7 +245,7 @@ export async function getSmartRoutingConfig(
         const normalized = String(value || '')
           .trim()
           .toLowerCase();
-        if (normalized === 'vertex_ai') return 'vertex_ai';
+        if (normalized === 'google_gemini' || normalized === 'vertex_ai') return 'google_gemini';
         if (normalized === 'azure' || normalized === 'azure_openai') {
           return 'azure_openai';
         }
@@ -694,7 +694,7 @@ export function parseBooleanEnvVar(value: string): boolean {
 
 /** Identity of the embedding space persisted in the vector store. */
 export const persistedEmbeddingModel = (config: SmartRoutingConfig): string => {
-  if (config.embeddingProvider === 'vertex_ai') {
+  if (config.embeddingProvider === 'google_gemini') {
     return `vertex_ai:${config.vertexProject}:${config.vertexLocation}:${config.embeddingModel}:${config.embeddingDimensions ?? 'default'}`;
   }
   if (config.embeddingProvider === 'azure_openai') {

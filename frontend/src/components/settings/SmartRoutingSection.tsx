@@ -186,7 +186,7 @@ const DEFAULT_TOOL_DEFINITION_FIELDS: readonly string[] = ['title', 'annotations
 type SmartRoutingFormValues = {
   dbUrl: string;
   basePacingDelayMs: string;
-  embeddingProvider: 'openai' | 'azure_openai' | 'vertex_ai';
+  embeddingProvider: 'openai' | 'azure_openai' | 'google_gemini';
   vertexProject: string;
   vertexLocation: string;
   embeddingProviderPreset: EmbeddingProviderPresetId;
@@ -240,8 +240,8 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           ? String(smartRoutingConfig.basePacingDelayMs)
           : '',
       embeddingProvider:
-        smartRoutingConfig.embeddingProvider === 'vertex_ai'
-          ? 'vertex_ai'
+        smartRoutingConfig.embeddingProvider === 'google_gemini'
+          ? 'google_gemini'
           : smartRoutingConfig.embeddingProvider === 'azure_openai'
             ? 'azure_openai'
             : 'openai',
@@ -534,7 +534,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
     const missingFields: string[] = [];
     if (!currentDbUrl) missingFields.push(t('settings.dbUrl') || 'Database URL');
 
-    if (v.embeddingProvider === 'vertex_ai') {
+    if (v.embeddingProvider === 'google_gemini') {
       if (!v.vertexProject.trim()) missingFields.push(t('settings.vertexProject'));
       if (!v.vertexLocation.trim()) missingFields.push(t('settings.vertexLocation'));
       if (!v.embeddingModel.trim()) missingFields.push(t('settings.embeddingModel'));
@@ -697,7 +697,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 {
                   icon: <Zap size={16} />,
                   title: 'Embedding',
-                  sub: `${draft.values.embeddingProvider} · ${draft.values.embeddingDimensions || 'auto'}d`,
+                  sub: `${draft.values.embeddingProvider} · ${draft.values.embeddingDimensions ? `${draft.values.embeddingDimensions}d` : 'auto'}`,
                 },
                 null,
                 { icon: <Database size={16} />, title: 'pgvector', sub: 'ann · cosine' },
@@ -740,7 +740,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
         </div>
 
         <SettingsAlert variant="info">
-          {draft.values.embeddingProvider === 'vertex_ai'
+          {draft.values.embeddingProvider === 'google_gemini'
             ? t('settings.vertexAdcDescription')
             : t('settings.smartRoutingRequiredFields')}
         </SettingsAlert>
@@ -772,14 +772,16 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 onChange={(e) =>
                   setField(
                     'embeddingProvider',
-                    e.target.value as 'openai' | 'azure_openai' | 'vertex_ai',
+                    e.target.value as 'openai' | 'azure_openai' | 'google_gemini',
                   )
                 }
                 disabled={busy}
               >
                 <option value="openai">OpenAI (or compatible)</option>
                 <option value="azure_openai">Azure OpenAI</option>
-                <option value="vertex_ai">Google Vertex AI</option>
+                <option value="google_gemini">
+                  Gemini Enterprise Agent Platform (Google Cloud)
+                </option>
               </select>
             </SettingsRow>
 
@@ -872,7 +874,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 />
               </SettingsRow>
             </div>
-          ) : draft.values.embeddingProvider === 'vertex_ai' ? (
+          ) : draft.values.embeddingProvider === 'google_gemini' ? (
             <div className="grid gap-3 md:grid-cols-2">
               <SettingsRow
                 htmlFor="sr-vertex-project"
