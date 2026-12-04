@@ -1,0 +1,66 @@
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 713,720,758
+frontend/src/components/ui/StatusDot.tsx
+  h_18676a549cd52a 45,54,62-64
+frontend/src/pages/Dashboard.tsx
+  h_18676a549cd52a 96,98-100,103-105,286-290
+frontend/src/pages/ServersPage.tsx
+  h_18676a549cd52a 219-223,289-291
+frontend/src/types/index.ts
+  h_18676a549cd52a 387
+frontend/src/utils/serverFilters.ts
+  h_18676a549cd52a 4,15-19,22-24,37-39
+locales/en.json
+  h_18676a549cd52a 478
+locales/es.json
+  h_18676a549cd52a 478
+locales/fr.json
+  h_18676a549cd52a 478
+locales/tr.json
+  h_18676a549cd52a 478
+locales/vi.json
+  h_18676a549cd52a 478
+locales/zh.json
+  h_18676a549cd52a 478
+src/services/activityLoggingService.ts
+  h_18676a549cd52a 18,63-64,82,84,87,89,95-99
+src/services/forwardAuthService.ts
+  h_18676a549cd52a 356,386-387
+src/services/mcpService.ts
+  h_18676a549cd52a 2-9,1767,1769,1775,1972,1974-1977,2006-2007,2288-2291,2585-2588,3480,4588-4604,4613,4617,4625-4627,4635-4638,4665-4671,4681-4690,4694,4699,4702,4704,4706,4729,4759,4770-4774,4777,4783-4790,4798-4800,4885,4939,4957,5003,5006,5021-5035,5071,5110,5164-5167,5261,5303,5344,5407-5411
+src/services/mcpTools.ts
+  h_18676a549cd52a 28,1132-1133,1208-1210,1404-1408,1469-1471,1527-1529
+src/services/principalRuntimeService.ts
+  h_18676a549cd52a 9-15,61,63,94-134
+src/services/requestContextService.ts
+  h_18676a549cd52a 6,29-30
+src/services/requestScopedRuntime.ts
+  h_18676a549cd52a 1-292
+src/services/sseService.ts
+  h_18676a549cd52a 49-52,199,489,541,545-549,564,1022,1071,1081-1084
+src/types/index.ts
+  h_18676a549cd52a 795
+src/utils/ssrf.ts
+  h_18676a549cd52a 288,297,335-341
+tests/frontend/serverFilters.test.ts
+  h_18676a549cd52a 49,66-77
+tests/integration/forward-auth.test.ts
+  h_18676a549cd52a 12-17,23-26,207-219
+tests/integration/request-scoped-runtime.test.ts
+  h_18676a549cd52a 1-403
+tests/services/activityLoggingService.test.ts
+  h_18676a549cd52a 20-48
+tests/services/requestScopedRuntime.test.ts
+  h_18676a549cd52a 1-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3641de109e363b82dbdb2faf04c512bad90fb432",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
