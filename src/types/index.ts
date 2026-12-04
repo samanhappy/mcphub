@@ -452,6 +452,7 @@ export interface IOAuthAuthorizationCode {
   scope?: string; // Granted scopes
   clientId: string; // Client ID
   approvalId?: string; // Revocable consent grant associated with this authorization
+  resource?: string; // MCP resource URI authorized by this code
   sessionVersion?: string; // Credential version at authorization
   username: string; // User who authorized
   codeChallenge?: string; // PKCE code challenge
@@ -466,6 +467,7 @@ export interface IOAuthToken {
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID
+  resource?: string; // MCP resource URI this token is authorized to access
   approvalId?: string; // Preserved through refresh-token rotation
   sessionVersion?: string; // Credential version at issuance
   username: string; // Username

@@ -119,7 +119,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     let approvalId = user.approvalId as string | undefined;
     if (
       approvalId &&
-      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id))
+      !(await isApprovalGrantValid(
+        { ...user, username: user.username },
+        client.id,
+        user.approvalContext?.resource,
+      ))
     ) {
       throw new OAuth2Server.InvalidGrantError('Consent has been revoked');
     }
@@ -143,6 +147,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion,
         suspendedAt: currentUser.suspendedAt,
         approvalId,
+        resource: user.approvalContext?.resource || undefined,
         codeChallenge: code.codeChallenge,
         codeChallengeMethod: code.codeChallengeMethod,
       },
@@ -173,7 +178,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       !code ||
       !account ||
       account.suspendedAt !== code.suspendedAt ||
-      !(await isApprovalGrantValid(code, code.clientId))
+      !(await isApprovalGrantValid(code, code.clientId, code.resource))
     ) {
       return false;
     }
@@ -202,6 +207,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion: code.sessionVersion,
         authorizationSuspension: code.suspendedAt ?? null,
         approvalId: code.approvalId,
+        resource: code.resource,
       },
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,
@@ -236,7 +242,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       !account ||
       (user.authorizationSuspension !== undefined &&
         user.authorizationSuspension !== (account.suspendedAt ?? null)) ||
-      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id))
+      !(await isApprovalGrantValid(
+        { ...user, username: user.username },
+        client.id,
+        user.resource,
+      ))
     ) {
       throw new OAuth2Server.InvalidGrantError('User session is no longer valid');
     }
@@ -248,6 +258,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: user.username,
         sessionVersion: user.sessionVersion,
         approvalId: user.approvalId,
+        resource: user.resource,
       },
       accessTokenLifetime,
       refreshTokenLifetime,
@@ -299,6 +310,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
+        resource: token.resource,
       },
     };
   },
@@ -334,6 +346,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
+        resource: token.resource,
       },
     };
   },

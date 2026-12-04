@@ -737,7 +737,10 @@ export const validateBearerAuth = async (
         : { valid: true };
     }
 
-    const oauthUser = await resolveOAuthUserFromToken(token);
+    const oauthUser = await resolveOAuthUserFromToken(
+      token,
+      getPublicResourceUrl(req, systemConfig),
+    );
     if (oauthUser) {
       logger.log('Recognized OAuth bearer token (auth disabled)');
       return oauthUserResult(req, oauthUser);
@@ -762,7 +765,10 @@ export const validateBearerAuth = async (
   }
 
   if (enabledKeys.length === 0) {
-    const oauthUser = await resolveOAuthUserFromToken(token);
+    const oauthUser = await resolveOAuthUserFromToken(
+      token,
+      getPublicResourceUrl(req, systemConfig),
+    );
     if (oauthUser) {
       logger.log('Authenticated request using OAuth bearer token without configured keys');
       return oauthUserResult(req, oauthUser);
@@ -805,7 +811,10 @@ export const validateBearerAuth = async (
     );
   }
 
-  const oauthUser = await resolveOAuthUserFromToken(token);
+  const oauthUser = await resolveOAuthUserFromToken(
+    token,
+    getPublicResourceUrl(req, systemConfig),
+  );
   if (oauthUser) {
     logger.log('Authenticated request using OAuth bearer token (no matching static key)');
     return oauthUserResult(req, oauthUser);

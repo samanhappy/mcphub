@@ -276,7 +276,7 @@ export const getToken = async (token: string): Promise<IOAuthToken | undefined> 
   }
 
   return (await resolveUserSession(tokenData)) &&
-    (await isApprovalGrantValid(tokenData, tokenData.clientId))
+    (await isApprovalGrantValid(tokenData, tokenData.clientId, tokenData.resource))
     ? tokenData
     : undefined;
 };
