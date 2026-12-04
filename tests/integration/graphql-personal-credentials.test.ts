@@ -160,7 +160,10 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 
 jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((value: string) => value),
-  replaceEnvVars: jest.fn((value: any) => value),
+  // The real replaceEnvVars rebuilds every object it walks, which is what
+  // detaches a resolved configuration from the stored definition. An identity
+  // mock would hide a principal's token landing in the shared definition.
+  replaceEnvVars: jest.fn((value: any) => structuredClone(value)),
   getNameSeparator: jest.fn(() => '::'),
   getSettingsPath: jest.fn(() => '/tmp/mcphub-graphql-personal-settings.json'),
   default: {
@@ -202,7 +205,6 @@ describe('graphql server with per-user credentials (#1657)', () => {
     lastHeaders = {};
     tokenRequests = 0;
     server = createServer((req, res) => {
-      lastHeaders = req.headers as Record<string, unknown>;
       req.on('data', () => undefined);
       req.on('end', () => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -211,6 +213,7 @@ describe('graphql server with per-user credentials (#1657)', () => {
           res.end(JSON.stringify({ access_token: 'principal-token', expires_in: 3600 }));
           return;
         }
+        lastHeaders = req.headers as Record<string, unknown>;
         res.end(JSON.stringify({ data: { customer: { id: '1', name: 'Ada' } } }));
       });
     });
@@ -289,7 +292,9 @@ describe('graphql server with per-user credentials (#1657)', () => {
 
   it('keeps a refreshed oauth2 token out of the shared server configuration', async () => {
     const tokenUrl = `${origin.replace(/\/graphql$/, '')}/token`;
-    mockServerDao.findById.mockImplementation(async () => ({
+    // One definition object for every read, so an in-place write into the
+    // resolved configuration would be visible on it.
+    const definition: any = {
       name: SERVER_NAME,
       type: 'graphql',
       owner: 'admin',
@@ -302,7 +307,8 @@ describe('graphql server with per-user credentials (#1657)', () => {
         operations: [{ document: OPERATION }],
         security: { type: 'oauth2', oauth2: { tokenUrl, clientId: 'client' } },
       },
-    }));
+    };
+    mockServerDao.findById.mockImplementation(async () => definition);
     mockServerDaoUpdate.mockClear();
 
     const tools = await mcpService.getServerToolsForPrincipal(SERVER_NAME, {
@@ -315,7 +321,6 @@ describe('graphql server with per-user credentials (#1657)', () => {
     // than an unexercised path.
     expect(tokenRequests).toBe(1);
     expect(mockServerDaoUpdate).not.toHaveBeenCalled();
-    const stored: any = await mockServerDao.findById();
-    expect(stored.graphql.security.oauth2.token).toBeUndefined();
+    expect(definition.graphql.security.oauth2.token).toBeUndefined();
   });
 });
