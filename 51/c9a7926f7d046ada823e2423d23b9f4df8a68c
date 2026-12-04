@@ -1,0 +1,30 @@
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 12-17
+frontend/src/App.tsx
+  h_18676a549cd52a 14,51,117-126
+frontend/src/components/ProtectedRoute.tsx
+  h_18676a549cd52a 13-21,37
+frontend/src/components/layout/Sidebar.tsx
+  h_18676a549cd52a 11,53,56,172-176,275,291
+frontend/src/extensions/loadExtensions.ts
+  h_18676a549cd52a 1-10
+frontend/src/extensions/registry.ts
+  h_18676a549cd52a 1-214
+frontend/src/main.tsx
+  h_18676a549cd52a 8-9
+frontend/src/utils/navigationRegistry.ts
+  h_18676a549cd52a 1-6,34-35,53-56,239-272,275-299,342-347
+tests/frontend/frontendExtensions.test.ts
+  h_18676a549cd52a 1-238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51c9a7926f7d046ada823e2423d23b9f4df8a68c",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
