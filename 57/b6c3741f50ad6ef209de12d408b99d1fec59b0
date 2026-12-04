@@ -1,0 +1,42 @@
+tests/integration/better-auth-oidc.test.ts
+  s_22b38c53cbc245::t_d124fe3a1c64e9 5,12-13,18,21
+docs/features/authentication.mdx
+  s_22b38c53cbc245::t_f27e125e4c59f3 187
+locales/en.json
+  s_22b38c53cbc245::t_0217e7f29f2e41 1188-1189
+locales/es.json
+  s_22b38c53cbc245::t_0217e7f29f2e41 1189-1190
+locales/fr.json
+  s_22b38c53cbc245::t_0217e7f29f2e41 1188-1189
+locales/tr.json
+  s_22b38c53cbc245::t_0217e7f29f2e41 1185-1186
+src/betterAuth.ts
+  s_22b38c53cbc245::t_f27e125e4c59f3 62-64
+locales/zh.json
+  s_22b38c53cbc245::t_0217e7f29f2e41 1189-1190
+docs/zh/features/authentication.mdx
+  s_22b38c53cbc245::t_f27e125e4c59f3 93
+tests/fixtures/better-auth-oidc.mts
+  s_22b38c53cbc245::t_d124fe3a1c64e9 8,20,26
+frontend/src/components/settings/BetterAuthSection.tsx
+  s_22b38c53cbc245::t_cc7335b4b343f1 387-389
+  s_22b38c53cbc245::t_f27e125e4c59f3 28-37,48,69,376,382-386,390-393
+locales/vi.json
+  s_22b38c53cbc245::t_0217e7f29f2e41 1187-1188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57b6c3741f50ad6ef209de12d408b99d1fec59b0",
+  "prompts": {},
+  "sessions": {
+    "s_22b38c53cbc245": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e5-438c-7321-b59e-38339ec34231",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

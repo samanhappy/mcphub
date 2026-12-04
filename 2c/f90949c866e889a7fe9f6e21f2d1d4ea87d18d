@@ -1,0 +1,107 @@
+docs/features/authentication.mdx
+  s_22b38c53cbc245::t_5f4731286f3be9 43-54
+docs/zh/features/authentication.mdx
+  s_22b38c53cbc245::t_24d30e28ef197f 26-37
+locales/en.json
+  s_22b38c53cbc245::t_6f1a7d719e6ecb 183,185-186,1561-1568
+locales/zh.json
+  s_22b38c53cbc245::t_9ac13f62004709 183,185-186,1563-1570
+src/controllers/authController.ts
+  s_f3fc2f09622be2::t_aa875f6747b965 95,175,197
+src/controllers/betterAuthController.ts
+  s_f3fc2f09622be2::t_5cc7b01996729c 24
+src/controllers/passkeyController.ts
+  s_f3fc2f09622be2::t_45d98fa5017e31 252
+src/controllers/serverController.ts
+  s_22b38c53cbc245::t_75f88164003959 83-84,123,189-190,193,845-850,854,1132
+src/dao/UserDao.ts
+  s_f3fc2f09622be2::t_5311b25e69fd14 39,130,153
+src/dao/UserDaoDbImpl.ts
+  s_f3fc2f09622be2::t_9da4620c868016 24,65,80,83-90,100-102
+src/db/entities/User.ts
+  s_f3fc2f09622be2::t_3345327bbf119b 32-34
+src/services/authorizationService.ts
+  s_f3fc2f09622be2::t_8cfaa7d6210b58 27
+src/services/templateService.ts
+  s_22b38c53cbc245::t_e40566a14913cf 16,662-666,668-670
+src/types/index.ts
+  s_22b38c53cbc245::t_37621d236242f7 36
+src/utils/migration.ts
+  s_22b38c53cbc245::t_8381fb86051aff 124
+src/utils/serverConfigValidation.ts
+  s_f3fc2f09622be2::t_dd816284bd6a90 5-36,41-42,46,48,51-96
+tests/controllers/authController.test.ts
+  s_f3fc2f09622be2::t_3288cb66248e3c 46,124-147
+tests/controllers/serverController.test.ts
+  s_f3fc2f09622be2::t_1acb33b40ec1f6 2655-2789
+tests/controllers/userController.test.ts
+  s_f3fc2f09622be2::t_8d312b46cfb74c 107-148,238-269
+tests/dao/userDao.test.ts
+  s_f3fc2f09622be2::t_60ecca754502a3 73-92
+tests/dao/userDaoDbImpl.test.ts
+  s_f3fc2f09622be2::t_da77b82e6fa17e 162-186
+tests/frontend/serverPermissions.test.ts
+  s_f3fc2f09622be2::t_bba5021114fed3 81-105
+tests/services/templateService-import-privilege.test.ts
+  s_f3fc2f09622be2::t_5b19ea98b310cb 163-202
+tests/services/userService.test.ts
+  s_f3fc2f09622be2::t_5a6405c6da241d 15-19,150-189
+tests/utils/serverConfigValidation.test.ts
+  s_22b38c53cbc245::t_d2f340fec50535 1-5,49-113
+docs/api-reference/users.mdx
+  s_a4f952907d6e00::t_b997edd1b382e6 29-30,46,64-65,74,101
+docs/migrations/0014-user-stdio-permission.sql
+  s_22b38c53cbc245::t_d0b2a6b790fc88 1-2
+frontend/src/components/AddUserForm.tsx
+  s_22b38c53cbc245::t_89448e0ff73205 27,30-32,49-53,167-170,175,180-228,243
+frontend/src/components/EditUserForm.tsx
+  s_22b38c53cbc245::t_edfb57f6c6c8d1 26,32-37,44-48,69,136-139,144,150-204,302
+frontend/src/components/RegistryServerDetail.tsx
+  s_22b38c53cbc245::t_43e505b2c6e0c6 36
+frontend/src/components/UserCard.tsx
+  s_22b38c53cbc245::t_1fefafad12d527 58-65
+frontend/src/pages/HostedMarket.tsx
+  s_22b38c53cbc245::t_2a663e94d505ed 250
+locales/es.json
+  s_22b38c53cbc245::t_e2f4ef7b59b319 183,185-186,1562-1569
+locales/fr.json
+  s_22b38c53cbc245::t_25e9f20449950f 183,185-186,1561-1568
+locales/tr.json
+  s_22b38c53cbc245::t_51e9bfb889c04d 183,185-186,1558-1565
+locales/vi.json
+  s_22b38c53cbc245::t_3f38b231162ea1 183,185-186,1560-1567
+src/controllers/userController.ts
+  s_22b38c53cbc245::t_a3eb78de5b5717 94-105,136-139,169,172-173,175-178,205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2cf90949c866e889a7fe9f6e21f2d1d4ea87d18d",
+  "prompts": {},
+  "sessions": {
+    "s_22b38c53cbc245": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e5-438c-7321-b59e-38339ec34231",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    },
+    "s_a4f952907d6e00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e5-8245-7f53-bf95-2e37671e7556",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    },
+    "s_f3fc2f09622be2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e8-8457-7ab2-b77a-cd893f821da5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

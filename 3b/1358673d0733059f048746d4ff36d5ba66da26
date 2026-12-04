@@ -1,0 +1,84 @@
+locales/tr.json
+  s_22b38c53cbc245::t_34bf23707b8d5e 1184-1186
+frontend/src/contexts/SettingsContext.tsx
+  s_22b38c53cbc245::t_bbfcbd4d948563 90
+  s_22b38c53cbc245::t_46eeeb3358855b 130-131
+  s_22b38c53cbc245::t_c8423b23a21671 14
+src/betterAuth.ts
+  s_22b38c53cbc245::t_bbfcbd4d948563 13,63
+  s_22b38c53cbc245::t_34bf23707b8d5e 64-66
+tests/fixtures/better-auth-oidc.mts
+  s_22b38c53cbc245::t_a231969a9c17c6 8,20,24-26
+  s_22b38c53cbc245::t_94e54865273cc0 27
+mcp_settings.json
+  s_22b38c53cbc245::t_d22d317b9f5174 42-50
+locales/zh.json
+  s_22b38c53cbc245::t_34bf23707b8d5e 1188-1190
+locales/en.json
+  s_22b38c53cbc245::t_34bf23707b8d5e 1187-1189
+frontend/src/components/settings/BetterAuthSection.tsx
+  s_22b38c53cbc245::t_bbfcbd4d948563 9,48,59-61,69-70,98-100,346-348,354,358-366,368-371
+  s_22b38c53cbc245::t_34bf23707b8d5e 355-357
+  s_22b38c53cbc245::t_d22d317b9f5174 349-353,367,395
+  s_22b38c53cbc245::t_a6885d0416eac3 372
+tests/integration/better-auth-oidc.test.ts
+  s_22b38c53cbc245::t_a231969a9c17c6 5,7-9,12-23,25-26,29
+docs/configuration/environment-variables.mdx
+  s_22b38c53cbc245::t_d22d317b9f5174 80
+locales/fr.json
+  s_22b38c53cbc245::t_34bf23707b8d5e 1187-1189
+frontend/src/contexts/settingsTypes.ts
+  s_22b38c53cbc245::t_bbfcbd4d948563 164
+docs/zh/configuration/environment-variables.mdx
+  s_22b38c53cbc245::t_d22d317b9f5174 84
+src/controllers/serverController.ts
+  s_22b38c53cbc245::t_bbfcbd4d948563 88,2372-2385,2510,3203-3204
+  s_f3fc2f09622be2::t_790ae96948f73b 3205-3206
+locales/vi.json
+  s_22b38c53cbc245::t_34bf23707b8d5e 1186-1188
+tests/controllers/serverController.test.ts
+  s_22b38c53cbc245::t_34bf23707b8d5e 1537-1549,1551,1553-1556,1558-1564,1566,1568-1571
+  s_22b38c53cbc245::t_b8001f9f46ccaa 1534-1536,1550,1552,1557,1565,1567,1572
+frontend/src/components/settings/settingsRegistry.ts
+  s_22b38c53cbc245::t_d22d317b9f5174 165
+docs/features/authentication.mdx
+  s_22b38c53cbc245::t_d22d317b9f5174 187-188
+frontend/src/services/configService.ts
+  s_22b38c53cbc245::t_bbfcbd4d948563 65
+locales/es.json
+  s_22b38c53cbc245::t_34bf23707b8d5e 1188-1190
+src/types/index.ts
+  s_22b38c53cbc245::t_bbfcbd4d948563 231
+docs/zh/features/authentication.mdx
+  s_22b38c53cbc245::t_d22d317b9f5174 93-94
+src/utils/oidcLogoutRedirect.ts
+  s_22b38c53cbc245::t_f1315a079099b7 6,8
+  s_22b38c53cbc245::t_bbfcbd4d948563 3-5,7,9-10
+  s_22b38c53cbc245::t_d22d317b9f5174 1-2
+frontend/src/components/settings/SettingsPrimitives.tsx
+  s_22b38c53cbc245::t_d22d317b9f5174 297,308,343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3b1358673d0733059f048746d4ff36d5ba66da26",
+  "prompts": {},
+  "sessions": {
+    "s_22b38c53cbc245": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e5-438c-7321-b59e-38339ec34231",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    },
+    "s_f3fc2f09622be2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a231e8-8457-7ab2-b77a-cd893f821da5",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
