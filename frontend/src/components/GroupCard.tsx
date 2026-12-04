@@ -151,16 +151,14 @@ const GroupCard = ({
   const availableSkills =
     skills && (skillsDelivery === 'off' ? 0 : skills.filter((skill) => skill.enabled).length);
   const linksToMcp = !!availableSkills;
-  const countPublished = (items?: BuiltinPublicationItem[]) =>
+  const countGroupBuiltins = (items?: BuiltinPublicationItem[]) =>
     items?.filter(
       (item) =>
-        item.enabled !== false &&
-        (item.groupIds == null ||
-          (Array.isArray(item.groupIds) && item.groupIds.includes(group.id))),
+        item.enabled !== false && Array.isArray(item.groupIds) && item.groupIds.includes(group.id),
     ).length;
   const builtinNodes = [
-    { kind: 'prompts', count: countPublished(prompts), Icon: MessageSquare },
-    { kind: 'resources', count: countPublished(resources), Icon: FileText },
+    { kind: 'prompts', count: countGroupBuiltins(prompts), Icon: MessageSquare },
+    { kind: 'resources', count: countGroupBuiltins(resources), Icon: FileText },
   ] as const;
   const mcpSourceCounts = JSON.stringify([
     availableSkills,
