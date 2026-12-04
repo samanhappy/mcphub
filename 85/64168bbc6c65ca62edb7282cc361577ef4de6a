@@ -1,0 +1,28 @@
+tests/dao/serverDao.test.ts
+  s_a13c6d0b6c2dd3::t_ede351a7181348 14,137
+tests/integration/tool-policy-defaults.test.ts
+  s_a13c6d0b6c2dd3::t_8388d079054ed6 2-3,11-15,36-49
+src/services/toolPolicyService.ts
+  s_a13c6d0b6c2dd3::t_3bb011f6f0098e 107-108,119
+  s_a13c6d0b6c2dd3::t_d3235072f6612d 5,21,89-93,118,120-121
+tests/integration/tool-policy-db.test.ts
+  s_a13c6d0b6c2dd3::t_f4a5bf05baff24 24
+src/dao/BearerKeyDao.ts
+  s_a13c6d0b6c2dd3::t_79363bde83aac6 218-219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8564168bbc6c65ca62edb7282cc361577ef4de6a",
+  "prompts": {},
+  "sessions": {
+    "s_a13c6d0b6c2dd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-a007-7b40-a8b2-4e1b2c1f2595",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
