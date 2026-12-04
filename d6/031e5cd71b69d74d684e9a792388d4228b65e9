@@ -1,0 +1,46 @@
+src/controllers/bearerKeyController.ts
+  s_a13c6d0b6c2dd3::t_37d27b63d4e332 105,114,116-125
+  s_a13c6d0b6c2dd3::t_21d89169acc798 9-12,108,385-388
+  s_a13c6d0b6c2dd3::t_c09d0e1916b28a 35,109,157,377-384,389-398
+frontend/src/components/settings/BearerKeysSection.tsx
+  s_a13c6d0b6c2dd3::t_fdb92e8a2c9b91 233-237,243
+  s_a13c6d0b6c2dd3::t_890b4cda420919 54,74,832
+tests/dao/serverDaoStagingId.test.ts
+  s_a13c6d0b6c2dd3::t_b83f5712503541 95-110
+tests/integration/hosted-skills.test.ts
+  s_a13c6d0b6c2dd3::t_8f4ec2c7d534c6 192-195,197-198,202,206-208
+  s_a13c6d0b6c2dd3::t_ecfa9e5ca519bd 199-201,203-205
+  s_a13c6d0b6c2dd3::t_d505e0f776f610 50,145-154,185-191,196,209
+  s_a13c6d0b6c2dd3::t_9d51840ef821fb 210
+tests/controllers/bearerKeyController.test.ts
+  s_a13c6d0b6c2dd3::t_d26abbdc8b969d 226-232,238-255
+  s_a13c6d0b6c2dd3::t_9182581b42655d 233-237
+src/dao/ServerDao.ts
+  s_a13c6d0b6c2dd3::t_7cadaf96607766 124,127-128,133,135-139
+  s_a13c6d0b6c2dd3::t_c54e9e1f0426db 130-132,266,271
+  s_a13c6d0b6c2dd3::t_ed03fed7bc6ed4 123,125-126,129,134,140-141
+src/services/mcpSkills.ts
+  s_a13c6d0b6c2dd3::t_73e4091ec17b79 68-70
+  s_a13c6d0b6c2dd3::t_018ea31c7757ec 35,40-41,65-67
+docs/features/authentication.mdx
+  s_a13c6d0b6c2dd3::t_a4e05e940784f5 124
+src/services/personalKeyServerScope.ts
+  s_a13c6d0b6c2dd3::t_427aaeaffd4cee 2,4,25-33
+  s_a13c6d0b6c2dd3::t_7c368b56092e0c 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6031e5cd71b69d74d684e9a792388d4228b65e9",
+  "prompts": {},
+  "sessions": {
+    "s_a13c6d0b6c2dd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-a007-7b40-a8b2-4e1b2c1f2595",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
