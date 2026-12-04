@@ -1,0 +1,46 @@
+src/controllers/openApiController.ts
+  h_18676a549cd52a 28-29,68
+src/controllers/toolController.ts
+  h_18676a549cd52a 5-6,95
+src/db/replicaSchema.ts
+  h_18676a549cd52a 17-18,22,26,29-31,33-39,41-45,52
+src/middlewares/userContext.ts
+  h_18676a549cd52a 6-7
+src/services/authorization/engine.ts
+  h_18676a549cd52a 3,28-32,34,78-81,95-99,107-116,163-166,179-187,199-228,233-238,431-434
+src/services/authorization/index.ts
+  h_18676a549cd52a 17
+src/services/authorization/subjectResolver.ts
+  h_18676a549cd52a 1,14-33,130-131,135-141,144-146
+src/services/authorizationService.ts
+  h_18676a549cd52a 46-56
+src/services/forwardAuthService.ts
+  h_18676a549cd52a 238-244
+src/services/mcpTools.ts
+  h_18676a549cd52a 883-899
+src/services/openApiGeneratorService.ts
+  h_18676a549cd52a 39,60-70,78-79
+src/services/smartRoutingService.ts
+  h_18676a549cd52a 2,191,195,433,435,464-466,469,471,590-594,600-601,611,851-855,858,864
+src/services/sseService.ts
+  h_18676a549cd52a 38-42,235-244,1046,1204,1361
+src/services/toolPolicyService.ts
+  h_18676a549cd52a 127-128
+tests/integration/mcp-apps-openapi-routing.test.ts
+  h_18676a549cd52a 20,75
+tests/services/authorizationEngine.test.ts
+  h_18676a549cd52a 124-126,266-326,446-453,591-602,606,609,611-629,635,638-639,652-682,716,720-722,724-725,751-758
+tests/services/authorizationRouteParity.test.ts
+  h_18676a549cd52a 1,10,189-199,206,211-212,302-352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "76e600e689a639fdc3aa622c53621fce85dc8765",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
