@@ -1,0 +1,23 @@
+src/utils/serverIdReferences.ts
+  s_a13c6d0b6c2dd3::t_5488999e972a05 28-30,102
+src/services/toolPolicyService.ts
+  s_a13c6d0b6c2dd3::t_d5ab519030b056 5-6,90,92,109,120
+tests/integration/tool-policy-defaults.test.ts
+  s_a13c6d0b6c2dd3::t_8c1c3cf8cc4d4e 12,15,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1ac8c90e243aae8c4ea25d595c53875e35297fe",
+  "prompts": {},
+  "sessions": {
+    "s_a13c6d0b6c2dd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-a007-7b40-a8b2-4e1b2c1f2595",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
