@@ -27,7 +27,7 @@ import { createHash, scryptSync } from 'node:crypto';
 import OpenAI from 'openai';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
-import { generateVertexEmbedding } from './vertexEmbeddingService.js';
+import { generateGoogleCloudEmbedding } from './googleCloudEmbeddingService.js';
 
 // Stable salt for the toolset cache key derivation. Not secret material — it
 // only domain-separates the derivation so identical inputs remain deterministic.
@@ -822,15 +822,15 @@ async function generateEmbedding(
       getModelDefaultTokenLimit(smartRoutingConfig.embeddingModel);
     const truncatedInput = truncateWithHeuristic(input, maxTokens);
     const options = {
-      project: smartRoutingConfig.vertexProject || '',
-      location: smartRoutingConfig.vertexLocation || 'us-central1',
+      project: smartRoutingConfig.googleCloudProject || '',
+      location: smartRoutingConfig.googleCloudLocation || 'us-central1',
       model: smartRoutingConfig.embeddingModel,
       dimensions: smartRoutingConfig.embeddingDimensions,
     };
     const load = () => {
       applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
       return withEmbeddingQueue(() =>
-        executeWithRetry(() => generateVertexEmbedding(truncatedInput, kind, options), {
+        executeWithRetry(() => generateGoogleCloudEmbedding(truncatedInput, kind, options), {
           provider,
           model: options.model,
         }),
@@ -1338,8 +1338,8 @@ const embeddingConfigIdentity = (config: SmartRoutingConfig): string =>
     config.enabled,
     config.dbUrl,
     config.embeddingProvider,
-    config.vertexProject,
-    config.vertexLocation,
+    config.googleCloudProject,
+    config.googleCloudLocation,
     config.embeddingModel,
     config.embeddingDimensions,
     config.embeddingDimensionsApiPassthrough,

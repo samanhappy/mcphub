@@ -22,9 +22,7 @@ const SMART_ROUTING_ENV_VARS = [
   'DB_URL',
   'SMART_ROUTING_BASE_PACING_DELAY_MS',
   'SMART_ROUTING_EMBEDDING_PROVIDER',
-  'VERTEX_PROJECT_ID',
   'GOOGLE_CLOUD_PROJECT',
-  'VERTEX_LOCATION',
   'GOOGLE_CLOUD_LOCATION',
   'SMART_ROUTING_EMBEDDING_ENCODING_FORMAT',
   'EMBEDDING_DIMENSIONS',
@@ -50,14 +48,14 @@ const SMART_ROUTING_ENV_VARS = [
 
 describe('smartRouting config resolution', () => {
   it(
-    'resolves Google Cloud Gemini and preserves the existing index identity',
+    'resolves Google Cloud Gemini with a Google-named index identity',
     async () => {
       process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
-      process.env.VERTEX_PROJECT_ID = 'project-123';
+      process.env.GOOGLE_CLOUD_PROJECT = 'project-123';
       const config = await getSmartRoutingConfig();
       expect(config.embeddingProvider).toBe('google_gemini');
       expect(persistedEmbeddingModel(config)).toBe(
-        'vertex_ai:project-123:us-central1:text-embedding-3-small:default',
+        'google_gemini:project-123:us-central1:text-embedding-3-small:default',
       );
     },
   );
@@ -69,14 +67,14 @@ describe('smartRouting config resolution', () => {
     expect((await getSmartRoutingConfig()).embeddingProvider).toBe('openai');
   });
 
-  it('resolves Vertex ADC provider and project/location env', async () => {
+  it('resolves Google Cloud ADC provider and project/location env', async () => {
     process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
-    process.env.VERTEX_PROJECT_ID = 'project-123';
-    process.env.VERTEX_LOCATION = 'us-central1';
+    process.env.GOOGLE_CLOUD_PROJECT = 'project-123';
+    process.env.GOOGLE_CLOUD_LOCATION = 'us-central1';
     const config = await getSmartRoutingConfig();
     expect(config.embeddingProvider).toBe('google_gemini');
-    expect(config.vertexProject).toBe('project-123');
-    expect(config.vertexLocation).toBe('us-central1');
+    expect(config.googleCloudProject).toBe('project-123');
+    expect(config.googleCloudLocation).toBe('us-central1');
   });
 
   const originalEnv = process.env;
@@ -338,8 +336,8 @@ describe('smartRouting config resolution', () => {
         enabled: false,
         dbUrl: '',
         basePacingDelayMs: 0,
-        vertexProject: '',
-        vertexLocation: 'us-central1',
+        googleCloudProject: '',
+        googleCloudLocation: 'us-central1',
         embeddingProvider: 'openai',
         embeddingEncodingFormat: 'auto',
         embeddingDimensions: undefined,

@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 
-export interface VertexEmbeddingOptions {
+export interface GoogleCloudEmbeddingOptions {
   project: string;
   location: string;
   model: string;
@@ -8,13 +8,13 @@ export interface VertexEmbeddingOptions {
 }
 
 /** Uses ADC, including Workload Identity Federation on GKE; no API key is required. */
-export async function generateVertexEmbedding(
+export async function generateGoogleCloudEmbedding(
   text: string,
   kind: 'query' | 'document',
-  options: VertexEmbeddingOptions,
+  options: GoogleCloudEmbeddingOptions,
 ): Promise<number[]> {
   if (!options.project || !options.location || !options.model) {
-    throw new Error('Vertex project, location and embedding model are required');
+    throw new Error('Google Cloud project, location and embedding model are required');
   }
   const client = new GoogleGenAI({
     vertexai: true,
@@ -35,7 +35,7 @@ export async function generateVertexEmbedding(
     values.some((value) => !Number.isFinite(value)) ||
     (options.dimensions !== undefined && values.length !== options.dimensions)
   ) {
-    throw new Error('Vertex AI returned an invalid embedding');
+    throw new Error('Google Cloud Gemini returned an invalid embedding');
   }
   return values;
 }

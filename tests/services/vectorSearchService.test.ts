@@ -1,6 +1,6 @@
-const mockVertexEmbedding = jest.fn();
-jest.mock('../../src/services/vertexEmbeddingService.js', () => ({
-  generateVertexEmbedding: mockVertexEmbedding,
+const mockGoogleCloudEmbedding = jest.fn();
+jest.mock('../../src/services/googleCloudEmbeddingService.js', () => ({
+  generateGoogleCloudEmbedding: mockGoogleCloudEmbedding,
 }));
 
 const mockVectorRepository = {
@@ -90,22 +90,22 @@ import { QueryEmbeddingCache } from '../../src/services/queryEmbeddingCache.js';
 import { createHash } from 'node:crypto';
 
 describe('vectorSearchService', () => {
-  it('uses Vertex ADC for query embeddings and caches by project and location', async () => {
+  it('uses Google Cloud ADC for query embeddings and caches by project and location', async () => {
     mockGetSmartRoutingConfig.mockResolvedValue({
       enabled: true,
       dbUrl: 'postgres://localhost/test',
       embeddingProvider: 'google_gemini',
-      vertexProject: 'nitraai',
-      vertexLocation: 'us-central1',
+      googleCloudProject: 'nitraai',
+      googleCloudLocation: 'us-central1',
       embeddingModel: 'gemini-embedding-001',
       embeddingDimensions: 768,
     });
-    mockVertexEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
+    mockGoogleCloudEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
     mockVectorRepository.searchSimilar.mockResolvedValue([]);
     await searchToolsByVector('find pod logs');
     await searchToolsByVector('find pod logs');
-    expect(mockVertexEmbedding).toHaveBeenCalledTimes(1);
-    expect(mockVertexEmbedding).toHaveBeenCalledWith('find pod logs', 'query', {
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(1);
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledWith('find pod logs', 'query', {
       project: 'nitraai',
       location: 'us-central1',
       model: 'gemini-embedding-001',
@@ -115,13 +115,13 @@ describe('vectorSearchService', () => {
       enabled: true,
       dbUrl: 'postgres://localhost/test',
       embeddingProvider: 'google_gemini',
-      vertexProject: 'another-project',
-      vertexLocation: 'us-central1',
+      googleCloudProject: 'another-project',
+      googleCloudLocation: 'us-central1',
       embeddingModel: 'gemini-embedding-001',
       embeddingDimensions: 768,
     });
     await searchToolsByVector('find pod logs');
-    expect(mockVertexEmbedding).toHaveBeenCalledTimes(2);
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(2);
   });
 
   beforeEach(() => {

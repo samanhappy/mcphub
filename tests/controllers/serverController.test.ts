@@ -868,7 +868,7 @@ describe('serverController - getAllSettings', () => {
 
       expect(persisted.smartRouting.envOverriddenFields).toBeUndefined();
     });
-    it('shows the effective Vertex provider and model without changing stored settings', async () => {
+    it('shows the effective Google Cloud provider and model without changing stored settings', async () => {
       const oldProvider = process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
       const oldModel = process.env.EMBEDDING_MODEL;
       process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
@@ -943,65 +943,65 @@ describe('serverController - updateSystemConfig', () => {
     mockSystemConfigDao.update.mockResolvedValue(true);
   });
 
-  it('rejects clearing the project in a partial update while Vertex routing is enabled', async () => {
+  it('rejects clearing the project in a partial update while Google Cloud routing is enabled', async () => {
     const config = {
       enabled: true,
       dbUrl: 'postgres://localhost/test',
       embeddingProvider: 'google_gemini',
-      vertexProject: 'project',
-      vertexLocation: 'us-central1',
+      googleCloudProject: 'project',
+      googleCloudLocation: 'us-central1',
       embeddingModel: 'gemini-embedding-001',
     };
     mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
-    mockRequest.body = { smartRouting: { vertexProject: '' } };
+    mockRequest.body = { smartRouting: { googleCloudProject: '' } };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);
     expect(mockStatus).toHaveBeenCalledWith(400);
     expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
-    expect(config.vertexProject).toBe('project');
+    expect(config.googleCloudProject).toBe('project');
   });
 
   it('allows clearing the stored project if an environment override still provides one', async () => {
-    const previous = process.env.VERTEX_PROJECT_ID;
-    process.env.VERTEX_PROJECT_ID = 'environment-project';
+    const previous = process.env.GOOGLE_CLOUD_PROJECT;
+    process.env.GOOGLE_CLOUD_PROJECT = 'environment-project';
     mockSystemConfigDao.get.mockResolvedValue({
       smartRouting: {
         enabled: true,
         dbUrl: 'postgres://localhost/test',
         embeddingProvider: 'google_gemini',
-        vertexProject: 'stored-project',
-        vertexLocation: 'us-central1',
+        googleCloudProject: 'stored-project',
+        googleCloudLocation: 'us-central1',
         embeddingModel: 'gemini-embedding-001',
       },
     });
-    mockRequest.body = { smartRouting: { vertexProject: '' } };
+    mockRequest.body = { smartRouting: { googleCloudProject: '' } };
     try {
       await updateSystemConfig(mockRequest as Request, mockResponse as Response);
       expect(mockStatus).not.toHaveBeenCalledWith(400);
       expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
-        expect.objectContaining({ smartRouting: expect.objectContaining({ vertexProject: '' }) }),
+        expect.objectContaining({ smartRouting: expect.objectContaining({ googleCloudProject: '' }) }),
       );
     } finally {
-      if (previous === undefined) delete process.env.VERTEX_PROJECT_ID;
-      else process.env.VERTEX_PROJECT_ID = previous;
+      if (previous === undefined) delete process.env.GOOGLE_CLOUD_PROJECT;
+      else process.env.GOOGLE_CLOUD_PROJECT = previous;
     }
   });
 
-  it('allows clearing the stored project when Vertex routing is disabled', async () => {
+  it('allows clearing the stored project when Google Cloud routing is disabled', async () => {
     mockSystemConfigDao.get.mockResolvedValue({
       smartRouting: {
         enabled: false,
         dbUrl: 'postgres://localhost/test',
         embeddingProvider: 'google_gemini',
-        vertexProject: 'stored-project',
-        vertexLocation: 'us-central1',
+        googleCloudProject: 'stored-project',
+        googleCloudLocation: 'us-central1',
         embeddingModel: 'gemini-embedding-001',
       },
     });
-    mockRequest.body = { smartRouting: { vertexProject: '' } };
+    mockRequest.body = { smartRouting: { googleCloudProject: '' } };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);
     expect(mockStatus).not.toHaveBeenCalledWith(400);
     expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
-      expect.objectContaining({ smartRouting: expect.objectContaining({ vertexProject: '' }) }),
+      expect.objectContaining({ smartRouting: expect.objectContaining({ googleCloudProject: '' }) }),
     );
   });
 

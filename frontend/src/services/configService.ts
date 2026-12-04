@@ -25,8 +25,8 @@ export interface SystemConfig {
     dbUrl?: string;
     basePacingDelayMs?: number;
     embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
-    vertexProject?: string;
-    vertexLocation?: string;
+    googleCloudProject?: string;
+    googleCloudLocation?: string;
     embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
     embeddingDimensions?: number;
     embeddingDimensionsApiPassthrough?: boolean;

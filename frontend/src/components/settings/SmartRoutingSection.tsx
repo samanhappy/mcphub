@@ -187,8 +187,8 @@ type SmartRoutingFormValues = {
   dbUrl: string;
   basePacingDelayMs: string;
   embeddingProvider: 'openai' | 'azure_openai' | 'google_gemini';
-  vertexProject: string;
-  vertexLocation: string;
+  googleCloudProject: string;
+  googleCloudLocation: string;
   embeddingProviderPreset: EmbeddingProviderPresetId;
   embeddingEncodingFormat: 'auto' | 'base64' | 'float';
   embeddingDimensions: string;
@@ -245,8 +245,8 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           : smartRoutingConfig.embeddingProvider === 'azure_openai'
             ? 'azure_openai'
             : 'openai',
-      vertexProject: smartRoutingConfig.vertexProject || '',
-      vertexLocation: smartRoutingConfig.vertexLocation || 'us-central1',
+      googleCloudProject: smartRoutingConfig.googleCloudProject || '',
+      googleCloudLocation: smartRoutingConfig.googleCloudLocation || 'us-central1',
       embeddingProviderPreset: getEmbeddingProviderPresetId(
         smartRoutingConfig.llmProviderBaseUrl || '',
         smartRoutingConfig.embeddingModel || '',
@@ -439,10 +439,10 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
     if (v.llmProviderBaseUrl !== smartRoutingConfig.llmProviderBaseUrl) {
       updates.llmProviderBaseUrl = v.llmProviderBaseUrl;
     }
-    if (v.vertexProject !== (smartRoutingConfig.vertexProject || ''))
-      updates.vertexProject = v.vertexProject;
-    if (v.vertexLocation !== (smartRoutingConfig.vertexLocation || 'us-central1'))
-      updates.vertexLocation = v.vertexLocation;
+    if (v.googleCloudProject !== (smartRoutingConfig.googleCloudProject || ''))
+      updates.googleCloudProject = v.googleCloudProject;
+    if (v.googleCloudLocation !== (smartRoutingConfig.googleCloudLocation || 'us-central1'))
+      updates.googleCloudLocation = v.googleCloudLocation;
     if (v.llmProviderApiKey !== smartRoutingConfig.llmProviderApiKey) {
       updates.llmProviderApiKey = v.llmProviderApiKey;
     }
@@ -535,8 +535,8 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
     if (!currentDbUrl) missingFields.push(t('settings.dbUrl') || 'Database URL');
 
     if (v.embeddingProvider === 'google_gemini') {
-      if (!v.vertexProject.trim()) missingFields.push(t('settings.vertexProject'));
-      if (!v.vertexLocation.trim()) missingFields.push(t('settings.vertexLocation'));
+      if (!v.googleCloudProject.trim()) missingFields.push(t('settings.googleCloudProject'));
+      if (!v.googleCloudLocation.trim()) missingFields.push(t('settings.googleCloudLocation'));
       if (!v.embeddingModel.trim()) missingFields.push(t('settings.embeddingModel'));
     } else if (v.embeddingProvider === 'azure_openai') {
       const endpoint = v.azureOpenaiEndpoint || smartRoutingConfig.azureOpenaiEndpoint;
@@ -741,7 +741,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
 
         <SettingsAlert variant="info">
           {draft.values.embeddingProvider === 'google_gemini'
-            ? t('settings.vertexAdcDescription')
+            ? t('settings.googleCloudAdcDescription')
             : t('settings.smartRoutingRequiredFields')}
         </SettingsAlert>
 
@@ -877,29 +877,29 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           ) : draft.values.embeddingProvider === 'google_gemini' ? (
             <div className="grid gap-3 md:grid-cols-2">
               <SettingsRow
-                htmlFor="sr-vertex-project"
-                label={t('settings.vertexProject')}
+                htmlFor="sr-google-cloud-project"
+                label={t('settings.googleCloudProject')}
                 required
-                warning={renderEnvOverrideWarning('vertexProject')}
+                warning={renderEnvOverrideWarning('googleCloudProject')}
               >
                 <input
-                  id="sr-vertex-project"
-                  value={draft.values.vertexProject}
-                  onChange={(e) => setField('vertexProject', e.target.value)}
+                  id="sr-google-cloud-project"
+                  value={draft.values.googleCloudProject}
+                  onChange={(e) => setField('googleCloudProject', e.target.value)}
                   className={`${settingsInputClass} mono`}
                   disabled={busy}
                 />
               </SettingsRow>
               <SettingsRow
-                htmlFor="sr-vertex-location"
-                label={t('settings.vertexLocation')}
+                htmlFor="sr-google-cloud-location"
+                label={t('settings.googleCloudLocation')}
                 required
-                warning={renderEnvOverrideWarning('vertexLocation')}
+                warning={renderEnvOverrideWarning('googleCloudLocation')}
               >
                 <input
-                  id="sr-vertex-location"
-                  value={draft.values.vertexLocation}
-                  onChange={(e) => setField('vertexLocation', e.target.value)}
+                  id="sr-google-cloud-location"
+                  value={draft.values.googleCloudLocation}
+                  onChange={(e) => setField('googleCloudLocation', e.target.value)}
                   className={`${settingsInputClass} mono`}
                   disabled={busy}
                 />
@@ -919,7 +919,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   disabled={busy}
                 />
               </SettingsRow>
-              <p className="text-sm text-muted-foreground">{t('settings.vertexAdcDescription')}</p>
+              <p className="text-sm text-muted-foreground">
+                {t('settings.googleCloudAdcDescription')}
+              </p>
             </div>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">

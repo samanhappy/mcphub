@@ -523,8 +523,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
                 ...(smartRoutingEnvOverriddenFields.some(({ field }) => field === 'embeddingModel')
                   ? { embeddingModel: effectiveSmartRoutingConfig.embeddingModel }
                   : {}),
-                vertexProject: effectiveSmartRoutingConfig.vertexProject,
-                vertexLocation: effectiveSmartRoutingConfig.vertexLocation,
+                googleCloudProject: effectiveSmartRoutingConfig.googleCloudProject,
+                googleCloudLocation: effectiveSmartRoutingConfig.googleCloudLocation,
                 codeMode: normalizeCodeModeConfig(
                   systemConfig.smartRouting.codeMode ?? effectiveSmartRoutingConfig.codeMode,
                 ),
@@ -2648,8 +2648,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof smartRouting.basePacingDelayMs === 'number' ||
         smartRouting.basePacingDelayMs === null ||
         typeof smartRouting.embeddingProvider === 'string' ||
-        typeof smartRouting.vertexProject === 'string' ||
-        typeof smartRouting.vertexLocation === 'string' ||
+        typeof smartRouting.googleCloudProject === 'string' ||
+        typeof smartRouting.googleCloudLocation === 'string' ||
         typeof smartRouting.embeddingEncodingFormat === 'string' ||
         typeof smartRouting.embeddingDimensions === 'number' ||
         smartRouting.embeddingDimensions === null ||
@@ -2795,8 +2795,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       if (
         effective.enabled &&
         effective.embeddingProvider === 'google_gemini' &&
-        (!effective.vertexProject?.trim() ||
-          !effective.vertexLocation?.trim() ||
+        (!effective.googleCloudProject?.trim() ||
+          !effective.googleCloudLocation?.trim() ||
           !effective.embeddingModel?.trim())
       ) {
         res.status(400).json({
@@ -3052,15 +3052,13 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
           if (effectiveProvider === 'google_gemini') {
             const project =
-              process.env.VERTEX_PROJECT_ID ||
               process.env.GOOGLE_CLOUD_PROJECT ||
-              smartRouting.vertexProject ||
-              systemConfig.smartRouting.vertexProject;
+              smartRouting.googleCloudProject ||
+              systemConfig.smartRouting.googleCloudProject;
             const location =
-              process.env.VERTEX_LOCATION ||
               process.env.GOOGLE_CLOUD_LOCATION ||
-              smartRouting.vertexLocation ||
-              systemConfig.smartRouting.vertexLocation ||
+              smartRouting.googleCloudLocation ||
+              systemConfig.smartRouting.googleCloudLocation ||
               'us-central1';
             const model =
               process.env.EMBEDDING_MODEL ||
@@ -3135,11 +3133,11 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       } else if (smartRouting.basePacingDelayMs === null) {
         systemConfig.smartRouting.basePacingDelayMs = undefined;
       }
-      if (typeof smartRouting.vertexProject === 'string') {
-        systemConfig.smartRouting.vertexProject = smartRouting.vertexProject.trim();
+      if (typeof smartRouting.googleCloudProject === 'string') {
+        systemConfig.smartRouting.googleCloudProject = smartRouting.googleCloudProject.trim();
       }
-      if (typeof smartRouting.vertexLocation === 'string') {
-        systemConfig.smartRouting.vertexLocation = smartRouting.vertexLocation.trim();
+      if (typeof smartRouting.googleCloudLocation === 'string') {
+        systemConfig.smartRouting.googleCloudLocation = smartRouting.googleCloudLocation.trim();
       }
       if (typeof smartRouting.llmProviderBaseUrl === 'string') {
         systemConfig.smartRouting.llmProviderBaseUrl = smartRouting.llmProviderBaseUrl?.trim();
@@ -3299,8 +3297,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         previousSmartRoutingConfig.dbUrl !== systemConfig.smartRouting.dbUrl ||
         previousSmartRoutingConfig.embeddingProvider !==
           systemConfig.smartRouting.embeddingProvider ||
-        previousSmartRoutingConfig.vertexProject !== systemConfig.smartRouting.vertexProject ||
-        previousSmartRoutingConfig.vertexLocation !== systemConfig.smartRouting.vertexLocation ||
+        previousSmartRoutingConfig.googleCloudProject !==
+          systemConfig.smartRouting.googleCloudProject ||
+        previousSmartRoutingConfig.googleCloudLocation !==
+          systemConfig.smartRouting.googleCloudLocation ||
         previousSmartRoutingConfig.embeddingEncodingFormat !==
           systemConfig.smartRouting.embeddingEncodingFormat ||
         previousSmartRoutingConfig.embeddingDimensions !==

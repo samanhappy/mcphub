@@ -92,8 +92,8 @@ export interface SmartRoutingConfig {
   dbUrl: string;
   basePacingDelayMs?: number | null;
   embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
-  vertexProject?: string;
-  vertexLocation?: string;
+  googleCloudProject?: string;
+  googleCloudLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   embeddingDimensions?: number | null;
   embeddingDimensionsApiPassthrough: boolean;

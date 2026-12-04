@@ -398,8 +398,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
               : sr.embeddingProvider === 'azure_openai'
                 ? 'azure_openai'
                 : 'openai',
-          vertexProject: sr.vertexProject || '',
-          vertexLocation: sr.vertexLocation || 'us-central1',
+          googleCloudProject: sr.googleCloudProject || '',
+          googleCloudLocation: sr.googleCloudLocation || 'us-central1',
           embeddingEncodingFormat:
             sr.embeddingEncodingFormat === 'base64'
               ? 'base64'

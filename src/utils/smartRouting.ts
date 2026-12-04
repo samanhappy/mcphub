@@ -27,8 +27,8 @@ export interface SmartRoutingConfig {
    */
   basePacingDelayMs?: number;
   embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
-  vertexProject?: string;
-  vertexLocation?: string;
+  googleCloudProject?: string;
+  googleCloudLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   /**
    * Optional output dimensionality passed to providers that support it.
@@ -253,23 +253,21 @@ export async function getSmartRoutingConfig(
       },
     ),
 
-    vertexProject: cfg(
-      'vertexProject',
+    googleCloudProject: cfg(
+      'googleCloudProject',
       {
-        VERTEX_PROJECT_ID: process.env.VERTEX_PROJECT_ID,
         GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
       },
-      smartRoutingSettings.vertexProject,
+      smartRoutingSettings.googleCloudProject,
       '',
       expandEnvVars,
     ),
-    vertexLocation: cfg(
-      'vertexLocation',
+    googleCloudLocation: cfg(
+      'googleCloudLocation',
       {
-        VERTEX_LOCATION: process.env.VERTEX_LOCATION,
         GOOGLE_CLOUD_LOCATION: process.env.GOOGLE_CLOUD_LOCATION,
       },
-      smartRoutingSettings.vertexLocation,
+      smartRoutingSettings.googleCloudLocation,
       'us-central1',
       expandEnvVars,
     ),
@@ -695,7 +693,7 @@ export function parseBooleanEnvVar(value: string): boolean {
 /** Identity of the embedding space persisted in the vector store. */
 export const persistedEmbeddingModel = (config: SmartRoutingConfig): string => {
   if (config.embeddingProvider === 'google_gemini') {
-    return `vertex_ai:${config.vertexProject}:${config.vertexLocation}:${config.embeddingModel}:${config.embeddingDimensions ?? 'default'}`;
+    return `google_gemini:${config.googleCloudProject}:${config.googleCloudLocation}:${config.embeddingModel}:${config.embeddingDimensions ?? 'default'}`;
   }
   if (config.embeddingProvider === 'azure_openai') {
     return config.azureOpenaiEmbeddingModel?.trim() || 'text-embedding-3-small';
