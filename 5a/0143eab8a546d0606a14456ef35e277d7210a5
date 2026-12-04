@@ -1,0 +1,18 @@
+src/services/openApiGeneratorService.ts
+  h_18676a549cd52a 324-331
+tests/integration/authz-route-parity.test.ts
+  h_18676a549cd52a 82,275,307,808-882
+tests/services/openApiGeneratorService.test.ts
+  h_18676a549cd52a 349-381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a0143eab8a546d0606a14456ef35e277d7210a5",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
