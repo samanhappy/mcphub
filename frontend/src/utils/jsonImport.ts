@@ -36,6 +36,7 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'headers',
   'options',
   'openapi',
+  'graphql',
   'oauth',
   'enabled',
   'visibility',
@@ -110,6 +111,17 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
     } else if (config.type === 'openapi') {
       normalizedConfig.type = 'openapi';
       normalizedConfig.openapi = config.openapi;
+    } else if (config.type === 'graphql') {
+      normalizedConfig.type = 'graphql';
+      normalizedConfig.graphql = config.graphql;
+      if (!config.url) {
+        issues.push({
+          name,
+          message: `"graphql" servers require a "url" field for the endpoint.`,
+        });
+        continue;
+      }
+      normalizedConfig.url = config.url;
     } else if (config.type === undefined || config.type === 'stdio') {
       // A url without a recognized remote type is a common mistake (e.g.
       // "type":"http"). Only treat as stdio when there is no url.
@@ -140,7 +152,7 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       // Unknown/unsupported type such as "http".
       const suggestion = REMOTE_TYPES.includes(String(config.type))
         ? ''
-        : ` Did you mean "streamable-http"? Supported types: stdio, sse, streamable-http, openapi.`;
+        : ` Did you mean "streamable-http"? Supported types: stdio, sse, streamable-http, openapi, graphql.`;
       issues.push({
         name,
         message: `unsupported type "${config.type}".${suggestion}`,

@@ -29,6 +29,7 @@ const TEMPLATE_VERSION = '1.0';
 type TemplateOAuthConfig = NonNullable<TemplateServerConfig['oauth']>;
 type TemplateOpenApiConfig = NonNullable<TemplateServerConfig['openapi']>;
 type TemplateOpenApiSecurityConfig = NonNullable<TemplateOpenApiConfig['security']>;
+type TemplateGraphQLConfig = NonNullable<TemplateServerConfig['graphql']>;
 
 function extractPlaceholderName(value: string): string | null {
   const match = value.match(/^\$\{(.+)\}$/);
@@ -386,6 +387,30 @@ function serverConfigToTemplate(config: ServerConfig): {
       templateConfig.openapi.specSecurity = sanitized;
       envVars.push(...placeholders);
     }
+  }
+
+  if (config.graphql) {
+    const graphql: TemplateGraphQLConfig = {};
+    if (config.graphql.schema) graphql.schema = config.graphql.schema;
+    if (config.graphql.schemaPath) graphql.schemaPath = config.graphql.schemaPath;
+    if (config.graphql.root) graphql.root = config.graphql.root;
+    if (config.graphql.passthroughHeaders) {
+      graphql.passthroughHeaders = [...config.graphql.passthroughHeaders];
+    }
+    if (config.graphql.operations) {
+      graphql.operations = config.graphql.operations.map((operation) => ({ ...operation }));
+    }
+    if (config.graphql.security) {
+      // Same credential shape as OpenAPI, so the same stripping rules apply; a
+      // distinct prefix keeps a server's two slots from sharing an env var.
+      const { sanitized, placeholders } = stripOpenApiSecuritySecrets(
+        config.graphql.security,
+        'GRAPHQL',
+      );
+      graphql.security = sanitized;
+      envVars.push(...placeholders);
+    }
+    templateConfig.graphql = graphql;
   }
 
   return { templateConfig, envVars };

@@ -241,6 +241,76 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
   return openapi;
 };
 
+const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig['graphql']> => {
+  const graphql: NonNullable<ServerConfig['graphql']> = {
+    passthroughHeaders: parseCommaSeparatedList(formData.graphql?.passthroughHeaders),
+  };
+
+  if (formData.graphql?.schemaInputMode === 'path') {
+    graphql.schemaPath = formData.graphql.schemaPath?.trim() || '';
+  } else {
+    graphql.schema = formData.graphql?.schema || '';
+  }
+
+  // The root bounds every file-backed source, so an operation that reads from a
+  // file needs it even when the schema itself is inline.
+  const root = formData.graphql?.root?.trim();
+  if (root) {
+    graphql.root = root;
+  }
+
+  const operations = (formData.graphql?.operations ?? []).map((operation) => ({
+    ...(operation.inputMode === 'path'
+      ? { path: operation.path?.trim() || undefined }
+      : { document: operation.document?.trim() || undefined }),
+    description: operation.description?.trim() || undefined,
+  }));
+  if (operations.length > 0) {
+    graphql.operations = operations;
+  }
+
+  const securityType = formData.graphql?.securityType;
+  if (securityType && securityType !== 'none') {
+    const oauth2TokenUrl = formData.graphql?.oauth2TokenUrl?.trim();
+    const oauth2ClientId = formData.graphql?.oauth2ClientId?.trim();
+    const oauth2ClientSecret = formData.graphql?.oauth2ClientSecret?.trim();
+    const oauth2Token = formData.graphql?.oauth2Token?.trim();
+
+    graphql.security = {
+      type: securityType,
+      ...(securityType === 'apiKey' && {
+        apiKey: {
+          name: formData.graphql?.apiKeyName || '',
+          in: formData.graphql?.apiKeyIn || 'header',
+          value: formData.graphql?.apiKeyValue || '',
+        },
+      }),
+      ...(securityType === 'http' && {
+        http: {
+          scheme: formData.graphql?.httpScheme || 'bearer',
+          credentials: formData.graphql?.httpCredentials || '',
+        },
+      }),
+      ...(securityType === 'oauth2' && {
+        oauth2: {
+          ...(oauth2TokenUrl && { tokenUrl: oauth2TokenUrl }),
+          ...(oauth2ClientId && { clientId: oauth2ClientId }),
+          ...(oauth2ClientSecret && { clientSecret: oauth2ClientSecret }),
+          ...(oauth2Token && { token: oauth2Token }),
+        },
+      }),
+      ...(securityType === 'openIdConnect' && {
+        openIdConnect: {
+          url: formData.graphql?.openIdConnectUrl || '',
+          token: formData.graphql?.openIdConnectToken || '',
+        },
+      }),
+    };
+  }
+
+  return graphql;
+};
+
 export const buildServerPayload = ({
   formData,
   serverType,
@@ -296,7 +366,11 @@ export const buildServerPayload = ({
     staging: formData.staging,
   };
 
-  if (serverType === 'openapi') {
+  if (serverType === 'graphql') {
+    config.url = formData.graphql?.endpoint?.trim() || '';
+    config.headers = headers;
+    config.graphql = buildGraphQLConfig(formData);
+  } else if (serverType === 'openapi') {
     config.headers = headers;
     config.openapi = buildOpenApiConfig(formData);
     if (formData.oauth?.identityMode === 'personal')

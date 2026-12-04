@@ -371,5 +371,12 @@ export const resolveCredentialBinding = async (
         (name) => !boundHeaders.has(name.toLowerCase()),
       ),
     };
+  if (config.graphql)
+    resolved.graphql = {
+      ...config.graphql,
+      passthroughHeaders: config.graphql.passthroughHeaders?.filter(
+        (name) => !boundHeaders.has(name.toLowerCase()),
+      ),
+    };
   return { config: resolved, revision: binding.encryptedValues };
 };

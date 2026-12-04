@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EnvVar, OpenApiToolStats, ServerFormData } from '@/types';
+import type { EnvVar, GraphQLToolStats, OpenApiToolStats, ServerFormData } from '@/types';
 import TagInput from '../ui/TagInput';
 import { SERVER_NAME_MAX_LENGTH, SERVER_NAME_PATTERN } from '../../utils/serverName';
 import { OPENAPI_STATS_WARN_TOKENS, formatBytes, formatTokens } from '../../utils/contextCost';
@@ -14,6 +14,7 @@ import {
   SectionCard,
   ServerTypeSelector,
 } from './FormPrimitives';
+import { GraphQLConnectionFields } from './GraphQLConnectionFields';
 
 interface ConnectionSectionProps {
   formData: ServerFormData;
@@ -21,6 +22,7 @@ interface ConnectionSectionProps {
   serverType: ServerType;
   onServerTypeChange: (type: ServerType) => void;
   canInstallStdio: boolean;
+  canUseLocalFiles: boolean;
   isEdit: boolean;
   enforceNamePattern: boolean;
   tagSuggestions: string[];
@@ -36,6 +38,10 @@ interface ConnectionSectionProps {
   openApiStats: OpenApiToolStats | null;
   openApiStatsLoading: boolean;
   openApiStatsUnavailable: boolean;
+  graphQLSourcePresent: boolean;
+  graphQLStats: GraphQLToolStats | null;
+  graphQLStatsLoading: boolean;
+  graphQLStatsUnavailable: boolean;
   onFieldMutated: () => void;
 }
 
@@ -45,6 +51,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
   serverType,
   onServerTypeChange,
   canInstallStdio,
+  canUseLocalFiles,
   isEdit,
   enforceNamePattern,
   tagSuggestions,
@@ -60,6 +67,10 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
   openApiStats,
   openApiStatsLoading,
   openApiStatsUnavailable,
+  graphQLSourcePresent,
+  graphQLStats,
+  graphQLStatsLoading,
+  graphQLStatsUnavailable,
   onFieldMutated,
 }) => {
   const { t } = useTranslation();
@@ -179,7 +190,23 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
         </div>
 
         <div className="pt-3 border-t border-[var(--hub-line-2)] space-y-4">
-          {serverType === 'openapi' ? (
+          {serverType === 'graphql' ? (
+            <GraphQLConnectionFields
+              formData={formData}
+              setFormData={setFormData}
+              canUseLocalFiles={canUseLocalFiles}
+              headerVars={headerVars}
+              onAddHeaderVar={onAddHeaderVar}
+              onHeaderVarChange={onHeaderVarChange}
+              onRemoveHeaderVar={onRemoveHeaderVar}
+              graphQLSourcePresent={graphQLSourcePresent}
+              graphQLStats={graphQLStats}
+              graphQLStatsLoading={graphQLStatsLoading}
+              graphQLStatsUnavailable={graphQLStatsUnavailable}
+              isEdit={isEdit}
+              onFieldMutated={onFieldMutated}
+            />
+          ) : serverType === 'openapi' ? (
             <>
               <div>
                 <FieldLabel>{t('server.openapi.inputMode')}</FieldLabel>

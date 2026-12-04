@@ -251,9 +251,9 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       }
       const expandedConf = await expandServerConfig(rawConfig);
 
-      // startOnDemand is a stdio-only optimisation; OpenAPI/HTTP servers have no
-      // deferred process to spawn, so there is nothing to wake.
-      if (expandedConf.type === 'openapi') {
+      // startOnDemand is a stdio-only optimisation; OpenAPI/GraphQL/HTTP servers
+      // have no deferred process to spawn, so there is nothing to wake.
+      if (expandedConf.type === 'openapi' || expandedConf.type === 'graphql') {
         return;
       }
 

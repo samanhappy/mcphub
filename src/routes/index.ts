@@ -29,6 +29,7 @@ import {
   createServer,
   batchCreateServers,
   previewOpenApiToolStatsHandler,
+  previewGraphQLToolStatsHandler,
   updateServer,
   deleteServer,
   toggleServer,
@@ -375,6 +376,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/servers', createServer);
   authenticatedRouter.post('/servers/batch', batchCreateServers);
   authenticatedRouter.post('/servers/openapi/tool-stats', previewOpenApiToolStatsHandler);
+  authenticatedRouter.post('/servers/graphql/tool-stats', previewGraphQLToolStatsHandler);
   authenticatedRouter.put('/servers/:name', updateServer);
   authenticatedRouter.delete('/servers/:name', deleteServer);
   authenticatedRouter.post('/servers/:name/toggle', toggleServer);
