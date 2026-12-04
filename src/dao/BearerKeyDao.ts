@@ -215,7 +215,8 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
   }
 
   private async saveKeys(keys: BearerKey[]): Promise<void> {
-    const settings = await this.loadSettings();
+    // Read the latest file without an await before replacing only the key list.
+    const settings = this.loadSettingsSync();
     settings.bearerKeys = this.stripOperationalFields(keys);
     await this.saveSettings(settings);
   }

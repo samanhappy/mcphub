@@ -2,7 +2,7 @@ import { validateToolPolicies } from '../utils/toolPolicy.js';
 import type { IGroup, Tool } from '../types/index.js';
 import type { PolicyDecision, ToolPolicyRule } from '../types/toolPolicy.js';
 import { getGroupDao, getServerDao, getSystemConfigDao, type ServerConfigWithName } from '../dao/index.js';
-import { getNameSeparator } from '../config/index.js';
+import { getNameSeparator, getSettingsGeneration } from '../config/index.js';
 import { RequestContextService } from './requestContextService.js';
 import { UserContextService } from './userContextService.js';
 import {
@@ -18,6 +18,7 @@ import {
 } from './authorization/index.js';
 
 const TOOL_POLICY_SERVERS_MEMO_KEY = 'authorization:toolPolicyServers';
+const TOOL_POLICY_GENERATION_MEMO_KEY = 'authorization:toolPolicyGeneration';
 const TOOL_POLICY_GROUP_MEMO_PREFIX = 'authorization:toolPolicyGroup:';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -85,6 +86,11 @@ export const getToolPolicy = async (
 ) => {
   const requestContext = RequestContextService.getInstance();
   const memo = requestContext?.getAuthorizationMemo?.() ?? new Map<string, unknown>();
+  const settingsGeneration = getSettingsGeneration();
+  const memoGeneration = memo.get(TOOL_POLICY_GENERATION_MEMO_KEY);
+  if (memoGeneration !== undefined && memoGeneration !== settingsGeneration) {
+    throw new Error('Tool policy configuration changed during authorization');
+  }
   const rules = await loadRules(memo);
   const subject = {
     username: UserContextService.getInstance()?.getCurrentUser?.()?.username,
@@ -98,6 +104,8 @@ export const getToolPolicy = async (
         (!rule.username || rule.username === subject.username) &&
         (!rule.keyId || rule.keyId === subject.keyId),
     );
+  const hasServerRules = active && rules.some((rule) => rule.serverId !== undefined);
+  if (hasServerRules) memo.set(TOOL_POLICY_GENERATION_MEMO_KEY, settingsGeneration);
   const groupName = route === '$smart' ? undefined : route?.replace(/^\$smart\//, '');
   const group =
     resolvedGroupId === undefined && active && groupName
@@ -107,6 +115,10 @@ export const getToolPolicy = async (
   const serversByName = active
     ? await loadServersByName(memo)
     : new Map<string, ServerConfigWithName>();
+  // A JSON write can change server IDs and their rules together between these DAO reads.
+  if (hasServerRules && settingsGeneration !== getSettingsGeneration()) {
+    throw new Error('Tool policy configuration changed during authorization');
+  }
   const serverId = (name: string) => serversByName.get(name)?.id;
   const routeKind = resolveAuthorizationRouteKind(route, groupId, options?.routeKind);
 
