@@ -6,6 +6,7 @@ import { logger } from '../utils/logger.js';
 import { maskBearerKey, toStoredToken } from '../utils/bearerKeyToken.js';
 import { parseBearerKeyExpiryInput } from '../utils/bearerKeyExpiry.js';
 import { recordAuditEvent } from '../services/auditService.js';
+import { listVisiblePersonalKeyServers } from '../services/personalKeyServerScope.js';
 
 const BEARER_KEY_AUDIT_FIELDS = new Set([
   'name',
@@ -77,17 +78,55 @@ const validateSystemScope = (
   return true;
 };
 
+const personalServerOptions = async (owner: string) => {
+  const user = await getUserDao().findByUsername(owner);
+  const servers = await listVisiblePersonalKeyServers(user ?? null);
+  return servers.map(({ id, name }) => ({ id, name }));
+};
+
+const resolvePersonalServers = async (
+  owner: string,
+  references: unknown,
+  res: Response,
+): Promise<string[] | undefined> => {
+  if (
+    !Array.isArray(references) ||
+    references.length === 0 ||
+    !references.every((reference) => typeof reference === 'string' && reference.trim())
+  ) {
+    res.status(400).json({ success: false, message: 'Select at least one allowed server' });
+    return;
+  }
+  const options = await personalServerOptions(owner);
+  const ids = new Set<string>();
+  for (const reference of references) {
+    const server =
+      options.find(({ id }) => id === reference) ?? options.find(({ name }) => name === reference);
+    if (!server) {
+      res.status(400).json({ success: false, message: 'Allowed server is unavailable' });
+      return;
+    }
+    ids.add(server.id);
+  }
+  return [...ids];
+};
+
 const resolvePersonalScope = async (
   accessType: BearerKeyAccessType | undefined,
   allowedGroups: unknown,
+  allowedServers: unknown,
+  owner: string,
   res: Response,
 ): Promise<Partial<BearerKey> | undefined> => {
-  if (accessType !== 'all' && accessType !== 'groups') {
+  if (accessType !== 'all' && accessType !== 'groups' && accessType !== 'servers') {
     res
       .status(400)
-      .json({ success: false, message: 'Personal keys support only all or groups scope' });
+      .json({ success: false, message: 'Personal keys support all, groups or servers scope' });
     return;
   }
+  const serverIds =
+    accessType === 'servers' ? await resolvePersonalServers(owner, allowedServers, res) : [];
+  if (!serverIds) return;
   const groupIds = new Set<string>();
   if (accessType === 'groups') {
     if (
@@ -115,10 +154,32 @@ const resolvePersonalScope = async (
   return {
     accessType,
     allowedGroups: [...groupIds],
-    allowedServers: [],
+    allowedServers: serverIds,
     excludedGroups: [],
     excludedServers: [],
   };
+};
+
+export const getPersonalBearerKeyServerOptions = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = getAuthenticatedUser(req);
+    const owner = req.query.owner ?? user?.username;
+    if (
+      typeof owner !== 'string' ||
+      !user?.username ||
+      (owner !== user.username && !user.isAdmin)
+    ) {
+      res.status(403).json({ success: false, message: 'Forbidden' });
+      return;
+    }
+    res.json({ success: true, data: await personalServerOptions(owner) });
+  } catch (error) {
+    logger.error('Failed to list personal bearer key servers:', error);
+    res.status(500).json({ success: false, message: 'Failed to list personal bearer key servers' });
+  }
 };
 
 export const getBearerKeys = async (req: Request, res: Response): Promise<void> => {
@@ -187,8 +248,14 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
 
     const resolvedAccessType = kind === 'user' && accessType === undefined ? 'all' : accessType;
     const personalScope =
-      kind === 'user'
-        ? await resolvePersonalScope(resolvedAccessType, allowedGroups, res)
+      kind === 'user' && resolvedOwner
+        ? await resolvePersonalScope(
+            resolvedAccessType,
+            allowedGroups,
+            allowedServers,
+            resolvedOwner,
+            res,
+          )
         : undefined;
     if (kind === 'user' && !personalScope) return;
     if (kind === 'system' && !validateSystemScope(resolvedAccessType, res)) {
@@ -293,10 +360,29 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
       updates.expiresAt = expiryResult.expiresAt;
     }
 
-    if (existing.kind === 'user' && (accessType !== undefined || allowedGroups !== undefined)) {
+    if (
+      existing.kind === 'user' &&
+      existing.owner &&
+      accessType === undefined &&
+      existing.accessType === 'servers' &&
+      allowedServers !== undefined
+    ) {
+      const serverIds = await resolvePersonalServers(existing.owner, allowedServers, res);
+      if (!serverIds) return;
+      updates.allowedServers = serverIds;
+    } else if (
+      existing.kind === 'user' &&
+      existing.owner &&
+      (accessType !== undefined ||
+        (existing.accessType === 'groups' && allowedGroups !== undefined))
+    ) {
       const scope = await resolvePersonalScope(
         accessType === undefined ? existing.accessType : accessType,
         allowedGroups === undefined ? existing.allowedGroups : allowedGroups,
+        allowedServers === undefined && existing.accessType === 'servers'
+          ? existing.allowedServers
+          : allowedServers,
+        existing.owner,
         res,
       );
       if (!scope) return;

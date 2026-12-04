@@ -1138,6 +1138,7 @@
     "bearerKeyKindUser": "Utilisateur",
     "bearerKeyOwner": "Propriétaire",
     "bearerKeySelectOwner": "Sélectionner un utilisateur...",
+    "bearerKeyPersonalServerScopeHint": "Cette clé donne accès aux serveurs sélectionnés via le point d’accès partagé /mcp, dans la limite des permissions actuelles du propriétaire.",
     "bearerKeyPersonalScopeHint": "Les clés personnelles héritent de vos permissions. Les groupes sélectionnés limitent la clé à leurs points d’accès, routage intelligent compris ; les accès globaux et directs aux serveurs sont refusés.",
     "bearerKeyAccessUserVisibility": "Visibilité de l’utilisateur",
     "bearerKeyShownOnce": "Copiez ce jeton maintenant. Il ne sera plus affiché.",

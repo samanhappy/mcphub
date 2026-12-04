@@ -369,6 +369,7 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
     let updatedCount = 0;
 
     for (const key of keys) {
+      if (key.kind === 'user' && key.accessType === 'servers') continue;
       let updated = false;
 
       for (const field of ['allowedServers', 'excludedServers'] as const) {

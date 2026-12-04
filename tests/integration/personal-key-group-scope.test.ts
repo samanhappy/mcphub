@@ -7,7 +7,14 @@ import express from 'express';
 import request from 'supertest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
-import { getBearerKeyDao, getGroupDao, getSystemConfigDao } from '../../src/dao/index.js';
+import {
+  getBearerKeyDao,
+  getBuiltinPromptDao,
+  getBuiltinResourceDao,
+  getGroupDao,
+  getServerDao,
+  getSystemConfigDao,
+} from '../../src/dao/index.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import {
@@ -67,9 +74,14 @@ beforeAll(async () => {
       { username: 'admin', password: 'unused', isAdmin: true },
     ],
     mcpServers: {
-      visible: { ...upstream, visibility: 'public', env: { PERSONAL_KEY: 'full-visible' } },
+      visible: {
+        ...upstream,
+        id: '11111111-1111-4111-8111-111111111112',
+        visibility: 'public',
+        env: { PERSONAL_KEY: 'full-visible' },
+      },
       hidden: { ...upstream, visibility: 'private' },
-      outside: { ...upstream, visibility: 'public' },
+      outside: { ...upstream, id: '22222222-2222-4222-8222-222222222223', visibility: 'public' },
     },
     groups: [
       {
@@ -103,6 +115,16 @@ beforeAll(async () => {
         owner: 'alice',
         enabled: true,
         accessType: 'all',
+      },
+      {
+        id: 'server-scoped',
+        name: 'server-scoped',
+        token: 'server-scoped',
+        kind: 'user',
+        owner: 'alice',
+        enabled: true,
+        accessType: 'servers',
+        allowedServers: ['11111111-1111-4111-8111-111111111112'],
       },
       {
         id: 'admin-key',
@@ -297,6 +319,76 @@ it('preserves unrestricted personal key behavior and restricts administrator-own
   const legacy = await connect('/mcp', 'legacy');
   expect((await legacy.listTools()).tools.map((tool) => tool.name)).toContain('outside-identity');
   expect((await initialize('/mcp/other', 'admin-key')).status).toBe(401);
+});
+
+it('applies a personal server allowlist to the shared MCP endpoint and existing sessions', async () => {
+  const client = await connect('/mcp', 'server-scoped');
+  expect((await client.listTools()).tools.map((tool) => tool.name)).toContain('visible-identity');
+  expect((await client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+    'outside-identity',
+  );
+  expect((await client.callTool({ name: 'outside-identity' })).isError).toBe(true);
+  expect((await client.listPrompts()).prompts.map((prompt) => prompt.name)).toEqual([
+    'visible-identity',
+  ]);
+  await expect(client.getPrompt({ name: 'outside-identity' })).rejects.toThrow();
+  expect((await client.listResources()).resources).toHaveLength(1);
+  for (const route of ['/mcp/visible', '/mcp/team', '/mcp/$smart', '/alice/mcp/team']) {
+    expect((await initialize(route, 'server-scoped')).status).toBe(401);
+  }
+
+  const prompt = await getBuiltinPromptDao().create({ name: 'hub-prompt', template: 'Hello' });
+  const resource = await getBuiltinResourceDao().create({ uri: 'builtin://hub', content: 'Hello' });
+  try {
+    expect((await client.listPrompts()).prompts.map(({ name }) => name)).not.toContain(prompt.name);
+    expect((await client.listResources()).resources.map(({ uri }) => uri)).not.toContain(
+      resource.uri,
+    );
+    await expect(client.getPrompt({ name: prompt.name })).rejects.toThrow();
+    expect(JSON.stringify(await client.readResource({ uri: resource.uri }))).toContain(
+      'Resource not found',
+    );
+  } finally {
+    await getBuiltinPromptDao().delete(prompt.id);
+    await getBuiltinResourceDao().delete(resource.id);
+  }
+  await getBearerKeyDao().update('server-scoped', {
+    allowedServers: ['22222222-2222-4222-8222-222222222223'],
+  });
+  const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
+  expect(toolNames).toContain('outside-identity');
+  expect(toolNames).not.toContain('visible-identity');
+  expect((await client.callTool({ name: 'visible-identity' })).isError).toBe(true);
+
+  const servers = getServerDao();
+  await servers.update('outside', { visibility: 'private' });
+  try {
+    expect((await client.listTools()).tools).toEqual([]);
+    expect((await client.callTool({ name: 'outside-identity' })).isError).toBe(true);
+  } finally {
+    await servers.update('outside', { visibility: 'public' });
+  }
+  const response = await request(app)
+    .post('/mcp')
+    .set('Authorization', 'Bearer server-scoped')
+    .set('Accept', 'application/json, text/event-stream')
+    .set('MCP-Protocol-Version', '2026-07-28')
+    .set('Mcp-Method', 'tools/list')
+    .send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: {
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    });
+  expect(response.status).toBe(200);
+  expect(response.body.result.tools.map(({ name }: { name: string }) => name)).toEqual([
+    'outside-identity',
+  ]);
 });
 
 it('rechecks scope changes for existing sessions and permits multiple selected groups', async () => {

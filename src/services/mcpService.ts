@@ -31,6 +31,8 @@ import { getContentPolicy, type ContentAction } from './mcpContentPolicy.js';
 import type { AuthorizationAction } from './authorization/types.js';
 import { DEFAULT_INSTALL_BASE_URL, resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { isLegacyServerId, legacyServerId } from '../utils/serverIdentity.js';
+import { registerServerIdRemapListener } from '../utils/serverIdReferences.js';
+import { listVisiblePersonalKeyServers } from './personalKeyServerScope.js';
 import {
   hasStagedTools,
   resolveStagingCwd,
@@ -1104,6 +1106,12 @@ const normalizeResourcesForCache = (resources: McpResource[]): Resource[] => {
 
 // Store all server information
 let serverInfos: ServerInfo[] = [];
+registerServerIdRemapListener('file-mode-runtime', (oldId, newId, manager) => {
+  if (manager) return;
+  // File-mode metadata edits can backfill an ID without reconnecting the server.
+  const info = serverInfos.find((server) => server.config?.id === oldId);
+  if (info?.config) info.config = { ...info.config, id: newId };
+});
 
 /**
  * How many upstream connections an initialization pass may open at once.
@@ -1222,6 +1230,30 @@ const getVisibleServerInfos = (): ServerInfo[] => {
 
 const getVisibleServerByName = (name: string): ServerInfo | undefined => {
   return getVisibleServerInfos().find((serverInfo) => serverInfo.name === name);
+};
+
+export const withPersonalKeyServers = async <T>(
+  allowedIds: readonly string[],
+  action: () => Promise<T>,
+): Promise<T> => {
+  const context = RequestContextService.getInstance().getRequestContext();
+  if (context) context.personalKeyServerScope = true;
+
+  const ids = new Set(allowedIds);
+  const liveServers = await listVisiblePersonalKeyServers(
+    UserContextService.getInstance().getCurrentUser(),
+  );
+  const allowedByName = new Map(
+    liveServers
+      .filter(({ id, enabled }) => ids.has(id) && enabled !== false)
+      .map(({ name, id }) => [name, id]),
+  );
+  return withRequestServers(
+    getRequestServers(serverInfos).filter(
+      ({ name, config }) => config?.id && allowedByName.get(name) === config.id,
+    ),
+    action,
+  );
 };
 
 // Per-session upstream clients for isolated servers (perSessionClient: true).
@@ -4387,6 +4419,9 @@ const withStagingTools = async (
   tools: ProjectedRouteTool[],
   extra: unknown,
 ): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }> => {
+  if (RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope) {
+    return { tools: tools.map(({ tool }) => tool) };
+  }
   // A route with no resolvable principal (system key, anonymous, hosted
   // identity the hub cannot map) must not advertise tools it would refuse.
   const username = stagingAskUsername(extra);
@@ -5570,6 +5605,15 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
   return context.runWithContext(() => withRequestServers(visible, action), user ?? null);
 };
 const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?: string) => {
+  if (
+    RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope &&
+    (isReservedStagingName(request?.params?.name) || isReservedSkillToolName(request?.params?.name))
+  ) {
+    return Promise.resolve({
+      isError: true,
+      content: [{ type: 'text', text: 'Hub built-in tools are unavailable for server-scoped keys' }],
+    });
+  }
   // A nested `call_tool` must not smuggle a reserved hub name past the outer
   // dispatch, and the hub namespace is never reachable from a non-MCP caller
   // (the OpenAPI controller rejects it as well). `describe_tool` is the one

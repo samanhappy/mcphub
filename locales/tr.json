@@ -1131,6 +1131,7 @@
     "bearerKeyKindUser": "Kullanıcı düzeyi",
     "bearerKeyOwner": "Sahip",
     "bearerKeySelectOwner": "Kullanıcı seçin...",
+    "bearerKeyPersonalServerScopeHint": "Bu anahtar, sahibinin mevcut izinleri kapsamında seçilen sunuculara ortak /mcp uç noktası üzerinden erişebilir.",
     "bearerKeyPersonalScopeHint": "Kişisel anahtarlar sahibinin izinlerini devralır. Belirli gruplar seçildiğinde yalnızca bu grupların uç noktalarına ve akıllı yönlendirmesine erişilir; genel ve doğrudan sunucu erişimi reddedilir.",
     "bearerKeyAccessUserVisibility": "Kullanıcı görünürlüğü",
     "bearerKeyShownOnce": "Bu tokenı şimdi kopyalayın. Tekrar gösterilmeyecek.",

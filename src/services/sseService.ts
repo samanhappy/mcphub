@@ -14,7 +14,7 @@ import {
   isInitializeRequest,
   isLegacyRequest,
 } from '@modelcontextprotocol/server';
-import { deleteMcpServer, getMcpServer } from './mcpService.js';
+import { deleteMcpServer, getMcpServer, withPersonalKeyServers } from './mcpService.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import config from '../config/index.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -216,6 +216,7 @@ type BearerAuthResult =
       authMethod?: AuthMethod;
       verifiedActor?: VerifiedActor;
       excludedServerNames?: string[];
+      allowedServerIds?: readonly string[];
       hostedAuth?: HostedAuthContext;
       requestScopedGrants?: RequestScopedGrantSet;
     }
@@ -327,8 +328,17 @@ export const findBearerScopeGroup = async (name: string): Promise<IGroup | null>
 const isBearerKeyAllowedForRequest = async (
   req: Request,
   key: BearerKey,
-  resolvedGroup?: IGroup | null,
+  resolvedGroup: IGroup | null | undefined,
+  allowPersonalServerScope: boolean,
 ): Promise<boolean> => {
+  if (key.kind === 'user' && key.accessType === 'servers') {
+    return (
+      allowPersonalServerScope &&
+      !req.params?.group &&
+      !req.params?.user &&
+      Boolean(key.allowedServers?.length)
+    );
+  }
   if (key.kind === 'user' && key.accessType !== 'all' && key.accessType !== 'groups') {
     return false;
   }
@@ -513,6 +523,7 @@ const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<Be
     keyName: key.name,
     kind: 'user',
     authMethod: 'bearer_key_user',
+    ...(key.accessType === 'servers' ? { allowedServerIds: key.allowedServers ?? [] } : {}),
   };
 };
 
@@ -540,7 +551,7 @@ const oauthUserResult = (req: Request, user: IUser): BearerAuthResult => {
 export const validateBearerAuth = async (
   req: Request,
   resolvedGroup?: IGroup | null,
-  stateless = false,
+  { stateless = false, allowPersonalServerScope = false } = {},
 ): Promise<BearerAuthResult> => {
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -638,7 +649,12 @@ export const validateBearerAuth = async (
       if (!userKeyResult.valid) {
         return matchingKey.kind === 'user' ? userKeyResult : { valid: true };
       }
-      const allowed = await isBearerKeyAllowedForRequest(req, matchingKey, resolvedGroup);
+      const allowed = await isBearerKeyAllowedForRequest(
+        req,
+        matchingKey,
+        resolvedGroup,
+        allowPersonalServerScope,
+      );
       if (allowed) {
         scheduleBearerKeyUsage(matchingKey.id);
         logger.log(
@@ -698,7 +714,12 @@ export const validateBearerAuth = async (
     if (!userKeyResult.valid) {
       return userKeyResult;
     }
-    const allowed = await isBearerKeyAllowedForRequest(req, matchingKey, resolvedGroup);
+    const allowed = await isBearerKeyAllowedForRequest(
+      req,
+      matchingKey,
+      resolvedGroup,
+      allowPersonalServerScope,
+    );
     if (!allowed) {
       logger.warn(
         `Bearer key rejected due to scope restrictions: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
@@ -1153,11 +1174,18 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   }
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req, undefined, !legacyRequest);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    stateless: !legacyRequest,
+    allowPersonalServerScope: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;
   }
+
+  const allowedServerIds = bearerAuthResult.allowedServerIds;
+  const withKeyScope = <T>(action: () => Promise<T>): Promise<T> =>
+    allowedServerIds ? withPersonalKeyServers(allowedServerIds, action) : action();
 
   attachUserContextFromBearer(bearerAuthResult, res);
   const currentUser = userContextService.getCurrentUser();
@@ -1224,7 +1252,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
           .digest('hex');
       }
 
-      await getModernMcpNodeHandler()(req, res, req.body);
+      await withKeyScope(() => getModernMcpNodeHandler()(req, res, req.body));
     });
     return;
   }
@@ -1361,7 +1389,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     try {
-      await transport.handleRequest(req, res, req.body);
+      await withKeyScope(() => transport.handleRequest(req, res, req.body));
     } catch (error: any) {
       if (sessionId && error?.message?.includes('Server not initialized')) {
         logger.warn(
@@ -1389,7 +1417,9 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   attachSessionGroupToRequest(req);
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    allowPersonalServerScope: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;

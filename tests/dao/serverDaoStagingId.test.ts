@@ -70,4 +70,26 @@ describe('server id backfill for staging', () => {
     await dao.rename('ssh', 'ssh-renamed');
     expect((await dao.findById('ssh-renamed'))?.id).toBe(assigned);
   });
+
+  it('moves personal bearer key references when a legacy ID is backfilled', async () => {
+    const { ServerDaoImpl } = await import('../../src/dao/ServerDao.js');
+    const { BearerKeyDaoImpl } = await import('../../src/dao/BearerKeyDao.js');
+    const { legacyServerId } = await import('../../src/utils/serverIdentity.js');
+    const dao = new ServerDaoImpl();
+    const keys = new BearerKeyDaoImpl();
+    const key = await keys.create({
+      name: 'personal',
+      enabled: true,
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'servers',
+      allowedServers: [legacyServerId('ssh')],
+    });
+
+    await dao.rename('ssh', 'ssh-renamed');
+
+    expect((await keys.findById(key.id))?.allowedServers).toEqual([
+      (await dao.findById('ssh-renamed'))?.id,
+    ]);
+  });
 });

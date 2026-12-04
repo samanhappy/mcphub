@@ -9,6 +9,7 @@ const mockDelete = jest.fn();
 const mockFindUserByUsername = jest.fn();
 const mockFindGroupById = jest.fn();
 const mockFindGroupByName = jest.fn();
+const mockFindServers = jest.fn();
 
 jest.mock('../../src/dao/index.js', () => ({
   getBearerKeyDao: jest.fn(() => ({
@@ -20,6 +21,7 @@ jest.mock('../../src/dao/index.js', () => ({
     delete: mockDelete,
   })),
   getGroupDao: jest.fn(() => ({ findById: mockFindGroupById, findByName: mockFindGroupByName })),
+  getServerDao: jest.fn(() => ({ findAll: mockFindServers })),
   getUserDao: jest.fn(() => ({
     findByUsername: mockFindUserByUsername,
   })),
@@ -29,6 +31,7 @@ import {
   createBearerKey,
   deleteBearerKey,
   getBearerKeys,
+  getPersonalBearerKeyServerOptions,
   updateBearerKey,
 } from '../../src/controllers/bearerKeyController.js';
 
@@ -53,6 +56,10 @@ describe('bearerKeyController', () => {
     jest.clearAllMocks();
     mockFindGroupById.mockResolvedValue(null);
     mockFindGroupByName.mockResolvedValue({ id: 'group-id', name: 'admins' });
+    mockFindServers.mockResolvedValue([
+      { id: 'public-id', name: 'public', visibility: 'public' },
+      { id: 'private-id', name: 'private', owner: 'admin', visibility: 'private' },
+    ]);
   });
 
   it('lists only the current user keys and masks tokens', async () => {
@@ -134,8 +141,33 @@ describe('bearerKeyController', () => {
     );
   });
 
+  it('lists only the selected owner’s visible servers and restricts owner selection to admins', async () => {
+    mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+    mockFindServers.mockResolvedValueOnce([
+      { id: 'public-id', name: 'public', visibility: 'public' },
+      { id: 'private-id', name: 'private', visibility: 'private' },
+      { id: 'duplicate-id', name: 'duplicate-one', visibility: 'public' },
+      { id: 'duplicate-id', name: 'duplicate-two', visibility: 'private' },
+    ]);
+    const adminResponse = makeRes();
+    await getPersonalBearerKeyServerOptions(
+      makeReq({ user: { username: 'admin', isAdmin: true }, query: { owner: 'alice' } }),
+      adminResponse,
+    );
+    expect(adminResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: [{ id: 'public-id', name: 'public' }],
+    });
+
+    const forbidden = makeRes();
+    await getPersonalBearerKeyServerOptions(makeReq({ query: { owner: 'admin' } }), forbidden);
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+  });
+
   it.each([
     { accessType: 'servers', allowedServers: ['private'] },
+    { accessType: 'servers', allowedServers: [] },
+    { accessType: 'servers', allowedServers: ['public', 42] },
     { accessType: null },
     { accessType: 'groups', allowedGroups: null },
     { accessType: 'groups', allowedGroups: [] },
@@ -148,6 +180,35 @@ describe('bearerKeyController', () => {
     await createBearerKey(makeReq({ body: { name: 'agent', ...scope } }), res);
     expect(res.status).toHaveBeenCalledWith(400);
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('saves stable server IDs for personal keys and edits the allowlist independently', async () => {
+    mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+    mockCreate.mockImplementation(async (data) => ({ id: 'key-1', ...data }));
+    const res = makeRes();
+    await createBearerKey(
+      makeReq({
+        body: { name: 'agent', accessType: 'servers', allowedServers: ['public', 'public-id'] },
+      }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ allowedServers: ['public-id'] }),
+    );
+
+    mockFindById.mockResolvedValue({
+      id: 'key-1',
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'servers',
+    });
+    mockUpdate.mockImplementation(async (id, data) => ({ id, ...data }));
+    await updateBearerKey(
+      makeReq({ params: { id: 'key-1' }, body: { allowedServers: ['public'] } }),
+      makeRes(),
+    );
+    expect(mockUpdate).toHaveBeenCalledWith('key-1', { allowedServers: ['public-id'] });
   });
 
   it('rejects unknown group references', async () => {

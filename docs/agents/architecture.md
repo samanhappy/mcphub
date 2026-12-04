@@ -42,7 +42,7 @@ There are two ledger backends selected once in `settings.ts`: file mode (`FileSt
 
 ## Bearer-key invariant
 
-Bearer keys have explicit kinds. Legacy and operator-created keys use `kind: 'system'`; user-level keys use `kind: 'user'` and must have an `owner`. Do not infer the kind from whether `owner` is empty. Personal keys support `all` or `groups` scope; allowed-group scope must intersect with the owner's permissions and must not allow global or direct-server routes. User-level keys restore the owner's live user context on MCP transport requests and are not dashboard API credentials.
+Bearer keys have explicit kinds. Legacy and operator-created keys use `kind: 'system'`; user-level keys use `kind: 'user'` and must have an `owner`. Do not infer the kind from whether `owner` is empty. Personal keys support `all`, `groups`, or `servers` scope; add no named-route exceptions for server-scoped personal keys. Server-scoped personal keys use the shared `/mcp` endpoint and intersect server IDs with the owner's live permissions; allowed-group scope must intersect with the owner's permissions and must not allow global or direct-server routes. User-level keys restore the owner's live user context on MCP transport requests and are not dashboard API credentials.
 
 ## Routing surface
 

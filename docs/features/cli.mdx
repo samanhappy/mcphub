@@ -92,7 +92,7 @@ mcphub groups remove dev
 ### `keys`
 
 Manage bearer keys. Admins manage system-level and user-level keys; ordinary users manage their own
-user-level keys.
+user-level keys. To scope a personal key to servers, use `--access-type servers --servers calendar,docs` when creating it as an ordinary user and connect clients to the shared `/mcp` endpoint.
 
 ```bash
 mcphub keys list

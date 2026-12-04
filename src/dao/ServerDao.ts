@@ -160,13 +160,25 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
     return servers;
   }
 
-  protected async saveAll(servers: ServerConfigWithName[]): Promise<void> {
+  protected async saveAll(
+    servers: ServerConfigWithName[],
+    idChange?: { previous: string; current: string },
+  ): Promise<void> {
     const settings = await this.loadSettings();
     settings.mcpServers = {};
 
     for (const server of servers) {
       const { name, ...config } = server;
       settings.mcpServers[name] = config;
+    }
+    // Legacy ID backfill and its personal key references share the same file write.
+    if (idChange) {
+      for (const key of settings.bearerKeys ?? []) {
+        if (key.kind !== 'user' || key.accessType !== 'servers' || !key.allowedServers) continue;
+        key.allowedServers = key.allowedServers.map((id) =>
+          id === idChange.previous ? idChange.current : id,
+        );
+      }
     }
 
     await this.saveSettings(settings);
@@ -252,7 +264,12 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
     servers[index] = updatedServer;
 
     try {
-      await this.saveAll(servers);
+      await this.saveAll(
+        servers,
+        idChanged && previousId && updatedServer.id
+          ? { previous: previousId, current: updatedServer.id }
+          : undefined,
+      );
     } catch (error) {
       if (idChanged && previousId && updatedServer.id) {
         await remapServerIdReferences(updatedServer.id, previousId).catch(() => undefined);
@@ -457,7 +474,10 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
       id: nextId,
     };
     try {
-      await this.saveAll(servers);
+      await this.saveAll(
+        servers,
+        idChanged && existing.id && nextId ? { previous: existing.id, current: nextId } : undefined,
+      );
     } catch (error) {
       if (idChanged && existing.id && nextId) {
         await remapServerIdReferences(nextId, existing.id).catch(() => undefined);

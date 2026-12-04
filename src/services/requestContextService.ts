@@ -30,6 +30,7 @@ export interface RequestContext {
   keyKind?: BearerKeyKind;
   /** Server names hidden from a system bearer key with accessType 'exclude'. */
   excludedServers?: string[];
+  personalKeyServerScope?: boolean;
   hostedAuth?: HostedAuthContext;
   /** Opaque per-strategy grants derived from a verified inbound token. */
   requestScopedGrants?: RequestScopedGrantSet;

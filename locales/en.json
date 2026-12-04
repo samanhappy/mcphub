@@ -1136,6 +1136,7 @@
     "bearerKeyKindUser": "User-level",
     "bearerKeyOwner": "Owner",
     "bearerKeySelectOwner": "Select user...",
+    "bearerKeyPersonalServerScopeHint": "This key can access the selected servers at the shared /mcp endpoint, within the key owner’s current permissions.",
     "bearerKeyPersonalScopeHint": "Personal keys inherit your permissions. Specific groups also restrict the key to group endpoints, including group smart routing; global and direct-server endpoints are denied.",
     "bearerKeyAccessUserVisibility": "User visibility",
     "bearerKeyShownOnce": "Copy this token now. It will not be shown again.",

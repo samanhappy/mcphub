@@ -1,6 +1,7 @@
 import { getGroupDao } from '../dao/DaoFactory.js';
 import type { IUser } from '../types/index.js';
 import { resolvePublicationGroup } from './publicationGroup.js';
+import { RequestContextService } from './requestContextService.js';
 import { getDataService } from './services.js';
 
 export interface BuiltinReadableItem {
@@ -23,6 +24,7 @@ export async function filterBuiltinPublication<T extends { groupIds?: string[] |
   route: string,
   server?: string,
 ): Promise<T[]> {
+  if (RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope) return [];
   if (!items.some((item) => item.groupIds != null)) return items;
   const group = route && !server ? await resolvePublicationGroup(route) : null;
   return items.filter(

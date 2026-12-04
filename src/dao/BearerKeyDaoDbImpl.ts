@@ -160,6 +160,7 @@ export class BearerKeyDaoDbImpl implements BearerKeyDao {
     let updatedCount = 0;
 
     for (const key of allKeys) {
+      if (key.kind === 'user' && key.accessType === 'servers') continue;
       let updated = false;
 
       for (const field of ['allowedServers', 'excludedServers'] as const) {
