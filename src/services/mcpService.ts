@@ -27,6 +27,7 @@ export {
 } from '../utils/mcpRequestLogging.js';
 import { compatibleToolNames } from '../utils/compatibleToolNames.js';
 import { getToolPolicy } from './toolPolicyService.js';
+import type { AuthorizationAction } from './authorization/types.js';
 import { DEFAULT_INSTALL_BASE_URL, resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { isLegacyServerId, legacyServerId } from '../utils/serverIdentity.js';
 import {
@@ -5313,6 +5314,15 @@ const withToolPolicy = async (
   const group = getMcpRequestGroup(extra);
   const policy = await getToolPolicy(group, policyGroupId);
   if (!policy.active) return handler(request, extra);
+  const evaluatePolicy = (
+    name: string,
+    tool?: string,
+    potential = false,
+    action?: AuthorizationAction,
+  ) =>
+    typeof policy.authorizeAsync === 'function'
+      ? policy.authorizeAsync(name, tool, potential, action)
+      : Promise.resolve(policy.authorize(name, tool, potential));
   const { filteredServerInfos: candidates, serverConfigsByName } =
     await getFilteredServerInfosForGroup(getGroupLookupName(group));
   const username = UserContextService.getInstance().getCurrentUser()?.username;
@@ -5322,30 +5332,50 @@ const withToolPolicy = async (
   };
   const lookup = getGroupLookupName(group);
   const direct = !!lookup && !isSmartRoutingGroup(group) && !(await findRouteGroup(lookup));
-  const upstreamOwnsName =
-    direct &&
-    candidates.map(preflightInfo).some((info) =>
-      info.tools.length
-        ? info.tools.some(
+  let upstreamOwnsName = false;
+  if (direct) {
+    for (const rawInfo of candidates) {
+      const info = preflightInfo(rawInfo);
+      if (info.tools.length) {
+        if (
+          info.tools.some(
             (tool) => normalizeToolNameForServer(info.name, tool.name) === request.params?.name,
           )
-        : // Until discovery disambiguates a raw meta-name, require it to be authorized too.
-          requiresRequestCredentials(info.config) &&
-          policy.authorize(info.name, request.params?.name).decision === 'deny',
-    );
+        ) {
+          upstreamOwnsName = true;
+          break;
+        }
+      } else if (requiresRequestCredentials(info.config)) {
+        // Until discovery disambiguates a raw meta-name, require it to be authorized too.
+        const metaDecision = await evaluatePolicy(
+          info.name,
+          request.params?.name,
+          false,
+          invocation ? 'tool.invoke' : 'tool.discover',
+        );
+        if (metaDecision.decision === 'deny') {
+          upstreamOwnsName = true;
+          break;
+        }
+      }
+    }
+  }
   const smartRoute = isSmartRoutingGroup(group);
+  const isDescribeTool =
+    !upstreamOwnsName && smartRoute && request.params?.name === 'describe_tool';
   const wrapper =
-    !upstreamOwnsName &&
-    (request.params?.name === 'call_tool' ||
-      (smartRoute && request.params?.name === 'describe_tool'));
+    !upstreamOwnsName && (request.params?.name === 'call_tool' || isDescribeTool);
   const requested = wrapper ? request.params.arguments?.toolName : request.params?.name;
   const nonTargetMetaTool =
     smartRoute &&
     ['search_tools', 'execute_code', 'execute_code_read'].includes(request.params?.name);
   const targetCall = invocation && (upstreamOwnsName || !nonTargetMetaTool);
+  const toolAction: AuthorizationAction =
+    targetCall && !isDescribeTool ? 'tool.invoke' : 'tool.discover';
   let denied: { server: ServerInfo; tool: string; decision: ToolPolicyAudit } | undefined;
-  const eligible = candidates.filter((info) => {
-    if (extra?.server && info.name !== extra.server) return false;
+  const eligible: ServerInfo[] = [];
+  for (const info of candidates) {
+    if (extra?.server && info.name !== extra.server) continue;
     const config = serverConfigsByName.get(info.name);
     const internal =
       typeof requested === 'string'
@@ -5369,8 +5399,13 @@ const withToolPolicy = async (
         : direct || extra?.server || candidates.length === 1 || config?.preserveToolNames
           ? internal
           : undefined;
-    if (targetCall && !tool) return false;
-    let decision = policy.authorize(info.name, targetCall ? tool : undefined, !targetCall);
+    if (targetCall && !tool) continue;
+    let decision = await evaluatePolicy(
+      info.name,
+      targetCall ? tool : undefined,
+      !targetCall,
+      toolAction,
+    );
     if (
       targetCall &&
       direct &&
@@ -5379,7 +5414,12 @@ const withToolPolicy = async (
     ) {
       // Without a catalog, both raw and prefixed/wrapper interpretations must be allowed.
       for (const alternative of [requested, request.params?.name]) {
-        const alternativeDecision = policy.authorize(info.name, alternative);
+        const alternativeDecision = await evaluatePolicy(
+          info.name,
+          alternative,
+          false,
+          toolAction,
+        );
         if (alternativeDecision.decision === 'deny') decision = alternativeDecision;
       }
     }
@@ -5389,10 +5429,10 @@ const withToolPolicy = async (
         tool: tool || requested || 'unknown',
         decision: { ...decision, serverId: policy.serverId(info.name), groupId: policy.groupId },
       };
-      return false;
+      continue;
     }
-    return true;
-  });
+    eligible.push(info);
+  }
   if (targetCall && !eligible.length && denied) {
     const context = RequestContextService.getInstance();
     const { keyId, keyName } = context.getBearerKeyContext();
@@ -5775,10 +5815,10 @@ async function filterToolsByGroup(
 
   const hostedAuth = RequestContextService.getInstance().getHostedAuthContext();
   const policy = await getToolPolicy(getMcpRequestGroup() || group);
-  return policy.filterTools(
-    serverName,
-    filterHostedTools(hostedAuth, serverName, tools, getNameSeparator()),
-  );
+  const hostedFiltered = filterHostedTools(hostedAuth, serverName, tools, getNameSeparator());
+  return typeof policy.filterToolsAsync === 'function'
+    ? policy.filterToolsAsync(serverName, hostedFiltered)
+    : policy.filterTools(serverName, hostedFiltered);
 }
 
 const normalizePromptNameForGroup = (serverName: string, promptName: string) => {

@@ -63,6 +63,33 @@ export const getScopedOpenAPITools = (
   );
 };
 
+export const getScopedOpenAPIToolsAsync = async (
+  scope: OpenAPIRouteScope,
+  serverName: string,
+  tools: Tool[],
+): Promise<Tool[]> => {
+  if (!scope.serverNames.has(serverName)) return [];
+  const member = scope.group?.servers.find(
+    (entry) => (typeof entry === 'string' ? entry : entry.name) === serverName,
+  );
+  const allowed = typeof member === 'object' ? member.tools : undefined;
+  const projected = filterModelVisibleTools(tools).filter((tool) => {
+    const rawName = normalizeToolNameForServer(serverName, tool.name);
+    return (
+      tool.enabled !== false &&
+      !isReservedStagingName(rawName) &&
+      !isReservedStagingName(tool.name) &&
+      !['search_tools', 'describe_tool', 'call_tool'].includes(tool.name) &&
+      (!Array.isArray(allowed) || allowed.includes(rawName))
+    );
+  });
+  const hosted = RequestContextService.getInstance().getHostedAuthContext();
+  const hostedFiltered = filterHostedTools(hosted, serverName, projected, getNameSeparator());
+  return typeof scope.policy.filterToolsAsync === 'function'
+    ? scope.policy.filterToolsAsync(serverName, hostedFiltered)
+    : scope.policy.filterTools(serverName, hostedFiltered);
+};
+
 /**
  * Convert MCP tool input schema to OpenAPI parameter or request body schema
  */
@@ -249,7 +276,7 @@ export async function generateOpenAPISpec(
 
   const legacyPolicy = options.scope
     ? undefined
-    : await getToolPolicy(undefined, resolvedGroupId);
+    : await getToolPolicy(undefined, resolvedGroupId, { routeKind: 'openapi_legacy' });
 
   // Collect all tools from filtered servers
   const allTools: Array<{ tool: Tool; serverName: string }> = [];
@@ -263,8 +290,10 @@ export async function generateOpenAPISpec(
 
     // Apply group-specific tool filtering if group filter is specified
     let filteredTools = options.scope
-      ? getScopedOpenAPITools(options.scope, serverInfo.name, tools)
-      : legacyPolicy!.filterTools(serverInfo.name, tools);
+      ? await getScopedOpenAPIToolsAsync(options.scope, serverInfo.name, tools)
+      : typeof legacyPolicy!.filterToolsAsync === 'function'
+        ? await legacyPolicy!.filterToolsAsync(serverInfo.name, tools)
+        : legacyPolicy!.filterTools(serverInfo.name, tools);
     if (options.groupFilter && groupConfig.has(serverInfo.name)) {
       const allowedTools = groupConfig.get(serverInfo.name);
       if (allowedTools !== 'all') {

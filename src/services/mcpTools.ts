@@ -741,7 +741,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
     const reserveHostedIfNeeded = async (serverName: string, toolName: string) => {
       const policy = await getToolPolicy(group, extra?.policyGroupId);
-      const decision = policy.authorize(serverName, toolName);
+      const decision =
+        typeof policy.authorizeAsync === 'function'
+          ? await policy.authorizeAsync(serverName, toolName, false, 'tool.invoke')
+          : policy.authorize(serverName, toolName);
       policyAudit = { ...decision, serverId: policy.serverId(serverName), groupId: policy.groupId };
       logger.log('Tool policy decision', {
         username,
@@ -855,19 +858,28 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           },
           {
             group,
-            searchTools: (query, limit) =>
-              handleSearchToolsRequest(query, limit, sessionId, group),
-            callTool: (toolName, args) =>
-              dispatchCodeModeToolCall(
-                {
-                  ...request,
-                  params: {
-                    name: 'call_tool',
-                    arguments: { toolName, arguments: args },
+            searchTools: (query, limit) => {
+              const runSearch = () => handleSearchToolsRequest(query, limit, sessionId, group);
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runSearch)
+                : runSearch();
+            },
+            callTool: (toolName, args) => {
+              const runCall = () =>
+                dispatchCodeModeToolCall(
+                  {
+                    ...request,
+                    params: {
+                      name: 'call_tool',
+                      arguments: { toolName, arguments: args },
+                    },
                   },
-                },
-                codeModeExtra,
-              ),
+                  codeModeExtra,
+                );
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runCall)
+                : runCall();
+            },
             resolveToolMetadata: async (toolName) => {
               if (getGroupLookupName(group)) {
                 const resolved = await resolveToolInGroup(group, toolName, appsRouteContext);

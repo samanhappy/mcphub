@@ -143,6 +143,9 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
     };
     (req as any).authVia = 'forward-auth';
     (req as any).forwardAuthUser = forwardAuthResult.user;
+    if (forwardAuthResult.actor) {
+      (req as any).verifiedActor = forwardAuthResult.actor;
+    }
     next();
     return;
   }

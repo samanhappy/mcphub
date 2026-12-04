@@ -430,9 +430,17 @@ const getAvailableServers = async (
   allowDirectServer = false,
 ): Promise<ServerInfo[]> => {
   const policy = await getToolPolicy(targetGroup);
-  const servers = getServerInfos()
-    .filter(canServeToolRequests)
-    .filter((server) => policy.authorize(server.name, undefined, true).decision === 'allow');
+  const serving = getServerInfos().filter(canServeToolRequests);
+  const servers: ServerInfo[] = [];
+  for (const server of serving) {
+    const decision =
+      typeof policy.authorizeAsync === 'function'
+        ? await policy.authorizeAsync(server.name, undefined, true, 'tool.discover')
+        : policy.authorize(server.name, undefined, true);
+    if (decision.decision === 'allow') {
+      servers.push(server);
+    }
+  }
   if (!targetGroup) {
     return servers;
   }
@@ -600,9 +608,11 @@ export const handleSearchToolsRequest = async (
         server.tools.filter((tool) => !isAppOnlyTool(tool)),
       );
       const selected = await filterToolsByGroupFn(targetGroup, server.name, configured);
-      allowedToolIds.push(
-        ...policy.filterTools(server.name, selected).map((tool) => `${server.name}:${tool.name}`),
-      );
+      const allowedTools =
+        typeof policy.filterToolsAsync === 'function'
+          ? await policy.filterToolsAsync(server.name, selected)
+          : policy.filterTools(server.name, selected);
+      allowedToolIds.push(...allowedTools.map((tool) => `${server.name}:${tool.name}`));
     }
   }
   const searchResults =

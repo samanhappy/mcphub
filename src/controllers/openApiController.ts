@@ -5,7 +5,7 @@ import {
   generateOpenAPISpec,
   getAvailableServers,
   getToolStats,
-  getScopedOpenAPITools,
+  getScopedOpenAPIToolsAsync,
   OpenAPIRouteScope,
   OpenAPIGenerationOptions,
 } from '../services/openApiGeneratorService.js';
@@ -25,6 +25,7 @@ import { getDataService } from '../services/services.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
 import { getToolPolicy } from '../services/toolPolicyService.js';
+import type { AuthMethod, VerifiedActor } from '../services/authorization/types.js';
 import type { BearerKey, IUser } from '../types/index.js';
 
 /**
@@ -55,12 +56,35 @@ const sendOpenAPISpec = (req: Request, res: Response, openApiSpec: OpenAPIV3.Doc
   res.json(openApiSpec);
 };
 
+const mapApiAuthViaToMethod = (
+  authVia?: string,
+  bearerKey?: BearerKey,
+): AuthMethod | undefined => {
+  switch (authVia) {
+    case 'jwt':
+      return 'dashboard_jwt';
+    case 'sso':
+      return 'better_auth';
+    case 'forward-auth':
+      return 'forward_auth';
+    case 'skip-auth':
+      return 'skip_auth';
+    case 'bearer':
+      return bearerKey?.kind === 'user' ? 'bearer_key_user' : 'bearer_key_system';
+    default:
+      return undefined;
+  }
+};
+
 const runWithApiRequestContext = <T>(
   req: Request,
   action: () => Promise<T>,
 ): Promise<T> => {
   const bearerKey = (req as Request & { bearerKey?: BearerKey }).bearerKey;
   const currentUser = (req as Request & { user?: IUser }).user;
+  const authVia = (req as Request & { authVia?: string }).authVia;
+  const verifiedActor = (req as Request & { verifiedActor?: VerifiedActor }).verifiedActor;
+  const authMethod = mapApiAuthViaToMethod(authVia, bearerKey);
   const requestWithHeaders = req.headers ? req : ({ ...req, headers: {} } as Request);
   const contexts = RequestContextService.getInstance();
   return contexts.runWithRequestContext(requestWithHeaders, () => {
@@ -69,6 +93,13 @@ const runWithApiRequestContext = <T>(
       contexts.setKeyKindContext(bearerKey.kind ?? 'system');
     }
     contexts.setUsernameContext(currentUser?.username);
+    if (authMethod) {
+      contexts.setAuthMethod?.(authMethod);
+    }
+    if (verifiedActor) {
+      contexts.setVerifiedActor?.(verifiedActor);
+    }
+    contexts.setRouteKind?.('openapi_legacy');
     // REST requests never inherit a route or session from the MCP transport.
     contexts.setGroupContext('');
     return action();
@@ -395,12 +426,17 @@ const withOpenAPIRoute =
             contexts.setBearerKeyExclusions(auth.excludedServerNames);
             contexts.setHostedAuthContext(auth.hostedAuth);
             contexts.setUsernameContext(auth.user?.username);
+            contexts.setAuthMethod?.(auth.authMethod);
+            contexts.setVerifiedActor?.(auth.verifiedActor);
+            contexts.setRouteKind?.('openapi_scoped');
             // REST requests never inherit a route or session from the MCP transport.
             contexts.setGroupContext('');
             const context = contexts.getRequestContext()!;
             context.stateless = true;
             context.sessionId = undefined;
-            const policy = await getToolPolicy(undefined, group?.id);
+            const policy = await getToolPolicy(undefined, group?.id, {
+              routeKind: 'openapi_scoped',
+            });
             await handler(req, res, { serverNames, group, routeName, policy });
           }),
         auth.user ?? null,
@@ -447,7 +483,7 @@ export const executeScopedOpenAPITool = withOpenAPIRoute(async (req, res, scope)
   const [server] = runtime
     ? await getServersInfo(undefined, undefined, undefined, new Set([serverName]))
     : [];
-  const tools = server ? getScopedOpenAPITools(scope, serverName, server.tools) : [];
+  const tools = server ? await getScopedOpenAPIToolsAsync(scope, serverName, server.tools) : [];
   const tool = tools.find(
     (entry) => normalizeToolNameForServer(serverName, entry.name) === toolName,
   );

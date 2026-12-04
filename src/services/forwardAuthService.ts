@@ -8,6 +8,7 @@ import {
   findUserByUsername,
 } from '../models/User.js';
 import { ForwardAuthConfig, ForwardAuthMode, IUser, SystemConfig } from '../types/index.js';
+import type { VerifiedActor } from './authorization/types.js';
 import {
   normalizeOptionalString,
   normalizeStringArray,
@@ -74,7 +75,7 @@ export interface ForwardAuthRuntimeConfig {
 export type ForwardAuthResult =
   | { status: 'skipped' }
   | { status: 'rejected'; reason: string }
-  | { status: 'authenticated'; user: IUser };
+  | { status: 'authenticated'; user: IUser; actor?: VerifiedActor };
 
 const reportedConfigErrors = new Set<string>();
 
@@ -222,6 +223,42 @@ export const resetForwardAuthStateForTests = (): void => {
 const readStringClaim = (payload: JWTPayload, claim: string): string | undefined => {
   const value = payload[claim];
   return typeof value === 'string' && value.trim() ? value : undefined;
+};
+
+const readScopeClaim = (payload: JWTPayload): string[] | undefined => {
+  const rawScope = payload.scope;
+  if (typeof rawScope === 'string') {
+    const scopes = rawScope
+      .split(/\s+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    return scopes.length > 0 ? scopes : undefined;
+  }
+  const rawScp = payload.scp;
+  if (Array.isArray(rawScp)) {
+    const scopes = rawScp
+      .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+      .map((entry) => entry.trim());
+    return scopes.length > 0 ? scopes : undefined;
+  }
+  return undefined;
+};
+
+export const extractVerifiedActorFromJwt = (
+  payload: JWTPayload,
+  issuer?: string,
+): VerifiedActor | undefined => {
+  const clientId = readStringClaim(payload, 'azp') ?? readStringClaim(payload, 'client_id');
+  if (!clientId) {
+    return undefined;
+  }
+  const scopes = readScopeClaim(payload);
+  return {
+    type: 'oidc_client',
+    id: clientId,
+    ...(issuer ? { issuer } : {}),
+    ...(scopes ? { scopes } : {}),
+  };
 };
 
 export const buildForwardAuthSsoUserId = (issuer: string, subject: string): string =>
@@ -383,13 +420,19 @@ export const authenticateForwardAuthToken = async (
     const result = await resolveForwardAuthUser(payload, config);
     if (result.status === 'rejected') {
       logger.warn(`Forward auth rejected token: ${result.reason}`);
-    } else if (result.status === 'authenticated' && onVerified) {
-      try {
-        onVerified(payload, token);
-      } catch {
-        logger.warn('Forward auth verified-token consumer failed');
-        return { status: 'rejected', reason: 'verified token consumer failed' };
+      return result;
+    }
+    if (result.status === 'authenticated') {
+      if (onVerified) {
+        try {
+          onVerified(payload, token);
+        } catch {
+          logger.warn('Forward auth verified-token consumer failed');
+          return { status: 'rejected', reason: 'verified token consumer failed' };
+        }
       }
+      const actor = extractVerifiedActorFromJwt(payload, config.issuer);
+      return actor ? { ...result, actor } : result;
     }
     return result;
   } catch (error) {

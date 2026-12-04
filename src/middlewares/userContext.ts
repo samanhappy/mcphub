@@ -2,11 +2,13 @@ import { resolveJwtUser } from '../utils/userSession.js';
 import { Request, Response, NextFunction } from 'express';
 import { getSystemConfigDao } from '../dao/index.js';
 import { UserContextService } from '../services/userContextService.js';
+import { RequestContextService } from '../services/requestContextService.js';
+import type { AuthMethod, VerifiedActor } from '../services/authorization/types.js';
 import {
   isForwardAuthToken,
   resolveForwardAuthRuntimeConfig,
 } from '../services/forwardAuthService.js';
-import { IUser, SystemConfig } from '../types/index.js';
+import { BearerKey, IUser, SystemConfig } from '../types/index.js';
 import { resolveOAuthUserFromHeaders } from '../utils/oauthBearer.js';
 import { getBearerTokenFromHeaders, getForwardAuthTokenFromHeaders } from '../utils/bearerAuth.js';
 import { logger } from '../utils/logger.js';
@@ -51,6 +53,26 @@ const resolveAuthenticatedUserForSse = async (req: Request): Promise<IUser | nul
   return token ? resolveJwtUser(token) : null;
 };
 
+const mapAuthViaToAuthMethod = (
+  authVia?: string,
+  bearerKey?: BearerKey,
+): AuthMethod | undefined => {
+  switch (authVia) {
+    case 'jwt':
+      return 'dashboard_jwt';
+    case 'sso':
+      return 'better_auth';
+    case 'forward-auth':
+      return 'forward_auth';
+    case 'skip-auth':
+      return 'skip_auth';
+    case 'bearer':
+      return bearerKey?.kind === 'user' ? 'bearer_key_user' : 'bearer_key_system';
+    default:
+      return undefined;
+  }
+};
+
 /**
  * User context middleware
  * Sets user context after authentication middleware, allowing service layer to access current user information
@@ -62,6 +84,27 @@ export const userContextMiddleware = async (
 ): Promise<void> => {
   try {
     const currentUser = (req as any).user as IUser;
+    const authVia = (req as any).authVia as string | undefined;
+    const bearerKey = (req as any).bearerKey as BearerKey | undefined;
+    const verifiedActor = (req as any).verifiedActor as VerifiedActor | undefined;
+    const requestContextService = RequestContextService.getInstance?.();
+    if (requestContextService?.getRequestContext?.()) {
+      const authMethod = mapAuthViaToAuthMethod(authVia, bearerKey);
+      if (authMethod) {
+        requestContextService.setAuthMethod?.(authMethod);
+      }
+      if (verifiedActor) {
+        requestContextService.setVerifiedActor?.(verifiedActor);
+      }
+      if (bearerKey) {
+        requestContextService.setBearerKeyContext?.(bearerKey.id, bearerKey.name);
+        requestContextService.setKeyKindContext?.(bearerKey.kind ?? 'system');
+      }
+      if (currentUser?.username) {
+        requestContextService.setUsernameContext?.(currentUser.username);
+      }
+      requestContextService.setRouteKind?.('dashboard_api');
+    }
     UserContextService.getInstance().runWithContext(() => {
       if (currentUser) {
         UserContextService.getInstance().setCurrentUser(currentUser);
