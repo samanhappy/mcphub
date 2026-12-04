@@ -163,7 +163,7 @@ jest.mock('../../src/config/index.js', () => ({
   // The real replaceEnvVars rebuilds every object it walks, which is what
   // detaches a resolved configuration from the stored definition. An identity
   // mock would hide a principal's token landing in the shared definition.
-  replaceEnvVars: jest.fn((value: any) => structuredClone(value)),
+  replaceEnvVars: jest.fn((value: any) => (value == null ? [] : structuredClone(value))),
   getNameSeparator: jest.fn(() => '::'),
   getSettingsPath: jest.fn(() => '/tmp/mcphub-graphql-personal-settings.json'),
   default: {
@@ -221,8 +221,9 @@ describe('graphql server with per-user credentials (#1657)', () => {
     await once(server, 'listening');
     origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}/graphql`;
 
-    // The real DAO hands back a fresh definition per read, and the runtime
-    // compares two of them, so the mock must not share one object.
+    // Each read returns a fresh top-level object, as the real DAO does. Its
+    // nested objects still alias the settings cache, which is why a resolved
+    // configuration has to be rebuilt before anything mutates it.
     mockServerDao.findById.mockImplementation(async () => ({
       name: SERVER_NAME,
       type: 'graphql',
@@ -321,6 +322,8 @@ describe('graphql server with per-user credentials (#1657)', () => {
     // than an unexercised path.
     expect(tokenRequests).toBe(1);
     expect(mockServerDaoUpdate).not.toHaveBeenCalled();
-    expect(definition.graphql.security.oauth2.token).toBeUndefined();
+    // A refresh writes both the token and its expiry, so compare the whole
+    // object rather than one field.
+    expect(definition.graphql.security.oauth2).toEqual({ tokenUrl, clientId: 'client' });
   });
 });
