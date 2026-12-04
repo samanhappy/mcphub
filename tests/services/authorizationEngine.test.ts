@@ -121,6 +121,9 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
       };
 
       expect(() => registerAuthorizationEvaluator({ ...dummy, id: '   ' })).toThrow(/non-empty/);
+      expect(() => registerAuthorizationEvaluator({ ...dummy, id: ' padded ' })).toThrow(
+        /whitespace/,
+      );
       expect(() => registerAuthorizationEvaluator({ ...dummy, id: 'legacy' })).toThrow(/reserved/);
 
       const unregister = registerAuthorizationEvaluator(dummy);
@@ -260,6 +263,67 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
         effect: 'deny',
         reason: 'invalid-evaluator-decision',
       });
+      u3();
+
+      const u4 = registerAuthorizationEvaluator({
+        id: 'bad-mode-and-spoof',
+        applies: () => true,
+        evaluate: async () =>
+          ({
+            allowed: true,
+            effect: 'allow',
+            reason: 'ok',
+            mode: 'unknown',
+            evaluatorId: 'legacy',
+          }) as unknown as AuthorizationDecision,
+      });
+      cleanups.push(u4);
+      expect(await authorizationEngine.evaluate(makeServerRequest())).toMatchObject({
+        allowed: false,
+        effect: 'deny',
+        reason: 'invalid-evaluator-decision',
+        evaluatorId: 'bad-mode-and-spoof',
+      });
+      u4();
+
+      const u5 = registerAuthorizationEvaluator({
+        id: 'spoof-id-and-bad-rules',
+        applies: () => true,
+        evaluate: async () =>
+          ({
+            allowed: true,
+            effect: 'allow',
+            reason: 'ok',
+            mode: 'managed',
+            evaluatorId: 'legacy',
+            matchedRuleIds: { length: 1 },
+          }) as unknown as AuthorizationDecision,
+      });
+      cleanups.push(u5);
+      expect(await authorizationEngine.evaluate(makeServerRequest())).toMatchObject({
+        allowed: false,
+        effect: 'deny',
+        reason: 'invalid-evaluator-decision',
+        evaluatorId: 'spoof-id-and-bad-rules',
+      });
+      u5();
+
+      const u6 = registerAuthorizationEvaluator({
+        id: 'stamp-real-id',
+        applies: () => true,
+        evaluate: async () => ({
+          allowed: true,
+          effect: 'allow',
+          reason: 'ok',
+          mode: 'managed',
+          evaluatorId: 'legacy',
+        }),
+      });
+      cleanups.push(u6);
+      expect(await authorizationEngine.evaluate(makeServerRequest())).toMatchObject({
+        allowed: true,
+        evaluatorId: 'stamp-real-id',
+      });
     });
 
     it('fails closed on synchronous evaluateSync when an async-only evaluator is registered', () => {
@@ -379,6 +443,14 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
       expect(badBatch.every((d) => !d.allowed && d.reason === 'invalid-evaluator-decision')).toBe(
         true,
       );
+
+      // Sparse arrays with matching length must fail closed for every empty slot
+      const sparse = new Array<AuthorizationDecision>(2);
+      batchSpy.mockResolvedValueOnce(sparse);
+      const sparseBatch = await authorizationEngine.evaluateBatch([reqs[0], reqs[2]]);
+      expect(
+        sparseBatch.every((d) => d && !d.allowed && d.reason === 'invalid-evaluator-decision'),
+      ).toBe(true);
     });
   });
 
@@ -516,23 +588,55 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
         scopes: ['read', 'write'],
       });
 
+      expect(
+        extractVerifiedActorFromJwt(
+          { sub: '123', azp: 'entra-app', scp: 'Files.Read User.Read' },
+          'https://login.microsoftonline.com/tenant/v2.0',
+        ),
+      ).toEqual({
+        type: 'oidc_client',
+        id: 'entra-app',
+        issuer: 'https://login.microsoftonline.com/tenant/v2.0',
+        scopes: ['Files.Read', 'User.Read'],
+      });
+
       expect(extractVerifiedActorFromJwt({ sub: '123' }, 'https://idp.example.com')).toBeUndefined();
     });
 
-    it('keeps explicit null principal strictly anonymous even with ambient user and actor', () => {
+    it('isolates explicit null and alternate principals from ambient RequestContext actor, credential, and memo', async () => {
       const rcs = RequestContextService.getInstance();
       const ucs = UserContextService.getInstance();
+      const observedRequests: AuthorizationRequest[] = [];
 
-      ucs.runWithContext(
-        () => {
-          rcs.runWithCustomRequestContext({ headers: {} }, () => {
+      cleanups.push(
+        registerAuthorizationEvaluator({
+          id: 'inspect-isolation',
+          applies: () => true,
+          evaluate: async (req) => {
+            observedRequests.push(req);
+            return {
+              allowed: false,
+              effect: 'deny',
+              reason: 'inspected',
+              mode: 'managed',
+            };
+          },
+        }),
+      );
+
+      await ucs.runWithContext(
+        async () => {
+          await rcs.runWithCustomRequestContext({ headers: {} }, async () => {
             rcs.setAuthMethod('forward_auth');
             rcs.setVerifiedActor({
               type: 'oidc_client',
               id: 'agent-1',
               issuer: 'https://idp.example.com',
+              scopes: ['mcp:admin'],
             });
             rcs.setBearerKeyContext('k-1', 'Key 1');
+            rcs.setUsernameContext('admin');
+            rcs.getAuthorizationMemo()?.set('admin-secret-cache', true);
 
             const ambient = resolveAuthorizationSubject();
             expect(ambient.authMethod).toBe('forward_auth');
@@ -545,6 +649,37 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
             expect(anonymous.principal).toBeUndefined();
             expect(anonymous.actor).toBeUndefined();
             expect(anonymous.credential).toBeUndefined();
+
+            const bobSubject = resolveAuthorizationSubject({
+              principal: { id: 'u-bob', username: 'bob', isAdmin: false, userGroups: ['team-b'] },
+            });
+            expect(bobSubject.authMethod).toBe('dashboard_jwt');
+            expect(bobSubject.principal?.username).toBe('bob');
+            expect(bobSubject.actor).toBeUndefined();
+            expect(bobSubject.credential).toBeUndefined();
+
+            await authorizationService.evaluate(
+              'server.invoke',
+              { id: 'srv-1', owner: 'bob', visibility: 'public' },
+              undefined,
+            );
+            await authorizationService.evaluate(
+              'server.invoke',
+              { id: 'srv-1', owner: 'bob', visibility: 'public' },
+              null,
+            );
+            await authorizationService.evaluate(
+              'server.invoke',
+              { id: 'srv-1', owner: 'bob', visibility: 'public' },
+              { id: 'u-bob', username: 'bob', isAdmin: false },
+            );
+
+            // Ambient admin receives admin's memo; explicit null and explicit bob do NOT.
+            expect(observedRequests[0].context.memo?.get('admin-secret-cache')).toBe(true);
+            expect(observedRequests[1].context.memo).toBeUndefined();
+            expect(observedRequests[2].context.memo).toBeUndefined();
+            expect(observedRequests[2].subject.actor).toBeUndefined();
+            expect(observedRequests[2].subject.credential).toBeUndefined();
           });
         },
         { id: 'u-admin', username: 'admin', password: '', isAdmin: true },
@@ -578,13 +713,16 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
       expect(listener).toHaveBeenCalledTimes(1);
     });
 
-    it('validates and installs replica triggers for registered extra watched tables', async () => {
+    it('validates and installs replica triggers for registered extra watched tables with stale-unregister safety', async () => {
       expect(() => registerReplicaWatchedTable('custom_roles; DROP TABLE users;--')).toThrow(
         /Invalid replica watched table name/,
       );
+      expect(() => registerReplicaWatchedTable('mcphub_revision')).toThrow(
+        /Invalid replica watched table name/,
+      );
 
-      const unregister = registerReplicaWatchedTable('custom_role_bindings');
-      cleanups.push(unregister);
+      const unregisterA = registerReplicaWatchedTable('custom_role_bindings');
+      cleanups.push(unregisterA);
       expect(getReplicaWatchedTables()).toContain('custom_role_bindings');
 
       const queries: Array<{ sql: string; params?: unknown[] }> = [];
@@ -610,7 +748,14 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
         ),
       ).toBe(true);
 
-      unregister();
+      // Re-registering before stale unregister must not lose the active registration
+      unregisterA();
+      expect(getReplicaWatchedTables()).not.toContain('custom_role_bindings');
+      const unregisterB = registerReplicaWatchedTable('custom_role_bindings');
+      cleanups.push(unregisterB);
+      unregisterA(); // stale closure from caller A
+      expect(getReplicaWatchedTables()).toContain('custom_role_bindings');
+      unregisterB();
       expect(getReplicaWatchedTables()).not.toContain('custom_role_bindings');
     });
   });

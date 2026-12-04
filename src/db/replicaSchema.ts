@@ -14,33 +14,42 @@ const BUILTIN_REPLICA_WATCHED_TABLES = [
 ] as const;
 
 const SAFE_TABLE_NAME_PATTERN = /^[a-z_][a-z0-9_]*$/;
-const extraWatchedTables = new Set<string>();
+const RESERVED_REVISION_TABLE = 'mcphub_revision';
+const extraWatchedTableRegistrations = new Map<string, Set<symbol>>();
 
 /**
  * Register an additional PostgreSQL table whose writes bump `mcphub_revision`.
- * Returns an idempotent unregister callback.
+ * Returns an idempotent unregister callback scoped strictly to this registration.
  */
 export const registerReplicaWatchedTable = (tableName: string): (() => void) => {
   const normalized = tableName.trim();
-  if (!SAFE_TABLE_NAME_PATTERN.test(normalized)) {
+  if (!SAFE_TABLE_NAME_PATTERN.test(normalized) || normalized === RESERVED_REVISION_TABLE) {
     throw new Error(`Invalid replica watched table name: '${tableName}'`);
   }
-  const alreadyPresent =
-    (BUILTIN_REPLICA_WATCHED_TABLES as readonly string[]).includes(normalized) ||
-    extraWatchedTables.has(normalized);
-  if (!alreadyPresent) {
-    extraWatchedTables.add(normalized);
+  const isBuiltin = (BUILTIN_REPLICA_WATCHED_TABLES as readonly string[]).includes(normalized);
+  if (isBuiltin) {
+    return () => {};
   }
+  const token = Symbol(normalized);
+  let registrations = extraWatchedTableRegistrations.get(normalized);
+  if (!registrations) {
+    registrations = new Set<symbol>();
+    extraWatchedTableRegistrations.set(normalized, registrations);
+  }
+  registrations.add(token);
   return () => {
-    if (!alreadyPresent) {
-      extraWatchedTables.delete(normalized);
+    const active = extraWatchedTableRegistrations.get(normalized);
+    if (!active) return;
+    active.delete(token);
+    if (active.size === 0) {
+      extraWatchedTableRegistrations.delete(normalized);
     }
   };
 };
 
 export const getReplicaWatchedTables = (): string[] => [
   ...BUILTIN_REPLICA_WATCHED_TABLES,
-  ...extraWatchedTables,
+  ...extraWatchedTableRegistrations.keys(),
 ];
 
 // Capture every persistence path, including imports and direct SQL, in the writer's transaction.

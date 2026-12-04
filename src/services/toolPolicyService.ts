@@ -124,7 +124,8 @@ export const getToolPolicy = async (
       action: resolvedAction,
       resource: {
         type: tool !== undefined ? 'tool' : 'server',
-        ...(server?.id ? { id: server.id, serverId: server.id } : {}),
+        ...(tool === undefined && server?.id ? { id: server.id } : {}),
+        ...(server?.id ? { serverId: server.id } : {}),
         name: tool ?? name,
         serverName: name,
         ...(groupId ? { groupId } : {}),

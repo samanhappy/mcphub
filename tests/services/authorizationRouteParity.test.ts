@@ -1,3 +1,4 @@
+import type { Request, Response } from 'express';
 import {
   registerAuthorizationEvaluator,
   type AuthorizationRequest,
@@ -6,6 +7,7 @@ import { RequestContextService } from '../../src/services/requestContextService.
 import { UserContextService } from '../../src/services/userContextService.js';
 import { getToolPolicy } from '../../src/services/toolPolicyService.js';
 import { getScopedOpenAPIToolsAsync } from '../../src/services/openApiGeneratorService.js';
+import { userContextMiddleware } from '../../src/middlewares/userContext.js';
 import { resolveOAuthAuthFromToken } from '../../src/utils/oauthBearer.js';
 import type { IGroup, Tool } from '../../src/types/index.js';
 
@@ -184,17 +186,30 @@ describe('Authorization PEP route parity & SPI integration', () => {
         );
         expect(scopedTools.map((t) => t.name)).toEqual(['github-list_issues']);
       });
+
+      // 4. Smart routing ($smart/team-a) passes routeKind='mcp_smart' consistently
+      await rcs.runWithCustomRequestContext({ headers: {} }, async () => {
+        const smartPolicy = await getToolPolicy('$smart/team-a', undefined, {
+          routeKind: 'mcp_smart',
+        });
+        expect(
+          (await smartPolicy.authorizeAsync('github', 'list_issues', false, 'tool.discover'))
+            .decision,
+        ).toBe('allow');
+      });
     }, alice);
 
     // Verify canonical fields flowed into the evaluator across routes
     expect(seenRequests.some((r) => r.context.routeKind === 'mcp_group')).toBe(true);
     expect(seenRequests.some((r) => r.context.routeKind === 'mcp_server')).toBe(true);
     expect(seenRequests.some((r) => r.context.routeKind === 'openapi_scoped')).toBe(true);
+    expect(seenRequests.some((r) => r.context.routeKind === 'mcp_smart')).toBe(true);
     expect(
       seenRequests.every(
         (r) =>
           r.subject.principal?.userId === 'user-alice-uuid' &&
-          r.resource.serverId === 'srv-github-uuid',
+          r.resource.serverId === 'srv-github-uuid' &&
+          (r.resource.type !== 'tool' || r.resource.id === undefined),
       ),
     ).toBe(true);
     expect(seenRequests.some((r) => r.subject.actor?.id === 'claude-desktop')).toBe(true);
@@ -283,5 +298,56 @@ describe('Authorization PEP route parity & SPI integration', () => {
         scopes: ['mcp:read', 'mcp:invoke'],
       },
     });
+  });
+
+  it('propagates dashboard authMethod, verifiedActor, bearerKey, and routeKind in userContextMiddleware without leaking across requests', async () => {
+    const rcs = RequestContextService.getInstance();
+    let capturedInside: {
+      authMethod?: string;
+      actorId?: string;
+      keyId?: string;
+      routeKind?: string;
+      username?: string;
+    } = {};
+
+    const req = {
+      headers: {},
+      user: { id: 'u-1', username: 'alice', isAdmin: false },
+      authVia: 'forward-auth',
+      verifiedActor: {
+        type: 'oidc_client' as const,
+        id: 'gateway-client',
+        issuer: 'https://idp.example.com',
+      },
+      bearerKey: { id: 'key-1', name: 'System Key', kind: 'system' as const },
+    } as unknown as Request;
+
+    await rcs.runWithRequestContext(req, async () => {
+      await new Promise<void>((resolve, reject) => {
+        void userContextMiddleware(req, {} as Response, (err?: unknown) => {
+          if (err) {
+            reject(err);
+            return;
+          }
+          capturedInside = {
+            authMethod: rcs.getAuthMethod(),
+            actorId: rcs.getVerifiedActor()?.id,
+            keyId: rcs.getBearerKeyContext().keyId,
+            routeKind: rcs.getRouteKind(),
+            username: UserContextService.getInstance().getCurrentUser()?.username,
+          };
+          resolve();
+        });
+      });
+    });
+
+    expect(capturedInside).toEqual({
+      authMethod: 'forward_auth',
+      actorId: 'gateway-client',
+      keyId: 'key-1',
+      routeKind: 'dashboard_api',
+      username: 'alice',
+    });
+    expect(rcs.getRequestContext()).toBeNull();
   });
 });

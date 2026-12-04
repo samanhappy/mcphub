@@ -14,6 +14,7 @@ export {
 } from './legacyEvaluator.js';
 export {
   buildServerAuthorizationResource,
+  mapAuthViaToAuthMethod,
   resolveAuthorizationRouteKind,
   resolveAuthorizationSubject,
   type PrincipalLike,

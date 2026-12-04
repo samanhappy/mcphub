@@ -35,7 +35,11 @@ import {
   getVerifiedOAuthActorForUser,
   resolveOAuthUserFromToken,
 } from '../utils/oauthBearer.js';
-import type { AuthMethod, VerifiedActor } from './authorization/types.js';
+import type {
+  AuthMethod,
+  AuthorizationRouteKind,
+  VerifiedActor,
+} from './authorization/types.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
@@ -226,6 +230,16 @@ type BearerAuthResult =
 const isValidUUID = (str: string): boolean => {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   return uuidRegex.test(str);
+};
+
+const resolveMcpRouteKind = (group?: string): AuthorizationRouteKind | undefined => {
+  if (!group) {
+    return 'mcp_global';
+  }
+  if (group === '$smart' || group.startsWith('$smart/')) {
+    return 'mcp_smart';
+  }
+  return undefined;
 };
 
 const normalizeBearerScopeParam = (groupParam?: string): string | undefined => {
@@ -1029,6 +1043,7 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
     requestContextService.setBearerKeyExclusions(bearerAuthResult.excludedServerNames);
     requestContextService.setAuthMethod(bearerAuthResult.authMethod);
     requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
+    requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     await (transport as SSEServerTransport).handlePostMessage(req, res);
   });
@@ -1186,6 +1201,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
       requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
       requestContextService.setAuthMethod(bearerAuthResult.authMethod);
       requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
+      requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
       const context = requestContextService.getRequestContext()!;
       context.stateless = true;
@@ -1342,6 +1358,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setHostedAuthContext(bearerAuthResult.hostedAuth);
     requestContextService.setAuthMethod(bearerAuthResult.authMethod);
     requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
+    requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     try {
       await transport.handleRequest(req, res, req.body);

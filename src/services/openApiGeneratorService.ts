@@ -36,7 +36,7 @@ export interface OpenAPIRouteScope {
   policy: Awaited<ReturnType<typeof getToolPolicy>>;
 }
 
-export const getScopedOpenAPITools = (
+const projectScopedOpenAPITools = (
   scope: OpenAPIRouteScope,
   serverName: string,
   tools: Tool[],
@@ -57,10 +57,17 @@ export const getScopedOpenAPITools = (
     );
   });
   const hosted = RequestContextService.getInstance().getHostedAuthContext();
-  return scope.policy.filterTools(
-    serverName,
-    filterHostedTools(hosted, serverName, projected, getNameSeparator()),
-  );
+  return filterHostedTools(hosted, serverName, projected, getNameSeparator());
+};
+
+export const getScopedOpenAPITools = (
+  scope: OpenAPIRouteScope,
+  serverName: string,
+  tools: Tool[],
+): Tool[] => {
+  const hostedFiltered = projectScopedOpenAPITools(scope, serverName, tools);
+  if (hostedFiltered.length === 0) return [];
+  return scope.policy.filterTools(serverName, hostedFiltered);
 };
 
 export const getScopedOpenAPIToolsAsync = async (
@@ -68,23 +75,8 @@ export const getScopedOpenAPIToolsAsync = async (
   serverName: string,
   tools: Tool[],
 ): Promise<Tool[]> => {
-  if (!scope.serverNames.has(serverName)) return [];
-  const member = scope.group?.servers.find(
-    (entry) => (typeof entry === 'string' ? entry : entry.name) === serverName,
-  );
-  const allowed = typeof member === 'object' ? member.tools : undefined;
-  const projected = filterModelVisibleTools(tools).filter((tool) => {
-    const rawName = normalizeToolNameForServer(serverName, tool.name);
-    return (
-      tool.enabled !== false &&
-      !isReservedStagingName(rawName) &&
-      !isReservedStagingName(tool.name) &&
-      !['search_tools', 'describe_tool', 'call_tool'].includes(tool.name) &&
-      (!Array.isArray(allowed) || allowed.includes(rawName))
-    );
-  });
-  const hosted = RequestContextService.getInstance().getHostedAuthContext();
-  const hostedFiltered = filterHostedTools(hosted, serverName, projected, getNameSeparator());
+  const hostedFiltered = projectScopedOpenAPITools(scope, serverName, tools);
+  if (hostedFiltered.length === 0) return [];
   return typeof scope.policy.filterToolsAsync === 'function'
     ? scope.policy.filterToolsAsync(serverName, hostedFiltered)
     : scope.policy.filterTools(serverName, hostedFiltered);

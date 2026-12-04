@@ -880,18 +880,23 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
                 ? requestContextService.runWithFreshAuthorizationMemo(runCall)
                 : runCall();
             },
-            resolveToolMetadata: async (toolName) => {
-              if (getGroupLookupName(group)) {
-                const resolved = await resolveToolInGroup(group, toolName, appsRouteContext);
-                return resolved?.tool;
-              }
-              const matchedServer = getVisibleServerInfos().find(
-                (serverInfo) =>
-                  serverInfo.enabled !== false &&
-                  (serverInfo.status === 'connected' || serverInfo.config?.startOnDemand === true) &&
-                  serverInfo.tools.some((candidate) => candidate.name === toolName),
-              );
-              return matchedServer ? findToolOnServer(matchedServer, toolName, false) : undefined;
+            resolveToolMetadata: (toolName) => {
+              const runResolve = async () => {
+                if (getGroupLookupName(group)) {
+                  const resolved = await resolveToolInGroup(group, toolName, appsRouteContext);
+                  return resolved?.tool;
+                }
+                const matchedServer = getVisibleServerInfos().find(
+                  (serverInfo) =>
+                    serverInfo.enabled !== false &&
+                    (serverInfo.status === 'connected' || serverInfo.config?.startOnDemand === true) &&
+                    serverInfo.tools.some((candidate) => candidate.name === toolName),
+                );
+                return matchedServer ? findToolOnServer(matchedServer, toolName, false) : undefined;
+              };
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runResolve)
+                : runResolve();
             },
           },
         );

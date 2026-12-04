@@ -3,7 +3,8 @@ import { Request, Response, NextFunction } from 'express';
 import { getSystemConfigDao } from '../dao/index.js';
 import { UserContextService } from '../services/userContextService.js';
 import { RequestContextService } from '../services/requestContextService.js';
-import type { AuthMethod, VerifiedActor } from '../services/authorization/types.js';
+import { mapAuthViaToAuthMethod } from '../services/authorization/subjectResolver.js';
+import type { VerifiedActor } from '../services/authorization/types.js';
 import {
   isForwardAuthToken,
   resolveForwardAuthRuntimeConfig,
@@ -51,26 +52,6 @@ const resolveAuthenticatedUserForSse = async (req: Request): Promise<IUser | nul
   const queryToken = typeof req.query.token === 'string' ? req.query.token : undefined;
   const token = headerToken || queryToken;
   return token ? resolveJwtUser(token) : null;
-};
-
-const mapAuthViaToAuthMethod = (
-  authVia?: string,
-  bearerKey?: BearerKey,
-): AuthMethod | undefined => {
-  switch (authVia) {
-    case 'jwt':
-      return 'dashboard_jwt';
-    case 'sso':
-      return 'better_auth';
-    case 'forward-auth':
-      return 'forward_auth';
-    case 'skip-auth':
-      return 'skip_auth';
-    case 'bearer':
-      return bearerKey?.kind === 'user' ? 'bearer_key_user' : 'bearer_key_system';
-    default:
-      return undefined;
-  }
 };
 
 /**

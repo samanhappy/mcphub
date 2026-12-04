@@ -1,5 +1,6 @@
 import { logger } from '../../utils/logger.js';
 import { RequestContextService } from '../requestContextService.js';
+import { UserContextService } from '../userContextService.js';
 import { LEGACY_EVALUATOR_ID, legacyAuthorizationEvaluator } from './legacyEvaluator.js';
 import type {
   AuthorizationAuditEvent,
@@ -24,10 +25,13 @@ const auditListeners = new Set<AuthorizationAuditListener>();
 export const registerAuthorizationEvaluator = (
   evaluator: AuthorizationEvaluator,
 ): (() => void) => {
-  const id = evaluator.id?.trim();
-  if (!id) {
-    throw new Error('Authorization evaluator requires a non-empty id');
+  const rawId = evaluator.id;
+  if (typeof rawId !== 'string' || !rawId.trim() || rawId !== rawId.trim()) {
+    throw new Error(
+      'Authorization evaluator requires a non-empty id without leading or trailing whitespace',
+    );
   }
+  const id = rawId;
   if (id === LEGACY_EVALUATOR_ID) {
     throw new Error(`Authorization evaluator id '${LEGACY_EVALUATOR_ID}' is reserved`);
   }
@@ -71,6 +75,10 @@ const failClosedDecision = (
   evaluatorId,
 });
 
+const isStringArrayOrUndefined = (value: unknown): value is string[] | undefined =>
+  value === undefined ||
+  (Array.isArray(value) && value.every((entry) => typeof entry === 'string'));
+
 const normalizeDecision = (
   decision: AuthorizationDecision | undefined,
   evaluatorId: string,
@@ -84,7 +92,11 @@ const normalizeDecision = (
     (decision.allowed && decision.effect !== 'allow') ||
     (!decision.allowed && decision.effect !== 'deny') ||
     typeof decision.reason !== 'string' ||
-    !decision.reason.trim()
+    !decision.reason.trim() ||
+    (decision.mode !== 'legacy' && decision.mode !== 'managed') ||
+    !isStringArrayOrUndefined(decision.matchedRuleIds) ||
+    !isStringArrayOrUndefined(decision.matchedBindingIds) ||
+    (decision.policyRevision !== undefined && typeof decision.policyRevision !== 'string')
   ) {
     logger.warn('Authorization evaluator returned malformed decision; failing closed', {
       evaluatorId,
@@ -92,8 +104,16 @@ const normalizeDecision = (
     return failClosedDecision('invalid-evaluator-decision', fallbackMode, evaluatorId);
   }
   return {
-    ...decision,
-    evaluatorId: decision.evaluatorId ?? evaluatorId,
+    allowed: decision.allowed,
+    effect: decision.effect,
+    reason: decision.reason,
+    mode: decision.mode,
+    evaluatorId,
+    ...(decision.matchedRuleIds?.length ? { matchedRuleIds: [...decision.matchedRuleIds] } : {}),
+    ...(decision.matchedBindingIds?.length
+      ? { matchedBindingIds: [...decision.matchedBindingIds] }
+      : {}),
+    ...(decision.policyRevision !== undefined ? { policyRevision: decision.policyRevision } : {}),
   };
 };
 
@@ -140,8 +160,10 @@ const buildAuditEvent = (
     ...(request.context.potential !== undefined ? { potential: request.context.potential } : {}),
     ...(request.context.correlationId ? { correlationId: request.context.correlationId } : {}),
   },
-  ...(decision.matchedRuleIds?.length ? { matchedRuleIds: [...decision.matchedRuleIds] } : {}),
-  ...(decision.matchedBindingIds?.length
+  ...(Array.isArray(decision.matchedRuleIds) && decision.matchedRuleIds.length
+    ? { matchedRuleIds: [...decision.matchedRuleIds] }
+    : {}),
+  ...(Array.isArray(decision.matchedBindingIds) && decision.matchedBindingIds.length
     ? { matchedBindingIds: [...decision.matchedBindingIds] }
     : {}),
   ...(decision.policyRevision ? { policyRevision: decision.policyRevision } : {}),
@@ -154,7 +176,15 @@ const emitAuditEvent = (
   if (auditListeners.size === 0) {
     return;
   }
-  const event = buildAuditEvent(request, decision);
+  let event: AuthorizationAuditEvent;
+  try {
+    event = buildAuditEvent(request, decision);
+  } catch (error) {
+    logger.warn('Failed to construct authorization audit event', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
+    return;
+  }
   for (const listener of auditListeners) {
     try {
       listener(event);
@@ -166,11 +196,46 @@ const emitAuditEvent = (
   }
 };
 
+const subjectMatchesAmbientRequest = (
+  request: AuthorizationRequest,
+  requestContext: ReturnType<RequestContextService['getRequestContext']>,
+): boolean => {
+  const ambientUser = UserContextService.getInstance?.()?.getCurrentUser?.() ?? null;
+  const ambientUsername = ambientUser?.username ?? requestContext?.username;
+  const ambientKeyId = requestContext?.keyId;
+  const subjectUsername = request.subject.principal?.username;
+  const subjectKeyId = request.subject.credential?.keyId;
+
+  if (subjectUsername !== ambientUsername) {
+    return false;
+  }
+  if (subjectKeyId !== ambientKeyId) {
+    return false;
+  }
+  if (
+    request.subject.authMethod === 'anonymous' &&
+    Boolean(
+      ambientUsername ||
+        ambientKeyId ||
+        requestContext?.verifiedActor ||
+        requestContext?.hostedAuth,
+    )
+  ) {
+    return false;
+  }
+  return true;
+};
+
 const attachRequestMemo = (request: AuthorizationRequest): AuthorizationRequest => {
   if (request.context.memo) {
     return request;
   }
-  const ambientMemo = RequestContextService.getInstance()?.getAuthorizationMemo?.();
+  const requestContextService = RequestContextService.getInstance?.();
+  const requestContext = requestContextService?.getRequestContext?.() ?? null;
+  if (!requestContext || !subjectMatchesAmbientRequest(request, requestContext)) {
+    return request;
+  }
+  const ambientMemo = requestContextService?.getAuthorizationMemo?.();
   if (!ambientMemo) {
     return request;
   }
@@ -363,9 +428,10 @@ export class AuthorizationEngine {
               failClosedDecision('invalid-evaluator-decision', bucket.mode, evaluator.id),
             );
           } else {
-            batchDecisions = rawBatch.map((raw) =>
-              normalizeDecision(raw, evaluator.id, bucket.mode),
-            );
+            batchDecisions = new Array<AuthorizationDecision>(bucket.items.length);
+            for (let k = 0; k < bucket.items.length; k += 1) {
+              batchDecisions[k] = normalizeDecision(rawBatch[k], evaluator.id, bucket.mode);
+            }
           }
         } else {
           batchDecisions = await Promise.all(

@@ -1,4 +1,4 @@
-import type { IUser } from '../../types/index.js';
+import type { BearerKey, IUser } from '../../types/index.js';
 import { RequestContextService } from '../requestContextService.js';
 import { UserContextService } from '../userContextService.js';
 import type {
@@ -10,6 +10,26 @@ import type {
   AuthorizationSubject,
   VerifiedActor,
 } from './types.js';
+
+export const mapAuthViaToAuthMethod = (
+  authVia?: string,
+  bearerKey?: Pick<BearerKey, 'kind'>,
+): AuthMethod | undefined => {
+  switch (authVia) {
+    case 'jwt':
+      return 'dashboard_jwt';
+    case 'sso':
+      return 'better_auth';
+    case 'forward-auth':
+      return 'forward_auth';
+    case 'skip-auth':
+      return 'skip_auth';
+    case 'bearer':
+      return bearerKey?.kind === 'user' ? 'bearer_key_user' : 'bearer_key_system';
+    default:
+      return undefined;
+  }
+};
 
 export type PrincipalLike = Pick<IUser, 'username' | 'userGroups'> & {
   id?: string;
@@ -107,25 +127,23 @@ export const resolveAuthorizationSubject = (
   options?: ResolveSubjectOptions,
 ): AuthorizationSubject => {
   const userContext = UserContextService.getInstance();
-  const resolvedPrincipal =
-    options?.principal === undefined
-      ? (userContext?.getCurrentUser?.() ?? null)
-      : options.principal;
+  const ambientUser = userContext?.getCurrentUser?.() ?? null;
+  const resolvedPrincipal = options?.principal === undefined ? ambientUser : options.principal;
 
   const requestContextService = RequestContextService.getInstance();
   const requestContext = requestContextService?.getRequestContext?.() ?? null;
-  const isExplicitlyAnonymous = options?.principal === null;
+  const ambientUsername = ambientUser?.username ?? requestContext?.username;
+  const inheritsAmbientRequest =
+    options?.principal === undefined ||
+    (options.principal !== null &&
+      Boolean(ambientUsername) &&
+      options.principal.username === ambientUsername);
+  const ambientContext = inheritsAmbientRequest ? requestContext : null;
 
   const principal = toAuthorizationPrincipal(resolvedPrincipal);
-  const actor = isExplicitlyAnonymous
-    ? undefined
-    : (options?.actor ?? requestContext?.verifiedActor);
-  const authMethod = isExplicitlyAnonymous
-    ? (options?.authMethod ?? 'anonymous')
-    : (options?.authMethod ?? inferAuthMethod(resolvedPrincipal, requestContext));
-  const credential = isExplicitlyAnonymous
-    ? undefined
-    : toCredentialBoundary(requestContext, actor);
+  const actor = options?.actor ?? ambientContext?.verifiedActor;
+  const authMethod = options?.authMethod ?? inferAuthMethod(resolvedPrincipal, ambientContext);
+  const credential = toCredentialBoundary(ambientContext, actor);
 
   return {
     authMethod,

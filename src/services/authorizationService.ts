@@ -43,10 +43,17 @@ const buildServerRequest = (
   principal?: RequestPrincipal | null,
   context?: Partial<AuthorizationContext>,
 ) => {
-  const routeKind =
-    context?.routeKind ??
-    RequestContextService.getInstance?.()?.getRouteKind?.() ??
-    'dashboard_api';
+  const requestContextService = RequestContextService.getInstance?.();
+  const ambientRouteKind = requestContextService?.getRouteKind?.();
+  const ambientGroup = requestContextService?.getGroupContext?.();
+  const inferredRouteKind =
+    ambientRouteKind ??
+    (ambientGroup
+      ? ambientGroup === '$smart' || ambientGroup.startsWith('$smart/')
+        ? 'mcp_smart'
+        : 'mcp_group'
+      : 'dashboard_api');
+  const routeKind = context?.routeKind ?? inferredRouteKind;
   return {
     subject: resolveAuthorizationSubject({ principal }),
     action,

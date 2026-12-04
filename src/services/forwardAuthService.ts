@@ -235,6 +235,13 @@ const readScopeClaim = (payload: JWTPayload): string[] | undefined => {
     return scopes.length > 0 ? scopes : undefined;
   }
   const rawScp = payload.scp;
+  if (typeof rawScp === 'string') {
+    const scopes = rawScp
+      .split(/\s+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    return scopes.length > 0 ? scopes : undefined;
+  }
   if (Array.isArray(rawScp)) {
     const scopes = rawScp
       .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)

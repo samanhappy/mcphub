@@ -25,7 +25,8 @@ import { getDataService } from '../services/services.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
 import { getToolPolicy } from '../services/toolPolicyService.js';
-import type { AuthMethod, VerifiedActor } from '../services/authorization/types.js';
+import { mapAuthViaToAuthMethod } from '../services/authorization/subjectResolver.js';
+import type { VerifiedActor } from '../services/authorization/types.js';
 import type { BearerKey, IUser } from '../types/index.js';
 
 /**
@@ -56,26 +57,6 @@ const sendOpenAPISpec = (req: Request, res: Response, openApiSpec: OpenAPIV3.Doc
   res.json(openApiSpec);
 };
 
-const mapApiAuthViaToMethod = (
-  authVia?: string,
-  bearerKey?: BearerKey,
-): AuthMethod | undefined => {
-  switch (authVia) {
-    case 'jwt':
-      return 'dashboard_jwt';
-    case 'sso':
-      return 'better_auth';
-    case 'forward-auth':
-      return 'forward_auth';
-    case 'skip-auth':
-      return 'skip_auth';
-    case 'bearer':
-      return bearerKey?.kind === 'user' ? 'bearer_key_user' : 'bearer_key_system';
-    default:
-      return undefined;
-  }
-};
-
 const runWithApiRequestContext = <T>(
   req: Request,
   action: () => Promise<T>,
@@ -84,7 +65,7 @@ const runWithApiRequestContext = <T>(
   const currentUser = (req as Request & { user?: IUser }).user;
   const authVia = (req as Request & { authVia?: string }).authVia;
   const verifiedActor = (req as Request & { verifiedActor?: VerifiedActor }).verifiedActor;
-  const authMethod = mapApiAuthViaToMethod(authVia, bearerKey);
+  const authMethod = mapAuthViaToAuthMethod(authVia, bearerKey);
   const requestWithHeaders = req.headers ? req : ({ ...req, headers: {} } as Request);
   const contexts = RequestContextService.getInstance();
   return contexts.runWithRequestContext(requestWithHeaders, () => {

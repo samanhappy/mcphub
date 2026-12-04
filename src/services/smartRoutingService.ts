@@ -1,4 +1,5 @@
 import { getToolPolicy } from './toolPolicyService.js';
+import type { AuthorizationRouteKind } from './authorization/types.js';
 /**
  * Smart Routing Service
  *
@@ -187,10 +188,11 @@ const resolveNameFromGroup = (
 const validateOriginalToolNames = async (
   targetGroup: string | undefined,
   configs: Map<string, IGroupServerConfig>,
+  routeKind?: AuthorizationRouteKind,
 ): Promise<void> => {
   if (![...configs.values()].some((config) => config.preserveToolNames)) return;
   const tools: Array<{ name: string }> = [];
-  for (const server of await getAvailableServers(targetGroup)) {
+  for (const server of await getAvailableServers(targetGroup, false, routeKind)) {
     const enabled = await filterToolsByConfigFn(
       server.name,
       server.tools.filter((tool) => !isAppOnlyTool(tool)),
@@ -428,8 +430,9 @@ Available servers: ${serversList}`,
 const getAvailableServers = async (
   targetGroup: string | undefined,
   allowDirectServer = false,
+  routeKind?: AuthorizationRouteKind,
 ): Promise<ServerInfo[]> => {
-  const policy = await getToolPolicy(targetGroup);
+  const policy = await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined);
   const serving = getServerInfos().filter(canServeToolRequests);
   const servers: ServerInfo[] = [];
   for (const server of serving) {
@@ -458,11 +461,14 @@ const computeSmartRoutingScope = async (
   const serverDescriptionMode = smartRoutingConfig.serverDescriptionMode ?? 'names';
 
   // Extract target group if pattern is $smart/{group}
+  const routeKind: AuthorizationRouteKind | undefined = isSmartRoutingGroup(group)
+    ? 'mcp_smart'
+    : undefined;
   const targetGroup = getSmartTargetGroup(group);
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
-  await validateOriginalToolNames(targetGroup, serverConfigsByName);
+  await validateOriginalToolNames(targetGroup, serverConfigsByName, routeKind);
 
-  const availableServers = await getAvailableServers(targetGroup);
+  const availableServers = await getAvailableServers(targetGroup, false, routeKind);
 
   // Create simple server information with only server names or include descriptions when configured
   const serversList =
@@ -581,14 +587,18 @@ export const handleSearchToolsRequest = async (
   logger.log(`Using similarity threshold: ${thresholdNum} for query: "${query}"`);
 
   // Determine server filtering based on route scope ($smart, $smart/{group}, or explicit group/server)
-  let group = getMcpRequestGroup({ sessionId, group: requestGroup });
+  const rawGroup = getMcpRequestGroup({ sessionId, group: requestGroup });
+  const routeKind: AuthorizationRouteKind | undefined = isSmartRoutingGroup(rawGroup)
+    ? 'mcp_smart'
+    : undefined;
+  let group = rawGroup;
   const { targetGroup, allowDirectServer } = getScopedTarget(group);
   if (targetGroup) {
     group = targetGroup;
   }
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
-  await validateOriginalToolNames(targetGroup, serverConfigsByName);
-  const availableServers = await getAvailableServers(targetGroup, allowDirectServer);
+  await validateOriginalToolNames(targetGroup, serverConfigsByName, routeKind);
+  const availableServers = await getAvailableServers(targetGroup, allowDirectServer, routeKind);
   const servers = availableServers.map((server) => server.name);
   if (targetGroup) {
     logger.log(
@@ -598,7 +608,7 @@ export const handleSearchToolsRequest = async (
     );
   }
 
-  const policy = await getToolPolicy(group);
+  const policy = await getToolPolicy(group, undefined, routeKind ? { routeKind } : undefined);
   let allowedToolIds: string[] | undefined;
   if (policy.active) {
     allowedToolIds = [];
@@ -838,16 +848,20 @@ export const handleDescribeToolRequest = async (
   logger.log(`Handling describe_tool request for: ${toolName}`);
 
   // Determine route scope filtering
-  let group = getMcpRequestGroup({ sessionId, group: requestGroup });
+  const rawGroup = getMcpRequestGroup({ sessionId, group: requestGroup });
+  const routeKind: AuthorizationRouteKind | undefined = isSmartRoutingGroup(rawGroup)
+    ? 'mcp_smart'
+    : undefined;
+  let group = rawGroup;
   const { targetGroup, allowDirectServer } = getScopedTarget(group);
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
-  await validateOriginalToolNames(targetGroup, serverConfigsByName);
+  await validateOriginalToolNames(targetGroup, serverConfigsByName, routeKind);
   if (targetGroup) {
     group = targetGroup;
   }
 
   // Find the tool across the available servers, an idle one included: call_tool wakes it
-  for (const serverInfo of await getAvailableServers(targetGroup, allowDirectServer)) {
+  for (const serverInfo of await getAvailableServers(targetGroup, allowDirectServer, routeKind)) {
     const resolvedToolName = resolveNameFromGroup(toolName, serverInfo.name, serverConfigsByName);
 
     // Check if this server has the tool
