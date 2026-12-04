@@ -1,0 +1,28 @@
+src/services/forwardAuthService.ts
+  h_18676a549cd52a 386-392
+src/services/mcpService.ts
+  h_18676a549cd52a 4,1978-1980,2589,3426,3485-3487,4656-4658,5417,5419-5423,5425
+src/services/principalRuntimeService.ts
+  h_18676a549cd52a 11,114-127,130,136-144,147-164
+src/services/requestScopedRuntime.ts
+  h_18676a549cd52a 95-97,211-218,254-258,275-301,305-306,332-337
+tests/integration/forward-auth.test.ts
+  h_18676a549cd52a 30,219-235
+tests/integration/request-scoped-runtime.test.ts
+  h_18676a549cd52a 16,238-251
+tests/services/principalRuntimeService.test.ts
+  h_18676a549cd52a 3,13,18,39,210-335
+tests/services/requestScopedRuntime.test.ts
+  h_18676a549cd52a 5,251-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae10899c405268ccf392859f219d4857cfba1dc7",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
