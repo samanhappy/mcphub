@@ -1,4 +1,11 @@
 import { Request, Response } from 'express';
+import type { IUser } from '../../src/types/index.js';
+import {
+  registerAuthorizationEvaluator,
+  type AuthorizationRequest,
+} from '../../src/services/authorization/index.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
+import { UserContextService } from '../../src/services/userContextService.js';
 
 // ── Mock DAO layer ───────────────────────────────────────────────
 const mockPromptDao = {
@@ -69,6 +76,7 @@ const makeReq = (overrides: Record<string, any> = {}) =>
   ({
     body: {},
     params: {},
+    headers: {},
     user: { username: 'alice', isAdmin: false },
     ...overrides,
   }) as unknown as Request;
@@ -400,5 +408,248 @@ describe('built-in prompt/resource dashboard read isolation', () => {
     await readResource(makeReq({ user: undefined, body: { uri: resources[0].uri } }), readRes);
     expect(readRes.status).toHaveBeenCalledWith(401);
     expect(mockHandleReadResourceRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('dashboard built-in content action authorization', () => {
+  const prompt = { id: 'p-guide', name: 'guide', template: 'prompt secret', enabled: true };
+  const resource = {
+    id: 'r-guide',
+    uri: 'builtin://guide',
+    content: 'resource secret',
+    enabled: true,
+  };
+  const surfaces = [
+    {
+      type: 'prompt',
+      item: prompt,
+      dao: mockPromptDao,
+      list: listBuiltinPrompts,
+      get: getBuiltinPrompt,
+      discover: 'prompt.discover',
+      read: 'prompt.get',
+      name: prompt.name,
+    },
+    {
+      type: 'resource',
+      item: resource,
+      dao: mockResourceDao,
+      list: listBuiltinResources,
+      get: getBuiltinResource,
+      discover: 'resource.discover',
+      read: 'resource.read',
+      name: resource.uri,
+    },
+  ] as const;
+  let unregister: () => void;
+  let allowed: (request: AuthorizationRequest) => boolean;
+  let seen: AuthorizationRequest[];
+  const invoke = (handler: typeof listBuiltinPrompts, req = makeReq({ authVia: 'jwt' })) => {
+    const res = makeRes();
+    return UserContextService.getInstance().runWithContext(
+      async () => {
+        await handler(req, res);
+        return res;
+      },
+      (req as Request & { user?: IUser }).user ?? null,
+    );
+  };
+
+  beforeEach(() => {
+    seen = [];
+    allowed = () => true;
+    mockGroupDao.findAll.mockResolvedValue([
+      { id: 'visible', name: 'Visible', visibility: 'public', owner: 'bob', servers: [] },
+      { id: 'private', name: 'Private', visibility: 'private', owner: 'bob', servers: [] },
+    ]);
+    mockResourceDao.findByUri.mockResolvedValue(resource);
+    unregister = registerAuthorizationEvaluator({
+      id: 'dashboard-content-test',
+      applies: ({ action }) => action.startsWith('prompt.') || action.startsWith('resource.'),
+      evaluate: async (request) => {
+        seen.push(request);
+        const result = allowed(request);
+        return {
+          allowed: result,
+          effect: result ? 'allow' : 'deny',
+          reason: 'test',
+          mode: 'managed',
+        };
+      },
+    });
+  });
+
+  afterEach(() => unregister());
+
+  describe.each(surfaces)('$type configuration payload', (surface) => {
+    beforeEach(() => {
+      surface.dao.findAll.mockResolvedValue([surface.item]);
+      surface.dao.findById.mockResolvedValue(surface.item);
+    });
+
+    it.each(['discover', 'read'] as const)(
+      'requires the %s action when listing full content',
+      async (action) => {
+        allowed = (request) => request.action !== surface[action];
+        const res = await invoke(surface.list);
+        expect(res.json).toHaveBeenCalledWith({ success: true, data: [] });
+      },
+    );
+
+    it('returns full content only with both discovery and read authorization', async () => {
+      const res = await invoke(surface.list);
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: [surface.item] });
+      expect(seen.map(({ action }) => action)).toEqual([surface.discover, surface.read]);
+      for (const request of seen) {
+        expect(request.subject).toMatchObject({
+          authMethod: 'dashboard_jwt',
+          principal: { username: 'alice', isAdmin: false },
+        });
+        expect(request.resource).toEqual({
+          type: surface.type,
+          id: surface.item.id,
+          name: surface.name,
+        });
+        expect(request.context.routeKind).toBe('dashboard_api');
+        expect(request.context.routeGroupId).toBeUndefined();
+      }
+    });
+
+    it('hides direct config reads when the content action is denied', async () => {
+      allowed = (request) => request.action !== surface.read;
+      const res = await invoke(surface.get, makeReq({ params: { id: surface.item.id } }));
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: `Built-in ${surface.type} not found`,
+      });
+    });
+
+    it('does not require discovery for an authorized direct config read', async () => {
+      allowed = (request) => request.action === surface.read;
+      const res = await invoke(surface.get, makeReq({ params: { id: surface.item.id } }));
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: surface.item });
+      expect(seen.map(({ action }) => action)).toEqual([surface.read]);
+    });
+
+    it('keeps publication and hidden group IDs as upper bounds even with an allowing evaluator', async () => {
+      const items = [
+        { ...surface.item, id: 'disabled', enabled: false },
+        { ...surface.item, id: 'draft', groupIds: [] },
+        { ...surface.item, id: 'private', groupIds: ['private'] },
+        { ...surface.item, id: 'mixed', groupIds: ['visible', 'private'] },
+      ];
+      surface.dao.findAll.mockResolvedValue(items);
+      const res = await invoke(surface.list);
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: [{ ...items[3], groupIds: ['visible'] }],
+      });
+      expect(seen.every((request) => request.resource.id === 'mixed')).toBe(true);
+      expect(seen.every((request) => request.resource.groupId === undefined)).toBe(true);
+      for (const item of items.slice(0, 3)) {
+        surface.dao.findById.mockResolvedValue(item);
+        const getRes = await invoke(surface.get, makeReq({ params: { id: item.id } }));
+        expect(getRes.status).toHaveBeenCalledWith(404);
+      }
+    });
+
+    it('preserves admin preview bounds but does not bypass content authorization', async () => {
+      const draft = { ...surface.item, enabled: false, groupIds: [] };
+      surface.dao.findAll.mockResolvedValue([draft]);
+      surface.dao.findById.mockResolvedValue(draft);
+      const req = makeReq({ user: { username: 'admin', isAdmin: true }, params: { id: draft.id } });
+      expect((await invoke(surface.list, req)).json).toHaveBeenCalledWith({
+        success: true,
+        data: [draft],
+      });
+      expect((await invoke(surface.get, req)).json).toHaveBeenCalledWith({
+        success: true,
+        data: draft,
+      });
+      allowed = () => false;
+      expect((await invoke(surface.list, req)).json).toHaveBeenCalledWith({
+        success: true,
+        data: [],
+      });
+      expect((await invoke(surface.get, req)).status).toHaveBeenCalledWith(404);
+    });
+  });
+
+  it('blocks built-in URI reads without falling through to downstream dispatch', async () => {
+    allowed = () => false;
+    const res = await invoke(readResource, makeReq({ body: { uri: resource.uri } }));
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Resource not found' });
+    expect(mockHandleReadResourceRequest).not.toHaveBeenCalled();
+    expect(seen.map(({ action }) => action)).toEqual(['resource.read']);
+  });
+
+  it.each(['jwt', 'forward-auth', 'bearer'])(
+    'authorizes URI reads with trusted %s request metadata',
+    async (authVia) => {
+      const actor = { type: 'service_account', id: 'verified-client', scopes: ['content'] };
+      const bearerKey = { id: 'key-1', name: 'Operator key', kind: 'system' };
+      allowed = ({ subject, context }) =>
+        context.routeKind === 'dashboard_api' &&
+        subject.principal?.username === 'alice' &&
+        subject.actor?.id === actor.id &&
+        (authVia !== 'bearer' || subject.credential?.keyId === bearerKey.id);
+      const res = await invoke(
+        readResource,
+        makeReq({
+          authVia,
+          ...(authVia === 'bearer' ? { bearerKey } : {}),
+          verifiedActor: actor,
+          body: { uri: resource.uri, username: 'attacker', group: 'private' },
+          headers: { 'x-actor-id': 'attacker', 'x-user': 'attacker', 'x-group': 'private' },
+        }),
+      );
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: { contents: [{ uri: resource.uri, mimeType: 'text/plain', text: resource.content }] },
+      });
+      expect(seen).toHaveLength(1);
+      expect(seen[0].subject).toMatchObject({
+        authMethod:
+          authVia === 'jwt'
+            ? 'dashboard_jwt'
+            : authVia === 'bearer'
+              ? 'bearer_key_system'
+              : 'forward_auth',
+        actor,
+        ...(authVia === 'bearer' ? { credential: { keyId: 'key-1', keyKind: 'system' } } : {}),
+      });
+      expect(seen[0].resource).toEqual({ type: 'resource', id: resource.id, name: resource.uri });
+      expect(seen[0].context.routeGroupId).toBeUndefined();
+      expect(mockHandleReadResourceRequest).not.toHaveBeenCalled();
+      expect(RequestContextService.getInstance().getRequestContext()).toBeNull();
+    },
+  );
+
+  it('passes trusted context to upstream URI resolution without inventing a group identity', async () => {
+    mockResourceDao.findByUri.mockResolvedValue(null);
+    let captured: ReturnType<RequestContextService['getRequestContext']>;
+    mockHandleReadResourceRequest.mockImplementationOnce(async () => {
+      captured = RequestContextService.getInstance().getRequestContext();
+      return { contents: [] };
+    });
+    const res = await invoke(
+      readResource,
+      makeReq({
+        authVia: 'bearer',
+        bearerKey: { id: 'system-key', name: 'Legacy key' },
+        body: { uri: 'upstream://guide', group: 'private' },
+      }),
+    );
+    expect(res.json).toHaveBeenCalledWith({ success: true, data: { contents: [] } });
+    expect(captured!).toMatchObject({
+      username: 'alice',
+      keyId: 'system-key',
+      keyKind: 'system',
+      authMethod: 'bearer_key_system',
+      routeKind: 'dashboard_api',
+    });
+    expect(captured!.group).toBeUndefined();
   });
 });

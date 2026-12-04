@@ -9,16 +9,28 @@ import {
 } from '../services/builtinPublication.js';
 import { broadcastPromptListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
+import { getContentPolicy } from '../services/mcpContentPolicy.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 
 /**
  * List built-in prompts visible to the requesting user
  */
 export const listBuiltinPrompts = async (req: Request, res: Response): Promise<void> => {
   try {
-    const prompts = await filterVisibleBuiltinItems(
-      await getBuiltinPromptDao().findAll(),
-      (req as any).user,
-    );
+    const prompts = await withDashboardContentContext(req, async () => {
+      const visible = await filterVisibleBuiltinItems(
+        await getBuiltinPromptDao().findAll(),
+        (req as any).user,
+      );
+      const policy = await getContentPolicy('');
+      const target = (prompt: BuiltinPrompt) => ({ id: prompt.id, name: prompt.name });
+      // Configuration lists contain templates, not just discovery metadata.
+      return policy.filter(
+        'prompt.get',
+        await policy.filter('prompt.discover', visible, target),
+        target,
+      );
+    });
     const response: ApiResponse<BuiltinPrompt[]> = {
       success: true,
       data: prompts,
@@ -39,10 +51,17 @@ export const listBuiltinPrompts = async (req: Request, res: Response): Promise<v
 export const getBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const prompt = await presentVisibleBuiltinItem(
-      await getBuiltinPromptDao().findById(id),
-      (req as any).user,
-    );
+    const prompt = await withDashboardContentContext(req, async () => {
+      const visible = await presentVisibleBuiltinItem(
+        await getBuiltinPromptDao().findById(id),
+        (req as any).user,
+      );
+      if (!visible) return null;
+      const policy = await getContentPolicy('');
+      return (await policy.authorize('prompt.get', { id: visible.id, name: visible.name }))
+        ? visible
+        : null;
+    });
     if (!prompt) {
       res.status(404).json({ success: false, message: 'Built-in prompt not found' });
       return;

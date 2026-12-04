@@ -53,6 +53,7 @@ const mockGetBuiltinResourceDao = {
 
 const mockGetServerDao = {
   findById: jest.fn(),
+  findAll: jest.fn(),
 };
 
 const mockGroupDao = {
@@ -83,7 +84,17 @@ jest.mock('../../src/config/index.js', () => ({
   },
 }));
 
+import type { Request, Response } from 'express';
+import type { ServerInfo } from '../../src/types/index.js';
+import { getPrompt } from '../../src/controllers/promptController.js';
 import {
+  registerAuthorizationEvaluator,
+  type AuthorizationRequest,
+} from '../../src/services/authorization/index.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
+import { UserContextService } from '../../src/services/userContextService.js';
+import {
+  setServerInfosForTest,
   createMcpServer,
   filterPromptsByGroup,
   filterResourceTemplatesByGroup,
@@ -343,5 +354,219 @@ describe.each([
     const read = await handleReadResourceRequest({ params: { uri: resource.uri } }, { group });
     if (published) expect(read.contents[0].text).toBe(resource.content);
     else expect(read.contents[0].text).toMatch(/Resource not found/);
+  });
+});
+
+describe('dashboard prompt controller authorization through the runtime', () => {
+  const upstreamGetPrompt = jest.fn();
+  const user = { id: 'alice-id', username: 'alice', password: '', isAdmin: false };
+  const actor = { type: 'service_account', id: 'trusted-client', scopes: ['content'] };
+  const result = {
+    messages: [{ role: 'user', content: { type: 'text', text: 'allowed prompt' } }],
+  };
+  let unregister: () => void;
+  let allowed: (request: AuthorizationRequest) => boolean;
+  let seen: AuthorizationRequest[];
+  const invoke = (overrides: Record<string, unknown> = {}) => {
+    const req = {
+      params: { serverName: 'docs%2Fserver', promptName: 'guide%2Fdetail' },
+      body: { arguments: { topic: 'notes' }, username: 'forged-user', group: 'A' },
+      headers: { 'x-actor-id': 'forged-client', 'x-key-id': 'forged-key', 'x-group': 'A' },
+      user,
+      authVia: 'jwt',
+      ...overrides,
+    } as unknown as Request;
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
+    return UserContextService.getInstance().runWithContext(async () => {
+      await getPrompt(req, res);
+      return res;
+    }, user);
+  };
+
+  beforeEach(() => {
+    seen = [];
+    allowed = () => true;
+    upstreamGetPrompt.mockResolvedValue(result);
+    mockGetServerDao.findAll.mockResolvedValue([{ id: 'server-id', name: 'docs/server' }]);
+    mockGetServerDao.findById.mockResolvedValue({ enabled: true });
+    setServerInfosForTest([
+      {
+        name: 'docs/server',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        tools: [],
+        resources: [],
+        prompts: [{ name: 'docs/server::guide/detail', description: '' }],
+        createTime: 0,
+        client: { getPrompt: upstreamGetPrompt } as unknown as ServerInfo['client'],
+      },
+    ]);
+    unregister = registerAuthorizationEvaluator({
+      id: 'dashboard-prompt-controller-test',
+      applies: ({ action }) => action === 'prompt.get',
+      evaluate: async (request) => {
+        seen.push(request);
+        const result = allowed(request);
+        return {
+          allowed: result,
+          effect: result ? 'allow' : 'deny',
+          reason: 'test',
+          mode: 'managed',
+        };
+      },
+    });
+  });
+
+  afterEach(() => {
+    unregister();
+    setServerInfosForTest([]);
+  });
+
+  it.each(['jwt', 'forward-auth', 'bearer'])(
+    'allows a prompt with trusted %s context and canonical target',
+    async (authVia) => {
+      const expectedMethod =
+        authVia === 'jwt'
+          ? 'dashboard_jwt'
+          : authVia === 'bearer'
+            ? 'bearer_key_system'
+            : 'forward_auth';
+      allowed = ({ subject, resource, context }) =>
+        subject.principal?.username === user.username &&
+        subject.authMethod === expectedMethod &&
+        subject.actor?.id === actor.id &&
+        resource.serverName === 'docs/server' &&
+        resource.name === 'guide/detail' &&
+        context.routeKind === 'dashboard_api' &&
+        (authVia !== 'bearer' || subject.credential?.keyId === 'trusted-key');
+      const res = await invoke({
+        authVia,
+        verifiedActor: actor,
+        ...(authVia === 'bearer'
+          ? { bearerKey: { id: 'trusted-key', name: 'Operator', kind: 'system' } }
+          : {}),
+      });
+      expect(res.status).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith({ success: true, data: result });
+      expect(upstreamGetPrompt).toHaveBeenCalledTimes(1);
+      expect(upstreamGetPrompt).toHaveBeenCalledWith({
+        name: 'guide/detail',
+        arguments: { topic: 'notes' },
+      });
+      expect(seen.length).toBeGreaterThan(0);
+      for (const request of seen) {
+        expect(request).toMatchObject({
+          subject: {
+            authMethod: expectedMethod,
+            principal: { userId: 'alice-id', username: 'alice' },
+            actor,
+            ...(authVia === 'bearer'
+              ? { credential: { keyId: 'trusted-key', keyKind: 'system' } }
+              : {}),
+          },
+          resource: {
+            type: 'prompt',
+            name: 'guide/detail',
+            serverName: 'docs/server',
+            serverId: 'server-id',
+          },
+          context: { routeKind: 'dashboard_api' },
+        });
+        expect(request.context.routeGroupId).toBeUndefined();
+      }
+      expect(RequestContextService.getInstance().getRequestContext()).toBeNull();
+    },
+  );
+
+  it.each(['user', 'system-key'])(
+    'denies a policy-bound %s without downstream dispatch',
+    async (identity) => {
+      allowed = ({ subject, context }) =>
+        identity === 'user'
+          ? !(subject.principal?.username === 'alice' && context.routeKind === 'dashboard_api')
+          : subject.credential?.keyId !== 'denied-key';
+      const res = await invoke(
+        identity === 'system-key'
+          ? {
+              authVia: 'bearer',
+              bearerKey: { id: 'denied-key', name: 'Legacy system key' },
+            }
+          : {},
+      );
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Failed to get prompt' });
+      expect(upstreamGetPrompt).not.toHaveBeenCalled();
+      expect(seen).toHaveLength(1);
+      if (identity === 'system-key') {
+        expect(seen[0].subject.credential).toMatchObject({
+          keyId: 'denied-key',
+          keyKind: 'system',
+        });
+      }
+    },
+  );
+
+  it('preserves the advertised prompt owner when server prefixes overlap', async () => {
+    const separator = jest.requireMock('../../src/config/index.js').getNameSeparator;
+    separator.mockReturnValue('-');
+    mockGetBuiltinPromptDao.findByName.mockResolvedValue(null);
+    mockGetBuiltinPromptDao.findEnabled.mockResolvedValue([]);
+    mockGetServerDao.findAll.mockResolvedValue([
+      { id: 'alpha-id', name: 'alpha' },
+      { id: 'alpha-beta-id', name: 'alpha-beta' },
+    ]);
+    const otherGetPrompt = jest.fn();
+    setServerInfosForTest(
+      ['alpha', 'alpha-beta'].map((name, index) => ({
+        name,
+        status: 'connected',
+        enabled: true,
+        error: null,
+        tools: [],
+        resources: [],
+        createTime: 0,
+        prompts: [
+          { name: index === 0 ? 'alpha-beta-review' : 'alpha-beta-other', description: '' },
+        ],
+        client: {
+          getPrompt: index === 0 ? upstreamGetPrompt : otherGetPrompt,
+        } as unknown as ServerInfo['client'],
+      })),
+    );
+    try {
+      await UserContextService.getInstance().runWithContext(async () => {
+        expect(
+          (await handleListPromptsRequest({}, {})).prompts.map(
+            (prompt: { name: string }) => prompt.name,
+          ),
+        ).toContain('alpha-beta-review');
+        expect(await handleGetPromptRequest({ params: { name: 'alpha-beta-review' } }, {})).toEqual(
+          result,
+        );
+      }, user);
+      expect(upstreamGetPrompt).toHaveBeenCalledWith({ name: 'beta-review', arguments: undefined });
+      expect(otherGetPrompt).not.toHaveBeenCalled();
+      expect(seen).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            resource: expect.objectContaining({ serverId: 'alpha-id', name: 'beta-review' }),
+          }),
+        ]),
+      );
+    } finally {
+      separator.mockReturnValue('::');
+    }
+  });
+
+  it('preserves successful legacy dispatch when no evaluator is registered', async () => {
+    unregister();
+    const res = await invoke();
+    expect(res.json).toHaveBeenCalledWith({ success: true, data: result });
+    expect(upstreamGetPrompt).toHaveBeenCalledWith({
+      name: 'guide/detail',
+      arguments: { topic: 'notes' },
+    });
+    expect(seen).toEqual([]);
   });
 });

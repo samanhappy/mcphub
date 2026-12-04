@@ -10,16 +10,28 @@ import {
 } from '../services/builtinPublication.js';
 import { broadcastResourceListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
+import { getContentPolicy } from '../services/mcpContentPolicy.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 
 /**
  * List built-in resources visible to the requesting user
  */
 export const listBuiltinResources = async (req: Request, res: Response): Promise<void> => {
   try {
-    const resources = await filterVisibleBuiltinItems(
-      await getBuiltinResourceDao().findAll(),
-      (req as any).user,
-    );
+    const resources = await withDashboardContentContext(req, async () => {
+      const visible = await filterVisibleBuiltinItems(
+        await getBuiltinResourceDao().findAll(),
+        (req as any).user,
+      );
+      const policy = await getContentPolicy('');
+      const target = (resource: BuiltinResource) => ({ id: resource.id, name: resource.uri });
+      // Configuration lists include the resource body as well as metadata.
+      return policy.filter(
+        'resource.read',
+        await policy.filter('resource.discover', visible, target),
+        target,
+      );
+    });
     const response: ApiResponse<BuiltinResource[]> = {
       success: true,
       data: resources,
@@ -40,10 +52,17 @@ export const listBuiltinResources = async (req: Request, res: Response): Promise
 export const getBuiltinResource = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const resource = await presentVisibleBuiltinItem(
-      await getBuiltinResourceDao().findById(id),
-      (req as any).user,
-    );
+    const resource = await withDashboardContentContext(req, async () => {
+      const visible = await presentVisibleBuiltinItem(
+        await getBuiltinResourceDao().findById(id),
+        (req as any).user,
+      );
+      if (!visible) return null;
+      const policy = await getContentPolicy('');
+      return (await policy.authorize('resource.read', { id: visible.id, name: visible.uri }))
+        ? visible
+        : null;
+    });
     if (!resource) {
       res.status(404).json({ success: false, message: 'Built-in resource not found' });
       return;
@@ -163,25 +182,35 @@ export const readResource = async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ success: false, message: 'uri is required' });
       return;
     }
-    // Administrators can preview any enabled built-in resource; non-admin
-    // callers can only read enabled built-in resources published globally or
-    // to at least one group visible to them.
-    const resource = await getBuiltinResourceDao().findByUri(uri);
-    const visibleBuiltin =
-      resource && resource.enabled !== false
-        ? await presentVisibleBuiltinItem(resource, user)
-        : null;
-    const result = visibleBuiltin
-      ? {
-          contents: [
-            {
-              uri: visibleBuiltin.uri,
-              mimeType: visibleBuiltin.mimeType || 'text/plain',
-              text: visibleBuiltin.content,
-            },
-          ],
-        }
-      : await handleReadResourceRequest({ params: { uri } }, {});
+    const result = await withDashboardContentContext(req, async () => {
+      // Admin previews include unpublished resources; other callers retain publication bounds.
+      const resource = await getBuiltinResourceDao().findByUri(uri);
+      const visibleBuiltin =
+        resource && resource.enabled !== false
+          ? await presentVisibleBuiltinItem(resource, user)
+          : null;
+      if (!visibleBuiltin) return handleReadResourceRequest({ params: { uri } }, {});
+
+      const policy = await getContentPolicy('');
+      if (
+        !(await policy.authorize('resource.read', { id: visibleBuiltin.id, name: visibleBuiltin.uri }))
+      ) {
+        return null;
+      }
+      return {
+        contents: [
+          {
+            uri: visibleBuiltin.uri,
+            mimeType: visibleBuiltin.mimeType || 'text/plain',
+            text: visibleBuiltin.content,
+          },
+        ],
+      };
+    });
+    if (result === null) {
+      res.status(404).json({ success: false, message: 'Resource not found' });
+      return;
+    }
     const response: ApiResponse = { success: true, data: result };
     res.json(response);
   } catch (error) {

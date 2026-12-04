@@ -11,7 +11,15 @@ import { Server as McpServer } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { clearSettingsCache, getNameSeparator } from '../../src/config/index.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
-import { getServerDao, getSystemConfigDao, getUserDao } from '../../src/dao/index.js';
+import {
+  getBuiltinPromptDao,
+  getBuiltinResourceDao,
+  getGroupDao,
+  getServerDao,
+  getSystemConfigDao,
+  getUserDao,
+} from '../../src/dao/index.js';
+import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 import { auth } from '../../src/middlewares/auth.js';
 import { smartRoutingPathMiddleware } from '../../src/utils/smartRoutingPath.js';
 import {
@@ -49,6 +57,11 @@ import {
   transports,
 } from '../../src/services/sseService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
+import {
+  registerAuthorizationEvaluator,
+  type AuthorizationAction,
+  type AuthorizationRequest,
+} from '../../src/services/authorization/index.js';
 import { apiAuthGateRateLimiter, mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
 import type { McpSettings } from '../../src/types/index.js';
@@ -81,6 +94,7 @@ const alice = 'alice';
 const bob = 'bob';
 const TEAM_A_ID = '11111111-1111-4111-8111-111111111111';
 const upstreamToolCalls: Array<{ server: string; name: string }> = [];
+const upstreamContentCalls: Array<{ method: string; name: string }> = [];
 const clients: Client[] = [];
 const activeSseResponses: http.IncomingMessage[] = [];
 
@@ -130,32 +144,47 @@ const buildUpstreamServer = (
     });
 
     upstream.setRequestHandler('prompts/list', async () => ({
+      ttlMs: 60_000,
       prompts: [{ name: promptName, description: `${serverName} prompt` }],
     }));
 
-    upstream.setRequestHandler('prompts/get', async ({ params }) => ({
-      description: `${serverName} prompt`,
-      messages: [
-        {
-          role: 'user',
-          content: { type: 'text', text: `prompt:${serverName}:${params.name}` },
-        },
-      ],
-    }));
+    upstream.setRequestHandler('prompts/get', async ({ params }) => {
+      upstreamContentCalls.push({ method: 'prompts/get', name: params.name });
+      return {
+        ttlMs: 60_000,
+        description: `${serverName} prompt`,
+        messages: [
+          {
+            role: 'user' as const,
+            content: { type: 'text' as const, text: `prompt:${serverName}:${params.name}` },
+          },
+        ],
+      };
+    });
 
     upstream.setRequestHandler('resources/list', async () => ({
+      ttlMs: 60_000,
       resources: [{ uri: resourceUri, name: `${serverName}-resource`, mimeType: 'text/plain' }],
     }));
 
-    upstream.setRequestHandler('resources/read', async ({ params }) => ({
-      contents: [
-        {
-          uri: params.uri,
-          mimeType: 'text/plain',
-          text: `resource:${serverName}:${params.uri}`,
-        },
-      ],
+    upstream.setRequestHandler('resources/templates/list', async () => ({
+      ttlMs: 60_000,
+      resourceTemplates: [{ uriTemplate: `${resourceUri}/{id}`, name: `${serverName}-template` }],
     }));
+
+    upstream.setRequestHandler('resources/read', async ({ params }) => {
+      upstreamContentCalls.push({ method: 'resources/read', name: params.uri });
+      return {
+        ttlMs: 60_000,
+        contents: [
+          {
+            uri: params.uri,
+            mimeType: 'text/plain',
+            text: `resource:${serverName}:${params.uri}`,
+          },
+        ],
+      };
+    });
 
     const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
@@ -179,7 +208,13 @@ const connectMcpClient = async (route: string, token: string, protocolVersion?: 
     { name: 'authz-parity-client', version: '1.0.0' },
     {
       capabilities: {},
-      ...(protocolVersion ? { versionNegotiation: { mode: { pin: protocolVersion } } } : {}),
+      ...(protocolVersion
+        ? {
+            versionNegotiation: {
+              mode: protocolVersion === 'legacy' ? ('legacy' as const) : { pin: protocolVersion },
+            },
+          }
+        : {}),
     },
   );
   await client.connect(transport);
@@ -487,6 +522,7 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
 
   beforeEach(() => {
     upstreamToolCalls.length = 0;
+    upstreamContentCalls.length = 0;
     mockLogToolCall.mockClear();
     mockSearchToolsByVector.mockReset();
     mockSearchToolsByVector.mockImplementation(
@@ -548,6 +584,364 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
     clearSettingsCache();
     setCachedSystemConfig(null);
     fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  describe('prompt/resource action authorization', () => {
+    const actions = new Set<AuthorizationAction>([
+      'prompt.discover',
+      'prompt.get',
+      'resource.discover',
+      'resource.read',
+    ]);
+    let unregister: (() => void) | undefined;
+    const requests: AuthorizationRequest[] = [];
+
+    const grant = (
+      allowedActions: AuthorizationAction[],
+      decide?: (input: AuthorizationRequest) => boolean,
+    ) => {
+      const applies = (input: AuthorizationRequest) => actions.has(input.action);
+      const evaluate = (input: AuthorizationRequest) => {
+        requests.push(input);
+        const allowed = decide ? decide(input) : allowedActions.includes(input.action);
+        return {
+          allowed,
+          effect: allowed ? ('allow' as const) : ('deny' as const),
+          reason: 'fixture-action-policy',
+          mode: 'managed' as const,
+        };
+      };
+      unregister = registerAuthorizationEvaluator({
+        id: 'content-action-fixture',
+        applies,
+        appliesSync: applies,
+        evaluate,
+        evaluateSync: evaluate,
+      });
+    };
+
+    afterEach(() => {
+      unregister?.();
+      unregister = undefined;
+      requests.length = 0;
+    });
+
+    const routes = ['/mcp', '/mcp/team-a', '/mcp/server-a'];
+    const protocols = ['2026-07-28', 'legacy'];
+    describe.each(protocols)('protocol %s', (protocol) => {
+      it.each(routes)('hides denied prompts, resources and templates on %s', async (route) => {
+        grant([]);
+        const client = await connectMcpClient(route, 'alice-token', protocol);
+        expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+        expect((await client.listPrompts()).prompts).toEqual([]);
+        expect((await client.listResources()).resources).toEqual([]);
+        expect((await client.listResourceTemplates()).resourceTemplates).toEqual([]);
+      });
+
+      it.each(routes)(
+        'does not dispatch denied reads even when discovery is granted on %s',
+        async (route) => {
+          grant(['prompt.discover', 'resource.discover']);
+          const client = await connectMcpClient(route, 'alice-token', protocol);
+          const prompts = (await client.listPrompts()).prompts;
+          expect(prompts.length).toBeGreaterThan(0);
+          expect((await client.listResources()).resources.length).toBeGreaterThan(0);
+          const name = prompts.find((prompt) => prompt.name.includes('alpha_prompt'))!.name;
+          const prompt = await client
+            .getPrompt({ name })
+            .catch((error: Error) => ({ error: error.message }));
+          const resource = await client.readResource({ uri: 'memo://alpha' });
+          expect(JSON.stringify(prompt)).not.toContain('prompt:server-a:');
+          expect(JSON.stringify(resource)).not.toContain('resource:server-a:');
+          expect(upstreamContentCalls).toEqual([]);
+        },
+      );
+
+      it.each(routes)(
+        'allows explicitly granted reads without discovery permission on %s',
+        async (route) => {
+          grant(['prompt.get', 'resource.read']);
+          const client = await connectMcpClient(route, 'alice-token', protocol);
+          const name = `server-a${sep()}alpha_prompt`;
+          expect(JSON.stringify(await client.getPrompt({ name }))).toContain(
+            'prompt:server-a:alpha_prompt',
+          );
+          expect(JSON.stringify(await client.readResource({ uri: 'memo://alpha' }))).toContain(
+            'resource:server-a:memo://alpha',
+          );
+          expect(requests).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                action: 'prompt.get',
+                resource: expect.objectContaining({
+                  type: 'prompt',
+                  name: 'alpha_prompt',
+                  serverId: 'srv-a-id',
+                  serverName: 'server-a',
+                }),
+              }),
+              expect.objectContaining({
+                action: 'resource.read',
+                resource: expect.objectContaining({
+                  type: 'resource',
+                  name: 'memo://alpha',
+                  serverId: 'srv-a-id',
+                }),
+              }),
+            ]),
+          );
+        },
+      );
+    });
+
+    it('filters individual canonical targets and resolves group aliases and IDs', async () => {
+      const group = (await getGroupDao().findByName('team-a'))!;
+      await getGroupDao().update(group.id, {
+        servers: [{ name: 'server-a', alias: 'alias-a', tools: 'all' }],
+      });
+      grant(
+        [],
+        (input) =>
+          input.context.potential === true ||
+          (input.resource.serverId === 'srv-a-id' &&
+            ['alpha_prompt', 'memo://alpha', 'memo://alpha/{id}', 'memo://alpha/42'].includes(
+              input.resource.name ?? '',
+            )),
+      );
+      try {
+        const global = await connectMcpClient('/mcp', 'alice-token', '2026-07-28');
+        expect((await global.listPrompts()).prompts.map((item) => item.name)).toEqual([
+          `server-a${sep()}alpha_prompt`,
+        ]);
+        expect((await global.listResources()).resources.map((item) => item.uri)).toEqual([
+          'memo://alpha',
+        ]);
+        expect(
+          (await global.listResourceTemplates()).resourceTemplates.map((item) => item.uriTemplate),
+        ).toEqual(['memo://alpha/{id}']);
+        const client = await connectMcpClient(`/mcp/${TEAM_A_ID}`, 'alice-token', '2026-07-28');
+        expect((await client.listPrompts()).prompts[0].name).toBe(`alias-a${sep()}alpha_prompt`);
+        expect(
+          JSON.stringify(await client.getPrompt({ name: `alias-a${sep()}alpha_prompt` })),
+        ).toContain('prompt:server-a:alpha_prompt');
+        expect(JSON.stringify(await client.readResource({ uri: 'memo://alpha/42' }))).toContain(
+          'resource:server-a:memo://alpha/42',
+        );
+        expect(requests).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              action: 'prompt.get',
+              resource: expect.objectContaining({
+                name: 'alpha_prompt',
+                serverId: 'srv-a-id',
+                groupId: TEAM_A_ID,
+              }),
+              context: expect.objectContaining({ routeGroupId: TEAM_A_ID }),
+              subject: expect.objectContaining({
+                credential: expect.objectContaining({ keyId: 'alice-key', keyKind: 'user' }),
+              }),
+            }),
+          ]),
+        );
+      } finally {
+        await getGroupDao().update(group.id, { servers: group.servers });
+      }
+    });
+
+    it.each([false, true])(
+      'applies builtin action grants without widening publication (allowed=%s)',
+      async (allowed) => {
+        const prompt = await getBuiltinPromptDao().create({
+          name: 'builtin-guarded',
+          template: 'builtin-prompt-secret',
+          groupIds: [TEAM_A_ID],
+          enabled: true,
+        });
+        const resource = await getBuiltinResourceDao().create({
+          uri: 'builtin://guarded',
+          content: 'builtin-resource-secret',
+          groupIds: [TEAM_A_ID],
+          enabled: true,
+        });
+        grant(allowed ? [...actions] : []);
+        try {
+          const client = await connectMcpClient('/mcp/team-a', 'alice-token', '2026-07-28');
+          expect(
+            (await client.listPrompts()).prompts.some((item) => item.name === prompt.name),
+          ).toBe(allowed);
+          expect(
+            (await client.listResources()).resources.some((item) => item.uri === resource.uri),
+          ).toBe(allowed);
+          const promptResult = await client
+            .getPrompt({ name: prompt.name })
+            .catch((error: Error) => ({ error: error.message }));
+          expect(JSON.stringify(promptResult).includes('builtin-prompt-secret')).toBe(allowed);
+          expect(
+            JSON.stringify(await client.readResource({ uri: resource.uri })).includes(
+              'builtin-resource-secret',
+            ),
+          ).toBe(allowed);
+          expect(requests).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                action: 'prompt.get',
+                resource: expect.objectContaining({
+                  id: prompt.id,
+                  name: prompt.name,
+                  groupId: TEAM_A_ID,
+                }),
+              }),
+              expect.objectContaining({
+                action: 'resource.read',
+                resource: expect.objectContaining({
+                  id: resource.id,
+                  name: resource.uri,
+                  groupId: TEAM_A_ID,
+                }),
+              }),
+            ]),
+          );
+          const global = await connectMcpClient('/mcp', 'alice-token', '2026-07-28');
+          expect(
+            (await global.listPrompts()).prompts.some((item) => item.name === prompt.name),
+          ).toBe(false);
+          expect(JSON.stringify(await global.readResource({ uri: resource.uri }))).not.toContain(
+            'builtin-resource-secret',
+          );
+          const direct = await connectMcpClient('/mcp/server-a', 'alice-token', '2026-07-28');
+          expect(
+            (await direct.listResources()).resources.some((item) => item.uri === resource.uri),
+          ).toBe(false);
+        } finally {
+          await getBuiltinPromptDao().delete(prompt.id);
+          await getBuiltinResourceDao().delete(resource.id);
+        }
+      },
+    );
+
+    it.each(['throw', 'ambiguous'])('fails closed when evaluators %s', async (failure) => {
+      grant(
+        [...actions],
+        failure === 'throw'
+          ? () => {
+              throw new Error('fixture-policy-error');
+            }
+          : undefined,
+      );
+      const second =
+        failure === 'ambiguous'
+          ? registerAuthorizationEvaluator({
+              id: 'overlapping-content-fixture',
+              applies: (input) => actions.has(input.action),
+              appliesSync: (input) => actions.has(input.action),
+              evaluate: () => ({
+                allowed: true,
+                effect: 'allow',
+                reason: 'fixture',
+                mode: 'managed',
+              }),
+              evaluateSync: () => ({
+                allowed: true,
+                effect: 'allow',
+                reason: 'fixture',
+                mode: 'managed',
+              }),
+            })
+          : undefined;
+      try {
+        const client = await connectMcpClient('/mcp', 'alice-token', '2026-07-28');
+        expect((await client.listPrompts()).prompts).toEqual([]);
+        expect((await client.listResources()).resources).toEqual([]);
+        const prompt = await client
+          .getPrompt({ name: `server-a${sep()}alpha_prompt` })
+          .catch((error: Error) => ({ error: error.message }));
+        expect(JSON.stringify(prompt)).not.toContain('prompt:server-a:');
+        expect(JSON.stringify(await client.readResource({ uri: 'memo://alpha/42' }))).not.toContain(
+          'resource:server-a:',
+        );
+        expect(upstreamContentCalls).toEqual([]);
+      } finally {
+        second?.();
+      }
+    });
+
+    it('preserves legacy content access when no custom evaluator applies', async () => {
+      unregister = registerAuthorizationEvaluator({
+        id: 'unmatched-content-fixture',
+        applies: () => false,
+        appliesSync: () => false,
+        evaluate: () => {
+          throw new Error('must not evaluate');
+        },
+        evaluateSync: () => {
+          throw new Error('must not evaluate');
+        },
+      });
+      const client = await connectMcpClient('/mcp', 'alice-token', '2026-07-28');
+      expect((await client.listPrompts()).prompts).toHaveLength(2);
+      expect((await client.listResources()).resources).toHaveLength(2);
+      expect(
+        JSON.stringify(await client.getPrompt({ name: `server-a${sep()}alpha_prompt` })),
+      ).toContain('prompt:server-a:alpha_prompt');
+      expect(JSON.stringify(await client.readResource({ uri: 'memo://alpha' }))).toContain(
+        'resource:server-a:memo://alpha',
+      );
+    });
+
+    it('does not let upstream TTL cache content across a permission revocation', async () => {
+      const permissions = [...actions];
+      grant(permissions);
+      const client = await connectMcpClient('/mcp', 'alice-token', '2026-07-28');
+      expect((await client.listPrompts()).prompts).toHaveLength(2);
+      expect((await client.listResources()).resources).toHaveLength(2);
+      expect((await client.listResourceTemplates()).resourceTemplates).toHaveLength(2);
+      expect(
+        JSON.stringify(await client.getPrompt({ name: `server-a${sep()}alpha_prompt` })),
+      ).toContain('prompt:server-a:alpha_prompt');
+      expect(JSON.stringify(await client.readResource({ uri: 'memo://alpha' }))).toContain(
+        'resource:server-a:memo://alpha',
+      );
+      permissions.length = 0;
+      upstreamContentCalls.length = 0;
+      expect((await client.listPrompts()).prompts).toEqual([]);
+      expect((await client.listResources()).resources).toEqual([]);
+      expect((await client.listResourceTemplates()).resourceTemplates).toEqual([]);
+      const prompt = await client
+        .getPrompt({ name: `server-a${sep()}alpha_prompt` })
+        .catch((error: Error) => ({ error: error.message }));
+      expect(JSON.stringify(prompt)).not.toContain('prompt:server-a:');
+      expect(JSON.stringify(await client.readResource({ uri: 'memo://alpha' }))).not.toContain(
+        'resource:server-a:',
+      );
+      expect(upstreamContentCalls).toEqual([]);
+    });
+
+    it('does not acquire personal runtimes for action-denied targets', async () => {
+      const server = getServerByName('server-a')!;
+      const config = server.config;
+      server.config = { ...config!, credentialTemplate: [{ target: 'env', name: 'CONTENT_KEY' }] };
+      const acquire = jest.spyOn(PrincipalRuntimeService.prototype, 'acquire');
+      const acquireRequestScoped = jest.spyOn(
+        PrincipalRuntimeService.prototype,
+        'acquireRequestScoped',
+      );
+      grant([]);
+      try {
+        const client = await connectMcpClient('/mcp/server-a', 'alice-token', '2026-07-28');
+        await client.listPrompts();
+        await client.listResources();
+        await client.listResourceTemplates();
+        await client.getPrompt({ name: `server-a${sep()}alpha_prompt` }).catch(() => undefined);
+        await client.readResource({ uri: 'memo://alpha' });
+        expect(acquire).not.toHaveBeenCalled();
+        expect(acquireRequestScoped).not.toHaveBeenCalled();
+        expect(upstreamContentCalls).toEqual([]);
+      } finally {
+        server.config = config;
+        acquire.mockRestore();
+        acquireRequestScoped.mockRestore();
+      }
+    });
   });
 
   describe('V-1: non-$smart routes reject search_tools/describe_tool and never fall back globally', () => {

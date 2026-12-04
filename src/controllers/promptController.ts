@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { ApiResponse } from '../types/index.js';
 import { handleGetPromptRequest } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 
 /**
  * Get a specific prompt by server and prompt name
@@ -22,7 +23,9 @@ export const getPrompt = async (req: Request, res: Response): Promise<void> => {
     const promptArgs = {
       params: { name: promptName, arguments: req.body.arguments },
     };
-    const result = await handleGetPromptRequest(promptArgs, { server: serverName });
+    const result = await withDashboardContentContext(req, () =>
+      handleGetPromptRequest(promptArgs, { server: serverName }),
+    );
     if (result.isError) {
       res.status(500).json({
         success: false,
