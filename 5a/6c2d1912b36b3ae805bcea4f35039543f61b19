@@ -1,0 +1,14 @@
+src/clients/graphql.ts
+  h_18676a549cd52a 185-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a6c2d1912b36b3ae805bcea4f35039543f61b19",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
