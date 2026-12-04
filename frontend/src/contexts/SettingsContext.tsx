@@ -393,7 +393,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           dbUrl: sr.dbUrl || '',
           basePacingDelayMs: sr.basePacingDelayMs,
           embeddingProvider:
-            sr.embeddingProvider === 'google_gemini' || sr.embeddingProvider === 'vertex_ai'
+            sr.embeddingProvider === 'google_gemini'
               ? 'google_gemini'
               : sr.embeddingProvider === 'azure_openai'
                 ? 'azure_openai'

@@ -3000,7 +3000,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       if (typeof smartRouting.embeddingProvider === 'string') {
         const normalized = smartRouting.embeddingProvider.trim().toLowerCase();
         systemConfig.smartRouting.embeddingProvider =
-          normalized === 'google_gemini' || normalized === 'vertex_ai'
+          normalized === 'google_gemini'
             ? 'google_gemini'
             : normalized === 'azure' || normalized === 'azure_openai'
               ? 'azure_openai'
@@ -3050,7 +3050,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             'openai';
           const effectiveProvider = effectiveProviderRaw.trim().toLowerCase();
 
-          if (effectiveProvider === 'google_gemini' || effectiveProvider === 'vertex_ai') {
+          if (effectiveProvider === 'google_gemini') {
             const project =
               process.env.VERTEX_PROJECT_ID ||
               process.env.GOOGLE_CLOUD_PROJECT ||

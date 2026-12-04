@@ -245,7 +245,7 @@ export async function getSmartRoutingConfig(
         const normalized = String(value || '')
           .trim()
           .toLowerCase();
-        if (normalized === 'google_gemini' || normalized === 'vertex_ai') return 'google_gemini';
+        if (normalized === 'google_gemini') return 'google_gemini';
         if (normalized === 'azure' || normalized === 'azure_openai') {
           return 'azure_openai';
         }

@@ -91,7 +91,7 @@ export interface SmartRoutingConfig {
   enabled: boolean;
   dbUrl: string;
   basePacingDelayMs?: number | null;
-  embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini' | 'vertex_ai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
   vertexProject?: string;
   vertexLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
