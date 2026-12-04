@@ -16,7 +16,7 @@ export interface PresentedServer<T> {
 }
 
 // Metadata a shared user legitimately needs. Everything else — including
-// url, command, args, env, headers, oauth, proxy, openapi, options and any
+// url, command, args, env, headers, oauth, proxy, openapi, graphql, options and any
 // unrecognized future field — is withheld.
 const SAFE_SERVER_CONFIG_FIELDS = [
   'name',

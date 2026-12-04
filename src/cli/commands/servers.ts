@@ -91,7 +91,7 @@ async function add(
   if (!name) {
     throw new CliUsageError(
       'Usage: mcphub servers add <name> --from-file <path>\n' +
-        '   or  mcphub servers add <name> --type <stdio|sse|streamable-http|openapi> [--command ...] [--arg ...] [--env K=V ...]',
+        '   or  mcphub servers add <name> --type <stdio|sse|streamable-http|openapi|graphql> [--command ...] [--arg ...] [--env K=V ...]',
     );
   }
 

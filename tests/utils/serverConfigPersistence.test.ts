@@ -317,6 +317,88 @@ describe('normalizeServerConfigForPersistence', () => {
     expect(normalized.openapi?.specSecurity).toEqual(specSecurity);
   });
 
+  it('normalizes graphql payloads, keeps the endpoint url and drops transport-only fields', () => {
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'graphql',
+      url: ' https://api.example.com/graphql ',
+      command: 'npx',
+      args: ['-y'],
+      env: { API_KEY: 'value' },
+      passthroughHeaders: ['Authorization'],
+      openapi: { url: 'https://example.com/openapi.json' },
+      enableKeepAlive: true,
+      keepAliveInterval: 15000,
+      graphql: {
+        schema: '  type Query { ok: Boolean }  ',
+        root: ' /srv/graphql ',
+        schemaPath: '   ',
+        passthroughHeaders: [' X-Trace-Id ', ''],
+        operations: [
+          {
+            document: ' query Find { ok } ',
+            description: '  ',
+          },
+          { path: ' ops/find.graphql ' },
+          { document: '  ', path: '  ' },
+        ],
+      },
+    });
+
+    expect(normalized.type).toBe('graphql');
+    // The endpoint lives in `url` for graphql, unlike openapi where it is the
+    // spec document and is cleared.
+    expect(normalized.url).toBe('https://api.example.com/graphql');
+    expect(normalized).toHaveProperty('command', undefined);
+    expect(normalized).toHaveProperty('args', undefined);
+    expect(normalized).toHaveProperty('env', undefined);
+    expect(normalized).toHaveProperty('passthroughHeaders', undefined);
+    expect(normalized).toHaveProperty('openapi', undefined);
+    expect(normalized).toHaveProperty('enableKeepAlive', undefined);
+    expect(normalized).toHaveProperty('keepAliveInterval', undefined);
+    expect(normalized.graphql).toEqual({
+      schema: 'type Query { ok: Boolean }',
+      root: '/srv/graphql',
+      passthroughHeaders: ['X-Trace-Id'],
+      operations: [{ document: 'query Find { ok }' }, { path: 'ops/find.graphql' }],
+    });
+  });
+
+  it('infers the graphql type from a graphql block', () => {
+    expect(
+      normalizeServerConfigForPersistence({
+        url: 'https://api.example.com/graphql',
+        graphql: { schema: 'type Query { ok: Boolean }' },
+      }).type,
+    ).toBe('graphql');
+  });
+
+  it('rejects personal OAuth on a graphql server', () => {
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'graphql',
+        url: 'https://api.example.com/graphql',
+        graphql: { schema: 'type Query { ok: Boolean }' },
+        oauth: { identityMode: 'personal', clientId: 'api-client' },
+      }),
+    ).toThrow(/Personal OAuth requires an HTTP MCP or OpenAPI server/);
+  });
+
+  it('treats a graphql edit as connection-relevant', () => {
+    const existing = {
+      name: 'gql',
+      type: 'graphql' as const,
+      url: 'https://api.example.com/graphql',
+      graphql: { schema: 'type Query { ok: Boolean }', operations: [{ document: 'query A { ok }' }] },
+    };
+    const next: ServerConfig = {
+      ...existing,
+      graphql: { schema: 'type Query { ok: Boolean }', operations: [{ document: 'query B { ok }' }] },
+    };
+
+    expect(hasConnectionRelevantChange(existing, next)).toBe(true);
+    expect(hasConnectionRelevantChange(existing, { ...existing, description: 'docs' })).toBe(false);
+  });
+
   it('preserves oauth redirectUri and revocationEndpoint through normalization', () => {
     // These two fields are consumed downstream (redirectUri -> preferred redirect URI
     // for DCR/authorization URLs; revocationEndpoint -> token revocation on disconnect)

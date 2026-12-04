@@ -42,7 +42,7 @@ const declarationSchema = z.object({
       z
         .object({
           id: z.string().uuid().optional(),
-          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi']).optional(),
+          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql']).optional(),
           url: z.string().optional(),
           command: z.string().optional(),
           args: z.array(z.string()).optional(),
@@ -197,7 +197,8 @@ export async function syncSettingsToDatabase(): Promise<void> {
         !config.type ||
         (config.type === 'stdio' && !config.command) ||
         ((config.type === 'sse' || config.type === 'streamable-http') && !config.url) ||
-        (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema)
+        (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema) ||
+        (config.type === 'graphql' && !config.url)
       ) {
         throw new Error(`Server ${serverName} has no connection configuration`);
       }
