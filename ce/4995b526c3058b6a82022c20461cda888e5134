@@ -1,0 +1,22 @@
+tests/integration/bearer-exclude-scope.test.ts
+  h_18676a549cd52a 12,174-177
+tests/integration/forward-auth.test.ts
+  h_18676a549cd52a 21,183-184
+tests/integration/group-rename-bearer-scope.test.ts
+  h_18676a549cd52a 15-18,93
+tests/integration/mcp-apps-extensions-capability.test.ts
+  h_18676a549cd52a 13,68-70
+tests/integration/mcp-apps-openapi-routing.test.ts
+  h_18676a549cd52a 20,78-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce4995b526c3058b6a82022c20461cda888e5134",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
