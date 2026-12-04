@@ -1,0 +1,16 @@
+src/controllers/cloudController.ts
+  h_18676a549cd52a 273-275,280-281
+tests/controllers/cloudController.test.ts
+  h_18676a549cd52a 1-3,39-40,179-180,206,208-218,220-244,247-278,280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51a63e37c867769f0f64f1ee3c27c64731a36d94",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
