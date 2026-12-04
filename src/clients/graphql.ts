@@ -182,9 +182,9 @@ export class GraphQLClient {
         variables,
         operationName: tool.name,
       }),
-      // GraphQL reports application errors in the response body, and some
-      // servers use a non-2xx status for them; read the body either way so the
-      // caller sees the `errors` array instead of a bare transport failure.
+      // Status handling is taken over here so a failure surfaces as a plain
+      // GraphQL request error instead of an axios error object; a 2xx body is
+      // still inspected for `errors` below.
       validateStatus: () => true,
     };
     if (Object.keys(headers).length > 0) {
