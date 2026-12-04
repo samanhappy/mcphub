@@ -1,0 +1,20 @@
+src/controllers/cloudController.ts
+  h_18676a549cd52a 19-23,35-55,290-291,338-340,343,345-346,348,355,365-366
+src/services/templateService.ts
+  h_18676a549cd52a 481-488,490,493-499,580-585
+tests/controllers/cloudController.test.ts
+  h_18676a549cd52a 145-204
+tests/services/templateService-export-auth.test.ts
+  h_18676a549cd52a 40,116,138,146-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c8dd9a002e86087a436a4c794983232cc3de785",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
