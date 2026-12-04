@@ -1,0 +1,16 @@
+src/utils/__tests__/graphqlTools.test.ts
+  h_18676a549cd52a 152-205
+tests/integration/graphql-personal-credentials.test.ts
+  h_18676a549cd52a 13-14,140,191,203,209-213,221-223,232,289-320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc92d238c4213f70e62b4be085abaeb8fd7dd7d2",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
