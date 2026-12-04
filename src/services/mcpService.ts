@@ -27,6 +27,7 @@ export {
 } from '../utils/mcpRequestLogging.js';
 import { compatibleToolNames } from '../utils/compatibleToolNames.js';
 import { getToolPolicy } from './toolPolicyService.js';
+import { getContentPolicy, type ContentAction } from './mcpContentPolicy.js';
 import type { AuthorizationAction } from './authorization/types.js';
 import { DEFAULT_INSTALL_BASE_URL, resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { isLegacyServerId, legacyServerId } from '../utils/serverIdentity.js';
@@ -5628,6 +5629,78 @@ export const handleCallToolRequest = async (request: any, extra: any, policyGrou
   return handleOriginalToolCallRequest(request, extra, policyGroupId);
 };
 
+const withContentPolicy =
+  (handler: McpHandler, action: ContentAction): McpHandler =>
+  async (request, extra) => {
+    const group = getMcpRequestGroup(extra);
+    const policy = await getContentPolicy(group);
+    if (!policy.active) return handler(request, extra);
+
+    const builtin =
+      action === 'prompt.get' && !extra?.server
+        ? await getBuiltinPromptDao().findByName(request.params?.name)
+        : action === 'resource.read'
+          ? await getBuiltinResourceDao().findByUri(request.params?.uri)
+          : undefined;
+    if (builtin && (await isPublishedBuiltin(builtin, group, extra?.server))) {
+      const result = await withRequestServers([], () => handler(request, extra));
+      return RequestContextService.getInstance().getRequestContext()?.stateless
+        ? { ...result, ttlMs: 0, cacheScope: 'private' }
+        : result;
+    }
+
+    const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(
+      getGroupLookupName(group),
+    );
+    let candidates = extra?.server
+      ? filteredServerInfos.filter((info) => info.name === extra.server)
+      : filteredServerInfos;
+    if (action === 'prompt.get' && !extra?.server) {
+      const targets = candidates
+        .map((info) => ({
+          info,
+          prefix: `${getExposedServerName(info.name, serverConfigsByName.get(info.name))}${getNameSeparator()}`,
+        }))
+        .filter(({ prefix }) => request.params?.name?.startsWith(prefix))
+        .sort((a, b) => b.prefix.length - a.prefix.length);
+      const advertised = candidates.filter((info) => {
+        const internalName = resolveNameFromGroup(
+          request.params?.name,
+          info.name,
+          serverConfigsByName.get(info.name),
+        );
+        return info.prompts.some((prompt) => prompt.name === internalName);
+      });
+      candidates = advertised.length ? advertised : targets.length ? [targets[0].info] : [];
+    }
+    const eligible: ServerInfo[] = [];
+    for (const info of candidates) {
+      const name =
+        action === 'prompt.get'
+          ? normalizeToolNameForServer(
+              info.name,
+              extra?.server
+                ? request.params.name
+                : resolveNameFromGroup(
+                    request.params.name,
+                    info.name,
+                    serverConfigsByName.get(info.name),
+                  ),
+            )
+          : action === 'resource.read'
+            ? request.params?.uri
+            : undefined;
+      if (await policy.authorize(action, { serverName: info.name, name }, name === undefined)) {
+        eligible.push(info);
+      }
+    }
+    // Reject before personal credentials, passthrough clients or discovery can be acquired.
+    const result = await withRequestServers(eligible, () => handler(request, extra));
+    return RequestContextService.getInstance().getRequestContext()?.stateless
+      ? { ...result, ttlMs: 0, cacheScope: 'private' }
+      : result;
+  };
+
 const getPromptWithPrincipal = withPrincipalServers(
   withModernLists(handleGetPromptRequestImpl, ['prompts']),
   'prompt',
@@ -5649,16 +5722,25 @@ const readResourceWithPrincipal = withPrincipalServers(
   'resource',
 );
 
+const listPromptsAuthorized = withContentPolicy(listPromptsWithPrincipal, 'prompt.discover');
+const listResourcesAuthorized = withContentPolicy(listResourcesWithPrincipal, 'resource.discover');
+const listResourceTemplatesAuthorized = withContentPolicy(
+  listResourceTemplatesWithPrincipal,
+  'resource.discover',
+);
+const getPromptAuthorized = withContentPolicy(getPromptWithPrincipal, 'prompt.get');
+const readResourceAuthorized = withContentPolicy(readResourceWithPrincipal, 'resource.read');
+
 export const handleListPromptsRequest: McpHandler = (request, extra) =>
-  withReplicaServerScope(() => listPromptsWithPrincipal(request, extra));
+  withReplicaServerScope(() => listPromptsAuthorized(request, extra));
 export const handleListResourcesRequest: McpHandler = (request, extra) =>
-  withReplicaServerScope(() => listResourcesWithPrincipal(request, extra));
+  withReplicaServerScope(() => listResourcesAuthorized(request, extra));
 export const handleListResourceTemplatesRequest: McpHandler = (request, extra) =>
-  withReplicaServerScope(() => listResourceTemplatesWithPrincipal(request, extra));
+  withReplicaServerScope(() => listResourceTemplatesAuthorized(request, extra));
 export const handleGetPromptRequest: McpHandler = (request, extra) =>
-  withReplicaServerScope(() => getPromptWithPrincipal(request, extra));
+  withReplicaServerScope(() => getPromptAuthorized(request, extra));
 export const handleReadResourceRequest: McpHandler = (request, extra) =>
-  withReplicaServerScope(() => readResourceWithPrincipal(request, extra));
+  withReplicaServerScope(() => readResourceAuthorized(request, extra));
 
 // Create McpServer instance
 type CreateMcpServerOptions = {

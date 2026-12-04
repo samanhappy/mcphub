@@ -189,6 +189,22 @@ export class LegacyAuthorizationEvaluator implements AuthorizationEvaluator {
       return evaluateToolPolicyDecision(cachedRules, request);
     }
 
+    if (
+      request.action === 'prompt.discover' ||
+      request.action === 'prompt.get' ||
+      request.action === 'resource.discover' ||
+      request.action === 'resource.read'
+    ) {
+      // Content handlers still enforce legacy visibility, publication and capability bounds.
+      return {
+        allowed: true,
+        effect: 'allow',
+        reason: 'legacy-content-boundaries',
+        mode: 'legacy',
+        evaluatorId: LEGACY_EVALUATOR_ID,
+      };
+    }
+
     if (ADMIN_ONLY_ACTIONS.has(request.action)) {
       return evaluateAdminAction(request);
     }
