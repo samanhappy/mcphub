@@ -9,6 +9,12 @@
 - Put shared types in [src/types/](../../src/types/) instead of redefining DTOs locally.
 - When adding a translation key, add it to every locale file in `locales/`: `locales/en.json`, `locales/es.json`, `locales/fr.json`, `locales/tr.json`, `locales/vi.json`, and `locales/zh.json`. The backend discovers locales from the directory (see [src/utils/i18n.ts](../../src/utils/i18n.ts)), but the frontend registers each locale explicitly in [frontend/src/i18n.ts](../../frontend/src/i18n.ts) and lists it in [frontend/src/components/ui/LanguageSwitch.tsx](../../frontend/src/components/ui/LanguageSwitch.tsx).
 
+## Frontend extension modules
+
+- Optional dashboard modules can add pages, sidebar items and translations without editing the core router, sidebar or `locales/` files. Create `frontend/src/<module>/extension.ts` (or `.tsx`) and call `registerFrontendExtension` from [frontend/src/extensions/registry.ts](../../frontend/src/extensions/registry.ts) at module evaluation time; [loadExtensions.ts](../../frontend/src/extensions/loadExtensions.ts) discovers these entry files with `import.meta.glob` before the app renders.
+- Load extension pages with `React.lazy`. Extension routes render inside the authenticated layout; `canAccess` only hides UI, so the backend must still enforce authorization for every extension API.
+- Registration rejects invalid IDs, duplicate route paths or navigation IDs and any path whose first segment belongs to the core dashboard or backend (`RESERVED_EXTENSION_PATH_SEGMENTS`). Extension translations merge into the `translation` namespace without overwriting core keys.
+
 ## Backend runtime logging
 
 - Use the shared [logger](../../src/utils/logger.ts) for application logs at every level. Emit one event per physical line in the terminal and one record per event in the dashboard log stream.

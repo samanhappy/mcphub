@@ -10,6 +10,15 @@ interface ProtectedRouteProps {
   unauthorizedRedirectPath?: string;
 }
 
+// Fail closed when an access check throws (for example, an extension-provided check).
+const isAllowed = (canAccess: (user: NavigationUser) => boolean, user: NavigationUser) => {
+  try {
+    return canAccess(user);
+  } catch {
+    return false;
+  }
+};
+
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   redirectPath = '/login',
   canAccess,
@@ -25,7 +34,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to={redirectPath} replace />;
   }
 
-  if (canAccess && !canAccess(auth.user)) {
+  if (canAccess && !isAllowed(canAccess, auth.user)) {
     return <Navigate to={unauthorizedRedirectPath} replace />;
   }
 
