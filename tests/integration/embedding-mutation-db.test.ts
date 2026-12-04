@@ -3,7 +3,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 const mockConfig = jest.fn();
 const mockServer = jest.fn();
 const mockGenerate = jest.fn();
-jest.mock('../../src/utils/smartRouting.js', () => ({ getSmartRoutingConfig: mockConfig }));
+jest.mock('../../src/utils/smartRouting.js', () => ({
+  ...jest.requireActual('../../src/utils/smartRouting.js'),
+  getSmartRoutingConfig: mockConfig,
+}));
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: () => ({ findById: mockServer }),
 }));

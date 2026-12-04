@@ -868,6 +868,34 @@ describe('serverController - getAllSettings', () => {
 
       expect(persisted.smartRouting.envOverriddenFields).toBeUndefined();
     });
+    it('shows the effective Vertex provider and model without changing stored settings', async () => {
+      const oldProvider = process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+      const oldModel = process.env.EMBEDDING_MODEL;
+      process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'vertex_ai';
+      process.env.EMBEDDING_MODEL = 'gemini-embedding-001';
+      const persisted = {
+        smartRouting: { embeddingProvider: 'openai', embeddingModel: 'old-model' },
+      };
+      mockSystemConfigDao.get.mockResolvedValue(persisted);
+      const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
+      try {
+        await getAllSettings(adminReq, res);
+        expect((res.json as jest.Mock).mock.calls[0][0].data.systemConfig.smartRouting).toEqual(
+          expect.objectContaining({
+            embeddingProvider: 'vertex_ai',
+            embeddingModel: 'gemini-embedding-001',
+          }),
+        );
+        expect(persisted.smartRouting).toEqual(
+          expect.objectContaining({ embeddingProvider: 'openai', embeddingModel: 'old-model' }),
+        );
+      } finally {
+        if (oldProvider === undefined) delete process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+        else process.env.SMART_ROUTING_EMBEDDING_PROVIDER = oldProvider;
+        if (oldModel === undefined) delete process.env.EMBEDDING_MODEL;
+        else process.env.EMBEDDING_MODEL = oldModel;
+      }
+    });
   });
 });
 
@@ -913,6 +941,68 @@ describe('serverController - updateSystemConfig', () => {
       },
     });
     mockSystemConfigDao.update.mockResolvedValue(true);
+  });
+
+  it('rejects clearing the project in a partial update while Vertex routing is enabled', async () => {
+    const config = {
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'vertex_ai',
+      vertexProject: 'project',
+      vertexLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+    };
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
+    mockRequest.body = { smartRouting: { vertexProject: '' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    expect(config.vertexProject).toBe('project');
+  });
+
+  it('allows clearing the stored project if an environment override still provides one', async () => {
+    const previous = process.env.VERTEX_PROJECT_ID;
+    process.env.VERTEX_PROJECT_ID = 'environment-project';
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: true,
+        dbUrl: 'postgres://localhost/test',
+        embeddingProvider: 'vertex_ai',
+        vertexProject: 'stored-project',
+        vertexLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      },
+    });
+    mockRequest.body = { smartRouting: { vertexProject: '' } };
+    try {
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).not.toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({ smartRouting: expect.objectContaining({ vertexProject: '' }) }),
+      );
+    } finally {
+      if (previous === undefined) delete process.env.VERTEX_PROJECT_ID;
+      else process.env.VERTEX_PROJECT_ID = previous;
+    }
+  });
+
+  it('allows clearing the stored project when Vertex routing is disabled', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: false,
+        dbUrl: 'postgres://localhost/test',
+        embeddingProvider: 'vertex_ai',
+        vertexProject: 'stored-project',
+        vertexLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      },
+    });
+    mockRequest.body = { smartRouting: { vertexProject: '' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({ smartRouting: expect.objectContaining({ vertexProject: '' }) }),
+    );
   });
 
   it('updates remembered OAuth consent settings without unrelated config fields', async () => {

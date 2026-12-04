@@ -160,7 +160,9 @@ export interface SmartRoutingEnvOverride {
  *   `envOverriddenFields` — the display-only list of fields whose value came from
  *   an environment variable and therefore shadows the dashboard setting.
  */
-export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
+export async function getSmartRoutingConfig(
+  settingsOverride?: Partial<SmartRoutingConfig>,
+): Promise<SmartRoutingConfig> {
   // Get system config from DAO
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -168,7 +170,7 @@ export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
   if (migrated) {
     await systemConfigDao.update({ smartRouting: smartRouting! });
   }
-  const smartRoutingSettings: Partial<SmartRoutingConfig> = smartRouting || {};
+  const smartRoutingSettings: Partial<SmartRoutingConfig> = settingsOverride ?? smartRouting ?? {};
 
   // Collect which fields are currently supplied by an environment variable
   // rather than by the persisted (dashboard) setting, so the settings API can warn

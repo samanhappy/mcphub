@@ -515,6 +515,14 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
           ? {
               smartRouting: {
                 ...systemConfig.smartRouting,
+                ...(smartRoutingEnvOverriddenFields.some(
+                  ({ field }) => field === 'embeddingProvider',
+                )
+                  ? { embeddingProvider: effectiveSmartRoutingConfig.embeddingProvider }
+                  : {}),
+                ...(smartRoutingEnvOverriddenFields.some(({ field }) => field === 'embeddingModel')
+                  ? { embeddingModel: effectiveSmartRoutingConfig.embeddingModel }
+                  : {}),
                 vertexProject: effectiveSmartRoutingConfig.vertexProject,
                 vertexLocation: effectiveSmartRoutingConfig.vertexLocation,
                 codeMode: normalizeCodeModeConfig(
@@ -2776,6 +2784,30 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     // Get system config from DAO (supports both file and database modes)
     const systemConfigDao = getSystemConfigDao();
     let systemConfig = await systemConfigDao.get();
+
+    // Validate the merged configuration before mutating the file-backed DAO's
+    // cached object. Environment overrides use the same resolver as runtime.
+    if (smartRouting) {
+      const effective = await getSmartRoutingConfig({
+        ...systemConfig?.smartRouting,
+        ...smartRouting,
+      });
+      if (
+        effective.enabled &&
+        effective.embeddingProvider === 'vertex_ai' &&
+        (!effective.vertexProject?.trim() ||
+          !effective.vertexLocation?.trim() ||
+          !effective.embeddingModel?.trim())
+      ) {
+        res
+          .status(400)
+          .json({
+            message:
+              'Smart routing with Vertex AI requires project, location, and embedding model.',
+          });
+        return;
+      }
+    }
 
     if (!systemConfig) {
       systemConfig = {
