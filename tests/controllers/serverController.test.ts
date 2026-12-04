@@ -960,6 +960,60 @@ describe('serverController - updateSystemConfig', () => {
     expect(config.googleCloudProject).toBe('project');
   });
 
+  it.each([
+    ['enabled', 'false', 'boolean'],
+    ['enabled', null, 'boolean'],
+    ['enabled', 0, 'boolean'],
+    ['embeddingProvider', null, 'string'],
+    ['embeddingProvider', false, 'string'],
+    ['googleCloudProject', null, 'string'],
+    ['googleCloudLocation', 42, 'string'],
+    ['embeddingModel', false, 'string'],
+  ])('rejects invalid smartRouting.%s before applying any changes', async (field, value, type) => {
+    const config = {
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+    };
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
+    mockRequest.body = { smartRouting: { googleCloudProject: '', [field]: value } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({ message: `smartRouting.${field} must be a ${type}` }),
+    );
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    expect(config.enabled).toBe(true);
+    expect(config.googleCloudProject).toBe('project');
+  });
+
+  it('rejects clearing project while the environment keeps routing enabled', async () => {
+    const previous = process.env.SMART_ROUTING_ENABLED;
+    process.env.SMART_ROUTING_ENABLED = 'true';
+    const config = {
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+    };
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
+    mockRequest.body = { smartRouting: { enabled: false, googleCloudProject: '' } };
+    try {
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+      expect(config.googleCloudProject).toBe('project');
+    } finally {
+      if (previous === undefined) delete process.env.SMART_ROUTING_ENABLED;
+      else process.env.SMART_ROUTING_ENABLED = previous;
+    }
+  });
+
   it('allows clearing the stored project if an environment override still provides one', async () => {
     const previous = process.env.GOOGLE_CLOUD_PROJECT;
     process.env.GOOGLE_CLOUD_PROJECT = 'environment-project';
@@ -1002,6 +1056,27 @@ describe('serverController - updateSystemConfig', () => {
     expect(mockStatus).not.toHaveBeenCalledWith(400);
     expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
       expect.objectContaining({ smartRouting: expect.objectContaining({ googleCloudProject: '' }) }),
+    );
+  });
+
+  it('allows disabling routing and clearing the project in the same update', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: true,
+        dbUrl: 'postgres://localhost/test',
+        embeddingProvider: 'google_gemini',
+        googleCloudProject: 'project',
+        googleCloudLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      },
+    });
+    mockRequest.body = { smartRouting: { enabled: false, googleCloudProject: '' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        smartRouting: expect.objectContaining({ enabled: false, googleCloudProject: '' }),
+      }),
     );
   });
 

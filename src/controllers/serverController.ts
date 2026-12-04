@@ -2614,6 +2614,30 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
     const { smartRouting } = migrateLegacySmartRoutingConfig(requestSmartRouting);
 
+    // Validate before merging: the effective config and the write path must
+    // interpret every field that controls Google Cloud validation identically.
+    if (smartRouting) {
+      const fieldTypes = [
+        ['enabled', 'boolean'],
+        ['embeddingProvider', 'string'],
+        ['googleCloudProject', 'string'],
+        ['googleCloudLocation', 'string'],
+        ['embeddingModel', 'string'],
+      ] as const;
+      for (const [field, expectedType] of fieldTypes) {
+        if (
+          Object.prototype.hasOwnProperty.call(smartRouting, field) &&
+          typeof smartRouting[field] !== expectedType
+        ) {
+          res.status(400).json({
+            success: false,
+            message: `smartRouting.${field} must be a ${expectedType}`,
+          });
+          return;
+        }
+      }
+    }
+
     let fileStagingUpdate: ReturnType<typeof normalizeFileStagingSettings>;
     try {
       fileStagingUpdate = normalizeFileStagingSettings(requestFileStaging);
