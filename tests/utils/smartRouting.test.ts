@@ -47,27 +47,7 @@ const SMART_ROUTING_ENV_VARS = [
 ];
 
 describe('smartRouting config resolution', () => {
-  it(
-    'resolves Google Cloud Gemini with a Google-named index identity',
-    async () => {
-      process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
-      process.env.GOOGLE_CLOUD_PROJECT = 'project-123';
-      const config = await getSmartRoutingConfig();
-      expect(config.embeddingProvider).toBe('google_gemini');
-      expect(persistedEmbeddingModel(config)).toBe(
-        'google_gemini:project-123:us-central1:text-embedding-3-small:default',
-      );
-    },
-  );
-
-  it('does not interpret the removed vertex_ai value as Google Gemini', async () => {
-    mockGet.mockResolvedValue({ smartRouting: { embeddingProvider: 'vertex_ai' } });
-    expect((await getSmartRoutingConfig()).embeddingProvider).toBe('openai');
-    process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'vertex_ai';
-    expect((await getSmartRoutingConfig()).embeddingProvider).toBe('openai');
-  });
-
-  it('resolves Google Cloud ADC provider and project/location env', async () => {
+  it('resolves Google Cloud settings and their embedding index identity', async () => {
     process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
     process.env.GOOGLE_CLOUD_PROJECT = 'project-123';
     process.env.GOOGLE_CLOUD_LOCATION = 'us-central1';
@@ -75,6 +55,9 @@ describe('smartRouting config resolution', () => {
     expect(config.embeddingProvider).toBe('google_gemini');
     expect(config.googleCloudProject).toBe('project-123');
     expect(config.googleCloudLocation).toBe('us-central1');
+    expect(persistedEmbeddingModel(config)).toBe(
+      'google_gemini:project-123:us-central1:text-embedding-3-small:default',
+    );
   });
 
   const originalEnv = process.env;

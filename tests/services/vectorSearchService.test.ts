@@ -122,6 +122,22 @@ describe('vectorSearchService', () => {
     });
     await searchToolsByVector('find pod logs');
     expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(2);
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'another-project',
+      googleCloudLocation: 'europe-west4',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(3);
+    expect(mockGoogleCloudEmbedding).toHaveBeenLastCalledWith(
+      'find pod logs',
+      'query',
+      expect.objectContaining({ project: 'another-project', location: 'europe-west4' }),
+    );
   });
 
   beforeEach(() => {

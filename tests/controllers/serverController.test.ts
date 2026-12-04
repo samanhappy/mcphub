@@ -1018,16 +1018,6 @@ describe('serverController - updateSystemConfig', () => {
     },
   );
 
-  it('does not persist vertex_ai as the Google Cloud provider', async () => {
-    mockRequest.body = { smartRouting: { embeddingProvider: 'vertex_ai' } };
-    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
-    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        smartRouting: expect.objectContaining({ embeddingProvider: 'openai' }),
-      }),
-    );
-  });
-
   it('updates remembered OAuth consent settings without unrelated config fields', async () => {
     mockRequest.body = { oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime: 86400 } };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);

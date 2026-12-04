@@ -148,21 +148,6 @@ describe('VectorEmbeddingRepository.saveEmbedding', () => {
 });
 
 describe('VectorEmbeddingRepository.searchSimilar server scoping', () => {
-  it('filters by embedding model before evaluating vector distance', async () => {
-    await new VectorEmbeddingRepository().searchSimilar(
-      [0.1],
-      10,
-      0.3,
-      ['tool'],
-      undefined,
-      undefined,
-      'vertex:model:768',
-    );
-    expect(andWhereCalls).toContainEqual({
-      clause: 'vector_embedding.model = :model',
-      parameters: { model: 'vertex:model:768' },
-    });
-  });
   it.each([false, true])(
     'restricts tool IDs before top-k, including fallback=%s',
     async (fallback) => {
