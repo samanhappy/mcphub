@@ -25,6 +25,9 @@ export type ServerIdRemapListener = (
 ) => Promise<void> | void;
 
 const serverIdRemapListeners = new Map<string, ServerIdRemapListener>();
+let serverIdRemapGeneration = 0;
+
+export const getServerIdRemapGeneration = (): number => serverIdRemapGeneration;
 
 /**
  * Register a listener invoked whenever a server's canonical ID is remapped
@@ -96,6 +99,7 @@ export const notifyServerIdRemap = async (
   newId: string,
   manager?: EntityManager,
 ): Promise<void> => {
+  serverIdRemapGeneration += 1;
   for (const listener of serverIdRemapListeners.values()) {
     await listener(oldId, newId, manager);
   }

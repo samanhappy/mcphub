@@ -21,7 +21,6 @@ jest.mock('../../src/dao/index.js', () => ({
 }));
 jest.mock('../../src/config/index.js', () => ({
   getNameSeparator: () => '-',
-  getSettingsGeneration: () => 0,
   getSettingsPath: () => mockSettingsPath,
   replaceEnvVars: jest.requireActual('../../src/config/index.js').replaceEnvVars,
 }));

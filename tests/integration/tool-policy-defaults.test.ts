@@ -1,6 +1,5 @@
 const mockGetConfig = jest.fn();
 const mockFindServers = jest.fn();
-let mockSettingsGeneration = 0;
 
 jest.mock('../../src/db/repositories/SystemConfigRepository.js', () => ({
   SystemConfigRepository: jest.fn(() => ({ get: mockGetConfig })),
@@ -10,12 +9,10 @@ jest.mock('../../src/dao/index.js', () => ({
     new (jest.requireActual('../../src/dao/SystemConfigDaoDbImpl.js').SystemConfigDaoDbImpl)(),
   getServerDao: () => ({ findAll: mockFindServers }),
 }));
-jest.mock('../../src/config/index.js', () => ({
-  getNameSeparator: () => '-',
-  getSettingsGeneration: () => mockSettingsGeneration,
-}));
+jest.mock('../../src/config/index.js', () => ({ getNameSeparator: () => '-' }));
 
 import { getToolPolicy } from '../../src/services/toolPolicyService.js';
+import { notifyServerIdRemap } from '../../src/utils/serverIdReferences.js';
 
 it('preserves tool discovery and authorization when an upgraded database returns SQL NULL policies', async () => {
   mockGetConfig.mockResolvedValue({ toolPolicies: null });
@@ -38,7 +35,7 @@ it('fails closed when an ID remap occurs between reading policies and servers', 
   const oldRule = { id: 'block', effect: 'deny', serverId: 'old-id' };
   mockGetConfig.mockResolvedValue({ toolPolicies: [oldRule] });
   mockFindServers.mockImplementationOnce(async () => {
-    mockSettingsGeneration += 1;
+    await notifyServerIdRemap('old-id', 'new-id');
     return [{ id: 'new-id', name: 'demo' }];
   });
   await expect(getToolPolicy()).rejects.toThrow('Tool policy configuration changed');

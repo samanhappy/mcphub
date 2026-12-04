@@ -2,7 +2,8 @@ import { validateToolPolicies } from '../utils/toolPolicy.js';
 import type { IGroup, Tool } from '../types/index.js';
 import type { PolicyDecision, ToolPolicyRule } from '../types/toolPolicy.js';
 import { getGroupDao, getServerDao, getSystemConfigDao, type ServerConfigWithName } from '../dao/index.js';
-import { getNameSeparator, getSettingsGeneration } from '../config/index.js';
+import { getNameSeparator } from '../config/index.js';
+import { getServerIdRemapGeneration } from '../utils/serverIdReferences.js';
 import { RequestContextService } from './requestContextService.js';
 import { UserContextService } from './userContextService.js';
 import {
@@ -86,9 +87,9 @@ export const getToolPolicy = async (
 ) => {
   const requestContext = RequestContextService.getInstance();
   const memo = requestContext?.getAuthorizationMemo?.() ?? new Map<string, unknown>();
-  const settingsGeneration = getSettingsGeneration();
+  const serverIdGeneration = getServerIdRemapGeneration();
   const memoGeneration = memo.get(TOOL_POLICY_GENERATION_MEMO_KEY);
-  if (memoGeneration !== undefined && memoGeneration !== settingsGeneration) {
+  if (memoGeneration !== undefined && memoGeneration !== serverIdGeneration) {
     throw new Error('Tool policy configuration changed during authorization');
   }
   const rules = await loadRules(memo);
@@ -105,7 +106,7 @@ export const getToolPolicy = async (
         (!rule.keyId || rule.keyId === subject.keyId),
     );
   const hasServerRules = active && rules.some((rule) => rule.serverId !== undefined);
-  if (hasServerRules) memo.set(TOOL_POLICY_GENERATION_MEMO_KEY, settingsGeneration);
+  if (hasServerRules) memo.set(TOOL_POLICY_GENERATION_MEMO_KEY, serverIdGeneration);
   const groupName = route === '$smart' ? undefined : route?.replace(/^\$smart\//, '');
   const group =
     resolvedGroupId === undefined && active && groupName
@@ -116,7 +117,7 @@ export const getToolPolicy = async (
     ? await loadServersByName(memo)
     : new Map<string, ServerConfigWithName>();
   // A JSON write can change server IDs and their rules together between these DAO reads.
-  if (hasServerRules && settingsGeneration !== getSettingsGeneration()) {
+  if (hasServerRules && serverIdGeneration !== getServerIdRemapGeneration()) {
     throw new Error('Tool policy configuration changed during authorization');
   }
   const serverId = (name: string) => serversByName.get(name)?.id;
