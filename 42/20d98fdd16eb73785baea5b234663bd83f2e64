@@ -1,0 +1,22 @@
+src/services/openApiGeneratorService.ts
+  h_18676a549cd52a 324-328
+src/services/sseService.test.ts
+  h_18676a549cd52a 4,911,924,927,934,944-973,1005,1008,1022,1049,1052,1075,1438,1451-1454,1457,1473-1503
+src/services/sseService.ts
+  h_18676a549cd52a 2,19-20,704-747,1063,1195-1202,1363-1370,1396-1401
+tests/integration/authz-route-parity.test.ts
+  h_18676a549cd52a 29,52,418-419,751,759,761,764-765,770-805,961-1046
+tests/integration/bearer-exclude-scope.test.ts
+  h_18676a549cd52a 351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4220d98fdd16eb73785baea5b234663bd83f2e64",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
