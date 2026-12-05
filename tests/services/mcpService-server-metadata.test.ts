@@ -289,6 +289,12 @@ describe('mcpService initialize metadata', () => {
       { name: 'weather-server', tools: 'all', prompts: 'all', resources: 'all' },
       { name: 'calendar-server', tools: 'all', prompts: 'all', resources: 'all' },
     ]);
+    mockFindGroupByName.mockResolvedValue({
+      id: 'group-a',
+      name: 'team-a',
+      owner: 'admin',
+      servers: ['weather-server', 'calendar-server'],
+    });
 
     await initUpstreamServers();
 

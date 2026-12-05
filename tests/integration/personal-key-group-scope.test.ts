@@ -34,6 +34,7 @@ import {
   initUpstreamServers,
 } from '../../src/services/mcpService.js';
 import { clearSettingsCache } from '../../src/config/index.js';
+import { logger } from '../../src/utils/logger.js';
 import { searchToolsByVector } from '../../src/services/vectorSearchService.js';
 import type { McpSettings } from '../../src/types/index.js';
 
@@ -536,6 +537,22 @@ it('keeps the OpenAPI surface inside a system server-scoped key allowlist', asyn
         .send({})
     ).status,
   ).toBe(200);
+});
+
+it('explains an unknown route target instead of failing silently', async () => {
+  const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  try {
+    const client = await connect('/mcp/nope', 'legacy');
+    expect((await client.listTools()).tools).toEqual([]);
+    expect(client.getInstructions()).toContain("No group or server named 'nope'");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'nope'"));
+
+    const known = await connect('/mcp/visible', 'legacy');
+    expect(known.getInstructions() ?? '').not.toContain('No group or server named');
+    expect((await initialize('/mcp/nope', 'scoped')).status).toBe(401);
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 it('rechecks scope changes for existing sessions and permits multiple selected groups', async () => {

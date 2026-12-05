@@ -627,6 +627,9 @@ const getGroupInstructions = async (group?: string): Promise<string | undefined>
   return joinInstructions(base, skillHint);
 };
 
+const routeTargetExists = async (target: string): Promise<boolean> =>
+  Boolean((await findRouteGroup(target)) || (await getServerDao().findById(target)));
+
 const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescriptor> => {
   const [groupInstructions, skillsDelivery] = await Promise.all([
     getGroupInstructions(group),
@@ -654,11 +657,18 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     };
   }
 
+  // A name matching neither a group nor a server yields a valid but empty
+  // endpoint; MCP has no error channel for it, so the instructions say why.
+  const unknownTarget =
+    filteredServerInfos.length === 0 && !(await routeTargetExists(group))
+      ? `No group or server named '${group}' exists, so this endpoint exposes no tools.`
+      : undefined;
+
   return {
     name: config.mcpHubName,
     version: config.mcpHubVersion,
     group,
-    instructions: joinInstructions(groupInstructions),
+    instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
   };

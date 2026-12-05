@@ -1231,6 +1231,24 @@ async function createNewSession(
   return transport;
 }
 
+// An unknown route target yields a valid but empty MCP server. Warn once per
+// request instead of leaving clients connected with zero tools and no clue.
+const warnOnUnknownRouteTarget = async (groupParam?: string): Promise<void> => {
+  const target = normalizeBearerScopeParam(groupParam);
+  if (!target) {
+    return;
+  }
+  try {
+    if (await findBearerScopeGroup(target)) return;
+    if (await getServerDao().findById(target)) return;
+    logger.warn(
+      `MCP route target '${target}' does not match any group or server; the endpoint exposes an empty catalog`,
+    );
+  } catch (error) {
+    logger.error('Error resolving MCP route target:', error);
+  }
+};
+
 export const handleMcpPostRequest = async (req: Request, res: Response): Promise<void> => {
   // User context is now set by sseUserContextMiddleware
   const userContextService = UserContextService.getInstance();
@@ -1280,6 +1298,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   logger.log(
     `Handling MCP post request for sessionId: ${sessionId} and group: ${group}${username ? ` for user: ${username}` : ''}`,
   );
+  await warnOnUnknownRouteTarget(group);
 
   // Get filtered settings based on user context (after setting user context)
   const systemConfigDao = getSystemConfigDao();
@@ -1515,6 +1534,7 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   if (!(await authorizeGroupRoute(req, res, true, currentOwner))) return;
 
   logger.log(`Handling MCP other request${username ? ` for user: ${username}` : ''}`);
+  await warnOnUnknownRouteTarget(req.params.group);
 
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
   if (!sessionId) {
