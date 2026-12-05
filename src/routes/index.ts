@@ -517,9 +517,6 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
   authenticatedRouter.post('/templates/import', templateRateLimiter, auth, importConfigTemplate);
 
-  // Tool management routes
-  authenticatedRouter.post('/tools/call/:server', callTool);
-
   // Prompt management routes
   authenticatedRouter.post('/mcp/:serverName/prompts/:promptName', getPrompt);
 
@@ -685,6 +682,15 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get(`${config.basePath}/api/:name/openapi.yaml`, getGroupOpenAPISpec);
   app.get(`${config.basePath}/api/openapi/servers`, getOpenAPIServers);
   app.get(`${config.basePath}/api/openapi/stats`, getOpenAPIStats);
+
+  // Keep the dashboard route ahead of the OpenAPI wildcard while preserving the
+  // middleware chain it had on `authenticatedRouter`.
+  app.post(
+    `${config.basePath}/api/tools/call/:server`,
+    authenticatedRouteRateLimiter,
+    replicaConfiguration,
+    callTool,
+  );
 
   // OpenAPI-compatible tool execution endpoints
   app.get(`${config.basePath}/api/tools/:serverName/:toolName`, executeToolViaOpenAPI);
