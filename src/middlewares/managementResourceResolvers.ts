@@ -146,8 +146,9 @@ const oauthClientResource = async (
   };
 };
 
-// Mirrors canViewSkillForUser so a Skill the caller cannot see reads as absent
-// instead of turning the gate into an existence oracle.
+// Applies the same visibility rule as canViewSkillForUser so a Skill the caller
+// cannot see reads as absent instead of turning the gate into an existence
+// oracle.
 const canViewSkill = (skill: HostedSkill, user?: IUser): boolean =>
   isVisibleTo(
     {

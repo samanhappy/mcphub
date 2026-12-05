@@ -83,6 +83,27 @@ describe('management resource resolvers', () => {
       ).resolves.toMatchObject({ type: 'server' });
     });
 
+    it('reads a server with no visibility as absent, mirroring server.discover', async () => {
+      // Hand-written mcp_settings.json commonly leaves visibility unset. Copying
+      // the group special case here would re-open the oracle for those servers.
+      mockServerFindById.mockResolvedValue(server({ visibility: undefined }));
+      await expect(
+        resolveServerFromParams()(makeReq({ name: 'github' }, user('bob'))),
+      ).resolves.toBeUndefined();
+    });
+
+    it('resolves a server with no visibility for its owner', async () => {
+      mockServerFindById.mockResolvedValue(server({ visibility: undefined }));
+      await expect(
+        resolveServerFromParams()(makeReq({ name: 'github' }, user('alice'))),
+      ).resolves.toMatchObject({ type: 'server' });
+    });
+
+    it('reads a server as absent when the request carries no principal', async () => {
+      mockServerFindById.mockResolvedValue(server());
+      await expect(resolveServerFromParams()(makeReq({ name: 'github' }))).resolves.toBeUndefined();
+    });
+
     it('reads a missing server as absent', async () => {
       mockServerFindById.mockResolvedValue(null);
       await expect(
@@ -132,6 +153,39 @@ describe('management resource resolvers', () => {
       await expect(
         resolveGroupFromParams()(makeReq({ id: 'grp-1' }, user('bob'))),
       ).resolves.toMatchObject({ type: 'group', id: 'grp-1' });
+    });
+
+    it('resolves a public group, a shared group, and the owner’s own private group', async () => {
+      mockGroupFindById.mockResolvedValue({
+        id: 'grp-1',
+        name: 'team',
+        owner: 'alice',
+        visibility: 'public',
+      });
+      await expect(
+        resolveGroupFromParams()(makeReq({ id: 'grp-1' }, user('bob'))),
+      ).resolves.toMatchObject({ type: 'group' });
+
+      mockGroupFindById.mockResolvedValue({
+        id: 'grp-1',
+        name: 'team',
+        owner: 'alice',
+        visibility: 'group',
+        sharedWithUsers: ['bob'],
+      });
+      await expect(
+        resolveGroupFromParams()(makeReq({ id: 'grp-1' }, user('bob'))),
+      ).resolves.toMatchObject({ type: 'group' });
+
+      mockGroupFindById.mockResolvedValue({
+        id: 'grp-1',
+        name: 'team',
+        owner: 'alice',
+        visibility: 'private',
+      });
+      await expect(
+        resolveGroupFromParams()(makeReq({ id: 'grp-1' }, user('alice'))),
+      ).resolves.toMatchObject({ type: 'group' });
     });
   });
 
