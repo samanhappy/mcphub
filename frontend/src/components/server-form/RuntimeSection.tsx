@@ -68,7 +68,10 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                 );
               }}
               onBlur={() => {
-                if (formData.options?.timeout === undefined || Number.isNaN(formData.options.timeout)) {
+                if (
+                  formData.options?.timeout === undefined ||
+                  Number.isNaN(formData.options.timeout)
+                ) {
                   onOptionsChange('timeout', 60000);
                 }
               }}
@@ -76,9 +79,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
               placeholder="60000"
               min="1000"
             />
-            <p className="text-xs text-[var(--hub-ink-3)] mt-1">
-              {t('server.timeoutDescription')}
-            </p>
+            <p className="text-xs text-[var(--hub-ink-3)] mt-1">{t('server.timeoutDescription')}</p>
           </div>
 
           <div>
@@ -176,8 +177,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                     ...prev,
                     keepAlive: {
                       ...prev.keepAlive,
-                      interval:
-                        e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                      interval: e.target.value === '' ? undefined : parseInt(e.target.value, 10),
                     },
                   }));
                 }}
@@ -236,6 +236,38 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
             />
           </div>
 
+          {serverType === 'streamable-http' && (
+            <div>
+              <FieldLabel htmlFor="protocolNegotiation">
+                {t('server.protocolNegotiation')}
+              </FieldLabel>
+              <select
+                id="protocolNegotiation"
+                className={FORM_CONTROL_CLASS}
+                value={formData.protocolNegotiation ?? ''}
+                aria-describedby="protocolNegotiationDescription"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  onFieldMutated();
+                  setFormData((prev) => ({
+                    ...prev,
+                    protocolNegotiation: value === 'auto' || value === 'legacy' ? value : undefined,
+                  }));
+                }}
+              >
+                <option value="">{t('common.default')}</option>
+                <option value="auto">{t('server.protocolNegotiationAuto')}</option>
+                <option value="legacy">{t('server.protocolNegotiationLegacy')}</option>
+              </select>
+              <p
+                id="protocolNegotiationDescription"
+                className="text-xs text-[var(--hub-ink-3)] mt-1"
+              >
+                {t('server.protocolNegotiationDescription')}
+              </p>
+            </div>
+          )}
+
           {serverType === 'stdio' && (
             <div className="pt-3 border-t border-[var(--hub-line-2)] space-y-3">
               <div className="flex items-start justify-between gap-4">
@@ -280,8 +312,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                       onFieldMutated();
                       setFormData((prev) => ({
                         ...prev,
-                        idleTimeoutMs:
-                          e.target.value === '' ? undefined : Number(e.target.value),
+                        idleTimeoutMs: e.target.value === '' ? undefined : Number(e.target.value),
                       }));
                     }}
                     onBlur={() => {

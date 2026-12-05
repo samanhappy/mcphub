@@ -86,7 +86,7 @@ form 和 URL 模式的 `elicitation/create` 请求。独立连接只声明下游
 旧式空能力 `elicitation: {}` 仅表示支持 form。accept、decline 和 cancel 响应原样返回
 上游，URL 完成通知仅发送给所属下游会话。普通工具调用和智能路由的 `call_tool` 均支持。
 
-若隔离的 Streamable HTTP 上游支持 MCP 2026-07-28，请显式设置 `protocolNegotiation: "auto"`。MCPHub 将上游 `input_required` 中的 elicitation 转为旧协议下游的 `elicitation/create` 请求，再由 SDK 携带用户响应和原始 `requestState` 重试上游调用。启用 elicitation 的连接在省略该设置或选择 `"legacy"` 时继续使用旧版协商。
+若隔离的 Streamable HTTP 上游支持 MCP 2026-07-28，请显式设置 `protocolNegotiation: "auto"`，或在服务器编辑界面的运行时设置中将上游协议协商设为**自动**。MCPHub 将上游 `input_required` 中的 elicitation 转为旧协议下游的 `elicitation/create` 请求，再由 SDK 携带用户响应和原始 `requestState` 重试上游调用。启用 elicitation 的连接在省略该设置或选择 `"legacy"` 时继续使用旧版协商。
 
 旧协议没有可移植的父调用标识，因此同一会话内、启用 elicitation 的上游连接会串行执行
 工具调用；不同会话使用不同连接。取消调用、结束会话或超时会中止等待中的交互。请求
