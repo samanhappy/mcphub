@@ -1,0 +1,18 @@
+src/services/mcpService.ts
+  h_18676a549cd52a 5647,5697-5698
+tests/integration/authz-route-parity.test.ts
+  h_18676a549cd52a 9-13,74,103,185-186,207-212,224,490-495,546,940-1079
+tests/services/mcpService-prompts.test.ts
+  h_18676a549cd52a 451-454,548-552
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8eab0c87b51dae72ceae99f522795785a31b8640",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
