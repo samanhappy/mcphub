@@ -18,6 +18,7 @@ jest.mock('openid-client', () => ({
 }));
 
 jest.mock('../../src/services/oauthSettingsStore.js', () => ({
+  loadServerConfig: jest.fn(),
   mutateOAuthSettings: jest.fn(),
   persistClientCredentials: jest.fn(),
   persistTokens: jest.fn(),
@@ -39,6 +40,9 @@ import {
 } from '../../src/services/oauthClientRegistration.js';
 import { UnsafeUrlError } from '../../src/utils/ssrf.js';
 import * as client from 'openid-client';
+import type { ServerConfig } from '../../src/types/index.js';
+import { auth } from '@modelcontextprotocol/client';
+import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
 
 describe('registerClient redirect URI handling', () => {
   const originalEnv = process.env;
@@ -81,6 +85,77 @@ describe('registerClient redirect URI handling', () => {
     expect(result).toBeNull();
     expect(mockDiscovery).not.toHaveBeenCalled();
     expect(mockDynamicClientRegistration).not.toHaveBeenCalled();
+  });
+
+  it('reads issuer scopes from oauth-authorization-server first, like the SDK', async () => {
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockImplementation(async (_s, _c, _m, _a, options) => ({
+      serverMetadata: () => ({
+        scopes_supported: options.algorithm === 'oauth2' ? ['openid', 'offline_access'] : [],
+      }),
+    }));
+    await initializeOAuthForServer('notion', {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer: 'https://issuer.example.com' },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    });
+    expect(mockDynamicClientRegistration.mock.calls[0][1].scope).toBe('openid offline_access');
+  });
+
+  it('falls back to openid-configuration when the OAuth metadata document is missing', async () => {
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockImplementation(async (_s, _c, _m, _a, options) => {
+      if (options.algorithm === 'oauth2') throw new Error('404');
+      return { serverMetadata: () => ({ scopes_supported: ['openid', 'offline_access'] }) };
+    });
+    await initializeOAuthForServer('notion', {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer: 'https://issuer.example.com' },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    });
+    expect(mockDynamicClientRegistration.mock.calls[0][1].scope).toBe('openid offline_access');
+  });
+
+  it('registers at startup with the scope the SDK later requests for that client ID', async () => {
+    const issuer = 'https://issuer.example.com';
+    const scopes_supported = ['openid', 'offline_access'];
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockResolvedValue({ serverMetadata: () => ({ scopes_supported }) });
+    const config: ServerConfig = {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    };
+    await initializeOAuthForServer('notion', config);
+    const [, registration] = mockDynamicClientRegistration.mock.calls[0];
+
+    const provider = new MCPHubOAuthProvider('notion', config);
+    const redirect = jest.spyOn(provider, 'redirectToAuthorization').mockResolvedValue();
+    await auth(provider, {
+      serverUrl: config.url!,
+      fetchFn: async (input) =>
+        String(input).includes('oauth-protected-resource')
+          ? Response.json({ resource: config.url, authorization_servers: [issuer] })
+          : Response.json({
+              issuer,
+              authorization_endpoint: `${issuer}/authorize`,
+              token_endpoint: `${issuer}/token`,
+              response_types_supported: ['code'],
+              code_challenge_methods_supported: ['S256'],
+              scopes_supported,
+            }),
+    });
+
+    const { searchParams } = redirect.mock.calls[0][0];
+    expect(searchParams.get('client_id')).toBe('registered-client');
+    expect(registration.scope).toBe('openid offline_access');
+    expect(searchParams.get('scope')).toBe(registration.scope);
   });
 
   it('uses oauth.redirectUri for dynamic client registration when provided', async () => {
@@ -250,7 +325,7 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
     );
   });
 
-  it('falls back to openid when no scopes were ever detected or configured', async () => {
+  it('registers without a scope when none was detected or configured', async () => {
     await registerClient(
       'pcloud',
       { url: 'https://mcp.pcloud.com/mcp' } as any,
@@ -260,13 +335,13 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
 
     expect(mockDynamicClientRegistration).toHaveBeenCalledWith(
       expect.any(URL),
-      expect.objectContaining({ scope: 'openid' }),
+      expect.objectContaining({ scope: undefined }),
       expect.any(Function),
       expect.any(Object),
     );
   });
 
-  it('prefers a configured empty scopes array over the openid default', async () => {
+  it('prefers a configured empty scopes array over no scope', async () => {
     await registerClient(
       'pcloud',
       {
@@ -305,9 +380,29 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
     );
   });
 
-  it('builds the authorization URL with openid when no scopes are configured', async () => {
+  it('builds the authorization URL with the configured scopes', async () => {
     (client.buildAuthorizationUrl as jest.Mock).mockReturnValue(
-      new URL('https://example.com/authorize?scope=openid'),
+      new URL('https://example.com/authorize'),
+    );
+
+    await getAuthorizationUrl(
+      'example',
+      { url: 'https://example.com/mcp', oauth: { scopes: ['read', 'write'] } } as any,
+      { clientId: 'c', config: {} } as any,
+      'https://gateway.example.com/oauth/callback',
+      'state-value',
+      'verifier-value',
+    );
+
+    expect(client.buildAuthorizationUrl).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ scope: 'read write' }),
+    );
+  });
+
+  it('builds the authorization URL without a scope when none is configured', async () => {
+    (client.buildAuthorizationUrl as jest.Mock).mockReturnValue(
+      new URL('https://example.com/authorize'),
     );
 
     await getAuthorizationUrl(
@@ -319,10 +414,8 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
       'verifier-value',
     );
 
-    expect(client.buildAuthorizationUrl).toHaveBeenCalledWith(
-      {},
-      expect.objectContaining({ scope: 'openid' }),
-    );
+    const params = (client.buildAuthorizationUrl as jest.Mock).mock.lastCall[1];
+    expect(params).not.toHaveProperty('scope');
   });
 
   it('persists an explicitly empty discovered scope list for a static (pre-configured clientId) server too', async () => {

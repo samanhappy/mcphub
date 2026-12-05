@@ -50,3 +50,14 @@ export const applyAuthorizationParams = (url: URL, input: unknown): URL => {
   }
   return result;
 };
+
+// With nothing configured or detected, only scopes the issuer advertises may be requested:
+// inventing one makes servers that don't offer it reject the request (#1622). The SDK adds
+// offline_access only to a non-empty scope, so an issuer offering it is asked here.
+export const defaultOfflineScope = (
+  advertised: string[] | undefined,
+  grantTypes: string[],
+): string | undefined =>
+  grantTypes.includes('refresh_token') && advertised?.includes('offline_access')
+    ? ['openid', 'offline_access'].filter((value) => advertised.includes(value)).join(' ')
+    : undefined;

@@ -125,6 +125,8 @@ beforeEach(() => {
   delete mockDefinition.oauth!.tokenEndpoint;
   delete mockDefinition.oauth!.authorizationParams;
   delete mockDefinition.oauth!.clientSecret;
+  mockDefinition.oauth!.clientId = 'client';
+  mockDefinition.oauth!.scopes = ['mcp'];
   jest.mocked(getServerDao).mockReturnValue({ findById: async () => mockDefinition } as any);
   jest.spyOn(logger, 'log').mockImplementation(() => undefined);
   jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -218,6 +220,59 @@ test('explicit authorization falls back to an initialize challenge advertising a
     challengeMetadata,
   );
 });
+
+test.each([
+  ['omits scope when metadata is silent', undefined, undefined, null],
+  ['keeps the challenge scope', 'mcp', undefined, 'mcp'],
+  [
+    'keeps advertised offline access',
+    undefined,
+    ['openid', 'offline_access'],
+    'openid offline_access',
+  ],
+])(
+  'explicit authorization %s in registration and redirect',
+  async (_name, challenge, advertised, expected) => {
+    delete mockDefinition.oauth!.clientId;
+    delete mockDefinition.oauth!.scopes;
+    let registration: { scope?: string } | undefined;
+    jest
+      .mocked(createOAuthFetch)
+      .mockResolvedValue(async () => new Response(null, { status: 404 }));
+    jest.mocked(createTransportFromConfig).mockImplementation(
+      async (name, config, _, authorizationProvider) =>
+        new StreamableHTTPClientTransport(new URL(config.url!), {
+          authProvider: authorizationProvider ?? new MCPHubOAuthProvider(name, config),
+          fetch: async (input, init) => {
+            const url = String(input);
+            if (url === config.url)
+              return new Response(null, {
+                status: 401,
+                headers: {
+                  'www-authenticate': challenge ? `Bearer scope="${challenge}"` : 'Bearer',
+                },
+              });
+            if (url === `${discoveredIssuer}/register`) {
+              registration = JSON.parse(String(init?.body));
+              return Response.json({ ...registration, client_id: 'registered' }, { status: 201 });
+            }
+            if (url.includes('.well-known') && !url.includes('oauth-protected-resource'))
+              return Response.json({
+                ...(await (await fetchFn(input, init)).json()),
+                registration_endpoint: `${discoveredIssuer}/register`,
+                scopes_supported: advertised,
+              });
+            return fetchFn(input, init);
+          },
+        }),
+    );
+
+    const flow = await startPersonalOAuthFlow(mockDefinition, 'alice');
+    expect(new URL(flow.authorizationUrl!).searchParams.get('scope')).toBe(expected);
+    expect(registration).toBeDefined();
+    expect(registration!.scope ?? null).toBe(expected);
+  },
+);
 
 test('the endpoint pair can start a replacement while failed discovery preserves the grant and state', async () => {
   issuer = 'https://login.example.com';
