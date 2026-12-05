@@ -5,7 +5,10 @@ import {
   canViewAudit,
   canViewSystemLogs,
 } from '../../frontend/src/utils/navigationPermissions';
-import { PERMISSIONS } from '../../frontend/src/constants/permissions';
+import type { CapabilityMap } from '../../frontend/src/services/capabilityService';
+
+const allow = (actions: string[]): CapabilityMap =>
+  Object.fromEntries(actions.map((action) => [action, 'allow'])) as CapabilityMap;
 
 describe('navigationPermissions', () => {
   describe('canViewSystemLogs', () => {
@@ -25,47 +28,45 @@ describe('navigationPermissions', () => {
       ).toBe(false);
     });
 
+    it('shows the system logs menu when diagnostics.read is delegated', () => {
+      expect(canViewSystemLogs({ isAdmin: false }, allow(['diagnostics.read']))).toBe(true);
+    });
+
     it('hides the system logs menu when no user is signed in', () => {
       expect(canViewSystemLogs(null)).toBe(false);
     });
   });
 
   describe('canManageUsers', () => {
-    it('requires both admin role and USERS_MANAGE permission', () => {
-      expect(
-        canManageUsers({
-          isAdmin: true,
-          permissions: ['*', PERMISSIONS.USERS_MANAGE],
-        }),
-      ).toBe(true);
+    it('allows admins', () => {
+      expect(canManageUsers({ isAdmin: true, permissions: ['*', 'x'] })).toBe(true);
+    });
 
-      expect(
-        canManageUsers({
-          isAdmin: true,
-          permissions: ['*'],
-        }),
-      ).toBe(false);
+    it('allows a delegated user.manage capability', () => {
+      expect(canManageUsers({ isAdmin: false }, allow(['user.manage']))).toBe(true);
+    });
 
-      expect(
-        canManageUsers({
-          isAdmin: false,
-          permissions: [PERMISSIONS.USERS_MANAGE],
-        }),
-      ).toBe(false);
-
+    it('denies an ordinary user and an anonymous visitor', () => {
+      expect(canManageUsers({ isAdmin: false, permissions: [] })).toBe(false);
       expect(canManageUsers(null)).toBe(false);
     });
   });
 
   describe('canViewActivity & canManageSkills', () => {
-    it('allows authenticated users to access activity and skills', () => {
-      expect(canViewActivity({ isAdmin: true })).toBe(true);
-      expect(canViewActivity({ isAdmin: false })).toBe(true);
-      expect(canViewActivity(null)).toBe(false);
+    it('allows authenticated users with the delegated module capability', () => {
+      const capabilities = allow(['activity.read', 'skill.list']);
+      expect(canViewActivity({ isAdmin: true }, capabilities)).toBe(true);
+      expect(canViewActivity({ isAdmin: false }, capabilities)).toBe(true);
+      expect(canViewActivity(null, capabilities)).toBe(false);
 
-      expect(canManageSkills({ isAdmin: true })).toBe(true);
-      expect(canManageSkills({ isAdmin: false })).toBe(true);
-      expect(canManageSkills(undefined)).toBe(false);
+      expect(canManageSkills({ isAdmin: true }, capabilities)).toBe(true);
+      expect(canManageSkills({ isAdmin: false }, capabilities)).toBe(true);
+      expect(canManageSkills(undefined, capabilities)).toBe(false);
+    });
+
+    it('fails closed while capabilities are still unknown', () => {
+      expect(canViewActivity({ isAdmin: false })).toBe(false);
+      expect(canManageSkills({ isAdmin: false })).toBe(false);
     });
   });
 
@@ -75,6 +76,10 @@ describe('navigationPermissions', () => {
       expect(canViewAudit({ isAdmin: false })).toBe(false);
       expect(canViewAudit(null)).toBe(false);
       expect(canViewAudit(undefined)).toBe(false);
+    });
+
+    it('shows the audit trail when audit.read is delegated', () => {
+      expect(canViewAudit({ isAdmin: false }, allow(['audit.read']))).toBe(true);
     });
   });
 });

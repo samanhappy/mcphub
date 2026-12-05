@@ -21,7 +21,72 @@ const ADMIN_ONLY_ACTIONS = new Set<AuthorizationAction>([
   'audit.manage',
   'system.config.manage',
   'cloud.tool.invoke',
+  // Management operations Community never delegates: global authoring,
+  // governance reads, other users' credentials and keys, and the cross-owner
+  // tiers. Community has no custom roles, so these stay administrator-only.
+  'prompt.manage',
+  'resource.manage',
+  'policy.read',
+  'role.read',
+  'binding.read',
+  'user.read',
+  'audit.read',
+  'audit.export',
+  'system.config.read',
+  'credential.manage',
+  'key.manage',
+  'oauth.client.manage',
+  'diagnostics.read',
+  'diagnostics.manage',
+  'system.config.export',
+  'settings.safe.manage',
+  'group.manage.all',
+  'server.manage.all',
+  'skill.manage.all',
 ]);
+
+// Owner-scoped management mutations. Mirrors canMutateGroup/canAccessServer and
+// the bearer-key/OAuth-client self-service checks: strict owner match or admin.
+const OWNER_OR_ADMIN_ACTIONS = new Set<AuthorizationAction>([
+  'group.manage',
+  'key.self.manage',
+  'oauth.client.self.manage',
+]);
+
+// Owner-scoped mutations whose Community check treats a missing owner as the
+// built-in `admin` account (canMutateSkill, canAccessServer).
+const EFFECTIVE_OWNER_ACTIONS = new Set<AuthorizationAction>(['skill.manage']);
+
+// Management operations Community leaves open to any authenticated principal.
+// Directory reads and self-service writes stay open here because the handlers
+// still apply their own visibility and ownership filters; the gate only gives
+// a delegating evaluator a hook to refuse the module outright.
+const AUTHENTICATED_ACTIONS = new Set<AuthorizationAction>([
+  'group.create',
+  'server.create',
+  'skill.create',
+  'template.import',
+  'template.export',
+  'key.self.create',
+  'oauth.client.create',
+  'credential.self.manage',
+  'server.list',
+  'prompt.list',
+  'resource.list',
+  'skill.list',
+  'settings.read',
+  'cost.read',
+  'market.read',
+  'cloud.read',
+  'registry.read',
+  'credential.self.read',
+  'key.self.read',
+  'oauth.client.read',
+  'activity.read',
+]);
+
+// Management reads that follow the same visibility rules as the directory.
+const VISIBILITY_ACTIONS = new Set<AuthorizationAction>(['group.read']);
 
 const effectiveOwner = (owner?: string): string => owner?.trim() || 'admin';
 
@@ -147,6 +212,73 @@ const evaluateAdminAction = (request: AuthorizationRequest): AuthorizationDecisi
   };
 };
 
+const managementDecision = (
+  allowed: boolean,
+  allowReason: string,
+  denyReason: string,
+): AuthorizationDecision => ({
+  allowed,
+  effect: allowed ? 'allow' : 'deny',
+  reason: allowed ? allowReason : denyReason,
+  mode: 'legacy',
+  evaluatorId: LEGACY_EVALUATOR_ID,
+});
+
+const principalMissingDecision = (): AuthorizationDecision =>
+  managementDecision(false, '', 'principal-missing');
+
+const evaluateOwnerOrAdminAction = (request: AuthorizationRequest): AuthorizationDecision => {
+  const user = toLegacyUser(request);
+  if (!user) {
+    return principalMissingDecision();
+  }
+  const owner = request.resource.legacy?.owner;
+  const allowed = Boolean(user.isAdmin) || (owner !== undefined && owner === user.username);
+  return managementDecision(allowed, 'legacy-owner-or-admin', 'legacy-owner-or-admin-required');
+};
+
+const evaluateEffectiveOwnerAction = (request: AuthorizationRequest): AuthorizationDecision => {
+  const user = toLegacyUser(request);
+  if (!user) {
+    return principalMissingDecision();
+  }
+  const allowed =
+    Boolean(user.isAdmin) || user.username === effectiveOwner(request.resource.legacy?.owner);
+  return managementDecision(
+    allowed,
+    'legacy-effective-owner-or-admin',
+    'legacy-effective-owner-or-admin-required',
+  );
+};
+
+const evaluateAuthenticatedAction = (request: AuthorizationRequest): AuthorizationDecision => {
+  if (!toLegacyUser(request)) {
+    return principalMissingDecision();
+  }
+  return managementDecision(true, 'legacy-authenticated-allow', '');
+};
+
+const evaluateVisibilityAction = (request: AuthorizationRequest): AuthorizationDecision => {
+  const user = toLegacyUser(request);
+  if (!user) {
+    return principalMissingDecision();
+  }
+  const legacyMeta = request.resource.legacy ?? {};
+  const candidate = {
+    owner: legacyMeta.owner,
+    visibility: legacyMeta.visibility,
+    sharedWithUsers: legacyMeta.sharedWithUsers ? [...legacyMeta.sharedWithUsers] : undefined,
+    sharedWithUserGroups: legacyMeta.sharedWithUserGroups
+      ? [...legacyMeta.sharedWithUserGroups]
+      : undefined,
+  };
+  // Mirrors canAccessGroupRoute: a group without visibility is the explicit
+  // legacy routing state and stays reachable through the directory.
+  const allowed =
+    legacyMeta.visibility == null || new DataService().filterData([candidate], user).length > 0;
+  return managementDecision(allowed, 'legacy-visibility-allow', 'legacy-visibility-deny');
+};
+
 /**
  * Built-in Community evaluator that preserves 100% of existing MCPHub
  * visibility, ownership, admin, and toolPolicies semantics.
@@ -207,6 +339,22 @@ export class LegacyAuthorizationEvaluator implements AuthorizationEvaluator {
 
     if (ADMIN_ONLY_ACTIONS.has(request.action)) {
       return evaluateAdminAction(request);
+    }
+
+    if (OWNER_OR_ADMIN_ACTIONS.has(request.action)) {
+      return evaluateOwnerOrAdminAction(request);
+    }
+
+    if (EFFECTIVE_OWNER_ACTIONS.has(request.action)) {
+      return evaluateEffectiveOwnerAction(request);
+    }
+
+    if (AUTHENTICATED_ACTIONS.has(request.action)) {
+      return evaluateAuthenticatedAction(request);
+    }
+
+    if (VISIBILITY_ACTIONS.has(request.action)) {
+      return evaluateVisibilityAction(request);
     }
 
     return {
