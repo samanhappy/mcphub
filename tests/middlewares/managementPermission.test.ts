@@ -110,12 +110,16 @@ describe('requireManagementPermission', () => {
       expect(next).toHaveBeenCalledTimes(1);
     });
 
-    it('fails closed when no resource resolver is supplied for an owner-scoped action', async () => {
-      const res = makeRes();
-      const next = jest.fn() as unknown as NextFunction;
-      await requireManagementPermission('group.manage')(makeReq(principal('alice')), res, next);
-      expect(next).not.toHaveBeenCalled();
-      expect(res.statusCode).toBe(403);
+    it('rejects a resource-scoped action that has no resolver', () => {
+      expect(() => requireManagementPermission('group.manage')).toThrow(
+        "Management action 'group.manage' requires a resource resolver",
+      );
+      expect(() => requireManagementPermission('server.manage')).toThrow(
+        "Management action 'server.manage' requires a resource resolver",
+      );
+      expect(() => requireManagementPermission('skill.manage')).toThrow(
+        "Management action 'skill.manage' requires a resource resolver",
+      );
     });
 
     it('answers 404 when the resolver finds no target', async () => {

@@ -229,7 +229,6 @@ import {
   resolveGroupFromParams,
   resolveOAuthClientFromParams,
   resolveServerFromParams,
-  resolveServerFromServerNameParam,
   resolveSkillFromParams,
 } from '../middlewares/managementResourceResolvers.js';
 import {
@@ -472,7 +471,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     disconnectServerOAuth,
   );
   const requireServerManage = requireManagementPermission('server.manage', {
-    resolveResource: resolveServerFromServerNameParam(),
+    resolveResource: resolveServerFromParams('serverName'),
   });
   authenticatedRouter.post('/servers/:serverName/tools/toggle', requireServerManage, batchToggleTools);
   authenticatedRouter.post(

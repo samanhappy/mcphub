@@ -153,25 +153,56 @@ describe('legacy evaluator management policy (Community parity)', () => {
   });
 
   describe('self-service tiers', () => {
-    it('key.self.manage allows the owner', () => {
+    const userKeyOwnedBy = (owner: string, keyKind = 'user'): Partial<AuthorizationResource> => ({
+      type: 'key',
+      id: 'key-1',
+      name: 'key-1',
+      legacy: { owner, keyKind },
+    });
+
+    it('key.self.manage allows the owner of a user key', () => {
       expect(
-        legacyAuthorizationEvaluator.evaluateSync(request('key.self.manage', alice, ownedBy('alice')))
-          .allowed,
+        legacyAuthorizationEvaluator.evaluateSync(
+          request('key.self.manage', alice, userKeyOwnedBy('alice')),
+        ).allowed,
       ).toBe(true);
     });
 
     it('key.self.manage denies a non-owner', () => {
       expect(
-        legacyAuthorizationEvaluator.evaluateSync(request('key.self.manage', bob, ownedBy('alice')))
-          .allowed,
+        legacyAuthorizationEvaluator.evaluateSync(
+          request('key.self.manage', bob, userKeyOwnedBy('alice')),
+        ).allowed,
+      ).toBe(false);
+    });
+
+    it('key.self.manage denies a system key that carries the caller’s username', () => {
+      expect(
+        legacyAuthorizationEvaluator.evaluateSync(
+          request('key.self.manage', alice, userKeyOwnedBy('alice', 'system')),
+        ).allowed,
       ).toBe(false);
     });
 
     it('key.self.manage allows an admin', () => {
       expect(
-        legacyAuthorizationEvaluator.evaluateSync(request('key.self.manage', admin, ownedBy('alice')))
-          .allowed,
+        legacyAuthorizationEvaluator.evaluateSync(
+          request('key.self.manage', admin, userKeyOwnedBy('alice')),
+        ).allowed,
       ).toBe(true);
+    });
+
+    it('oauth.client.self.manage allows the owner and denies a non-owner', () => {
+      expect(
+        legacyAuthorizationEvaluator.evaluateSync(
+          request('oauth.client.self.manage', alice, ownedBy('alice')),
+        ).allowed,
+      ).toBe(true);
+      expect(
+        legacyAuthorizationEvaluator.evaluateSync(
+          request('oauth.client.self.manage', bob, ownedBy('alice')),
+        ).allowed,
+      ).toBe(false);
     });
 
     // `/credentials/*` always addresses the caller's own bindings, so the
@@ -180,6 +211,36 @@ describe('legacy evaluator management policy (Community parity)', () => {
       expect(
         legacyAuthorizationEvaluator.evaluateSync(request('credential.self.manage', bob)).allowed,
       ).toBe(true);
+    });
+  });
+
+  describe('ownership-scoped denials are reported as scoped', () => {
+    it.each<[AuthorizationAction]>([
+      ['group.manage'],
+      ['skill.manage'],
+      ['server.manage'],
+      ['key.self.manage'],
+      ['oauth.client.self.manage'],
+    ])('%s marks a non-owner denial as scoped', (action) => {
+      const decision = legacyAuthorizationEvaluator.evaluateSync(
+        request(action, bob, {
+          type: 'group',
+          id: 'group-1',
+          name: 'group-1',
+          legacy: { owner: 'alice', keyKind: 'user' },
+        }),
+      );
+      expect(decision.allowed).toBe(false);
+      expect(decision.scoped).toBe(true);
+    });
+
+    it('leaves a hard denial unscoped', () => {
+      expect(
+        legacyAuthorizationEvaluator.evaluateSync(request('user.manage', bob)).scoped,
+      ).toBeUndefined();
+      expect(
+        legacyAuthorizationEvaluator.evaluateSync(request('group.manage', anonymous)).scoped,
+      ).toBeUndefined();
     });
   });
 

@@ -1,8 +1,11 @@
 import type { Request } from 'express';
 import { getBearerKeyDao, getGroupDao, getServerDao } from '../dao/index.js';
 import { findOAuthClientById } from '../models/OAuth.js';
+import { DataService } from '../services/dataService.js';
 import { readSkillSnapshotById } from '../services/hostedSkillCatalog.js';
 import type { AuthorizationResource } from '../services/authorization/types.js';
+import type { HostedSkill } from '../types/hostedSkill.js';
+import type { IUser } from '../types/index.js';
 
 /**
  * Resource resolvers for management gates. They load only the ownership and
@@ -10,27 +13,31 @@ import type { AuthorizationResource } from '../services/authorization/types.js';
  * return undefined when the target does not exist so the gate fails closed.
  */
 
-/**
- * Reads a row by primary key, treating a rejected identifier as "no such row".
- * PostgreSQL-backed tables keyed by uuid raise on a non-uuid identifier, and a
- * malformed id must read as absent rather than as an authorization failure.
- */
+const isMalformedIdentifierError = (error: unknown): boolean => {
+  const code = (error as { code?: unknown; driverError?: { code?: unknown } } | null)?.code;
+  const driverCode = (error as { driverError?: { code?: unknown } } | null)?.driverError?.code;
+  // PostgreSQL raises 22P02 (invalid_text_representation) for a non-uuid value
+  // in a uuid column. Any other failure is an infrastructure fault and must
+  // surface as an authorization failure rather than as "no such row".
+  return code === '22P02' || driverCode === '22P02';
+};
+
 const findByIdOrUndefined = async <T>(
   findById: (id: string) => Promise<T | null | undefined>,
   id: string,
 ): Promise<T | undefined> => {
   try {
     return (await findById(id)) ?? undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (isMalformedIdentifierError(error)) {
+      return undefined;
+    }
+    throw error;
   }
 };
 
 const groupResource = async (id: string): Promise<Partial<AuthorizationResource> | undefined> => {
-  const groupDao = getGroupDao();
-  const group =
-    (await findByIdOrUndefined((key) => groupDao.findById(key), id)) ??
-    (await findByIdOrUndefined((key) => groupDao.findByName(key), id));
+  const group = await findByIdOrUndefined((key) => getGroupDao().findById(key), id);
   if (!group) {
     return undefined;
   }
@@ -56,8 +63,10 @@ const serverResource = async (
   }
   return {
     type: 'server',
-    id: server.id,
+    ...(server.id ? { id: server.id } : {}),
     name: server.name,
+    ...(server.id ? { serverId: server.id } : {}),
+    ...(server.name ? { serverName: server.name } : {}),
     legacy: {
       owner: server.owner,
       visibility: server.visibility,
@@ -78,7 +87,50 @@ const bearerKeyResource = async (
     type: 'key',
     id: key.id,
     name: key.name,
-    legacy: { owner: key.owner },
+    legacy: { owner: key.owner, ...(key.kind ? { keyKind: key.kind } : {}) },
+  };
+};
+
+const oauthClientResource = async (
+  clientId: string,
+): Promise<Partial<AuthorizationResource> | undefined> => {
+  const client = await findByIdOrUndefined((id) => findOAuthClientById(id), clientId);
+  if (!client) {
+    return undefined;
+  }
+  return {
+    type: 'oauth_client',
+    id: client.clientId,
+    name: client.name,
+    legacy: { owner: client.owner },
+  };
+};
+
+// Mirrors canViewSkillForUser so a Skill the caller cannot see reads as absent
+// instead of turning the gate into an existence oracle.
+const canViewSkill = (skill: HostedSkill, user?: IUser): boolean => {
+  if (!user?.username) {
+    return false;
+  }
+  if (user.isAdmin) {
+    return true;
+  }
+  return new DataService().filterData([skill], user).length > 0;
+};
+
+const skillResource = (
+  id: string,
+  user?: IUser,
+): Partial<AuthorizationResource> | undefined => {
+  const snapshot = readSkillSnapshotById(id);
+  if (!snapshot || !canViewSkill(snapshot.skill, user)) {
+    return undefined;
+  }
+  return {
+    type: 'skill',
+    id: snapshot.skill.id,
+    name: snapshot.skill.name,
+    legacy: { owner: snapshot.skill.owner },
   };
 };
 
@@ -92,50 +144,17 @@ export const resolveServerFromParams =
   async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
     serverResource(String(req.params[param] ?? ''));
 
-export const resolveServerFromServerNameParam =
-  (param = 'serverName') =>
-  async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
-    serverResource(String(req.params[param] ?? ''));
-
 export const resolveBearerKeyFromParams =
   (param = 'id') =>
   async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
     bearerKeyResource(String(req.params[param] ?? ''));
-
-const oauthClientResource = async (
-  clientId: string,
-): Promise<Partial<AuthorizationResource> | undefined> => {
-  const client = await findByIdOrUndefined((id) => findOAuthClientById(id), clientId);
-  if (!client) {
-    return undefined;
-  }
-  return {
-    type: 'system',
-    id: client.clientId,
-    name: client.name,
-    legacy: { owner: client.owner },
-  };
-};
 
 export const resolveOAuthClientFromParams =
   (param = 'clientId') =>
   async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
     oauthClientResource(String(req.params[param] ?? ''));
 
-const skillResource = (id: string): Partial<AuthorizationResource> | undefined => {
-  const snapshot = readSkillSnapshotById(id);
-  if (!snapshot) {
-    return undefined;
-  }
-  return {
-    type: 'system',
-    id: snapshot.skill.id,
-    name: snapshot.skill.name,
-    legacy: { owner: snapshot.skill.owner },
-  };
-};
-
 export const resolveSkillFromParams =
   (param = 'id') =>
   async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
-    skillResource(String(req.params[param] ?? ''));
+    skillResource(String(req.params[param] ?? ''), (req as any).user as IUser | undefined);

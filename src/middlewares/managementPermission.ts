@@ -3,6 +3,7 @@ import {
   authorizationEngine,
   resolveAuthorizationSubject,
 } from '../services/authorization/index.js';
+import { RESOURCE_SCOPED_ACTIONS } from '../services/authorization/catalog.js';
 import type {
   AuthorizationAction,
   AuthorizationResource,
@@ -11,9 +12,10 @@ import { logger } from '../utils/logger.js';
 
 export interface ManagementPermissionOptions {
   /**
-   * Resolves the resource the operation acts on. Owner-scoped actions fail
-   * closed when this is absent or returns nothing, so a route that forgets to
-   * supply it denies non-administrators instead of silently widening access.
+   * Resolves the resource the operation acts on. Required for every
+   * resource-scoped action: without it the gate cannot tell an owner from a
+   * stranger, and some legacy ownership rules would read a missing owner as the
+   * built-in `admin` account.
    */
   resolveResource?: (
     req: Request,
@@ -29,6 +31,12 @@ export const requireManagementPermission = (
   action: AuthorizationAction,
   options?: ManagementPermissionOptions,
 ) => {
+  if (RESOURCE_SCOPED_ACTIONS.has(action) && !options?.resolveResource) {
+    // Fail at assembly time: a route that forgets the resolver would otherwise
+    // depend on the evaluator's treatment of a missing owner.
+    throw new Error(`Management action '${action}' requires a resource resolver`);
+  }
+
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const resource = options?.resolveResource ? await options.resolveResource(req) : undefined;

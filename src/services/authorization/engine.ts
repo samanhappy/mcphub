@@ -96,7 +96,8 @@ const normalizeDecision = (
     (decision.mode !== 'legacy' && decision.mode !== 'managed') ||
     !isStringArrayOrUndefined(decision.matchedRuleIds) ||
     !isStringArrayOrUndefined(decision.matchedBindingIds) ||
-    (decision.policyRevision !== undefined && typeof decision.policyRevision !== 'string')
+    (decision.policyRevision !== undefined && typeof decision.policyRevision !== 'string') ||
+    (decision.scoped !== undefined && typeof decision.scoped !== 'boolean')
   ) {
     logger.warn('Authorization evaluator returned malformed decision; failing closed', {
       evaluatorId,
@@ -114,6 +115,9 @@ const normalizeDecision = (
       ? { matchedBindingIds: [...decision.matchedBindingIds] }
       : {}),
     ...(decision.policyRevision !== undefined ? { policyRevision: decision.policyRevision } : {}),
+    // Only an ownership-scoped deny may be reported as scoped; a malformed or
+    // contradictory pair must not present a hard deny as conditionally allowed.
+    ...(decision.scoped === true && !decision.allowed ? { scoped: true } : {}),
   };
 };
 

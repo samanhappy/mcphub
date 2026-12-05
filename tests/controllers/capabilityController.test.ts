@@ -59,6 +59,27 @@ describe('getCapabilities', () => {
     expect(actions['server.list']).toBe('allow');
   });
 
+  it('reports a hard denial on a resource-scoped action as deny, not scoped', async () => {
+    const unregister = registerAuthorizationEvaluator({
+      id: 'test-hard-deny',
+      applies: (request) => request.action === 'group.manage',
+      evaluate: async () => ({
+        allowed: false,
+        effect: 'deny' as const,
+        reason: 'no-role',
+        mode: 'managed' as const,
+      }),
+    });
+    try {
+      const res = makeRes();
+      await getCapabilities(makeReq(principal('alice')), res);
+      expect(res.body.data.actions['group.manage']).toBe('deny');
+      expect(res.body.data.actions['server.manage']).toBe('scoped');
+    } finally {
+      unregister();
+    }
+  });
+
   it('denies everything for an unauthenticated request', async () => {
     const res = makeRes();
     await getCapabilities(makeReq(undefined), res);

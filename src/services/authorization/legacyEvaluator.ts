@@ -49,7 +49,6 @@ const ADMIN_ONLY_ACTIONS = new Set<AuthorizationAction>([
 // the bearer-key/OAuth-client self-service checks: strict owner match or admin.
 const OWNER_OR_ADMIN_ACTIONS = new Set<AuthorizationAction>([
   'group.manage',
-  'key.self.manage',
   'oauth.client.self.manage',
 ]);
 
@@ -169,6 +168,7 @@ const evaluateServerAction = (request: AuthorizationRequest): AuthorizationDecis
         reason: allowed ? 'legacy-owner-or-admin' : 'legacy-owner-or-admin-required',
         mode: 'legacy',
         evaluatorId: LEGACY_EVALUATOR_ID,
+        ...(!allowed ? { scoped: true } : {}),
       };
     }
     case 'server.discover':
@@ -216,12 +216,14 @@ const managementDecision = (
   allowed: boolean,
   allowReason: string,
   denyReason: string,
+  scoped = false,
 ): AuthorizationDecision => ({
   allowed,
   effect: allowed ? 'allow' : 'deny',
   reason: allowed ? allowReason : denyReason,
   mode: 'legacy',
   evaluatorId: LEGACY_EVALUATOR_ID,
+  ...(!allowed && scoped ? { scoped: true } : {}),
 });
 
 const principalMissingDecision = (): AuthorizationDecision =>
@@ -234,7 +236,24 @@ const evaluateOwnerOrAdminAction = (request: AuthorizationRequest): Authorizatio
   }
   const owner = request.resource.legacy?.owner;
   const allowed = Boolean(user.isAdmin) || (owner !== undefined && owner === user.username);
-  return managementDecision(allowed, 'legacy-owner-or-admin', 'legacy-owner-or-admin-required');
+  return managementDecision(allowed, 'legacy-owner-or-admin', 'legacy-owner-or-admin-required', true);
+};
+
+// Mirrors canManageKey: a bearer key is self-service only when it is a user key
+// the caller owns, so a system key that happens to carry the caller's username
+// stays out of reach.
+const evaluateKeySelfManageAction = (request: AuthorizationRequest): AuthorizationDecision => {
+  const user = toLegacyUser(request);
+  if (!user) {
+    return principalMissingDecision();
+  }
+  const legacyMeta = request.resource.legacy ?? {};
+  const allowed =
+    Boolean(user.isAdmin) ||
+    (legacyMeta.keyKind === 'user' &&
+      legacyMeta.owner !== undefined &&
+      legacyMeta.owner === user.username);
+  return managementDecision(allowed, 'legacy-owner-or-admin', 'legacy-owner-or-admin-required', true);
 };
 
 const evaluateEffectiveOwnerAction = (request: AuthorizationRequest): AuthorizationDecision => {
@@ -248,6 +267,7 @@ const evaluateEffectiveOwnerAction = (request: AuthorizationRequest): Authorizat
     allowed,
     'legacy-effective-owner-or-admin',
     'legacy-effective-owner-or-admin-required',
+    true,
   );
 };
 
@@ -339,6 +359,10 @@ export class LegacyAuthorizationEvaluator implements AuthorizationEvaluator {
 
     if (ADMIN_ONLY_ACTIONS.has(request.action)) {
       return evaluateAdminAction(request);
+    }
+
+    if (request.action === 'key.self.manage') {
+      return evaluateKeySelfManageAction(request);
     }
 
     if (OWNER_OR_ADMIN_ACTIONS.has(request.action)) {

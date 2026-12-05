@@ -139,6 +139,7 @@ export type AuthorizationResourceType =
   | 'skill'
   | 'user'
   | 'key'
+  | 'oauth_client'
   | 'audit'
   | 'policy';
 
@@ -151,6 +152,8 @@ export interface AuthorizationLegacyResourceMetadata {
   visibility?: ServerVisibility;
   sharedWithUsers?: readonly string[];
   sharedWithUserGroups?: readonly string[];
+  /** Bearer key kind, so a key gate can require a user-owned key rather than any key with a matching owner. */
+  keyKind?: string;
 }
 
 export interface AuthorizationResource {
@@ -203,6 +206,13 @@ export interface AuthorizationDecision {
   policyRevision?: string;
   mode: 'legacy' | 'managed';
   evaluatorId?: string;
+  /**
+   * Set on a deny that applies only because the subject does not own the target
+   * resource, so ownership would have allowed it. Capability reporting uses it
+   * to separate "may act on resources you own" from a hard deny. It never
+   * widens a decision; a hard deny must leave it unset.
+   */
+  scoped?: boolean;
 }
 
 /**
