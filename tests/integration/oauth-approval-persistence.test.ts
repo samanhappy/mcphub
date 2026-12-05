@@ -127,9 +127,11 @@ dbSuite('PostgreSQL OAuth approval persistence', () => {
       username: row.username,
       clientId: row.clientId,
       approvalId: row.id,
+      resource: row.resource,
     });
     const tokens = await new OAuthTokenDaoDbImpl().findByUsername(row.username);
     expect(tokens[0].approvalId).toBe(row.id);
+    expect(tokens[0].resource).toBe(row.resource);
     await new OAuthApprovalDaoDbImpl().deleteByUserAndClient(row.username, row.clientId);
     expect(await new OAuthApprovalDaoDbImpl().findById(tokens[0].approvalId!)).toBeNull();
   });
@@ -143,10 +145,12 @@ dbSuite('PostgreSQL OAuth approval persistence', () => {
         clientId: row.clientId,
         approvalId: row.id,
         redirectUri: row.redirectUri,
+        resource: row.resource,
       };
       const a = await saveAuthorizationCode(payload);
       const b = await saveAuthorizationCode({ ...payload, username: 'bob' });
       expect((await getAuthorizationCode(a))?.approvalId).toBe(row.id);
+      expect((await getAuthorizationCode(a))?.resource).toBe(row.resource);
       await revokeUserClientAuthorizationCodes(row.username, row.clientId);
       expect(await getAuthorizationCode(a)).toBeUndefined();
       expect(await getAuthorizationCode(b)).toBeDefined();

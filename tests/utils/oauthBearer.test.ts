@@ -97,3 +97,48 @@ describe('resolveOAuthUserFromToken', () => {
     expect(await resolveOAuthUserFromToken('oauth-token-3')).toBeNull();
   });
 });
+
+describe('resolveOAuthUserFromToken resource binding', () => {
+  const resource = 'https://hub.example/mcp';
+
+  beforeEach(() => {
+    mockIsOAuthServerEnabled.mockReturnValue(true);
+    mockGetOAuthStoredToken.mockResolvedValue({
+      accessToken: 'resource-token',
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      clientId: 'client-1',
+      username: 'alice',
+      resource,
+    });
+    mockResolveUserSession.mockResolvedValue({
+      username: 'alice',
+      password: 'hashed-password',
+      isAdmin: false,
+      userGroups: [],
+    });
+  });
+
+  it('accepts a token for its exact protected resource', async () => {
+    await expect(resolveOAuthUserFromToken('resource-token', resource)).resolves.toMatchObject({
+      username: 'alice',
+    });
+  });
+
+  it('rejects a token presented to a different protected resource', async () => {
+    await expect(
+      resolveOAuthUserFromToken('resource-token', 'https://hub.example/other-mcp'),
+    ).resolves.toBeNull();
+    expect(mockResolveUserSession).not.toHaveBeenCalled();
+  });
+
+  it('rejects a token without resource binding on a protected resource', async () => {
+    mockGetOAuthStoredToken.mockResolvedValue({
+      accessToken: 'legacy-token',
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      clientId: 'client-1',
+      username: 'alice',
+    });
+
+    await expect(resolveOAuthUserFromToken('legacy-token', resource)).resolves.toBeNull();
+  });
+});

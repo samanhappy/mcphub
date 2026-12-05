@@ -14,6 +14,18 @@ jest.mock('openid-client', () => ({
   refreshTokenGrant: jest.fn(),
 }));
 
+// Keep the real OAuth bearer module and only substitute the token resolver so a
+// test can control which protected-resource URI is accepted. The mock instance
+// is published on globalThis because jest.mock factories are hoisted above the
+// module-level bindings they would otherwise close over.
+jest.mock('../../src/utils/oauthBearer.js', () => {
+  const actual = jest.requireActual('../../src/utils/oauthBearer.js');
+  const resolveOAuthUserFromToken = jest.fn(async () => null);
+  (globalThis as Record<string, unknown>).__resolveOAuthUserFromTokenMock =
+    resolveOAuthUserFromToken;
+  return { ...actual, resolveOAuthUserFromToken };
+});
+
 import { Server } from 'http';
 import { AppServer } from '../../src/server.js';
 // Keep an independent v1 client to verify the v2 server's wire compatibility.
@@ -39,7 +51,8 @@ import type { ServerInfo } from '../../src/types/index.js';
 import { closeModernMcpHandler, transports } from '../../src/services/sseService.js';
 import { MCP_APPS_CAPABILITIES } from '../../src/utils/mcpApps.js';
 import { UserContextService } from '../../src/services/userContextService.js';
-import { getSystemConfigDao } from '../../src/dao/index.js';
+import { getSystemConfigDao, getBearerKeyDao } from '../../src/dao/index.js';
+import { bearerKeyMatches } from '../../src/utils/bearerKeyToken.js';
 
 describe('Real Client Transport Integration Tests', () => {
   let _appServer: AppServer;
@@ -1364,6 +1377,21 @@ describe('Real Client Transport Integration Tests', () => {
       authBaseURL = authResult.baseURL;
     }, 60000);
 
+    // `INSTALL_BASE_URL` wins over the request Host in the production audience
+    // resolver. Other suites in the same Jest worker set it and rely on their
+    // own cleanup, so an inherited value would silently change the audience
+    // these tests assert on. Pin it off for this describe only; the shared test
+    // defaults are untouched.
+    let savedInstallBaseUrl: string | undefined;
+    beforeEach(() => {
+      savedInstallBaseUrl = process.env.INSTALL_BASE_URL;
+      delete process.env.INSTALL_BASE_URL;
+    });
+    afterEach(() => {
+      if (savedInstallBaseUrl === undefined) delete process.env.INSTALL_BASE_URL;
+      else process.env.INSTALL_BASE_URL = savedInstallBaseUrl;
+    });
+
     afterAll(async () => {
       if (_authHttpServer) {
         _authHttpServer.close();
@@ -1498,6 +1526,136 @@ describe('Real Client Transport Integration Tests', () => {
 
       expect(error).toBeNull();
       expect(isConnected).toBe(true);
+    }, 60000);
+
+    it('binds the SSE POST /messages follow-up to the resource recorded on GET /sse/:group', async () => {
+      // Regression (P1): a legacy SSE client authenticates `GET /sse/:group` and
+      // is handed a different URL for the MCP traffic (`POST /messages`). The
+      // audience check must reuse the URI that authorized the session, so the
+      // resolver has to observe the GET resource on both requests.
+      const token = 'oauth-resource-token';
+      const expectedResource = `${authBaseURL}/sse/integration-test-group`;
+
+      // The point of this regression is that a *non-static* bearer token is
+      // validated by the OAuth resolver. If the token ever collided with a
+      // configured bearer key, `validateBearerAuth` would authenticate it
+      // before reaching the resolver and the test would silently prove
+      // nothing. Fail loudly instead of relying on key-configuration luck.
+      const enabledKeys = await getBearerKeyDao().findEnabled();
+      expect(enabledKeys.some((key) => bearerKeyMatches(key, token))).toBe(false);
+
+      const resolveMock = (globalThis as Record<string, unknown>)
+        .__resolveOAuthUserFromTokenMock as jest.Mock | undefined;
+      expect(resolveMock).toBeDefined();
+      resolveMock!.mockClear();
+      resolveMock!.mockImplementation(async (presented: string, resource?: string) =>
+        presented === token && resource === expectedResource
+          ? { username: 'testuser', password: '', isAdmin: true }
+          : null,
+      );
+
+      // Only calls for our token count; the resolver is shared with earlier
+      // requests in this file that use the static key.
+      const seenResources = () =>
+        resolveMock!.mock.calls
+          .filter(([presented]) => presented === token)
+          .map(([, resource]) => resource);
+
+      const transport = new SSEClientTransport(
+        new URL(`${authBaseURL}/sse/integration-test-group`),
+        {
+          requestInit: {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        },
+      );
+
+      const client = new Client(
+        {
+          name: 'sse-oauth-resource-test-client',
+          version: '1.0.0',
+        },
+        {
+          capabilities: {
+            tools: {},
+            resources: {},
+            prompts: {},
+          },
+        },
+      );
+
+      try {
+        // connect() performs the GET /sse handshake and the first POST /messages
+        // (initialize), which is exactly the GET→POST exchange under test.
+        await client.connect(transport, {});
+        // The GET alone must have gone through OAuth validation against the
+        // /sse/:group audience.
+        expect(seenResources()).toContain(expectedResource);
+
+        // A second POST /messages (tools/list) must still authenticate against the
+        // resource recorded on the SSE GET, not against `/messages` itself.
+        const tools = await client.listTools({});
+        expect(Array.isArray(tools.tools)).toBe(true);
+        expect(tools.tools.length).toBeGreaterThan(0);
+
+        // The resolver must see the original GET audience on both requests and
+        // never the /messages URL the legacy client posts to.
+        const resources = seenResources();
+        expect(resources.length).toBeGreaterThanOrEqual(2);
+        expect(new Set(resources)).toEqual(new Set([expectedResource]));
+        expect(resources).not.toContain(`${authBaseURL}/messages`);
+        expect(resources).not.toContain(`${authBaseURL}/testuser/messages`);
+      } finally {
+        await client.close();
+        resolveMock!.mockReset();
+        resolveMock!.mockImplementation(async () => null);
+      }
+    }, 60000);
+
+    it('rejects an unknown bearer token that matches no static key and no OAuth resource', async () => {
+      // Negative control for the regression above: if the SSE transport could
+      // still fall back to static-key auth (or skip bearer validation), an
+      // invalid token would connect. It must fail at the handshake instead.
+      const token = 'oauth-resource-token';
+      const resolveMock = (globalThis as Record<string, unknown>)
+        .__resolveOAuthUserFromTokenMock as jest.Mock | undefined;
+      expect(resolveMock).toBeDefined();
+      resolveMock!.mockClear();
+      // Resolver sees the request but rejects every audience.
+      resolveMock!.mockImplementation(async () => null);
+
+      const transport = new SSEClientTransport(
+        new URL(`${authBaseURL}/sse/integration-test-group`),
+        { requestInit: { headers: { Authorization: `Bearer ${token}` } } },
+      );
+      const client = new Client(
+        { name: 'sse-oauth-negative-control', version: '1.0.0' },
+        { capabilities: { tools: {}, resources: {}, prompts: {} } },
+      );
+
+      let error: unknown;
+      let consultedResources: unknown[];
+      try {
+        await client.connect(transport, {});
+      } catch (err) {
+        error = err;
+      } finally {
+        // Capture the resolver calls before resetting the shared mock.
+        consultedResources = resolveMock!.mock.calls
+          .filter(([presented]) => presented === token)
+          .map(([, resource]) => resource);
+        await client.close().catch(() => undefined);
+        resolveMock!.mockReset();
+        resolveMock!.mockImplementation(async () => null);
+      }
+
+      expect(error).toBeDefined();
+      expect((error as Error).message).toContain('401');
+      // The resolver was consulted against the /sse audience, proving the
+      // request is not satisfied by a static key before OAuth validation.
+      expect(consultedResources).toEqual([`${authBaseURL}/sse/integration-test-group`]);
     }, 60000);
 
     it('should connect with StreamableHTTPClientTransport with auth', async () => {

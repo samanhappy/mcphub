@@ -96,13 +96,18 @@ export async function rememberApproval(
 
 // Expiration controls future silent consent only. Deletion revokes the grant,
 // including tokens saved concurrently with revocation on another replica.
-export async function isApprovalGrantValid(user: ApprovalUser, clientId: string): Promise<boolean> {
+export async function isApprovalGrantValid(
+  user: ApprovalUser,
+  clientId: string,
+  resource?: string,
+): Promise<boolean> {
   if (!user.approvalId) return true; // Credentials issued before opting in retain their normal lifetime.
   const approval = await getOAuthApprovalDao().findById(user.approvalId);
   return (
     !!approval &&
     approval.username === user.username &&
     approval.clientId === clientId &&
-    approval.sessionVersion === user.sessionVersion
+    approval.sessionVersion === user.sessionVersion &&
+    (resource === undefined || approval.resource === resource)
   );
 }

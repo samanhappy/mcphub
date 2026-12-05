@@ -42,3 +42,17 @@ it('prefers stored public settings over the environment and forwarded headers', 
     'https://settings.example/mcp/team%20one',
   );
 });
+
+it('falls back to the instance base URL instead of throwing when no host resolves', () => {
+  // Regression: bearer validation derives the token audience from the request.
+  // A request without a Host header (internal call, stripped by a proxy) must
+  // not crash authentication with "Invalid URL".
+  delete process.env.INSTALL_BASE_URL;
+  const hostless = {
+    originalUrl: '/internal/mcp',
+    protocol: 'http',
+    headers: {},
+  } as Request;
+  expect(() => getPublicResourceUrl(hostless)).not.toThrow();
+  expect(getPublicResourceUrl(hostless)).toMatch(/^http:\/\//);
+});
