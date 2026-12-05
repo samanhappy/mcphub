@@ -207,10 +207,16 @@ export interface AuthorizationDecision {
   mode: 'legacy' | 'managed';
   evaluatorId?: string;
   /**
-   * Set on a deny that applies only because the subject does not own the target
-   * resource, so ownership would have allowed it. Capability reporting uses it
-   * to separate "may act on resources you own" from a hard deny. It never
-   * widens a decision; a hard deny must leave it unset.
+   * Set on a deny produced by an ownership-shaped rule rather than by a policy
+   * or administrator rule, so capability reporting can present "you may act on
+   * resources you own" instead of a hard deny. It never widens a decision, and
+   * an allow must never carry it.
+   *
+   * It describes the rule, not the resolved target: a deny may carry it even
+   * when owning that particular resource would not have allowed the operation,
+   * such as a system bearer key whose owner matches the caller. Capability
+   * reporting evaluates a synthetic system resource precisely so the reported
+   * state reflects the rule rather than one target.
    */
   scoped?: boolean;
 }

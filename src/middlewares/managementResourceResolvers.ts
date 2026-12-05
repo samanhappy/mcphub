@@ -36,29 +36,74 @@ const findByIdOrUndefined = async <T>(
   }
 };
 
-const groupResource = async (id: string): Promise<Partial<AuthorizationResource> | undefined> => {
+/**
+ * Mirrors the data-plane visibility rules so a target the caller cannot see
+ * reads as absent. Without it the gate answers 403 for a target that exists and
+ * 404 for one that does not, which lets any authenticated caller confirm the
+ * existence of a private resource by name.
+ */
+const isVisibleTo = (
+  candidate: {
+    owner?: string;
+    visibility?: string;
+    sharedWithUsers?: readonly string[];
+    sharedWithUserGroups?: readonly string[];
+  },
+  user?: IUser,
+): boolean => {
+  if (!user?.username) {
+    return false;
+  }
+  if (user.isAdmin) {
+    return true;
+  }
+  return new DataService().filterData([candidate], user).length > 0;
+};
+
+const groupResource = async (
+  id: string,
+  user?: IUser,
+): Promise<Partial<AuthorizationResource> | undefined> => {
   const group = await findByIdOrUndefined((key) => getGroupDao().findById(key), id);
   if (!group) {
+    return undefined;
+  }
+  const legacy = {
+    owner: group.owner,
+    visibility: group.visibility,
+    sharedWithUsers: group.sharedWithUsers,
+    sharedWithUserGroups: group.sharedWithUserGroups,
+  };
+  // Mirrors canAccessGroupRoute: a group without visibility is the explicit
+  // legacy routing state and stays reachable through the directory.
+  if (legacy.visibility != null && !isVisibleTo(legacy, user)) {
     return undefined;
   }
   return {
     type: 'group',
     id: group.id,
     name: group.name,
-    legacy: {
-      owner: group.owner,
-      visibility: group.visibility,
-      sharedWithUsers: group.sharedWithUsers,
-      sharedWithUserGroups: group.sharedWithUserGroups,
-    },
+    legacy,
   };
 };
 
 const serverResource = async (
   name: string,
+  user?: IUser,
 ): Promise<Partial<AuthorizationResource> | undefined> => {
   const server = await findByIdOrUndefined((key) => getServerDao().findById(key), name);
   if (!server) {
+    return undefined;
+  }
+  const legacy = {
+    owner: server.owner,
+    visibility: server.visibility,
+    sharedWithUsers: server.sharedWithUsers,
+    sharedWithUserGroups: server.sharedWithUserGroups,
+  };
+  // Mirrors server.discover: a server the directory hides from the caller must
+  // not become discoverable through the management gate.
+  if (!isVisibleTo(legacy, user)) {
     return undefined;
   }
   return {
@@ -67,12 +112,7 @@ const serverResource = async (
     name: server.name,
     ...(server.id ? { serverId: server.id } : {}),
     ...(server.name ? { serverName: server.name } : {}),
-    legacy: {
-      owner: server.owner,
-      visibility: server.visibility,
-      sharedWithUsers: server.sharedWithUsers,
-      sharedWithUserGroups: server.sharedWithUserGroups,
-    },
+    legacy,
   };
 };
 
@@ -108,15 +148,16 @@ const oauthClientResource = async (
 
 // Mirrors canViewSkillForUser so a Skill the caller cannot see reads as absent
 // instead of turning the gate into an existence oracle.
-const canViewSkill = (skill: HostedSkill, user?: IUser): boolean => {
-  if (!user?.username) {
-    return false;
-  }
-  if (user.isAdmin) {
-    return true;
-  }
-  return new DataService().filterData([skill], user).length > 0;
-};
+const canViewSkill = (skill: HostedSkill, user?: IUser): boolean =>
+  isVisibleTo(
+    {
+      owner: skill.owner,
+      visibility: skill.visibility,
+      sharedWithUsers: skill.sharedWithUsers,
+      sharedWithUserGroups: skill.sharedWithUserGroups,
+    },
+    user,
+  );
 
 const skillResource = (
   id: string,
@@ -137,12 +178,12 @@ const skillResource = (
 export const resolveGroupFromParams =
   (param = 'id') =>
   async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
-    groupResource(String(req.params[param] ?? ''));
+    groupResource(String(req.params[param] ?? ''), (req as any).user as IUser | undefined);
 
 export const resolveServerFromParams =
   (param = 'name') =>
   async (req: Request): Promise<Partial<AuthorizationResource> | undefined> =>
-    serverResource(String(req.params[param] ?? ''));
+    serverResource(String(req.params[param] ?? ''), (req as any).user as IUser | undefined);
 
 export const resolveBearerKeyFromParams =
   (param = 'id') =>
