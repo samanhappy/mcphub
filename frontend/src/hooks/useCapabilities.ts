@@ -12,13 +12,16 @@ import {
 export interface CapabilitiesState {
   capabilities: CapabilityMap | null;
   loading: boolean;
+  failed: boolean;
 }
+
+const RETRY_DELAY_MS = 5000;
 
 export const useCapabilities = (): CapabilitiesState => {
   const { auth } = useAuth();
   const isAuthenticated = auth.isAuthenticated;
 
-  const capabilities = useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     subscribeCapabilities,
     getCapabilitiesSnapshot,
     getCapabilitiesSnapshot,
@@ -32,7 +35,24 @@ export const useCapabilities = (): CapabilitiesState => {
     void loadCapabilities();
   }, [isAuthenticated]);
 
-  return { capabilities, loading: isAuthenticated && capabilities === null };
+  const failed = isAuthenticated && snapshot.status === 'error';
+
+  useEffect(() => {
+    if (!failed) {
+      return;
+    }
+    // A transient failure must not pin the session to "everything denied".
+    const timer = setTimeout(() => {
+      void loadCapabilities();
+    }, RETRY_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [failed, snapshot]);
+
+  return {
+    capabilities: snapshot.capabilities,
+    loading: isAuthenticated && (snapshot.status === 'idle' || snapshot.status === 'loading'),
+    failed,
+  };
 };
 
 export const useCanPerform = (action: string): boolean => {

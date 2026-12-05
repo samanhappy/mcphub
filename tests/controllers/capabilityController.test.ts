@@ -9,6 +9,7 @@ jest.mock('../../src/dao/index.js', () => ({
 import type { Request, Response } from 'express';
 import { getCapabilities } from '../../src/controllers/capabilityController.js';
 import { MANAGEMENT_ACTIONS } from '../../src/services/authorization/catalog.js';
+import { registerAuthorizationEvaluator } from '../../src/services/authorization/engine.js';
 
 const makeRes = () => {
   const res = {
@@ -63,5 +64,26 @@ describe('getCapabilities', () => {
     await getCapabilities(makeReq(undefined), res);
     const { actions } = res.body.data;
     expect(Object.values(actions).every((state) => state === 'deny')).toBe(true);
+  });
+
+  it('reports an asynchronous evaluator’s decisions', async () => {
+    const unregister = registerAuthorizationEvaluator({
+      id: 'test-async-only',
+      applies: (request) => request.action === 'user.manage',
+      evaluate: async () => ({
+        allowed: true,
+        effect: 'allow' as const,
+        reason: 'test-async-only',
+        mode: 'managed' as const,
+      }),
+    });
+    try {
+      const res = makeRes();
+      await getCapabilities(makeReq(principal('alice')), res);
+      expect(res.body.data.actions['user.manage']).toBe('allow');
+      expect(res.body.data.actions['audit.read']).toBe('deny');
+    } finally {
+      unregister();
+    }
   });
 });

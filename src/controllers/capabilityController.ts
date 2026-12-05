@@ -22,12 +22,14 @@ export const getCapabilities = async (req: Request, res: Response): Promise<void
   for (const action of MANAGEMENT_ACTIONS) {
     let allowed: boolean;
     try {
-      allowed = authorizationEngine.evaluateSync({
-        subject,
-        action,
-        resource: { type: 'system' },
-        context: { routeKind: 'dashboard_api' },
-      }).allowed;
+      allowed = (
+        await authorizationEngine.evaluate({
+          subject,
+          action,
+          resource: { type: 'system' },
+          context: { routeKind: 'dashboard_api' },
+        })
+      ).allowed;
     } catch (error) {
       logger.error(`Capability evaluation failed for ${action}:`, error);
       allowed = false;

@@ -39,7 +39,7 @@ export const requireManagementPermission = (
         res.status(404).json({ success: false, message: 'Not found' });
         return;
       }
-      const decision = authorizationEngine.evaluateSync({
+      const decision = await authorizationEngine.evaluate({
         // Pass the request principal explicitly so an ambient user context can
         // never stand in for an unauthenticated request.
         subject: resolveAuthorizationSubject({ principal: (req as any).user ?? null }),

@@ -3,53 +3,80 @@ import { apiGet } from '../utils/fetchInterceptor';
 export type CapabilityState = 'allow' | 'scoped' | 'deny';
 export type CapabilityMap = Record<string, CapabilityState>;
 
-interface CapabilityResponse {
-  success: boolean;
-  data?: { actions: CapabilityMap };
+export interface CapabilitySnapshot {
+  /** `null` until a report has loaded successfully. */
+  capabilities: CapabilityMap | null;
+  status: 'idle' | 'loading' | 'ready' | 'error';
 }
 
-let capabilities: CapabilityMap | null = null;
-let inFlight: Promise<CapabilityMap> | null = null;
+interface CapabilityResponse {
+  success?: boolean;
+  data?: { actions?: CapabilityMap };
+}
+
+let snapshot: CapabilitySnapshot = { capabilities: null, status: 'idle' };
+let inFlight: Promise<CapabilitySnapshot> | null = null;
+let generation = 0;
 const listeners = new Set<() => void>();
 
-const notify = () => listeners.forEach((listener) => listener());
+const publish = (next: CapabilitySnapshot) => {
+  if (snapshot === next) {
+    return;
+  }
+  snapshot = next;
+  listeners.forEach((listener) => listener());
+};
 
 export const subscribeCapabilities = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-export const getCapabilitiesSnapshot = (): CapabilityMap | null => capabilities;
+export const getCapabilitiesSnapshot = (): CapabilitySnapshot => snapshot;
 
 export const resetCapabilities = (): void => {
-  capabilities = null;
+  generation += 1;
   inFlight = null;
-  notify();
+  publish({ capabilities: null, status: 'idle' });
 };
 
 /**
- * Loads the caller's management capabilities once per session. `null` means
- * "not known yet"; callers must treat an unknown capability as denied.
+ * Loads the caller's management capabilities once per session. A failed load is
+ * reported as `error` rather than cached as an empty report, so a transient
+ * failure never pins the session to "everything denied" and a later attempt can
+ * still succeed. Callers must treat an absent report as denied.
  */
-export const loadCapabilities = async (): Promise<CapabilityMap> => {
-  if (capabilities) {
-    return capabilities;
+export const loadCapabilities = async (): Promise<CapabilitySnapshot> => {
+  if (snapshot.status === 'ready') {
+    return snapshot;
   }
   if (!inFlight) {
+    const requestGeneration = generation;
+    publish({ capabilities: snapshot.capabilities, status: 'loading' });
     inFlight = apiGet<CapabilityResponse>('/auth/capabilities')
       .then((response) => {
-        const actions = response?.data?.actions ?? {};
-        capabilities = actions;
-        return actions;
+        const actions = response?.success === true ? response.data?.actions : undefined;
+        const next: CapabilitySnapshot = actions
+          ? { capabilities: actions, status: 'ready' }
+          : { capabilities: null, status: 'error' };
+        // A response that outlived its session must not report another caller's
+        // capabilities.
+        if (requestGeneration === generation) {
+          publish(next);
+        }
+        return next;
       })
       .catch(() => {
-        // Fail closed: an unavailable capability report must never widen the UI.
-        capabilities = {};
-        return capabilities;
+        const next: CapabilitySnapshot = { capabilities: null, status: 'error' };
+        if (requestGeneration === generation) {
+          publish(next);
+        }
+        return next;
       })
       .finally(() => {
-        inFlight = null;
-        notify();
+        if (requestGeneration === generation) {
+          inFlight = null;
+        }
       });
   }
   return inFlight;

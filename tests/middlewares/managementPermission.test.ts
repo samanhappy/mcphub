@@ -9,6 +9,7 @@ jest.mock('../../src/dao/index.js', () => ({
 import type { NextFunction, Request, Response } from 'express';
 import { requireManagementPermission } from '../../src/middlewares/managementPermission.js';
 import { authorizationEngine } from '../../src/services/authorization/index.js';
+import { registerAuthorizationEvaluator } from '../../src/services/authorization/engine.js';
 import type { AuthorizationAction } from '../../src/services/authorization/types.js';
 
 const makeRes = () => {
@@ -163,17 +164,38 @@ describe('requireManagementPermission', () => {
     });
 
     it('denies when the authorization engine throws', async () => {
-      jest
-        .spyOn(authorizationEngine, 'evaluateSync')
-        .mockImplementation(() => {
-          throw new Error('engine unavailable');
-        });
+      jest.spyOn(authorizationEngine, 'evaluate').mockImplementation(async () => {
+        throw new Error('engine unavailable');
+      });
       const res = makeRes();
       const next = jest.fn() as unknown as NextFunction;
       await requireManagementPermission('user.manage')(makeReq(principal('admin', true)), res, next);
       expect(next).not.toHaveBeenCalled();
       expect(res.statusCode).toBe(403);
       expect(res.body).toEqual({ success: false, message: 'Forbidden' });
+    });
+  });
+
+  describe('evaluators without synchronous support', () => {
+    it('lets an asynchronous evaluator govern the gate', async () => {
+      const unregister = registerAuthorizationEvaluator({
+        id: 'test-async-only',
+        applies: (request) => request.action === 'user.manage',
+        evaluate: async () => ({
+          allowed: true,
+          effect: 'allow' as const,
+          reason: 'test-async-only',
+          mode: 'managed' as const,
+        }),
+      });
+      try {
+        const res = makeRes();
+        const next = jest.fn() as unknown as NextFunction;
+        await requireManagementPermission('user.manage')(makeReq(principal('alice')), res, next);
+        expect(next).toHaveBeenCalledTimes(1);
+      } finally {
+        unregister();
+      }
     });
   });
 });
