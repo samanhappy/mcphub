@@ -1,0 +1,14 @@
+tests/frontend/useCapabilities.test.ts
+  h_18676a549cd52a 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f05806758e563cf1438d2772cdfddfb89c5cf79b",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
