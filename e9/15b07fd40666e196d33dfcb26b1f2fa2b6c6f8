@@ -1,0 +1,40 @@
+frontend/src/components/settings/settingsRegistry.ts
+  h_18676a549cd52a 2,33-34,336,339
+frontend/src/pages/SettingsPage.tsx
+  h_18676a549cd52a 17,73-74
+src/controllers/capabilityController.ts
+  h_18676a549cd52a 6-7,10-24,31-39,41,43,45-46,49-52,54-60
+src/middlewares/managementPermission.ts
+  h_18676a549cd52a 6,15-18,34-39
+src/middlewares/managementResourceResolvers.ts
+  h_18676a549cd52a 4,7-8,16-24,31-35,40,66,68-69,90,102,109-119,121-124,126,130,137-156,160
+src/routes/index.ts
+  h_18676a549cd52a 474
+src/services/authorization/engine.ts
+  h_18676a549cd52a 99-100,118-120
+src/services/authorization/legacyEvaluator.ts
+  h_18676a549cd52a 171,219,226,239-256,270,364-367
+src/services/authorization/types.ts
+  h_18676a549cd52a 142,155-156,209-215
+tests/controllers/capabilityController.test.ts
+  h_18676a549cd52a 62-82
+tests/frontend/settingsRegistry.test.ts
+  h_18676a549cd52a 10-11,14
+tests/middlewares/managementPermission.test.ts
+  h_18676a549cd52a 113-122
+tests/routes/managementGates.test.ts
+  h_18676a549cd52a 1-62
+tests/services/legacyEvaluatorManagement.test.ts
+  h_18676a549cd52a 156-163,165-167,173-183,189-191,195-207,217-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e915b07fd40666e196d33dfcb26b1f2fa2b6c6f8",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
