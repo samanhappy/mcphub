@@ -1020,35 +1020,6 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
         overflowVisible
         highlighted={highlightedSection === 'bearer-keys'}
       >
-        {createdBearerToken && (
-          <SettingsAlert variant="warning">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">
-                {t('settings.bearerKeyShownOnce') ||
-                  'Copy this token now. It will not be shown again.'}
-              </span>
-              <button
-                type="button"
-                className="hub-btn sm"
-                onClick={async () => {
-                  const ok = await copyText(createdBearerToken);
-                  setCopiedNewToken(ok);
-                  showToast(
-                    ok ? t('common.copySuccess') || 'Copied' : t('common.copyFailed'),
-                    ok ? 'success' : 'error',
-                  );
-                }}
-              >
-                {copiedNewToken ? <Check size={12} /> : <Copy size={12} />}
-                {copiedNewToken ? t('common.copied') : t('common.copy')}
-              </button>
-            </div>
-            <div className="hub-mono mt-2 break-all rounded border border-amber-300/60 bg-[var(--hub-surface)] px-2.5 py-1.5 text-xs text-[var(--hub-ink)]">
-              {createdBearerToken}
-            </div>
-          </SettingsAlert>
-        )}
-
         {isAdmin && (
           <div className="space-y-3">
             <SettingsToggleRow
@@ -1612,6 +1583,35 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {createdBearerToken && (
+          <SettingsAlert variant="warning">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">
+                {t('settings.bearerKeyShownOnce') ||
+                  'Copy this token now. It will not be shown again.'}
+              </span>
+              <button
+                type="button"
+                className="hub-btn sm"
+                onClick={async () => {
+                  const ok = await copyText(createdBearerToken);
+                  setCopiedNewToken(ok);
+                  showToast(
+                    ok ? t('common.copySuccess') || 'Copied' : t('common.copyFailed'),
+                    ok ? 'success' : 'error',
+                  );
+                }}
+              >
+                {copiedNewToken ? <Check size={12} /> : <Copy size={12} />}
+                {copiedNewToken ? t('common.copied') : t('common.copy')}
+              </button>
+            </div>
+            <div className="hub-mono mt-2 break-all rounded border border-amber-300/60 bg-[var(--hub-surface)] px-2.5 py-1.5 text-xs text-[var(--hub-ink)]">
+              {createdBearerToken}
+            </div>
+          </SettingsAlert>
         )}
       </SettingsCard>
 
