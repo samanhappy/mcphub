@@ -12,6 +12,7 @@ import {
   canViewSystemLogs,
   type NavigationUser,
 } from './navigationPermissions';
+import type { CapabilityMap } from '../services/capabilityService';
 
 export type NavSectionId = 'workspace' | 'capabilities' | 'system';
 
@@ -72,6 +73,7 @@ export interface AccountMenuItemMeta {
 
 export interface NavAccessContext {
   user: NavigationUser;
+  capabilities?: CapabilityMap | null;
   activityAvailable?: boolean;
   auditAvailable?: boolean;
 }
@@ -224,15 +226,17 @@ export const canAccessNavRule = (rule: NavAccessRule, context: NavAccessContext)
     case 'authenticated':
       return true;
     case 'manageUsers':
-      return canManageUsers(context.user);
+      return canManageUsers(context.user, context.capabilities);
     case 'manageSkills':
-      return canManageSkills(context.user);
+      return canManageSkills(context.user, context.capabilities);
     case 'viewLogs':
-      return canViewSystemLogs(context.user);
+      return canViewSystemLogs(context.user, context.capabilities);
     case 'viewActivity':
-      return Boolean(context.activityAvailable) && canViewActivity(context.user);
+      return (
+        Boolean(context.activityAvailable) && canViewActivity(context.user, context.capabilities)
+      );
     case 'viewAudit':
-      return Boolean(context.auditAvailable) && canViewAudit(context.user);
+      return Boolean(context.auditAvailable) && canViewAudit(context.user, context.capabilities);
   }
 };
 

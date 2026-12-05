@@ -326,6 +326,66 @@ describe('AuthorizationEngine & Multi-Strategy SPI', () => {
       });
     });
 
+    it('reports scoped only for an ownership-shaped deny and fails closed on a malformed flag', async () => {
+      const denyScoped = registerAuthorizationEvaluator({
+        id: 'scoped-deny',
+        applies: () => true,
+        evaluate: async () => ({
+          allowed: false,
+          effect: 'deny' as const,
+          reason: 'not-owner',
+          mode: 'managed' as const,
+          scoped: true,
+        }),
+      });
+      cleanups.push(denyScoped);
+      expect(await authorizationEngine.evaluate(makeServerRequest())).toMatchObject({
+        allowed: false,
+        scoped: true,
+      });
+      denyScoped();
+
+      // An allow must never present itself as conditionally allowed.
+      const allowScoped = registerAuthorizationEvaluator({
+        id: 'scoped-allow',
+        applies: () => true,
+        evaluate: async () => ({
+          allowed: true,
+          effect: 'allow' as const,
+          reason: 'ok',
+          mode: 'managed' as const,
+          scoped: true,
+        }),
+      });
+      cleanups.push(allowScoped);
+      const allowed = await authorizationEngine.evaluate(makeServerRequest());
+      expect(allowed.allowed).toBe(true);
+      expect(allowed.scoped).toBeUndefined();
+      allowScoped();
+
+      const malformedScoped = registerAuthorizationEvaluator({
+        id: 'scoped-malformed',
+        applies: () => true,
+        evaluate: async () =>
+          ({
+            allowed: false,
+            effect: 'deny',
+            reason: 'not-owner',
+            mode: 'managed',
+            scoped: 'yes',
+          }) as unknown as AuthorizationDecision,
+      });
+      cleanups.push(malformedScoped);
+      const malformed = await authorizationEngine.evaluate(makeServerRequest());
+      expect(malformed).toMatchObject({
+        allowed: false,
+        effect: 'deny',
+        reason: 'invalid-evaluator-decision',
+      });
+      expect(malformed.scoped).toBeUndefined();
+      malformedScoped();
+    });
+
     it('fails closed on synchronous evaluateSync when an async-only evaluator is registered', () => {
       cleanups.push(
         registerAuthorizationEvaluator({

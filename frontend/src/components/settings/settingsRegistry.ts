@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '../../constants/permissions';
+import { canPerform, type CapabilityMap } from '../../services/capabilityService';
 
 export type SettingsCategoryId =
   | 'general'
@@ -29,7 +30,8 @@ export type SettingsSectionId =
 
 export interface SettingsAccessContext {
   isAdmin: boolean;
-  permissions: string[];
+  /** Management capability report; `null` while unknown, which denies. */
+  capabilities?: CapabilityMap | null;
 }
 
 export interface SettingsSectionMeta {
@@ -331,10 +333,10 @@ export function canAccessSettingsSection(
   if (!section.requiredPermissions || section.requiredPermissions.length === 0) {
     return true;
   }
-  if (access.isAdmin || access.permissions.includes('*')) {
+  if (access.isAdmin) {
     return true;
   }
-  return section.requiredPermissions.some((perm) => access.permissions.includes(perm));
+  return section.requiredPermissions.some((perm) => canPerform(perm, access.capabilities ?? null));
 }
 
 export function getVisibleSections(access: SettingsAccessContext): SettingsSectionMeta[] {

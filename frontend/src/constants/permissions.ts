@@ -1,14 +1,16 @@
-// Predefined permission constants
+// Management-plane actions the dashboard gates its menus and controls on. The
+// backend enforces every one of them independently; these constants only drive
+// presentation.
 export const PERMISSIONS = {
-  // User management permission granted by the server when user administration is enabled
-  USERS_MANAGE: 'x',
-  // Settings page permissions
-  SETTINGS_SMART_ROUTING: 'settings:smart_routing',
-  SETTINGS_ROUTE_CONFIG: 'settings:route_config',
-  SETTINGS_INSTALL_CONFIG: 'settings:install_config',
-  SETTINGS_SYSTEM_CONFIG: 'settings:system_config',
-  SETTINGS_OAUTH_SERVER: 'settings:oauth_server',
-  SETTINGS_EXPORT_CONFIG: 'settings:export_config',
+  // User management
+  USERS_MANAGE: 'user.manage',
+  // Settings page sections
+  SETTINGS_SMART_ROUTING: 'system.config.manage',
+  SETTINGS_ROUTE_CONFIG: 'system.config.manage',
+  SETTINGS_INSTALL_CONFIG: 'settings.safe.manage',
+  SETTINGS_SYSTEM_CONFIG: 'system.config.manage',
+  SETTINGS_OAUTH_SERVER: 'system.config.manage',
+  SETTINGS_EXPORT_CONFIG: 'system.config.export',
 } as const;
 
 export default PERMISSIONS;

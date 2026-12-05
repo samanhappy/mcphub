@@ -1,4 +1,3 @@
-import { PERMISSIONS } from '../../frontend/src/constants/permissions';
 import {
   ACCOUNT_MENU_ITEMS,
   SIDEBAR_SECTIONS,
@@ -6,15 +5,24 @@ import {
   isAccountRoute,
   resolveBreadcrumbs,
 } from '../../frontend/src/utils/navigationRegistry';
+import type { CapabilityMap } from '../../frontend/src/services/capabilityService';
 
 describe('navigationRegistry', () => {
   const fullAdmin = {
     isAdmin: true,
-    permissions: ['*', PERMISSIONS.USERS_MANAGE],
+    permissions: ['*', 'x'],
   };
   const ordinaryUser = {
     isAdmin: false,
     permissions: [],
+  };
+  // Mirrors what /api/auth/capabilities reports for a Community non-admin.
+  const ordinaryCapabilities: CapabilityMap = {
+    'user.manage': 'deny',
+    'audit.read': 'deny',
+    'diagnostics.read': 'deny',
+    'activity.read': 'allow',
+    'skill.list': 'allow',
   };
 
   it('keeps sidebar and account menu paths distinct without duplicate /settings entries', () => {
@@ -84,6 +92,7 @@ describe('navigationRegistry', () => {
 
     const userSections = getVisibleSidebarSections({
       user: ordinaryUser,
+      capabilities: ordinaryCapabilities,
       activityAvailable: true,
       auditAvailable: true,
     });
