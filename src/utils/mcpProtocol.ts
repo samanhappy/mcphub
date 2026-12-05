@@ -10,7 +10,7 @@ export const LEGACY_PROTOCOL_VERSIONS = [
   '2024-10-07',
 ];
 
-/** HTTP discovery is automatic; legacy-only transports and relays skip probing. */
+/** HTTP discovery is automatic except for elicitation relays without an explicit opt-in. */
 export const resolveUpstreamProtocolMode = (
   config: ServerConfig,
   legacyElicitation = false,
@@ -23,5 +23,6 @@ export const resolveUpstreamProtocolMode = (
   if (mode === 'auto' && config.type !== 'streamable-http') {
     throw new ServerConfigValidationError('protocolNegotiation auto requires streamable-http');
   }
-  return !legacyElicitation && config.type === 'streamable-http' ? (mode ?? 'auto') : 'legacy';
+  if (config.type !== 'streamable-http') return 'legacy';
+  return mode ?? (legacyElicitation ? 'legacy' : 'auto');
 };

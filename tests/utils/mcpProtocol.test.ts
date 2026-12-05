@@ -17,9 +17,17 @@ describe('upstream negotiation policy', () => {
     },
   );
   it('treats a nullable database override as the default', () => {
-    expect(resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: null } as never)).toBe('auto');
+    expect(
+      resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: null } as never),
+    ).toBe('auto');
   });
-  it('preserves the legacy elicitation relay without advertising modern support', () => {
+  it('keeps isolated elicitation legacy unless Streamable HTTP explicitly opts into auto', () => {
     expect(resolveUpstreamProtocolMode({ type: 'streamable-http' }, true)).toBe('legacy');
+    expect(
+      resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: 'legacy' }, true),
+    ).toBe('legacy');
+    expect(
+      resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: 'auto' }, true),
+    ).toBe('auto');
   });
 });

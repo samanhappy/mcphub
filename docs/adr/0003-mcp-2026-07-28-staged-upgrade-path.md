@@ -85,7 +85,9 @@ compatibility matrix and client migration steps. The step 2 boundary above
 records the intermediate migration stage; modern downstream HTTP is now enabled,
 while upstream Streamable HTTP now defaults to automatic negotiation under #1381.
 Stdio, legacy SSE, explicit `protocolNegotiation: "legacy"` overrides, and isolated
-connections forwarding legacy elicitation retain legacy negotiation. Modern
+connections forwarding legacy elicitation retain legacy negotiation by default. An explicit
+`protocolNegotiation: "auto"` on an isolated Streamable HTTP upstream enables
+bridging its `input_required` elicitation to legacy downstream tool calls. Modern
 upstream lists revalidate on demand at their original TTL expiry (unknown/zero
 TTLs and partial pages revalidate on the next request); concurrent refreshes
 coalesce per client, and health checks use network discovery instead of ping.

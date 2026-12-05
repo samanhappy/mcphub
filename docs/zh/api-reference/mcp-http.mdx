@@ -63,7 +63,7 @@ stdio 和旧 SSE 上游继续使用旧版协商。
 | 列表更新                       | 原始上游 TTL 到期后按需刷新，合并并发刷新   | 保留列表变更通知                   |
 | TTL 缺失、为零或列表分页未完成 | 下一次相关请求重新获取                      | 保留现有发现行为                   |
 | 健康检查（需启用）             | 发起网络 `server/discover`，不依赖工具能力  | `ping`，保留方法不存在时的回退     |
-| 启用 elicitation 的隔离连接    | relay 仍依赖旧版请求，因此继续使用旧版协商  | 保留现有转发支持                   |
+| 启用 elicitation 的隔离连接    | 默认旧版协商，显式设置 `auto` 时探测  | 保留现有转发支持                   |
 
 工具调用、prompt 获取和资源读取之前也会重验证对应列表，使新增和删除项及时影响路由。
 资源模板按需获取。刷新失败只在当前请求中排除该上游，健康上游和内置内容仍可用；
@@ -86,14 +86,14 @@ form 和 URL 模式的 `elicitation/create` 请求。独立连接只声明下游
 旧式空能力 `elicitation: {}` 仅表示支持 form。accept、decline 和 cancel 响应原样返回
 上游，URL 完成通知仅发送给所属下游会话。普通工具调用和智能路由的 `call_tool` 均支持。
 
+若隔离的 Streamable HTTP 上游支持 MCP 2026-07-28，请显式设置 `protocolNegotiation: "auto"`。MCPHub 将上游 `input_required` 中的 elicitation 转为旧协议下游的 `elicitation/create` 请求，再由 SDK 携带用户响应和原始 `requestState` 重试上游调用。启用 elicitation 的连接在省略该设置或选择 `"legacy"` 时继续使用旧版协商。
+
 旧协议没有可移植的父调用标识，因此同一会话内、启用 elicitation 的上游连接会串行执行
 工具调用；不同会话使用不同连接。取消调用、结束会话或超时会中止等待中的交互。请求
 抛出异常时会丢弃上游连接，不自动重放调用；下次调用重新连接，上游会话状态需要重新
 建立。正常返回的 `isError` 工具响应仍按原样交付。
 
-首期不支持共享上游连接、个人凭据/OAuth 运行时、提示词或资源操作，也不支持新版
-`2026-07-28` 多轮 elicitation；这些路径不会声明 elicitation 能力。
-新版客户端即使携带 `X-MCPHub-State-Id` 也不会启用 elicitation。
+Elicitation 转发适用于通过隔离上游连接发起的旧协议下游工具调用。共享上游连接、个人凭据/OAuth 运行时、提示词或资源操作以及新版下游调用均在此范围之外。`X-MCPHub-State-Id` 仅用于关联状态。
 
 form 模式用于普通结构化输入。密码、API Key 和访问令牌必须使用 URL 模式，在上游
 服务页面收集，不能通过 MCP 表单传递。交互界面由连接的 MCP 客户端提供，MCPHub

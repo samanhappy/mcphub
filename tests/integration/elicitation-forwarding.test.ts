@@ -20,7 +20,9 @@ jest.mock('../../src/services/betterAuthConfig.js', () => ({
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Server as HttpServer } from 'node:http';
+import { createServer, type Server as HttpServer } from 'node:http';
+import { createMcpHandler, inputRequired, Server } from '@modelcontextprotocol/server';
+import { toNodeHandler } from '@modelcontextprotocol/node';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import {
@@ -38,6 +40,7 @@ import type { ClientCapabilities, ElicitResult } from '@modelcontextprotocol/sdk
 import { clearSettingsCache, getNameSeparator } from '../../src/config/index.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { smartRoutingPathMiddleware } from '../../src/utils/smartRoutingPath.js';
 import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import {
   cleanupAllServers,
@@ -55,6 +58,7 @@ import type { McpSettings } from '../../src/types/index.js';
 
 const clients: { close(): Promise<void> }[] = [];
 let server: HttpServer;
+let modernUpstream: HttpServer;
 let baseUrl: string;
 let directory: string;
 const originalPath = process.env.MCPHUB_SETTING_PATH;
@@ -72,8 +76,60 @@ beforeAll(async () => {
     visibility: 'public' as const,
     options: { timeout: 1500 },
   };
+  const modernHandler = createMcpHandler(
+    () => {
+      const fixture = new Server(
+        { name: 'modern-elicitation-fixture', version: '1' },
+        { capabilities: { tools: {} } },
+      );
+      fixture.setRequestHandler('tools/list', async () => ({
+        tools: [{ name: 'ask', inputSchema: { type: 'object' } }],
+        ttlMs: 60_000,
+      }));
+      fixture.setRequestHandler('tools/call', async ({ params }, { mcpReq }) => {
+        const message = String(params.arguments?.message ?? 'Your choice');
+        if (mcpReq.requestState() === message) {
+          return {
+            content: [{ type: 'text', text: JSON.stringify(mcpReq.inputResponses?.approval) }],
+          };
+        }
+        return inputRequired({
+          requestState: message,
+          inputRequests: {
+            approval: {
+              method: 'elicitation/create',
+              params: {
+                mode: 'form',
+                message,
+                requestedSchema: { type: 'object', properties: { choice: { type: 'string' } } },
+              },
+            },
+          },
+        });
+      });
+      return fixture;
+    },
+    { legacy: 'reject' },
+  );
+  modernUpstream = await new Promise<HttpServer>((resolve) => {
+    const listener = createServer(toNodeHandler(modernHandler));
+    listener.listen(0, '127.0.0.1', () => resolve(listener));
+  });
   const settings: McpSettings = {
-    mcpServers: { isolated: { ...upstream, perSessionClient: true }, shared: upstream },
+    mcpServers: {
+      isolated: { ...upstream, perSessionClient: true },
+      shared: upstream,
+      modern: {
+        type: 'streamable-http',
+        url: `http://127.0.0.1:${(modernUpstream.address() as { port: number }).port}`,
+        protocolNegotiation: 'auto',
+        perSessionClient: true,
+        owner: 'admin',
+        visibility: 'public',
+      },
+    },
+    users: [{ username: 'admin', password: 'unused', isAdmin: true }],
+    groups: [{ id: 'approval', name: 'approval', visibility: 'public', servers: ['modern'] }],
     bearerKeys: [
       {
         id: 'test',
@@ -95,21 +151,43 @@ beforeAll(async () => {
   JsonFileDaoFactory.getInstance().resetInstances();
   setDaoFactory(JsonFileDaoFactory.getInstance());
   await initializeClientsFromSettings(true);
+  const expectedTools = { isolated: 2, shared: 2, modern: 1 };
   const deadline = Date.now() + 10000;
   while (
-    ['isolated', 'shared'].some((name) => getServerByName(name)?.tools.length !== 2) &&
+    Object.entries(expectedTools).some(
+      ([name, count]) => getServerByName(name)?.tools.length !== count,
+    ) &&
     Date.now() < deadline
   ) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   expect(getServerByName('isolated')?.tools).toHaveLength(2);
   expect(getServerByName('shared')?.tools).toHaveLength(2);
+  expect(getServerByName('modern')?.tools).toHaveLength(1);
   const app = express();
   app.use('/mcp', express.json());
-  const routes = ['/mcp', '/mcp/:group'];
-  app.post(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
-  app.get(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
-  app.delete(routes, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
+  const routes = '/mcp/:group(.*)?';
+  app.post(
+    routes,
+    mcpConnectionRateLimiter,
+    smartRoutingPathMiddleware,
+    sseUserContextMiddleware,
+    handleMcpPostRequest,
+  );
+  app.get(
+    routes,
+    mcpConnectionRateLimiter,
+    smartRoutingPathMiddleware,
+    sseUserContextMiddleware,
+    handleMcpOtherRequest,
+  );
+  app.delete(
+    routes,
+    mcpConnectionRateLimiter,
+    smartRoutingPathMiddleware,
+    sseUserContextMiddleware,
+    handleMcpOtherRequest,
+  );
   app.get('/sse', mcpConnectionRateLimiter, sseUserContextMiddleware, handleSseConnection);
   app.post('/messages', mcpConnectionRateLimiter, sseUserContextMiddleware, handleSseMessage);
   server = await new Promise<HttpServer>((resolve) => {
@@ -122,6 +200,7 @@ afterAll(async () => {
   for (const client of clients) await client.close();
   for (const entry of Object.values(transports)) await entry.transport.close();
   cleanupAllServers();
+  if (modernUpstream) await new Promise<void>((resolve) => modernUpstream.close(() => resolve()));
   if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   if (directory) fs.rmSync(directory, { recursive: true, force: true });
   if (originalPath === undefined) delete process.env.MCPHUB_SETTING_PATH;
@@ -272,6 +351,39 @@ test('forwards through the smart call_tool path', async () => {
       }),
     ),
   ).toEqual({ action: 'cancel' });
+});
+
+test('relays modern upstream approvals to the owning legacy session, including Smart Routing', async () => {
+  const alice = await connect({ form: {} });
+  const bob = await connect({ form: {} }, '/$smart/approval');
+  const accept = { action: 'accept' as const, content: { choice: 'yes' } };
+  const decline = { action: 'decline' as const };
+  const aliceHandler = jest.fn(async () => accept);
+  const bobHandler = jest.fn(async () => decline);
+  alice.setRequestHandler(ElicitRequestSchema, aliceHandler);
+  bob.setRequestHandler(ElicitRequestSchema, bobHandler);
+
+  const [direct, smart] = await Promise.all([
+    call(alice, 'ask', { message: 'alice' }, 'modern'),
+    bob.callTool({
+      name: 'call_tool',
+      arguments: { toolName: `modern${getNameSeparator()}ask`, arguments: { message: 'bob' } },
+    }),
+  ]);
+
+  expect(read(direct)).toEqual(accept);
+  expect(read(smart)).toEqual(decline);
+  expect(aliceHandler).toHaveBeenCalledTimes(1);
+  expect(bobHandler).toHaveBeenCalledTimes(1);
+  for (const [handler, message] of [
+    [aliceHandler, 'alice'],
+    [bobHandler, 'bob'],
+  ] as const) {
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ params: expect.objectContaining({ message }) }),
+      expect.anything(),
+    );
+  }
 });
 
 test('does not advertise elicitation to upstreams for modern stateless clients', async () => {
