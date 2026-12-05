@@ -1,0 +1,20 @@
+src/services/mcpService.ts
+  h_18676a549cd52a 630-632,660-666,671
+src/services/sseService.ts
+  h_18676a549cd52a 1234-1251,1301,1537
+tests/integration/personal-key-group-scope.test.ts
+  h_18676a549cd52a 37,542-557
+tests/services/mcpService-server-metadata.test.ts
+  h_18676a549cd52a 292-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7bd302a5fa7ae19590aea850e6a559b662cf9a89",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
