@@ -738,11 +738,12 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
         )
       : undefined;
     // RFC 8707: the resource URI the client wants to access (e.g. which MCP
-    // server). Optional here for compatibility with clients that omit it, but
-    // surfaced on the consent screen when present.
-    const resource = req.query.resource
-      ? validateQueryParam(req.query.resource, 'resource')
-      : undefined;
+    // server). Optional in the spec, but every protected MCP route binds tokens
+    // to its own audience, so an unbound token would be unusable. Whitespace-only
+    // values are trimmed to nothing and rejected with the missing-resource error;
+    // a repeated parameter (parsed as an array) is rejected explicitly.
+    const rawResource = req.query.resource;
+    const resource = typeof rawResource === 'string' ? rawResource.trim() : undefined;
 
     // Validate required parameters
     if (!client_id || !redirect_uri || !response_type) {
@@ -762,6 +763,14 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
     // Verify redirect URI
     if (!client.redirectUris.includes(redirect_uri as string)) {
       res.status(400).json({ error: 'invalid_request', error_description: 'Invalid redirect_uri' });
+      return;
+    }
+
+    if (rawResource !== undefined && typeof rawResource !== 'string') {
+      res.status(400).json({
+        error: 'invalid_request',
+        error_description: 'resource must be a single value',
+      });
       return;
     }
 
