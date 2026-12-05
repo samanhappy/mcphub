@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { shippedLocales } from '../utils/shippedLocales';
 import type { ServerFormData } from '../../frontend/src/types';
 import {
   getAvailableServerFormTabs,
@@ -333,7 +334,7 @@ describe('serverFormUi helpers', () => {
     ];
 
     it('provides all new server form labels across every supported locale', () => {
-      for (const locale of ['en', 'es', 'fr', 'tr', 'vi', 'zh']) {
+      for (const locale of shippedLocales) {
         const localePath = path.join(process.cwd(), 'locales', `${locale}.json`);
         const translations = JSON.parse(fs.readFileSync(localePath, 'utf8'));
         for (const key of requiredKeys) {
