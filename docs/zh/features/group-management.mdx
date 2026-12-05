@@ -318,7 +318,7 @@ MCP 客户端会从 `initialize` 响应中收到可选的 `instructions` 字符�
 通过分组的 `instructions` 字段设置（控制台、`POST`/`PUT /api/groups`，或 `mcp_settings.json` 中的分组条目）。发送规则：
 
 - `/mcp/{group}`：包含多个服务器的分组只发送分组的说明；单服务器分组先发送分组的说明，再附上该服务器自身的上游 instructions（单服务器分组原本就会转发它们）。
-- `/mcp/$smart/{group}`：发送分组的说明。
+- `/mcp/$smart/{group}`：在内置的智能路由提示之后发送分组的说明（参见[初始化说明](/zh/features/smart-routing#初始化说明)）。
 
 单独的 `/mcp/$smart`、全局路由和按服务器名的路由不对应任何分组，因此不发送分组说明。客户端每个会话只读取一次 instructions：修改后需重新连接。
 
