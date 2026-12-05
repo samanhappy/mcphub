@@ -16,6 +16,7 @@ import {
   type CodeModeExecutionResponse,
   type CodeModeToolCallSummary,
   type CodeSandboxRunner,
+  type CodeSandboxToolCallOptions,
   type ResolvedCodeModeConfig,
 } from './types.js';
 
@@ -107,6 +108,53 @@ const assertResultWithinBytes = (value: unknown, maxBytes: number, toolName: str
   }
 };
 
+/**
+ * Milliseconds withheld from the wall-clock budget so a per-call deadline always fires
+ * before the worker is terminated, which keeps the failure catchable inside the script.
+ */
+const TOOL_CALL_DEADLINE_RESERVE_MS = 100;
+
+/**
+ * Validate `tools.call(name, args, { timeoutMs })`. Throws a plain `Error` (surfaced to the
+ * guest as a catchable rejection) instead of silently ignoring a malformed deadline.
+ */
+export const parseToolCallTimeoutMs = (
+  options?: CodeSandboxToolCallOptions,
+): number | undefined => {
+  const raw = options?.timeoutMs;
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    throw new Error('tools.call option timeoutMs must be a positive number of milliseconds');
+  }
+  return Math.floor(raw);
+};
+
+/**
+ * Reject with a catchable `tool_timeout` rather than letting a single unresponsive upstream
+ * consume the whole run. The abandoned upstream request keeps running; its result is discarded.
+ */
+const withDeadline = <T>(promise: Promise<T>, timeoutMs: number, toolName: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new CodeSandboxError(
+          'tool_timeout',
+          `Tool '${toolName}' did not respond within ${timeoutMs}ms`,
+        ),
+      );
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, deadline]).finally(() => {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  });
+};
+
 export const buildCodeModeMetaTools = (
   config: ResolvedCodeModeConfig,
   scopeDescription: string,
@@ -122,7 +170,7 @@ export const buildCodeModeMetaTools = (
       code: {
         type: 'string',
         description:
-          'Async JavaScript function body. Use `await tools.search(query, { limit })`, `await tools.call(toolName, args)`, `console.log(...)`, and `return value;`.',
+          'Async JavaScript function body. Use `await tools.search(query, { limit })`, `await tools.call(toolName, args, { timeoutMs })`, `console.log(...)`, and `return value;`.',
       },
     },
     required: ['code'],
@@ -135,7 +183,7 @@ export const buildCodeModeMetaTools = (
 
 Available sandbox API:
 - await tools.search(query, { limit? }) — semantic search for tools in your scope
-- await tools.call(toolName, args?) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent or throws on isError)
+- await tools.call(toolName, args?, { timeoutMs? }) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent or throws on isError). Each call has its own deadline (default: whatever is left of the run budget); an expired call rejects with an Error whose \`name\` is "tool_timeout", which you can catch to continue.
 - console.log / info / warn / error — captured and returned alongside your return value
 
 Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tool calls. No network, filesystem, or process access.
@@ -152,7 +200,7 @@ Available servers: ${serversList}`,
   if (config.readOnlyVariantEnabled) {
     tools.push({
       name: 'execute_code_read',
-      description: `Read-only variant of execute_code for ${scopeDescription}. Runs an async JavaScript function body in the same isolated sandbox, but tools.call() is restricted to tools whose descriptors declare readOnlyHint: true (and not destructiveHint: true).
+      description: `Read-only variant of execute_code for ${scopeDescription}. Runs an async JavaScript function body in the same isolated sandbox, but tools.call() is restricted to tools whose descriptors declare readOnlyHint: true (and not destructiveHint: true). Calls whose tool metadata cannot be resolved are refused.
 
 Note: read-only annotations are advisory hints declared by upstream servers.
 
@@ -249,6 +297,7 @@ export const handleExecuteCodeRequest = async (
   };
 
   const runner = deps.runner ?? getDefaultCodeSandboxRunner();
+  const runStartedAt = Date.now();
 
   try {
     const result = await runner.run({
@@ -293,7 +342,11 @@ export const handleExecuteCodeRequest = async (
             throw error;
           }
         },
-        call: async (toolName: string, args?: Record<string, unknown>) => {
+        call: async (
+          toolName: string,
+          args?: Record<string, unknown>,
+          options?: CodeSandboxToolCallOptions,
+        ) => {
           consumeBudget();
           if (typeof toolName !== 'string' || toolName.trim().length === 0) {
             throw new Error('tools.call requires a non-empty toolName string');
@@ -307,17 +360,50 @@ export const handleExecuteCodeRequest = async (
 
           const startedAt = Date.now();
           try {
-            if (params.readOnly) {
-              const tool = await deps.resolveToolMetadata(toolName);
-              if (tool && !isToolReadOnly(tool)) {
-                throw new CodeSandboxError(
-                  'readonly_violation',
-                  `Tool '${toolName}' is not permitted in execute_code_read (requires readOnlyHint: true and destructiveHint !== true)`,
-                );
-              }
+            // Per-call deadline: explicit `timeoutMs` wins, but never beyond what is left of
+            // the run's wall-clock budget. Without one, the call is capped at the remaining
+            // budget so a hang rejects catchably instead of terminating the worker.
+            const requestedTimeoutMs = parseToolCallTimeoutMs(options);
+            const remainingBudgetMs = Math.max(0, codeMode.timeoutMs - (Date.now() - runStartedAt));
+            const callDeadlineMs = Math.max(0, remainingBudgetMs - TOOL_CALL_DEADLINE_RESERVE_MS);
+            const effectiveTimeoutMs =
+              requestedTimeoutMs === undefined
+                ? callDeadlineMs
+                : Math.min(requestedTimeoutMs, callDeadlineMs);
+
+            if (effectiveTimeoutMs < 1) {
+              throw new CodeSandboxError(
+                'tool_timeout',
+                `Tool '${toolName}' was not called: the ${codeMode.timeoutMs}ms run budget is exhausted`,
+              );
             }
 
-            const raw = await deps.callTool(toolName, args ?? {});
+            // The deadline covers read-only metadata verification as well as the upstream call:
+            // a slow lookup must not consume budget outside the per-call timeout, or the worker's
+            // wall clock can fire first and discard results the script could still have produced.
+            const raw = await withDeadline(
+              (async () => {
+                if (params.readOnly) {
+                  const tool = await deps.resolveToolMetadata(toolName);
+                  // Fail closed: a read-only run may only call tools it can positively verify.
+                  if (!tool) {
+                    throw new CodeSandboxError(
+                      'readonly_violation',
+                      `Tool '${toolName}' metadata is unavailable, so execute_code_read cannot verify it is read-only`,
+                    );
+                  }
+                  if (!isToolReadOnly(tool)) {
+                    throw new CodeSandboxError(
+                      'readonly_violation',
+                      `Tool '${toolName}' is not permitted in execute_code_read (requires readOnlyHint: true and destructiveHint !== true)`,
+                    );
+                  }
+                }
+                return deps.callTool(toolName, args ?? {});
+              })(),
+              effectiveTimeoutMs,
+              toolName,
+            );
             const unwrapped = unwrapToolCallResult(raw);
             assertResultWithinBytes(unwrapped, codeMode.maxToolResultBytes, toolName);
             toolCalls.push({

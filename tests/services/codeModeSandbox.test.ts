@@ -4,6 +4,7 @@ import {
 } from '../../src/services/codeMode/quickjsWorkerRunner.js';
 import {
   isToolReadOnly,
+  parseToolCallTimeoutMs,
   unwrapToolCallResult,
 } from '../../src/services/codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from '../../src/services/codeMode/tsSignature.js';
@@ -73,6 +74,62 @@ describe('QuickJsWorkerSandboxRunner', () => {
     expect(result.logs).toEqual(['hits 1', '[warn] failing 1']);
     expect(result.truncatedLogs).toBe(false);
     expect(seenCalls).toHaveLength(3);
+  });
+
+  it('forwards per-call options to the bridge and lets a script catch a rejected call', async () => {
+    const seenCalls: Array<{ name: string; args?: unknown; options?: unknown }> = [];
+    const bridge: CodeSandboxBridge = {
+      search: async () => [],
+      call: async (name, args, options) => {
+        seenCalls.push({ name, args, options });
+        if (name === 'demo-hang') {
+          throw new CodeSandboxError('tool_timeout', "Tool 'demo-hang' did not respond within 50ms");
+        }
+        return { ok: true };
+      },
+    };
+
+    const result = await runner.run({
+      code: `
+        let caught = "";
+        try {
+          await tools.call("demo-hang", {}, { timeoutMs: 50 });
+        } catch (e) {
+          caught = e.name + ":" + e.message;
+        }
+        const next = await tools.call("demo-echo", { a: 1 }, { timeoutMs: 250 });
+        return { caught, next };
+      `,
+      limits: baseLimits,
+      bridge,
+    });
+
+    const value = result.value as { caught: string; next: unknown };
+    expect(value.caught).toMatch(/^tool_timeout:.*did not respond within 50ms/);
+    expect(value.next).toEqual({ ok: true });
+    expect(seenCalls).toEqual([
+      { name: 'demo-hang', args: {}, options: { timeoutMs: 50 } },
+      { name: 'demo-echo', args: { a: 1 }, options: { timeoutMs: 250 } },
+    ]);
+  });
+
+  it('keeps the documented error kind for an uncaught sandbox error', async () => {
+    const bridge: CodeSandboxBridge = {
+      search: async () => [],
+      call: async () => ({ ok: true }),
+    };
+
+    await expect(
+      runner.run({
+        code: `
+          const err = new Error("Tool 'demo-hang' did not respond within 50ms");
+          err.name = "tool_timeout";
+          throw err;
+        `,
+        limits: baseLimits,
+        bridge,
+      }),
+    ).rejects.toMatchObject({ kind: 'tool_timeout' });
   });
 
   it('exposes zero ambient Node/Web capabilities and freezes tools/console', async () => {
@@ -332,5 +389,14 @@ describe('Code Mode helpers', () => {
     const err = new CodeSandboxError('readonly_violation', 'blocked');
     expect(err.kind).toBe('readonly_violation');
     expect(err.message).toBe('blocked');
+  });
+
+  it('validates per-call timeout options', () => {
+    expect(parseToolCallTimeoutMs(undefined)).toBeUndefined();
+    expect(parseToolCallTimeoutMs({})).toBeUndefined();
+    expect(parseToolCallTimeoutMs({ timeoutMs: 250.7 })).toBe(250);
+    expect(() => parseToolCallTimeoutMs({ timeoutMs: 0 })).toThrow(/positive number/);
+    expect(() => parseToolCallTimeoutMs({ timeoutMs: -5 })).toThrow(/positive number/);
+    expect(() => parseToolCallTimeoutMs({ timeoutMs: '500' as any })).toThrow(/positive number/);
   });
 });
