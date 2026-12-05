@@ -1,0 +1,14 @@
+tests/middlewares/managementResourceResolvers.test.ts
+  h_18676a549cd52a 49-51,69,74-77,164,174,176,187,189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8189ad9c950e002521945e03b6874c9106ed8629",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
