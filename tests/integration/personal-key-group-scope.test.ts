@@ -18,6 +18,10 @@ import {
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import {
+  executeScopedOpenAPITool,
+  getScopedOpenAPISpec,
+} from '../../src/controllers/openApiController.js';
+import {
   handleMcpOtherRequest,
   handleMcpPostRequest,
   handleSseMessage,
@@ -136,6 +140,15 @@ beforeAll(async () => {
         accessType: 'groups',
         allowedGroups: [teamId],
       },
+      {
+        id: 'system-server-scoped',
+        name: 'system-server-scoped',
+        token: 'system-server-scoped',
+        kind: 'system',
+        enabled: true,
+        accessType: 'servers',
+        allowedServers: ['visible'],
+      },
     ],
     systemConfig: {
       smartRouting: { enabled: true },
@@ -173,6 +186,13 @@ beforeAll(async () => {
     app.delete(route, mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpOtherRequest);
   }
   app.post('/messages', mcpConnectionRateLimiter, sseUserContextMiddleware, handleSseMessage);
+  app.get(
+    ['/openapi/openapi.json', '/openapi/openapi.yaml', '/openapi/:group/openapi.json'],
+    getScopedOpenAPISpec,
+  );
+  app.get('/openapi/tools/:serverName/:toolName', executeScopedOpenAPITool);
+  app.post('/openapi/tools/:serverName/:toolName', executeScopedOpenAPITool);
+  app.get('/openapi/:group/tools/:serverName/:toolName', executeScopedOpenAPITool);
   server = await new Promise<HttpServer>((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
@@ -333,7 +353,7 @@ it('applies a personal server allowlist to the shared MCP endpoint and existing 
   ]);
   await expect(client.getPrompt({ name: 'outside-identity' })).rejects.toThrow();
   expect((await client.listResources()).resources).toHaveLength(1);
-  for (const route of ['/mcp/visible', '/mcp/team', '/mcp/$smart', '/alice/mcp/team']) {
+  for (const route of ['/mcp/team', '/mcp/$smart', '/mcp/$smart/visible', '/alice/mcp/team']) {
     expect((await initialize(route, 'server-scoped')).status).toBe(401);
   }
 
@@ -389,6 +409,133 @@ it('applies a personal server allowlist to the shared MCP endpoint and existing 
   expect(response.body.result.tools.map(({ name }: { name: string }) => name)).toEqual([
     'outside-identity',
   ]);
+});
+
+it('lets a personal server-scoped key use per-server routes without widening scope', async () => {
+  await getBearerKeyDao().update('server-scoped', {
+    allowedServers: ['11111111-1111-4111-8111-111111111112'],
+  });
+  expect((await initialize('/mcp/visible', 'server-scoped')).status).toBe(200);
+  expect((await initialize('/alice/mcp/visible', 'server-scoped')).status).toBe(200);
+  expect((await initialize('/admin/mcp/visible', 'server-scoped')).status).toBe(403);
+  for (const route of [
+    '/mcp/outside',
+    '/mcp/hidden',
+    '/mcp/team',
+    '/mcp/$smart',
+    '/mcp/$smart/visible',
+  ]) {
+    expect((await initialize(route, 'server-scoped')).status).toBe(401);
+  }
+
+  const client = await connect('/mcp/visible', 'server-scoped');
+  const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
+  expect(toolNames.sort()).toEqual(['identity', 'rotate_identity']);
+  expect((await client.callTool({ name: 'outside-identity', arguments: {} })).isError).toBe(true);
+
+  const prompt = await getBuiltinPromptDao().create({ name: 'route-prompt', template: 'Hello' });
+  try {
+    expect((await client.listPrompts()).prompts.map(({ name }) => name)).not.toContain(prompt.name);
+  } finally {
+    await getBuiltinPromptDao().delete(prompt.id);
+  }
+});
+
+it('bounds a system server-scoped key to its allowlist on the shared endpoint', async () => {
+  const client = await connect('/mcp', 'system-server-scoped');
+  const toolNames = (await client.listTools()).tools.map((tool) => tool.name);
+  expect(toolNames).toContain('visible-identity');
+  expect(toolNames).not.toContain('outside-identity');
+  expect(toolNames).not.toContain('hidden-identity');
+  expect((await client.callTool({ name: 'outside-identity', arguments: {} })).isError).toBe(true);
+
+  const prompt = await getBuiltinPromptDao().create({ name: 'hub-prompt', template: 'Hello' });
+  const resource = await getBuiltinResourceDao().create({ uri: 'builtin://hub', content: 'Hello' });
+  try {
+    expect((await client.listPrompts()).prompts.map(({ name }) => name)).not.toContain(prompt.name);
+    expect((await client.listResources()).resources.map(({ uri }) => uri)).not.toContain(
+      resource.uri,
+    );
+  } finally {
+    await getBuiltinPromptDao().delete(prompt.id);
+    await getBuiltinResourceDao().delete(resource.id);
+  }
+
+  const stateless = await request(app)
+    .post('/mcp')
+    .set('Authorization', 'Bearer system-server-scoped')
+    .set('Accept', 'application/json, text/event-stream')
+    .set('MCP-Protocol-Version', '2026-07-28')
+    .set('Mcp-Method', 'tools/list')
+    .send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/list',
+      params: {
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    });
+  expect(stateless.status).toBe(200);
+  expect(stateless.body.result.tools.map(({ name }: { name: string }) => name)).toContain(
+    'visible-identity',
+  );
+  expect(stateless.body.result.tools.map(({ name }: { name: string }) => name)).not.toContain(
+    'outside-identity',
+  );
+
+  for (const route of ['/mcp/outside', '/mcp/team', '/mcp/$smart']) {
+    expect((await initialize(route, 'system-server-scoped')).status).toBe(401);
+  }
+  const scoped = await connect('/mcp/visible', 'system-server-scoped');
+  expect((await scoped.listTools()).tools.map((tool) => tool.name)).toContain('identity');
+
+  const smart = await connect('/mcp/$smart/visible', 'system-server-scoped');
+  expect(
+    (await smart.callTool({ name: 'call_tool', arguments: { toolName: 'outside-identity' } }))
+      .isError,
+  ).toBe(true);
+  expect(
+    (await smart.callTool({ name: 'call_tool', arguments: { toolName: 'visible-identity' } }))
+      .isError,
+  ).not.toBe(true);
+});
+
+it('keeps the OpenAPI surface inside a system server-scoped key allowlist', async () => {
+  const spec = await request(app)
+    .get('/openapi/openapi.json')
+    .set('Authorization', 'Bearer system-server-scoped');
+  expect(spec.status).toBe(200);
+  const serialized = JSON.stringify(spec.body);
+  expect(serialized).toContain('visible');
+  expect(serialized).not.toContain('outside');
+  expect(serialized).not.toContain('hidden');
+
+  expect(
+    (
+      await request(app)
+        .get('/openapi/outside/openapi.json')
+        .set('Authorization', 'Bearer system-server-scoped')
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await request(app)
+        .post('/openapi/tools/outside/identity')
+        .set('Authorization', 'Bearer system-server-scoped')
+        .send({})
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await request(app)
+        .post('/openapi/tools/visible/identity')
+        .set('Authorization', 'Bearer system-server-scoped')
+        .send({})
+    ).status,
+  ).toBe(200);
 });
 
 it('rechecks scope changes for existing sessions and permits multiple selected groups', async () => {

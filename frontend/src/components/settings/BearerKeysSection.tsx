@@ -527,12 +527,14 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
                   </select>
                 </div>
 
-                {!isSystemKey && (
+                {(!isSystemKey || accessType === 'servers') && (
                   <p className="w-full text-xs text-[var(--hub-ink-3)]">
                     {t(
-                      accessType === 'servers'
-                        ? 'settings.bearerKeyPersonalServerScopeHint'
-                        : 'settings.bearerKeyPersonalScopeHint',
+                      isSystemKey
+                        ? 'settings.bearerKeySystemServerScopeHint'
+                        : accessType === 'servers'
+                          ? 'settings.bearerKeyPersonalServerScopeHint'
+                          : 'settings.bearerKeyPersonalScopeHint',
                     )}
                   </p>
                 )}

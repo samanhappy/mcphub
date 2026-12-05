@@ -38,7 +38,7 @@ export function canServeNativeSkills(mode?: SkillsDeliveryMode): boolean {
     mode !== 'tools' &&
     skillsAvailable() &&
     context?.stateless === true &&
-    !context.personalKeyServerScope
+    !context.serverScopedKey
   );
 }
 
@@ -64,7 +64,7 @@ export async function getPublicationFilter(
 ): Promise<(skill: HostedSkill) => boolean> {
   if (
     !skillsAvailable() ||
-    RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope
+    RequestContextService.getInstance().getRequestContext()?.serverScopedKey
   ) {
     return () => false;
   }

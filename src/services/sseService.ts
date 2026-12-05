@@ -14,7 +14,13 @@ import {
   isInitializeRequest,
   isLegacyRequest,
 } from '@modelcontextprotocol/server';
-import { deleteMcpServer, getMcpServer, withPersonalKeyServers } from './mcpService.js';
+import {
+  deleteMcpServer,
+  getMcpServer,
+  withKeyAllowedServers,
+  withPersonalKeyServers,
+} from './mcpService.js';
+import { listVisiblePersonalKeyServers } from './personalKeyServerScope.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import config from '../config/index.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -216,6 +222,7 @@ type BearerAuthResult =
       authMethod?: AuthMethod;
       verifiedActor?: VerifiedActor;
       excludedServerNames?: string[];
+      allowedServerNames?: readonly string[];
       allowedServerIds?: readonly string[];
       hostedAuth?: HostedAuthContext;
       requestScopedGrants?: RequestScopedGrantSet;
@@ -325,19 +332,44 @@ export const findBearerScopeGroup = async (name: string): Promise<IGroup | null>
   return (await dao.findByName(name)) ?? (isValidUUID(name) ? await dao.findById(name) : null);
 };
 
+const isSmartRoutingRoute = (groupParam?: string): boolean =>
+  groupParam === '$smart' || Boolean(groupParam?.startsWith('$smart/'));
+
+// A personal 'servers' key names server IDs, so the route target is resolved
+// against the owner's live visible servers instead of the raw parameter. Server
+// routes are name-based everywhere else, so only a name match is accepted.
+const isPersonalServerRouteAllowed = async (
+  key: BearerKey,
+  owner: IUser | null | undefined,
+  routeParam: string,
+): Promise<boolean> => {
+  if (await findBearerScopeGroup(routeParam)) {
+    return false;
+  }
+  const visible = await listVisiblePersonalKeyServers(owner ?? null);
+  const matched = visible.find(({ name }) => name === routeParam);
+  return Boolean(matched && key.allowedServers?.includes(matched.id));
+};
+
 const isBearerKeyAllowedForRequest = async (
   req: Request,
   key: BearerKey,
   resolvedGroup: IGroup | null | undefined,
   allowPersonalServerScope: boolean,
+  allowServerScopedGlobalRoute: boolean,
+  owner?: IUser | null,
 ): Promise<boolean> => {
   if (key.kind === 'user' && key.accessType === 'servers') {
-    return (
-      allowPersonalServerScope &&
-      !req.params?.group &&
-      !req.params?.user &&
-      Boolean(key.allowedServers?.length)
-    );
+    if (!allowPersonalServerScope || !key.allowedServers?.length) {
+      return false;
+    }
+    // This key grants named servers only: the shared endpoint and per-server
+    // routes are allowed, group and smart-routing routes are not.
+    if (isSmartRoutingRoute(req.params?.group)) {
+      return false;
+    }
+    const routeParam = normalizeBearerScopeParam(req.params?.group);
+    return routeParam ? isPersonalServerRouteAllowed(key, owner, routeParam) : true;
   }
   if (key.kind === 'user' && key.accessType !== 'all' && key.accessType !== 'groups') {
     return false;
@@ -353,8 +385,18 @@ const isBearerKeyAllowedForRequest = async (
 
   // No parameter value means global route. 'exclude' keys may use it; the
   // per-server exclusions are applied to the listings and calls themselves.
+  // A 'servers' allowlist may use it too, bounded by the request scope that
+  // filters every listing and call to the named servers.
   if (!paramValue) {
-    return key.accessType === 'exclude';
+    if (key.accessType === 'exclude') {
+      return true;
+    }
+    return (
+      allowServerScopedGlobalRoute &&
+      key.accessType === 'servers' &&
+      Boolean(key.allowedServers?.length) &&
+      !isSmartRoutingRoute(req.params?.group)
+    );
   }
 
   try {
@@ -484,11 +526,22 @@ const isBearerKeyAllowedForRequest = async (
 const attachExcludedServerNames = async (
   key: BearerKey,
   result: Extract<BearerAuthResult, { valid: true }>,
-): Promise<BearerAuthResult> => {
+): Promise<Extract<BearerAuthResult, { valid: true }>> => {
   if (key.kind === 'user' || key.accessType !== 'exclude') {
     return result;
   }
   return { ...result, excludedServerNames: await resolveExcludedServerNames(key) };
+};
+
+// 'servers'-scoped system keys expose only the servers named on the key.
+const attachAllowedServerNames = (
+  key: BearerKey,
+  result: Extract<BearerAuthResult, { valid: true }>,
+): Extract<BearerAuthResult, { valid: true }> => {
+  if (key.kind === 'user' || key.accessType !== 'servers' || !key.allowedServers?.length) {
+    return result;
+  }
+  return { ...result, allowedServerNames: [...key.allowedServers] };
 };
 
 const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<BearerAuthResult> => {
@@ -551,7 +604,15 @@ const oauthUserResult = (req: Request, user: IUser): BearerAuthResult => {
 export const validateBearerAuth = async (
   req: Request,
   resolvedGroup?: IGroup | null,
-  { stateless = false, allowPersonalServerScope = false } = {},
+  {
+    stateless = false,
+    allowPersonalServerScope = false,
+    allowServerScopedGlobalRoute = false,
+  }: {
+    stateless?: boolean;
+    allowPersonalServerScope?: boolean;
+    allowServerScopedGlobalRoute?: boolean;
+  } = {},
 ): Promise<BearerAuthResult> => {
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -654,13 +715,18 @@ export const validateBearerAuth = async (
         matchingKey,
         resolvedGroup,
         allowPersonalServerScope,
+        allowServerScopedGlobalRoute,
+        userKeyResult.user,
       );
       if (allowed) {
         scheduleBearerKeyUsage(matchingKey.id);
         logger.log(
           `Bearer key recognized (auth disabled): id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
         );
-        return attachExcludedServerNames(matchingKey, userKeyResult);
+        return attachAllowedServerNames(
+          matchingKey,
+          await attachExcludedServerNames(matchingKey, userKeyResult),
+        );
       }
 
       logger.warn(
@@ -719,6 +785,8 @@ export const validateBearerAuth = async (
       matchingKey,
       resolvedGroup,
       allowPersonalServerScope,
+      allowServerScopedGlobalRoute,
+      userKeyResult.user,
     );
     if (!allowed) {
       logger.warn(
@@ -731,7 +799,10 @@ export const validateBearerAuth = async (
     logger.log(
       `Bearer key authenticated: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
     );
-    return attachExcludedServerNames(matchingKey, userKeyResult);
+    return attachAllowedServerNames(
+      matchingKey,
+      await attachExcludedServerNames(matchingKey, userKeyResult),
+    );
   }
 
   const oauthUser = await resolveOAuthUserFromToken(token);
@@ -1177,6 +1248,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   const bearerAuthResult = await validateBearerAuth(req, undefined, {
     stateless: !legacyRequest,
     allowPersonalServerScope: true,
+    allowServerScopedGlobalRoute: true,
   });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
@@ -1184,8 +1256,18 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   }
 
   const allowedServerIds = bearerAuthResult.allowedServerIds;
-  const withKeyScope = <T>(action: () => Promise<T>): Promise<T> =>
-    allowedServerIds ? withPersonalKeyServers(allowedServerIds, action) : action();
+  const allowedServerNames = bearerAuthResult.allowedServerNames;
+  const withKeyScope = <T>(action: () => Promise<T>): Promise<T> => {
+    if (allowedServerIds) return withPersonalKeyServers(allowedServerIds, action);
+    if (allowedServerNames) {
+      // Route-scoped requests already resolve to a validated target and keep
+      // their hub built-ins; the shared endpoint exposes only the allowlist.
+      return withKeyAllowedServers(allowedServerNames, action, {
+        suppressHubBuiltins: !req.params.group,
+      });
+    }
+    return action();
+  };
 
   attachUserContextFromBearer(bearerAuthResult, res);
   const currentUser = userContextService.getCurrentUser();
@@ -1419,6 +1501,7 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   // Check bearer auth using filtered settings
   const bearerAuthResult = await validateBearerAuth(req, undefined, {
     allowPersonalServerScope: true,
+    allowServerScopedGlobalRoute: true,
   });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);

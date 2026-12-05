@@ -24,7 +24,7 @@ export async function filterBuiltinPublication<T extends { groupIds?: string[] |
   route: string,
   server?: string,
 ): Promise<T[]> {
-  if (RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope) return [];
+  if (RequestContextService.getInstance().getRequestContext()?.serverScopedKey) return [];
   if (!items.some((item) => item.groupIds != null)) return items;
   const group = route && !server ? await resolvePublicationGroup(route) : null;
   return items.filter(

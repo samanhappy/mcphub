@@ -1237,7 +1237,7 @@ export const withPersonalKeyServers = async <T>(
   action: () => Promise<T>,
 ): Promise<T> => {
   const context = RequestContextService.getInstance().getRequestContext();
-  if (context) context.personalKeyServerScope = true;
+  if (context) context.serverScopedKey = true;
 
   const ids = new Set(allowedIds);
   const liveServers = await listVisiblePersonalKeyServers(
@@ -1252,6 +1252,22 @@ export const withPersonalKeyServers = async <T>(
     getRequestServers(serverInfos).filter(
       ({ name, config }) => config?.id && allowedByName.get(name) === config.id,
     ),
+    action,
+  );
+};
+
+// A system 'servers' key sees only the servers it names. Hub built-ins stay
+// available on routes that already resolved to a validated target.
+export const withKeyAllowedServers = async <T>(
+  allowedNames: readonly string[],
+  action: () => Promise<T>,
+  { suppressHubBuiltins = false }: { suppressHubBuiltins?: boolean } = {},
+): Promise<T> => {
+  const context = RequestContextService.getInstance().getRequestContext();
+  if (context && suppressHubBuiltins) context.serverScopedKey = true;
+  const allowed = new Set(allowedNames);
+  return withRequestServers(
+    getRequestServers(serverInfos).filter(({ name }) => allowed.has(name)),
     action,
   );
 };
@@ -4419,7 +4435,7 @@ const withStagingTools = async (
   tools: ProjectedRouteTool[],
   extra: unknown,
 ): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }> => {
-  if (RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope) {
+  if (RequestContextService.getInstance().getRequestContext()?.serverScopedKey) {
     return { tools: tools.map(({ tool }) => tool) };
   }
   // A route with no resolvable principal (system key, anonymous, hosted
@@ -5606,7 +5622,7 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
 };
 const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?: string) => {
   if (
-    RequestContextService.getInstance().getRequestContext()?.personalKeyServerScope &&
+    RequestContextService.getInstance().getRequestContext()?.serverScopedKey &&
     (isReservedStagingName(request?.params?.name) || isReservedSkillToolName(request?.params?.name))
   ) {
     return Promise.resolve({
