@@ -5644,9 +5644,7 @@ const withContentPolicy =
           : undefined;
     if (builtin && (await isPublishedBuiltin(builtin, group, extra?.server))) {
       const result = await withRequestServers([], () => handler(request, extra));
-      return RequestContextService.getInstance().getRequestContext()?.stateless
-        ? { ...result, ttlMs: 0, cacheScope: 'private' }
-        : result;
+      return { ...result, ttlMs: 0, cacheScope: 'private' };
     }
 
     const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(
@@ -5696,9 +5694,8 @@ const withContentPolicy =
     }
     // Reject before personal credentials, passthrough clients or discovery can be acquired.
     const result = await withRequestServers(eligible, () => handler(request, extra));
-    return RequestContextService.getInstance().getRequestContext()?.stateless
-      ? { ...result, ttlMs: 0, cacheScope: 'private' }
-      : result;
+    // Authorization can change before upstream content expires, even on stateful transports.
+    return { ...result, ttlMs: 0, cacheScope: 'private' };
   };
 
 const getPromptWithPrincipal = withPrincipalServers(

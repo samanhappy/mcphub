@@ -6,7 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import {
+  Client,
+  StreamableHTTPClientTransport,
+  type ClientOptions,
+} from '@modelcontextprotocol/client';
 import { Server as McpServer } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { clearSettingsCache, getNameSeparator } from '../../src/config/index.js';
@@ -67,6 +71,7 @@ import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
 import type { McpSettings } from '../../src/types/index.js';
 import type { ToolPolicyRule } from '../../src/types/toolPolicy.js';
 import { createUserToken } from '../utils/testHelpers.js';
+import { MCP_APPS_CAPABILITIES } from '../../src/utils/mcpApps.js';
 
 const mockLogToolCall = jest.fn();
 const mockSearchToolsByVector = jest.fn();
@@ -95,6 +100,7 @@ const bob = 'bob';
 const TEAM_A_ID = '11111111-1111-4111-8111-111111111111';
 const upstreamToolCalls: Array<{ server: string; name: string }> = [];
 const upstreamContentCalls: Array<{ method: string; name: string }> = [];
+const downstreamResourceReads: string[] = [];
 const clients: Client[] = [];
 const activeSseResponses: http.IncomingMessage[] = [];
 
@@ -176,6 +182,8 @@ const buildUpstreamServer = (
       upstreamContentCalls.push({ method: 'resources/read', name: params.uri });
       return {
         ttlMs: 60_000,
+        cacheScope: 'public' as const,
+        _meta: { fixture: serverName },
         contents: [
           {
             uri: params.uri,
@@ -196,7 +204,12 @@ const buildUpstreamServer = (
   };
 };
 
-const connectMcpClient = async (route: string, token: string, protocolVersion?: string) => {
+const connectMcpClient = async (
+  route: string,
+  token: string,
+  protocolVersion?: string,
+  options: Pick<ClientOptions, 'capabilities' | 'defaultCacheTtlMs'> = {},
+) => {
   const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}${route}`), {
     requestInit: {
       headers: {
@@ -208,6 +221,7 @@ const connectMcpClient = async (route: string, token: string, protocolVersion?: 
     { name: 'authz-parity-client', version: '1.0.0' },
     {
       capabilities: {},
+      ...options,
       ...(protocolVersion
         ? {
             versionNegotiation: {
@@ -473,6 +487,12 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
       mcpConnectionRateLimiter,
       smartRoutingPathMiddleware,
       sseUserContextMiddleware,
+      (req, _res, next) => {
+        if (req.body?.method === 'resources/read') {
+          downstreamResourceReads.push(req.body.params.uri);
+        }
+        next();
+      },
       handleMcpPostRequest,
     );
     app.get(
@@ -523,6 +543,7 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
   beforeEach(() => {
     upstreamToolCalls.length = 0;
     upstreamContentCalls.length = 0;
+    downstreamResourceReads.length = 0;
     mockLogToolCall.mockClear();
     mockSearchToolsByVector.mockReset();
     mockSearchToolsByVector.mockImplementation(
@@ -914,6 +935,146 @@ describe('authorization route parity and fail-closed hardening (PR-1)', () => {
         'resource:server-a:',
       );
       expect(upstreamContentCalls).toEqual([]);
+    });
+
+    describe.each(protocols)('%s resource cache revocation', (protocol) => {
+      let clock: jest.SpyInstance;
+      let now: number;
+      let initialTime: number;
+      let firstClient: number;
+
+      beforeEach(() => {
+        initialTime = now = Date.now();
+        firstClient = clients.length;
+        clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      });
+
+      afterEach(async () => {
+        try {
+          await Promise.all(clients.splice(firstClient).map((client) => client.close()));
+        } finally {
+          clock.mockRestore();
+        }
+      });
+
+      describe.each(['memo://alpha', 'memo://alpha/42', 'ui://alpha/dynamic'])('%s', (uri) => {
+        it.each(['/mcp', `/mcp/${TEAM_A_ID}`, '/mcp/server-a'])(
+          'rechecks a warmed client and a fresh client on %s',
+          async (route) => {
+            const permissions: AuthorizationAction[] = ['resource.read'];
+            grant(permissions);
+            const client = await connectMcpClient(route, 'alice-token', protocol, {
+              capabilities: MCP_APPS_CAPABILITIES,
+              defaultCacheTtlMs: 60_000,
+            });
+            const warm = await client.readResource({ uri });
+            expect(warm).toMatchObject({
+              contents: [{ uri, text: `resource:server-a:${uri}` }],
+              _meta: { fixture: 'server-a' },
+            });
+            permissions.length = 0;
+            upstreamContentCalls.length = 0;
+            downstreamResourceReads.length = 0;
+            requests.length = 0;
+
+            const fresh = await connectMcpClient(route, 'alice-token', protocol, {
+              capabilities: MCP_APPS_CAPABILITIES,
+              defaultCacheTtlMs: 60_000,
+            });
+            for (const caller of [fresh, client]) {
+              const evaluations = requests.length;
+              const denied = await caller.readResource({ uri });
+              expect(denied).toMatchObject({
+                contents: [{ uri, text: `Error: Error | Resource not found: ${uri}` }],
+              });
+              expect(requests.length).toBeGreaterThan(evaluations);
+            }
+            expect(downstreamResourceReads).toEqual([uri, uri]);
+            expect(upstreamContentCalls).toEqual([]);
+            expect(warm).toMatchObject({ ttlMs: 0, cacheScope: 'private' });
+            for (const elapsed of [59_999, 60_000, 60_001]) {
+              now = initialTime + elapsed;
+              expect(await client.readResource({ uri })).toMatchObject({
+                contents: [{ uri, text: `Error: Error | Resource not found: ${uri}` }],
+                ttlMs: 0,
+                cacheScope: 'private',
+              });
+            }
+            expect(downstreamResourceReads).toHaveLength(5);
+            expect(upstreamContentCalls).toEqual([]);
+
+            permissions.push('resource.read');
+            expect(await client.readResource({ uri })).toMatchObject({
+              contents: [{ uri, text: `resource:server-a:${uri}` }],
+              ttlMs: 0,
+              cacheScope: 'private',
+            });
+            expect(downstreamResourceReads).toEqual(Array(6).fill(uri));
+          },
+        );
+      });
+
+      it('rechecks builtin reads without widening publication', async () => {
+        const permissions: AuthorizationAction[] = ['resource.read'];
+        const resource = await getBuiltinResourceDao().create({
+          uri: 'builtin://revocable',
+          content: 'builtin-revocable-content',
+          groupIds: [TEAM_A_ID],
+          enabled: true,
+        });
+        grant(permissions);
+        try {
+          const client = await connectMcpClient(`/mcp/${TEAM_A_ID}`, 'alice-token', protocol, {
+            defaultCacheTtlMs: 60_000,
+          });
+          expect(await client.readResource({ uri: resource.uri })).toMatchObject({
+            contents: [{ text: resource.content }],
+            ttlMs: 0,
+            cacheScope: 'private',
+          });
+          for (const route of ['/mcp', '/mcp/server-a']) {
+            const outside = await connectMcpClient(route, 'alice-token', protocol);
+            expect(await outside.readResource({ uri: resource.uri })).toMatchObject({
+              contents: [{ text: `Error: Error | Resource not found: ${resource.uri}` }],
+            });
+          }
+          permissions.length = 0;
+          expect(await client.readResource({ uri: resource.uri })).toMatchObject({
+            contents: [{ text: `Error: Error | Resource not found: ${resource.uri}` }],
+            ttlMs: 0,
+            cacheScope: 'private',
+          });
+          expect(upstreamContentCalls).toEqual([]);
+        } finally {
+          await getBuiltinResourceDao().delete(resource.id);
+        }
+      });
+    });
+
+    it('preserves unmanaged Legacy resource caching until the exact TTL boundary', async () => {
+      let now = Date.now();
+      const startedAt = now;
+      const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      let client: Client | undefined;
+      const uri = 'memo://alpha/unmanaged-cache';
+      try {
+        client = await connectMcpClient('/mcp/server-a', 'alice-token', 'legacy');
+        const warm = await client.readResource({ uri });
+        expect(warm).toMatchObject({
+          contents: [{ uri, text: `resource:server-a:${uri}` }],
+          ttlMs: 60_000,
+          cacheScope: 'public',
+        });
+        now = startedAt + 59_999;
+        expect(await client.readResource({ uri })).toEqual(warm);
+        expect(downstreamResourceReads).toEqual([uri]);
+        now = startedAt + 60_000;
+        expect(await client.readResource({ uri })).toEqual(warm);
+        expect(downstreamResourceReads).toEqual([uri, uri]);
+      } finally {
+        await client?.close();
+        clock.mockRestore();
+      }
     });
 
     it('does not acquire personal runtimes for action-denied targets', async () => {
