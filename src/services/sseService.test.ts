@@ -138,6 +138,7 @@ jest.mock('@modelcontextprotocol/server', () => ({
 // Import mocked modules
 import { getMcpServer } from './mcpService.js';
 import { UserContextService } from './userContextService.js';
+import { resolveOAuthUserFromToken } from '../utils/oauthBearer.js';
 import { getBearerKeyDao, getGroupDao, getServerDao, getUserDao } from '../dao/index.js';
 
 // Helper function to update the mock system config
@@ -822,6 +823,57 @@ describe('sseService', () => {
 
       // Cleanup
       delete transports['group-session-id'];
+    });
+
+    it('validates the follow-up POST against the protected resource recorded on the SSE GET', async () => {
+      // Regression (P1): a legacy SSE client authenticates GET /sse/:group and
+      // then posts to /messages?sessionId=... The two requests have different
+      // URLs; the POST must reuse the GET's protected-resource URI, otherwise
+      // the correctly issued token is rejected with 401.
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: '',
+          skipAuth: false,
+        },
+        enableSessionRebuild: false,
+      });
+
+      const mockResolveOAuthUserFromToken = resolveOAuthUserFromToken as jest.MockedFunction<
+        typeof resolveOAuthUserFromToken
+      >;
+      mockResolveOAuthUserFromToken.mockClear();
+      mockResolveOAuthUserFromToken.mockResolvedValue({ username: 'testuser' } as any);
+
+      // 1) Open the SSE connection. sessionId from the mocked transport is 'test-session-id'.
+      const connectReq = createMockRequest({ originalUrl: '/test/sse' });
+      const connectRes = createMockResponse();
+      await handleSseConnection(connectReq, connectRes);
+
+      const session = transports['test-session-id'];
+      expect(session).toBeDefined();
+      expect(session.resourceUri).toBe('http://localhost:3000/test/sse');
+
+      // 2) Follow-up POST hits a different path (/test/messages) with the same token.
+      const messageReq = createMockRequest({
+        originalUrl: '/test/messages',
+        query: { sessionId: 'test-session-id' },
+        headers: { authorization: 'Bearer oauth-token' },
+      });
+      const messageRes = createMockResponse();
+      await handleSseMessage(messageReq, messageRes);
+
+      // Bearer validation must use the session's resource URI, not the POST path.
+      expect(mockResolveOAuthUserFromToken).toHaveBeenCalledWith(
+        'oauth-token',
+        'http://localhost:3000/test/sse',
+      );
+      expect(messageRes.status).not.toHaveBeenCalledWith(401);
+      expect(session.transport.handlePostMessage).toHaveBeenCalledWith(messageReq, messageRes);
+
+      delete transports['test-session-id'];
     });
   });
 

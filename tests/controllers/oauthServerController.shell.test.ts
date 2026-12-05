@@ -55,6 +55,8 @@ const createRequest = (overrides: Record<string, unknown> = {}) => ({
     redirect_uri: 'https://trusted.example.com/callback',
     response_type: 'code',
     scope: 'read write',
+    // RFC 8707 resource is mandatory: authorization is rejected without it.
+    resource: 'https://mcphub.example.com/mcp',
   },
   body: {},
   header: jest.fn().mockReturnValue(undefined),
@@ -136,6 +138,7 @@ describe('oauthServerController getAuthorize consent shell', () => {
         code_challenge: 'abc123',
         code_challenge_method: 'S256',
         token: 'jwt-token',
+        resource: 'https://mcphub.example.com/mcp',
       },
     });
     const res = createResponse();
@@ -176,9 +179,7 @@ describe('oauthServerController getAuthorize consent shell', () => {
 
     await getAuthorize(req as any, res as any);
 
-    expect(res.redirect).toHaveBeenCalledWith(
-      expect.stringContaining('/login?returnUrl='),
-    );
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('/login?returnUrl='));
     expect(injectOAuthConsentShell).not.toHaveBeenCalled();
     expect(res.send).not.toHaveBeenCalled();
   });
@@ -295,6 +296,7 @@ describe('oauthServerController getAuthorize consent shell', () => {
         redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
         response_type: 'code',
         scope: 'read',
+        resource: 'https://mcphub.example.com/mcp',
       },
     });
     const res = createResponse();
@@ -310,5 +312,25 @@ describe('oauthServerController getAuthorize consent shell', () => {
       policyUri: 'https://example.com/privacy',
       tosUri: 'https://example.com/terms',
     });
+  });
+
+  it('rejects a resource-less authorization request before login or consent', async () => {
+    // P2 regression: without a resource the issued token could never be used on
+    // a protected MCP route, so fail closed before login/consent/code issuance.
+    const { resource: _omitted, ...queryWithoutResource } = createRequest().query as Record<
+      string,
+      unknown
+    >;
+    const req = createRequest({ query: queryWithoutResource });
+    const res = createResponse();
+
+    await getAuthorize(req as any, res as any);
+
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('error=invalid_request'));
+    expect(res.redirect).toHaveBeenCalledWith(
+      expect.stringContaining('error_description=Missing+resource'),
+    );
+    expect(injectOAuthConsentShell).not.toHaveBeenCalled();
+    expect(res.send).not.toHaveBeenCalled();
   });
 });

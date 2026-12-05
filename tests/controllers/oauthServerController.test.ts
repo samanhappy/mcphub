@@ -129,6 +129,7 @@ describe('oauthServerController postAuthorize redirect_uri validation', () => {
         client_id: 'trusted-client',
         redirect_uri: 'https://trusted.example.com/callback',
         state: 'state-123',
+        resource: 'https://hub.example.com/mcp',
       },
     });
     const res = createResponse();
@@ -188,6 +189,7 @@ describe('oauthServerController postAuthorize redirect_uri validation', () => {
         client_id: 'trusted-client',
         redirect_uri: 'https://trusted.example.com/callback',
         state: 'state-123',
+        resource: 'https://hub.example.com/mcp',
       },
     });
     const res = createResponse();
@@ -254,5 +256,30 @@ describe('oauthServerController postAuthorize redirect_uri validation', () => {
       error_description: 'Invalid redirect_uri',
     });
     expect(res.redirect).not.toHaveBeenCalled();
+  });
+
+  it('rejects a consent decision without a resource and never mints a code', async () => {
+    // P2 regression: a resource-less authorization would produce a token that is
+    // unusable on every protected MCP route, so it must fail closed here too.
+    const authorize = jest.fn();
+    (getOAuthServer as jest.Mock).mockReturnValue({ authorize });
+
+    const req = createRequest({
+      user: { username: 'alice' },
+      body: {
+        allow: 'true',
+        client_id: 'trusted-client',
+        redirect_uri: 'https://trusted.example.com/callback',
+        state: 'state-123',
+      },
+    });
+    const res = createResponse();
+
+    await postAuthorize(req as any, res as any);
+
+    expect(authorize).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(
+      'https://trusted.example.com/callback?error=invalid_request&error_description=Missing+resource&iss=https%3A%2F%2Fhub.example.com&state=state-123',
+    );
   });
 });

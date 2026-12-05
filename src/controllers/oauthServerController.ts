@@ -764,6 +764,22 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
+    // RFC 8707: access tokens are bound to the protected resource they were
+    // issued for. Without a `resource` the issued token can never be presented
+    // to a protected MCP route (which always supplies its own URI), so reject
+    // the request before login, consent, code issuance or token minting.
+    if (!resource) {
+      const issuer = await resolveIssuer(req);
+      res.redirect(
+        buildClientErrorRedirectUrl(redirect_uri as string, 'invalid_request', {
+          errorDescription: 'Missing resource',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+
     // RFC 7636 + GHSA-3m7m: public clients (no registered secret) must present
     // an S256 code challenge up front. Confidential clients may omit PKCE.
     if (!client.clientSecret && (!code_challenge || code_challenge_method !== 'S256')) {
@@ -960,6 +976,20 @@ export const postAuthorize = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    // Defensive guard: never mint a code/token without a resource audience even
+    // if a client POSTs the consent decision directly (bypassing GET above).
+    const approvedResource = typeof req.body.resource === 'string' ? req.body.resource.trim() : '';
+    if (!approvedResource) {
+      res.redirect(
+        buildClientErrorRedirectUrl(validatedRedirectUri, 'invalid_request', {
+          errorDescription: 'Missing resource',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+
     await authorizeAndRedirect(
       req,
       res,
@@ -967,7 +997,7 @@ export const postAuthorize = async (req: Request, res: Response): Promise<void> 
         ...user,
         approvalContext: {
           redirectUri: validatedRedirectUri,
-          resource: typeof req.body.resource === 'string' ? req.body.resource : '',
+          resource: approvedResource,
         },
       },
       validatedRedirectUri,

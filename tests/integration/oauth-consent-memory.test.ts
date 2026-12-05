@@ -194,11 +194,26 @@ describe('OAuth remembered consent', () => {
   it.each([
     ['a new scope', { scope: 'read write' }],
     ['another resource', { resource: 'https://hub.example/mcp' }],
-    ['a missing resource', { resource: '' }],
     ['an invalid scope', { scope: 'unknown' }],
   ])('asks again for %s', async (_label, overrides) => {
     await approve();
     expect((await authorize(overrides)).status).toBe(200);
+  });
+
+  it('rejects an authorization request that omits the resource before issuing a code', async () => {
+    // P2 regression: without a resource the token could never be presented to a
+    // protected MCP route, so the request must fail closed at authorization time.
+    const missing = await authorize({ resource: '' });
+    expect(missing.status).toBe(302);
+    const redirect = new URL(missing.headers.location);
+    expect(redirect.origin + redirect.pathname).toBe(client.redirectUris[0]);
+    expect(redirect.searchParams.get('error')).toBe('invalid_request');
+    expect(redirect.searchParams.get('error_description')).toBe('Missing resource');
+    expect(redirect.searchParams.get('state')).toBe('client-state');
+    expect(redirect.searchParams.get('code')).toBeNull();
+    expect(tokens).toHaveLength(0);
+    // No consent record may be created for an unsatisfiable request.
+    expect(approvals).toHaveLength(0);
   });
 
   it('reuses a superset regardless of scope ordering and never extends the deadline', async () => {
