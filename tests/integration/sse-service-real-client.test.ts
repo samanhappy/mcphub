@@ -14,6 +14,18 @@ jest.mock('openid-client', () => ({
   refreshTokenGrant: jest.fn(),
 }));
 
+// Keep the real OAuth bearer module and only substitute the token resolver so a
+// test can control which protected-resource URI is accepted. The mock instance
+// is published on globalThis because jest.mock factories are hoisted above the
+// module-level bindings they would otherwise close over.
+jest.mock('../../src/utils/oauthBearer.js', () => {
+  const actual = jest.requireActual('../../src/utils/oauthBearer.js');
+  const resolveOAuthUserFromToken = jest.fn(async () => null);
+  (globalThis as Record<string, unknown>).__resolveOAuthUserFromTokenMock =
+    resolveOAuthUserFromToken;
+  return { ...actual, resolveOAuthUserFromToken };
+});
+
 import { Server } from 'http';
 import { AppServer } from '../../src/server.js';
 // Keep an independent v1 client to verify the v2 server's wire compatibility.
@@ -1498,6 +1510,72 @@ describe('Real Client Transport Integration Tests', () => {
 
       expect(error).toBeNull();
       expect(isConnected).toBe(true);
+    }, 60000);
+
+    it('binds the SSE POST /messages follow-up to the resource recorded on GET /sse/:group', async () => {
+      // Regression (P1): a legacy SSE client authenticates `GET /sse/:group` and
+      // is handed a different URL for the MCP traffic (`POST /messages`). The
+      // audience check must reuse the URI that authorized the session, so the
+      // resolver has to observe the GET resource on both requests.
+      const token = 'oauth-resource-token';
+      const expectedResource = `${authBaseURL}/sse/integration-test-group`;
+      const resolveMock = (globalThis as Record<string, unknown>)
+        .__resolveOAuthUserFromTokenMock as jest.Mock | undefined;
+      expect(resolveMock).toBeDefined();
+      resolveMock!.mockClear();
+      resolveMock!.mockImplementation(async (presented: string, resource?: string) =>
+        presented === token && resource === expectedResource
+          ? { username: 'testuser', password: '', isAdmin: true }
+          : null,
+      );
+
+      const transport = new SSEClientTransport(
+        new URL(`${authBaseURL}/sse/integration-test-group`),
+        {
+          requestInit: {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        },
+      );
+
+      const client = new Client(
+        {
+          name: 'sse-oauth-resource-test-client',
+          version: '1.0.0',
+        },
+        {
+          capabilities: {
+            tools: {},
+            resources: {},
+            prompts: {},
+          },
+        },
+      );
+
+      try {
+        // connect() performs the GET /sse handshake and the first POST /messages
+        // (initialize), which is exactly the GET→POST exchange under test.
+        await client.connect(transport, {});
+
+        // A second POST /messages (tools/list) must still authenticate against the
+        // resource recorded on the SSE GET, not against `/messages` itself.
+        const tools = await client.listTools({});
+        expect(Array.isArray(tools.tools)).toBe(true);
+        expect(tools.tools.length).toBeGreaterThan(0);
+
+        // One call for the SSE GET, at least one for the follow-up POST(s).
+        const seenResources = resolveMock!.mock.calls
+          .filter(([presented]) => presented === token)
+          .map(([, resource]) => resource);
+        expect(seenResources.length).toBeGreaterThanOrEqual(2);
+        expect(new Set(seenResources)).toEqual(new Set([expectedResource]));
+      } finally {
+        await client.close();
+        resolveMock!.mockReset();
+        resolveMock!.mockImplementation(async () => null);
+      }
     }, 60000);
 
     it('should connect with StreamableHTTPClientTransport with auth', async () => {
