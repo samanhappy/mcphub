@@ -333,4 +333,44 @@ describe('oauthServerController getAuthorize consent shell', () => {
     expect(injectOAuthConsentShell).not.toHaveBeenCalled();
     expect(res.send).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['whitespace-only', '   '],
+    ['empty', ''],
+  ])('rejects a %s resource before consent instead of rendering it', async (_label, value) => {
+    // A blank value is as unusable as an omitted one: no protected route would
+    // ever match it, so it must not reach the consent screen.
+    const req = createRequest({ query: { ...createRequest().query, resource: value } });
+    const res = createResponse();
+
+    await getAuthorize(req as any, res as any);
+
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('error=invalid_request'));
+    expect(res.redirect).toHaveBeenCalledWith(
+      expect.stringContaining('error_description=Missing+resource'),
+    );
+    expect(injectOAuthConsentShell).not.toHaveBeenCalled();
+    expect(res.send).not.toHaveBeenCalled();
+  });
+
+  it('rejects a repeated resource parameter as invalid_request, not a server error', async () => {
+    // Express/qs parses `?resource=a&resource=b` into an array. Previously the
+    // string validator threw, surfacing a 500 from the outer catch.
+    const req = createRequest({
+      query: {
+        ...createRequest().query,
+        resource: ['https://a.example/mcp', 'https://b.example/mcp'],
+      },
+    });
+    const res = createResponse();
+
+    await getAuthorize(req as any, res as any);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: 'invalid_request',
+      error_description: 'resource must be a single value',
+    });
+    expect(injectOAuthConsentShell).not.toHaveBeenCalled();
+  });
 });
