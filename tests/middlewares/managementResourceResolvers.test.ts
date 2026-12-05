@@ -46,7 +46,9 @@ const server = (overrides: Record<string, unknown> = {}) => ({
 
 describe('management resource resolvers', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    // resetAllMocks, not clearAllMocks: a mockResolvedValue/mockRejectedValue left
+    // by one case must not become the next case's implementation.
+    jest.resetAllMocks();
   });
 
   describe('server', () => {
@@ -64,11 +66,15 @@ describe('management resource resolvers', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('still resolves a private server for its owner and for an administrator', async () => {
+    it('still resolves a private server for its owner', async () => {
       mockServerFindById.mockResolvedValue(server({ visibility: 'private' }));
       await expect(
         resolveServerFromParams()(makeReq({ name: 'github' }, user('alice'))),
       ).resolves.toMatchObject({ type: 'server' });
+    });
+
+    it('still resolves a private server for an administrator', async () => {
+      mockServerFindById.mockResolvedValue(server({ visibility: 'private' }));
       await expect(
         resolveServerFromParams()(makeReq({ name: 'github' }, user('root', true))),
       ).resolves.toMatchObject({ type: 'server' });
@@ -155,7 +161,7 @@ describe('management resource resolvers', () => {
       ).resolves.toMatchObject({ type: 'group', id: 'grp-1' });
     });
 
-    it('resolves a public group, a shared group, and the owner’s own private group', async () => {
+    it('resolves a public group', async () => {
       mockGroupFindById.mockResolvedValue({
         id: 'grp-1',
         name: 'team',
@@ -165,7 +171,9 @@ describe('management resource resolvers', () => {
       await expect(
         resolveGroupFromParams()(makeReq({ id: 'grp-1' }, user('bob'))),
       ).resolves.toMatchObject({ type: 'group' });
+    });
 
+    it('resolves a group shared with the caller', async () => {
       mockGroupFindById.mockResolvedValue({
         id: 'grp-1',
         name: 'team',
@@ -176,7 +184,9 @@ describe('management resource resolvers', () => {
       await expect(
         resolveGroupFromParams()(makeReq({ id: 'grp-1' }, user('bob'))),
       ).resolves.toMatchObject({ type: 'group' });
+    });
 
+    it('resolves the owner’s own private group', async () => {
       mockGroupFindById.mockResolvedValue({
         id: 'grp-1',
         name: 'team',
