@@ -12,7 +12,6 @@ import {
 export interface CapabilitiesState {
   capabilities: CapabilityMap | null;
   loading: boolean;
-  failed: boolean;
 }
 
 const RETRY_DELAY_MS = 5000;
@@ -51,7 +50,6 @@ export const useCapabilities = (): CapabilitiesState => {
   return {
     capabilities: snapshot.capabilities,
     loading: isAuthenticated && (snapshot.status === 'idle' || snapshot.status === 'loading'),
-    failed,
   };
 };
 

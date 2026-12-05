@@ -69,7 +69,7 @@ it('retries a failed capability report until it succeeds', async () => {
   await jest.advanceTimersByTimeAsync(0);
   expect(getCapabilitiesSnapshot().status).toBe('error');
 
-  expect(render()).toEqual({ capabilities: null, loading: false, failed: true });
+  expect(render()).toEqual({ capabilities: null, loading: false });
   expect(mockApiGet).toHaveBeenCalledTimes(1);
 
   await jest.advanceTimersByTimeAsync(5000);
