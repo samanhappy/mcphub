@@ -192,6 +192,7 @@ import {
 } from '../controllers/oauthDynamicRegistrationController.js';
 import {
   getBearerKeys,
+  getPersonalBearerKeyServerOptions,
   createBearerKey,
   updateBearerKey,
   resetBearerKey,
@@ -489,6 +490,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete('/auth/passkeys/:id', deleteMyPasskey);
 
   authenticatedRouter.get('/auth/keys', getBearerKeys);
+  authenticatedRouter.get('/auth/keys/server-options', getPersonalBearerKeyServerOptions);
   authenticatedRouter.post('/auth/keys', createBearerKey);
   authenticatedRouter.put('/auth/keys/:id', updateBearerKey);
   authenticatedRouter.post('/auth/keys/:id/reset', resetBearerKey);

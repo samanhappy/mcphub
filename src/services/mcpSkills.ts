@@ -32,11 +32,13 @@ export async function getGroupSkillsDelivery(routeGroup?: string): Promise<Skill
 }
 
 export function canServeNativeSkills(mode?: SkillsDeliveryMode): boolean {
+  const context = RequestContextService.getInstance().getRequestContext();
   return (
     mode !== 'off' &&
     mode !== 'tools' &&
     skillsAvailable() &&
-    RequestContextService.getInstance().getRequestContext()?.stateless === true
+    context?.stateless === true &&
+    !context.serverScopedKey
   );
 }
 
@@ -60,7 +62,12 @@ export async function getPublicationFilter(
   routeGroup?: string,
   options?: { allowNativeOnly?: boolean },
 ): Promise<(skill: HostedSkill) => boolean> {
-  if (!skillsAvailable()) return () => false;
+  if (
+    !skillsAvailable() ||
+    RequestContextService.getInstance().getRequestContext()?.serverScopedKey
+  ) {
+    return () => false;
+  }
   const target = resolveLookupTarget(routeGroup);
   if (!target) return (skill) => skill.enabled && skill.global && canUserSeeSkill(skill);
   const group = await resolveAccessibleSkillGroup(routeGroup);

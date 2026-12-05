@@ -355,7 +355,9 @@ const withOpenAPIRoute =
       res.setHeader('Cache-Control', 'private, no-store');
       const routeName = req.params.group;
       const group = routeName ? await findBearerScopeGroup(routeName) : null;
-      const auth = await validateBearerAuth(req, group);
+      const auth = await validateBearerAuth(req, group, {
+        allowServerScopedGlobalRoute: true,
+      });
       if (!auth.valid) {
         if (auth.reason === 'unavailable') res.setHeader('Retry-After', '30');
         const status =
@@ -382,6 +384,8 @@ const withOpenAPIRoute =
         group &&
         new Set(group.servers.map((entry) => (typeof entry === 'string' ? entry : entry.name)));
       const excluded = new Set(auth.excludedServerNames);
+      // A 'servers'-scoped key on the global route only sees the servers it names.
+      const allowed = auth.allowedServerNames?.length ? new Set(auth.allowedServerNames) : null;
       const visible = getDataService().filterData(await getServerDao().findAll(), auth.user);
       const serverNames = new Set<string>(
         visible
@@ -389,6 +393,7 @@ const withOpenAPIRoute =
             (server) =>
               server.enabled !== false &&
               !excluded.has(server.name) &&
+              (!allowed || allowed.has(server.name)) &&
               (members ? members.has(server.name) : !routeName || server.name === routeName),
           )
           .map((server) => server.name),

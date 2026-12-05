@@ -205,6 +205,7 @@ jest.mock('../../src/controllers/oauthDynamicRegistrationController.js', () => (
 
 jest.mock('../../src/controllers/bearerKeyController.js', () => ({
   getBearerKeys: routeHandler,
+  getPersonalBearerKeyServerOptions: routeHandler,
   createBearerKey: routeHandler,
   updateBearerKey: routeHandler,
   resetBearerKey: routeHandler,
