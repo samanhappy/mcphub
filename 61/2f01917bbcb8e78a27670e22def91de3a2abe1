@@ -1,0 +1,28 @@
+src/dao/ServerDao.ts
+  s_a13c6d0b6c2dd3::t_227fd46b4053b3 149
+  s_a13c6d0b6c2dd3::t_6795769479e926 3,13-17,123-129,134,137-142,146-148,150-160,213,222
+  s_a13c6d0b6c2dd3::t_ab8b740f79db4c 498,500,503,506-508,511-515,517,519-523,527,530-531
+  s_a13c6d0b6c2dd3::t_4a666cb73d9291 264-266,268-271,273-278,280-281,283-284,291-293,295-297,299-302,304-306,308-324,328-333,335-338,497,499,502,504,509,524-526,528-529,532-536
+tests/dao/serverDaoStagingId.test.ts
+  s_a13c6d0b6c2dd3::t_f8e5c4babc4f4f 124-129,133-136
+  s_a13c6d0b6c2dd3::t_e62e221bf377de 111-123,130-132,137-156
+src/utils/serverIdReferences.ts
+  s_a13c6d0b6c2dd3::t_a471578b4e5d16 56-57,60,84-87,90-120,124-125,136
+  s_a13c6d0b6c2dd3::t_f8e5c4babc4f4f 121-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "612f01917bbcb8e78a27670e22def91de3a2abe1",
+  "prompts": {},
+  "sessions": {
+    "s_a13c6d0b6c2dd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-a007-7b40-a8b2-4e1b2c1f2595",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

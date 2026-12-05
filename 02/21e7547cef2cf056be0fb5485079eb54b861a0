@@ -1,0 +1,89 @@
+tests/dao/serverDaoStagingId.test.ts
+  s_a13c6d0b6c2dd3::t_acd4a80b36df95 73-94
+tests/controllers/bearerKeyController.test.ts
+  s_a13c6d0b6c2dd3::t_63cfe11105e068 34,144-145,152-164
+  s_a13c6d0b6c2dd3::t_a83f941d65e6d4 12,24,59-62,169-170,185-189,193-195,199,206,211
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 190-192,196-198,200-205,207-210
+  s_a13c6d0b6c2dd3::t_284f7c2018f430 146-151
+  s_a13c6d0b6c2dd3::t_a52d18c73c681f 165-166
+  s_a13c6d0b6c2dd3::t_24256df6000b14 212-213
+locales/zh.json
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 1138
+src/services/mcpService.ts
+  s_a13c6d0b6c2dd3::t_815ed9b4afb099 34,1109-1114
+  s_a13c6d0b6c2dd3::t_b215c997f51553 1239-1241,4422-4424,5608-5616
+  s_a13c6d0b6c2dd3::t_fc8ea2f3252473 35,1243-1244,1248
+  s_a13c6d0b6c2dd3::t_ab94a026e7694d 1235,1237-1238,1242,1245-1247,1249-1258
+  s_a13c6d0b6c2dd3::t_14dec06fa8b469 1236
+src/services/requestContextService.ts
+  s_a13c6d0b6c2dd3::t_3a221bb978f574 33
+src/services/builtinPublication.ts
+  s_a13c6d0b6c2dd3::t_bdd96a1daad714 4,27
+src/dao/ServerDao.ts
+  s_a13c6d0b6c2dd3::t_2563e012db7775 163-166,174-182,267-272,477-480
+locales/en.json
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 1139
+locales/tr.json
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 1134
+locales/es.json
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 1142
+docs/features/authentication.mdx
+  s_a13c6d0b6c2dd3::t_34aca608c29282 120-124
+src/services/sseService.ts
+  s_a13c6d0b6c2dd3::t_8341e0b6ffd0c1 17,219,331-332,334-341,526,652,657,717,722
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 653-656,718-721
+  s_a13c6d0b6c2dd3::t_e93e5953de29c5 554,1177-1180,1186-1189,1255,1392,1420-1422
+locales/fr.json
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 1141
+src/routes/index.ts
+  s_a13c6d0b6c2dd3::t_9fb6ce06d791e2 195,493
+src/controllers/bearerKeyController.ts
+  s_a13c6d0b6c2dd3::t_21ad48ccc10e5a 81-82,85-102,105-113,117-118,121,124,129,157,167-169,175-184,251,363-375,378,382-385
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 103-104,127-128,163-166,170-174,252-258,376-377
+  s_a13c6d0b6c2dd3::t_f0b39fcf4b1939 9,83-84
+src/dao/BearerKeyDao.ts
+  s_a13c6d0b6c2dd3::t_c2823ba4a63e57 372
+docs/agents/architecture.md
+  s_a13c6d0b6c2dd3::t_34aca608c29282 45
+locales/vi.json
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 1136
+docs/development/architecture.mdx
+  s_a13c6d0b6c2dd3::t_34aca608c29282 112
+tests/routes/index.test.ts
+  s_a13c6d0b6c2dd3::t_974f80b8a57910 201
+src/types/index.ts
+  s_a13c6d0b6c2dd3::t_b3a82b1c863d03 515
+src/services/personalKeyServerScope.ts
+  s_a13c6d0b6c2dd3::t_6cd69b6b0d5018 1-23
+frontend/src/components/settings/BearerKeysSection.tsx
+  s_a13c6d0b6c2dd3::t_d4610cb1ac6e5c 25,54-77,95,110,122,174,182,233,243,249,266-269,508-510,527-531,545-551,818,820,826-827,832,834-837,868,979,989,1256,1337-1340,1470-1472,1489-1493,1512-1514
+  s_a13c6d0b6c2dd3::t_102f41563ed7fd 94,121,172-173,175,367,369,821-825,828-831,833,838,1255
+tests/integration/personal-key-group-scope.test.ts
+  s_a13c6d0b6c2dd3::t_90517f46541f14 326,334-336,362-370
+  s_a13c6d0b6c2dd3::t_717a4507680693 381-386
+  s_a13c6d0b6c2dd3::t_0192c1e0885f7c 77-82,84
+  s_a13c6d0b6c2dd3::t_e44d58eac54ad3 327-329,331-333,344-346,348-350
+  s_a13c6d0b6c2dd3::t_659fd8d2b88b3a 10-17,338-343,347,351-353,371-380,387-391
+  s_a13c6d0b6c2dd3::t_d641a6b96143db 120-128,324-325,330,337,354-361
+  s_a13c6d0b6c2dd3::t_7dd984e6276b3b 119,392-393
+docs/features/cli.mdx
+  s_a13c6d0b6c2dd3::t_34aca608c29282 95
+src/dao/BearerKeyDaoDbImpl.ts
+  s_a13c6d0b6c2dd3::t_62f600dbb614e2 163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0221e7547cef2cf056be0fb5485079eb54b861a0",
+  "prompts": {},
+  "sessions": {
+    "s_a13c6d0b6c2dd3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24152-a007-7b40-a8b2-4e1b2c1f2595",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

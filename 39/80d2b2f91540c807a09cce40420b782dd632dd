@@ -1,0 +1,42 @@
+docs/configuration/mcp-settings.mdx
+  h_18676a549cd52a 160
+docs/zh/configuration/mcp-settings.mdx
+  h_18676a549cd52a 155
+frontend/src/components/server-form/GraphQLConnectionFields.tsx
+  h_18676a549cd52a 126-129,171-193,195-213
+frontend/src/utils/graphqlSourceAnalysis.ts
+  h_18676a549cd52a 9-12,23,25-26,47-48,50-52,57-61
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 255-261
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 169-179
+src/clients/__tests__/graphql-client.test.ts
+  h_18676a549cd52a 356-366
+src/clients/graphql.ts
+  h_18676a549cd52a 60-65
+src/services/graphqlToolStatsService.ts
+  h_18676a549cd52a 7-9
+src/services/mcpService.ts
+  h_18676a549cd52a 4826-4840
+src/utils/__tests__/graphqlTools.test.ts
+  h_18676a549cd52a 52-68,83,106,114-121,125,136-144,147-148
+src/utils/graphqlTools.ts
+  h_18676a549cd52a 170,288,293,296-298,303,308,313,316,321,337-343,346-353,388,397
+tests/frontend/graphqlSource.test.ts
+  h_18676a549cd52a 149,164-182,233-247,344-363
+tests/integration/graphql-personal-credentials.test.ts
+  h_18676a549cd52a 1-279
+tests/integration/graphql-source.test.ts
+  h_18676a549cd52a 116-121,128,135,142,144,251-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3980d2b2f91540c807a09cce40420b782dd632dd",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
