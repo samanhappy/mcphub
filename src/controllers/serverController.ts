@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
 import { withKeyedLock } from '../services/replicaLock.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
@@ -50,10 +51,7 @@ import {
   updateServerInfoVisibility,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
-import {
-  enqueueServerCleanup,
-  requestFullResync,
-} from '../services/embeddingSyncScheduler.js';
+import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
 import appConfig, { getNameSeparator } from '../config/index.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
@@ -80,7 +78,10 @@ import {
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
 } from '../utils/serverConfigPersistence.js';
-import { hasConnectionRelevantChange, type ServerRecord } from '../utils/connectionRelevantConfig.js';
+import {
+  hasConnectionRelevantChange,
+  type ServerRecord,
+} from '../utils/connectionRelevantConfig.js';
 import {
   getPrivilegedServerConfigError,
   hasAdminOnlyServerConfig,
@@ -92,10 +93,7 @@ import { isSkillImportProxy } from '../services/proxy.js';
 import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
-import {
-  normalizeAuditRetentionDays,
-  recordAuditEvent,
-} from '../services/auditService.js';
+import { normalizeAuditRetentionDays, recordAuditEvent } from '../services/auditService.js';
 
 const SERVER_AUDIT_FIELDS = new Set([
   'name',
@@ -180,7 +178,6 @@ type DescribableConfig = Record<
   string,
   { enabled: boolean; description?: string; hiddenParams?: string[] }
 >;
-
 
 type RequestUser = {
   username: string;
@@ -267,7 +264,8 @@ const assignServerOwner = (req: Request, config: ServerConfig, existing?: Server
   const currentUser = getRequestUser(req);
   delete config.requiresStdioOwnerGrant;
   if (isStdioServerConfig(config) || existing?.requiresStdioOwnerGrant === true) {
-    config.requiresStdioOwnerGrant = isStdioServerConfig(config) && Boolean(currentUser && !currentUser.isAdmin);
+    config.requiresStdioOwnerGrant =
+      isStdioServerConfig(config) && Boolean(currentUser && !currentUser.isAdmin);
   }
   if (!currentUser) {
     return;
@@ -306,8 +304,6 @@ const clearDescriptionOverride = (
 
   return nextItems;
 };
-
-
 
 export const getAllServers = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -520,6 +516,16 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
           ? {
               smartRouting: {
                 ...systemConfig.smartRouting,
+                ...(smartRoutingEnvOverriddenFields.some(
+                  ({ field }) => field === 'embeddingProvider',
+                )
+                  ? { embeddingProvider: effectiveSmartRoutingConfig.embeddingProvider }
+                  : {}),
+                ...(smartRoutingEnvOverriddenFields.some(({ field }) => field === 'embeddingModel')
+                  ? { embeddingModel: effectiveSmartRoutingConfig.embeddingModel }
+                  : {}),
+                googleCloudProject: effectiveSmartRoutingConfig.googleCloudProject,
+                googleCloudLocation: effectiveSmartRoutingConfig.googleCloudLocation,
                 codeMode: normalizeCodeModeConfig(
                   systemConfig.smartRouting.codeMode ?? effectiveSmartRoutingConfig.codeMode,
                 ),
@@ -559,7 +565,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
               systemConfig: {
                 install: {
                   baseUrl: systemConfigForResponse.install?.baseUrl,
-                  allowUserSkillImport: systemConfigForResponse.install?.allowUserSkillImport === true,
+                  allowUserSkillImport:
+                    systemConfigForResponse.install?.allowUserSkillImport === true,
                 },
               },
               bearerKeys: settings.bearerKeys?.filter(
@@ -631,9 +638,10 @@ export const previewOpenApiToolStatsHandler = async (
     if (!usedSavedValues) logger.warn('Failed to preview OpenAPI tool stats:', error);
     res.status(400).json({
       success: false,
-      message: !usedSavedValues && error instanceof Error
-        ? error.message
-        : 'Failed to analyze OpenAPI specification',
+      message:
+        !usedSavedValues && error instanceof Error
+          ? error.message
+          : 'Failed to analyze OpenAPI specification',
     });
   }
 };
@@ -1168,7 +1176,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
 
     const normalizedConfig = normalizeServerConfigForPersistence(
       applyServerValueUpdates(
-        { ...config, visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined) },
+        {
+          ...config,
+          visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined),
+        },
         existingServer,
       ),
     );
@@ -1381,10 +1392,7 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
     // in-memory access metadata without tearing down the runtime. This covers
     // visibility/sharedWithUsers edits, description-only edits, owner changes,
     // and no-op edits alike - none of them need a reconnect.
-    const updatedFields = [
-      ...Object.keys(config),
-      ...(isRenaming ? ['name'] : []),
-    ];
+    const updatedFields = [...Object.keys(config), ...(isRenaming ? ['name'] : [])];
 
     if (!isRenaming && !hasConnectionRelevantChange(existingServer, normalizedConfig)) {
       const serverDao = getServerDao();
@@ -1773,13 +1781,11 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
         (pattern) => typeof pattern !== 'string' || !pattern.trim() || pattern.length > 256,
       )
     ) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message:
-            'Provide enabled (boolean) and 1–100 non-empty tool names or patterns (up to 256 characters each)',
-        });
+      res.status(400).json({
+        success: false,
+        message:
+          'Provide enabled (boolean) and 1–100 non-empty tool names or patterns (up to 256 characters each)',
+      });
       return;
     }
     const server = await loadAuthorizedServer(req, res, serverName);
@@ -1798,18 +1804,17 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
       } catch {
         res.status(409).json({
           success: false,
-          message: 'Personal tool inventory is unavailable; connect with your personal authentication first',
+          message:
+            'Personal tool inventory is unavailable; connect with your personal authentication first',
         });
         return;
       }
     }
     if (!inventory) {
-      res
-        .status(409)
-        .json({
-          success: false,
-          message: 'Server tool inventory is unavailable; connect the server first',
-        });
+      res.status(409).json({
+        success: false,
+        message: 'Server tool inventory is unavailable; connect the server first',
+      });
       return;
     }
     const runtimeNames = inventory.map((tool) => tool.name);
@@ -2006,12 +2011,7 @@ const respondToStagingUpdate = (
 export const updateToolFileStaging = async (req: Request, res: Response): Promise<void> => {
   try {
     const serverName = decodeURIComponent(req.params.name);
-    const {
-      tool,
-      enabled,
-      inputParams,
-      outputParams,
-    } = (req.body ?? {}) as {
+    const { tool, enabled, inputParams, outputParams } = (req.body ?? {}) as {
       tool?: unknown;
       enabled?: unknown;
       inputParams?: unknown;
@@ -2146,8 +2146,7 @@ export const updateServerStaging = async (req: Request, res: Response): Promise<
     const existing = server.staging ?? {};
     const staging = normalizeServerStaging({
       shared: shared !== undefined ? shared : existing.shared,
-      adapter:
-        adapter === undefined ? existing.adapter : adapter === null ? undefined : adapter,
+      adapter: adapter === undefined ? existing.adapter : adapter === null ? undefined : adapter,
     });
     assertStagingConfigConsistent({ ...server, staging });
 
@@ -2267,7 +2266,9 @@ export const updateToolResultCompression = async (req: Request, res: Response): 
       return;
     }
     if (typeof disableResultCompression !== 'boolean') {
-      res.status(400).json({ success: false, message: 'disableResultCompression must be a boolean' });
+      res
+        .status(400)
+        .json({ success: false, message: 'disableResultCompression must be a boolean' });
       return;
     }
 
@@ -2551,12 +2552,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       dashboardName !== undefined &&
       (typeof dashboardName !== 'string' || dashboardName.trim().length > 100)
     ) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: 'dashboardName must be a string of at most 100 characters',
-        });
+      res.status(400).json({
+        success: false,
+        message: 'dashboardName must be a string of at most 100 characters',
+      });
       return;
     }
     if (
@@ -2615,6 +2614,30 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
     const { smartRouting } = migrateLegacySmartRoutingConfig(requestSmartRouting);
 
+    // Validate before merging: the effective config and the write path must
+    // interpret every field that controls Google Cloud validation identically.
+    if (smartRouting) {
+      const fieldTypes = [
+        ['enabled', 'boolean'],
+        ['embeddingProvider', 'string'],
+        ['googleCloudProject', 'string'],
+        ['googleCloudLocation', 'string'],
+        ['embeddingModel', 'string'],
+      ] as const;
+      for (const [field, expectedType] of fieldTypes) {
+        if (
+          Object.prototype.hasOwnProperty.call(smartRouting, field) &&
+          typeof smartRouting[field] !== expectedType
+        ) {
+          res.status(400).json({
+            success: false,
+            message: `smartRouting.${field} must be a ${expectedType}`,
+          });
+          return;
+        }
+      }
+    }
+
     let fileStagingUpdate: ReturnType<typeof normalizeFileStagingSettings>;
     try {
       fileStagingUpdate = normalizeFileStagingSettings(requestFileStaging);
@@ -2650,6 +2673,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof smartRouting.basePacingDelayMs === 'number' ||
         smartRouting.basePacingDelayMs === null ||
         typeof smartRouting.embeddingProvider === 'string' ||
+        typeof smartRouting.googleCloudProject === 'string' ||
+        typeof smartRouting.googleCloudLocation === 'string' ||
         typeof smartRouting.embeddingEncodingFormat === 'string' ||
         typeof smartRouting.embeddingDimensions === 'number' ||
         smartRouting.embeddingDimensions === null ||
@@ -2784,6 +2809,28 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     // Get system config from DAO (supports both file and database modes)
     const systemConfigDao = getSystemConfigDao();
     let systemConfig = await systemConfigDao.get();
+
+    // Validate the merged configuration before mutating the file-backed DAO's
+    // cached object. Environment overrides use the same resolver as runtime.
+    if (smartRouting) {
+      const effective = await getSmartRoutingConfig({
+        ...systemConfig?.smartRouting,
+        ...smartRouting,
+      });
+      if (
+        effective.enabled &&
+        effective.embeddingProvider === 'google_gemini' &&
+        (!effective.googleCloudProject?.trim() ||
+          !effective.googleCloudLocation?.trim() ||
+          !effective.embeddingModel?.trim())
+      ) {
+        res.status(400).json({
+          message:
+            'Smart routing with Google Cloud Gemini requires project, location, and embedding model.',
+        });
+        return;
+      }
+    }
 
     if (!systemConfig) {
       systemConfig = {
@@ -2976,9 +3023,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
     if (smartRouting) {
       if (typeof smartRouting.embeddingProvider === 'string') {
-        const normalized = smartRouting.embeddingProvider.trim().toLowerCase();
-        systemConfig.smartRouting.embeddingProvider =
-          normalized === 'azure' || normalized === 'azure_openai' ? 'azure_openai' : 'openai';
+        systemConfig.smartRouting.embeddingProvider = normalizeEmbeddingProvider(
+          smartRouting.embeddingProvider,
+        );
       }
 
       if (typeof smartRouting.embeddingEncodingFormat === 'string') {
@@ -3016,12 +3063,37 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             return;
           }
 
-          const effectiveProvider =
+          const effectiveProviderRaw =
+            process.env.SMART_ROUTING_EMBEDDING_PROVIDER ||
             (typeof smartRouting.embeddingProvider === 'string'
               ? smartRouting.embeddingProvider
-              : systemConfig.smartRouting.embeddingProvider) || 'openai';
+              : systemConfig.smartRouting.embeddingProvider) ||
+            'openai';
+          const effectiveProvider = normalizeEmbeddingProvider(effectiveProviderRaw);
 
-          if (effectiveProvider === 'azure_openai') {
+          if (effectiveProvider === 'google_gemini') {
+            const project =
+              process.env.GOOGLE_CLOUD_PROJECT ||
+              smartRouting.googleCloudProject ||
+              systemConfig.smartRouting.googleCloudProject;
+            const location =
+              process.env.GOOGLE_CLOUD_LOCATION ||
+              smartRouting.googleCloudLocation ||
+              systemConfig.smartRouting.googleCloudLocation ||
+              'us-central1';
+            const model =
+              process.env.EMBEDDING_MODEL ||
+              process.env.OPENAI_API_EMBEDDING_MODEL ||
+              smartRouting.embeddingModel ||
+              systemConfig.smartRouting.embeddingModel;
+            if (!project?.trim() || !location?.trim() || !model?.trim()) {
+              res.status(400).json({
+                message:
+                  'Smart routing with Google Cloud Gemini requires project, location, and embedding model.',
+              });
+              return;
+            }
+          } else if (effectiveProvider === 'azure_openai') {
             const currentAzureEndpoint =
               smartRouting.azureOpenaiEndpoint || systemConfig.smartRouting.azureOpenaiEndpoint;
             const currentAzureKey =
@@ -3081,6 +3153,12 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.smartRouting.basePacingDelayMs = Math.floor(smartRouting.basePacingDelayMs);
       } else if (smartRouting.basePacingDelayMs === null) {
         systemConfig.smartRouting.basePacingDelayMs = undefined;
+      }
+      if (typeof smartRouting.googleCloudProject === 'string') {
+        systemConfig.smartRouting.googleCloudProject = smartRouting.googleCloudProject.trim();
+      }
+      if (typeof smartRouting.googleCloudLocation === 'string') {
+        systemConfig.smartRouting.googleCloudLocation = smartRouting.googleCloudLocation.trim();
       }
       if (typeof smartRouting.llmProviderBaseUrl === 'string') {
         systemConfig.smartRouting.llmProviderBaseUrl = smartRouting.llmProviderBaseUrl?.trim();
@@ -3240,6 +3318,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         previousSmartRoutingConfig.dbUrl !== systemConfig.smartRouting.dbUrl ||
         previousSmartRoutingConfig.embeddingProvider !==
           systemConfig.smartRouting.embeddingProvider ||
+        previousSmartRoutingConfig.googleCloudProject !==
+          systemConfig.smartRouting.googleCloudProject ||
+        previousSmartRoutingConfig.googleCloudLocation !==
+          systemConfig.smartRouting.googleCloudLocation ||
         previousSmartRoutingConfig.embeddingEncodingFormat !==
           systemConfig.smartRouting.embeddingEncodingFormat ||
         previousSmartRoutingConfig.embeddingDimensions !==

@@ -14,6 +14,7 @@ const mockFindUserByUsername = jest.fn();
 const mockRequireAdmin = jest.fn();
 
 jest.mock('../../src/utils/smartRouting.js', () => ({
+  ...jest.requireActual('../../src/utils/smartRouting.js'),
   getSmartRoutingConfig: mockGetSmartRoutingConfig,
 }));
 

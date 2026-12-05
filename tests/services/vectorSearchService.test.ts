@@ -1,3 +1,8 @@
+const mockGoogleCloudEmbedding = jest.fn();
+jest.mock('../../src/services/googleCloudEmbeddingService.js', () => ({
+  generateGoogleCloudEmbedding: mockGoogleCloudEmbedding,
+}));
+
 const mockVectorRepository = {
   countByServerNameAndModel: jest.fn(),
   getToolIdentityByServerNameAndModel: jest.fn(),
@@ -42,6 +47,7 @@ jest.mock('../../src/db/connection.js', () => ({
 }));
 
 jest.mock('../../src/utils/smartRouting.js', () => ({
+  ...jest.requireActual('../../src/utils/smartRouting.js'),
   getSmartRoutingConfig: mockGetSmartRoutingConfig,
 }));
 
@@ -84,6 +90,56 @@ import { QueryEmbeddingCache } from '../../src/services/queryEmbeddingCache.js';
 import { createHash } from 'node:crypto';
 
 describe('vectorSearchService', () => {
+  it('uses Google Cloud ADC for query embeddings and caches by project and location', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'nitraai',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    mockGoogleCloudEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
+    mockVectorRepository.searchSimilar.mockResolvedValue([]);
+    await searchToolsByVector('find pod logs');
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(1);
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledWith('find pod logs', 'query', {
+      project: 'nitraai',
+      location: 'us-central1',
+      model: 'gemini-embedding-001',
+      dimensions: 768,
+    });
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'another-project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(2);
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'another-project',
+      googleCloudLocation: 'europe-west4',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(3);
+    expect(mockGoogleCloudEmbedding).toHaveBeenLastCalledWith(
+      'find pod logs',
+      'query',
+      expect.objectContaining({ project: 'another-project', location: 'europe-west4' }),
+    );
+  });
+
   beforeEach(() => {
     clearQueryEmbeddingCache();
     jest.clearAllMocks();
@@ -271,6 +327,7 @@ describe('vectorSearchService', () => {
       ['tool'],
       ['chat'],
       ['chat:chat-read'],
+      'text-embedding-3-small',
     );
     mockVectorRepository.searchSimilar.mockClear();
     expect(await searchToolsByVector('read messages', 1, 0.3, ['chat'], [])).toEqual([]);
@@ -1041,10 +1098,10 @@ describe('vectorSearchService', () => {
       expect(mockEmbeddingCreate).toHaveBeenCalledTimes(1);
       const vector = [0.6, 0.8];
       expect(mockVectorRepository.searchSimilar.mock.calls).toEqual([
-        [vector, 5, 0.3, ['tool'], ['files'], ['files:files::list']],
-        [vector, 50, 0.1, ['server'], ['files']],
-        [vector, 5, 0.3, ['tool'], ['backup'], ['backup:backup::find']],
-        [vector, 50, 0.1, ['server'], ['backup']],
+        [vector, 5, 0.3, ['tool'], ['files'], ['files:files::list'], 'text-embedding-3-small'],
+        [vector, 50, 0.1, ['server'], ['files'], undefined, 'text-embedding-3-small'],
+        [vector, 5, 0.3, ['tool'], ['backup'], ['backup:backup::find'], 'text-embedding-3-small'],
+        [vector, 50, 0.1, ['server'], ['backup'], undefined, 'text-embedding-3-small'],
       ]);
     });
 
@@ -1261,6 +1318,7 @@ describe('vectorSearchService', () => {
         ['tool'],
         undefined,
         undefined,
+        'text-embedding-3-small',
       );
     });
 
@@ -1373,6 +1431,7 @@ describe('vectorSearchService', () => {
         ['tool'],
         undefined,
         undefined,
+        'text-embedding-3-small',
       );
     });
 
