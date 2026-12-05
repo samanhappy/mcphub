@@ -189,11 +189,24 @@ beforeAll(async () => {
   app.post('/messages', mcpConnectionRateLimiter, sseUserContextMiddleware, handleSseMessage);
   app.get(
     ['/openapi/openapi.json', '/openapi/openapi.yaml', '/openapi/:group/openapi.json'],
+    mcpConnectionRateLimiter,
     getScopedOpenAPISpec,
   );
-  app.get('/openapi/tools/:serverName/:toolName', executeScopedOpenAPITool);
-  app.post('/openapi/tools/:serverName/:toolName', executeScopedOpenAPITool);
-  app.get('/openapi/:group/tools/:serverName/:toolName', executeScopedOpenAPITool);
+  app.get(
+    '/openapi/tools/:serverName/:toolName',
+    mcpConnectionRateLimiter,
+    executeScopedOpenAPITool,
+  );
+  app.post(
+    '/openapi/tools/:serverName/:toolName',
+    mcpConnectionRateLimiter,
+    executeScopedOpenAPITool,
+  );
+  app.get(
+    '/openapi/:group/tools/:serverName/:toolName',
+    mcpConnectionRateLimiter,
+    executeScopedOpenAPITool,
+  );
   server = await new Promise<HttpServer>((resolve) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
