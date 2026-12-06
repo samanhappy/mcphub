@@ -28,6 +28,7 @@ Claude Code、Cursor、Cherry Studio、OpenWebUI、その他 MCP 互換アプリ
 ### 一度つなげば、どこからでも使える
 
 - **Smart Routing** ⭐ - ベクトル意味検索を使った AI 駆動のツール探索（[詳細](https://docs.mcphub.app/features/smart-routing)）
+- **Code Mode** - Smart Routing のオプトイン機能。モデルが書いた短い JavaScript をサンドボックスで実行してツールを検索・呼び出し、最終結果だけを返すことで往復回数とトークンを削減（[詳細](https://docs.mcphub.app/features/code-mode)）
 - **統合 MCP ゲートウェイ** - 接続した全サーバーを安定した MCP エンドポイント経由で公開。グループ用・個別サーバー用のルートも含む
 - **サーバーエイリアスとルーティング** - エイリアスを定義し、クライアントを全サーバー、特定のグループ、個別サーバー、またはスマートルーティングへ振り分け
 - **SSE / Streamable HTTP / stdio 対応** - 対応トランスポートでローカル／リモートの MCP サーバーに接続
@@ -154,6 +155,7 @@ http://localhost:3000/mcp/$smart/{group}  # Smart routing within group
 | [Database Mode](https://docs.mcphub.app/configuration/database-configuration)            | 本番向け PostgreSQL セットアップ  |
 | [OAuth](https://docs.mcphub.app/features/oauth)                                          | OAuth 2.0 クライアント／サーバーのセットアップ |
 | [Smart Routing](https://docs.mcphub.app/features/smart-routing)                          | AI 駆動のツール探索               |
+| [Code Mode](https://docs.mcphub.app/features/code-mode)                                  | JS サンドボックスでツールを編成         |
 | [MCP Apps](https://docs.mcphub.app/features/mcp-apps)                                    | インタラクティブ Apps の透過プロキシ |
 | [CLI Guide](https://docs.mcphub.app/features/cli)                                        | ターミナルからハブを管理・呼び出し |
 | [Docker Setup](https://docs.mcphub.app/configuration/docker-setup)                       | Docker デプロイガイド             |

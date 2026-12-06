@@ -28,6 +28,7 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 ### 一次连接，随处暴露
 
 - **智能路由** ⭐ - 基于向量语义搜索的 AI 工具发现 ([了解更多](https://docs.mcphub.app/zh/features/smart-routing))
+- **代码模式（Code Mode）** - 智能路由的可选功能：模型编写一段 JavaScript，在沙箱中搜索并调用工具，只返回最终结果，减少往返次数和 token 消耗 ([了解更多](https://docs.mcphub.app/zh/features/code-mode))
 - **统一 MCP 网关** - 通过稳定的 MCP 端点暴露所有已连接的服务器，也支持分组和单服务器路由
 - **服务器别名与路由** - 设置别名，并将客户端路由到所有服务器、指定分组、单个服务器或智能路由
 - **SSE / Streamable HTTP / stdio 支持** - 通过支持的传输方式连接本地和远程 MCP 服务器
@@ -148,6 +149,7 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
 | [数据库模式](https://docs.mcphub.app/zh/configuration/database-configuration) | PostgreSQL 生产环境配置      |
 | [OAuth](https://docs.mcphub.app/zh/features/oauth)                            | OAuth 2.0 客户端和服务端配置 |
 | [智能路由](https://docs.mcphub.app/zh/features/smart-routing)                 | AI 驱动的工具发现            |
+| [代码模式](https://docs.mcphub.app/zh/features/code-mode)                     | 在 JS 沙箱中编排工具调用        |
 | [CLI 指南](https://docs.mcphub.app/zh/features/cli)                           | 终端管理与工具调用           |
 | [Docker 部署](https://docs.mcphub.app/zh/configuration/docker-setup)          | Docker 部署指南              |
 
