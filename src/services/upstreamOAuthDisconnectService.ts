@@ -5,6 +5,13 @@ import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { getRegisteredClient, removeRegisteredClient } from './oauthClientRegistration.js';
 import { clearOAuthData, loadServerConfig } from './oauthSettingsStore.js';
 import { getServerByName, reconnectServer, resetServerOAuthConnection } from './mcpService.js';
+import { hasPersonalOAuth } from './personalOAuthService.js';
+import { expandServerConfig } from './serverConfigEnvironment.js';
+import {
+  MCPHubOAuthProvider,
+  OAuthAuthorizationRequiredError,
+  OAuthDiscoveryUnavailableError,
+} from './mcpOAuthProvider.js';
 
 export type UpstreamOAuthDisconnectScope = 'tokens' | 'all';
 import { logger } from '../utils/logger.js';
@@ -134,14 +141,18 @@ export const canServerOwnerReachInternalUrls = async (serverConfig: ServerConfig
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const waitForFreshAuthorizationUrl = async (serverName: string): Promise<void> => {
+const waitForFreshAuthorizationUrl = async (
+  serverName: string,
+): Promise<ReturnType<typeof getServerByName>> => {
   const deadline = Date.now() + OAUTH_RECONNECT_WAIT_TIMEOUT_MS;
+  let lastServerInfo: ReturnType<typeof getServerByName>;
 
   while (Date.now() <= deadline) {
     const serverInfo = getServerByName(serverName);
+    lastServerInfo = serverInfo;
 
     if (serverInfo?.status === 'oauth_required' && serverInfo.oauth?.authorizationUrl) {
-      return;
+      return serverInfo;
     }
 
     if (
@@ -149,10 +160,49 @@ const waitForFreshAuthorizationUrl = async (serverName: string): Promise<void> =
       serverInfo.status !== 'connecting' &&
       serverInfo.status !== 'oauth_required'
     ) {
-      return;
+      return serverInfo;
     }
 
     await sleep(OAUTH_RECONNECT_WAIT_INTERVAL_MS);
+  }
+
+  return lastServerInfo;
+};
+
+const startSharedMcpAuthorizationIfNeeded = async (
+  serverName: string,
+  serverInfo: ReturnType<typeof getServerByName>,
+): Promise<void> => {
+  if (serverInfo?.status !== 'connected' || serverInfo.oauth?.authorizationUrl) {
+    return;
+  }
+
+  const latestConfig = await loadServerConfig(serverName);
+  if (
+    !latestConfig?.url ||
+    latestConfig.type === 'openapi' ||
+    hasPersonalOAuth(latestConfig) ||
+    latestConfig.oauth?.accessToken
+  ) {
+    return;
+  }
+
+  const expandedConfig = await expandServerConfig(latestConfig);
+  const provider = await MCPHubOAuthProvider.create(serverName, expandedConfig, {});
+
+  try {
+    await provider.startMcpAuthorization();
+  } catch (error) {
+    if (error instanceof OAuthAuthorizationRequiredError) {
+      return;
+    }
+    if (error instanceof OAuthDiscoveryUnavailableError) {
+      logger.warn('OAuth discovery unavailable while restarting authorization after disconnect', {
+        serverName,
+      });
+      return;
+    }
+    throw error;
   }
 };
 
@@ -164,7 +214,8 @@ const restartServerOAuthFlow = async (serverName: string): Promise<void> => {
 
   try {
     await reconnectServer(serverName);
-    await waitForFreshAuthorizationUrl(serverName);
+    const serverInfo = await waitForFreshAuthorizationUrl(serverName);
+    await startSharedMcpAuthorizationIfNeeded(serverName, serverInfo);
   } catch (error) {
     logger.warn('Failed to restart upstream OAuth authorization after disconnect', {
       serverName,

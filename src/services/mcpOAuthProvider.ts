@@ -721,15 +721,17 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
         if (this.explicitAuthorization) {
           pendingUpdate.clientContinuation = this.explicitAuthorization.clientContinuation;
         }
-        const updatedConfig =
-          this.personal && this.pendingClient
-            ? await this.personal.updatePendingAuthorization(this.serverName, pendingUpdate, {
-                clientId: this.pendingClient.client_id,
-                clientSecret: this.pendingClient.client_secret,
-                scopes:
-                  this.pendingClient.scope?.trim().split(/\s+/) || this.serverConfig.oauth?.scopes,
-              })
-            : await this.settings.updatePendingAuthorization(this.serverName, pendingUpdate);
+        const pendingClientScope = this.pendingClient?.scope?.trim();
+        const updatedConfig = this.pendingClient
+          ? await this.settings.updatePendingAuthorization(this.serverName, pendingUpdate, {
+              clientId: this.pendingClient.client_id,
+              clientSecret: this.pendingClient.client_secret,
+              scopes:
+                pendingClientScope && pendingClientScope.length > 0
+                  ? pendingClientScope.split(/\s+/).filter((value) => value.length > 0)
+                  : this.serverConfig.oauth?.scopes,
+            })
+          : await this.settings.updatePendingAuthorization(this.serverName, pendingUpdate);
         if (updatedConfig) {
           this.serverConfig = updatedConfig;
         }
