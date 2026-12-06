@@ -71,13 +71,6 @@ jobs:
       - name: Run tests
         run: pnpm test:ci --shard=${{ matrix.shard }}/3
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          file: ./coverage/lcov.info
-          flags: unittests
-          name: codecov-umbrella
-
   # build:
   #   runs-on: ubuntu-latest
   #   needs: test
