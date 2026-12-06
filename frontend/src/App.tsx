@@ -92,19 +92,19 @@ function App() {
                         <Route path="/oauth-applications" element={<OAuthApprovalsPage />} />
                         <Route path="/passkeys" element={<PasskeysPage />} />
                         <Route path="/credentials" element={<CredentialsPage />} />
-                        <Route element={<ProtectedRoute canAccess={canViewServers} />}>
+                        <Route element={<ProtectedRoute canAccess={canViewServers} waitForCapabilities={false} />}>
                           <Route path="/servers" element={<ServersPage />} />
                         </Route>
-                        <Route element={<ProtectedRoute canAccess={canViewGroups} />}>
+                        <Route element={<ProtectedRoute canAccess={canViewGroups} waitForCapabilities={false} />}>
                           <Route path="/groups" element={<GroupsPage />} />
                         </Route>
-                        <Route element={<ProtectedRoute canAccess={canViewPrompts} />}>
+                        <Route element={<ProtectedRoute canAccess={canViewPrompts} waitForCapabilities={false} />}>
                           <Route path="/prompts" element={<PromptsPage />} />
                         </Route>
-                        <Route element={<ProtectedRoute canAccess={canViewResources} />}>
+                        <Route element={<ProtectedRoute canAccess={canViewResources} waitForCapabilities={false} />}>
                           <Route path="/resources" element={<ResourcesPage />} />
                         </Route>
-                        <Route element={<ProtectedRoute canAccess={canViewMarket} />}>
+                        <Route element={<ProtectedRoute canAccess={canViewMarket} waitForCapabilities={false} />}>
                           <Route path="/market" element={<MarketPage />} />
                           <Route path="/market/:serverName" element={<MarketPage />} />
                         </Route>

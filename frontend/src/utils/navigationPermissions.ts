@@ -54,6 +54,8 @@ export const canViewGroups = (user: NavigationUser, capabilities?: CapabilityMap
   Boolean(user) && (Boolean(user?.isAdmin) || anyCapability(capabilities, ['group.read']));
 
 // The market page browses three catalogs, so any one of them keeps the entry.
+// The API still gates each catalog, so a caller holding only one of them may
+// see a page whose other requests are refused.
 export const canViewMarket = (user: NavigationUser, capabilities?: CapabilityMap | null): boolean =>
   Boolean(user) &&
   (Boolean(user?.isAdmin) ||
