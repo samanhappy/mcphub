@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserData } from '@/hooks/useUserData';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { useRoleControl } from '@/roles/useRoleControl';
 import { UserFormData } from '@/types';
 import {
   validatePasswordStrength,
@@ -16,6 +17,7 @@ interface AddUserFormProps {
 const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
   const { t } = useTranslation();
   const { createUser } = useUserData();
+  const { state: roleState, selectedRole, rolePayload, selectRole } = useRoleControl();
   const [error, setError] = useState<string | null>(null);
   const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -23,13 +25,17 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
   const [formData, setFormData] = useState<UserFormData>({
     username: '',
     password: '',
-    isAdmin: false,
     allowStdioInstall: false,
     email: '',
   });
   const [stdioRiskConfirmed, setStdioRiskConfirmed] = useState(false);
 
-  const requiresStdioConfirmation = !formData.isAdmin && Boolean(formData.allowStdioInstall);
+  const roleIsAdministrator = Boolean(selectedRole?.isAdministrator);
+  const requiresStdioConfirmation = !roleIsAdministrator && Boolean(formData.allowStdioInstall);
+  const roleUnavailable = roleState.status === 'unavailable';
+  // A user must never be created without a role the operator could see, so a
+  // missing role payload blocks creation instead of guessing.
+  const roleMissing = rolePayload === null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +49,11 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
 
     if (!formData.password.trim()) {
       setError(t('users.passwordRequired'));
+      return;
+    }
+
+    if (roleMissing) {
+      setError(roleUnavailable ? t('users.roleUnavailable') : t('users.roleSelectPlaceholder'));
       return;
     }
 
@@ -61,15 +72,20 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
     setIsSubmitting(true);
 
     try {
-      const result = await createUser(formData);
-      if (result?.success) {
-        onAdd();
-      } else if (result?.errors?.length) {
-        setError(result.message || t('auth.passwordStrengthError'));
-        setPasswordErrors(mapBackendPasswordErrors(result.errors).map((key) => t(key)));
-      } else {
-        setError(result?.message || t('users.createError'));
+      // The role fields come from the active provider and travel in this same
+      // request, so creating a user with a role costs no extra call.
+      const result = await createUser({ ...formData, ...rolePayload });
+      if (!result?.success) {
+        if (result?.errors?.length) {
+          setError(result.message || t('auth.passwordStrengthError'));
+          setPasswordErrors(mapBackendPasswordErrors(result.errors).map((key) => t(key)));
+        } else {
+          setError(result?.message || t('users.createError'));
+        }
+        return;
       }
+
+      onAdd();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('users.createError'));
     } finally {
@@ -159,23 +175,34 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
               </p>
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
-              <Switch
-                id="isAdmin"
-                size="compact"
-                checked={formData.isAdmin}
-                onCheckedChange={(checked) => {
-                  setFormData((prev) => ({ ...prev, isAdmin: checked }));
-                  if (checked) setStdioRiskConfirmed(false);
-                }}
-                disabled={isSubmitting}
-              />
-              <label
-                htmlFor="isAdmin"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
-              >
-                {t('users.adminRole')}
+            <div>
+              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
+                {t('users.role')}
               </label>
+              <select
+                id="role"
+                className="hub-input w-full"
+                value={roleState.status === 'ready' ? (roleState.selectedRoleId ?? '') : ''}
+                onChange={(e) => selectRole(e.target.value)}
+                disabled={isSubmitting || roleState.status !== 'ready'}
+              >
+                {roleState.status === 'ready' && roleState.selectedRoleId === null && (
+                  <option value="" disabled>
+                    {t('users.roleSelectPlaceholder')}
+                  </option>
+                )}
+                {roleState.status === 'ready' &&
+                  roleState.roles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.labelKey ? t(role.labelKey) : role.name}
+                    </option>
+                  ))}
+              </select>
+              {roleUnavailable && (
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {t('users.roleUnavailable')}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2 pt-1">
@@ -184,12 +211,12 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
                   <Switch
                     id="allowStdioInstall"
                     size="compact"
-                    checked={formData.isAdmin || Boolean(formData.allowStdioInstall)}
+                    checked={roleIsAdministrator || Boolean(formData.allowStdioInstall)}
                     onCheckedChange={(checked) => {
                       setFormData((prev) => ({ ...prev, allowStdioInstall: checked }));
                       if (!checked) setStdioRiskConfirmed(false);
                     }}
-                    disabled={isSubmitting || formData.isAdmin}
+                    disabled={isSubmitting || roleIsAdministrator}
                     aria-describedby="allowStdioInstall-hint"
                   />
                 </div>
@@ -201,7 +228,7 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
                     {t('users.allowStdioInstall')}
                   </label>
                   <p id="allowStdioInstall-hint" className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                    {formData.isAdmin
+                    {roleIsAdministrator
                       ? t('users.allowStdioInstallAdminNote')
                       : t('users.allowStdioInstallHint')}
                   </p>
@@ -240,7 +267,9 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
             <button
               type="submit"
               className="hub-btn primary"
-              disabled={isSubmitting || (requiresStdioConfirmation && !stdioRiskConfirmed)}
+              disabled={
+                isSubmitting || roleMissing || (requiresStdioConfirmation && !stdioRiskConfirmed)
+              }
             >
               {isSubmitting && (
                 <svg

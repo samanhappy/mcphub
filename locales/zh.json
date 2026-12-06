@@ -1600,7 +1600,6 @@
     "newPassword": "新密码",
     "confirmPassword": "确认密码",
     "changePassword": "修改密码",
-    "adminRole": "管理员",
     "allowStdioInstall": "允许安装 stdio 服务器",
     "allowStdioInstallHint": "允许该用户创建和管理自己的本地 stdio 服务器，而不授予管理员可见性或管理权限。",
     "allowStdioInstallAdminNote": "管理员默认拥有创建和管理 stdio 服务器的权限。",
@@ -1634,7 +1633,9 @@
     "statsError": "获取用户统计失败",
     "deleteConfirmation": "您确定要删除用户 '{{username}}' 吗？此操作无法撤消。",
     "confirmDelete": "删除用户",
-    "deleteWarning": "您确定要删除用户 '{{username}}' 吗？此操作无法撤消。"
+    "deleteWarning": "您确定要删除用户 '{{username}}' 吗？此操作无法撤消。",
+    "roleSelectPlaceholder": "选择角色",
+    "roleUnavailable": "角色当前不可用，未应用任何角色变更。"
   },
   "api": {
     "errors": {

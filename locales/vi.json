@@ -1597,7 +1597,6 @@
     "newPassword": "Mật khẩu mới",
     "confirmPassword": "Xác nhận Mật khẩu",
     "changePassword": "Đổi Mật khẩu",
-    "adminRole": "Quản trị viên (Administrator)",
     "allowStdioInstall": "Cho phép máy chủ stdio",
     "allowStdioInstallHint": "Cho phép người dùng này tạo và quản lý máy chủ stdio cục bộ của riêng họ mà không cấp quyền xem của quản trị viên.",
     "allowStdioInstallAdminNote": "Quản trị viên đã có sẵn quyền tạo và quản lý máy chủ stdio.",
@@ -1631,7 +1630,9 @@
     "statsError": "Lấy số liệu thống kê người dùng thất bại",
     "deleteConfirmation": "Bạn có chắc chắn muốn xóa người dùng '{{username}}'? Hành động này không thể hoàn tác.",
     "confirmDelete": "Xóa Người dùng",
-    "deleteWarning": "Bạn có chắc chắn muốn xóa người dùng '{{username}}'? Hành động này không thể hoàn tác."
+    "deleteWarning": "Bạn có chắc chắn muốn xóa người dùng '{{username}}'? Hành động này không thể hoàn tác.",
+    "roleSelectPlaceholder": "Chọn một vai trò",
+    "roleUnavailable": "Vai trò hiện không khả dụng, nên không có thay đổi vai trò nào được áp dụng."
   },
   "api": {
     "errors": {

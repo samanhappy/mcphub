@@ -45,9 +45,36 @@ export interface FrontendExtensionNavItem {
   icon?: ComponentType<FrontendExtensionIconProps>;
   /** Match the path exactly when computing the active state. */
   end?: boolean;
+  /**
+   * Built-in navigation item this one is placed directly after, for example
+   * `users`. Must belong to the same `section`. Without it the item is appended
+   * after every built-in item of the section.
+   */
+  after?: string;
   /** Optional client-side visibility check. */
   canAccess?: FrontendExtensionAccessCheck;
 }
+
+/**
+ * Built-in sidebar items an extension item may anchor to, mapped to the section
+ * that owns them. Declared here rather than derived from the sidebar registry
+ * because that module already imports this one at runtime.
+ */
+export const ANCHORABLE_EXTENSION_NAV_ITEMS: ReadonlyMap<string, FrontendExtensionSectionId> =
+  new Map([
+    ['dashboard', 'workspace'],
+    ['servers', 'workspace'],
+    ['groups', 'workspace'],
+    ['market', 'workspace'],
+    ['prompts', 'capabilities'],
+    ['resources', 'capabilities'],
+    ['skills', 'capabilities'],
+    ['users', 'system'],
+    ['activity', 'system'],
+    ['audit', 'system'],
+    ['logs', 'system'],
+    ['settings', 'system'],
+  ]);
 
 /** Translation bundles keyed by language code (`en`, `zh`, ...). */
 export type FrontendExtensionLocales = Readonly<Record<string, Record<string, unknown>>>;
@@ -153,6 +180,19 @@ const validateExtension = (extension: FrontendExtension): void => {
       );
     }
     ownNavIds.add(item.id);
+    if (item.after) {
+      const anchorSection = ANCHORABLE_EXTENSION_NAV_ITEMS.get(item.after);
+      if (!anchorSection) {
+        throw new Error(
+          `Frontend extension "${extension.id}" navigation item "${item.id}" anchors to unknown built-in navigation item: ${item.after}`,
+        );
+      }
+      if (anchorSection !== item.section) {
+        throw new Error(
+          `Frontend extension "${extension.id}" navigation item "${item.id}" anchors to "${item.after}", which belongs to section "${anchorSection}" rather than "${item.section}"`,
+        );
+      }
+    }
   }
 
   for (const [language, bundle] of Object.entries(extension.locales ?? {})) {

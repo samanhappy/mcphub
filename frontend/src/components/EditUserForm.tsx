@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserData } from '@/hooks/useUserData';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { useRoleControl } from '@/roles/useRoleControl';
 import { User, UserUpdateData } from '@/types';
 import {
   validatePasswordStrength,
@@ -17,12 +18,17 @@ interface EditUserFormProps {
 const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
   const { t } = useTranslation();
   const { updateUser } = useUserData();
+  const {
+    state: roleState,
+    selectedRole,
+    rolePayload,
+    selectRole,
+  } = useRoleControl(user);
   const [error, setError] = useState<string | null>(null);
   const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
-    isAdmin: user.isAdmin,
     allowStdioInstall: Boolean(user.allowStdioInstall),
     email: user.email || '',
     userGroups: (user.userGroups || []).join(', '),
@@ -31,10 +37,12 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
   });
   const [stdioRiskConfirmed, setStdioRiskConfirmed] = useState(false);
 
+  const roleIsAdministrator = Boolean(selectedRole?.isAdministrator);
+
   const isGrantingStdio =
-    !user.allowStdioInstall && !formData.isAdmin && formData.allowStdioInstall;
+    !user.allowStdioInstall && !roleIsAdministrator && formData.allowStdioInstall;
   const isRevokingStdio =
-    Boolean(user.allowStdioInstall) && !formData.isAdmin && !formData.allowStdioInstall;
+    Boolean(user.allowStdioInstall) && !roleIsAdministrator && !formData.allowStdioInstall;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,8 +72,9 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
     setIsSubmitting(true);
 
     try {
-      const updateData: UserUpdateData = {
-        isAdmin: formData.isAdmin,
+      // The role fields come from the active provider and travel in this same
+      // request, so a role change costs no extra call.
+      const updateData: UserUpdateData & Record<string, unknown> = {
         allowStdioInstall: formData.allowStdioInstall,
         email: formData.email,
         userGroups: [
@@ -76,6 +85,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
               .filter(Boolean),
           ),
         ],
+        ...(rolePayload ?? {}),
       };
 
       if (formData.newPassword) {
@@ -83,14 +93,17 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
       }
 
       const result = await updateUser(user.username, updateData);
-      if (result?.success) {
-        onEdit();
-      } else if (result?.errors?.length) {
-        setError(result.message || t('auth.passwordStrengthError'));
-        setPasswordErrors(mapBackendPasswordErrors(result.errors).map((key) => t(key)));
-      } else {
-        setError(result?.message || t('users.updateError'));
+      if (!result?.success) {
+        if (result?.errors?.length) {
+          setError(result.message || t('auth.passwordStrengthError'));
+          setPasswordErrors(mapBackendPasswordErrors(result.errors).map((key) => t(key)));
+        } else {
+          setError(result?.message || t('users.updateError'));
+        }
+        return;
       }
+
+      onEdit();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('users.updateError'));
     } finally {
@@ -128,23 +141,34 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
           )}
 
           <div className="space-y-5">
-            <div className="flex items-center gap-3 pt-2">
-              <Switch
-                id="isAdmin"
-                size="compact"
-                checked={formData.isAdmin}
-                onCheckedChange={(checked) => {
-                  setFormData((prev) => ({ ...prev, isAdmin: checked }));
-                  if (checked) setStdioRiskConfirmed(false);
-                }}
-                disabled={isSubmitting}
-              />
-              <label
-                htmlFor="isAdmin"
-                className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
-              >
-                {t('users.adminRole')}
+            <div>
+              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
+                {t('users.role')}
               </label>
+              <select
+                id="role"
+                className="hub-input w-full"
+                value={roleState.status === 'ready' ? (roleState.selectedRoleId ?? '') : ''}
+                onChange={(e) => selectRole(e.target.value)}
+                disabled={isSubmitting || roleState.status !== 'ready'}
+              >
+                {roleState.status === 'ready' && roleState.selectedRoleId === null && (
+                  <option value="" disabled>
+                    {t('users.roleSelectPlaceholder')}
+                  </option>
+                )}
+                {roleState.status === 'ready' &&
+                  roleState.roles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.labelKey ? t(role.labelKey) : role.name}
+                    </option>
+                  ))}
+              </select>
+              {roleState.status === 'unavailable' && (
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {t('users.roleUnavailable')}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -153,12 +177,12 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                   <Switch
                     id="allowStdioInstall"
                     size="compact"
-                    checked={formData.isAdmin || formData.allowStdioInstall}
+                    checked={roleIsAdministrator || formData.allowStdioInstall}
                     onCheckedChange={(checked) => {
                       setFormData((prev) => ({ ...prev, allowStdioInstall: checked }));
                       if (!checked) setStdioRiskConfirmed(false);
                     }}
-                    disabled={isSubmitting || formData.isAdmin}
+                    disabled={isSubmitting || roleIsAdministrator}
                     aria-describedby="allowStdioInstall-hint"
                   />
                 </div>
@@ -170,7 +194,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                     {t('users.allowStdioInstall')}
                   </label>
                   <p id="allowStdioInstall-hint" className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                    {formData.isAdmin
+                    {roleIsAdministrator
                       ? t('users.allowStdioInstallAdminNote')
                       : t('users.allowStdioInstallHint')}
                   </p>

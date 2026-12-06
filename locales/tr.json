@@ -1595,7 +1595,6 @@
     "newPassword": "Yeni Şifre",
     "confirmPassword": "Şifreyi Onayla",
     "changePassword": "Şifre Değiştir",
-    "adminRole": "Yönetici",
     "allowStdioInstall": "stdio sunucularına izin ver",
     "allowStdioInstallHint": "Yönetici görünürlüğü vermeden kullanıcının kendi yerel stdio sunucularını oluşturmasına ve yönetmesine izin verir.",
     "allowStdioInstallAdminNote": "Yöneticiler zaten stdio sunucuları oluşturma ve yönetme iznine sahiptir.",
@@ -1629,7 +1628,9 @@
     "statsError": "Kullanıcı istatistikleri getirilemedi",
     "deleteConfirmation": "'{{username}}' kullanıcısını silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
     "confirmDelete": "Kullanıcıyı Sil",
-    "deleteWarning": "'{{username}}' kullanıcısını silmek istediğinizden emin misiniz? Bu işlem geri alınamaz."
+    "deleteWarning": "'{{username}}' kullanıcısını silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+    "roleSelectPlaceholder": "Bir rol seçin",
+    "roleUnavailable": "Roller şu anda kullanılamıyor, bu nedenle hiçbir rol değişikliği uygulanmadı."
   },
   "api": {
     "errors": {

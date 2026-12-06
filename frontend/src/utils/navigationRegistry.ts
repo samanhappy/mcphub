@@ -251,7 +251,9 @@ const BUILT_IN_SIDEBAR_PATHS = new Set(
  * Returns extension navigation items for one section, sorted by `order` and
  * excluding any item that collides with a built-in entry.
  */
-const getExtensionSectionItems = (sectionId: NavSectionId): NavItemMeta[] =>
+const getExtensionSectionItems = (
+  sectionId: NavSectionId,
+): Array<{ item: NavItemMeta; after?: string }> =>
   getFrontendExtensionNavItems()
     .filter(
       (item) =>
@@ -262,22 +264,53 @@ const getExtensionSectionItems = (sectionId: NavSectionId): NavItemMeta[] =>
     .map((item, index) => ({ item, index }))
     .sort((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0) || a.index - b.index)
     .map(({ item }) => ({
-      id: item.id,
-      path: item.path,
-      labelKey: item.labelKey,
-      icon: 'extension' as const,
-      iconComponent: item.icon,
-      end: item.end,
-      access: 'authenticated' as const,
-      canAccess: item.canAccess,
+      item: {
+        id: item.id,
+        path: item.path,
+        labelKey: item.labelKey,
+        icon: 'extension' as const,
+        iconComponent: item.icon,
+        end: item.end,
+        access: 'authenticated' as const,
+        canAccess: item.canAccess,
+      },
+      after: item.after,
     }));
 
-/** Built-in sidebar sections merged with registered extension items. */
+/**
+ * Built-in sidebar sections merged with registered extension items. An item
+ * that names a built-in anchor is inserted directly after it; every other
+ * extension item follows the built-in items of the section.
+ */
 export const getSidebarSections = (): NavSectionMeta[] =>
-  SIDEBAR_SECTIONS.map((section) => ({
-    ...section,
-    items: [...section.items, ...getExtensionSectionItems(section.id)],
-  }));
+  SIDEBAR_SECTIONS.map((section) => {
+    const anchored = new Map<string, NavItemMeta[]>();
+    const unanchored: NavItemMeta[] = [];
+
+    for (const { item, after } of getExtensionSectionItems(section.id)) {
+      if (after && section.items.some((candidate) => candidate.id === after)) {
+        const group = anchored.get(after);
+        if (group) {
+          group.push(item);
+        } else {
+          anchored.set(after, [item]);
+        }
+        continue;
+      }
+      unanchored.push(item);
+    }
+
+    const items: NavItemMeta[] = [];
+    for (const item of section.items) {
+      items.push(item);
+      const group = anchored.get(item.id);
+      if (group) {
+        items.push(...group);
+      }
+    }
+
+    return { ...section, items: [...items, ...unanchored] };
+  });
 
 const canAccessNavItem = (item: NavItemMeta, context: NavAccessContext): boolean => {
   if (!canAccessNavRule(item.access, context)) {
