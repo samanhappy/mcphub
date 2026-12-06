@@ -134,21 +134,30 @@ export const parseToolCallTimeoutMs = (
 /**
  * Reject with a catchable `tool_timeout` rather than letting a single unresponsive upstream
  * consume the whole run. The abandoned upstream request keeps running; its result is discarded.
+ *
+ * `work` receives a signal that aborts when the deadline fires. `Promise.race` cannot stop the
+ * losing branch, so any step that would start new work after the deadline (such as dispatching
+ * once a slow metadata lookup finally returns) must check the signal first.
  */
-const withDeadline = <T>(promise: Promise<T>, timeoutMs: number, toolName: string): Promise<T> => {
+const withDeadline = <T>(
+  work: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  toolName: string,
+): Promise<T> => {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      reject(
-        new CodeSandboxError(
-          'tool_timeout',
-          `Tool '${toolName}' did not respond within ${timeoutMs}ms`,
-        ),
+      const timeoutError = new CodeSandboxError(
+        'tool_timeout',
+        `Tool '${toolName}' did not respond within ${timeoutMs}ms`,
       );
+      controller.abort(timeoutError);
+      reject(timeoutError);
     }, timeoutMs);
   });
 
-  return Promise.race([promise, deadline]).finally(() => {
+  return Promise.race([work(controller.signal), deadline]).finally(() => {
     if (timer) {
       clearTimeout(timer);
     }
@@ -382,7 +391,7 @@ export const handleExecuteCodeRequest = async (
             // a slow lookup must not consume budget outside the per-call timeout, or the worker's
             // wall clock can fire first and discard results the script could still have produced.
             const raw = await withDeadline(
-              (async () => {
+              async (signal) => {
                 if (params.readOnly) {
                   const tool = await deps.resolveToolMetadata(toolName);
                   // Fail closed: a read-only run may only call tools it can positively verify.
@@ -399,8 +408,13 @@ export const handleExecuteCodeRequest = async (
                     );
                   }
                 }
+                // The script may already have received tool_timeout while the lookup was in
+                // flight. Never dispatch an upstream call after its deadline has passed.
+                if (signal.aborted) {
+                  throw signal.reason;
+                }
                 return deps.callTool(toolName, args ?? {});
-              })(),
+              },
               effectiveTimeoutMs,
               toolName,
             );

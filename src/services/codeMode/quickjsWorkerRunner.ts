@@ -157,6 +157,15 @@ const port = parentPort;
         ? errObj.message
         : String(errObj);
 
+    // Bridge rejections arrive as guest errors named after their sandbox error kind. Preserve
+    // that kind when the script does not catch it, so the documented taxonomy holds instead of
+    // collapsing every uncaught sandbox error into a generic runtime_error. This must run before
+    // the message heuristics below: bridge messages embed tool names, so a tool called e.g.
+    // 'ops-list_interrupted_jobs' would otherwise turn a tool_timeout into a cpu_timeout. Real
+    // CPU interrupts are already identified by the cpuTimedOut flag above.
+    if (GUEST_ERROR_KINDS.indexOf(name) !== -1) {
+      return { kind: name, message: message || name };
+    }
     if (/out of memory|memory limit/i.test(message) || name === 'InternalError' && /memory/i.test(message)) {
       return { kind: 'memory_limit', message: 'Script exceeded memory limit (' + memoryLimitMb + 'MB)' };
     }
@@ -165,12 +174,6 @@ const port = parentPort;
     }
     if (name === 'SyntaxError') {
       return { kind: 'syntax_error', message: message || 'Syntax error in script' };
-    }
-    // Bridge rejections arrive as guest errors named after their sandbox error kind. Preserve
-    // that kind when the script does not catch it, so the documented taxonomy holds instead of
-    // collapsing every uncaught sandbox error into a generic runtime_error.
-    if (GUEST_ERROR_KINDS.indexOf(name) !== -1) {
-      return { kind: name, message: message || name };
     }
     return { kind: 'runtime_error', message: message || 'Script execution failed' };
   };

@@ -218,7 +218,12 @@ describe('Code Mode smart routing & dispatch integration', () => {
         }),
         resolveToolMetadata: async (name) =>
           name === 'github-list_prs'
-            ? ({ name, description: '', inputSchema: {}, annotations: { readOnlyHint: true } } as any)
+            ? ({
+                name,
+                description: '',
+                inputSchema: {},
+                annotations: { readOnlyHint: true },
+              } as any)
             : ({
                 name,
                 description: '',
@@ -373,12 +378,63 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(Date.now() - startedAt).toBeLessThan(4_000);
   });
 
-  it('reports an uncaught per-call timeout as tool_timeout, not runtime_error', async () => {
+  it('never dispatches a read-only call whose metadata resolves after the deadline', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
+    const callTool = jest.fn<any>(async () => ({
+      content: [{ type: 'text', text: '{"ran":true}' }],
+    }));
+    let metadataResolved = false;
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          try {
+            await tools.call("demo-latemeta", {}, { timeoutMs: 100 });
+            return "answered";
+          } catch (e) {
+            return e.name + ":" + e.message;
+          }
+        `,
+        readOnly: true,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool,
+        // Resolves successfully, to a valid read-only tool, but only after the 100ms deadline.
+        // Only the post-lookup deadline check stands between this and a late dispatch.
+        resolveToolMetadata: (name: string) =>
+          new Promise((resolve) =>
+            setTimeout(() => {
+              metadataResolved = true;
+              resolve({
+                name,
+                description: '',
+                inputSchema: {},
+                annotations: { readOnlyHint: true },
+              } as any);
+            }, 400),
+          ),
+      },
+    );
+
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^tool_timeout:.*demo-latemeta.*100ms/);
+    // The run returns before the lookup does; wait it out so a late dispatch would be observed.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(metadataResolved).toBe(true);
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['demo-hang'],
+    // Bridge messages embed the tool name; "interrupted" must not trip the CPU-timeout heuristic.
+    ['ops-list_interrupted_jobs'],
+  ])('reports an uncaught per-call timeout from %s as tool_timeout', async (toolName) => {
     mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
 
     const res = await handleExecuteCodeRequest(
       {
-        code: `return await tools.call("demo-hang", {}, { timeoutMs: 100 });`,
+        code: `return await tools.call(${JSON.stringify(toolName)}, {}, { timeoutMs: 100 });`,
         readOnly: false,
       },
       {
@@ -391,9 +447,9 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(res.isError).toBe(true);
     const body = JSON.parse(res.content[0].text);
     expect(body.error.kind).toBe('tool_timeout');
-    expect(body.error.message).toMatch(/demo-hang/);
+    expect(body.error.message).toContain(toolName);
     expect(body.toolCalls).toHaveLength(1);
-    expect(body.toolCalls[0]).toMatchObject({ name: 'demo-hang', ok: false });
+    expect(body.toolCalls[0]).toMatchObject({ name: toolName, ok: false });
   });
 
   it('reuses call_tool dispatch with toolCallGuard, skips intermediate compression, and rejects elicitation', async () => {

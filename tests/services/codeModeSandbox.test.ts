@@ -83,7 +83,10 @@ describe('QuickJsWorkerSandboxRunner', () => {
       call: async (name, args, options) => {
         seenCalls.push({ name, args, options });
         if (name === 'demo-hang') {
-          throw new CodeSandboxError('tool_timeout', "Tool 'demo-hang' did not respond within 50ms");
+          throw new CodeSandboxError(
+            'tool_timeout',
+            "Tool 'demo-hang' did not respond within 50ms",
+          );
         }
         return { ok: true };
       },
@@ -130,6 +133,30 @@ describe('QuickJsWorkerSandboxRunner', () => {
         bridge,
       }),
     ).rejects.toMatchObject({ kind: 'tool_timeout' });
+  });
+
+  it('classifies an uncaught bridge rejection by its kind, not by text in its message', async () => {
+    // The tool name lands in the message; "interrupted" must not be read as a CPU interrupt.
+    const bridge: CodeSandboxBridge = {
+      search: async () => [],
+      call: async () => {
+        throw new CodeSandboxError(
+          'tool_timeout',
+          "Tool 'ops-list_interrupted_jobs' did not respond within 50ms",
+        );
+      },
+    };
+
+    await expect(
+      runner.run({
+        code: `return await tools.call("ops-list_interrupted_jobs", {});`,
+        limits: baseLimits,
+        bridge,
+      }),
+    ).rejects.toMatchObject({
+      kind: 'tool_timeout',
+      message: expect.stringContaining('ops-list_interrupted_jobs'),
+    });
   });
 
   it('exposes zero ambient Node/Web capabilities and freezes tools/console', async () => {
@@ -369,7 +396,9 @@ describe('Code Mode helpers', () => {
     );
 
     const emptySig = generateToolTypeScriptSignature('ping', { type: 'object' });
-    expect(emptySig).toBe('await tools.call("ping", args?: Record<string, unknown>): Promise<unknown>');
+    expect(emptySig).toBe(
+      'await tools.call("ping", args?: Record<string, unknown>): Promise<unknown>',
+    );
   });
 
   it('resolves sandbox packages relative to the installed module even from a different cwd', () => {
