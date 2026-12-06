@@ -1,0 +1,24 @@
+frontend/src/App.tsx
+  h_18676a549cd52a 95,98,101,104,107
+frontend/src/components/ProtectedRoute.tsx
+  h_18676a549cd52a 13-18,38,43
+frontend/src/services/capabilityService.ts
+  h_18676a549cd52a 47-49
+frontend/src/utils/navigationPermissions.ts
+  h_18676a549cd52a 57-58
+tests/frontend/navigationPermissions.test.ts
+  h_18676a549cd52a 6-10,90-129
+tests/frontend/protectedRoute.test.ts
+  h_18676a549cd52a 1-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "33265b4630b94b32eafc9b04f42ac0138e44e245",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
