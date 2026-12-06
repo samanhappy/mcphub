@@ -46,7 +46,7 @@ export const resetCapabilities = (): void => {
  * failure never pins the session to "everything denied" and a later attempt can
  * still succeed. An absent report denies the entries that were already gated
  * before the report existed; the directory entries stay visible instead, because
- * hiding them would be a new failure mode and every route enforces its own gate.
+ * hiding them would be a new failure mode and the API still enforces every route.
  */
 export const loadCapabilities = async (): Promise<CapabilitySnapshot> => {
   if (snapshot.status === 'ready') {
