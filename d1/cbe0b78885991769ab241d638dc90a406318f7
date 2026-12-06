@@ -1,0 +1,26 @@
+frontend/src/App.tsx
+  h_18676a549cd52a 20-24,95-110
+frontend/src/extensions/registry.ts
+  h_18676a549cd52a 2,18-26
+frontend/src/utils/navigationPermissions.ts
+  h_18676a549cd52a 37-69
+frontend/src/utils/navigationRegistry.ts
+  h_18676a549cd52a 12-16,45-49,114,122,130,143,150,238-247,343
+locales/zh.json
+  h_18676a549cd52a 650
+tests/frontend/frontendExtensions.test.ts
+  h_18676a549cd52a 16,210-241
+tests/frontend/navigationRegistry.test.ts
+  h_18676a549cd52a 21-30,112-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d1cbe0b78885991769ab241d638dc90a406318f7",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
