@@ -1,0 +1,16 @@
+frontend/src/pages/UsersPage.tsx
+  h_18676a549cd52a 94
+frontend/src/roles/useRoleLabels.ts
+  h_18676a549cd52a 30-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "63e75c2ebf3fbd868b992cc9a278d5d30a836be0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
