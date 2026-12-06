@@ -1660,8 +1660,7 @@ const createUpstreamMcpClient = (
   downstream?: Server,
 ): Client => {
   const elicitation = getElicitationCapabilities(downstream);
-  // The existing relay only supports legacy server-to-client requests. Keep
-  // elicitation-enabled isolated clients legacy until an input_required bridge exists.
+  // SDK auto-fulfillment dispatches input_required to the same relay handler.
   const mode = resolveUpstreamProtocolMode(serverConfig, Boolean(elicitation));
   const client = new LegacyMcpClient(
     {
