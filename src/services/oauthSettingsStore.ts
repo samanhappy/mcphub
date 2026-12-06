@@ -191,6 +191,7 @@ export const updatePendingAuthorization = async (
       codeVerifier: pending.codeVerifier ?? (stateChanged ? undefined : existing?.codeVerifier),
     };
     if (next.codeVerifier === undefined) delete next.codeVerifier;
+    if (next.clientContinuation === undefined) delete next.clientContinuation;
     // Anchor the flow TTL to the start of the flow: only refresh createdAt
     // when the state actually changes, not on verifier-only updates.
     next.createdAt =

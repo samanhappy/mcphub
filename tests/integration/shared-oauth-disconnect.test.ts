@@ -46,7 +46,16 @@ jest.mock('../../src/services/oauthClientRegistration.js', () => ({
 }));
 
 jest.mock('../../src/services/serverConfigEnvironment.js', () => ({
-  expandServerConfig: jest.fn(async (config: ServerConfig) => config),
+  expandServerConfig: jest.fn(async (config: ServerConfig) => {
+    const expanded = structuredClone(config);
+    if (expanded.oauth?.clientId === '${GOOGLE_CLIENT_ID}') {
+      expanded.oauth.clientId = 'expanded-google-client-id';
+    }
+    if (expanded.oauth?.clientSecret === '${GOOGLE_CLIENT_SECRET}') {
+      expanded.oauth.clientSecret = 'expanded-google-client-secret';
+    }
+    return expanded;
+  }),
 }));
 
 jest.mock('../../src/services/mcpService.js', () => ({
@@ -70,6 +79,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
 }));
 
 import { disconnectUpstreamOAuth } from '../../src/services/upstreamOAuthDisconnectService.js';
+import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
 
 describe('Shared OAuth disconnect integration (unauthenticated upstream connect)', () => {
   const resourceUrl = 'https://sheets.googleapis.com/mcp';
@@ -210,5 +220,53 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
     expect(persisted.oauth?.clientSecret).toBe('dcr-client-secret');
     expect(persisted.oauth?.pendingAuthorization?.state).toBe(info.oauth!.state);
     expect(persisted.oauth?.pendingAuthorization?.codeVerifier).toBeTruthy();
+  });
+
+  it('keeps ${ENV_VAR} client credentials expanded when the transport provider reloads pending state for callback exchange', async () => {
+    const initialConfig: ServerConfig = {
+      type: 'streamable-http',
+      url: resourceUrl,
+      owner: 'admin',
+      oauth: {
+        clientId: '${GOOGLE_CLIENT_ID}',
+        clientSecret: '${GOOGLE_CLIENT_SECRET}',
+        accessToken: 'stale-access-token',
+      },
+    };
+    storedServers.set('env-sheets', initialConfig);
+    runtimeServers.set('env-sheets', {
+      name: 'env-sheets',
+      status: 'connected',
+      tools: [],
+      prompts: [],
+      resources: [],
+      createTime: Date.now(),
+      config: structuredClone(initialConfig),
+    });
+
+    await disconnectUpstreamOAuth('env-sheets', { scope: 'tokens' });
+
+    const info = runtimeServers.get('env-sheets')!;
+    expect(info.status).toBe('oauth_required');
+    const authUrl = new URL(info.oauth!.authorizationUrl!);
+    expect(authUrl.searchParams.get('client_id')).toBe('expanded-google-client-id');
+
+    // Simulate the separate transport provider created during reconnectServer()
+    // reloading discoveryState and codeVerifier during finishAuth().
+    const transportProvider = await MCPHubOAuthProvider.create('env-sheets', {
+      ...structuredClone(initialConfig),
+      oauth: {
+        clientId: 'expanded-google-client-id',
+        clientSecret: 'expanded-google-client-secret',
+      },
+    });
+    const discovery = await transportProvider.discoveryState();
+    expect(discovery?.authorizationServerMetadata?.issuer).toBe(issuer);
+    const verifier = await transportProvider.codeVerifier();
+    expect(verifier).toBeTruthy();
+    expect(transportProvider.clientInformation()).toMatchObject({
+      client_id: 'expanded-google-client-id',
+      client_secret: 'expanded-google-client-secret',
+    });
   });
 });

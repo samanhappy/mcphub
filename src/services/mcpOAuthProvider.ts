@@ -663,7 +663,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
         ? undefined
         : pending?.discoveryState;
     if (state && storedConfig) {
-      this.serverConfig = storedConfig;
+      this.serverConfig = this.personal ? storedConfig : await expandServerConfig(storedConfig);
       this.saveDiscoveryState(state);
     }
     if (state) return state;
@@ -855,7 +855,11 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       const storedVerifier = pending?.codeVerifier;
 
       if (storedVerifier) {
-        this.serverConfig = storedConfig || this.serverConfig;
+        if (storedConfig) {
+          this.serverConfig = this.personal
+            ? storedConfig
+            : await expandServerConfig(storedConfig);
+        }
         this._codeVerifier = storedVerifier;
         this.exchangingAuthorizationCode = true;
         return storedVerifier;

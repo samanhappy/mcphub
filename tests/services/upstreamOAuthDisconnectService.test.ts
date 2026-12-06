@@ -286,23 +286,36 @@ describe('disconnectUpstreamOAuth', () => {
     expect(mockStartMcpAuthorization).toHaveBeenCalledTimes(1);
   });
 
-  it('does not start shared explicit authorization for personal OAuth or openapi servers', async () => {
-    mockLoadServerConfig
-      .mockResolvedValueOnce({
+  it.each([
+    {
+      label: 'personal OAuth',
+      name: 'personal-sheets',
+      config: {
         url: 'https://sheets.googleapis.com/mcp',
         oauth: { identityMode: 'personal', clientId: 'client-id' },
-      })
-      .mockResolvedValueOnce({
-        url: 'https://sheets.googleapis.com/mcp',
-        oauth: { identityMode: 'personal', clientId: 'client-id' },
+      },
+    },
+    {
+      label: 'openapi',
+      name: 'openapi-sheets',
+      config: {
+        type: 'openapi',
+        url: 'https://sheets.googleapis.com/openapi.json',
+        oauth: { clientId: 'client-id' },
+      },
+    },
+  ])(
+    'does not start shared explicit authorization for $label servers',
+    async ({ name, config }) => {
+      mockLoadServerConfig.mockResolvedValueOnce(config).mockResolvedValueOnce(config);
+      mockGetServerByName.mockReturnValue({
+        status: 'connected',
+        oauth: undefined,
       });
-    mockGetServerByName.mockReturnValue({
-      status: 'connected',
-      oauth: undefined,
-    });
 
-    await disconnectUpstreamOAuth('personal-sheets', { scope: 'tokens' });
+      await disconnectUpstreamOAuth(name, { scope: 'tokens' });
 
-    expect(mockCreateProvider).not.toHaveBeenCalled();
-  });
+      expect(mockCreateProvider).not.toHaveBeenCalled();
+    },
+  );
 });
