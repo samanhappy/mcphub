@@ -91,7 +91,7 @@ const UsersPage: React.FC = () => {
         </div>
       )}
 
-      {usersLoading ? (
+      {usersLoading || (users.length > 0 && roleLabels.status === 'loading') ? (
         <div className="hub-card p-10 text-center" style={{ color: 'var(--hub-ink-3)' }}>
           {t('app.loading')}
         </div>

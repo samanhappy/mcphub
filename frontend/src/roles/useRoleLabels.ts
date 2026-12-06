@@ -27,8 +27,9 @@ export const useRoleLabels = (users: User[]): RoleLabelsState => {
       setState({ status: 'unavailable' });
       return;
     }
+    // An empty list has no roles to report, and leaving the state untouched
+    // keeps the table from rendering a row whose role is not resolved yet.
     if (users.length === 0) {
-      setState({ status: 'ready', roles: {} });
       return;
     }
 
