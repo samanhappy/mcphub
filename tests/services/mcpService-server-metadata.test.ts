@@ -413,8 +413,11 @@ describe('mcpService initialize metadata', () => {
     // normalize codeMode themselves, so unset limits fall back to the defaults.
     const withSmartRouting = (smartRouting: Record<string, unknown>) =>
       mockGetSmartRoutingConfig.mockResolvedValue(smartRouting);
+    // getMcpServer caches one server per session, so each read opens a fresh
+    // session; otherwise a second read in a test returns the first config's server.
+    let sessionCounter = 0;
     const instructionsFor = async (group: string): Promise<string | undefined> =>
-      ((await getMcpServer('session-1', group)) as any)._instructions;
+      ((await getMcpServer(`smart-hints-${++sessionCounter}`, group)) as any)._instructions;
 
     beforeEach(() => {
       mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
@@ -479,7 +482,6 @@ describe('mcpService initialize metadata', () => {
     it('leaves limits to the tool description: the text has no numbers and ignores them', async () => {
       withSmartRouting({ enabled: true, codeMode: { enabled: true } });
       const withDefaults = await instructionsFor('$smart');
-      cleanupAllServers();
       withSmartRouting({
         enabled: true,
         codeMode: { enabled: true, maxToolCalls: 7, timeoutMs: 12000, memoryLimitMb: 64 },
