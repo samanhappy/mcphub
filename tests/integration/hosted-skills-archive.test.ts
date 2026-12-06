@@ -281,6 +281,46 @@ it('rejects an archive with too many entries', async () => {
   });
 });
 
+const patchDirectoryRecord = (
+  archive: Buffer,
+  patch: (buffer: Buffer, endOfDirectory: number) => void,
+) => {
+  const copy = Buffer.from(archive);
+  patch(copy, copy.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])));
+  return copy;
+};
+
+it('rejects an end-of-directory count above the entry limit before parsing entries', async () => {
+  const archive = patchDirectoryRecord(skillFiles([['SKILL.md', manifest]]), (buffer, eocd) => {
+    buffer.writeUInt16LE(4097, eocd + 8);
+    buffer.writeUInt16LE(4097, eocd + 10);
+  });
+  const response = await importArchive(archive).expect(400);
+  expect(response.body).toEqual({
+    success: false,
+    message: 'Archive contains too many entries',
+  });
+});
+
+it('rejects an end-of-directory size above the metadata budget', async () => {
+  const archive = patchDirectoryRecord(skillFiles([['SKILL.md', manifest]]), (buffer, eocd) => {
+    buffer.writeUInt32LE(8 * 1024 * 1024, eocd + 12);
+  });
+  const response = await importArchive(archive).expect(400);
+  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+});
+
+it('rejects a root-layout archive whose frontmatter exceeds 64 KiB', async () => {
+  const oversized = Buffer.from(
+    `---\nname: team-guide\ndescription: Team workflow\nnotes: ${'x'.repeat(64 * 1024)}\n---\nBody\n`,
+  );
+  const response = await importArchive(skillFiles([['SKILL.md', oversized]])).expect(400);
+  expect(response.body).toEqual({
+    success: false,
+    message: 'SKILL.md needs YAML frontmatter of up to 64 KiB',
+  });
+});
+
 it('rejects an archive with more than 512 files', async () => {
   const response = await importArchive(
     zipBuffer((zip) => {

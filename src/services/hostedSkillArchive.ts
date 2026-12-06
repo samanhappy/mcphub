@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import AdmZip from 'adm-zip';
 import { CORE_SCHEMA, load } from 'js-yaml';
 import {
+  boundedFrontmatterYaml,
   MAX_SKILL_BYTES,
   MAX_SKILL_FILES,
   SkillInputError,
@@ -21,7 +22,42 @@ const UNIX_DIR = 0o040000;
 
 type ArchiveFile = { path: string; bytes: Buffer };
 
+// adm-zip reads and materializes the whole central directory before it returns any entry, so
+// the entry count and directory size are checked from the end-of-central-directory record
+// first. The size budget allows a long path, extra field and comment on every entry.
+export const MAX_ARCHIVE_DIRECTORY_BYTES = 4 * 1024 * 1024;
+
+const EOCD_SIGNATURE = 0x06054b50;
+const EOCD_SIZE = 22;
+const MAX_ZIP_COMMENT = 0xffff;
+const CENTRAL_HEADER_SIZE = 46;
+
+const checkCentralDirectory = (payload: Buffer): void => {
+  const lowest = Math.max(0, payload.length - EOCD_SIZE - MAX_ZIP_COMMENT);
+  for (let offset = payload.length - EOCD_SIZE; offset >= lowest; offset -= 1) {
+    if (payload.readUInt32LE(offset) !== EOCD_SIGNATURE) continue;
+    if (offset + EOCD_SIZE + payload.readUInt16LE(offset + 20) !== payload.length) continue;
+    const entries = payload.readUInt16LE(offset + 10);
+    const directoryBytes = payload.readUInt32LE(offset + 12);
+    if (entries === 0xffff || directoryBytes === 0xffffffff) {
+      throw new SkillInputError('Zip64 archives are not supported');
+    }
+    if (entries > MAX_ARCHIVE_ENTRIES) {
+      throw new SkillInputError('Archive contains too many entries');
+    }
+    if (
+      directoryBytes > MAX_ARCHIVE_DIRECTORY_BYTES ||
+      directoryBytes < entries * CENTRAL_HEADER_SIZE
+    ) {
+      throw new SkillInputError('Invalid zip archive');
+    }
+    return;
+  }
+  throw new SkillInputError('Invalid zip archive');
+};
+
 const openArchive = (payload: Buffer): AdmZip.IZipEntry[] => {
+  checkCentralDirectory(payload);
   try {
     return new AdmZip(payload).getEntries();
   } catch {
@@ -77,9 +113,7 @@ const readEntryBytes = (entry: AdmZip.IZipEntry): Buffer => {
 
 const manifestDirectoryName = (bytes: Buffer): string | undefined => {
   if (!isUtf8(bytes)) return undefined;
-  const yaml = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(
-    bytes.toString('utf8'),
-  )?.[1];
+  const yaml = boundedFrontmatterYaml(bytes);
   if (!yaml) return undefined;
   try {
     const value = load(yaml, { schema: CORE_SCHEMA });
