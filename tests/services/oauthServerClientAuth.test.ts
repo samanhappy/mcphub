@@ -73,6 +73,20 @@ describe('oauthModel.getClient enforces per-client authentication (GHSA-3m7m)', 
     expect((result as { clientId: string }).clientId).toBe('conf-client');
   });
 
+  it('rejects a confidential client with an empty secret', async () => {
+    mockFindOAuthClientById.mockResolvedValue(confidentialClient);
+    await expect(model.getClient('conf-client', '')).resolves.toBe(false);
+  });
+
+  it('resolves a confidential client for the authorization endpoint lookup (secret null)', async () => {
+    // AuthorizeHandler calls getClient(clientId, null): the authorization
+    // endpoint never receives the secret, which is enforced at /oauth/token.
+    mockFindOAuthClientById.mockResolvedValue(confidentialClient);
+    const result = await model.getClient('conf-client', null);
+    expect(result).not.toBe(false);
+    expect((result as { clientId: string }).clientId).toBe('conf-client');
+  });
+
   it('still accepts a public (secret-less) client without a secret', async () => {
     mockFindOAuthClientById.mockResolvedValue(publicClient);
     const result = await model.getClient('pub-client');

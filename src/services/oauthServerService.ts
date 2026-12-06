@@ -34,8 +34,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    * Confidential clients (a secret is registered) MUST always present their
    * secret, even when the global requireClientSecret toggle is off — that
    * toggle only permits secret-less PUBLIC clients (GHSA-3m7m).
+   *
+   * `clientSecret === null` is the library's authorization-endpoint lookup,
+   * where no client authentication happens; see the check below.
    */
-  getClient: async (clientId: string, clientSecret?: string) => {
+  getClient: async (clientId: string, clientSecret?: string | null) => {
     let client = await findOAuthClientById(clientId);
 
     // CIMD fallback: URL-shaped client_ids resolve to public clients via their
@@ -59,7 +62,14 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     }
 
     // If the registered client has a secret, it must be presented and match.
-    if (client.clientSecret) {
+    //
+    // Exception: the authorization endpoint identifies the client only by
+    // client_id + redirect_uri and never receives the secret, so
+    // @node-oauth/oauth2-server's AuthorizeHandler calls getClient(clientId, null).
+    // Requiring the secret there rejected every confidential client at consent.
+    // The token endpoint never passes null (credentials are a string or
+    // undefined), so the secret is still enforced wherever it is presented.
+    if (client.clientSecret && clientSecret !== null) {
       if (!clientSecret || !safeCompare(client.clientSecret, clientSecret)) {
         return false;
       }
