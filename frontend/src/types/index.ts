@@ -631,7 +631,8 @@ export interface User {
 export interface UserFormData {
   username: string;
   password: string;
-  isAdmin: boolean;
+  /** Supplied by the active role provider, never by a form field. */
+  isAdmin?: boolean;
   allowStdioInstall?: boolean;
   email?: string;
 }

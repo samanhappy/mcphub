@@ -1603,7 +1603,6 @@
     "newPassword": "Nueva contraseña",
     "confirmPassword": "Confirmar contraseña",
     "changePassword": "Cambiar contraseña",
-    "adminRole": "Administrador",
     "allowStdioInstall": "Permitir servidores stdio",
     "allowStdioInstallHint": "Permite crear y gestionar sus propios servidores stdio locales sin otorgar visibilidad de administrador.",
     "allowStdioInstallAdminNote": "Los administradores ya tienen permiso para crear y gestionar servidores stdio.",
@@ -1637,7 +1636,9 @@
     "statsError": "Error al obtener las estadísticas de usuarios",
     "deleteConfirmation": "¿Seguro que quieres eliminar al usuario '{{username}}'? Esta acción no se puede deshacer.",
     "confirmDelete": "Eliminar usuario",
-    "deleteWarning": "¿Seguro que quieres eliminar al usuario '{{username}}'? Esta acción no se puede deshacer."
+    "deleteWarning": "¿Seguro que quieres eliminar al usuario '{{username}}'? Esta acción no se puede deshacer.",
+    "roleSelectPlaceholder": "Selecciona un rol",
+    "roleUnavailable": "Los roles no están disponibles ahora mismo, por lo que no se aplicó ningún cambio de rol."
   },
   "api": {
     "errors": {

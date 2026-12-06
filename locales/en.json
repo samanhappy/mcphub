@@ -1600,7 +1600,6 @@
     "newPassword": "New Password",
     "confirmPassword": "Confirm Password",
     "changePassword": "Change Password",
-    "adminRole": "Administrator",
     "allowStdioInstall": "Allow stdio servers",
     "allowStdioInstallHint": "Permits creating and managing this user's own local stdio servers without granting administrator visibility.",
     "allowStdioInstallAdminNote": "Administrators already have permission to create and manage stdio servers.",
@@ -1634,7 +1633,9 @@
     "statsError": "Failed to fetch user statistics",
     "deleteConfirmation": "Are you sure you want to delete user '{{username}}'? This action cannot be undone.",
     "confirmDelete": "Delete User",
-    "deleteWarning": "Are you sure you want to delete user '{{username}}'? This action cannot be undone."
+    "deleteWarning": "Are you sure you want to delete user '{{username}}'? This action cannot be undone.",
+    "roleSelectPlaceholder": "Select a role",
+    "roleUnavailable": "Roles are unavailable right now, so no role change was applied."
   },
   "api": {
     "errors": {

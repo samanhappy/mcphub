@@ -1602,7 +1602,6 @@
     "newPassword": "Nouveau mot de passe",
     "confirmPassword": "Confirmer le mot de passe",
     "changePassword": "Changer le mot de passe",
-    "adminRole": "Administrateur",
     "allowStdioInstall": "Autoriser les serveurs stdio",
     "allowStdioInstallHint": "Autorise cet utilisateur à créer et gérer ses propres serveurs stdio locaux sans accorder la visibilité administrateur.",
     "allowStdioInstallAdminNote": "Les administrateurs disposent déjà de l’autorisation pour créer et gérer des serveurs stdio.",
@@ -1636,7 +1635,9 @@
     "statsError": "Échec de la récupération des statistiques utilisateur",
     "deleteConfirmation": "Êtes-vous sûr de vouloir supprimer l'utilisateur '{{username}}' ? Cette action est irréversible.",
     "confirmDelete": "Supprimer l'utilisateur",
-    "deleteWarning": "Êtes-vous sûr de vouloir supprimer l'utilisateur '{{username}}' ? Cette action est irréversible."
+    "deleteWarning": "Êtes-vous sûr de vouloir supprimer l'utilisateur '{{username}}' ? Cette action est irréversible.",
+    "roleSelectPlaceholder": "Sélectionnez un rôle",
+    "roleUnavailable": "Les rôles sont indisponibles pour le moment, aucun changement de rôle n’a été appliqué."
   },
   "api": {
     "errors": {

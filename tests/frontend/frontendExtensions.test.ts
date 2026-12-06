@@ -1,4 +1,5 @@
 import {
+  ANCHORABLE_EXTENSION_NAV_ITEMS,
   RESERVED_EXTENSION_PATH_SEGMENTS,
   applyFrontendExtensionLocales,
   getFrontendExtensionNavItems,
@@ -8,6 +9,7 @@ import {
   resetFrontendExtensionsForTests,
 } from '../../frontend/src/extensions/registry';
 import {
+  SIDEBAR_SECTIONS,
   getVisibleSidebarSections,
   resolveBreadcrumbs,
 } from '../../frontend/src/utils/navigationRegistry';
@@ -234,5 +236,87 @@ describe('navigation registry with frontend extensions', () => {
       { label: 'Hub', to: '/' },
       { label: 't:reports.nav' },
     ]);
+  });
+
+  it('anchors to exactly the built-in sidebar items', () => {
+    // The anchor map is a literal in the extension registry because the sidebar
+    // registry already imports it, so this is what keeps the two in step.
+    const builtIn = SIDEBAR_SECTIONS.flatMap((section) =>
+      section.items.map((item) => [item.id, section.id] as const),
+    );
+
+    expect([...ANCHORABLE_EXTENSION_NAV_ITEMS.entries()].sort()).toEqual([...builtIn].sort());
+  });
+
+  it('places an anchored item directly after the built-in item it names', () => {
+    registerFrontendExtension({
+      id: 'reports',
+      navItems: [
+        { id: 'reports', path: '/reports', labelKey: 'reports.nav', section: 'system', after: 'users' },
+      ],
+    });
+
+    const ids = (
+      getVisibleSidebarSections({ user: admin }).find((section) => section.id === 'system')?.items ?? []
+    ).map((item) => item.id);
+
+    expect(ids.indexOf('reports')).toBe(ids.indexOf('users') + 1);
+    expect(ids.indexOf('reports')).toBeLessThan(ids.indexOf('settings'));
+  });
+
+  it('keeps anchored items in order when several share one anchor', () => {
+    registerFrontendExtension({
+      id: 'reports',
+      navItems: [
+        {
+          id: 'reports-b',
+          path: '/reports/b',
+          labelKey: 'reports.b',
+          section: 'system',
+          after: 'users',
+          order: 20,
+        },
+        {
+          id: 'reports-a',
+          path: '/reports/a',
+          labelKey: 'reports.a',
+          section: 'system',
+          after: 'users',
+          order: 10,
+        },
+      ],
+    });
+
+    const ids = (
+      getVisibleSidebarSections({ user: admin }).find((section) => section.id === 'system')?.items ?? []
+    ).map((item) => item.id);
+
+    expect(ids.slice(ids.indexOf('users'), ids.indexOf('users') + 3)).toEqual([
+      'users',
+      'reports-a',
+      'reports-b',
+    ]);
+  });
+
+  it('rejects an anchor that is unknown or belongs to another section', () => {
+    expect(() =>
+      registerFrontendExtension({
+        id: 'reports',
+        navItems: [
+          { id: 'reports', path: '/reports', labelKey: 'reports.nav', section: 'system', after: 'nope' },
+        ],
+      }),
+    ).toThrow(/unknown built-in navigation item/);
+
+    expect(() =>
+      registerFrontendExtension({
+        id: 'reports',
+        navItems: [
+          { id: 'reports', path: '/reports', labelKey: 'reports.nav', section: 'system', after: 'servers' },
+        ],
+      }),
+    ).toThrow(/belongs to section "workspace"/);
+
+    expect(getFrontendExtensions()).toEqual([]);
   });
 });
