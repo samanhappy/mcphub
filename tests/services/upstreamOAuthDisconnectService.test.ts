@@ -9,6 +9,12 @@ const mockUserDao = {
 };
 const mockAssertSafeUrl = jest.fn();
 const mockCreateRedirectValidatingFetch = jest.fn();
+const mockExpandServerConfig = jest.fn();
+const mockStartMcpAuthorization = jest.fn();
+const mockCreateProvider = jest.fn();
+
+class MockOAuthAuthorizationRequiredError extends Error {}
+class MockOAuthDiscoveryUnavailableError extends Error {}
 
 jest.mock('../../src/services/oauthSettingsStore.js', () => ({
   loadServerConfig: mockLoadServerConfig,
@@ -33,6 +39,18 @@ jest.mock('../../src/services/mcpService.js', () => ({
 jest.mock('../../src/services/oauthClientRegistration.js', () => ({
   getRegisteredClient: mockGetRegisteredClient,
   removeRegisteredClient: jest.fn(),
+}));
+
+jest.mock('../../src/services/serverConfigEnvironment.js', () => ({
+  expandServerConfig: mockExpandServerConfig,
+}));
+
+jest.mock('../../src/services/mcpOAuthProvider.js', () => ({
+  MCPHubOAuthProvider: {
+    create: mockCreateProvider,
+  },
+  OAuthAuthorizationRequiredError: MockOAuthAuthorizationRequiredError,
+  OAuthDiscoveryUnavailableError: MockOAuthDiscoveryUnavailableError,
 }));
 
 import { disconnectUpstreamOAuth } from '../../src/services/upstreamOAuthDisconnectService.js';
@@ -62,6 +80,13 @@ describe('disconnectUpstreamOAuth', () => {
       },
     });
     mockGetRegisteredClient.mockReturnValue(undefined);
+    mockExpandServerConfig.mockImplementation(async (config) => config);
+    mockStartMcpAuthorization.mockRejectedValue(
+      new MockOAuthAuthorizationRequiredError('OAuth authorization required'),
+    );
+    mockCreateProvider.mockResolvedValue({
+      startMcpAuthorization: mockStartMcpAuthorization,
+    });
   });
 
   afterAll(() => {
@@ -198,5 +223,99 @@ describe('disconnectUpstreamOAuth', () => {
     expect(mockResetServerOAuthConnection).toHaveBeenCalledWith('linear');
     expect(mockReconnectServer).toHaveBeenCalledWith('linear');
     expect(mockGetServerByName).toHaveBeenCalledTimes(2);
+    expect(mockCreateProvider).not.toHaveBeenCalled();
   });
+
+  it('starts explicit MCP OAuth authorization when reconnect succeeds without a 401 challenge', async () => {
+    const initialConfig = {
+      url: 'https://sheets.googleapis.com/mcp',
+      oauth: {
+        accessToken: 'old-access-token',
+        clientId: 'google-client-id',
+        clientSecret: 'google-client-secret',
+      },
+    };
+    const clearedConfig = {
+      url: 'https://sheets.googleapis.com/mcp',
+      oauth: {
+        clientId: 'google-client-id',
+        clientSecret: 'google-client-secret',
+      },
+    };
+    mockLoadServerConfig
+      .mockResolvedValueOnce(initialConfig)
+      .mockResolvedValueOnce(clearedConfig);
+    mockGetServerByName.mockReturnValue({
+      status: 'connected',
+      oauth: undefined,
+    });
+
+    const result = await disconnectUpstreamOAuth('google-sheets', { scope: 'tokens' });
+
+    expect(result).toEqual({
+      success: true,
+      scope: 'tokens',
+      revoked: { attempted: 0, succeeded: 0, failed: 0 },
+    });
+    expect(mockExpandServerConfig).toHaveBeenCalledWith(clearedConfig);
+    expect(mockCreateProvider).toHaveBeenCalledWith('google-sheets', clearedConfig, {});
+    expect(mockStartMcpAuthorization).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles unavailable OAuth discovery gracefully when upstream accepts unauthenticated connect', async () => {
+    mockLoadServerConfig
+      .mockResolvedValueOnce({
+        url: 'https://mcp.example.com/mcp',
+        oauth: { accessToken: 'old-token' },
+      })
+      .mockResolvedValueOnce({
+        url: 'https://mcp.example.com/mcp',
+        oauth: {},
+      });
+    mockGetServerByName.mockReturnValue({
+      status: 'connected',
+      oauth: undefined,
+    });
+    mockStartMcpAuthorization.mockRejectedValueOnce(
+      new MockOAuthDiscoveryUnavailableError('No metadata'),
+    );
+
+    const result = await disconnectUpstreamOAuth('public-mcp', { scope: 'tokens' });
+
+    expect(result.success).toBe(true);
+    expect(mockStartMcpAuthorization).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      label: 'personal OAuth',
+      name: 'personal-sheets',
+      config: {
+        url: 'https://sheets.googleapis.com/mcp',
+        oauth: { identityMode: 'personal', clientId: 'client-id' },
+      },
+    },
+    {
+      label: 'openapi',
+      name: 'openapi-sheets',
+      config: {
+        type: 'openapi',
+        url: 'https://sheets.googleapis.com/openapi.json',
+        oauth: { clientId: 'client-id' },
+      },
+    },
+  ])(
+    'does not start shared explicit authorization for $label servers',
+    async ({ name, config }) => {
+      mockLoadServerConfig.mockResolvedValueOnce(config).mockResolvedValueOnce(config);
+      mockGetServerByName.mockReturnValue({
+        status: 'connected',
+        oauth: undefined,
+      });
+
+      await disconnectUpstreamOAuth(name, { scope: 'tokens' });
+
+      expect(mockCreateProvider).not.toHaveBeenCalled();
+    },
+  );
 });
