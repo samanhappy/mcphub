@@ -80,6 +80,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
 
 import { disconnectUpstreamOAuth } from '../../src/services/upstreamOAuthDisconnectService.js';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
+import { refreshSharedOAuthAfterReload } from '../../src/services/sharedOAuthFlowService.js';
 
 describe('Shared OAuth disconnect integration (unauthenticated upstream connect)', () => {
   const resourceUrl = 'https://sheets.googleapis.com/mcp';
@@ -268,5 +269,95 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
       client_id: 'expanded-google-client-id',
       client_secret: 'expanded-google-client-secret',
     });
+  });
+
+  it('refreshes an expired pendingAuthorization URL on reload when a shared OAuth server has no tokens', async () => {
+    const initialConfig: ServerConfig = {
+      type: 'streamable-http',
+      url: resourceUrl,
+      owner: 'admin',
+      oauth: {
+        clientId: 'google-client-id',
+        clientSecret: 'google-client-secret',
+        pendingAuthorization: {
+          authorizationUrl: `${issuer}/o/oauth2/v2/auth?state=expired-state`,
+          state: 'expired-state',
+          codeVerifier: 'expired-verifier',
+          createdAt: Date.now() - 20 * 60 * 1000,
+        },
+      },
+    };
+    storedServers.set('reload-sheets', initialConfig);
+    runtimeServers.set('reload-sheets', {
+      name: 'reload-sheets',
+      status: 'connected',
+      tools: [],
+      prompts: [],
+      resources: [],
+      createTime: Date.now(),
+      config: structuredClone(initialConfig),
+      oauth: {
+        authorizationUrl: `${issuer}/o/oauth2/v2/auth?state=expired-state`,
+        state: 'expired-state',
+      },
+    });
+
+    await refreshSharedOAuthAfterReload('reload-sheets', initialConfig);
+
+    const info = runtimeServers.get('reload-sheets')!;
+    expect(info.status).toBe('oauth_required');
+    expect(info.oauth?.state).toBeDefined();
+    expect(info.oauth?.state).not.toBe('expired-state');
+    expect(info.oauth?.authorizationUrl).toContain(`state=${info.oauth!.state}`);
+
+    const persisted = storedServers.get('reload-sheets')!;
+    expect(persisted.oauth?.pendingAuthorization?.state).toBe(info.oauth!.state);
+    expect(persisted.oauth?.pendingAuthorization?.codeVerifier).not.toBe('expired-verifier');
+  });
+
+  it('does not start shared OAuth on reload for public servers without OAuth config or servers with existing tokens', async () => {
+    const publicConfig: ServerConfig = {
+      type: 'streamable-http',
+      url: 'https://public.example.com/mcp',
+      owner: 'admin',
+    };
+    storedServers.set('public-mcp', publicConfig);
+    runtimeServers.set('public-mcp', {
+      name: 'public-mcp',
+      status: 'connected',
+      tools: [],
+      prompts: [],
+      resources: [],
+      createTime: Date.now(),
+      config: structuredClone(publicConfig),
+    });
+
+    await refreshSharedOAuthAfterReload('public-mcp', publicConfig);
+    expect(runtimeServers.get('public-mcp')!.status).toBe('connected');
+    expect(mockCreateOAuthFetch).not.toHaveBeenCalled();
+
+    const authedConfig: ServerConfig = {
+      type: 'streamable-http',
+      url: resourceUrl,
+      owner: 'admin',
+      oauth: {
+        clientId: 'google-client-id',
+        refreshToken: 'valid-refresh-token',
+      },
+    };
+    storedServers.set('authed-sheets', authedConfig);
+    runtimeServers.set('authed-sheets', {
+      name: 'authed-sheets',
+      status: 'connected',
+      tools: [],
+      prompts: [],
+      resources: [],
+      createTime: Date.now(),
+      config: structuredClone(authedConfig),
+    });
+
+    await refreshSharedOAuthAfterReload('authed-sheets', authedConfig);
+    expect(runtimeServers.get('authed-sheets')!.status).toBe('connected');
+    expect(mockCreateOAuthFetch).not.toHaveBeenCalled();
   });
 });

@@ -74,6 +74,7 @@ import {
 } from '../services/serverConfigPresenter.js';
 import { disconnectUpstreamOAuth } from '../services/upstreamOAuthDisconnectService.js';
 import type { UpstreamOAuthDisconnectScope } from '../services/upstreamOAuthDisconnectService.js';
+import { refreshSharedOAuthAfterReload } from '../services/sharedOAuthFlowService.js';
 import {
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
@@ -1636,6 +1637,7 @@ export const reloadServer = async (req: Request, res: Response): Promise<void> =
     }
 
     await reconnectServer(existingServer.name);
+    await refreshSharedOAuthAfterReload(existingServer.name, existingServer);
 
     res.json({
       success: true,
