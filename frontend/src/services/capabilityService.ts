@@ -44,7 +44,9 @@ export const resetCapabilities = (): void => {
  * Loads the caller's management capabilities once per session. A failed load is
  * reported as `error` rather than cached as an empty report, so a transient
  * failure never pins the session to "everything denied" and a later attempt can
- * still succeed. Callers must treat an absent report as denied.
+ * still succeed. An absent report denies the entries that were already gated
+ * before the report existed; the directory entries stay visible instead, because
+ * hiding them would be a new failure mode and the API still enforces every route.
  */
 export const loadCapabilities = async (): Promise<CapabilitySnapshot> => {
   if (snapshot.status === 'ready') {

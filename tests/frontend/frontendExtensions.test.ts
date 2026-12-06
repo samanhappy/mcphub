@@ -13,6 +13,7 @@ import {
   getVisibleSidebarSections,
   resolveBreadcrumbs,
 } from '../../frontend/src/utils/navigationRegistry';
+import type { CapabilityMap } from '../../frontend/src/services/capabilityService';
 
 const ReportsPage = () => null;
 const ReportsIcon = () => null;
@@ -204,6 +205,38 @@ describe('navigation registry with frontend extensions', () => {
       getVisibleSidebarSections({ user: ordinaryUser }).find((section) => section.id === 'system')
         ?.items ?? [];
     expect(userSystemItems.map((item) => item.id)).not.toContain('reports-admin');
+  });
+
+  it('passes the capability report to an extension visibility check', () => {
+    const seen: Array<CapabilityMap | null | undefined> = [];
+    registerFrontendExtension({
+      id: 'reports',
+      navItems: [
+        {
+          id: 'reports',
+          path: '/reports',
+          labelKey: 'reports.nav',
+          section: 'system',
+          canAccess: (_user, capabilities) => {
+            seen.push(capabilities);
+            return capabilities?.['reports.read'] === 'allow';
+          },
+        },
+      ],
+    });
+
+    const capabilities: CapabilityMap = { 'reports.read': 'deny' };
+    const items = getVisibleSidebarSections({ user: ordinaryUser, capabilities }).flatMap(
+      (section) => section.items,
+    );
+    expect(items.map((item) => item.id)).not.toContain('reports');
+    expect(seen).toEqual([capabilities]);
+
+    const allowed = getVisibleSidebarSections({
+      user: ordinaryUser,
+      capabilities: { 'reports.read': 'allow' },
+    }).flatMap((section) => section.items);
+    expect(allowed.map((item) => item.id)).toContain('reports');
   });
 
   it('fails closed when an extension visibility check throws', () => {

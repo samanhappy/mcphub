@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { CapabilityMap } from '../services/capabilityService';
 import type { NavigationUser } from '../utils/navigationPermissions';
 
 /**
@@ -14,7 +15,15 @@ import type { NavigationUser } from '../utils/navigationPermissions';
 
 export type FrontendExtensionSectionId = 'workspace' | 'capabilities' | 'system';
 
-export type FrontendExtensionAccessCheck = (user: NavigationUser) => boolean;
+/**
+ * Client-side visibility check. `capabilities` is the caller's management
+ * capability report, or `null` while it is loading or after it failed, so a
+ * check can hide an entry the API would refuse.
+ */
+export type FrontendExtensionAccessCheck = (
+  user: NavigationUser,
+  capabilities?: CapabilityMap | null,
+) => boolean;
 
 export interface FrontendExtensionIconProps {
   className?: string;

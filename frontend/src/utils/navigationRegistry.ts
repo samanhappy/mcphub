@@ -9,6 +9,11 @@ import {
   canManageUsers,
   canViewActivity,
   canViewAudit,
+  canViewGroups,
+  canViewMarket,
+  canViewPrompts,
+  canViewResources,
+  canViewServers,
   canViewSystemLogs,
   type NavigationUser,
 } from './navigationPermissions';
@@ -37,6 +42,11 @@ export type NavIconId =
 
 export type NavAccessRule =
   | 'authenticated'
+  | 'viewServers'
+  | 'viewGroups'
+  | 'viewMarket'
+  | 'viewPrompts'
+  | 'viewResources'
   | 'manageUsers'
   | 'manageSkills'
   | 'viewLogs'
@@ -101,7 +111,7 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/servers',
         labelKey: 'nav.servers',
         icon: 'servers',
-        access: 'authenticated',
+        access: 'viewServers',
         badgeKey: 'servers',
       },
       {
@@ -109,7 +119,7 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/groups',
         labelKey: 'nav.groups',
         icon: 'groups',
-        access: 'authenticated',
+        access: 'viewGroups',
         badgeKey: 'groups',
       },
       {
@@ -117,7 +127,7 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/market',
         labelKey: 'nav.market',
         icon: 'market',
-        access: 'authenticated',
+        access: 'viewMarket',
       },
     ],
   },
@@ -130,14 +140,14 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/prompts',
         labelKey: 'nav.prompts',
         icon: 'prompts',
-        access: 'authenticated',
+        access: 'viewPrompts',
       },
       {
         id: 'resources',
         path: '/resources',
         labelKey: 'nav.resources',
         icon: 'resources',
-        access: 'authenticated',
+        access: 'viewResources',
       },
       {
         id: 'skills',
@@ -225,6 +235,16 @@ export const canAccessNavRule = (rule: NavAccessRule, context: NavAccessContext)
   switch (rule) {
     case 'authenticated':
       return true;
+    case 'viewServers':
+      return canViewServers(context.user, context.capabilities);
+    case 'viewGroups':
+      return canViewGroups(context.user, context.capabilities);
+    case 'viewMarket':
+      return canViewMarket(context.user, context.capabilities);
+    case 'viewPrompts':
+      return canViewPrompts(context.user, context.capabilities);
+    case 'viewResources':
+      return canViewResources(context.user, context.capabilities);
     case 'manageUsers':
       return canManageUsers(context.user, context.capabilities);
     case 'manageSkills':
@@ -320,7 +340,7 @@ const canAccessNavItem = (item: NavItemMeta, context: NavAccessContext): boolean
     return true;
   }
   try {
-    return item.canAccess(context.user);
+    return item.canAccess(context.user, context.capabilities);
   } catch {
     // Fail closed when an extension visibility check throws.
     return false;

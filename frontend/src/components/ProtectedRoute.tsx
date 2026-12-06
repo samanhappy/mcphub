@@ -10,6 +10,12 @@ interface ProtectedRouteProps {
   redirectPath?: string;
   canAccess?: (user: NavigationUser, capabilities: CapabilityMap | null) => boolean;
   unauthorizedRedirectPath?: string;
+  /**
+   * Hold the page until the capability report resolves. Guards that stay open
+   * without a report pass `false`, so a slow or hanging report never blanks a
+   * page the caller may still open; the guard redirects once it denies.
+   */
+  waitForCapabilities?: boolean;
 }
 
 // Fail closed when an access check throws (for example, an extension-provided check).
@@ -29,11 +35,12 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   redirectPath = '/login',
   canAccess,
   unauthorizedRedirectPath = '/',
+  waitForCapabilities = true,
 }) => {
   const { auth } = useAuth();
   const { capabilities, loading } = useCapabilities();
 
-  if (auth.loading || (canAccess && loading)) {
+  if (auth.loading || (canAccess && waitForCapabilities && loading)) {
     return <AppLoading fullScreen />;
   }
 

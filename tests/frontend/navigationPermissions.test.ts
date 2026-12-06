@@ -3,6 +3,11 @@ import {
   canManageUsers,
   canViewActivity,
   canViewAudit,
+  canViewGroups,
+  canViewMarket,
+  canViewPrompts,
+  canViewResources,
+  canViewServers,
   canViewSystemLogs,
 } from '../../frontend/src/utils/navigationPermissions';
 import type { CapabilityMap } from '../../frontend/src/services/capabilityService';
@@ -80,6 +85,46 @@ describe('navigationPermissions', () => {
 
     it('shows the audit trail when audit.read is delegated', () => {
       expect(canViewAudit({ isAdmin: false }, allow(['audit.read']))).toBe(true);
+    });
+  });
+
+  describe('directory entries', () => {
+    const entries = [
+      [canViewServers, 'server.list'],
+      [canViewGroups, 'group.read'],
+      [canViewPrompts, 'prompt.list'],
+      [canViewResources, 'resource.list'],
+    ] as const;
+
+    it.each(entries)('follows its own capability', (canView, action) => {
+      expect(canView({ isAdmin: false }, allow([action]))).toBe(true);
+      expect(canView({ isAdmin: false }, { [action]: 'scoped' } as CapabilityMap)).toBe(true);
+      expect(canView({ isAdmin: false }, { [action]: 'deny' } as CapabilityMap)).toBe(false);
+      expect(canView({ isAdmin: false }, allow(['audit.read']))).toBe(false);
+      expect(canView({ isAdmin: true }, { [action]: 'deny' } as CapabilityMap)).toBe(true);
+      expect(canView(null, allow([action]))).toBe(false);
+    });
+
+    it('keeps every directory entry visible while no report is available', () => {
+      for (const [canView] of entries) {
+        expect(canView({ isAdmin: false })).toBe(true);
+        expect(canView({ isAdmin: false }, null)).toBe(true);
+      }
+      expect(canViewMarket({ isAdmin: false }, null)).toBe(true);
+    });
+
+    it('opens the market for any of the three catalogs it browses', () => {
+      for (const action of ['market.read', 'cloud.read', 'registry.read']) {
+        expect(canViewMarket({ isAdmin: false }, allow([action]))).toBe(true);
+      }
+      expect(
+        canViewMarket({ isAdmin: false }, {
+          'market.read': 'deny',
+          'cloud.read': 'deny',
+          'registry.read': 'deny',
+        } as CapabilityMap),
+      ).toBe(false);
+      expect(canViewMarket(null, allow(['market.read']))).toBe(false);
     });
   });
 });
