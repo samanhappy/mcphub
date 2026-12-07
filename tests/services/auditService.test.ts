@@ -330,10 +330,10 @@ describe('auditService & transactional audit foundation', () => {
   });
 
   describe('auditController & retention cleanup', () => {
-    const makeAuthedApp = (isAdmin: boolean) => {
+    const makeAuthedApp = (isAdmin: boolean, username = isAdmin ? 'admin' : 'viewer') => {
       const app = express();
       app.use((req, _res, next) => {
-        (req as any).user = { username: isAdmin ? 'admin' : 'viewer', isAdmin };
+        (req as any).user = { username, isAdmin };
         (req as any).authVia = 'jwt';
         next();
       });
@@ -373,20 +373,7 @@ describe('auditService & transactional audit foundation', () => {
       });
 
       try {
-        const makeUserApp = (username: string) => {
-          const app = express();
-          app.use((req, _res, next) => {
-            (req as any).user = { username, isAdmin: false };
-            (req as any).authVia = 'jwt';
-            next();
-          });
-          app.get('/api/audit/available', checkAuditAvailable);
-          app.get('/api/audit', getAuditEvents);
-          app.delete('/api/audit/cleanup', cleanupAuditEvents);
-          return app;
-        };
-
-        const auditorApp = makeUserApp('auditor');
+        const auditorApp = makeAuthedApp(false, 'auditor');
         const availRes = await request(auditorApp).get('/api/audit/available');
         expect(availRes.status).toBe(200);
         expect(availRes.body.data).toEqual({ available: true });
@@ -398,7 +385,7 @@ describe('auditService & transactional audit foundation', () => {
         const cleanupRes = await request(auditorApp).delete('/api/audit/cleanup');
         expect(cleanupRes.status).toBe(403);
 
-        const viewerApp = makeUserApp('viewer');
+        const viewerApp = makeAuthedApp(false, 'viewer');
         expect((await request(viewerApp).get('/api/audit/available')).status).toBe(403);
         expect((await request(viewerApp).get('/api/audit')).status).toBe(403);
         expect((await request(viewerApp).delete('/api/audit/cleanup')).status).toBe(403);
