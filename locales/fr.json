@@ -1719,6 +1719,8 @@
     "serverNotFound": "Serveur introuvable",
     "serverNotFoundMessage": "Impossible de trouver le serveur associé à cette demande d'autorisation.",
     "sessionExpiredMessage": "La session d'autorisation a peut-être expiré. Veuillez réessayer l'autorisation.",
+    "linkExpired": "Lien d'autorisation expiré",
+    "linkExpiredMessage": "Ce lien d'autorisation a expiré. Cliquez à nouveau sur Autoriser pour obtenir un nouveau lien.",
     "authorizationSuccessful": "Autorisation réussie",
     "server": "Serveur",
     "status": "État",

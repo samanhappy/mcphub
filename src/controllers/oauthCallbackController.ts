@@ -216,39 +216,63 @@ const isOAuthStateCurrent = (serverInfo: ServerInfo, state: string): boolean => 
 };
 
 /**
+ * True when `state` is the in-flight authorization state of the server but its
+ * pending authorization is older than the TTL. The caller uses this to tell
+ * the user the link expired (and to click Authorize again) instead of the
+ * misleading "Server Not Found".
+ */
+const isOAuthStateExpired = (serverInfo: ServerInfo, state: string): boolean => {
+  const inMemoryState = serverInfo.oauth?.state;
+  const pendingState = serverInfo.config?.oauth?.pendingAuthorization?.state;
+  const storedStates = [inMemoryState, pendingState].filter(
+    (s): s is string => typeof s === 'string',
+  );
+
+  // Exact match only: an unmatched state is not this server's link.
+  if (storedStates.length === 0 || !storedStates.includes(state)) {
+    return false;
+  }
+
+  const createdAt = serverInfo.config?.oauth?.pendingAuthorization?.createdAt;
+  return createdAt !== undefined && Date.now() - createdAt > OAUTH_STATE_TTL_MS;
+};
+
+/**
  * Re-check `state` against the freshly persisted pending authorization. Called
  * under the per-server OAuth lock, immediately before the token exchange, to
  * catch a flow that replaced the pending state (or a callback that consumed
  * it) while this callback waited for the lock.
  */
-const isPersistedOAuthStateCurrent = (
+type PersistedOAuthStateStatus = 'current' | 'expired' | 'superseded';
+
+const checkPersistedOAuthState = (
   serverInfo: ServerInfo,
   storedConfig: Awaited<ReturnType<typeof loadServerConfig>>,
   state: string,
-): boolean => {
+): PersistedOAuthStateStatus => {
   pruneConsumedOAuthStates();
   if (consumedOAuthStates.has(state)) {
-    return false;
+    return 'superseded';
   }
   const pending = storedConfig?.oauth?.pendingAuthorization;
   if (pending?.state) {
     // Persisted record is authoritative: any other state means another flow
     // replaced this one.
     if (pending.state !== state) {
-      return false;
+      return 'superseded';
     }
   } else if (serverInfo.oauth?.state !== state) {
     // Nothing persisted (e.g. persistence failed): only the live in-memory
     // flow's own state is acceptable.
-    return false;
+    return 'superseded';
   }
   if (pending?.createdAt !== undefined && Date.now() - pending.createdAt > OAUTH_STATE_TTL_MS) {
     logger.warn('OAuth callback state expired while waiting for lock; rejecting', {
       serverName: serverInfo.name,
     });
-    return false;
+    return 'expired';
   }
-  return true;
+  return 'current';
 };
 
 /**
@@ -282,6 +306,42 @@ const resolveServerByOAuthState = (state: string): ServerInfo | undefined => {
     return pendingServerInfo;
   }
 
+  return undefined;
+};
+
+/**
+ * The server whose in-flight authorization `state` matches but has expired.
+ * Used only to render a precise "link expired" page; the state is never
+ * redeemed from here.
+ *
+ * A newer flow may have replaced the pending authorization since this
+ * server's in-memory snapshot was taken, so the persisted record is
+ * authoritative: when it names a different state, the callback's state was
+ * superseded, not merely expired, and the caller falls through to
+ * "Server Not Found".
+ */
+const resolveExpiredOAuthServer = async (state: string): Promise<ServerInfo | undefined> => {
+  const candidates = [getServerByOAuthState(state), getServerByPendingOAuthState(state)].filter(
+    (serverInfo): serverInfo is ServerInfo => serverInfo !== undefined,
+  );
+  for (const serverInfo of candidates) {
+    if (!isOAuthStateExpired(serverInfo, state)) {
+      continue;
+    }
+    const storedConfig = await loadServerConfig(serverInfo.name);
+    const pending = storedConfig?.oauth?.pendingAuthorization;
+    if (pending?.state && pending.state !== state) {
+      continue;
+    }
+    if (
+      pending?.state === state &&
+      pending.createdAt !== undefined &&
+      Date.now() - pending.createdAt <= OAUTH_STATE_TTL_MS
+    ) {
+      continue;
+    }
+    return serverInfo;
+  }
   return undefined;
 };
 
@@ -716,6 +776,22 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
     const serverInfo = resolveServerByOAuthState(stateParam);
 
     if (!serverInfo) {
+      const expiredServerInfo = await resolveExpiredOAuthServer(stateParam);
+      if (expiredServerInfo) {
+        logger.warn('OAuth callback state expired; link expired', {
+          serverName: expiredServerInfo.name,
+        });
+        return res
+          .status(400)
+          .send(
+            generateHtmlResponse(
+              t,
+              'error',
+              t('oauthCallback.linkExpired'),
+              t('oauthCallback.linkExpiredMessage'),
+            ),
+          );
+      }
       logger.error('No server found for OAuth callback', { state: stateParam });
       return res
         .status(400)
@@ -787,20 +863,32 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
         // callback waited. Revalidate against the persisted pending record
         // under the lock, before finishAuth(), so an old code is never
         // exchanged with a different flow's code verifier.
-        const stateStillCurrent = await withOAuthPendingAuthLock(
-          serverInfo.name,
-          'shared',
-          async () => {
-            const storedConfig = await loadServerConfig(serverInfo.name);
-            if (!isPersistedOAuthStateCurrent(serverInfo, storedConfig, stateParam)) {
-              return false;
-            }
-            await currentTransport.finishAuth(codeParam, issParam);
-            return true;
-          },
-        );
+        const stateStatus = await withOAuthPendingAuthLock(serverInfo.name, 'shared', async () => {
+          const storedConfig = await loadServerConfig(serverInfo.name);
+          const status = checkPersistedOAuthState(serverInfo, storedConfig, stateParam);
+          if (status !== 'current') {
+            return status;
+          }
+          await currentTransport.finishAuth(codeParam, issParam);
+          return 'current' as const;
+        });
 
-        if (!stateStillCurrent) {
+        if (stateStatus !== 'current') {
+          if (stateStatus === 'expired') {
+            logger.warn('OAuth callback state expired while waiting for lock; link expired', {
+              serverName: serverInfo.name,
+            });
+            return res
+              .status(400)
+              .send(
+                generateHtmlResponse(
+                  t,
+                  'error',
+                  t('oauthCallback.linkExpired'),
+                  t('oauthCallback.linkExpiredMessage'),
+                ),
+              );
+          }
           logger.error('OAuth callback state superseded while waiting for lock; rejecting', {
             serverName: serverInfo.name,
           });
