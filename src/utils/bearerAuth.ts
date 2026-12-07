@@ -1,5 +1,6 @@
 import { IncomingHttpHeaders } from 'node:http';
 import { SystemConfig } from '../types/index.js';
+import { logger } from './logger.js';
 
 type HeaderValue = string | string[] | undefined;
 
@@ -11,9 +12,54 @@ export const resolveBearerAuthHeaderName = (systemConfig?: SystemConfig | null):
   return rawHeaderName || DEFAULT_BEARER_AUTH_HEADER_NAME;
 };
 
+export const MIN_JSON_BODY_LIMIT_BYTES = 1024;
+export const MAX_JSON_BODY_LIMIT_BYTES = 100 * 1024 * 1024;
+
+const BYTE_UNITS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
+
+/**
+ * Parse a body size such as `1mb`, `512kb` or `2048` into bytes, or null when
+ * the value is not a plain size. The accepted forms are a subset of what
+ * Express's body parser reads, and give the same number of bytes.
+ */
+export const parseJsonBodyLimit = (value: string): number | null => {
+  const match = /^(\d+(?:\.\d+)?) *(b|kb|mb|gb)?$/i.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  return Math.floor(Number(match[1]) * BYTE_UNITS[(match[2] ?? 'b').toLowerCase()]);
+};
+
+/** Whether a JSON body limit is a size from 1kb to 100mb. */
+export const isValidJsonBodyLimit = (value: string): boolean => {
+  const bytes = parseJsonBodyLimit(value);
+  return bytes !== null && bytes >= MIN_JSON_BODY_LIMIT_BYTES && bytes <= MAX_JSON_BODY_LIMIT_BYTES;
+};
+
+let lastIgnoredJsonBodyLimit: string | undefined;
+
+/**
+ * JSON body limit for the request parser. A stored value that does not parse,
+ * or is under 1kb, falls back to the default: the parser would otherwise fail
+ * every request, login included, so the setting could not be fixed.
+ */
 export const resolveJsonBodyLimit = (systemConfig?: SystemConfig | null): string => {
   const rawLimit = systemConfig?.routing?.jsonBodyLimit?.trim();
-  return rawLimit || DEFAULT_JSON_BODY_LIMIT;
+  if (!rawLimit) {
+    return DEFAULT_JSON_BODY_LIMIT;
+  }
+
+  const bytes = parseJsonBodyLimit(rawLimit);
+  if (bytes === null || bytes < MIN_JSON_BODY_LIMIT_BYTES) {
+    if (lastIgnoredJsonBodyLimit !== rawLimit) {
+      lastIgnoredJsonBodyLimit = rawLimit;
+      logger.warn(
+        `Ignoring invalid routing.jsonBodyLimit "${rawLimit}", using ${DEFAULT_JSON_BODY_LIMIT}`,
+      );
+    }
+    return DEFAULT_JSON_BODY_LIMIT;
+  }
+  return rawLimit;
 };
 
 const findHeaderValue = (
