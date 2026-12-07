@@ -38,6 +38,22 @@ describe('stdio diagnostics', () => {
     expect(tail?.endsWith('FINAL_ERROR')).toBe(true);
   });
 
+  it('keeps a multi-byte character whole when a chunk boundary splits it', () => {
+    const transport = {};
+    const stderr = new FakeStderr();
+    const logLine = jest.fn();
+    const bytes = Buffer.from('错误: upstream failed\n');
+
+    observeStdioStderr(transport, stderr, logLine);
+    // Cut inside the first character's three UTF-8 bytes.
+    stderr.emit('data', bytes.subarray(0, 2));
+    stderr.emit('data', bytes.subarray(2));
+    stderr.emit('end');
+
+    expect(logLine).toHaveBeenCalledWith('错误: upstream failed');
+    expect(getStdioStderrTail(transport)).toBe('错误: upstream failed');
+  });
+
   it('adds captured stderr to connection errors so existing logging includes the cause', () => {
     const transport = {};
     const stderr = new FakeStderr();
