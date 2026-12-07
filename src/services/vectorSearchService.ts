@@ -304,16 +304,24 @@ const isRetryableStatus = (status?: number): boolean => {
 };
 
 /**
+ * Reads a Retry-After header from either a fetch `Headers` object (openai v5+
+ * errors) or a plain header record (axios responses).
+ */
+const readRetryAfterHeader = (headers: any): string | undefined => {
+  if (typeof headers?.get === 'function') {
+    return headers.get('retry-after') ?? undefined;
+  }
+  return headers?.['retry-after'] || headers?.['Retry-After'];
+};
+
+/**
  * Extract Retry-After header value from error response and convert to milliseconds.
  * Handles both seconds (numeric) and HTTP-date formats.
  * Returns undefined if no valid Retry-After header is found.
  */
 const extractRetryAfterMs = (error: any): number | undefined => {
   const retryAfter =
-    error?.response?.headers?.['retry-after'] ||
-    error?.response?.headers?.['Retry-After'] ||
-    error?.headers?.['retry-after'] ||
-    error?.headers?.['Retry-After'];
+    readRetryAfterHeader(error?.response?.headers) || readRetryAfterHeader(error?.headers);
 
   if (!retryAfter) {
     return undefined;
