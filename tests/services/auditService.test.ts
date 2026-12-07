@@ -58,6 +58,7 @@ import {
   getAuditEvents,
 } from '../../src/controllers/auditController.js';
 import { registerAuthorizationEvaluator } from '../../src/services/authorization/index.js';
+import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
 
 const makeFakeRunner = (): QueryRunner & {
   committed: boolean;
@@ -332,6 +333,7 @@ describe('auditService & transactional audit foundation', () => {
   describe('auditController & retention cleanup', () => {
     const makeAuthedApp = (isAdmin: boolean, username = isAdmin ? 'admin' : 'viewer') => {
       const app = express();
+      app.use('/api', authenticatedRouteRateLimiter);
       app.use((req, _res, next) => {
         (req as any).user = { username, isAdmin };
         (req as any).authVia = 'jwt';
