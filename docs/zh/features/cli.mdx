@@ -55,6 +55,8 @@ mcphub config list
 | `--json` | 输出 JSON 而非人类可读表格 |
 | `--debug` | 出错时打印堆栈 |
 
+全局参数可以写在命令之前或之后。有两个子命令定义了同名参数，写在这些子命令之后的参数归子命令所有：`servers add <name> --url <url>` 设置新 server 的 URL，`config set-token <token> --bearer` 保存 bearer key。如需在 `servers add` 时覆盖 hub URL，请把 `--url` 写在 `servers` 之前。
+
 ## 子命令
 
 ### `servers`
