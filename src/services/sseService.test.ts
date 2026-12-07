@@ -875,6 +875,39 @@ describe('sseService', () => {
 
       delete transports['test-session-id'];
     });
+
+    it('does not reuse a legacy SSE session audience for stateless MCP bearer validation', async () => {
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: '',
+          skipAuth: false,
+        },
+      });
+      const mockResolveOAuthUserFromToken = resolveOAuthUserFromToken as jest.MockedFunction<
+        typeof resolveOAuthUserFromToken
+      >;
+      mockResolveOAuthUserFromToken.mockClear();
+      mockResolveOAuthUserFromToken.mockResolvedValue({ username: 'testuser' } as any);
+      transports['test-session-id'] = { resourceUri: 'http://localhost:3000/test/sse' } as any;
+
+      const req = createMockRequest({
+        originalUrl: '/test/mcp',
+        headers: {
+          authorization: 'Bearer oauth-token',
+          'mcp-session-id': 'test-session-id',
+        },
+      });
+      await validateBearerAuth(req, undefined, { stateless: true });
+
+      expect(mockResolveOAuthUserFromToken).toHaveBeenCalledWith(
+        'oauth-token',
+        'http://localhost:3000/test/mcp',
+      );
+      delete transports['test-session-id'];
+    });
   });
 
   describe('handleMcpPostRequest', () => {
@@ -1027,9 +1060,13 @@ describe('sseService', () => {
       const previous = process.env.MCPHUB_REPLICA_MODE;
       process.env.MCPHUB_REPLICA_MODE = 'true';
       try {
-        setMockSystemConfig({ routing: { enableGlobalRoute: true, enableBearerAuth: false }, enableSessionRebuild: true });
+        setMockSystemConfig({
+          routing: { enableGlobalRoute: true, enableBearerAuth: false },
+          enableSessionRebuild: true,
+        });
         const req = createMockRequest({
-          params: { group: 'test-group' }, headers: { 'mcp-session-id': 'other-node-session' },
+          params: { group: 'test-group' },
+          headers: { 'mcp-session-id': 'other-node-session' },
           body: { method: 'tools/list' },
         });
         const res = createMockResponse();
@@ -1312,7 +1349,9 @@ describe('sseService', () => {
         ...overrides,
       });
 
-      const groupDaoFor = (groups: Record<string, { id: string; name: string; servers: string[] }>) => ({
+      const groupDaoFor = (
+        groups: Record<string, { id: string; name: string; servers: string[] }>,
+      ) => ({
         findByName: jest.fn((name: string) => Promise.resolve(groups[name] ?? null)),
         findById: jest.fn((id: string) =>
           Promise.resolve(Object.values(groups).find((group) => group.id === id) ?? null),

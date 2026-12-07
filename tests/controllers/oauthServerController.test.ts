@@ -258,6 +258,31 @@ describe('oauthServerController postAuthorize redirect_uri validation', () => {
     expect(res.redirect).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['relative path', '/mcp'],
+    ['fragment-bearing URI', 'https://trusted.example.com/mcp#fragment'],
+  ])('rejects a %s resource in the consent POST', async (_label, resource) => {
+    const authorize = jest.fn();
+    (getOAuthServer as jest.Mock).mockReturnValue({ authorize });
+
+    const req = createRequest({
+      user: { username: 'alice' },
+      body: {
+        allow: 'true',
+        client_id: 'trusted-client',
+        redirect_uri: 'https://trusted.example.com/callback',
+        state: 'state-123',
+        resource,
+      },
+    });
+    const res = createResponse();
+
+    await postAuthorize(req as any, res as any);
+
+    expect(authorize).not.toHaveBeenCalled();
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('error=invalid_target'));
+  });
+
   it('rejects a consent decision without a resource and never mints a code', async () => {
     // P2 regression: a resource-less authorization would produce a token that is
     // unusable on every protected MCP route, so it must fail closed here too.

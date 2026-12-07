@@ -353,6 +353,20 @@ describe('oauthServerController getAuthorize consent shell', () => {
     expect(res.send).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['relative path', '/mcp'],
+    ['fragment-bearing URI', 'https://mcphub.example.com/mcp#fragment'],
+  ])('rejects a %s resource before consent', async (_label, value) => {
+    const req = createRequest({ query: { ...createRequest().query, resource: value } });
+    const res = createResponse();
+
+    await getAuthorize(req as any, res as any);
+
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('error=invalid_target'));
+    expect(injectOAuthConsentShell).not.toHaveBeenCalled();
+    expect(res.send).not.toHaveBeenCalled();
+  });
+
   it('rejects a repeated resource parameter as invalid_request, not a server error', async () => {
     // Express/qs parses `?resource=a&resource=b` into an array. Previously the
     // string validator threw, surfacing a 500 from the outer catch.

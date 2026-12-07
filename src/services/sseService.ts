@@ -288,8 +288,9 @@ const attachSessionGroupToRequest = (req: Request): void => {
 const resolveExpectedResourceForRequest = (
   req: Request,
   systemConfig: SystemConfig | null,
+  allowLegacySseSessionResource = false,
 ): string => {
-  const sessionId = getRequestSessionId(req);
+  const sessionId = allowLegacySseSessionResource ? getRequestSessionId(req) : undefined;
   const sessionResourceUri = sessionId ? transports[sessionId]?.resourceUri : undefined;
   return sessionResourceUri || getPublicResourceUrl(req, systemConfig);
 };
@@ -627,10 +628,12 @@ export const validateBearerAuth = async (
     stateless = false,
     allowPersonalServerScope = false,
     allowServerScopedGlobalRoute = false,
+    allowLegacySseSessionResource = false,
   }: {
     stateless?: boolean;
     allowPersonalServerScope?: boolean;
     allowServerScopedGlobalRoute?: boolean;
+    allowLegacySseSessionResource?: boolean;
   } = {},
 ): Promise<BearerAuthResult> => {
   const systemConfigDao = getSystemConfigDao();
@@ -758,7 +761,7 @@ export const validateBearerAuth = async (
 
     const oauthUser = await resolveOAuthUserFromToken(
       token,
-      resolveExpectedResourceForRequest(req, systemConfig),
+      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
     );
     if (oauthUser) {
       logger.log('Recognized OAuth bearer token (auth disabled)');
@@ -786,7 +789,7 @@ export const validateBearerAuth = async (
   if (enabledKeys.length === 0) {
     const oauthUser = await resolveOAuthUserFromToken(
       token,
-      resolveExpectedResourceForRequest(req, systemConfig),
+      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
     );
     if (oauthUser) {
       logger.log('Authenticated request using OAuth bearer token without configured keys');
@@ -832,7 +835,7 @@ export const validateBearerAuth = async (
 
   const oauthUser = await resolveOAuthUserFromToken(
     token,
-    resolveExpectedResourceForRequest(req, systemConfig),
+    resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
   );
   if (oauthUser) {
     logger.log('Authenticated request using OAuth bearer token (no matching static key)');
@@ -1115,7 +1118,9 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
   attachSessionGroupToRequest(req);
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    allowLegacySseSessionResource: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;

@@ -94,6 +94,41 @@ describe('oauthModel.getClient enforces per-client authentication (GHSA-3m7m)', 
   });
 });
 
+describe('oauthModel.getRefreshToken requires a valid resource audience', () => {
+  const model = getOAuthModel();
+  const baseToken = {
+    refreshToken: 'legacy-refresh-token',
+    refreshTokenExpiresAt: new Date(Date.now() + 60_000),
+    clientId: 'conf-client',
+    scope: 'read',
+    username: 'alice',
+    sessionVersion: 'session-version',
+  };
+
+  beforeEach(() => {
+    mockGetToken.mockReset();
+    mockFindOAuthClientById.mockReset();
+    mockFindOAuthClientById.mockResolvedValue(confidentialClient);
+  });
+
+  it('rejects a legacy refresh token without a stored resource audience', async () => {
+    mockGetToken.mockResolvedValue(baseToken);
+    await expect(model.getRefreshToken('legacy-refresh-token')).resolves.toBe(false);
+  });
+
+  it('rejects a refresh token with a malformed resource audience', async () => {
+    mockGetToken.mockResolvedValue({ ...baseToken, resource: '/mcp' });
+    await expect(model.getRefreshToken('legacy-refresh-token')).resolves.toBe(false);
+  });
+
+  it('preserves a valid absolute resource audience on refresh', async () => {
+    mockGetToken.mockResolvedValue({ ...baseToken, resource: 'https://mcp.example.com/mcp' });
+    const result = await model.getRefreshToken('legacy-refresh-token');
+    expect(result).not.toBe(false);
+    expect((result as any).user.resource).toBe('https://mcp.example.com/mcp');
+  });
+});
+
 describe('oauthModel.saveAuthorizationCode requires PKCE S256 for public clients (GHSA-3m7m)', () => {
   const model = getOAuthModel();
 

@@ -22,6 +22,7 @@ import { safeCompare } from '../utils/safeCompare.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientService.js';
 import { logger } from '../utils/logger.js';
+import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
 
 const { Request, Response } = OAuth2Server;
@@ -242,11 +243,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       !account ||
       (user.authorizationSuspension !== undefined &&
         user.authorizationSuspension !== (account.suspendedAt ?? null)) ||
-      !(await isApprovalGrantValid(
-        { ...user, username: user.username },
-        client.id,
-        user.resource,
-      ))
+      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id, user.resource))
     ) {
       throw new OAuth2Server.InvalidGrantError('User session is no longer valid');
     }
@@ -324,6 +321,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
+    const resource = normalizeResourceUri(token.resource);
+    if (!resource) {
+      return false;
+    }
+
     const client = await findOAuthClientById(token.clientId);
     if (!client) {
       return false;
@@ -346,7 +348,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
-        resource: token.resource,
+        resource,
       },
     };
   },
