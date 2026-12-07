@@ -1,0 +1,14 @@
+tests/services/auditService.test.ts
+  h_18676a549cd52a 61,336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b11ab7816fbe99bb6666566e30df20e64d8e7b67",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
