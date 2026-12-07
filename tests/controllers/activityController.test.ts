@@ -172,4 +172,53 @@ describe('activityController', () => {
     expect(mockDeleteOlderThan).not.toHaveBeenCalled();
     expect(mockGetDistinctServers).not.toHaveBeenCalled();
   });
+
+  it('rejects an unparseable startDate on the activity list with 400', async () => {
+    const req = makeReq({ query: { startDate: 'not-a-date' } });
+    const res = makeRes();
+
+    await getActivities(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockFindPaginated).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unparseable endDate on the activity list with 400', async () => {
+    const req = makeReq({ query: { endDate: 'not-a-date' } });
+    const res = makeRes();
+
+    await getActivities(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockFindPaginated).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unparseable startDate on the activity stats with 400', async () => {
+    const req = makeReq({ query: { startDate: 'not-a-date' } });
+    const res = makeRes();
+
+    await getActivityStats(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockGetStats).not.toHaveBeenCalled();
+  });
+
+  it('passes valid date filters through to the activity DAO', async () => {
+    const req = makeReq({
+      query: { startDate: '2026-12-01T00:00:00.000Z', endDate: '2026-12-07T00:00:00.000Z' },
+    });
+    const res = makeRes();
+
+    await getActivities(req, res);
+
+    expect(mockFindPaginated).toHaveBeenCalledWith(
+      1,
+      20,
+      {
+        startDate: new Date('2026-12-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-07T00:00:00.000Z'),
+      },
+      undefined,
+    );
+  });
 });
