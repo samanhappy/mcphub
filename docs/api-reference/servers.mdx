@@ -13,6 +13,7 @@ import { Card, Cards } from 'mintlify';
 <Card title="DELETE /api/servers/:name" href="#delete-a-server">Remove a server.</Card>
 <Card title="POST /api/servers/:name/toggle" href="#toggle-a-server">Enable or disable a server.</Card>
 <Card title="POST /api/servers/:name/reload" href="#reload-a-server">Reconnect to an upstream server.</Card>
+<Card title="POST /api/servers/:name/oauth/authorize" href="#start-shared-oauth-authorization">Get a usable shared OAuth authorization link.</Card>
 <Card title="POST /api/servers/:serverName/tools/:toolName/toggle" href="#toggle-a-tool">Enable or disable a tool.</Card>
 <Card title="PUT /api/servers/:serverName/tools/:toolName/description" href="#update-tool-description">Override a tool description.</Card>
 <Card title="DELETE /api/servers/:serverName/tools/:toolName/description" href="#reset-tool-description">Reset a tool description to upstream.</Card>
@@ -188,6 +189,19 @@ Forces MCPHub to disconnect and re-establish the upstream connection (or re-spaw
 
 - **Endpoint**: `POST /api/servers/:name/reload`
 - **Authentication**: Required.
+
+---
+
+### Start Shared OAuth Authorization
+
+Returns an authorization URL for a server that uses shared upstream OAuth. The OAuth callback accepts an authorization only for 10 minutes after it starts. MCPHub returns the stored URL while at least 3 minutes of that time remain. Otherwise it reconnects the server to start a new authorization, so the new link and the connection that redeems it belong to the same flow. The dashboard's **Authorize** button calls this endpoint.
+
+- **Endpoint**: `POST /api/servers/:name/oauth/authorize`
+- **Authentication**: Required. Needs the `server.manage` permission for the server.
+- **Response `data`**:
+  - `{ "status": "authorization_required", "authorizationUrl": "...", "expiresAt": 1765000000000 }`: open `authorizationUrl` before `expiresAt` (epoch milliseconds).
+  - `{ "status": "connected" }`: the server connected without needing authorization.
+- **Errors**: `400` for servers that use personal OAuth (use `/api/servers/:name/oauth/personal`), `409` for disabled servers, `502` when no new authorization URL appears within 15 seconds.
 
 ---
 

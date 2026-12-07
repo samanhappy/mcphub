@@ -494,7 +494,9 @@
     "oauthRequired": "需要OAuth授权",
     "clickToAuthorize": "点击进行OAuth授权",
     "oauthWindowOpened": "OAuth授权窗口已打开，请完成授权。",
-    "oauthClientIdHint": "该服务器配置了预设的 OAuth 客户端 ID。如果授权因“invalid redirect_uri”失败，请删除 clientId，让 MCPHub 自动注册自己的 OAuth 客户端。"
+    "oauthClientIdHint": "该服务器配置了预设的 OAuth 客户端 ID。如果授权因“invalid redirect_uri”失败，请删除 clientId，让 MCPHub 自动注册自己的 OAuth 客户端。",
+    "oauthAuthorizeError": "无法获取 OAuth 授权链接，请重试或重新加载服务器。",
+    "oauthAlreadyConnected": "该服务器已连接，无需授权。"
   },
   "errors": {
     "general": "发生错误",

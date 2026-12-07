@@ -494,7 +494,9 @@
     "oauthRequired": "OAuth requis",
     "clickToAuthorize": "Cliquez pour autoriser avec OAuth",
     "oauthWindowOpened": "Fenêtre d'autorisation OAuth ouverte. Veuillez compléter l'autorisation.",
-    "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth."
+    "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth.",
+    "oauthAuthorizeError": "Impossible d'obtenir un lien d'autorisation OAuth. Réessayez ou rechargez le serveur.",
+    "oauthAlreadyConnected": "Ce serveur est déjà connecté ; aucune autorisation n'est nécessaire."
   },
   "errors": {
     "general": "Une erreur est survenue",

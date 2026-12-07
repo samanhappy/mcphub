@@ -40,6 +40,7 @@ import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData'
 import { useNewTools } from '@/hooks/useNewTools';
 import { upstreamToolName } from '@/utils/toolChanges';
 import { useAuth } from '@/contexts/AuthContext';
+import { authorizeServerOAuth } from '@/services/serverOAuthService';
 import { canManageServer } from '@/utils/serverPermissions';
 import { getServerTagList } from '@/utils/serverTags';
 import {
@@ -340,22 +341,70 @@ const ServerCard = ({
     }
   };
 
-  const handleOAuth = (e: React.MouseEvent) => {
+  const [isAuthorizingOAuth, setIsAuthorizingOAuth] = useState(false);
+
+  const handleOAuth = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (server.oauth?.authorizationUrl) {
-      const w = 600;
-      const h = 700;
-      const left = window.screen.width / 2 - w / 2;
-      const top = window.screen.height / 2 - h / 2;
-      window.open(server.oauth.authorizationUrl, 'OAuth Authorization', `width=${w},height=${h},left=${left},top=${top}`);
-      showToast(t('status.oauthWindowOpened'), 'info');
-      // When a static clientId is configured, the provider's OAuth client is registered
-      // with its own redirect-URI allow-list, which often excludes this hub's callback and
-      // makes the provider reject the authorize request with "invalid redirect_uri". Warn the
-      // user and point them to removing clientId so MCPHub can dynamically register its own.
-      if (server.oauth.clientIdConfigured) {
-        showToast(t('status.oauthClientIdHint'), 'warning');
+    if (isAuthorizingOAuth) return;
+
+    // Open during the click gesture; browsers may block popups opened after an await.
+    const w = 600;
+    const h = 700;
+    const left = window.screen.width / 2 - w / 2;
+    const top = window.screen.height / 2 - h / 2;
+    const openPopup = (url: string) =>
+      window.open(url, 'OAuth Authorization', `width=${w},height=${h},left=${left},top=${top}`);
+
+    // The stored URL expires 10 minutes after it was generated (#1682). Managers ask the
+    // hub for one the callback will still accept; others can only use the stored link.
+    let authorizationUrl = server.oauth?.authorizationUrl;
+    let clientIdConfigured = server.oauth?.clientIdConfigured;
+    if (canManage) {
+      const popup = openPopup('about:blank');
+      if (popup) popup.opener = null;
+      setIsAuthorizingOAuth(true);
+      try {
+        const result = await authorizeServerOAuth(server.name);
+        if (!result.success || !result.data) {
+          throw new Error(result.message || t('status.oauthAuthorizeError'));
+        }
+        if (result.data.status === 'connected') {
+          popup?.close();
+          showToast(t('status.oauthAlreadyConnected'), 'success');
+          onRefresh?.();
+          return;
+        }
+        authorizationUrl = result.data.authorizationUrl;
+        clientIdConfigured = result.data.clientIdConfigured;
+        if (!authorizationUrl) {
+          throw new Error(t('status.oauthAuthorizeError'));
+        }
+        if (popup) {
+          popup.location.replace(authorizationUrl);
+        } else {
+          openPopup(authorizationUrl);
+        }
+        onRefresh?.();
+      } catch (error) {
+        popup?.close();
+        showToast(error instanceof Error ? error.message : t('status.oauthAuthorizeError'), 'error');
+        return;
+      } finally {
+        setIsAuthorizingOAuth(false);
       }
+    } else if (authorizationUrl) {
+      openPopup(authorizationUrl);
+    } else {
+      return;
+    }
+
+    showToast(t('status.oauthWindowOpened'), 'info');
+    // When a static clientId is configured, the provider's OAuth client is registered
+    // with its own redirect-URI allow-list, which often excludes this hub's callback and
+    // makes the provider reject the authorize request with "invalid redirect_uri". Warn the
+    // user and point them to removing clientId so MCPHub can dynamically register its own.
+    if (clientIdConfigured) {
+      showToast(t('status.oauthClientIdHint'), 'warning');
     }
   };
 

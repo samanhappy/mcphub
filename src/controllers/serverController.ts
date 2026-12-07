@@ -74,7 +74,11 @@ import {
 } from '../services/serverConfigPresenter.js';
 import { disconnectUpstreamOAuth } from '../services/upstreamOAuthDisconnectService.js';
 import type { UpstreamOAuthDisconnectScope } from '../services/upstreamOAuthDisconnectService.js';
-import { refreshSharedOAuthAfterReload } from '../services/sharedOAuthFlowService.js';
+import {
+  getOrStartSharedOAuthAuthorization,
+  refreshSharedOAuthAfterReload,
+} from '../services/sharedOAuthFlowService.js';
+import { hasPersonalOAuth } from '../services/personalOAuthService.js';
 import {
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
@@ -1648,6 +1652,57 @@ export const reloadServer = async (req: Request, res: Response): Promise<void> =
     res.status(500).json({
       success: false,
       message: 'Failed to reload server',
+    });
+  }
+};
+
+/**
+ * Hand the dashboard a shared upstream OAuth authorization URL the callback
+ * will still accept, starting a new authorization when the stored one is
+ * expired or about to expire (#1682).
+ */
+export const authorizeServerOAuth = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { name } = req.params;
+    if (!name) {
+      res.status(400).json({ success: false, message: 'Server name is required' });
+      return;
+    }
+
+    const existingServer = await loadAuthorizedServer(req, res, name);
+    if (!existingServer) {
+      return;
+    }
+
+    if (hasPersonalOAuth(existingServer)) {
+      res.status(400).json({
+        success: false,
+        message: 'This server uses personal OAuth; connect it from the personal OAuth controls',
+      });
+      return;
+    }
+
+    if (existingServer.enabled === false) {
+      res.status(409).json({ success: false, message: `Server ${name} is disabled` });
+      return;
+    }
+
+    const result = await getOrStartSharedOAuthAuthorization(existingServer.name);
+    if (result.status === 'unavailable') {
+      res.status(502).json({
+        success: false,
+        message: `Could not start OAuth authorization for server ${name}`,
+        data: result,
+      });
+      return;
+    }
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    logger.error('Failed to start shared OAuth authorization:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to start OAuth authorization',
     });
   }
 };

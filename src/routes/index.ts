@@ -35,6 +35,7 @@ import {
   reloadServer,
   reinstallServerHandler,
   disconnectServerOAuth,
+  authorizeServerOAuth,
   clearCache,
   toggleTool,
   batchToggleTools,
@@ -466,6 +467,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.get('/servers/:name/oauth/personal', managePersonalOAuth);
   authenticatedRouter.post('/servers/:name/oauth/personal', managePersonalOAuth);
   authenticatedRouter.delete('/servers/:name/oauth/personal', managePersonalOAuth);
+  authenticatedRouter.post(
+    '/servers/:name/oauth/authorize',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    authorizeServerOAuth,
+  );
   authenticatedRouter.post(
     '/servers/:name/oauth/disconnect',
     requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),

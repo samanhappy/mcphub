@@ -494,7 +494,9 @@
     "oauthRequired": "Yêu cầu OAuth",
     "clickToAuthorize": "Nhấp để ủy quyền qua OAuth",
     "oauthWindowOpened": "Cửa sổ ủy quyền OAuth đã mở. Vui lòng hoàn thành ủy quyền.",
-    "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng."
+    "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng.",
+    "oauthAuthorizeError": "Không thể lấy liên kết ủy quyền OAuth. Hãy thử lại hoặc tải lại máy chủ.",
+    "oauthAlreadyConnected": "Máy chủ này đã được kết nối; không cần ủy quyền."
   },
   "errors": {
     "general": "Đã xảy ra lỗi",

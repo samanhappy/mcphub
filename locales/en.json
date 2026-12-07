@@ -494,7 +494,9 @@
     "oauthRequired": "OAuth Required",
     "clickToAuthorize": "Click to authorize with OAuth",
     "oauthWindowOpened": "OAuth authorization window opened. Please complete the authorization.",
-    "oauthClientIdHint": "This server has a preconfigured OAuth client ID. If authorization fails with \"invalid redirect_uri\", remove the clientId so MCPHub can register its own OAuth client automatically."
+    "oauthClientIdHint": "This server has a preconfigured OAuth client ID. If authorization fails with \"invalid redirect_uri\", remove the clientId so MCPHub can register its own OAuth client automatically.",
+    "oauthAuthorizeError": "Could not get an OAuth authorization link. Try again or reload the server.",
+    "oauthAlreadyConnected": "This server is already connected; no authorization is needed."
   },
   "errors": {
     "general": "Something went wrong",

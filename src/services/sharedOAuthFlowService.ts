@@ -2,9 +2,10 @@ import type { ServerConfig } from '../types/index.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { loadServerConfig } from './oauthSettingsStore.js';
-import { getServerByName } from './mcpService.js';
+import { getServerByName, reconnectServer } from './mcpService.js';
 import { hasPersonalOAuth } from './personalOAuthService.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
+import { oauthStateRemainingMs } from '../utils/oauthStateTtl.js';
 
 const OAUTH_RECONNECT_WAIT_TIMEOUT_MS = 3000;
 const OAUTH_RECONNECT_WAIT_INTERVAL_MS = 50;
@@ -40,8 +41,9 @@ export const shouldStartSharedOAuthOnReload = (config: ServerConfig): boolean =>
 export const waitForFreshAuthorizationUrl = async (
   serverName: string,
   previousPendingState?: string,
+  timeoutMs: number = OAUTH_RECONNECT_WAIT_TIMEOUT_MS,
 ): Promise<ReturnType<typeof getServerByName>> => {
-  const deadline = Date.now() + OAUTH_RECONNECT_WAIT_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
   let lastServerInfo: ReturnType<typeof getServerByName>;
 
   while (Date.now() <= deadline) {
@@ -151,4 +153,92 @@ export const refreshSharedOAuthAfterReload = async (
       error: summarizeErrorForLogging(error),
     });
   }
+};
+
+/**
+ * A stored authorization URL is handed out again only while at least this much
+ * of its callback TTL remains, so the user has time to finish signing in
+ * upstream before the callback would reject the state as expired.
+ */
+export const SHARED_OAUTH_MIN_REMAINING_MS = 3 * 60 * 1000;
+
+/**
+ * Upstream discovery and dynamic client registration run before a fresh URL is
+ * published, so an explicit Authorize click waits longer than a background reload.
+ */
+const SHARED_OAUTH_AUTHORIZE_WAIT_TIMEOUT_MS = 15_000;
+
+export type SharedOAuthAuthorizationResult =
+  | {
+      status: 'authorization_required';
+      authorizationUrl: string;
+      /** Epoch ms after which the callback rejects this authorization. */
+      expiresAt?: number;
+      clientIdConfigured?: boolean;
+    }
+  | { status: 'connected' }
+  | { status: 'unavailable'; serverStatus?: string };
+
+const toAuthorizationResult = (
+  serverInfo: NonNullable<ReturnType<typeof getServerByName>>,
+): SharedOAuthAuthorizationResult => {
+  const createdAt = serverInfo.config?.oauth?.pendingAuthorization?.createdAt;
+  return {
+    status: 'authorization_required',
+    authorizationUrl: serverInfo.oauth!.authorizationUrl!,
+    expiresAt: createdAt === undefined ? undefined : Date.now() + oauthStateRemainingMs(createdAt),
+    clientIdConfigured: serverInfo.oauth?.clientIdConfigured,
+  };
+};
+
+/**
+ * Return a shared-OAuth authorization URL the callback will still accept
+ * (#1682). The stored URL is reused while enough of its TTL remains; otherwise
+ * the server is reconnected so the transport, its provider, the new state and
+ * its PKCE verifier all belong to the same instance. Starting a flow from a
+ * detached provider would refresh the URL but leave the live transport unable
+ * to exchange the code (the provider rejects a superseded state).
+ */
+export const getOrStartSharedOAuthAuthorization = async (
+  serverName: string,
+): Promise<SharedOAuthAuthorizationResult> => {
+  const current = getServerByName(serverName);
+  const currentState = current?.oauth?.state;
+  const pending = current?.config?.oauth?.pendingAuthorization;
+
+  if (
+    current?.status === 'oauth_required' &&
+    current.oauth?.authorizationUrl &&
+    currentState &&
+    pending?.state === currentState &&
+    oauthStateRemainingMs(pending.createdAt) >= SHARED_OAUTH_MIN_REMAINING_MS
+  ) {
+    return toAuthorizationResult(current);
+  }
+
+  const previousState = currentState ?? pending?.state;
+  await reconnectServer(serverName);
+  const refreshed = await waitForFreshAuthorizationUrl(
+    serverName,
+    previousState,
+    SHARED_OAUTH_AUTHORIZE_WAIT_TIMEOUT_MS,
+  );
+
+  if (
+    refreshed?.status === 'oauth_required' &&
+    refreshed.oauth?.authorizationUrl &&
+    (!previousState || refreshed.oauth.state !== previousState)
+  ) {
+    return toAuthorizationResult(refreshed);
+  }
+
+  if (refreshed?.status === 'connected') {
+    return { status: 'connected' };
+  }
+
+  logger.warn('Shared OAuth authorization did not produce a fresh authorization URL', {
+    serverName,
+    serverStatus: refreshed?.status,
+  });
+  return { status: 'unavailable', serverStatus: refreshed?.status };
 };

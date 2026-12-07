@@ -131,7 +131,15 @@ jest.mock('../../src/services/upstreamOAuthDisconnectService.js', () => ({
   disconnectUpstreamOAuth: mockDisconnectUpstreamOAuth,
 }));
 
+const mockGetOrStartSharedOAuthAuthorization = jest.fn();
+jest.mock('../../src/services/sharedOAuthFlowService.js', () => ({
+  ...(jest.requireActual('../../src/services/sharedOAuthFlowService.js') as object),
+  getOrStartSharedOAuthAuthorization: (...args: unknown[]) =>
+    mockGetOrStartSharedOAuthAuthorization(...args),
+}));
+
 import {
+  authorizeServerOAuth,
   batchCreateServers,
   createServer,
   disconnectServerOAuth,
@@ -3686,6 +3694,82 @@ describe('serverController - disconnectServerOAuth', () => {
       success: false,
       message: 'OAuth disconnect scope must be "tokens" or "all"',
     });
+  });
+});
+
+describe('serverController - authorizeServerOAuth (#1682)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockServerDao.findById.mockResolvedValue({
+      name: 'notion',
+      owner: 'admin',
+      url: 'https://mcp.notion.example/mcp',
+      oauth: { dynamicRegistration: { enabled: true } },
+    });
+  });
+
+  const makeReqRes = () => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnThis();
+    const req = {
+      params: { name: 'notion' },
+      body: {},
+      user: { username: 'admin', isAdmin: true },
+    } as unknown as Request;
+    const res = { json, status } as unknown as Response;
+    return { req, res, json, status };
+  };
+
+  it('returns an authorization URL the callback will accept', async () => {
+    const data = {
+      status: 'authorization_required',
+      authorizationUrl: 'https://idp.example/authorize?state=fresh',
+      expiresAt: 1_800_000_600_000,
+    };
+    mockGetOrStartSharedOAuthAuthorization.mockResolvedValue(data);
+    const { req, res, json, status } = makeReqRes();
+
+    await authorizeServerOAuth(req, res);
+
+    expect(mockGetOrStartSharedOAuthAuthorization).toHaveBeenCalledWith('notion');
+    expect(status).not.toHaveBeenCalled();
+    expect(json).toHaveBeenCalledWith({ success: true, data });
+  });
+
+  it('rejects personal OAuth servers', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'notion',
+      owner: 'admin',
+      oauth: { identityMode: 'personal' },
+    });
+    const { req, res, status } = makeReqRes();
+
+    await authorizeServerOAuth(req, res);
+
+    expect(mockGetOrStartSharedOAuthAuthorization).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(400);
+  });
+
+  it('rejects disabled servers', async () => {
+    mockServerDao.findById.mockResolvedValue({ name: 'notion', owner: 'admin', enabled: false });
+    const { req, res, status } = makeReqRes();
+
+    await authorizeServerOAuth(req, res);
+
+    expect(mockGetOrStartSharedOAuthAuthorization).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(409);
+  });
+
+  it('answers 502 when no fresh authorization URL appears', async () => {
+    mockGetOrStartSharedOAuthAuthorization.mockResolvedValue({
+      status: 'unavailable',
+      serverStatus: 'disconnected',
+    });
+    const { req, res, status } = makeReqRes();
+
+    await authorizeServerOAuth(req, res);
+
+    expect(status).toHaveBeenCalledWith(502);
   });
 });
 
