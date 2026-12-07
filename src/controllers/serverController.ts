@@ -3880,7 +3880,8 @@ export const toggleResource = async (req: Request, res: Response): Promise<void>
   try {
     // Decode URL-encoded parameters to handle slashes in server/resource names
     const serverName = decodeURIComponent(req.params.serverName);
-    const resourceUri = decodeURIComponent(req.params.resourceUri);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const resourceUri = req.params.resourceUri;
     const { enabled } = req.body;
 
     if (
@@ -3956,7 +3957,8 @@ export const updateResourceDescription = async (req: Request, res: Response): Pr
   try {
     // Decode URL-encoded parameters to handle slashes in server/resource names
     const serverName = decodeURIComponent(req.params.serverName);
-    const resourceUri = decodeURIComponent(req.params.resourceUri);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const resourceUri = req.params.resourceUri;
     const { description } = req.body;
 
     if (
@@ -4033,7 +4035,8 @@ export const updateResourceDescription = async (req: Request, res: Response): Pr
 export const resetResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
     const serverName = decodeURIComponent(req.params.serverName);
-    const resourceUri = decodeURIComponent(req.params.resourceUri);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const resourceUri = req.params.resourceUri;
 
     if (
       !serverName ||
