@@ -1,5 +1,6 @@
 import { fromJsonSchema, ProtocolError, type Server } from '@modelcontextprotocol/server';
 import { resolvePublicationGroup as resolveAccessibleSkillGroup } from './publicationGroup.js';
+import { resolveRouteGroup } from './publicationGroup.js';
 export { resolveAccessibleSkillGroup };
 import type { SkillsDeliveryMode } from '../types/index.js';
 import { getGroupLookupName } from '../utils/mcpRouteNames.js';
@@ -27,7 +28,9 @@ function resolveLookupTarget(routeGroup?: string): string | undefined {
 }
 
 export async function getGroupSkillsDelivery(routeGroup?: string): Promise<SkillsDeliveryMode> {
-  const group = await resolveAccessibleSkillGroup(routeGroup);
+  // The route decides which delivery mode is advertised; publications stay gated by
+  // the caller's grant on the group.
+  const group = await resolveRouteGroup(routeGroup);
   return group?.skillsDelivery ?? 'native';
 }
 

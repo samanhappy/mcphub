@@ -23,9 +23,11 @@ import { UserContextService } from '../../src/services/userContextService.js';
 const groupA = '11111111-1111-4111-8111-111111111111';
 const groupB = '22222222-2222-4222-8222-222222222222';
 const groupC = '33333333-3333-4333-8333-333333333333';
+const groupD = '44444444-4444-4444-8444-444444444444';
 const groupRouteA = '/mcp/private-a';
 const groupRouteB = '/mcp/private-b';
 const groupRouteC = '/mcp/public-c';
+const groupRouteD = '/mcp/excluded-d';
 
 const tokens = {
   all: 'sys-all-key',
@@ -33,6 +35,8 @@ const tokens = {
   servers: 'sys-servers-key',
   customGroup: 'sys-custom-group-key',
   customServers: 'sys-custom-servers-key',
+  customOther: 'sys-custom-other-key',
+  exclude: 'sys-exclude-key',
   other: 'sys-other-group-key',
   alice: 'alice-user-key',
   bob: 'bob-user-key',
@@ -139,6 +143,7 @@ beforeAll(async () => {
     JSON.stringify({
       mcpServers: {
         'srv-a': { type: 'stdio', command: 'node', args: ['-e', ''] },
+        'srv-b': { type: 'stdio', command: 'node', args: ['-e', ''] },
       },
       users: [
         { username: 'admin', password: 'unused', isAdmin: true },
@@ -169,6 +174,14 @@ beforeAll(async () => {
           visibility: 'public',
           skillsDelivery: 'both',
           servers: ['srv-a'],
+        },
+        {
+          id: groupD,
+          name: 'excluded-d',
+          owner: 'bob',
+          visibility: 'private',
+          skillsDelivery: 'both',
+          servers: ['srv-b'],
         },
       ],
       prompts: [
@@ -240,6 +253,25 @@ beforeAll(async () => {
           enabled: true,
           accessType: 'custom',
           allowedServers: ['srv-a'],
+        },
+        {
+          id: 'sys-custom-other',
+          name: 'sys-custom-other',
+          token: tokens.customOther,
+          kind: 'system',
+          enabled: true,
+          accessType: 'custom',
+          allowedGroups: [groupB],
+          allowedServers: ['srv-a'],
+        },
+        {
+          id: 'sys-exclude',
+          name: 'sys-exclude',
+          token: tokens.exclude,
+          kind: 'system',
+          enabled: true,
+          accessType: 'exclude',
+          excludedGroups: ['excluded-d'],
         },
         {
           id: 'sys-other',
@@ -370,4 +402,28 @@ it('leaves visibility outside the publishing group unchanged', async () => {
   expect(await listSkills(groupRouteB, tokens.bob)).toEqual([]);
   expect(await listPromptNames(groupRouteB, tokens.bob)).not.toContain('group_prompt');
   expect(await listResourceUris(groupRouteB, tokens.bob)).not.toContain('mcphub://group-resource');
+});
+
+it('keeps group publications out of reach when a custom key names only another group', async () => {
+  // Full server containment admits the key to group A, but the key grants group B.
+  expect(await listSkills(groupRouteA, tokens.customOther)).toEqual([]);
+  expect(await listPromptNames(groupRouteA, tokens.customOther)).not.toContain('group_prompt');
+  expect(await listPromptNames(groupRouteA, tokens.customOther)).toContain('global_prompt');
+});
+
+it('applies the same group grant on smart group routes', async () => {
+  expect(await listSkills('/mcp/$smart/private-a', tokens.groups)).toHaveLength(1);
+  expect(await listPromptNames('/mcp/$smart/private-a', tokens.groups)).toContain('group_prompt');
+  for (const token of [tokens.servers, tokens.customServers, tokens.customOther]) {
+    expect(await listSkills('/mcp/$smart/private-a', token)).toEqual([]);
+    expect(await listPromptNames('/mcp/$smart/private-a', token)).not.toContain('group_prompt');
+    expect(await listPromptNames('/mcp/$smart/private-a', token)).toContain('global_prompt');
+  }
+});
+
+it('serves every non-excluded group to an exclude-scoped key', async () => {
+  expect(await listSkills(groupRouteA, tokens.exclude)).toHaveLength(1);
+  expect(await listPromptNames(groupRouteC, tokens.exclude)).toContain('public_group_prompt');
+  // The excluded group is denied at the route, before publications are considered.
+  await rpcModern('skills/list', {}, groupRouteD, tokens.exclude).expect(401);
 });

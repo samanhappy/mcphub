@@ -21,6 +21,12 @@ describe('keyHasGroupGrant', () => {
     expect(keyHasGroupGrant(key({ accessType: 'exclude', excludedGroups: ['other'] }), group)).toBe(
       true,
     );
+    expect(
+      keyHasGroupGrant(key({ accessType: 'exclude', excludedGroups: ['team'] }), group),
+    ).toBe(false);
+    expect(
+      keyHasGroupGrant(key({ accessType: 'exclude', excludedGroups: [group.id] }), group),
+    ).toBe(false);
   });
 
   it('matches allowed groups by name or ID for system keys and by ID for user keys', () => {

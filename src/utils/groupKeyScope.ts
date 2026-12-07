@@ -55,8 +55,11 @@ export const assertGroupNameAvailable = (
 export const keyHasGroupGrant = (key: BearerKey, group: IGroup): boolean => {
   switch (key.accessType) {
     case 'all':
-    case 'exclude':
       return true;
+    case 'exclude':
+      return !(key.excludedGroups ?? []).some(
+        (entry) => entry === group.id || entry === group.name,
+      );
     case 'groups':
     case 'custom':
       return (key.allowedGroups ?? []).some((entry) =>
