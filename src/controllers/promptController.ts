@@ -11,7 +11,8 @@ export const getPrompt = async (req: Request, res: Response): Promise<void> => {
   try {
     // Decode URL-encoded parameters to handle slashes in server/prompt names
     const serverName = decodeURIComponent(req.params.serverName);
-    const promptName = decodeURIComponent(req.params.promptName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const promptName = req.params.promptName;
     if (!serverName || !promptName) {
       res.status(400).json({
         success: false,

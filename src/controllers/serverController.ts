@@ -3659,7 +3659,8 @@ export const togglePrompt = async (req: Request, res: Response): Promise<void> =
   try {
     // Decode URL-encoded parameters to handle slashes in server/prompt names
     const serverName = decodeURIComponent(req.params.serverName);
-    const promptName = decodeURIComponent(req.params.promptName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const promptName = req.params.promptName;
     const { enabled } = req.body;
 
     if (
@@ -3735,7 +3736,8 @@ export const updatePromptDescription = async (req: Request, res: Response): Prom
   try {
     // Decode URL-encoded parameters to handle slashes in server/prompt names
     const serverName = decodeURIComponent(req.params.serverName);
-    const promptName = decodeURIComponent(req.params.promptName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const promptName = req.params.promptName;
     const { description } = req.body;
 
     if (
@@ -3812,7 +3814,8 @@ export const updatePromptDescription = async (req: Request, res: Response): Prom
 export const resetPromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
     const serverName = decodeURIComponent(req.params.serverName);
-    const promptName = decodeURIComponent(req.params.promptName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const promptName = req.params.promptName;
 
     if (
       !serverName ||
