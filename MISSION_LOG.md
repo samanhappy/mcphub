@@ -114,3 +114,48 @@ suites is green.
    UI access; neither exists in this environment. Not attempted, not claimed.
 4. Production rollout/rollback plan (mission §5) is drafted only after the
    above; no production action taken.
+
+## 2026-12-07 - Maintainer follow-up: resource audience scope and validation
+
+### Reconcile
+
+- Continued the existing PR #1667 branch `fix/oauth-resource-token-binding`; no new branch or PR was created.
+- Upstream `main` had advanced 21 commits from the old merge base. Rebased the existing six-commit branch onto upstream `main` at `5bde8be280f1469ba286e12a2673de9862d232b6`; resolved one conflict in `validateBearerAuth` by preserving upstream options (`stateless`, personal-server scope, server-scoped global route) and adding the legacy SSE resource opt-in.
+- Current candidate commit: `7cb578605e3c52e35ff16209a51ba2c4d8aa7e27`, pushed to the existing fork branch.
+- PR #1667 remains OPEN. GitHub reports mergeable=true; compare shows the branch one commit behind the moving base but no conflict. Current-head CI is not verified: no workflow run was returned for this head. No merge or deployment claimed.
+
+### Fixes
+
+- P1: `resolveExpectedResourceForRequest` uses a stored session resource only when explicitly opted in. Only `handleSseMessage` enables it; stateless and all other MCP requests use their own request resource URI.
+- P2: added shared `normalizeResourceUri` validation and applied it to OAuth GET authorize, consent POST, and continuation validation. Missing/duplicate values remain `invalid_request`; malformed, non-absolute, fragment-bearing, whitespace/control, backslash, or malformed-percent URIs return `invalid_target`.
+- P2: `getRefreshToken` rejects stored refresh tokens with missing or invalid resource audiences. OAuth2Server therefore returns `invalid_grant` and clients must re-authorize rather than rotate an unbound token.
+
+### Integration topology verified on VPS
+
+- Client route: `https://mcphub.srv1904412.hstgr.cloud/mcp/knowledge-manager`.
+- MCPHub upstream: `http://knowledge-manager:8080/mcp`, with a service Authorization header.
+- From the running MCPHub container, authenticated MCP `initialize` and `tools/list` returned HTTP 200. Six manager tools were discovered: `knowledge_inventory`, `knowledge_preview`, `knowledge_ingest`, `knowledge_search`, `knowledge_reflect`, `knowledge_operation_status`.
+- Host-side comparison verified the MCPHub upstream header matches `MANAGER_AUTH_TOKEN` and differs from `HINDSIGHT_API_TENANT_API_KEY`.
+- The public route returns 401 plus protected-resource metadata when unauthenticated. OAuth metadata advertises authorization code, refresh token, DCR and PKCE S256. This is not a completed browser OAuth or ChatGPT/OpenCode E2E.
+- MCPHub production deployment still runs `612bc9beeb6ef9a7e4751d97b6dd928271d08ead`; candidate code is not deployed. Hermes remains unchanged.
+
+### Verification after rebase
+
+- 13 focused OAuth/SSE suites passed; 3 PostgreSQL-only approval-persistence cases were skipped.
+- Real SSE client GET-to-POST regression passed; stateless MCP request does not inherit legacy SSE session audience.
+- GET and POST malformed resource regressions passed; refresh-token missing/invalid audience regressions passed.
+- `pnpm exec tsc --noEmit -p tsconfig.json` -> exit 0.
+- `pnpm backend:build` -> exit 0.
+- Touched-file ESLint -> exit 0.
+- Touched-file Prettier check -> clean.
+- `git diff --check` -> clean.
+- Mutation evidence: the new P1 / GET / refresh regressions failed before the fixes; removing the POST guard makes both malformed-resource POST regressions fail.
+
+### Remaining blockers / non-claims
+
+1. Upstream maintainer review and merge of PR #1667 are external; findings are addressed in the candidate but not yet accepted upstream.
+2. CI for head `7cb57860` is not verified; no current workflow run was returned. Local checks do not replace CI.
+3. ChatGPT custom MCP is plan-gated: Business and Enterprise/Edu support full custom MCP; Pro is read/fetch only; Free is not listed as supporting custom MCP. No ChatGPT E2E is claimed.
+4. OpenCode VP49/WDA are not yet configured or E2E-verified. After approved deployment, use the same `/mcp/knowledge-manager` route with separate OAuth/DCR + PKCE registrations.
+5. Hermes keeps its current native Hindsight write path. No migration or duplicate write path.
+6. No staging or production deployment was performed.
