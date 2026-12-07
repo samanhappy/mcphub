@@ -134,6 +134,9 @@ the shared `/mcp` endpoint. On `/mcp` the request scope is bounded to the named 
 smart routing and tool/prompt/resource calls cannot reach anything else, and hub built-ins are not
 advertised there. Global `$smart` stays denied; a group route remains available only when every
 server in the group is named on the key. The legacy SSE endpoints keep requiring a route target.
+Reaching a group route this way does not grant content published to that group — Skills, built-in
+prompts, and built-in resources stay out of reach unless the key names the group in `allowedGroups`
+(`accessType: 'groups'` or `custom`).
 
 `accessType: 'exclude'` is the inverse of an allow list: the key can use the global `/mcp` and
 `/mcp/$smart` endpoints, but servers named in `excludedServers` and every member of a group named

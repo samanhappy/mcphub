@@ -75,7 +75,9 @@ export async function getPublicationFilter(
   if (options?.allowNativeOnly && group.skillsDelivery === 'tools') {
     return () => false;
   }
-  return (skill) => skill.enabled && skill.groupIds.includes(group.id) && canUserSeeSkill(skill);
+  // Publication to the group is the grant: a caller authorized for the group reads
+  // every enabled Skill published to it, whatever the Skill's own visibility (#1673).
+  return (skill) => skill.enabled && skill.groupIds.includes(group.id);
 }
 
 async function getVisibleSnapshot(uri: string) {

@@ -309,19 +309,9 @@ it('imports directories, restricts all reads by publication scope, and removes s
     .set('X-Test-Admin', 'yes')
     .send({ enabled: true, global: false, groupIds: [team] })
     .expect(200);
-  // Default 'private' visibility hides an admin-owned Skill from non-admin members.
-  expect((await groupCall('skills/list')).body.result.skills).toEqual([]);
-  await request(server)
-    .put(`/api/skills/${created.id}`)
-    .set('X-Test-Admin', 'yes')
-    .send({
-      enabled: true,
-      global: false,
-      groupIds: [team],
-      visibility: 'group',
-      sharedWithUsers: ['member'],
-    })
-    .expect(200);
+  // Publication to the group is the grant: the admin-owned Skill stays 'private',
+  // yet every caller authorized for the group reads it (#1673).
+  expect((await groupCall('skills/list')).body.result.skills).toHaveLength(1);
 
   const listed = (await groupCall('skills/list')).body.result.skills;
   expect(listed).toHaveLength(1);
@@ -348,11 +338,15 @@ it('imports directories, restricts all reads by publication scope, and removes s
   expect(guide.blob).toBe(attachment.toString('base64'));
   expect(servedManifest.text).toBe(manifest.toString('utf8'));
 
-  for (const endpoint of ['/mcp', '/mcp/other', '/mcp/team']) {
+  // The Skill is not global, so the shared endpoint and an unrelated group stay empty.
+  for (const endpoint of ['/mcp', '/mcp/other']) {
     expect((await rpc('skills/list', {}, endpoint)).body.result.skills).toEqual([]);
     expect((await rpc('skills/get', { uri }, endpoint)).body.error.code).toBe(-32602);
     expect((await rpc('resources/read', { uri: fileUri }, endpoint)).body.error.code).toBe(-32602);
   }
+  // A system key with access to the group consumes its publications.
+  expect((await rpc('skills/list', {}, '/mcp/team')).body.result.skills).toHaveLength(1);
+  expect((await rpc('skills/get', { uri }, '/mcp/team')).body.result.skill.uri).toBe(uri);
   await rpc('skills/list', {}, '/mcp/other', memberToken).expect(401);
   expect((await rpc('skills/list', {}, '/mcp/team', memberToken)).body.result.skills).toHaveLength(
     1,
@@ -539,20 +533,12 @@ it('lists Skill directories with resources/directory/read and enforces scope and
     .set('X-Test-Admin', 'yes')
     .send({ enabled: true, global: false, groupIds: [team] })
     .expect(200);
-  expect((await groupCall('resources/directory/read', { uri: rootDirUri })).body.error.code).toBe(
-    -32602,
-  );
-  await request(server)
-    .put(`/api/skills/${created.id}`)
-    .set('X-Test-Admin', 'yes')
-    .send({
-      enabled: true,
-      global: false,
-      groupIds: [team],
-      visibility: 'group',
-      sharedWithUsers: ['member'],
-    })
-    .expect(200);
+  // Publication to the group grants directory reads; the Skill's own visibility
+  // no longer gates a caller authorized for the group (#1673).
+  expect(
+    (await groupCall('resources/directory/read', { uri: rootDirUri }).expect(200)).body.result
+      .resultType,
+  ).toBe('complete');
 
   const rootDir = (await groupCall('resources/directory/read', { uri: rootDirUri }).expect(200))
     .body.result;
