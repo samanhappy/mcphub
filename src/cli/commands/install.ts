@@ -34,7 +34,10 @@ type Destination = 'hub' | 'file' | 'stdout';
 export interface InstallDeps {
   sourceClient?: ApiClient; // marketplace source (no auth needed)
   destClient?: ApiClient; // active profile hub (auth needed for /api/servers)
-  fs?: Pick<typeof fs, 'readFileSync' | 'writeFileSync' | 'existsSync' | 'renameSync'>;
+  fs?: Pick<
+    typeof fs,
+    'readFileSync' | 'writeFileSync' | 'existsSync' | 'renameSync' | 'statSync' | 'chmodSync'
+  >;
   prompts?: { line: (q: string) => Promise<string> };
 }
 
@@ -186,7 +189,8 @@ function writeToFile(
   }
   const reader = deps.fs ?? fs;
   let existing: { mcpServers?: Record<string, unknown> } = {};
-  if (reader.existsSync(outPath)) {
+  const fileExists = reader.existsSync(outPath);
+  if (fileExists) {
     try {
       existing = JSON.parse(reader.readFileSync(outPath, 'utf8'));
     } catch (e) {
@@ -205,8 +209,14 @@ function writeToFile(
   }
   // Atomic write: a crashed write must not leave a half-written config (the
   // target may be the user's primary Claude Desktop / OpenClaw config).
+  // The rename replaces the file, so carry its permissions over: a 0600 config
+  // holding API keys must not become world-readable.
+  const existingMode = fileExists ? reader.statSync(outPath).mode & 0o777 : undefined;
   const tmp = `${outPath}.tmp.${process.pid}`;
-  reader.writeFileSync(tmp, JSON.stringify(merged, null, 2));
+  reader.writeFileSync(tmp, JSON.stringify(merged, null, 2), { mode: existingMode ?? 0o666 });
+  if (existingMode !== undefined) {
+    reader.chmodSync(tmp, existingMode);
+  }
   reader.renameSync(tmp, outPath);
   printLine(green(`Wrote ${Object.keys(install.mcpServers).length} server(s) to ${outPath}.`));
 }
