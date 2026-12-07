@@ -57,6 +57,7 @@ import {
   cleanupAuditEvents,
   getAuditEvents,
 } from '../../src/controllers/auditController.js';
+import { registerAuthorizationEvaluator } from '../../src/services/authorization/index.js';
 
 const makeFakeRunner = (): QueryRunner & {
   committed: boolean;
@@ -347,6 +348,63 @@ describe('auditService & transactional audit foundation', () => {
       expect((await request(app).get('/api/audit/available')).status).toBe(403);
       expect((await request(app).get('/api/audit')).status).toBe(403);
       expect((await request(app).delete('/api/audit/cleanup')).status).toBe(403);
+    });
+
+    it('honors delegated audit.read from a custom authorization evaluator while keeping audit.manage protected', async () => {
+      mockGetAuditDao.mockReturnValue({
+        findByCursor: jest.fn(async () => ({ data: [], hasMore: false })),
+        deleteOlderThan: jest.fn(async () => 0),
+      });
+
+      const unregister = registerAuthorizationEvaluator({
+        id: 'test-audit-read-delegation',
+        applies: (req) => req.action === 'audit.read' || req.action === 'audit.manage',
+        evaluate: (req) => {
+          const allowed =
+            req.action === 'audit.read' && req.subject.principal?.username === 'auditor';
+          return {
+            allowed,
+            effect: allowed ? 'allow' : 'deny',
+            mode: 'managed',
+            reason: allowed ? 'delegated-audit-read' : 'denied-by-test-evaluator',
+            evaluatorId: 'test-audit-read-delegation',
+          };
+        },
+      });
+
+      try {
+        const makeUserApp = (username: string) => {
+          const app = express();
+          app.use((req, _res, next) => {
+            (req as any).user = { username, isAdmin: false };
+            (req as any).authVia = 'jwt';
+            next();
+          });
+          app.get('/api/audit/available', checkAuditAvailable);
+          app.get('/api/audit', getAuditEvents);
+          app.delete('/api/audit/cleanup', cleanupAuditEvents);
+          return app;
+        };
+
+        const auditorApp = makeUserApp('auditor');
+        const availRes = await request(auditorApp).get('/api/audit/available');
+        expect(availRes.status).toBe(200);
+        expect(availRes.body.data).toEqual({ available: true });
+
+        const listRes = await request(auditorApp).get('/api/audit');
+        expect(listRes.status).toBe(200);
+        expect(listRes.body.data).toEqual([]);
+
+        const cleanupRes = await request(auditorApp).delete('/api/audit/cleanup');
+        expect(cleanupRes.status).toBe(403);
+
+        const viewerApp = makeUserApp('viewer');
+        expect((await request(viewerApp).get('/api/audit/available')).status).toBe(403);
+        expect((await request(viewerApp).get('/api/audit')).status).toBe(403);
+        expect((await request(viewerApp).delete('/api/audit/cleanup')).status).toBe(403);
+      } finally {
+        unregister();
+      }
     });
 
     it('validates query parameters and returns stable cursor pagination', async () => {

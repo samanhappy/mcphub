@@ -8,9 +8,13 @@ import {
   pruneExpiredAuditEvents,
   queryAuditEvents,
 } from '../services/auditService.js';
+import {
+  authorizationEngine,
+  resolveAuthorizationSubject,
+} from '../services/authorization/index.js';
+import type { AuthorizationAction } from '../services/authorization/types.js';
 import type { AuditTargetType, IAuditEventFilter } from '../types/index.js';
 import { logger } from '../utils/logger.js';
-import { requireAdmin } from '../utils/requireAdmin.js';
 
 const VALID_TARGET_TYPES = new Set<AuditTargetType>([
   'server',
@@ -27,11 +31,36 @@ const parseIsoDate = (raw: unknown): Date | null => {
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 };
 
+const requireAuditPermission = async (
+  req: Request,
+  res: Response,
+  action: Extract<AuthorizationAction, 'audit.read' | 'audit.manage'>,
+): Promise<boolean> => {
+  try {
+    const decision = await authorizationEngine.evaluate({
+      subject: resolveAuthorizationSubject({ principal: (req as any).user ?? null }),
+      action,
+      resource: { type: 'system' },
+      context: { routeKind: 'dashboard_api' },
+    });
+    if (decision.allowed) {
+      return true;
+    }
+  } catch (error) {
+    logger.error(`Audit permission check failed for ${action}:`, error);
+  }
+  res.status(403).json({
+    success: false,
+    message: 'Forbidden',
+  });
+  return false;
+};
+
 /**
- * Check if audit logging is available (PostgreSQL database mode only, admin only).
+ * Check if audit logging is available (PostgreSQL database mode only).
  */
 export const checkAuditAvailable = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireAuditPermission(req, res, 'audit.read'))) return;
   res.json({
     success: true,
     data: {
@@ -41,10 +70,10 @@ export const checkAuditAvailable = async (req: Request, res: Response): Promise<
 };
 
 /**
- * Query configuration audit events with stable keyset cursor pagination (admin only).
+ * Query configuration audit events with stable keyset cursor pagination.
  */
 export const getAuditEvents = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireAuditPermission(req, res, 'audit.read'))) return;
 
   if (!isAuditLoggingEnabled()) {
     res.status(404).json({
@@ -139,10 +168,10 @@ export const getAuditEvents = async (req: Request, res: Response): Promise<void>
 };
 
 /**
- * Prune expired audit events using configured or explicit retention days (admin only).
+ * Prune expired audit events using configured or explicit retention days.
  */
 export const cleanupAuditEvents = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireAuditPermission(req, res, 'audit.manage'))) return;
 
   if (!isAuditLoggingEnabled()) {
     res.status(404).json({
