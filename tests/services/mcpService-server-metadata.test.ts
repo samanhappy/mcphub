@@ -85,6 +85,12 @@ jest.mock('../../src/services/proxy.js', () => ({
 }));
 
 const mockFindAll = jest.fn();
+const mockGetSmartRoutingConfig = jest.fn(async (): Promise<any> => ({ enabled: false }));
+
+jest.mock('../../src/utils/smartRouting.js', () => ({
+  ...jest.requireActual('../../src/utils/smartRouting.js'),
+  getSmartRoutingConfig: mockGetSmartRoutingConfig,
+}));
 const mockFindAllPaginated = jest.fn();
 const mockFindVisibleToUserPaginated = jest.fn();
 
@@ -136,6 +142,7 @@ describe('mcpService initialize metadata', () => {
     mockFindGroupByName.mockResolvedValue(null);
     mockFilterData.mockImplementation((data: any) => data);
     mockIsSmartRoutingGroup.mockImplementation(() => false);
+    mockGetSmartRoutingConfig.mockResolvedValue({ enabled: false });
     cleanupAllServers();
   });
 
@@ -401,6 +408,170 @@ describe('mcpService initialize metadata', () => {
       const server = await getMcpServer('session-1', 'team-a');
 
       expect((server as any)._instructions).toBeUndefined();
+    });
+  });
+
+  describe('smart routing instructions', () => {
+    const SMART_HINT = 'call search_tools with a short description of the task';
+    const CODE_MODE_HINT = 'Prefer execute_code over chaining search_tools and call_tool';
+    const READ_ONLY_HINT = 'Use execute_code_read instead when the task only reads data.';
+    // The effective config as getSmartRoutingConfig() resolves it; the hints
+    // normalize codeMode themselves, so unset limits fall back to the defaults.
+    const withSmartRouting = (smartRouting: Record<string, unknown>) =>
+      mockGetSmartRoutingConfig.mockResolvedValue(smartRouting);
+    // getMcpServer caches one server per session, so each read opens a fresh
+    // session; otherwise a second read in a test returns the first config's server.
+    let sessionCounter = 0;
+    const instructionsFor = async (group: string): Promise<string | undefined> =>
+      ((await getMcpServer(`smart-hints-${++sessionCounter}`, group)) as any)._instructions;
+
+    beforeEach(() => {
+      mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
+    });
+
+    it('sends nothing on bare $smart when smart routing is disabled', async () => {
+      withSmartRouting({ enabled: false, codeMode: { enabled: true } });
+
+      expect(await instructionsFor('$smart')).toBeUndefined();
+    });
+
+    it('sends only the search hint on bare $smart when Code Mode is off', async () => {
+      withSmartRouting({ enabled: true });
+
+      const instructions = await instructionsFor('$smart');
+
+      expect(instructions).toContain(SMART_HINT);
+      expect(instructions).not.toContain('execute_code');
+    });
+
+    it('adds the Code Mode hint and execute_code_read when both are enabled', async () => {
+      withSmartRouting({ enabled: true, codeMode: { enabled: true } });
+
+      const instructions = await instructionsFor('$smart');
+
+      expect(instructions).toContain(SMART_HINT);
+      expect(instructions).toContain(CODE_MODE_HINT);
+      expect(instructions).toContain(READ_ONLY_HINT);
+      expect(instructions!.indexOf(SMART_HINT)).toBeLessThan(instructions!.indexOf(CODE_MODE_HINT));
+    });
+
+    it('tells clients to fetch the schema with describe_tool under progressive disclosure', async () => {
+      withSmartRouting({ enabled: true, progressiveDisclosure: true });
+
+      const instructions = await instructionsFor('$smart');
+
+      expect(instructions).toContain('call search_tools');
+      expect(instructions).toContain('Results carry no parameter schema: call describe_tool');
+      expect(instructions!.indexOf('describe_tool')).toBeLessThan(
+        instructions!.indexOf('call_tool'),
+      );
+    });
+
+    it('tells clients to use describe_tool for hits past fullSchemaTopN, without the number', async () => {
+      withSmartRouting({ enabled: true, fullSchemaTopN: 3 });
+      const withTopN3 = await instructionsFor('$smart');
+      withSmartRouting({ enabled: true, fullSchemaTopN: 0 });
+      const withTopN0 = await instructionsFor('$smart');
+
+      expect(withTopN3).toContain(SMART_HINT);
+      expect(withTopN3).toContain('If the result you pick has no inputSchema, call describe_tool');
+      expect(withTopN3).not.toMatch(/\d/);
+      expect(withTopN0).toBe(withTopN3);
+    });
+
+    it('does not mention describe_tool when every hit carries its schema', async () => {
+      withSmartRouting({ enabled: true, codeMode: { enabled: true } });
+
+      expect(await instructionsFor('$smart')).not.toContain('describe_tool');
+    });
+
+    it('leaves limits to the tool description: the text has no numbers and ignores them', async () => {
+      withSmartRouting({ enabled: true, codeMode: { enabled: true } });
+      const withDefaults = await instructionsFor('$smart');
+      withSmartRouting({
+        enabled: true,
+        codeMode: { enabled: true, maxToolCalls: 7, timeoutMs: 12000, memoryLimitMb: 64 },
+      });
+
+      const withCustomLimits = await instructionsFor('$smart');
+
+      expect(withCustomLimits).toBe(withDefaults);
+      expect(withCustomLimits).not.toMatch(/\d/);
+    });
+
+    it('leaves out execute_code_read when the read-only variant is disabled', async () => {
+      withSmartRouting({
+        enabled: true,
+        codeMode: { enabled: true, readOnlyVariantEnabled: false },
+      });
+
+      const instructions = await instructionsFor('$smart');
+
+      expect(instructions).toContain(CODE_MODE_HINT);
+      expect(instructions).not.toContain('execute_code_read');
+    });
+
+    it('puts the built-in hints before the group instructions on $smart/<group>', async () => {
+      withSmartRouting({ enabled: true, codeMode: { enabled: true } });
+      mockFindGroupByName.mockResolvedValue({
+        id: 'group-a',
+        name: 'team-a',
+        owner: 'admin',
+        instructions: 'Search before you call.',
+        servers: ['weather-server'],
+      });
+
+      const instructions = await instructionsFor('$smart/team-a');
+
+      expect(instructions).toMatch(/^This server exposes tools/);
+      expect(instructions).toContain(CODE_MODE_HINT);
+      expect(instructions).toMatch(/only reads data\.\n\nSearch before you call\.$/);
+    });
+
+    it('sends only the group instructions on $smart/<group> when smart routing is disabled', async () => {
+      withSmartRouting({ enabled: false });
+      mockFindGroupByName.mockResolvedValue({
+        id: 'group-a',
+        name: 'team-a',
+        owner: 'admin',
+        instructions: 'Search before you call.',
+        servers: ['weather-server'],
+      });
+
+      expect(await instructionsFor('$smart/team-a')).toBe('Search before you call.');
+    });
+
+    it('leaves non-smart routes unchanged', async () => {
+      withSmartRouting({ enabled: true, codeMode: { enabled: true } });
+      mockFindAll.mockResolvedValue([
+        { name: 'weather-server', type: 'stdio', command: 'node', args: ['w.js'], enabled: true },
+        { name: 'calendar-server', type: 'stdio', command: 'node', args: ['c.js'], enabled: true },
+      ]);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'weather-server', tools: 'all', prompts: 'all', resources: 'all' },
+        { name: 'calendar-server', tools: 'all', prompts: 'all', resources: 'all' },
+      ]);
+      mockFindGroupByName.mockResolvedValue({
+        id: 'group-a',
+        name: 'team-a',
+        owner: 'admin',
+        instructions: 'Prefer the calendar for dates.',
+        servers: ['weather-server', 'calendar-server'],
+      });
+      await initUpstreamServers();
+
+      expect(await instructionsFor('team-a')).toBe('Prefer the calendar for dates.');
+
+      mockFindGroupByName.mockResolvedValue(null);
+      mockGetServerConfigsInGroup.mockResolvedValue([]);
+      cleanupAllServers();
+      mockFindAll.mockResolvedValue([
+        { name: 'weather-server', type: 'stdio', command: 'node', args: ['w.js'], enabled: true },
+      ]);
+      await initUpstreamServers();
+      expect(await instructionsFor('weather-server')).toBe(
+        'Use the weather tools for forecast lookups.',
+      );
     });
   });
 

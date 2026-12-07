@@ -18,6 +18,8 @@ When enabled under **Settings → Smart Routing → Code Mode**, `$smart` and `$
 - **`execute_code({ code })`**: Runs an async JavaScript function body in an isolated QuickJS-NG WebAssembly worker and returns `{ value, logs, toolCalls }`.
 - **`execute_code_read({ code })`** *(enabled by default when Code Mode is on; can be toggled off separately)*: Runs the same sandbox, but restricts `tools.call(...)` to tools whose descriptors declare `readOnlyHint: true` and do not set `destructiveHint: true`. The check fails closed: a call whose tool metadata cannot be resolved is refused rather than allowed.
 
+The routes also tell the model when to use these tools: the `initialize` instructions gain a short hint to prefer `execute_code` for multi-step, cross-server or large-output work. The sandbox API and limits stay in the tool description. See [Initialize Instructions](/features/smart-routing#initialize-instructions).
+
 Existing Smart Routing meta-tools (`search_tools`, `describe_tool`, `call_tool`) remain available. `describe_tool` also returns a generated `typescriptSignature` derived from each tool's `inputSchema` to help models write accurate `tools.call(...)` invocations.
 
 <Warning>
