@@ -152,6 +152,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 | `obj={"a":1}`、`arr=[1,2]` | JSON 解析 |
 | `payload=@./body.json` | 从文件加载 JSON |
 | `phone=0123` | 保留为字符串 `"0123"`（保护前导零） |
+| `id=12345678901234567890`、`x=1e400` | 保留为字符串（超过 `Number.MAX_SAFE_INTEGER` 的整数会被舍入，溢出值会被发送为 `null`） |
+| `v="42"` | 字符串 `"42"`（显式 JSON 字符串） |
 | 其他 | 字符串 |
 
 `--no-coerce` 强制所有值按字符串处理。

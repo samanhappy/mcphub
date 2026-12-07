@@ -153,6 +153,8 @@ Routing precedence inside `call`: `--smart` > `--server <name>` > `--group <name
 | `obj={"a":1}`, `arr=[1,2]` | parsed JSON |
 | `payload=@./body.json` | JSON loaded from file |
 | `phone=0123` | preserved as the string `"0123"` (leading-zero protection) |
+| `id=12345678901234567890`, `x=1e400` | preserved as a string (an integer beyond `Number.MAX_SAFE_INTEGER` would be rounded, and an overflow would be sent as `null`) |
+| `v="42"` | the string `"42"` (explicit JSON string) |
 | anything else | string |
 
 Pass `--no-coerce` to treat every value as a string.

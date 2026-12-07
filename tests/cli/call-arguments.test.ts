@@ -64,4 +64,23 @@ describe('parseCallArguments', () => {
     const { args } = parseCallArguments(['v="42"']);
     expect(args).toEqual({ v: '42' });
   });
+
+  it('keeps integers beyond Number.MAX_SAFE_INTEGER as strings instead of rounding them', () => {
+    const { args } = parseCallArguments([
+      'id=12345678901234567890',
+      'neg=-9007199254740993',
+      'max=9007199254740991',
+    ]);
+    expect(args).toEqual({
+      id: '12345678901234567890',
+      neg: '-9007199254740993',
+      max: 9007199254740991,
+    });
+  });
+
+  it('keeps values that overflow to Infinity as strings instead of sending null', () => {
+    const { args } = parseCallArguments(['big=1e400', 'small=-1e400', 'sci=1e3']);
+    expect(args).toEqual({ big: '1e400', small: '-1e400', sci: 1000 });
+    expect(JSON.parse(JSON.stringify(args))).toEqual(args);
+  });
 });
