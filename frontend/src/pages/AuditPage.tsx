@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
 import AppLoading from '@/components/ui/AppLoading';
+import { useAuth } from '@/contexts/AuthContext';
 import { useRuntimeSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { checkAuditAvailable, cleanupAuditEvents, getAuditEvents } from '@/services/auditService';
+import { canPerform } from '@/services/capabilityService';
 import type { AuditEvent, AuditEventFilter, AuditPagination, AuditTargetType } from '@/types';
 
 const ACTION_PREFIX_SUGGESTIONS = [
@@ -85,8 +88,11 @@ const AuditPage: React.FC = () => {
 
 const AuditView: React.FC = () => {
   const { t } = useTranslation();
+  const { auth } = useAuth();
+  const { capabilities } = useCapabilities();
   const { showToast } = useToast();
   const { auditRetentionDays } = useRuntimeSettings();
+  const canManageAudit = Boolean(auth.user?.isAdmin) || canPerform('audit.manage', capabilities);
 
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [pagination, setPagination] = useState<AuditPagination | null>(null);
@@ -270,10 +276,12 @@ const AuditView: React.FC = () => {
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} aria-hidden="true" />
             {t('audit.refresh')}
           </button>
-          <button type="button" onClick={openCleanupModal} className="hub-btn danger">
-            <Trash2 size={14} aria-hidden="true" />
-            {t('audit.cleanup')}
-          </button>
+          {canManageAudit && (
+            <button type="button" onClick={openCleanupModal} className="hub-btn danger">
+              <Trash2 size={14} aria-hidden="true" />
+              {t('audit.cleanup')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -698,7 +706,7 @@ const AuditView: React.FC = () => {
       )}
 
       {/* Cleanup confirmation modal */}
-      {showCleanupModal && (
+      {canManageAudit && showCleanupModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
