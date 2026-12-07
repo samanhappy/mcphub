@@ -55,6 +55,8 @@ Resolution order: flag → environment variable → active profile.
 | `--json` | Print JSON instead of human-friendly tables |
 | `--debug` | Print stack traces on error |
 
+Global options can go before or after the command. Two subcommands define a flag with the same name, and there the flag after the subcommand belongs to it: `servers add <name> --url <url>` sets the new server's URL and `config set-token <token> --bearer` stores a bearer key. To override the hub URL for `servers add`, put `--url` before `servers`.
+
 ## Commands
 
 ### `servers`
