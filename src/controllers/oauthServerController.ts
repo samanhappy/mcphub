@@ -20,6 +20,7 @@ import {
   getProtectedResourceUrlFromMetadataRequest,
 } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
+import config from '../config/index.js';
 import {
   injectOAuthConsentShell,
   type OAuthConsentContext,
@@ -784,9 +785,10 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
     }
 
     if (!user) {
-      // Redirect to login page with return URL
+      // Redirect to login page with return URL. The SPA (and its /login route)
+      // is only served under BASE_PATH, so the login URL must carry the prefix.
       const returnUrl = encodeURIComponent(req.originalUrl);
-      res.redirect(`/login?returnUrl=${returnUrl}`);
+      res.redirect(`${config.basePath}/login?returnUrl=${returnUrl}`);
       return;
     }
 
