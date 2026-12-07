@@ -33,6 +33,8 @@ import { generateGoogleCloudEmbedding } from './googleCloudEmbeddingService.js';
 // only domain-separates the derivation so identical inputs remain deterministic.
 const TOOLSET_HASH_KEY = 'mcphub:toolset-embedding-cache:v1';
 const OPENAI_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+// axios has no timeout by default; bound each Azure embedding request.
+const AZURE_EMBEDDING_TIMEOUT_MS = 60_000;
 const queryEmbeddingCache = new QueryEmbeddingCache();
 
 /** Clears cached query embeddings and detaches pending loads from the cache. */
@@ -168,6 +170,7 @@ const generateAzureOpenAIEmbedding = async (
         'api-key': azureConfig.apiKey,
         'Content-Type': 'application/json',
       },
+      timeout: AZURE_EMBEDDING_TIMEOUT_MS,
     },
   );
 
