@@ -24,7 +24,7 @@ const parseIsoDate = (raw: unknown): Date | null => {
 
 /**
  * Copy the startDate/endDate query params into the filter. Answers 400 and
- * returns false when one of them is not a date, as the audit endpoints do.
+ * returns false when a provided value is not a date; an empty value is ignored.
  */
 function applyDateFilters(req: Request, res: Response, filter: IActivityFilter): boolean {
   for (const key of ['startDate', 'endDate'] as const) {

@@ -180,6 +180,7 @@ describe('activityController', () => {
     await getActivities(req, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Invalid startDate' });
     expect(mockFindPaginated).not.toHaveBeenCalled();
   });
 
@@ -190,7 +191,18 @@ describe('activityController', () => {
     await getActivities(req, res);
 
     expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Invalid endDate' });
     expect(mockFindPaginated).not.toHaveBeenCalled();
+  });
+
+  it('ignores an empty startDate on the activity list', async () => {
+    const req = makeReq({ query: { startDate: '' } });
+    const res = makeRes();
+
+    await getActivities(req, res);
+
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(mockFindPaginated).toHaveBeenCalledWith(1, 20, {}, undefined);
   });
 
   it('rejects an unparseable startDate on the activity stats with 400', async () => {
