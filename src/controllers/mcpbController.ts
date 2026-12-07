@@ -71,23 +71,15 @@ const resolveMcpbServerExtractDir = (baseDir: string, serverName: string): strin
   return resolvedTargetDir;
 };
 
-// Clean up old MCPB server files when installing a new version
-const cleanupOldMcpbServer = (serverName: string): void => {
+// Clean up the previous version of this MCPB server when installing a new one.
+// Only the server's own extract directory is removed: a prefix match would also
+// delete other servers whose names start with this one (e.g. `github` vs
+// `github-enterprise`).
+const cleanupOldMcpbServer = (serverDir: string): void => {
   try {
-    const uploadDir = getMcpbUploadDir();
-    const serverPattern = `server-${serverName}`;
-
-    if (fs.existsSync(uploadDir)) {
-      const files = fs.readdirSync(uploadDir);
-      files.forEach((file) => {
-        if (file.startsWith(serverPattern)) {
-          const filePath = path.join(uploadDir, file);
-          if (fs.statSync(filePath).isDirectory()) {
-            fs.rmSync(filePath, { recursive: true, force: true });
-            logger.log(`Cleaned up old MCPB server directory: ${filePath}`);
-          }
-        }
-      });
+    if (fs.existsSync(serverDir) && fs.statSync(serverDir).isDirectory()) {
+      fs.rmSync(serverDir, { recursive: true, force: true });
+      logger.log(`Cleaned up old MCPB server directory: ${serverDir}`);
     }
   } catch (error) {
     logger.warn('Failed to cleanup old MCPB server files:', error);
@@ -161,7 +153,7 @@ export const uploadMcpbFile = async (req: Request, res: Response): Promise<void>
       );
 
       // Clean up any existing version of this server
-      cleanupOldMcpbServer(safeServerName);
+      cleanupOldMcpbServer(finalExtractDir);
       // renameSync replaces an existing empty directory on POSIX but fails with
       // EPERM on Windows, so the target must not exist when we move into place.
       // cleanupOldMcpbServer swallows its own errors, so re-check rather than
