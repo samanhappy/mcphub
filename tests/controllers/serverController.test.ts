@@ -142,8 +142,10 @@ import {
   resetPromptDescription,
   resetResourceDescription,
   resetToolDescription,
+  toggleResource,
   toggleServer,
   batchToggleTools,
+  updateResourceDescription,
   updateServer,
   updateSystemConfig,
 } from '../../src/controllers/serverController.js';
@@ -2797,6 +2799,75 @@ describe('serverController - resetResourceDescription', () => {
         description: 'Default resource description',
       },
     });
+  });
+});
+
+describe('serverController - resource URIs with percent-escapes', () => {
+  // Express has already decoded the route param once; this is what the handler receives.
+  const escapedUri = 'file:///docs/My%20Notes.md';
+
+  let mockJson: jest.Mock;
+  let mockStatus: jest.Mock;
+  let mockResponse: Partial<Response>;
+
+  const makeRequest = (resourceUri: string, body: Record<string, unknown> = {}) =>
+    ({
+      params: { serverName: 'test-server', resourceUri },
+      body,
+      user: { username: 'admin', isAdmin: true },
+    }) as unknown as Request;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockJson = jest.fn();
+    mockStatus = jest.fn().mockReturnThis();
+    mockResponse = { json: mockJson, status: mockStatus };
+
+    mockServerDao.findById.mockResolvedValue({ name: 'test-server', resources: {} });
+    mockServerDao.updateResources.mockResolvedValue(true);
+    mockGetServerByName.mockReturnValue({ resources: [] });
+  });
+
+  it('toggleResource stores the setting under the resource URI as received', async () => {
+    await toggleResource(makeRequest(escapedUri, { enabled: false }), mockResponse as Response);
+
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {
+      [escapedUri]: { enabled: false },
+    });
+  });
+
+  it('toggleResource accepts a resource URI that contains a literal percent sign', async () => {
+    const uri = 'resource://metrics?pct=100%';
+
+    await toggleResource(makeRequest(uri, { enabled: false }), mockResponse as Response);
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {
+      [uri]: { enabled: false },
+    });
+  });
+
+  it('updateResourceDescription stores the description under the resource URI as received', async () => {
+    await updateResourceDescription(
+      makeRequest(escapedUri, { description: 'Weekly notes' }),
+      mockResponse as Response,
+    );
+
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {
+      [escapedUri]: { enabled: true, description: 'Weekly notes' },
+    });
+  });
+
+  it('resetResourceDescription clears the override stored under the resource URI', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      resources: { [escapedUri]: { enabled: true, description: 'Weekly notes' } },
+    });
+
+    await resetResourceDescription(makeRequest(escapedUri), mockResponse as Response);
+
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {});
   });
 });
 
