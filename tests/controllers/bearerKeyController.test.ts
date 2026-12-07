@@ -344,6 +344,69 @@ describe('bearerKeyController', () => {
     expect(res.status).toHaveBeenCalledWith(403);
   });
 
+  describe('field validation on update', () => {
+    const ownedKey = {
+      id: 'key-1',
+      name: 'cursor',
+      token: 'secret',
+      enabled: true,
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'all',
+    };
+
+    beforeEach(() => {
+      mockFindById.mockResolvedValue(ownedKey);
+      mockUpdate.mockImplementation(async (id, data) => ({ ...ownedKey, id, ...data }));
+    });
+
+    it.each([['false'], [0], [null]])('rejects a non-boolean enabled value %p', async (enabled) => {
+      const res = makeRes();
+      await updateBearerKey(makeReq({ params: { id: 'key-1' }, body: { enabled } }), res);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    it.each([[''], ['   '], [123], [null]])('rejects an invalid name %p', async (name) => {
+      const res = makeRes();
+      await updateBearerKey(makeReq({ params: { id: 'key-1' }, body: { name } }), res);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    it('stores a trimmed name and a boolean enabled flag', async () => {
+      const res = makeRes();
+      await updateBearerKey(
+        makeReq({ params: { id: 'key-1' }, body: { name: '  renamed  ', enabled: false } }),
+        res,
+      );
+      expect(mockUpdate).toHaveBeenCalledWith(
+        'key-1',
+        expect.objectContaining({ name: 'renamed', enabled: false }),
+      );
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the key disappears before the update is stored', async () => {
+      mockUpdate.mockResolvedValue(null);
+      const res = makeRes();
+      await updateBearerKey(makeReq({ params: { id: 'key-1' }, body: { enabled: false } }), res);
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Bearer key not found' });
+    });
+  });
+
+  it.each([[{ name: 'cursor', enabled: 'false' }], [{ name: '   ' }]])(
+    'rejects invalid fields on create %p',
+    async (body) => {
+      mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+      const res = makeRes();
+      await createBearerKey(makeReq({ body }), res);
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+    },
+  );
+
   it('does not allow a user to delete another user key', async () => {
     mockFindById.mockResolvedValue({
       id: 'key-2',
