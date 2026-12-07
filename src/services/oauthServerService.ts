@@ -174,12 +174,14 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getAuthorizationCode: async (authorizationCode: string) => {
     const code = await getAuthorizationCode(authorizationCode);
+    const resource = normalizeResourceUri(code?.resource);
     const account = code && (await resolveUserSession(code));
     if (
       !code ||
+      !resource ||
       !account ||
       account.suspendedAt !== code.suspendedAt ||
-      !(await isApprovalGrantValid(code, code.clientId, code.resource))
+      !(await isApprovalGrantValid(code, code.clientId, resource))
     ) {
       return false;
     }
@@ -208,7 +210,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion: code.sessionVersion,
         authorizationSuspension: code.suspendedAt ?? null,
         approvalId: code.approvalId,
-        resource: code.resource,
+        resource,
       },
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,

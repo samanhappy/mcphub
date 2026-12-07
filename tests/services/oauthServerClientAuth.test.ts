@@ -38,6 +38,20 @@ jest.mock('../../src/models/OAuth.js', () => ({
   revokeToken: (...args: unknown[]) => mockRevokeToken(...args),
 }));
 
+jest.mock('../../src/utils/userSession.js', () => ({
+  getUserSessionVersion: () => 'session-version',
+  resolveUserSession: async (user: { username: string; suspendedAt?: number | null }) => ({
+    username: user.username,
+    suspendedAt: user.suspendedAt,
+  }),
+}));
+
+jest.mock('../../src/services/oauthApprovalService.js', () => ({
+  isApprovalGrantValid: jest.fn().mockResolvedValue(true),
+  rememberApproval: jest.fn(),
+  resolveConsentScopes: jest.fn(),
+}));
+
 import { getOAuthModel } from '../../src/services/oauthServerService.js';
 
 const confidentialClient = {
@@ -190,5 +204,47 @@ describe('oauthModel.saveAuthorizationCode requires PKCE S256 for public clients
       model.saveAuthorizationCode(baseCode as never, client, user as never),
     ).resolves.toBeDefined();
     expect(mockSaveAuthorizationCode).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('oauthModel.getAuthorizationCode requires a valid resource audience', () => {
+  const model = getOAuthModel();
+  const baseCode = {
+    code: 'authorization-code',
+    clientId: 'conf-client',
+    username: 'alice',
+    sessionVersion: 'session-version',
+    suspendedAt: null,
+    scope: 'read',
+    redirectUri: 'https://app.example/cb',
+    expiresAt: new Date(Date.now() + 60_000),
+  };
+
+  beforeEach(() => {
+    mockGetAuthorizationCode.mockReset();
+    mockFindOAuthClientById.mockReset();
+    mockFindOAuthClientById.mockResolvedValue(confidentialClient);
+  });
+
+  it('rejects a persisted authorization code without a resource audience', async () => {
+    mockGetAuthorizationCode.mockResolvedValue(baseCode);
+    await expect(model.getAuthorizationCode('authorization-code')).resolves.toBe(false);
+    expect(mockFindOAuthClientById).not.toHaveBeenCalled();
+  });
+
+  it('rejects a persisted authorization code with a malformed resource audience', async () => {
+    mockGetAuthorizationCode.mockResolvedValue({ ...baseCode, resource: '/mcp' });
+    await expect(model.getAuthorizationCode('authorization-code')).resolves.toBe(false);
+    expect(mockFindOAuthClientById).not.toHaveBeenCalled();
+  });
+
+  it('preserves a valid resource audience when loading an authorization code', async () => {
+    mockGetAuthorizationCode.mockResolvedValue({
+      ...baseCode,
+      resource: 'https://mcp.example.com/mcp',
+    });
+    const result = await model.getAuthorizationCode('authorization-code');
+    expect(result).not.toBe(false);
+    expect((result as any).user.resource).toBe('https://mcp.example.com/mcp');
   });
 });
