@@ -31,6 +31,10 @@ type ArchiveFile = { path: string; bytes: Buffer };
 // and comment on every entry.
 export const MAX_ARCHIVE_DIRECTORY_BYTES = 4 * 1024 * 1024;
 
+// A Skill path is at most 1024 characters, which is at most 4096 bytes of UTF-8. A longer name
+// cannot become a valid path, so it is refused before adm-zip builds anything from it.
+const MAX_ENTRY_NAME_BYTES = 4096;
+
 const EOCD_SIGNATURE = 0x06054b50;
 const EOCD_SIZE = 22;
 const MAX_ZIP_COMMENT = 0xffff;
@@ -83,6 +87,10 @@ const checkCentralDirectory = (payload: Buffer): void => {
   if (entries !== totalEntries || directoryBytes > MAX_ARCHIVE_DIRECTORY_BYTES || limit > end) {
     throw new SkillInputError('Invalid zip archive');
   }
+  // Once it has the entries, adm-zip adds a temporary record for every parent directory a name
+  // implies and no entry declares. Count those the same way, so the records adm-zip will create
+  // stay inside the entry limit together with the entries themselves.
+  const impliedDirectories = new Set<string>();
   let cursor = directoryOffset;
   for (let index = 0; index < entries; index += 1) {
     if (
@@ -91,13 +99,31 @@ const checkCentralDirectory = (payload: Buffer): void => {
     ) {
       throw new SkillInputError('Invalid zip archive');
     }
+    const nameLength = payload.readUInt16LE(cursor + 28);
     // File name, extra field and comment lengths.
-    cursor +=
+    const next =
+      cursor +
       CENTRAL_HEADER_SIZE +
-      payload.readUInt16LE(cursor + 28) +
+      nameLength +
       payload.readUInt16LE(cursor + 30) +
       payload.readUInt16LE(cursor + 32);
-    if (cursor > limit) throw new SkillInputError('Invalid zip archive');
+    if (next > limit) throw new SkillInputError('Invalid zip archive');
+    if (nameLength > MAX_ENTRY_NAME_BYTES) throw new SkillInputError('Invalid Skill file path');
+    const nameStart = cursor + CENTRAL_HEADER_SIZE;
+    const nameEnd = nameStart + nameLength;
+    for (
+      let slash = payload.indexOf(0x2f, nameStart);
+      slash !== -1 && slash < nameEnd;
+      slash = payload.indexOf(0x2f, slash + 1)
+    ) {
+      // A trailing slash makes the name itself the directory record.
+      if (slash + 1 === nameEnd) break;
+      impliedDirectories.add(payload.toString('latin1', nameStart, slash + 1));
+      if (entries + impliedDirectories.size > MAX_ARCHIVE_ENTRIES) {
+        throw new SkillInputError('Archive contains too many entries');
+      }
+    }
+    cursor = next;
   }
   if (cursor !== limit) throw new SkillInputError('Invalid zip archive');
 };

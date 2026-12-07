@@ -392,3 +392,27 @@ it('still imports the folder-picker directory payload', async () => {
   });
   expect(fs.readFileSync(path.join(skillRoot(), 'SKILL.md'))).toEqual(manifest);
 });
+
+it('rejects an archive whose implied parent directories exceed the entry limit', async () => {
+  const deep = Array.from({ length: 30 }, (_, level) => `s${level}`).join('/');
+  const response = await importArchive(
+    zipBuffer((zip) => {
+      for (let index = 0; index < 200; index += 1) {
+        zip.addFile(`u${index}/${deep}/f.md`, Buffer.alloc(0));
+      }
+    }),
+  ).expect(400);
+  expect(response.body).toEqual({
+    success: false,
+    message: 'Archive contains too many entries',
+  });
+});
+
+it('rejects an entry name longer than any valid Skill path before parsing', async () => {
+  const response = await importArchive(
+    zipBuffer((zip) => {
+      zip.addFile(`${'a/'.repeat(2100)}f.md`, Buffer.alloc(0));
+    }),
+  ).expect(400);
+  expect(response.body).toEqual({ success: false, message: 'Invalid Skill file path' });
+});
