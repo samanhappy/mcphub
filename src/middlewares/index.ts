@@ -93,8 +93,9 @@ export const initMiddlewares = (app: express.Application): void => {
         return;
       }
 
-      // Apply authentication middleware first
-      auth(req, res, (err) => {
+      // Apply authentication middleware first. It is async, and Express 4
+      // ignores returned promises, so await it to route rejections to next().
+      await auth(req, res, (err) => {
         if (err) {
           next(err);
         } else {
