@@ -1,0 +1,115 @@
+import { Request, Response } from 'express';
+
+jest.mock('../../src/dao/index.js', () => ({
+  getGroupDao: jest.fn(),
+  getUserDao: jest.fn(),
+}));
+
+jest.mock('../../src/services/groupService.js', () => ({
+  createGroup: jest.fn(async (name: string, description: string, servers: unknown) => ({
+    id: 'g1',
+    name,
+    description,
+    servers,
+  })),
+  updateGroup: jest.fn(async (id: string, data: object) => ({ id, name: id, ...data })),
+  presentGroup: jest.fn(async (group: unknown) => group),
+}));
+
+import {
+  batchCreateGroups,
+  createNewGroup,
+  updateExistingGroup,
+} from '../../src/controllers/groupController.js';
+import { createGroup, updateGroup } from '../../src/services/groupService.js';
+
+const mockResponse = () => {
+  const res = {} as Response;
+  res.status = jest.fn().mockReturnValue(res);
+  res.json = jest.fn().mockReturnValue(res);
+  return res;
+};
+
+const MESSAGE = 'Group name must be a non-empty string';
+const INVALID_NAMES: Array<[string, unknown]> = [
+  ['an empty string', ''],
+  ['whitespace only', '   '],
+  ['a number', 42],
+  ['an object', { en: 'g' }],
+];
+
+describe('groupController name validation', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each(INVALID_NAMES)('rejects %s on create', async (_label, name) => {
+    const res = mockResponse();
+    await createNewGroup({ body: { name } } as Request, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: MESSAGE });
+    expect(createGroup).not.toHaveBeenCalled();
+  });
+
+  it('still reports a missing name on create', async () => {
+    const res = mockResponse();
+    await createNewGroup({ body: {} } as Request, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Group name is required' });
+    expect(createGroup).not.toHaveBeenCalled();
+  });
+
+  it('stores the trimmed name on create', async () => {
+    const res = mockResponse();
+    await createNewGroup({ body: { name: '  team  ' } } as Request, res);
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect((createGroup as jest.Mock).mock.calls[0][0]).toBe('team');
+  });
+
+  it.each(INVALID_NAMES)('rejects %s on update', async (_label, name) => {
+    const res = mockResponse();
+    await updateExistingGroup({ params: { id: 'g1' }, body: { name } } as unknown as Request, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ success: false, message: MESSAGE });
+    expect(updateGroup).not.toHaveBeenCalled();
+  });
+
+  it('stores the trimmed name on rename', async () => {
+    const res = mockResponse();
+    await updateExistingGroup(
+      { params: { id: 'g1' }, body: { name: '  renamed ' } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(updateGroup).toHaveBeenCalledWith('g1', { name: 'renamed' });
+  });
+
+  it('leaves the name alone when an update omits it', async () => {
+    const res = mockResponse();
+    await updateExistingGroup(
+      { params: { id: 'g1' }, body: { description: 'd' } } as unknown as Request,
+      res,
+    );
+
+    expect(updateGroup).toHaveBeenCalledWith('g1', { description: 'd' });
+  });
+
+  it('rejects whitespace-only names and trims valid ones in a batch create', async () => {
+    const res = mockResponse();
+    await batchCreateGroups(
+      { body: { groups: [{ name: '  ok  ' }, { name: '   ' }] } } as Request,
+      res,
+    );
+
+    const body = (res.json as jest.Mock).mock.calls[0][0];
+    expect(body.results).toEqual([
+      { name: 'ok', success: true, message: 'Group created successfully' },
+      { name: 'unknown', success: false, message: MESSAGE },
+    ]);
+    expect(createGroup).toHaveBeenCalledTimes(1);
+    expect((createGroup as jest.Mock).mock.calls[0][0]).toBe('ok');
+  });
+});

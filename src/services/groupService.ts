@@ -217,7 +217,7 @@ export const updateGroup = async (id: string, data: Partial<IGroup>): Promise<IG
     }
 
     // Check for name uniqueness if name is being updated
-    if (data.name && data.name !== existingGroup.name) {
+    if (data.name !== undefined && data.name !== existingGroup.name) {
       const groupWithName = await groupDao.findByName(data.name);
       if (groupWithName) {
         return null;
