@@ -187,11 +187,19 @@ export const resetOAuthStateTrackingForTests = (): void => {
 };
 
 /**
- * True when `state` is the current in-flight authorization state of the server.
- * Requires an exact match against the stored state (in-memory or persisted) and
- * rejects states that are stale beyond the TTL.
+ * Classify `state` against the server's in-flight authorization, in one
+ * place, so the exact-match rule cannot drift between the current and
+ * expired checks:
+ * - 'current': exact match against a stored state, within the TTL.
+ * - 'expired': exact match, but the pending authorization is older than
+ *   the TTL. The caller uses this to tell the user the link expired
+ *   (and to reconnect the server and authorize again) instead of the
+ *   misleading "Server Not Found".
+ * - 'unmatched': not this server's state at all.
  */
-const isOAuthStateCurrent = (serverInfo: ServerInfo, state: string): boolean => {
+type OAuthStateStatus = 'current' | 'expired' | 'unmatched';
+
+const getOAuthStateStatus = (serverInfo: ServerInfo, state: string): OAuthStateStatus => {
   const inMemoryState = serverInfo.oauth?.state;
   const pendingState = serverInfo.config?.oauth?.pendingAuthorization?.state;
   const storedStates = [inMemoryState, pendingState].filter(
@@ -201,40 +209,15 @@ const isOAuthStateCurrent = (serverInfo: ServerInfo, state: string): boolean => 
   // Exact match only. A state that does not equal the server's current
   // in-flight authorization is rejected outright.
   if (storedStates.length === 0 || !storedStates.includes(state)) {
-    return false;
+    return 'unmatched';
   }
 
   const createdAt = serverInfo.config?.oauth?.pendingAuthorization?.createdAt;
   if (createdAt !== undefined && Date.now() - createdAt > OAUTH_STATE_TTL_MS) {
-    logger.warn('OAuth callback state expired; rejecting', {
-      serverName: serverInfo.name,
-    });
-    return false;
+    return 'expired';
   }
 
-  return true;
-};
-
-/**
- * True when `state` is the in-flight authorization state of the server but its
- * pending authorization is older than the TTL. The caller uses this to tell
- * the user the link expired (and to click Authorize again) instead of the
- * misleading "Server Not Found".
- */
-const isOAuthStateExpired = (serverInfo: ServerInfo, state: string): boolean => {
-  const inMemoryState = serverInfo.oauth?.state;
-  const pendingState = serverInfo.config?.oauth?.pendingAuthorization?.state;
-  const storedStates = [inMemoryState, pendingState].filter(
-    (s): s is string => typeof s === 'string',
-  );
-
-  // Exact match only: an unmatched state is not this server's link.
-  if (storedStates.length === 0 || !storedStates.includes(state)) {
-    return false;
-  }
-
-  const createdAt = serverInfo.config?.oauth?.pendingAuthorization?.createdAt;
-  return createdAt !== undefined && Date.now() - createdAt > OAUTH_STATE_TTL_MS;
+  return 'current';
 };
 
 /**
@@ -296,14 +279,30 @@ const resolveServerByOAuthState = (state: string): ServerInfo | undefined => {
   // In-memory match: serverInfo.oauth.state is set when redirectToAuthorization
   // ran against a live transport in this process.
   const serverInfo = getServerByOAuthState(state);
-  if (serverInfo && isOAuthStateCurrent(serverInfo, state)) {
-    return serverInfo;
+  if (serverInfo) {
+    const status = getOAuthStateStatus(serverInfo, state);
+    if (status === 'current') {
+      return serverInfo;
+    }
+    if (status === 'expired') {
+      logger.warn('OAuth callback state expired; rejecting', {
+        serverName: serverInfo.name,
+      });
+    }
   }
 
   // Restart recovery: match against the persisted pendingAuthorization.state.
   const pendingServerInfo = getServerByPendingOAuthState(state);
-  if (pendingServerInfo && isOAuthStateCurrent(pendingServerInfo, state)) {
-    return pendingServerInfo;
+  if (pendingServerInfo) {
+    const status = getOAuthStateStatus(pendingServerInfo, state);
+    if (status === 'current') {
+      return pendingServerInfo;
+    }
+    if (status === 'expired') {
+      logger.warn('OAuth callback state expired; rejecting', {
+        serverName: pendingServerInfo.name,
+      });
+    }
   }
 
   return undefined;
@@ -325,7 +324,7 @@ const resolveExpiredOAuthServer = async (state: string): Promise<ServerInfo | un
     (serverInfo): serverInfo is ServerInfo => serverInfo !== undefined,
   );
   for (const serverInfo of candidates) {
-    if (!isOAuthStateExpired(serverInfo, state)) {
+    if (getOAuthStateStatus(serverInfo, state) !== 'expired') {
       continue;
     }
     const storedConfig = await loadServerConfig(serverInfo.name);

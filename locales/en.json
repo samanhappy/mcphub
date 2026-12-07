@@ -1719,7 +1719,7 @@
     "serverNotFoundMessage": "Could not find server associated with this authorization request.",
     "sessionExpiredMessage": "The authorization session may have expired. Please try authorizing again.",
     "linkExpired": "Authorization Link Expired",
-    "linkExpiredMessage": "This authorization link has expired. Please click Authorize again to get a new link.",
+    "linkExpiredMessage": "This authorization link has expired. Please reconnect the server and authorize again.",
     "authorizationSuccessful": "Authorization Successful",
     "server": "Server",
     "status": "Status",

@@ -1716,7 +1716,7 @@
     "serverNotFoundMessage": "Không tìm thấy máy chủ liên kết với yêu cầu ủy quyền này.",
     "sessionExpiredMessage": "Phiên ủy quyền có thể đã hết hạn. Vui lòng thử ủy quyền lại.",
     "linkExpired": "Liên kết ủy quyền đã hết hạn",
-    "linkExpiredMessage": "Liên kết ủy quyền này đã hết hạn. Vui lòng nhấn Ủy quyền lại để lấy liên kết mới.",
+    "linkExpiredMessage": "Liên kết ủy quyền này đã hết hạn. Vui lòng kết nối lại máy chủ và ủy quyền lại.",
     "authorizationSuccessful": "Ủy quyền Thành công",
     "server": "Máy chủ",
     "status": "Trạng thái",
