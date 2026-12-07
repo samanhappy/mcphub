@@ -1,12 +1,27 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, Eye, RefreshCw, ShieldAlert, Trash2, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  RefreshCw,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 import AppLoading from '@/components/ui/AppLoading';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRuntimeSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { checkAuditAvailable, cleanupAuditEvents, getAuditEvents } from '@/services/auditService';
+import {
+  type AuditExportFormat,
+  checkAuditAvailable,
+  cleanupAuditEvents,
+  exportAuditEvents,
+  getAuditEvents,
+} from '@/services/auditService';
 import { canPerform } from '@/services/capabilityService';
 import type { AuditEvent, AuditEventFilter, AuditPagination, AuditTargetType } from '@/types';
 
@@ -117,6 +132,7 @@ const AuditView: React.FC = () => {
   const [showCleanupModal, setShowCleanupModal] = useState(false);
   const [cleanupDaysInput, setCleanupDaysInput] = useState('');
   const [cleaningUp, setCleaningUp] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<AuditExportFormat | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   const latestRequestIdRef = useRef(0);
@@ -217,6 +233,35 @@ const AuditView: React.FC = () => {
     setShowCleanupModal(true);
   };
 
+  const handleExport = async (format: AuditExportFormat) => {
+    setExportingFormat(format);
+    try {
+      const result = await exportAuditEvents(format, appliedFilter);
+      const url = URL.createObjectURL(result.blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+
+      if (result.truncated) {
+        showToast(t('audit.exportTruncated', { count: result.count }), 'warning');
+      } else {
+        showToast(t('audit.exportSuccess', { count: result.count }), 'success');
+      }
+    } catch (err) {
+      console.error('Failed to export audit events:', err);
+      showToast(err instanceof Error && err.message ? err.message : t('audit.exportError'), 'error');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   const handleConfirmCleanup = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = cleanupDaysInput.trim();
@@ -266,7 +311,25 @@ const AuditView: React.FC = () => {
           <h1 className="hub-h1">{t('audit.title')}</h1>
           <p className="hub-sub">{t('audit.subtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExport('csv')}
+            disabled={exportingFormat !== null}
+            className="hub-btn"
+          >
+            <Download size={14} aria-hidden="true" />
+            {t('audit.exportCsv')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExport('jsonl')}
+            disabled={exportingFormat !== null}
+            className="hub-btn"
+          >
+            <Download size={14} aria-hidden="true" />
+            {t('audit.exportJsonl')}
+          </button>
           <button
             type="button"
             onClick={() => setRefreshNonce((prev) => prev + 1)}
