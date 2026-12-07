@@ -35,6 +35,10 @@ export const MAX_ARCHIVE_DIRECTORY_BYTES = 4 * 1024 * 1024;
 // cannot become a valid path, so it is refused before adm-zip builds anything from it.
 const MAX_ENTRY_NAME_BYTES = 4096;
 
+// adm-zip builds each parent directory prefix of each name as its own string, so its work grows
+// with the total length of those prefixes, not with the number of distinct directories.
+const MAX_ARCHIVE_PREFIX_BYTES = 4 * 1024 * 1024;
+
 const EOCD_SIGNATURE = 0x06054b50;
 const EOCD_SIZE = 22;
 const MAX_ZIP_COMMENT = 0xffff;
@@ -91,6 +95,7 @@ const checkCentralDirectory = (payload: Buffer): void => {
   // implies and no entry declares. Count those the same way, so the records adm-zip will create
   // stay inside the entry limit together with the entries themselves.
   const impliedDirectories = new Set<string>();
+  let prefixBytes = 0;
   let cursor = directoryOffset;
   for (let index = 0; index < entries; index += 1) {
     if (
@@ -116,6 +121,11 @@ const checkCentralDirectory = (payload: Buffer): void => {
       slash !== -1 && slash < nameEnd;
       slash = payload.indexOf(0x2f, slash + 1)
     ) {
+      // Checked before the prefix is built, so this scan stays inside the same budget.
+      prefixBytes += slash + 1 - nameStart;
+      if (prefixBytes > MAX_ARCHIVE_PREFIX_BYTES) {
+        throw new SkillInputError('Archive paths are nested too deeply');
+      }
       // A trailing slash makes the name itself the directory record.
       if (slash + 1 === nameEnd) break;
       impliedDirectories.add(payload.toString('latin1', nameStart, slash + 1));

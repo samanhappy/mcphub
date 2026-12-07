@@ -416,3 +416,18 @@ it('rejects an entry name longer than any valid Skill path before parsing', asyn
   ).expect(400);
   expect(response.body).toEqual({ success: false, message: 'Invalid Skill file path' });
 });
+
+it('rejects deeply nested names that share their parent directories before parsing', async () => {
+  const deep = 'a/'.repeat(2040);
+  const response = await importArchive(
+    zipBuffer((zip) => {
+      for (let index = 0; index < 64; index += 1) {
+        zip.addFile(`${deep}f${index}`, Buffer.alloc(0));
+      }
+    }),
+  ).expect(400);
+  expect(response.body).toEqual({
+    success: false,
+    message: 'Archive paths are nested too deeply',
+  });
+});
