@@ -13,7 +13,7 @@ Administrators can enable **Allow users to import Skills** (`systemConfig.instal
 
 Non-admin users can edit and delete their own Skills, publish them only to groups they own, and attach any visible Skill to their own groups from **Groups**. The global publication target remains administrator-only. Skill names stay unique catalog-wide, and name conflicts return a generic `409` error without disclosing details about private Skills.
 
-When serving over MCP (both native Skills and Skills tools), a user-authenticated request sees a published Skill only when the caller can see both the target group and the Skill. System bearer keys keep their configured scope.
+When serving over MCP (both native Skills and Skills tools), publication to a group is the grant: every caller authorized for that group reads each enabled Skill published to it, whatever the Skill's own visibility. Skill visibility still governs the dashboard catalog and the global endpoint. A bearer key reads a group's publications only when it holds a grant on that group — `all` and `exclude` keys hold one on every group, `groups` and `custom` keys only on the groups they name. A key that reaches the group solely because its servers are in scope does not.
 
 ## Import and publish
 

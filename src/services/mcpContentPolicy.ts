@@ -6,7 +6,7 @@ import {
   resolveAuthorizationSubject,
   type AuthorizationRequest,
 } from './authorization/index.js';
-import { resolvePublicationGroup } from './publicationGroup.js';
+import { resolveRouteGroup } from './publicationGroup.js';
 import { RequestContextService } from './requestContextService.js';
 
 export type ContentAction =
@@ -19,7 +19,7 @@ type ContentTarget = { name?: string; serverName?: string; id?: string };
 
 export const getContentPolicy = async (route?: string) => {
   const active = hasRegisteredAuthorizationEvaluators();
-  const group = active ? await resolvePublicationGroup(route) : null;
+  const group = active ? await resolveRouteGroup(route) : null;
   const memo =
     RequestContextService.getInstance()?.getAuthorizationMemo?.() ?? new Map<string, unknown>();
   let servers: Promise<ServerConfigWithName[]> | undefined;

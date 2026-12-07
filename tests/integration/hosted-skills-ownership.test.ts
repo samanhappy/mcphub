@@ -488,7 +488,7 @@ it('enforces ownership, visibility, sharing, group mutation checks, and cross-us
   );
 });
 
-it('enforces the both-visible rule on MCP native and tool routes while preserving system key scope', async () => {
+it('grants group publications to authorized callers regardless of Skill visibility', async () => {
   await setAllowUserImport(true).expect(200);
   const aliceSkill = (await importAs('alice', 'alice-private-skill').expect(201)).body.data;
   const skillUri = aliceSkill.files.find((f: { path: string }) => f.path === 'SKILL.md').uri;
@@ -510,19 +510,24 @@ it('enforces the both-visible rule on MCP native and tool routes while preservin
     'mcphub_list_skills',
   );
 
-  // Bob can see Alice's public group, but NOT Alice's private Skill (native or tools).
+  // Bob and Carol are authorized for Alice's public group, so the publication itself
+  // grants the read even though the Skill stays private (#1673).
   expect(
     (await rpcModern('skills/list', {}, '/mcp/alice-native', bobToken).expect(200)).body.result
       .skills,
-  ).toEqual([]);
+  ).toHaveLength(1);
   expect(
     (await rpcModern('skills/get', { uri: skillUri }, '/mcp/alice-native', bobToken).expect(200))
-      .body.error.code,
-  ).toBe(-32602);
-  const bobToolsHidden = await legacyToolsCall('/mcp/alice-tools', bobToken, 'tools/list');
-  expect(bobToolsHidden.result.tools.map((t: { name: string }) => t.name)).not.toContain(
+      .body.result.skill.uri,
+  ).toBe(skillUri);
+  const bobTools = await legacyToolsCall('/mcp/alice-tools', bobToken, 'tools/list');
+  expect(bobTools.result.tools.map((t: { name: string }) => t.name)).toContain(
     'mcphub_list_skills',
   );
+  expect(
+    (await rpcModern('skills/list', {}, '/mcp/alice-native', carolToken).expect(200)).body.result
+      .skills,
+  ).toHaveLength(1);
 
   // System key keeps its configured scope on the public group.
   expect(
@@ -530,32 +535,15 @@ it('enforces the both-visible rule on MCP native and tool routes while preservin
       .skills,
   ).toHaveLength(1);
 
-  // Sharing with Bob and userGroup 'editors' (Carol) unlocks access for them only.
-  await request(server)
-    .put(`/api/skills/${aliceSkill.id}`)
-    .set('X-Test-User', 'alice')
-    .send({
-      enabled: true,
-      global: false,
-      groupIds: [aliceGroupId, aliceToolsGroupId],
-      visibility: 'group',
-      sharedWithUsers: ['bob'],
-      sharedWithUserGroups: ['editors'],
-    })
-    .expect(200);
+  // Group authorization still gates: Bob's private group is closed to Alice.
+  await rpcModern('skills/list', {}, `/mcp/${bobGroupId}`, aliceToken).expect(403);
 
-  expect(
-    (await rpcModern('skills/list', {}, '/mcp/alice-native', bobToken).expect(200)).body.result
-      .skills,
-  ).toHaveLength(1);
-  expect(
-    (await rpcModern('skills/list', {}, '/mcp/alice-native', carolToken).expect(200)).body.result
-      .skills,
-  ).toHaveLength(1);
-  const bobToolsVisible = await legacyToolsCall('/mcp/alice-tools', bobToken, 'tools/list');
-  expect(bobToolsVisible.result.tools.map((t: { name: string }) => t.name)).toContain(
-    'mcphub_list_skills',
-  );
+  // Access obtained through Alice's group does not let Bob republish into his own group.
+  await request(server)
+    .patch(`/api/groups/${bobGroupId}/skills`)
+    .set('X-Test-User', 'bob')
+    .send({ add: [aliceSkill.id], remove: [] })
+    .expect(400);
 
   // Global endpoint respects Skill visibility for user-authenticated requests, while system key & admin see it.
   const adminSkill = (await importAs('admin', 'admin-global-skill').expect(201)).body.data;
@@ -609,12 +597,13 @@ it('migrates existing Skills without owner/visibility as admin-owned private whi
     groupIds: [sharedTeamGroupId],
   });
 
-  // Non-admin does not see migrated private Skill until admin shares it.
+  // Non-admin does not see the migrated private Skill in the catalog, but reads it
+  // through the group it is published to (#1673).
   expect((await request(server).get('/api/skills').set('X-Test-User', 'bob').expect(200)).body.data).toEqual([]);
   expect(
     (await rpcModern('skills/list', {}, `/mcp/${sharedTeamGroupId}`, bobToken).expect(200)).body
       .result.skills,
-  ).toEqual([]);
+  ).toHaveLength(1);
   expect(
     (await rpcModern('skills/list', {}, `/mcp/${sharedTeamGroupId}`, adminToken).expect(200)).body
       .result.skills,

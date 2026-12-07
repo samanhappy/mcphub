@@ -638,6 +638,12 @@ user-based group or server visibility. A system key with `accessType: 'all'` can
 access private groups and servers; scoped system keys remain limited to their configured
 scope. System keys do not establish a user identity or provide personal credentials.
 
+A key that reaches a group only because every member server is in its scope
+(`accessType: 'servers'`, or `custom` without an allowed group) holds no grant on the group
+itself, so content published to that group — Skills, built-in prompts, and built-in
+resources — stays out of reach on that group's routes. Name the group in `allowedGroups`
+to grant it.
+
 Group lists, details, and server configuration responses omit servers the caller cannot
 access, including their names, aliases, and capability selections. When an owner replaces
 the visible server selection, inaccessible existing entries are preserved; an admin can
