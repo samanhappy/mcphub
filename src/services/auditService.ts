@@ -25,6 +25,10 @@ export const MAX_AUDIT_RETENTION_DAYS = 3650;
 export const AUDIT_RETENTION_LOCK_CLASS = 1530;
 export const MAX_BATCH_TARGET_IDS = 50;
 export const AUDIT_RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const AUDIT_EXPORT_BATCH_SIZE = 500;
+export const AUDIT_EXPORT_MAX_ROWS = 10_000;
+
+export type AuditExportFormat = 'jsonl' | 'csv';
 
 const isAuditAvailable = (): boolean =>
   typeof isAuditLoggingEnabled === 'function' && Boolean(isAuditLoggingEnabled());
@@ -345,6 +349,152 @@ export const queryAuditEvents = async (
     hasMore,
     nextCursor: last ? encodeAuditCursor({ occurredAt: last.occurredAt, id: last.id }) : null,
   };
+};
+
+export const AUDIT_CSV_COLUMNS = [
+  'id',
+  'occurredAt',
+  'actorUsername',
+  'actorVia',
+  'actorKeyId',
+  'action',
+  'targetType',
+  'targetId',
+  'outcome',
+  'changedFields',
+  'detail',
+  'ip',
+  'requestId',
+] as const;
+
+export const AUDIT_CSV_HEADER = AUDIT_CSV_COLUMNS.join(',');
+
+const CSV_FORMULA_PREFIX_RE = /^(?:[\t\r ]*[=+\-@]|[\t\r])/;
+
+/**
+ * Format a single CSV cell per RFC 4180 and neutralize spreadsheet formula injection
+ * (`=`, `+`, `-`, `@`, leading tab/CR) by prefixing a single quote.
+ */
+export const sanitizeCsvCell = (value: unknown): string => {
+  let raw: string;
+  if (value === null || value === undefined) {
+    raw = '';
+  } else if (value instanceof Date) {
+    raw = value.toISOString();
+  } else if (typeof value === 'object') {
+    raw = JSON.stringify(value);
+  } else {
+    raw = String(value);
+  }
+
+  const safe = CSV_FORMULA_PREFIX_RE.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+};
+
+const toIsoTimestamp = (value: Date | string): string =>
+  value instanceof Date ? value.toISOString() : String(value);
+
+export const formatAuditEventAsCsvRow = (event: IAuditEvent): string =>
+  [
+    event.id,
+    toIsoTimestamp(event.occurredAt),
+    event.actorUsername,
+    event.actorVia,
+    event.actorKeyId ?? '',
+    event.action,
+    event.targetType,
+    event.targetId,
+    event.outcome,
+    event.changedFields ?? '',
+    event.detail ?? '',
+    event.ip ?? '',
+    event.requestId ?? '',
+  ]
+    .map(sanitizeCsvCell)
+    .join(',');
+
+export const formatAuditEventAsJsonlLine = (event: IAuditEvent): string =>
+  JSON.stringify({
+    id: event.id,
+    occurredAt: toIsoTimestamp(event.occurredAt),
+    actorUsername: event.actorUsername,
+    actorVia: event.actorVia,
+    actorKeyId: event.actorKeyId ?? null,
+    action: event.action,
+    targetType: event.targetType,
+    targetId: event.targetId,
+    outcome: event.outcome,
+    changedFields: event.changedFields ?? null,
+    detail: event.detail ?? null,
+    ip: event.ip ?? null,
+    requestId: event.requestId ?? null,
+  });
+
+export const formatAuditEventsExport = (
+  events: IAuditEvent[],
+  format: AuditExportFormat,
+): string => {
+  if (format === 'csv') {
+    const lines = [AUDIT_CSV_HEADER, ...events.map(formatAuditEventAsCsvRow)];
+    return `${lines.join('\n')}\n`;
+  }
+  if (events.length === 0) {
+    return '';
+  }
+  return `${events.map(formatAuditEventAsJsonlLine).join('\n')}\n`;
+};
+
+/**
+ * Collect audit events across keyset cursor pages up to `maxRows` for bounded export.
+ */
+export const exportAuditEvents = async (
+  filter?: IAuditEventFilter,
+  options?: { maxRows?: number; batchSize?: number },
+): Promise<{ events: IAuditEvent[]; truncated: boolean }> => {
+  const auditDao = typeof getAuditDao === 'function' ? getAuditDao() : undefined;
+  if (!auditDao) {
+    throw new Error('Audit logging is only available in PostgreSQL database mode');
+  }
+
+  const maxRows = Math.min(
+    AUDIT_EXPORT_MAX_ROWS,
+    Math.max(1, options?.maxRows ?? AUDIT_EXPORT_MAX_ROWS),
+  );
+  const batchSize = Math.min(
+    AUDIT_EXPORT_BATCH_SIZE,
+    Math.max(1, options?.batchSize ?? AUDIT_EXPORT_BATCH_SIZE),
+  );
+
+  const events: IAuditEvent[] = [];
+  let cursor: IAuditCursor | undefined;
+  let truncated = false;
+
+  while (events.length < maxRows) {
+    const remaining = maxRows - events.length;
+    const pageLimit = Math.min(batchSize, remaining);
+    const { data, hasMore } = await auditDao.findByCursor(pageLimit, filter, cursor);
+    if (data.length === 0) {
+      break;
+    }
+    events.push(...data);
+    if (!hasMore) {
+      break;
+    }
+    if (events.length >= maxRows) {
+      truncated = true;
+      break;
+    }
+    const last = data[data.length - 1];
+    cursor = {
+      occurredAt: last.occurredAt instanceof Date ? last.occurredAt : new Date(last.occurredAt),
+      id: last.id,
+    };
+  }
+
+  return { events, truncated };
 };
 
 export const normalizeAuditRetentionDays = (value: unknown): number | null => {

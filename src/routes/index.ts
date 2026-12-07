@@ -210,6 +210,7 @@ import {
 import {
   checkAuditAvailable,
   cleanupAuditEvents,
+  exportAuditEventsHandler,
   getAuditEvents,
 } from '../controllers/auditController.js';
 import {
@@ -745,6 +746,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     checkAuditAvailable,
   );
   authenticatedRouter.get('/audit', requireManagementPermission('audit.read'), getAuditEvents);
+  authenticatedRouter.get(
+    '/audit/export',
+    requireManagementPermission('audit.read'),
+    exportAuditEventsHandler,
+  );
   authenticatedRouter.delete(
     '/audit/cleanup',
     requireManagementPermission('audit.manage'),

@@ -55,8 +55,10 @@ import { replicaConfiguration, replicaRequestContext } from '../../src/middlewar
 import {
   checkAuditAvailable,
   cleanupAuditEvents,
+  exportAuditEventsHandler,
   getAuditEvents,
 } from '../../src/controllers/auditController.js';
+import { AUDIT_CSV_HEADER, sanitizeCsvCell } from '../../src/services/auditService.js';
 import { registerAuthorizationEvaluator } from '../../src/services/authorization/index.js';
 import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
 
@@ -341,6 +343,7 @@ describe('auditService & transactional audit foundation', () => {
       });
       app.get('/api/audit/available', checkAuditAvailable);
       app.get('/api/audit', getAuditEvents);
+      app.get('/api/audit/export', exportAuditEventsHandler);
       app.delete('/api/audit/cleanup', cleanupAuditEvents);
       return app;
     };
@@ -349,6 +352,7 @@ describe('auditService & transactional audit foundation', () => {
       const app = makeAuthedApp(false);
       expect((await request(app).get('/api/audit/available')).status).toBe(403);
       expect((await request(app).get('/api/audit')).status).toBe(403);
+      expect((await request(app).get('/api/audit/export?format=jsonl')).status).toBe(403);
       expect((await request(app).delete('/api/audit/cleanup')).status).toBe(403);
     });
 
@@ -384,12 +388,17 @@ describe('auditService & transactional audit foundation', () => {
         expect(listRes.status).toBe(200);
         expect(listRes.body.data).toEqual([]);
 
+        const exportRes = await request(auditorApp).get('/api/audit/export?format=jsonl');
+        expect(exportRes.status).toBe(200);
+        expect(exportRes.headers['x-audit-export-count']).toBe('0');
+
         const cleanupRes = await request(auditorApp).delete('/api/audit/cleanup');
         expect(cleanupRes.status).toBe(403);
 
         const viewerApp = makeAuthedApp(false, 'viewer');
         expect((await request(viewerApp).get('/api/audit/available')).status).toBe(403);
         expect((await request(viewerApp).get('/api/audit')).status).toBe(403);
+        expect((await request(viewerApp).get('/api/audit/export?format=csv')).status).toBe(403);
         expect((await request(viewerApp).delete('/api/audit/cleanup')).status).toBe(403);
       } finally {
         unregister();
@@ -444,6 +453,10 @@ describe('auditService & transactional audit foundation', () => {
       expect((await request(app).get('/api/audit?targetType=unknown')).status).toBe(400);
       expect((await request(app).get('/api/audit?startDate=not-a-date')).status).toBe(400);
       expect((await request(app).delete('/api/audit/cleanup?days=0')).status).toBe(400);
+      expect((await request(app).get('/api/audit/export?format=xml')).status).toBe(400);
+      expect((await request(app).get('/api/audit/export?maxRows=0')).status).toBe(400);
+      expect((await request(app).get('/api/audit/export?maxRows=10001')).status).toBe(400);
+      expect((await request(app).get('/api/audit/export?targetType=unknown')).status).toBe(400);
 
       const pageRes = await request(app).get('/api/audit?limit=2&actionPrefix=server.');
       expect(pageRes.status).toBe(200);
@@ -460,6 +473,88 @@ describe('auditService & transactional audit foundation', () => {
         retentionDays: 30,
         skipped: false,
       });
+    });
+
+    it('exports JSONL and CSV with formula-injection protection and bounded truncation headers', async () => {
+      expect(sanitizeCsvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+      expect(sanitizeCsvCell('  +cmd|calc')).toBe("'  +cmd|calc");
+      expect(sanitizeCsvCell('-1+1')).toBe("'-1+1");
+      expect(sanitizeCsvCell('@evil')).toBe("'@evil");
+      expect(sanitizeCsvCell('a,"b"\nc')).toBe('"a,""b""\nc"');
+
+      const app = makeAuthedApp(true);
+      const t1 = new Date('2026-12-03T01:02:00.000Z');
+      const t2 = new Date('2026-12-03T01:01:00.000Z');
+      const sampleEvents = [
+        {
+          id: '20',
+          occurredAt: t1,
+          actorUsername: 'admin',
+          actorVia: 'jwt',
+          actorKeyId: null,
+          action: 'server.create',
+          targetType: 'server',
+          targetId: '=HYPERLINK("http://evil")',
+          outcome: 'success',
+          changedFields: ['url'],
+          detail: { serverName: 'srv,a' },
+          ip: '127.0.0.1',
+          requestId: 'req-1',
+        },
+        {
+          id: '19',
+          occurredAt: t2,
+          actorUsername: 'admin',
+          actorVia: 'jwt',
+          actorKeyId: null,
+          action: 'server.update',
+          targetType: 'server',
+          targetId: 'srv-a',
+          outcome: 'success',
+          changedFields: ['enabled'],
+          detail: null,
+          ip: '127.0.0.1',
+          requestId: 'req-2',
+        },
+      ];
+
+      const findByCursor = jest.fn(async (limit: number) => ({
+        data: sampleEvents.slice(0, limit),
+        hasMore: sampleEvents.length > limit,
+      }));
+      mockGetAuditDao.mockReturnValue({
+        findByCursor,
+        deleteOlderThan: jest.fn(async () => 0),
+      });
+
+      const jsonlRes = await request(app).get('/api/audit/export?format=jsonl&actor=admin');
+      expect(jsonlRes.status).toBe(200);
+      expect(jsonlRes.headers['content-type']).toContain('application/x-ndjson');
+      expect(jsonlRes.headers['cache-control']).toBe('no-store');
+      expect(jsonlRes.headers['x-content-type-options']).toBe('nosniff');
+      expect(jsonlRes.headers['content-disposition']).toMatch(
+        /^attachment; filename="mcphub-audit-\d{4}-\d{2}-\d{2}\.jsonl"$/,
+      );
+      expect(jsonlRes.headers['x-audit-export-count']).toBe('2');
+      expect(jsonlRes.headers['x-audit-export-truncated']).toBe('false');
+      const jsonlLines = jsonlRes.text.trim().split('\n');
+      expect(jsonlLines).toHaveLength(2);
+      expect(JSON.parse(jsonlLines[0])).toMatchObject({
+        id: '20',
+        occurredAt: '2026-12-03T01:02:00.000Z',
+        action: 'server.create',
+      });
+
+      const csvRes = await request(app).get('/api/audit/export?format=csv&maxRows=1');
+      expect(csvRes.status).toBe(200);
+      expect(csvRes.headers['content-type']).toContain('text/csv');
+      expect(csvRes.headers['x-audit-export-count']).toBe('1');
+      expect(csvRes.headers['x-audit-export-truncated']).toBe('true');
+      const csvLines = csvRes.text.trim().split('\n');
+      expect(csvLines).toHaveLength(2);
+      expect(csvLines[0]).toBe(AUDIT_CSV_HEADER);
+      // Formula-prefixed targetId is neutralized with leading single quote and RFC-4180 escaped
+      expect(csvLines[1]).toContain('"\'=HYPERLINK(""http://evil"")"');
     });
 
     it('rejects out-of-range bigint cursor IDs with null and HTTP 400', async () => {
