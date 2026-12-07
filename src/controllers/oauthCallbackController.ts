@@ -284,11 +284,6 @@ const resolveServerByOAuthState = (state: string): ServerInfo | undefined => {
     if (status === 'current') {
       return serverInfo;
     }
-    if (status === 'expired') {
-      logger.warn('OAuth callback state expired; rejecting', {
-        serverName: serverInfo.name,
-      });
-    }
   }
 
   // Restart recovery: match against the persisted pendingAuthorization.state.
@@ -297,11 +292,6 @@ const resolveServerByOAuthState = (state: string): ServerInfo | undefined => {
     const status = getOAuthStateStatus(pendingServerInfo, state);
     if (status === 'current') {
       return pendingServerInfo;
-    }
-    if (status === 'expired') {
-      logger.warn('OAuth callback state expired; rejecting', {
-        serverName: pendingServerInfo.name,
-      });
     }
   }
 
