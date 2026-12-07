@@ -74,4 +74,71 @@ describe('ResilientJsonSchemaValidator', () => {
     expect(healthy({ ok: true }).valid).toBe(true);
     expect(healthy({ ok: 'nope' }).valid).toBe(false);
   });
+
+  it('reuses cached validators for structurally identical schemas without growing AJV cache', () => {
+    const fresh = new ResilientJsonSchemaValidator();
+    const baseSchema = {
+      type: 'object',
+      properties: {
+        id: { type: 'string', format: 'date-time' },
+        items: {
+          type: 'array',
+          items: { type: 'object', properties: { title: { type: 'string' } } },
+        },
+      },
+      required: ['id'],
+    };
+
+    const first = fresh.getValidator(JSON.parse(JSON.stringify(baseSchema)));
+    const ajvCache = (
+      fresh as unknown as { delegate: { ajv: { _cache: Map<unknown, unknown> } } }
+    ).delegate.ajv._cache;
+    const sizeAfterFirst = ajvCache.size;
+
+    for (let i = 0; i < 50; i++) {
+      const next = fresh.getValidator(JSON.parse(JSON.stringify(baseSchema)));
+      expect(next).toBe(first);
+    }
+
+    // Reordered keys in a structurally identical schema should also hit the cache.
+    const reordered = fresh.getValidator({
+      required: ['id'],
+      properties: {
+        items: {
+          items: { properties: { title: { type: 'string' } }, type: 'object' },
+          type: 'array',
+        },
+        id: { format: 'date-time', type: 'string' },
+      },
+      type: 'object',
+    });
+    expect(reordered).toBe(first);
+    expect(ajvCache.size).toBe(sizeAfterFirst);
+  });
+
+  it('bounds cached schemas and evicts oldest entries from AJV cache when full', () => {
+    const bounded = new ResilientJsonSchemaValidator(3);
+    const first = bounded.getValidator({
+      type: 'object',
+      properties: { field0: { type: 'string' } },
+      required: ['field0'],
+    });
+    const ajvCache = (
+      bounded as unknown as { delegate: { ajv: { _cache: Map<unknown, unknown> } } }
+    ).delegate.ajv._cache;
+    const baseMetaCount = ajvCache.size - 1;
+
+    for (let i = 1; i < 20; i++) {
+      const validate = bounded.getValidator({
+        type: 'object',
+        properties: { [`field${i}`]: { type: 'number' } },
+        required: [`field${i}`],
+      });
+      expect(validate({ [`field${i}`]: i }).valid).toBe(true);
+      expect(validate({ [`field${i}`]: 'wrong' }).valid).toBe(false);
+    }
+
+    expect(first({ field0: 'ok' }).valid).toBe(true);
+    expect(ajvCache.size).toBeLessThanOrEqual(baseMetaCount + 3);
+  });
 });
