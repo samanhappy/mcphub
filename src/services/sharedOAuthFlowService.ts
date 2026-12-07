@@ -160,7 +160,7 @@ export const refreshSharedOAuthAfterReload = async (
  * of its callback TTL remains, so the user has time to finish signing in
  * upstream before the callback would reject the state as expired.
  */
-export const SHARED_OAUTH_MIN_REMAINING_MS = 3 * 60 * 1000;
+export const SHARED_OAUTH_MIN_REMAINING_MS = 5 * 60 * 1000;
 
 /**
  * Upstream discovery and dynamic client registration run before a fresh URL is
@@ -177,7 +177,17 @@ export type SharedOAuthAuthorizationResult =
       clientIdConfigured?: boolean;
     }
   | { status: 'connected' }
+  /** The server is not waiting for a shared OAuth authorization; nothing was changed. */
+  | { status: 'not_required'; serverStatus?: string }
   | { status: 'unavailable'; serverStatus?: string };
+
+/**
+ * One authorization start per server. A second Authorize request that arrives
+ * while a reconnect is running shares its result instead of reconnecting
+ * again, which would replace the state behind the URL the first caller was
+ * just handed.
+ */
+const inFlightAuthorizations = new Map<string, Promise<SharedOAuthAuthorizationResult>>();
 
 const toAuthorizationResult = (
   serverInfo: NonNullable<ReturnType<typeof getServerByName>>,
@@ -199,7 +209,21 @@ const toAuthorizationResult = (
  * detached provider would refresh the URL but leave the live transport unable
  * to exchange the code (the provider rejects a superseded state).
  */
-export const getOrStartSharedOAuthAuthorization = async (
+export const getOrStartSharedOAuthAuthorization = (
+  serverName: string,
+): Promise<SharedOAuthAuthorizationResult> => {
+  const inFlight = inFlightAuthorizations.get(serverName);
+  if (inFlight) {
+    return inFlight;
+  }
+  const started = startSharedOAuthAuthorization(serverName).finally(() => {
+    inFlightAuthorizations.delete(serverName);
+  });
+  inFlightAuthorizations.set(serverName, started);
+  return started;
+};
+
+const startSharedOAuthAuthorization = async (
   serverName: string,
 ): Promise<SharedOAuthAuthorizationResult> => {
   const current = getServerByName(serverName);
@@ -214,6 +238,16 @@ export const getOrStartSharedOAuthAuthorization = async (
     oauthStateRemainingMs(pending.createdAt) >= SHARED_OAUTH_MIN_REMAINING_MS
   ) {
     return toAuthorizationResult(current);
+  }
+
+  // Only a server that is waiting for authorization is reconnected. Reconnecting
+  // a healthy server (or one that does not use shared OAuth) would drop its live
+  // sessions just to report that no authorization is needed.
+  if (current?.status === 'connected') {
+    return { status: 'connected' };
+  }
+  if (current?.status !== 'oauth_required' && !pending?.state) {
+    return { status: 'not_required', serverStatus: current?.status };
   }
 
   const previousState = currentState ?? pending?.state;

@@ -496,7 +496,9 @@
     "oauthWindowOpened": "Fenêtre d'autorisation OAuth ouverte. Veuillez compléter l'autorisation.",
     "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth.",
     "oauthAuthorizeError": "Impossible d'obtenir un lien d'autorisation OAuth. Réessayez ou rechargez le serveur.",
-    "oauthAlreadyConnected": "Ce serveur est déjà connecté ; aucune autorisation n'est nécessaire."
+    "oauthAlreadyConnected": "Ce serveur est déjà connecté ; aucune autorisation n'est nécessaire.",
+    "oauthPopupBlocked": "Votre navigateur a bloqué la fenêtre OAuth. Autorisez les fenêtres pop-up pour ce site et cliquez de nouveau sur Autoriser.",
+    "oauthAskManager": "Le lien d'autorisation de ce serveur a expiré. Demandez à une personne qui gère le serveur de l'autoriser."
   },
   "errors": {
     "general": "Une erreur est survenue",

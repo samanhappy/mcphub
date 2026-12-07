@@ -496,7 +496,9 @@
     "oauthWindowOpened": "Se ha abierto la ventana de autorización OAuth. Completa la autorización.",
     "oauthClientIdHint": "Este servidor tiene un ID de cliente OAuth preconfigurado. Si la autorización falla con \"invalid redirect_uri\", elimina el clientId para que MCPHub pueda registrar su propio cliente OAuth automáticamente.",
     "oauthAuthorizeError": "No se pudo obtener un enlace de autorización OAuth. Inténtalo de nuevo o recarga el servidor.",
-    "oauthAlreadyConnected": "Este servidor ya está conectado; no se necesita autorización."
+    "oauthAlreadyConnected": "Este servidor ya está conectado; no se necesita autorización.",
+    "oauthPopupBlocked": "Tu navegador bloqueó la ventana de OAuth. Permite las ventanas emergentes para este sitio y vuelve a hacer clic en Autorizar.",
+    "oauthAskManager": "El enlace de autorización de este servidor ha caducado. Pide a alguien que administre el servidor que lo autorice."
   },
   "errors": {
     "general": "Algo ha ido mal",

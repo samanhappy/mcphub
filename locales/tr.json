@@ -496,7 +496,9 @@
     "oauthWindowOpened": "OAuth yetkilendirme penceresi açıldı. Lütfen yetkilendirmeyi tamamlayın.",
     "oauthClientIdHint": "Bu sunucuda önceden yapılandırılmış bir OAuth istemci kimliği var. Yetkilendirme \"invalid redirect_uri\" hatasıyla başarısız olursa, MCPHub'ın kendi OAuth istemcisini otomatik olarak kaydedebilmesi için clientId'yi kaldırın.",
     "oauthAuthorizeError": "OAuth yetkilendirme bağlantısı alınamadı. Tekrar deneyin veya sunucuyu yeniden yükleyin.",
-    "oauthAlreadyConnected": "Bu sunucu zaten bağlı; yetkilendirme gerekmiyor."
+    "oauthAlreadyConnected": "Bu sunucu zaten bağlı; yetkilendirme gerekmiyor.",
+    "oauthPopupBlocked": "Tarayıcınız OAuth penceresini engelledi. Bu site için açılır pencerelere izin verin ve tekrar Yetkilendir'e tıklayın.",
+    "oauthAskManager": "Bu sunucunun yetkilendirme bağlantısının süresi doldu. Sunucuyu yöneten birinden yetkilendirmesini isteyin."
   },
   "errors": {
     "general": "Bir şeyler yanlış gitti",

@@ -194,14 +194,18 @@ Forces MCPHub to disconnect and re-establish the upstream connection (or re-spaw
 
 ### Start Shared OAuth Authorization
 
-Returns an authorization URL for a server that uses shared upstream OAuth. The OAuth callback accepts an authorization only for 10 minutes after it starts. MCPHub returns the stored URL while at least 3 minutes of that time remain. Otherwise it reconnects the server to start a new authorization, so the new link and the connection that redeems it belong to the same flow. The dashboard's **Authorize** button calls this endpoint.
+Returns an authorization URL for a server that uses shared upstream OAuth. The OAuth callback accepts an authorization only for 10 minutes after it starts. MCPHub returns the stored URL while at least 5 minutes of that time remain. Otherwise it reconnects the server to start a new authorization, so the new link and the connection that redeems it belong to the same flow. Requests that arrive while that reconnect is running share its result instead of starting another one. A server that is connected, or is not waiting for authorization, is never reconnected. The dashboard's **Authorize** button calls this endpoint.
 
 - **Endpoint**: `POST /api/servers/:name/oauth/authorize`
 - **Authentication**: Required. Needs the `server.manage` permission for the server.
 - **Response `data`**:
   - `{ "status": "authorization_required", "authorizationUrl": "...", "expiresAt": 1765000000000 }`: open `authorizationUrl` before `expiresAt` (epoch milliseconds).
-  - `{ "status": "connected" }`: the server connected without needing authorization.
-- **Errors**: `400` for servers that use personal OAuth (use `/api/servers/:name/oauth/personal`), `409` for disabled servers, `502` when no new authorization URL appears within 15 seconds.
+  - `{ "status": "connected" }`: the server is connected and needs no authorization.
+- **Errors**:
+  - `400`: the server uses personal OAuth (use `/api/servers/:name/oauth/personal`).
+  - `403`: you can't manage this server. `404`: no server has this name.
+  - `409`: the server is disabled, or it isn't waiting for OAuth authorization (`data.status` is `not_required`).
+  - `502`: the reconnect produced no new authorization URL. The upstream connection failed, or no URL appeared within 15 seconds. `data.serverStatus` gives the server's status afterwards.
 
 ---
 

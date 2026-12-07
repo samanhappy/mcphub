@@ -123,6 +123,61 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     });
   });
 
+  it('does not reconnect a connected server', async () => {
+    mockGetServerByName.mockReturnValue({
+      name: 'remote',
+      status: 'connected',
+      // A leftover pending record must not make a healthy server reconnect.
+      config: { oauth: { pendingAuthorization: { state: 'leftover', createdAt: NOW } } },
+    });
+
+    await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
+      status: 'connected',
+    });
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+  });
+
+  it('does not reconnect a server that is not waiting for authorization', async () => {
+    mockGetServerByName.mockReturnValue({ name: 'local', status: 'disconnected', config: {} });
+
+    await expect(getOrStartSharedOAuthAuthorization('local')).resolves.toEqual({
+      status: 'not_required',
+      serverStatus: 'disconnected',
+    });
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+  });
+
+  it('shares one reconnect between concurrent requests so neither link is superseded', async () => {
+    let server: ReturnType<typeof oauthRequiredServer> = oauthRequiredServer(
+      'old',
+      NOW - OAUTH_STATE_TTL_MS - 1,
+    );
+    mockGetServerByName.mockImplementation(() => server);
+    let finishReconnect!: () => void;
+    mockReconnectServer.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishReconnect = () => {
+            server = oauthRequiredServer('new', NOW);
+            resolve();
+          };
+        }),
+    );
+
+    const first = getOrStartSharedOAuthAuthorization('remote');
+    const second = getOrStartSharedOAuthAuthorization('remote');
+    finishReconnect();
+
+    const [a, b] = await Promise.all([first, second]);
+    expect(mockReconnectServer).toHaveBeenCalledTimes(1);
+    expect(a).toMatchObject({ authorizationUrl: 'https://idp/authorize?state=new' });
+    expect(b).toEqual(a);
+
+    // Once settled, a later request decides afresh (here: reuses the new link).
+    await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual(a);
+    expect(mockReconnectServer).toHaveBeenCalledTimes(1);
+  });
+
   it('reports unavailable when the reconnect fails instead of publishing a URL', async () => {
     mockGetServerByName
       .mockReturnValueOnce(oauthRequiredServer('old', NOW - OAUTH_STATE_TTL_MS - 1))

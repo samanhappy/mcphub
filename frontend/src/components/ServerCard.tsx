@@ -379,10 +379,14 @@ const ServerCard = ({
         if (!authorizationUrl) {
           throw new Error(t('status.oauthAuthorizeError'));
         }
-        if (popup) {
+        // The user may have closed the blank window while the hub prepared the link.
+        if (popup && !popup.closed) {
           popup.location.replace(authorizationUrl);
-        } else {
-          openPopup(authorizationUrl);
+        } else if (!openPopup(authorizationUrl)) {
+          // Outside the click gesture the browser usually blocks this second attempt.
+          showToast(t('status.oauthPopupBlocked'), 'warning');
+          onRefresh?.();
+          return;
         }
         onRefresh?.();
       } catch (error) {
@@ -393,8 +397,14 @@ const ServerCard = ({
         setIsAuthorizingOAuth(false);
       }
     } else if (authorizationUrl) {
-      openPopup(authorizationUrl);
+      if (!openPopup(authorizationUrl)) {
+        showToast(t('status.oauthPopupBlocked'), 'warning');
+        return;
+      }
     } else {
+      // The stored link expired (it is dropped at startup) and only someone who
+      // manages the server can start a new authorization.
+      showToast(t('status.oauthAskManager'), 'info');
       return;
     }
 

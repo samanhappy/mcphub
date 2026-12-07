@@ -1688,6 +1688,14 @@ export const authorizeServerOAuth = async (req: Request, res: Response): Promise
     }
 
     const result = await getOrStartSharedOAuthAuthorization(existingServer.name);
+    if (result.status === 'not_required') {
+      res.status(409).json({
+        success: false,
+        message: `Server ${name} is not waiting for OAuth authorization`,
+        data: result,
+      });
+      return;
+    }
     if (result.status === 'unavailable') {
       res.status(502).json({
         success: false,

@@ -496,7 +496,9 @@
     "oauthWindowOpened": "OAuth authorization window opened. Please complete the authorization.",
     "oauthClientIdHint": "This server has a preconfigured OAuth client ID. If authorization fails with \"invalid redirect_uri\", remove the clientId so MCPHub can register its own OAuth client automatically.",
     "oauthAuthorizeError": "Could not get an OAuth authorization link. Try again or reload the server.",
-    "oauthAlreadyConnected": "This server is already connected; no authorization is needed."
+    "oauthAlreadyConnected": "This server is already connected; no authorization is needed.",
+    "oauthPopupBlocked": "Your browser blocked the OAuth window. Allow pop-ups for this site and click Authorize again.",
+    "oauthAskManager": "This server's authorization link has expired. Ask someone who manages the server to authorize it."
   },
   "errors": {
     "general": "Something went wrong",

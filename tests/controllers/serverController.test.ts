@@ -3760,6 +3760,19 @@ describe('serverController - authorizeServerOAuth (#1682)', () => {
     expect(status).toHaveBeenCalledWith(409);
   });
 
+  it('answers 409 when the server is not waiting for authorization', async () => {
+    mockGetOrStartSharedOAuthAuthorization.mockResolvedValue({
+      status: 'not_required',
+      serverStatus: 'disconnected',
+    });
+    const { req, res, status, json } = makeReqRes();
+
+    await authorizeServerOAuth(req, res);
+
+    expect(status).toHaveBeenCalledWith(409);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+  });
+
   it('answers 502 when no fresh authorization URL appears', async () => {
     mockGetOrStartSharedOAuthAuthorization.mockResolvedValue({
       status: 'unavailable',
