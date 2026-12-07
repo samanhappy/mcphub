@@ -310,6 +310,32 @@ it('rejects an end-of-directory size above the metadata budget', async () => {
   expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
 });
 
+it('rejects a directory size too small for the headers it declares', async () => {
+  const archive = patchDirectoryRecord(skillFiles([['SKILL.md', manifest]]), (buffer, eocd) => {
+    buffer.writeUInt32LE(buffer.readUInt32LE(eocd + 12) - 1, eocd + 12);
+  });
+  const response = await importArchive(archive).expect(400);
+  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+});
+
+it('rejects a header whose length fields run past the declared directory', async () => {
+  const archive = skillFiles([['SKILL.md', manifest]]);
+  const header = archive.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  expect(header).toBeGreaterThan(0);
+  const inflated = Buffer.from(archive);
+  inflated.writeUInt16LE(0xffff, header + 30);
+  const response = await importArchive(inflated).expect(400);
+  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+});
+
+it('rejects disagreeing entry counts in the end-of-directory record', async () => {
+  const archive = patchDirectoryRecord(skillFiles([['SKILL.md', manifest]]), (buffer, eocd) => {
+    buffer.writeUInt16LE(2, eocd + 8);
+  });
+  const response = await importArchive(archive).expect(400);
+  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+});
+
 it('rejects a root-layout archive whose frontmatter exceeds 64 KiB', async () => {
   const oversized = Buffer.from(
     `---\nname: team-guide\ndescription: Team workflow\nnotes: ${'x'.repeat(64 * 1024)}\n---\nBody\n`,

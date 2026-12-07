@@ -22,38 +22,84 @@ const UNIX_DIR = 0o040000;
 
 type ArchiveFile = { path: string; bytes: Buffer };
 
-// adm-zip reads and materializes the whole central directory before it returns any entry, so
-// the entry count and directory size are checked from the end-of-central-directory record
-// first. The size budget allows a long path, extra field and comment on every entry.
+// adm-zip reads and materializes the whole central directory before it returns any entry, and
+// it walks that directory by the length fields inside each header, not by the size the
+// end-of-central-directory record declares. So this walks the same headers first: the same
+// record adm-zip picks, the same entry count and start offset, advancing by the same header
+// lengths. Every step stays inside the declared directory, which is itself within the budget,
+// so adm-zip reads exactly the bytes counted here. The budget allows a long path, extra field
+// and comment on every entry.
 export const MAX_ARCHIVE_DIRECTORY_BYTES = 4 * 1024 * 1024;
 
 const EOCD_SIGNATURE = 0x06054b50;
 const EOCD_SIZE = 22;
 const MAX_ZIP_COMMENT = 0xffff;
+const CENTRAL_SIGNATURE = 0x02014b50;
 const CENTRAL_HEADER_SIZE = 46;
+const ZIP64_LOCATOR_SIGNATURE = 0x07064b50;
+const ZIP64_RECORD_SIGNATURE = 0x06064b50;
+const ZIP64_LOCATOR_SIZE = 20;
 
-const checkCentralDirectory = (payload: Buffer): void => {
-  const lowest = Math.max(0, payload.length - EOCD_SIZE - MAX_ZIP_COMMENT);
+// Same scan adm-zip does: from the end, take the first record signature, then let a record
+// signature within the next 20 bytes replace it. A Zip64 marker is refused outright.
+const findEndOfDirectory = (payload: Buffer): number => {
+  let lowest = Math.max(0, payload.length - EOCD_SIZE - MAX_ZIP_COMMENT);
+  let found = -1;
   for (let offset = payload.length - EOCD_SIZE; offset >= lowest; offset -= 1) {
-    if (payload.readUInt32LE(offset) !== EOCD_SIGNATURE) continue;
-    if (offset + EOCD_SIZE + payload.readUInt16LE(offset + 20) !== payload.length) continue;
-    const entries = payload.readUInt16LE(offset + 10);
-    const directoryBytes = payload.readUInt32LE(offset + 12);
-    if (entries === 0xffff || directoryBytes === 0xffffffff) {
+    if (payload[offset] !== 0x50) continue;
+    const signature = payload.readUInt32LE(offset);
+    if (signature === EOCD_SIGNATURE) {
+      found = offset;
+      lowest = Math.max(0, offset - ZIP64_LOCATOR_SIZE);
+    } else if (signature === ZIP64_LOCATOR_SIGNATURE || signature === ZIP64_RECORD_SIGNATURE) {
       throw new SkillInputError('Zip64 archives are not supported');
     }
-    if (entries > MAX_ARCHIVE_ENTRIES) {
-      throw new SkillInputError('Archive contains too many entries');
-    }
+  }
+  if (found < 0) throw new SkillInputError('Invalid zip archive');
+  return found;
+};
+
+const checkCentralDirectory = (payload: Buffer): void => {
+  const end = findEndOfDirectory(payload);
+  if (end + EOCD_SIZE + payload.readUInt16LE(end + 20) !== payload.length) {
+    throw new SkillInputError('Invalid zip archive');
+  }
+  const entries = payload.readUInt16LE(end + 8);
+  const totalEntries = payload.readUInt16LE(end + 10);
+  const directoryBytes = payload.readUInt32LE(end + 12);
+  const directoryOffset = payload.readUInt32LE(end + 16);
+  if (
+    entries === 0xffff ||
+    totalEntries === 0xffff ||
+    directoryBytes === 0xffffffff ||
+    directoryOffset === 0xffffffff
+  ) {
+    throw new SkillInputError('Zip64 archives are not supported');
+  }
+  if (entries > MAX_ARCHIVE_ENTRIES || totalEntries > MAX_ARCHIVE_ENTRIES) {
+    throw new SkillInputError('Archive contains too many entries');
+  }
+  const limit = directoryOffset + directoryBytes;
+  if (entries !== totalEntries || directoryBytes > MAX_ARCHIVE_DIRECTORY_BYTES || limit > end) {
+    throw new SkillInputError('Invalid zip archive');
+  }
+  let cursor = directoryOffset;
+  for (let index = 0; index < entries; index += 1) {
     if (
-      directoryBytes > MAX_ARCHIVE_DIRECTORY_BYTES ||
-      directoryBytes < entries * CENTRAL_HEADER_SIZE
+      cursor + CENTRAL_HEADER_SIZE > limit ||
+      payload.readUInt32LE(cursor) !== CENTRAL_SIGNATURE
     ) {
       throw new SkillInputError('Invalid zip archive');
     }
-    return;
+    // File name, extra field and comment lengths.
+    cursor +=
+      CENTRAL_HEADER_SIZE +
+      payload.readUInt16LE(cursor + 28) +
+      payload.readUInt16LE(cursor + 30) +
+      payload.readUInt16LE(cursor + 32);
+    if (cursor > limit) throw new SkillInputError('Invalid zip archive');
   }
-  throw new SkillInputError('Invalid zip archive');
+  if (cursor !== limit) throw new SkillInputError('Invalid zip archive');
 };
 
 const openArchive = (payload: Buffer): AdmZip.IZipEntry[] => {
