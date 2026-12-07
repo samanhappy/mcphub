@@ -26,6 +26,7 @@ import { canPerform } from '@/services/capabilityService';
 import type { AuditEvent, AuditEventFilter, AuditPagination, AuditTargetType } from '@/types';
 
 const ACTION_PREFIX_SUGGESTIONS = [
+  'auth.',
   'server.',
   'group.',
   'key.',
@@ -189,10 +190,10 @@ const AuditView: React.FC = () => {
   const handleApplyFilters = (event: React.FormEvent) => {
     event.preventDefault();
     const nextFilter: AuditEventFilter = {};
-    if (actorInput.trim()) nextFilter.actor = actorInput.trim();
+    if (actorInput.length > 0) nextFilter.actor = actorInput;
     if (actionPrefixInput.trim()) nextFilter.actionPrefix = actionPrefixInput.trim();
     if (targetTypeInput) nextFilter.targetType = targetTypeInput;
-    if (targetIdInput.trim()) nextFilter.targetId = targetIdInput.trim();
+    if (targetIdInput.length > 0) nextFilter.targetId = targetIdInput;
     const startIso = toIsoOrUndefined(startDateInput);
     const endIso = toIsoOrUndefined(endDateInput);
     if (startIso) nextFilter.startDate = startIso;
@@ -556,28 +557,42 @@ const AuditView: React.FC = () => {
                       <td className="whitespace-nowrap px-4 py-2.5 text-xs text-[var(--hub-ink-2)] hub-num">
                         {formatTimestamp(event.occurredAt)}
                       </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium text-[var(--hub-ink)]">
+                      <td className="max-w-xs px-4 py-2.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="min-w-0 break-all font-medium text-[var(--hub-ink)]">
                             {event.actorUsername}
                           </span>
                           <span className="hub-tag text-[11px]">{event.actorVia}</span>
                         </div>
                         {event.actorKeyId && (
-                          <div className="mt-0.5 text-[11px] text-[var(--hub-ink-3)] hub-mono">
+                          <div className="mt-0.5 break-all text-[11px] text-[var(--hub-ink-3)] hub-mono">
                             key:{event.actorKeyId}
                           </div>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
-                        <span className="hub-tag hub-mono text-xs">{event.action}</span>
-                      </td>
-                      <td className="px-4 py-2.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-[var(--hub-ink-3)]">
+                          <span className="hub-tag hub-mono text-xs">{event.action}</span>
+                          {event.outcome !== 'success' && (
+                            <span
+                              className="hub-tag hub-mono text-[11px]"
+                              style={{
+                                borderColor: 'oklch(0.85 0.1 25)',
+                                background: 'oklch(0.97 0.03 25)',
+                                color: 'oklch(0.4 0.18 25)',
+                              }}
+                            >
+                              {event.outcome}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="max-w-xs px-4 py-2.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="shrink-0 text-xs text-[var(--hub-ink-3)]">
                             {event.targetType}
                           </span>
-                          <span className="hub-mono text-xs text-[var(--hub-ink)]">
+                          <span className="min-w-0 break-all hub-mono text-xs text-[var(--hub-ink)]">
                             {event.targetId}
                           </span>
                         </div>
@@ -699,28 +714,28 @@ const AuditView: React.FC = () => {
                   <span className="hub-tag hub-mono text-xs">{selectedEvent.outcome}</span>
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-[var(--hub-ink-3)]">
                   {t('audit.detailModal.actor')}
                 </div>
-                <div className="mt-0.5 text-[var(--hub-ink)]">
+                <div className="mt-0.5 break-all text-[var(--hub-ink)]">
                   {selectedEvent.actorUsername}{' '}
                   <span className="hub-tag text-[11px]">{selectedEvent.actorVia}</span>
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-[var(--hub-ink-3)]">
                   {t('audit.detailModal.actorKeyId')}
                 </div>
-                <div className="mt-0.5 text-[var(--hub-ink)] hub-mono">
+                <div className="mt-0.5 break-all text-[var(--hub-ink)] hub-mono">
                   {selectedEvent.actorKeyId || '-'}
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-[var(--hub-ink-3)]">
                   {t('audit.detailModal.target')}
                 </div>
-                <div className="mt-0.5 text-[var(--hub-ink)] hub-mono">
+                <div className="mt-0.5 break-all text-[var(--hub-ink)] hub-mono">
                   {selectedEvent.targetType}: {selectedEvent.targetId}
                 </div>
               </div>

@@ -26,6 +26,7 @@ import { BuiltinPromptRepository } from '../db/repositories/BuiltinPromptReposit
 import { BuiltinResourceRepository } from '../db/repositories/BuiltinResourceRepository.js';
 import { PasskeyDaoImpl } from '../dao/PasskeyDao.js';
 import { PasskeyDaoDbImpl } from '../dao/PasskeyDaoDbImpl.js';
+import { isAuditTableAvailable } from '../services/auditService.js';
 import { logger } from './logger.js';
 
 /**
@@ -552,6 +553,9 @@ export async function initializeDatabaseMode(): Promise<boolean> {
     }
 
     await syncSettingsToDatabase();
+    if (typeof isAuditTableAvailable === 'function') {
+      await isAuditTableAvailable();
+    }
 
     logger.log('✅ Database mode initialized successfully');
     return true;

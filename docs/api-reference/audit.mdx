@@ -5,7 +5,7 @@ description: "Query and manage PostgreSQL configuration and access audit events.
 
 import { Card } from 'mintlify';
 
-All audit endpoints require an authenticated **administrator** and operate only when MCPHub is running in PostgreSQL database mode. When `routing.skipAuth` is enabled for local development, unauthenticated requests inherit the synthetic admin identity (`actorVia: "skip-auth"`), as documented in [Authentication](/features/authentication) — never enable `skipAuth` in production.
+All audit endpoints operate only when MCPHub is running in PostgreSQL database mode and require the corresponding authorization permission (`audit.read` for checking availability, querying, and exporting; `audit.manage` for cleanup), honored for both administrators and non-admin principals with delegated permissions. When `routing.skipAuth` is enabled for local development, unauthenticated requests inherit the synthetic admin identity (`actorVia: "skip-auth"`), as documented in [Authentication](/features/authentication) — never enable `skipAuth` in production.
 
 <Card
   title="GET /api/audit/available"
@@ -32,11 +32,11 @@ All audit endpoints require an authenticated **administrator** and operate only 
 
 ### Check Audit Availability
 
-Checks whether PostgreSQL audit logging is active for the current deployment.
+Checks whether PostgreSQL audit logging is active for the current deployment and verifies that the `audit_events` table exists (returning `available: false` when missing in unmigrated `DB_SYNCHRONIZE=false` deployments).
 
 - **Endpoint**: `/api/audit/available`
 - **Method**: `GET`
-- **Access**: Admin only (`403` for non-admin callers)
+- **Access**: Requires `audit.read` (`403` when denied)
 - **Success Response**:
   ```json
   {
@@ -51,18 +51,18 @@ Checks whether PostgreSQL audit logging is active for the current deployment.
 
 ### Query Audit Events
 
-Returns configuration and access audit events ordered from newest to oldest `(occurredAt DESC, id DESC)` using keyset cursor pagination. Returns `404` when running in file mode.
+Returns configuration and access audit events ordered from newest to oldest `(occurredAt DESC, id DESC)` using keyset cursor pagination. Returns `404` when running in file mode. `GET /api/audit/export` (`format=jsonl|csv`, `maxRows` up to `10000`) uses the same filter rules while CSV retains spreadsheet formula-injection escaping on cell values.
 
 - **Endpoint**: `/api/audit`
 - **Method**: `GET`
-- **Access**: Admin only
+- **Access**: Requires `audit.read` (`403` when denied)
 - **Query Parameters**:
   - `limit` (optional, integer `1`–`100`, default `50`): Number of events per page.
   - `cursor` (optional, opaque string): `pagination.nextCursor` returned by a previous response.
-  - `actor` (optional, string): Exact `actorUsername` match.
-  - `actionPrefix` (optional, string): Prefix filter on `action` (e.g. `server.`, `group.`, `key.`, `config.`).
+  - `actor` (optional, string): Exact `actorUsername` match (preserves leading/trailing whitespace across query and export).
+  - `actionPrefix` (optional, string): Prefix filter on `action` (trimmed; e.g. `auth.`, `server.`, `group.`, `key.`, `config.`).
   - `targetType` (optional, enum): One of `server`, `group`, `bearer_key`, `user`, `system_config`, `template`.
-  - `targetId` (optional, string): Exact `targetId` match.
+  - `targetId` (optional, string): Exact `targetId` match (preserves leading/trailing whitespace across query and export).
   - `startDate` (optional, ISO 8601 date string): Inclusive lower bound for `occurredAt`.
   - `endDate` (optional, ISO 8601 date string): Inclusive upper bound for `occurredAt`.
 - **Success Response**:
@@ -102,7 +102,7 @@ Deletes audit events older than the configured retention period (`system_config.
 
 - **Endpoint**: `/api/audit/cleanup`
 - **Method**: `DELETE`
-- **Access**: Admin only
+- **Access**: Requires `audit.manage` (`403` when denied)
 - **Query Parameters**:
   - `days` (optional, integer `1`–`3650`): Override the configured `audit.retentionDays` for this cleanup run.
 - **Success Response**:

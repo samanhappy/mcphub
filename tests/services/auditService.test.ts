@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import express from 'express';
 import request from 'supertest';
-import type { DataSource, QueryRunner } from 'typeorm';
+import { DataSource, type QueryRunner } from 'typeorm';
 
 const mockGetAuditDao = jest.fn();
 const mockGetSystemConfigDao = jest.fn();
@@ -34,13 +34,25 @@ import {
   decodeAuditCursor,
   encodeAuditCursor,
   extractAuditActor,
+  getLoginAuditDropCounts,
+  getLoginAuditSuccessQueueDepth,
+  isAuditTableAvailable,
+  LOCAL_LOGIN_FAILURE_ACTION,
+  LOCAL_LOGIN_SUCCESS_ACTION,
+  MAX_CONCURRENT_LOGIN_AUDIT_WRITES,
+  MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE,
+  MAX_LOGIN_AUDIT_SUCCESS_RETRY_ATTEMPTS,
   pruneExpiredAuditEvents,
   queryAuditEvents,
   recordAuditEvent,
+  recordLoginAuditEvent,
+  resetLoginAuditRuntimeForTests,
   sanitizeAuditDetail,
   sanitizeChangedFields,
   sanitizeResourceUriForAudit,
 } from '../../src/services/auditService.js';
+import { metricsRegistry } from '../../src/services/metricsService.js';
+import { logger } from '../../src/utils/logger.js';
 import {
   flushAfterCommitHooks,
   isInDatabaseTransaction,
@@ -994,6 +1006,892 @@ describe('auditService & transactional audit foundation', () => {
       mockGetAuditDao.mockReturnValue(undefined);
       await expect(queryAuditEvents(10)).rejects.toThrow(
         'Audit logging is only available in PostgreSQL database mode',
+      );
+    });
+  });
+
+  describe('local sign-in audit helpers (recordLoginAuditEvent)', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      resetLoginAuditRuntimeForTests();
+      metricsRegistry.resetMetrics();
+      mockIsAuditLoggingEnabled.mockReturnValue(true);
+      mockIsDatabaseInitialized.mockReturnValue(false);
+    });
+
+    afterEach(() => {
+      resetLoginAuditRuntimeForTests();
+    });
+
+    it('records success event with exact verified username (including whitespace) and actorVia=password', async () => {
+      const createMock = jest.fn(async (event) => ({
+        id: '101',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+
+      const req = {
+        ip: '198.51.100.12',
+        requestId: 'req-login-ok',
+        body: { username: 'AdminInput', password: 'super-secret-password' },
+      } as unknown as express.Request;
+
+      const saved = await recordLoginAuditEvent(req, {
+        outcome: 'success',
+        verifiedUsername: ' alice ',
+      });
+
+      expect(saved?.id).toBe('101');
+      expect(createMock).toHaveBeenCalledTimes(1);
+      expect(createMock).toHaveBeenCalledWith({
+        occurredAt: expect.any(Date),
+        actorUsername: ' alice ',
+        actorVia: 'password',
+        actorKeyId: null,
+        action: LOCAL_LOGIN_SUCCESS_ACTION,
+        targetType: 'user',
+        targetId: ' alice ',
+        outcome: 'success',
+        changedFields: null,
+        detail: null,
+        ip: '198.51.100.12',
+        requestId: 'req-login-ok',
+      });
+    });
+
+    it('records fixed unknown targetId for unknown/lookup failures and verified target for matched accounts', async () => {
+      const createMock = jest.fn(async (event) => ({
+        id: '102',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+
+      const req = {
+        ip: '203.0.113.9',
+        requestId: 'req-login-fail',
+        body: { username: 'mistyped-secret-token', password: 'wrong-password-secret' },
+      } as unknown as express.Request;
+
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'unknown_user',
+      });
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'lookup_error',
+      });
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'invalid_password',
+        verifiedTargetUsername: ' alice ',
+      });
+
+      expect(createMock).toHaveBeenCalledTimes(3);
+      expect(createMock.mock.calls[0][0]).toEqual({
+        occurredAt: expect.any(Date),
+        actorUsername: 'anonymous',
+        actorVia: 'password',
+        actorKeyId: null,
+        action: LOCAL_LOGIN_FAILURE_ACTION,
+        targetType: 'user',
+        targetId: 'unknown',
+        outcome: 'failure',
+        changedFields: null,
+        detail: { reason: 'unknown_user' },
+        ip: '203.0.113.9',
+        requestId: 'req-login-fail',
+      });
+      expect(createMock.mock.calls[1][0].targetId).toBe('unknown');
+      expect(createMock.mock.calls[1][0].detail).toEqual({ reason: 'lookup_error' });
+      expect(createMock.mock.calls[2][0].targetId).toBe(' alice ');
+      expect(createMock.mock.calls[2][0].actorUsername).toBe('anonymous');
+      expect(JSON.stringify(createMock.mock.calls)).not.toContain('wrong-password-secret');
+      expect(JSON.stringify(createMock.mock.calls)).not.toContain('mistyped-secret-token');
+    });
+
+    it('executes login audit write outside any ambient database transaction', async () => {
+      const observedInTx: boolean[] = [];
+      mockGetAuditDao.mockReturnValue({
+        create: jest.fn(async (event) => {
+          observedInTx.push(isInDatabaseTransaction());
+          return { id: '103', occurredAt: new Date(), ...event };
+        }),
+      });
+      const runner = makeFakeRunner();
+      const req = { ip: '127.0.0.1', requestId: 'req-tx-escape' } as unknown as express.Request;
+
+      const { result } = runInDatabaseTransaction(runner, () =>
+        recordLoginAuditEvent(req, {
+          outcome: 'failure',
+          verifiedTargetUsername: 'alice',
+          reason: 'invalid_password',
+        }),
+      );
+      await result;
+
+      expect(observedInTx).toEqual([false]);
+    });
+
+    it('is a silent no-op in file mode when audit logging is disabled', async () => {
+      mockIsAuditLoggingEnabled.mockReturnValue(false);
+      const createMock = jest.fn();
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const res = await recordLoginAuditEvent(
+          { ip: '127.0.0.1' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(res).toBeNull();
+        expect(createMock).not.toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('logs sanitized operational error and returns null when audit write fails', async () => {
+      const dbError = Object.assign(
+        new Error('INSERT failed for password=SecretPassword123 user=alice token=jwt-tok'),
+        { code: '57P01' },
+      );
+      mockGetAuditDao.mockReturnValue({
+        create: jest.fn(async () => {
+          throw dbError;
+        }),
+      });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const req = {
+          ip: '127.0.0.1',
+          requestId: 'req-fail-log',
+          body: { username: 'alice', password: 'SecretPassword123' },
+        } as unknown as express.Request;
+        const result = await recordLoginAuditEvent(req, {
+          outcome: 'failure',
+          verifiedTargetUsername: 'alice',
+          reason: 'invalid_password',
+        });
+
+        expect(result).toBeNull();
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+        const loggedText = JSON.stringify(errorSpy.mock.calls[0]);
+        expect(loggedText).toContain('auth.login.failure');
+        expect(loggedText).toContain('req-fail-log');
+        expect(loggedText).toContain('57P01');
+        expect(loggedText).not.toContain('SecretPassword123');
+        expect(loggedText).not.toContain('jwt-tok');
+        expect(loggedText).not.toContain('alice');
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('bounds slow audit writes with timeout, enforces concurrency cap until settlement, and absorbs late rejection', async () => {
+      const pendingResolvers: Array<() => void> = [];
+      let rejectFirstLate!: (err: Error) => void;
+      const createMock = jest
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectFirstLate = reject;
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              pendingResolvers.push(() => resolve({ id: '2', occurredAt: new Date() }));
+            }),
+        )
+        .mockImplementationOnce(async (event) => ({ id: '3', occurredAt: new Date(), ...event }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        expect(MAX_CONCURRENT_LOGIN_AUDIT_WRITES).toBe(2);
+
+        const firstPromise = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-timeout-1' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        const secondPromise = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-timeout-2' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+
+        // A 3rd failure write while 2 slots are occupied must skip immediately without hitting the DAO.
+        const thirdResult = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-capped-3' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        expect(thirdResult).toBeNull();
+        expect(createMock).toHaveBeenCalledTimes(2);
+        expect(errorSpy).toHaveBeenCalledWith('Login audit write skipped due to concurrency limit', {
+          action: 'auth.login.failure',
+          outcome: 'failure',
+          requestId: 'req-capped-3',
+          maxConcurrent: MAX_CONCURRENT_LOGIN_AUDIT_WRITES,
+        });
+
+        expect(await firstPromise).toBeNull();
+        expect(await secondPromise).toBeNull();
+        expect(errorSpy).toHaveBeenCalledWith(
+          'Login audit write timed out',
+          expect.objectContaining({
+            action: 'auth.login.failure',
+            outcome: 'failure',
+            requestId: 'req-timeout-1',
+            timeoutMs: 25,
+          }),
+        );
+        expect(getLoginAuditDropCounts()).toEqual({
+          success: { cap_skip: 0, timeout: 0, queue_overflow: 0, write_error: 0 },
+          failure: { cap_skip: 1, timeout: 2, queue_overflow: 0, write_error: 0 },
+        });
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+
+        // Settle both underlying writes; slots are released only once settled.
+        rejectFirstLate(new Error('late secret failure'));
+        pendingResolvers.forEach((resolve) => resolve());
+        await new Promise((resolve) => setTimeout(resolve, 15));
+
+        const recovered = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-recovered' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(recovered?.id).toBe('3');
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('releases late-arriving TypeORM PostgresQueryRunner pool clients after connect timeout and holds concurrency slots until release', async () => {
+      const ds = new DataSource({
+        type: 'postgres',
+        host: '127.0.0.1',
+        database: 'test',
+        username: 'test',
+        password: 'pw',
+      });
+
+      const releaseSpies: jest.Mock[] = [];
+      const pendingConnects: Array<() => void> = [];
+      let connectCount = 0;
+
+      (ds.driver as any).master = {
+        connect: jest.fn(
+          (cb: (err: Error | null, client?: unknown, release?: () => void) => void) => {
+            connectCount += 1;
+            const release = jest.fn();
+            releaseSpies.push(release);
+            const client = {
+              query: jest.fn(async () => ({ rows: [], rowCount: 0 })),
+              on: jest.fn(),
+              removeListener: jest.fn(),
+            };
+            if (connectCount <= 2) {
+              pendingConnects.push(() => cb(null, client, release));
+              return;
+            }
+            cb(null, client, release);
+          },
+        ),
+      };
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue(ds);
+      const createMock = jest.fn(async (event) => ({
+        id: '201',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const p1 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-pg-connect-1' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        const p2 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-pg-connect-2' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+
+        expect(await p1).toBeNull();
+        expect(await p2).toBeNull();
+
+        // While the two late connect() calls are still pending, slots stay held so a 3rd write skips.
+        const p3 = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-pg-connect-3' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        expect(p3).toBeNull();
+        expect(connectCount).toBe(2);
+        expect(createMock).not.toHaveBeenCalled();
+
+        // Once the late clients arrive, TypeORM must release both back to the pool and free the slots.
+        pendingConnects.forEach((resolveClient) => resolveClient());
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(releaseSpies[0]).toHaveBeenCalledTimes(1);
+        expect(releaseSpies[1]).toHaveBeenCalledTimes(1);
+        expect(createMock).not.toHaveBeenCalled();
+
+        const recovered = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-pg-connect-4' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(recovered?.id).toBe('201');
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(releaseSpies[2]).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('resolves dataSource inside runOutsideDatabaseTransaction so an aborted outer transaction never throws or leaks slots', async () => {
+      const createMock = jest.fn(async (event) => ({
+        id: '301',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      mockIsDatabaseInitialized.mockReturnValue(false);
+      mockGetAppDataSource.mockImplementation(() => scopedDataSource({} as DataSource));
+
+      const outerRunner = makeFakeRunner();
+      for (let i = 0; i < 3; i += 1) {
+        const { result } = runInDatabaseTransaction(outerRunner, async () => {
+          markTransactionAborted();
+          return await recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: `req-aborted-outer-${i}` } as unknown as express.Request,
+            { outcome: 'failure', reason: 'unknown_user' },
+          );
+        });
+        const saved = await result;
+        expect(saved?.id).toBe('301');
+      }
+      expect(createMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('preserves single-space actor and targetId filters in auditController.getAuditEvents', async () => {
+      const findByCursorMock = jest.fn(async () => ({ data: [], hasMore: false }));
+      mockGetAuditDao.mockReturnValue({ findByCursor: findByCursorMock });
+
+      const app = express();
+      app.use((req, _res, next) => {
+        (req as express.Request & { user?: { username: string; isAdmin: boolean } }).user = {
+          username: 'admin',
+          isAdmin: true,
+        };
+        next();
+      });
+      app.get('/api/audit', getAuditEvents);
+
+      await request(app).get('/api/audit?actor=%20&targetId=%20').expect(200);
+      expect(findByCursorMock).toHaveBeenCalledWith(50, { actor: ' ', targetId: ' ' }, undefined);
+    });
+
+    it('aborts without SET LOCAL, INSERT, or COMMIT when startTransaction (BEGIN) resolves after deadline', async () => {
+      let releaseBegin!: () => void;
+      const beginGate = new Promise<void>((resolve) => {
+        releaseBegin = resolve;
+      });
+      const runner = makeFakeRunner();
+      runner.isTransactionActive = false;
+      (runner.startTransaction as jest.Mock).mockImplementation(async () => {
+        await beginGate;
+        runner.isTransactionActive = true;
+      });
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue({ createQueryRunner: () => runner } as unknown as DataSource);
+      const createMock = jest.fn(async (event) => ({
+        id: '401',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const result = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-late-begin' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        expect(result).toBeNull();
+        expect(errorSpy).toHaveBeenCalledWith(
+          'Login audit write timed out',
+          expect.objectContaining({
+            action: 'auth.login.failure',
+            outcome: 'failure',
+            requestId: 'req-late-begin',
+            timeoutMs: 25,
+            commitDispatched: false,
+          }),
+        );
+
+        releaseBegin();
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(runner.query).not.toHaveBeenCalled();
+        expect(createMock).not.toHaveBeenCalled();
+        expect(runner.commitTransaction).not.toHaveBeenCalled();
+        expect(runner.rollbackTransaction).toHaveBeenCalledTimes(1);
+        expect(runner.release).toHaveBeenCalledTimes(1);
+
+        // Verify concurrency slot was released after delayed BEGIN rolled back.
+        const secondRunner = makeFakeRunner();
+        secondRunner.isTransactionActive = false;
+        mockGetAppDataSource.mockReturnValue({
+          createQueryRunner: () => secondRunner,
+        } as unknown as DataSource);
+        const recovered = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-after-late-begin' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(recovered?.id).toBe('401');
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(secondRunner.commitTransaction).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('aborts without INSERT or COMMIT when SET LOCAL resolves after deadline', async () => {
+      let releaseSetLocal!: () => void;
+      const setLocalGate = new Promise<void>((resolve) => {
+        releaseSetLocal = resolve;
+      });
+      const runner = makeFakeRunner();
+      runner.isTransactionActive = false;
+      (runner.query as jest.Mock).mockImplementationOnce(async () => {
+        await setLocalGate;
+        return [];
+      });
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue({ createQueryRunner: () => runner } as unknown as DataSource);
+      const createMock = jest.fn(async (event) => ({
+        id: '402',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const result = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-late-setlocal' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        expect(result).toBeNull();
+
+        releaseSetLocal();
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(createMock).not.toHaveBeenCalled();
+        expect(runner.commitTransaction).not.toHaveBeenCalled();
+        expect(runner.rollbackTransaction).toHaveBeenCalledTimes(1);
+        expect(runner.release).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('rolls back instead of calling commitTransaction when auditDao.create resolves after deadline', async () => {
+      let releaseInsert!: () => void;
+      const insertGate = new Promise<void>((resolve) => {
+        releaseInsert = resolve;
+      });
+      const runner = makeFakeRunner();
+      runner.isTransactionActive = false;
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue({ createQueryRunner: () => runner } as unknown as DataSource);
+      const createMock = jest.fn(async (event) => {
+        await insertGate;
+        return {
+          id: '403',
+          occurredAt: new Date(),
+          ...event,
+        };
+      });
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const result = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-late-insert' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        expect(result).toBeNull();
+        expect(createMock).toHaveBeenCalledTimes(1);
+
+        releaseInsert();
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(runner.commitTransaction).not.toHaveBeenCalled();
+        expect(runner.rollbackTransaction).toHaveBeenCalledTimes(1);
+        expect(runner.release).toHaveBeenCalledTimes(1);
+
+        // Verify concurrency slot was released after rollback.
+        const secondRunner = makeFakeRunner();
+        secondRunner.isTransactionActive = false;
+        mockGetAppDataSource.mockReturnValue({
+          createQueryRunner: () => secondRunner,
+        } as unknown as DataSource);
+        const recovered = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-after-late-insert' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(recovered?.id).toBe('403');
+        expect(secondRunner.commitTransaction).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('queues success events on concurrency cap or pre-COMMIT timeout and replays each once with overflow & Prometheus counters', async () => {
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+      try {
+        // Part A: concurrency cap skips failure immediately while queueing bounded success retries
+        const pendingResolvers: Array<() => void> = [];
+        const savedPayloads: any[] = [];
+        const createMock = jest
+          .fn()
+          .mockImplementationOnce(
+            (event) =>
+              new Promise((resolve) => {
+                pendingResolvers.push(() => resolve({ id: 's1', occurredAt: new Date(), ...event }));
+              }),
+          )
+          .mockImplementationOnce(
+            (event) =>
+              new Promise((resolve) => {
+                pendingResolvers.push(() => resolve({ id: 's2', occurredAt: new Date(), ...event }));
+              }),
+          )
+          .mockImplementation(async (event) => {
+            savedPayloads.push(event);
+            return { id: `q-${savedPayloads.length}`, occurredAt: new Date(), ...event };
+          });
+        mockGetAuditDao.mockReturnValue({ create: createMock });
+
+        const p1 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-hold-1' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+          { timeoutMs: 500, retryDelayMs: 5 },
+        );
+        const p2 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-hold-2' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+          { timeoutMs: 500, retryDelayMs: 5 },
+        );
+
+        // One failure skipped (dropped), then MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE + 1 successes queued
+        expect(
+          await recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: 'req-drop-fail' } as unknown as express.Request,
+            { outcome: 'failure', reason: 'unknown_user' },
+            { retryDelayMs: 5 },
+          ),
+        ).toBeNull();
+        for (let i = 0; i < MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE + 1; i += 1) {
+          expect(
+            await recordLoginAuditEvent(
+              { ip: '127.0.0.1', requestId: `req-q-${i}` } as unknown as express.Request,
+              { outcome: 'success', verifiedUsername: `user-${i}` },
+              { retryDelayMs: 5 },
+            ),
+          ).toBeNull();
+        }
+
+        expect(getLoginAuditSuccessQueueDepth()).toBe(MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE);
+        expect(getLoginAuditDropCounts()).toEqual({
+          success: {
+            cap_skip: MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE + 1,
+            timeout: 0,
+            queue_overflow: 1,
+            write_error: 0,
+          },
+          failure: { cap_skip: 1, timeout: 0, queue_overflow: 0, write_error: 0 },
+        });
+
+        const metricsText = await metricsRegistry.metrics();
+        expect(metricsText).toContain(
+          `mcphub_login_audit_drops_total{outcome="success",reason="cap_skip"} ${MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE + 1}`,
+        );
+        expect(metricsText).toContain(
+          'mcphub_login_audit_drops_total{outcome="success",reason="queue_overflow"} 1',
+        );
+        expect(metricsText).toContain(
+          'mcphub_login_audit_drops_total{outcome="failure",reason="cap_skip"} 1',
+        );
+
+        // Release initial blockers and verify queued success events persist once each
+        pendingResolvers.forEach((resolve) => resolve());
+        await Promise.all([p1, p2]);
+        for (let wait = 0; wait < 150 && getLoginAuditSuccessQueueDepth() > 0; wait += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+        expect(savedPayloads).toHaveLength(MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE);
+        expect(savedPayloads[0].occurredAt).toBeInstanceOf(Date);
+        expect(new Set(savedPayloads.map((e) => e.requestId)).size).toBe(
+          MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE,
+        );
+
+        // Part B: pre-COMMIT timeout on PG QueryRunner rolls back and retries via queue once
+        resetLoginAuditRuntimeForTests();
+        let releaseBeginOnce!: () => void;
+        const beginGate = new Promise<void>((resolve) => {
+          releaseBeginOnce = resolve;
+        });
+        let attemptIndex = 0;
+        const runners: Array<ReturnType<typeof makeFakeRunner>> = [];
+        mockIsDatabaseInitialized.mockReturnValue(true);
+        mockGetAppDataSource.mockReturnValue({
+          createQueryRunner: () => {
+            const runner = makeFakeRunner();
+            runner.isTransactionActive = false;
+            const currentAttempt = ++attemptIndex;
+            if (currentAttempt === 1) {
+              (runner.startTransaction as jest.Mock).mockImplementationOnce(async () => {
+                await beginGate;
+                runner.isTransactionActive = true;
+              });
+            }
+            runners.push(runner);
+            return runner;
+          },
+        } as unknown as DataSource);
+        const retryCreateMock = jest.fn(async (event) => ({
+          id: 'retry-ok-1',
+          occurredAt: new Date(),
+          ...event,
+        }));
+        mockGetAuditDao.mockReturnValue({ create: retryCreateMock });
+
+        const originalStartMs = Date.now();
+        const preCommitRes = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-precommit-retry' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'retry-user' },
+          { timeoutMs: 20, retryDelayMs: 5 },
+        );
+        const initialAttemptSettledMs = Date.now();
+        expect(preCommitRes).toBeNull();
+        expect(getLoginAuditSuccessQueueDepth()).toBe(1);
+        expect(getLoginAuditDropCounts().success.timeout).toBe(1);
+
+        // Wait briefly before unblocking BEGIN so replay happens distinctly later than initial attempt.
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        releaseBeginOnce();
+        for (let wait = 0; wait < 40 && getLoginAuditSuccessQueueDepth() > 0; wait += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(runners).toHaveLength(2);
+        expect(runners[0].rollbackTransaction).toHaveBeenCalledTimes(1);
+        expect(runners[0].commitTransaction).not.toHaveBeenCalled();
+        expect(runners[1].commitTransaction).toHaveBeenCalledTimes(1);
+        expect(retryCreateMock).toHaveBeenCalledTimes(1);
+        const persistedOccurredAt = retryCreateMock.mock.calls[0][0].occurredAt as Date;
+        expect(persistedOccurredAt).toBeInstanceOf(Date);
+        expect(persistedOccurredAt.getTime()).toBeGreaterThanOrEqual(originalStartMs);
+        expect(persistedOccurredAt.getTime()).toBeLessThanOrEqual(initialAttemptSettledMs);
+
+        // Part C: stops retrying after MAX_LOGIN_AUDIT_SUCCESS_RETRY_ATTEMPTS persistent errors
+        resetLoginAuditRuntimeForTests();
+        mockIsDatabaseInitialized.mockReturnValue(false);
+        const alwaysFailMock = jest.fn(async () => {
+          throw Object.assign(new Error('transient lock error'), { code: '40P01' });
+        });
+        mockGetAuditDao.mockReturnValue({ create: alwaysFailMock });
+
+        await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-max-attempts' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'retry-exhaust' },
+          { retryDelayMs: 5 },
+        );
+        for (let wait = 0; wait < 40 && getLoginAuditSuccessQueueDepth() > 0; wait += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(alwaysFailMock).toHaveBeenCalledTimes(MAX_LOGIN_AUDIT_SUCCESS_RETRY_ATTEMPTS);
+        expect(getLoginAuditDropCounts().success.write_error).toBe(
+          MAX_LOGIN_AUDIT_SUCCESS_RETRY_ATTEMPTS,
+        );
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+      } finally {
+        warnSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('never enqueues or retries a success write when timeout occurs after COMMIT was dispatched', async () => {
+      let releaseCommit!: () => void;
+      const commitGate = new Promise<void>((resolve) => {
+        releaseCommit = resolve;
+      });
+      const runner = makeFakeRunner();
+      runner.isTransactionActive = false;
+      (runner.commitTransaction as jest.Mock).mockImplementationOnce(async () => {
+        await commitGate;
+        runner.committed = true;
+        runner.isTransactionActive = false;
+      });
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue({ createQueryRunner: () => runner } as unknown as DataSource);
+      const createMock = jest.fn(async (event) => ({
+        id: 'commit-unknown-1',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const res = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-unknown-commit' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'commit-user' },
+          { timeoutMs: 20, retryDelayMs: 5 },
+        );
+        expect(res).toBeNull();
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+        expect(getLoginAuditDropCounts().success.timeout).toBe(1);
+        expect(errorSpy).toHaveBeenCalledWith(
+          'Login audit write timed out',
+          expect.objectContaining({
+            requestId: 'req-unknown-commit',
+            commitDispatched: true,
+            queuedForRetry: false,
+          }),
+        );
+
+        releaseCommit();
+        await new Promise((resolve) => setTimeout(resolve, 35));
+
+        expect(createMock).toHaveBeenCalledTimes(1);
+        expect(runner.commitTransaction).toHaveBeenCalledTimes(1);
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('detects missing audit_events table in ORM resolved schema and default search_path', async () => {
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      try {
+        const searchPathQueryMock = jest
+          .fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ exists_flag: 1 }]);
+        mockIsDatabaseInitialized.mockReturnValue(true);
+        mockGetAppDataSource.mockReturnValue({
+          query: searchPathQueryMock,
+        } as unknown as DataSource);
+
+        expect(await isAuditTableAvailable()).toBe(false);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+
+        const app = express();
+        app.use((req, _res, next) => {
+          (req as any).user = { username: 'admin', isAdmin: true };
+          next();
+        });
+        app.get('/api/audit/available', checkAuditAvailable);
+
+        const resAfterCreate = await request(app).get('/api/audit/available').expect(200);
+        expect(resAfterCreate.body).toEqual({ success: true, data: { available: true } });
+        expect(searchPathQueryMock).toHaveBeenCalledWith(
+          expect.stringContaining('pg_catalog.pg_table_is_visible(c.oid)'),
+          ['audit_events'],
+        );
+
+        // Explicit ORM schema/table metadata must be queried instead of relying on search_path.
+        const schemaQueryMock = jest
+          .fn()
+          .mockResolvedValueOnce([{ exists_flag: 1 }])
+          .mockResolvedValueOnce([]);
+        mockGetAppDataSource.mockReturnValue({
+          options: { schema: 'custom_audit_schema' },
+          hasMetadata: () => true,
+          getMetadata: () => ({ tableName: 'custom_audit_table', schema: 'custom_audit_schema' }),
+          query: schemaQueryMock,
+        } as unknown as DataSource);
+
+        expect(await isAuditTableAvailable()).toBe(true);
+        expect(await isAuditTableAvailable()).toBe(false);
+        expect(schemaQueryMock).toHaveBeenCalledWith(
+          expect.stringContaining('WHERE n.nspname = $1'),
+          ['custom_audit_schema', 'custom_audit_table'],
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('preserves whitespace for actor/targetId while trimming actionPrefix across list and CSV/JSONL export', async () => {
+      const findByCursorMock = jest.fn(async () => ({ data: [], hasMore: false }));
+      mockGetAuditDao.mockReturnValue({ findByCursor: findByCursorMock });
+
+      const app = express();
+      app.use((req, _res, next) => {
+        (req as any).user = { username: 'admin', isAdmin: true };
+        next();
+      });
+      app.get('/api/audit', getAuditEvents);
+      app.get('/api/audit/export', exportAuditEventsHandler);
+
+      await request(app)
+        .get('/api/audit?actor=%20alice%20&targetId=%20alice%20&actionPrefix=%20auth.%20')
+        .expect(200);
+      await request(app)
+        .get('/api/audit/export?format=csv&actor=%20alice%20&targetId=%20alice%20&actionPrefix=%20auth.%20')
+        .expect(200);
+      await request(app)
+        .get('/api/audit/export?format=jsonl&actor=%20alice%20&targetId=%20alice%20&actionPrefix=%20auth.%20')
+        .expect(200);
+
+      expect(findByCursorMock).toHaveBeenNthCalledWith(
+        1,
+        50,
+        { actor: ' alice ', targetId: ' alice ', actionPrefix: 'auth.' },
+        undefined,
+      );
+      expect(findByCursorMock).toHaveBeenNthCalledWith(
+        2,
+        500,
+        { actor: ' alice ', targetId: ' alice ', actionPrefix: 'auth.' },
+        undefined,
+      );
+      expect(findByCursorMock).toHaveBeenNthCalledWith(
+        3,
+        500,
+        { actor: ' alice ', targetId: ' alice ', actionPrefix: 'auth.' },
+        undefined,
       );
     });
   });

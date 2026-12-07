@@ -1111,7 +1111,7 @@ export interface OAuthApproval {
 }
 
 // Configuration & access audit trail types (#1530)
-export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth';
+export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth' | 'password';
 
 export type AuditTargetType =
   | 'server'
@@ -1121,7 +1121,7 @@ export type AuditTargetType =
   | 'system_config'
   | 'template';
 
-export type AuditOutcome = 'success' | 'denied' | 'error';
+export type AuditOutcome = 'success' | 'failure';
 
 export type AuditDetailValue = string | number | boolean | string[];
 

@@ -1234,7 +1234,7 @@ export interface BatchToggleToolsResponse {
   enabled: boolean;
 }
 
-export type AuditActorVia = 'jwt' | 'bearer' | 'forward-auth' | 'sso' | 'skip-auth';
+export type AuditActorVia = 'jwt' | 'bearer' | 'forward-auth' | 'sso' | 'skip-auth' | 'password';
 
 export type AuditTargetType =
   | 'server'
