@@ -1,6 +1,8 @@
 import { fromJsonSchema, ProtocolError, type Server } from '@modelcontextprotocol/server';
-import { resolvePublicationGroup as resolveAccessibleSkillGroup } from './publicationGroup.js';
-import { resolveRouteGroup } from './publicationGroup.js';
+import {
+  resolvePublicationGroup as resolveAccessibleSkillGroup,
+  resolveRouteGroup,
+} from './publicationGroup.js';
 export { resolveAccessibleSkillGroup };
 import type { SkillsDeliveryMode } from '../types/index.js';
 import { getGroupLookupName } from '../utils/mcpRouteNames.js';

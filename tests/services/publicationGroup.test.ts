@@ -109,6 +109,8 @@ it('treats a hosted key as authorized by its route admission', async () => {
 it('fails closed when the recorded key cannot be resolved', async () => {
   await withContext({ headers: {}, keyId: 'deleted-key' }, async () => {
     expect(await resolvePublicationGroup('private-a')).toBeNull();
+    // A public group must not fall back to the keyless rule for a lost key.
+    expect(await resolvePublicationGroup('public-c')).toBeNull();
   });
 });
 
