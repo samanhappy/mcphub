@@ -44,6 +44,12 @@ export async function runCli(argv: string[]): Promise<void> {
     if (!loader) {
       throw new CliUsageError(`Unknown command: ${command}. Run \`mcphub --help\` for a list.`);
     }
+    // `mcphub <command> --help` prints that command's help instead of running
+    // it. Arguments after `--` belong to the command and are left alone.
+    if (wantsHelp(rest)) {
+      printHelp(command);
+      return;
+    }
 
     const mod = await loader();
     const handler = command === 'logout' ? mod.logout : mod.run;
@@ -54,6 +60,14 @@ export async function runCli(argv: string[]): Promise<void> {
   } catch (err) {
     handleTopLevelError(err, globalFlags);
   }
+}
+
+function wantsHelp(args: string[]): boolean {
+  for (const arg of args) {
+    if (arg === '--') return false;
+    if (arg === '--help' || arg === '-h') return true;
+  }
+  return false;
 }
 
 function handleTopLevelError(err: unknown, globals: GlobalFlags): void {
