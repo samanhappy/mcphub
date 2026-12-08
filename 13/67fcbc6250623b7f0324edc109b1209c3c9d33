@@ -1,0 +1,14 @@
+tests/integration/inbound-identity.test.ts
+  h_18676a549cd52a 1-314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1367fcbc6250623b7f0324edc109b1209c3c9d33",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
