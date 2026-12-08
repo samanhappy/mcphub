@@ -115,6 +115,9 @@ it('falls back to the legacy handshake when auto negotiation fails on a 5xx prob
     expect(current().error).toBeNull();
     expect(current().client?.getProtocolEra?.()).toBe('legacy');
     expect(current().tools).toHaveLength(1);
+    // The SDK closes the transport it probed, so the runtime must keep the one
+    // that actually connected.
+    expect(current().transport).toBe(current().client?.transport);
   } finally {
     await teardown(helper, upstream, env);
   }

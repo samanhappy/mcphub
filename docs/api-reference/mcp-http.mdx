@@ -89,8 +89,10 @@ adds a discovery round trip per relevant request; those snapshots do not update
 global descriptors, embeddings or list-change broadcasts.
 
 Automatic negotiation does not treat every connection failure as evidence of a
-legacy server. HTTP probe timeouts, network outages and authentication errors
-can fail the connection rather than trigger fallback. See the
+legacy server. An HTTP 5xx probe answer, a network failure and a connection
+closed during the probe are retried once as a legacy handshake on a fresh
+connection, while HTTP probe timeouts and 401/403 authentication errors still
+fail the connection rather than trigger fallback. See the
 [upstream configuration guide](/configuration/mcp-settings#upstream-protocol-negotiation).
 
 ## Elicitation forwarding

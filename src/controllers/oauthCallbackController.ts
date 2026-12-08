@@ -45,6 +45,7 @@ import {
 import { issueAuthorizationCodeForContinuation, resolveIssuer } from './oauthServerController.js';
 import { resolveUserSession } from '../utils/userSession.js';
 import { validateAuthorizationIss } from '../utils/oauthIssuer.js';
+import { resolveUpstreamProtocolMode } from '../utils/mcpProtocol.js';
 import type { ServerInfo } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 
@@ -976,8 +977,18 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
           await connectClientWithDiagnostics(
             reconnectClient,
             reconnectTransport,
-            serverInfo.options,
+            resolveUpstreamProtocolMode(effectiveConfig) === 'auto'
+              ? {
+                  ...serverInfo.options,
+                  legacyFallbackTransport: () =>
+                    createTransportFromConfig(serverInfo.name, effectiveConfig),
+                }
+              : serverInfo.options,
           );
+          // A legacy retry after a failed probe connects on a fresh transport.
+          if (reconnectClient.transport && reconnectClient.transport !== reconnectTransport) {
+            serverInfo.transport = reconnectClient.transport as ServerInfo['transport'];
+          }
         } catch (connectError) {
           serverInfo.status = 'disconnected';
           serverInfo.error = `Failed to connect after OAuth callback: ${

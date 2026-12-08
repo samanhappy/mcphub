@@ -2462,7 +2462,7 @@ const callToolWithReconnectInner = async (
 
           // Match initial connection expansion before URL validation and transport creation.
           const server = await expandServerConfig(rawConfig);
-          const newTransport = await createTransportFromConfig(
+          let newTransport = await createTransportFromConfig(
             serverInfo.name,
             server,
             serverInfo.principalUsername,
@@ -2470,7 +2470,23 @@ const callToolWithReconnectInner = async (
           const newClient = createUpstreamMcpClient(serverInfo.name, () => serverInfo, server);
 
           // Reconnect with new transport
-          await connectClientWithDiagnostics(newClient, newTransport, serverInfo.options || {});
+          await connectClientWithDiagnostics(
+            newClient,
+            newTransport,
+            resolveUpstreamProtocolMode(server) === 'auto'
+              ? {
+                  ...(serverInfo.options || {}),
+                  legacyFallbackTransport: () =>
+                    createTransportFromConfig(
+                      serverInfo.name,
+                      server,
+                      serverInfo.principalUsername,
+                    ),
+                }
+              : serverInfo.options || {},
+          );
+          // A legacy retry after a failed probe connects on a fresh transport.
+          newTransport = (newClient.transport as any) ?? newTransport;
 
           if (isolated) {
             // Isolated path: close only this session's stale connection and

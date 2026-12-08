@@ -241,12 +241,13 @@ concurrent sessions, so leave it off when neither feature is needed.
 Streamable HTTP upstreams default to `protocolNegotiation: "auto"`. MCPHub probes
 `server/discover` and uses modern stateless HTTP when supported; legacy servers
 fall back to the existing handshake. When the probe fails without an answer about
-the upstream's protocol - an HTTP 5xx response, a network failure or a closed
-connection - MCPHub retries the legacy handshake on a fresh connection, so such a
-server connects instead of failing every attempt. A probe rejected with HTTP 401
-or 403 is an authentication wall, not a protocol answer: the connection fails and
-no legacy handshake is sent. To skip discovery for a known legacy endpoint,
-configure:
+the upstream's protocol - an HTTP 5xx response, a network failure or a connection
+closed during the probe - MCPHub retries the legacy handshake on a fresh
+connection, so such a server connects instead of failing every attempt. An HTTP
+probe timeout and a probe rejected with HTTP 401 or 403 still fail the connection:
+the first gives no protocol answer at all, and the second asks for authentication
+rather than answering, so no legacy handshake is sent. To skip discovery for a
+known legacy endpoint, configure:
 
 ```json
 {
