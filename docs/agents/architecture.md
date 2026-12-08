@@ -55,3 +55,11 @@ Bearer keys have explicit kinds. Legacy and operator-created keys use `kind: 'sy
 ## Declarative database configuration
 
 `MCPHUB_SETTINGS_SYNC=upsert|prune` reconciles server/group declarations at startup only; see `src/utils/settingsSync.ts`. Keep runtime authentication state outside reconciliation. Internal sync ownership markers and the server declaration fingerprint must stay out of public DAO mappings and settings exports; unchanged declarations retain upstream OAuth state, while changes invalidate it. Pruning deletes only managed entries in explicitly supplied collections, with associated cleanup in the same transaction.
+
+## OAuth protected-resource audience invariant
+
+For OAuth-protected MCP routes, bind every issued access token and refresh token to the exact absolute protected-resource URI requested by the client (RFC 8707). Validate that URI before consent and again when loading authorization codes, access tokens, and refresh tokens. Reject missing, duplicate, malformed, relative, or fragment-bearing resource values; do not silently mint or rotate an unbound token.
+
+Derive the expected audience from the current protected endpoint on every request. Do not reuse a session's stored resource URI for stateless MCP requests or unrelated routes. The sole legacy exception is the SSE GET-to-POST message continuation: its POST has no independent resource URI, so it may use only the resource URI recorded by the authenticated SSE GET that created that exact session. Keep this exception scoped to the legacy SSE message handler.
+
+Regression coverage belongs beside the affected OAuth controller, token DAO/model, and SSE transport tests. Include authorization-code persistence, refresh-token rotation, resource mismatch, malformed resource values, stateless-vs-legacy SSE behavior, and a real MCP client GET-to-POST exchange.
