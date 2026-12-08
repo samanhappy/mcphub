@@ -208,7 +208,7 @@ it('does not let a group created during a rename under the old name inherit the 
   expect((await initialize('race-a', token)).status).toBe(401);
 });
 
-it('writes the renamed group and the moved key scopes in one settings write', async () => {
+it('commits the renamed group and moved key scopes in one atomic settings replacement', async () => {
   const group = await admin('post', '/api/groups', { name: 'one-write-a' }).expect(201);
   await admin('post', '/api/auth/keys', {
     name: 'one-write-key',
@@ -217,17 +217,32 @@ it('writes the renamed group and the moved key scopes in one settings write', as
   }).expect(201);
   const settingsPath = process.env.MCPHUB_SETTING_PATH!;
   const writeSpy = jest.spyOn(fs, 'writeFileSync');
+  const rename = fs.renameSync.bind(fs);
+  const committed: McpSettings[] = [];
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+    if (to === settingsPath) {
+      // Inspect the exact document being committed, not a later read that
+      // could conceal an intermediate mismatched group/key state.
+      const snapshot = JSON.parse(fs.readFileSync(from, 'utf8')) as McpSettings;
+      rename(from, to);
+      committed.push(snapshot);
+      return;
+    }
+    rename(from, to);
+  });
 
   try {
     await admin('put', `/api/groups/${group.body.data.id}`, { name: 'one-write-b' }).expect(200);
-    const writes = writeSpy.mock.calls.filter(([file]) => file === settingsPath);
-    expect(writes).toHaveLength(1);
-    const written = JSON.parse(String(writes[0][1])) as McpSettings;
+    expect(writeSpy.mock.calls.filter(([file]) => file === settingsPath)).toHaveLength(0);
+    expect(committed).toHaveLength(1);
+    const written = committed[0];
+    expect(JSON.parse(fs.readFileSync(settingsPath, 'utf8'))).toEqual(written);
     expect(written.groups?.find((g) => g.id === group.body.data.id)?.name).toBe('one-write-b');
     expect(written.bearerKeys?.find((k) => k.name === 'one-write-key')?.allowedGroups).toEqual([
       'one-write-b',
     ]);
   } finally {
+    renameSpy.mockRestore();
     writeSpy.mockRestore();
   }
 });
