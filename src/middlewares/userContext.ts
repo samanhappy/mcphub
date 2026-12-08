@@ -11,6 +11,7 @@ import {
 } from '../services/forwardAuthService.js';
 import { BearerKey, IUser, SystemConfig } from '../types/index.js';
 import { resolveOAuthUserFromHeaders } from '../utils/oauthBearer.js';
+import { getPublicResourceUrl } from '../utils/protectedResource.js';
 import { getBearerTokenFromHeaders, getForwardAuthTokenFromHeaders } from '../utils/bearerAuth.js';
 import { logger } from '../utils/logger.js';
 
@@ -38,7 +39,11 @@ const resolveAuthenticatedUserForSse = async (req: Request): Promise<IUser | nul
     return null;
   }
 
-  const oauthUser = await resolveOAuthUserFromHeaders(req.headers, systemConfig);
+  const oauthUser = await resolveOAuthUserFromHeaders(
+    req.headers,
+    systemConfig,
+    getPublicResourceUrl(req, systemConfig),
+  );
   if (oauthUser) {
     return oauthUser;
   }
@@ -145,7 +150,11 @@ export const sseUserContextMiddleware = async (
         const systemConfig = await getSystemConfigDao().get();
         const bearerUser = getDedicatedForwardAuthToken(req, systemConfig)
           ? null
-          : await resolveOAuthUserFromHeaders(req.headers, systemConfig);
+          : await resolveOAuthUserFromHeaders(
+              req.headers,
+              systemConfig,
+              getPublicResourceUrl(req, systemConfig),
+            );
 
         if (bearerUser) {
           userContextService.setCurrentUser(bearerUser);

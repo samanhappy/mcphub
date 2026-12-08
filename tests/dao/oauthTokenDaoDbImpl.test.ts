@@ -17,6 +17,7 @@ it('preserves the credential version through database token writes and reads', a
     refreshTokenExpiresAt: new Date(Date.now() + 86400000),
     clientId: 'client',
     username: 'alice',
+    resource: 'https://hub.example/mcp',
     sessionVersion: 'a'.repeat(64),
   };
   mockRepository.create.mockResolvedValue(token);
@@ -26,6 +27,7 @@ it('preserves the credential version through database token writes and reads', a
   expect(mockRepository.create).toHaveBeenCalledWith(
     expect.objectContaining({
       sessionVersion: token.sessionVersion,
+      resource: token.resource,
     }),
   );
   expect(await dao.findByAccessToken(token.accessToken)).toEqual(token);

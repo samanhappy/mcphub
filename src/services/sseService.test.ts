@@ -138,6 +138,7 @@ jest.mock('@modelcontextprotocol/server', () => ({
 // Import mocked modules
 import { getMcpServer } from './mcpService.js';
 import { UserContextService } from './userContextService.js';
+import { resolveOAuthUserFromToken } from '../utils/oauthBearer.js';
 import { getBearerKeyDao, getGroupDao, getServerDao, getUserDao } from '../dao/index.js';
 
 // Helper function to update the mock system config
@@ -823,6 +824,90 @@ describe('sseService', () => {
       // Cleanup
       delete transports['group-session-id'];
     });
+
+    it('validates the follow-up POST against the protected resource recorded on the SSE GET', async () => {
+      // Regression (P1): a legacy SSE client authenticates GET /sse/:group and
+      // then posts to /messages?sessionId=... The two requests have different
+      // URLs; the POST must reuse the GET's protected-resource URI, otherwise
+      // the correctly issued token is rejected with 401.
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: '',
+          skipAuth: false,
+        },
+        enableSessionRebuild: false,
+      });
+
+      const mockResolveOAuthUserFromToken = resolveOAuthUserFromToken as jest.MockedFunction<
+        typeof resolveOAuthUserFromToken
+      >;
+      mockResolveOAuthUserFromToken.mockClear();
+      mockResolveOAuthUserFromToken.mockResolvedValue({ username: 'testuser' } as any);
+
+      // 1) Open the SSE connection. sessionId from the mocked transport is 'test-session-id'.
+      const connectReq = createMockRequest({ originalUrl: '/test/sse' });
+      const connectRes = createMockResponse();
+      await handleSseConnection(connectReq, connectRes);
+
+      const session = transports['test-session-id'];
+      expect(session).toBeDefined();
+      expect(session.resourceUri).toBe('http://localhost:3000/test/sse');
+
+      // 2) Follow-up POST hits a different path (/test/messages) with the same token.
+      const messageReq = createMockRequest({
+        originalUrl: '/test/messages',
+        query: { sessionId: 'test-session-id' },
+        headers: { authorization: 'Bearer oauth-token' },
+      });
+      const messageRes = createMockResponse();
+      await handleSseMessage(messageReq, messageRes);
+
+      // Bearer validation must use the session's resource URI, not the POST path.
+      expect(mockResolveOAuthUserFromToken).toHaveBeenCalledWith(
+        'oauth-token',
+        'http://localhost:3000/test/sse',
+      );
+      expect(messageRes.status).not.toHaveBeenCalledWith(401);
+      expect(session.transport.handlePostMessage).toHaveBeenCalledWith(messageReq, messageRes);
+
+      delete transports['test-session-id'];
+    });
+
+    it('does not reuse a legacy SSE session audience for stateless MCP bearer validation', async () => {
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: '',
+          skipAuth: false,
+        },
+      });
+      const mockResolveOAuthUserFromToken = resolveOAuthUserFromToken as jest.MockedFunction<
+        typeof resolveOAuthUserFromToken
+      >;
+      mockResolveOAuthUserFromToken.mockClear();
+      mockResolveOAuthUserFromToken.mockResolvedValue({ username: 'testuser' } as any);
+      transports['test-session-id'] = { resourceUri: 'http://localhost:3000/test/sse' } as any;
+
+      const req = createMockRequest({
+        originalUrl: '/test/mcp',
+        headers: {
+          authorization: 'Bearer oauth-token',
+          'mcp-session-id': 'test-session-id',
+        },
+      });
+      await validateBearerAuth(req, undefined, { stateless: true });
+
+      expect(mockResolveOAuthUserFromToken).toHaveBeenCalledWith(
+        'oauth-token',
+        'http://localhost:3000/test/mcp',
+      );
+      delete transports['test-session-id'];
+    });
   });
 
   describe('handleMcpPostRequest', () => {
@@ -975,9 +1060,13 @@ describe('sseService', () => {
       const previous = process.env.MCPHUB_REPLICA_MODE;
       process.env.MCPHUB_REPLICA_MODE = 'true';
       try {
-        setMockSystemConfig({ routing: { enableGlobalRoute: true, enableBearerAuth: false }, enableSessionRebuild: true });
+        setMockSystemConfig({
+          routing: { enableGlobalRoute: true, enableBearerAuth: false },
+          enableSessionRebuild: true,
+        });
         const req = createMockRequest({
-          params: { group: 'test-group' }, headers: { 'mcp-session-id': 'other-node-session' },
+          params: { group: 'test-group' },
+          headers: { 'mcp-session-id': 'other-node-session' },
           body: { method: 'tools/list' },
         });
         const res = createMockResponse();
@@ -1260,7 +1349,9 @@ describe('sseService', () => {
         ...overrides,
       });
 
-      const groupDaoFor = (groups: Record<string, { id: string; name: string; servers: string[] }>) => ({
+      const groupDaoFor = (
+        groups: Record<string, { id: string; name: string; servers: string[] }>,
+      ) => ({
         findByName: jest.fn((name: string) => Promise.resolve(groups[name] ?? null)),
         findById: jest.fn((id: string) =>
           Promise.resolve(Object.values(groups).find((group) => group.id === id) ?? null),

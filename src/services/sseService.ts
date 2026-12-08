@@ -36,16 +36,10 @@ import {
 import { UserContextService } from './userContextService.js';
 import { RequestContextService } from './requestContextService.js';
 import { IUser, IGroup, BearerKey, BearerKeyKind } from '../types/index.js';
+import type { SystemConfig } from '../types/index.js';
 import { isOAuthServerEnabled } from './oauthServerService.js';
-import {
-  getVerifiedOAuthActorForUser,
-  resolveOAuthUserFromToken,
-} from '../utils/oauthBearer.js';
-import type {
-  AuthMethod,
-  AuthorizationRouteKind,
-  VerifiedActor,
-} from './authorization/types.js';
+import { getVerifiedOAuthActorForUser, resolveOAuthUserFromToken } from '../utils/oauthBearer.js';
+import type { AuthMethod, AuthorizationRouteKind, VerifiedActor } from './authorization/types.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
@@ -63,10 +57,7 @@ import {
 import type { HostedAuthContext } from './hostedAuthService.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import { authenticateForwardAuthToken } from './forwardAuthService.js';
-import {
-  grantRequestScopedAccess,
-  type RequestScopedGrantSet,
-} from './requestScopedRuntime.js';
+import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
 import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
@@ -87,6 +78,13 @@ export interface SessionContext {
   keyName?: string;
   excludedServerNames?: string[];
   hostedAuth?: HostedAuthContext;
+  /**
+   * Protected-resource URI resolved on the request that opened the session.
+   * Legacy SSE authenticates the GET on `/sse/:group` and then sends MCP
+   * traffic to a different URL (`/messages`), so the follow-up POST must be
+   * validated against the URI that actually authorized the session.
+   */
+  resourceUri?: string;
 }
 
 export const transports: {
@@ -278,6 +276,25 @@ const attachSessionGroupToRequest = (req: Request): void => {
   }
 };
 
+/**
+ * Resolve the protected-resource URI an OAuth bearer token must be bound to.
+ *
+ * A legacy SSE client authenticates `GET /sse/:group` and is then handed a
+ * `POST /messages?sessionId=...` endpoint. Those are different URLs, so the
+ * follow-up request must reuse the URI recorded when the session was opened
+ * instead of deriving a new one from its own path. Sessions created by static
+ * bearer keys are unaffected because key auth never consults the resource.
+ */
+const resolveExpectedResourceForRequest = (
+  req: Request,
+  systemConfig: SystemConfig | null,
+  allowLegacySseSessionResource = false,
+): string => {
+  const sessionId = allowLegacySseSessionResource ? getRequestSessionId(req) : undefined;
+  const sessionResourceUri = sessionId ? transports[sessionId]?.resourceUri : undefined;
+  return sessionResourceUri || getPublicResourceUrl(req, systemConfig);
+};
+
 const resolveGroupRouteReference = async (reference: string) => {
   const groupDao = getGroupDao();
   const byName = await groupDao.findByName(reference);
@@ -303,9 +320,9 @@ const groupRouteReferencesMatch = async (
 
 const getGroupServerNames = (servers: unknown): string[] => {
   if (!Array.isArray(servers)) return [];
-  return servers.map((server) =>
-    typeof server === 'string' ? server : (server as { name?: string })?.name,
-  ).filter((name): name is string => typeof name === 'string' && name.length > 0);
+  return servers
+    .map((server) => (typeof server === 'string' ? server : (server as { name?: string })?.name))
+    .filter((name): name is string => typeof name === 'string' && name.length > 0);
 };
 
 // 'exclude'-scoped keys deny named servers plus every member of a named group.
@@ -412,7 +429,10 @@ const isBearerKeyAllowedForRequest = async (
     if (matchedGroup) {
       // Matched as a group
       if (isExcludeScope) {
-        if (excludedGroups.includes(matchedGroup.name) || excludedGroups.includes(matchedGroup.id)) {
+        if (
+          excludedGroups.includes(matchedGroup.name) ||
+          excludedGroups.includes(matchedGroup.id)
+        ) {
           return false;
         }
         const groupServerNames = getGroupServerNames(matchedGroup.servers);
@@ -608,10 +628,12 @@ export const validateBearerAuth = async (
     stateless = false,
     allowPersonalServerScope = false,
     allowServerScopedGlobalRoute = false,
+    allowLegacySseSessionResource = false,
   }: {
     stateless?: boolean;
     allowPersonalServerScope?: boolean;
     allowServerScopedGlobalRoute?: boolean;
+    allowLegacySseSessionResource?: boolean;
   } = {},
 ): Promise<BearerAuthResult> => {
   const systemConfigDao = getSystemConfigDao();
@@ -737,7 +759,10 @@ export const validateBearerAuth = async (
         : { valid: true };
     }
 
-    const oauthUser = await resolveOAuthUserFromToken(token);
+    const oauthUser = await resolveOAuthUserFromToken(
+      token,
+      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
+    );
     if (oauthUser) {
       logger.log('Recognized OAuth bearer token (auth disabled)');
       return oauthUserResult(req, oauthUser);
@@ -762,7 +787,10 @@ export const validateBearerAuth = async (
   }
 
   if (enabledKeys.length === 0) {
-    const oauthUser = await resolveOAuthUserFromToken(token);
+    const oauthUser = await resolveOAuthUserFromToken(
+      token,
+      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
+    );
     if (oauthUser) {
       logger.log('Authenticated request using OAuth bearer token without configured keys');
       return oauthUserResult(req, oauthUser);
@@ -805,7 +833,10 @@ export const validateBearerAuth = async (
     );
   }
 
-  const oauthUser = await resolveOAuthUserFromToken(token);
+  const oauthUser = await resolveOAuthUserFromToken(
+    token,
+    resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
+  );
   if (oauthUser) {
     logger.log('Authenticated request using OAuth bearer token (no matching static key)');
     return oauthUserResult(req, oauthUser);
@@ -869,10 +900,7 @@ export const createOwnerBoundSessionId = (owner?: SessionOwner): string => {
   return `${nonce}.${tag}`;
 };
 
-const verifySessionRebuildOwner = (
-  sessionId: string,
-  currentOwner?: SessionOwner,
-): boolean => {
+const verifySessionRebuildOwner = (sessionId: string, currentOwner?: SessionOwner): boolean => {
   const dotIndex = sessionId.indexOf('.');
   if (dotIndex <= 0 || dotIndex !== sessionId.lastIndexOf('.')) {
     return false;
@@ -1059,6 +1087,9 @@ export const handleSseConnection = async (req: Request, res: Response): Promise<
     keyName: bearerAuthResult.keyName,
     excludedServerNames: bearerAuthResult.excludedServerNames,
     hostedAuth: bearerAuthResult.hostedAuth,
+    // The follow-up POST targets `/messages`, so persist the protected-resource
+    // URI this GET authenticated against and reuse it for the session.
+    resourceUri: getPublicResourceUrl(req, systemConfig),
   };
 
   res.on('close', () => {
@@ -1087,7 +1118,9 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
   attachSessionGroupToRequest(req);
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    allowLegacySseSessionResource: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;

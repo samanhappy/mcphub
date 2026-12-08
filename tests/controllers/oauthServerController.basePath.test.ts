@@ -42,6 +42,7 @@ const createRequest = () => ({
     redirect_uri: 'https://trusted.example.com/callback',
     response_type: 'code',
     scope: 'read write',
+    resource: 'https://hub.example.com/mcp',
   },
   body: {},
   header: jest.fn().mockReturnValue(undefined),

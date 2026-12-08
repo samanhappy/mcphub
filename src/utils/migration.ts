@@ -378,6 +378,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
               ? new Date(token.refreshTokenExpiresAt)
               : undefined,
             scope: token.scope,
+            resource: token.resource,
             clientId: token.clientId,
             username: token.username,
             sessionVersion: token.sessionVersion,

@@ -22,6 +22,7 @@ import { safeCompare } from '../utils/safeCompare.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientService.js';
 import { logger } from '../utils/logger.js';
+import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
 
 const { Request, Response } = OAuth2Server;
@@ -119,7 +120,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     let approvalId = user.approvalId as string | undefined;
     if (
       approvalId &&
-      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id))
+      !(await isApprovalGrantValid(
+        { ...user, username: user.username },
+        client.id,
+        user.approvalContext?.resource,
+      ))
     ) {
       throw new OAuth2Server.InvalidGrantError('Consent has been revoked');
     }
@@ -143,6 +148,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion,
         suspendedAt: currentUser.suspendedAt,
         approvalId,
+        resource: user.approvalContext?.resource || undefined,
         codeChallenge: code.codeChallenge,
         codeChallengeMethod: code.codeChallengeMethod,
       },
@@ -168,12 +174,14 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getAuthorizationCode: async (authorizationCode: string) => {
     const code = await getAuthorizationCode(authorizationCode);
+    const resource = normalizeResourceUri(code?.resource);
     const account = code && (await resolveUserSession(code));
     if (
       !code ||
+      !resource ||
       !account ||
       account.suspendedAt !== code.suspendedAt ||
-      !(await isApprovalGrantValid(code, code.clientId))
+      !(await isApprovalGrantValid(code, code.clientId, resource))
     ) {
       return false;
     }
@@ -202,6 +210,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion: code.sessionVersion,
         authorizationSuspension: code.suspendedAt ?? null,
         approvalId: code.approvalId,
+        resource,
       },
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,
@@ -236,7 +245,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       !account ||
       (user.authorizationSuspension !== undefined &&
         user.authorizationSuspension !== (account.suspendedAt ?? null)) ||
-      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id))
+      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id, user.resource))
     ) {
       throw new OAuth2Server.InvalidGrantError('User session is no longer valid');
     }
@@ -248,6 +257,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: user.username,
         sessionVersion: user.sessionVersion,
         approvalId: user.approvalId,
+        resource: user.resource,
       },
       accessTokenLifetime,
       refreshTokenLifetime,
@@ -299,6 +309,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
+        resource: token.resource,
       },
     };
   },
@@ -309,6 +320,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
   getRefreshToken: async (refreshToken: string) => {
     const token = await getToken(refreshToken);
     if (!token || !token.refreshToken || !safeCompare(token.refreshToken, refreshToken)) {
+      return false;
+    }
+
+    const resource = normalizeResourceUri(token.resource);
+    if (!resource) {
       return false;
     }
 
@@ -334,6 +350,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
+        resource,
       },
     };
   },

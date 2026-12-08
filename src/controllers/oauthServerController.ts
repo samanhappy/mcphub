@@ -21,6 +21,7 @@ import {
 } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
 import config from '../config/index.js';
+import { normalizeResourceUri } from '../utils/resourceUri.js';
 import {
   injectOAuthConsentShell,
   type OAuthConsentContext,
@@ -380,9 +381,23 @@ async function validateClientRequestForContinuation(
     };
   }
 
-  const rawResource = typeof params?.resource === 'string' ? params.resource : '';
-  if (!rawResource) {
+  const rawResource = params?.resource;
+  if (rawResource === undefined || rawResource === '') {
     return { valid: false, error: 'invalid_request', errorDescription: 'Missing resource' };
+  }
+  if (typeof rawResource !== 'string') {
+    return {
+      valid: false,
+      error: 'invalid_request',
+      errorDescription: 'resource must be a single value',
+    };
+  }
+  if (!rawResource.trim()) {
+    return { valid: false, error: 'invalid_request', errorDescription: 'Missing resource' };
+  }
+  const resource = normalizeResourceUri(rawResource);
+  if (!resource) {
+    return { valid: false, error: 'invalid_target', errorDescription: 'Invalid resource URI' };
   }
 
   const rawScope =
@@ -470,6 +485,7 @@ async function validateClientRequestForContinuation(
     !(await isApprovalGrantValid(
       { ...user, username: user.username, sessionVersion },
       client.clientId,
+      resource,
     ))
   ) {
     return { valid: false, error: 'invalid_grant', errorDescription: 'Consent has been revoked' };
@@ -483,7 +499,7 @@ async function validateClientRequestForContinuation(
     state: state || undefined,
     codeChallenge,
     codeChallengeMethod,
-    resource: rawResource,
+    resource,
     sessionVersion,
   };
 }
@@ -571,7 +587,10 @@ export async function issueAuthorizationCodeForContinuation(
       sessionVersion: continuation.sessionVersion,
       suspendedAt: continuation.suspendedAt,
       ...(continuation.approvalId ? { approvalId: continuation.approvalId } : {}),
-      ...(continuation.approvalContext ? { approvalContext: continuation.approvalContext } : {}),
+      approvalContext: continuation.approvalContext ?? {
+        redirectUri: continuation.redirectUri,
+        resource: continuation.resource,
+      },
     },
     continuation.redirectUri,
     continuation.state,
@@ -734,11 +753,12 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
         )
       : undefined;
     // RFC 8707: the resource URI the client wants to access (e.g. which MCP
-    // server). Optional here for compatibility with clients that omit it, but
-    // surfaced on the consent screen when present.
-    const resource = req.query.resource
-      ? validateQueryParam(req.query.resource, 'resource')
-      : undefined;
+    // server). Optional in the spec, but every protected MCP route binds tokens
+    // to its own audience, so an unbound token would be unusable. Whitespace-only
+    // values are trimmed to nothing and rejected with the missing-resource error;
+    // a repeated parameter (parsed as an array) is rejected explicitly.
+    const rawResource = req.query.resource;
+    let resource = typeof rawResource === 'string' ? rawResource.trim() : undefined;
 
     // Validate required parameters
     if (!client_id || !redirect_uri || !response_type) {
@@ -760,6 +780,44 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ error: 'invalid_request', error_description: 'Invalid redirect_uri' });
       return;
     }
+
+    if (rawResource !== undefined && typeof rawResource !== 'string') {
+      res.status(400).json({
+        error: 'invalid_request',
+        error_description: 'resource must be a single value',
+      });
+      return;
+    }
+
+    // RFC 8707: access tokens are bound to the protected resource they were
+    // issued for. Without a `resource` the issued token can never be presented
+    // to a protected MCP route (which always supplies its own URI), so reject
+    // the request before login, consent, code issuance or token minting.
+    if (!resource) {
+      const issuer = await resolveIssuer(req);
+      res.redirect(
+        buildClientErrorRedirectUrl(redirect_uri as string, 'invalid_request', {
+          errorDescription: 'Missing resource',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+
+    const validResource = normalizeResourceUri(resource);
+    if (!validResource) {
+      const issuer = await resolveIssuer(req);
+      res.redirect(
+        buildClientErrorRedirectUrl(redirect_uri as string, 'invalid_target', {
+          errorDescription: 'Invalid resource URI',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+    resource = validResource;
 
     // RFC 7636 + GHSA-3m7m: public clients (no registered secret) must present
     // an S256 code challenge up front. Confidential clients may omit PKCE.
@@ -809,7 +867,11 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
         await authorizeAndRedirect(
           req,
           res,
-          { ...user, approvalId: approval.id },
+          {
+            ...user,
+            approvalId: approval.id,
+            approvalContext: { redirectUri: redirect_uri, resource: resource || '' },
+          },
           redirect_uri,
           state,
         );
@@ -954,6 +1016,41 @@ export const postAuthorize = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    // Defensive guard: never mint a code/token without a resource audience even
+    // if a client POSTs the consent decision directly (bypassing GET above).
+    const rawApprovedResource = req.body.resource;
+    if (rawApprovedResource === undefined || rawApprovedResource === '') {
+      res.redirect(
+        buildClientErrorRedirectUrl(validatedRedirectUri, 'invalid_request', {
+          errorDescription: 'Missing resource',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+    if (typeof rawApprovedResource !== 'string') {
+      res.redirect(
+        buildClientErrorRedirectUrl(validatedRedirectUri, 'invalid_request', {
+          errorDescription: 'resource must be a single value',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+    const approvedResource = normalizeResourceUri(rawApprovedResource);
+    if (!approvedResource) {
+      res.redirect(
+        buildClientErrorRedirectUrl(validatedRedirectUri, 'invalid_target', {
+          errorDescription: 'Invalid resource URI',
+          state: state || undefined,
+          issuer,
+        }),
+      );
+      return;
+    }
+
     await authorizeAndRedirect(
       req,
       res,
@@ -961,7 +1058,7 @@ export const postAuthorize = async (req: Request, res: Response): Promise<void> 
         ...user,
         approvalContext: {
           redirectUri: validatedRedirectUri,
-          resource: typeof req.body.resource === 'string' ? req.body.resource : '',
+          resource: approvedResource,
         },
       },
       validatedRedirectUri,
