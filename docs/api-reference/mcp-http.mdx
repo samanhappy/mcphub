@@ -56,6 +56,10 @@ MCP Apps passthrough also depends on the route and visible upstream servers;
 Upstream Streamable HTTP connections default to automatic protocol negotiation:
 MCPHub probes `server/discover`, uses `2026-07-28` stateless HTTP when supported,
 and falls back to the legacy handshake according to the SDK's negotiation rules.
+A probe that fails without an answer about the upstream's protocol - an HTTP 5xx
+response, a network failure or a closed connection - is retried once as a legacy
+handshake on a fresh connection; a probe rejected with HTTP 401 or 403 fails the
+connection instead, because it asks for authentication rather than answering.
 The downstream protocol is independent of the upstream protocol. Set the
 per-server `protocolNegotiation: "legacy"` option to skip probing for a legacy
 server. Stdio and legacy SSE upstreams continue using legacy negotiation.
@@ -85,8 +89,10 @@ adds a discovery round trip per relevant request; those snapshots do not update
 global descriptors, embeddings or list-change broadcasts.
 
 Automatic negotiation does not treat every connection failure as evidence of a
-legacy server. HTTP probe timeouts, network outages and authentication errors
-can fail the connection rather than trigger fallback. See the
+legacy server. An HTTP 5xx probe answer, a network failure and a connection
+closed during the probe are retried once as a legacy handshake on a fresh
+connection, while HTTP probe timeouts and 401/403 authentication errors still
+fail the connection rather than trigger fallback. See the
 [upstream configuration guide](/configuration/mcp-settings#upstream-protocol-negotiation).
 
 ## Elicitation forwarding

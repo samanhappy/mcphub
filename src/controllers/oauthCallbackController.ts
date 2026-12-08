@@ -973,11 +973,18 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
         const reconnectClient = serverInfo.client;
         const reconnectTransport = serverInfo.transport;
         try {
-          await connectClientWithDiagnostics(
-            reconnectClient,
-            reconnectTransport,
-            serverInfo.options,
-          );
+          // A legacy-mode client never probes, so passing the fallback factory
+          // unconditionally keeps the retry available even if protocolNegotiation
+          // changed while the authorization was pending.
+          await connectClientWithDiagnostics(reconnectClient, reconnectTransport, {
+            ...serverInfo.options,
+            legacyFallbackTransport: () =>
+              createTransportFromConfig(serverInfo.name, effectiveConfig),
+          });
+          // A legacy retry after a failed probe connects on a fresh transport.
+          if (reconnectClient.transport && reconnectClient.transport !== reconnectTransport) {
+            serverInfo.transport = reconnectClient.transport as ServerInfo['transport'];
+          }
         } catch (connectError) {
           serverInfo.status = 'disconnected';
           serverInfo.error = `Failed to connect after OAuth callback: ${

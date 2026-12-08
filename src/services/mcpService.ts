@@ -98,7 +98,7 @@ import {
   shouldExposeSkillTools,
 } from './mcpSkillTools.js';
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
-import { LegacyMcpClient } from '../clients/legacyMcpClient.js';
+import { LegacyMcpClient, type LegacyFallbackTransport } from '../clients/legacyMcpClient.js';
 import {
   getElicitationCapabilities,
   installElicitationRelay,
@@ -826,7 +826,7 @@ const getOrCreateIsolatedClient = async (
 
     const reservedClients = sessionIsolatedClients.get(sessionId);
     const generation = serverInfo.runtimeGeneration;
-    const transport = await createTransportFromConfig(serverInfo.name, serverConfig);
+    let transport = await createTransportFromConfig(serverInfo.name, serverConfig);
     const client = createUpstreamMcpClient(
       serverInfo.name,
       () => serverInfo,
@@ -836,7 +836,15 @@ const getOrCreateIsolatedClient = async (
 
     try {
       if (serverInfo.runtimeGeneration !== generation) throw new Error('Server runtime changed');
-      await connectClientWithDiagnostics(client, transport, serverInfo.options || {});
+      transport = await connectUpstream(
+        client,
+        transport,
+        serverInfo.options || {},
+        resolveUpstreamProtocolMode(serverConfig, Boolean(getElicitationCapabilities(downstream))) ===
+          'auto'
+          ? () => createTransportFromConfig(serverInfo.name, serverConfig)
+          : undefined,
+      );
       if (serverInfo.runtimeGeneration !== generation) throw new Error('Server runtime changed');
     } catch (connectError) {
       closeIsolatedClient(serverInfo.name, client, transport);
@@ -1391,7 +1399,7 @@ const stdioConnections = new Map<string, Map<StdioGrantConnection, () => void>>(
 export const connectClientWithDiagnostics = async (
   client: Client,
   transport: Transport,
-  options?: RequestOptions,
+  options?: RequestOptions & { legacyFallbackTransport?: LegacyFallbackTransport },
 ): Promise<void> => {
   const grant = stdioGrantForTransport.get(transport);
   if (grant) {
@@ -1418,6 +1426,26 @@ export const connectClientWithDiagnostics = async (
   } finally {
     if (grant && !grant.started) grant.release?.();
   }
+};
+
+/**
+ * Connects an upstream and returns the transport that actually connected. In
+ * auto mode the client retries the legacy handshake on a fresh transport when
+ * the `server/discover` probe fails without an era verdict, so the caller's
+ * original transport can be the spent one.
+ */
+const connectUpstream = async <T extends Transport>(
+  client: Client,
+  transport: T,
+  options: RequestOptions | undefined,
+  legacyFallbackTransport?: LegacyFallbackTransport,
+): Promise<T> => {
+  await connectClientWithDiagnostics(
+    client,
+    transport,
+    legacyFallbackTransport ? { ...options, legacyFallbackTransport } : options,
+  );
+  return (client.transport as T | undefined) ?? transport;
 };
 
 // Track servers pending a cache-refresh reinstall.
@@ -2434,7 +2462,7 @@ const callToolWithReconnectInner = async (
 
           // Match initial connection expansion before URL validation and transport creation.
           const server = await expandServerConfig(rawConfig);
-          const newTransport = await createTransportFromConfig(
+          let newTransport = await createTransportFromConfig(
             serverInfo.name,
             server,
             serverInfo.principalUsername,
@@ -2442,7 +2470,23 @@ const callToolWithReconnectInner = async (
           const newClient = createUpstreamMcpClient(serverInfo.name, () => serverInfo, server);
 
           // Reconnect with new transport
-          await connectClientWithDiagnostics(newClient, newTransport, serverInfo.options || {});
+          await connectClientWithDiagnostics(
+            newClient,
+            newTransport,
+            resolveUpstreamProtocolMode(server) === 'auto'
+              ? {
+                  ...(serverInfo.options || {}),
+                  legacyFallbackTransport: () =>
+                    createTransportFromConfig(
+                      serverInfo.name,
+                      server,
+                      serverInfo.principalUsername,
+                    ),
+                }
+              : serverInfo.options || {},
+          );
+          // A legacy retry after a failed probe connects on a fresh transport.
+          newTransport = (newClient.transport as any) ?? newTransport;
 
           if (isolated) {
             // Isolated path: close only this session's stale connection and
@@ -2780,7 +2824,7 @@ export const initializeClientsFromSettings = async (
       }
       if (existingServer?.client) existingServer.client.onclose = undefined;
 
-      let transport;
+      let transport: any;
       let openApiClient;
       if (expandedConf.type === 'openapi') {
         // Handle OpenAPI type servers
@@ -2931,6 +2975,7 @@ export const initializeClientsFromSettings = async (
       }
 
       const serverInfoRef: { current?: ServerInfo } = {};
+      const negotiationMode = resolveUpstreamProtocolMode(expandedConf);
       const client = createUpstreamMcpClient(name, () => serverInfoRef.current, expandedConf);
 
       // Get request options from server configuration, with fallbacks
@@ -3018,10 +3063,26 @@ export const initializeClientsFromSettings = async (
       const connectPromise = connectGate
         .run(
           () =>
-            connectClientWithDiagnostics(client, transport, initRequestOptions || requestOptions),
+            connectClientWithDiagnostics(
+              client,
+              transport,
+              negotiationMode === 'auto'
+                ? {
+                    ...(initRequestOptions || requestOptions),
+                    legacyFallbackTransport: () => createTransportFromConfig(name, expandedConf),
+                  }
+                : initRequestOptions || requestOptions,
+            ),
           connectStillWanted,
         )
         .then(async () => {
+          // A legacy retry after a failed probe connects on a fresh transport, so
+          // the runtime must point at the transport that actually connected.
+          const connectedTransport = client.transport as any;
+          if (connectedTransport && connectedTransport !== transport) {
+            transport = connectedTransport;
+            serverInfo.transport = connectedTransport;
+          }
           const info = liveServerInfo();
           if (!info) {
             // Nothing will ever read this connection again, so shut it down
@@ -4800,6 +4861,7 @@ const createPrincipalRuntime = async (
         inputSchema: cleanInputSchema(tool.inputSchema),
       }));
     } else {
+      const negotiationMode = resolveUpstreamProtocolMode(resolvedConfig);
       const transport = await createTransportFromConfig(
         name,
         resolvedConfig,
@@ -4810,7 +4872,7 @@ const createPrincipalRuntime = async (
       const client = new LegacyMcpClient(
         { name: `mcp-client-${name}`, version: '1.0.0' },
         {
-          versionNegotiation: { mode: resolveUpstreamProtocolMode(resolvedConfig) },
+          versionNegotiation: { mode: negotiationMode },
           capabilities: MCP_APPS_CAPABILITIES,
           jsonSchemaValidator: new ResilientJsonSchemaValidator(),
         },
@@ -4825,7 +4887,21 @@ const createPrincipalRuntime = async (
             personalClientMethods,
           )
         : protectPersonalClient(client, info, resolvedConfig);
-      await connectClientWithDiagnostics(info.client, transport, info.options || {});
+      info.transport = await connectUpstream(
+        info.client,
+        transport,
+        info.options || {},
+        negotiationMode === 'auto'
+          ? () =>
+              createTransportFromConfig(
+                name,
+                resolvedConfig,
+                scope?.username,
+                undefined,
+                credential,
+              )
+          : undefined,
+      );
       const capabilities = client.getServerCapabilities();
       let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
