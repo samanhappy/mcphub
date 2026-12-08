@@ -98,6 +98,7 @@ import {
   shouldExposeSkillTools,
 } from './mcpSkillTools.js';
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
+import { discoveryFailureKind, retryToolDiscovery } from './communityDiscoveryRetry.js';
 import { LegacyMcpClient } from '../clients/legacyMcpClient.js';
 import {
   getElicitationCapabilities,
@@ -1561,7 +1562,16 @@ const refreshModernServerLists = async (
       if (!capabilities?.[field]) return;
       await revalidateUpstreamList(client, field, async () => {
         if (field === 'tools') {
-          const { tools } = await client.listTools({}, info.options || {});
+          const { tools } = await retryToolDiscovery(
+            () => client.listTools({}, info.options || {}),
+            {
+              current,
+              onRetry: (kind) => logger.warn('Retrying transient tool discovery', {
+                serverName: info.name,
+                kind,
+              }),
+            },
+          );
           if (!current()) return;
           if (hasPersonalAuthentication(info.config) || requestDiscoveryInfos.has(info)) {
             info.tools = preserveListFreshness(
@@ -5050,7 +5060,7 @@ const withModernLists =
               await connectClientWithDiagnostics(client, transport, info.options || {});
             }
             await refreshModernServerLists(discoveryInfo, fields);
-          } catch {
+          } catch (error) {
             // Exclude only this upstream for this request. Keep its shared state
             // intact so later requests retry; disconnected projections force TTL zero.
             scoped.set(info.name, {
@@ -5063,6 +5073,7 @@ const withModernLists =
             });
             logger.warn('Failed to refresh upstream discovery for request', {
               serverName: info.name,
+              kind: discoveryFailureKind(error),
             });
           }
         }),

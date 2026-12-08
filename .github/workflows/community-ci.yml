@@ -1,0 +1,24 @@
+name: Community focused checks
+on:
+  push:
+    branches: ['community/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec jest tests/services/communityDiscoveryRetry.test.ts tests/services/upstreamListRefresh.test.ts tests/services/mcpService-disabled-tool-execution.test.ts tests/services/mcpService-group-visibility.test.ts --runInBand
+      - run: pnpm backend:build
+      - run: pnpm exec eslint src/services/communityDiscoveryRetry.ts src/services/mcpService.ts tests/services/communityDiscoveryRetry.test.ts

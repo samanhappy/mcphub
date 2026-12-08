@@ -1,0 +1,56 @@
+name: Community candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: community-candidate
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'Estcool9/mcphub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm backend:build
+      - run: pnpm frontend:typecheck
+      - run: pnpm test:ci --runInBand
+  build:
+    needs: verify
+    if: github.repository == 'Estcool9/mcphub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build, smoke-test and publish immutable candidate tag
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          image="ghcr.io/estcool9/mcphub:candidate-$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.source=https://github.com/Estcool9/mcphub" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          trap 'docker rm -f community-smoke >/dev/null 2>&1 || true; docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          docker run -d --name community-smoke --network none "$image"
+          for i in $(seq 1 30); do
+            if docker exec community-smoke node -e 'fetch("http://127.0.0.1:3000/health").then(async r=>{if(!r.ok|| (await r.json()).status!=="healthy")process.exit(1)}).catch(()=>process.exit(1))'; then
+              echo 'Isolated health check passed'
+              break
+            fi
+            if [ "$i" = 30 ]; then exit 1; fi
+            sleep 2
+          done
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image"
+          docker image inspect "$image" --format '{{json .RepoDigests}}' >> "$GITHUB_STEP_SUMMARY"
