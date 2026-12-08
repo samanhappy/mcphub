@@ -369,7 +369,7 @@ describe('dashboard prompt controller authorization through the runtime', () => 
   let seen: AuthorizationRequest[];
   const invoke = (overrides: Record<string, unknown> = {}) => {
     const req = {
-      params: { serverName: 'docs%2Fserver', promptName: 'guide%2Fdetail' },
+      params: { serverName: 'docs%2Fserver', promptName: 'guide/detail' },
       body: { arguments: { topic: 'notes' }, username: 'forged-user', group: 'A' },
       headers: { 'x-actor-id': 'forged-client', 'x-key-id': 'forged-key', 'x-group': 'A' },
       user,

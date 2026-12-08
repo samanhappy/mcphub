@@ -142,9 +142,11 @@ import {
   resetPromptDescription,
   resetResourceDescription,
   resetToolDescription,
+  togglePrompt,
   toggleResource,
   toggleServer,
   batchToggleTools,
+  updatePromptDescription,
   updateResourceDescription,
   updateServer,
   updateSystemConfig,
@@ -2868,6 +2870,77 @@ describe('serverController - resource URIs with percent-escapes', () => {
     await resetResourceDescription(makeRequest(escapedUri), mockResponse as Response);
 
     expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {});
+  });
+});
+
+describe('serverController - prompt names with percent signs', () => {
+  // Express has already decoded the route param once; this is what the handler receives.
+  const promptName = 'Save 50% now';
+
+  let mockJson: jest.Mock;
+  let mockStatus: jest.Mock;
+  let mockResponse: Partial<Response>;
+
+  const makeRequest = (name: string, body: Record<string, unknown> = {}) =>
+    ({
+      params: { serverName: 'test-server', promptName: name },
+      body,
+      user: { username: 'admin', isAdmin: true },
+    }) as unknown as Request;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockJson = jest.fn();
+    mockStatus = jest.fn().mockReturnThis();
+    mockResponse = { json: mockJson, status: mockStatus };
+
+    mockServerDao.findById.mockResolvedValue({ name: 'test-server', prompts: {} });
+    mockServerDao.updatePrompts.mockResolvedValue(true);
+    mockGetServerByName.mockReturnValue({ prompts: [] });
+  });
+
+  it('togglePrompt stores the setting under the prompt name as received', async () => {
+    await togglePrompt(makeRequest(promptName, { enabled: false }), mockResponse as Response);
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {
+      [promptName]: { enabled: false },
+    });
+  });
+
+  it('togglePrompt does not decode an escape-like sequence in the name again', async () => {
+    const name = 'report%20weekly';
+
+    await togglePrompt(makeRequest(name, { enabled: false }), mockResponse as Response);
+
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {
+      [name]: { enabled: false },
+    });
+  });
+
+  it('updatePromptDescription stores the description under the prompt name as received', async () => {
+    await updatePromptDescription(
+      makeRequest(promptName, { description: 'Discount reminder' }),
+      mockResponse as Response,
+    );
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {
+      [promptName]: { enabled: true, description: 'Discount reminder' },
+    });
+  });
+
+  it('resetPromptDescription clears the override stored under the prompt name', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      prompts: { [promptName]: { enabled: true, description: 'Discount reminder' } },
+    });
+
+    await resetPromptDescription(makeRequest(promptName), mockResponse as Response);
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {});
   });
 });
 
