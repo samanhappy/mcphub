@@ -29,7 +29,10 @@ jest.mock('../../src/dao/index.js', () => ({
   getUserDao: jest.fn(() => ({ findByUsername: mockFindByUsername })),
 }));
 
-import { mutateOAuthSettings, persistClientCredentials } from '../../src/services/oauthSettingsStore.js';
+import {
+  mutateOAuthSettings,
+  persistClientCredentials,
+} from '../../src/services/oauthSettingsStore.js';
 import { getSystemConfigDao } from '../../src/dao/index.js';
 import {
   fetchProtectedResourceMetadata,
@@ -118,6 +121,25 @@ describe('registerClient redirect URI handling', () => {
       },
     });
     expect(mockDynamicClientRegistration.mock.calls[0][1].scope).toBe('openid offline_access');
+  });
+
+  it.each([
+    ['oauth2', false],
+    ['oidc', true],
+  ])('registers using the %s document the scope came from', async (algorithm, oauthMissing) => {
+    (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
+    mockDiscovery.mockImplementation(async (_s, _c, _m, _a, options) => {
+      if (oauthMissing && options.algorithm === 'oauth2') throw new Error('404');
+      return { serverMetadata: () => ({ scopes_supported: ['openid', 'offline_access'] }) };
+    });
+    await initializeOAuthForServer('notion', {
+      url: 'https://mcp.example.com/mcp',
+      oauth: {
+        dynamicRegistration: { enabled: true, issuer: 'https://issuer.example.com' },
+        redirectUri: 'https://hub.example.com/oauth/callback',
+      },
+    });
+    expect(mockDynamicClientRegistration.mock.calls[0][3].algorithm).toBe(algorithm);
   });
 
   it('registers at startup with the scope the SDK later requests for that client ID', async () => {
