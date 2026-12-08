@@ -194,7 +194,7 @@ export const resetOAuthStateTrackingForTests = (): void => {
  * - 'current': exact match against a stored state, within the TTL.
  * - 'expired': exact match, but the pending authorization is older than
  *   the TTL. The caller uses this to tell the user the link expired
- *   (and to reconnect the server and authorize again) instead of the
+ *   (and to click Authorize again for a fresh link) instead of the
  *   misleading "Server Not Found".
  * - 'unmatched': not this server's state at all.
  */

@@ -1729,7 +1729,7 @@
     "serverNotFoundMessage": "No se ha podido encontrar el servidor asociado a esta solicitud de autorización.",
     "sessionExpiredMessage": "La sesión de autorización puede haber caducado. Intenta autorizar de nuevo.",
     "linkExpired": "Enlace de autorización caducado",
-    "linkExpiredMessage": "Este enlace de autorización ha caducado. Vuelve a conectar el servidor y autorízalo de nuevo.",
+    "linkExpiredMessage": "Este enlace de autorización ha caducado. Vuelve al panel y haz clic de nuevo en Autorizar para obtener un enlace nuevo.",
     "authorizationSuccessful": "Autorización correcta",
     "server": "Servidor",
     "status": "Estado",

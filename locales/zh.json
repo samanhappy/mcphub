@@ -1725,7 +1725,7 @@
     "serverNotFoundMessage": "无法找到与此授权请求关联的服务器。",
     "sessionExpiredMessage": "授权会话可能已过期。请重新进行授权。",
     "linkExpired": "授权链接已过期",
-    "linkExpiredMessage": "此授权链接已过期。请重新连接服务器并点击进行OAuth授权。",
+    "linkExpiredMessage": "此授权链接已过期。请返回控制台，再次点击授权以获取新链接。",
     "authorizationSuccessful": "授权成功",
     "server": "服务器",
     "status": "状态",
