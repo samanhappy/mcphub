@@ -107,6 +107,7 @@ const AuditView: React.FC = () => {
   const { capabilities } = useCapabilities();
   const { showToast } = useToast();
   const { auditRetentionDays } = useRuntimeSettings();
+  const canExportAudit = Boolean(auth.user?.isAdmin) || canPerform('audit.export', capabilities);
   const canManageAudit = Boolean(auth.user?.isAdmin) || canPerform('audit.manage', capabilities);
 
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -312,24 +313,28 @@ const AuditView: React.FC = () => {
           <p className="hub-sub">{t('audit.subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleExport('csv')}
-            disabled={exportingFormat !== null}
-            className="hub-btn"
-          >
-            <Download size={14} aria-hidden="true" />
-            {t('audit.exportCsv')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExport('jsonl')}
-            disabled={exportingFormat !== null}
-            className="hub-btn"
-          >
-            <Download size={14} aria-hidden="true" />
-            {t('audit.exportJsonl')}
-          </button>
+          {canExportAudit && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleExport('csv')}
+                disabled={exportingFormat !== null}
+                className="hub-btn"
+              >
+                <Download size={14} aria-hidden="true" />
+                {t('audit.exportCsv')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleExport('jsonl')}
+                disabled={exportingFormat !== null}
+                className="hub-btn"
+              >
+                <Download size={14} aria-hidden="true" />
+                {t('audit.exportJsonl')}
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setRefreshNonce((prev) => prev + 1)}

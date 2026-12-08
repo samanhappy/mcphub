@@ -356,7 +356,7 @@ describe('auditService & transactional audit foundation', () => {
       expect((await request(app).delete('/api/audit/cleanup')).status).toBe(403);
     });
 
-    it('honors delegated audit.read from a custom authorization evaluator while keeping audit.manage protected', async () => {
+    it('honors delegated audit.read while requiring audit.export for export and audit.manage for cleanup', async () => {
       mockGetAuditDao.mockReturnValue({
         findByCursor: jest.fn(async () => ({ data: [], hasMore: false })),
         deleteOlderThan: jest.fn(async () => 0),
@@ -364,15 +364,20 @@ describe('auditService & transactional audit foundation', () => {
 
       const unregister = registerAuthorizationEvaluator({
         id: 'test-audit-read-delegation',
-        applies: (req) => req.action === 'audit.read' || req.action === 'audit.manage',
+        applies: (req) =>
+          req.action === 'audit.read' ||
+          req.action === 'audit.export' ||
+          req.action === 'audit.manage',
         evaluate: (req) => {
+          const username = req.subject.principal?.username;
           const allowed =
-            req.action === 'audit.read' && req.subject.principal?.username === 'auditor';
+            (req.action === 'audit.read' && (username === 'auditor' || username === 'exporter')) ||
+            (req.action === 'audit.export' && username === 'exporter');
           return {
             allowed,
             effect: allowed ? 'allow' : 'deny',
             mode: 'managed',
-            reason: allowed ? 'delegated-audit-read' : 'denied-by-test-evaluator',
+            reason: allowed ? 'delegated-audit-permission' : 'denied-by-test-evaluator',
             evaluatorId: 'test-audit-read-delegation',
           };
         },
@@ -388,12 +393,19 @@ describe('auditService & transactional audit foundation', () => {
         expect(listRes.status).toBe(200);
         expect(listRes.body.data).toEqual([]);
 
-        const exportRes = await request(auditorApp).get('/api/audit/export?format=jsonl');
-        expect(exportRes.status).toBe(200);
-        expect(exportRes.headers['x-audit-export-count']).toBe('0');
+        // Delegated audit.read alone must not permit audit export or cleanup
+        const auditorExportRes = await request(auditorApp).get('/api/audit/export?format=jsonl');
+        expect(auditorExportRes.status).toBe(403);
 
         const cleanupRes = await request(auditorApp).delete('/api/audit/cleanup');
         expect(cleanupRes.status).toBe(403);
+
+        // Explicit audit.export permission permits export while keeping cleanup protected
+        const exporterApp = makeAuthedApp(false, 'exporter');
+        const exportRes = await request(exporterApp).get('/api/audit/export?format=jsonl');
+        expect(exportRes.status).toBe(200);
+        expect(exportRes.headers['x-audit-export-count']).toBe('0');
+        expect((await request(exporterApp).delete('/api/audit/cleanup')).status).toBe(403);
 
         const viewerApp = makeAuthedApp(false, 'viewer');
         expect((await request(viewerApp).get('/api/audit/available')).status).toBe(403);

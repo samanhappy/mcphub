@@ -78,7 +78,7 @@ const parseAuditFilterFromQuery = (req: Request, res: Response): IAuditEventFilt
 const requireAuditPermission = async (
   req: Request,
   res: Response,
-  action: Extract<AuthorizationAction, 'audit.read' | 'audit.manage'>,
+  action: Extract<AuthorizationAction, 'audit.read' | 'audit.export' | 'audit.manage'>,
 ): Promise<boolean> => {
   try {
     const decision = await authorizationEngine.evaluate({
@@ -183,7 +183,7 @@ export const getAuditEvents = async (req: Request, res: Response): Promise<void>
  * Export configuration audit events as JSONL or CSV (bounded to AUDIT_EXPORT_MAX_ROWS).
  */
 export const exportAuditEventsHandler = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAuditPermission(req, res, 'audit.read'))) return;
+  if (!(await requireAuditPermission(req, res, 'audit.export'))) return;
 
   if (!isAuditLoggingEnabled()) {
     res.status(404).json({
