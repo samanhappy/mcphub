@@ -1720,6 +1720,8 @@
     "serverNotFound": "服务器未找到",
     "serverNotFoundMessage": "无法找到与此授权请求关联的服务器。",
     "sessionExpiredMessage": "授权会话可能已过期。请重新进行授权。",
+    "linkExpired": "授权链接已过期",
+    "linkExpiredMessage": "此授权链接已过期。请重新连接服务器并点击进行OAuth授权。",
     "authorizationSuccessful": "授权成功",
     "server": "服务器",
     "status": "状态",

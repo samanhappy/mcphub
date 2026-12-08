@@ -1715,6 +1715,8 @@
     "serverNotFound": "Sunucu Bulunamadı",
     "serverNotFoundMessage": "Bu yetkilendirme isteğiyle ilişkili sunucu bulunamadı.",
     "sessionExpiredMessage": "Yetkilendirme oturumunun süresi dolmuş olabilir. Lütfen tekrar yetkilendirmeyi deneyin.",
+    "linkExpired": "Yetkilendirme Bağlantısının Süresi Doldu",
+    "linkExpiredMessage": "Bu yetkilendirme bağlantısının süresi doldu. Lütfen sunucuyu yeniden bağlayıp tekrar yetkilendirin.",
     "authorizationSuccessful": "Yetkilendirme Başarılı",
     "server": "Sunucu",
     "status": "Durum",
