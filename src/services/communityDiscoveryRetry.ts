@@ -16,6 +16,14 @@ export type DiscoveryFailureKind =
   | 'cancelled'
   | 'other';
 
+// The wrapper can preserve a finite, non-secret category without retaining the
+// raw upstream error. A WeakMap avoids serializing the category or cause.
+const safeCategories = new WeakMap<object, DiscoveryFailureKind>();
+
+export function rememberDiscoveryFailure(safeError: Error, original: unknown): void {
+  safeCategories.set(safeError, discoveryFailureKind(original));
+}
+
 type ErrorRecord = {
   status?: unknown;
   statusCode?: unknown;
@@ -27,6 +35,8 @@ type ErrorRecord = {
 
 export function discoveryFailureKind(error: unknown): DiscoveryFailureKind {
   if (!error || typeof error !== 'object') return 'other';
+  const remembered = safeCategories.get(error);
+  if (remembered !== undefined) return remembered;
   const record = error as ErrorRecord;
   if (record.name === 'AbortError' || record.name === 'TimeoutError' && record.code === 'ABORT_ERR') {
     return 'cancelled';

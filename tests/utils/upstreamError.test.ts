@@ -3,6 +3,7 @@ import {
   isUpstreamConnectionFailure,
 } from '../../src/utils/upstreamError.js';
 import { safeStringify } from '../../src/utils/serialization.js';
+import { discoveryFailureKind, retryToolDiscovery } from '../../src/services/communityDiscoveryRetry.js';
 
 const config = {
   credentialTemplate: [{ target: 'headers' as const, name: 'Authorization' }],
@@ -87,4 +88,27 @@ test('redacts opaque authorization values even when the scheme is omitted by the
   );
   expect(failure.message).toContain('Rejected');
   expect(failure.message).not.toContain('opaque-auth-value');
+});
+
+test.each([
+  [503, 'transient-http', 2],
+  [429, 'rate-limit', 1],
+  [401, 'authorization', 1],
+  [403, 'authorization', 1],
+  [404, 'other', 1],
+] as const)('retains a safe retry category for personal HTTP %i', async (status, kind, attempts) => {
+  const raw = Object.assign(new Error('opaque secret'), {
+    status,
+    response: { data: { token: 'body-secret' } },
+  });
+  const safe = createUpstreamRequestError('github', 'listTools', raw, config);
+  expect(discoveryFailureKind(safe)).toBe(kind);
+  expect(safe).not.toHaveProperty('cause');
+  expect(safeStringify(safe)).not.toMatch(/opaque secret|body-secret/);
+  const list = jest.fn().mockRejectedValue(safe);
+  await expect(retryToolDiscovery(list, {
+    current: () => true,
+    pause: async () => {},
+  })).rejects.toBe(safe);
+  expect(list).toHaveBeenCalledTimes(attempts);
 });
