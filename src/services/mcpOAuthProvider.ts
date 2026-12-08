@@ -1,6 +1,7 @@
 import { oauthServerMetadataSchema } from '../utils/oauthServerMetadata.js';
 import {
   applyAuthorizationParams,
+  defaultOfflineScope,
   validateAuthorizationParams,
 } from '../utils/oauthAuthorizationParams.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
@@ -199,19 +200,21 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           ? 'client_secret_post'
           : 'none';
 
-    // `oauth.scopes` is `string[] | undefined`: `undefined` means "not configured/detected",
-    // `[]` means the upstream server explicitly publishes no scopes and should get none. Using
-    // `||` here would treat `''` (from an empty array) the same as "unset" and always fall back
-    // to 'openid', which zero-scope authorization servers commonly reject (see #1227).
-    const configuredScopes = this.serverConfig.oauth?.scopes;
+    const grantTypes = metadata.grant_types || ['authorization_code', 'refresh_token'];
+
     const scope =
-      metadata.scope || (configuredScopes !== undefined ? configuredScopes.join(' ') : 'openid');
+      metadata.scope ||
+      (this.serverConfig.oauth?.scopes?.join(' ') ??
+        defaultOfflineScope(
+          this._discoveryState?.authorizationServerMetadata?.scopes_supported,
+          grantTypes,
+        ));
 
     return {
       ...metadata, // Include any additional custom metadata
       client_name: metadata.client_name || `MCPHub - ${this.serverName}`,
       redirect_uris: redirectUris,
-      grant_types: metadata.grant_types || ['authorization_code', 'refresh_token'],
+      grant_types: grantTypes,
       response_types: metadata.response_types || ['code'],
       token_endpoint_auth_method: tokenEndpointAuthMethod,
       scope,
@@ -976,7 +979,7 @@ const prepopulateScopesIfMissing = async (
     // `scopes !== undefined`: persist and honor an explicitly empty result too (see #1227).
     if (scopes !== undefined) {
       // Update the in-memory config first: if the DAO write below throws, this connection
-      // attempt still proceeds with the correct scopes instead of falling back to 'openid'.
+      // attempt still proceeds with the correct scopes instead of requesting no scope.
       if (!serverConfig.oauth) {
         serverConfig.oauth = {};
       }
