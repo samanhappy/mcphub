@@ -116,6 +116,32 @@ describe('QuickJsWorkerSandboxRunner', () => {
     ]);
   });
 
+  it('forwards raw search options from sandbox code to the bridge for central validation and budget accounting', async () => {
+    const search = jest.fn(async () => []);
+
+    const result = await runner.run({
+      code: `
+        await tools.search('pull requests', { limit: 3, tags: ['source'], servers: ['github'] });
+        await tools.search('pull requests', { tags: [] });
+        await tools.search('pull requests', { limit: '3', tags: [] });
+        await tools.search('pull requests', ['source']);
+        await tools.search('pull requests', { tag: 'source' });
+        return 'ok';
+      `,
+      limits: baseLimits,
+      bridge: { ...noopBridge, search },
+    });
+
+    expect(result.value).toBe('ok');
+    expect(search.mock.calls).toEqual([
+      ['pull requests', { limit: 3, tags: ['source'], servers: ['github'] }],
+      ['pull requests', { tags: [] }],
+      ['pull requests', { limit: '3', tags: [] }],
+      ['pull requests', ['source']],
+      ['pull requests', { tag: 'source' }],
+    ]);
+  });
+
   it('keeps the documented error kind for an uncaught sandbox error', async () => {
     const bridge: CodeSandboxBridge = {
       search: async () => [],

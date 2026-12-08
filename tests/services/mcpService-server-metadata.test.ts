@@ -131,7 +131,10 @@ jest.mock('../../src/config/index.js', () => ({
 import {
   cleanupAllServers,
   getMcpServer,
+  getServerByName,
   getServersInfo,
+  handleListToolsRequest,
+  initializeClientsFromSettings,
   initUpstreamServers,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
@@ -799,5 +802,124 @@ describe('mcpService initialize metadata', () => {
         ]),
       }),
     ]);
+  });
+
+  it('preserves cached startOnDemand tools when only tags or metadata links change on reload', async () => {
+    const cachedTool = {
+      name: 'lazy-weather::forecast',
+      description: 'Cached forecast',
+      inputSchema: { type: 'object', properties: {} },
+    };
+    const baseConfig = {
+      name: 'lazy-weather',
+      type: 'stdio' as const,
+      command: 'node',
+      args: ['server.js'],
+      enabled: true,
+      startOnDemand: true,
+      tags: ['old-tag'],
+    };
+    setServerInfosForTest([
+      {
+        name: 'lazy-weather',
+        status: 'disconnected',
+        enabled: true,
+        error: null,
+        tools: [cachedTool],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: { ...baseConfig },
+      },
+    ]);
+    mockFindAll.mockResolvedValue([
+      {
+        ...baseConfig,
+        tags: ['new-tag'],
+        repositoryUrl: 'https://github.com/example/weather',
+      },
+    ]);
+
+    await initializeClientsFromSettings(false);
+
+    const updated = getServerByName('lazy-weather');
+    expect(mockClient.connect).not.toHaveBeenCalled();
+    expect(updated?.tools.map((t) => t.name)).toEqual(['lazy-weather::forecast']);
+    expect(updated?.config?.tags).toEqual(['new-tag']);
+    expect(updated?.config?.repositoryUrl).toBe('https://github.com/example/weather');
+  });
+
+  it('applies replica scope visibility and metadata on handleListToolsRequest', async () => {
+    const previousReplicaMode = process.env.MCPHUB_REPLICA_MODE;
+    process.env.MCPHUB_REPLICA_MODE = 'true';
+    try {
+      const liveTool = {
+        name: 'weather-server::forecast',
+        description: 'Forecast',
+        inputSchema: { type: 'object', properties: {} },
+      };
+      setServerInfosForTest([
+        {
+          name: 'weather-server',
+          status: 'connected',
+          enabled: true,
+          error: null,
+          visibility: 'public',
+          tools: [liveTool],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          config: {
+            type: 'stdio',
+            command: 'node',
+            args: ['server.js'],
+            tags: ['stale'],
+            tools: {},
+          },
+        },
+      ]);
+
+      mockFilterData.mockImplementation((items: any[]) =>
+        items.filter((item) => item.visibility === 'public'),
+      );
+      mockFindAll.mockResolvedValue([
+        {
+          name: 'weather-server',
+          type: 'stdio',
+          command: 'node',
+          args: ['server.js'],
+          enabled: true,
+          visibility: 'public',
+          tags: ['live'],
+          tools: { 'weather-server::forecast': { enabled: true } },
+        },
+      ]);
+
+      const firstList = await handleListToolsRequest({}, { sessionId: 's1' });
+      expect(firstList.tools.map((t: any) => t.name)).toEqual(['weather-server::forecast']);
+
+      // When another replica hides the server, handleListToolsRequest observes live DAO visibility immediately.
+      mockFindAll.mockResolvedValue([
+        {
+          name: 'weather-server',
+          type: 'stdio',
+          command: 'node',
+          args: ['server.js'],
+          enabled: true,
+          visibility: 'private',
+          tags: ['live'],
+          tools: { 'weather-server::forecast': { enabled: true } },
+        },
+      ]);
+
+      const secondList = await handleListToolsRequest({}, { sessionId: 's1' });
+      expect(secondList.tools).toEqual([]);
+    } finally {
+      if (previousReplicaMode === undefined) {
+        delete process.env.MCPHUB_REPLICA_MODE;
+      } else {
+        process.env.MCPHUB_REPLICA_MODE = previousReplicaMode;
+      }
+    }
   });
 });

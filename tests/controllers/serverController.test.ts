@@ -1,4 +1,9 @@
 import { Request, Response } from 'express';
+import {
+  flushAfterCommitHooks,
+  markTransactionAborted,
+  runInDatabaseTransaction,
+} from '../../src/db/transactionContext.js';
 
 const mockServerDao = {
   findById: jest.fn(),
@@ -60,6 +65,8 @@ const mockCloseServer = jest.fn();
 const mockToggleServerStatus = jest.fn();
 const mockReconnectServer = jest.fn();
 const mockUpdateServerInfoVisibility = jest.fn();
+const mockUpdateServerInfoMetadata = jest.fn();
+const mockSyncServerMetadataEmbedding = jest.fn();
 const mockGetServersInfo = jest.fn();
 const mockGetCurrentUser = jest.fn();
 const mockDisconnectUpstreamOAuth = jest.fn();
@@ -95,6 +102,10 @@ jest.mock('../../src/services/mcpService.js', () => ({
   reconnectServer: mockReconnectServer,
   updateServerInfoVisibility: jest.fn((...args: unknown[]) =>
     mockUpdateServerInfoVisibility(...args),
+  ),
+  updateServerInfoMetadata: jest.fn((...args: unknown[]) => mockUpdateServerInfoMetadata(...args)),
+  syncServerMetadataEmbedding: jest.fn((...args: unknown[]) =>
+    mockSyncServerMetadataEmbedding(...args),
   ),
 }));
 
@@ -1120,36 +1131,54 @@ describe('serverController - updateSystemConfig', () => {
   });
 
   it('updates remembered OAuth consent settings without unrelated config fields', async () => {
-    mockRequest.body = { oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime: 86400 } };
+    mockRequest.body = {
+      oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime: 86400 },
+    };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);
-    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(expect.objectContaining({
-      oauthServer: expect.objectContaining({ alwaysShowApprovalScreen: false, approvalLifetime: 86400 }),
-    }));
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        oauthServer: expect.objectContaining({
+          alwaysShowApprovalScreen: false,
+          approvalLifetime: 86400,
+        }),
+      }),
+    );
   });
 
-  it.each([0, -1, 1.5, Infinity, 31536001, '86400', null])('rejects invalid OAuth approval lifetimes (%s)', async (approvalLifetime) => {
-    mockRequest.body = { oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime } };
-    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
-    expect(mockStatus).toHaveBeenCalledWith(400);
-    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
-  });
-
-  it.each([['  Team MCP  ', 'Team MCP'], ['   ', ''], ['x'.repeat(100), 'x'.repeat(100)]])(
-    'saves a trimmed dashboard name and allows resetting it', async (dashboardName, expected) => {
-      mockRequest.body = { dashboardName };
+  it.each([0, -1, 1.5, Infinity, 31536001, '86400', null])(
+    'rejects invalid OAuth approval lifetimes (%s)',
+    async (approvalLifetime) => {
+      mockRequest.body = { oauthServer: { alwaysShowApprovalScreen: false, approvalLifetime } };
       await updateSystemConfig(mockRequest as Request, mockResponse as Response);
-      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(expect.objectContaining({
-        dashboardName: expected, routing: expect.any(Object),
-      }));
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
     },
   );
 
-  it.each([null, 42, {}, 'x'.repeat(101)])('rejects invalid dashboard names (%s)', async (dashboardName) => {
-    mockRequest.body = { dashboardName, nameSeparator: '_' };
+  it.each([
+    ['  Team MCP  ', 'Team MCP'],
+    ['   ', ''],
+    ['x'.repeat(100), 'x'.repeat(100)],
+  ])('saves a trimmed dashboard name and allows resetting it', async (dashboardName, expected) => {
+    mockRequest.body = { dashboardName };
     await updateSystemConfig(mockRequest as Request, mockResponse as Response);
-    expect(mockStatus).toHaveBeenCalledWith(400);
-    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dashboardName: expected,
+        routing: expect.any(Object),
+      }),
+    );
   });
+
+  it.each([null, 42, {}, 'x'.repeat(101)])(
+    'rejects invalid dashboard names (%s)',
+    async (dashboardName) => {
+      mockRequest.body = { dashboardName, nameSeparator: '_' };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([true, false])('saves tool-name compatibility=%s', async (normalizeToolNames) => {
     mockRequest.body = { normalizeToolNames };
@@ -2264,10 +2293,160 @@ describe('serverController - updateServer', () => {
     );
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
     expect(mockNotifyToolChanged).not.toHaveBeenCalled();
+    expect(mockUpdateServerInfoMetadata).toHaveBeenCalledWith(
+      'test-server',
+      expect.objectContaining({ tags: ['db', 'prod'] }),
+    );
+    expect(mockSyncServerMetadataEmbedding).toHaveBeenCalledWith('test-server');
+    expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockJson).toHaveBeenCalledWith({
       success: true,
       message: 'Server updated successfully',
     });
+  });
+
+  it('clears runtime tags and re-syncs the server embedding when tags are removed (#1506)', async () => {
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      tags: [],
+      visibility: 'private',
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      tags: ['db'],
+    });
+
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    expect(mockUpdateServerInfoMetadata).toHaveBeenCalledWith(
+      'test-server',
+      expect.objectContaining({ tags: undefined }),
+    );
+    expect(mockSyncServerMetadataEmbedding).toHaveBeenCalledWith('test-server');
+    expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
+  });
+
+  it('does not re-sync the server embedding when tags and description are unchanged', async () => {
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      tags: ['db'],
+      visibility: 'private',
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      tags: ['db'],
+    });
+
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    expect(mockUpdateServerInfoMetadata).toHaveBeenCalled();
+    expect(mockSyncServerMetadataEmbedding).not.toHaveBeenCalled();
+  });
+
+  it('preserves env-expanded runtime description on tags-only fast-path edit', async () => {
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      description: 'Endpoint ${ENV_NAME}',
+      tags: ['prod'],
+      visibility: 'private',
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      description: 'Endpoint ${ENV_NAME}',
+      tags: ['staging'],
+    });
+    mockGetServerByName.mockReturnValue({
+      name: 'test-server',
+      config: { description: 'Endpoint production' },
+    });
+
+    try {
+      await updateServer(mockRequest as Request, mockResponse as Response);
+
+      expect(mockUpdateServerInfoMetadata).toHaveBeenCalledWith(
+        'test-server',
+        expect.objectContaining({
+          tags: ['prod'],
+          description: 'Endpoint production',
+        }),
+      );
+      expect(mockSyncServerMetadataEmbedding).toHaveBeenCalledWith('test-server');
+    } finally {
+      mockGetServerByName.mockReset();
+    }
+  });
+
+  it('defers fast-path runtime effects until transaction commit and skips on aborted transaction', async () => {
+    const baseServer = {
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      tags: ['old'],
+    };
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      tags: ['new'],
+      visibility: 'private',
+    };
+    mockServerDao.findById.mockResolvedValue(baseServer);
+
+    const activeRunner = { isTransactionActive: true, manager: {} } as any;
+    const { result, lifecycle } = runInDatabaseTransaction(activeRunner, () =>
+      updateServer(mockRequest as Request, mockResponse as Response),
+    );
+    await result;
+
+    // Before the transaction commits and flushes post-commit hooks, runtime state and embeddings stay untouched.
+    expect(mockUpdateServerInfoMetadata).not.toHaveBeenCalled();
+    expect(mockSyncServerMetadataEmbedding).not.toHaveBeenCalled();
+    expect(mockBroadcastToolListChanged).not.toHaveBeenCalled();
+
+    await flushAfterCommitHooks(lifecycle);
+
+    expect(mockUpdateServerInfoMetadata).toHaveBeenCalledWith(
+      'test-server',
+      expect.objectContaining({ tags: ['new'] }),
+    );
+    expect(mockSyncServerMetadataEmbedding).toHaveBeenCalledWith('test-server');
+    expect(mockBroadcastToolListChanged).toHaveBeenCalledTimes(1);
+
+    jest.clearAllMocks();
+    mockServerDao.findById.mockResolvedValue(baseServer);
+    const { result: abortedResult, lifecycle: abortedLifecycle } = runInDatabaseTransaction(
+      activeRunner,
+      () => {
+        markTransactionAborted();
+        return updateServer(mockRequest as Request, mockResponse as Response);
+      },
+    );
+    await abortedResult;
+    await flushAfterCommitHooks(abortedLifecycle);
+
+    expect(mockUpdateServerInfoMetadata).not.toHaveBeenCalled();
+    expect(mockSyncServerMetadataEmbedding).not.toHaveBeenCalled();
+    expect(mockBroadcastToolListChanged).not.toHaveBeenCalled();
   });
 
   it('rejects malformed tags with a 400 before touching the runtime (#1506)', async () => {
@@ -4265,7 +4444,6 @@ describe('batchToggleTools', () => {
     expect(mockServerDao.updateTools).not.toHaveBeenCalled();
   });
 });
-
 
 describe('admin-controlled authorization relay', () => {
   const config = {

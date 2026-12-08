@@ -79,6 +79,7 @@ jest.mock('openai', () => ({
 }));
 
 import {
+  buildServerSearchableText,
   buildToolSetHash,
   clearQueryEmbeddingCache,
   removeServerToolEmbeddings,
@@ -574,6 +575,70 @@ describe('vectorSearchService', () => {
         ),
       ).toBe(true);
     });
+
+    it('discards a server metadata batch when server tags change during generation', async () => {
+      const { started, resume } = pauseGeneration();
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        enabled: true,
+        tags: ['old'],
+      });
+      mockVectorRepository.findEmbeddingStatus.mockResolvedValueOnce(null);
+
+      const sync = saveToolsAsVectorEmbeddings('redis', [], {
+        partial: true,
+        serverMetadataOnly: true,
+      });
+      await started;
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        enabled: true,
+        tags: ['new'],
+      });
+      resume();
+      await sync;
+
+      expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
+    });
+
+    it('persists current tool embeddings and skips only the stale server row when tags change mid-sync', async () => {
+      const { started, resume } = pauseGeneration();
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        description: 'Fast store',
+        enabled: true,
+        tags: ['old'],
+      });
+      mockVectorRepository.findEmbeddingStatus.mockResolvedValue(null);
+
+      const sync = saveToolsAsVectorEmbeddings('redis', [tool]);
+      await started;
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        description: 'Fast store',
+        enabled: true,
+        tags: ['new'],
+      });
+      resume();
+      await sync;
+
+      expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+        'tool',
+        'redis:redis-get',
+        expect.any(String),
+        expect.any(Array),
+        expect.any(Object),
+        'text-embedding-3-small',
+      );
+      expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalledWith(
+        'server',
+        'redis',
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+      );
+    });
   });
 
   it('preserves sibling embeddings during a partial tool update', async () => {
@@ -672,6 +737,71 @@ describe('vectorSearchService', () => {
         expect.any(Object),
         'text-embedding-3-small',
       );
+    });
+
+    it('saves only the server row when its tags changed and tools are current', async () => {
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        description: 'Fast in-memory data store and cache',
+        tags: [' Cache ', 'cache', 'db'],
+      });
+      mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+        { contentId: 'redis:redis-get', textContent: 'redis-get Get a cache value key' },
+      ]);
+
+      await saveToolsAsVectorEmbeddings('redis', [getTool] as any, { partial: true });
+
+      expect(savedToolIds()).toEqual([]);
+      expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(1);
+      expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+        'server',
+        'redis',
+        'redis Fast in-memory data store and cache Cache db',
+        expect.any(Array),
+        {
+          serverName: 'redis',
+          description: 'Fast in-memory data store and cache',
+          tags: ['Cache', 'db'],
+        },
+        'text-embedding-3-small',
+      );
+    });
+
+    it('refreshes only the server row for an empty metadata-only partial update', async () => {
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        description: 'Fast in-memory data store and cache',
+        tags: ['db'],
+      });
+
+      await saveToolsAsVectorEmbeddings('redis', [], {
+        partial: true,
+        serverMetadataOnly: true,
+      });
+
+      expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(1);
+      expect(mockVectorRepository.saveEmbedding.mock.calls[0][0]).toBe('server');
+      expect(mockVectorRepository.deleteByServerName).not.toHaveBeenCalled();
+      expect(mockVectorRepository.deleteStaleToolEmbeddings).not.toHaveBeenCalled();
+    });
+
+    it('skips an empty metadata-only partial update when the server row is current', async () => {
+      await saveToolsAsVectorEmbeddings('redis', [], {
+        partial: true,
+        serverMetadataOnly: true,
+      });
+
+      expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('buildServerSearchableText', () => {
+    it('appends normalized tags and stays unchanged without tags', () => {
+      expect(buildServerSearchableText('redis', 'Cache', [' db ', 'DB', 'prod'])).toBe(
+        'redis Cache db prod',
+      );
+      expect(buildServerSearchableText('redis', 'Cache')).toBe('redis Cache');
+      expect(buildServerSearchableText('redis', null, [])).toBe('redis');
     });
   });
 

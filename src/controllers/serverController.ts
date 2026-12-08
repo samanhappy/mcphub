@@ -18,6 +18,7 @@ import {
 } from '../services/credentialBindingService.js';
 import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
+import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
 import {
   ApiResponse,
@@ -49,6 +50,8 @@ import {
   waitForServerConnect,
   reinstallServer,
   updateServerInfoVisibility,
+  updateServerInfoMetadata,
+  syncServerMetadataEmbedding,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
@@ -78,6 +81,7 @@ import { refreshSharedOAuthAfterReload } from '../services/sharedOAuthFlowServic
 import {
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
+  normalizeTagList,
 } from '../utils/serverConfigPersistence.js';
 import {
   hasConnectionRelevantChange,
@@ -1422,6 +1426,34 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           normalizedConfig.sharedWithUsers,
           normalizedConfig.sharedWithUserGroups,
         );
+        // The DAO merges, so a key absent from the request keeps its stored value;
+        // tags are always present (normalized to undefined when cleared).
+        const pick = <K extends 'description' | 'repositoryUrl' | 'documentationUrl'>(key: K) =>
+          key in normalizedConfig ? normalizedConfig[key] : updatedServer[key];
+        const nextDescription = pick('description');
+        const runtimeDescription = getServerByName(finalName)?.config?.description;
+        const descriptionChanged =
+          (existingServer.description ?? '').trim() !== (nextDescription ?? '').trim();
+        const metadata = {
+          tags: normalizedConfig.tags,
+          // Preserve an env-expanded runtime description when description was not edited so replica reconciliation stays identical.
+          description:
+            !descriptionChanged && nextDescription !== undefined && runtimeDescription !== undefined
+              ? runtimeDescription
+              : nextDescription,
+          repositoryUrl: pick('repositoryUrl'),
+          documentationUrl: pick('documentationUrl'),
+        };
+        updateServerInfoMetadata(finalName, metadata);
+        if (
+          !isDeepStrictEqual(
+            normalizeTagList(existingServer.tags),
+            normalizeTagList(metadata.tags),
+          ) ||
+          descriptionChanged
+        ) {
+          syncServerMetadataEmbedding(finalName);
+        }
         broadcastToolListChanged();
       });
 

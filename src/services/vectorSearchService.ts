@@ -14,6 +14,7 @@ import {
   type SmartRoutingConfig,
 } from '../utils/smartRouting.js';
 import { filterModelVisibleTools } from '../utils/mcpApps.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { toFloat32Array } from '../utils/base64.js';
 import {
   truncateToTokenLimit,
@@ -1262,8 +1263,11 @@ export const buildToolSetHash = (tools: Tool[], documentPrefix = ''): string => 
   }).toString('hex');
 };
 
-const buildServerSearchableText = (serverName: string, description?: string | null): string =>
-  [serverName, description || ''].filter(Boolean).join(' ');
+export const buildServerSearchableText = (
+  serverName: string,
+  description?: string | null,
+  tags?: readonly string[] | null,
+): string => [serverName, description || '', ...normalizeTagList(tags)].filter(Boolean).join(' ');
 
 const parseEmbeddingMetadata = (metadata: unknown): Record<string, any> | null => {
   if (!metadata) {
@@ -1373,6 +1377,8 @@ export const saveToolsAsVectorEmbeddings = async (
     reportProgress?: boolean;
     // Partial updates must never remove tools omitted from this request.
     partial?: boolean;
+    // With `partial` and no tools, refresh only the server embedding row.
+    serverMetadataOnly?: boolean;
   } = {},
 ): Promise<void> => {
   tools = filterModelVisibleTools(tools);
@@ -1404,9 +1410,11 @@ export const saveToolsAsVectorEmbeddings = async (
 
   try {
     if (tools.length === 0) {
-      if (options.partial) return;
-      await removeServerToolEmbeddings(serverName);
-      return;
+      if (options.partial && !options.serverMetadataOnly) return;
+      if (!options.partial) {
+        await removeServerToolEmbeddings(serverName);
+        return;
+      }
     }
 
     const smartRoutingConfig = { ...(await getSmartRoutingConfig()) };
@@ -1426,7 +1434,12 @@ export const saveToolsAsVectorEmbeddings = async (
     const serverConfig = await getServerDao().findById(serverName);
     if (!serverConfig || serverConfig.enabled === false || batch.invalidated) return;
     const serverDescription = serverConfig.description || '';
-    const serverSearchableText = buildServerSearchableText(serverName, serverDescription);
+    const serverTags = normalizeTagList(serverConfig.tags);
+    const serverSearchableText = buildServerSearchableText(
+      serverName,
+      serverDescription,
+      serverTags,
+    );
 
     const expectedContentIds = tools
       .map((tool) => `${serverName}:${tool.name}`)
@@ -1440,18 +1453,21 @@ export const saveToolsAsVectorEmbeddings = async (
     if (options.partial && isDatabaseConnected()) {
       try {
         const partialRepo = getRepositoryFactory('vectorEmbeddings')() as VectorEmbeddingRepository;
-        const existingText = new Map(
-          (
-            await partialRepo.getToolIdentityByServerNameAndModel(
-              serverName,
-              persistedEmbeddingModel,
-            )
-          ).map((item) => [item.contentId, item.textContent]),
-        );
-        const staleTools = tools.filter(
-          (tool) =>
-            existingText.get(`${serverName}:${tool.name}`) !== buildToolSearchableText(tool),
-        );
+        let staleTools: Tool[] = [];
+        if (!(tools.length === 0 && options.serverMetadataOnly)) {
+          const existingText = new Map(
+            (
+              await partialRepo.getToolIdentityByServerNameAndModel(
+                serverName,
+                persistedEmbeddingModel,
+              )
+            ).map((item) => [item.contentId, item.textContent]),
+          );
+          staleTools = tools.filter(
+            (tool) =>
+              existingText.get(`${serverName}:${tool.name}`) !== buildToolSearchableText(tool),
+          );
+        }
         const serverEmbStatus = await partialRepo.findEmbeddingStatus('server', serverName);
         const hasCurrentServerEmbedding =
           serverEmbStatus?.model === persistedEmbeddingModel &&
@@ -1619,6 +1635,23 @@ export const saveToolsAsVectorEmbeddings = async (
         emitProgress(toolEmbeddings.length, 'error');
         return false;
       }
+      const latestServerText = buildServerSearchableText(
+        serverName,
+        currentServer.description || '',
+        normalizeTagList(currentServer.tags),
+      );
+      const serverMetadataStale = latestServerText !== serverSearchableText;
+      if (serverMetadataStale && toolEmbeddings.length === 0) {
+        logger.log('[Embedding] Discarding stale server metadata batch', { serverName });
+        emitProgress(toolEmbeddings.length, 'error');
+        return false;
+      }
+      if (serverMetadataStale) {
+        logger.log(
+          '[Embedding] Skipping stale server row while persisting current tool embeddings',
+          { serverName },
+        );
+      }
       if (configIdentity !== embeddingConfigIdentity(await getSmartRoutingConfig())) {
         throw new Error(
           'Embedding configuration changed during generation; discarding stale batch',
@@ -1631,7 +1664,7 @@ export const saveToolsAsVectorEmbeddings = async (
 
       // Check DB vector dimensions exactly once for the whole batch (all embeddings
       // produced by the same model always share the same dimension count).
-      if (toolEmbeddings.length > 0 || serverEmbedding.length > 0) {
+      if (toolEmbeddings.length > 0 || (!serverMetadataStale && serverEmbedding.length > 0)) {
         vectorDimensionsReset = await checkDatabaseVectorDimensions(
           toolEmbeddings[0]?.embedding.length ?? serverEmbedding.length,
         );
@@ -1669,17 +1702,20 @@ export const saveToolsAsVectorEmbeddings = async (
         }
       }
 
-      await vectorRepository.saveEmbedding(
-        'server',
-        serverName,
-        serverSearchableText,
-        serverEmbedding,
-        {
+      if (!serverMetadataStale) {
+        await vectorRepository.saveEmbedding(
+          'server',
           serverName,
-          description: serverDescription,
-        },
-        persistedEmbeddingModel,
-      );
+          serverSearchableText,
+          serverEmbedding,
+          {
+            serverName,
+            description: serverDescription,
+            ...(serverTags.length > 0 ? { tags: serverTags } : {}),
+          },
+          persistedEmbeddingModel,
+        );
+      }
 
       return true;
     });

@@ -6,6 +6,8 @@ import * as vectorSearchService from './vectorSearchService.js';
 export interface ServerSyncOptions {
   reportProgress?: boolean;
   partial?: boolean;
+  /** With `partial` and no tools, refresh only the server embedding row. */
+  serverMetadataOnly?: boolean;
   /**
    * Keep this sync queued across routine generation bumps (e.g., personal-
    * credential partial syncs that a global full resync cannot rediscover).
@@ -293,6 +295,9 @@ export class EmbeddingSyncScheduler {
     if (options?.partial !== undefined) {
       saveOptions.partial = options.partial;
     }
+    if (options?.serverMetadataOnly) {
+      saveOptions.serverMetadataOnly = true;
+    }
 
     // Scan backwards from the tail for this server, stopping at any barrier
     // (server-cleanup, tool-removal, full-resync, or index-clear) so causal
@@ -342,6 +347,9 @@ export class EmbeddingSyncScheduler {
           candidate.tools = mergeToolByName(candidate.tools, tools);
           if (saveOptions.reportProgress) {
             candidate.options.reportProgress = true;
+          }
+          if (saveOptions.serverMetadataOnly) {
+            candidate.options.serverMetadataOnly = true;
           }
           candidate.preserveAcrossGeneration =
             candidate.preserveAcrossGeneration || preserveAcrossGeneration;
@@ -453,6 +461,9 @@ export class EmbeddingSyncScheduler {
             priorTools.push(...candidate.tools);
             if (candidate.options.reportProgress) {
               inheritedReportProgress = true;
+            }
+            if (candidate.options.serverMetadataOnly) {
+              saveOptions.serverMetadataOnly = true;
             }
           }
           logger.log('[EmbeddingScheduler] merge', {
@@ -886,7 +897,10 @@ export class EmbeddingSyncScheduler {
         const preparedTools = job.prepareTools
           ? await job.prepareTools(job.serverName, job.tools)
           : job.tools;
-        if (preparedTools.length === 0) {
+        if (
+          preparedTools.length === 0 &&
+          !(job.options.partial && job.options.serverMetadataOnly)
+        ) {
           if (job.options.partial) {
             return;
           }
