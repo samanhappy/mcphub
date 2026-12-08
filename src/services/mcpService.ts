@@ -68,6 +68,7 @@ import { withKeyedLock, withLockConnection, withReplicaLock } from './replicaLoc
 import type { ToolPolicyAudit } from '../types/index.js';
 import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
+import { discoveryFailureKind, retryToolDiscovery } from './communityDiscoveryRetry.js';
 import {
   hasPersonalOAuth,
   PersonalOAuthContext,
@@ -98,7 +99,6 @@ import {
   shouldExposeSkillTools,
 } from './mcpSkillTools.js';
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
-import { discoveryFailureKind, retryToolDiscovery } from './communityDiscoveryRetry.js';
 import { LegacyMcpClient } from '../clients/legacyMcpClient.js';
 import {
   getElicitationCapabilities,
