@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -76,6 +76,7 @@ async function prepareUpload(files: File[]) {
 }
 
 type SkillImport = { catalogUrl?: string };
+type SkillImportSource = HostedSkill['source']['type'] | 'archive';
 
 function SkillImportDialog({
   target,
@@ -88,9 +89,7 @@ function SkillImportDialog({
 }) {
   const { t } = useTranslation();
   const { catalogUrl } = target;
-  const [source, setSource] = useState<HostedSkill['source']['type']>(
-    catalogUrl ? 'skills-sh' : 'directory',
-  );
+  const [source, setSource] = useState<SkillImportSource>(catalogUrl ? 'skills-sh' : 'directory');
   const [url, setUrl] = useState(catalogUrl ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -116,6 +115,15 @@ function SkillImportDialog({
           setError(t('skills.invalidDirectory'));
           return;
         }
+        response = await apiRequest('/skills', { method: 'POST', body });
+      } else if (source === 'archive') {
+        const archive = files[0];
+        if (!archive) {
+          setError(t('skills.invalidArchive'));
+          return;
+        }
+        const body = new FormData();
+        body.append('archive', archive);
         response = await apiRequest('/skills', { method: 'POST', body });
       } else {
         response = await apiRequest('/skills', {
@@ -155,25 +163,27 @@ function SkillImportDialog({
                 className="hub-input"
                 value={source}
                 onChange={(event) => {
-                  setSource(event.target.value as HostedSkill['source']['type']);
+                  setSource(event.target.value as SkillImportSource);
                   setFiles([]);
                   setUrl('');
                   setError('');
                 }}
               >
                 <option value="directory">{t('skills.directory')}</option>
+                <option value="archive">{t('skills.archive')}</option>
                 <option value="github">GitHub</option>
                 <option value="skills-sh">skills.sh</option>
               </select>
             </label>
           )}
           {source === 'directory' ? (
-            <label className="flex flex-col gap-1">
+            <label key="skill-directory" className="flex flex-col gap-1">
               <span className="hub-sect">{t('skills.directory')}</span>
               <input
                 className="hub-input w-full min-w-0 cursor-pointer pl-0! file:mr-2.5 file:h-full file:cursor-pointer file:border-r file:border-[var(--hub-line)] file:bg-[var(--hub-bg-2)] file:px-2.5 file:font-medium file:text-[var(--hub-ink)]"
                 ref={(input) => {
                   input?.setAttribute('webkitdirectory', '');
+                  return () => input?.removeAttribute('webkitdirectory');
                 }}
                 type="file"
                 multiple
@@ -181,8 +191,20 @@ function SkillImportDialog({
                 onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
               />
             </label>
+          ) : source === 'archive' ? (
+            <label key="skill-archive" className="flex flex-col gap-1">
+              <span className="hub-sect">{t('skills.archive')}</span>
+              <input
+                className="hub-input w-full min-w-0 cursor-pointer pl-0! file:mr-2.5 file:h-full file:cursor-pointer file:border-r file:border-[var(--hub-line)] file:bg-[var(--hub-bg-2)] file:px-2.5 file:font-medium file:text-[var(--hub-ink)]"
+                type="file"
+                accept=".zip,application/zip"
+                required
+                onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+              />
+              <span className="hub-sub">{t('skills.archiveHelp')}</span>
+            </label>
           ) : (
-            <>
+            <Fragment key="skill-remote">
               <label className="flex flex-col gap-1">
                 <span className="hub-sect">
                   {source === 'github' ? t('skills.githubUrl') : t('skills.catalogUrl')}
@@ -201,7 +223,7 @@ function SkillImportDialog({
                   onChange={(event) => setUrl(event.target.value)}
                 />
               </label>
-            </>
+            </Fragment>
           )}
         </fieldset>
         {error && (

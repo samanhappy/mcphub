@@ -18,7 +18,7 @@ When serving over MCP (both native Skills and Skills tools), publication to a gr
 ## Import and publish
 
 1. Open **Skills** in the dashboard. **Installed** opens by default and lists Skills you own or that are shared with you.
-2. When you are an administrator or **Allow users to import Skills** is enabled, choose **Import manually** to select a local folder containing `SKILL.md` or enter a public GitHub directory or skills.sh URL. Open **Discover** to browse the first 20 entries from the skills.sh all-time leaderboard, search the catalog, or select a skill to import.
+2. When you are an administrator or **Allow users to import Skills** is enabled, choose **Import manually** to select a local folder containing `SKILL.md`, upload a `.zip` archive of one Skill, or enter a public GitHub directory or skills.sh URL. Open **Discover** to browse the first 20 entries from the skills.sh all-time leaderboard, search the catalog, or select a skill to import.
 3. Open a Skill you own (or any Skill as an administrator), choose **Manage publication**, set its visibility and sharing, select endpoints, and click **Publish Skill**. To change the destinations or visibility, edit the selection and save. **Pause publication** withdraws the Skill and retains its selections for **Resume publication**. Removing every selection returns the Skill to **Unpublished**. The file browser starts with `SKILL.md` and previews Markdown, UTF-8 text, PNG, and JPEG files up to 512 KiB.
 4. Open **Groups** to review linked and available Skills beside each endpoint. Choose **Configure Capabilities → Skills** to set the delivery mode. Group owners and administrators can also search visible installed Skills and update the selection for that group in one save. Group visibility, Skill visibility, and authentication still apply. A linked Skill becomes available when its publication is enabled and the group serves Skills.
 
@@ -38,6 +38,8 @@ Open **Skills → Configuration** to choose the connection method for remote imp
 Discovery uses the public skills.sh catalog endpoints and supports Skills from public GitHub repositories. A skills.sh import finds the Skill in the repository’s default branch and pins the import to that commit. If several directories match, enter a specific GitHub directory URL such as `https://github.com/owner/repo/tree/main/skill-name`. You can also use a commit SHA or URL-encode the slashes in a branch or tag name.
 
 The directory name must match the `name` in `SKILL.md` and be unique in the catalog. Import supports up to 512 regular files and 16 MiB of file content per Skill. GitHub imports resolve the source to a commit at import time.
+
+A `.zip` import builds the same snapshot as a local folder. When every entry is inside one top-level folder, that folder is removed and becomes the Skill directory name, so `my-skill/SKILL.md` and a root `SKILL.md` both import the Skill named in the manifest. Symbolic links, other non-regular entries, absolute paths, paths that escape the archive, archives with too many entries, and archives that expand beyond 16 MiB are rejected before the Skill is stored.
 
 For the TypeScript SDK, create the client with `versionNegotiation: { mode: "auto" }` so it discovers the 2026-07-28 endpoint.
 

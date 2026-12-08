@@ -66,12 +66,24 @@ export function validateSkillPath(path: string): void {
 
 const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 
-const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmatter'] => {
-  if (!isUtf8(bytes)) throw new SkillInputError('SKILL.md must be valid UTF-8');
+export const MAX_FRONTMATTER_BYTES = 64 * 1024;
+
+/**
+ * The YAML between a UTF-8 manifest's `---` fences, or undefined when there is none or it
+ * exceeds the frontmatter limit. Every import path reads the block through this, so the limit
+ * applies before any YAML is parsed.
+ */
+export const boundedFrontmatterYaml = (bytes: Buffer): string | undefined => {
   const yaml = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(
     bytes.toString('utf8'),
   )?.[1];
-  if (!yaml || Buffer.byteLength(yaml) > 64 * 1024) {
+  return yaml && Buffer.byteLength(yaml) <= MAX_FRONTMATTER_BYTES ? yaml : undefined;
+};
+
+const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmatter'] => {
+  if (!isUtf8(bytes)) throw new SkillInputError('SKILL.md must be valid UTF-8');
+  const yaml = boundedFrontmatterYaml(bytes);
+  if (!yaml) {
     throw new SkillInputError('SKILL.md needs YAML frontmatter of up to 64 KiB');
   }
   try {
