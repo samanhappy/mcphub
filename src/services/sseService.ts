@@ -57,6 +57,7 @@ import {
 import type { HostedAuthContext } from './hostedAuthService.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import { authenticateForwardAuthToken } from './forwardAuthService.js';
+import { authenticateInboundIdentity } from './inboundIdentity.js';
 import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
 import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
@@ -224,6 +225,7 @@ type BearerAuthResult =
       allowedServerIds?: readonly string[];
       hostedAuth?: HostedAuthContext;
       requestScopedGrants?: RequestScopedGrantSet;
+      credentialFingerprint?: string;
     }
   | {
       valid: false;
@@ -713,6 +715,36 @@ export const validateBearerAuth = async (
       authMethod: 'forward_auth',
       ...(forwardAuthResult.actor ? { verifiedActor: forwardAuthResult.actor } : {}),
       requestScopedGrants,
+    };
+  }
+
+  // Pluggable inbound identity strategies run after built-in JWKS forward auth
+  // and before bearer keys/OAuth: a claimed request never falls back.
+  const inboundIdentityResult = await authenticateInboundIdentity({
+    headers: req.headers,
+    systemConfig,
+    surface: 'mcp',
+  });
+  if (inboundIdentityResult.status === 'rejected') {
+    return { valid: false, reason: 'invalid' };
+  }
+  if (inboundIdentityResult.status === 'authenticated') {
+    const requestedUsername = req.params.user;
+    if (requestedUsername && requestedUsername !== inboundIdentityResult.user.username) {
+      return { valid: false, reason: 'forbidden' };
+    }
+    logger.log(
+      `Authenticated request using inbound identity strategy "${inboundIdentityResult.strategyId}"`,
+    );
+    return {
+      valid: true,
+      user: inboundIdentityResult.user,
+      keyName: `${FORWARD_AUTH_METHOD_LABEL} (${inboundIdentityResult.strategyId})`,
+      authMethod: 'forward_auth',
+      ...(inboundIdentityResult.actor ? { verifiedActor: inboundIdentityResult.actor } : {}),
+      ...(inboundIdentityResult.credentialFingerprint
+        ? { credentialFingerprint: inboundIdentityResult.credentialFingerprint }
+        : {}),
     };
   }
 
@@ -1374,12 +1406,15 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
       // Bind application state to the authenticated credential, user and route.
       // Never treat caller-provided correlation metadata as identity.
       const token =
-        bearerAuthResult.keyName === FORWARD_AUTH_METHOD_LABEL
+        bearerAuthResult.credentialFingerprint ??
+        (bearerAuthResult.keyName === FORWARD_AUTH_METHOD_LABEL
           ? getForwardAuthTokenFromHeaders(req.headers, systemConfig)
-          : getBearerTokenFromHeaders(req.headers, systemConfig);
+          : getBearerTokenFromHeaders(req.headers, systemConfig));
       if (
         token &&
-        (context.requestScopedGrants || (systemConfig?.routing?.enableBearerAuth ?? true))
+        (context.requestScopedGrants ||
+          bearerAuthResult.credentialFingerprint ||
+          (systemConfig?.routing?.enableBearerAuth ?? true))
       ) {
         context.clientStateScope = createHash('sha256')
           .update(JSON.stringify([token, username || '', group || '']))
