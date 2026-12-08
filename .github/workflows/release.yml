@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository != 'Estcool9/mcphub'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

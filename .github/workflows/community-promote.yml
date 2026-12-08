@@ -43,18 +43,22 @@ jobs:
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           [[ "$EVIDENCE" == https://github.com/Estcool9/* ]]
-          success=$(gh run list --repo Estcool9/mcphub --workflow community-candidate.yml --commit "$CANDIDATE_SHA" --status success --json headSha --jq '.[0].headSha // empty')
+          success=$(gh run list --repo Estcool9/mcphub --workflow community-candidate.yml --branch main --commit "$CANDIDATE_SHA" --status success --json headSha --jq '.[0].headSha // empty')
           test "$success" = "$CANDIDATE_SHA"
           image=ghcr.io/estcool9/mcphub
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker pull "$image@$DIGEST"
+          candidate="$image:candidate-$CANDIDATE_SHA"
+          manifest_digest() { docker buildx imagetools inspect "$1" | awk '/^Digest:/ {print $2; exit}'; }
+          test "$(manifest_digest "$candidate")" = "$DIGEST"
+          docker buildx imagetools inspect --raw "$image@$DIGEST" | jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64","arm64"]'
+          docker pull --platform linux/amd64 "$image@$DIGEST"
           actual=$(docker image inspect "$image@$DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
           source=$(docker image inspect "$image@$DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')
           test "$actual" = "$CANDIDATE_SHA"
           test "$source" = 'https://github.com/Estcool9/mcphub'
-          docker pull "$image:candidate-$CANDIDATE_SHA"
-          docker image inspect "$image:candidate-$CANDIDATE_SHA" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx "$image@$DIGEST"
           docker buildx imagetools create --prefer-index=false --tag "$image:community-$CANDIDATE_SHA" "$image@$DIGEST"
           docker buildx imagetools create --prefer-index=false --tag "$image:stable" "$image@$DIGEST"
+          test "$(manifest_digest "$image:community-$CANDIDATE_SHA")" = "$DIGEST"
+          test "$(manifest_digest "$image:stable")" = "$DIGEST"
           printf 'Promoted %s\nEvidence: %s\n' "$DIGEST" "$EVIDENCE" >> "$GITHUB_STEP_SUMMARY"
