@@ -54,7 +54,9 @@ MCPHub 为您的所有 MCP 服务器提供统一的可流式 HTTP 接口。这�
 MCP Apps 透传还取决于请求路由和可见的上游服务器；`$smart` 路由仍按普通 MCP
 路由处理。参见 [MCP Apps](/zh/features/mcp-apps)。上游 Streamable HTTP 默认自动协商：先探测 `server/discover`，支持时使用
 `2026-07-28` 无状态 HTTP，否则按 SDK 规则回退旧版握手。
-上下游协议互相独立。服务器配置中的 `protocolNegotiation: "legacy"` 可跳过探测。
+若探测没有给出上游协议结论（HTTP 5xx 响应、网络故障或连接被关闭），会在新连接上
+以旧版握手重试一次；若探测被 HTTP 401 或 403 拒绝，则连接失败，因为该响应要求认证
+而不是回答协议。上下游协议互相独立。服务器配置中的 `protocolNegotiation: "legacy"` 可跳过探测。
 stdio 和旧 SSE 上游继续使用旧版协商。
 
 | 上游行为                       | 新版 Streamable HTTP                        | 旧版上游                           |
