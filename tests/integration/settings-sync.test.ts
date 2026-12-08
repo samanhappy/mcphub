@@ -97,10 +97,15 @@ const transaction = jest.fn(async (run: (manager: unknown) => Promise<void>) => 
               const clash = [...servers.values()].find(
                 (row) => row.name === value.name && row.id !== value.id,
               );
-              if (clash) throw new Error('duplicate key value violates unique constraint "servers_name"');
+              if (clash)
+                throw new Error('duplicate key value violates unique constraint "servers_name"');
             }
             if (entity === Group && failGroupSave) throw new Error('DB write failed');
-            rows.set(value.name as string, { id: value.id ?? `id-${value.name}`, ...value });
+            if (entity === SystemConfig) {
+              rows.set(value.id as string, { ...value });
+            } else {
+              rows.set(value.name as string, { id: value.id ?? `id-${value.name}`, ...value });
+            }
           },
         };
       },
@@ -194,6 +199,7 @@ beforeEach(() => {
 afterEach(() => {
   fs.rmSync(path.dirname(settingsPath), { recursive: true, force: true });
   delete process.env.MCPHUB_SETTINGS_SYNC;
+  delete process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS;
 });
 
 test('upserts by name, retains IDs and unrelated entries, clears removed fields on restart', async () => {
@@ -207,7 +213,12 @@ test('upserts by name, retains IDs and unrelated entries, clears removed fields 
   groups.set('team', { id: 'existing-group', name: 'team', owner: 'old-owner' });
   write({
     mcpServers: { remote, local: { command: 'node', startOnDemand: true, idleTimeoutMs: 1000 } },
-    groups: [{ name: 'team', servers: [{ name: 'remote', alias: 'r', preserveToolNames: true, tools: ['search'] }] }],
+    groups: [
+      {
+        name: 'team',
+        servers: [{ name: 'remote', alias: 'r', preserveToolNames: true, tools: ['search'] }],
+      },
+    ],
     users: [{ username: 'ignored' }],
     bearerKeys: ['ignored'],
     systemConfig: { routing: {} },
@@ -245,7 +256,9 @@ test('rotates an existing legacy id in place and remaps its references (#1056)',
   servers.set('remote', { id: legacyServerId('remote'), name: 'remote' });
   systemConfigs.set('default', {
     id: 'default',
-    toolPolicies: [{ id: 'p1', serverId: legacyServerId('remote'), tools: ['search'], action: 'deny' }],
+    toolPolicies: [
+      { id: 'p1', serverId: legacyServerId('remote'), tools: ['search'], action: 'deny' },
+    ],
     network: { fakeIpExceptions: [{ serverId: legacyServerId('remote'), host: 'h' }] },
   });
   write({ mcpServers: { remote } });
@@ -522,7 +535,10 @@ test('omitted ownership is cleared on adoption; explicitly declared ownership is
 });
 
 test('syncs group instructions and clears them when the key is removed', async () => {
-  write({ mcpServers: { remote }, groups: [{ name: 'team', instructions: 'Use fetch first.', skillsDelivery: 'both' }] });
+  write({
+    mcpServers: { remote },
+    groups: [{ name: 'team', instructions: 'Use fetch first.', skillsDelivery: 'both' }],
+  });
   await syncSettingsToDatabase();
   expect(groups.get('team')?.instructions).toBe('Use fetch first.');
   expect(groups.get('team')?.skillsDelivery).toBe('both');
@@ -773,4 +789,60 @@ test('warns when a declaration ID conflicts with the retained database identity'
     }),
   );
   warn.mockRestore();
+});
+
+test('syncs declared CIDRs only when explicitly enabled and preserves other network settings', async () => {
+  systemConfigs.set('default', {
+    id: 'default',
+    network: { allowedCidrs: ['10.0.0.1/32'], fakeIpExceptions: [{ hostname: 'keep' }] },
+  });
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({
+    allowedCidrs: ['10.0.0.1/32'],
+    fakeIpExceptions: [{ hostname: 'keep' }],
+  });
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({
+    allowedCidrs: ['10.0.0.2/32'],
+    fakeIpExceptions: [{ hostname: 'keep' }],
+  });
+});
+
+test('rejects invalid declared CIDRs before applying server changes', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  write({ mcpServers: { remote }, systemConfig: { network: { allowedCidrs: ['10.0.0.1'] } } });
+  await expect(syncSettingsToDatabase()).rejects.toThrow();
+  expect(servers.size).toBe(0);
+});
+
+test('an omitted CIDR field preserves the existing list while an empty array clears it', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  systemConfigs.set('default', { id: 'default', network: { allowedCidrs: ['10.0.0.1/32'] } });
+  write({ systemConfig: { network: {} } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.1/32'] });
+  write({ systemConfig: { network: { allowedCidrs: [] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: [] });
+});
+
+test('rolls back CIDR changes when another declaration cannot be saved', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  systemConfigs.set('default', { id: 'default', network: { allowedCidrs: ['10.0.0.1/32'] } });
+  failGroupSave = true;
+  write({
+    systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } },
+    groups: [{ name: 'team' }],
+  });
+  await expect(syncSettingsToDatabase()).rejects.toThrow('DB write failed');
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.1/32'] });
+});
+
+test('creates the singleton when CIDRs are declared on an empty database', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32', '10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
 });
