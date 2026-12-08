@@ -93752,5 +93752,64 @@
     ],
     "is_official": true,
     "docker_url": "https://hub.docker.com/r/mcp/stripe"
+  },
+  "floo": {
+    "name": "floo",
+    "display_name": "Floo",
+    "description": "Floo - build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/getfloo"
+    },
+    "homepage": "https://getfloo.com",
+    "author": {
+      "name": "floo",
+      "url": "https://getfloo.com"
+    },
+    "license": "<UNKNOWN>",
+    "categories": [
+      "Dev Tools"
+    ],
+    "tags": [
+      "hosting",
+      "postgres",
+      "auth",
+      "scheduled-jobs",
+      "storage",
+      "deployment",
+      "mcp"
+    ],
+    "arguments": {
+      "FLOO_KEY": {
+        "description": "Your Floo API key, sent as a Bearer token to the remote MCP server (OAuth sign-in is also supported)",
+        "required": true,
+        "example": "<api-key>"
+      }
+    },
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://api.getfloo.com/mcp",
+        "description": "Hosted Streamable HTTP endpoint. Use an OAuth-capable MCP client and sign in to Floo.",
+        "recommended": true
+      },
+      "http-api-key": {
+        "type": "http",
+        "url": "https://api.getfloo.com/mcp",
+        "headers": {
+          "Authorization": "Bearer ${FLOO_KEY}"
+        },
+        "description": "Hosted Streamable HTTP using your Floo API key instead of OAuth."
+      }
+    },
+    "examples": [
+      {
+        "title": "Deploy a web app",
+        "description": "Ask your agent to build and deploy a production web app on Floo",
+        "prompt": "Build a small internal dashboard app and deploy it to production on Floo"
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
   }
 }
