@@ -13,24 +13,19 @@ export function writeSettingsAtomically(filename: string, value: unknown): void 
 
   let target = path.resolve(filename);
   let mode = 0o600;
+  let initial: fs.Stats | undefined;
   try {
-    const stat = fs.lstatSync(target);
-    if (stat.isSymbolicLink()) target = fs.realpathSync(target);
+    initial = fs.lstatSync(target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (initial) {
+    // realpathSync on a dangling symlink must fail rather than replace the link.
+    if (initial.isSymbolicLink()) target = fs.realpathSync(target);
     const existing = fs.statSync(target);
     if (!existing.isFile()) throw new Error('Settings target must be a regular file');
-    // Preserve existing access restrictions; do not broaden them.
     mode = existing.mode & 0o777;
     fs.accessSync(target, fs.constants.W_OK);
-  } catch (error) {
-    // A missing file is allowed, but a dangling symlink or other error is not.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    if (fs.existsSync(filename) || target !== path.resolve(filename)) throw error;
-    try {
-      fs.lstatSync(filename);
-      throw new Error('Settings target cannot be resolved');
-    } catch (missing) {
-      if ((missing as NodeJS.ErrnoException).code !== 'ENOENT') throw missing;
-    }
   }
 
   const temporaryDirectory = fs.mkdtempSync(path.join(path.dirname(target), '.mcphub-settings-'));
