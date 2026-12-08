@@ -408,6 +408,23 @@ it('rejects an archive whose implied parent directories exceed the entry limit',
   });
 });
 
+it('counts a declared parent directory once toward the entry limit', async () => {
+  // 2,501 records in total. Counting the 2,000 declared directories twice would pass 4,096.
+  const response = await importArchive(
+    zipBuffer((zip) => {
+      zip.addFile('SKILL.md', manifest);
+      for (let index = 0; index < 500; index += 1) {
+        zip.addFile(`d${index}/a/b/c/f.md`, Buffer.alloc(0));
+        for (const directory of ['', 'a/', 'a/b/', 'a/b/c/']) {
+          zip.addFile(`d${index}/${directory}`, Buffer.alloc(0));
+        }
+      }
+    }),
+  );
+  expect(response.body.message).not.toBe('Archive contains too many entries');
+  expect(response.status).toBeLessThan(300);
+});
+
 it('rejects an entry name longer than any valid Skill path before parsing', async () => {
   const response = await importArchive(
     zipBuffer((zip) => {

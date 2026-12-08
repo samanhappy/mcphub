@@ -93,8 +93,10 @@ const checkCentralDirectory = (payload: Buffer): void => {
   }
   // Once it has the entries, adm-zip adds a temporary record for every parent directory a name
   // implies and no entry declares. Count those the same way, so the records adm-zip will create
-  // stay inside the entry limit together with the entries themselves.
-  const impliedDirectories = new Set<string>();
+  // stay inside the entry limit together with the entries themselves. A directory entry may
+  // follow the files inside it, so the limit is applied after every name has been read.
+  const parentDirectories = new Set<string>();
+  const declaredDirectories = new Set<string>();
   let prefixBytes = 0;
   let cursor = directoryOffset;
   for (let index = 0; index < entries; index += 1) {
@@ -127,15 +129,19 @@ const checkCentralDirectory = (payload: Buffer): void => {
         throw new SkillInputError('Archive paths are nested too deeply');
       }
       // A trailing slash makes the name itself the directory record.
-      if (slash + 1 === nameEnd) break;
-      impliedDirectories.add(payload.toString('latin1', nameStart, slash + 1));
-      if (entries + impliedDirectories.size > MAX_ARCHIVE_ENTRIES) {
-        throw new SkillInputError('Archive contains too many entries');
-      }
+      const directory = payload.toString('latin1', nameStart, slash + 1);
+      (slash + 1 === nameEnd ? declaredDirectories : parentDirectories).add(directory);
     }
     cursor = next;
   }
   if (cursor !== limit) throw new SkillInputError('Invalid zip archive');
+  let records = entries;
+  for (const directory of parentDirectories) {
+    if (!declaredDirectories.has(directory)) records += 1;
+  }
+  if (records > MAX_ARCHIVE_ENTRIES) {
+    throw new SkillInputError('Archive contains too many entries');
+  }
 };
 
 const openArchive = (payload: Buffer): AdmZip.IZipEntry[] => {
