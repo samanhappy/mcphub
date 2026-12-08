@@ -1,0 +1,20 @@
+src/middlewares/userContext.ts
+  h_18676a549cd52a 12,37-44,47,135,160
+src/services/inboundIdentity.ts
+  h_18676a549cd52a 1-17,19-129,131-338
+src/services/sseService.ts
+  h_18676a549cd52a 60,228,721-750,1409-1410,1412
+tests/services/inboundIdentity.test.ts
+  h_18676a549cd52a 1-148,154-380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f37cb8ae08acb2adb15c0589ef8794a05f699db4",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
