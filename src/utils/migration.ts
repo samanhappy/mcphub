@@ -5,12 +5,13 @@ import {
 } from './serverConfigPersistence.js';
 import { isReplicaMode } from './replicaMode.js';
 import fs from 'node:fs';
+import { writeSettingsAtomically } from './atomicSettings.js';
 import { randomUUID } from 'node:crypto';
 import { toStoredToken } from './bearerKeyToken.js';
 import { assertSmartRoutingSettingsAvailable } from './smartRoutingPath.js';
 import { syncSettingsToDatabase } from './settingsSync.js';
 import { migrateCredentialBindings } from './credentialBindingMigration.js';
-import { getSettingsPath, loadOriginalSettings } from '../config/index.js';
+import { getSettingsPath, loadOriginalSettings, clearSettingsCache } from '../config/index.js';
 import { initializeDatabase } from '../db/connection.js';
 import { setDaoFactory } from '../dao/DaoFactory.js';
 import { DatabaseDaoFactory } from '../dao/DatabaseDaoFactory.js';
@@ -67,7 +68,8 @@ function scrubSourceFileSecrets(): void {
       ];
     }
     if (routing) routing.bearerAuthKey = '';
-    fs.writeFileSync(settingsPath, JSON.stringify(raw, null, 2), 'utf8');
+    writeSettingsAtomically(settingsPath, raw);
+    clearSettingsCache();
     logger.log('  - Replaced plaintext bearer tokens in the source settings file with hashes');
   } catch (error) {
     logger.warn(

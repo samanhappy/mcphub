@@ -31,6 +31,11 @@ describe('JSON settings cache coherence (#1242)', () => {
       write(...args);
       if (args[0] === settingsPath) fs.utimesSync(settingsPath, timestamp, timestamp);
     });
+    const rename = fs.renameSync.bind(fs);
+    jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      rename(from, to);
+      if (to === settingsPath) fs.utimesSync(settingsPath, timestamp, timestamp);
+    });
   });
 
   afterEach(() => {

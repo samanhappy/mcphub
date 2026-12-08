@@ -4,6 +4,7 @@ import {
   assertSmartRoutingSettingsAvailable,
 } from '../utils/smartRoutingPath.js';
 import fs from 'fs';
+import { writeSettingsAtomically } from '../utils/atomicSettings.js';
 import { McpSettings, IUser } from '../types/index.js';
 import { getConfigFilePath } from '../utils/path.js';
 import { normalizeBasePath } from '../utils/basePath.js';
@@ -95,7 +96,7 @@ export const loadOriginalSettings = (persistDefaults = true): McpSettings => {
     const initialized = ensureOAuthServerDefaults(settings);
     if (initialized && persistDefaults) {
       try {
-        fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+        writeSettingsAtomically(settingsPath, settings);
         clearSettingsCache();
       } catch (writeError) {
         logger.error('Failed to persist default OAuth server configuration', {
@@ -129,7 +130,7 @@ export const saveSettings = (settings: McpSettings, user?: IUser): boolean => {
   try {
     const mergedSettings = dataService.mergeSettings!(loadOriginalSettings(), settings, user);
     assertSmartRoutingSettingsAvailable(mergedSettings);
-    fs.writeFileSync(settingsPath, JSON.stringify(mergedSettings, null, 2), 'utf8');
+    writeSettingsAtomically(settingsPath, mergedSettings);
 
     // Invalidate every DAO snapshot, including writes in the same mtime tick.
     clearSettingsCache();
@@ -138,6 +139,7 @@ export const saveSettings = (settings: McpSettings, user?: IUser): boolean => {
 
     return true;
   } catch (error) {
+    clearSettingsCache();
     logger.error('Failed to save settings', { settingsPath, error });
     return false;
   }

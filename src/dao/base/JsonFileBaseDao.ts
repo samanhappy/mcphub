@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { writeSettingsAtomically } from '../../utils/atomicSettings.js';
 import { assertSmartRoutingSettingsAvailable } from '../../utils/smartRoutingPath.js';
 import path from 'path';
 import { McpSettings } from '../../types/index.js';
@@ -87,7 +88,7 @@ export abstract class JsonFileBaseDao {
         fs.mkdirSync(dir, { recursive: true });
       }
 
-      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+      writeSettingsAtomically(settingsPath, settings);
 
       // Invalidate sibling DAOs even when filesystem timestamps are equal.
       clearSettingsCache();
@@ -95,6 +96,7 @@ export abstract class JsonFileBaseDao {
       this.lastModified = fs.statSync(settingsPath).mtimeMs;
       this.settingsGeneration = getSettingsGeneration();
     } catch (error) {
+      this.clearCache();
       logger.error(`Failed to save settings:`, error);
       throw error;
     }
