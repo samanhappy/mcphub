@@ -1,0 +1,14 @@
+docs/migrations/0017-oauth-token-resource.sql
+  h_18676a549cd52a 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9e843eaa9c770a72177516a36cc94850a1fd8775",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
