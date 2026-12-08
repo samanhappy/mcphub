@@ -748,7 +748,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.get('/audit', requireManagementPermission('audit.read'), getAuditEvents);
   authenticatedRouter.get(
     '/audit/export',
-    requireManagementPermission('audit.read'),
+    requireManagementPermission('audit.export'),
     exportAuditEventsHandler,
   );
   authenticatedRouter.delete(
