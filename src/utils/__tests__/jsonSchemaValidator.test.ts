@@ -141,4 +141,34 @@ describe('ResilientJsonSchemaValidator', () => {
     expect(first({ field0: 'ok' }).valid).toBe(true);
     expect(ajvCache.size).toBeLessThanOrEqual(baseMetaCount + 3);
   });
+
+  it('preserves $id registrations in AJV when evicted so cross-schema $ref stays strict', () => {
+    const bounded = new ResilientJsonSchemaValidator(2);
+    bounded.getValidator({
+      $id: 'https://ex.com/root',
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      required: ['a'],
+    });
+    // Evict the $id schema from the LRU cache with two distinct plain schemas.
+    bounded.getValidator({ type: 'object', properties: { b: { type: 'number' } } });
+    bounded.getValidator({ type: 'object', properties: { c: { type: 'boolean' } } });
+
+    const byRef = bounded.getValidator<{ a: string }>({ $ref: 'https://ex.com/root' });
+    expect(byRef({ a: 'ok' }).valid).toBe(true);
+    expect(byRef({ a: 1 }).valid).toBe(false);
+  });
+
+  it('skips caching for schemas containing non-plain objects instead of collapsing them to {}', () => {
+    const fresh = new ResilientJsonSchemaValidator();
+    const a = fresh.getValidator({
+      type: 'object',
+      properties: { when: new Date('2020-01-01') as unknown as Record<string, unknown> },
+    });
+    const b = fresh.getValidator({
+      type: 'object',
+      properties: { when: new Date('2021-06-06') as unknown as Record<string, unknown> },
+    });
+    expect(a).not.toBe(b);
+  });
 });

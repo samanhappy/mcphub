@@ -53,6 +53,11 @@ function canonicalizeSchema(value: unknown, seen = new Set<object>()): string | 
       return `[${items.join(',')}]`;
     }
 
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return undefined;
+    }
+
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record).sort();
     const entries: string[] = [];
@@ -143,13 +148,14 @@ export class ResilientJsonSchemaValidator implements jsonSchemaValidator {
         ? (schema as { $id: string }).$id
         : undefined;
 
+    // Only $id-less schemas are unreachable by $ref; keep $id registrations
+    // in AJV so evicting a root schema cannot break cross-schema $ref lookups.
+    if (schemaId !== undefined) return;
+
     for (const engine of engines) {
       if (!engine?.removeSchema) continue;
       try {
         engine.removeSchema(schema);
-        if (schemaId !== undefined) {
-          engine.removeSchema(schemaId);
-        }
       } catch {
         // Best-effort cleanup; never fail validation due to cache eviction.
       }
