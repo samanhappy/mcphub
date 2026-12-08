@@ -1,0 +1,20 @@
+frontend/src/pages/AuditPage.tsx
+  h_18676a549cd52a 110,316-337
+src/controllers/auditController.ts
+  h_18676a549cd52a 81,186
+src/routes/index.ts
+  h_18676a549cd52a 751
+tests/services/auditService.test.ts
+  h_18676a549cd52a 359,367-370,372,374-375,380,396-398,403-409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e37509d84e2a0e05d40fbf0f84da6f69c2d8293",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
