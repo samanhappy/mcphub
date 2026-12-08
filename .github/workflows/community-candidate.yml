@@ -1,0 +1,129 @@
+name: Community candidate
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: community-candidate
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'Estcool9/mcphub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm backend:build
+      - run: pnpm frontend:typecheck
+      - run: pnpm test:ci --runInBand
+  build:
+    needs: verify
+    if: github.repository == 'Estcool9/mcphub' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Build, push staging image and smoke-test its exact digest
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -Eeuo pipefail
+          image=ghcr.io/estcool9/mcphub
+          stage="$image:staging-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH"
+          trap 'docker rm -f community-smoke >/dev/null 2>&1 || true; docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform "linux/$ARCH" --push --sbom=true --provenance=mode=max \
+            --label "org.opencontainers.image.source=https://github.com/Estcool9/mcphub" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=community-$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/build-metadata.json" -t "$stage" .
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/build-metadata.json")
+          docker pull --platform "linux/$ARCH" "$image@$digest"
+          test "$(docker image inspect "$image@$digest" --format '{{.Architecture}}')" = "$ARCH"
+          test "$(docker image inspect "$image@$digest" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          test "$(docker image inspect "$image@$digest" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" = 'https://github.com/Estcool9/mcphub'
+          docker run -d --name community-smoke --network none "$image@$digest"
+          for i in $(seq 1 30); do
+            if docker exec community-smoke node -e 'fetch("http://127.0.0.1:3000/health").then(async r=>{if(!r.ok|| (await r.json()).status!=="healthy")process.exit(1)}).catch(()=>process.exit(1))'; then
+              echo "Isolated $ARCH health check passed"
+              break
+            fi
+            if [ "$i" = 30 ]; then exit 1; fi
+            sleep 2
+          done
+          mkdir -p "$RUNNER_TEMP/digests"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/digests/$ARCH.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: community-digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/${{ matrix.arch }}.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+  publish:
+    needs: build
+    if: github.repository == 'Estcool9/mcphub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: community-digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - name: Assemble candidate only after both native smoke tests
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          image=ghcr.io/estcool9/mcphub
+          candidate="$image:candidate-$GITHUB_SHA"
+          amd=$(< "$RUNNER_TEMP/digests/amd64.txt")
+          arm=$(< "$RUNNER_TEMP/digests/arm64.txt")
+          [[ "$amd" =~ ^sha256:[0-9a-f]{64}$ && "$arm" =~ ^sha256:[0-9a-f]{64}$ ]]
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          runtime_digest() {
+            docker buildx imagetools inspect --raw "$image@$1" | jq -er --arg arch "$2" \
+              '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest] | if length == 1 then .[0] else error("Expected one runtime manifest") end'
+          }
+          amd_runtime=$(runtime_digest "$amd" amd64)
+          arm_runtime=$(runtime_digest "$arm" arm64)
+          # Never overwrite a previously published candidate; ambiguous registry failures stop the job.
+          if docker buildx imagetools inspect "$candidate" > "$RUNNER_TEMP/candidate-check" 2> "$RUNNER_TEMP/candidate-error"; then
+            echo "Candidate already exists; use its recorded digest instead of rebuilding." >&2
+            exit 1
+          elif ! grep -Eiq 'manifest unknown|manifest_unknown|not found' "$RUNNER_TEMP/candidate-error"; then
+            echo "Cannot establish candidate tag absence." >&2
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$candidate" "$image@$amd" "$image@$arm"
+          docker buildx imagetools inspect --raw "$candidate" | jq -e --arg amd "$amd_runtime" --arg arm "$arm_runtime" \
+            '[.manifests[] | select(.platform.os == "linux") | .digest] | sort == ([$amd,$arm] | sort)'
+          docker buildx imagetools inspect "$candidate" >> "$GITHUB_STEP_SUMMARY"

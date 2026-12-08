@@ -1,0 +1,46 @@
+name: Community focused checks
+on:
+  push:
+    branches: ['community/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec jest tests/services/communityDiscoveryRetry.test.ts tests/services/upstreamListRefresh.test.ts tests/services/mcpService-disabled-tool-execution.test.ts tests/services/mcpService-group-visibility.test.ts tests/utils/atomicSettings.test.ts tests/dao/json-settings-cache.test.ts tests/config/loadOriginalSettings.test.ts tests/dao/SystemConfigDao.test.ts tests/utils/upstreamError.test.ts tests/services/personalOAuthService.test.ts tests/integration/personal-oauth.test.ts tests/integration/upstream-discovery-recovery.test.ts tests/integration/group-rename-bearer-scope.test.ts --runInBand
+      - run: pnpm backend:build
+      - run: pnpm exec eslint src/services/communityDiscoveryRetry.ts src/services/mcpService.ts tests/services/communityDiscoveryRetry.test.ts src/utils/atomicSettings.ts tests/utils/atomicSettings.test.ts src/config/index.ts src/dao/base/JsonFileBaseDao.ts src/utils/upstreamError.ts tests/utils/upstreamError.test.ts
+  candidate-smoke:
+    needs: focused
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and verify isolated development image (no publication)
+        run: |
+          set -Eeuo pipefail
+          image="community-local:$GITHUB_SHA"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          trap 'docker rm -f community-dev-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name community-dev-smoke --network none "$image"
+          for i in $(seq 1 30); do
+            if docker exec community-dev-smoke node -e 'fetch("http://127.0.0.1:3000/health").then(async r=>{if(!r.ok|| (await r.json()).status!=="healthy")process.exit(1)}).catch(()=>process.exit(1))'; then
+              echo "Isolated image health check passed for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$i" = 30 ]; then exit 1; fi
+            sleep 2
+          done

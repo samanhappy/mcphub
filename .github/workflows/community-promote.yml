@@ -1,0 +1,64 @@
+name: Community stable promotion
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Exact tested candidate commit SHA
+        type: string
+        required: true
+      digest:
+        description: Exact tested candidate sha256 digest
+        type: string
+        required: true
+      evidence:
+        description: URL of reviewed migration, security and integration acceptance evidence
+        type: string
+        required: true
+      confirm:
+        description: Confirm protected approval and completed release gates
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+  actions: read
+  packages: write
+concurrency:
+  group: community-stable
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'Estcool9/mcphub' && github.ref == 'refs/heads/main' && vars.COMMUNITY_STABLE_ENABLED == 'true' && inputs.confirm
+    environment: community-stable
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested candidate and promote identical digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          DIGEST: ${{ inputs.digest }}
+          EVIDENCE: ${{ inputs.evidence }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$EVIDENCE" == https://github.com/Estcool9/* ]]
+          success=$(gh run list --repo Estcool9/mcphub --workflow community-candidate.yml --branch main --commit "$CANDIDATE_SHA" --status success --json headSha --jq '.[0].headSha // empty')
+          test "$success" = "$CANDIDATE_SHA"
+          image=ghcr.io/estcool9/mcphub
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          candidate="$image:candidate-$CANDIDATE_SHA"
+          manifest_digest() { docker buildx imagetools inspect "$1" | awk '/^Digest:/ {print $2; exit}'; }
+          test "$(manifest_digest "$candidate")" = "$DIGEST"
+          docker buildx imagetools inspect --raw "$image@$DIGEST" | jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64","arm64"]'
+          docker pull --platform linux/amd64 "$image@$DIGEST"
+          actual=$(docker image inspect "$image@$DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+          source=$(docker image inspect "$image@$DIGEST" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')
+          test "$actual" = "$CANDIDATE_SHA"
+          test "$source" = 'https://github.com/Estcool9/mcphub'
+          docker buildx imagetools create --prefer-index=false --tag "$image:community-$CANDIDATE_SHA" "$image@$DIGEST"
+          docker buildx imagetools create --prefer-index=false --tag "$image:stable" "$image@$DIGEST"
+          test "$(manifest_digest "$image:community-$CANDIDATE_SHA")" = "$DIGEST"
+          test "$(manifest_digest "$image:stable")" = "$DIGEST"
+          printf 'Promoted %s\nEvidence: %s\n' "$DIGEST" "$EVIDENCE" >> "$GITHUB_STEP_SUMMARY"

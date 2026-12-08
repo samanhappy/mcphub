@@ -35,3 +35,8 @@ MCPHub (`@samanhappy/mcphub`) is a TypeScript/Node.js ESM hub that aggregates MC
 - [Scheduled PR follow-up in Codex](docs/agents/scheduled-pr-follow-up.md)
 - [GitHub coordinator/worker protocol](docs/agents/github-coordination.md)
 - [Security advisory lifecycle](docs/agents/security-advisories.md)
+
+
+## Community distribution overlay
+
+For Estcool9-specific work, also read [COMMUNITY.md](COMMUNITY.md) and [docs/community/HANDOVER.md](docs/community/HANDOVER.md). Preserve all upstream architecture/auth invariants above. The companion catalogue is https://github.com/Estcool9/mcphub-integrations. Never copy a private deployment into public source or replace a missing MCP operation with a workflow.

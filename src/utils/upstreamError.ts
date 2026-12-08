@@ -1,4 +1,5 @@
 import { personalOAuthContexts } from '../services/personalOAuthService.js';
+import { rememberDiscoveryFailure } from '../services/communityDiscoveryRetry.js';
 import type { ServerConfig } from '../types/index.js';
 import { argumentCredentialBindings } from './credentialTemplate.js';
 import {
@@ -85,9 +86,11 @@ export const createUpstreamRequestError = (
     status: record?.status ?? record?.response?.status,
     requestId: typeof requestId === 'string' ? redact(requestId) : undefined,
   });
-  return new UpstreamRequestError(
+  const safeError = new UpstreamRequestError(
     `Upstream '${redact(server)}' ${operation} failed: ${formatErrorForLogging(summary)}`,
   );
+  rememberDiscoveryFailure(safeError, error);
+  return safeError;
 };
 
 export const isUpstreamConnectionFailure = (error: unknown): boolean => {
