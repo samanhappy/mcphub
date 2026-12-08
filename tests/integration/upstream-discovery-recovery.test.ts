@@ -232,6 +232,55 @@ it('connects a 2026-07-28 Streamable HTTP server whose resources/list and resour
     await expect(downstream.callTool({ name: 'list_models', arguments: {} })).resolves.toMatchObject(
       { content: [{ type: 'text', text: 'laya:en' }] },
     );
+    // Real downstream transport and routing, with injected upstream list
+    // failures. No provider credentials or real mutations are involved.
+    const client = current().client!;
+    const discoveryError = Object.assign(new Error('private upstream detail'), { status: 503 });
+    const listSpy = jest.spyOn(client, 'listTools');
+    const callSpy = jest.spyOn(client, 'callTool');
+    try {
+      listSpy.mockRejectedValueOnce(discoveryError);
+      await expect(
+        downstream.callTool({ name: 'list_models', arguments: {} }),
+      ).resolves.toMatchObject({ content: [{ type: 'text', text: 'laya:en' }] });
+      expect(listSpy).toHaveBeenCalledTimes(2);
+      expect(callSpy).toHaveBeenCalledTimes(1);
+
+      listSpy.mockClear();
+      callSpy.mockClear();
+      listSpy.mockRejectedValueOnce(discoveryError).mockRejectedValueOnce(discoveryError);
+      await expect(
+        downstream.callTool({ name: 'list_models', arguments: {} }),
+      ).resolves.toMatchObject({
+        isError: true,
+        content: [{ type: 'text', text: 'Upstream tool discovery failed (transient-http); no tool was invoked.' }],
+      });
+      expect(listSpy).toHaveBeenCalledTimes(2);
+      expect(callSpy).not.toHaveBeenCalled();
+
+      listSpy.mockClear();
+      listSpy.mockRejectedValueOnce(discoveryError).mockRejectedValueOnce(discoveryError);
+      await expect(downstream.listTools()).rejects.toThrow('Upstream tool discovery failed');
+      expect(listSpy).toHaveBeenCalledTimes(2);
+      expect(callSpy).not.toHaveBeenCalled();
+
+      listSpy.mockClear();
+      listSpy.mockRejectedValueOnce(Object.assign(new Error('private authorization detail'), { status: 403 }));
+      await expect(
+        downstream.callTool({ name: 'list_models', arguments: {} }),
+      ).resolves.toMatchObject({
+        isError: true,
+        content: [{ type: 'text', text: 'Upstream tool discovery failed (authorization); no tool was invoked.' }],
+      });
+      expect(listSpy).toHaveBeenCalledTimes(1);
+      expect(callSpy).not.toHaveBeenCalled();
+    } finally {
+      listSpy.mockRestore();
+      callSpy.mockRestore();
+    }
+    await expect(
+      downstream.callTool({ name: 'list_models', arguments: {} }),
+    ).resolves.toMatchObject({ content: [{ type: 'text', text: 'laya:en' }] });
     await expect(downstream.listResources()).resolves.toMatchObject({
       resources: [expect.objectContaining({ uri: 'ollaya://models', name: 'models' })],
     });

@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec jest tests/services/communityDiscoveryRetry.test.ts tests/services/upstreamListRefresh.test.ts tests/services/mcpService-disabled-tool-execution.test.ts tests/services/mcpService-group-visibility.test.ts tests/utils/atomicSettings.test.ts tests/dao/json-settings-cache.test.ts tests/config/loadOriginalSettings.test.ts tests/dao/SystemConfigDao.test.ts tests/utils/upstreamError.test.ts tests/services/personalOAuthService.test.ts tests/integration/personal-oauth.test.ts --runInBand
+      - run: pnpm exec jest tests/services/communityDiscoveryRetry.test.ts tests/services/upstreamListRefresh.test.ts tests/services/mcpService-disabled-tool-execution.test.ts tests/services/mcpService-group-visibility.test.ts tests/utils/atomicSettings.test.ts tests/dao/json-settings-cache.test.ts tests/config/loadOriginalSettings.test.ts tests/dao/SystemConfigDao.test.ts tests/utils/upstreamError.test.ts tests/services/personalOAuthService.test.ts tests/integration/personal-oauth.test.ts tests/integration/upstream-discovery-recovery.test.ts --runInBand
       - run: pnpm backend:build
       - run: pnpm exec eslint src/services/communityDiscoveryRetry.ts src/services/mcpService.ts tests/services/communityDiscoveryRetry.test.ts src/utils/atomicSettings.ts tests/utils/atomicSettings.test.ts src/config/index.ts src/dao/base/JsonFileBaseDao.ts src/utils/upstreamError.ts tests/utils/upstreamError.test.ts
   candidate-smoke:
