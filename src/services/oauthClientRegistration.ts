@@ -392,7 +392,8 @@ const registerAndPersistClient = async (
           });
         let algorithm: 'oauth2' | 'oidc' = 'oauth2';
         const issuer = await discover(algorithm).catch(() => discover((algorithm = 'oidc')));
-        discoveryAlgorithm = algorithm;
+        // A document without a registration endpoint cannot register; keep the library default then.
+        if (issuer.serverMetadata().registration_endpoint) discoveryAlgorithm = algorithm;
         scopeValue = defaultOfflineScope(issuer.serverMetadata().scopes_supported, grantTypes);
       } catch (error) {
         logger.log('Could not read issuer scopes; registering without a scope', { error });

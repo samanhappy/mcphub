@@ -124,13 +124,15 @@ describe('registerClient redirect URI handling', () => {
   });
 
   it.each([
-    ['oauth2', false],
-    ['oidc', true],
-  ])('registers using the %s document the scope came from', async (algorithm, oauthMissing) => {
+    ['the OAuth document', false, 'https://issuer.example.com/register', 'oauth2'],
+    ['the OIDC document', true, 'https://issuer.example.com/register', 'oidc'],
+    ['the library default without a registration endpoint', false, undefined, undefined],
+  ])('registers using %s', async (_name, oauthMissing, registration_endpoint, algorithm) => {
     (getSystemConfigDao as jest.Mock).mockReturnValue({ get: jest.fn().mockResolvedValue({}) });
     mockDiscovery.mockImplementation(async (_s, _c, _m, _a, options) => {
       if (oauthMissing && options.algorithm === 'oauth2') throw new Error('404');
-      return { serverMetadata: () => ({ scopes_supported: ['openid', 'offline_access'] }) };
+      const scopes_supported = ['openid', 'offline_access'];
+      return { serverMetadata: () => ({ scopes_supported, registration_endpoint }) };
     });
     await initializeOAuthForServer('notion', {
       url: 'https://mcp.example.com/mcp',
