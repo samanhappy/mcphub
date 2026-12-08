@@ -552,3 +552,16 @@ it('registers metrics at the root independently of dashboard API authentication'
   await initRoutes(app);
   expect(findAppRoute(app, 'get', '/metrics')).toBeDefined();
 });
+
+it('registers the client metadata document publicly, like the OAuth callback', async () => {
+  const app = express();
+  await initRoutes(app);
+
+  // The authorization server dereferences this URL server-to-server while
+  // identifying the client, so it must resolve without dashboard authentication.
+  const route = findAppRoute(app, 'get', '/oauth/client-metadata.json');
+  expect(route).toBeDefined();
+  expect(route?.route?.stack?.map((layer) => layer.handle)).not.toContain(
+    authenticatedRouteRateLimiter,
+  );
+});

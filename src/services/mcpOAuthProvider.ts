@@ -50,6 +50,11 @@ import {
   getConfiguredRedirectUris,
   resolvePreferredRedirectUris,
 } from '../utils/oauthRedirectUri.js';
+import {
+  CIMD_CLIENT_METADATA_PATH,
+  cimdRedirectUri,
+  resolveCimdClientId,
+} from '../utils/cimdClientMetadata.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import {
   initializeOAuthForServer,
@@ -221,6 +226,47 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     };
   }
 
+  /**
+   * URL MCPHub presents as its `client_id` under SEP-991 (Client ID Metadata
+   * Documents). The SDK uses it whenever the authorization server advertises
+   * `client_id_metadata_document_supported`, and otherwise registers through RFC
+   * 7591, so servers that still require dynamic registration are unaffected.
+   *
+   * Returns `undefined` — leaving the SDK on the registration path — unless the
+   * published document actually describes this flow:
+   * - the client must be public, because a CIMD client cannot establish a shared
+   *   secret and the spec prohibits `client_secret_*` authentication for one;
+   * - the callback used for this server must be the one the document registers;
+   * - the document URL must be HTTPS, since the authorization server fetches it.
+   */
+  get clientMetadataUrl(): string | undefined {
+    const baseUrl = this.getSystemInstallBaseUrl();
+    const clientId = resolveCimdClientId(baseUrl);
+    if (!clientId) {
+      return undefined;
+    }
+
+    if (
+      this.serverConfig.oauth?.clientSecret ||
+      this.clientMetadata.token_endpoint_auth_method !== 'none'
+    ) {
+      return undefined;
+    }
+
+    try {
+      if (this.redirectUrl !== cimdRedirectUri(baseUrl)) {
+        return undefined;
+      }
+    } catch {
+      // `redirectUrl` throws for an OpenAPI authorization whose pending record
+      // carries no redirect URI; that flow redeems a code against a client it
+      // already has, and never reaches client identification.
+      return undefined;
+    }
+
+    return clientId;
+  }
+
   private async ensureScopesFromServer(): Promise<string[] | undefined> {
     const serverUrl = this.serverConfig.url;
     const existingScopes = this.serverConfig.oauth?.scopes;
@@ -289,6 +335,21 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   }
 
   /**
+   * A `client_id` that is one of our own metadata document URLs is derived from
+   * the installation Base URL, so it goes stale when that changes. Presenting it
+   * would leave the authorization server fetching a document that has moved;
+   * discarding it instead lets the SDK derive the current URL and persist that.
+   */
+  private isStaleCimdClientId(clientId: string): boolean {
+    const current = this.clientMetadataUrl;
+    return (
+      current !== undefined &&
+      clientId !== current &&
+      clientId.endsWith(`/${CIMD_CLIENT_METADATA_PATH}`)
+    );
+  }
+
+  /**
    * Get previously registered client information
    */
   clientInformation(): OAuthClientInformationWithAuthMethod | undefined {
@@ -308,13 +369,17 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       const serverConfig = this.serverConfig;
 
       // Try to use static client configuration from serverConfig
-      if (serverConfig?.oauth?.clientId) {
+      if (serverConfig?.oauth?.clientId && !this.isStaleCimdClientId(serverConfig.oauth.clientId)) {
         return {
           client_id: serverConfig.oauth.clientId,
           client_secret: serverConfig.oauth.clientSecret,
           token_endpoint_auth_method: tokenEndpointAuthMethod,
         };
       }
+      return undefined;
+    }
+
+    if (this.isStaleCimdClientId(clientInfo.clientId)) {
       return undefined;
     }
 

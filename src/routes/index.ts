@@ -191,6 +191,7 @@ import {
   updateClientConfiguration,
   deleteClientRegistration,
 } from '../controllers/oauthDynamicRegistrationController.js';
+import { getCimdClientMetadata } from '../controllers/cimdClientMetadataController.js';
 import {
   getBearerKeys,
   getPersonalBearerKeyServerOptions,
@@ -353,6 +354,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/oauth/register/:clientId', mcpConnectionRateLimiter, getClientConfiguration); // Read client configuration
   app.put('/oauth/register/:clientId', mcpConnectionRateLimiter, updateClientConfiguration); // Update client configuration
   app.delete('/oauth/register/:clientId', mcpConnectionRateLimiter, deleteClientRegistration); // Delete client registration
+
+  // SEP-991 Client ID Metadata Document describing MCPHub as a client of upstream
+  // authorization servers (public: the authorization server fetches it by URL)
+  app.get('/oauth/client-metadata.json', mcpConnectionRateLimiter, getCimdClientMetadata);
 
   authenticatedRouter.use(authenticatedRouteRateLimiter);
   authenticatedRouter.get(
