@@ -3,34 +3,13 @@
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import fs from 'fs';
+import { isCliInvocation } from './cli-routing.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Subcommands routed to the CLI dispatcher in dist/cli/main.js. Anything else
-// (including no args) falls through to the legacy server bootstrap so
-// `npx @samanhappy/mcphub` keeps working exactly as before.
-const CLI_COMMANDS = new Set([
-  'login',
-  'logout',
-  'config',
-  'servers',
-  'groups',
-  'keys',
-  'tools',
-  'call',
-  'export',
-  'discover',
-  'install',
-  'help',
-  '--help',
-  '-h',
-  '--version',
-  '-v',
-]);
-
 const argv = process.argv.slice(2);
-const isCliCommand = argv.length > 0 && CLI_COMMANDS.has(argv[0]);
+const isCliCommand = isCliInvocation(argv);
 
 function findPackageRoot() {
   const isDebug = process.env.DEBUG === 'true';
