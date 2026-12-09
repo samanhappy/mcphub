@@ -569,6 +569,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                           openapi: {
                             ...prev.openapi,
                             oauth2Token: e.target.value,
+                            oauth2ExpiresAt: undefined,
                             url: prev.openapi?.url || '',
                           },
                         }));

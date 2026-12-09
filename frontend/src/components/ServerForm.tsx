@@ -247,6 +247,7 @@ const ServerForm = ({
             oauth2ClientId: initialData.config.openapi.security?.oauth2?.clientId || '',
             oauth2ClientSecret: initialData.config.openapi.security?.oauth2?.clientSecret || '',
             oauth2Token: initialData.config.openapi.security?.oauth2?.token || '',
+            oauth2ExpiresAt: initialData.config.openapi.security?.oauth2?.expiresAt,
             openIdConnectUrl: initialData.config.openapi.security?.openIdConnect?.url || '',
             openIdConnectToken: initialData.config.openapi.security?.openIdConnect?.token || '',
             specSecurityType:
@@ -299,6 +300,7 @@ const ServerForm = ({
             oauth2ClientId: initialData.config.graphql.security?.oauth2?.clientId || '',
             oauth2ClientSecret: initialData.config.graphql.security?.oauth2?.clientSecret || '',
             oauth2Token: initialData.config.graphql.security?.oauth2?.token || '',
+            oauth2ExpiresAt: initialData.config.graphql.security?.oauth2?.expiresAt,
             openIdConnectUrl: initialData.config.graphql.security?.openIdConnect?.url || '',
             openIdConnectToken: initialData.config.graphql.security?.openIdConnect?.token || '',
             passthroughHeaders: initialData.config.graphql.passthroughHeaders

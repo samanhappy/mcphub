@@ -383,6 +383,63 @@ describe('buildServerPayload for graphql', () => {
       apiKey: { name: 'X-Api-Key', in: 'header', value: 'secret' },
     });
   });
+
+  it('preserves OAuth2 token expiresAt when editing a GraphQL server and drops it when token is cleared', () => {
+    const expiresAt = 1_800_000_000_000;
+    const { config: preserved } = buildServerPayload({
+      formData: createGraphQLForm({
+        graphql: {
+          ...createGraphQLForm().graphql!,
+          securityType: 'oauth2',
+          oauth2TokenUrl: 'https://auth.example.com/oauth/token',
+          oauth2ClientId: 'client-1',
+          oauth2ClientSecret: 'secret-1',
+          oauth2Token: 'cached-token',
+          oauth2ExpiresAt: expiresAt,
+        },
+      }),
+      serverType: 'graphql',
+      envVars: [],
+      headerVars: [],
+    });
+
+    expect(preserved.graphql?.security).toEqual({
+      type: 'oauth2',
+      oauth2: {
+        tokenUrl: 'https://auth.example.com/oauth/token',
+        clientId: 'client-1',
+        clientSecret: 'secret-1',
+        token: 'cached-token',
+        expiresAt,
+      },
+    });
+
+    const { config: cleared } = buildServerPayload({
+      formData: createGraphQLForm({
+        graphql: {
+          ...createGraphQLForm().graphql!,
+          securityType: 'oauth2',
+          oauth2TokenUrl: 'https://auth.example.com/oauth/token',
+          oauth2ClientId: 'client-1',
+          oauth2ClientSecret: 'secret-1',
+          oauth2Token: '',
+          oauth2ExpiresAt: expiresAt,
+        },
+      }),
+      serverType: 'graphql',
+      envVars: [],
+      headerVars: [],
+    });
+
+    expect(cleared.graphql?.security).toEqual({
+      type: 'oauth2',
+      oauth2: {
+        tokenUrl: 'https://auth.example.com/oauth/token',
+        clientId: 'client-1',
+        clientSecret: 'secret-1',
+      },
+    });
+  });
 });
 
 describe('graphql locale strings', () => {

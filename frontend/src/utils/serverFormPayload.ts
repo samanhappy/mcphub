@@ -200,6 +200,9 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
           }),
           ...(oauth2Token && {
             token: oauth2Token,
+            ...(typeof formData.openapi.oauth2ExpiresAt === 'number' && {
+              expiresAt: formData.openapi.oauth2ExpiresAt,
+            }),
           }),
         },
       }),
@@ -296,7 +299,12 @@ const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig[
           ...(oauth2TokenUrl && { tokenUrl: oauth2TokenUrl }),
           ...(oauth2ClientId && { clientId: oauth2ClientId }),
           ...(oauth2ClientSecret && { clientSecret: oauth2ClientSecret }),
-          ...(oauth2Token && { token: oauth2Token }),
+          ...(oauth2Token && {
+            token: oauth2Token,
+            ...(typeof formData.graphql?.oauth2ExpiresAt === 'number' && {
+              expiresAt: formData.graphql.oauth2ExpiresAt,
+            }),
+          }),
         },
       }),
       ...(securityType === 'openIdConnect' && {

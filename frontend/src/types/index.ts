@@ -562,6 +562,7 @@ export interface ServerFormData {
     oauth2ClientId?: string;
     oauth2ClientSecret?: string;
     oauth2Token?: string;
+    oauth2ExpiresAt?: number;
     // OpenID Connect fields
     openIdConnectUrl?: string;
     openIdConnectClientId?: string;
@@ -607,6 +608,7 @@ export interface ServerFormData {
     oauth2ClientId?: string;
     oauth2ClientSecret?: string;
     oauth2Token?: string;
+    oauth2ExpiresAt?: number;
     openIdConnectUrl?: string;
     openIdConnectToken?: string;
     passthroughHeaders?: string; // Comma-separated list of header names

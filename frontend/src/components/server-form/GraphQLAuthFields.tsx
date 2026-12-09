@@ -236,7 +236,10 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                     value={graphql?.oauth2Token || ''}
                     onChange={(e) => {
                       onFieldMutated();
-                      setGraphQL(setFormData, { oauth2Token: e.target.value });
+                      setGraphQL(setFormData, {
+                        oauth2Token: e.target.value,
+                        oauth2ExpiresAt: undefined,
+                      });
                     }}
                     placeholder="access-token"
                   />
