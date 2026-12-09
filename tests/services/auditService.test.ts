@@ -43,6 +43,7 @@ import {
   LOCAL_LOGIN_FAILURE_ACTION,
   LOCAL_LOGIN_SUCCESS_ACTION,
   LOGIN_AUDIT_POOL_MAX_CONNECTIONS,
+  LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS,
   LOGIN_AUDIT_WRITE_TIMEOUT_MS,
   MAX_CONCURRENT_LOGIN_AUDIT_WRITES,
   MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE,
@@ -2388,5 +2389,162 @@ describe('auditService & transactional audit foundation', () => {
         undefined,
       );
     });
+
+    it('gates replacement audit pool creation on actual teardown completion even after the 5s teardown wait expires', async () => {
+      const primarySource = new DataSource({
+        type: 'postgres',
+        host: '127.0.0.1',
+        port: 5432,
+        username: 'mcphub',
+        password: 'pw',
+        database: 'mcphub',
+      });
+      Object.defineProperty(primarySource, 'isInitialized', { value: true, configurable: true });
+
+      let releaseOldDisconnect!: () => void;
+      const oldDisconnectGate = new Promise<void>((resolve) => {
+        releaseOldDisconnect = resolve;
+      });
+      let releaseLateInit!: (ds: DataSource) => void;
+      let oldDisconnectCalls = 0;
+
+      const recoveredRunner = makeFakeRunner();
+      recoveredRunner.isTransactionActive = false;
+
+      let initAttempt = 0;
+      const initSpy = jest
+        .spyOn(DataSource.prototype, 'initialize')
+        .mockImplementation(async function (this: any) {
+          initAttempt += 1;
+          if (initAttempt === 1) {
+            this.driver = {
+              ...this.driver,
+              master: { end: jest.fn((cb?: () => void) => cb?.()) },
+              disconnect: jest.fn(async () => {
+                oldDisconnectCalls += 1;
+                await oldDisconnectGate;
+                this.driver.master = undefined;
+              }),
+            };
+            return await new Promise<DataSource>((resolve) => {
+              releaseLateInit = resolve;
+            });
+          }
+          this.isInitialized = true;
+          this.driver = {
+            ...this.driver,
+            master: { id: 'recovered-master', end: jest.fn((cb?: () => void) => cb?.()) },
+          };
+          return this;
+        });
+      const destroySpy = jest
+        .spyOn(DataSource.prototype, 'destroy')
+        .mockImplementation(async function (this: any) {
+          this.isInitialized = false;
+        });
+      const protoCreateRunnerSpy = jest
+        .spyOn(DataSource.prototype, 'createQueryRunner')
+        .mockReturnValue(recoveredRunner);
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue(primarySource);
+      const savedIds: string[] = [];
+      const createMock = jest.fn(async (event) => {
+        const id = `teardown-gate-${savedIds.length + 1}`;
+        savedIds.push(id);
+        return {
+          id,
+          occurredAt: new Date(),
+          ...event,
+        };
+      });
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        // 1. Initial audit pool probe hangs and starts tearing down its half-initialized driver.
+        const firstResult = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-stall-init-1' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 30, retryDelayMs: 5000 },
+        );
+        expect(firstResult).toBeNull();
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        expect(oldDisconnectCalls).toBe(1);
+
+        // 2. Advance real time past the 5s teardown wait timeout while old disconnect remains pending.
+        await new Promise((resolve) =>
+          setTimeout(resolve, LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS + 150),
+        );
+        await closeLoginAuditPool({ waitTimeoutMs: 50 });
+        expect(initSpy).toHaveBeenCalledTimes(1);
+
+        // 3. Concurrent login audit calls while old disconnect is still pending must degrade cleanly
+        //    within their caller timeout and must never create a second audit pool.
+        const [concurrentSuccess1, concurrentSuccess2, concurrentFailure] = await Promise.all([
+          recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: 'req-stall-concurrent-ok-1' } as unknown as express.Request,
+            { outcome: 'success', verifiedUsername: 'admin' },
+            { timeoutMs: 40, retryDelayMs: 5000 },
+          ),
+          recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: 'req-stall-concurrent-ok-2' } as unknown as express.Request,
+            { outcome: 'success', verifiedUsername: 'admin' },
+            { timeoutMs: 40, retryDelayMs: 5000 },
+          ),
+          recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: 'req-stall-concurrent-fail' } as unknown as express.Request,
+            { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+            { timeoutMs: 40, retryDelayMs: 5000 },
+          ),
+        ]);
+        expect(concurrentSuccess1).toBeNull();
+        expect(concurrentSuccess2).toBeNull();
+        expect(concurrentFailure).toBeNull();
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        expect(createMock).not.toHaveBeenCalled();
+
+        const dropsDuringStall = getLoginAuditDropCounts();
+        expect(dropsDuringStall.failure.timeout + dropsDuringStall.failure.cap_skip).toBe(2);
+        expect(dropsDuringStall.success.timeout + dropsDuringStall.success.cap_skip).toBe(2);
+        expect(getLoginAuditSuccessQueueDepth()).toBe(2);
+
+        // 4. Release the old pool disconnect; concurrent logins now create exactly one replacement pool
+        //    and queued success audits drain cleanly.
+        releaseOldDisconnect();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const [recovered1, recovered2] = await Promise.all([
+          recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: 'req-recovered-after-disconnect-1' } as unknown as express.Request,
+            { outcome: 'success', verifiedUsername: 'admin' },
+          ),
+          recordLoginAuditEvent(
+            { ip: '127.0.0.1', requestId: 'req-recovered-after-disconnect-2' } as unknown as express.Request,
+            { outcome: 'success', verifiedUsername: 'admin' },
+          ),
+        ]);
+        expect(recovered1?.id).toBeTruthy();
+        expect(recovered2?.id).toBeTruthy();
+
+        for (let wait = 0; wait < 100 && getLoginAuditSuccessQueueDepth() > 0; wait += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+
+        expect(initSpy).toHaveBeenCalledTimes(2);
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+        expect(createMock).toHaveBeenCalledTimes(4);
+      } finally {
+        releaseOldDisconnect?.();
+        releaseLateInit?.(primarySource);
+        await closeLoginAuditPool({ stopQueue: true });
+        initSpy.mockRestore();
+        destroySpy.mockRestore();
+        protoCreateRunnerSpy.mockRestore();
+        warnSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    }, 20000);
   });
 });

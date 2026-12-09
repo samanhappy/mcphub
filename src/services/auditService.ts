@@ -41,6 +41,7 @@ export const AUDIT_RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const AUDIT_EXPORT_BATCH_SIZE = 500;
 export const AUDIT_EXPORT_MAX_ROWS = 10_000;
 export const LOGIN_AUDIT_WRITE_TIMEOUT_MS = 2000;
+export const LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS = 5000;
 export const MAX_CONCURRENT_LOGIN_AUDIT_WRITES = 2;
 export const LOGIN_AUDIT_POOL_MAX_CONNECTIONS = MAX_CONCURRENT_LOGIN_AUDIT_WRITES;
 export const MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE = 100;
@@ -342,13 +343,31 @@ export const buildLoginAuditDataSourceOptions = (
   } as LoginAuditDataSourceOptions;
 };
 
-const pendingLoginAuditPoolCleanups = new Set<Promise<void>>();
+const activeLoginAuditPoolTeardowns = new Set<Promise<void>>();
 const activeDataSourceTeardowns = new WeakMap<
   DataSource,
   { master: unknown; promise: Promise<void> }
 >();
 const rawDataSourceDestroys = new WeakMap<DataSource, () => Promise<void>>();
 const endedPgPools = new WeakSet<object>();
+
+const trackLoginAuditPoolTeardown = (work: Promise<void>): Promise<void> => {
+  const tracked = work
+    .catch(() => undefined)
+    .finally(() => {
+      activeLoginAuditPoolTeardowns.delete(tracked);
+      if (
+        activeLoginAuditPoolTeardowns.size === 0 &&
+        !loginAuditShuttingDown &&
+        loginAuditSuccessQueue.length > 0 &&
+        inFlightLoginAuditWrites < MAX_CONCURRENT_LOGIN_AUDIT_WRITES
+      ) {
+        scheduleLoginAuditQueueDrainRef?.(0, true);
+      }
+    });
+  activeLoginAuditPoolTeardowns.add(tracked);
+  return tracked;
+};
 
 const waitWithTimeout = async <T>(
   work: Promise<T>,
@@ -370,24 +389,21 @@ const waitWithTimeout = async <T>(
   }
 };
 
-const destroyDataSourceSafely = async (
-  ds: DataSource | null | undefined,
-  timeoutMs = 5000,
-): Promise<void> => {
+const startDataSourceTeardown = (ds: DataSource | null | undefined): Promise<void> => {
   if (!ds) {
-    return;
+    return Promise.resolve();
   }
 
   const masterSnapshot = getDataSourcePoolMaster(ds);
   const existingTeardown = activeDataSourceTeardowns.get(ds);
   if (!ds.isInitialized && (masterSnapshot === undefined || masterSnapshot === null)) {
     if (existingTeardown) {
-      return await existingTeardown.promise;
+      return existingTeardown.promise;
     }
-    return;
+    return Promise.resolve();
   }
   if (existingTeardown && existingTeardown.master === masterSnapshot) {
-    return await existingTeardown.promise;
+    return existingTeardown.promise;
   }
 
   const performTeardown = async (): Promise<void> => {
@@ -441,25 +457,46 @@ const destroyDataSourceSafely = async (
     }
   };
 
-  const teardownPromise = (async () => {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      await Promise.race([
-        performTeardown(),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, timeoutMs);
-          timer.unref?.();
-        }),
-      ]);
-    } finally {
-      if (timer) {
-        clearTimeout(timer);
-      }
-    }
-  })();
+  const actualTeardown = trackLoginAuditPoolTeardown(performTeardown());
+  activeDataSourceTeardowns.set(ds, { master: masterSnapshot, promise: actualTeardown });
+  return actualTeardown;
+};
 
-  activeDataSourceTeardowns.set(ds, { master: masterSnapshot, promise: teardownPromise });
-  return await teardownPromise;
+const destroyDataSourceSafely = async (
+  ds: DataSource | null | undefined,
+  waitTimeoutMs = LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS,
+): Promise<boolean> => {
+  const teardown = startDataSourceTeardown(ds);
+  if (!Number.isFinite(waitTimeoutMs) || waitTimeoutMs <= 0) {
+    return false;
+  }
+  const outcome = await waitWithTimeout(teardown, Math.max(1, Math.floor(waitTimeoutMs)));
+  return outcome.settled;
+};
+
+const waitForActiveLoginAuditPoolTeardowns = async (waitTimeoutMs: number): Promise<boolean> => {
+  if (activeLoginAuditPoolTeardowns.size === 0) {
+    return true;
+  }
+  if (!Number.isFinite(waitTimeoutMs) || waitTimeoutMs <= 0) {
+    return false;
+  }
+  const deadline = Date.now() + Math.floor(waitTimeoutMs);
+  while (activeLoginAuditPoolTeardowns.size > 0) {
+    const remainingMs = Math.floor(deadline - Date.now());
+    if (remainingMs <= 0) {
+      return false;
+    }
+    const snapshot = [...activeLoginAuditPoolTeardowns];
+    const outcome = await waitWithTimeout(
+      Promise.allSettled(snapshot).then(() => undefined),
+      remainingMs,
+    );
+    if (!outcome.settled) {
+      return false;
+    }
+  }
+  return true;
 };
 
 /**
@@ -467,7 +504,10 @@ const destroyDataSourceSafely = async (
  * When `stopQueue` is true, also blocks new login audit submissions, advances the runtime epoch, and
  * cancels queued success retries so in-flight callbacks cannot reopen the pool during teardown.
  */
-export const closeLoginAuditPool = async (options?: { stopQueue?: boolean }): Promise<void> => {
+export const closeLoginAuditPool = async (options?: {
+  stopQueue?: boolean;
+  waitTimeoutMs?: number;
+}): Promise<void> => {
   if (options?.stopQueue) {
     loginAuditShuttingDown = true;
     loginAuditRuntimeEpoch += 1;
@@ -480,6 +520,13 @@ export const closeLoginAuditPool = async (options?: { stopQueue?: boolean }): Pr
     drainingLoginAuditQueue = false;
   }
 
+  const waitTimeoutMs =
+    options?.waitTimeoutMs !== undefined && Number.isFinite(options.waitTimeoutMs)
+      ? Math.max(0, Math.floor(options.waitTimeoutMs))
+      : LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS;
+  const deadline = Date.now() + waitTimeoutMs;
+  const getRemainingMs = (): number => Math.max(0, Math.floor(deadline - Date.now()));
+
   loginAuditPoolGeneration += 1;
   const activePool = loginAuditDataSource;
   const pendingInit = loginAuditDataSourceInitPromise;
@@ -488,33 +535,33 @@ export const closeLoginAuditPool = async (options?: { stopQueue?: boolean }): Pr
   loginAuditPoolOwnerMaster = undefined;
   loginAuditDataSourceInitPromise = null;
 
-  if (activePool || pendingInit) {
-    const cleanupTask = (async () => {
-      if (pendingInit) {
-        try {
-          const outcome = await waitWithTimeout(pendingInit, 5000);
-          if (outcome.settled && outcome.value !== activePool) {
-            await destroyDataSourceSafely(outcome.value);
-          }
-        } catch {
-          // Ignore pending init failure or timeout during teardown;
-          // candidate's own timeout/late-settlement handler destroys its driver.
-        }
-      }
-      await destroyDataSourceSafely(activePool);
-    })();
+  if (activePool) {
+    startDataSourceTeardown(activePool);
+  }
 
-    pendingLoginAuditPoolCleanups.add(cleanupTask);
-    try {
-      await cleanupTask;
-    } finally {
-      pendingLoginAuditPoolCleanups.delete(cleanupTask);
+  if (pendingInit) {
+    let pendingInitSettled = false;
+    const settledPendingInit = pendingInit.then(
+      (ds) => {
+        pendingInitSettled = true;
+        if (ds !== activePool) {
+          return startDataSourceTeardown(ds);
+        }
+      },
+      () => {
+        pendingInitSettled = true;
+      },
+    );
+    const remainingMs = getRemainingMs();
+    if (remainingMs > 0) {
+      await waitWithTimeout(settledPendingInit, remainingMs);
+    }
+    if (!pendingInitSettled) {
+      void trackLoginAuditPoolTeardown(settledPendingInit);
     }
   }
 
-  while (pendingLoginAuditPoolCleanups.size > 0) {
-    await Promise.allSettled([...pendingLoginAuditPoolCleanups]);
-  }
+  await waitForActiveLoginAuditPoolTeardowns(getRemainingMs());
 };
 
 if (typeof registerDatabaseCloseHook === 'function') {
@@ -544,6 +591,13 @@ const getOrCreateLoginAuditDataSource = async (
   epoch: number,
   initTimeoutMs: number,
 ): Promise<DataSource> => {
+  const boundedInitTimeoutMs =
+    Number.isFinite(initTimeoutMs) && initTimeoutMs > 0
+      ? Math.max(1, Math.floor(initTimeoutMs))
+      : LOGIN_AUDIT_WRITE_TIMEOUT_MS;
+  const acquireDeadline = Date.now() + boundedInitTimeoutMs;
+  const getRemainingAcquireMs = (): number => Math.floor(acquireDeadline - Date.now());
+
   let latestPrimary = primary;
   let shouldRefreshPrimary = false;
 
@@ -560,8 +614,15 @@ const getOrCreateLoginAuditDataSource = async (
       latestPrimary = refreshed;
     }
 
-    if (pendingLoginAuditPoolCleanups.size > 0) {
-      await Promise.allSettled([...pendingLoginAuditPoolCleanups]);
+    if (activeLoginAuditPoolTeardowns.size > 0) {
+      const remainingMs = getRemainingAcquireMs();
+      if (remainingMs <= 0) {
+        throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
+      }
+      const drained = await waitForActiveLoginAuditPoolTeardowns(remainingMs);
+      if (!drained) {
+        throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
+      }
       shouldRefreshPrimary = true;
       continue;
     }
@@ -581,13 +642,27 @@ const getOrCreateLoginAuditDataSource = async (
       loginAuditPoolOwner === latestPrimary &&
       loginAuditPoolOwnerMaster === currentMaster
     ) {
-      return await loginAuditDataSourceInitPromise;
+      const remainingMs = getRemainingAcquireMs();
+      if (remainingMs <= 0) {
+        throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
+      }
+      const outcome = await waitWithTimeout(loginAuditDataSourceInitPromise, remainingMs);
+      if (!outcome.settled) {
+        throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
+      }
+      return outcome.value;
     }
 
     if (loginAuditDataSource || loginAuditDataSourceInitPromise) {
-      await closeLoginAuditPool();
+      const remainingMs = getRemainingAcquireMs();
+      await closeLoginAuditPool({ waitTimeoutMs: Math.max(0, remainingMs) });
       shouldRefreshPrimary = true;
       continue;
+    }
+
+    const remainingInitMs = getRemainingAcquireMs();
+    if (remainingInitMs <= 0) {
+      throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
     }
 
     loginAuditPoolGeneration += 1;
@@ -595,25 +670,24 @@ const getOrCreateLoginAuditDataSource = async (
     const candidate = new DataSource(buildLoginAuditDataSourceOptions(latestPrimary));
     const rawDestroy = candidate.destroy.bind(candidate);
     rawDataSourceDestroys.set(candidate, rawDestroy);
-    candidate.destroy = () => destroyDataSourceSafely(candidate);
+    candidate.destroy = () => destroyDataSourceSafely(candidate).then(() => undefined);
     loginAuditPoolOwner = latestPrimary;
     loginAuditPoolOwnerMaster = currentMaster;
 
-    const boundedInitTimeoutMs =
-      Number.isFinite(initTimeoutMs) && initTimeoutMs > 0
-        ? Math.max(1, Math.floor(initTimeoutMs))
-        : LOGIN_AUDIT_WRITE_TIMEOUT_MS;
-
     const runInit = async (): Promise<DataSource> => {
       const rawInit = candidate.initialize();
+      let rawInitSettled = false;
+      const settledRawInit = rawInit.then(
+        () => {
+          rawInitSettled = true;
+        },
+        () => {
+          rawInitSettled = true;
+        },
+      );
       try {
-        const outcome = await waitWithTimeout(rawInit, boundedInitTimeoutMs);
+        const outcome = await waitWithTimeout(rawInit, remainingInitMs);
         if (!outcome.settled) {
-          // Ensure late-arriving initialization cleans up if rawInit finishes with a newly created driver.master.
-          void rawInit.then(
-            () => destroyDataSourceSafely(candidate),
-            () => destroyDataSourceSafely(candidate),
-          );
           throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
         }
 
@@ -628,19 +702,31 @@ const getOrCreateLoginAuditDataSource = async (
           currentPrimary !== latestPrimary ||
           currentPrimaryMaster !== currentMaster
         ) {
-          await destroyDataSourceSafely(candidate);
           throw new Error('Login audit pool closed or superseded before initialization completed');
         }
 
         loginAuditDataSource = candidate;
         return candidate;
       } catch (error) {
-        await destroyDataSourceSafely(candidate);
+        const teardownPromise = startDataSourceTeardown(candidate);
+        if (
+          !rawInitSettled &&
+          !candidate.isInitialized &&
+          getDataSourcePoolMaster(candidate) == null
+        ) {
+          // If initialize() is still hung before creating driver.master, keep the replacement gate closed until it settles and tears down.
+          void trackLoginAuditPoolTeardown(
+            settledRawInit.then(() => startDataSourceTeardown(candidate)),
+          );
+        } else if (!rawInitSettled) {
+          void settledRawInit.then(() => startDataSourceTeardown(candidate));
+        }
         if (loginAuditPoolGeneration === generation) {
           loginAuditDataSource = null;
           loginAuditPoolOwner = null;
           loginAuditPoolOwnerMaster = undefined;
         }
+        await waitWithTimeout(teardownPromise, LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS);
         throw error;
       } finally {
         if (loginAuditDataSourceInitPromise === initPromise) {

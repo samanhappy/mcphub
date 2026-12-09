@@ -87,6 +87,7 @@ import {
   closeLoginAuditPool,
   getLoginAuditDropCounts,
   getLoginAuditSuccessQueueDepth,
+  LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS,
   resetLoginAuditRuntimeForTests,
 } from '../../src/services/auditService.js';
 
@@ -1154,4 +1155,135 @@ dbSuite('local sign-in audit PostgreSQL integration', () => {
       }
     },
   );
+
+  it('keeps concurrent logins working without creating a replacement audit pool when old disconnect stalls past 5s, then recovers with one new pool', async () => {
+    const userDao = new UserDaoDbImpl();
+    const pw = 'StalledTeardownPass!2026';
+    await userDao.createWithHashedPassword('teardown-gate-user', pw, false);
+    const app = buildAuthAuditApp();
+
+    const realInitialize = DataSource.prototype.initialize;
+    let releaseOldDisconnect!: () => void;
+    const oldDisconnectGate = new Promise<void>((resolve) => {
+      releaseOldDisconnect = resolve;
+    });
+    let releaseLateInit!: (ds: DataSource) => void;
+    let disconnectStarted = false;
+    let loginAuditInitCount = 0;
+
+    const initSpy = jest
+      .spyOn(DataSource.prototype, 'initialize')
+      .mockImplementation(async function (this: DataSource) {
+        const extra = (this.options as { extra?: { application_name?: string } } | undefined)?.extra;
+        const appName =
+          (this.options as { applicationName?: string } | undefined)?.applicationName ??
+          extra?.application_name ??
+          '';
+        if (!appName.includes('login-audit')) {
+          return await realInitialize.call(this);
+        }
+        loginAuditInitCount += 1;
+        if (loginAuditInitCount === 1) {
+          const dsAny = this as unknown as {
+            driver: { master?: { end: jest.Mock }; disconnect: jest.Mock };
+          };
+          dsAny.driver = {
+            ...dsAny.driver,
+            master: { end: jest.fn((cb?: () => void) => cb?.()) },
+            disconnect: jest.fn(async () => {
+              disconnectStarted = true;
+              await oldDisconnectGate;
+              dsAny.driver.master = undefined;
+            }),
+          };
+          return await new Promise<DataSource>((resolve) => {
+            releaseLateInit = resolve;
+          });
+        }
+        return await realInitialize.call(this);
+      });
+
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    try {
+      // 1. Trigger initial audit pool creation where initialize() hangs and disconnect stalls.
+      const firstLogin = await request(app)
+        .post('/api/auth/login')
+        .set('x-request-id', 'req-real-teardown-init')
+        .send({ username: 'teardown-gate-user', password: pw });
+      expect(firstLogin.status).toBe(200);
+      expect(firstLogin.body.token).toBeTruthy();
+      expect(loginAuditInitCount).toBe(1);
+      expect(disconnectStarted).toBe(true);
+
+      // 2. Wait past the 5s teardown wait timeout while the old disconnect remains pending.
+      await new Promise((resolve) =>
+        setTimeout(resolve, LOGIN_AUDIT_POOL_TEARDOWN_WAIT_TIMEOUT_MS + 200),
+      );
+      expect(loginAuditInitCount).toBe(1);
+
+      // 3. Concurrent logins (valid and invalid passwords) must still return normal HTTP responses
+      //    and must not create a second audit pool while the old pool disconnect is pending.
+      const [concurrentOkRes, concurrentFailRes] = await Promise.all([
+        request(app)
+          .post('/api/auth/login')
+          .set('x-request-id', 'req-real-teardown-concurrent-ok')
+          .send({ username: 'teardown-gate-user', password: pw }),
+        request(app)
+          .post('/api/auth/login')
+          .set('x-request-id', 'req-real-teardown-concurrent-fail')
+          .send({ username: 'teardown-gate-user', password: 'WrongTeardownPassword!' }),
+      ]);
+      expect(concurrentOkRes.status).toBe(200);
+      expect(concurrentOkRes.body.token).toBeTruthy();
+      expect(concurrentFailRes.status).toBe(401);
+      expect(concurrentFailRes.body).toEqual({
+        success: false,
+        message: 'api.errors.invalid_credentials',
+      });
+      expect(loginAuditInitCount).toBe(1);
+
+      // 4. Release the old pool disconnect and verify subsequent concurrent logins create only one
+      //    replacement pool and restore real PostgreSQL auditing.
+      releaseOldDisconnect();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+
+      const [recoveredOkRes1, recoveredOkRes2] = await Promise.all([
+        request(app)
+          .post('/api/auth/login')
+          .set('x-request-id', 'req-real-teardown-recovered-1')
+          .send({ username: 'teardown-gate-user', password: pw }),
+        request(app)
+          .post('/api/auth/login')
+          .set('x-request-id', 'req-real-teardown-recovered-2')
+          .send({ username: 'teardown-gate-user', password: pw }),
+      ]);
+      expect(recoveredOkRes1.status).toBe(200);
+      expect(recoveredOkRes2.status).toBe(200);
+      expect(loginAuditInitCount).toBe(2);
+
+      for (let wait = 0; wait < 100 && getLoginAuditSuccessQueueDepth() > 0; wait += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      const events = await mockSource.getRepository(AuditEvent).find();
+      const recordedRequestIds = events.map((event) => event.requestId);
+      expect(recordedRequestIds).toEqual(
+        expect.arrayContaining([
+          'req-real-teardown-recovered-1',
+          'req-real-teardown-recovered-2',
+        ]),
+      );
+      expect(loginAuditInitCount).toBe(2);
+    } finally {
+      releaseOldDisconnect?.();
+      releaseLateInit?.(mockSource);
+      await closeLoginAuditPool({ stopQueue: true });
+      initSpy.mockRestore();
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  }, 30000);
 });
