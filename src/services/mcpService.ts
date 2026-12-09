@@ -1671,46 +1671,49 @@ const refreshModernServerLists = async (
         if (field === 'tools') {
           const { tools } = await client.listTools({}, info.options || {});
           if (!current()) return;
+          const normalized = tools.map((tool) => normalizeToolForCache(info.name, tool));
+          const changed = !isDeepStrictEqual(info.tools, normalized);
           if (hasPersonalAuthentication(info.config) || requestDiscoveryInfos.has(info)) {
-            info.tools = preserveListFreshness(
-              tools,
-              tools.map((tool) => normalizeToolForCache(info.name, tool)),
-            );
-            if (!requestDiscoveryInfos.has(info)) recordCapabilitySnapshot(info, tools);
-            if (!requestDiscoveryInfos.has(info))
+            info.tools = preserveListFreshness(tools, normalized);
+            if (changed && !requestDiscoveryInfos.has(info)) {
+              recordCapabilitySnapshot(info, tools);
               void syncCredentialServerToolEmbeddings(info.name, info.tools, {
                 partial: true,
               }).catch(() => {
                 logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
               });
-          } else {
-            const previous = JSON.stringify(info.tools);
+            }
+          } else if (changed) {
             updateServerToolsCache(info, tools);
-            if (previous !== JSON.stringify(info.tools)) broadcastToolListChanged();
+            broadcastToolListChanged();
+          } else {
+            info.tools = preserveListFreshness(tools, normalized);
           }
         } else if (field === 'prompts') {
           const { prompts } = await client.listPrompts({}, info.options || {});
           if (current()) {
-            const previous = JSON.stringify(info.prompts);
-            updateServerPromptsCache(info, prompts);
-            if (
-              !hasPersonalAuthentication(info.config) &&
-              !requestDiscoveryInfos.has(info) &&
-              previous !== JSON.stringify(info.prompts)
-            )
-              broadcastPromptListChanged();
+            const normalized = prompts.map((prompt) => normalizePromptForCache(info.name, prompt));
+            const changed = !isDeepStrictEqual(info.prompts, normalized);
+            if (changed) {
+              updateServerPromptsCache(info, prompts);
+              if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
+                broadcastPromptListChanged();
+            } else {
+              info.prompts = preserveListFreshness(prompts, normalized);
+            }
           }
         } else {
           const { resources } = await client.listResources({}, info.options || {});
           if (current()) {
-            const previous = JSON.stringify(info.resources);
-            updateServerResourcesCache(info, resources);
-            if (
-              !hasPersonalAuthentication(info.config) &&
-              !requestDiscoveryInfos.has(info) &&
-              previous !== JSON.stringify(info.resources)
-            )
-              broadcastResourceListChanged();
+            const normalized = normalizeResourcesForCache(resources);
+            const changed = !isDeepStrictEqual(info.resources, normalized);
+            if (changed) {
+              updateServerResourcesCache(info, resources);
+              if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
+                broadcastResourceListChanged();
+            } else {
+              info.resources = preserveListFreshness(resources, normalized);
+            }
           }
         }
       });
