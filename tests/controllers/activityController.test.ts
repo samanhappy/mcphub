@@ -251,20 +251,24 @@ describe('activityController', () => {
       },
     );
 
-    it('rejects a daysOld that does not produce a valid cutoff date', async () => {
-      const res = makeRes();
+    it.each(['9007199254740991', '3000000', '800000'])(
+      'rejects daysOld=%p whose cutoff date is invalid or before year 1',
+      async (daysOld) => {
+        const res = makeRes();
 
-      await deleteOldActivities(makeReq({ query: { daysOld: '9007199254740991' } }), res);
+        await deleteOldActivities(makeReq({ query: { daysOld } }), res);
 
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(res.json).toHaveBeenCalledWith({ success: false, message: 'daysOld is too large' });
-      expect(mockDeleteOlderThan).not.toHaveBeenCalled();
-    });
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({ success: false, message: 'daysOld is too large' });
+        expect(mockDeleteOlderThan).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       [undefined, 30],
       ['', 30],
       ['7', 7],
+      ['700000', 700000],
     ])('deletes activities older than daysOld=%p (%i days)', async (daysOld, expectedDays) => {
       jest.useFakeTimers({ now: new Date('2026-12-09T12:00:00.000Z') });
       try {

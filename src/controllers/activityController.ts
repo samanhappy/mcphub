@@ -290,6 +290,9 @@ export const getActivityFilterOptions = async (req: Request, res: Response): Pro
 /**
  * Delete old activity records
  */
+// Earliest cutoff accepted by the cleanup endpoint: 0001-01-01T00:00:00Z.
+const MIN_CLEANUP_CUTOFF_TIME = new Date('0001-01-01T00:00:00.000Z').getTime();
+
 export const deleteOldActivities = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAdmin(req, res))) return;
 
@@ -322,7 +325,11 @@ export const deleteOldActivities = async (req: Request, res: Response): Promise<
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysOld);
-    if (Number.isNaN(cutoffDate.getTime())) {
+    // A huge daysOld can yield an invalid Date, or a date the database cannot
+    // store (PostgreSQL timestamps stop at 4713 BC), which would surface as a
+    // 500 from the query. No activity predates year 1, so reject anything
+    // earlier; the negated comparison also catches an invalid (NaN) date.
+    if (!(cutoffDate.getTime() >= MIN_CLEANUP_CUTOFF_TIME)) {
       res.status(400).json({
         success: false,
         message: 'daysOld is too large',
