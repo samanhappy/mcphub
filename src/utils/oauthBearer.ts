@@ -36,13 +36,18 @@ const parseOAuthScopes = (scope?: string): string[] | undefined => {
  */
 export const resolveOAuthAuthFromToken = async (
   token?: string,
+  expectedResource?: string,
 ): Promise<ResolvedOAuthAuth | null> => {
   if (!token || !isOAuthServerEnabled()) {
     return null;
   }
 
   const oauthToken = await getOAuthStoredToken(token);
-  if (!oauthToken || !safeCompare(oauthToken.accessToken, token)) {
+  if (
+    !oauthToken ||
+    !safeCompare(oauthToken.accessToken, token) ||
+    (expectedResource !== undefined && oauthToken.resource !== expectedResource)
+  ) {
     return null;
   }
 
@@ -77,8 +82,11 @@ export const resolveOAuthAuthFromToken = async (
 /**
  * Resolve an MCPHub user from a raw OAuth bearer token.
  */
-export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser | null> => {
-  const resolved = await resolveOAuthAuthFromToken(token);
+export const resolveOAuthUserFromToken = async (
+  token?: string,
+  expectedResource?: string,
+): Promise<IUser | null> => {
+  const resolved = await resolveOAuthAuthFromToken(token, expectedResource);
   return resolved?.user ?? null;
 };
 
@@ -87,13 +95,14 @@ export const resolveOAuthUserFromToken = async (token?: string): Promise<IUser |
  */
 export const resolveOAuthUserFromAuthHeader = async (
   authHeader?: string,
+  expectedResource?: string,
 ): Promise<IUser | null> => {
   const token = parseBearerAuthorization(authHeader);
   if (!token) {
     return null;
   }
 
-  return resolveOAuthUserFromToken(token);
+  return resolveOAuthUserFromToken(token, expectedResource);
 };
 
 /**
@@ -102,7 +111,8 @@ export const resolveOAuthUserFromAuthHeader = async (
 export const resolveOAuthUserFromHeaders = async (
   headers: Record<string, string | string[] | undefined>,
   systemConfig?: SystemConfig | null,
+  expectedResource?: string,
 ): Promise<IUser | null> => {
   const token = getBearerTokenFromHeaders(headers, systemConfig);
-  return resolveOAuthUserFromToken(token || undefined);
+  return resolveOAuthUserFromToken(token || undefined, expectedResource);
 };

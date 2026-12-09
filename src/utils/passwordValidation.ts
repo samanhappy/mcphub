@@ -30,8 +30,9 @@ export const validatePasswordStrength = (password: string): PasswordValidationRe
     errors.push('Password must contain at least one number');
   }
 
-  // Check for at least one special character
-  if (!/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password)) {
+  // Check for at least one special character: any printable ASCII
+  // punctuation (`!` to `/`, `:` to `@`, `[` to `` ` ``, `{` to `~`)
+  if (!/[!-/:-@[-`{-~]/.test(password)) {
     errors.push('Password must contain at least one special character');
   }
 

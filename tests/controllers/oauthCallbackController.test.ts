@@ -340,6 +340,37 @@ describe('oauthCallbackController iss validation', () => {
 
     expect(res.statusCode).toBe(400);
     expect(originalFinishAuth).not.toHaveBeenCalled();
+    expect(res.body).toContain('oauthCallback.linkExpired');
+    expect(res.body).not.toContain('oauthCallback.serverNotFound');
+  });
+
+  it('reports an expired link when the state expires while waiting for the lock', async () => {
+    // The state is still fresh when the callback first resolves the server,
+    // but the persisted pending authorization is expired by the time the
+    // lock is taken, so the token exchange must not run and the page must
+    // say the link expired rather than "Server Not Found".
+    (loadServerConfig as jest.Mock).mockResolvedValue({
+      url: 'https://upstream.example.com/mcp',
+      oauth: {
+        pendingAuthorization: {
+          state: 'state-123',
+          authorizationUrl: AUTHORIZATION_URL,
+          createdAt: Date.now() - 11 * 60 * 1000, // older than the 10-minute TTL
+        },
+      },
+    });
+
+    const res = createResponse();
+
+    await handleOAuthCallback(
+      createRequest({ code: 'auth-code', state: 'state-123', iss: 'https://as.example.com' }),
+      res as never,
+    );
+
+    expect(res.statusCode).toBe(400);
+    expect(originalFinishAuth).not.toHaveBeenCalled();
+    expect(res.body).toContain('oauthCallback.linkExpired');
+    expect(res.body).not.toContain('oauthCallback.serverNotFound');
   });
 
   it('resolves the server from the persisted pendingAuthorization state', async () => {

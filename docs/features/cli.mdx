@@ -55,6 +55,8 @@ Resolution order: flag → environment variable → active profile.
 | `--json` | Print JSON instead of human-friendly tables |
 | `--debug` | Print stack traces on error |
 
+Global options can go before or after the command. Two subcommands define a flag with the same name, and there the flag after the subcommand belongs to it: `servers add <name> --url <url>` sets the new server's URL and `config set-token <token> --bearer` stores a bearer key. To override the hub URL for `servers add`, put `--url` before `servers`.
+
 ## Commands
 
 ### `servers`
@@ -92,7 +94,7 @@ mcphub groups remove dev
 ### `keys`
 
 Manage bearer keys. Admins manage system-level and user-level keys; ordinary users manage their own
-user-level keys.
+user-level keys. To scope a personal key to servers, use `--access-type servers --servers calendar,docs` when creating it as an ordinary user and connect clients to the shared `/mcp` endpoint.
 
 ```bash
 mcphub keys list
@@ -194,7 +196,7 @@ Notes:
 
 - `--type` picks the installation method (`npm`, `docker`, `uvx`, `pip`, `binary`). If omitted, the hub picks the first available; if the requested type doesn't exist, the CLI lists the alternatives.
 - `--env KEY=VAL` (repeatable) injects environment values — both predeclared and additional keys are merged into the resulting `env` block.
-- `--to file` writes atomically (temp file + rename), so a crashed write can't corrupt your client config.
+- `--to file` writes atomically (temp file + rename), so a crashed write can't corrupt your client config. An existing file keeps its permissions, so a `0600` config stays private.
 
 `mcphub call` initializes an MCP session before invoking the tool, accepts JSON or SSE responses, and closes the session after the call. This supports both older sessionful hubs and current hubs through their compatible Streamable HTTP endpoint.
 

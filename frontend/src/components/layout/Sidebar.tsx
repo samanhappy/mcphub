@@ -22,6 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useGroupData } from '@/hooks/useGroupData';
 import { canViewActivity, canViewAudit } from '@/utils/navigationPermissions';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import {
   getVisibleSidebarSections,
   type NavIconId,
@@ -63,8 +64,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
   const [auditAvailable, setAuditAvailable] = useState(false);
 
   const appVersion = import.meta.env.PACKAGE_VERSION as string;
-  const userCanViewActivity = canViewActivity(auth.user);
-  const userCanViewAudit = canViewAudit(auth.user);
+  const { capabilities } = useCapabilities();
+  const userCanViewActivity = canViewActivity(auth.user, capabilities);
+  const userCanViewAudit = canViewAudit(auth.user, capabilities);
 
   useEffect(() => {
     if (!userCanViewActivity) {
@@ -118,10 +120,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
     () =>
       getVisibleSidebarSections({
         user: auth.user,
+        capabilities,
         activityAvailable,
         auditAvailable,
       }),
-    [auth.user, activityAvailable, auditAvailable],
+    [auth.user, capabilities, activityAvailable, auditAvailable],
   );
 
   // Mobile drawer is always rendered in expanded mode so labels remain readable.

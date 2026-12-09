@@ -33,6 +33,9 @@ export class OAuthToken {
   @Column({ type: 'varchar', length: 512, nullable: true })
   scope?: string;
 
+  @Column({ type: 'text', nullable: true })
+  resource?: string;
+
   @Index()
   @Column({ name: 'client_id', type: 'varchar', length: 255 })
   clientId: string;

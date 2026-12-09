@@ -14,6 +14,7 @@ import {
   updateGroupSkillLinks,
   updateSkillPublication,
 } from '../services/hostedSkillCatalog.js';
+import { importSkillArchive } from '../services/hostedSkillArchive.js';
 import {
   importRemoteSkill,
   importSkillDirectory,
@@ -129,19 +130,42 @@ export const requireSkillImportAllowed: RequestHandler = async (req, res, next) 
   }
 };
 
-const receiveDirectory = multer({
+const receiveSkillUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: Math.ceil((MAX_SKILL_BYTES * 4) / 3) + 1024 * 1024, files: 1, fields: 0 },
-}).single('directory');
+}).fields([
+  { name: 'directory', maxCount: 1 },
+  { name: 'archive', maxCount: 1 },
+]);
 
 export const uploadSkillDirectory: RequestHandler = (req, res, next) => {
   if (!skillsAvailable()) {
     failure(res, 503, 'The Skills catalog is available in single-instance mode');
     return;
   }
-  receiveDirectory(req, res, (error) => {
-    if (error) failure(res, 400, 'Invalid or oversized Skill directory upload');
-    else next();
+  receiveSkillUpload(req, res, (error) => {
+    if (error) {
+      const field = error instanceof multer.MulterError ? error.field : undefined;
+      failure(
+        res,
+        400,
+        field === 'archive'
+          ? 'Invalid or oversized Skill archive upload'
+          : 'Invalid or oversized Skill directory upload',
+      );
+      return;
+    }
+    const uploaded = req.files as
+      | { directory?: Express.Multer.File[]; archive?: Express.Multer.File[] }
+      | undefined;
+    const directory = uploaded?.directory?.[0];
+    const archive = uploaded?.archive?.[0];
+    if (directory && archive) {
+      failure(res, 400, 'Invalid or oversized Skill directory upload');
+      return;
+    }
+    req.file = archive ?? directory;
+    next();
   });
 };
 
@@ -209,12 +233,16 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
   }
   const url: unknown = req.body?.url;
   const snapshot = req.file
-    ? importSkillDirectory(req.file.buffer)
+    ? req.file.fieldname === 'archive'
+      ? importSkillArchive(req.file.buffer)
+      : importSkillDirectory(req.file.buffer)
     : typeof url === 'string' && url.length <= 4096
       ? await importRemoteSkill(url)
       : undefined;
   if (!snapshot)
-    throw new SkillInputError('Provide a directory, GitHub directory URL, or skills.sh Skill URL');
+    throw new SkillInputError(
+      'Provide a directory, zip archive, GitHub directory URL, or skills.sh Skill URL',
+    );
   snapshot.skill.owner = user?.username?.trim() || 'admin';
   snapshot.skill.visibility = 'private';
   const skill = saveSkillSnapshot(snapshot);

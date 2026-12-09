@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from '../../../src/utils/embeddingProvider.js';
 import React, {
   createContext,
   useContext,
@@ -392,7 +393,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           enabled: sr.enabled ?? false,
           dbUrl: sr.dbUrl || '',
           basePacingDelayMs: sr.basePacingDelayMs,
-          embeddingProvider: sr.embeddingProvider === 'azure_openai' ? 'azure_openai' : 'openai',
+          embeddingProvider: normalizeEmbeddingProvider(sr.embeddingProvider),
+          googleCloudProject: sr.googleCloudProject || '',
+          googleCloudLocation: sr.googleCloudLocation || 'us-central1',
           embeddingEncodingFormat:
             sr.embeddingEncodingFormat === 'base64'
               ? 'base64'
@@ -549,7 +552,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   }, [t, showToast]);
 
   const runSystemConfigUpdate = useCallback(
-    async <TData = unknown>(
+    async <TData = unknown,>(
       section: SettingsSectionKey,
       payload: Record<string, unknown>,
       onSuccess: (responseData: TData) => void,
@@ -947,9 +950,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   }, [showToast, t]);
 
   const createBearerKey = useCallback(
-    async (
-      payload: Pick<BearerKey, 'name'> & BearerKeyWritePayload,
-    ): Promise<BearerKey | null> => {
+    async (payload: Pick<BearerKey, 'name'> & BearerKeyWritePayload): Promise<BearerKey | null> => {
       setSectionSaving('bearerKeys', true);
       try {
         const data: ApiResponse<BearerKey> = await apiPost('/auth/keys', payload);
@@ -972,10 +973,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   );
 
   const updateBearerKey = useCallback(
-    async (
-      id: string,
-      updates: BearerKeyWritePayload,
-    ): Promise<BearerKey | null> => {
+    async (id: string, updates: BearerKeyWritePayload): Promise<BearerKey | null> => {
       setSectionSaving('bearerKeys', true);
       try {
         const data: ApiResponse<BearerKey> = await apiPut(`/auth/keys/${id}`, updates);

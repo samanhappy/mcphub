@@ -1,3 +1,8 @@
+const mockGoogleCloudEmbedding = jest.fn();
+jest.mock('../../src/services/googleCloudEmbeddingService.js', () => ({
+  generateGoogleCloudEmbedding: mockGoogleCloudEmbedding,
+}));
+
 const mockVectorRepository = {
   countByServerNameAndModel: jest.fn(),
   getToolIdentityByServerNameAndModel: jest.fn(),
@@ -42,6 +47,7 @@ jest.mock('../../src/db/connection.js', () => ({
 }));
 
 jest.mock('../../src/utils/smartRouting.js', () => ({
+  ...jest.requireActual('../../src/utils/smartRouting.js'),
   getSmartRoutingConfig: mockGetSmartRoutingConfig,
 }));
 
@@ -84,6 +90,56 @@ import { QueryEmbeddingCache } from '../../src/services/queryEmbeddingCache.js';
 import { createHash } from 'node:crypto';
 
 describe('vectorSearchService', () => {
+  it('uses Google Cloud ADC for query embeddings and caches by project and location', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'nitraai',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    mockGoogleCloudEmbedding.mockResolvedValue([0.1, 0.2, 0.3]);
+    mockVectorRepository.searchSimilar.mockResolvedValue([]);
+    await searchToolsByVector('find pod logs');
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(1);
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledWith('find pod logs', 'query', {
+      project: 'nitraai',
+      location: 'us-central1',
+      model: 'gemini-embedding-001',
+      dimensions: 768,
+    });
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'another-project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(2);
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'another-project',
+      googleCloudLocation: 'europe-west4',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+    });
+    await searchToolsByVector('find pod logs');
+    expect(mockGoogleCloudEmbedding).toHaveBeenCalledTimes(3);
+    expect(mockGoogleCloudEmbedding).toHaveBeenLastCalledWith(
+      'find pod logs',
+      'query',
+      expect.objectContaining({ project: 'another-project', location: 'europe-west4' }),
+    );
+  });
+
   beforeEach(() => {
     clearQueryEmbeddingCache();
     jest.clearAllMocks();
@@ -271,6 +327,7 @@ describe('vectorSearchService', () => {
       ['tool'],
       ['chat'],
       ['chat:chat-read'],
+      'text-embedding-3-small',
     );
     mockVectorRepository.searchSimilar.mockClear();
     expect(await searchToolsByVector('read messages', 1, 0.3, ['chat'], [])).toEqual([]);
@@ -837,6 +894,52 @@ describe('vectorSearchService', () => {
     expect(mockAxiosPost.mock.calls[0][1]).toMatchObject({ dimensions: 768 });
   });
 
+  it('sets a request timeout on the Azure embedding call', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'azure_openai',
+      embeddingDimensions: 768,
+      llmProviderApiKey: 'sk-for-truncation',
+      azureOpenaiEndpoint: 'https://example.openai.azure.com',
+      azureOpenaiApiKey: 'azure-key',
+      azureOpenaiApiVersion: '2024-02-15-preview',
+      azureOpenaiEmbeddingDeployment: 'my-embedding',
+      azureOpenaiEmbeddingModel: 'text-embedding-3-small',
+    });
+    mockAxiosPost.mockResolvedValue({ data: { data: [{ embedding: [1, 2, 3] }] } });
+    mockVectorRepository.countByServerNameAndModel.mockResolvedValue(0);
+    mockVectorRepository.saveEmbedding.mockResolvedValue({});
+    mockVectorRepository.deleteStaleToolEmbeddings.mockResolvedValue(0);
+    mockGetAppDataSource.mockReturnValue({
+      isInitialized: true,
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('format_type')) {
+          return [{ formatted_type: 'vector(3)', atttypmod: 3 }];
+        }
+        if (sql.includes('SELECT atttypmod as dimensions')) {
+          return [{ dimensions: 3 }];
+        }
+        if (sql.includes('GROUP BY dimensions, model')) {
+          return [{ dimensions: 3, model: 'text-embedding-3-small', count: 1 }];
+        }
+        return [];
+      }),
+    });
+
+    await saveToolsAsVectorEmbeddings('redis', [
+      {
+        name: 'redis-get',
+        description: 'Get a cache value',
+        inputSchema: {},
+      } as any,
+    ]);
+
+    // axios waits forever by default (timeout 0), so a stalled endpoint would hang the sync.
+    expect(mockAxiosPost.mock.calls[0][2]).toMatchObject({ timeout: expect.any(Number) });
+    expect(mockAxiosPost.mock.calls[0][2].timeout).toBeGreaterThan(0);
+  });
+
   it('does not forward dimensions on the Azure path for non-MRL models (issue #1131)', async () => {
     mockGetSmartRoutingConfig.mockResolvedValue({
       enabled: true,
@@ -1041,10 +1144,10 @@ describe('vectorSearchService', () => {
       expect(mockEmbeddingCreate).toHaveBeenCalledTimes(1);
       const vector = [0.6, 0.8];
       expect(mockVectorRepository.searchSimilar.mock.calls).toEqual([
-        [vector, 5, 0.3, ['tool'], ['files'], ['files:files::list']],
-        [vector, 50, 0.1, ['server'], ['files']],
-        [vector, 5, 0.3, ['tool'], ['backup'], ['backup:backup::find']],
-        [vector, 50, 0.1, ['server'], ['backup']],
+        [vector, 5, 0.3, ['tool'], ['files'], ['files:files::list'], 'text-embedding-3-small'],
+        [vector, 50, 0.1, ['server'], ['files'], undefined, 'text-embedding-3-small'],
+        [vector, 5, 0.3, ['tool'], ['backup'], ['backup:backup::find'], 'text-embedding-3-small'],
+        [vector, 50, 0.1, ['server'], ['backup'], undefined, 'text-embedding-3-small'],
       ]);
     });
 
@@ -1261,6 +1364,7 @@ describe('vectorSearchService', () => {
         ['tool'],
         undefined,
         undefined,
+        'text-embedding-3-small',
       );
     });
 
@@ -1373,6 +1477,7 @@ describe('vectorSearchService', () => {
         ['tool'],
         undefined,
         undefined,
+        'text-embedding-3-small',
       );
     });
 

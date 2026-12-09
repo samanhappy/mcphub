@@ -56,6 +56,10 @@ MCP Apps passthrough also depends on the route and visible upstream servers;
 Upstream Streamable HTTP connections default to automatic protocol negotiation:
 MCPHub probes `server/discover`, uses `2026-07-28` stateless HTTP when supported,
 and falls back to the legacy handshake according to the SDK's negotiation rules.
+A probe that fails without an answer about the upstream's protocol - an HTTP 5xx
+response, a network failure or a closed connection - is retried once as a legacy
+handshake on a fresh connection; a probe rejected with HTTP 401 or 403 fails the
+connection instead, because it asks for authentication rather than answering.
 The downstream protocol is independent of the upstream protocol. Set the
 per-server `protocolNegotiation: "legacy"` option to skip probing for a legacy
 server. Stdio and legacy SSE upstreams continue using legacy negotiation.
@@ -66,7 +70,7 @@ server. Stdio and legacy SSE upstreams continue using legacy negotiation.
 | Lists                                   | On-demand revalidation at the original upstream TTL expiry; concurrent refreshes coalesce | Existing list-changed notifications                |
 | Missing/zero TTL or partial list        | Revalidate on the next relevant request                                                   | Existing discovery behavior                        |
 | Health checks (opt-in)                  | Network `server/discover`, including servers without tools                                | `ping`, with existing method-availability fallback |
-| Elicitation-enabled isolated connection | Uses legacy negotiation while the relay requires legacy requests                          | Existing forwarding support                        |
+| Elicitation-enabled isolated connection | Uses legacy by default, or probes when explicitly set to `auto`                          | Existing forwarding support                        |
 
 List revalidation also runs before tool calls, prompt retrieval and resource
 reads so newly added or removed entries affect routing. Resource templates are
@@ -85,8 +89,10 @@ adds a discovery round trip per relevant request; those snapshots do not update
 global descriptors, embeddings or list-change broadcasts.
 
 Automatic negotiation does not treat every connection failure as evidence of a
-legacy server. HTTP probe timeouts, network outages and authentication errors
-can fail the connection rather than trigger fallback. See the
+legacy server. An HTTP 5xx probe answer, a network failure and a connection
+closed during the probe are retried once as a legacy handshake on a fresh
+connection, while HTTP probe timeouts and 401/403 authentication errors still
+fail the connection rather than trigger fallback. See the
 [upstream configuration guide](/configuration/mcp-settings#upstream-protocol-negotiation).
 
 ## Elicitation forwarding
@@ -99,6 +105,8 @@ Accept, decline and cancel responses are returned to the upstream unchanged.
 URL completion notifications are sent only to the owning downstream session.
 This works for direct calls and Smart Routing's `call_tool`.
 
+For an isolated Streamable HTTP server that accepts MCP 2026-07-28, set `protocolNegotiation: "auto"` explicitly, or select **Auto** under **Runtime & Advanced** in the server editor. MCPHub relays the upstream's `input_required` elicitation as `elicitation/create` to the legacy downstream client. The SDK retries the upstream call with the client's response and the original `requestState`. Omit the setting or choose `"legacy"` to keep legacy negotiation for elicitation-enabled connections.
+
 Calls on an elicitation-enabled upstream connection run sequentially within
 each downstream session because legacy requests do not provide a portable
 parent-call identifier. Other sessions use separate connections. Cancelling a
@@ -108,10 +116,7 @@ the call, so the next call creates a fresh connection and any upstream session
 state must be rebuilt. A completed tool response with `isError` is still returned
 normally.
 
-Shared upstream connections, personal-credential/OAuth runtimes, prompt/resource
-operations, and modern `2026-07-28` multi-round-trip elicitation are not supported
-in this initial implementation. These paths do not advertise elicitation.
-Enabling `X-MCPHub-State-Id` does not enable elicitation for modern clients.
+Elicitation forwarding is limited to legacy downstream tool calls on isolated upstream connections. Shared upstream connections, personal-credential/OAuth runtimes, prompt and resource operations, and modern downstream calls are outside this scope. `X-MCPHub-State-Id` provides state correlation only.
 
 Form elicitation is for ordinary structured input. Passwords, API keys and
 access tokens must use URL mode, with sensitive input collected on the upstream

@@ -9,8 +9,10 @@ import {
   isForwardAuthToken,
   resolveForwardAuthRuntimeConfig,
 } from '../services/forwardAuthService.js';
+import { isInboundIdentityRequest } from '../services/inboundIdentity.js';
 import { BearerKey, IUser, SystemConfig } from '../types/index.js';
 import { resolveOAuthUserFromHeaders } from '../utils/oauthBearer.js';
+import { getPublicResourceUrl } from '../utils/protectedResource.js';
 import { getBearerTokenFromHeaders, getForwardAuthTokenFromHeaders } from '../utils/bearerAuth.js';
 import { logger } from '../utils/logger.js';
 
@@ -32,13 +34,25 @@ const getDedicatedForwardAuthToken = (
   return isForwardAuthToken(token, systemConfig) ? token : null;
 };
 
+const hasDelegatedInboundAuth = (req: Request, systemConfig?: SystemConfig | null): boolean =>
+  Boolean(getDedicatedForwardAuthToken(req, systemConfig)) ||
+  isInboundIdentityRequest({
+    headers: req.headers,
+    systemConfig,
+    surface: 'mcp',
+  });
+
 const resolveAuthenticatedUserForSse = async (req: Request): Promise<IUser | null> => {
   const systemConfig = await getSystemConfigDao().get();
-  if (getDedicatedForwardAuthToken(req, systemConfig)) {
+  if (hasDelegatedInboundAuth(req, systemConfig)) {
     return null;
   }
 
-  const oauthUser = await resolveOAuthUserFromHeaders(req.headers, systemConfig);
+  const oauthUser = await resolveOAuthUserFromHeaders(
+    req.headers,
+    systemConfig,
+    getPublicResourceUrl(req, systemConfig),
+  );
   if (oauthUser) {
     return oauthUser;
   }
@@ -118,7 +132,7 @@ export const sseUserContextMiddleware = async (
           const systemConfig = await getSystemConfigDao().get();
           if (
             getBearerTokenFromHeaders(req.headers, systemConfig) ||
-            getDedicatedForwardAuthToken(req, systemConfig)
+            hasDelegatedInboundAuth(req, systemConfig)
           ) {
             next();
             return;
@@ -143,9 +157,13 @@ export const sseUserContextMiddleware = async (
         logger.log(`User context set for SSE/MCP endpoint: ${username}`);
       } else {
         const systemConfig = await getSystemConfigDao().get();
-        const bearerUser = getDedicatedForwardAuthToken(req, systemConfig)
+        const bearerUser = hasDelegatedInboundAuth(req, systemConfig)
           ? null
-          : await resolveOAuthUserFromHeaders(req.headers, systemConfig);
+          : await resolveOAuthUserFromHeaders(
+              req.headers,
+              systemConfig,
+              getPublicResourceUrl(req, systemConfig),
+            );
 
         if (bearerUser) {
           userContextService.setCurrentUser(bearerUser);

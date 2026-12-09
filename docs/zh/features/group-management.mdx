@@ -318,7 +318,7 @@ MCP 客户端会从 `initialize` 响应中收到可选的 `instructions` 字符�
 通过分组的 `instructions` 字段设置（控制台、`POST`/`PUT /api/groups`，或 `mcp_settings.json` 中的分组条目）。发送规则：
 
 - `/mcp/{group}`：包含多个服务器的分组只发送分组的说明；单服务器分组先发送分组的说明，再附上该服务器自身的上游 instructions（单服务器分组原本就会转发它们）。
-- `/mcp/$smart/{group}`：发送分组的说明。
+- `/mcp/$smart/{group}`：在内置的智能路由提示之后发送分组的说明（参见[初始化说明](/zh/features/smart-routing#初始化说明)）。
 
 单独的 `/mcp/$smart`、全局路由和按服务器名的路由不对应任何分组，因此不发送分组说明。客户端每个会话只读取一次 instructions：修改后需重新连接。
 
@@ -622,6 +622,11 @@ curl -X POST http://localhost:3000/api/groups/from-template \
 系统密钥（`kind: 'system'`）按配置的操作员权限范围访问，不应用基于用户的组或服务器可见性限制。
 因此，`accessType: 'all'` 的系统密钥可以访问私有组和私有服务器；限定范围的系统密钥仍受其
 配置范围约束。系统密钥不会建立用户身份或提供个人凭证。
+
+如果一个密钥只是因为分组内的全部服务器都在其范围内（`accessType: 'servers'`，或未设置
+`allowedGroups` 的 `custom`）才能访问该分组，它对该分组本身没有任何授权，因此在该分组路由上
+也读取不到发布到该分组的内容（技能、内置提示词和内置资源）。需要在 `allowedGroups` 中点名该
+分组才能获得授权。
 
 组列表、详情和服务器配置响应会隐藏调用者无权访问的服务器，包括名称、别名及能力选择。
 所有者保存可见服务器列表时，已有的隐藏条目会保留；管理员可以管理完整配置。

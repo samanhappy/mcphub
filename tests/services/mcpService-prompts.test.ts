@@ -369,7 +369,7 @@ describe('dashboard prompt controller authorization through the runtime', () => 
   let seen: AuthorizationRequest[];
   const invoke = (overrides: Record<string, unknown> = {}) => {
     const req = {
-      params: { serverName: 'docs%2Fserver', promptName: 'guide%2Fdetail' },
+      params: { serverName: 'docs%2Fserver', promptName: 'guide/detail' },
       body: { arguments: { topic: 'notes' }, username: 'forged-user', group: 'A' },
       headers: { 'x-actor-id': 'forged-client', 'x-key-id': 'forged-key', 'x-group': 'A' },
       user,
@@ -448,7 +448,10 @@ describe('dashboard prompt controller authorization through the runtime', () => 
           : {}),
       });
       expect(res.status).not.toHaveBeenCalled();
-      expect(res.json).toHaveBeenCalledWith({ success: true, data: result });
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        data: { ...result, ttlMs: 0, cacheScope: 'private' },
+      });
       expect(upstreamGetPrompt).toHaveBeenCalledTimes(1);
       expect(upstreamGetPrompt).toHaveBeenCalledWith({
         name: 'guide/detail',
@@ -542,7 +545,11 @@ describe('dashboard prompt controller authorization through the runtime', () => 
           ),
         ).toContain('alpha-beta-review');
         expect(await handleGetPromptRequest({ params: { name: 'alpha-beta-review' } }, {})).toEqual(
-          result,
+          {
+            ...result,
+            ttlMs: 0,
+            cacheScope: 'private',
+          },
         );
       }, user);
       expect(upstreamGetPrompt).toHaveBeenCalledWith({ name: 'beta-review', arguments: undefined });

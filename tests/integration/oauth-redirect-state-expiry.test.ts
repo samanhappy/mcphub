@@ -140,6 +140,16 @@ it.each(['fresh', 'obsolete', 'expired'] as const)(
       expect(finishAuth).not.toHaveBeenCalled();
       expect(connectClientWithDiagnostics).not.toHaveBeenCalled();
       expect(createTransportFromConfig).not.toHaveBeenCalled();
+      if (scenario === 'expired') {
+        // The state matched a server but its link had expired: say so,
+        // instead of the misleading "Server Not Found".
+        expect(response.text).toContain('oauthCallback.linkExpired');
+        expect(response.text).not.toContain('oauthCallback.serverNotFound');
+      } else {
+        // An obsolete (replaced) state names no live flow: still "Server Not Found".
+        expect(response.text).toContain('oauthCallback.serverNotFound');
+        expect(response.text).not.toContain('oauthCallback.linkExpired');
+      }
     }
   },
 );

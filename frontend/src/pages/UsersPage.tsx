@@ -6,6 +6,7 @@ import { useUserData } from '@/hooks/useUserData';
 import { useAuth } from '@/contexts/AuthContext';
 import AddUserForm from '@/components/AddUserForm';
 import EditUserForm from '@/components/EditUserForm';
+import { useRoleLabels } from '@/roles/useRoleLabels';
 import {
   KeyRound,
   Edit3,
@@ -37,6 +38,7 @@ const UsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
+  const roleLabels = useRoleLabels(users);
 
   if (!currentUser?.isAdmin) {
     return (
@@ -89,7 +91,7 @@ const UsersPage: React.FC = () => {
         </div>
       )}
 
-      {usersLoading ? (
+      {usersLoading || (users.length > 0 && roleLabels.status === 'loading') ? (
         <div className="hub-card p-10 text-center" style={{ color: 'var(--hub-ink-3)' }}>
           {t('app.loading')}
         </div>
@@ -135,6 +137,7 @@ const UsersPage: React.FC = () => {
           </div>
           {users.map((user) => {
             const isCurrentUser = currentUser?.username === user.username;
+            const role = roleLabels.status === 'ready' ? roleLabels.roles[user.username] : undefined;
             return (
               <div
                 key={user.username}
@@ -181,18 +184,24 @@ const UsersPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <StatusDot
-                    kind={user.isAdmin ? 'ok' : 'muted'}
-                    label={user.isAdmin ? t('users.admin') : t('users.user')}
-                  />
-                  {!user.isAdmin && user.allowStdioInstall && (
-                    <span
-                      className="hub-tag"
-                      style={{ fontSize: 10 }}
-                      title={t('users.allowStdioInstall')}
-                    >
-                      {t('users.stdioBadge')}
-                    </span>
+                  {role ? (
+                    <>
+                      <StatusDot
+                        kind={role.isAdministrator ? 'ok' : 'muted'}
+                        label={role.labelKey ? t(role.labelKey) : role.name}
+                      />
+                      {!role.isAdministrator && user.allowStdioInstall && (
+                        <span
+                          className="hub-tag"
+                          style={{ fontSize: 10 }}
+                          title={t('users.allowStdioInstall')}
+                        >
+                          {t('users.stdioBadge')}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span style={{ fontSize: 13, color: 'var(--hub-ink-3)' }}>—</span>
                   )}
                 </div>
                 <StatusDot

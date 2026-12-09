@@ -31,6 +31,8 @@ import { getContentPolicy, type ContentAction } from './mcpContentPolicy.js';
 import type { AuthorizationAction } from './authorization/types.js';
 import { DEFAULT_INSTALL_BASE_URL, resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { isLegacyServerId, legacyServerId } from '../utils/serverIdentity.js';
+import { registerServerIdRemapListener } from '../utils/serverIdReferences.js';
+import { listVisiblePersonalKeyServers } from './personalKeyServerScope.js';
 import {
   hasStagedTools,
   resolveStagingCwd,
@@ -96,7 +98,7 @@ import {
   shouldExposeSkillTools,
 } from './mcpSkillTools.js';
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
-import { LegacyMcpClient } from '../clients/legacyMcpClient.js';
+import { LegacyMcpClient, type LegacyFallbackTransport } from '../clients/legacyMcpClient.js';
 import {
   getElicitationCapabilities,
   installElicitationRelay,
@@ -226,6 +228,7 @@ import { initializeAllOAuthClients } from './oauthService.js';
 import { createOAuthProvider, MCPHubOAuthProvider } from './mcpOAuthProvider.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { initSmartRoutingService, isSmartRoutingGroup } from './smartRoutingService.js';
+import { getSmartRoutingInstructions } from './smartRoutingInstructions.js';
 import { getActivityLoggingService } from './activityLoggingService.js';
 import { filterHostedTools } from './hostedAuthService.js';
 import {
@@ -626,17 +629,23 @@ const getGroupInstructions = async (group?: string): Promise<string | undefined>
   return joinInstructions(base, skillHint);
 };
 
+const routeTargetExists = async (target: string): Promise<boolean> =>
+  Boolean((await findRouteGroup(target)) || (await getServerDao().findById(target)));
+
 const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescriptor> => {
   const [groupInstructions, skillsDelivery] = await Promise.all([
     getGroupInstructions(group),
     getGroupSkillsDelivery(group),
   ]);
   if (!group || isSmartRoutingGroup(group)) {
+    // Built-in smart routing hints first, then the group's own text and the skills hint
+    const smartRoutingInstructions =
+      group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
-      instructions: joinInstructions(groupInstructions),
+      instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
     };
   }
@@ -653,11 +662,18 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     };
   }
 
+  // A name matching neither a group nor a server yields a valid but empty
+  // endpoint; MCP has no error channel for it, so the instructions say why.
+  const unknownTarget =
+    filteredServerInfos.length === 0 && !(await routeTargetExists(group))
+      ? `No group or server named '${group}' exists, so this endpoint exposes no tools.`
+      : undefined;
+
   return {
     name: config.mcpHubName,
     version: config.mcpHubVersion,
     group,
-    instructions: joinInstructions(groupInstructions),
+    instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
   };
@@ -811,7 +827,7 @@ const getOrCreateIsolatedClient = async (
 
     const reservedClients = sessionIsolatedClients.get(sessionId);
     const generation = serverInfo.runtimeGeneration;
-    const transport = await createTransportFromConfig(serverInfo.name, serverConfig);
+    let transport = await createTransportFromConfig(serverInfo.name, serverConfig);
     const client = createUpstreamMcpClient(
       serverInfo.name,
       () => serverInfo,
@@ -821,7 +837,15 @@ const getOrCreateIsolatedClient = async (
 
     try {
       if (serverInfo.runtimeGeneration !== generation) throw new Error('Server runtime changed');
-      await connectClientWithDiagnostics(client, transport, serverInfo.options || {});
+      transport = await connectUpstream(
+        client,
+        transport,
+        serverInfo.options || {},
+        resolveUpstreamProtocolMode(serverConfig, Boolean(getElicitationCapabilities(downstream))) ===
+          'auto'
+          ? () => createTransportFromConfig(serverInfo.name, serverConfig)
+          : undefined,
+      );
       if (serverInfo.runtimeGeneration !== generation) throw new Error('Server runtime changed');
     } catch (connectError) {
       closeIsolatedClient(serverInfo.name, client, transport);
@@ -1105,6 +1129,12 @@ const normalizeResourcesForCache = (resources: McpResource[]): Resource[] => {
 
 // Store all server information
 let serverInfos: ServerInfo[] = [];
+registerServerIdRemapListener('file-mode-runtime', (oldId, newId, manager) => {
+  if (manager) return;
+  // File-mode metadata edits can backfill an ID without reconnecting the server.
+  const info = serverInfos.find((server) => server.config?.id === oldId);
+  if (info?.config) info.config = { ...info.config, id: newId };
+});
 
 /**
  * How many upstream connections an initialization pass may open at once.
@@ -1225,6 +1255,46 @@ const getVisibleServerByName = (name: string): ServerInfo | undefined => {
   return getVisibleServerInfos().find((serverInfo) => serverInfo.name === name);
 };
 
+export const withPersonalKeyServers = async <T>(
+  allowedIds: readonly string[],
+  action: () => Promise<T>,
+): Promise<T> => {
+  const context = RequestContextService.getInstance().getRequestContext();
+  if (context) context.serverScopedKey = true;
+
+  const ids = new Set(allowedIds);
+  const liveServers = await listVisiblePersonalKeyServers(
+    UserContextService.getInstance().getCurrentUser(),
+  );
+  const allowedByName = new Map(
+    liveServers
+      .filter(({ id, enabled }) => ids.has(id) && enabled !== false)
+      .map(({ name, id }) => [name, id]),
+  );
+  return withRequestServers(
+    getRequestServers(serverInfos).filter(
+      ({ name, config }) => config?.id && allowedByName.get(name) === config.id,
+    ),
+    action,
+  );
+};
+
+// A system 'servers' key sees only the servers it names. Hub built-ins stay
+// available on routes that already resolved to a validated target.
+export const withKeyAllowedServers = async <T>(
+  allowedNames: readonly string[],
+  action: () => Promise<T>,
+  { suppressHubBuiltins = false }: { suppressHubBuiltins?: boolean } = {},
+): Promise<T> => {
+  const context = RequestContextService.getInstance().getRequestContext();
+  if (context && suppressHubBuiltins) context.serverScopedKey = true;
+  const allowed = new Set(allowedNames);
+  return withRequestServers(
+    getRequestServers(serverInfos).filter(({ name }) => allowed.has(name)),
+    action,
+  );
+};
+
 // Per-session upstream clients for isolated servers (perSessionClient: true).
 // Map<sessionId, Map<serverName, { client, transport }>>
 const sessionIsolatedClients = new Map<string, Map<string, { client: Client; transport: any }>>();
@@ -1330,7 +1400,7 @@ const stdioConnections = new Map<string, Map<StdioGrantConnection, () => void>>(
 export const connectClientWithDiagnostics = async (
   client: Client,
   transport: Transport,
-  options?: RequestOptions,
+  options?: RequestOptions & { legacyFallbackTransport?: LegacyFallbackTransport },
 ): Promise<void> => {
   const grant = stdioGrantForTransport.get(transport);
   if (grant) {
@@ -1357,6 +1427,26 @@ export const connectClientWithDiagnostics = async (
   } finally {
     if (grant && !grant.started) grant.release?.();
   }
+};
+
+/**
+ * Connects an upstream and returns the transport that actually connected. In
+ * auto mode the client retries the legacy handshake on a fresh transport when
+ * the `server/discover` probe fails without an era verdict, so the caller's
+ * original transport can be the spent one.
+ */
+const connectUpstream = async <T extends Transport>(
+  client: Client,
+  transport: T,
+  options: RequestOptions | undefined,
+  legacyFallbackTransport?: LegacyFallbackTransport,
+): Promise<T> => {
+  await connectClientWithDiagnostics(
+    client,
+    transport,
+    legacyFallbackTransport ? { ...options, legacyFallbackTransport } : options,
+  );
+  return (client.transport as T | undefined) ?? transport;
 };
 
 // Track servers pending a cache-refresh reinstall.
@@ -1603,8 +1693,7 @@ const createUpstreamMcpClient = (
   downstream?: Server,
 ): Client => {
   const elicitation = getElicitationCapabilities(downstream);
-  // The existing relay only supports legacy server-to-client requests. Keep
-  // elicitation-enabled isolated clients legacy until an input_required bridge exists.
+  // SDK auto-fulfillment dispatches input_required to the same relay handler.
   const mode = resolveUpstreamProtocolMode(serverConfig, Boolean(elicitation));
   const client = new LegacyMcpClient(
     {
@@ -2379,7 +2468,7 @@ const callToolWithReconnectInner = async (
 
           // Match initial connection expansion before URL validation and transport creation.
           const server = await expandServerConfig(rawConfig);
-          const newTransport = await createTransportFromConfig(
+          let newTransport = await createTransportFromConfig(
             serverInfo.name,
             server,
             serverInfo.principalUsername,
@@ -2387,7 +2476,23 @@ const callToolWithReconnectInner = async (
           const newClient = createUpstreamMcpClient(serverInfo.name, () => serverInfo, server);
 
           // Reconnect with new transport
-          await connectClientWithDiagnostics(newClient, newTransport, serverInfo.options || {});
+          await connectClientWithDiagnostics(
+            newClient,
+            newTransport,
+            resolveUpstreamProtocolMode(server) === 'auto'
+              ? {
+                  ...(serverInfo.options || {}),
+                  legacyFallbackTransport: () =>
+                    createTransportFromConfig(
+                      serverInfo.name,
+                      server,
+                      serverInfo.principalUsername,
+                    ),
+                }
+              : serverInfo.options || {},
+          );
+          // A legacy retry after a failed probe connects on a fresh transport.
+          newTransport = (newClient.transport as any) ?? newTransport;
 
           if (isolated) {
             // Isolated path: close only this session's stale connection and
@@ -2725,7 +2830,7 @@ export const initializeClientsFromSettings = async (
       }
       if (existingServer?.client) existingServer.client.onclose = undefined;
 
-      let transport;
+      let transport: any;
       let openApiClient;
       if (expandedConf.type === 'graphql') {
         const serverInfo: ServerInfo = {
@@ -2958,6 +3063,7 @@ export const initializeClientsFromSettings = async (
       }
 
       const serverInfoRef: { current?: ServerInfo } = {};
+      const negotiationMode = resolveUpstreamProtocolMode(expandedConf);
       const client = createUpstreamMcpClient(name, () => serverInfoRef.current, expandedConf);
 
       // Get request options from server configuration, with fallbacks
@@ -3045,10 +3151,26 @@ export const initializeClientsFromSettings = async (
       const connectPromise = connectGate
         .run(
           () =>
-            connectClientWithDiagnostics(client, transport, initRequestOptions || requestOptions),
+            connectClientWithDiagnostics(
+              client,
+              transport,
+              negotiationMode === 'auto'
+                ? {
+                    ...(initRequestOptions || requestOptions),
+                    legacyFallbackTransport: () => createTransportFromConfig(name, expandedConf),
+                  }
+                : initRequestOptions || requestOptions,
+            ),
           connectStillWanted,
         )
         .then(async () => {
+          // A legacy retry after a failed probe connects on a fresh transport, so
+          // the runtime must point at the transport that actually connected.
+          const connectedTransport = client.transport as any;
+          if (connectedTransport && connectedTransport !== transport) {
+            transport = connectedTransport;
+            serverInfo.transport = connectedTransport;
+          }
           const info = liveServerInfo();
           if (!info) {
             // Nothing will ever read this connection again, so shut it down
@@ -4475,6 +4597,9 @@ const withStagingTools = async (
   tools: ProjectedRouteTool[],
   extra: unknown,
 ): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }> => {
+  if (RequestContextService.getInstance().getRequestContext()?.serverScopedKey) {
+    return { tools: tools.map(({ tool }) => tool) };
+  }
   // A route with no resolvable principal (system key, anonymous, hosted
   // identity the hub cannot map) must not advertise tools it would refuse.
   const username = stagingAskUsername(extra);
@@ -4839,6 +4964,7 @@ const createPrincipalRuntime = async (
         logger.warn(`GraphQL server '${name}': ${warning}`);
       }
     } else {
+      const negotiationMode = resolveUpstreamProtocolMode(resolvedConfig);
       const transport = await createTransportFromConfig(
         name,
         resolvedConfig,
@@ -4849,7 +4975,7 @@ const createPrincipalRuntime = async (
       const client = new LegacyMcpClient(
         { name: `mcp-client-${name}`, version: '1.0.0' },
         {
-          versionNegotiation: { mode: resolveUpstreamProtocolMode(resolvedConfig) },
+          versionNegotiation: { mode: negotiationMode },
           capabilities: MCP_APPS_CAPABILITIES,
           jsonSchemaValidator: new ResilientJsonSchemaValidator(),
         },
@@ -4864,7 +4990,21 @@ const createPrincipalRuntime = async (
             personalClientMethods,
           )
         : protectPersonalClient(client, info, resolvedConfig);
-      await connectClientWithDiagnostics(info.client, transport, info.options || {});
+      info.transport = await connectUpstream(
+        info.client,
+        transport,
+        info.options || {},
+        negotiationMode === 'auto'
+          ? () =>
+              createTransportFromConfig(
+                name,
+                resolvedConfig,
+                scope?.username,
+                undefined,
+                credential,
+              )
+          : undefined,
+      );
       const capabilities = client.getServerCapabilities();
       let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
@@ -5673,6 +5813,15 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
   return context.runWithContext(() => withRequestServers(visible, action), user ?? null);
 };
 const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?: string) => {
+  if (
+    RequestContextService.getInstance().getRequestContext()?.serverScopedKey &&
+    (isReservedStagingName(request?.params?.name) || isReservedSkillToolName(request?.params?.name))
+  ) {
+    return Promise.resolve({
+      isError: true,
+      content: [{ type: 'text', text: 'Hub built-in tools are unavailable for server-scoped keys' }],
+    });
+  }
   // A nested `call_tool` must not smuggle a reserved hub name past the outer
   // dispatch, and the hub namespace is never reachable from a non-MCP caller
   // (the OpenAPI controller rejects it as well). `describe_tool` is the one
@@ -5747,9 +5896,7 @@ const withContentPolicy =
           : undefined;
     if (builtin && (await isPublishedBuiltin(builtin, group, extra?.server))) {
       const result = await withRequestServers([], () => handler(request, extra));
-      return RequestContextService.getInstance().getRequestContext()?.stateless
-        ? { ...result, ttlMs: 0, cacheScope: 'private' }
-        : result;
+      return { ...result, ttlMs: 0, cacheScope: 'private' };
     }
 
     const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(
@@ -5799,9 +5946,8 @@ const withContentPolicy =
     }
     // Reject before personal credentials, passthrough clients or discovery can be acquired.
     const result = await withRequestServers(eligible, () => handler(request, extra));
-    return RequestContextService.getInstance().getRequestContext()?.stateless
-      ? { ...result, ttlMs: 0, cacheScope: 'private' }
-      : result;
+    // Authorization can change before upstream content expires, even on stateful transports.
+    return { ...result, ttlMs: 0, cacheScope: 'private' };
   };
 
 const getPromptWithPrincipal = withPrincipalServers(

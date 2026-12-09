@@ -17,6 +17,11 @@ import {
   canManageUsers,
   canViewActivity,
   canViewAudit,
+  canViewGroups,
+  canViewMarket,
+  canViewPrompts,
+  canViewResources,
+  canViewServers,
   canViewSystemLogs,
 } from './utils/navigationPermissions';
 
@@ -87,12 +92,22 @@ function App() {
                         <Route path="/oauth-applications" element={<OAuthApprovalsPage />} />
                         <Route path="/passkeys" element={<PasskeysPage />} />
                         <Route path="/credentials" element={<CredentialsPage />} />
-                        <Route path="/servers" element={<ServersPage />} />
-                        <Route path="/groups" element={<GroupsPage />} />
-                        <Route path="/prompts" element={<PromptsPage />} />
-                        <Route path="/resources" element={<ResourcesPage />} />
-                        <Route path="/market" element={<MarketPage />} />
-                        <Route path="/market/:serverName" element={<MarketPage />} />
+                        <Route element={<ProtectedRoute canAccess={canViewServers} waitForCapabilities={false} />}>
+                          <Route path="/servers" element={<ServersPage />} />
+                        </Route>
+                        <Route element={<ProtectedRoute canAccess={canViewGroups} waitForCapabilities={false} />}>
+                          <Route path="/groups" element={<GroupsPage />} />
+                        </Route>
+                        <Route element={<ProtectedRoute canAccess={canViewPrompts} waitForCapabilities={false} />}>
+                          <Route path="/prompts" element={<PromptsPage />} />
+                        </Route>
+                        <Route element={<ProtectedRoute canAccess={canViewResources} waitForCapabilities={false} />}>
+                          <Route path="/resources" element={<ResourcesPage />} />
+                        </Route>
+                        <Route element={<ProtectedRoute canAccess={canViewMarket} waitForCapabilities={false} />}>
+                          <Route path="/market" element={<MarketPage />} />
+                          <Route path="/market/:serverName" element={<MarketPage />} />
+                        </Route>
                         {/* Legacy cloud routes redirect to the local market page */}
                         <Route path="/cloud" element={<Navigate to="/market" replace />} />
                         <Route path="/cloud/:serverName" element={<CloudRedirect />} />

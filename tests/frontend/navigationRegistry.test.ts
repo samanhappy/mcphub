@@ -1,4 +1,3 @@
-import { PERMISSIONS } from '../../frontend/src/constants/permissions';
 import {
   ACCOUNT_MENU_ITEMS,
   SIDEBAR_SECTIONS,
@@ -6,15 +5,32 @@ import {
   isAccountRoute,
   resolveBreadcrumbs,
 } from '../../frontend/src/utils/navigationRegistry';
+import type { CapabilityMap } from '../../frontend/src/services/capabilityService';
 
 describe('navigationRegistry', () => {
   const fullAdmin = {
     isAdmin: true,
-    permissions: ['*', PERMISSIONS.USERS_MANAGE],
+    permissions: ['*', 'x'],
   };
   const ordinaryUser = {
     isAdmin: false,
     permissions: [],
+  };
+  // Mirrors what /api/auth/capabilities reports for a Community non-admin.
+  const ordinaryCapabilities: CapabilityMap = {
+    'server.list': 'allow',
+    'group.read': 'allow',
+    'prompt.list': 'allow',
+    'resource.list': 'allow',
+    'skill.list': 'allow',
+    'market.read': 'allow',
+    'cloud.read': 'allow',
+    'registry.read': 'allow',
+    'settings.read': 'allow',
+    'activity.read': 'allow',
+    'user.manage': 'deny',
+    'audit.read': 'deny',
+    'diagnostics.read': 'deny',
   };
 
   it('keeps sidebar and account menu paths distinct without duplicate /settings entries', () => {
@@ -84,12 +100,59 @@ describe('navigationRegistry', () => {
 
     const userSections = getVisibleSidebarSections({
       user: ordinaryUser,
+      capabilities: ordinaryCapabilities,
       activityAvailable: true,
       auditAvailable: true,
     });
     expect(userSections.map((s) => s.id)).toEqual(['workspace', 'capabilities', 'system']);
     expect(userSections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources', 'skills']);
     expect(userSections[2].items.map((i) => i.id)).toEqual(['activity', 'settings']);
+  });
+
+  it('follows the capability report for the directory entries', () => {
+    const restricted: CapabilityMap = {
+      ...ordinaryCapabilities,
+      'server.list': 'scoped',
+      'group.read': 'deny',
+      'prompt.list': 'deny',
+      'resource.list': 'deny',
+      'market.read': 'deny',
+      'cloud.read': 'deny',
+      'registry.read': 'deny',
+    };
+    const sections = getVisibleSidebarSections({
+      user: ordinaryUser,
+      capabilities: restricted,
+      activityAvailable: true,
+      auditAvailable: true,
+    });
+
+    // An ownership-scoped report still opens the page; the route gate decides
+    // which rows the caller may act on.
+    expect(sections[0].items.map((i) => i.id)).toEqual(['dashboard', 'servers']);
+    expect(sections[1].items.map((i) => i.id)).toEqual(['skills']);
+    expect(sections[2].items.map((i) => i.id)).toEqual(['activity', 'settings']);
+
+    // The market page browses three catalogs, so one of them keeps the entry.
+    const registryOnly = getVisibleSidebarSections({
+      user: ordinaryUser,
+      capabilities: { ...ordinaryCapabilities, 'market.read': 'deny', 'cloud.read': 'deny' },
+    });
+    expect(registryOnly[0].items.map((i) => i.id)).toContain('market');
+  });
+
+  it('keeps the directory entries visible while no capability report is available', () => {
+    // A report that is still loading or failed must not collapse the sidebar;
+    // the API enforces every route regardless of what the menu shows.
+    const sections = getVisibleSidebarSections({
+      user: ordinaryUser,
+      activityAvailable: true,
+      auditAvailable: true,
+    });
+
+    expect(sections[0].items.map((i) => i.id)).toEqual(['dashboard', 'servers', 'groups', 'market']);
+    expect(sections[1].items.map((i) => i.id)).toEqual(['prompts', 'resources']);
+    expect(sections[2].items.map((i) => i.id)).toEqual(['settings']);
   });
 
   it('detects account routes accurately', () => {

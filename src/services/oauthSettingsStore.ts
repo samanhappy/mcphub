@@ -163,8 +163,22 @@ export const persistTokens = async (
 export const updatePendingAuthorization = async (
   serverName: string,
   pending: Partial<NonNullable<OAuthConfig['pendingAuthorization']>>,
+  client?: Pick<OAuthConfig, 'clientId' | 'clientSecret' | 'scopes'>,
 ): Promise<ServerConfigWithOAuth | undefined> => {
   return mutateOAuthSettings(serverName, ({ oauth }) => {
+    if (client) {
+      if (client.clientId !== undefined) {
+        oauth.clientId = client.clientId;
+      }
+      if (client.clientSecret !== undefined) {
+        oauth.clientSecret = client.clientSecret;
+      } else {
+        delete oauth.clientSecret;
+      }
+      if (client.scopes !== undefined) {
+        oauth.scopes = client.scopes;
+      }
+    }
     const existing = oauth.pendingAuthorization;
     // A codeVerifier is bound to the state it was generated for. When a new
     // state replaces the previous one without a verifier of its own, drop the
@@ -177,6 +191,7 @@ export const updatePendingAuthorization = async (
       codeVerifier: pending.codeVerifier ?? (stateChanged ? undefined : existing?.codeVerifier),
     };
     if (next.codeVerifier === undefined) delete next.codeVerifier;
+    if (next.clientContinuation === undefined) delete next.clientContinuation;
     // Anchor the flow TTL to the start of the flow: only refresh createdAt
     // when the state actually changes, not on verifier-only updates.
     next.createdAt =

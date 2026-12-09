@@ -117,13 +117,26 @@ group/server endpoint, MCPHub resolves the current owner record and applies that
 visibility. The optional `/:user/mcp/...` routes remain supported, but the URL username must match the
 key owner.
 
-Personal keys support `accessType: 'all'` (the default, retaining the owner's permissions) or `accessType: 'groups'` with a non-empty `allowedGroups` array. Select the scope when creating or editing a key in Settings. The API accepts existing group names or IDs and saves group IDs. A restricted key can use only `/mcp/{allowed-group}` and `/mcp/$smart/{allowed-group}` (and equivalent SSE/user-scoped routes). Global `/mcp`, global `$smart`, direct-server routes, and other groups are denied, even when the target server belongs to an allowed group. This preserves group capability selections. Multiple allowed groups are accessed through their individual endpoints, without an aggregate global catalog.
+Personal keys support `accessType: 'all'` (the default, retaining the owner's permissions), `accessType: 'servers'`, or `accessType: 'groups'` with a non-empty `allowedGroups` array. Select the scope when creating or editing a key in Settings. For group scope, the API accepts existing group names or IDs and saves group IDs. A group-scoped key can use only `/mcp/{allowed-group}` and `/mcp/$smart/{allowed-group}` (and equivalent SSE/user-scoped routes). Global `/mcp`, global `$smart`, direct-server routes, and other groups are denied, even when the target server belongs to an allowed group. This preserves group capability selections. Multiple allowed groups are accessed through their individual endpoints, without an aggregate global catalog.
+
+Choose **Servers** in Settings to give a personal key its own server allowlist. The key can use the shared Streamable HTTP `/mcp` endpoint (with global routing enabled) and the per-server `/mcp/{server}` endpoints; group routes and smart routing stay denied. You can edit the allowlist without changing the token or the client URL. The key exposes tools, prompts, and resources from selected servers that the owner can currently access. Hub built-ins are outside this scope.
+
+For API writes to `/api/auth/keys`, use `accessType: 'servers'` with a non-empty `allowedServers` array of server names or IDs visible to the owner. UUID-shaped entries are treated as IDs. The API saves and returns server IDs, assigning a persistent ID on first binding for legacy JSON servers. Use `GET /api/auth/keys/server-options` to list available names and IDs. Administrators can pass `?owner=<username>` to list servers visible to the selected owner.
 
 The key scope always intersects with the owner's current group/server visibility and group capability selections; it never grants additional permissions. An administrator-owned personal key still obeys its group scope. Group deletion or an empty persisted allow list denies access rather than restoring unrestricted access. Existing keys without a group restriction retain their behavior. Recognized personal keys still enforce their identity and scope when `enableBearerAuth` is `false`; anonymous requests remain governed by that deployment setting.
 
 System-level keys preserve the original scoped-key behavior. Only system-level keys with
 `accessType === 'all'` are accepted by the dashboard / management API middleware. Restricted
 system-level keys are enforced at the MCP transport layer.
+
+A system-level key with `accessType: 'servers'` can use the per-server `/mcp/{server}` endpoints and
+the shared `/mcp` endpoint. On `/mcp` the request scope is bounded to the named servers, so listings,
+smart routing and tool/prompt/resource calls cannot reach anything else, and hub built-ins are not
+advertised there. Global `$smart` stays denied; a group route remains available only when every
+server in the group is named on the key. The legacy SSE endpoints keep requiring a route target.
+Reaching a group route this way does not grant content published to that group — Skills, built-in
+prompts, and built-in resources stay out of reach unless the key names the group in `allowedGroups`
+(`accessType: 'groups'` or `custom`).
 
 `accessType: 'exclude'` is the inverse of an allow list: the key can use the global `/mcp` and
 `/mcp/$smart` endpoints, but servers named in `excludedServers` and every member of a group named

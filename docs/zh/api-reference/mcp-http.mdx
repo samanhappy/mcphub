@@ -54,7 +54,9 @@ MCPHub 为您的所有 MCP 服务器提供统一的可流式 HTTP 接口。这�
 MCP Apps 透传还取决于请求路由和可见的上游服务器；`$smart` 路由仍按普通 MCP
 路由处理。参见 [MCP Apps](/zh/features/mcp-apps)。上游 Streamable HTTP 默认自动协商：先探测 `server/discover`，支持时使用
 `2026-07-28` 无状态 HTTP，否则按 SDK 规则回退旧版握手。
-上下游协议互相独立。服务器配置中的 `protocolNegotiation: "legacy"` 可跳过探测。
+若探测没有给出上游协议结论（HTTP 5xx 响应、网络故障或连接被关闭），会在新连接上
+以旧版握手重试一次；若探测被 HTTP 401 或 403 拒绝，则连接失败，因为该响应要求认证
+而不是回答协议。上下游协议互相独立。服务器配置中的 `protocolNegotiation: "legacy"` 可跳过探测。
 stdio 和旧 SSE 上游继续使用旧版协商。
 
 | 上游行为                       | 新版 Streamable HTTP                        | 旧版上游                           |
@@ -63,7 +65,7 @@ stdio 和旧 SSE 上游继续使用旧版协商。
 | 列表更新                       | 原始上游 TTL 到期后按需刷新，合并并发刷新   | 保留列表变更通知                   |
 | TTL 缺失、为零或列表分页未完成 | 下一次相关请求重新获取                      | 保留现有发现行为                   |
 | 健康检查（需启用）             | 发起网络 `server/discover`，不依赖工具能力  | `ping`，保留方法不存在时的回退     |
-| 启用 elicitation 的隔离连接    | relay 仍依赖旧版请求，因此继续使用旧版协商  | 保留现有转发支持                   |
+| 启用 elicitation 的隔离连接    | 默认旧版协商，显式设置 `auto` 时探测  | 保留现有转发支持                   |
 
 工具调用、prompt 获取和资源读取之前也会重验证对应列表，使新增和删除项及时影响路由。
 资源模板按需获取。刷新失败只在当前请求中排除该上游，健康上游和内置内容仍可用；
@@ -76,7 +78,8 @@ stdio 和旧 SSE 上游继续使用旧版协商。
 缺失，也不跨请求共享列表或刷新任务。每次相关请求增加一次 discovery 往返；个性化快照
 不更新全局描述、向量索引或列表变更广播。
 
-自动协商不意味着所有错误都回退：HTTP 探测超时、网络故障和认证错误可能导致连接失败。
+自动协商不意味着所有错误都回退：探测返回 HTTP 5xx、网络故障和探测期间连接被关闭会在新连接上
+以旧版握手重试一次；HTTP 探测超时和 401/403 认证错误仍会导致连接失败，而不是回退。
 详见[上游协议协商配置](/zh/configuration/mcp-settings#上游协议协商)。
 
 ## Elicitation 转发
@@ -86,14 +89,14 @@ form 和 URL 模式的 `elicitation/create` 请求。独立连接只声明下游
 旧式空能力 `elicitation: {}` 仅表示支持 form。accept、decline 和 cancel 响应原样返回
 上游，URL 完成通知仅发送给所属下游会话。普通工具调用和智能路由的 `call_tool` 均支持。
 
+若隔离的 Streamable HTTP 上游支持 MCP 2026-07-28，请显式设置 `protocolNegotiation: "auto"`，或在服务器编辑界面的运行时设置中将上游协议协商设为**自动**。MCPHub 将上游 `input_required` 中的 elicitation 转为旧协议下游的 `elicitation/create` 请求，再由 SDK 携带用户响应和原始 `requestState` 重试上游调用。启用 elicitation 的连接在省略该设置或选择 `"legacy"` 时继续使用旧版协商。
+
 旧协议没有可移植的父调用标识，因此同一会话内、启用 elicitation 的上游连接会串行执行
 工具调用；不同会话使用不同连接。取消调用、结束会话或超时会中止等待中的交互。请求
 抛出异常时会丢弃上游连接，不自动重放调用；下次调用重新连接，上游会话状态需要重新
 建立。正常返回的 `isError` 工具响应仍按原样交付。
 
-首期不支持共享上游连接、个人凭据/OAuth 运行时、提示词或资源操作，也不支持新版
-`2026-07-28` 多轮 elicitation；这些路径不会声明 elicitation 能力。
-新版客户端即使携带 `X-MCPHub-State-Id` 也不会启用 elicitation。
+Elicitation 转发适用于通过隔离上游连接发起的旧协议下游工具调用。共享上游连接、个人凭据/OAuth 运行时、提示词或资源操作以及新版下游调用均在此范围之外。`X-MCPHub-State-Id` 仅用于关联状态。
 
 form 模式用于普通结构化输入。密码、API Key 和访问令牌必须使用 URL 模式，在上游
 服务页面收集，不能通过 MCP 表单传递。交互界面由连接的 MCP 客户端提供，MCPHub

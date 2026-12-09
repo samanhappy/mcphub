@@ -55,6 +55,8 @@ mcphub config list
 | `--json` | 输出 JSON 而非人类可读表格 |
 | `--debug` | 出错时打印堆栈 |
 
+全局参数可以写在命令之前或之后。有两个子命令定义了同名参数，写在这些子命令之后的参数归子命令所有：`servers add <name> --url <url>` 设置新 server 的 URL，`config set-token <token> --bearer` 保存 bearer key。如需在 `servers add` 时覆盖 hub URL，请把 `--url` 写在 `servers` 之前。
+
 ## 子命令
 
 ### `servers`
@@ -193,7 +195,7 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 
 - `--type` 选择安装方式（`npm`、`docker`、`uvx`、`pip`、`binary`）。不指定则由 hub 选第一个可用；指定但不存在时 CLI 会列出可用类型。
 - `--env KEY=VAL`（可重复）注入环境变量——预声明的键和新增的键都会合并进最终 `env`。
-- `--to file` 采用原子写（临时文件 + rename），中断不会破坏客户端配置。
+- `--to file` 采用原子写（临时文件 + rename），中断不会破坏客户端配置。已有文件会保留原权限，`0600` 的配置不会变为其他用户可读。
 
 ## 退出码
 

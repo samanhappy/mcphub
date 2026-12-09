@@ -32,7 +32,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:verbose": "jest --verbose",
-    "test:ci": "jest --ci --coverage --watchAll=false",
+    "test:ci": "jest --ci --watchAll=false",
     "docs:validate": "node scripts/validate-docs.js",
     "frontend:dev": "cd frontend && vite",
     "frontend:build": "cd frontend && vite build",

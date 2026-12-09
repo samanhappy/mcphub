@@ -14,6 +14,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useGroupData } from '@/hooks/useGroupData';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { apiGet } from '@/utils/fetchInterceptor';
 import { cn } from '@/utils/cn';
@@ -69,11 +70,8 @@ const SettingsPage: React.FC = () => {
   } = useSettingsActions();
 
   const isAdmin = auth.user?.isAdmin === true;
-  const userPermissions = useMemo(() => auth.user?.permissions || [], [auth.user?.permissions]);
-  const access = useMemo(
-    () => ({ isAdmin, permissions: userPermissions }),
-    [isAdmin, userPermissions],
-  );
+  const { capabilities } = useCapabilities();
+  const access = useMemo(() => ({ isAdmin, capabilities }), [isAdmin, capabilities]);
 
   const visibleCategories = useMemo(() => getVisibleCategories(access), [access]);
 

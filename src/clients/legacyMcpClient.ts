@@ -5,8 +5,8 @@ import {
   type UpstreamList,
 } from '../services/upstreamListRefresh.js';
 import { invalidateListFreshness, recordListFreshness } from '../utils/listFreshness.js';
-import { Client, type Tool } from './mcpSdkClient.js';
-import { LEGACY_PROTOCOL_VERSIONS } from '../utils/mcpProtocol.js';
+import { Client, type ConnectOptions, type Tool } from './mcpSdkClient.js';
+import { LEGACY_PROTOCOL_VERSIONS, isEraNegotiationFailure } from '../utils/mcpProtocol.js';
 
 const MODERN_CACHEABLE_METHODS = new Set([
   'tools/list',
@@ -18,6 +18,16 @@ const MODERN_CACHEABLE_METHODS = new Set([
 const MAX_PENDING_CACHEABLE_IDS = 1024;
 
 type TransportLike = NonNullable<Client['transport']>;
+
+/**
+ * Builds a fresh transport for the legacy retry. SDK v2 closes the transport it
+ * probed, so the legacy handshake cannot reuse it.
+ */
+export type LegacyFallbackTransport = () => Promise<TransportLike>;
+
+export type LegacyMcpClientConnectOptions = ConnectOptions & {
+  legacyFallbackTransport?: LegacyFallbackTransport;
+};
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -145,10 +155,25 @@ export class LegacyMcpClient extends Client {
     };
   }
 
-  override async connect(...[transport, options]: Parameters<Client['connect']>): Promise<void> {
+  override async connect(
+    transport: TransportLike,
+    options?: LegacyMcpClientConnectOptions,
+  ): Promise<void> {
     this.detachCacheHintAdapter?.();
     this.detachCacheHintAdapter = undefined;
-    await super.connect(transport, options);
+    try {
+      await super.connect(transport, options);
+    } catch (error) {
+      // An inconclusive `server/discover` probe (5xx answer, network failure)
+      // is a connect error rather than an era verdict, so auto negotiation
+      // never converges against such a server. Retry the legacy handshake on a
+      // fresh transport instead of failing every connect attempt.
+      if (!options?.legacyFallbackTransport || !isEraNegotiationFailure(error)) throw error;
+      await super.connect(await options.legacyFallbackTransport(), {
+        ...options,
+        prior: { kind: 'legacy' },
+      });
+    }
     if (this.getProtocolEra() === 'modern' && this.transport) {
       this.attachCacheHintAdapter(this.transport);
     }

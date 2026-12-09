@@ -22,6 +22,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import { getRuntimeConfig } from '@/utils/runtime';
+import { apiGet } from '@/utils/fetchInterceptor';
 import { copyText } from '@/utils/clipboard';
 import {
   filterBearerKeysByScopeFilter,
@@ -50,6 +51,30 @@ import {
   settingsSelectClass,
 } from './SettingsPrimitives';
 
+const usePersonalServerOptions = (owner: string | undefined, selection = '') => {
+  const [result, setResult] = useState<{
+    owner: string;
+    options: { value: string; label: string }[];
+  }>();
+  useEffect(() => {
+    if (owner === undefined) return;
+    const controller = new AbortController();
+    const query = owner ? `?owner=${encodeURIComponent(owner)}` : '';
+    void apiGet<{ data?: { id: string; name: string }[] }>(`/auth/keys/server-options${query}`, {
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) {
+        setResult({
+          owner,
+          options: (data ?? []).map(({ id, name }) => ({ value: id, label: name })),
+        });
+      }
+    });
+    return () => controller.abort();
+  }, [owner, selection]);
+  return result && result.owner === owner ? result.options : [];
+};
+
 const parseCommaSeparated = (value: string): string[] | undefined => {
   const parts = value
     .split(',')
@@ -66,6 +91,8 @@ interface BearerKeyRowProps {
   now: Date;
   busy: boolean;
   availableServers: { value: string; label: string }[];
+  ownServerOptions: { value: string; label: string }[];
+  personalServerLabels: ReadonlyMap<string, string>;
   availableGroups: { value: string; label: string }[];
   isAdmin: boolean;
   onSave: (
@@ -80,7 +107,7 @@ interface BearerKeyRowProps {
       excludedServers: string;
       expiresInDays?: number | null;
     },
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onRequestDelete: (key: BearerKey) => void;
   onReset: (key: BearerKey) => void;
   onEditingChange: (id: string, editing: boolean) => void;
@@ -91,6 +118,8 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
   now,
   busy,
   availableServers,
+  ownServerOptions,
+  personalServerLabels,
   availableGroups,
   isAdmin,
   onSave,
@@ -140,13 +169,17 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
   }, [keyData, isEditing]);
 
   const isSystemKey = (keyData.kind ?? 'system') === 'system';
+  const ownerServerOptions = usePersonalServerOptions(
+    isAdmin && !isSystemKey && isEditing && accessType === 'servers' ? keyData.owner : undefined,
+  );
+  const personalServerOptions = isAdmin ? ownerServerOptions : ownServerOptions;
 
   const handleSave = async () => {
     if (accessType === 'groups' && selectedGroups.length === 0) {
       showToast(t('settings.selectAtLeastOneGroup') || 'Please select at least one group', 'error');
       return;
     }
-    if (isSystemKey && accessType === 'servers' && selectedServers.length === 0) {
+    if (accessType === 'servers' && selectedServers.length === 0) {
       showToast(
         t('settings.selectAtLeastOneServer') || 'Please select at least one server',
         'error',
@@ -197,23 +230,28 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
 
     setSaving(true);
     try {
-      await onSave(keyData.id, {
+      const savedServerIds = keyData.allowedServers ?? [];
+      const serverSelectionUnchanged =
+        !isSystemKey && keyData.accessType === 'servers' && accessType === 'servers' &&
+        selectedServers.length === savedServerIds.length &&
+        selectedServers.every((id) => savedServerIds.includes(id));
+      const saved = await onSave(keyData.id, {
         name,
         enabled,
         accessType,
         allowedGroups: selectedGroups.join(', '),
-        allowedServers: selectedServers.join(', '),
+        allowedServers: serverSelectionUnchanged ? '' : selectedServers.join(', '),
         excludedGroups: excludedGroups.join(', '),
         excludedServers: excludedServers.join(', '),
         ...(expiresInDays !== undefined ? { expiresInDays } : {}),
       });
-      setIsEditing(false);
+      if (saved) setIsEditing(false);
     } finally {
       setSaving(false);
     }
   };
 
-  const isGroupsMode = accessType === 'groups' || !isSystemKey;
+  const isGroupsMode = accessType === 'groups' || (accessType === 'all' && !isSystemKey);
   const isCustomMode = accessType === 'custom';
   const isExcludeMode = accessType === 'exclude';
 
@@ -230,7 +268,10 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
         .join(', ')}`;
     }
     if (key.accessType === 'servers') {
-      return `${t('settings.bearerKeyAccessServers') || 'Servers'}: ${key.allowedServers}`;
+      const labels = (key.allowedServers ?? []).map((reference) =>
+        isSystemKey ? reference : (personalServerLabels.get(reference) ?? reference),
+      );
+      return `${t('settings.bearerKeyAccessServers') || 'Servers'}: ${labels.join(', ')}`;
     }
     if (key.accessType === 'custom') {
       const parts: string[] = [];
@@ -328,9 +369,9 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
               onClick={() => setIsEditing((editing) => !editing)}
               disabled={busy || saving}
               aria-expanded={isEditing}
-              aria-label={t(isEditing ? 'common.cancel' : 'common.edit')}
+              aria-label={t(isEditing ? 'common.cancel' : 'server.edit')}
               className="hub-icon-btn sm"
-              title={t(isEditing ? 'common.cancel' : 'common.edit')}
+              title={t(isEditing ? 'common.cancel' : 'server.edit')}
             >
               {isEditing ? <X size={14} /> : <Edit size={14} />}
             </button>
@@ -469,11 +510,11 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
                     <option value="groups">
                       {t('settings.bearerKeyAccessGroups') || 'Specific Groups'}
                     </option>
+                    <option value="servers">
+                      {t('settings.bearerKeyAccessServers') || 'Specific Servers'}
+                    </option>
                     {isSystemKey && (
                       <>
-                        <option value="servers">
-                          {t('settings.bearerKeyAccessServers') || 'Specific Servers'}
-                        </option>
                         <option value="custom">
                           {t('settings.bearerKeyAccessCustom') || 'Custom (Groups & Servers)'}
                         </option>
@@ -486,9 +527,15 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
                   </select>
                 </div>
 
-                {!isSystemKey && (
+                {(!isSystemKey || accessType === 'servers') && (
                   <p className="w-full text-xs text-[var(--hub-ink-3)]">
-                    {t('settings.bearerKeyPersonalScopeHint')}
+                    {t(
+                      isSystemKey
+                        ? 'settings.bearerKeySystemServerScopeHint'
+                        : accessType === 'servers'
+                          ? 'settings.bearerKeyPersonalServerScopeHint'
+                          : 'settings.bearerKeyPersonalScopeHint',
+                    )}
                   </p>
                 )}
 
@@ -502,7 +549,13 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
                         : t('settings.bearerKeyAllowedServers') || 'Allowed servers'}
                     </label>
                     <MultiSelect
-                      options={isGroupsMode ? availableGroups : availableServers}
+                      options={
+                        isGroupsMode
+                          ? availableGroups
+                          : isSystemKey
+                            ? availableServers
+                            : personalServerOptions
+                      }
                       selected={isGroupsMode ? selectedGroups : selectedServers}
                       onChange={isGroupsMode ? setSelectedGroups : setSelectedServers}
                       placeholder={
@@ -769,8 +822,28 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
     !routingConfig.bearerAuthHeaderName.trim() ||
     routingConfig.bearerAuthHeaderName.trim().toLowerCase() === 'authorization';
 
+  const newIsPersonal = !isAdmin || newBearerKey.kind === 'user';
   const newUsesGroupSelector =
-    newBearerKey.accessType === 'groups' || !isAdmin || newBearerKey.kind === 'user';
+    newBearerKey.accessType === 'groups' || (newBearerKey.accessType === 'all' && newIsPersonal);
+  const creatingPersonalServerKey =
+    showAddBearerKeyForm && newIsPersonal && newBearerKey.accessType === 'servers';
+  const ownServerOptions = usePersonalServerOptions(
+    !isAdmin && (creatingPersonalServerKey || bearerKeys.some((key) => key.accessType === 'servers'))
+      ? ''
+      : undefined,
+    bearerKeys.flatMap((key) => key.allowedServers ?? []).join(','),
+  );
+  const newOwnerServerOptions = usePersonalServerOptions(
+    isAdmin && creatingPersonalServerKey ? newBearerKey.owner || undefined : undefined,
+  );
+  const newPersonalServerOptions = isAdmin ? newOwnerServerOptions : ownServerOptions;
+  const personalServerLabels = useMemo(() => {
+    const labels = new Map(ownServerOptions.map(({ value, label }) => [value, label]));
+    for (const server of servers) {
+      if (server.config?.id) labels.set(server.config.id, server.name);
+    }
+    return labels;
+  }, [ownServerOptions, servers]);
 
   const savingRouting = isSectionSaving('routing');
   const savingKeys = isSectionSaving('bearerKeys');
@@ -800,11 +873,7 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
       showToast(t('settings.selectAtLeastOneGroup') || 'Please select at least one group', 'error');
       return;
     }
-    if (
-      newBearerKey.kind === 'system' &&
-      newBearerKey.accessType === 'servers' &&
-      newSelectedServers.length === 0
-    ) {
+    if (newBearerKey.accessType === 'servers' && newSelectedServers.length === 0) {
       showToast(
         t('settings.selectAtLeastOneServer') || 'Please select at least one server',
         'error',
@@ -915,7 +984,7 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
       expiresInDays?: number | null;
     },
   ) => {
-    await updateBearerKey(id, {
+    const updated = await updateBearerKey(id, {
       name: payload.name,
       enabled: payload.enabled,
       accessType: payload.accessType,
@@ -925,7 +994,7 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
       excludedServers: parseCommaSeparated(payload.excludedServers),
       ...(payload.expiresInDays !== undefined ? { expiresInDays: payload.expiresInDays } : {}),
     });
-    await refreshBearerKeys();
+    return updated !== null;
   };
 
   const handleConfirmDeleteKey = async () => {
@@ -953,35 +1022,6 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
         overflowVisible
         highlighted={highlightedSection === 'bearer-keys'}
       >
-        {createdBearerToken && (
-          <SettingsAlert variant="warning">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">
-                {t('settings.bearerKeyShownOnce') ||
-                  'Copy this token now. It will not be shown again.'}
-              </span>
-              <button
-                type="button"
-                className="hub-btn sm"
-                onClick={async () => {
-                  const ok = await copyText(createdBearerToken);
-                  setCopiedNewToken(ok);
-                  showToast(
-                    ok ? t('common.copySuccess') || 'Copied' : t('common.copyFailed'),
-                    ok ? 'success' : 'error',
-                  );
-                }}
-              >
-                {copiedNewToken ? <Check size={12} /> : <Copy size={12} />}
-                {copiedNewToken ? t('common.copied') : t('common.copy')}
-              </button>
-            </div>
-            <div className="hub-mono mt-2 break-all rounded border border-amber-300/60 bg-[var(--hub-surface)] px-2.5 py-1.5 text-xs text-[var(--hub-ink)]">
-              {createdBearerToken}
-            </div>
-          </SettingsAlert>
-        )}
-
         {isAdmin && (
           <div className="space-y-3">
             <SettingsToggleRow
@@ -1191,6 +1231,8 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                     now={now}
                     busy={keysBusy}
                     availableServers={availableServers}
+                    ownServerOptions={ownServerOptions}
+                    personalServerLabels={personalServerLabels}
                     availableGroups={
                       (key.kind ?? 'system') === 'system' ? availableGroups : personalGroupOptions
                     }
@@ -1271,9 +1313,10 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                   <select
                     className={settingsSelectClass}
                     value={newBearerKey.owner}
-                    onChange={(e) =>
-                      setNewBearerKey((prev) => ({ ...prev, owner: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setNewBearerKey((prev) => ({ ...prev, owner: e.target.value }));
+                      setNewSelectedServers([]);
+                    }}
                     disabled={keysBusy}
                   >
                     <option value="">
@@ -1403,11 +1446,11 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                   <option value="groups">
                     {t('settings.bearerKeyAccessGroups') || 'Specific Groups'}
                   </option>
+                  <option value="servers">
+                    {t('settings.bearerKeyAccessServers') || 'Specific Servers'}
+                  </option>
                   {isAdmin && newBearerKey.kind === 'system' && (
                     <>
-                      <option value="servers">
-                        {t('settings.bearerKeyAccessServers') || 'Specific Servers'}
-                      </option>
                       <option value="custom">
                         {t('settings.bearerKeyAccessCustom') || 'Custom (Groups & Servers)'}
                       </option>
@@ -1422,7 +1465,11 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
 
               {(!isAdmin || newBearerKey.kind === 'user') && (
                 <p className="w-full text-xs text-[var(--hub-ink-3)]">
-                  {t('settings.bearerKeyPersonalScopeHint')}
+                  {t(
+                    newBearerKey.accessType === 'servers'
+                      ? 'settings.bearerKeyPersonalServerScopeHint'
+                      : 'settings.bearerKeyPersonalScopeHint',
+                  )}
                 </p>
               )}
 
@@ -1441,7 +1488,9 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                         ? isAdmin && newBearerKey.kind === 'system'
                           ? availableGroups
                           : personalGroupOptions
-                        : availableServers
+                        : newIsPersonal
+                          ? newPersonalServerOptions
+                          : availableServers
                     }
                     selected={newUsesGroupSelector ? newSelectedGroups : newSelectedServers}
                     onChange={newUsesGroupSelector ? setNewSelectedGroups : setNewSelectedServers}
@@ -1536,6 +1585,35 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {createdBearerToken && (
+          <SettingsAlert variant="warning">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">
+                {t('settings.bearerKeyShownOnce') ||
+                  'Copy this token now. It will not be shown again.'}
+              </span>
+              <button
+                type="button"
+                className="hub-btn sm"
+                onClick={async () => {
+                  const ok = await copyText(createdBearerToken);
+                  setCopiedNewToken(ok);
+                  showToast(
+                    ok ? t('common.copySuccess') || 'Copied' : t('common.copyFailed'),
+                    ok ? 'success' : 'error',
+                  );
+                }}
+              >
+                {copiedNewToken ? <Check size={12} /> : <Copy size={12} />}
+                {copiedNewToken ? t('common.copied') : t('common.copy')}
+              </button>
+            </div>
+            <div className="hub-mono mt-2 break-all rounded border border-amber-300/60 bg-[var(--hub-surface)] px-2.5 py-1.5 text-xs text-[var(--hub-ink)]">
+              {createdBearerToken}
+            </div>
+          </SettingsAlert>
         )}
       </SettingsCard>
 

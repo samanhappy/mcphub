@@ -74,15 +74,28 @@ export type AuthorizationAction =
   | 'server.config.read'
   | 'server.secret.read'
   | 'server.manage'
+  | 'server.manage.all'
   | 'server.create'
+  | 'server.list'
   | 'group.read'
   | 'group.manage'
+  | 'group.manage.all'
   | 'group.create'
   | 'prompt.manage'
+  | 'prompt.list'
   | 'resource.manage'
+  | 'resource.list'
   | 'skill.manage'
+  | 'skill.manage.all'
+  | 'skill.create'
+  | 'skill.list'
   | 'template.export'
   | 'template.import'
+  | 'settings.read'
+  | 'cost.read'
+  | 'market.read'
+  | 'cloud.read'
+  | 'registry.read'
   // Governance, security & audit
   | 'policy.read'
   | 'policy.manage'
@@ -90,17 +103,29 @@ export type AuthorizationAction =
   | 'role.manage'
   | 'binding.read'
   | 'binding.manage'
+  | 'credential.self.read'
   | 'credential.self.manage'
   | 'credential.manage'
+  | 'key.self.read'
+  | 'key.self.create'
   | 'key.self.manage'
   | 'key.manage'
+  | 'oauth.client.read'
+  | 'oauth.client.create'
+  | 'oauth.client.self.manage'
+  | 'oauth.client.manage'
   | 'user.read'
   | 'user.manage'
+  | 'activity.read'
   | 'audit.read'
   | 'audit.export'
   | 'audit.manage'
+  | 'diagnostics.read'
+  | 'diagnostics.manage'
   | 'system.config.read'
   | 'system.config.manage'
+  | 'system.config.export'
+  | 'settings.safe.manage'
   | 'cloud.tool.invoke';
 
 export type AuthorizationResourceType =
@@ -114,6 +139,7 @@ export type AuthorizationResourceType =
   | 'skill'
   | 'user'
   | 'key'
+  | 'oauth_client'
   | 'audit'
   | 'policy';
 
@@ -126,6 +152,8 @@ export interface AuthorizationLegacyResourceMetadata {
   visibility?: ServerVisibility;
   sharedWithUsers?: readonly string[];
   sharedWithUserGroups?: readonly string[];
+  /** Bearer key kind, so a key gate can require a user-owned key rather than any key with a matching owner. */
+  keyKind?: string;
 }
 
 export interface AuthorizationResource {
@@ -178,6 +206,19 @@ export interface AuthorizationDecision {
   policyRevision?: string;
   mode: 'legacy' | 'managed';
   evaluatorId?: string;
+  /**
+   * Set on a deny produced by an ownership-shaped rule rather than by a policy
+   * or administrator rule, so capability reporting can present "you may act on
+   * resources you own" instead of a hard deny. It never widens a decision, and
+   * an allow must never carry it.
+   *
+   * It describes the rule, not the resolved target: a deny may carry it even
+   * when owning that particular resource would not have allowed the operation,
+   * such as a system bearer key whose owner matches the caller. Capability
+   * reporting evaluates a synthetic system resource precisely so the reported
+   * state reflects the rule rather than one target.
+   */
+  scoped?: boolean;
 }
 
 /**

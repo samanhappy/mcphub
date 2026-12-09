@@ -1,9 +1,16 @@
-import express from 'express';
+import express, { type Response } from 'express';
 import { jest } from '@jest/globals';
+import request from 'supertest';
 
 const routeHandler = jest.fn();
 const uploadMiddleware = jest.fn();
 const authMiddleware = jest.fn((_req, _res, next) => next());
+const dashboardToolCallHandler = jest.fn((_req: unknown, res: Response): void => {
+  res.json({ success: true, route: 'dashboard' });
+});
+const openApiToolHandler = jest.fn((_req: unknown, res: Response): void => {
+  res.json({ route: 'openapi' });
+});
 
 jest.mock('../../src/controllers/personalOAuthController.js', () => ({ managePersonalOAuth: routeHandler }));
 
@@ -115,7 +122,7 @@ jest.mock('../../src/controllers/configController.js', () => ({
 }));
 
 jest.mock('../../src/controllers/toolController.js', () => ({
-  callTool: routeHandler,
+  callTool: dashboardToolCallHandler,
 }));
 
 jest.mock('../../src/controllers/promptController.js', () => ({
@@ -164,7 +171,7 @@ jest.mock('../../src/controllers/openApiController.js', () => ({
   executeScopedOpenAPITool: routeHandler,
   getOpenAPIServers: routeHandler,
   getOpenAPIStats: routeHandler,
-  executeToolViaOpenAPI: routeHandler,
+  executeToolViaOpenAPI: openApiToolHandler,
   getGroupOpenAPISpec: routeHandler,
 }));
 
@@ -199,6 +206,7 @@ jest.mock('../../src/controllers/oauthDynamicRegistrationController.js', () => (
 
 jest.mock('../../src/controllers/bearerKeyController.js', () => ({
   getBearerKeys: routeHandler,
+  getPersonalBearerKeyServerOptions: routeHandler,
   createBearerKey: routeHandler,
   updateBearerKey: routeHandler,
   resetBearerKey: routeHandler,
@@ -278,6 +286,7 @@ import {
   hostedInternalEventRateLimiter,
 } from '../../src/utils/rateLimit.js';
 import { requireAdminMiddleware } from '../../src/utils/requireAdmin.js';
+import { replicaConfiguration } from '../../src/middlewares/replicaConfig.js';
 import { initRoutes } from '../../src/routes/index.js';
 
 type ExpressLayer = {
@@ -467,6 +476,46 @@ describe('initRoutes authenticated API rate limiting', () => {
     expect(findAppRoute(app, 'get', '/api/openapi.yaml')).toBeDefined();
     expect(findAppRoute(app, 'get', '/api/:name/openapi.json')).toBeDefined();
     expect(findAppRoute(app, 'get', '/api/:name/openapi.yaml')).toBeDefined();
+  });
+
+  it('routes dashboard tool calls before the OpenAPI wildcard without changing OpenAPI tool paths', async () => {
+    const app = express();
+    app.use(express.json());
+    await initRoutes(app);
+
+    const dashboardRoute = findAppRoute(app, 'post', '/api/tools/call/:server');
+    expect(dashboardRoute?.route?.stack?.map((layer) => layer.handle)).toEqual([
+      authenticatedRouteRateLimiter,
+      replicaConfiguration,
+      dashboardToolCallHandler,
+    ]);
+
+    const dashboardResponse = await request(app)
+      .post('/api/tools/call/shared')
+      .send({ toolName: 'echo', arguments: {} });
+
+    expect(dashboardResponse.status).toBe(200);
+    expect(dashboardResponse.body).toEqual({ success: true, route: 'dashboard' });
+    expect(dashboardToolCallHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { server: 'shared' } }),
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(openApiToolHandler).not.toHaveBeenCalled();
+
+    dashboardToolCallHandler.mockClear();
+    openApiToolHandler.mockClear();
+
+    const openApiResponse = await request(app).post('/api/tools/shared/echo').send({});
+
+    expect(openApiResponse.status).toBe(200);
+    expect(openApiResponse.body).toEqual({ route: 'openapi' });
+    expect(openApiToolHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { serverName: 'shared', toolName: 'echo' } }),
+      expect.anything(),
+      expect.anything(),
+    );
+    expect(dashboardToolCallHandler).not.toHaveBeenCalled();
   });
 
   it('records the Better Auth providers as mounted once their handler is mounted', async () => {

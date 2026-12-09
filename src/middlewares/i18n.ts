@@ -9,7 +9,8 @@ export const i18nMiddleware = (req: Request, res: Response, next: NextFunction) 
   // Detect language from various sources (prioritized)
   const acceptLanguage = req.headers['accept-language'];
   const customLanguageHeader = req.headers['x-language'] as string;
-  const languageFromQuery = req.query.lang as string;
+  // A repeated or nested ?lang= parses to an array or object; only a plain string is a language
+  const languageFromQuery = typeof req.query.lang === 'string' ? req.query.lang : undefined;
 
   // Default to English
   let detectedLanguage = 'en';

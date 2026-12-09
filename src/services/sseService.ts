@@ -14,7 +14,13 @@ import {
   isInitializeRequest,
   isLegacyRequest,
 } from '@modelcontextprotocol/server';
-import { deleteMcpServer, getMcpServer } from './mcpService.js';
+import {
+  deleteMcpServer,
+  getMcpServer,
+  withKeyAllowedServers,
+  withPersonalKeyServers,
+} from './mcpService.js';
+import { listVisiblePersonalKeyServers } from './personalKeyServerScope.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import config from '../config/index.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -30,16 +36,10 @@ import {
 import { UserContextService } from './userContextService.js';
 import { RequestContextService } from './requestContextService.js';
 import { IUser, IGroup, BearerKey, BearerKeyKind } from '../types/index.js';
+import type { SystemConfig } from '../types/index.js';
 import { isOAuthServerEnabled } from './oauthServerService.js';
-import {
-  getVerifiedOAuthActorForUser,
-  resolveOAuthUserFromToken,
-} from '../utils/oauthBearer.js';
-import type {
-  AuthMethod,
-  AuthorizationRouteKind,
-  VerifiedActor,
-} from './authorization/types.js';
+import { getVerifiedOAuthActorForUser, resolveOAuthUserFromToken } from '../utils/oauthBearer.js';
+import type { AuthMethod, AuthorizationRouteKind, VerifiedActor } from './authorization/types.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
@@ -57,10 +57,8 @@ import {
 import type { HostedAuthContext } from './hostedAuthService.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import { authenticateForwardAuthToken } from './forwardAuthService.js';
-import {
-  grantRequestScopedAccess,
-  type RequestScopedGrantSet,
-} from './requestScopedRuntime.js';
+import { authenticateInboundIdentity } from './inboundIdentity.js';
+import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
 import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
@@ -81,6 +79,13 @@ export interface SessionContext {
   keyName?: string;
   excludedServerNames?: string[];
   hostedAuth?: HostedAuthContext;
+  /**
+   * Protected-resource URI resolved on the request that opened the session.
+   * Legacy SSE authenticates the GET on `/sse/:group` and then sends MCP
+   * traffic to a different URL (`/messages`), so the follow-up POST must be
+   * validated against the URI that actually authorized the session.
+   */
+  resourceUri?: string;
 }
 
 export const transports: {
@@ -216,8 +221,11 @@ type BearerAuthResult =
       authMethod?: AuthMethod;
       verifiedActor?: VerifiedActor;
       excludedServerNames?: string[];
+      allowedServerNames?: readonly string[];
+      allowedServerIds?: readonly string[];
       hostedAuth?: HostedAuthContext;
       requestScopedGrants?: RequestScopedGrantSet;
+      credentialFingerprint?: string;
     }
   | {
       valid: false;
@@ -270,6 +278,25 @@ const attachSessionGroupToRequest = (req: Request): void => {
   }
 };
 
+/**
+ * Resolve the protected-resource URI an OAuth bearer token must be bound to.
+ *
+ * A legacy SSE client authenticates `GET /sse/:group` and is then handed a
+ * `POST /messages?sessionId=...` endpoint. Those are different URLs, so the
+ * follow-up request must reuse the URI recorded when the session was opened
+ * instead of deriving a new one from its own path. Sessions created by static
+ * bearer keys are unaffected because key auth never consults the resource.
+ */
+const resolveExpectedResourceForRequest = (
+  req: Request,
+  systemConfig: SystemConfig | null,
+  allowLegacySseSessionResource = false,
+): string => {
+  const sessionId = allowLegacySseSessionResource ? getRequestSessionId(req) : undefined;
+  const sessionResourceUri = sessionId ? transports[sessionId]?.resourceUri : undefined;
+  return sessionResourceUri || getPublicResourceUrl(req, systemConfig);
+};
+
 const resolveGroupRouteReference = async (reference: string) => {
   const groupDao = getGroupDao();
   const byName = await groupDao.findByName(reference);
@@ -295,9 +322,9 @@ const groupRouteReferencesMatch = async (
 
 const getGroupServerNames = (servers: unknown): string[] => {
   if (!Array.isArray(servers)) return [];
-  return servers.map((server) =>
-    typeof server === 'string' ? server : (server as { name?: string })?.name,
-  ).filter((name): name is string => typeof name === 'string' && name.length > 0);
+  return servers
+    .map((server) => (typeof server === 'string' ? server : (server as { name?: string })?.name))
+    .filter((name): name is string => typeof name === 'string' && name.length > 0);
 };
 
 // 'exclude'-scoped keys deny named servers plus every member of a named group.
@@ -324,11 +351,45 @@ export const findBearerScopeGroup = async (name: string): Promise<IGroup | null>
   return (await dao.findByName(name)) ?? (isValidUUID(name) ? await dao.findById(name) : null);
 };
 
+const isSmartRoutingRoute = (groupParam?: string): boolean =>
+  groupParam === '$smart' || Boolean(groupParam?.startsWith('$smart/'));
+
+// A personal 'servers' key names server IDs, so the route target is resolved
+// against the owner's live visible servers instead of the raw parameter. Server
+// routes are name-based everywhere else, so only a name match is accepted.
+const isPersonalServerRouteAllowed = async (
+  key: BearerKey,
+  owner: IUser | null | undefined,
+  routeParam: string,
+): Promise<boolean> => {
+  if (await findBearerScopeGroup(routeParam)) {
+    return false;
+  }
+  const visible = await listVisiblePersonalKeyServers(owner ?? null);
+  const matched = visible.find(({ name }) => name === routeParam);
+  return Boolean(matched && key.allowedServers?.includes(matched.id));
+};
+
 const isBearerKeyAllowedForRequest = async (
   req: Request,
   key: BearerKey,
-  resolvedGroup?: IGroup | null,
+  resolvedGroup: IGroup | null | undefined,
+  allowPersonalServerScope: boolean,
+  allowServerScopedGlobalRoute: boolean,
+  owner?: IUser | null,
 ): Promise<boolean> => {
+  if (key.kind === 'user' && key.accessType === 'servers') {
+    if (!allowPersonalServerScope || !key.allowedServers?.length) {
+      return false;
+    }
+    // This key grants named servers only: the shared endpoint and per-server
+    // routes are allowed, group and smart-routing routes are not.
+    if (isSmartRoutingRoute(req.params?.group)) {
+      return false;
+    }
+    const routeParam = normalizeBearerScopeParam(req.params?.group);
+    return routeParam ? isPersonalServerRouteAllowed(key, owner, routeParam) : true;
+  }
   if (key.kind === 'user' && key.accessType !== 'all' && key.accessType !== 'groups') {
     return false;
   }
@@ -343,8 +404,18 @@ const isBearerKeyAllowedForRequest = async (
 
   // No parameter value means global route. 'exclude' keys may use it; the
   // per-server exclusions are applied to the listings and calls themselves.
+  // A 'servers' allowlist may use it too, bounded by the request scope that
+  // filters every listing and call to the named servers.
   if (!paramValue) {
-    return key.accessType === 'exclude';
+    if (key.accessType === 'exclude') {
+      return true;
+    }
+    return (
+      allowServerScopedGlobalRoute &&
+      key.accessType === 'servers' &&
+      Boolean(key.allowedServers?.length) &&
+      !isSmartRoutingRoute(req.params?.group)
+    );
   }
 
   try {
@@ -360,7 +431,10 @@ const isBearerKeyAllowedForRequest = async (
     if (matchedGroup) {
       // Matched as a group
       if (isExcludeScope) {
-        if (excludedGroups.includes(matchedGroup.name) || excludedGroups.includes(matchedGroup.id)) {
+        if (
+          excludedGroups.includes(matchedGroup.name) ||
+          excludedGroups.includes(matchedGroup.id)
+        ) {
           return false;
         }
         const groupServerNames = getGroupServerNames(matchedGroup.servers);
@@ -474,11 +548,22 @@ const isBearerKeyAllowedForRequest = async (
 const attachExcludedServerNames = async (
   key: BearerKey,
   result: Extract<BearerAuthResult, { valid: true }>,
-): Promise<BearerAuthResult> => {
+): Promise<Extract<BearerAuthResult, { valid: true }>> => {
   if (key.kind === 'user' || key.accessType !== 'exclude') {
     return result;
   }
   return { ...result, excludedServerNames: await resolveExcludedServerNames(key) };
+};
+
+// 'servers'-scoped system keys expose only the servers named on the key.
+const attachAllowedServerNames = (
+  key: BearerKey,
+  result: Extract<BearerAuthResult, { valid: true }>,
+): Extract<BearerAuthResult, { valid: true }> => {
+  if (key.kind === 'user' || key.accessType !== 'servers' || !key.allowedServers?.length) {
+    return result;
+  }
+  return { ...result, allowedServerNames: [...key.allowedServers] };
 };
 
 const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<BearerAuthResult> => {
@@ -513,6 +598,7 @@ const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<Be
     keyName: key.name,
     kind: 'user',
     authMethod: 'bearer_key_user',
+    ...(key.accessType === 'servers' ? { allowedServerIds: key.allowedServers ?? [] } : {}),
   };
 };
 
@@ -540,7 +626,17 @@ const oauthUserResult = (req: Request, user: IUser): BearerAuthResult => {
 export const validateBearerAuth = async (
   req: Request,
   resolvedGroup?: IGroup | null,
-  stateless = false,
+  {
+    stateless = false,
+    allowPersonalServerScope = false,
+    allowServerScopedGlobalRoute = false,
+    allowLegacySseSessionResource = false,
+  }: {
+    stateless?: boolean;
+    allowPersonalServerScope?: boolean;
+    allowServerScopedGlobalRoute?: boolean;
+    allowLegacySseSessionResource?: boolean;
+  } = {},
 ): Promise<BearerAuthResult> => {
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -622,6 +718,36 @@ export const validateBearerAuth = async (
     };
   }
 
+  // Pluggable inbound identity strategies run after built-in JWKS forward auth
+  // and before bearer keys/OAuth: a claimed request never falls back.
+  const inboundIdentityResult = await authenticateInboundIdentity({
+    headers: req.headers,
+    systemConfig,
+    surface: 'mcp',
+  });
+  if (inboundIdentityResult.status === 'rejected') {
+    return { valid: false, reason: 'invalid' };
+  }
+  if (inboundIdentityResult.status === 'authenticated') {
+    const requestedUsername = req.params.user;
+    if (requestedUsername && requestedUsername !== inboundIdentityResult.user.username) {
+      return { valid: false, reason: 'forbidden' };
+    }
+    logger.log(
+      `Authenticated request using inbound identity strategy "${inboundIdentityResult.strategyId}"`,
+    );
+    return {
+      valid: true,
+      user: inboundIdentityResult.user,
+      keyName: `${FORWARD_AUTH_METHOD_LABEL} (${inboundIdentityResult.strategyId})`,
+      authMethod: 'forward_auth',
+      ...(inboundIdentityResult.actor ? { verifiedActor: inboundIdentityResult.actor } : {}),
+      ...(inboundIdentityResult.credentialFingerprint
+        ? { credentialFingerprint: inboundIdentityResult.credentialFingerprint }
+        : {}),
+    };
+  }
+
   if (!enableBearerAuth) {
     if (!hasBearerHeader) {
       return { valid: true };
@@ -638,13 +764,23 @@ export const validateBearerAuth = async (
       if (!userKeyResult.valid) {
         return matchingKey.kind === 'user' ? userKeyResult : { valid: true };
       }
-      const allowed = await isBearerKeyAllowedForRequest(req, matchingKey, resolvedGroup);
+      const allowed = await isBearerKeyAllowedForRequest(
+        req,
+        matchingKey,
+        resolvedGroup,
+        allowPersonalServerScope,
+        allowServerScopedGlobalRoute,
+        userKeyResult.user,
+      );
       if (allowed) {
         scheduleBearerKeyUsage(matchingKey.id);
         logger.log(
           `Bearer key recognized (auth disabled): id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
         );
-        return attachExcludedServerNames(matchingKey, userKeyResult);
+        return attachAllowedServerNames(
+          matchingKey,
+          await attachExcludedServerNames(matchingKey, userKeyResult),
+        );
       }
 
       logger.warn(
@@ -655,7 +791,10 @@ export const validateBearerAuth = async (
         : { valid: true };
     }
 
-    const oauthUser = await resolveOAuthUserFromToken(token);
+    const oauthUser = await resolveOAuthUserFromToken(
+      token,
+      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
+    );
     if (oauthUser) {
       logger.log('Recognized OAuth bearer token (auth disabled)');
       return oauthUserResult(req, oauthUser);
@@ -680,7 +819,10 @@ export const validateBearerAuth = async (
   }
 
   if (enabledKeys.length === 0) {
-    const oauthUser = await resolveOAuthUserFromToken(token);
+    const oauthUser = await resolveOAuthUserFromToken(
+      token,
+      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
+    );
     if (oauthUser) {
       logger.log('Authenticated request using OAuth bearer token without configured keys');
       return oauthUserResult(req, oauthUser);
@@ -698,7 +840,14 @@ export const validateBearerAuth = async (
     if (!userKeyResult.valid) {
       return userKeyResult;
     }
-    const allowed = await isBearerKeyAllowedForRequest(req, matchingKey, resolvedGroup);
+    const allowed = await isBearerKeyAllowedForRequest(
+      req,
+      matchingKey,
+      resolvedGroup,
+      allowPersonalServerScope,
+      allowServerScopedGlobalRoute,
+      userKeyResult.user,
+    );
     if (!allowed) {
       logger.warn(
         `Bearer key rejected due to scope restrictions: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
@@ -710,10 +859,16 @@ export const validateBearerAuth = async (
     logger.log(
       `Bearer key authenticated: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
     );
-    return attachExcludedServerNames(matchingKey, userKeyResult);
+    return attachAllowedServerNames(
+      matchingKey,
+      await attachExcludedServerNames(matchingKey, userKeyResult),
+    );
   }
 
-  const oauthUser = await resolveOAuthUserFromToken(token);
+  const oauthUser = await resolveOAuthUserFromToken(
+    token,
+    resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
+  );
   if (oauthUser) {
     logger.log('Authenticated request using OAuth bearer token (no matching static key)');
     return oauthUserResult(req, oauthUser);
@@ -777,10 +932,7 @@ export const createOwnerBoundSessionId = (owner?: SessionOwner): string => {
   return `${nonce}.${tag}`;
 };
 
-const verifySessionRebuildOwner = (
-  sessionId: string,
-  currentOwner?: SessionOwner,
-): boolean => {
+const verifySessionRebuildOwner = (sessionId: string, currentOwner?: SessionOwner): boolean => {
   const dotIndex = sessionId.indexOf('.');
   if (dotIndex <= 0 || dotIndex !== sessionId.lastIndexOf('.')) {
     return false;
@@ -967,6 +1119,9 @@ export const handleSseConnection = async (req: Request, res: Response): Promise<
     keyName: bearerAuthResult.keyName,
     excludedServerNames: bearerAuthResult.excludedServerNames,
     hostedAuth: bearerAuthResult.hostedAuth,
+    // The follow-up POST targets `/messages`, so persist the protected-resource
+    // URI this GET authenticated against and reuse it for the session.
+    resourceUri: getPublicResourceUrl(req, systemConfig),
   };
 
   res.on('close', () => {
@@ -995,7 +1150,9 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
   attachSessionGroupToRequest(req);
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    allowLegacySseSessionResource: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;
@@ -1139,6 +1296,24 @@ async function createNewSession(
   return transport;
 }
 
+// An unknown route target yields a valid but empty MCP server. Warn once per
+// request instead of leaving clients connected with zero tools and no clue.
+const warnOnUnknownRouteTarget = async (groupParam?: string): Promise<void> => {
+  const target = normalizeBearerScopeParam(groupParam);
+  if (!target) {
+    return;
+  }
+  try {
+    if (await findBearerScopeGroup(target)) return;
+    if (await getServerDao().findById(target)) return;
+    logger.warn(
+      `MCP route target '${target}' does not match any group or server; the endpoint exposes an empty catalog`,
+    );
+  } catch (error) {
+    logger.error('Error resolving MCP route target:', error);
+  }
+};
+
 export const handleMcpPostRequest = async (req: Request, res: Response): Promise<void> => {
   // User context is now set by sseUserContextMiddleware
   const userContextService = UserContextService.getInstance();
@@ -1153,11 +1328,29 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   }
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req, undefined, !legacyRequest);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    stateless: !legacyRequest,
+    allowPersonalServerScope: true,
+    allowServerScopedGlobalRoute: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;
   }
+
+  const allowedServerIds = bearerAuthResult.allowedServerIds;
+  const allowedServerNames = bearerAuthResult.allowedServerNames;
+  const withKeyScope = <T>(action: () => Promise<T>): Promise<T> => {
+    if (allowedServerIds) return withPersonalKeyServers(allowedServerIds, action);
+    if (allowedServerNames) {
+      // Route-scoped requests already resolve to a validated target and keep
+      // their hub built-ins; the shared endpoint exposes only the allowlist.
+      return withKeyAllowedServers(allowedServerNames, action, {
+        suppressHubBuiltins: !req.params.group,
+      });
+    }
+    return action();
+  };
 
   attachUserContextFromBearer(bearerAuthResult, res);
   const currentUser = userContextService.getCurrentUser();
@@ -1170,6 +1363,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
   logger.log(
     `Handling MCP post request for sessionId: ${sessionId} and group: ${group}${username ? ` for user: ${username}` : ''}`,
   );
+  await warnOnUnknownRouteTarget(group);
 
   // Get filtered settings based on user context (after setting user context)
   const systemConfigDao = getSystemConfigDao();
@@ -1212,19 +1406,22 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
       // Bind application state to the authenticated credential, user and route.
       // Never treat caller-provided correlation metadata as identity.
       const token =
-        bearerAuthResult.keyName === FORWARD_AUTH_METHOD_LABEL
+        bearerAuthResult.credentialFingerprint ??
+        (bearerAuthResult.keyName === FORWARD_AUTH_METHOD_LABEL
           ? getForwardAuthTokenFromHeaders(req.headers, systemConfig)
-          : getBearerTokenFromHeaders(req.headers, systemConfig);
+          : getBearerTokenFromHeaders(req.headers, systemConfig));
       if (
         token &&
-        (context.requestScopedGrants || (systemConfig?.routing?.enableBearerAuth ?? true))
+        (context.requestScopedGrants ||
+          bearerAuthResult.credentialFingerprint ||
+          (systemConfig?.routing?.enableBearerAuth ?? true))
       ) {
         context.clientStateScope = createHash('sha256')
           .update(JSON.stringify([token, username || '', group || '']))
           .digest('hex');
       }
 
-      await getModernMcpNodeHandler()(req, res, req.body);
+      await withKeyScope(() => getModernMcpNodeHandler()(req, res, req.body));
     });
     return;
   }
@@ -1361,7 +1558,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     try {
-      await transport.handleRequest(req, res, req.body);
+      await withKeyScope(() => transport.handleRequest(req, res, req.body));
     } catch (error: any) {
       if (sessionId && error?.message?.includes('Server not initialized')) {
         logger.warn(
@@ -1389,7 +1586,10 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   attachSessionGroupToRequest(req);
 
   // Check bearer auth using filtered settings
-  const bearerAuthResult = await validateBearerAuth(req);
+  const bearerAuthResult = await validateBearerAuth(req, undefined, {
+    allowPersonalServerScope: true,
+    allowServerScopedGlobalRoute: true,
+  });
   if (!bearerAuthResult.valid) {
     await sendBearerAuthError(req, res, bearerAuthResult.reason);
     return;
@@ -1402,6 +1602,7 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   if (!(await authorizeGroupRoute(req, res, true, currentOwner))) return;
 
   logger.log(`Handling MCP other request${username ? ` for user: ${username}` : ''}`);
+  await warnOnUnknownRouteTarget(req.params.group);
 
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
   if (!sessionId) {

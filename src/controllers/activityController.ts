@@ -16,6 +16,29 @@ function getActivityReadScope(req: Request, res: Response): { ownerId?: string }
   return null;
 }
 
+const parseIsoDate = (raw: unknown): Date | null => {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const parsed = new Date(raw.trim());
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+};
+
+/**
+ * Copy the startDate/endDate query params into the filter. Answers 400 and
+ * returns false when a provided value is not a date; an empty value is ignored.
+ */
+function applyDateFilters(req: Request, res: Response, filter: IActivityFilter): boolean {
+  for (const key of ['startDate', 'endDate'] as const) {
+    if (!req.query[key]) continue;
+    const date = parseIsoDate(req.query[key]);
+    if (!date) {
+      res.status(400).json({ success: false, message: `Invalid ${key}` });
+      return false;
+    }
+    filter[key] = date;
+  }
+  return true;
+}
+
 /**
  * Check if activity feature is available (database mode only)
  */
@@ -90,11 +113,8 @@ export const getActivities = async (req: Request, res: Response): Promise<void> 
     if (req.query.keyName) {
       filter.keyName = req.query.keyName as string;
     }
-    if (req.query.startDate) {
-      filter.startDate = new Date(req.query.startDate as string);
-    }
-    if (req.query.endDate) {
-      filter.endDate = new Date(req.query.endDate as string);
+    if (!applyDateFilters(req, res, filter)) {
+      return;
     }
 
     const result = await activityDao.findPaginated(page, limit, filter, ownerId);
@@ -203,11 +223,8 @@ export const getActivityStats = async (req: Request, res: Response): Promise<voi
     if (req.query.keyName) {
       filter.keyName = req.query.keyName as string;
     }
-    if (req.query.startDate) {
-      filter.startDate = new Date(req.query.startDate as string);
-    }
-    if (req.query.endDate) {
-      filter.endDate = new Date(req.query.endDate as string);
+    if (!applyDateFilters(req, res, filter)) {
+      return;
     }
 
     const stats = await activityDao.getStats(filter, ownerId);

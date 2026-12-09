@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from './embeddingProvider.js';
 import { expandEnvVars } from '../config/index.js';
 import { getSystemConfigDao } from '../dao/DaoFactory.js';
 import { migrateLegacySmartRoutingConfig } from '../dao/SystemConfigDao.js';
@@ -26,7 +27,9 @@ export interface SmartRoutingConfig {
    * increase automatically after retryable throttling responses.
    */
   basePacingDelayMs?: number;
-  embeddingProvider?: 'openai' | 'azure_openai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
+  googleCloudProject?: string;
+  googleCloudLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   /**
    * Optional output dimensionality passed to providers that support it.
@@ -158,7 +161,9 @@ export interface SmartRoutingEnvOverride {
  *   `envOverriddenFields` — the display-only list of fields whose value came from
  *   an environment variable and therefore shadows the dashboard setting.
  */
-export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
+export async function getSmartRoutingConfig(
+  settingsOverride?: Partial<SmartRoutingConfig>,
+): Promise<SmartRoutingConfig> {
   // Get system config from DAO
   const systemConfigDao = getSystemConfigDao();
   const systemConfig = await systemConfigDao.get();
@@ -166,7 +171,7 @@ export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
   if (migrated) {
     await systemConfigDao.update({ smartRouting: smartRouting! });
   }
-  const smartRoutingSettings: Partial<SmartRoutingConfig> = smartRouting || {};
+  const smartRoutingSettings: Partial<SmartRoutingConfig> = settingsOverride ?? smartRouting ?? {};
 
   // Collect which fields are currently supplied by an environment variable
   // rather than by the persisted (dashboard) setting, so the settings API can warn
@@ -237,15 +242,26 @@ export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
       { SMART_ROUTING_EMBEDDING_PROVIDER: process.env.SMART_ROUTING_EMBEDDING_PROVIDER },
       smartRoutingSettings.embeddingProvider,
       'openai',
-      (value: any) => {
-        const normalized = String(value || '')
-          .trim()
-          .toLowerCase();
-        if (normalized === 'azure' || normalized === 'azure_openai') {
-          return 'azure_openai';
-        }
-        return 'openai';
+      normalizeEmbeddingProvider,
+    ),
+
+    googleCloudProject: cfg(
+      'googleCloudProject',
+      {
+        GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
       },
+      smartRoutingSettings.googleCloudProject,
+      '',
+      expandEnvVars,
+    ),
+    googleCloudLocation: cfg(
+      'googleCloudLocation',
+      {
+        GOOGLE_CLOUD_LOCATION: process.env.GOOGLE_CLOUD_LOCATION,
+      },
+      smartRoutingSettings.googleCloudLocation,
+      'us-central1',
+      expandEnvVars,
     ),
 
     embeddingEncodingFormat: cfg(
@@ -402,7 +418,8 @@ export async function getSmartRoutingConfig(): Promise<SmartRoutingConfig> {
     embeddingDocumentPrefix: cfg(
       'embeddingDocumentPrefix',
       {
-        SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX: process.env.SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX,
+        SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX:
+          process.env.SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX,
       },
       smartRoutingSettings.embeddingDocumentPrefix,
       '',
@@ -664,3 +681,14 @@ export function parseBooleanEnvVar(value: string): boolean {
   logger.warn(`Unrecognized boolean value for smart routing: "${value}", defaulting to false`);
   return false;
 }
+
+/** Identity of the embedding space persisted in the vector store. */
+export const persistedEmbeddingModel = (config: SmartRoutingConfig): string => {
+  if (config.embeddingProvider === 'google_gemini') {
+    return `google_gemini:${config.googleCloudProject}:${config.googleCloudLocation}:${config.embeddingModel}:${config.embeddingDimensions ?? 'default'}`;
+  }
+  if (config.embeddingProvider === 'azure_openai') {
+    return config.azureOpenaiEmbeddingModel?.trim() || 'text-embedding-3-small';
+  }
+  return config.embeddingModel?.trim() || '';
+};

@@ -70,4 +70,88 @@ describe('server id backfill for staging', () => {
     await dao.rename('ssh', 'ssh-renamed');
     expect((await dao.findById('ssh-renamed'))?.id).toBe(assigned);
   });
+
+  it('moves personal bearer key references when a legacy ID is backfilled', async () => {
+    const { ServerDaoImpl } = await import('../../src/dao/ServerDao.js');
+    const { BearerKeyDaoImpl } = await import('../../src/dao/BearerKeyDao.js');
+    const { legacyServerId } = await import('../../src/utils/serverIdentity.js');
+    const dao = new ServerDaoImpl();
+    const keys = new BearerKeyDaoImpl();
+    const key = await keys.create({
+      name: 'personal',
+      enabled: true,
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'servers',
+      allowedServers: [legacyServerId('ssh')],
+    });
+
+    await dao.rename('ssh', 'ssh-renamed');
+
+    expect((await keys.findById(key.id))?.allowedServers).toEqual([
+      (await dao.findById('ssh-renamed'))?.id,
+    ]);
+  });
+
+  it('pins a single persistent ID for concurrent personal key bindings', async () => {
+    const { JsonFileDaoFactory } = await import('../../src/dao/DaoFactory.js');
+    const { legacyServerId } = await import('../../src/utils/serverIdentity.js');
+    const { pinPersonalKeyServerId } = await import('../../src/services/personalKeyServerScope.js');
+    const server = { id: legacyServerId('ssh'), name: 'ssh' };
+    const [first, second] = await Promise.all([
+      pinPersonalKeyServerId(server),
+      pinPersonalKeyServerId(server),
+    ]);
+    const dao = JsonFileDaoFactory.getInstance().getServerDao();
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(first).not.toBe(server.id);
+    expect(first).toBe(second);
+    expect(first).toBe((await dao.findById('ssh'))?.id);
+  });
+
+  it('writes the ID and policy references together without overwriting a concurrent delete', async () => {
+    const { ServerDaoImpl } = await import('../../src/dao/ServerDao.js');
+    const { legacyServerId } = await import('../../src/utils/serverIdentity.js');
+    const { registerServerIdRemapListener } = await import('../../src/utils/serverIdReferences.js');
+    const dao = new ServerDaoImpl();
+    const oldId = legacyServerId('ssh');
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    settings.systemConfig = { toolPolicies: [{ serverId: oldId, effect: 'deny' }] };
+    fs.writeFileSync(settingsPath, JSON.stringify(settings));
+
+    let signal!: () => void;
+    let release!: () => void;
+    const observed = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    const resume = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let stateAtNotification: [string, string];
+    const unregister = registerServerIdRemapListener('pin-test', async () => {
+      const persisted = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      stateAtNotification = [
+        persisted.mcpServers.ssh.id,
+        persisted.systemConfig.toolPolicies[0].serverId,
+      ];
+      signal();
+      await resume;
+    });
+    try {
+      const pin = dao.pinLegacyId('ssh', oldId);
+      await observed;
+      const remove = dao.delete('ssh');
+      // Let an unserialized delete run to completion before the listener returns.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      release();
+      const [newId, deleted] = await Promise.all([pin, remove]);
+      expect(newId).not.toBe(oldId);
+      expect(stateAtNotification!).toEqual([newId, newId]);
+      expect(deleted).toBe(true);
+      expect(await dao.findById('ssh')).toBeNull();
+    } finally {
+      release();
+      unregister();
+    }
+  });
 });

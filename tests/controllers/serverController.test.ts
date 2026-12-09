@@ -142,8 +142,12 @@ import {
   resetPromptDescription,
   resetResourceDescription,
   resetToolDescription,
+  togglePrompt,
+  toggleResource,
   toggleServer,
   batchToggleTools,
+  updatePromptDescription,
+  updateResourceDescription,
   updateServer,
   updateSystemConfig,
 } from '../../src/controllers/serverController.js';
@@ -868,6 +872,34 @@ describe('serverController - getAllSettings', () => {
 
       expect(persisted.smartRouting.envOverriddenFields).toBeUndefined();
     });
+    it('shows the effective Google Cloud provider and model without changing stored settings', async () => {
+      const oldProvider = process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+      const oldModel = process.env.EMBEDDING_MODEL;
+      process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
+      process.env.EMBEDDING_MODEL = 'gemini-embedding-001';
+      const persisted = {
+        smartRouting: { embeddingProvider: 'openai', embeddingModel: 'old-model' },
+      };
+      mockSystemConfigDao.get.mockResolvedValue(persisted);
+      const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
+      try {
+        await getAllSettings(adminReq, res);
+        expect((res.json as jest.Mock).mock.calls[0][0].data.systemConfig.smartRouting).toEqual(
+          expect.objectContaining({
+            embeddingProvider: 'google_gemini',
+            embeddingModel: 'gemini-embedding-001',
+          }),
+        );
+        expect(persisted.smartRouting).toEqual(
+          expect.objectContaining({ embeddingProvider: 'openai', embeddingModel: 'old-model' }),
+        );
+      } finally {
+        if (oldProvider === undefined) delete process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+        else process.env.SMART_ROUTING_EMBEDDING_PROVIDER = oldProvider;
+        if (oldModel === undefined) delete process.env.EMBEDDING_MODEL;
+        else process.env.EMBEDDING_MODEL = oldModel;
+      }
+    });
   });
 });
 
@@ -913,6 +945,180 @@ describe('serverController - updateSystemConfig', () => {
       },
     });
     mockSystemConfigDao.update.mockResolvedValue(true);
+  });
+
+  it('rejects clearing the project in a partial update while Google Cloud routing is enabled', async () => {
+    const config = {
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+    };
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
+    mockRequest.body = { smartRouting: { googleCloudProject: '' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    expect(config.googleCloudProject).toBe('project');
+  });
+
+  it.each([
+    ['enabled', 'false', 'boolean'],
+    ['enabled', null, 'boolean'],
+    ['enabled', 0, 'boolean'],
+    ['embeddingProvider', null, 'string'],
+    ['embeddingProvider', false, 'string'],
+    ['googleCloudProject', null, 'string'],
+    ['googleCloudLocation', 42, 'string'],
+    ['embeddingModel', false, 'string'],
+  ])('rejects invalid smartRouting.%s before applying any changes', async (field, value, type) => {
+    const config = {
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+    };
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
+    mockRequest.body = { smartRouting: { googleCloudProject: '', [field]: value } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({ message: `smartRouting.${field} must be a ${type}` }),
+    );
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    expect(config.enabled).toBe(true);
+    expect(config.googleCloudProject).toBe('project');
+  });
+
+  it('rejects clearing project while the environment keeps routing enabled', async () => {
+    const previous = process.env.SMART_ROUTING_ENABLED;
+    process.env.SMART_ROUTING_ENABLED = 'true';
+    const config = {
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'google_gemini',
+      googleCloudProject: 'project',
+      googleCloudLocation: 'us-central1',
+      embeddingModel: 'gemini-embedding-001',
+    };
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: config });
+    mockRequest.body = { smartRouting: { enabled: false, googleCloudProject: '' } };
+    try {
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+      expect(config.googleCloudProject).toBe('project');
+    } finally {
+      if (previous === undefined) delete process.env.SMART_ROUTING_ENABLED;
+      else process.env.SMART_ROUTING_ENABLED = previous;
+    }
+  });
+
+  it('allows clearing the stored project if an environment override still provides one', async () => {
+    const previous = process.env.GOOGLE_CLOUD_PROJECT;
+    process.env.GOOGLE_CLOUD_PROJECT = 'environment-project';
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: true,
+        dbUrl: 'postgres://localhost/test',
+        embeddingProvider: 'google_gemini',
+        googleCloudProject: 'stored-project',
+        googleCloudLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      },
+    });
+    mockRequest.body = { smartRouting: { googleCloudProject: '' } };
+    try {
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).not.toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({ smartRouting: expect.objectContaining({ googleCloudProject: '' }) }),
+      );
+    } finally {
+      if (previous === undefined) delete process.env.GOOGLE_CLOUD_PROJECT;
+      else process.env.GOOGLE_CLOUD_PROJECT = previous;
+    }
+  });
+
+  it('allows clearing the stored project when Google Cloud routing is disabled', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: false,
+        dbUrl: 'postgres://localhost/test',
+        embeddingProvider: 'google_gemini',
+        googleCloudProject: 'stored-project',
+        googleCloudLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      },
+    });
+    mockRequest.body = { smartRouting: { googleCloudProject: '' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({ smartRouting: expect.objectContaining({ googleCloudProject: '' }) }),
+    );
+  });
+
+  it('allows disabling routing and clearing the project in the same update', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: true,
+        dbUrl: 'postgres://localhost/test',
+        embeddingProvider: 'google_gemini',
+        googleCloudProject: 'project',
+        googleCloudLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      },
+    });
+    mockRequest.body = { smartRouting: { enabled: false, googleCloudProject: '' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        smartRouting: expect.objectContaining({ enabled: false, googleCloudProject: '' }),
+      }),
+    );
+  });
+
+  it(
+    'stores google_gemini as the Google Cloud provider',
+    async () => {
+      mockRequest.body = { smartRouting: { embeddingProvider: 'google_gemini' } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          smartRouting: expect.objectContaining({ embeddingProvider: 'google_gemini' }),
+        }),
+      );
+    },
+  );
+
+  it('validates the azure environment alias using Azure settings', async () => {
+    const previous = process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+    process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'azure';
+    mockSystemConfigDao.get.mockResolvedValue({
+      smartRouting: {
+        enabled: false,
+        dbUrl: 'postgres://localhost/test',
+        azureOpenaiEndpoint: 'https://example.openai.azure.com',
+        azureOpenaiApiKey: 'test-key',
+        azureOpenaiApiVersion: '2024-02-15-preview',
+        azureOpenaiEmbeddingDeployment: 'embeddings',
+      },
+    });
+    mockRequest.body = { smartRouting: { enabled: true } };
+    try {
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockStatus).not.toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.SMART_ROUTING_EMBEDDING_PROVIDER;
+      else process.env.SMART_ROUTING_EMBEDDING_PROVIDER = previous;
+    }
   });
 
   it('updates remembered OAuth consent settings without unrelated config fields', async () => {
@@ -2595,6 +2801,146 @@ describe('serverController - resetResourceDescription', () => {
         description: 'Default resource description',
       },
     });
+  });
+});
+
+describe('serverController - resource URIs with percent-escapes', () => {
+  // Express has already decoded the route param once; this is what the handler receives.
+  const escapedUri = 'file:///docs/My%20Notes.md';
+
+  let mockJson: jest.Mock;
+  let mockStatus: jest.Mock;
+  let mockResponse: Partial<Response>;
+
+  const makeRequest = (resourceUri: string, body: Record<string, unknown> = {}) =>
+    ({
+      params: { serverName: 'test-server', resourceUri },
+      body,
+      user: { username: 'admin', isAdmin: true },
+    }) as unknown as Request;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockJson = jest.fn();
+    mockStatus = jest.fn().mockReturnThis();
+    mockResponse = { json: mockJson, status: mockStatus };
+
+    mockServerDao.findById.mockResolvedValue({ name: 'test-server', resources: {} });
+    mockServerDao.updateResources.mockResolvedValue(true);
+    mockGetServerByName.mockReturnValue({ resources: [] });
+  });
+
+  it('toggleResource stores the setting under the resource URI as received', async () => {
+    await toggleResource(makeRequest(escapedUri, { enabled: false }), mockResponse as Response);
+
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {
+      [escapedUri]: { enabled: false },
+    });
+  });
+
+  it('toggleResource accepts a resource URI that contains a literal percent sign', async () => {
+    const uri = 'resource://metrics?pct=100%';
+
+    await toggleResource(makeRequest(uri, { enabled: false }), mockResponse as Response);
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {
+      [uri]: { enabled: false },
+    });
+  });
+
+  it('updateResourceDescription stores the description under the resource URI as received', async () => {
+    await updateResourceDescription(
+      makeRequest(escapedUri, { description: 'Weekly notes' }),
+      mockResponse as Response,
+    );
+
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {
+      [escapedUri]: { enabled: true, description: 'Weekly notes' },
+    });
+  });
+
+  it('resetResourceDescription clears the override stored under the resource URI', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      resources: { [escapedUri]: { enabled: true, description: 'Weekly notes' } },
+    });
+
+    await resetResourceDescription(makeRequest(escapedUri), mockResponse as Response);
+
+    expect(mockServerDao.updateResources).toHaveBeenCalledWith('test-server', {});
+  });
+});
+
+describe('serverController - prompt names with percent signs', () => {
+  // Express has already decoded the route param once; this is what the handler receives.
+  const promptName = 'Save 50% now';
+
+  let mockJson: jest.Mock;
+  let mockStatus: jest.Mock;
+  let mockResponse: Partial<Response>;
+
+  const makeRequest = (name: string, body: Record<string, unknown> = {}) =>
+    ({
+      params: { serverName: 'test-server', promptName: name },
+      body,
+      user: { username: 'admin', isAdmin: true },
+    }) as unknown as Request;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    mockJson = jest.fn();
+    mockStatus = jest.fn().mockReturnThis();
+    mockResponse = { json: mockJson, status: mockStatus };
+
+    mockServerDao.findById.mockResolvedValue({ name: 'test-server', prompts: {} });
+    mockServerDao.updatePrompts.mockResolvedValue(true);
+    mockGetServerByName.mockReturnValue({ prompts: [] });
+  });
+
+  it('togglePrompt stores the setting under the prompt name as received', async () => {
+    await togglePrompt(makeRequest(promptName, { enabled: false }), mockResponse as Response);
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {
+      [promptName]: { enabled: false },
+    });
+  });
+
+  it('togglePrompt does not decode an escape-like sequence in the name again', async () => {
+    const name = 'report%20weekly';
+
+    await togglePrompt(makeRequest(name, { enabled: false }), mockResponse as Response);
+
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {
+      [name]: { enabled: false },
+    });
+  });
+
+  it('updatePromptDescription stores the description under the prompt name as received', async () => {
+    await updatePromptDescription(
+      makeRequest(promptName, { description: 'Discount reminder' }),
+      mockResponse as Response,
+    );
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {
+      [promptName]: { enabled: true, description: 'Discount reminder' },
+    });
+  });
+
+  it('resetPromptDescription clears the override stored under the prompt name', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      prompts: { [promptName]: { enabled: true, description: 'Discount reminder' } },
+    });
+
+    await resetPromptDescription(makeRequest(promptName), mockResponse as Response);
+
+    expect(mockStatus).not.toHaveBeenCalledWith(500);
+    expect(mockServerDao.updatePrompts).toHaveBeenCalledWith('test-server', {});
   });
 });
 

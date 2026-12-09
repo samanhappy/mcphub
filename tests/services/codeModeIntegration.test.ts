@@ -218,7 +218,12 @@ describe('Code Mode smart routing & dispatch integration', () => {
         }),
         resolveToolMetadata: async (name) =>
           name === 'github-list_prs'
-            ? ({ name, description: '', inputSchema: {}, annotations: { readOnlyHint: true } } as any)
+            ? ({
+                name,
+                description: '',
+                inputSchema: {},
+                annotations: { readOnlyHint: true },
+              } as any)
             : ({
                 name,
                 description: '',
@@ -230,6 +235,221 @@ describe('Code Mode smart routing & dispatch integration', () => {
     const roBody = JSON.parse(roRes.content[0].text);
     expect(roBody.value.ok).toEqual({ called: 'github-list_prs' });
     expect(roBody.value.blocked).toMatch(/not permitted in execute_code_read/i);
+  });
+
+  it('refuses execute_code_read calls whose tool metadata is unavailable (fails closed)', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const callTool = jest.fn<any>(async () => ({
+      content: [{ type: 'text', text: '{"ran":true}' }],
+    }));
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          let blocked = "";
+          try {
+            await tools.call("ghost-tool", {});
+          } catch (e) {
+            blocked = e.name + ":" + e.message;
+          }
+          return blocked;
+        `,
+        readOnly: true,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool,
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^readonly_violation:.*metadata is unavailable/i);
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it('lets a script catch a per-call timeout and continue within the overall budget', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 10_000 }));
+    const neverSettles = new Promise<never>(() => {});
+    const startedAt = Date.now();
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          let timedOut = "";
+          try {
+            await tools.call("demo-hang", {}, { timeoutMs: 150 });
+          } catch (e) {
+            timedOut = e.name + ":" + e.message;
+          }
+          const after = await tools.call("demo-echo", {});
+          return { timedOut, after };
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async (name) =>
+          name === 'demo-hang'
+            ? neverSettles
+            : { content: [{ type: 'text', text: '{"ok":true}' }] },
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value.timedOut).toMatch(/^tool_timeout:.*demo-hang.*150ms/);
+    expect(body.value.after).toEqual({ ok: true });
+    expect(body.toolCalls).toHaveLength(2);
+    expect(body.toolCalls[0]).toMatchObject({ name: 'demo-hang', ok: false });
+    expect(body.toolCalls[1]).toMatchObject({ name: 'demo-echo', ok: true });
+    // The run finished on its own, well before the 10s wall clock.
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+  });
+
+  it('clamps a per-call timeout to the remaining wall-clock budget', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 2_000 }));
+    const neverSettles = new Promise<never>(() => {});
+    const startedAt = Date.now();
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          try {
+            await tools.call("demo-hang", {}, { timeoutMs: 60000 });
+            return "answered";
+          } catch (e) {
+            return e.name + ":" + e.message;
+          }
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async () => neverSettles,
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    // The wall clock must not be what ends this run: the clamped per-call deadline
+    // fires first, so the script returns a value instead of the worker being killed.
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^tool_timeout:.*within \d+ms/);
+    const clampedMs = Number((body.value as string).match(/within (\d+)ms/)![1]);
+    expect(clampedMs).toBeGreaterThan(0);
+    expect(clampedMs).toBeLessThan(2_000);
+    expect(Date.now() - startedAt).toBeLessThan(3_000);
+  });
+
+  it('applies the per-call deadline to read-only metadata resolution', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
+    const callTool = jest.fn<any>(async () => ({
+      content: [{ type: 'text', text: '{"ran":true}' }],
+    }));
+    const startedAt = Date.now();
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          try {
+            await tools.call("demo-slowmeta", {}, { timeoutMs: 250 });
+            return "answered";
+          } catch (e) {
+            return e.name + ":" + e.message;
+          }
+        `,
+        readOnly: true,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool,
+        // Never resolves: the deadline must cover the lookup, not just the upstream call.
+        resolveToolMetadata: async () => new Promise<never>(() => {}),
+      },
+    );
+
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^tool_timeout:.*demo-slowmeta.*250ms/);
+    expect(callTool).not.toHaveBeenCalled();
+    // The 5s wall clock did not end this run; the 250ms per-call deadline did.
+    expect(Date.now() - startedAt).toBeLessThan(4_000);
+  });
+
+  it('never dispatches a read-only call whose metadata resolves after the deadline', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
+    const callTool = jest.fn<any>(async () => ({
+      content: [{ type: 'text', text: '{"ran":true}' }],
+    }));
+    let metadataResolved = false;
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          try {
+            await tools.call("demo-latemeta", {}, { timeoutMs: 100 });
+            return "answered";
+          } catch (e) {
+            return e.name + ":" + e.message;
+          }
+        `,
+        readOnly: true,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool,
+        // Resolves successfully, to a valid read-only tool, but only after the 100ms deadline.
+        // Only the post-lookup deadline check stands between this and a late dispatch.
+        resolveToolMetadata: (name: string) =>
+          new Promise((resolve) =>
+            setTimeout(() => {
+              metadataResolved = true;
+              resolve({
+                name,
+                description: '',
+                inputSchema: {},
+                annotations: { readOnlyHint: true },
+              } as any);
+            }, 400),
+          ),
+      },
+    );
+
+    const body = JSON.parse(res.content[0].text);
+    expect(body.value).toMatch(/^tool_timeout:.*demo-latemeta.*100ms/);
+    // The run returns before the lookup does; wait it out so a late dispatch would be observed.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(metadataResolved).toBe(true);
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['demo-hang'],
+    // Bridge messages embed the tool name; "interrupted" must not trip the CPU-timeout heuristic.
+    ['ops-list_interrupted_jobs'],
+  ])('reports an uncaught per-call timeout from %s as tool_timeout', async (toolName) => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 5_000 }));
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `return await tools.call(${JSON.stringify(toolName)}, {}, { timeoutMs: 100 });`,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async () => new Promise<never>(() => {}),
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(res.isError).toBe(true);
+    const body = JSON.parse(res.content[0].text);
+    expect(body.error.kind).toBe('tool_timeout');
+    expect(body.error.message).toContain(toolName);
+    expect(body.toolCalls).toHaveLength(1);
+    expect(body.toolCalls[0]).toMatchObject({ name: toolName, ok: false });
   });
 
   it('reuses call_tool dispatch with toolCallGuard, skips intermediate compression, and rejects elicitation', async () => {

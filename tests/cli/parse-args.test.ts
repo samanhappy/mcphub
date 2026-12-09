@@ -36,6 +36,88 @@ describe('parseGlobalFlags', () => {
     const { rest } = parseGlobalFlags(['servers', 'add', '--from-file', 'x.json']);
     expect(rest).toEqual(['servers', 'add', '--from-file', 'x.json']);
   });
+
+  it('leaves `servers add --url` to the subcommand as the server URL', () => {
+    const { globalFlags, rest } = parseGlobalFlags([
+      '--url',
+      'http://hub.test',
+      'servers',
+      'add',
+      'remote',
+      '--type',
+      'sse',
+      '--url',
+      'http://upstream.test/sse',
+      '--json',
+    ]);
+    expect(globalFlags).toEqual({ url: 'http://hub.test', json: true });
+    expect(rest).toEqual([
+      'servers',
+      'add',
+      'remote',
+      '--type',
+      'sse',
+      '--url',
+      'http://upstream.test/sse',
+    ]);
+  });
+
+  it('accepts the `--url=<value>` form for `servers add`', () => {
+    const { globalFlags, rest } = parseGlobalFlags([
+      'servers',
+      'add',
+      'remote',
+      '--url=http://upstream.test/sse',
+    ]);
+    expect(globalFlags.url).toBeUndefined();
+    expect(rest).toEqual(['servers', 'add', 'remote', '--url=http://upstream.test/sse']);
+  });
+
+  it('keeps `servers add --arg/--env` values that look like global flags', () => {
+    const { globalFlags, rest } = parseGlobalFlags([
+      'servers',
+      'add',
+      'wrapped',
+      '--arg',
+      '--debug',
+      '--arg',
+      '--json',
+      '--env',
+      '--token',
+    ]);
+    expect(globalFlags).toEqual({});
+    expect(rest).toEqual([
+      'servers',
+      'add',
+      'wrapped',
+      '--arg',
+      '--debug',
+      '--arg',
+      '--json',
+      '--env',
+      '--token',
+    ]);
+  });
+
+  it('leaves `config set-token --bearer` to the subcommand', () => {
+    const { globalFlags, rest } = parseGlobalFlags(['config', 'set-token', 'sk-1', '--bearer']);
+    expect(globalFlags.bearer).toBeUndefined();
+    expect(rest).toEqual(['config', 'set-token', 'sk-1', '--bearer']);
+  });
+
+  it('still reads global flags before the command and after other subcommands', () => {
+    const { globalFlags, rest } = parseGlobalFlags([
+      '--bearer',
+      '--url',
+      'http://hub.test',
+      'servers',
+      'list',
+      '--url',
+      'http://other.test',
+    ]);
+    expect(globalFlags).toEqual({ bearer: true, url: 'http://other.test' });
+    expect(rest).toEqual(['servers', 'list']);
+  });
 });
 
 describe('extractFlags', () => {
