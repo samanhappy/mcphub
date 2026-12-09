@@ -46,8 +46,10 @@ export async function run(
   globals: GlobalFlags,
   deps: InstallDeps = {},
 ): Promise<void> {
+  // --env is listed so its KEY=VALUE is not taken as the server name when it
+  // comes first; collectEnvOverrides reads every occurrence from `args`.
   const { positional, flags } = extractFlags(args, {
-    valued: ['--remote', '--type', '--to', '--out'],
+    valued: ['--remote', '--type', '--to', '--out', '--env'],
     boolean: ['--yes', '--force', '--dry-run'],
   });
 
