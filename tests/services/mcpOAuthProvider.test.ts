@@ -387,34 +387,201 @@ describe('MCPHubOAuthProvider issuer snapshot', () => {
 });
 
 test('personal OAuth cannot create an unscoped provider or read a shared token', () => {
-  expect(() => new MCPHubOAuthProvider('gitlab', {
-    url: 'https://gitlab.example/mcp', oauth: { identityMode: 'personal', accessToken: 'shared' },
-  })).toThrow('Personal authorization required');
+  expect(
+    () =>
+      new MCPHubOAuthProvider('gitlab', {
+        url: 'https://gitlab.example/mcp',
+        oauth: { identityMode: 'personal', accessToken: 'shared' },
+      }),
+  ).toThrow('Personal authorization required');
 });
 
 test('replica renewal rechecks shared expiry after acquiring the credential lock', async () => {
   const mode = jest.spyOn(replicaMode, 'isReplicaMode').mockReturnValue(true);
-  const lock = jest.spyOn(replicaLock, 'withReplicaLock')
+  const lock = jest
+    .spyOn(replicaLock, 'withReplicaLock')
     .mockImplementation(async (_scope, action) => action());
   const config = {
     url: 'https://example.com/mcp',
     oauth: { accessToken: 'old', refreshToken: 'refresh', accessTokenExpiresAt: 0 },
   };
-  jest.mocked(loadServerConfig)
+  jest
+    .mocked(loadServerConfig)
     .mockResolvedValueOnce(config)
     .mockResolvedValueOnce({
       ...config,
-      oauth: { ...config.oauth, accessToken: 'renewed-by-peer', accessTokenExpiresAt: Date.now() + 3600_000 },
+      oauth: {
+        ...config.oauth,
+        accessToken: 'renewed-by-peer',
+        accessTokenExpiresAt: Date.now() + 3600_000,
+      },
     });
   try {
     const provider = new MCPHubOAuthProvider('upstream', config);
     expect((await provider.tokens())?.access_token).toBe('renewed-by-peer');
     expect(lock).toHaveBeenCalledWith(
-      JSON.stringify(['oauth', 'upstream', 'shared']), expect.any(Function),
+      JSON.stringify(['oauth', 'upstream', 'shared']),
+      expect.any(Function),
     );
     expect(persistTokens).not.toHaveBeenCalled();
   } finally {
     mode.mockRestore();
     lock.mockRestore();
   }
+});
+
+describe('MCPHubOAuthProvider CIMD client identification', () => {
+  const baseUrl = 'https://hub.example.com/mcphub';
+  const documentUrl = 'https://hub.example.com/mcphub/oauth/client-metadata.json';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('presents the published document URL as its client_id', () => {
+    const provider = new MCPHubOAuthProvider(
+      'upstream',
+      { url: 'https://mcp.example.com/mcp' } as any,
+      baseUrl,
+    );
+
+    expect(provider.clientMetadataUrl).toBe(documentUrl);
+  });
+
+  it('keeps dynamic registration when the installation is not reachable over HTTPS', () => {
+    const provider = new MCPHubOAuthProvider(
+      'upstream',
+      { url: 'https://mcp.example.com/mcp' } as any,
+      'http://localhost:3000',
+    );
+
+    expect(provider.clientMetadataUrl).toBeUndefined();
+  });
+
+  it('keeps dynamic registration when no installation Base URL is known', () => {
+    const provider = new MCPHubOAuthProvider('upstream', {
+      url: 'https://mcp.example.com/mcp',
+    } as any);
+
+    expect(provider.clientMetadataUrl).toBeUndefined();
+  });
+
+  it.each([
+    ['a client secret makes the client confidential', { clientSecret: 'secret' }],
+    [
+      'a symmetric authentication method is prohibited for CIMD clients',
+      { dynamicRegistration: { metadata: { token_endpoint_auth_method: 'client_secret_basic' } } },
+    ],
+    [
+      'the callback differs from the one the document registers',
+      { redirectUri: 'https://other.example.com/oauth/callback' },
+    ],
+  ])('keeps dynamic registration when %s', (_reason, oauth) => {
+    const provider = new MCPHubOAuthProvider(
+      'upstream',
+      { url: 'https://mcp.example.com/mcp', oauth } as any,
+      baseUrl,
+    );
+
+    expect(provider.clientMetadataUrl).toBeUndefined();
+  });
+});
+
+describe('MCPHubOAuthProvider persisted CIMD client identification', () => {
+  const baseUrl = 'https://hub.example.com';
+  const documentUrl = `${baseUrl}/oauth/client-metadata.json`;
+  const operatorUrl = 'https://operator.example.com/oauth/client-metadata.json';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getRegisteredClient).mockReturnValue(undefined);
+  });
+
+  const clientIdFor = (oauth: Record<string, unknown>, installBaseUrl?: string) =>
+    new MCPHubOAuthProvider(
+      'upstream',
+      { url: 'https://mcp.example.com/mcp', oauth } as any,
+      installBaseUrl,
+    ).clientInformation()?.client_id;
+
+  // What MCPHub persisted for itself on the CIMD path.
+  const published = (clientId: string) => ({ clientId, clientIdIsMetadataDocument: true });
+
+  it('reuses a document URL it published that still matches the installation', () => {
+    expect(clientIdFor(published(documentUrl), baseUrl)).toBe(documentUrl);
+  });
+
+  it('discards a document URL it published after the installation Base URL changed', () => {
+    expect(
+      clientIdFor(published('https://old.example.com/oauth/client-metadata.json'), baseUrl),
+    ).toBeUndefined();
+  });
+
+  // The hub cannot vouch for a document it would no longer publish: what is served
+  // at that URL now reports a different client_id, or nothing is served there.
+  it.each([
+    ['the installation is no longer reachable over HTTPS', 'http://localhost:3000'],
+    ['no installation Base URL is known', undefined],
+  ])('discards a document URL it published once %s', (_reason, installBaseUrl) => {
+    expect(clientIdFor(published(documentUrl), installBaseUrl)).toBeUndefined();
+  });
+
+  it('discards a document URL it published once a client secret is configured', () => {
+    // A CIMD client may not pair a URL client_id with a secret.
+    expect(
+      clientIdFor({ ...published(documentUrl), clientSecret: 'secret' }, baseUrl),
+    ).toBeUndefined();
+  });
+
+  it('keeps a document URL an operator configured by hand', () => {
+    // Unmarked: the operator hosts that document and its redirect URIs, so the hub
+    // must not drop it in favour of one of its own.
+    expect(clientIdFor({ clientId: operatorUrl }, baseUrl)).toBe(operatorUrl);
+  });
+
+  it('keeps a statically configured client that is not a metadata document URL', () => {
+    expect(clientIdFor({ clientId: 'static-client' }, baseUrl)).toBe('static-client');
+  });
+
+  it('discards a stale document URL that static discovery seeded into the registry', () => {
+    const staleUrl = 'https://old.example.com/oauth/client-metadata.json';
+    jest.mocked(getRegisteredClient).mockReturnValue({ clientId: staleUrl } as any);
+
+    expect(clientIdFor(published(staleUrl), baseUrl)).toBeUndefined();
+  });
+});
+
+describe('MCPHubOAuthProvider preconfigured client-ID signal', () => {
+  const baseUrl = 'https://hub.example.com';
+  const documentUrl = `${baseUrl}/oauth/client-metadata.json`;
+
+  const clientIdConfiguredFor = async (oauth: Record<string, unknown>) => {
+    const { getServerByName } = await import('../../src/services/mcpService.js');
+    const serverInfo: { oauth?: { clientIdConfigured?: boolean } } = { oauth: undefined };
+    (getServerByName as jest.Mock).mockReturnValue(serverInfo);
+    const provider = new MCPHubOAuthProvider(
+      'upstream',
+      { url: 'https://mcp.example.com/mcp', oauth } as any,
+      baseUrl,
+    );
+
+    await expect(
+      provider.redirectToAuthorization(new URL('https://login.example.com/authorize?state=hint')),
+    ).rejects.toThrow('OAuth authorization required');
+
+    return serverInfo.oauth?.clientIdConfigured;
+  };
+
+  it('flags a client an operator configured, whose redirect URIs the hub does not control', async () => {
+    await expect(clientIdConfiguredFor({ clientId: 'static-client' })).resolves.toBe(true);
+  });
+
+  it('does not flag a document URL the hub published for itself', async () => {
+    // The hint asks the user to remove clientId so MCPHub can register its own
+    // client. Against a CIMD-only authorization server there is no registration
+    // endpoint to fall back to, and the document already carries this hub's callback.
+    await expect(
+      clientIdConfiguredFor({ clientId: documentUrl, clientIdIsMetadataDocument: true }),
+    ).resolves.toBe(false);
+  });
 });

@@ -356,6 +356,11 @@ export const normalizeOAuth = (
   const scopes = normalizeOAuthScopes(oauth.scopes);
 
   if (clientId) normalized.clientId = clientId;
+  // clientIdIsMetadataDocument is deliberately absent from this whitelist: it is
+  // runtime state MCPHub writes about its own client, never a declaration, so an
+  // incoming payload may not assert it. A full-config write over an existing
+  // server carries it from the stored side instead - see
+  // applyStoredMetadataDocumentMarker below.
   if (clientSecret) normalized.clientSecret = clientSecret;
   if (scopes !== undefined) normalized.scopes = scopes;
   if (accessToken) normalized.accessToken = accessToken;
@@ -589,6 +594,45 @@ const normalizeToolsConfig = (
     normalized[key] = normalizeToolConfig(key, tool);
   }
   return normalized;
+};
+
+/**
+ * Carry `oauth.clientIdIsMetadataDocument` from the stored server config onto a
+ * full-config write, for as long as it still describes the same client ID.
+ *
+ * The marker says that `oauth.clientId` is the Client ID Metadata Document URL
+ * MCPHub published for itself, which the provider re-derives instead of
+ * presenting once the installation stops serving that document. Operator-facing
+ * payloads do not carry it - the dashboard rebuilds `oauth` from its own
+ * whitelist - and a write replaces the stored `oauth` wholesale, so without this
+ * any edit of the server would leave the hub's own document URL behind as what
+ * looks like a statically configured client: never re-derived, and flagged to the
+ * user as a `clientId` to remove.
+ *
+ * The stored side is the only source. An incoming marker is always discarded
+ * first, so changing `clientId` - or asserting the marker for a client the hub
+ * did not publish - cannot inherit it.
+ */
+export const applyStoredMetadataDocumentMarker = (
+  config: ServerConfig,
+  stored?: ServerConfig,
+): ServerConfig => {
+  if (!config.oauth) {
+    return config;
+  }
+
+  delete config.oauth.clientIdIsMetadataDocument;
+
+  const storedClientId = stored?.oauth?.clientId;
+  if (
+    stored?.oauth?.clientIdIsMetadataDocument === true &&
+    storedClientId !== undefined &&
+    config.oauth.clientId === storedClientId
+  ) {
+    config.oauth.clientIdIsMetadataDocument = true;
+  }
+
+  return config;
 };
 
 export const normalizeServerConfigForPersistence = (config: ServerConfig): ServerConfig => {

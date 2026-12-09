@@ -2,6 +2,7 @@ import { normalizeServerConfigForPersistence } from '../../src/utils/serverConfi
 import { ServerConfig, ServerInfo } from '../../src/types/index.js';
 import { hasConnectionRelevantChange } from '../../src/utils/connectionRelevantConfig.js';
 import {
+  applyStoredMetadataDocumentMarker,
   readStoredServerTags,
   readStoredMetadataUrl,
 } from '../../src/utils/serverConfigPersistence.js';
@@ -436,6 +437,25 @@ describe('normalizeServerConfigForPersistence', () => {
     });
   });
 
+  it('never takes the metadata-document marker from an incoming payload', () => {
+    // The marker is runtime state about MCPHub's own client, not a declaration:
+    // only applyStoredMetadataDocumentMarker may put it back, from what is stored.
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      oauth: {
+        clientId: 'https://attacker.example.com/oauth/client-metadata.json',
+        clientIdIsMetadataDocument: true,
+      },
+    });
+
+    expect(normalized.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+    expect(normalized.oauth).toHaveProperty(
+      'clientId',
+      'https://attacker.example.com/oauth/client-metadata.json',
+    );
+  });
+
   it('does not fabricate redirectUri or revocationEndpoint when oauth lacks them', () => {
     const normalized = normalizeServerConfigForPersistence({
       type: 'sse',
@@ -822,5 +842,78 @@ describe('readStoredMetadataUrl (#1495)', () => {
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls[0][0]).toContain('"hand-edited"');
     expect(warn.mock.calls[0][0]).toContain('repositoryUrl');
+  });
+});
+
+describe('applyStoredMetadataDocumentMarker', () => {
+  const documentUrl = 'https://hub.example.com/oauth/client-metadata.json';
+  const stored = {
+    type: 'streamable-http' as const,
+    url: 'https://example.com/mcp',
+    oauth: { clientId: documentUrl, clientIdIsMetadataDocument: true },
+  };
+  // What the dashboard's payload builder emits: oauth rebuilt from its own
+  // whitelist, which re-emits clientId and knows nothing about the marker.
+  const dashboardSave = (oauth: Record<string, unknown>): ServerConfig => ({
+    type: 'streamable-http',
+    url: 'https://example.com/mcp',
+    oauth,
+  });
+
+  it('keeps the marker while the stored client ID is unchanged', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({ clientId: documentUrl }),
+      stored,
+    );
+
+    expect(saved.oauth?.clientIdIsMetadataDocument).toBe(true);
+  });
+
+  it('drops the marker once an operator changes the client ID', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({ clientId: 'https://operator.example.com/oauth/client-metadata.json' }),
+      stored,
+    );
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
+  it('drops the marker when the stored client was not published by this hub', () => {
+    const saved = applyStoredMetadataDocumentMarker(dashboardSave({ clientId: documentUrl }), {
+      ...stored,
+      oauth: { clientId: documentUrl },
+    });
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
+  it('does not let a payload assert the marker for a client the hub did not publish', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({
+        clientId: 'https://operator.example.com/oauth/client-metadata.json',
+        clientIdIsMetadataDocument: true,
+      }),
+      stored,
+    );
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
+  it('leaves a config that no longer carries oauth alone', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      { type: 'streamable-http', url: 'https://example.com/mcp' },
+      stored,
+    );
+
+    expect(saved.oauth).toBeUndefined();
+  });
+
+  it('has nothing to carry over for a newly created server', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({ clientId: documentUrl, clientIdIsMetadataDocument: true }),
+      undefined,
+    );
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
   });
 });
