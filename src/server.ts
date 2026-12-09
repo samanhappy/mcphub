@@ -19,6 +19,7 @@ import {
 } from './services/mcpService.js';
 import { startReplicaSync, stopReplicaSync } from './services/replicaService.js';
 import {
+  closeLoginAuditPool,
   startAuditRetentionScheduler,
   stopAuditRetentionScheduler,
 } from './services/auditService.js';
@@ -401,6 +402,7 @@ export class AppServer {
     }
 
     // Close database connection if in database mode
+    await closeLoginAuditPool({ stopQueue: true }).catch(() => undefined);
     const useDatabase =
       process.env.USE_DB !== undefined ? process.env.USE_DB === 'true' : !!process.env.DB_URL;
     if (useDatabase) {

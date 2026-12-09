@@ -5,7 +5,7 @@ description: "查询和清理 PostgreSQL 配置与访问审计事件。"
 
 import { Card } from 'mintlify';
 
-所有审计接口均要求已认证的**管理员**权限，并且仅在 MCPHub 使用 PostgreSQL 数据库模式时启用。如果在本地开发环境中开启了全局 `routing.skipAuth`，未认证请求会遵循[认证说明](/zh/features/authentication)获得合成管理员身份（`actorVia: "skip-auth"`），生产环境请勿开启 `skipAuth`。
+所有审计接口仅在 MCPHub 使用 PostgreSQL 数据库模式时启用，并按动作校验对应授权权限（查看可用性和查询列表需 `audit.read`，CSV/JSONL 导出需 `audit.export`，过期清理需 `audit.manage`），对管理员及已获对应委托权限的非管理员用户均生效。如果在本地开发环境中开启了全局 `routing.skipAuth`，未认证请求会遵循[认证说明](/zh/features/authentication)获得合成管理员身份（`actorVia: "skip-auth"`），生产环境请勿开启 `skipAuth`。
 
 <Card
   title="GET /api/audit/available"
@@ -22,6 +22,13 @@ import { Card } from 'mintlify';
 </Card>
 
 <Card
+  title="GET /api/audit/export"
+  href="#导出审计事件"
+>
+  按筛选条件有界导出 JSONL 或 CSV 审计事件。
+</Card>
+
+<Card
   title="DELETE /api/audit/cleanup"
   href="#清理过期审计事件"
 >
@@ -32,11 +39,11 @@ import { Card } from 'mintlify';
 
 ### 检查审计可用性
 
-检查当前部署是否处于启用了配置审计的 PostgreSQL 数据库模式。
+检查当前部署是否处于启用了配置审计的 PostgreSQL 数据库模式，并验证 `audit_events` 表是否存在（在未执行迁移的 `DB_SYNCHRONIZE=false` 部署中缺表会返回 `available: false`）。
 
 - **端点**: `/api/audit/available`
 - **方法**: `GET`
-- **权限**: 仅限管理员（非管理员返回 `403`）
+- **权限**: 需具备 `audit.read` 权限（未授权返回 `403`）
 - **成功响应**:
   ```json
   {
@@ -55,14 +62,14 @@ import { Card } from 'mintlify';
 
 - **端点**: `/api/audit`
 - **方法**: `GET`
-- **权限**: 仅限管理员
+- **权限**: 需具备 `audit.read` 权限（未授权返回 `403`）
 - **查询参数**:
   - `limit`（可选，整数 `1`–`100`，默认 `50`）：每页返回条数。
   - `cursor`（可选，不透明字符串）：上一次响应中返回的 `pagination.nextCursor`。
-  - `actor`（可选，字符串）：按 `actorUsername` 精确匹配。
-  - `actionPrefix`（可选，字符串）：按 `action` 前缀筛选（如 `server.`、`group.`、`key.`、`config.`）。
+  - `actor`（可选，字符串）：按 `actorUsername` 精确匹配（查询和导出均保留首尾空格）。
+  - `actionPrefix`（可选，字符串）：按 `action` 前缀筛选（会去除首尾空白；如 `auth.`、`server.`、`group.`、`key.`、`config.`）。
   - `targetType`（可选，枚举）：`server`、`group`、`bearer_key`、`user`、`system_config`、`template` 之一。
-  - `targetId`（可选，字符串）：按 `targetId` 精确匹配。
+  - `targetId`（可选，字符串）：按 `targetId` 精确匹配（查询和导出均保留首尾空格）。
   - `startDate`（可选，ISO 8601 时间字符串）：`occurredAt` 起始时间（含）。
   - `endDate`（可选，ISO 8601 时间字符串）：`occurredAt` 结束时间（含）。
 - **成功响应**:
@@ -96,13 +103,28 @@ import { Card } from 'mintlify';
 
 ---
 
+### 导出审计事件
+
+按 `(occurredAt DESC, id DESC)` 倒序将匹配的审计事件导出为 JSONL 或 CSV（CSV 保留防表格公式注入转义）。复用与 `GET /api/audit` 相同的筛选参数（`actor` 和 `targetId` 保留首尾空格；`actionPrefix` 去除首尾空白），导出条数受 `maxRows`（上限 `10000`）限制。
+
+- **端点**: `/api/audit/export`
+- **方法**: `GET`
+- **权限**: 需具备 `audit.export` 权限（未授权返回 `403`）
+- **查询参数**:
+  - `format`（可选，枚举，默认 `jsonl`）：`jsonl` 或 `csv`。
+  - `maxRows`（可选，整数 `1`–`10000`，默认 `10000`）：最大导出条数。
+  - `actor`、`actionPrefix`、`targetType`、`targetId`、`startDate`、`endDate`（可选）：与 `GET /api/audit` 完全一致。
+- **响应头**: `X-Audit-Export-Count`（实际导出条数）和 `X-Audit-Export-Truncated`（`true` 或 `false`）。
+
+---
+
 ### 清理过期审计事件
 
 删除早于系统保留天数（`system_config.audit.retentionDays`，默认 `365`）或显式指定 `days` 之前的审计事件。内部通过 PostgreSQL 事务级 advisory lock 协调副本并分批删除，避免多副本并发清理冲突。
 
 - **端点**: `/api/audit/cleanup`
 - **方法**: `DELETE`
-- **权限**: 仅限管理员
+- **权限**: 需具备 `audit.manage` 权限（未授权返回 `403`）
 - **查询参数**:
   - `days`（可选，整数 `1`–`3650`）：临时覆盖系统配置的 `audit.retentionDays`。
 - **成功响应**:

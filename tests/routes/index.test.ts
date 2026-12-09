@@ -3,6 +3,9 @@ import { jest } from '@jest/globals';
 import request from 'supertest';
 
 const routeHandler = jest.fn();
+const auditRouteHandler = jest.fn((_req: unknown, res: Response): void => {
+  res.status(200).json({ ok: true });
+});
 const uploadMiddleware = jest.fn();
 const authMiddleware = jest.fn((_req, _res, next) => next());
 const dashboardToolCallHandler = jest.fn((_req: unknown, res: Response): void => {
@@ -256,6 +259,13 @@ jest.mock('../../src/controllers/smartRoutingController.js', () => ({
   reindexSmartRouting: routeHandler,
 }));
 
+jest.mock('../../src/controllers/auditController.js', () => ({
+  checkAuditAvailable: auditRouteHandler,
+  getAuditEvents: auditRouteHandler,
+  exportAuditEventsHandler: auditRouteHandler,
+  cleanupAuditEvents: auditRouteHandler,
+}));
+
 jest.mock('../../src/middlewares/auth.js', () => ({
   auth: authMiddleware,
 }));
@@ -287,6 +297,7 @@ import {
 } from '../../src/utils/rateLimit.js';
 import { requireAdminMiddleware } from '../../src/utils/requireAdmin.js';
 import { replicaConfiguration } from '../../src/middlewares/replicaConfig.js';
+import { registerAuthorizationEvaluator } from '../../src/services/authorization/index.js';
 import { initRoutes } from '../../src/routes/index.js';
 
 type ExpressLayer = {
@@ -565,4 +576,60 @@ it('registers the client metadata document publicly, like the OAuth callback', a
   expect(route?.route?.stack?.map((layer) => layer.handle)).not.toContain(
     authenticatedRouteRateLimiter,
   );
+});
+
+it('enforces audit.read, audit.export, and audit.manage independently on mounted production audit routes', async () => {
+  const unregister = registerAuthorizationEvaluator({
+    id: 'test-mounted-audit-routes',
+    applies: (req) =>
+      req.action === 'audit.read' ||
+      req.action === 'audit.export' ||
+      req.action === 'audit.manage',
+    evaluate: (req) => {
+      const username = req.subject.principal?.username;
+      const allowed =
+        (req.action === 'audit.read' && username === 'read-only') ||
+        (req.action === 'audit.export' && username === 'export-only') ||
+        (req.action === 'audit.manage' && username === 'manage-only');
+      return {
+        allowed,
+        effect: allowed ? 'allow' : 'deny',
+        mode: 'managed',
+        reason: allowed ? 'mounted-route-test' : 'denied-by-test-evaluator',
+        evaluatorId: 'test-mounted-audit-routes',
+      };
+    },
+  });
+
+  const app = express();
+  app.use((req, _res, next) => {
+    const username = req.header('x-test-user');
+    (req as express.Request & { user?: { username: string; isAdmin: boolean } }).user = username
+      ? { username, isAdmin: false }
+      : undefined;
+    next();
+  });
+  await initRoutes(app);
+
+  try {
+    // export-only principal: /api/audit/export succeeds without audit.read, while list/available/cleanup are 403
+    expect((await request(app).get('/api/audit/available').set('x-test-user', 'export-only')).status).toBe(403);
+    expect((await request(app).get('/api/audit').set('x-test-user', 'export-only')).status).toBe(403);
+    expect((await request(app).get('/api/audit/export?format=csv').set('x-test-user', 'export-only')).status).toBe(200);
+    expect((await request(app).get('/api/audit/export?format=jsonl').set('x-test-user', 'export-only')).status).toBe(200);
+    expect((await request(app).delete('/api/audit/cleanup').set('x-test-user', 'export-only')).status).toBe(403);
+
+    // read-only principal: list/available succeed, export and cleanup are 403
+    expect((await request(app).get('/api/audit/available').set('x-test-user', 'read-only')).status).toBe(200);
+    expect((await request(app).get('/api/audit').set('x-test-user', 'read-only')).status).toBe(200);
+    expect((await request(app).get('/api/audit/export?format=csv').set('x-test-user', 'read-only')).status).toBe(403);
+    expect((await request(app).delete('/api/audit/cleanup').set('x-test-user', 'read-only')).status).toBe(403);
+
+    // manage-only principal: cleanup succeeds, list and export are 403
+    expect((await request(app).get('/api/audit').set('x-test-user', 'manage-only')).status).toBe(403);
+    expect((await request(app).get('/api/audit/export?format=jsonl').set('x-test-user', 'manage-only')).status).toBe(403);
+    expect((await request(app).delete('/api/audit/cleanup').set('x-test-user', 'manage-only')).status).toBe(200);
+  } finally {
+    unregister();
+  }
 });

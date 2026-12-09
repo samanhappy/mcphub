@@ -13,6 +13,13 @@ const transactionLifecycle = new AsyncLocalStorage<TransactionLifecycle>();
 export const isInDatabaseTransaction = (): boolean =>
   Boolean(databaseTransaction.getStore()?.isTransactionActive);
 
+/**
+ * Run independent persistence work outside any ambient request transaction
+ * so an outer rollback (e.g. a 401 path or caller transaction) never discards it.
+ */
+export const runOutsideDatabaseTransaction = <T>(fn: () => Promise<T>): Promise<T> =>
+  databaseTransaction.exit(() => transactionLifecycle.exit(fn));
+
 // TypeORM creates a savepoint when the request's PostgreSQL transaction is already active.
 export const withDatabaseSavepoint = <T>(work: () => Promise<T>): Promise<T> => {
   const runner = databaseTransaction.getStore();

@@ -58,12 +58,20 @@ export const createUser = async (userData: IUser): Promise<IUser | null> => {
   }
 };
 
-// Find user by username
+/**
+ * Look up a user by exact username and propagate storage failures so callers
+ * such as local sign-in auditing can distinguish missing users from DB outages.
+ */
+export const lookupUserByUsername = async (username: string): Promise<IUser | undefined> => {
+  const userDao = getUserDao();
+  const user = await userDao.findByUsername(username);
+  return user || undefined;
+};
+
+// Find user by username (swallows storage errors for legacy callers)
 export const findUserByUsername = async (username: string): Promise<IUser | undefined> => {
   try {
-    const userDao = getUserDao();
-    const user = await userDao.findByUsername(username);
-    return user || undefined;
+    return await lookupUserByUsername(username);
   } catch (error) {
     logger.error('Error finding user:', error);
     return undefined;

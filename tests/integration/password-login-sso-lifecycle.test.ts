@@ -26,6 +26,7 @@ jest.mock('../../src/utils/systemConfigCache.js', () => ({
 jest.mock('../../src/models/User.js', () => ({
   createUser: jest.fn(),
   findUserByUsername: jest.fn(async () => undefined),
+  lookupUserByUsername: jest.fn(async () => undefined),
   verifyPassword: jest.fn(),
   updateUserPassword: jest.fn(),
 }));
