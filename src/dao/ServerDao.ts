@@ -8,6 +8,10 @@ import {
   readStoredServerTags,
   unpackStartOnDemandOptions,
 } from '../utils/serverConfigPersistence.js';
+import {
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+} from '../utils/serverSecretEncryption.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -183,6 +187,10 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
       servers.push({
         name,
         ...config,
+        ...(config.env !== undefined ? { env: decryptServerSecretRecord('env', config.env) } : {}),
+        ...(config.headers !== undefined
+          ? { headers: decryptServerSecretRecord('headers', config.headers) }
+          : {}),
         id: config.id ?? legacyServerId(name),
         ...(config.tags !== undefined ? { tags: readStoredServerTags(name, config.tags) } : {}),
         ...(config.repositoryUrl !== undefined
@@ -215,7 +223,13 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
 
     for (const server of servers) {
       const { name, ...config } = server;
-      settings.mcpServers[name] = config;
+      settings.mcpServers[name] = {
+        ...config,
+        ...(config.env !== undefined ? { env: encryptServerSecretRecord('env', config.env) } : {}),
+        ...(config.headers !== undefined
+          ? { headers: encryptServerSecretRecord('headers', config.headers) }
+          : {}),
+      };
     }
     // Legacy ID backfill and its personal key references share the same file write.
     if (idChange) {

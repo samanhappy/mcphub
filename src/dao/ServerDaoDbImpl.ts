@@ -8,6 +8,10 @@ import {
   unpackStartOnDemandOptions,
   mirrorStartOnDemandIntoOptions,
 } from '../utils/serverConfigPersistence.js';
+import {
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+} from '../utils/serverSecretEncryption.js';
 
 /**
  * Database-backed implementation of ServerDao
@@ -103,8 +107,8 @@ export class ServerDaoDbImpl implements ServerDao {
       command: entity.command,
       requiresStdioOwnerGrant: entity.requiresStdioOwnerGrant === true,
       args: entity.args,
-      env: entity.env,
-      headers: entity.headers,
+      env: encryptServerSecretRecord('env', entity.env),
+      headers: encryptServerSecretRecord('headers', entity.headers),
       visibleValues: entity.visibleValues ?? undefined,
       enabled: entity.enabled !== undefined ? entity.enabled : true,
       owner: entity.owner,
@@ -164,8 +168,18 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('command');
     assign('requiresStdioOwnerGrant');
     assignNullable('args');
-    assignNullable('env');
-    assignNullable('headers');
+    if (hasOwn('env')) {
+      updateData.env =
+        entity.env === undefined || entity.env === null
+          ? null
+          : encryptServerSecretRecord('env', entity.env);
+    }
+    if (hasOwn('headers')) {
+      updateData.headers =
+        entity.headers === undefined || entity.headers === null
+          ? null
+          : encryptServerSecretRecord('headers', entity.headers);
+    }
     assignNullable('visibleValues');
     assign('enabled');
     assignNullable('owner');
@@ -223,9 +237,12 @@ export class ServerDaoDbImpl implements ServerDao {
         const current = await this.repository.findByName(name);
         if (
           current?.settingsSyncHash &&
-          authorizationFields.some(
-            (key) => hasOwn(key) && !isDeepStrictEqual(current[key] ?? null, entity[key] ?? null),
-          )
+          authorizationFields.some((key) => {
+            if (!hasOwn(key)) return false;
+            const currentValue =
+              key === 'env' ? (decryptServerSecretRecord('env', current.env) ?? null) : (current[key] ?? null);
+            return !isDeepStrictEqual(currentValue, entity[key] ?? null);
+          })
         ) {
           // Keep a marker so the next sync cannot mistake this for first adoption.
           updateData.settingsSyncHash = 'invalidated';
@@ -364,8 +381,8 @@ export class ServerDaoDbImpl implements ServerDao {
       command: server.command,
       ...(server.requiresStdioOwnerGrant === true ? { requiresStdioOwnerGrant: true } : {}),
       args: server.args,
-      env: server.env,
-      headers: server.headers,
+      env: decryptServerSecretRecord('env', server.env),
+      headers: decryptServerSecretRecord('headers', server.headers),
       visibleValues: server.visibleValues,
       enabled: server.enabled,
       owner: server.owner,
