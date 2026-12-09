@@ -35,6 +35,7 @@
               "features/skills",
               "features/oauth",
               "features/authentication",
+              "features/rbac",
               "features/monitoring",
               "features/cli"
             ]
@@ -87,6 +88,7 @@
               "zh/features/skills",
               "zh/features/oauth",
               "zh/features/authentication",
+              "zh/features/rbac",
               "zh/features/monitoring",
               "zh/features/cli"
             ]
@@ -189,6 +191,10 @@
       {
         "label": "Demo",
         "href": "https://demo.mcphub.app"
+      },
+      {
+        "label": "Enterprise",
+        "href": "https://mcphub.app/pricing"
       }
     ],
     "primary": {
