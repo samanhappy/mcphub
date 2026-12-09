@@ -78,21 +78,35 @@ describe('parseCallArguments', () => {
     });
   });
 
-  it('sends integers past Number.MAX_SAFE_INTEGER that a double holds exactly as numbers', () => {
+  it('sends integers past Number.MAX_SAFE_INTEGER as numbers when they serialize unchanged', () => {
     const { args } = parseCallArguments([
       'a=9007199254740992',
       'b=18014398509481984',
       'c=10000000000000000000',
-      'd=-1152921504606846976',
       'e=1e21',
     ]);
     expect(args).toEqual({
       a: 9007199254740992,
       b: 18014398509481984,
       c: 1e19,
-      d: -(2 ** 60),
       e: 1e21,
     });
+    // The decimal on the wire is the one the user typed.
+    expect(JSON.stringify(args)).toBe(
+      '{"a":9007199254740992,"b":18014398509481984,"c":10000000000000000000,"e":1e+21}',
+    );
+  });
+
+  it('keeps exactly representable integers that serialize with different digits as strings', () => {
+    // -2^60 and 2^64 are exact doubles, but JSON.stringify emits
+    // -1152921504606847000 and 18446744073709552000, which a parser with
+    // arbitrary-precision integers reads as different values.
+    expect(JSON.stringify(-1152921504606846976)).toBe('-1152921504606847000');
+    const { args } = parseCallArguments(['neg=-1152921504606846976', 'pow=18446744073709551616']);
+    expect(args).toEqual({ neg: '-1152921504606846976', pow: '18446744073709551616' });
+    expect(JSON.stringify(args)).toBe(
+      '{"neg":"-1152921504606846976","pow":"18446744073709551616"}',
+    );
   });
 
   it('keeps values a double would change as strings', () => {

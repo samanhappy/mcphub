@@ -153,7 +153,7 @@ Routing precedence inside `call`: `--smart` > `--server <name>` > `--group <name
 | `obj='{"a":1}'`, `arr='[1,2]'` | parsed JSON |
 | `payload=@./body.json` | JSON loaded from file |
 | `phone=0123` | preserved as the string `"0123"` (leading-zero protection) |
-| `id=12345678901234567890`, `x=1e400`, `x=1e-400` | preserved as a string, because the number would change (rounded past `Number.MAX_SAFE_INTEGER`, sent as `null` on overflow, or `0` on underflow) |
+| `id=12345678901234567890`, `x=1e400`, `x=1e-400` | preserved as a string, because the JSON number sent would not match what was typed (a large integer is rounded or serialized with different digits, overflow is sent as `null`, underflow as `0`) |
 | `v='"42"'` | the string `"42"` (explicit JSON string) |
 | anything else | string |
 
