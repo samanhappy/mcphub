@@ -1,0 +1,79 @@
+---
+title: 'Role-Based Access Control (RBAC)'
+description: 'Delegated management-plane permissions with custom roles, single-role assignment, and immediate revocation'
+tag: 'Enterprise'
+---
+
+<Info>
+  Role-Based Access Control (RBAC) is available in **MCPHub Enterprise** (`mcphubx`). Community Edition includes the built-in `Administrator` and `User` roles along with full MCP data-plane controls (Visibility, User Groups, MCP Groups, Scoped Keys, and Tool Policy). See [mcphub.app/pricing](https://mcphub.app/pricing) for edition comparison and licensing details.
+</Info>
+
+## Overview
+
+MCPHub Enterprise adds **Role-Based Access Control (RBAC)** on top of the Community management plane so organizations can delegate safe operational workflows—such as managing MCP groups, maintaining prompts/resources/skills, or reviewing audit logs—without granting full Administrator privileges.
+
+Core design guarantees:
+
+- **Exactly one role per user**: Every account holds a single assigned role (`ee_rbac_user_roles` uses `user_id` as its primary key). There is no role inheritance or hidden permission union.
+- **Two protected built-in roles**: `administrator` holds every management capability; `user` preserves the Community self-service surface. Neither built-in role can be edited or deleted.
+- **Fixed delegatable permission catalog**: Custom roles can only select permissions from a system-defined catalog of safe management actions. Privileged operations—role/privilege assignment, user/password administration, Tool Policy, system Bearer Keys, SSO/auth configuration, and other users' credentials—remain protected Administrator operations.
+- **Automatic prerequisite enforcement**: Write permissions always require their matching read permission (for example, `group.manage` requires `group.read`).
+- **Immediate revocation**: Permissions are resolved per request with zero cross-request snapshot cache, so revoking a permission or reassigning a role takes effect on the very next HTTP request.
+
+## Management Plane vs. Data Plane
+
+Enterprise RBAC governs **management-plane operations** only (Dashboard UI and `/api/*` administration endpoints).
+
+MCP **data-plane authorization**—who can discover or invoke MCP tools, prompts, and resources over `/mcp`, `/sse`, `/openapi/*`, Dashboard tool calls, Smart Routing, and Code Mode—remains governed by Community controls (server Visibility, User Groups, MCP Groups, Key Scopes, and Tool Policy). Assigning a custom management role never implicitly grants MCP tool execution or secret access.
+
+## Delegatable Permission Modules
+
+Custom roles can combine permissions across nine management modules in **System → Roles** (`/rbac`):
+
+| Module | Delegatable Actions | Notes |
+| :--- | :--- | :--- |
+| **Servers** | `server.list`, `server.create`, `server.manage`, `server.config.read` | Owner-scoped: custom roles can only manage their own servers. Cross-owner server edits remain Administrator-only to protect upstream secrets. |
+| **MCP Groups** | `group.read`, `group.create`, `group.manage`, `group.manage.all` | Supports both owner-scoped (`group.manage`) and cross-owner (`group.manage.all`) management. |
+| **Built-in Prompts** | `prompt.list`, `prompt.manage` | Manage built-in hub prompts. |
+| **Built-in Resources** | `resource.list`, `resource.manage` | Manage built-in hub resources. |
+| **Skills** | `skill.list`, `skill.create`, `skill.manage`, `skill.manage.all` | Supports owner-scoped and cross-owner skill management. |
+| **Market & Directory** | `market.read`, `cloud.read`, `registry.read` | Read-only catalog and directory browsing. |
+| **Audit & Cost** | `audit.read`, `cost.read` | Delegate read-only audit inspection and JSONL/CSV audit export (`audit.read`) without granting destructive cleanup (`audit.manage`). |
+| **Settings** | `settings.read`, `settings.manage` | Explicitly safe operational settings only; auth/SSO, host/network trust, and Tool Policy remain Administrator-only. |
+| **Templates** | `template.read`, `template.export`, `template.import` | Export and import configuration templates. |
+
+## Managing Roles & Assignments
+
+### Creating Custom Roles
+1. Sign in as an **Administrator** and open **System → Roles** (`/rbac`).
+2. Click **Create Role**, enter a unique slug and display name, and select permissions from the grouped catalog.
+3. Prerequisite read permissions are automatically checked when selecting a write permission.
+
+### Assigning Roles to Users
+Enterprise RBAC integrates directly with **System → Users** (`/users`):
+- Creating or editing a user submits the chosen enterprise role in a single atomic transaction (`POST /api/users` / `PUT /api/users/:username`).
+- The legacy `isAdmin` flag is derived from the assigned role and cannot be overridden directly via HTTP (`400 is-admin-read-only`).
+- Every role creation, update, deletion, and assignment is recorded transactionally in the [Audit Trail](/api-reference/audit) (`ee.rbac.*`).
+
+## Deployment, Migration & Recovery
+
+### PostgreSQL Requirement & Boot Activation
+Enterprise RBAC requires **PostgreSQL database mode** (`DB_URL`). Activation runs automatically at startup after preflight checks verify schema version and at least one enabled Administrator:
+
+- On standard deployments (`DB_SYNCHRONIZE=true`), the `ee_rbac_*` tables are initialized and existing users are mapped once from their legacy `isAdmin` flag.
+- On deployments with `DB_SYNCHRONIZE=false` (such as serving replicas), apply the idempotent migration `docs/ee/migrations/0001-rbac.sql` before starting the service.
+
+### Last-Administrator Guard & Offline Recovery
+The API enforces a serialized database lock (`ee_rbac_state FOR UPDATE`) that refuses to demote, disable, or delete the last enabled Administrator account.
+
+If every Administrator account is accidentally locked out or disabled at the database level, restore an Administrator offline using the recovery CLI included in MCPHub Enterprise:
+
+```bash
+# Preview the target user and current RBAC state without writing
+DB_URL="postgresql://mcphub:<PASSWORD>@<HOST>:5432/mcphub" \
+  node scripts/ee/recover-rbac-administrator.mjs --user-id <USER_UUID> --dry-run
+
+# Restore Administrator role (add --enable if the account is disabled)
+DB_URL="postgresql://mcphub:<PASSWORD>@<HOST>:5432/mcphub" \
+  node scripts/ee/recover-rbac-administrator.mjs --user-id <USER_UUID> --enable --yes
+```

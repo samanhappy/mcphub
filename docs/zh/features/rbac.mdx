@@ -1,0 +1,79 @@
+---
+title: '基于角色的访问控制（RBAC）'
+description: '通过自定义角色、单用户单角色分配与即时吊销实现安全的管理面权限委派'
+tag: '企业版'
+---
+
+<Info>
+  基于角色的访问控制（RBAC）是 **MCPHub Enterprise（`mcphubx`）** 的企业版能力。社区版保留内置的 `Administrator` / `User` 角色以及完整的 MCP 数据面权限控制（可见性、用户组、MCP 分组、Key 作用域与 Tool Policy）。版本对比与商业授权说明请访问 [mcphub.app/pricing](https://mcphub.app/pricing)。
+</Info>
+
+## 概述
+
+MCPHub Enterprise 在社区版之上提供**管理面 RBAC（基于角色的访问控制）**，让企业可以把日常运维权限（例如管理 MCP 分组、维护内置提示词/资源/Skills、或只读审查与导出审计日志）安全地委派给团队成员，而无需授予完整的管理员权限。
+
+核心设计保障：
+
+- **单用户单角色**：每个用户仅绑定一个角色（`ee_rbac_user_roles` 以 `user_id` 为主键），无复杂角色继承或隐式权限叠加。
+- **两个受保护内置角色**：`administrator` 拥有全部管理权限，`user` 保持与社区版一致的自助服务能力；两者均不可编辑或删除。
+- **固定可委派权限目录**：自定义角色只能从系统定义的安全管理操作目录中勾选。高危操作（角色/权限分配、用户与密码管理、Tool Policy、系统级 Bearer Key、SSO/认证配置、他人凭据访问）始终保留为受保护的管理员操作。
+- **前置读依赖自动校验**：任何写权限都强制依赖对应的读权限（例如勾选 `group.manage` 必须同时包含 `group.read`）。
+- **零缓存即时吊销**：权限在每次请求时实时解析，修改角色权限或变更用户角色后，**下一次 HTTP 请求立即生效**。
+
+## 管理面与数据面分离
+
+企业版 RBAC **仅管控管理面操作**（Dashboard 控制台与 `/api/*` 管理接口）。
+
+MCP **数据面授权**（谁可以通过 `/mcp`、`/sse`、`/openapi/*`、控制台工具调试、Smart Routing、Code Mode 发现或调用工具/提示词/资源）继续完全沿用社区版的可见性（Visibility）、用户组、MCP 分组、Key 作用域与 Tool Policy。授予自定义管理角色绝不会隐式扩大工具调用权限或上游密钥访问范围。
+
+## 可委派权限模块
+
+管理员可在 **系统 → 角色管理（`/rbac`）** 中按 9 个模块为自定义角色配置权限：
+
+| 模块 | 可委派操作 | 说明 |
+| :--- | :--- | :--- |
+| **Servers（服务器）** | `server.list`、`server.create`、`server.manage`、`server.config.read` | 仅限管理本人拥有的 Server；跨所有者修改 Server 配置仍为管理员独占，以保护上游敏感凭据。 |
+| **MCP Groups（分组）** | `group.read`、`group.create`、`group.manage`、`group.manage.all` | 支持仅管理本人分组（`group.manage`）或跨所有者管理全部分组（`group.manage.all`）。 |
+| **Built-in Prompts** | `prompt.list`、`prompt.manage` | 管理内置提示词。 |
+| **Built-in Resources** | `resource.list`、`resource.manage` | 管理内置资源。 |
+| **Skills** | `skill.list`、`skill.create`、`skill.manage`、`skill.manage.all` | 支持本人或全局 Skills 管理。 |
+| **Market & Directory** | `market.read`、`cloud.read`、`registry.read` | 只读浏览市场与目录。 |
+| **Audit & Cost（审计与成本）** | `audit.read`、`cost.read` | 可委派只读审计查询与 JSONL/CSV 导出（`audit.read`），同时保持日志清理（`audit.manage`）仅限管理员执行。 |
+| **Settings（设置）** | `settings.read`、`settings.manage` | 仅涵盖明确安全的常规设置；认证/SSO、主机/网络信任与 Tool Policy 保持管理员独占。 |
+| **Templates（模板）** | `template.read`、`template.export`、`template.import` | 配置模板的查看、导出与导入。 |
+
+## 角色管理与用户分配
+
+### 创建自定义角色
+1. 使用 **Administrator** 账号登录，打开 **系统 → 角色管理（`/rbac`）**。
+2. 点击创建角色，填写唯一 `slug` 与名称，并在分组权限目录中勾选所需权限。
+3. 勾选写权限时，界面与后端会自动补齐并校验所需的读权限前置依赖。
+
+### 为用户分配角色
+企业版 RBAC 已直接集成到 **系统 → 用户管理（`/users`）**：
+- 新增或编辑用户时，所选企业角色在同一次请求、同一个数据库事务内原子生效（`POST /api/users` / `PUT /api/users/:username`）。
+- 历史 `isAdmin` 字段由所分配角色自动派生，无法通过接口直接篡改（返回 `400 is-admin-read-only`）。
+- 所有角色创建、更新、删除与赋权操作均在事务内写入 [审计日志](/zh/api-reference/audit)（`ee.rbac.*`）。
+
+## 部署、迁移与离线恢复
+
+### PostgreSQL 要求与启动激活
+企业版 RBAC 需要运行在 **PostgreSQL 数据库模式**（配置 `DB_URL`）。服务启动时会自动执行预检并激活：
+
+- 默认部署（`DB_SYNCHRONIZE=true`）会自动初始化 `ee_rbac_*` 表，并将既有用户按原 `isAdmin` 字段一次性初始化为 `administrator` 或 `user` 角色。
+- 关闭自动同步的部署（`DB_SYNCHRONIZE=false`，如只读/多副本节点），请在启动服务前先幂等执行企业版迁移脚本 `docs/ee/migrations/0001-rbac.sql`。
+
+### 最后管理员保护与离线恢复
+后端通过数据库行锁（`ee_rbac_state FOR UPDATE`）串行校验最后一名启用状态的管理员，阻止将其降级、禁用或删除。
+
+若所有管理员账号因数据库级误操作被全部禁用或锁死，可使用企业版附带的离线恢复脚本直接恢复：
+
+```bash
+# 先 dry-run 预览目标用户与当前 RBAC 状态（不写入）
+DB_URL="postgresql://mcphub:<PASSWORD>@<HOST>:5432/mcphub" \
+  node scripts/ee/recover-rbac-administrator.mjs --user-id <USER_UUID> --dry-run
+
+# 确认恢复管理员角色（若账号已禁用请加 --enable）
+DB_URL="postgresql://mcphub:<PASSWORD>@<HOST>:5432/mcphub" \
+  node scripts/ee/recover-rbac-administrator.mjs --user-id <USER_UUID> --enable --yes
+```
