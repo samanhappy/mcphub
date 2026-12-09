@@ -1827,7 +1827,6 @@ describe('auditService & transactional audit foundation', () => {
       });
       let releaseLateInit!: (ds: DataSource) => void;
       let rejectLateInit!: (err: Error) => void;
-      let secondCandidate: DataSource | null = null;
       let initAttempt = 0;
       const initSpy = jest
         .spyOn(DataSource.prototype, 'initialize')
@@ -1836,7 +1835,6 @@ describe('auditService & transactional audit foundation', () => {
           const pool = { end: jest.fn((cb?: () => void) => cb?.()) };
           if (initAttempt === 2) {
             createdSecondPool = pool;
-            secondCandidate = this;
           }
           this.driver = {
             ...this.driver,
@@ -1882,7 +1880,10 @@ describe('auditService & transactional audit foundation', () => {
         expect(disconnectCallsOnSecondAttempt).toBe(1);
 
         // Simulate TypeORM internal destroy() after clearing driver.master on late failure settlement.
-        await (secondCandidate as DataSource | null)?.destroy();
+        const secondCandidate = initSpy.mock.contexts[1] as DataSource | undefined;
+        expect(secondCandidate).toBeInstanceOf(DataSource);
+        expect(secondCandidate).not.toBe(primarySource);
+        await secondCandidate?.destroy();
         rejectLateInit?.(new Error('late probe failure'));
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(driverDisconnectSpy).toHaveBeenCalledTimes(2);

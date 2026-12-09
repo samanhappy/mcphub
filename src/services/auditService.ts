@@ -558,7 +558,6 @@ const getOrCreateLoginAuditDataSource = async (
         throw new Error('Primary PostgreSQL DataSource is no longer initialized');
       }
       latestPrimary = refreshed;
-      shouldRefreshPrimary = false;
     }
 
     if (pendingLoginAuditPoolCleanups.size > 0) {
@@ -605,8 +604,7 @@ const getOrCreateLoginAuditDataSource = async (
         ? Math.max(1, Math.floor(initTimeoutMs))
         : LOGIN_AUDIT_WRITE_TIMEOUT_MS;
 
-    let initPromise: Promise<DataSource> | undefined;
-    initPromise = (async (): Promise<DataSource> => {
+    const runInit = async (): Promise<DataSource> => {
       const rawInit = candidate.initialize();
       try {
         const outcome = await waitWithTimeout(rawInit, boundedInitTimeoutMs);
@@ -649,7 +647,8 @@ const getOrCreateLoginAuditDataSource = async (
           loginAuditDataSourceInitPromise = null;
         }
       }
-    })();
+    };
+    const initPromise: Promise<DataSource> = runInit();
 
     loginAuditDataSourceInitPromise = initPromise;
     return await initPromise;
