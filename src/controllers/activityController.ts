@@ -287,6 +287,9 @@ export const getActivityFilterOptions = async (req: Request, res: Response): Pro
   }
 };
 
+// Earliest cutoff accepted by the cleanup endpoint: 0001-01-01T00:00:00Z.
+const MIN_CLEANUP_CUTOFF_TIME = new Date('0001-01-01T00:00:00.000Z').getTime();
+
 /**
  * Delete old activity records
  */
@@ -303,19 +306,36 @@ export const deleteOldActivities = async (req: Request, res: Response): Promise<
       return;
     }
 
-    // Default to 30 days if not specified
-    const daysOld = parseInt(req.query.daysOld as string, 10) || 30;
-
-    if (daysOld < 1) {
-      res.status(400).json({
-        success: false,
-        message: 'daysOld must be at least 1',
-      });
-      return;
+    // Default to 30 days if not specified. A value that is given must be a
+    // whole number of days: falling back to 30 for `0` or a typo, or rounding
+    // `1.5` down to 1, would delete records the caller did not ask to delete.
+    let daysOld = 30;
+    const rawDaysOld = req.query.daysOld;
+    if (rawDaysOld !== undefined && rawDaysOld !== '') {
+      const parsed = typeof rawDaysOld === 'string' ? Number(rawDaysOld) : Number.NaN;
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        res.status(400).json({
+          success: false,
+          message: 'daysOld must be a positive integer',
+        });
+        return;
+      }
+      daysOld = parsed;
     }
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    // A huge daysOld can yield an invalid Date, or a date the database cannot
+    // store (PostgreSQL timestamps stop at 4713 BC), which would surface as a
+    // 500 from the query. No activity predates year 1, so reject anything
+    // earlier; the negated comparison also catches an invalid (NaN) date.
+    if (!(cutoffDate.getTime() >= MIN_CLEANUP_CUTOFF_TIME)) {
+      res.status(400).json({
+        success: false,
+        message: 'daysOld is too large',
+      });
+      return;
+    }
 
     const deletedCount = await activityDao.deleteOlderThan(cutoffDate);
 

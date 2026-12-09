@@ -61,7 +61,7 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 | `GET /api/activities/stats`      | 使用相同筛选条件返回聚合统计数据。                                                                                                                  |
 | `GET /api/activities/filters`    | 返回筛选下拉框所需的去重值。                                                                                                                        |
 | `GET /api/activities/:id`        | 返回包含请求输入和响应输出的完整记录。                                                                                                              |
-| `DELETE /api/activities/cleanup` | 删除早于配置保留期限的活动记录。                                                                                                                    |
+| `DELETE /api/activities/cleanup` | 删除早于 `daysOld` 天的活动记录（正整数，默认 `30`），其他取值或早于公元 1 年的截止时间返回 `400`。                                                                              |
 
 在文件模式下，可用性端点返回 `available: false`，控制台会隐藏活动页面。
 

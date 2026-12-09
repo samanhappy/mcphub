@@ -86,7 +86,7 @@ Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/
 | `GET /api/activities/stats` | Aggregate stats with the same filters. |
 | `GET /api/activities/filters` | Distinct values for filter dropdowns. |
 | `GET /api/activities/:id` | Full record including request input and response output. |
-| `DELETE /api/activities/cleanup` | Delete activities older than a configured retention threshold. |
+| `DELETE /api/activities/cleanup` | Delete activities older than `daysOld` days (a positive integer, default `30`). Any other value, or one reaching back before year 1, answers `400`. |
 
 In file mode, the availability endpoint reports `available: false` and the dashboard hides the Activity page.
 
