@@ -39,7 +39,7 @@ export const parseOverleafReturn = (value: unknown, issuer: string): Record<stri
         url.pathname !== '/oauth/authorize') return null;
     const params: Record<string, string> = {};
     for (const [key, val] of url.searchParams) {
-      if (!oauthFields.has(key) || Object.hasOwn(params, key)) return null;
+      if (!oauthFields.has(key) || Object.prototype.hasOwnProperty.call(params, key)) return null;
       params[key] = val;
     }
     if (!params.client_id || !params.redirect_uri || params.response_type !== 'code' ||
@@ -57,9 +57,21 @@ const actions = new Set([
 
 // An intersection with existing policy, never a new grant. Restrict even when
 // provisioning is off so existing identities do not gain broader visibility.
-export const overleafDenied = (request: AuthorizationRequest): boolean =>
-  isOverleafPrincipal(request.subject.principal) &&
-  (request.resource.serverName !== 'overleaf' || !actions.has(request.action));
+export const overleafDenied = (request: AuthorizationRequest): boolean => {
+  const { subject, resource, action, context } = request;
+  if (!isOverleafPrincipal(subject.principal)) return false;
+  if (subject.principal?.isAdmin || subject.principal?.allowStdioInstall) return true;
+  if (action === 'credential.self.manage') {
+    // The PUT route supplies the resolved target. The outer dashboard gate
+    // also requires this exact method/path and JWT auth. Do not grant the
+    // generic permission, DELETE, copy, or other users' bindings.
+    return subject.authMethod !== 'dashboard_jwt' ||
+      subject.principal?.credentialEligible !== true ||
+      context.routeKind !== 'dashboard_api' ||
+      resource.type !== 'server' || resource.serverName !== 'overleaf';
+  }
+  return resource.serverName !== 'overleaf' || !actions.has(action);
+};
 
 export const shadowDashboardAllowed = (method: string, pathname: string, basePath: string): boolean =>
   (method === 'GET' && pathname === basePath + '/api/auth/user') ||

@@ -25,6 +25,19 @@ describe('Overleaf boundary', () => {
       authMethod: 'oauth_server', principal: { ...principal, username: 'ordinary' },
     }})).toBe(false);
   });
+  it('keeps only the exact self-binding PUT authorization available to the restricted JWT principal', () => {
+    const binding: AuthorizationRequest = {
+      subject: { authMethod: 'dashboard_jwt', principal },
+      action: 'credential.self.manage',
+      resource: { type: 'server', serverName: 'overleaf' },
+      context: { routeKind: 'dashboard_api' },
+    };
+    expect(overleafDenied(binding)).toBe(false);
+    expect(overleafDenied({ ...binding, resource: { type: 'system' } })).toBe(true);
+    expect(overleafDenied({ ...binding, resource: { type: 'server', serverName: 'other' } })).toBe(true);
+    expect(overleafDenied({ ...binding, subject: { ...binding.subject, authMethod: 'oauth_server' } })).toBe(true);
+    expect(overleafDenied({ ...binding, subject: { ...binding.subject, principal: { ...principal, isAdmin: true } } })).toBe(true);
+  });
   it('allows only the two exact dashboard routes', () => {
     expect(shadowDashboardAllowed('GET', '/api/auth/user', '')).toBe(true);
     expect(shadowDashboardAllowed('PUT', '/api/credentials/overleaf', '')).toBe(true);

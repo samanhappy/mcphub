@@ -409,7 +409,9 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
   authenticatedRouter.put(
     '/credentials/:name',
-    requireManagementPermission('credential.self.manage'),
+    requireManagementPermission('credential.self.manage', {
+      resolveResource: (req) => ({ type: 'server', serverName: req.params.name }),
+    }),
     updateMyCredential,
   );
   authenticatedRouter.delete(
