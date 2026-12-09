@@ -2037,6 +2037,64 @@ describe('serverController - updateServer', () => {
     });
   });
 
+  it('keeps the metadata-document marker through a dashboard save that only re-emits clientId', async () => {
+    // The dashboard rebuilds oauth from its own whitelist, so the marker MCPHub
+    // wrote for its own document URL never comes back in the payload. Losing it
+    // here would leave that URL behind as what reads like a static client: never
+    // re-derived when the installation moves, and flagged to the user to remove.
+    const documentUrl = 'https://hub.example.com/oauth/client-metadata.json';
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      oauth: { clientId: documentUrl, clientIdIsMetadataDocument: true },
+    });
+    mockRequest.body.config.oauth = { clientId: documentUrl };
+
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    expect(mockServerDao.update).toHaveBeenCalledWith(
+      'test-server',
+      expect.objectContaining({
+        oauth: { clientId: documentUrl, clientIdIsMetadataDocument: true },
+      }),
+    );
+  });
+
+  it('drops the metadata-document marker when the save changes the client ID', async () => {
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      oauth: {
+        clientId: 'https://hub.example.com/oauth/client-metadata.json',
+        clientIdIsMetadataDocument: true,
+      },
+    });
+    mockRequest.body.config.oauth = {
+      clientId: 'https://operator.example.com/oauth/client-metadata.json',
+      clientIdIsMetadataDocument: true,
+    };
+
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    // A different client is a connection-relevant change, so the config is
+    // persisted through the reinitializing path rather than the fast one.
+    expect(mockAddOrUpdateServer).toHaveBeenCalledWith(
+      'test-server',
+      expect.objectContaining({
+        oauth: { clientId: 'https://operator.example.com/oauth/client-metadata.json' },
+      }),
+      true,
+    );
+  });
+
   it('updates the sharing allowlist without reinitializing the server runtime', async () => {
     mockRequest.body.config.visibility = 'group';
     mockRequest.body.config.sharedWithUsers = ['bob'];

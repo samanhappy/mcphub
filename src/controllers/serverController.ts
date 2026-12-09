@@ -76,6 +76,7 @@ import { disconnectUpstreamOAuth } from '../services/upstreamOAuthDisconnectServ
 import type { UpstreamOAuthDisconnectScope } from '../services/upstreamOAuthDisconnectService.js';
 import { refreshSharedOAuthAfterReload } from '../services/sharedOAuthFlowService.js';
 import {
+  applyStoredMetadataDocumentMarker,
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
 } from '../utils/serverConfigPersistence.js';
@@ -1175,14 +1176,17 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const normalizedConfig = normalizeServerConfigForPersistence(
-      applyServerValueUpdates(
-        {
-          ...config,
-          visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined),
-        },
-        existingServer,
+    const normalizedConfig = applyStoredMetadataDocumentMarker(
+      normalizeServerConfigForPersistence(
+        applyServerValueUpdates(
+          {
+            ...config,
+            visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined),
+          },
+          existingServer,
+        ),
       ),
+      existingServer,
     );
 
     if (
