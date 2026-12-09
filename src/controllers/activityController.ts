@@ -287,12 +287,12 @@ export const getActivityFilterOptions = async (req: Request, res: Response): Pro
   }
 };
 
-/**
- * Delete old activity records
- */
 // Earliest cutoff accepted by the cleanup endpoint: 0001-01-01T00:00:00Z.
 const MIN_CLEANUP_CUTOFF_TIME = new Date('0001-01-01T00:00:00.000Z').getTime();
 
+/**
+ * Delete old activity records
+ */
 export const deleteOldActivities = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAdmin(req, res))) return;
 
