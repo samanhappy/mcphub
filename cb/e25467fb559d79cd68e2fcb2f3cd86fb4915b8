@@ -1,0 +1,16 @@
+src/utils/migration.ts
+  h_18676a549cd52a 6-9,198-202
+src/utils/settingsSync.ts
+  h_18676a549cd52a 16-21,289-298,301-314,317-334,339,342,344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbe25467fb559d79cd68e2fcb2f3cd86fb4915b8",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
