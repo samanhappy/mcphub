@@ -83,8 +83,10 @@ async function add(
   globals: GlobalFlags,
   deps: ServersDeps,
 ): Promise<void> {
+  // --arg and --env are listed so their values, which may look like the flags
+  // below (`--arg --url`), are skipped here. collectRepeated reads every one.
   const { positional, flags } = extractFlags(args, {
-    valued: ['--from-file', '--type', '--command', '--url', '--description'],
+    valued: ['--from-file', '--type', '--command', '--url', '--description', '--arg', '--env'],
     boolean: ['--enabled', '--disabled'],
   });
   const name = positional[0];
