@@ -83,7 +83,15 @@ export function convertParametersToTypes(
         case 'boolean':
           // Convert string to boolean
           if (typeof value === 'string') {
-            convertedParams[key] = value.toLowerCase() === 'true' || value === '1';
+            // Like invalid numbers, a string that is not a boolean is left for the
+            // tool's schema validation instead of being sent as `false`.
+            const normalized = value.trim().toLowerCase();
+            convertedParams[key] =
+              normalized === 'true' || normalized === '1'
+                ? true
+                : normalized === 'false' || normalized === '0' || normalized === ''
+                  ? false
+                  : value;
           } else {
             convertedParams[key] = value;
           }

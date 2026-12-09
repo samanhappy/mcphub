@@ -51,6 +51,29 @@ describe('Parameter Conversion Utilities', () => {
       expect(result.flag).toBe(true);
     });
 
+    it('should convert boolean strings regardless of case and surrounding spaces', () => {
+      const schema = { properties: { flag: { type: 'boolean' } } };
+      const convert = (flag: string) => convertParametersToTypes({ flag }, schema).flag;
+
+      expect(['TRUE', ' true ', 'True', ' 1'].map(convert)).toEqual([true, true, true, true]);
+      expect(['FALSE', ' false', '0 ', ''].map(convert)).toEqual([false, false, false, false]);
+    });
+
+    it('should leave unrecognized boolean strings unchanged for schema validation', () => {
+      // `dryRun=yes` must not reach the tool as `dryRun: false`.
+      const schema = {
+        properties: {
+          dryRun: { type: 'boolean' },
+          flags: { type: 'array', items: { type: 'boolean' } },
+        },
+      };
+
+      expect(convertParametersToTypes({ dryRun: 'yes', flags: 'true,on' }, schema)).toEqual({
+        dryRun: 'yes',
+        flags: [true, 'on'],
+      });
+    });
+
     it('should convert comma-separated string to array when schema type is array', () => {
       const params = { tags: 'one,two,three' };
       const schema = {
