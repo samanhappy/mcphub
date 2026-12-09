@@ -1,0 +1,20 @@
+src/dao/ServerDao.ts
+  h_18676a549cd52a 11-14,190-193,226-232
+src/dao/ServerDaoDbImpl.ts
+  h_18676a549cd52a 11-14,110-111,171-182,240-245,384-385
+src/utils/serverSecretEncryption.ts
+  h_18676a549cd52a 1-161
+tests/utils/serverSecretEncryption.test.ts
+  h_18676a549cd52a 1-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "818b439eb2e8f55602fa70cf511fc7b1b9caa1df",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
