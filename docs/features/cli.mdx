@@ -150,12 +150,14 @@ Routing precedence inside `call`: `--smart` > `--server <name>` > `--group <name
 | `n=42`, `f=1.5` | number |
 | `b=true`, `b=false` | boolean |
 | `x=null` | `null` |
-| `obj={"a":1}`, `arr=[1,2]` | parsed JSON |
+| `obj='{"a":1}'`, `arr='[1,2]'` | parsed JSON |
 | `payload=@./body.json` | JSON loaded from file |
 | `phone=0123` | preserved as the string `"0123"` (leading-zero protection) |
-| `id=12345678901234567890`, `x=1e400` | preserved as a string (an integer beyond `Number.MAX_SAFE_INTEGER` would be rounded, and an overflow would be sent as `null`) |
-| `v="42"` | the string `"42"` (explicit JSON string) |
+| `id=12345678901234567890`, `x=1e400`, `x=1e-400` | preserved as a string, because the number would change (rounded past `Number.MAX_SAFE_INTEGER`, sent as `null` on overflow, or `0` on underflow) |
+| `v='"42"'` | the string `"42"` (explicit JSON string) |
 | anything else | string |
+
+The forms are shown as typed in a POSIX shell. The shell removes unescaped quotes before `mcphub` sees the argument, so `v="42"` arrives as `v=42` (the number `42`) and `obj={"a":1}` arrives as `obj={a:1}` (not valid JSON, so a string). Wrap JSON and explicit strings in single quotes, or escape the double quotes (`v=\"42\"`).
 
 Pass `--no-coerce` to treat every value as a string.
 

@@ -78,6 +78,67 @@ describe('parseCallArguments', () => {
     });
   });
 
+  it('sends integers past Number.MAX_SAFE_INTEGER that a double holds exactly as numbers', () => {
+    const { args } = parseCallArguments([
+      'a=9007199254740992',
+      'b=18014398509481984',
+      'c=10000000000000000000',
+      'd=-1152921504606846976',
+      'e=1e21',
+    ]);
+    expect(args).toEqual({
+      a: 9007199254740992,
+      b: 18014398509481984,
+      c: 1e19,
+      d: -(2 ** 60),
+      e: 1e21,
+    });
+  });
+
+  it('keeps values a double would change as strings', () => {
+    const { args } = parseCallArguments([
+      'under=1e-400',
+      'neg_under=-1e-400',
+      'trailing=9007199254740993.0',
+      'exp=12345678901234567890e0',
+      'frac=1.0000000000000000001',
+    ]);
+    expect(args).toEqual({
+      under: '1e-400',
+      neg_under: '-1e-400',
+      trailing: '9007199254740993.0',
+      exp: '12345678901234567890e0',
+      frac: '1.0000000000000000001',
+    });
+  });
+
+  it('still coerces other spellings of the same number', () => {
+    const { args } = parseCallArguments([
+      'a=1.50',
+      'b=1e3',
+      'c=.5',
+      'd=5.',
+      'e=0.0',
+      'f=-0',
+      'g=1.5e-7',
+      'h=0.1',
+      'i=1E+3',
+      'j=9007199254740992.0',
+    ]);
+    expect(args).toEqual({
+      a: 1.5,
+      b: 1000,
+      c: 0.5,
+      d: 5,
+      e: 0,
+      f: -0,
+      g: 1.5e-7,
+      h: 0.1,
+      i: 1000,
+      j: 9007199254740992,
+    });
+  });
+
   it('keeps values that overflow to Infinity as strings instead of sending null', () => {
     const { args } = parseCallArguments(['big=1e400', 'small=-1e400', 'sci=1e3']);
     expect(args).toEqual({ big: '1e400', small: '-1e400', sci: 1000 });
