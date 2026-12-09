@@ -76,37 +76,70 @@ import { replicaRequestContext } from '../../src/middlewares/replicaConfig.js';
 import { auth } from '../../src/middlewares/auth.js';
 import { requireManagementPermission } from '../../src/middlewares/managementPermission.js';
 import { login } from '../../src/controllers/authController.js';
-import { checkAuditAvailable, exportAuditEventsHandler, getAuditEvents } from '../../src/controllers/auditController.js';
 import {
+  checkAuditAvailable,
+  cleanupAuditEvents,
+  exportAuditEventsHandler,
+  getAuditEvents,
+} from '../../src/controllers/auditController.js';
+import { registerAuthorizationEvaluator } from '../../src/services/authorization/index.js';
+import {
+  closeLoginAuditPool,
   getLoginAuditDropCounts,
   getLoginAuditSuccessQueueDepth,
   resetLoginAuditRuntimeForTests,
 } from '../../src/services/auditService.js';
 
-const createPgDataSource = (synchronize: boolean): DataSource =>
-  new DataSource({
+const createPgDataSource = (
+  synchronize: boolean,
+  maxConnections = 5,
+  applicationName?: string,
+  useConnectionString = false,
+): DataSource => {
+  const port = Number(process.env.MCPHUB_TEST_PG_PORT);
+  const username = process.env.MCPHUB_TEST_PG_USER || 'mcphub_test';
+  const password = process.env.MCPHUB_TEST_PG_PASSWORD || 'mcphub_test';
+  const database = process.env.MCPHUB_TEST_PG_DB || 'mcphub_test';
+  const connectionTarget = useConnectionString
+    ? {
+        url: `postgresql://${encodeURIComponent(username)}:${encodeURIComponent(password)}@127.0.0.1:${port}/${encodeURIComponent(database)}${
+          applicationName ? `?application_name=${encodeURIComponent(applicationName)}` : ''
+        }`,
+      }
+    : {
+        host: '127.0.0.1',
+        port,
+        username,
+        password,
+        database,
+        ...(applicationName ? { applicationName } : {}),
+      };
+
+  return new DataSource({
     type: 'postgres',
-    host: '127.0.0.1',
-    port: Number(process.env.MCPHUB_TEST_PG_PORT),
-    username: process.env.MCPHUB_TEST_PG_USER || 'mcphub_test',
-    password: process.env.MCPHUB_TEST_PG_PASSWORD || 'mcphub_test',
-    database: process.env.MCPHUB_TEST_PG_DB || 'mcphub_test',
+    ...connectionTarget,
     schema: LOGIN_TEST_SCHEMA,
     uuidExtension: 'pgcrypto',
     extra: {
-      max: 5,
+      max: maxConnections,
       options: `-c search_path=${LOGIN_TEST_SCHEMA}`,
     },
     entities: [SystemConfig, AuditEvent, User],
     synchronize,
   });
+};
 
 const buildAuthAuditApp = () => {
   const app = express();
   app.use(express.json());
   app.use(replicaRequestContext);
   app.use((req, _res, next) => {
-    (req as express.Request & { t?: (key: string) => string }).t = (key: string) => key;
+    const reqAny = req as express.Request & { t?: (key: string) => string; requestId?: string };
+    reqAny.t = (key: string) => key;
+    const headerRequestId = req.header('x-request-id');
+    if (headerRequestId) {
+      reqAny.requestId = headerRequestId;
+    }
     next();
   });
 
@@ -163,8 +196,14 @@ const buildAuthAuditApp = () => {
   app.get(
     '/api/audit/export',
     auth,
-    requireManagementPermission('audit.read'),
+    requireManagementPermission('audit.export'),
     exportAuditEventsHandler,
+  );
+  app.delete(
+    '/api/audit/cleanup',
+    auth,
+    requireManagementPermission('audit.manage'),
+    cleanupAuditEvents,
   );
   return app;
 };
@@ -203,11 +242,14 @@ dbSuite('local sign-in audit PostgreSQL integration', () => {
     await mockSource.getRepository(SystemConfig).clear();
   }, 30000);
 
-  afterEach(() => {
+  afterEach(async () => {
+    await closeLoginAuditPool({ stopQueue: true });
     resetLoginAuditRuntimeForTests();
+    await closeLoginAuditPool();
   });
 
   afterAll(async () => {
+    await closeLoginAuditPool();
     if (mockSource?.isInitialized) {
       await mockSource.query(
         `DROP TRIGGER IF EXISTS block_audit_insert ON ${LOGIN_TEST_SCHEMA}.audit_events; DROP FUNCTION IF EXISTS ${LOGIN_TEST_SCHEMA}.fail_audit_insert();`,
@@ -813,6 +855,7 @@ dbSuite('local sign-in audit PostgreSQL integration', () => {
       expect(loginStillWorks.body.token).toBeTruthy();
     } finally {
       mockSource = originalSource;
+      await closeLoginAuditPool();
       warnSpy.mockRestore();
       errorSpy.mockRestore();
       if (customSource.isInitialized) {
@@ -851,4 +894,264 @@ dbSuite('local sign-in audit PostgreSQL integration', () => {
 
     expect(await mockSource.getRepository(AuditEvent).count()).toBe(0);
   });
+
+  it('enforces audit.read vs audit.export across real PostgreSQL list and CSV/JSONL export endpoints', async () => {
+    const userDao = new UserDaoDbImpl();
+    const readOnlyPassword = 'ReadOnlyPass!2026';
+    const exportOnlyPassword = 'ExportOnlyPass!2026';
+    const exporterPassword = 'ExporterPass!2026';
+    await userDao.createWithHashedPassword('audit-reader', readOnlyPassword, false);
+    await userDao.createWithHashedPassword('audit-export-only', exportOnlyPassword, false);
+    await userDao.createWithHashedPassword('audit-exporter', exporterPassword, false);
+
+    const unregister = registerAuthorizationEvaluator({
+      id: 'pg-test-audit-export-delegation',
+      applies: (req) =>
+        req.action === 'audit.read' ||
+        req.action === 'audit.export' ||
+        req.action === 'audit.manage',
+      evaluate: (req) => {
+        const username = req.subject.principal?.username;
+        const allowed =
+          (req.action === 'audit.read' &&
+            (username === 'audit-reader' || username === 'audit-exporter')) ||
+          (req.action === 'audit.export' &&
+            (username === 'audit-export-only' || username === 'audit-exporter'));
+        return {
+          allowed,
+          effect: allowed ? 'allow' : 'deny',
+          mode: 'managed',
+          reason: allowed ? 'delegated-audit-test' : 'denied-by-test-evaluator',
+          evaluatorId: 'pg-test-audit-export-delegation',
+        };
+      },
+    });
+
+    const app = buildAuthAuditApp();
+    try {
+      const readerLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'audit-reader', password: readOnlyPassword })
+        .expect(200);
+      const readerToken = readerLogin.body.token as string;
+
+      const exportOnlyLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'audit-export-only', password: exportOnlyPassword })
+        .expect(200);
+      const exportOnlyToken = exportOnlyLogin.body.token as string;
+
+      const exporterLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'audit-exporter', password: exporterPassword })
+        .expect(200);
+      const exporterToken = exporterLogin.body.token as string;
+
+      // Read-only principal can inspect availability and list audit events, but cannot export or clean up
+      await request(app).get('/api/audit/available').set('x-auth-token', readerToken).expect(200);
+      const readerList = await request(app)
+        .get('/api/audit?actionPrefix=auth.login.')
+        .set('x-auth-token', readerToken)
+        .expect(200);
+      expect(readerList.body.data.length).toBeGreaterThanOrEqual(3);
+
+      await request(app)
+        .get('/api/audit/export?format=csv')
+        .set('x-auth-token', readerToken)
+        .expect(403);
+      await request(app)
+        .get('/api/audit/export?format=jsonl')
+        .set('x-auth-token', readerToken)
+        .expect(403);
+      await request(app).delete('/api/audit/cleanup').set('x-auth-token', readerToken).expect(403);
+
+      // Export-only principal (no audit.read) can export CSV/JSONL while available, list, and cleanup remain denied
+      await request(app).get('/api/audit/available').set('x-auth-token', exportOnlyToken).expect(403);
+      await request(app).get('/api/audit').set('x-auth-token', exportOnlyToken).expect(403);
+      await request(app).delete('/api/audit/cleanup').set('x-auth-token', exportOnlyToken).expect(403);
+      const exportOnlyCsvRes = await request(app)
+        .get('/api/audit/export?format=csv&actionPrefix=auth.login.')
+        .set('x-auth-token', exportOnlyToken)
+        .expect(200);
+      expect(exportOnlyCsvRes.text).toContain('audit-export-only');
+      const exportOnlyJsonlRes = await request(app)
+        .get('/api/audit/export?format=jsonl&actionPrefix=auth.login.')
+        .set('x-auth-token', exportOnlyToken)
+        .expect(200);
+      expect(exportOnlyJsonlRes.text).toContain('audit-export-only');
+
+      // Principal with both audit.read and audit.export can export CSV and JSONL while cleanup stays denied
+      const csvRes = await request(app)
+        .get('/api/audit/export?format=csv&actionPrefix=auth.login.')
+        .set('x-auth-token', exporterToken)
+        .expect(200);
+      expect(csvRes.text).toContain('audit-reader');
+      expect(csvRes.text).toContain('audit-exporter');
+
+      const jsonlRes = await request(app)
+        .get('/api/audit/export?format=jsonl&actionPrefix=auth.login.')
+        .set('x-auth-token', exporterToken)
+        .expect(200);
+      const exportedActors = jsonlRes.text
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).actorUsername);
+      expect(exportedActors).toEqual(
+        expect.arrayContaining(['audit-reader', 'audit-export-only', 'audit-exporter']),
+      );
+
+      await request(app)
+        .delete('/api/audit/cleanup')
+        .set('x-auth-token', exporterToken)
+        .expect(403);
+    } finally {
+      unregister();
+    }
+  });
+
+  it.each([1, 2])(
+    'keeps request pool size %i available for subsequent logins while audit writes are stalled on PostgreSQL lock',
+    async (poolSize) => {
+      const originalSource = mockSource;
+      const primaryAppName = `mcphub-test-primary-pool-${poolSize}`;
+      const auditAppName = `${primaryAppName}:login-audit`;
+      // Exercise both discrete options (poolSize=1) and URL-embedded application_name (poolSize=2).
+      const smallPoolSource = createPgDataSource(false, poolSize, primaryAppName, poolSize === 2);
+      await smallPoolSource.initialize();
+
+      const lockerSource = createPgDataSource(false, 2, `mcphub-test-locker-${poolSize}`);
+      await lockerSource.initialize();
+      const lockRunner = lockerSource.createQueryRunner();
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      try {
+        await closeLoginAuditPool();
+        mockSource = smallPoolSource;
+
+        const userDao = new UserDaoDbImpl();
+        const pw = `SmallPoolPass!${poolSize}`;
+        await userDao.createWithHashedPassword(`small-pool-user-${poolSize}`, pw, false);
+        const app = buildAuthAuditApp();
+
+        await lockRunner.connect();
+        await lockRunner.startTransaction();
+        await lockRunner.query(`LOCK TABLE ${LOGIN_TEST_SCHEMA}.audit_events IN ACCESS EXCLUSIVE MODE`);
+
+        const stalledReqId1 = `req-stalled-1-pool-${poolSize}`;
+        const stalledReqId2 = `req-stalled-2-pool-${poolSize}`;
+        const fastSuccessReqId = `req-fast-ok-pool-${poolSize}`;
+        const fastFailureReqId = `req-fast-fail-pool-${poolSize}`;
+
+        // Occupy both audit concurrency slots (and both dedicated audit pool connections) on the locked audit_events table.
+        // Calling .then() starts supertest requests immediately instead of deferring until await.
+        const stalledLogin1 = request(app)
+          .post('/api/auth/login')
+          .set('x-request-id', stalledReqId1)
+          .send({ username: `small-pool-user-${poolSize}`, password: pw })
+          .then((res) => res);
+        const stalledLogin2 = request(app)
+          .post('/api/auth/login')
+          .set('x-request-id', stalledReqId2)
+          .send({ username: `small-pool-user-${poolSize}`, password: pw })
+          .then((res) => res);
+
+        // Wait until PostgreSQL confirms 2 stalled INSERT sessions belonging exclusively to the dedicated audit pool.
+        // Query via `lockerSource.query` (autocommit) rather than `lockRunner.query` so pg_stat_activity is not
+        // frozen to the start-of-transaction snapshot inside `lockRunner`'s open lock transaction.
+        let waitingAuditSessions: Array<{ application_name: string }> = [];
+        for (let attempt = 0; attempt < 150; attempt += 1) {
+          waitingAuditSessions = (await lockerSource.query(
+            `SELECT COALESCE(a.application_name, '') AS application_name
+             FROM pg_locks l
+             JOIN pg_class c ON c.oid = l.relation
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             JOIN pg_stat_activity a ON a.pid = l.pid
+             WHERE n.nspname = $1 AND c.relname = 'audit_events' AND NOT l.granted`,
+            [LOGIN_TEST_SCHEMA],
+          )) as Array<{ application_name: string }>;
+          if (
+            waitingAuditSessions.filter((row) => row.application_name === auditAppName).length >= 2
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        expect(
+          waitingAuditSessions.filter((row) => row.application_name === auditAppName).length,
+        ).toBeGreaterThanOrEqual(2);
+        expect(
+          waitingAuditSessions.filter((row) => row.application_name === primaryAppName),
+        ).toHaveLength(0);
+
+        // With the audit pool stalled on the lock, subsequent logins must still acquire from the 1- or 2-connection request pool immediately.
+        const startedAtMs = Date.now();
+        const [fastSuccessRes, fastFailureRes] = await Promise.all([
+          request(app)
+            .post('/api/auth/login')
+            .set('x-request-id', fastSuccessReqId)
+            .send({ username: `small-pool-user-${poolSize}`, password: pw }),
+          request(app)
+            .post('/api/auth/login')
+            .set('x-request-id', fastFailureReqId)
+            .send({ username: `small-pool-user-${poolSize}`, password: 'WrongSmallPoolPassword' }),
+        ]);
+        const elapsedMs = Date.now() - startedAtMs;
+
+        expect(fastSuccessRes.status).toBe(200);
+        expect(fastSuccessRes.body.token).toBeTruthy();
+        expect(fastFailureRes.status).toBe(401);
+        expect(fastFailureRes.body).toEqual({
+          success: false,
+          message: 'api.errors.invalid_credentials',
+        });
+        expect(elapsedMs).toBeLessThan(1200);
+
+        const countsWhileStalled = getLoginAuditDropCounts();
+        expect(countsWhileStalled.success.cap_skip).toBe(1);
+        expect(countsWhileStalled.failure.cap_skip).toBe(1);
+
+        const [stalledRes1, stalledRes2] = await Promise.all([stalledLogin1, stalledLogin2]);
+        expect(stalledRes1.status).toBe(200);
+        expect(stalledRes1.body.token).toBeTruthy();
+        expect(stalledRes2.status).toBe(200);
+        expect(stalledRes2.body.token).toBeTruthy();
+
+        await lockRunner.rollbackTransaction();
+        await lockRunner.release();
+
+        for (
+          let wait = 0;
+          wait < 100 &&
+          (getLoginAuditSuccessQueueDepth() > 0 ||
+            (await smallPoolSource.getRepository(AuditEvent).count()) < 3);
+          wait += 1
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+        const events = await smallPoolSource.getRepository(AuditEvent).find();
+        expect(events).toHaveLength(3);
+        expect(events.every((e) => e.action === 'auth.login.success')).toBe(true);
+        expect(events.map((e) => e.requestId).sort()).toEqual(
+          [fastSuccessReqId, stalledReqId1, stalledReqId2].sort(),
+        );
+      } finally {
+        mockSource = originalSource;
+        await closeLoginAuditPool();
+        warnSpy.mockRestore();
+        errorSpy.mockRestore();
+        if (lockRunner.isTransactionActive) {
+          await lockRunner.rollbackTransaction().catch(() => undefined);
+        }
+        if (!lockRunner.isReleased) {
+          await lockRunner.release().catch(() => undefined);
+        }
+        await lockerSource.destroy().catch(() => undefined);
+        await smallPoolSource.destroy().catch(() => undefined);
+      }
+    },
+  );
 });

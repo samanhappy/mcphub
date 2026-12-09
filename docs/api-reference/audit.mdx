@@ -5,7 +5,7 @@ description: "Query and manage PostgreSQL configuration and access audit events.
 
 import { Card } from 'mintlify';
 
-All audit endpoints operate only when MCPHub is running in PostgreSQL database mode and require the corresponding authorization permission (`audit.read` for checking availability, querying, and exporting; `audit.manage` for cleanup), honored for both administrators and non-admin principals with delegated permissions. When `routing.skipAuth` is enabled for local development, unauthenticated requests inherit the synthetic admin identity (`actorVia: "skip-auth"`), as documented in [Authentication](/features/authentication) — never enable `skipAuth` in production.
+All audit endpoints operate only when MCPHub is running in PostgreSQL database mode and require the corresponding authorization permission (`audit.read` for checking availability and querying; `audit.export` for CSV/JSONL export; `audit.manage` for cleanup), honored for both administrators and non-admin principals with delegated permissions. When `routing.skipAuth` is enabled for local development, unauthenticated requests inherit the synthetic admin identity (`actorVia: "skip-auth"`), as documented in [Authentication](/features/authentication) — never enable `skipAuth` in production.
 
 <Card
   title="GET /api/audit/available"
@@ -19,6 +19,13 @@ All audit endpoints operate only when MCPHub is running in PostgreSQL database m
   href="#query-audit-events"
 >
   List audit events using keyset cursor pagination and metadata filters.
+</Card>
+
+<Card
+  title="GET /api/audit/export"
+  href="#export-audit-events"
+>
+  Export filtered audit events as bounded JSONL or CSV.
 </Card>
 
 <Card
@@ -51,7 +58,7 @@ Checks whether PostgreSQL audit logging is active for the current deployment and
 
 ### Query Audit Events
 
-Returns configuration and access audit events ordered from newest to oldest `(occurredAt DESC, id DESC)` using keyset cursor pagination. Returns `404` when running in file mode. `GET /api/audit/export` (`format=jsonl|csv`, `maxRows` up to `10000`) uses the same filter rules while CSV retains spreadsheet formula-injection escaping on cell values.
+Returns configuration and access audit events ordered from newest to oldest `(occurredAt DESC, id DESC)` using keyset cursor pagination. Returns `404` when running in file mode.
 
 - **Endpoint**: `/api/audit`
 - **Method**: `GET`
@@ -93,6 +100,21 @@ Returns configuration and access audit events ordered from newest to oldest `(oc
     }
   }
   ```
+
+---
+
+### Export Audit Events
+
+Exports matching audit events ordered newest-first `(occurredAt DESC, id DESC)` as JSONL or CSV (with spreadsheet formula-injection escaping on cell values). Uses the same metadata filter rules as `GET /api/audit` (`actor` and `targetId` preserve leading/trailing whitespace; `actionPrefix` is trimmed), bounded by `maxRows` (up to `10000`).
+
+- **Endpoint**: `/api/audit/export`
+- **Method**: `GET`
+- **Access**: Requires `audit.export` (`403` when denied)
+- **Query Parameters**:
+  - `format` (optional, enum, default `jsonl`): `jsonl` or `csv`.
+  - `maxRows` (optional, integer `1`–`10000`, default `10000`): Maximum number of exported rows.
+  - `actor`, `actionPrefix`, `targetType`, `targetId`, `startDate`, `endDate` (optional): Same filters as `GET /api/audit`.
+- **Response Headers**: `X-Audit-Export-Count` (exported row count) and `X-Audit-Export-Truncated` (`true` or `false`).
 
 ---
 

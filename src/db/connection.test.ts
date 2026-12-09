@@ -61,6 +61,8 @@ import {
   closeDatabase,
   initializeDatabase,
   reconnectDatabase,
+  registerDatabaseCloseHook,
+  registerDatabaseOpenHook,
   stopHealthCheck,
   updateDataSourceConfig,
 } from './connection.js';
@@ -315,6 +317,30 @@ describe('database connection recovery', () => {
       expect(getDatabaseHealth()).toMatchObject({ healthy: true, reconnecting: false });
     } finally {
       jest.useRealTimers();
+    }
+  });
+
+  it('invokes registered open/close hooks during initializeDatabase/closeDatabase and honors unregistration', async () => {
+    const openHook = jest.fn(async () => undefined);
+    const activeHook = jest.fn(async () => undefined);
+    const removedHook = jest.fn(async () => undefined);
+    const unregisterOpen = registerDatabaseOpenHook(openHook);
+    const unregisterActive = registerDatabaseCloseHook(activeHook);
+    const unregisterRemoved = registerDatabaseCloseHook(removedHook);
+    unregisterRemoved();
+
+    try {
+      await initializeDatabase();
+      expect(openHook).toHaveBeenCalledTimes(1);
+      await closeDatabase();
+      expect(activeHook).toHaveBeenCalledTimes(1);
+      expect(removedHook).not.toHaveBeenCalled();
+
+      await reconnectDatabase();
+      expect(openHook).toHaveBeenCalledTimes(2);
+    } finally {
+      unregisterOpen();
+      unregisterActive();
     }
   });
 });

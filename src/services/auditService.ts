@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { Request } from 'express';
-import type { DataSource } from 'typeorm';
+import { DataSource, type DataSourceOptions } from 'typeorm';
 import type { CreateAuditEventInput } from '../dao/AuditDao.js';
 import { getAuditDao, getSystemConfigDao, isAuditLoggingEnabled } from '../dao/DaoFactory.js';
-import { getAppDataSource, isDatabaseInitialized } from '../db/connection.js';
+import {
+  getAppDataSource,
+  isDatabaseInitialized,
+  registerDatabaseCloseHook,
+  registerDatabaseOpenHook,
+} from '../db/connection.js';
 import { AuditEvent } from '../db/entities/AuditEvent.js';
 import {
   isInDatabaseTransaction,
@@ -37,6 +42,7 @@ export const AUDIT_EXPORT_BATCH_SIZE = 500;
 export const AUDIT_EXPORT_MAX_ROWS = 10_000;
 export const LOGIN_AUDIT_WRITE_TIMEOUT_MS = 2000;
 export const MAX_CONCURRENT_LOGIN_AUDIT_WRITES = 2;
+export const LOGIN_AUDIT_POOL_MAX_CONNECTIONS = MAX_CONCURRENT_LOGIN_AUDIT_WRITES;
 export const MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE = 100;
 export const MAX_LOGIN_AUDIT_SUCCESS_RETRY_ATTEMPTS = 3;
 export const LOGIN_AUDIT_QUEUE_RETRY_DELAY_MS = 250;
@@ -225,6 +231,430 @@ export const extractSafeAuditErrorCode = (error: unknown): string | null => {
 let inFlightLoginAuditWrites = 0;
 let missingAuditTableWarned = false;
 let loginAuditRuntimeEpoch = 0;
+let loginAuditShuttingDown = false;
+
+export type LoginAuditDataSourceOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
+
+let loginAuditDataSource: DataSource | null = null;
+let loginAuditPoolOwner: DataSource | null = null;
+let loginAuditPoolOwnerMaster: unknown = undefined;
+let loginAuditDataSourceInitPromise: Promise<DataSource> | null = null;
+let loginAuditPoolGeneration = 0;
+
+const getDataSourcePoolMaster = (dataSource: DataSource): unknown =>
+  (dataSource as unknown as { driver?: { master?: unknown } }).driver?.master;
+
+const isRealInitializedPostgresDataSource = (dataSource: unknown): dataSource is DataSource => {
+  if (!dataSource || typeof dataSource !== 'object') {
+    return false;
+  }
+  const candidate = dataSource as Partial<DataSource> & {
+    options?: { type?: unknown };
+  };
+  return (
+    candidate.isInitialized === true &&
+    candidate.options?.type === 'postgres' &&
+    typeof candidate.createQueryRunner === 'function'
+  );
+};
+
+const rewritePostgresUrlApplicationName = (
+  rawUrl: string,
+  resolveAppName: (existing?: string) => string,
+): { url: string; applicationName: string } => {
+  try {
+    const parsed = new URL(rawUrl);
+    const existingFromUrl = parsed.searchParams.get('application_name')?.trim() || undefined;
+    const applicationName = resolveAppName(existingFromUrl);
+    parsed.searchParams.set('application_name', applicationName);
+    return { url: parsed.toString(), applicationName };
+  } catch {
+    const hashIndex = rawUrl.indexOf('#');
+    const beforeHash = hashIndex >= 0 ? rawUrl.slice(0, hashIndex) : rawUrl;
+    const hash = hashIndex >= 0 ? rawUrl.slice(hashIndex) : '';
+    const queryIndex = beforeHash.indexOf('?');
+    const base = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
+    const rawQuery = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : '';
+    const params = new URLSearchParams(rawQuery);
+    const existingFromUrl = params.get('application_name')?.trim() || undefined;
+    const applicationName = resolveAppName(existingFromUrl);
+    params.set('application_name', applicationName);
+    return { url: `${base}?${params.toString()}${hash}`, applicationName };
+  }
+};
+
+export const buildLoginAuditDataSourceOptions = (
+  primary: DataSource,
+): LoginAuditDataSourceOptions => {
+  const primaryOptions = (primary.options ?? {}) as Partial<LoginAuditDataSourceOptions> & {
+    extra?: Record<string, unknown>;
+    applicationName?: string;
+    url?: string;
+  };
+  const primaryExtra =
+    primaryOptions.extra && typeof primaryOptions.extra === 'object' ? primaryOptions.extra : {};
+  const primaryConnectionTimeout =
+    typeof primaryExtra.connectionTimeoutMillis === 'number' &&
+    Number.isFinite(primaryExtra.connectionTimeoutMillis) &&
+    primaryExtra.connectionTimeoutMillis > 0
+      ? primaryExtra.connectionTimeoutMillis
+      : LOGIN_AUDIT_WRITE_TIMEOUT_MS;
+  const primaryExtraAppName =
+    typeof primaryExtra.application_name === 'string' && primaryExtra.application_name.trim()
+      ? primaryExtra.application_name.trim()
+      : undefined;
+  const primaryOptionAppName =
+    typeof primaryOptions.applicationName === 'string' && primaryOptions.applicationName.trim()
+      ? primaryOptions.applicationName.trim()
+      : undefined;
+  const resolveAppName = (urlAppName?: string): string => {
+    const baseName = primaryOptionAppName ?? primaryExtraAppName ?? urlAppName;
+    return baseName ? `${baseName}:login-audit` : 'mcphub-login-audit';
+  };
+
+  let derivedUrl = primaryOptions.url;
+  let applicationName: string;
+  if (typeof primaryOptions.url === 'string' && primaryOptions.url.trim()) {
+    const rewritten = rewritePostgresUrlApplicationName(primaryOptions.url, resolveAppName);
+    derivedUrl = rewritten.url;
+    applicationName = rewritten.applicationName;
+  } else {
+    applicationName = resolveAppName(undefined);
+  }
+
+  return {
+    ...primaryOptions,
+    ...(derivedUrl !== undefined ? { url: derivedUrl } : {}),
+    type: 'postgres',
+    applicationName,
+    entities: [AuditEvent],
+    subscribers: [],
+    migrations: [],
+    synchronize: false,
+    migrationsRun: false,
+    dropSchema: false,
+    extra: {
+      ...primaryExtra,
+      application_name: applicationName,
+      max: LOGIN_AUDIT_POOL_MAX_CONNECTIONS,
+      connectionTimeoutMillis: Math.min(primaryConnectionTimeout, LOGIN_AUDIT_WRITE_TIMEOUT_MS),
+    },
+  } as LoginAuditDataSourceOptions;
+};
+
+const pendingLoginAuditPoolCleanups = new Set<Promise<void>>();
+const activeDataSourceTeardowns = new WeakMap<
+  DataSource,
+  { master: unknown; promise: Promise<void> }
+>();
+const rawDataSourceDestroys = new WeakMap<DataSource, () => Promise<void>>();
+const endedPgPools = new WeakSet<object>();
+
+const waitWithTimeout = async <T>(
+  work: Promise<T>,
+  timeoutMs: number,
+): Promise<{ settled: true; value: T } | { settled: false }> => {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work.then((value) => ({ settled: true as const, value })),
+      new Promise<{ settled: false }>((resolve) => {
+        timer = setTimeout(() => resolve({ settled: false }), timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
+};
+
+const destroyDataSourceSafely = async (
+  ds: DataSource | null | undefined,
+  timeoutMs = 5000,
+): Promise<void> => {
+  if (!ds) {
+    return;
+  }
+
+  const masterSnapshot = getDataSourcePoolMaster(ds);
+  const existingTeardown = activeDataSourceTeardowns.get(ds);
+  if (!ds.isInitialized && (masterSnapshot === undefined || masterSnapshot === null)) {
+    if (existingTeardown) {
+      return await existingTeardown.promise;
+    }
+    return;
+  }
+  if (existingTeardown && existingTeardown.master === masterSnapshot) {
+    return await existingTeardown.promise;
+  }
+
+  const performTeardown = async (): Promise<void> => {
+    if (masterSnapshot && typeof masterSnapshot === 'object') {
+      const poolObj = masterSnapshot as { ending?: boolean; ended?: boolean };
+      if (endedPgPools.has(masterSnapshot) || poolObj.ending || poolObj.ended) {
+        return;
+      }
+      endedPgPools.add(masterSnapshot);
+    }
+
+    if (ds.isInitialized) {
+      const destroyFn = rawDataSourceDestroys.get(ds);
+      if (destroyFn) {
+        await destroyFn().catch(() => undefined);
+      } else {
+        await ds.destroy().catch(() => undefined);
+      }
+      return;
+    }
+    // TypeORM PostgresDriver creates `driver.master` before running probe queries
+    // (getVersion/getCurrentDatabase/getCurrentSchema); if a probe fails or hangs,
+    // `isInitialized` stays false so we must explicitly disconnect/end the underlying pool.
+    const driver = (
+      ds as unknown as {
+        driver?: {
+          disconnect?: () => Promise<void>;
+          master?: { end?: (cb?: (err?: unknown) => void) => Promise<void> | void };
+        };
+      }
+    ).driver;
+    if (driver && typeof driver.disconnect === 'function') {
+      await driver.disconnect().catch(() => undefined);
+      return;
+    }
+    const masterPool = driver?.master;
+    if (masterPool && typeof masterPool.end === 'function') {
+      await new Promise<void>((resolve) => {
+        try {
+          const maybePromise = masterPool.end?.(() => resolve());
+          if (maybePromise && typeof (maybePromise as Promise<void>).then === 'function') {
+            void (maybePromise as Promise<void>).then(
+              () => resolve(),
+              () => resolve(),
+            );
+          }
+        } catch {
+          resolve();
+        }
+      });
+    }
+  };
+
+  const teardownPromise = (async () => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        performTeardown(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timeoutMs);
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
+  })();
+
+  activeDataSourceTeardowns.set(ds, { master: masterSnapshot, promise: teardownPromise });
+  return await teardownPromise;
+};
+
+/**
+ * Destroy the dedicated bounded login-audit connection pool so test harnesses and shutdown can exit cleanly.
+ * When `stopQueue` is true, also blocks new login audit submissions, advances the runtime epoch, and
+ * cancels queued success retries so in-flight callbacks cannot reopen the pool during teardown.
+ */
+export const closeLoginAuditPool = async (options?: { stopQueue?: boolean }): Promise<void> => {
+  if (options?.stopQueue) {
+    loginAuditShuttingDown = true;
+    loginAuditRuntimeEpoch += 1;
+    loginAuditSuccessQueue.length = 0;
+    if (loginAuditQueueTimer) {
+      clearTimeout(loginAuditQueueTimer);
+      loginAuditQueueTimer = null;
+    }
+    loginAuditQueueTimerIsBackoff = false;
+    drainingLoginAuditQueue = false;
+  }
+
+  loginAuditPoolGeneration += 1;
+  const activePool = loginAuditDataSource;
+  const pendingInit = loginAuditDataSourceInitPromise;
+  loginAuditDataSource = null;
+  loginAuditPoolOwner = null;
+  loginAuditPoolOwnerMaster = undefined;
+  loginAuditDataSourceInitPromise = null;
+
+  if (activePool || pendingInit) {
+    const cleanupTask = (async () => {
+      if (pendingInit) {
+        try {
+          const outcome = await waitWithTimeout(pendingInit, 5000);
+          if (outcome.settled && outcome.value !== activePool) {
+            await destroyDataSourceSafely(outcome.value);
+          }
+        } catch {
+          // Ignore pending init failure or timeout during teardown;
+          // candidate's own timeout/late-settlement handler destroys its driver.
+        }
+      }
+      await destroyDataSourceSafely(activePool);
+    })();
+
+    pendingLoginAuditPoolCleanups.add(cleanupTask);
+    try {
+      await cleanupTask;
+    } finally {
+      pendingLoginAuditPoolCleanups.delete(cleanupTask);
+    }
+  }
+
+  while (pendingLoginAuditPoolCleanups.size > 0) {
+    await Promise.allSettled([...pendingLoginAuditPoolCleanups]);
+  }
+};
+
+if (typeof registerDatabaseCloseHook === 'function') {
+  registerDatabaseCloseHook(() => closeLoginAuditPool({ stopQueue: true }));
+}
+
+if (typeof registerDatabaseOpenHook === 'function') {
+  registerDatabaseOpenHook(() => {
+    loginAuditShuttingDown = false;
+  });
+}
+
+const readLatestPrimaryPostgresDataSource = (fallback: DataSource): DataSource | null => {
+  if (typeof isDatabaseInitialized === 'function' && !isDatabaseInitialized()) {
+    return null;
+  }
+  try {
+    const candidate = typeof getAppDataSource === 'function' ? getAppDataSource() : fallback;
+    return isRealInitializedPostgresDataSource(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+};
+
+const getOrCreateLoginAuditDataSource = async (
+  primary: DataSource,
+  epoch: number,
+  initTimeoutMs: number,
+): Promise<DataSource> => {
+  let latestPrimary = primary;
+  let shouldRefreshPrimary = false;
+
+  while (true) {
+    if (loginAuditShuttingDown || epoch !== loginAuditRuntimeEpoch) {
+      throw new Error('Login audit runtime reset or shutting down while acquiring audit pool');
+    }
+
+    if (shouldRefreshPrimary) {
+      const refreshed = readLatestPrimaryPostgresDataSource(latestPrimary);
+      if (!refreshed) {
+        throw new Error('Primary PostgreSQL DataSource is no longer initialized');
+      }
+      latestPrimary = refreshed;
+      shouldRefreshPrimary = false;
+    }
+
+    if (pendingLoginAuditPoolCleanups.size > 0) {
+      await Promise.allSettled([...pendingLoginAuditPoolCleanups]);
+      shouldRefreshPrimary = true;
+      continue;
+    }
+
+    const currentMaster = getDataSourcePoolMaster(latestPrimary);
+
+    if (
+      loginAuditDataSource?.isInitialized &&
+      loginAuditPoolOwner === latestPrimary &&
+      loginAuditPoolOwnerMaster === currentMaster
+    ) {
+      return loginAuditDataSource;
+    }
+
+    if (
+      loginAuditDataSourceInitPromise &&
+      loginAuditPoolOwner === latestPrimary &&
+      loginAuditPoolOwnerMaster === currentMaster
+    ) {
+      return await loginAuditDataSourceInitPromise;
+    }
+
+    if (loginAuditDataSource || loginAuditDataSourceInitPromise) {
+      await closeLoginAuditPool();
+      shouldRefreshPrimary = true;
+      continue;
+    }
+
+    loginAuditPoolGeneration += 1;
+    const generation = loginAuditPoolGeneration;
+    const candidate = new DataSource(buildLoginAuditDataSourceOptions(latestPrimary));
+    const rawDestroy = candidate.destroy.bind(candidate);
+    rawDataSourceDestroys.set(candidate, rawDestroy);
+    candidate.destroy = () => destroyDataSourceSafely(candidate);
+    loginAuditPoolOwner = latestPrimary;
+    loginAuditPoolOwnerMaster = currentMaster;
+
+    const boundedInitTimeoutMs =
+      Number.isFinite(initTimeoutMs) && initTimeoutMs > 0
+        ? Math.max(1, Math.floor(initTimeoutMs))
+        : LOGIN_AUDIT_WRITE_TIMEOUT_MS;
+
+    let initPromise: Promise<DataSource> | undefined;
+    initPromise = (async (): Promise<DataSource> => {
+      const rawInit = candidate.initialize();
+      try {
+        const outcome = await waitWithTimeout(rawInit, boundedInitTimeoutMs);
+        if (!outcome.settled) {
+          // Ensure late-arriving initialization cleans up if rawInit finishes with a newly created driver.master.
+          void rawInit.then(
+            () => destroyDataSourceSafely(candidate),
+            () => destroyDataSourceSafely(candidate),
+          );
+          throw new LoginAuditTimeoutError(boundedInitTimeoutMs);
+        }
+
+        const currentPrimary = readLatestPrimaryPostgresDataSource(latestPrimary);
+        const currentPrimaryMaster = currentPrimary
+          ? getDataSourcePoolMaster(currentPrimary)
+          : undefined;
+        if (
+          loginAuditShuttingDown ||
+          generation !== loginAuditPoolGeneration ||
+          epoch !== loginAuditRuntimeEpoch ||
+          currentPrimary !== latestPrimary ||
+          currentPrimaryMaster !== currentMaster
+        ) {
+          await destroyDataSourceSafely(candidate);
+          throw new Error('Login audit pool closed or superseded before initialization completed');
+        }
+
+        loginAuditDataSource = candidate;
+        return candidate;
+      } catch (error) {
+        await destroyDataSourceSafely(candidate);
+        if (loginAuditPoolGeneration === generation) {
+          loginAuditDataSource = null;
+          loginAuditPoolOwner = null;
+          loginAuditPoolOwnerMaster = undefined;
+        }
+        throw error;
+      } finally {
+        if (loginAuditDataSourceInitPromise === initPromise) {
+          loginAuditDataSourceInitPromise = null;
+        }
+      }
+    })();
+
+    loginAuditDataSourceInitPromise = initPromise;
+    return await initPromise;
+  }
+};
 
 export interface LoginAuditOutcomeDropCounts {
   cap_skip: number;
@@ -277,13 +707,8 @@ export const getLoginAuditDropCounts = (): LoginAuditDropCounts => ({
 export const getLoginAuditSuccessQueueDepth = (): number => loginAuditSuccessQueue.length;
 
 export const resetLoginAuditRuntimeForTests = (): void => {
-  loginAuditRuntimeEpoch += 1;
-  loginAuditSuccessQueue.length = 0;
-  if (loginAuditQueueTimer) {
-    clearTimeout(loginAuditQueueTimer);
-    loginAuditQueueTimer = null;
-  }
-  drainingLoginAuditQueue = false;
+  void closeLoginAuditPool({ stopQueue: true });
+  loginAuditShuttingDown = false;
   missingAuditTableWarned = false;
   loginAuditDropCounts.success = createEmptyOutcomeCounts();
   loginAuditDropCounts.failure = createEmptyOutcomeCounts();
@@ -640,9 +1065,19 @@ const attemptPersistLoginAuditEvent = async (
     }
 
     usedDedicatedPgRunner = true;
-    const runner = dataSource.createQueryRunner();
     const deadline = hasFiniteTimeout ? Date.now() + effectiveTimeoutMs : null;
     const isOverdue = (): boolean => timedOut || (deadline !== null && Date.now() >= deadline);
+
+    const initTimeoutMs =
+      deadline !== null ? Math.max(1, Math.floor(deadline - Date.now())) : LOGIN_AUDIT_WRITE_TIMEOUT_MS;
+    const targetDataSource = isRealInitializedPostgresDataSource(dataSource)
+      ? await getOrCreateLoginAuditDataSource(dataSource, epoch, initTimeoutMs)
+      : dataSource;
+    if (isOverdue()) {
+      throw new LoginAuditTimeoutError(effectiveTimeoutMs);
+    }
+
+    const runner = targetDataSource.createQueryRunner();
     try {
       // Wait for connect() before ever calling release() so TypeORM never marks an
       // unacquired runner as released and leaks the late-arriving pooled client.
@@ -657,13 +1092,19 @@ const attemptPersistLoginAuditEvent = async (
       }
 
       if (deadline !== null) {
-        const remainingMs = Math.floor(deadline - Date.now());
-        if (remainingMs <= 0) {
+        const lockRemainingMs = Math.floor(deadline - Date.now());
+        if (isOverdue() || lockRemainingMs <= 0) {
           throw new LoginAuditTimeoutError(effectiveTimeoutMs);
         }
-        const sqlTimeoutMs = Math.min(effectiveTimeoutMs, remainingMs);
-        await runner.query(`SET LOCAL lock_timeout = '${sqlTimeoutMs}ms'`);
-        await runner.query(`SET LOCAL statement_timeout = '${sqlTimeoutMs}ms'`);
+        const lockTimeoutMs = Math.min(effectiveTimeoutMs, lockRemainingMs);
+        await runner.query(`SET LOCAL lock_timeout = '${lockTimeoutMs}ms'`);
+
+        const statementRemainingMs = Math.floor(deadline - Date.now());
+        if (isOverdue() || statementRemainingMs <= 0) {
+          throw new LoginAuditTimeoutError(effectiveTimeoutMs);
+        }
+        const statementTimeoutMs = Math.min(effectiveTimeoutMs, statementRemainingMs);
+        await runner.query(`SET LOCAL statement_timeout = '${statementTimeoutMs}ms'`);
       }
       if (isOverdue()) {
         throw new LoginAuditTimeoutError(effectiveTimeoutMs);
@@ -862,6 +1303,9 @@ export const recordLoginAuditEvent = async (
   input: RecordLoginAuditInput,
   options?: { timeoutMs?: number; retryDelayMs?: number },
 ): Promise<IAuditEvent | null> => {
+  if (loginAuditShuttingDown) {
+    return null;
+  }
   const auditDao = getSafeAuditDao();
   if (!auditDao) {
     return null;

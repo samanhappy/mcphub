@@ -71,7 +71,7 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 
 每次受覆盖的配置变更与其 `audit_events` 写入都在同一个数据库事务中执行（同时覆盖单节点 PostgreSQL 与副本集群）。如果审计记录写入失败，配置修改会被整体回滚，且提交后的运行时副作用（例如 MCP 客户端重连或列表变更广播）也会被跳过；被拒绝或校验失败的配置变更请求（`4xx`/`5xx`）不会写入审计事件。
 
-- **覆盖范围**：服务器增删改、启停、暂存配置与工具/提示词/资源设置变更；分组增删改、成员服务器编排与分组工具配置；模板导入；Bearer 密钥创建/更新/重置/删除；用户管理员权限授予或撤销；`PUT /api/system-config` 系统配置更新；以及 `POST /api/auth/login` 进入凭据校验的本地用户名/密码登录尝试（采用尽力写入 best-effort 策略，每次得出结果的凭据校验**最多产生一条**审计事件——参数校验 `400`、限流 `429` 和禁用密码登录 `403` 等预检拒绝不计入本期；JWT 签发成功后记录归属于已验证 `user.username` 的 `auth.login.success`，`401` 拒绝或用户查询异常记录 `auth.login.failure` 并固定使用 `actorUsername: "anonymous"`，已匹配账号时 `targetId` 为数据库中的账号名，未知账号或查询异常时固定为 `"unknown"` 以防误填凭据落库，可通过 `detail.reason` 区分 `"unknown"` 哨兵与真实叫 `"unknown"` 的账号；登录审计在首次尝试前即捕获 `occurredAt` 并脱离请求事务独立落库，在每进程最多 `2` 笔在途写入上限下已判定的登录请求最多等待至 `2000ms` 截止时间，绝不因审计失败或超时拒发 token：失败事件直接丢弃并计单次尝试计数，成功事件在并发满额或尚未发出 `COMMIT` 前失败/超时则进入每进程有界内存队列（上限 `100` 条，满队记 `queue_overflow`）重试——若 `COMMIT` 已发出后才超时则结果未知且绝不补写重试）。
+- **覆盖范围**：服务器增删改、启停、暂存配置与工具/提示词/资源设置变更；分组增删改、成员服务器编排与分组工具配置；模板导入；Bearer 密钥创建/更新/重置/删除；用户管理员权限授予或撤销；`PUT /api/system-config` 系统配置更新；以及 `POST /api/auth/login` 进入凭据校验的本地用户名/密码登录尝试（采用尽力写入 best-effort 策略，每次得出结果的凭据校验**最多产生一条**审计事件——参数校验 `400`、限流 `429` 和禁用密码登录 `403` 等预检拒绝不计入本期；JWT 签发成功后记录归属于已验证 `user.username` 的 `auth.login.success`，`401` 拒绝或用户查询异常记录 `auth.login.failure` 并固定使用 `actorUsername: "anonymous"`，已匹配账号时 `targetId` 为数据库中的账号名，未知账号或查询异常时固定为 `"unknown"` 以防误填凭据落库，可通过 `detail.reason` 区分 `"unknown"` 哨兵与真实叫 `"unknown"` 的账号；登录审计在首次尝试前即捕获 `occurredAt` 并脱离请求事务，通过独立的有限连接池（上限 `2` 个连接，避免在 `DB_POOL_SIZE` 较小时阻塞登录凭据查询）落库，在每进程最多 `2` 笔在途写入上限下已判定的登录请求最多等待至 `2000ms` 截止时间，绝不因审计失败或超时拒发 token：失败事件直接丢弃并计单次尝试计数，成功事件在并发满额或尚未发出 `COMMIT` 前失败/超时则进入每进程有界内存队列（上限 `100` 条，满队记 `queue_overflow`）重试——若 `COMMIT` 已发出后才超时则结果未知且绝不补写重试）。
 - **仅记录白名单元数据**：审计事件只保存操作者信息（`actorUsername`、`actorVia`、使用 Bearer 鉴权时的 `actorKeyId`）、`action`、`targetType`、`targetId`、`ip`、`requestId`，以及白名单约束后的变更字段名或标量摘要（`changedFields`、`detail`）。绝不保存原始请求体、密钥、密码、Bearer Token、环境变量、请求头键值或任意配置 diff。
 - **保留周期**：在**设置 → 常规 → 系统设置**中配置 `audit.retentionDays`（`1`–`3650`，默认 `365` 天），或通过 `PUT /api/system-config` 更新。后台定时清理使用 PostgreSQL advisory lock 协调副本节点，管理员也可以通过 `DELETE /api/audit/cleanup` 手动清理。
 - **手动数据库迁移（`DB_SYNCHRONIZE=false`）**：升级前请先执行 `docs/migrations/0016-audit-events.sql`。
@@ -80,7 +80,7 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `GET /api/audit/available` | 需具备 `audit.read` 权限（管理员或获委托用户）；检查 PostgreSQL 模式及 `audit_events` 表是否存在。                  |
 | `GET /api/audit`           | 需具备 `audit.read` 权限（管理员或获委托用户）；基于 keyset cursor 分页查询审计事件（支持 `limit`、`cursor`、`actor`、`actionPrefix`、`targetType`、`targetId`、`startDate`、`endDate`）。 |
-| `GET /api/audit/export`    | 需具备 `audit.read` 权限（管理员或获委托用户）；按相同筛选条件有界导出 JSONL 或 CSV（CSV 保留防表格公式注入转义）。 |
+| `GET /api/audit/export`    | 需具备 `audit.export` 权限（管理员或获委托用户）；按相同筛选条件有界导出 JSONL 或 CSV（CSV 保留防表格公式注入转义）。 |
 | `DELETE /api/audit/cleanup` | 需具备 `audit.manage` 权限（管理员或获委托用户）；按系统保留天数或可选查询参数 `days`（`1`–`3650`）清理过期审计事件，若其他节点正持有清理锁则返回 `409`（`skipped: true`）。 |
 
 请求与响应示例见 [审计接口文档](/zh/api-reference/audit)。

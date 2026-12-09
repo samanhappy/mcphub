@@ -31,6 +31,9 @@ jest.mock('../../src/utils/replicaMode.js', () => ({
 }));
 
 import {
+  AUDIT_CSV_HEADER,
+  buildLoginAuditDataSourceOptions,
+  closeLoginAuditPool,
   decodeAuditCursor,
   encodeAuditCursor,
   extractAuditActor,
@@ -39,6 +42,8 @@ import {
   isAuditTableAvailable,
   LOCAL_LOGIN_FAILURE_ACTION,
   LOCAL_LOGIN_SUCCESS_ACTION,
+  LOGIN_AUDIT_POOL_MAX_CONNECTIONS,
+  LOGIN_AUDIT_WRITE_TIMEOUT_MS,
   MAX_CONCURRENT_LOGIN_AUDIT_WRITES,
   MAX_LOGIN_AUDIT_SUCCESS_QUEUE_SIZE,
   MAX_LOGIN_AUDIT_SUCCESS_RETRY_ATTEMPTS,
@@ -49,8 +54,10 @@ import {
   resetLoginAuditRuntimeForTests,
   sanitizeAuditDetail,
   sanitizeChangedFields,
+  sanitizeCsvCell,
   sanitizeResourceUriForAudit,
 } from '../../src/services/auditService.js';
+import { AuditEvent } from '../../src/db/entities/AuditEvent.js';
 import { metricsRegistry } from '../../src/services/metricsService.js';
 import { logger } from '../../src/utils/logger.js';
 import {
@@ -70,7 +77,6 @@ import {
   exportAuditEventsHandler,
   getAuditEvents,
 } from '../../src/controllers/auditController.js';
-import { AUDIT_CSV_HEADER, sanitizeCsvCell } from '../../src/services/auditService.js';
 import { registerAuthorizationEvaluator } from '../../src/services/authorization/index.js';
 import { authenticatedRouteRateLimiter } from '../../src/utils/rateLimit.js';
 
@@ -1504,11 +1510,498 @@ describe('auditService & transactional audit foundation', () => {
         releaseSetLocal();
         await new Promise((resolve) => setTimeout(resolve, 25));
 
+        expect(runner.query).toHaveBeenCalledTimes(1);
+        expect(runner.query).toHaveBeenCalledWith(
+          expect.stringMatching(/^SET LOCAL lock_timeout = '\d+ms'$/),
+        );
         expect(createMock).not.toHaveBeenCalled();
         expect(runner.commitTransaction).not.toHaveBeenCalled();
         expect(runner.rollbackTransaction).toHaveBeenCalledTimes(1);
         expect(runner.release).toHaveBeenCalledTimes(1);
       } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('aborts without INSERT or COMMIT when the second SET LOCAL resolves after deadline', async () => {
+      let releaseStatementTimeout!: () => void;
+      const statementTimeoutGate = new Promise<void>((resolve) => {
+        releaseStatementTimeout = resolve;
+      });
+      const runner = makeFakeRunner();
+      runner.isTransactionActive = false;
+      (runner.query as jest.Mock)
+        .mockResolvedValueOnce([])
+        .mockImplementationOnce(async () => {
+          await statementTimeoutGate;
+          return [];
+        });
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue({ createQueryRunner: () => runner } as unknown as DataSource);
+      const createMock = jest.fn(async (event) => ({
+        id: '402b',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        const result = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-late-second-setlocal' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 25 },
+        );
+        expect(result).toBeNull();
+
+        releaseStatementTimeout();
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        expect(runner.query).toHaveBeenCalledTimes(2);
+        expect(runner.query).toHaveBeenNthCalledWith(
+          2,
+          expect.stringMatching(/^SET LOCAL statement_timeout = '\d+ms'$/),
+        );
+        expect(createMock).not.toHaveBeenCalled();
+        expect(runner.commitTransaction).not.toHaveBeenCalled();
+        expect(runner.rollbackTransaction).toHaveBeenCalledTimes(1);
+        expect(runner.release).toHaveBeenCalledTimes(1);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('isolates initialized Postgres login audit writes into a dedicated bounded pool and closes it cleanly', async () => {
+      const primarySource = new DataSource({
+        type: 'postgres',
+        host: '127.0.0.1',
+        port: 5432,
+        username: 'mcphub',
+        password: 'pw',
+        database: 'mcphub',
+        schema: 'custom_audit',
+        extra: {
+          max: 1,
+          connectionTimeoutMillis: 60000,
+          options: '-c search_path=custom_audit',
+        },
+      });
+
+      const auditOptions = buildLoginAuditDataSourceOptions(primarySource);
+      expect(auditOptions.type).toBe('postgres');
+      expect(auditOptions.applicationName).toBe('mcphub-login-audit');
+      expect(auditOptions.entities).toEqual([AuditEvent]);
+      expect(auditOptions.subscribers).toEqual([]);
+      expect(auditOptions.migrations).toEqual([]);
+      expect(auditOptions.synchronize).toBe(false);
+      expect(auditOptions.schema).toBe('custom_audit');
+      expect(auditOptions.extra).toMatchObject({
+        application_name: 'mcphub-login-audit',
+        max: LOGIN_AUDIT_POOL_MAX_CONNECTIONS,
+        connectionTimeoutMillis: LOGIN_AUDIT_WRITE_TIMEOUT_MS,
+        options: '-c search_path=custom_audit',
+      });
+
+      const urlPrimarySource = new DataSource({
+        type: 'postgres',
+        url: 'postgresql://mcphub:pw@127.0.0.1:5432/mcphub?application_name=prod-app&sslmode=disable',
+      });
+      const urlAuditOptions = buildLoginAuditDataSourceOptions(urlPrimarySource);
+      expect(urlAuditOptions.applicationName).toBe('prod-app:login-audit');
+      expect(urlAuditOptions.extra).toMatchObject({
+        application_name: 'prod-app:login-audit',
+      });
+      const parsedAuditUrl = new URL(String(urlAuditOptions.url));
+      expect(parsedAuditUrl.searchParams.get('application_name')).toBe('prod-app:login-audit');
+      expect(parsedAuditUrl.searchParams.get('sslmode')).toBe('disable');
+
+      const unixSocketSource = new DataSource({
+        type: 'postgres',
+        url: 'postgres://mcphub:pw@/mcphub?host=%2Fvar%2Frun%2Fpostgresql&application_name=sock-app',
+      });
+      const unixSocketAuditOptions = buildLoginAuditDataSourceOptions(unixSocketSource);
+      expect(unixSocketAuditOptions.applicationName).toBe('sock-app:login-audit');
+      expect(unixSocketAuditOptions.extra).toMatchObject({
+        application_name: 'sock-app:login-audit',
+      });
+      const sockQuery = String(unixSocketAuditOptions.url).split('?')[1] ?? '';
+      const sockParams = new URLSearchParams(sockQuery);
+      expect(sockParams.get('host')).toBe('/var/run/postgresql');
+      expect(sockParams.get('application_name')).toBe('sock-app:login-audit');
+
+      Object.defineProperty(primarySource, 'isInitialized', { value: true, configurable: true });
+      const primaryCreateRunnerSpy = jest.spyOn(primarySource, 'createQueryRunner');
+      const dedicatedRunner = makeFakeRunner();
+      dedicatedRunner.isTransactionActive = false;
+
+      const initSpy = jest
+        .spyOn(DataSource.prototype, 'initialize')
+        .mockImplementation(async function (this: any) {
+          this.isInitialized = true;
+          return this;
+        });
+      const destroySpy = jest
+        .spyOn(DataSource.prototype, 'destroy')
+        .mockImplementation(async function (this: any) {
+          this.isInitialized = false;
+        });
+      const protoCreateRunnerSpy = jest
+        .spyOn(DataSource.prototype, 'createQueryRunner')
+        .mockReturnValue(dedicatedRunner);
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue(primarySource);
+      const createMock = jest.fn(async (event) => ({
+        id: '450',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+
+      try {
+        const first = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-dedicated-pool-1' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        const second = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-dedicated-pool-2' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+
+        expect(first?.id).toBe('450');
+        expect(second?.id).toBe('450');
+        expect(primaryCreateRunnerSpy).not.toHaveBeenCalled();
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        expect(protoCreateRunnerSpy).toHaveBeenCalledTimes(2);
+
+        await closeLoginAuditPool();
+        expect(destroySpy).toHaveBeenCalledTimes(1);
+      } finally {
+        await closeLoginAuditPool();
+        primaryCreateRunnerSpy.mockRestore();
+        initSpy.mockRestore();
+        destroySpy.mockRestore();
+        protoCreateRunnerSpy.mockRestore();
+      }
+    });
+
+    it('deduplicates concurrent pool initialization, recreates pool when driver.master changes, and shares teardown on reset', async () => {
+      const primarySource = new DataSource({
+        type: 'postgres',
+        host: '127.0.0.1',
+        port: 5432,
+        username: 'mcphub',
+        password: 'pw',
+        database: 'mcphub',
+        applicationName: 'mcphub-primary',
+      });
+      Object.defineProperty(primarySource, 'isInitialized', { value: true, configurable: true });
+      (primarySource as any).driver = { master: { id: 'master-1' } };
+
+      const auditOptions = buildLoginAuditDataSourceOptions(primarySource);
+      expect(auditOptions.applicationName).toBe('mcphub-primary:login-audit');
+
+      let releaseInit!: () => void;
+      const firstInitGate = new Promise<void>((resolve) => {
+        releaseInit = resolve;
+      });
+      let initCount = 0;
+      let releaseDestroy!: () => void;
+      const destroyGate = new Promise<void>((resolve) => {
+        releaseDestroy = resolve;
+      });
+      let blockNextDestroy = false;
+
+      const dedicatedRunner = makeFakeRunner();
+      dedicatedRunner.isTransactionActive = false;
+
+      const initSpy = jest
+        .spyOn(DataSource.prototype, 'initialize')
+        .mockImplementation(async function (this: any) {
+          initCount += 1;
+          if (initCount === 1) {
+            await firstInitGate;
+          }
+          this.isInitialized = true;
+          return this;
+        });
+      const destroySpy = jest
+        .spyOn(DataSource.prototype, 'destroy')
+        .mockImplementation(async function (this: any) {
+          if (blockNextDestroy) {
+            blockNextDestroy = false;
+            await destroyGate;
+          }
+          this.isInitialized = false;
+        });
+      const protoCreateRunnerSpy = jest
+        .spyOn(DataSource.prototype, 'createQueryRunner')
+        .mockReturnValue(dedicatedRunner);
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue(primarySource);
+      const createMock = jest.fn(async (event) => ({
+        id: '451',
+        occurredAt: new Date(),
+        ...event,
+      }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+
+      try {
+        // Concurrent callers must share one in-flight initialize() call.
+        const p1 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-concurrent-init-1' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        const p2 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-concurrent-init-2' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(initSpy).toHaveBeenCalledTimes(1);
+        releaseInit();
+
+        const [r1, r2] = await Promise.all([p1, p2]);
+        expect(r1?.id).toBe('451');
+        expect(r2?.id).toBe('451');
+
+        // Replacing driver.master on the same primary DataSource (in-place reconnect) must retire the old pool.
+        (primarySource as any).driver = { master: { id: 'master-2' } };
+        const r3 = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-reconnect-master' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(r3?.id).toBe('451');
+        expect(destroySpy).toHaveBeenCalledTimes(1);
+        expect(initSpy).toHaveBeenCalledTimes(2);
+
+        // resetLoginAuditRuntimeForTests() followed by await closeLoginAuditPool() must wait for the in-flight destroy.
+        blockNextDestroy = true;
+        let closeSettled = false;
+        resetLoginAuditRuntimeForTests();
+        const closePromise = closeLoginAuditPool().then(() => {
+          closeSettled = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        expect(closeSettled).toBe(false);
+
+        releaseDestroy();
+        await closePromise;
+        expect(closeSettled).toBe(true);
+        expect(destroySpy).toHaveBeenCalledTimes(2);
+      } finally {
+        releaseInit?.();
+        releaseDestroy?.();
+        await closeLoginAuditPool();
+        initSpy.mockRestore();
+        destroySpy.mockRestore();
+        protoCreateRunnerSpy.mockRestore();
+      }
+    });
+
+    it('cleans up partially initialized driver.master on probe error and hung initialize without blocking closeLoginAuditPool', async () => {
+      const primarySource = new DataSource({
+        type: 'postgres',
+        host: '127.0.0.1',
+        port: 5432,
+        username: 'mcphub',
+        password: 'pw',
+        database: 'mcphub',
+      });
+      Object.defineProperty(primarySource, 'isInitialized', { value: true, configurable: true });
+
+      let disconnectCallsOnSecondAttempt = 0;
+      let createdSecondPool: { end: jest.Mock } | null = null;
+      const driverDisconnectSpy = jest.fn(async function (this: any) {
+        if (initAttempt === 2) {
+          disconnectCallsOnSecondAttempt += 1;
+          if (disconnectCallsOnSecondAttempt > 1) {
+            throw new Error('Called end on pool more than once');
+          }
+        }
+        // Mirror TypeORM PostgresDriver.disconnect() clearing driver.master after teardown.
+        if (this && typeof this === 'object') {
+          this.master = undefined;
+        }
+      });
+      let releaseLateInit!: (ds: DataSource) => void;
+      let rejectLateInit!: (err: Error) => void;
+      let secondCandidate: DataSource | null = null;
+      let initAttempt = 0;
+      const initSpy = jest
+        .spyOn(DataSource.prototype, 'initialize')
+        .mockImplementation(async function (this: any) {
+          initAttempt += 1;
+          const pool = { end: jest.fn((cb?: () => void) => cb?.()) };
+          if (initAttempt === 2) {
+            createdSecondPool = pool;
+            secondCandidate = this;
+          }
+          this.driver = {
+            ...this.driver,
+            master: pool,
+            disconnect: driverDisconnectSpy,
+          };
+          if (initAttempt === 1) {
+            // Simulate SQL probe failure after driver.master creation while isInitialized remains false.
+            throw Object.assign(new Error('probe query canceled'), { code: '57014' });
+          }
+          // Simulate hung probe query during initialize() that rejects late and triggers TypeORM self-destroy.
+          return await new Promise<DataSource>((resolve, reject) => {
+            releaseLateInit = resolve;
+            rejectLateInit = reject;
+          });
+        });
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue(primarySource);
+      mockGetAuditDao.mockReturnValue({ create: jest.fn() });
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      try {
+        // 1. Probe error cleans up driver.master even though isInitialized stayed false.
+        const errRes = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-probe-error' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 50 },
+        );
+        expect(errRes).toBeNull();
+        expect(driverDisconnectSpy).toHaveBeenCalledTimes(1);
+
+        // 2. Hung probe times out within deadline, tears down half-initialized driver once (clearing master),
+        // and late rejection/self-destroy does not call disconnect() or pool.end() a second time.
+        const hungRes = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-probe-hung' } as unknown as express.Request,
+          { outcome: 'failure', verifiedTargetUsername: 'admin', reason: 'invalid_password' },
+          { timeoutMs: 30 },
+        );
+        expect(hungRes).toBeNull();
+        expect(driverDisconnectSpy).toHaveBeenCalledTimes(2);
+        expect(disconnectCallsOnSecondAttempt).toBe(1);
+
+        // Simulate TypeORM internal destroy() after clearing driver.master on late failure settlement.
+        await (secondCandidate as DataSource | null)?.destroy();
+        rejectLateInit?.(new Error('late probe failure'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(driverDisconnectSpy).toHaveBeenCalledTimes(2);
+        expect(disconnectCallsOnSecondAttempt).toBe(1);
+        expect(createdSecondPool).not.toBeNull();
+
+        const closeStart = Date.now();
+        await closeLoginAuditPool({ stopQueue: true });
+        expect(Date.now() - closeStart).toBeLessThan(500);
+      } finally {
+        releaseLateInit?.(primarySource);
+        await closeLoginAuditPool();
+        initSpy.mockRestore();
+        errorSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('cancels queued retries and rejects new login audit writes after closeLoginAuditPool({ stopQueue: true })', async () => {
+      const primarySource = new DataSource({
+        type: 'postgres',
+        host: '127.0.0.1',
+        port: 5432,
+        username: 'mcphub',
+        password: 'pw',
+        database: 'mcphub',
+      });
+      Object.defineProperty(primarySource, 'isInitialized', { value: true, configurable: true });
+
+      const pendingResolvers: Array<() => void> = [];
+      const auditRunner = makeFakeRunner();
+      auditRunner.isTransactionActive = false;
+
+      const initSpy = jest
+        .spyOn(DataSource.prototype, 'initialize')
+        .mockImplementation(async function (this: any) {
+          this.isInitialized = true;
+          return this;
+        });
+      const destroySpy = jest
+        .spyOn(DataSource.prototype, 'destroy')
+        .mockImplementation(async function (this: any) {
+          this.isInitialized = false;
+        });
+      const protoCreateRunnerSpy = jest
+        .spyOn(DataSource.prototype, 'createQueryRunner')
+        .mockReturnValue(auditRunner);
+
+      mockIsDatabaseInitialized.mockReturnValue(true);
+      mockGetAppDataSource.mockReturnValue(primarySource);
+      const createMock = jest
+        .fn()
+        .mockImplementationOnce(
+          (event) =>
+            new Promise((resolve) => {
+              pendingResolvers.push(() => resolve({ id: 'sd-1', occurredAt: new Date(), ...event }));
+            }),
+        )
+        .mockImplementationOnce(
+          (event) =>
+            new Promise((resolve) => {
+              pendingResolvers.push(() => resolve({ id: 'sd-2', occurredAt: new Date(), ...event }));
+            }),
+        )
+        .mockImplementation(async (event) => ({
+          id: 'sd-unexpected',
+          occurredAt: new Date(),
+          ...event,
+        }));
+      mockGetAuditDao.mockReturnValue({ create: createMock });
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      try {
+        // Fill both concurrent slots so a 3rd success event enters the retry queue.
+        const p1 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-shutdown-1' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+          { timeoutMs: 500, retryDelayMs: 5 },
+        );
+        const p2 = recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-shutdown-2' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+          { timeoutMs: 500, retryDelayMs: 5 },
+        );
+        await new Promise((resolve) => setTimeout(resolve, 15));
+
+        const queuedRes = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-shutdown-queued' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+          { retryDelayMs: 5 },
+        );
+        expect(queuedRes).toBeNull();
+        expect(getLoginAuditSuccessQueueDepth()).toBe(1);
+
+        await closeLoginAuditPool({ stopQueue: true });
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+        expect(destroySpy).toHaveBeenCalledTimes(1);
+
+        // Release in-flight writes and attempt a post-shutdown login audit; neither may replay nor reopen a pool.
+        pendingResolvers.forEach((resolve) => resolve());
+        await Promise.all([p1, p2]);
+        const postShutdown = await recordLoginAuditEvent(
+          { ip: '127.0.0.1', requestId: 'req-post-shutdown' } as unknown as express.Request,
+          { outcome: 'success', verifiedUsername: 'admin' },
+        );
+        expect(postShutdown).toBeNull();
+
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        expect(getLoginAuditSuccessQueueDepth()).toBe(0);
+        expect(createMock).toHaveBeenCalledTimes(2);
+        expect(initSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        pendingResolvers.forEach((resolve) => resolve());
+        await closeLoginAuditPool();
+        initSpy.mockRestore();
+        destroySpy.mockRestore();
+        protoCreateRunnerSpy.mockRestore();
+        warnSpy.mockRestore();
         errorSpy.mockRestore();
       }
     });

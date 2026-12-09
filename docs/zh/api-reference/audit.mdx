@@ -5,7 +5,7 @@ description: "查询和清理 PostgreSQL 配置与访问审计事件。"
 
 import { Card } from 'mintlify';
 
-所有审计接口仅在 MCPHub 使用 PostgreSQL 数据库模式时启用，并按动作校验对应授权权限（查看可用性、查询和导出需 `audit.read`，过期清理需 `audit.manage`），对管理员及已获对应委托权限的非管理员用户均生效。如果在本地开发环境中开启了全局 `routing.skipAuth`，未认证请求会遵循[认证说明](/zh/features/authentication)获得合成管理员身份（`actorVia: "skip-auth"`），生产环境请勿开启 `skipAuth`。
+所有审计接口仅在 MCPHub 使用 PostgreSQL 数据库模式时启用，并按动作校验对应授权权限（查看可用性和查询列表需 `audit.read`，CSV/JSONL 导出需 `audit.export`，过期清理需 `audit.manage`），对管理员及已获对应委托权限的非管理员用户均生效。如果在本地开发环境中开启了全局 `routing.skipAuth`，未认证请求会遵循[认证说明](/zh/features/authentication)获得合成管理员身份（`actorVia: "skip-auth"`），生产环境请勿开启 `skipAuth`。
 
 <Card
   title="GET /api/audit/available"
@@ -19,6 +19,13 @@ import { Card } from 'mintlify';
   href="#查询审计事件"
 >
   使用 keyset cursor 分页和元数据筛选条件查询审计事件。
+</Card>
+
+<Card
+  title="GET /api/audit/export"
+  href="#导出审计事件"
+>
+  按筛选条件有界导出 JSONL 或 CSV 审计事件。
 </Card>
 
 <Card
@@ -51,7 +58,7 @@ import { Card } from 'mintlify';
 
 ### 查询审计事件
 
-按 `(occurredAt DESC, id DESC)` 倒序返回配置与访问审计事件，使用稳定的 keyset cursor 分页。文件模式下返回 `404`。`GET /api/audit/export`（`format=jsonl|csv`，`maxRows` 上限 `10000`）复用完全相同的筛选参数，其中 CSV 导出对单元格保留表格公式注入转义。
+按 `(occurredAt DESC, id DESC)` 倒序返回配置与访问审计事件，使用稳定的 keyset cursor 分页。文件模式下返回 `404`。
 
 - **端点**: `/api/audit`
 - **方法**: `GET`
@@ -93,6 +100,21 @@ import { Card } from 'mintlify';
     }
   }
   ```
+
+---
+
+### 导出审计事件
+
+按 `(occurredAt DESC, id DESC)` 倒序将匹配的审计事件导出为 JSONL 或 CSV（CSV 保留防表格公式注入转义）。复用与 `GET /api/audit` 相同的筛选参数（`actor` 和 `targetId` 保留首尾空格；`actionPrefix` 去除首尾空白），导出条数受 `maxRows`（上限 `10000`）限制。
+
+- **端点**: `/api/audit/export`
+- **方法**: `GET`
+- **权限**: 需具备 `audit.export` 权限（未授权返回 `403`）
+- **查询参数**:
+  - `format`（可选，枚举，默认 `jsonl`）：`jsonl` 或 `csv`。
+  - `maxRows`（可选，整数 `1`–`10000`，默认 `10000`）：最大导出条数。
+  - `actor`、`actionPrefix`、`targetType`、`targetId`、`startDate`、`endDate`（可选）：与 `GET /api/audit` 完全一致。
+- **响应头**: `X-Audit-Export-Count`（实际导出条数）和 `X-Audit-Export-Truncated`（`true` 或 `false`）。
 
 ---
 
