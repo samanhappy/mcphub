@@ -93811,5 +93811,110 @@
     ],
     "is_official": true,
     "is_archived": false
+  },
+  "schedurly": {
+    "name": "schedurly",
+    "display_name": "Schedurly",
+    "description": "The social media scheduler built for AI agents. Your agent writes a native post for each network, schedules it with your approval and tracks how it performs.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/schedurly/agents"
+    },
+    "homepage": "https://schedurly.com/agents",
+    "author": {
+      "name": "Schedurly",
+      "url": "https://schedurly.com"
+    },
+    "license": "MIT",
+    "categories": [
+      "Productivity",
+      "Analytics"
+    ],
+    "tags": [
+      "social media",
+      "scheduling",
+      "marketing",
+      "content",
+      "analytics",
+      "oauth",
+      "remote"
+    ],
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.schedurly.com",
+        "recommended": true,
+        "description": "Hosted Streamable HTTP endpoint. Use an OAuth-capable MCP client and sign in to Schedurly (OAuth 2.1 with PKCE and dynamic client registration). A paid Schedurly plan is required."
+      }
+    },
+    "examples": [
+      {
+        "title": "Draft a post for each channel",
+        "description": "Write a native post for every connected channel and save them as drafts",
+        "prompt": "Write a post about our spring sale for each of my connected channels and save them as drafts."
+      },
+      {
+        "title": "Schedule an approved post",
+        "description": "Schedule a post after you approve the content, channels and time",
+        "prompt": "Schedule the LinkedIn draft for next Tuesday at 9am once I approve it."
+      },
+      {
+        "title": "Check what worked",
+        "description": "Read channel analytics and summarize performance",
+        "prompt": "How did my Instagram channel perform over the last 30 days?"
+      }
+    ],
+    "tools": [
+      {
+        "name": "list_channels",
+        "description": "List your connected social accounts. Use these channel IDs when creating posts."
+      },
+      {
+        "name": "get_channel_options",
+        "description": "Get current publishing options for a channel, such as destinations and visibility options."
+      },
+      {
+        "name": "list_pinterest_boards",
+        "description": "List the public boards available for your connected Pinterest account."
+      },
+      {
+        "name": "create_post",
+        "description": "Save a draft, or schedule a post after the user approves the exact content, channels, time and settings."
+      },
+      {
+        "name": "get_post",
+        "description": "Read the current status of a post by its Schedurly ID."
+      },
+      {
+        "name": "list_posts",
+        "description": "List your drafts, scheduled posts and publishing statuses."
+      },
+      {
+        "name": "cancel_post",
+        "description": "Cancel a draft or scheduled post before publishing starts."
+      },
+      {
+        "name": "prepare_media_upload",
+        "description": "Prepare an image or video upload and return the upload URL."
+      },
+      {
+        "name": "complete_media_upload",
+        "description": "Verify a completed upload and add it to your media library."
+      },
+      {
+        "name": "list_media",
+        "description": "List images and videos already uploaded to your Schedurly media library."
+      },
+      {
+        "name": "get_channel_analytics",
+        "description": "Read channel performance for 7, 30 or 90 days."
+      },
+      {
+        "name": "get_account",
+        "description": "Get your Schedurly plan and this connection's permissions."
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
   }
 }
