@@ -53,6 +53,22 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'documentationUrl',
 ]);
 
+// Known keys that do not depend on the transport. They are accepted above, so
+// they must also reach the created server instead of being dropped here; the
+// server-side create validation still decides whether each value is allowed.
+const SHARED_KEYS = [
+  'options',
+  'enabled',
+  'visibility',
+  'keepAliveInterval',
+  'enableKeepAlive',
+  'perSessionClient',
+  'tools',
+  'prompts',
+  'passthroughHeaders',
+  'proxy',
+] as const satisfies readonly (keyof ServerConfig)[];
+
 /**
  * Normalize imported server configs and collect human-readable issues.
  *
@@ -111,9 +127,15 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
     } else if (config.type === 'openapi') {
       normalizedConfig.type = 'openapi';
       normalizedConfig.openapi = config.openapi;
+      if (config.headers) {
+        normalizedConfig.headers = config.headers;
+      }
     } else if (config.type === 'graphql') {
       normalizedConfig.type = 'graphql';
       normalizedConfig.graphql = config.graphql;
+      if (config.headers) {
+        normalizedConfig.headers = config.headers;
+      }
       if (!config.url) {
         issues.push({
           name,
@@ -138,9 +160,6 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       if (config.env) {
         normalizedConfig.env = config.env;
       }
-      if (config.options) {
-        normalizedConfig.options = config.options;
-      }
       if (!config.command) {
         issues.push({
           name,
@@ -158,6 +177,12 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
         message: `unsupported type "${config.type}".${suggestion}`,
       });
       continue;
+    }
+
+    for (const key of SHARED_KEYS) {
+      if (config[key] !== undefined) {
+        (normalizedConfig as Record<string, unknown>)[key] = config[key];
+      }
     }
 
     if (config.tags !== undefined) {
