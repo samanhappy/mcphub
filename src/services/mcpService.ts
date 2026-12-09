@@ -3884,8 +3884,15 @@ export const reinstallServer = async (serverName: string): Promise<void> => {
 };
 
 // Filter tools by server configuration
-const filterToolsByConfig = async (serverName: string, tools: Tool[]): Promise<Tool[]> => {
-  const serverConfig = await getServerDao().findById(serverName);
+const filterToolsByConfig = async (
+  serverName: string,
+  tools: Tool[],
+  preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+): Promise<Tool[]> => {
+  const serverConfig =
+    preloadedServerConfig !== undefined
+      ? preloadedServerConfig
+      : await getServerDao().findById(serverName);
   if (!serverConfig || !serverConfig.tools) {
     // If no tool configuration exists, all tools are enabled by default
     return tools;
@@ -6021,6 +6028,7 @@ async function filterToolsByGroup(
   serverName: string,
   tools: Tool[],
   serverConfig?: IGroupServerConfig,
+  options?: { skipPolicy?: boolean },
 ) {
   if (group) {
     const resolvedServerConfig = await getGroupServerConfig(group, serverName, serverConfig);
@@ -6038,8 +6046,11 @@ async function filterToolsByGroup(
   }
 
   const hostedAuth = RequestContextService.getInstance().getHostedAuthContext();
-  const policy = await getToolPolicy(getMcpRequestGroup() || group);
   const hostedFiltered = filterHostedTools(hostedAuth, serverName, tools, getNameSeparator());
+  if (options?.skipPolicy === true) {
+    return hostedFiltered;
+  }
+  const policy = await getToolPolicy(getMcpRequestGroup() || group);
   return typeof policy.filterToolsAsync === 'function'
     ? policy.filterToolsAsync(serverName, hostedFiltered)
     : policy.filterTools(serverName, hostedFiltered);

@@ -37,11 +37,17 @@ import { normalizeCodeModeConfig, type ResolvedCodeModeConfig } from './codeMode
 // Reference to serverInfos from mcpService - will be set via init
 let serverInfosRef: ServerInfo[] = [];
 let getServerInfosFn: () => ServerInfo[] = () => serverInfosRef;
-let filterToolsByConfigFn: (serverName: string, tools: Tool[]) => Promise<Tool[]>;
+let filterToolsByConfigFn: (
+  serverName: string,
+  tools: Tool[],
+  preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+) => Promise<Tool[]>;
 let filterToolsByGroupFn: (
   group: string | undefined,
   serverName: string,
   tools: Tool[],
+  serverConfig?: IGroupServerConfig,
+  options?: { skipPolicy?: boolean },
 ) => Promise<Tool[]>;
 
 /**
@@ -49,11 +55,17 @@ let filterToolsByGroupFn: (
  */
 export const initSmartRoutingService = (
   getServerInfos: () => ServerInfo[],
-  filterToolsByConfig: (serverName: string, tools: Tool[]) => Promise<Tool[]>,
+  filterToolsByConfig: (
+    serverName: string,
+    tools: Tool[],
+    preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+  ) => Promise<Tool[]>,
   filterToolsByGroup: (
     group: string | undefined,
     serverName: string,
     tools: Tool[],
+    serverConfig?: IGroupServerConfig,
+    options?: { skipPolicy?: boolean },
   ) => Promise<Tool[]>,
 ) => {
   // Store the getter to avoid stale references while staying ESM-safe
@@ -509,15 +521,12 @@ Available servers: ${serversList}${availableTagsSection}`,
 };
 
 /**
- * Compute the scope (server list + scope description) for a smart routing group.
- */
-/**
  * The servers Smart Routing covers for a request: visible to the caller, able
  * to serve a tool call (connected, or idle and started on demand, which
- * call_tool wakes), and in the target group when there is one. The
- * search_tools description, the search itself, its no-match message and
- * describe_tool all use this one set, so they cannot disagree about what is
- * available.
+ * call_tool wakes), and in the target group when there is one. `describe_tool`
+ * resolves against this set directly, while `computeSmartRoutingScope` and
+ * `handleSearchToolsRequest` refine it via `resolveVisibleServerInventory` so
+ * servers with zero visible tools are excluded from discovery and filtering.
  */
 const getAvailableServers = async (
   targetGroup: string | undefined,
@@ -549,10 +558,12 @@ const getAvailableServers = async (
   return servers.filter((server) => server.name === targetGroup);
 };
 
+type StoredServerConfig = Awaited<ReturnType<ReturnType<typeof getServerDao>['findById']>>;
+
 interface VisibleServerEntry {
   server: ServerInfo;
   exposedName: string;
-  storedConfig: Awaited<ReturnType<ReturnType<typeof getServerDao>['findById']>>;
+  storedConfig: StoredServerConfig;
   serverTags: string[];
   allServerToolsCount: number;
   visibleTools: Tool[];
@@ -565,10 +576,39 @@ const filterToolsByPolicy = async (
   policy: Awaited<ReturnType<typeof getToolPolicy>>,
   serverName: string,
   tools: Tool[],
-): Promise<Tool[]> =>
-  typeof policy.filterToolsAsync === 'function'
+): Promise<Tool[]> => {
+  if (!policy.active || tools.length === 0) {
+    return tools;
+  }
+  return typeof policy.filterToolsAsync === 'function'
     ? policy.filterToolsAsync(serverName, tools)
     : policy.filterTools(serverName, tools);
+};
+
+const loadStoredConfigsByName = async (
+  availableServers: ServerInfo[],
+): Promise<Map<string, StoredServerConfig>> => {
+  const byName = new Map<string, StoredServerConfig>();
+  if (availableServers.length === 0) {
+    return byName;
+  }
+  const serverDao = getServerDao();
+  if (typeof serverDao.findAll === 'function') {
+    const allServers = await serverDao.findAll();
+    for (const storedConfig of allServers) {
+      if (storedConfig?.name) {
+        byName.set(storedConfig.name, storedConfig);
+      }
+    }
+    return byName;
+  }
+  await Promise.all(
+    availableServers.map(async (server) => {
+      byName.set(server.name, await serverDao.findById(server.name));
+    }),
+  );
+  return byName;
+};
 
 const resolveVisibleServerInventory = async (
   targetGroup: string | undefined,
@@ -580,11 +620,11 @@ const resolveVisibleServerInventory = async (
   availableTags: string[];
   availableTagSet: Set<string>;
 }> => {
-  const serverDao = getServerDao();
+  const storedConfigsByName = await loadStoredConfigsByName(availableServers);
   const entries: VisibleServerEntry[] = await Promise.all(
     availableServers.map(async (server) => {
       const exposedName = getExposedServerName(server.name, serverConfigsByName.get(server.name));
-      const storedConfig = await serverDao.findById(server.name);
+      const storedConfig = storedConfigsByName.get(server.name) ?? null;
       const serverTags = getServerTags(server, storedConfig);
       const allServerTools = server.tools ?? [];
       const runtimeToolNames = allServerTools.map((tool) => tool.name);
@@ -599,8 +639,11 @@ const resolveVisibleServerInventory = async (
         const enabled = await filterToolsByConfigFn(
           server.name,
           allServerTools.filter((tool) => !isAppOnlyTool(tool)),
+          storedConfig ?? null,
         );
-        const selected = await filterToolsByGroupFn(targetGroup, server.name, enabled);
+        const selected = await filterToolsByGroupFn(targetGroup, server.name, enabled, groupConfig, {
+          skipPolicy: true,
+        });
         visibleTools = await filterToolsByPolicy(policy, server.name, selected);
         hasVisibleScope = visibleTools.length > 0;
       } else if (!groupExcludesAllTools && Array.isArray(groupConfig?.tools)) {
@@ -622,8 +665,18 @@ const resolveVisibleServerInventory = async (
         if (candidateTools.length === 0) {
           hasVisibleScope = false;
         } else {
-          const enabled = await filterToolsByConfigFn(server.name, candidateTools);
-          const selected = await filterToolsByGroupFn(targetGroup, server.name, enabled);
+          const enabled = await filterToolsByConfigFn(
+            server.name,
+            candidateTools,
+            storedConfig ?? null,
+          );
+          const selected = await filterToolsByGroupFn(
+            targetGroup,
+            server.name,
+            enabled,
+            groupConfig,
+            { skipPolicy: true },
+          );
           hasVisibleScope = (await filterToolsByPolicy(policy, server.name, selected)).length > 0;
         }
       }
@@ -739,6 +792,36 @@ export const getSmartRoutingMetaToolDefinitions = async (
     normalizeCodeModeConfig(smartRoutingConfig.codeMode),
     availableTags,
   );
+};
+
+/** Meta-tool definitions for both base and progressive-disclosure modes, sharing one scope compute. */
+export const getSmartRoutingMetaToolDefinitionsPair = async (
+  group: string | undefined,
+): Promise<{ base: any[]; progressiveDisclosure: any[] }> => {
+  const smartRoutingConfig = await getSmartRoutingConfig();
+  const { scopeDescription, serversList, availableTags } = await computeSmartRoutingScope(
+    group,
+    smartRoutingConfig,
+  );
+  const codeMode = normalizeCodeModeConfig(smartRoutingConfig.codeMode);
+  return {
+    base: buildSmartRoutingMetaTools(
+      scopeDescription,
+      serversList,
+      false,
+      smartRoutingConfig.fullSchemaTopN,
+      codeMode,
+      availableTags,
+    ),
+    progressiveDisclosure: buildSmartRoutingMetaTools(
+      scopeDescription,
+      serversList,
+      true,
+      smartRoutingConfig.fullSchemaTopN,
+      codeMode,
+      availableTags,
+    ),
+  };
 };
 
 /**
@@ -1070,7 +1153,11 @@ export const handleSearchToolsRequest = async (
           }
 
           // Check if the tool is enabled in configuration
-          const tools = await filterToolsByConfigFn(server.name, [actualTool]);
+          const tools = await filterToolsByConfigFn(
+            server.name,
+            [actualTool],
+            storedConfig ?? null,
+          );
           if (tools.length > 0) {
             const toolConfig = findToolConfig(
               effectiveToolsConfig,
@@ -1169,12 +1256,24 @@ export const handleSearchToolsRequest = async (
       if (tool.name) {
         const serverName = tool.serverName;
         if (serverName) {
-          let tools = await filterToolsByConfigFn(serverName, [tool as Tool]);
+          const entry = entryByServerName.get(serverName);
+          let tools = await filterToolsByConfigFn(
+            serverName,
+            [tool as Tool],
+            entry ? (entry.storedConfig ?? null) : undefined,
+          );
           if (tools.length === 0) {
             return false;
           }
 
-          tools = await filterToolsByGroupFn(group, serverName, tools);
+          tools = await filterToolsByGroupFn(
+            group,
+            serverName,
+            tools,
+            serverConfigsByName.get(serverName),
+            { skipPolicy: true },
+          );
+          tools = await filterToolsByPolicy(policy, serverName, tools);
           return tools.length > 0;
         }
       }

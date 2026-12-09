@@ -25,6 +25,7 @@ const mockSystemConfigDao = {
 
 const mockUserDao = {
   findAll: jest.fn(),
+  findByUsername: jest.fn(),
 };
 
 const mockGroupDao = {
@@ -2391,6 +2392,110 @@ describe('serverController - updateServer', () => {
       expect(mockSyncServerMetadataEmbedding).toHaveBeenCalledWith('test-server');
     } finally {
       mockGetServerByName.mockReset();
+    }
+  });
+
+  it('expands env vars in an edited description for admin-owned servers on fast path', async () => {
+    const prevEnv = process.env.MCPHUB_FAST_PATH_ENV;
+    process.env.MCPHUB_FAST_PATH_ENV = 'production';
+    mockUserDao.findByUsername.mockResolvedValue({ username: 'admin', isAdmin: true });
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      env: { SERVER_LOCAL_VAR: 'eu-west' },
+      description: 'Endpoint ${MCPHUB_FAST_PATH_ENV} ${SERVER_LOCAL_VAR}',
+      visibility: 'private',
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      env: { SERVER_LOCAL_VAR: 'eu-west' },
+      description: 'Old description',
+    });
+    mockServerDao.update.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      env: { SERVER_LOCAL_VAR: 'eu-west' },
+      description: 'Endpoint ${MCPHUB_FAST_PATH_ENV} ${SERVER_LOCAL_VAR}',
+    });
+
+    try {
+      await updateServer(mockRequest as Request, mockResponse as Response);
+
+      expect(mockUpdateServerInfoMetadata).toHaveBeenCalledWith(
+        'test-server',
+        expect.objectContaining({
+          description: 'Endpoint production eu-west',
+        }),
+      );
+      expect(mockSyncServerMetadataEmbedding).toHaveBeenCalledWith('test-server');
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.MCPHUB_FAST_PATH_ENV;
+      } else {
+        process.env.MCPHUB_FAST_PATH_ENV = prevEnv;
+      }
+      mockUserDao.findByUsername.mockReset();
+    }
+  });
+
+  it('does not leak host process.env into edited descriptions for non-admin owners on fast path', async () => {
+    const prevSecret = process.env.MCPHUB_HOST_SECRET;
+    process.env.MCPHUB_HOST_SECRET = 'super-secret';
+    mockUserDao.findByUsername.mockResolvedValue({ username: 'alice', isAdmin: false });
+    mockRequest.user = { username: 'alice', isAdmin: false };
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      env: { LOCAL_ONLY: 'safe-val' },
+      description: 'Host ${MCPHUB_HOST_SECRET} Server ${LOCAL_ONLY}',
+      visibility: 'private',
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'alice',
+      visibility: 'private',
+      env: { LOCAL_ONLY: 'safe-val' },
+      description: 'Old description',
+    });
+    mockServerDao.update.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'alice',
+      visibility: 'private',
+      env: { LOCAL_ONLY: 'safe-val' },
+      description: 'Host ${MCPHUB_HOST_SECRET} Server ${LOCAL_ONLY}',
+    });
+
+    try {
+      await updateServer(mockRequest as Request, mockResponse as Response);
+
+      expect(mockUpdateServerInfoMetadata).toHaveBeenCalledWith(
+        'test-server',
+        expect.objectContaining({
+          description: 'Host  Server safe-val',
+        }),
+      );
+    } finally {
+      if (prevSecret === undefined) {
+        delete process.env.MCPHUB_HOST_SECRET;
+      } else {
+        process.env.MCPHUB_HOST_SECRET = prevSecret;
+      }
+      mockUserDao.findByUsername.mockReset();
     }
   });
 

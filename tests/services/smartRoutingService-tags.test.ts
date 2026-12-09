@@ -44,6 +44,7 @@ jest.mock('../../src/config/index.js', () => ({
 
 import {
   getSmartRoutingMetaToolDefinitions,
+  getSmartRoutingMetaToolDefinitionsPair,
   getSmartRoutingTools,
   handleSearchToolsRequest,
   initSmartRoutingService,
@@ -79,6 +80,8 @@ describe('smartRoutingService tag and server metadata filtering', () => {
   let serverConfigs: Record<string, any>;
   let serversList: any[];
   let disabledToolNames: Set<string>;
+  let mockFilterToolsByConfig: jest.Mock<any>;
+  let mockFilterToolsByGroup: jest.Mock<any>;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -139,10 +142,15 @@ describe('smartRoutingService tag and server metadata filtering', () => {
     mockFindById.mockImplementation(async (name: string) => serverConfigs[name] ?? null);
     mockSearchToolsByVector.mockResolvedValue([]);
 
+    mockFilterToolsByConfig = jest.fn(async (_serverName: string, tools: any[]) =>
+      tools.filter((t) => !disabledToolNames.has(t.name)),
+    );
+    mockFilterToolsByGroup = jest.fn(async (_group: any, _serverName: string, tools: any[]) => tools);
+
     initSmartRoutingService(
       () => serversList,
-      async (_serverName, tools) => tools.filter((t) => !disabledToolNames.has(t.name)),
-      async (_group, _serverName, tools) => tools,
+      mockFilterToolsByConfig,
+      mockFilterToolsByGroup,
     );
   });
 
@@ -221,6 +229,42 @@ describe('smartRoutingService tag and server metadata filtering', () => {
       expect(searchTool.description).toContain('Available tags: CRM, Sales');
       expect(searchTool.description).not.toContain('finance');
       expect(searchTool.description).not.toContain('ERP');
+    });
+
+    it('loads stored configs in a single findAll call and skips duplicate group policy checks on tools/list', async () => {
+      await getSmartRoutingTools('$smart');
+
+      expect(mockFindAllServers).toHaveBeenCalledTimes(1);
+      expect(mockFindById).not.toHaveBeenCalled();
+      expect(mockFilterToolsByConfig).toHaveBeenCalledWith(
+        'crm',
+        expect.any(Array),
+        serverConfigs.crm,
+      );
+      expect(mockFilterToolsByGroup).toHaveBeenCalledWith(
+        undefined,
+        'crm',
+        expect.any(Array),
+        undefined,
+        { skipPolicy: true },
+      );
+    });
+
+    it('computes base and progressiveDisclosure meta-tools in a single scope pass via getSmartRoutingMetaToolDefinitionsPair', async () => {
+      const pair = await getSmartRoutingMetaToolDefinitionsPair('$smart');
+
+      expect(mockFindAllServers).toHaveBeenCalledTimes(1);
+      expect(mockFindById).not.toHaveBeenCalled();
+      expect(pair.base.map((t) => t.name)).toEqual(['search_tools', 'call_tool']);
+      expect(pair.progressiveDisclosure.map((t) => t.name)).toEqual([
+        'search_tools',
+        'describe_tool',
+        'call_tool',
+      ]);
+      expect(pair.base[0].description).toContain('Available tags: CRM, ERP, finance, Sales');
+      expect(pair.progressiveDisclosure[0].description).toContain(
+        'Available tags: CRM, ERP, finance, Sales',
+      );
     });
   });
 
@@ -659,7 +703,8 @@ describe('smartRoutingService tag and server metadata filtering', () => {
       });
       const payload = parseSearchPayload(res);
 
-      expect(mockFindById).toHaveBeenCalledWith('crm');
+      expect(mockFindAllServers).toHaveBeenCalledTimes(1);
+      expect(mockFindById).not.toHaveBeenCalled();
       expect(payload.tools[0].tags).toEqual(['fresh-dao-tag']);
     });
 

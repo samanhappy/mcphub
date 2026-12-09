@@ -56,7 +56,7 @@ import {
 import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
-import appConfig, { getNameSeparator } from '../config/index.js';
+import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import {
   getBearerKeyDao,
@@ -78,6 +78,7 @@ import {
 import { disconnectUpstreamOAuth } from '../services/upstreamOAuthDisconnectService.js';
 import type { UpstreamOAuthDisconnectScope } from '../services/upstreamOAuthDisconnectService.js';
 import { refreshSharedOAuthAfterReload } from '../services/sharedOAuthFlowService.js';
+import { getServerEnvironment } from '../services/serverConfigEnvironment.js';
 import {
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
@@ -1419,7 +1420,7 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
         changedFieldAllowlist: SERVER_AUDIT_FIELDS,
       });
 
-      await runAfterTransactionCommit(() => {
+      await runAfterTransactionCommit(async () => {
         updateServerInfoVisibility(
           finalName,
           normalizedConfig.visibility ?? 'private',
@@ -1434,13 +1435,20 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
         const runtimeDescription = getServerByName(finalName)?.config?.description;
         const descriptionChanged =
           (existingServer.description ?? '').trim() !== (nextDescription ?? '').trim();
+        const expandedNextDescription =
+          descriptionChanged && typeof nextDescription === 'string'
+            ? expandEnvVars(
+                nextDescription,
+                await getServerEnvironment({ ...existingServer, ...updatedServer }),
+              )
+            : nextDescription;
         const metadata = {
           tags: normalizedConfig.tags,
           // Preserve an env-expanded runtime description when description was not edited so replica reconciliation stays identical.
           description:
             !descriptionChanged && nextDescription !== undefined && runtimeDescription !== undefined
               ? runtimeDescription
-              : nextDescription,
+              : expandedNextDescription,
           repositoryUrl: pick('repositoryUrl'),
           documentationUrl: pick('documentationUrl'),
         };
