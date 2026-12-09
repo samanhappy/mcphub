@@ -1,7 +1,7 @@
 import { isSkillsDeliveryMode, SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { getSmartRoutingNameError } from '../utils/smartRoutingPath.js';
 import { getGroupDao, getUserDao } from '../dao/index.js';
-import { validateGroupAccess } from '../utils/groupAccess.js';
+import { getGroupNameError, validateGroupAccess } from '../utils/groupAccess.js';
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger.js';
 import { recordAuditEvent } from '../services/auditService.js';
@@ -62,6 +62,8 @@ const isValidPinnedTools = (value: unknown): boolean => {
 };
 
 const PINNED_TOOLS_MESSAGE = 'Server pinnedTools must be an array of tool names';
+
+const trimGroupName = <T>(name: T): T => (typeof name === 'string' ? (name.trim() as T) : name);
 
 const validateGroupServersConfig = (servers: unknown): string | null => {
   if (servers === undefined) {
@@ -177,7 +179,6 @@ export const getGroup = async (req: Request, res: Response): Promise<void> => {
 export const createNewGroup = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
-      name,
       description,
       instructions,
       skillsDelivery,
@@ -186,6 +187,7 @@ export const createNewGroup = async (req: Request, res: Response): Promise<void>
       sharedWithUsers,
       sharedWithUserGroups,
     } = req.body;
+    const name = trimGroupName(req.body.name);
     const accessError =
       getSmartRoutingNameError(name) ||
       validateGroupAccess({ visibility, sharedWithUsers, sharedWithUserGroups }) ||
@@ -195,11 +197,16 @@ export const createNewGroup = async (req: Request, res: Response): Promise<void>
       res.status(400).json({ success: false, message: accessError });
       return;
     }
-    if (!name) {
+    if (name === undefined || name === null) {
       res.status(400).json({
         success: false,
         message: 'Group name is required',
       });
+      return;
+    }
+    const nameError = getGroupNameError(name);
+    if (nameError) {
+      res.status(400).json({ success: false, message: nameError });
       return;
     }
 
@@ -282,8 +289,12 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
 
     // Helper function to validate a single group configuration
     const validateGroupConfig = (group: AddGroupRequest): { valid: boolean; message?: string } => {
-      if (!group.name || typeof group.name !== 'string') {
-        return { valid: false, message: 'Group name is required and must be a string' };
+      if (group.name === undefined || group.name === null) {
+        return { valid: false, message: 'Group name is required' };
+      }
+      const nameError = getGroupNameError(group.name);
+      if (nameError) {
+        return { valid: false, message: nameError };
       }
 
       if (group.description !== undefined && typeof group.description !== 'string') {
@@ -361,7 +372,8 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
     const currentUser = (req as any).user;
     const defaultOwner = currentUser?.username || 'admin';
 
-    for (const groupData of groups) {
+    for (const rawGroupData of groups) {
+      const groupData = { ...rawGroupData, name: trimGroupName(rawGroupData.name) };
       const {
         name,
         description,
@@ -463,7 +475,6 @@ export const updateExistingGroup = async (req: Request, res: Response): Promise<
   try {
     const { id } = req.params;
     const {
-      name,
       description,
       instructions,
       skillsDelivery,
@@ -472,11 +483,13 @@ export const updateExistingGroup = async (req: Request, res: Response): Promise<
       sharedWithUsers,
       sharedWithUserGroups,
     } = req.body;
+    const name = trimGroupName(req.body.name);
     const accessError =
       getSmartRoutingNameError(name) ||
       validateGroupAccess({ visibility, sharedWithUsers, sharedWithUserGroups }) ||
       getInstructionsError(instructions) ||
-      getSkillsDeliveryError(skillsDelivery);
+      getSkillsDeliveryError(skillsDelivery) ||
+      (name !== undefined ? getGroupNameError(name) : undefined);
     if (accessError) {
       res.status(400).json({ success: false, message: accessError });
       return;

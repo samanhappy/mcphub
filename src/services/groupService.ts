@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { validateGroupAccess } from '../utils/groupAccess.js';
+import { getGroupNameError, validateGroupAccess } from '../utils/groupAccess.js';
 import { IGroup, IGroupServerConfig } from '../types/index.js';
 import {
   broadcastToolListChanged,
@@ -166,6 +166,9 @@ export const createGroup = async (
     'visibility' | 'sharedWithUsers' | 'sharedWithUserGroups' | 'instructions' | 'skillsDelivery'
   > = {},
 ): Promise<IGroup | null> => {
+  if (getGroupNameError(name)) return null;
+  name = name.trim();
+
   return withDatabaseSavepoint(async () => {
     const groupDao = getGroupDao();
 
@@ -216,8 +219,13 @@ export const updateGroup = async (id: string, data: Partial<IGroup>): Promise<IG
       return null;
     }
 
+    if (data.name !== undefined) {
+      if (getGroupNameError(data.name)) return null;
+      data = { ...data, name: data.name.trim() };
+    }
+
     // Check for name uniqueness if name is being updated
-    if (data.name && data.name !== existingGroup.name) {
+    if (data.name !== undefined && data.name !== existingGroup.name) {
       const groupWithName = await groupDao.findByName(data.name);
       if (groupWithName) {
         return null;
