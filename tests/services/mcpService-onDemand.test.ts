@@ -259,6 +259,25 @@ describe('startOnDemand lifecycle', () => {
     if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
   });
 
+  it('keeps an on-demand server running when idleTimeoutMs exceeds the timer range', async () => {
+    // Node runs a timer whose delay is above 2^31 - 1 ms after 1 ms instead.
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs: 30 * 24 * 60 * 60 * 1000 };
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({ config });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+
+    await mcpService.handleCallToolRequest(
+      { params: { name: 'demo::ping', arguments: {} } },
+      { sessionId: 'session-1' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(serverInfo.status).toBe('connected');
+
+    if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
+  });
+
   it('does not treat a reconnected on-demand runtime as ready', async () => {
     // reconnectServer closes the client before rebuilding the entry; a stale
     // `status: 'connected'` would make ensureServerReady return immediately and
