@@ -21,13 +21,19 @@ describe('mcphub CLI dispatcher', () => {
   let server: http.Server;
   let baseUrl: string;
   let requests: string[];
+  let bodies: unknown[];
   let homeDir: string;
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       requests.push(`${req.method} ${req.url}`);
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ success: true, data: {} }));
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        if (raw) bodies.push(JSON.parse(raw));
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: true, data: {} }));
+      });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -39,6 +45,7 @@ describe('mcphub CLI dispatcher', () => {
 
   beforeEach(() => {
     requests = [];
+    bodies = [];
     homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-cli-main-'));
   });
 
@@ -95,6 +102,41 @@ describe('mcphub CLI dispatcher', () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('mcphub servers <subcommand>');
     expect(result.stderr).toBe('');
+  }, 30000);
+
+  // `--arg` is opaque for `servers add`: its value may be a wrapped CLI's own
+  // flag, `--help` included, so it must not be read as a help request.
+  it.each([['--help'], ['-h']])(
+    'adds the server when %s is the value of `servers add --arg`',
+    async (helpFlag) => {
+      const result = await runCli([
+        'servers',
+        'add',
+        'x',
+        '--type',
+        'stdio',
+        '--command',
+        'npx',
+        '--arg',
+        helpFlag,
+      ]);
+
+      expect(result.code).toBe(0);
+      expect(result.stdout).not.toContain('mcphub servers <subcommand>');
+      expect(requests).toEqual(['POST /api/servers']);
+      expect(bodies).toEqual([
+        { name: 'x', config: expect.objectContaining({ command: 'npx', args: [helpFlag] }) },
+      ]);
+    },
+    30000,
+  );
+
+  it('still prints servers help for `servers add x --arg foo --help`', async () => {
+    const result = await runCli(['servers', 'add', 'x', '--arg', 'foo', '--help']);
+
+    expect(requests).toEqual([]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('mcphub servers <subcommand>');
   }, 30000);
 
   it('still runs the command when the help flag only appears after `--`', async () => {
