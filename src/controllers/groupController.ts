@@ -1,7 +1,7 @@
 import { isSkillsDeliveryMode, SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { getSmartRoutingNameError } from '../utils/smartRoutingPath.js';
 import { getGroupDao, getUserDao } from '../dao/index.js';
-import { validateGroupAccess } from '../utils/groupAccess.js';
+import { getGroupNameError, validateGroupAccess } from '../utils/groupAccess.js';
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger.js';
 import { recordAuditEvent } from '../services/auditService.js';
@@ -62,12 +62,6 @@ const isValidPinnedTools = (value: unknown): boolean => {
 };
 
 const PINNED_TOOLS_MESSAGE = 'Server pinnedTools must be an array of tool names';
-
-const GROUP_NAME_MESSAGE = 'Group name must be a non-empty string';
-
-// Group names are routed as /mcp/:group, so an empty or non-string name would leave the group unreachable.
-const getGroupNameError = (name: unknown): string | undefined =>
-  typeof name === 'string' && name.trim() !== '' ? undefined : GROUP_NAME_MESSAGE;
 
 const trimGroupName = <T>(name: T): T => (typeof name === 'string' ? (name.trim() as T) : name);
 
@@ -295,6 +289,9 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
 
     // Helper function to validate a single group configuration
     const validateGroupConfig = (group: AddGroupRequest): { valid: boolean; message?: string } => {
+      if (group.name === undefined || group.name === null) {
+        return { valid: false, message: 'Group name is required' };
+      }
       const nameError = getGroupNameError(group.name);
       if (nameError) {
         return { valid: false, message: nameError };

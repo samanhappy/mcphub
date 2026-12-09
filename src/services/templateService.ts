@@ -19,6 +19,7 @@ import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { getPrivilegedServerConfigError, isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersistence.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
+import { getGroupNameError } from '../utils/groupAccess.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
 import { getDataService } from './services.js';
@@ -681,11 +682,23 @@ export async function importTemplate(
   let groupsSkipped = 0;
 
   for (const groupDef of template.groups) {
-    const existingGroup = await groupDao.findByName(groupDef.name);
+    const nameError = getGroupNameError(groupDef.name);
+    if (nameError) {
+      details.push({
+        type: 'group',
+        name: typeof groupDef.name === 'string' ? groupDef.name : '',
+        action: 'failed',
+        message: nameError,
+      });
+      continue;
+    }
+    const groupName = groupDef.name.trim();
+
+    const existingGroup = await groupDao.findByName(groupName);
     if (existingGroup) {
       details.push({
         type: 'group',
-        name: groupDef.name,
+        name: groupName,
         action: 'skipped',
         message: 'Group already exists',
       });
@@ -695,19 +708,19 @@ export async function importTemplate(
 
     try {
       const result = await createGroup(
-        groupDef.name,
+        groupName,
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
         { skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
-        details.push({ type: 'group', name: groupDef.name, action: 'created' });
+        details.push({ type: 'group', name: groupName, action: 'created' });
         groupsCreated++;
       } else {
         details.push({
           type: 'group',
-          name: groupDef.name,
+          name: groupName,
           action: 'failed',
           message: 'Failed to create group',
         });
@@ -715,7 +728,7 @@ export async function importTemplate(
     } catch (error) {
       details.push({
         type: 'group',
-        name: groupDef.name,
+        name: groupName,
         action: 'failed',
         message: error instanceof Error ? error.message : 'Unknown error',
       });

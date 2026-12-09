@@ -97,6 +97,18 @@ describe('groupController name validation', () => {
     expect(updateGroup).toHaveBeenCalledWith('g1', { description: 'd' });
   });
 
+  it('reports a missing name in a batch create as required', async () => {
+    const res = mockResponse();
+    await batchCreateGroups({ body: { groups: [{}, { name: null }] } } as Request, res);
+
+    const body = (res.json as jest.Mock).mock.calls[0][0];
+    expect(body.results).toEqual([
+      { name: 'unknown', success: false, message: 'Group name is required' },
+      { name: 'unknown', success: false, message: 'Group name is required' },
+    ]);
+    expect(createGroup).not.toHaveBeenCalled();
+  });
+
   it('rejects whitespace-only names and trims valid ones in a batch create', async () => {
     const res = mockResponse();
     await batchCreateGroups(
