@@ -14,7 +14,7 @@ import {
 // same name would be silently shadowed at list time and the staging tool
 // disabled (#1056, R12).
 import { STAGING_TOOL_PREFIX } from '../services/fileStaging/tools.js';
-import { ServerConfig } from '../types/index.js';
+import { ServerConfig, GraphQLOperationConfig } from '../types/index.js';
 import { logger } from './logger.js';
 
 const trimToUndefined = (value?: string): string | undefined => {
@@ -438,6 +438,71 @@ const normalizeOpenApi = (
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 };
 
+const normalizeGraphQl = (
+  graphql?: ServerConfig['graphql'],
+): ServerConfig['graphql'] | undefined => {
+  if (!graphql) {
+    return undefined;
+  }
+
+  const normalized: NonNullable<ServerConfig['graphql']> = {};
+
+  const schema = trimToUndefined(graphql.schema);
+  const schemaPath = trimToUndefined(graphql.schemaPath);
+  const root = trimToUndefined(graphql.root);
+  const passthroughHeaders = normalizeStringArray(graphql.passthroughHeaders);
+
+  if (schema) {
+    normalized.schema = schema;
+  }
+
+  if (schemaPath) {
+    normalized.schemaPath = schemaPath;
+  }
+
+  if (root) {
+    normalized.root = root;
+  }
+
+  if (graphql.security) {
+    normalized.security = graphql.security;
+  }
+
+  if (passthroughHeaders) {
+    normalized.passthroughHeaders = passthroughHeaders;
+  }
+
+  // An entry that names neither a document nor a path is not an operation; it is
+  // dropped here so the client reports "exactly one of" against what was stored
+  // rather than against an empty placeholder.
+  const operations = Array.isArray(graphql.operations)
+    ? graphql.operations
+        .map((operation) => {
+          const entry: GraphQLOperationConfig = {};
+          const document = trimToUndefined(operation?.document);
+          const operationPath = trimToUndefined(operation?.path);
+          const description = trimToUndefined(operation?.description);
+          if (document) {
+            entry.document = document;
+          }
+          if (operationPath) {
+            entry.path = operationPath;
+          }
+          if (description) {
+            entry.description = description;
+          }
+          return entry;
+        })
+        .filter((entry) => Object.keys(entry).length > 0)
+    : undefined;
+
+  if (operations?.length) {
+    normalized.operations = operations;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+};
+
 const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']> | undefined => {
   if (config.type) {
     return config.type;
@@ -445,6 +510,10 @@ const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']
 
   if (config.openapi?.url || config.openapi?.schema) {
     return 'openapi';
+  }
+
+  if (config.graphql?.schema || config.graphql?.schemaPath || config.graphql?.operations?.length) {
+    return 'graphql';
   }
 
   if (config.url) {
@@ -565,6 +634,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     );
   }
   const openapi = normalizeOpenApi(config.openapi);
+  const graphql = normalizeGraphQl(config.graphql);
   if (normalizedType === 'openapi' && oauth?.identityMode === 'personal') {
     if (
       !oauth.clientId ||
@@ -688,6 +758,21 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     return normalized;
   }
 
+  if (normalizedType === 'graphql') {
+    normalized.url = url;
+    normalized.command = undefined;
+    normalized.args = undefined;
+    normalized.env = undefined;
+    normalized.headers = headers;
+    normalized.passthroughHeaders = undefined;
+    normalized.oauth = undefined;
+    normalized.enableKeepAlive = undefined;
+    normalized.keepAliveInterval = undefined;
+    normalized.openapi = undefined;
+    normalized.graphql = graphql;
+    return normalized;
+  }
+
   if (normalizedType === 'sse' || normalizedType === 'streamable-http') {
     const keepAliveEnabled = config.enableKeepAlive === true;
 
@@ -714,6 +799,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   normalized.enableKeepAlive = undefined;
   normalized.keepAliveInterval = undefined;
   normalized.openapi = undefined;
+  normalized.graphql = undefined;
 
   return normalized;
 };

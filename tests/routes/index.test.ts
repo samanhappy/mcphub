@@ -22,6 +22,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   createServer: routeHandler,
   batchCreateServers: routeHandler,
   previewOpenApiToolStatsHandler: routeHandler,
+  previewGraphQLToolStatsHandler: routeHandler,
   updateServer: routeHandler,
   deleteServer: routeHandler,
   toggleServer: routeHandler,

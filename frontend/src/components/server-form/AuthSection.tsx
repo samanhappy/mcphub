@@ -12,6 +12,7 @@ import {
   SectionCard,
 } from './FormPrimitives';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { GraphQLAuthFields } from './GraphQLAuthFields';
 
 interface AuthSectionProps {
   formData: ServerFormData;
@@ -92,6 +93,16 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
       })}
     </div>
   );
+
+  if (serverType === 'graphql') {
+    return (
+      <GraphQLAuthFields
+        formData={formData}
+        setFormData={setFormData}
+        onFieldMutated={onFieldMutated}
+      />
+    );
+  }
 
   if (serverType === 'openapi') {
     return (

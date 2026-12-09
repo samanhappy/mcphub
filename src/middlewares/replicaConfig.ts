@@ -49,6 +49,7 @@ const isConfigurationPath = (rawPath: string): boolean => {
   if (
     /^\/servers\/[^/]+\/(reload|reinstall|oauth)(\/|$)/.test(path) ||
     path === '/servers/openapi/tool-stats' ||
+    path === '/servers/graphql/tool-stats' ||
     path === '/resources/read'
   )
     return false;

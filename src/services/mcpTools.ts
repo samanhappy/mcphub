@@ -1155,6 +1155,89 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           });
         }
 
+        // Handle GraphQL servers: the client returns the raw response body and
+        // flags a GraphQL `errors` array, so a partial result is reported as an
+        // error instead of being mistaken for success (#1657).
+        if (targetServerInfo.graphqlClient) {
+          const cleanToolName = normalizeToolNameForServer(targetServerInfo.name, tool.name);
+          const finalArgs = toolArgs && typeof toolArgs === 'object' ? toolArgs : {};
+
+          logger.log('Invoking GraphQL tool', {
+            toolName: cleanToolName,
+            serverName: targetServerInfo.name,
+            arguments: summarizeArgumentsForLogging(finalArgs),
+          });
+
+          let passthroughHeaders: Record<string, string> | undefined;
+          const requestHeaders = extra?.headers
+            ? extra.headers
+            : RequestContextService.getInstance().getHeaders();
+
+          if (requestHeaders && targetServerInfo.config?.graphql?.passthroughHeaders) {
+            passthroughHeaders = {};
+            for (const headerName of targetServerInfo.config.graphql.passthroughHeaders) {
+              if (!isSafePassthroughHeader(headerName)) continue;
+              const headerValue =
+                requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
+              if (headerValue) {
+                passthroughHeaders[headerName] = Array.isArray(headerValue)
+                  ? headerValue[0]
+                  : String(headerValue);
+              }
+            }
+          }
+
+          await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName);
+          const result = await targetServerInfo.graphqlClient.callTool(
+            cleanToolName,
+            withoutHiddenArguments(targetServerInfo, cleanToolName, finalArgs),
+            passthroughHeaders,
+          );
+          await settleHostedIfNeeded({
+            success: true,
+            requestContent: finalArgs,
+            responseContent: result.body,
+          });
+
+          logger.log('GraphQL tool invocation result', {
+            serverName: targetServerInfo.name,
+            toolName: cleanToolName,
+            result: summarizeToolResultForLogging(result.body),
+          });
+
+          const duration = Date.now() - startTime;
+          await activityLogger.logToolCall({
+            policy: policyAudit,
+            server: targetServerInfo.name,
+            tool: cleanToolName,
+            duration,
+            status: result.hasErrors ? 'error' : 'success',
+            input: finalArgs,
+            output: result.body,
+            group,
+            username,
+            keyId,
+            keyName,
+            sourceIp,
+            hasCredentialTemplate: hasPersonalAuthentication(targetServerInfo.config),
+          });
+
+          const wrappedGraphQLResult = {
+            content: [{ type: 'text', text: JSON.stringify(result.body) }],
+            ...(result.hasErrors ? { isError: true } : {}),
+          };
+          if (extra?.codeModeSkipCompression === true) {
+            return wrappedGraphQLResult;
+          }
+          return await maybeCompressToolResult(wrappedGraphQLResult, {
+            serverName: targetServerInfo.name,
+            toolName: cleanToolName,
+            group,
+            disableResultCompression: getServerToolConfig(targetServerInfo, tool)
+              ?.disableResultCompression,
+          });
+        }
+
         // Call the tool on the target server (MCP servers)
         // For servers with perSessionClient: true, use a per-session dedicated client
         let isolatedCtx: IsolatedClientContext | undefined;
@@ -1419,6 +1502,86 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
                 text: JSON.stringify(result),
               },
             ],
+          },
+          {
+            serverName: serverInfo.name,
+            toolName: cleanToolName,
+            group,
+            disableResultCompression: getServerToolConfig(serverInfo, tool)?.disableResultCompression,
+          },
+        );
+      }
+
+      // Handle GraphQL servers: the raw response body is returned and a GraphQL
+      // `errors` array marks the result as an error (#1657).
+      if (serverInfo.graphqlClient) {
+        const cleanToolName = normalizeToolNameForServer(serverInfo.name, tool.name);
+        const finalArgs = request.params.arguments || {};
+
+        logger.log('Invoking GraphQL tool', {
+          toolName: cleanToolName,
+          serverName: serverInfo.name,
+          arguments: summarizeArgumentsForLogging(finalArgs),
+        });
+
+        let passthroughHeaders: Record<string, string> | undefined;
+        const requestHeaders = extra?.headers
+          ? extra.headers
+          : RequestContextService.getInstance().getHeaders();
+
+        if (requestHeaders && serverInfo.config?.graphql?.passthroughHeaders) {
+          passthroughHeaders = {};
+          for (const headerName of serverInfo.config.graphql.passthroughHeaders) {
+            if (!isSafePassthroughHeader(headerName)) continue;
+            const headerValue =
+              requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
+            if (headerValue) {
+              passthroughHeaders[headerName] = Array.isArray(headerValue)
+                ? headerValue[0]
+                : String(headerValue);
+            }
+          }
+        }
+
+        await reserveHostedIfNeeded(serverInfo.name, cleanToolName);
+        const result = await serverInfo.graphqlClient.callTool(
+          cleanToolName,
+          withoutHiddenArguments(serverInfo, cleanToolName, finalArgs),
+          passthroughHeaders,
+        );
+        await settleHostedIfNeeded({
+          success: true,
+          requestContent: finalArgs,
+          responseContent: result.body,
+        });
+
+        logger.log('GraphQL tool invocation result', {
+          serverName: serverInfo.name,
+          toolName: cleanToolName,
+          result: summarizeToolResultForLogging(result.body),
+        });
+
+        const duration = Date.now() - startTime;
+        await activityLogger.logToolCall({
+          policy: policyAudit,
+          server: serverInfo.name,
+          tool: cleanToolName,
+          duration,
+          status: result.hasErrors ? 'error' : 'success',
+          input: request.params.arguments,
+          output: result.body,
+          group,
+          username,
+          keyId,
+          keyName,
+          sourceIp,
+          hasCredentialTemplate: hasPersonalAuthentication(serverInfo.config),
+        });
+
+        return await maybeCompressToolResult(
+          {
+            content: [{ type: 'text', text: JSON.stringify(result.body) }],
+            ...(result.hasErrors ? { isError: true } : {}),
           },
           {
             serverName: serverInfo.name,

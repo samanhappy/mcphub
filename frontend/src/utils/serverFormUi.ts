@@ -2,7 +2,7 @@ import type { ServerConfig, ServerFormData } from '../types';
 import { isValidServerName } from './serverName';
 import { parseOAuthRelayForm } from './oauthRelayForm';
 
-export type ServerType = 'stdio' | 'sse' | 'streamable-http' | 'openapi';
+export type ServerType = 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
 
 export type ServerFormTab = 'connection' | 'auth' | 'access' | 'runtime';
 
@@ -20,7 +20,8 @@ export interface ServerFormValidationIssue {
 }
 
 export const getAvailableServerFormTabs = (serverType: ServerType): ServerFormTab[] => {
-  if (serverType === 'openapi') {
+  // Neither source has an MCP transport, so the runtime tab has nothing to show.
+  if (serverType === 'openapi' || serverType === 'graphql') {
     return ['connection', 'auth', 'access'];
   }
   return ['connection', 'auth', 'access', 'runtime'];
@@ -58,6 +59,10 @@ export const getServerFormConfiguredTabs = ({
       Boolean(formData.openapi?.specSecurityType && formData.openapi.specSecurityType !== 'none') ||
       Boolean(formData.openapi?.cookieSession) ||
       Boolean(formData.openapi?.passthroughHeaders?.trim());
+  } else if (serverType === 'graphql') {
+    auth =
+      Boolean(formData.graphql?.securityType && formData.graphql.securityType !== 'none') ||
+      Boolean(formData.graphql?.passthroughHeaders?.trim());
   } else {
     const oauth = formData.oauth;
     const hasOAuth =
@@ -79,7 +84,7 @@ export const getServerFormConfiguredTabs = ({
     (formData.credentialTemplate?.length ?? 0) > 0;
 
   let runtime = false;
-  if (serverType !== 'openapi') {
+  if (serverType !== 'openapi' && serverType !== 'graphql') {
     const opts = formData.options;
     const hasCustomOptions =
       (opts?.timeout !== undefined && opts.timeout !== 60000) ||
@@ -152,6 +157,64 @@ export const validateServerForm = ({
         messageKey: 'server.validationUrlRequired',
         focusId: 'server-url',
       };
+    }
+  } else if (serverType === 'graphql') {
+    if (!isValidHttpUrl(formData.graphql?.endpoint || '')) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationGraphQLEndpointRequired',
+        focusId: 'graphql-endpoint',
+      };
+    }
+    const operations = formData.graphql?.operations ?? [];
+    const usesFileSource =
+      formData.graphql?.schemaInputMode === 'path' ||
+      operations.some((operation) => operation.inputMode === 'path');
+    if (usesFileSource && !formData.graphql?.root?.trim()) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationGraphQLRootRequired',
+        focusId: 'graphql-root',
+      };
+    }
+    if (formData.graphql?.schemaInputMode === 'path') {
+      if (!formData.graphql.schemaPath?.trim()) {
+        return {
+          tab: 'connection',
+          messageKey: 'server.validationGraphQLSchemaPathRequired',
+          focusId: 'graphql-schema-path',
+        };
+      }
+    } else if (!formData.graphql?.schema?.trim()) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationGraphQLSchemaRequired',
+        focusId: 'graphql-schema',
+      };
+    }
+    if (operations.length === 0) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationGraphQLOperationsRequired',
+        focusId: 'graphql-operations',
+      };
+    }
+    for (let i = 0; i < operations.length; i += 1) {
+      const operation = operations[i];
+      const missing =
+        operation.inputMode === 'path'
+          ? !operation.path?.trim()
+          : !operation.document?.trim();
+      if (missing) {
+        return {
+          tab: 'connection',
+          messageKey:
+            operation.inputMode === 'path'
+              ? 'server.validationGraphQLOperationPathRequired'
+              : 'server.validationGraphQLOperationRequired',
+          focusId: `graphql-operation-${i}`,
+        };
+      }
     }
   } else if (serverType === 'openapi') {
     if (formData.openapi?.inputMode === 'schema') {
@@ -245,7 +308,7 @@ export const validateServerForm = ({
   // Runtime & Advanced validations
   // Preserve unchanged stored numeric settings so editing unrelated fields
   // (e.g. description or visibility) never blocks valid persisted configs.
-  if (serverType !== 'openapi') {
+  if (serverType !== 'openapi' && serverType !== 'graphql') {
     const timeout = formData.options?.timeout;
     const isUnchangedTimeout =
       timeout !== undefined && initialConfig?.options?.timeout === timeout;

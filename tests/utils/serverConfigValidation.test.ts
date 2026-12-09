@@ -45,6 +45,18 @@ describe('isPrivilegedServerConfig', () => {
       false,
     );
   });
+
+  it('allows a GraphQL server with inline documents', () => {
+    expect(
+      isPrivilegedServerConfig(
+        config({
+          type: 'graphql',
+          url: 'https://x/graphql',
+          graphql: { schema: 'type Query { ok: Boolean }', operations: [{ document: 'query A { ok }' }] },
+        }),
+      ),
+    ).toBe(false);
+  });
 });
 
 describe('per-user allowStdioInstall permission checks', () => {
@@ -95,6 +107,28 @@ describe('per-user allowStdioInstall permission checks', () => {
     {
       type: 'openapi' as const,
       openapi: { url: 'https://example.com/openapi.json', passthroughHeaders: ['X-Tenant'] },
+    },
+    {
+      type: 'graphql' as const,
+      url: 'https://example.com/graphql',
+      graphql: {
+        schema: 'type Query { ok: Boolean }',
+        operations: [{ document: 'query A { ok }' }],
+        passthroughHeaders: ['X-Tenant'],
+      },
+    },
+    {
+      type: 'graphql' as const,
+      url: 'https://example.com/graphql',
+      graphql: { schemaPath: 'schema.graphql', root: '/srv/graphql' },
+    },
+    {
+      type: 'graphql' as const,
+      url: 'https://example.com/graphql',
+      graphql: {
+        schema: 'type Query { ok: Boolean }',
+        operations: [{ path: 'ops/find.graphql' }],
+      },
     },
     {
       type: 'streamable-http' as const,

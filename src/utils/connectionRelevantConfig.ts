@@ -46,6 +46,7 @@ export const CONNECTION_RELEVANT_CONFIG_FIELDS = [
   'options',
   'oauth',
   'openapi',
+  'graphql',
   'perSessionClient',
   'credentialTemplate',
   'staging',

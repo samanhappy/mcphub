@@ -208,6 +208,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             options: Object.keys(options).length > 0 ? options : config.options,
             oauth: config.oauth,
             openapi: config.openapi,
+            graphql: config.graphql,
             passthroughHeaders: config.passthroughHeaders,
             perSessionClient: config.perSessionClient,
             credentialTemplate: config.credentialTemplate,

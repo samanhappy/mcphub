@@ -122,6 +122,7 @@ export class ServerDaoDbImpl implements ServerDao {
       oauth: entity.oauth,
       proxy: entity.proxy,
       openapi: entity.openapi,
+      graphql: entity.graphql,
       passthroughHeaders: entity.passthroughHeaders,
       perSessionClient: entity.perSessionClient,
       credentialTemplate: entity.credentialTemplate,
@@ -183,6 +184,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('oauth');
     assignNullable('proxy');
     assignNullable('openapi');
+    assignNullable('graphql');
     assignNullable('passthroughHeaders');
     assignNullable('perSessionClient');
     assignNullable('credentialTemplate');
@@ -330,6 +332,7 @@ export class ServerDaoDbImpl implements ServerDao {
     oauth?: Record<string, any>;
     proxy?: Record<string, any>;
     openapi?: Record<string, any>;
+    graphql?: Record<string, any>;
     passthroughHeaders?: string[];
     protocolNegotiation?: ServerConfig['protocolNegotiation'];
     perSessionClient?: boolean;
@@ -348,7 +351,7 @@ export class ServerDaoDbImpl implements ServerDao {
     return {
       id: server.id,
       name: server.name,
-      type: server.type as 'stdio' | 'sse' | 'streamable-http' | 'openapi' | undefined,
+      type: server.type as 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined,
       description: server.description,
       tags: readStoredServerTags(server.name, server.tags),
       repositoryUrl: readStoredMetadataUrl(server.name, 'repositoryUrl', server.repositoryUrl),
@@ -380,6 +383,7 @@ export class ServerDaoDbImpl implements ServerDao {
       oauth: server.oauth,
       proxy: server.proxy,
       openapi: server.openapi,
+      graphql: server.graphql,
       passthroughHeaders: server.passthroughHeaders,
       perSessionClient: server.perSessionClient,
       credentialTemplate: server.credentialTemplate,

@@ -124,14 +124,17 @@ import { Card, Cards } from 'mintlify';
   ```
   - `name` (string, 必填): 服务器的唯一名称。
   - `config` (object, 必填): 服务器配置对象。
-    - `type` (string): `stdio`、`sse`、`streamable-http` 或 `openapi`。
+    - `type` (string): `stdio`、`sse`、`streamable-http`、`openapi` 或 `graphql`。
     - `command` (string): `stdio` 类型要执行的命令。
     - `args` (array of strings): 命令的参数。
-    - `url` (string): `sse`、`streamable-http` 或 `openapi` 类型的 URL。
+    - `url` (string): `sse`、`streamable-http`、`openapi` 或 `graphql` 类型的 URL。
     - `openapi` (object): OpenAPI 配置。
       - `url` (string): OpenAPI 模式的 URL。
       - `schema` (object): OpenAPI 模式对象本身。
-    - `headers` (object): `sse`、`streamable-http` 和 `openapi` 类型请求要发送的标头。
+    - `graphql` (object): GraphQL 配置，参见 [MCP 设置](/zh/configuration/mcp-settings#type-graphql)。
+      - `schema` (string): 内联 schema 文档（SDL），也可使用 `schemaPath` 配合 `root`。
+      - `operations` (array): 预定义的具名查询操作，每项使用 `document` 或 `path`。
+    - `headers` (object): `sse`、`streamable-http`、`openapi` 和 `graphql` 类型请求要发送的标头。
     - `keepAliveInterval` (number): 远端服务健康检查的间隔（毫秒）。默认为 60000。
     - `enableKeepAlive` (boolean): 是否为远端服务启用周期性健康检查。已断连的远端服务始终会通过有上限的指数退避和随机抖动自动重连。
     - `owner` (string): 服务器的所有者。默认为当前用户或“admin”。

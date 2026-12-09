@@ -211,6 +211,7 @@ import {
   enqueueToolRemoval,
 } from './embeddingSyncScheduler.js';
 import { OpenAPIClient } from '../clients/openapi.js';
+import { GraphQLClient } from '../clients/graphql.js';
 import { RequestContextService } from './requestContextService.js';
 import { getDataService } from './services.js';
 import {
@@ -1821,15 +1822,15 @@ export interface ServerConnectionStats {
 // Normalize and infer server type for safe client display
 const normalizeServerType = (
   type?: string,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
   if (!type) return undefined;
-  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi'];
+  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'];
   return allowed.includes(type) ? (type as any) : undefined;
 };
 
 const inferServerType = (
   conf?: ServerConfig,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
   if (!conf) return undefined;
 
   const normalized = normalizeServerType(conf.type);
@@ -1838,6 +1839,11 @@ const inferServerType = (
   // OpenAPI configs should be treated as openapi even when type is omitted
   if (conf.openapi?.url || conf.openapi?.schema) {
     return 'openapi';
+  }
+
+  // Same for GraphQL: the presence of a graphql block is what makes it one
+  if (conf.graphql?.schema || conf.graphql?.schemaPath || conf.graphql?.operations?.length) {
+    return 'graphql';
   }
 
   // Streamable HTTP must be explicit; otherwise, fall back to SSE when URL is present
@@ -2826,6 +2832,88 @@ export const initializeClientsFromSettings = async (
 
       let transport: any;
       let openApiClient;
+      if (expandedConf.type === 'graphql') {
+        const serverInfo: ServerInfo = {
+          name,
+          owner: expandedConf.owner,
+          visibility: expandedConf.visibility,
+          sharedWithUserGroups: expandedConf.sharedWithUserGroups,
+          sharedWithUsers: expandedConf.sharedWithUsers,
+          status: 'connecting',
+          error: null,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: expandedConf.enabled === undefined ? true : expandedConf.enabled,
+          config: expandedConf,
+        };
+        nextServerInfos.push(serverInfo);
+
+        try {
+          const graphqlClient = new GraphQLClient(expandedConf, {
+            persistOAuth2Token: async (oauth2) => {
+              const graphqlConfig = {
+                ...(expandedConf.graphql || {}),
+                security: {
+                  ...(expandedConf.graphql?.security || { type: 'oauth2' as const }),
+                  type: 'oauth2' as const,
+                  oauth2: { ...oauth2 },
+                },
+              };
+
+              expandedConf.graphql = graphqlConfig;
+              serverInfo.config = { ...expandedConf, graphql: graphqlConfig };
+
+              await getServerDao().update(name, { graphql: graphqlConfig });
+            },
+          });
+
+          logger.log(`Initializing GraphQL server: ${name}...`);
+          await graphqlClient.initialize();
+
+          const mcpTools: Tool[] = graphqlClient.getTools().map((tool) => ({
+            name: `${name}${getNameSeparator()}${tool.name}`,
+            description: tool.description,
+            inputSchema: cleanInputSchema(tool.inputSchema),
+          }));
+
+          serverInfo.status = 'connected';
+          serverInfo.tools = mcpTools;
+          serverInfo.graphqlClient = graphqlClient;
+
+          for (const warning of graphqlClient.getWarnings()) {
+            logger.warn(`GraphQL server '${name}': ${warning}`);
+          }
+          logger.log(
+            `Successfully initialized GraphQL server: ${name} with ${mcpTools.length} tools`,
+          );
+
+          broadcastToolListChanged();
+
+          syncToolsAsVectorEmbeddings(name, mcpTools, {
+            reportProgress: options?.reportEmbeddingProgress === true && serverName === name,
+          }).catch((error) => {
+            logger.warn(
+              `[EMBED_SYNC_ERROR] Failed to sync GraphQL embeddings for server "${name}"`,
+            );
+            logger.error('Error syncing GraphQL tool embeddings', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            });
+          });
+          continue;
+        } catch (error) {
+          logger.error('Failed to initialize GraphQL server', {
+            serverName: name,
+            error: summarizeErrorForLogging(error),
+          });
+
+          serverInfo.status = 'disconnected';
+          serverInfo.error = `Failed to initialize GraphQL server: ${formatErrorForLogging(error)}`;
+          continue;
+        }
+      }
       if (expandedConf.type === 'openapi') {
         // Handle OpenAPI type servers
         if (!expandedConf.openapi?.url && !expandedConf.openapi?.schema) {
@@ -3604,7 +3692,7 @@ export const getServersInfo = async (
           version,
           recovery: enabled ? recovery : undefined,
           protocolVersion:
-            enabled && status === 'connected' && resolvedType !== 'openapi'
+            enabled && status === 'connected' && resolvedType !== 'openapi' && resolvedType !== 'graphql'
               ? client?.getNegotiatedProtocolVersion?.()
               : undefined,
           instructions,
@@ -4860,6 +4948,21 @@ const createPrincipalRuntime = async (
         name: `${name}${getNameSeparator()}${tool.name}`,
         inputSchema: cleanInputSchema(tool.inputSchema),
       }));
+    } else if (resolvedConfig.type === 'graphql') {
+      // A credentialed GraphQL server has no MCP transport, so it must not fall
+      // through to the SSE/HTTP branch below. The refreshed OAuth2 token stays
+      // in this runtime instead of being written to the shared configuration.
+      const client = new GraphQLClient(resolvedConfig);
+      await client.initialize();
+      info.graphqlClient = protectPersonalClient(client, info, resolvedConfig);
+      info.tools = client.getTools().map((tool) => ({
+        name: `${name}${getNameSeparator()}${tool.name}`,
+        description: tool.description,
+        inputSchema: cleanInputSchema(tool.inputSchema),
+      }));
+      for (const warning of client.getWarnings()) {
+        logger.warn(`GraphQL server '${name}': ${warning}`);
+      }
     } else {
       const negotiationMode = resolveUpstreamProtocolMode(resolvedConfig);
       const transport = await createTransportFromConfig(

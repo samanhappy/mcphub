@@ -8,6 +8,7 @@ import {
   Globe,
   Plus,
   Radio,
+  Share2,
   Terminal,
   Trash2,
 } from 'lucide-react';
@@ -315,6 +316,14 @@ const SERVER_TYPE_OPTIONS: Array<{
     hintKey: 'server.typeOpenapiHint',
     fallbackHint: 'REST API bridge',
     icon: FileCode2,
+  },
+  {
+    type: 'graphql',
+    id: 'server-type-graphql',
+    labelKey: 'server.typeGraphql',
+    hintKey: 'server.typeGraphqlHint',
+    fallbackHint: 'Predefined queries',
+    icon: Share2,
   },
 ];
 
