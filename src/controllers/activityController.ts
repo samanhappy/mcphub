@@ -303,19 +303,32 @@ export const deleteOldActivities = async (req: Request, res: Response): Promise<
       return;
     }
 
-    // Default to 30 days if not specified
-    const daysOld = parseInt(req.query.daysOld as string, 10) || 30;
-
-    if (daysOld < 1) {
-      res.status(400).json({
-        success: false,
-        message: 'daysOld must be at least 1',
-      });
-      return;
+    // Default to 30 days if not specified. A value that is given must be a
+    // whole number of days: falling back to 30 for `0` or a typo, or rounding
+    // `1.5` down to 1, would delete records the caller did not ask to delete.
+    let daysOld = 30;
+    const rawDaysOld = req.query.daysOld;
+    if (rawDaysOld !== undefined && rawDaysOld !== '') {
+      const parsed = typeof rawDaysOld === 'string' ? Number(rawDaysOld) : Number.NaN;
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        res.status(400).json({
+          success: false,
+          message: 'daysOld must be a positive integer',
+        });
+        return;
+      }
+      daysOld = parsed;
     }
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    if (Number.isNaN(cutoffDate.getTime())) {
+      res.status(400).json({
+        success: false,
+        message: 'daysOld is too large',
+      });
+      return;
+    }
 
     const deletedCount = await activityDao.deleteOlderThan(cutoffDate);
 
