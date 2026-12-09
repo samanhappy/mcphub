@@ -283,7 +283,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           ...(key.tokenHash
             ? { tokenHash: key.tokenHash, tokenPrefix: key.tokenPrefix }
             : { token: key.token }),
-          enabled: key.enabled,
+          enabled: key.enabled === true,
           kind: key.kind ?? 'system',
           owner: key.owner,
           accessType: key.accessType,
