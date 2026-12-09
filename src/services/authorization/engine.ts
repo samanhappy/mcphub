@@ -1,3 +1,4 @@
+import { overleafDenied } from '../overleafBoundary.js';
 import { logger } from '../../utils/logger.js';
 import { RequestContextService } from '../requestContextService.js';
 import { UserContextService } from '../userContextService.js';
@@ -368,6 +369,11 @@ const selectEvaluatorSync = (request: AuthorizationRequest): SelectedEvaluator =
 export class AuthorizationEngine {
   public async evaluate(request: AuthorizationRequest): Promise<AuthorizationDecision> {
     const resolved = attachRequestMemo(request);
+    if (overleafDenied(resolved)) {
+      const denied = failClosedDecision('overleaf-resource-boundary', 'managed', 'engine');
+      emitAuditEvent(resolved, denied);
+      return denied;
+    }
     const selection = await selectEvaluatorAsync(resolved);
     if (selection.status === 'denied') {
       emitAuditEvent(resolved, selection.decision);
@@ -410,6 +416,11 @@ export class AuthorizationEngine {
 
     for (let i = 0; i < resolvedRequests.length; i += 1) {
       const req = resolvedRequests[i];
+      if (overleafDenied(req)) {
+        results[i] = failClosedDecision('overleaf-resource-boundary', 'managed', 'engine');
+        emitAuditEvent(req, results[i]);
+        continue;
+      }
       const selection = await selectEvaluatorAsync(req);
       if (selection.status === 'denied') {
         results[i] = selection.decision;
@@ -482,6 +493,11 @@ export class AuthorizationEngine {
 
   public evaluateSync(request: AuthorizationRequest): AuthorizationDecision {
     const resolved = attachRequestMemo(request);
+    if (overleafDenied(resolved)) {
+      const denied = failClosedDecision('overleaf-resource-boundary', 'managed', 'engine');
+      emitAuditEvent(resolved, denied);
+      return denied;
+    }
     const selection = selectEvaluatorSync(resolved);
     if (selection.status === 'denied') {
       emitAuditEvent(resolved, selection.decision);

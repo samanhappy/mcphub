@@ -1,3 +1,5 @@
+import { isOverleafPrincipal } from './overleafBoundary.js';
+import { UserContextService } from './userContextService.js';
 import { getServerDao, type ServerConfigWithName } from '../dao/index.js';
 import {
   authorizationEngine,
@@ -18,7 +20,7 @@ export type ContentAction =
 type ContentTarget = { name?: string; serverName?: string; id?: string };
 
 export const getContentPolicy = async (route?: string) => {
-  const active = hasRegisteredAuthorizationEvaluators();
+  const active = hasRegisteredAuthorizationEvaluators() || isOverleafPrincipal(UserContextService.getInstance().getCurrentUser());
   const group = active ? await resolveRouteGroup(route) : null;
   const memo =
     RequestContextService.getInstance()?.getAuthorizationMemo?.() ?? new Map<string, unknown>();

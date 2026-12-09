@@ -1,3 +1,5 @@
+import { provisionOverleafIdentity } from '../controllers/overleafProvisionController.js';
+import { continueOverleafAuthorization } from '../controllers/oauthServerController.js';
 import { listMyOAuthApprovals, revokeMyOAuthApproval } from '../controllers/oauthApprovalController.js';
 import {
   createPasskeyLoginOptions,
@@ -313,6 +315,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Hosted data-plane webhook ingress. HMAC-authenticated by INTERNAL_API_SECRET.
   app.post('/internal/v1/events', hostedInternalEventRateLimiter, receiveHostedInternalEvent);
+  app.post('/internal/v1/overleaf/provision', hostedInternalEventRateLimiter, provisionOverleafIdentity);
   app.get(
     '/internal/v1/hosted/runtime-catalog',
     hostedInternalEventRateLimiter,
@@ -325,6 +328,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // OAuth Authorization Server endpoints (no auth required for OAuth flow)
   app.get('/oauth/authorize', mcpConnectionRateLimiter, getAuthorize);
+  app.post('/oauth/overleaf/continue', express.urlencoded({ extended: false, limit: '16kb' }), mcpConnectionRateLimiter, continueOverleafAuthorization);
   app.post(
     '/oauth/authorize',
     express.urlencoded({ extended: true }),

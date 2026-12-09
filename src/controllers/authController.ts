@@ -1,3 +1,4 @@
+import { isOverleafPrincipal } from '../services/overleafBoundary.js';
 import { DASHBOARD_TOKEN_EXPIRY, getUserSessionVersion } from '../utils/userSession.js';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
@@ -83,7 +84,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const isUsingDefaultPassword =
       user.username === 'admin' && user.isAdmin && isDefaultPassword(password) && version !== 'dev';
 
-    jwt.sign(payload, JWT_SECRET, { expiresIn: TOKEN_EXPIRY }, (err, token) => {
+    jwt.sign(payload, JWT_SECRET, { expiresIn: isOverleafPrincipal(user) ? '5m' : TOKEN_EXPIRY }, (err, token) => {
       if (err) throw err;
       res.json({
         success: true,

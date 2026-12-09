@@ -1,3 +1,4 @@
+import { isOverleafPrincipal } from './overleafBoundary.js';
 import { IUser, McpSettings } from '../types/index.js';
 import { UserContextService } from './userContextService.js';
 import { UserConfig } from '../types/index.js';
@@ -6,6 +7,7 @@ export class DataService {
   filterData(data: any[], user?: IUser): any[] {
     // Use passed user parameter if available, otherwise fall back to context
     const currentUser = user || UserContextService.getInstance().getCurrentUser();
+    if (isOverleafPrincipal(currentUser)) data = data.filter((item) => item.name === 'overleaf');
     if (!currentUser || currentUser.isAdmin) {
       return data;
     } else {

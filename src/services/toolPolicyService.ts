@@ -1,3 +1,4 @@
+import { isOverleafPrincipal } from './overleafBoundary.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import type { IGroup, Tool } from '../types/index.js';
 import type { PolicyDecision, ToolPolicyRule } from '../types/toolPolicy.js';
@@ -99,7 +100,7 @@ export const getToolPolicy = async (
   };
   const hasCustomEvaluators = hasRegisteredAuthorizationEvaluators();
   const active =
-    hasCustomEvaluators ||
+    hasCustomEvaluators || isOverleafPrincipal(subject) ||
     rules.some(
       (rule) =>
         (!rule.username || rule.username === subject.username) &&

@@ -1,3 +1,4 @@
+import { isOverleafPrincipal } from '../services/overleafBoundary.js';
 import { resolveJwtUser } from '../utils/userSession.js';
 import { Request, Response, NextFunction } from 'express';
 import { getSystemConfigDao } from '../dao/index.js';
@@ -144,6 +145,10 @@ export const sseUserContextMiddleware = async (
           return;
         }
 
+        if (isOverleafPrincipal(authenticatedUser)) {
+          res.status(403).json({ success: false, message: 'Restricted integration identity' });
+          return;
+        }
         userContextService.setCurrentUser(authenticatedUser);
         logger.log(`User context set for SSE/MCP endpoint: ${username}`);
       } else {
@@ -157,6 +162,10 @@ export const sseUserContextMiddleware = async (
             );
 
         if (bearerUser) {
+          if (isOverleafPrincipal(bearerUser) && req.params.group !== 'overleaf') {
+            res.status(403).json({ success: false, message: 'Overleaf resource required' });
+            return;
+          }
           userContextService.setCurrentUser(bearerUser);
           logger.log('OAuth user context set for SSE/MCP endpoint');
         } else {

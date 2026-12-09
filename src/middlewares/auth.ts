@@ -1,3 +1,4 @@
+import { isOverleafPrincipal, shadowDashboardAllowed } from '../services/overleafBoundary.js';
 import { resolveJwtUser } from '../utils/userSession.js';
 import { Request, Response, NextFunction } from 'express';
 import defaultConfig from '../config/index.js';
@@ -109,6 +110,16 @@ const isDashboardApiRequest = (req: Request): boolean => {
 
 // Middleware to authenticate JWT token
 export const auth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const proceed = next;
+  next = (error?: unknown) => {
+    const authenticated = req as Request & { user?: { username?: string }; authVia?: string };
+    if (!error && isOverleafPrincipal(authenticated.user) &&
+        (authenticated.authVia !== 'jwt' || !shadowDashboardAllowed(req.method, req.originalUrl.split('?')[0], defaultConfig.basePath))) {
+      res.status(403).json({ success: false, message: 'Restricted integration identity' });
+      return;
+    }
+    proceed(error);
+  };
   const t = (req as any).t;
   if (!checkReadonly(req)) {
     res.status(403).json({ success: false, message: t('api.errors.readonly') });

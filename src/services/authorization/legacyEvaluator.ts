@@ -174,6 +174,7 @@ const evaluateServerAction = (request: AuthorizationRequest): AuthorizationDecis
     case 'server.discover':
     case 'server.invoke': {
       const candidate = {
+        name: request.resource.serverName ?? request.resource.name,
         owner: legacyMeta.owner,
         visibility: legacyMeta.visibility,
         sharedWithUsers: legacyMeta.sharedWithUsers ? [...legacyMeta.sharedWithUsers] : undefined,

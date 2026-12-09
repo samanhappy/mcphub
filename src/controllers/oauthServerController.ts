@@ -1,3 +1,5 @@
+import { isOverleafPrincipal, isOverleafResource, overleafOrigins, parseOverleafReturn } from '../services/overleafBoundary.js';
+const overleafHandoffs = new WeakSet<Request>();
 import {
   findReusableApproval,
   isApprovalGrantValid,
@@ -842,6 +844,24 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
       user = await resolveBetterAuthUserForAuthorize(req);
     }
 
+    const overleafIssuer = await resolveIssuer(req);
+    const origins = overleafOrigins();
+    const handoff = overleafHandoffs.has(req);
+    if (isOverleafPrincipal(user) && !isOverleafResource(resource, overleafIssuer)) {
+      res.status(403).json({ error: 'access_denied' });
+      return;
+    }
+    if (origins && origins.hub === overleafIssuer && isOverleafResource(resource, overleafIssuer) && !handoff) {
+      const params = new URLSearchParams({ client_id, redirect_uri, response_type, resource: resource! });
+      for (const [key, value] of Object.entries({ scope, state, code_challenge, code_challenge_method })) {
+        if (typeof value === 'string' && value) params.set(key, value);
+      }
+      const returnTo = origins.hub + '/oauth/authorize?' + params.toString();
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.redirect(origins.hub + '/overleaf-connect/auto?returnTo=' + encodeURIComponent(returnTo));
+      return;
+    }
     if (!user) {
       // Redirect to login page with return URL. The SPA (and its /login route)
       // is only served under BASE_PATH, so the login URL must carry the prefix.
@@ -855,7 +875,7 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
       scope,
       consentConfig?.allowedScopes || ['read', 'write'],
     );
-    if (consentConfig?.alwaysShowApprovalScreen === false) {
+    if (!handoff && consentConfig?.alwaysShowApprovalScreen === false) {
       const approval = await findReusableApproval(
         user,
         client,
@@ -931,7 +951,7 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
     // frontend build is available, so it shares the dashboard's visual
     // language, i18n and dark mode. Fall back to the legacy inline page when
     // the frontend is not deployed (e.g. DISABLE_WEB / headless installs).
-    const shell = injectOAuthConsentShell(consentContext);
+    const shell = handoff ? undefined : injectOAuthConsentShell(consentContext);
     if (shell) {
       res.type('html').send(shell);
       return;
@@ -1051,6 +1071,10 @@ export const postAuthorize = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
+    if (isOverleafPrincipal(user) && !isOverleafResource(approvedResource, issuer)) {
+      res.status(403).json({ error: 'access_denied' });
+      return;
+    }
     await authorizeAndRedirect(
       req,
       res,
@@ -1245,3 +1269,44 @@ function getScopeDescription(scope: string): string {
   };
   return descriptions[scope] || 'Access to MCPHub resources';
 }
+
+
+// Browser handoff from the Overleaf callback. This is not consent or a code
+// issuance endpoint: normal client, redirect, resource and PKCE checks still run.
+export const continueOverleafAuthorization = async (req: Request, res: Response): Promise<void> => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'");
+  try {
+    const origins = overleafOrigins();
+    if (!origins || origins.hub !== await resolveIssuer(req) ||
+        req.header('Origin') !== origins.overleaf) {
+      res.status(403).json({ error: 'access_denied' });
+      return;
+    }
+    const params = parseOverleafReturn(req.body?.returnTo, origins.hub);
+    const token = req.body?.token;
+    if (!params || typeof token !== 'string' || token.length > 8192) {
+      res.status(400).json({ error: 'invalid_request' });
+      return;
+    }
+    const user = await resolveJwtUser(token);
+    if (!user || !isOverleafPrincipal(user) || user.isAdmin || user.allowStdioInstall) {
+      res.status(403).json({ error: 'access_denied' });
+      return;
+    }
+    // A verified body token is authoritative; never reuse an ambient dashboard
+    // account. query is only an in-process adapter for the existing GET handler.
+    req.query = { ...params, token };
+    (req as Request & { user?: AuthenticatedUser }).user = {
+      username: user.username,
+      isAdmin: false,
+      sessionVersion: getUserSessionVersion(user),
+      suspendedAt: user.suspendedAt,
+    };
+    overleafHandoffs.add(req);
+    await getAuthorize(req, res);
+  } catch {
+    res.status(503).json({ error: 'temporarily_unavailable' });
+  }
+};

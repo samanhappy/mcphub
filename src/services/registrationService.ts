@@ -1,3 +1,4 @@
+import { isOverleafPrincipal } from './overleafBoundary.js';
 import {
   getServerDao,
   getGroupDao,
@@ -14,7 +15,8 @@ import { isUsernameReferencedBySkills } from './hostedSkillCatalog.js';
  * Use unfiltered DAOs so anonymous registration checks private resources in both
  * file and database mode. Read errors must propagate and prevent registration.
  */
-export const isRegistrationUsernameReserved = async (username: string): Promise<boolean> => {
+export const isRegistrationUsernameReserved = async (username: string, trustedOverleaf = false): Promise<boolean> => {
+  if (!trustedOverleaf && isOverleafPrincipal({ username })) return true;
   // Legacy resources without an explicit owner belong to admin.
   if (username === 'admin') return true;
 
