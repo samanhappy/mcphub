@@ -5,6 +5,7 @@ import {
   getBearerTokenFromHeaders,
   getForwardAuthTokenFromHeaders,
   isValidJsonBodyLimit,
+  parseExpressBodyLimit,
   parseJsonBodyLimit,
   resolveForwardAuthTokenHeaderName,
   resolveJsonBodyLimit,
@@ -109,6 +110,28 @@ describe('isValidJsonBodyLimit', () => {
   );
 });
 
+describe('parseExpressBodyLimit', () => {
+  // Same results as bytes@3.1.2, which express.json uses to read `limit`.
+  it.each([
+    ['1mb', 1024 * 1024],
+    ['+5mb', 5 * 1024 * 1024],
+    ['5 MB', 5 * 1024 * 1024],
+    ['1.5kb', 1536],
+    ['2tb', 2 * 1024 ** 4],
+    ['1pb', 1024 ** 5],
+    ['2048', 2048],
+    ['2048b', 2048],
+    ['10 mega', 10],
+    ['-5mb', -5 * 1024 * 1024],
+  ])('reads %j as Express does', (value, bytes) => {
+    expect(parseExpressBodyLimit(value)).toBe(bytes);
+  });
+
+  it.each(['', 'abc', 'mb'])('returns null for %j', (value) => {
+    expect(parseExpressBodyLimit(value)).toBeNull();
+  });
+});
+
 describe('resolveJsonBodyLimit', () => {
   const withLimit = (jsonBodyLimit: string) => ({ routing: { jsonBodyLimit } });
 
@@ -130,6 +153,26 @@ describe('resolveJsonBodyLimit', () => {
     expect(resolveJsonBodyLimit(withLimit(' 5mb '))).toBe('5mb');
     expect(resolveJsonBodyLimit(withLimit('200mb'))).toBe('200mb');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  // Values saved before validation existed that Express read as a working
+  // size must keep that size after an upgrade, not drop to the 1mb default.
+  it.each(['+5mb', '2tb', '5000kb '])('keeps a stored %j that Express reads', (value) => {
+    expect(resolveJsonBodyLimit(withLimit(value))).toBe(value.trim());
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('still accepts a 2 MiB body when +5mb is stored', async () => {
+    const app = express();
+    app.use(express.json({ limit: resolveJsonBodyLimit(withLimit('+5mb')) }));
+    app.post('/upload', (req, res) => {
+      res.json({ length: req.body.content.length });
+    });
+
+    const content = 'a'.repeat(2 * 1024 * 1024);
+    const res = await request(app).post('/upload').send({ content });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ length: content.length });
   });
 
   it.each(['abc', '10 mega', '-5mb', '0', '100'])(
