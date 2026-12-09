@@ -1,0 +1,16 @@
+docs/features/rbac.mdx
+  h_18676a549cd52a 8
+docs/zh/features/rbac.mdx
+  h_18676a549cd52a 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "85b83943c80bbfa13810fea8a3f97fbf386681b1",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
