@@ -13,6 +13,12 @@ import { SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { ServerConfig } from '../types/index.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
+import {
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+  getServerSecretEncryptionKey,
+  isEncryptedServerSecret,
+} from './serverSecretEncryption.js';
 import { logger } from './logger.js';
 import { isLegacyServerId } from './serverIdentity.js';
 
@@ -280,24 +286,62 @@ export async function syncSettingsToDatabase(): Promise<void> {
               : (config[column.propertyName as keyof ServerConfig] ?? null);
         }
       }
+      const encryptionEnabled = getServerSecretEncryptionKey() !== null;
+      const recordAlreadyEncrypted = (record: unknown): boolean => {
+        if (!encryptionEnabled || !record || typeof record !== 'object') {
+          return true;
+        }
+        return Object.values(record as Record<string, unknown>).every(
+          (val) => typeof val !== 'string' || isEncryptedServerSecret(val),
+        );
+      };
+
       const unchanged =
         existing &&
-        Object.entries(data).every(([key, value]) =>
-          isDeepStrictEqual(existing[key as keyof Server] ?? null, value ?? null),
-        );
+        Object.entries(data).every(([key, value]) => {
+          if (key === 'env' || key === 'headers') {
+            const existingRaw = existing[key];
+            const existingPlain =
+              decryptServerSecretRecord(key, existingRaw as Record<string, string> | undefined) ??
+              null;
+            const targetPlain =
+              decryptServerSecretRecord(key, value as Record<string, string> | undefined) ?? null;
+            return (
+              isDeepStrictEqual(existingPlain, targetPlain) && recordAlreadyEncrypted(existingRaw)
+            );
+          }
+          return isDeepStrictEqual(existing[key as keyof Server] ?? null, value ?? null);
+        });
       counts.servers[!existing ? 'created' : unchanged ? 'unchanged' : 'updated']++;
       if (!unchanged) {
-        const rotatingId = Boolean(existing?.id) && existing!.id !== data.id;
+        const persistedData: Record<string, unknown> = {
+          ...data,
+          env:
+            data.env === null
+              ? null
+              : encryptServerSecretRecord(
+                  'env',
+                  decryptServerSecretRecord('env', data.env as Record<string, string>),
+                ),
+          headers:
+            data.headers === null
+              ? null
+              : encryptServerSecretRecord(
+                  'headers',
+                  decryptServerSecretRecord('headers', data.headers as Record<string, string>),
+                ),
+        };
+        const rotatingId = Boolean(existing?.id) && existing!.id !== persistedData.id;
         if (rotatingId) {
           // A new id is an update of the existing row, not a second row with the
           // same name: `save()` on a fresh id would insert and hit the unique
           // name constraint before the references could be remapped.
-          await serverRepo.update({ id: existing!.id }, data as never);
+          await serverRepo.update({ id: existing!.id }, persistedData as never);
           // Same transaction: a deny rule keyed by the old id must move with it,
           // or it silently stops matching.
-          await remapServerIdReferences(existing!.id, String(data.id), manager);
+          await remapServerIdReferences(existing!.id, String(persistedData.id), manager);
         } else {
-          await serverRepo.save(serverRepo.create({ ...existing, ...data }));
+          await serverRepo.save(serverRepo.create({ ...existing, ...persistedData }));
         }
       }
     }

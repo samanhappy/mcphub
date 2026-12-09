@@ -3,6 +3,10 @@ import {
   readStoredMetadataUrl,
   readStoredServerTags,
 } from './serverConfigPersistence.js';
+import {
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+} from './serverSecretEncryption.js';
 import { isReplicaMode } from './replicaMode.js';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -191,8 +195,11 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             command: config.command,
             requiresStdioOwnerGrant: config.requiresStdioOwnerGrant === true,
             args: config.args,
-            env: config.env,
-            headers: config.headers,
+            env: encryptServerSecretRecord('env', decryptServerSecretRecord('env', config.env)),
+            headers: encryptServerSecretRecord(
+              'headers',
+              decryptServerSecretRecord('headers', config.headers),
+            ),
             enabled: config.enabled !== undefined ? config.enabled : true,
             owner: config.owner,
             visibility: config.visibility ?? 'private',
