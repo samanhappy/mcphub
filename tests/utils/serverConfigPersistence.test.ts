@@ -354,6 +354,32 @@ describe('normalizeServerConfigForPersistence', () => {
     });
   });
 
+  it('preserves the metadata-document marker alongside the client ID it describes', () => {
+    // Written at runtime by the CIMD path. Dropping it here would make every full
+    // config write (settings sync, API write) read the hub's own document URL back
+    // as an operator-configured client.
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      oauth: {
+        clientId: 'https://hub.example.com/oauth/client-metadata.json',
+        clientIdIsMetadataDocument: true,
+      },
+    });
+
+    expect(normalized.oauth).toHaveProperty('clientIdIsMetadataDocument', true);
+  });
+
+  it('drops the metadata-document marker when no client ID is configured', () => {
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      oauth: { clientIdIsMetadataDocument: true, scopes: ['read'] },
+    });
+
+    expect(normalized.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
   it('does not fabricate redirectUri or revocationEndpoint when oauth lacks them', () => {
     const normalized = normalizeServerConfigForPersistence({
       type: 'sse',

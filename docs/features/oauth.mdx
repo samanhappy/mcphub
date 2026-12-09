@@ -179,6 +179,8 @@ MCPHub falls back to dynamic registration whenever the published document cannot
 - The server sets `oauth.redirectUri` to a callback other than `${Base URL}/oauth/callback`, which the document does not register.
 - The server has a `clientSecret`, or its `dynamicRegistration.metadata.token_endpoint_auth_method` requires a shared secret. A CIMD client is always public and authorizes with PKCE alone.
 
+A `clientId` configured for the server keeps taking precedence over both automatic paths, an operator-hosted document URL included: MCPHub never replaces a client it did not create for itself. The URL it does publish for itself is derived from the Base URL, so once that changes — or once any condition above stops holding — the stored URL is discarded and the client is identified again from the current installation, rather than pointing the authorization server at a document this hub no longer serves.
+
 ## Authorization Flow
 1. **Initialization** – On startup MCPHub processes every server entry, discovers metadata, and registers the client if `dynamicRegistration.enabled` is true.
 2. **User Authorization** – Initiating a connection launches the system browser to the server’s authorize page with PKCE parameters.

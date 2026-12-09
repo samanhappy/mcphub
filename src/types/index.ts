@@ -683,6 +683,11 @@ export interface ServerConfig {
     allowInsecureTokenEndpoint?: boolean;
     // Static client configuration (traditional OAuth flow)
     clientId?: string; // OAuth client ID
+    // Set by MCPHub itself when `clientId` is its own Client ID Metadata Document
+    // URL (SEP-991), never by an operator configuring a client. That URL is derived
+    // from the installation Base URL, so it must be re-derived - not presented - as
+    // soon as the hub would publish a different one, or none at all.
+    clientIdIsMetadataDocument?: boolean;
     clientSecret?: string; // OAuth client secret
     redirectUri?: string; // Preferred redirect URI for authorization requests and registration
     scopes?: string[]; // Required OAuth scopes

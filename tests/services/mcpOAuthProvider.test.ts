@@ -490,30 +490,98 @@ describe('MCPHubOAuthProvider CIMD client identification', () => {
 describe('MCPHubOAuthProvider persisted CIMD client identification', () => {
   const baseUrl = 'https://hub.example.com';
   const documentUrl = `${baseUrl}/oauth/client-metadata.json`;
+  const operatorUrl = 'https://operator.example.com/oauth/client-metadata.json';
 
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getRegisteredClient).mockReturnValue(undefined);
   });
 
-  const clientIdFor = (storedClientId: string, installBaseUrl?: string) =>
+  const clientIdFor = (oauth: Record<string, unknown>, installBaseUrl?: string) =>
     new MCPHubOAuthProvider(
       'upstream',
-      { url: 'https://mcp.example.com/mcp', oauth: { clientId: storedClientId } } as any,
+      { url: 'https://mcp.example.com/mcp', oauth } as any,
       installBaseUrl,
     ).clientInformation()?.client_id;
 
-  it('reuses a persisted document URL that still matches the installation', () => {
-    expect(clientIdFor(documentUrl, baseUrl)).toBe(documentUrl);
+  // What MCPHub persisted for itself on the CIMD path.
+  const published = (clientId: string) => ({ clientId, clientIdIsMetadataDocument: true });
+
+  it('reuses a document URL it published that still matches the installation', () => {
+    expect(clientIdFor(published(documentUrl), baseUrl)).toBe(documentUrl);
   });
 
-  it('discards a persisted document URL after the installation Base URL changed', () => {
+  it('discards a document URL it published after the installation Base URL changed', () => {
     expect(
-      clientIdFor('https://old.example.com/oauth/client-metadata.json', baseUrl),
+      clientIdFor(published('https://old.example.com/oauth/client-metadata.json'), baseUrl),
     ).toBeUndefined();
   });
 
+  // The hub cannot vouch for a document it would no longer publish: what is served
+  // at that URL now reports a different client_id, or nothing is served there.
+  it.each([
+    ['the installation is no longer reachable over HTTPS', 'http://localhost:3000'],
+    ['no installation Base URL is known', undefined],
+  ])('discards a document URL it published once %s', (_reason, installBaseUrl) => {
+    expect(clientIdFor(published(documentUrl), installBaseUrl)).toBeUndefined();
+  });
+
+  it('discards a document URL it published once a client secret is configured', () => {
+    // A CIMD client may not pair a URL client_id with a secret.
+    expect(
+      clientIdFor({ ...published(documentUrl), clientSecret: 'secret' }, baseUrl),
+    ).toBeUndefined();
+  });
+
+  it('keeps a document URL an operator configured by hand', () => {
+    // Unmarked: the operator hosts that document and its redirect URIs, so the hub
+    // must not drop it in favour of one of its own.
+    expect(clientIdFor({ clientId: operatorUrl }, baseUrl)).toBe(operatorUrl);
+  });
+
   it('keeps a statically configured client that is not a metadata document URL', () => {
-    expect(clientIdFor('static-client', baseUrl)).toBe('static-client');
+    expect(clientIdFor({ clientId: 'static-client' }, baseUrl)).toBe('static-client');
+  });
+
+  it('discards a stale document URL that static discovery seeded into the registry', () => {
+    const staleUrl = 'https://old.example.com/oauth/client-metadata.json';
+    jest.mocked(getRegisteredClient).mockReturnValue({ clientId: staleUrl } as any);
+
+    expect(clientIdFor(published(staleUrl), baseUrl)).toBeUndefined();
+  });
+});
+
+describe('MCPHubOAuthProvider preconfigured client-ID signal', () => {
+  const baseUrl = 'https://hub.example.com';
+  const documentUrl = `${baseUrl}/oauth/client-metadata.json`;
+
+  const clientIdConfiguredFor = async (oauth: Record<string, unknown>) => {
+    const { getServerByName } = await import('../../src/services/mcpService.js');
+    const serverInfo: { oauth?: { clientIdConfigured?: boolean } } = { oauth: undefined };
+    (getServerByName as jest.Mock).mockReturnValue(serverInfo);
+    const provider = new MCPHubOAuthProvider(
+      'upstream',
+      { url: 'https://mcp.example.com/mcp', oauth } as any,
+      baseUrl,
+    );
+
+    await expect(
+      provider.redirectToAuthorization(new URL('https://login.example.com/authorize?state=hint')),
+    ).rejects.toThrow('OAuth authorization required');
+
+    return serverInfo.oauth?.clientIdConfigured;
+  };
+
+  it('flags a client an operator configured, whose redirect URIs the hub does not control', async () => {
+    await expect(clientIdConfiguredFor({ clientId: 'static-client' })).resolves.toBe(true);
+  });
+
+  it('does not flag a document URL the hub published for itself', async () => {
+    // The hint asks the user to remove clientId so MCPHub can register its own
+    // client. Against a CIMD-only authorization server there is no registration
+    // endpoint to fall back to, and the document already carries this hub's callback.
+    await expect(
+      clientIdConfiguredFor({ clientId: documentUrl, clientIdIsMetadataDocument: true }),
+    ).resolves.toBe(false);
   });
 });

@@ -90,6 +90,9 @@ it('identifies MCPHub by metadata document URL when the authorization server has
   expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
   expect(registrationCalls).toBe(0);
   expect(stored.oauth?.clientId).toBe(clientMetadataUrl);
+  // Marked as the hub's own, so a later installation Base URL change re-derives it
+  // instead of presenting a document URL this hub no longer publishes.
+  expect(stored.oauth?.clientIdIsMetadataDocument).toBe(true);
 
   await finish(provider);
   expect(tokenBody.get('client_id')).toBe(clientMetadataUrl);

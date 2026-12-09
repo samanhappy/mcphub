@@ -356,6 +356,11 @@ export const normalizeOAuth = (
   const scopes = normalizeOAuthScopes(oauth.scopes);
 
   if (clientId) normalized.clientId = clientId;
+  // Runtime marker the CIMD path writes alongside clientId (see types/index.ts).
+  // Meaningless on its own, so it never outlives the client ID it describes.
+  if (clientId && oauth.clientIdIsMetadataDocument) {
+    normalized.clientIdIsMetadataDocument = true;
+  }
   if (clientSecret) normalized.clientSecret = clientSecret;
   if (scopes !== undefined) normalized.scopes = scopes;
   if (accessToken) normalized.accessToken = accessToken;

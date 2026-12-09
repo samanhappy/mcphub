@@ -50,11 +50,7 @@ import {
   getConfiguredRedirectUris,
   resolvePreferredRedirectUris,
 } from '../utils/oauthRedirectUri.js';
-import {
-  CIMD_CLIENT_METADATA_PATH,
-  cimdRedirectUri,
-  resolveCimdClientId,
-} from '../utils/cimdClientMetadata.js';
+import { cimdRedirectUri, resolveCimdClientId } from '../utils/cimdClientMetadata.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import {
   initializeOAuthForServer,
@@ -335,18 +331,27 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   }
 
   /**
-   * A `client_id` that is one of our own metadata document URLs is derived from
-   * the installation Base URL, so it goes stale when that changes. Presenting it
-   * would leave the authorization server fetching a document that has moved;
-   * discarding it instead lets the SDK derive the current URL and persist that.
+   * True when `oauth.clientId` holds a metadata document URL MCPHub published for
+   * itself and would no longer publish. That URL is derived from the installation
+   * Base URL, so it stops describing this hub as soon as the hub would publish a
+   * different one - or none at all, once the Base URL is removed or downgraded to
+   * HTTP, a `clientSecret` is configured, or `oauth.redirectUri` is pointed
+   * elsewhere. Presenting it then leaves the authorization server dereferencing a
+   * document whose `client_id` does not match the URL it was served from, which a
+   * conformant server rejects; alongside a `clientSecret` it would also pair a URL
+   * `client_id` with a secret, which CIMD prohibits. Discarding it lets the SDK
+   * identify the client afresh, by the current document URL or by registration.
+   *
+   * Only the client IDs MCPHub persists for itself carry the marker, so a document
+   * URL an operator configured by hand - hosted anywhere, with redirect URIs this
+   * hub does not control - still takes precedence over both automatic paths.
    */
-  private isStaleCimdClientId(clientId: string): boolean {
-    const current = this.clientMetadataUrl;
-    return (
-      current !== undefined &&
-      clientId !== current &&
-      clientId.endsWith(`/${CIMD_CLIENT_METADATA_PATH}`)
-    );
+  private hasStaleMetadataDocumentClientId(): boolean {
+    const oauth = this.serverConfig.oauth;
+    if (oauth?.clientIdIsMetadataDocument !== true || !oauth.clientId) {
+      return false;
+    }
+    return oauth.clientId !== this.clientMetadataUrl;
   }
 
   /**
@@ -369,7 +374,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       const serverConfig = this.serverConfig;
 
       // Try to use static client configuration from serverConfig
-      if (serverConfig?.oauth?.clientId && !this.isStaleCimdClientId(serverConfig.oauth.clientId)) {
+      if (serverConfig?.oauth?.clientId && !this.hasStaleMetadataDocumentClientId()) {
         return {
           client_id: serverConfig.oauth.clientId,
           client_secret: serverConfig.oauth.clientSecret,
@@ -379,7 +384,12 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       return undefined;
     }
 
-    if (this.isStaleCimdClientId(clientInfo.clientId)) {
+    // Static configuration seeds this registry from `oauth.clientId`, so a stale
+    // document URL can reach it as well.
+    if (
+      clientInfo.clientId === this.serverConfig.oauth?.clientId &&
+      this.hasStaleMetadataDocumentClientId()
+    ) {
       return undefined;
     }
 
@@ -413,6 +423,9 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       const updatedConfig = await this.settings.persistClientCredentials(this.serverName, {
         clientId: info.client_id,
         clientSecret: info.client_secret,
+        // On the CIMD path the SDK saves the document URL as the client ID. Mark it
+        // so it is re-derived later instead of being read back as operator config.
+        clientIdIsMetadataDocument: info.client_id === this.clientMetadataUrl,
         scopes,
       });
 
@@ -794,6 +807,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           ? await this.settings.updatePendingAuthorization(this.serverName, pendingUpdate, {
               clientId: this.pendingClient.client_id,
               clientSecret: this.pendingClient.client_secret,
+              clientIdIsMetadataDocument: this.pendingClient.client_id === this.clientMetadataUrl,
               scopes:
                 pendingClientScope && pendingClientScope.length > 0
                   ? pendingClientScope.split(/\s+/).filter((value) => value.length > 0)
@@ -841,7 +855,13 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           // redirect URI allow-list, which frequently does NOT include this hub's callback,
           // producing an "invalid redirect_uri" 400 at the provider's authorize endpoint.
           // The frontend uses this to hint the user to remove clientId and let MCPHub self-register.
-          clientIdConfigured: Boolean(this.serverConfig?.oauth?.clientId),
+          // A document URL the hub published for itself is not such a client: its redirect
+          // URIs are this hub's own callback, and against a CIMD-only authorization server
+          // there is no registration endpoint to fall back to, so the hint cannot apply.
+          clientIdConfigured: Boolean(
+            this.serverConfig?.oauth?.clientId &&
+              this.serverConfig.oauth.clientIdIsMetadataDocument !== true,
+          ),
         };
         logger.log('Stored OAuth authorization URL in server info', {
           serverName: this.serverName,

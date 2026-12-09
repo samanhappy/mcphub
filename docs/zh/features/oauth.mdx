@@ -179,6 +179,8 @@ MCP 2026-07-28 修订版弃用了动态客户端注册，转而采用客户端 I
 - 服务器将 `oauth.redirectUri` 指向了 `${Base URL}/oauth/callback` 之外的回调地址，而该地址并未登记在已发布的文档中。
 - 服务器配置了 `clientSecret`，或 `dynamicRegistration.metadata.token_endpoint_auth_method` 需要共享密钥。CIMD 客户端始终是公开客户端，仅凭 PKCE 完成授权。
 
+为服务器显式配置的 `clientId` 仍然优先于上述两种自动方式，运维方自行托管的文档地址也是如此：MCPHub 不会替换并非由它自己创建的客户端。而 MCPHub 为自身发布的地址由 Base URL 推导而来，因此一旦 Base URL 变更，或上述任一条件不再成立，已保存的地址会被丢弃并按当前安装重新识别客户端，而不会让授权服务器去拉取本 Hub 已不再提供的文档。
+
 ## 授权流程
 1. **初始化**：启动时遍历服务器配置，发现元数据并在启用 `dynamicRegistration` 时注册客户端。
 2. **用户授权**：建立连接时自动打开系统浏览器，携带 PKCE 参数访问授权页。
