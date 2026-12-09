@@ -545,6 +545,32 @@ describe('serverController - server name charset validation', () => {
     );
   });
 
+  it('reports a non-object entry as a failed item in batch import', async () => {
+    const { json, status, response } = createResponse();
+    const request = {
+      body: { servers: [{ name: 'ok-server', config: validConfig }, null, 'name'] },
+      user: adminUser,
+    } as unknown as Request;
+
+    await batchCreateServers(request, response);
+
+    expect(status).toHaveBeenCalledWith(207);
+    expect(mockAddServer).toHaveBeenCalledTimes(1);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          successCount: 1,
+          failureCount: 2,
+          results: [
+            { name: 'ok-server', success: true },
+            { name: 'unknown', success: false, message: 'Server entry must be an object' },
+            { name: 'unknown', success: false, message: 'Server entry must be an object' },
+          ],
+        }),
+      }),
+    );
+  });
+
   it('rejects an invalid newName when renaming', async () => {
     mockServerDao.findById.mockResolvedValue({
       name: 'old-server',
