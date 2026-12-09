@@ -64,6 +64,32 @@ describe('bin/cli.js routing', () => {
     }
   });
 
+  // bin/cli-routing.js keeps its own copy of the global-flag sets so the
+  // published binary can route without loading dist. A flag added to
+  // parse-args.ts but not there would send `mcphub --flag x <cmd>` to the server.
+  it('skips every global flag declared in src/cli/parse-args.ts', () => {
+    const readSet = (file: string, name: string): string[] => {
+      const source = fs.readFileSync(path.join(projectRoot, file), 'utf8');
+      const match = source.match(new RegExp(`const ${name} = new Set\\(\\[([^\\]]*)\\]\\)`));
+      expect(match).not.toBeNull();
+      return [...match![1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+    };
+
+    const booleanGlobals = readSet('src/cli/parse-args.ts', 'BOOLEAN_GLOBALS');
+    const valuedGlobals = readSet('src/cli/parse-args.ts', 'VALUED_GLOBALS');
+    expect(booleanGlobals).toContain('--json');
+    expect(valuedGlobals).toContain('--profile');
+    expect(readSet('bin/cli-routing.js', 'BOOLEAN_GLOBALS')).toEqual(booleanGlobals);
+    expect(readSet('bin/cli-routing.js', 'VALUED_GLOBALS')).toEqual(valuedGlobals);
+
+    for (const flag of booleanGlobals) {
+      expectCli([flag, 'servers', 'list']);
+    }
+    for (const flag of valuedGlobals) {
+      expectCli([flag, 'value', 'servers', 'list']);
+    }
+  });
+
   it('routes `cache clear` to the CLI', () => {
     expectCli(['cache', 'clear']);
   });

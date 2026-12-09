@@ -24,7 +24,8 @@ export const CLI_COMMANDS = new Set([
   '-v',
 ]);
 
-// Global flags accepted before the subcommand (see src/cli/parse-args.ts).
+// Global flags accepted before the subcommand. Must match the sets in
+// src/cli/parse-args.ts; tests/utils/cliRouting.test.ts checks this.
 const BOOLEAN_GLOBALS = new Set(['--bearer', '--json', '--debug']);
 const VALUED_GLOBALS = new Set(['--url', '--token', '--profile']);
 
