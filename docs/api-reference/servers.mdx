@@ -194,7 +194,7 @@ Forces MCPHub to disconnect and re-establish the upstream connection (or re-spaw
 
 ### Start Shared OAuth Authorization
 
-Returns an authorization URL for a server that uses shared upstream OAuth. The OAuth callback accepts an authorization only for 10 minutes after it starts. MCPHub returns the stored URL while at least 5 minutes of that time remain. Otherwise it reconnects the server to start a new authorization, so the new link and the connection that redeems it belong to the same flow. Requests that arrive while that reconnect is running share its result instead of starting another one. A server that is connected, or is not waiting for authorization, is never reconnected. The dashboard's **Authorize** button calls this endpoint.
+Returns an authorization URL for a server that uses shared upstream OAuth. The OAuth callback accepts an authorization only for 10 minutes after it starts. MCPHub returns the stored URL while at least 5 minutes of that time remain. Otherwise it reconnects the server to start a new authorization, so the new link and the connection that redeems it belong to the same flow. If the upstream accepts that reconnect without credentials (some allow an anonymous handshake but require authorization for their tools), MCPHub starts the authorization explicitly and returns its URL. Requests that arrive while that reconnect is running share its result instead of starting another one. A server that is connected, or is not waiting for authorization, is never reconnected. The dashboard's **Authorize** button calls this endpoint.
 
 - **Endpoint**: `POST /api/servers/:name/oauth/authorize`
 - **Authentication**: Required. Needs the `server.manage` permission for the server.

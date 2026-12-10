@@ -252,11 +252,22 @@ const startSharedOAuthAuthorization = async (
 
   const previousState = currentState ?? pending?.state;
   await reconnectServer(serverName);
-  const refreshed = await waitForFreshAuthorizationUrl(
+  let refreshed = await waitForFreshAuthorizationUrl(
     serverName,
     previousState,
     SHARED_OAUTH_AUTHORIZE_WAIT_TIMEOUT_MS,
   );
+
+  // Some upstreams accept an unauthenticated initialize/tools/list but still
+  // require authorization for their tools, so the reconnect ends up connected
+  // without publishing a URL. The server was waiting for authorization before
+  // this request, so start it explicitly, as a disconnect or reload does.
+  if (refreshed?.status === 'connected') {
+    await ensureSharedOAuthAuthorizationAfterReconnect(serverName, {
+      previousPendingState: previousState,
+    });
+    refreshed = getServerByName(serverName);
+  }
 
   if (
     refreshed?.status === 'oauth_required' &&

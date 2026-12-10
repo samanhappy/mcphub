@@ -352,8 +352,11 @@ const ServerCard = ({
     const h = 700;
     const left = window.screen.width / 2 - w / 2;
     const top = window.screen.height / 2 - h / 2;
+    // A new window per attempt: a shared window name would hand two cards'
+    // pending authorizations the same window, so one card's cleanup (close on
+    // failure or "connected") would close the other card's sign-in.
     const openPopup = (url: string) =>
-      window.open(url, 'OAuth Authorization', `width=${w},height=${h},left=${left},top=${top}`);
+      window.open(url, '_blank', `popup,width=${w},height=${h},left=${left},top=${top}`);
 
     // The stored URL expires 10 minutes after it was generated (#1682). Managers ask the
     // hub for one the callback will still accept; others can only use the stored link.
