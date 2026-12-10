@@ -10,6 +10,7 @@ import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../type
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
+import { setLongTimeout } from '../utils/longTimeout.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
 import { prepareCapabilitySnapshot, flushCapabilitySnapshot } from './capabilitySnapshotService.js';
@@ -160,14 +161,18 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       return;
     }
 
-    // Default 5 minutes. Node fires a timer whose delay exceeds 2^31 - 1 ms
-    // after 1 ms, so cap it.
-    const idleMs = Math.min(serverInfo.config.idleTimeoutMs ?? 300_000, 2_147_483_647);
-    serverInfo.idleTimeoutId = setTimeout(() => {
-      if (serverInfo.status === 'connected') {
-        shutdownOnDemandServer(serverInfo);
-      }
-    }, idleMs);
+    const idleMs = serverInfo.config.idleTimeoutMs ?? 300_000; // default 5 minutes
+    setLongTimeout(
+      () => {
+        if (serverInfo.status === 'connected') {
+          shutdownOnDemandServer(serverInfo);
+        }
+      },
+      idleMs,
+      (timer) => {
+        serverInfo.idleTimeoutId = timer;
+      },
+    );
   };
 
   const beginOnDemandToolCall = (serverInfo: ServerInfo): (() => void) | undefined => {
