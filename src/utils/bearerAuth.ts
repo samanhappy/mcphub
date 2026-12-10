@@ -1,5 +1,6 @@
 import { IncomingHttpHeaders } from 'node:http';
 import { SystemConfig } from '../types/index.js';
+import { logger } from './logger.js';
 
 type HeaderValue = string | string[] | undefined;
 
@@ -11,9 +12,75 @@ export const resolveBearerAuthHeaderName = (systemConfig?: SystemConfig | null):
   return rawHeaderName || DEFAULT_BEARER_AUTH_HEADER_NAME;
 };
 
+export const MIN_JSON_BODY_LIMIT_BYTES = 1024;
+export const MAX_JSON_BODY_LIMIT_BYTES = 100 * 1024 * 1024;
+
+const BYTE_UNITS: Record<string, number> = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3 };
+
+/**
+ * Parse a body size such as `1mb`, `512kb` or `2048` into bytes, or null when
+ * the value is not a plain size. The accepted forms are a subset of what
+ * Express's body parser reads, and give the same number of bytes.
+ */
+export const parseJsonBodyLimit = (value: string): number | null => {
+  const match = /^(\d+(?:\.\d+)?) *(b|kb|mb|gb)?$/i.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  return Math.floor(Number(match[1]) * BYTE_UNITS[(match[2] ?? 'b').toLowerCase()]);
+};
+
+/** Whether a JSON body limit is a size from 1kb to 100mb. */
+export const isValidJsonBodyLimit = (value: string): boolean => {
+  const bytes = parseJsonBodyLimit(value);
+  return bytes !== null && bytes >= MIN_JSON_BODY_LIMIT_BYTES && bytes <= MAX_JSON_BODY_LIMIT_BYTES;
+};
+
+const EXPRESS_BYTE_UNITS: Record<string, number> = { ...BYTE_UNITS, tb: 1024 ** 4, pb: 1024 ** 5 };
+
+/**
+ * Bytes that Express's body parser (`bytes@3`) reads from a limit string, or
+ * null when it cannot read one. This is looser than parseJsonBodyLimit: it
+ * accepts `+5mb`, `tb`/`pb` and, like `parseInt`, a leading number with
+ * trailing text. Used only for values already stored, so a limit that worked
+ * before validation was added keeps the same size.
+ */
+export const parseExpressBodyLimit = (value: string): number | null => {
+  const match = /^((-|\+)?(\d+(?:\.\d+)?)) *(kb|mb|gb|tb|pb)$/i.exec(value);
+  const amount = match ? parseFloat(match[1]) : parseInt(value, 10);
+  if (Number.isNaN(amount)) {
+    return null;
+  }
+  return Math.floor(amount * EXPRESS_BYTE_UNITS[match ? match[4].toLowerCase() : 'b']);
+};
+
+let lastIgnoredJsonBodyLimit: string | undefined;
+
+/**
+ * JSON body limit for the request parser. A stored value is kept whenever
+ * Express reads it as at least 1kb, even if it would no longer pass
+ * isValidJsonBodyLimit, so an upgrade never shrinks a working limit. A value
+ * Express cannot read, or that is under 1kb, falls back to the default: the
+ * parser would otherwise fail every request, login included, so the setting
+ * could not be fixed.
+ */
 export const resolveJsonBodyLimit = (systemConfig?: SystemConfig | null): string => {
   const rawLimit = systemConfig?.routing?.jsonBodyLimit?.trim();
-  return rawLimit || DEFAULT_JSON_BODY_LIMIT;
+  if (!rawLimit) {
+    return DEFAULT_JSON_BODY_LIMIT;
+  }
+
+  const bytes = parseExpressBodyLimit(rawLimit);
+  if (bytes === null || bytes < MIN_JSON_BODY_LIMIT_BYTES) {
+    if (lastIgnoredJsonBodyLimit !== rawLimit) {
+      lastIgnoredJsonBodyLimit = rawLimit;
+      logger.warn(
+        `Ignoring invalid routing.jsonBodyLimit "${rawLimit}", using ${DEFAULT_JSON_BODY_LIMIT}`,
+      );
+    }
+    return DEFAULT_JSON_BODY_LIMIT;
+  }
+  return rawLimit;
 };
 
 const findHeaderValue = (
