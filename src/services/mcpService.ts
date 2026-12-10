@@ -261,6 +261,7 @@ import {
   UpstreamRequestError,
 } from '../utils/upstreamError.js';
 import { logger } from '../utils/logger.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { stripNullishDeep } from '../utils/connectionRelevantConfig.js';
 
 type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Response>;
@@ -942,6 +943,62 @@ export const updateServerInfoVisibility = (
   }
 };
 
+type ServerInfoMetadata = Pick<
+  ServerConfig,
+  'tags' | 'description' | 'repositoryUrl' | 'documentationUrl'
+>;
+
+// Hot-update runtime metadata; an undefined field is removed so cleared values do not linger.
+// Returns a copy so a config object shared with the DAO is never mutated.
+const withServerMetadata = (config: ServerConfig, metadata: ServerInfoMetadata): ServerConfig => {
+  const next: Record<string, unknown> = { ...config };
+  for (const key of ['tags', 'description', 'repositoryUrl', 'documentationUrl'] as const) {
+    if (metadata[key] === undefined) {
+      delete next[key];
+    } else {
+      next[key] = metadata[key];
+    }
+  }
+  return next as ServerConfig;
+};
+
+export const updateServerInfoMetadata = (
+  serverName: string,
+  metadata: ServerInfoMetadata,
+): void => {
+  const serverInfo = getServerByName(serverName);
+  if (serverInfo?.config) {
+    serverInfo.config = withServerMetadata(serverInfo.config, metadata);
+  }
+};
+
+// Strip read-time metadata that never affects the live transport or spawned tool list.
+const withoutReadOnlyMetadata = (config: ServerConfig | undefined): ServerConfig | undefined => {
+  if (!config) return config;
+  const {
+    tags: _tags,
+    repositoryUrl: _repositoryUrl,
+    documentationUrl: _documentationUrl,
+    ...rest
+  } = config;
+  return rest as ServerConfig;
+};
+
+// Refresh a server's own embedding row (tags/description changed) without touching tool rows.
+export const syncServerMetadataEmbedding = (serverName: string): void => {
+  const serverInfo = getServerByName(serverName);
+  if (!serverInfo || serverInfo.enabled === false) {
+    return;
+  }
+  syncToolsAsVectorEmbeddings(serverName, [], {
+    partial: true,
+    serverMetadataOnly: true,
+  }).catch((error) => {
+    logger.warn(`[EMBED_SYNC_ERROR] Failed to sync metadata embedding for server "${serverName}"`);
+    logger.error('Error syncing server metadata embedding', { serverName, error });
+  });
+};
+
 export const syncToolEmbedding = async (serverName: string, toolName: string) => {
   const serverInfo = getServerByName(serverName);
   if (!serverInfo) {
@@ -1033,13 +1090,17 @@ const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): 
 const applyDescriptionOverridesForEmbedding = async (
   serverName: string,
   tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
 ): Promise<Tool[]> => {
   const serverConfig = await getServerDao().findById(serverName);
   if (!serverConfig?.tools) {
     return tools;
   }
-  // A partial sync passes only some tools; the key rule needs all of them
-  const runtimeNames = (getServerByName(serverName)?.tools ?? tools).map((tool) => tool.name);
+  const globalServerTools = getServerByName(serverName)?.tools;
+  const runtimeNames =
+    globalServerTools && globalServerTools.length > 0
+      ? globalServerTools.map((tool) => tool.name)
+      : (knownRuntimeToolNames ?? []);
   return tools.map((tool) => {
     const toolConfig = findToolConfig(serverConfig.tools, serverName, tool.name, runtimeNames);
     const visibleTool = applyHiddenParams(tool, toolConfig);
@@ -1053,15 +1114,28 @@ const applyDescriptionOverridesForEmbedding = async (
   });
 };
 
-const prepareToolsForEmbedding = async (serverName: string, tools: Tool[]): Promise<Tool[]> => {
-  const toolsWithOverrides = await applyDescriptionOverridesForEmbedding(serverName, tools);
+const prepareToolsForEmbedding = async (
+  serverName: string,
+  tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
+): Promise<Tool[]> => {
+  const toolsWithOverrides = await applyDescriptionOverridesForEmbedding(
+    serverName,
+    tools,
+    knownRuntimeToolNames,
+  );
   return filterModelVisibleTools(toolsWithOverrides);
 };
 
 export const syncToolsAsVectorEmbeddings = (
   serverName: string,
   tools: Tool[],
-  options?: { reportProgress?: boolean; partial?: boolean },
+  options?: {
+    reportProgress?: boolean;
+    partial?: boolean;
+    serverMetadataOnly?: boolean;
+    knownRuntimeToolNames?: readonly string[];
+  },
 ): Promise<void> => enqueueServerSync(serverName, tools, options, prepareToolsForEmbedding);
 
 /**
@@ -1087,7 +1161,8 @@ export const syncCredentialServerToolEmbeddings = async (
   tools: Tool[],
   options?: { reportProgress?: boolean; partial?: boolean },
 ): Promise<number> => {
-  const enabledTools = await filterToolsByConfig(serverName, tools);
+  const batchRuntimeNames = tools.map((tool) => tool.name);
+  const enabledTools = await filterToolsByConfig(serverName, tools, undefined, true);
   if (options?.partial) {
     const enabledNames = new Set(enabledTools.map((tool) => tool.name));
     const disabledNames = tools
@@ -1097,7 +1172,10 @@ export const syncCredentialServerToolEmbeddings = async (
       void enqueueToolRemoval(serverName, disabledNames).catch(() => undefined);
     }
   }
-  await syncToolsAsVectorEmbeddings(serverName, enabledTools, options);
+  await syncToolsAsVectorEmbeddings(serverName, enabledTools, {
+    ...options,
+    knownRuntimeToolNames: batchRuntimeNames,
+  });
   return enabledTools.length;
 };
 
@@ -1497,6 +1575,7 @@ export const updateServerToolsCache = (
   );
   syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
     reportProgress: options?.reportEmbeddingProgress === true,
+    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
   }).catch(() => {
     logger.warn('[EMBED_SYNC_ERROR] Failed to sync tool embeddings');
   });
@@ -2740,7 +2819,8 @@ export const initializeClientsFromSettings = async (
       if (expandedConf.startOnDemand === true && isStdioServer(expandedConf)) {
         const existingOnDemand = existingServerInfos.find((s) => s.name === name);
         const configChanged =
-          JSON.stringify(existingOnDemand?.config) !== JSON.stringify(expandedConf);
+          JSON.stringify(withoutReadOnlyMetadata(existingOnDemand?.config)) !==
+          JSON.stringify(withoutReadOnlyMetadata(expandedConf));
         // Active calls, spawn promises and idle callbacks must share the same
         // runtime object across reloads, not copies of its mutable state.
         const onDemandInfo: ServerInfo = existingOnDemand ?? {
@@ -2815,6 +2895,14 @@ export const initializeClientsFromSettings = async (
           sharedWithUsers: expandedConf.sharedWithUsers,
           enabled: expandedConf.enabled === undefined ? true : expandedConf.enabled,
         });
+        if (!isDifferentServer && existingServer.config) {
+          existingServer.config = withServerMetadata(existingServer.config, {
+            tags: expandedConf.tags,
+            description: expandedConf.description,
+            repositoryUrl: expandedConf.repositoryUrl,
+            documentationUrl: expandedConf.documentationUrl,
+          });
+        }
         nextServerInfos.push(existingServer);
         logger.log(
           hasInflightOAuthAuthorization
@@ -3008,6 +3096,7 @@ export const initializeClientsFromSettings = async (
           // Save tools as vector embeddings for search
           syncToolsAsVectorEmbeddings(name, mcpTools, {
             reportProgress: options?.reportEmbeddingProgress === true && serverName === name,
+            knownRuntimeToolNames: mcpTools.map((tool) => tool.name),
           }).catch((error) => {
             logger.warn(
               `[EMBED_SYNC_ERROR] Failed to sync OpenAPI embeddings for server "${name}"`,
@@ -3448,18 +3537,10 @@ export const reconcileReplicaServers = async (
     validateMaxBufferSize(resolved.options?.maxBufferSize);
     expanded.set(declaration.name, resolved);
   }
-  const comparable = (config: ServerConfig | undefined) => {
-    if (!config) return config;
-    // Tags and the metadata links are read-time metadata, not connection
-    // settings: a replica must adopt their new values without reconnecting.
-    const {
-      tags: _tags,
-      repositoryUrl: _repositoryUrl,
-      documentationUrl: _documentationUrl,
-      ...rest
-    } = config;
-    return stripNullishDeep(rest);
-  };
+  // Tags and the metadata links are read-time metadata, not connection
+  // settings: a replica must adopt their new values without reconnecting.
+  const comparable = (config: ServerConfig | undefined) =>
+    stripNullishDeep(withoutReadOnlyMetadata(config));
   const deniedOwners = new Set<string>();
   const stdioOwners = new Set(
     [...expanded.values()].filter(runsOwnedStdio).map((conf) => conf.owner),
@@ -3485,7 +3566,13 @@ export const reconcileReplicaServers = async (
   });
   for (const info of serverInfos) {
     const next = expanded.get(info.name);
-    if (next && !changed.includes(info)) info.config = next;
+    if (next && !changed.includes(info)) {
+      const previous = info.config;
+      info.config = next;
+      if (!isDeepStrictEqual(normalizeTagList(previous?.tags), normalizeTagList(next.tags))) {
+        syncServerMetadataEmbedding(info.name);
+      }
+    }
   }
   for (const info of changed) closeServer(info.name);
   serverInfos = serverInfos.filter((info) => !changed.includes(info));
@@ -3969,15 +4056,30 @@ export const reinstallServer = async (serverName: string): Promise<void> => {
 };
 
 // Filter tools by server configuration
-const filterToolsByConfig = async (serverName: string, tools: Tool[]): Promise<Tool[]> => {
-  const serverConfig = await getServerDao().findById(serverName);
+const filterToolsByConfig = async (
+  serverName: string,
+  tools: Tool[],
+  preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+  completeCatalog = false,
+): Promise<Tool[]> => {
+  const serverConfig =
+    preloadedServerConfig !== undefined
+      ? preloadedServerConfig
+      : await getServerDao().findById(serverName);
   if (!serverConfig || !serverConfig.tools) {
     // If no tool configuration exists, all tools are enabled by default
     return tools;
   }
 
-  // Callers may pass a subset; the key rule needs every tool of the server
-  const runtimeNames = (getServerByName(serverName)?.tools ?? tools).map((tool) => tool.name);
+  // Prefer the complete request-scoped (personal credential) or global server inventory;
+  // only fall back to `tools` when the caller explicitly passes a complete catalog.
+  const serverTools = getRequestServers(serverInfos).find((info) => info.name === serverName)?.tools;
+  const runtimeNames =
+    serverTools && serverTools.length > 0
+      ? serverTools.map((tool) => tool.name)
+      : completeCatalog
+        ? tools.map((tool) => tool.name)
+        : [];
   return tools.filter((tool) => {
     // A disable may be stored under the runtime or the bare name — same key rule
     // as findToolOnServer's execution-time gate (findToolConfig).
@@ -5798,7 +5900,15 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
               return live[property];
             case 'config':
               return {
-                ...target.config,
+                ...withServerMetadata(target.config ?? ({} as ServerConfig), {
+                  tags: live.tags,
+                  description:
+                    live.description !== undefined && target.config?.description !== undefined
+                      ? target.config.description
+                      : live.description,
+                  repositoryUrl: live.repositoryUrl,
+                  documentationUrl: live.documentationUrl,
+                }),
                 tools: live.tools,
                 prompts: live.prompts,
                 resources: live.resources,
@@ -6128,6 +6238,7 @@ async function filterToolsByGroup(
   serverName: string,
   tools: Tool[],
   serverConfig?: IGroupServerConfig,
+  options?: { skipPolicy?: boolean },
 ) {
   if (group) {
     const resolvedServerConfig = await getGroupServerConfig(group, serverName, serverConfig);
@@ -6145,8 +6256,11 @@ async function filterToolsByGroup(
   }
 
   const hostedAuth = RequestContextService.getInstance().getHostedAuthContext();
-  const policy = await getToolPolicy(getMcpRequestGroup() || group);
   const hostedFiltered = filterHostedTools(hostedAuth, serverName, tools, getNameSeparator());
+  if (options?.skipPolicy === true) {
+    return hostedFiltered;
+  }
+  const policy = await getToolPolicy(getMcpRequestGroup() || group);
   return typeof policy.filterToolsAsync === 'function'
     ? policy.filterToolsAsync(serverName, hostedFiltered)
     : policy.filterTools(serverName, hostedFiltered);

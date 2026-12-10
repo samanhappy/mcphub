@@ -5,6 +5,7 @@ const mockGetServerConfigsInGroup = jest.fn();
 const mockGetServersInGroup = jest.fn();
 const mockSearchToolsByVector = jest.fn();
 const mockFindById = jest.fn();
+const mockFindAllServers = jest.fn();
 const mockGetPolicyConfig = jest.fn();
 const mockGetSmartRoutingConfig = jest.fn();
 
@@ -32,7 +33,7 @@ jest.mock('../../src/dao/index.js', () => ({
   getSystemConfigDao: jest.fn(() => ({ get: mockGetPolicyConfig })),
   getGroupDao: jest.fn(() => ({ findByName: async () => ({ id: 'team-id' }) })),
   getServerDao: jest.fn(() => ({
-    findAll: async () => [{ name: 'chat', id: 'chat-id' }],
+    findAll: mockFindAllServers,
     findById: mockFindById,
   })),
 }));
@@ -88,6 +89,7 @@ describe('smartRoutingService search_tools results', () => {
       { name: 'code', alias: 'git', tools: 'all' },
       { name: 'offline', tools: 'all' },
     ]);
+    mockFindAllServers.mockResolvedValue([{ name: 'chat', id: 'chat-id', tools: {} }]);
     mockFindById.mockResolvedValue({ tools: {} });
     mockSearchToolsByVector.mockResolvedValue([
       hit('chat::list_messages', 0.62, 0.64321),
@@ -491,6 +493,7 @@ describe('smartRoutingService search_tools results', () => {
         type: 'object',
         properties: { text: { type: 'string' }, silent: { type: 'boolean' } },
       };
+      mockFindAllServers.mockResolvedValue([{ name: 'chat', id: 'chat-id', ...sendConfig }]);
       mockFindById.mockResolvedValue(sendConfig);
       mockSearchToolsByVector.mockResolvedValue([hit('chat::send_message', 0.6, 0.6)]);
     });

@@ -120,7 +120,37 @@ export const readStoredMetadataUrl = (
 
 export const SERVER_TAG_MAX_LENGTH = 64;
 
-const normalizeTagText = (tag: string): string => tag.trim().replace(/\s+/g, ' ');
+export const normalizeTagText = (tag: string): string => tag.trim().replace(/\s+/g, ' ');
+
+/**
+ * Normalize and deduplicate a tag list case-insensitively while preserving the
+ * first-seen display casing. Non-array inputs and non-string/empty entries are
+ * safely ignored for read/filter paths; strict persistence validation remains
+ * in `normalizeServerTags`.
+ */
+export const normalizeTagList = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') {
+      continue;
+    }
+    const tag = normalizeTagText(raw);
+    if (!tag) {
+      continue;
+    }
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(tag);
+    }
+  }
+  return tags;
+};
 
 export const normalizeServerTags = (value: unknown): string[] | undefined => {
   if (value === undefined || value === null) {
@@ -130,24 +160,14 @@ export const normalizeServerTags = (value: unknown): string[] | undefined => {
     throw new ServerConfigValidationError('tags must be an array of strings');
   }
 
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const raw of value as string[]) {
-    const tag = normalizeTagText(raw);
-    if (!tag) {
-      continue;
-    }
-    if (tag.length > SERVER_TAG_MAX_LENGTH) {
+  for (const raw of value) {
+    if (normalizeTagText(raw).length > SERVER_TAG_MAX_LENGTH) {
       throw new ServerConfigValidationError(
         `tags must be at most ${SERVER_TAG_MAX_LENGTH} characters`,
       );
     }
-    const key = tag.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      tags.push(tag);
-    }
   }
+  const tags = normalizeTagList(value);
   return tags.length > 0 ? tags : undefined;
 };
 

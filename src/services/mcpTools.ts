@@ -60,6 +60,7 @@ import {
   handleDescribeToolRequest,
   isSmartRoutingGroup,
 } from './smartRoutingService.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { containsStagingRef } from './fileStaging/dispatch.js';
 import { isReservedStagingName } from './fileStaging/tools.js';
 import { isStdioServer } from './mcpConnectionLifecycle.js';
@@ -791,15 +792,41 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         );
 
       // Special handling for smart routing tools (only on $smart / $smart/<group> routes)
-      if (!upstreamOwnsMetaName && isSmartRoutingGroup(group) && request.params.name === 'search_tools') {
-        const { query, limit = 10 } = request.params.arguments || {};
+      if (
+        !upstreamOwnsMetaName &&
+        isSmartRoutingGroup(group) &&
+        request.params.name === 'search_tools'
+      ) {
+        const { query, limit = 10, tags, servers } = request.params.arguments || {};
         // Hub built-ins are not in the vector index, so a $smart client would
         // never discover the staging tools from search alone (#1056 PR3).
         const { tools: stagingTools, annotateTool } = await withStagingTools(group, [], extra);
-        const result = annotateTool
-          ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
-          : await handleSearchToolsRequest(query, limit, sessionId, group);
-        if (stagingTools.length === 0) return result;
+        const searchOptions =
+          tags !== undefined || servers !== undefined
+            ? {
+                ...(tags !== undefined ? { tags } : {}),
+                ...(servers !== undefined ? { servers } : {}),
+              }
+            : undefined;
+        const result = searchOptions
+          ? annotateTool
+            ? await handleSearchToolsRequest(
+                query,
+                limit,
+                sessionId,
+                group,
+                searchOptions,
+                annotateTool,
+              )
+            : await handleSearchToolsRequest(query, limit, sessionId, group, searchOptions)
+          : annotateTool
+            ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
+            : await handleSearchToolsRequest(query, limit, sessionId, group);
+        const hasExplicitFilter =
+          normalizeTagList(tags).length > 0 ||
+          (Array.isArray(servers) &&
+            servers.some((s) => typeof s === 'string' && s.trim().length > 0));
+        if (hasExplicitFilter || stagingTools.length === 0) return result;
         return appendStagingToolsToSearchResult(result, stagingTools);
       }
 
@@ -858,8 +885,11 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           },
           {
             group,
-            searchTools: (query, limit) => {
-              const runSearch = () => handleSearchToolsRequest(query, limit, sessionId, group);
+            searchTools: (query, limit, options) => {
+              const runSearch = () =>
+                options?.tags !== undefined || options?.servers !== undefined
+                  ? handleSearchToolsRequest(query, limit, sessionId, group, options)
+                  : handleSearchToolsRequest(query, limit, sessionId, group);
               return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
                 ? requestContextService.runWithFreshAuthorizationMemo(runSearch)
                 : runSearch();

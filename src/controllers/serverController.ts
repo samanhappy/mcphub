@@ -18,6 +18,7 @@ import {
 } from '../services/credentialBindingService.js';
 import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
+import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
 import {
   ApiResponse,
@@ -49,11 +50,13 @@ import {
   waitForServerConnect,
   reinstallServer,
   updateServerInfoVisibility,
+  updateServerInfoMetadata,
+  syncServerMetadataEmbedding,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
-import appConfig, { getNameSeparator } from '../config/index.js';
+import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import {
   getBearerKeyDao,
@@ -75,10 +78,12 @@ import {
 import { disconnectUpstreamOAuth } from '../services/upstreamOAuthDisconnectService.js';
 import type { UpstreamOAuthDisconnectScope } from '../services/upstreamOAuthDisconnectService.js';
 import { refreshSharedOAuthAfterReload } from '../services/sharedOAuthFlowService.js';
+import { getServerEnvironment } from '../services/serverConfigEnvironment.js';
 import {
   applyStoredMetadataDocumentMarker,
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
+  normalizeTagList,
 } from '../utils/serverConfigPersistence.js';
 import {
   hasConnectionRelevantChange,
@@ -1488,13 +1493,48 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
         changedFieldAllowlist: SERVER_AUDIT_FIELDS,
       });
 
-      await runAfterTransactionCommit(() => {
+      await runAfterTransactionCommit(async () => {
         updateServerInfoVisibility(
           finalName,
           normalizedConfig.visibility ?? 'private',
           normalizedConfig.sharedWithUsers,
           normalizedConfig.sharedWithUserGroups,
         );
+        // The DAO merges, so a key absent from the request keeps its stored value;
+        // tags are always present (normalized to undefined when cleared).
+        const pick = <K extends 'description' | 'repositoryUrl' | 'documentationUrl'>(key: K) =>
+          key in normalizedConfig ? normalizedConfig[key] : updatedServer[key];
+        const nextDescription = pick('description');
+        const runtimeDescription = getServerByName(finalName)?.config?.description;
+        const descriptionChanged =
+          (existingServer.description ?? '').trim() !== (nextDescription ?? '').trim();
+        const expandedNextDescription =
+          descriptionChanged && typeof nextDescription === 'string'
+            ? expandEnvVars(
+                nextDescription,
+                await getServerEnvironment({ ...existingServer, ...updatedServer }),
+              )
+            : nextDescription;
+        const metadata = {
+          tags: normalizedConfig.tags,
+          // Preserve an env-expanded runtime description when description was not edited so replica reconciliation stays identical.
+          description:
+            !descriptionChanged && nextDescription !== undefined && runtimeDescription !== undefined
+              ? runtimeDescription
+              : expandedNextDescription,
+          repositoryUrl: pick('repositoryUrl'),
+          documentationUrl: pick('documentationUrl'),
+        };
+        updateServerInfoMetadata(finalName, metadata);
+        if (
+          !isDeepStrictEqual(
+            normalizeTagList(existingServer.tags),
+            normalizeTagList(metadata.tags),
+          ) ||
+          descriptionChanged
+        ) {
+          syncServerMetadataEmbedding(finalName);
+        }
         broadcastToolListChanged();
       });
 

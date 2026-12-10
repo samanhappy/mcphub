@@ -261,9 +261,15 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
     expect(mockClientConnect).not.toHaveBeenCalled();
     expect(getServerByName('test-server')?.status).toBe('connected');
     expect(getServerByName('test-server')?.config?.tags).toEqual(['db', 'prod']);
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledWith('test-server', [], {
+      partial: true,
+      serverMetadataOnly: true,
+    });
 
+    mockSaveToolsAsVectorEmbeddings.mockClear();
     await reconcileReplicaServers([{ ...base, tags: ['db', 'prod'] }]);
     expect(mockClientConnect).not.toHaveBeenCalled();
+    expect(mockSaveToolsAsVectorEmbeddings).not.toHaveBeenCalled();
   });
 
   it('treats null database columns like absent fields when reconciling (#1506)', async () => {

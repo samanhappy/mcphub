@@ -68,9 +68,20 @@ test('invalidates changed launch configuration but reapplies projection without 
       ...config,
       tools: { ping: { enabled: false } },
       description: 'new',
+      tags: ['alpha'],
+      repositoryUrl: 'https://github.com/example/demo',
+      documentationUrl: 'https://docs.example.com/demo',
       visibility: 'private',
     }),
   ).toEqual([tool]);
+  const taggedInfo = info();
+  expect(
+    await prepareCapabilitySnapshot(taggedInfo, {
+      ...config,
+      tags: ['beta'],
+    }),
+  ).toEqual([tool]);
+  expect(taggedInfo.capabilityCache?.state).toBe('fresh');
   for (const changed of [
     { args: ['other.js'] },
     { env: { KEY: 'rotated' } },

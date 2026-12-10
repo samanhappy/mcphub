@@ -368,4 +368,233 @@ describe('MCP Service — embedding syncs per server', () => {
     expect(mockRemoveToolEmbeddings).not.toHaveBeenCalled();
     expect(mockSaveToolsAsVectorEmbeddings.mock.calls[0][2]).toBeUndefined();
   });
+
+  it('applies unambiguous bare-name overrides and hiddenParams when embedding a credential server with empty global tools', async () => {
+    setServerInfosForTest([
+      {
+        name: 'fc',
+        tools: [],
+        status: 'disconnected',
+        enabled: true,
+      } as unknown as ServerInfo,
+    ]);
+    mockFindServerById.mockResolvedValue({
+      name: 'fc',
+      tools: {
+        'fc::sync': {
+          description: 'Custom sync description',
+          hiddenParams: ['cursor'],
+        },
+      },
+    });
+
+    const credentialTool: Tool = {
+      name: 'fc::fc::sync',
+      description: 'Upstream sync description',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          cursor: { type: 'string' },
+          limit: { type: 'number' },
+        },
+      },
+    };
+
+    const count = await syncCredentialServerToolEmbeddings('fc', [credentialTool], {
+      partial: true,
+    });
+
+    expect(count).toBe(1);
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+    const syncedTools = mockSaveToolsAsVectorEmbeddings.mock.calls[0][1] as Array<
+      Tool & { hasDescriptionOverride?: boolean }
+    >;
+    expect(syncedTools).toHaveLength(1);
+    expect(syncedTools[0]).toMatchObject({
+      name: 'fc::fc::sync',
+      description: 'Custom sync description',
+      hasDescriptionOverride: true,
+    });
+    expect(syncedTools[0].inputSchema?.properties).toEqual({
+      limit: { type: 'number' },
+    });
+  });
+
+  it('preserves pre-filter credential catalogs across coalesced partial syncs', async () => {
+    setServerInfosForTest([
+      {
+        name: 'fc',
+        tools: [],
+        status: 'disconnected',
+        enabled: true,
+      } as unknown as ServerInfo,
+    ]);
+    mockRemoveToolEmbeddings.mockResolvedValue(undefined);
+    mockFindServerById.mockResolvedValue({
+      name: 'fc',
+      tools: {
+        'fc::sync': {
+          enabled: false,
+          description: 'Disabled sibling description',
+          hiddenParams: ['cursor'],
+        },
+        'fc::other': {
+          description: 'Custom other description',
+          hiddenParams: ['token'],
+        },
+      },
+    });
+
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    mockSaveToolsAsVectorEmbeddings
+      .mockImplementationOnce(async () => {
+        await gate;
+      })
+      .mockResolvedValue(undefined);
+
+    const blockerSync = syncToolsAsVectorEmbeddings('fc', [rawTool('fc::bootstrap')]);
+    await flushPromises();
+
+    const batchA = syncCredentialServerToolEmbeddings(
+      'fc',
+      [
+        { ...rawTool('fc::sync'), name: 'fc::sync' },
+        {
+          name: 'fc::fc::sync',
+          description: 'Upstream prefixed sync',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              cursor: { type: 'string' },
+              limit: { type: 'number' },
+            },
+          },
+        },
+      ],
+      { partial: true },
+    );
+    await flushPromises();
+
+    const batchB = syncCredentialServerToolEmbeddings(
+      'fc',
+      [
+        {
+          name: 'fc::fc::other',
+          description: 'Upstream other',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              token: { type: 'string' },
+              query: { type: 'string' },
+            },
+          },
+        },
+      ],
+      { partial: true },
+    );
+    await flushPromises();
+
+    // Overwrite batchA's `fc::fc::sync` Tool object via a partial sync that has
+    // no pre-filter catalog of its own; the scheduler must retain batchA's `fc::sync`.
+    const batchC = syncToolsAsVectorEmbeddings(
+      'fc',
+      [
+        {
+          name: 'fc::fc::sync',
+          description: 'Upstream prefixed sync (batch C)',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              cursor: { type: 'string' },
+              limit: { type: 'number' },
+            },
+          },
+        },
+      ],
+      { partial: true },
+    );
+    await flushPromises();
+
+    releaseGate();
+    await Promise.all([blockerSync, batchA, batchB, batchC]);
+
+    // 1st call: blockerSync; 2nd call: coalesced partial sync of batchA + batchB + batchC
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+    expect(mockSaveToolsAsVectorEmbeddings.mock.calls[1][2]).toEqual({ partial: true });
+    const coalescedTools = mockSaveToolsAsVectorEmbeddings.mock.calls[1][1] as Array<
+      Tool & { hasDescriptionOverride?: boolean }
+    >;
+    expect(coalescedTools.map((t) => t.name)).toEqual(['fc::fc::sync', 'fc::fc::other']);
+    expect(coalescedTools[0]).toMatchObject({
+      name: 'fc::fc::sync',
+      description: 'Upstream prefixed sync (batch C)',
+    });
+    expect(coalescedTools[0].hasDescriptionOverride).toBeUndefined();
+    expect(coalescedTools[0].inputSchema?.properties).toEqual({
+      cursor: { type: 'string' },
+      limit: { type: 'number' },
+    });
+    expect(coalescedTools[1]).toMatchObject({
+      name: 'fc::fc::other',
+      description: 'Custom other description',
+      hasDescriptionOverride: true,
+    });
+    expect(coalescedTools[1].inputSchema?.properties).toEqual({
+      query: { type: 'string' },
+    });
+  });
+
+  it('applies unambiguous bare-name overrides when updateServerToolsCache runs before global serverInfos is published', async () => {
+    setServerInfosForTest([]);
+    mockFindServerById.mockResolvedValue({
+      name: 'fc',
+      tools: {
+        'fc::sync': {
+          description: 'Custom cold-start sync',
+          hiddenParams: ['cursor'],
+        },
+      },
+    });
+    const onDemandServerInfo = {
+      name: 'fc',
+      tools: [],
+      status: 'disconnected',
+      enabled: true,
+    } as unknown as ServerInfo;
+
+    updateServerToolsCache(onDemandServerInfo, [
+      {
+        name: 'fc::sync',
+        description: 'Upstream sync',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            cursor: { type: 'string' },
+            limit: { type: 'number' },
+          },
+        },
+      },
+    ]);
+    await flushPromises();
+
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+    const syncedTools = mockSaveToolsAsVectorEmbeddings.mock.calls[0][1] as Array<
+      Tool & { hasDescriptionOverride?: boolean }
+    >;
+    expect(syncedTools).toHaveLength(1);
+    expect(syncedTools[0]).toMatchObject({
+      name: 'fc::fc::sync',
+      description: 'Custom cold-start sync',
+      hasDescriptionOverride: true,
+    });
+    expect(syncedTools[0].inputSchema?.properties).toEqual({
+      limit: { type: 'number' },
+    });
+    expect(mockSaveToolsAsVectorEmbeddings.mock.calls[0][2]).toEqual({
+      reportProgress: false,
+    });
+  });
 });
