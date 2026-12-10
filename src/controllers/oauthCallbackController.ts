@@ -47,6 +47,7 @@ import { resolveUserSession } from '../utils/userSession.js';
 import { validateAuthorizationIss } from '../utils/oauthIssuer.js';
 import type { ServerInfo } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import { OAUTH_STATE_TTL_MS } from '../utils/oauthStateTtl.js';
 
 /**
  * Basic HTML escaping helper to prevent XSS in generated pages.
@@ -161,9 +162,9 @@ const normalizeQueryParam = (value: unknown): string | undefined => {
  * MCPHubOAuthProvider.generateState). The callback MUST resolve the target
  * server only by exact match against a stored state — never by decoding the
  * supplied value or falling back to a server name embedded in it
- * (GHSA-vc28-27px-x492).
+ * (GHSA-vc28-27px-x492). A state is redeemable for OAUTH_STATE_TTL_MS after
+ * its flow starts (see utils/oauthStateTtl.ts).
  */
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 /** States whose authorization has already been completed (single-use). */
 const consumedOAuthStates = new Map<string, number>(); // state -> consumedAt
@@ -193,7 +194,7 @@ export const resetOAuthStateTrackingForTests = (): void => {
  * - 'current': exact match against a stored state, within the TTL.
  * - 'expired': exact match, but the pending authorization is older than
  *   the TTL. The caller uses this to tell the user the link expired
- *   (and to reconnect the server and authorize again) instead of the
+ *   (and to click Authorize again for a fresh link) instead of the
  *   misleading "Server Not Found".
  * - 'unmatched': not this server's state at all.
  */

@@ -530,7 +530,11 @@
     "oauthRequired": "OAuth requis",
     "clickToAuthorize": "Cliquez pour autoriser avec OAuth",
     "oauthWindowOpened": "Fenêtre d'autorisation OAuth ouverte. Veuillez compléter l'autorisation.",
-    "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth."
+    "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth.",
+    "oauthAuthorizeError": "Impossible d'obtenir un lien d'autorisation OAuth. Réessayez ou rechargez le serveur.",
+    "oauthAlreadyConnected": "Ce serveur est déjà connecté ; aucune autorisation n'est nécessaire.",
+    "oauthPopupBlocked": "Votre navigateur a bloqué la fenêtre OAuth. Autorisez les fenêtres pop-up pour ce site et cliquez de nouveau sur Autoriser.",
+    "oauthAskManager": "Le lien d'autorisation de ce serveur a expiré. Demandez à une personne qui gère le serveur de l'autoriser."
   },
   "errors": {
     "general": "Une erreur est survenue",
@@ -1759,7 +1763,7 @@
     "serverNotFoundMessage": "Impossible de trouver le serveur associé à cette demande d'autorisation.",
     "sessionExpiredMessage": "La session d'autorisation a peut-être expiré. Veuillez réessayer l'autorisation.",
     "linkExpired": "Lien d'autorisation expiré",
-    "linkExpiredMessage": "Ce lien d'autorisation a expiré. Veuillez reconnecter le serveur puis vous autoriser à nouveau.",
+    "linkExpiredMessage": "Ce lien d'autorisation a expiré. Revenez au tableau de bord et cliquez de nouveau sur Autoriser pour obtenir un nouveau lien.",
     "authorizationSuccessful": "Autorisation réussie",
     "server": "Serveur",
     "status": "État",

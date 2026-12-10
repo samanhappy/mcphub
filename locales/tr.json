@@ -530,7 +530,11 @@
     "oauthRequired": "OAuth Gerekli",
     "clickToAuthorize": "OAuth ile yetkilendirmek için tıklayın",
     "oauthWindowOpened": "OAuth yetkilendirme penceresi açıldı. Lütfen yetkilendirmeyi tamamlayın.",
-    "oauthClientIdHint": "Bu sunucuda önceden yapılandırılmış bir OAuth istemci kimliği var. Yetkilendirme \"invalid redirect_uri\" hatasıyla başarısız olursa, MCPHub'ın kendi OAuth istemcisini otomatik olarak kaydedebilmesi için clientId'yi kaldırın."
+    "oauthClientIdHint": "Bu sunucuda önceden yapılandırılmış bir OAuth istemci kimliği var. Yetkilendirme \"invalid redirect_uri\" hatasıyla başarısız olursa, MCPHub'ın kendi OAuth istemcisini otomatik olarak kaydedebilmesi için clientId'yi kaldırın.",
+    "oauthAuthorizeError": "OAuth yetkilendirme bağlantısı alınamadı. Tekrar deneyin veya sunucuyu yeniden yükleyin.",
+    "oauthAlreadyConnected": "Bu sunucu zaten bağlı; yetkilendirme gerekmiyor.",
+    "oauthPopupBlocked": "Tarayıcınız OAuth penceresini engelledi. Bu site için açılır pencerelere izin verin ve tekrar Yetkilendir'e tıklayın.",
+    "oauthAskManager": "Bu sunucunun yetkilendirme bağlantısının süresi doldu. Sunucuyu yöneten birinden yetkilendirmesini isteyin."
   },
   "errors": {
     "general": "Bir şeyler yanlış gitti",
@@ -1752,7 +1756,7 @@
     "serverNotFoundMessage": "Bu yetkilendirme isteğiyle ilişkili sunucu bulunamadı.",
     "sessionExpiredMessage": "Yetkilendirme oturumunun süresi dolmuş olabilir. Lütfen tekrar yetkilendirmeyi deneyin.",
     "linkExpired": "Yetkilendirme Bağlantısının Süresi Doldu",
-    "linkExpiredMessage": "Bu yetkilendirme bağlantısının süresi doldu. Lütfen sunucuyu yeniden bağlayıp tekrar yetkilendirin.",
+    "linkExpiredMessage": "Bu yetkilendirme bağlantısının süresi doldu. Yeni bir bağlantı almak için panele dönüp tekrar Yetkilendir'e tıklayın.",
     "authorizationSuccessful": "Yetkilendirme Başarılı",
     "server": "Sunucu",
     "status": "Durum",

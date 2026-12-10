@@ -34,6 +34,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   reloadServer: routeHandler,
   reinstallServerHandler: routeHandler,
   disconnectServerOAuth: routeHandler,
+  authorizeServerOAuth: routeHandler,
   clearCache: routeHandler,
   toggleTool: routeHandler,
   batchToggleTools: routeHandler,
@@ -385,6 +386,9 @@ describe('initRoutes authenticated API rate limiting', () => {
       ),
     ).toBe(true);
     expect(routerContainsRoute(protectedRouter!, 'post', '/servers/:name/oauth/disconnect')).toBe(
+      true,
+    );
+    expect(routerContainsRoute(protectedRouter!, 'post', '/servers/:name/oauth/authorize')).toBe(
       true,
     );
     expect(routerContainsRoute(protectedRouter!, 'put', '/oauth/clients/:clientId')).toBe(true);

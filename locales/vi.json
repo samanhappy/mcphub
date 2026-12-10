@@ -530,7 +530,11 @@
     "oauthRequired": "Yêu cầu OAuth",
     "clickToAuthorize": "Nhấp để ủy quyền qua OAuth",
     "oauthWindowOpened": "Cửa sổ ủy quyền OAuth đã mở. Vui lòng hoàn thành ủy quyền.",
-    "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng."
+    "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng.",
+    "oauthAuthorizeError": "Không thể lấy liên kết ủy quyền OAuth. Hãy thử lại hoặc tải lại máy chủ.",
+    "oauthAlreadyConnected": "Máy chủ này đã được kết nối; không cần ủy quyền.",
+    "oauthPopupBlocked": "Trình duyệt đã chặn cửa sổ OAuth. Hãy cho phép cửa sổ bật lên cho trang này và nhấp lại vào Ủy quyền.",
+    "oauthAskManager": "Liên kết ủy quyền của máy chủ này đã hết hạn. Hãy nhờ người quản lý máy chủ ủy quyền."
   },
   "errors": {
     "general": "Đã xảy ra lỗi",
@@ -1755,7 +1759,7 @@
     "serverNotFoundMessage": "Không tìm thấy máy chủ liên kết với yêu cầu ủy quyền này.",
     "sessionExpiredMessage": "Phiên ủy quyền có thể đã hết hạn. Vui lòng thử ủy quyền lại.",
     "linkExpired": "Liên kết ủy quyền đã hết hạn",
-    "linkExpiredMessage": "Liên kết ủy quyền này đã hết hạn. Vui lòng kết nối lại máy chủ và ủy quyền lại.",
+    "linkExpiredMessage": "Liên kết ủy quyền này đã hết hạn. Hãy quay lại bảng điều khiển và nhấp lại vào Ủy quyền để nhận liên kết mới.",
     "authorizationSuccessful": "Ủy quyền Thành công",
     "server": "Máy chủ",
     "status": "Trạng thái",

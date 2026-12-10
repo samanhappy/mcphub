@@ -411,6 +411,37 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
     });
   });
 
+  it.each([
+    ['drops an expired', 11 * 60 * 1000, undefined],
+    ['keeps an unexpired', 60 * 1000, 'https://auth.example/authorize?state=state-1'],
+  ])(
+    '%s persisted authorization URL when restoring an OAuth-pending server (#1682)',
+    async (_label, ageMs, expectedUrl) => {
+      setServerInfosForTest([]);
+      mockClientConnect.mockReturnValueOnce(new Promise(() => undefined));
+      mockServerDao.findAll.mockResolvedValueOnce([
+        {
+          name: 'notion',
+          enabled: true,
+          command: 'node',
+          args: ['server.js'],
+          oauth: {
+            pendingAuthorization: {
+              authorizationUrl: 'https://auth.example/authorize?state=state-1',
+              state: 'state-1',
+              createdAt: Date.now() - ageMs,
+            },
+          },
+        },
+      ]);
+
+      const servers = await initializeClientsFromSettings(false);
+
+      expect(servers[0]).toMatchObject({ name: 'notion', status: 'oauth_required' });
+      expect(servers[0].oauth).toEqual({ authorizationUrl: expectedUrl, state: 'state-1' });
+    },
+  );
+
   it('includes upstream stderr when a stdio server connection closes', async () => {
     mockServerDao.findAll.mockResolvedValueOnce([
       {
