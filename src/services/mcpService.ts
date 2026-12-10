@@ -210,6 +210,10 @@ import {
   enqueueSingleToolSync,
   enqueueToolRemoval,
 } from './embeddingSyncScheduler.js';
+import {
+  needsToolEmbeddingSyncRetry,
+  trackToolEmbeddingSync,
+} from './toolEmbeddingSyncState.js';
 import { OpenAPIClient } from '../clients/openapi.js';
 import { GraphQLClient } from '../clients/graphql.js';
 import { RequestContextService } from './requestContextService.js';
@@ -1565,33 +1569,49 @@ const getServerCacheVersions = (serverInfo: ServerInfo) => {
 export const updateServerToolsCache = (
   serverInfo: ServerInfo,
   tools: McpTool[],
-  options?: { reportEmbeddingProgress?: boolean; restored?: boolean },
+  options?: {
+    reportEmbeddingProgress?: boolean;
+    restored?: boolean;
+    normalizedTools?: Tool[];
+  },
 ): void => {
   getServerCacheVersions(serverInfo).tools += 1;
   if (!options?.restored) recordCapabilitySnapshot(serverInfo, tools);
-  serverInfo.tools = preserveListFreshness(
-    tools,
-    tools.map((tool) => normalizeToolForCache(serverInfo.name, tool)),
+  const normalizedTools =
+    options?.normalizedTools ?? tools.map((tool) => normalizeToolForCache(serverInfo.name, tool));
+  serverInfo.tools = preserveListFreshness(tools, normalizedTools);
+  trackToolEmbeddingSync(
+    serverInfo,
+    syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
+      reportProgress: options?.reportEmbeddingProgress === true,
+      knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
+    }),
+    '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
   );
-  syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
-    reportProgress: options?.reportEmbeddingProgress === true,
-    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
-  }).catch(() => {
-    logger.warn('[EMBED_SYNC_ERROR] Failed to sync tool embeddings');
-  });
 };
 
-const updateServerPromptsCache = (serverInfo: ServerInfo, prompts: McpPrompt[]): void => {
+const updateServerPromptsCache = (
+  serverInfo: ServerInfo,
+  prompts: McpPrompt[],
+  normalizedPrompts?: ServerInfo['prompts'],
+): void => {
   getServerCacheVersions(serverInfo).prompts += 1;
   serverInfo.prompts = preserveListFreshness(
     prompts,
-    prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
+    normalizedPrompts ?? prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
   );
 };
 
-const updateServerResourcesCache = (serverInfo: ServerInfo, resources: McpResource[]): void => {
+const updateServerResourcesCache = (
+  serverInfo: ServerInfo,
+  resources: McpResource[],
+  normalizedResources?: Resource[],
+): void => {
   getServerCacheVersions(serverInfo).resources += 1;
-  serverInfo.resources = preserveListFreshness(resources, normalizeResourcesForCache(resources));
+  serverInfo.resources = preserveListFreshness(
+    resources,
+    normalizedResources ?? normalizeResourcesForCache(resources),
+  );
 };
 
 const updateServerResourceTemplatesCache = (
@@ -1671,46 +1691,63 @@ const refreshModernServerLists = async (
         if (field === 'tools') {
           const { tools } = await client.listTools({}, info.options || {});
           if (!current()) return;
+          const normalized = tools.map((tool) => normalizeToolForCache(info.name, tool));
+          const changed = !isDeepStrictEqual(info.tools, normalized);
           if (hasPersonalAuthentication(info.config) || requestDiscoveryInfos.has(info)) {
-            info.tools = preserveListFreshness(
-              tools,
-              tools.map((tool) => normalizeToolForCache(info.name, tool)),
-            );
-            if (!requestDiscoveryInfos.has(info)) recordCapabilitySnapshot(info, tools);
-            if (!requestDiscoveryInfos.has(info))
-              void syncCredentialServerToolEmbeddings(info.name, info.tools, {
-                partial: true,
-              }).catch(() => {
-                logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
-              });
+            info.tools = preserveListFreshness(tools, normalized);
+            if (!requestDiscoveryInfos.has(info)) {
+              if (changed) recordCapabilitySnapshot(info, tools);
+              if (changed || needsToolEmbeddingSyncRetry(info)) {
+                trackToolEmbeddingSync(
+                  info,
+                  syncCredentialServerToolEmbeddings(info.name, info.tools, {
+                    partial: true,
+                  }),
+                  '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+                );
+              }
+            }
+          } else if (changed) {
+            updateServerToolsCache(info, tools, { normalizedTools: normalized });
+            broadcastToolListChanged();
           } else {
-            const previous = JSON.stringify(info.tools);
-            updateServerToolsCache(info, tools);
-            if (previous !== JSON.stringify(info.tools)) broadcastToolListChanged();
+            info.tools = preserveListFreshness(tools, normalized);
+            if (needsToolEmbeddingSyncRetry(info)) {
+              trackToolEmbeddingSync(
+                info,
+                syncToolsAsVectorEmbeddings(info.name, info.tools, {
+                  reportProgress: false,
+                  knownRuntimeToolNames: info.tools.map((tool) => tool.name),
+                }),
+                '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+              );
+            }
           }
         } else if (field === 'prompts') {
           const { prompts } = await client.listPrompts({}, info.options || {});
           if (current()) {
-            const previous = JSON.stringify(info.prompts);
-            updateServerPromptsCache(info, prompts);
-            if (
-              !hasPersonalAuthentication(info.config) &&
-              !requestDiscoveryInfos.has(info) &&
-              previous !== JSON.stringify(info.prompts)
-            )
-              broadcastPromptListChanged();
+            const normalized = prompts.map((prompt) => normalizePromptForCache(info.name, prompt));
+            const changed = !isDeepStrictEqual(info.prompts, normalized);
+            if (changed) {
+              updateServerPromptsCache(info, prompts, normalized);
+              if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
+                broadcastPromptListChanged();
+            } else {
+              info.prompts = preserveListFreshness(prompts, normalized);
+            }
           }
         } else {
           const { resources } = await client.listResources({}, info.options || {});
           if (current()) {
-            const previous = JSON.stringify(info.resources);
-            updateServerResourcesCache(info, resources);
-            if (
-              !hasPersonalAuthentication(info.config) &&
-              !requestDiscoveryInfos.has(info) &&
-              previous !== JSON.stringify(info.resources)
-            )
-              broadcastResourceListChanged();
+            const normalized = normalizeResourcesForCache(resources);
+            const changed = !isDeepStrictEqual(info.resources, normalized);
+            if (changed) {
+              updateServerResourcesCache(info, resources, normalized);
+              if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
+                broadcastResourceListChanged();
+            } else {
+              info.resources = preserveListFreshness(resources, normalized);
+            }
           }
         }
       });
@@ -1721,21 +1758,6 @@ const refreshModernServerLists = async (
 const logListChangedRefreshError = (listType: 'tool' | 'prompt' | 'resource'): void => {
   logger.warn(`Failed to refresh ${listType} list after upstream notification`);
 };
-
-const hasNormalizedListChanged = <T extends object, U extends object>(
-  current: readonly U[],
-  next: readonly T[],
-  normalize: (item: T) => U,
-): boolean => !isDeepStrictEqual(current, next.map(normalize));
-
-// Resource cache writes deduplicate by URI before normalizing, so change
-// detection has to compare through the same pipeline. Comparing the cache
-// against a raw one-item-per-upstream-entry normalization makes a duplicate
-// list look different on every notification and rebroadcasts an unchanged list.
-const hasNormalizedResourceListChanged = (
-  current: readonly Resource[],
-  next: readonly McpResource[],
-): boolean => !isDeepStrictEqual(current, normalizeResourcesForCache([...next]));
 
 // A server that points back at this MCPHub instance is a client of our own
 // server descriptor. Product name/version is shared by every MCPHub process,
@@ -1802,14 +1824,23 @@ const createUpstreamMcpClient = (
             // an empty pre-publication cache, so deferred initial discovery cannot
             // overwrite a notification-driven removal or update.
             getServerCacheVersions(serverInfo).tools += 1;
-            if (
-              !hasNormalizedListChanged(serverInfo.tools, tools, (tool) =>
-                normalizeToolForCache(serverInfo.name, tool),
-              )
-            ) {
+            const normalizedTools = tools.map((tool) =>
+              normalizeToolForCache(serverInfo.name, tool),
+            );
+            if (isDeepStrictEqual(serverInfo.tools, normalizedTools)) {
+              if (needsToolEmbeddingSyncRetry(serverInfo)) {
+                trackToolEmbeddingSync(
+                  serverInfo,
+                  syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
+                    reportProgress: false,
+                    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
+                  }),
+                  '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+                );
+              }
               return;
             }
-            updateServerToolsCache(serverInfo, tools);
+            updateServerToolsCache(serverInfo, tools, { normalizedTools });
             broadcastToolListChanged();
           },
         },
@@ -1828,14 +1859,13 @@ const createUpstreamMcpClient = (
               return;
             }
             getServerCacheVersions(serverInfo).prompts += 1;
-            if (
-              !hasNormalizedListChanged(serverInfo.prompts, prompts, (prompt) =>
-                normalizePromptForCache(serverInfo.name, prompt),
-              )
-            ) {
+            const normalizedPrompts = prompts.map((prompt) =>
+              normalizePromptForCache(serverInfo.name, prompt),
+            );
+            if (isDeepStrictEqual(serverInfo.prompts, normalizedPrompts)) {
               return;
             }
-            updateServerPromptsCache(serverInfo, prompts);
+            updateServerPromptsCache(serverInfo, prompts, normalizedPrompts);
             broadcastPromptListChanged();
           },
         },
@@ -1854,12 +1884,15 @@ const createUpstreamMcpClient = (
               return;
             }
             getServerCacheVersions(serverInfo).resources += 1;
-            const resourcesChanged = hasNormalizedResourceListChanged(
+            // Resource cache writes deduplicate by URI before normalizing, so
+            // change detection compares through the same pipeline and reuses it.
+            const normalizedResources = normalizeResourcesForCache(resources);
+            const resourcesChanged = !isDeepStrictEqual(
               serverInfo.resources,
-              resources,
+              normalizedResources,
             );
             if (resourcesChanged) {
-              updateServerResourcesCache(serverInfo, resources);
+              updateServerResourcesCache(serverInfo, resources, normalizedResources);
               broadcastResourceListChanged();
             }
             // Templates have no list-changed notification of their own, so a
@@ -5025,9 +5058,11 @@ const createPrincipalRuntime = async (
   if (toolsOnly) {
     if (cachedTools === undefined) return undefined;
     info.tools = cachedTools.map((tool) => normalizeToolForCache(name, tool));
-    void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-      logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
-    });
+    trackToolEmbeddingSync(
+      info,
+      syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }),
+      '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+    );
     info.status = 'disconnected';
     return info;
   }
@@ -5187,9 +5222,11 @@ const createPrincipalRuntime = async (
     // its tools are seen outside a reindex. One user's list is not the whole
     // server's, so this only adds and refreshes rows; unchanged ones are skipped.
     if (!info.requestScoped) {
-      void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-        logger.warn(`[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`);
-      });
+      trackToolEmbeddingSync(
+        info,
+        syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }),
+        `[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`,
+      );
     }
     return info;
   } catch (error) {
