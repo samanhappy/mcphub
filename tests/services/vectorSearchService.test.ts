@@ -835,7 +835,7 @@ describe('vectorSearchService', () => {
       expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
     });
 
-    it('leaves existing embeddings intact and defers to full resync on dimension mismatch during metadata-only refresh', async () => {
+    it('leaves existing embeddings intact and keeps metadata-only refresh pending without triggering full resync on dimension mismatch', async () => {
       const fullResyncSpy = jest.fn();
       registerFullResyncRequester(fullResyncSpy);
       try {
@@ -881,7 +881,7 @@ describe('vectorSearchService', () => {
 
         expect(recordCheckAttempts).toBe(1);
         expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
         expect(
           querySpy.mock.calls
             .map(([sql]) => String(sql))
@@ -896,7 +896,7 @@ describe('vectorSearchService', () => {
 
         expect(recordCheckAttempts).toBe(2);
         expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
-        expect(fullResyncSpy).toHaveBeenCalledTimes(2);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
         expect(
           querySpy.mock.calls
             .map(([sql]) => String(sql))
@@ -932,7 +932,7 @@ describe('vectorSearchService', () => {
 
         expect(untypedRecordCheckAttempts).toBe(1);
         expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
-        expect(fullResyncSpy).toHaveBeenCalledTimes(2);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
         expect(
           untypedQuerySpy.mock.calls
             .map(([sql]) => String(sql))
@@ -1103,7 +1103,7 @@ describe('vectorSearchService', () => {
           serverMetadataOnly: true,
         });
 
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
         expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
 
         mockGetServersInfo.mockResolvedValue([
@@ -1142,7 +1142,7 @@ describe('vectorSearchService', () => {
           },
           'text-embedding-3-small',
         );
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
       } finally {
         registerFullResyncRequester(null);
       }
@@ -1241,7 +1241,7 @@ describe('vectorSearchService', () => {
           partial: true,
           serverMetadataOnly: true,
         });
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
 
         // 1. Zero connected servers: no DDL/writes, no loop, deferred refresh retained.
         mockGetServersInfo.mockResolvedValue([
@@ -1256,7 +1256,7 @@ describe('vectorSearchService', () => {
           ),
         ).toBe(false);
         expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
 
         // 2. Live server connects and migrates 100 -> 64, but idle-srv retry hits a transient write failure.
         let failIdleWriteOnce = true;
@@ -1280,7 +1280,7 @@ describe('vectorSearchService', () => {
             ([contentType, contentId]) => contentType === 'server' && contentId === 'idle-srv',
           ),
         ).toHaveLength(1);
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
 
         // 3. Subsequent healthy full resync retries the retained idle-srv metadata refresh and persists it.
         await syncAllServerToolsEmbeddings();
@@ -1297,7 +1297,7 @@ describe('vectorSearchService', () => {
           },
           'text-embedding-3-small',
         );
-        expect(fullResyncSpy).toHaveBeenCalledTimes(1);
+        expect(fullResyncSpy).not.toHaveBeenCalled();
       } finally {
         mockVectorRepository.saveEmbedding.mockResolvedValue({});
         registerFullResyncRequester(null);

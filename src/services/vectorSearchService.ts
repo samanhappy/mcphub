@@ -1680,7 +1680,7 @@ const saveToolsAsVectorEmbeddingsInternal = async (
     }
 
     const persistBatch = async (): Promise<
-      'persisted' | 'discarded' | 'regenerate_tools' | 'defer_full_resync'
+      'persisted' | 'discarded' | 'regenerate_tools' | 'defer_metadata_refresh'
     > =>
       withEmbeddingMutation(async () => {
         // ── Phase 2: Persist embeddings to DB ──────────────────────────────────────
@@ -1763,9 +1763,9 @@ const saveToolsAsVectorEmbeddingsInternal = async (
             }
             if (lockedDimensions > 0 && lockedDimensions !== serverEmbedding.length) {
               logger.warn(
-                `[Embedding] [${serverName}] Deferring metadata-only refresh on dimension mismatch (${lockedDimensions} -> ${serverEmbedding.length}) to avoid clearing the shared tool index`,
+                `[Embedding] [${serverName}] Leaving metadata-only refresh pending on dimension mismatch (${lockedDimensions} -> ${serverEmbedding.length}) to avoid clearing the shared tool index`,
               );
-              return 'defer_full_resync';
+              return 'defer_metadata_refresh';
             }
             if (lockedDimensions === serverEmbedding.length) {
               dimensionsVerifiedCurrent = true;
@@ -1851,13 +1851,8 @@ const saveToolsAsVectorEmbeddingsInternal = async (
       await generateToolEmbeddings();
       persistOutcome = await persistBatch();
     }
-    if (persistOutcome === 'defer_full_resync') {
-      if (!options.inFullResync) {
-        deferredServerMetadataRefreshes.add(serverName);
-        triggerFullEmbeddingResync(
-          `Vector dimensions changed while refreshing server metadata for "${serverName}"`,
-        );
-      }
+    if (persistOutcome === 'defer_metadata_refresh') {
+      deferredServerMetadataRefreshes.add(serverName);
       return false;
     }
     if (persistOutcome !== 'persisted') return false;
