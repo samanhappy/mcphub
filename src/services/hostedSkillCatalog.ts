@@ -289,11 +289,15 @@ function recoverReplacements(root: string) {
   }
 }
 
-function writeSnapshot(root: string, { contents, ...snapshot }: Snapshot & { contents: Buffer[] }) {
+function writeSnapshot(
+  root: string,
+  { contents, ...snapshot }: Snapshot & { contents: Buffer[] },
+  replace = false,
+) {
   const { name, files } = snapshot.skill;
   if (!skillNamePattern.test(name)) throw new SkillInputError('Invalid Skill name');
   const target = containedPath(root, name);
-  if (fileStat(target)) {
+  if (fileStat(target) && !replace) {
     throw new SkillNameConflict('A Skill with this name already exists.');
   }
 
@@ -320,7 +324,19 @@ function writeSnapshot(root: string, { contents, ...snapshot }: Snapshot & { con
     }
     writeMetadata(staged, snapshot);
 
-    fs.renameSync(staged, target);
+    if (replace) {
+      const backup = containedPath(root, `${backupPrefix}${name}`);
+      fs.renameSync(target, backup);
+      try {
+        fs.renameSync(staged, target);
+      } catch (error) {
+        fs.renameSync(backup, target);
+        throw error;
+      }
+      fs.rmSync(backup, { recursive: true });
+    } else {
+      fs.renameSync(staged, target);
+    }
   } finally {
     fs.rmSync(staged, { recursive: true, force: true });
   }
@@ -413,9 +429,34 @@ export function listSkillSnapshots<T>(project: (snapshot: Snapshot) => T): T[] {
   return Array.from(storedSnapshots(prepareStore()), project);
 }
 
-export function saveSkillSnapshot(snapshot: Snapshot & { contents: Buffer[] }): HostedSkill {
-  writeSnapshot(prepareStore(), snapshot);
-  return snapshot.skill;
+export function saveSkillSnapshot(
+  snapshot: Snapshot & { contents: Buffer[] },
+  canReplace?: (skill: HostedSkill) => boolean,
+): { skill: HostedSkill; replaced: boolean } {
+  const root = prepareStore();
+  const existing = readMetadata(root, snapshot.skill.name);
+  if (existing) {
+    if (!canReplace?.(existing.skill)) {
+      throw new SkillNameConflict('A Skill with this name already exists.');
+    }
+    const replacement = buildSkillSnapshot(
+      snapshot.skill.name,
+      existing.skill.source,
+      snapshot.skill.files.map((file, index) => ({ path: file.path, bytes: snapshot.contents[index] })),
+      existing.skill.id,
+      existing.skill.owner,
+    );
+    replacement.skill = {
+      ...existing.skill,
+      description: replacement.skill.description,
+      files: replacement.skill.files,
+      version: replacement.skill.version,
+    };
+    writeSnapshot(root, replacement, true);
+    return { skill: replacement.skill, replaced: true };
+  }
+  writeSnapshot(root, snapshot);
+  return { skill: snapshot.skill, replaced: false };
 }
 
 const publishedTargets = (skill: SkillPublication): string[] =>

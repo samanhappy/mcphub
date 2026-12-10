@@ -182,6 +182,51 @@ afterEach(() => {
 const catalogPath = () => path.join(directory, 'data', 'skills');
 const skillPath = () => path.join(catalogPath(), 'team-guide');
 
+it('replaces a published Skill snapshot without changing its identity or publication', async () => {
+  const created = (await importDirectory([
+    ['SKILL.md', manifest],
+    ['references/guide.txt', attachment],
+  ]).expect(201)).body.data;
+  const published = (await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [team, other], visibility: 'public' })
+    .expect(200)).body.data;
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated guide\n---\nNew content\n');
+  const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
+  expect(replaced).toMatchObject({
+    id: published.id,
+    owner: published.owner,
+    enabled: true,
+    global: true,
+    groupIds: [team, other],
+    visibility: 'public',
+    description: 'Updated guide',
+  });
+  expect(replaced.version).not.toBe(created.version);
+  expect(replaced.files).toHaveLength(1);
+  expect(replaced.files[0].uri).toBe(created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri);
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+  expect(fs.existsSync(path.join(skillPath(), 'references/guide.txt'))).toBe(false);
+});
+
+it('restores the previous snapshot if installing the replacement fails', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  const rename = fs.renameSync.bind(fs);
+  jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (String(oldPath).includes('.import-') && String(newPath) === skillPath()) {
+      throw new Error('replacement failed');
+    }
+    return rename(oldPath, newPath);
+  });
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
+  await importDirectory([['SKILL.md', updatedManifest]]).expect(500);
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
+  const listed = (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200)).body.data;
+  expect(listed[0].id).toBe(created.id);
+  expect(listed[0].version).toBe(created.version);
+});
+
 it('keeps shared hub Skills outside a personal server allowlist', async () => {
   const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
   await request(server)
@@ -292,8 +337,6 @@ it('imports directories, restricts all reads by publication scope, and removes s
   ];
   const created = (await importDirectory(fixtures).expect(201)).body.data;
   expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
-  expect(fs.readFileSync(path.join(skillPath(), 'references/guide.txt'))).toEqual(attachment);
-  await importDirectory([['SKILL.md', manifest]]).expect(409);
   expect(fs.readFileSync(path.join(skillPath(), 'references/guide.txt'))).toEqual(attachment);
   expect(created).toMatchObject({ enabled: false, global: false, groupIds: [] });
   const uri = created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri;

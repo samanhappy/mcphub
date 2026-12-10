@@ -354,6 +354,37 @@ it('enforces catalog-wide unique names without leaking private Skill metadata on
   expect(JSON.stringify(conflict.body)).not.toContain('alice');
 });
 
+it('lets the owner or an administrator replace files while preserving sharing and publication', async () => {
+  await setAllowUserImport(true).expect(200);
+  const created = (await importAs('alice', 'unique-skill').expect(201)).body.data;
+  const published = (await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-User', 'admin')
+    .send({
+      enabled: true,
+      global: true,
+      groupIds: [aliceGroupId, adminPrivateGroupId],
+      visibility: 'group',
+      sharedWithUsers: ['bob'],
+      sharedWithUserGroups: ['editors'],
+    })
+    .expect(200)).body.data;
+  await importAs('bob', 'unique-skill').expect(409);
+  const owned = (await importAs('alice', 'unique-skill').expect(200)).body.data;
+  expect(owned.id).toBe(created.id);
+  const admin = (await importAs('admin', 'unique-skill').expect(200)).body.data;
+  expect(admin).toMatchObject({
+    id: created.id,
+    owner: 'alice',
+    visibility: 'group',
+    sharedWithUsers: ['bob'],
+    sharedWithUserGroups: ['editors'],
+    enabled: true,
+    global: true,
+    groupIds: published.groupIds,
+  });
+});
+
 it('enforces ownership, visibility, sharing, group mutation checks, and cross-user group linking', async () => {
   await setAllowUserImport(true).expect(200);
   const aliceSkill = (await importAs('alice', 'alice-workflow').expect(201)).body.data;
