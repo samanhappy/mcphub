@@ -13,6 +13,7 @@ import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { safeCompare } from '../utils/safeCompare.js';
 import { isHostedModeEnabled } from './hostedMode.js';
+import { expandServerConfig } from './serverConfigEnvironment.js';
 import { getDataService } from './services.js';
 import { UserContextService } from './userContextService.js';
 
@@ -76,7 +77,7 @@ interface Subscription extends McpEventSubscriptionSummary {
   ownerId?: string;
   tokenHash: string;
   check: () => Promise<boolean>;
-  cancel: (params: EventIdentity) => Promise<unknown>;
+  cancel: (params: EventIdentity, grantHashes: string[]) => Promise<unknown>;
 }
 
 const subscriptions = new Map<string, Subscription>();
@@ -266,7 +267,6 @@ async function liveServer(
     definition.id !== runtime.config?.id ||
     !settings.serverIds.includes(definition.id) ||
     definition.enabled === false ||
-    definition.url !== runtime.config.url ||
     !belongsTo(group, runtime.name) ||
     hasPersonalAuthentication(definition) ||
     definition.passthroughHeaders?.length ||
@@ -277,7 +277,8 @@ async function liveServer(
     !userCanSee(group, definition, principal)
   )
     return undefined;
-  return definition;
+  const expanded = await expandServerConfig(definition);
+  return sameUpstream(expanded, runtime.config) ? expanded : undefined;
 }
 
 const sameUpstream = (current: ServerRecord, previous: NonNullable<ServerInfo['config']>) =>
@@ -317,12 +318,17 @@ export async function registerMcpEventHandlers(
   // Unsubscribe remains available to the owner when a previous upstream disappears.
   server.setRequestHandler('events/unsubscribe', { params: unsubscribeParams }, async (params) => {
     const id = subscriptionId(group.id, principal.id, params);
-    const subscription = subscriptions.get(id) ?? pendingSubscriptions.get(id);
+    const active = subscriptions.get(id);
+    const pending = pendingSubscriptions.get(id);
+    const subscription = active ?? pending;
     pendingSubscriptions.delete(id);
     if (subscription) {
       forget(subscription);
       try {
-        await subscription.cancel(params);
+        await subscription.cancel(
+          params,
+          [active, pending].flatMap((grant) => (grant ? [grant.tokenHash] : [])),
+        );
       } catch {
         // Local revocation takes effect even if the upstream cannot discard its state yet.
       }
@@ -354,7 +360,7 @@ export async function registerMcpEventHandlers(
     const entry = (await catalog(servers)).find(({ event }) => event.name === params.name);
     if (!entry) throw new ProtocolError(-32602, 'Unknown webhook event');
     const definition = await liveServer(settings, group, entry.server, principal);
-    if (!definition || !entry.server.config || !sameUpstream(definition, entry.server.config)) {
+    if (!definition) {
       throw new ProtocolError(-32602, 'Upstream connection changed');
     }
     const ttlMs = Math.min(params.ttlMs ?? settings.maxTtlMs, settings.maxTtlMs);
@@ -383,11 +389,11 @@ export async function registerMcpEventHandlers(
       group: group.name,
       server: entry.server.name,
       expiresAt: Date.now() + ttlMs,
-      cancel: (cancelParams) =>
+      cancel: (cancelParams, grantHashes) =>
         entry.server.client!.request(
           {
             method: 'events/unsubscribe',
-            params: { ...cancelParams, _meta: { [deliveryExtension]: { id } } },
+            params: { ...cancelParams, _meta: { [deliveryExtension]: { id, grantHashes } } },
           },
           z.object({}),
           { timeout: 5000 },

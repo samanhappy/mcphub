@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -45,6 +45,8 @@ const serverId = 'e39308a1-4189-4dd4-bcdd-2ebcac86d29d';
 const oauthUser = { username: 'events-subscriber', password: 'fixture-password' };
 const callbackAddress = 'https://receiver.example.test/callback';
 const authorizationAddress = 'https://hub.example.test/events/authorize';
+const upstreamAddress = 'https://upstream.example.test/mcp';
+const upstreamAuth = 'Bearer synthetic-upstream-credential';
 const grantExtension = 'io.mcphub/events-delivery-authorization';
 const grantSchema = z.object({
   id: z.string(),
@@ -116,6 +118,7 @@ function makeUpstream(
   callbackUrl: string,
   isAuthorized: (token: string) => Promise<boolean>,
   beforeGrant?: (token: string) => Promise<void>,
+  beforeCancel?: () => Promise<void>,
 ) {
   let subscription: { key: Buffer; expiresAt: number; token: string } | undefined;
   const pendingRetries = new Map<string, SyntheticEvent>();
@@ -147,10 +150,25 @@ function makeUpstream(
       server.setRequestHandler('events/list', listSchema, async () => ({
         events: [eventDefinition],
       }));
-      server.setRequestHandler('events/unsubscribe', listSchema, async () => {
-        subscription = undefined;
-        return {};
-      });
+      server.setRequestHandler(
+        'events/unsubscribe',
+        {
+          params: z.object({
+            _meta: z.object({ [grantExtension]: z.object({ grantHashes: z.array(z.string()) }) }),
+          }),
+        },
+        async (params) => {
+          await beforeCancel?.();
+          if (
+            subscription &&
+            params._meta[grantExtension].grantHashes.includes(
+              createHash('sha256').update(subscription.token).digest('hex'),
+            )
+          )
+            subscription = undefined;
+          return {};
+        },
+      );
       server.setRequestHandler(
         'events/subscribe',
         {
@@ -248,7 +266,9 @@ describe('MCPHub direct delivery prototype', () => {
         [serverName]: {
           id: serverId,
           type: 'streamable-http',
-          url: 'https://upstream.example.test/mcp',
+          url: '${EVENTS_FIXTURE_URL}',
+          headers: { Authorization: '${EVENTS_FIXTURE_AUTH}' },
+          env: { EVENTS_FIXTURE_URL: upstreamAddress, EVENTS_FIXTURE_AUTH: upstreamAuth },
           visibility: 'public',
         },
       },
@@ -300,6 +320,7 @@ describe('MCPHub direct delivery prototype', () => {
   const startPrototype = async (
     receive: (event: SyntheticEvent & { subscriptionId?: string }) => number | Promise<number>,
     beforeGrant?: (token: string) => Promise<void>,
+    beforeCancel?: () => Promise<void>,
   ) => {
     const receiver = express();
     receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
@@ -350,6 +371,7 @@ describe('MCPHub direct delivery prototype', () => {
       callbackUrl,
       async (token) => (await deliveryStatus(token)) === 204,
       beforeGrant,
+      beforeCancel,
     );
     upstreamHandler = upstream.handler;
     const upstreamApp = express();
@@ -376,7 +398,13 @@ describe('MCPHub direct delivery prototype', () => {
     mcpService.setServerInfosForTest([
       {
         name: serverName,
-        config: { id: serverId, type: 'streamable-http', url: 'https://upstream.example.test/mcp' },
+        config: {
+          id: serverId,
+          type: 'streamable-http',
+          url: upstreamAddress,
+          headers: { Authorization: upstreamAuth },
+          env: { EVENTS_FIXTURE_URL: upstreamAddress, EVENTS_FIXTURE_AUTH: upstreamAuth },
+        },
         client: upstreamClient,
         status: 'connected',
         visibility: 'public',
@@ -537,6 +565,42 @@ describe('MCPHub direct delivery prototype', () => {
     );
     expect((await result.json()).result).toMatchObject({ resultType: 'complete' });
     expect(await upstream.publish('after-unsubscribe')).toBe('inactive');
+  });
+
+  it('does not let a delayed unsubscribe cancel a newly enrolled grant', async () => {
+    const arrived = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const { hubUrl, subscribe, params, upstream } = await startPrototype(
+      () => 204,
+      undefined,
+      async () => {
+        arrived.resolve();
+        await release.promise;
+      },
+    );
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    const cancellation = rpc(
+      hubUrl,
+      'events/unsubscribe',
+      {
+        name: params.name,
+        delivery: { mode: 'webhook', url: params.delivery.url },
+      },
+      bearer,
+    );
+    try {
+      await Promise.race([
+        arrived.promise,
+        cancellation.then(() => {
+          throw new Error('Unsubscribe finished before the upstream held it');
+        }),
+      ]);
+      expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    } finally {
+      release.resolve();
+    }
+    expect((await (await cancellation).json()).result).toMatchObject({ resultType: 'complete' });
+    expect(await upstream.publish('after-delayed-cancellation')).toBe('delivered');
   });
 
   it('stops an OAuth subscription when its resource-bound access token is revoked', async () => {
