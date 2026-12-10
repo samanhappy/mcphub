@@ -5,6 +5,10 @@ import { getGroupDao, getServerDao, getSystemConfigDao, getUserDao } from '../da
 import type { IGroup, IUser, ServerInfo } from '../types/index.js';
 import type { McpEventsSettings, McpEventSubscriptionSummary } from '../types/mcpEvents.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
+import {
+  hasConnectionRelevantChange,
+  type ServerRecord,
+} from '../utils/connectionRelevantConfig.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { safeCompare } from '../utils/safeCompare.js';
@@ -50,7 +54,9 @@ export const mcpEventsAvailable = () => !isReplicaMode() && !isHostedModeEnabled
 
 const getSettings = async () => {
   if (!mcpEventsAvailable()) return undefined;
-  const parsed = parseMcpEventsSettings((await getSystemConfigDao().get())?.routing?.events);
+  const parsed = parseMcpEventsSettings(
+    (await getSystemConfigDao().get({ failClosed: true }))?.routing?.events,
+  );
   return parsed.success && parsed.data.enabled ? parsed.data : undefined;
 };
 
@@ -69,17 +75,24 @@ export interface McpEventsRequestAuthorization {
 interface Subscription extends McpEventSubscriptionSummary {
   ownerId?: string;
   tokenHash: string;
-  active: boolean;
   check: () => Promise<boolean>;
   cancel: (params: EventIdentity) => Promise<unknown>;
 }
 
 const subscriptions = new Map<string, Subscription>();
+const pendingSubscriptions = new Map<string, Subscription>();
+const revokedUntil = new Map<string, number>();
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
 const purgeExpired = () => {
-  for (const [id, subscription] of subscriptions) {
-    if (subscription.expiresAt <= Date.now()) subscriptions.delete(id);
+  const now = Date.now();
+  for (const entries of [subscriptions, pendingSubscriptions]) {
+    for (const [id, subscription] of entries) {
+      if (subscription.expiresAt <= now) entries.delete(id);
+    }
+  }
+  for (const [id, expiresAt] of revokedUntil) {
+    if (expiresAt <= now) revokedUntil.delete(id);
   }
 };
 const expirySweep = setInterval(purgeExpired, 60_000);
@@ -88,18 +101,29 @@ const forget = (subscription: Subscription) => {
   if (subscriptions.get(subscription.id) === subscription) subscriptions.delete(subscription.id);
 };
 
-export const clearMcpEventSubscriptions = () => subscriptions.clear();
+export const invalidateMcpEventGrants = () => {
+  subscriptions.clear();
+  pendingSubscriptions.clear();
+};
+export const clearMcpEventSubscriptions = () => {
+  invalidateMcpEventGrants();
+  revokedUntil.clear();
+};
 export const mcpEventOwnerId = (user: IUser) =>
   user.id ? `id:${user.id}` : `name:${user.username}`;
 export const revokeMcpEventSubscription = (id: string, user: IUser) => {
-  const subscription = subscriptions.get(id);
-  if (subscription && (user.isAdmin || subscription.ownerId === mcpEventOwnerId(user)))
-    forget(subscription);
+  const active = subscriptions.get(id);
+  const pending = pendingSubscriptions.get(id);
+  const subscription = active ?? pending;
+  if (!subscription || !(user.isAdmin || subscription.ownerId === mcpEventOwnerId(user))) return;
+  revokedUntil.set(id, Math.max(active?.expiresAt ?? 0, pending?.expiresAt ?? 0));
+  subscriptions.delete(id);
+  pendingSubscriptions.delete(id);
 };
 export const listMcpEventSubscriptions = (user: IUser) => {
   purgeExpired();
   return [...subscriptions.values()]
-    .filter(({ active, ownerId }) => active && (user.isAdmin || ownerId === mcpEventOwnerId(user)))
+    .filter(({ ownerId }) => user.isAdmin || ownerId === mcpEventOwnerId(user))
     .map(
       ({ id, event, group, server, expiresAt }): McpEventSubscriptionSummary => ({
         id,
@@ -111,16 +135,27 @@ export const listMcpEventSubscriptions = (user: IUser) => {
     );
 };
 
-export async function authorizeMcpEventDelivery(token: string): Promise<boolean> {
-  if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return false;
-  const subscription = subscriptions.get(token.slice(0, 64));
-  if (!subscription?.active || !safeCompare(subscription.tokenHash, digest(token))) return false;
+export async function authorizeMcpEventDelivery(
+  token: string,
+): Promise<'allowed' | 'pending' | 'denied'> {
+  if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return 'denied';
+  const id = token.slice(0, 64);
+  const tokenHash = digest(token);
+  const subscription = subscriptions.get(id);
+  if (!subscription || !safeCompare(subscription.tokenHash, tokenHash)) {
+    const pending = pendingSubscriptions.get(id);
+    return pending && pending.expiresAt > Date.now() && safeCompare(pending.tokenHash, tokenHash)
+      ? 'pending'
+      : 'denied';
+  }
   if (subscription.expiresAt <= Date.now() || !(await subscription.check())) {
     forget(subscription);
-    return false;
+    return 'denied';
   }
   // Authorization can be revoked or the grant rotated while the live check is in flight.
-  return subscriptions.get(subscription.id) === subscription && subscription.expiresAt > Date.now();
+  return subscriptions.get(id) === subscription && subscription.expiresAt > Date.now()
+    ? 'allowed'
+    : 'denied';
 }
 
 const listParams = z.object({ cursor: z.string().optional() }).optional();
@@ -245,6 +280,9 @@ async function liveServer(
   return definition;
 }
 
+const sameUpstream = (current: ServerRecord, previous: NonNullable<ServerInfo['config']>) =>
+  current.owner === previous.owner && !hasConnectionRelevantChange(current, previous);
+
 export async function registerMcpEventHandlers(
   server: Server,
   group: IGroup,
@@ -279,7 +317,8 @@ export async function registerMcpEventHandlers(
   // Unsubscribe remains available to the owner when a previous upstream disappears.
   server.setRequestHandler('events/unsubscribe', { params: unsubscribeParams }, async (params) => {
     const id = subscriptionId(group.id, principal.id, params);
-    const subscription = subscriptions.get(id);
+    const subscription = subscriptions.get(id) ?? pendingSubscriptions.get(id);
+    pendingSubscriptions.delete(id);
     if (subscription) {
       forget(subscription);
       try {
@@ -314,19 +353,31 @@ export async function registerMcpEventHandlers(
     }
     const entry = (await catalog(servers)).find(({ event }) => event.name === params.name);
     if (!entry) throw new ProtocolError(-32602, 'Unknown webhook event');
+    const definition = await liveServer(settings, group, entry.server, principal);
+    if (!definition || !entry.server.config || !sameUpstream(definition, entry.server.config)) {
+      throw new ProtocolError(-32602, 'Upstream connection changed');
+    }
     const ttlMs = Math.min(params.ttlMs ?? settings.maxTtlMs, settings.maxTtlMs);
     const id = subscriptionId(group.id, principal.id, params);
     const token = `${id}.${randomBytes(32).toString('hex')}`;
     purgeExpired();
-    if (subscriptions.get(id)?.active === false)
+    if (revokedUntil.has(id))
+      throw new ProtocolError(
+        -32602,
+        'Subscription was revoked and its previous lease has not expired',
+      );
+    if (pendingSubscriptions.has(id))
       throw new ProtocolError(-32603, 'Subscription is being updated');
-    if (!subscriptions.has(id) && subscriptions.size >= maxSubscriptions) {
+    if (
+      !subscriptions.has(id) &&
+      new Set([...subscriptions.keys(), ...pendingSubscriptions.keys(), ...revokedUntil.keys()])
+        .size >= maxSubscriptions
+    ) {
       throw new ProtocolError(-32603, 'Event subscription limit reached');
     }
     const subscription: Subscription = {
       id,
       tokenHash: digest(token),
-      active: false,
       ownerId: principal.user && mcpEventOwnerId(principal.user),
       event: params.name,
       group: group.name,
@@ -347,20 +398,27 @@ export async function registerMcpEventHandlers(
           getGroupDao().findById(group.id),
           recheck(group.id),
         ]);
-        return Boolean(
-          current &&
-            current.authorizationUrl === settings.authorizationUrl &&
-            current.callbackOrigins.includes(callbackOrigin) &&
-            ttlMs <= current.maxTtlMs &&
-            liveGroup &&
-            currentPrincipal?.id === principal.id &&
-            (await liveServer(current, liveGroup, entry.server, currentPrincipal)),
+        if (
+          !current ||
+          current.authorizationUrl !== settings.authorizationUrl ||
+          !current.callbackOrigins.includes(callbackOrigin) ||
+          ttlMs > current.maxTtlMs ||
+          !liveGroup ||
+          currentPrincipal?.id !== principal.id
+        )
+          return false;
+        const currentDefinition = await liveServer(
+          current,
+          liveGroup,
+          entry.server,
+          currentPrincipal,
         );
+        return Boolean(currentDefinition && sameUpstream(currentDefinition, definition));
       },
     };
-    subscriptions.set(id, subscription);
+    pendingSubscriptions.set(id, subscription);
     try {
-      if (!(await subscription.check()) || subscriptions.get(id) !== subscription) {
+      if (!(await subscription.check()) || pendingSubscriptions.get(id) !== subscription) {
         throw new ProtocolError(-32603, 'Event subscription is no longer authorized');
       }
       const result = await entry.server.client!.request(
@@ -385,9 +443,9 @@ export async function registerMcpEventHandlers(
       const granted = Date.parse(result.refreshBefore);
       if (
         !(granted > Date.now() && granted <= subscription.expiresAt) ||
-        subscriptions.get(id) !== subscription ||
+        pendingSubscriptions.get(id) !== subscription ||
         !(await subscription.check()) ||
-        subscriptions.get(id) !== subscription ||
+        pendingSubscriptions.get(id) !== subscription ||
         granted <= Date.now()
       ) {
         throw new ProtocolError(
@@ -396,11 +454,12 @@ export async function registerMcpEventHandlers(
         );
       }
       subscription.expiresAt = granted;
-      subscription.active = true;
+      subscriptions.set(id, subscription);
       return result;
     } catch {
-      forget(subscription);
       throw new ProtocolError(-32603, 'Unable to activate upstream event subscription');
+    } finally {
+      if (pendingSubscriptions.get(id) === subscription) pendingSubscriptions.delete(id);
     }
   });
 }

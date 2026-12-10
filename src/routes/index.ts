@@ -262,6 +262,7 @@ import {
   authenticatedRouteRateLimiter,
   hostedInternalEventRateLimiter,
   mcpConnectionRateLimiter,
+  mcpEventDeliveryRateLimiter,
   passkeyChallengeRateLimiter,
   stagingDownloadRateLimiter,
   templateRateLimiter,
@@ -318,7 +319,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/livez', livenessCheck);
   app.get('/readyz', readinessCheck);
   app.get('/metrics', metrics);
-  app.post(`${config.basePath}/events/authorize`, mcpConnectionRateLimiter, checkMcpEventDelivery);
+  app.post(`${config.basePath}/events/authorize`, mcpEventDeliveryRateLimiter, checkMcpEventDelivery);
 
   // Hosted data-plane webhook ingress. HMAC-authenticated by INTERNAL_API_SECRET.
   app.post('/internal/v1/events', hostedInternalEventRateLimiter, receiveHostedInternalEvent);

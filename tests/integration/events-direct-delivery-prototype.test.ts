@@ -19,6 +19,7 @@ import { clearSettingsCache } from '../../src/config/index.js';
 import {
   getBearerKeyDao,
   getGroupDao,
+  getServerDao,
   JsonFileDaoFactory,
   setDaoFactory,
 } from '../../src/dao/DaoFactory.js';
@@ -111,7 +112,11 @@ type SyntheticEvent = {
 };
 
 // The test resolves its fixed HTTPS addresses to isolated loopback listeners.
-function makeUpstream(callbackUrl: string, isAuthorized: (token: string) => Promise<boolean>) {
+function makeUpstream(
+  callbackUrl: string,
+  isAuthorized: (token: string) => Promise<boolean>,
+  beforeGrant?: (token: string) => Promise<void>,
+) {
   let subscription: { key: Buffer; expiresAt: number; token: string } | undefined;
   const pendingRetries = new Map<string, SyntheticEvent>();
   const subscriptionId = 'prototype-subscription';
@@ -162,6 +167,7 @@ function makeUpstream(callbackUrl: string, isAuthorized: (token: string) => Prom
             throw new McpError(-32602, 'Callback verification failed');
           }
           const grant = params._meta[grantExtension];
+          await beforeGrant?.(grant.token);
           const expiresAt = Date.parse(grant.expiresAt);
           subscription = { key, expiresAt, token: grant.token };
           return {
@@ -293,6 +299,7 @@ describe('MCPHub direct delivery prototype', () => {
 
   const startPrototype = async (
     receive: (event: SyntheticEvent & { subscriptionId?: string }) => number | Promise<number>,
+    beforeGrant?: (token: string) => Promise<void>,
   ) => {
     const receiver = express();
     receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
@@ -330,15 +337,20 @@ describe('MCPHub direct delivery prototype', () => {
     hub.delete('/management/:id', deleteMcpEventSubscription);
     const baseUrl = await listen(hub);
     const hubUrl = `${baseUrl}/mcp/${group}`;
-    const upstream = makeUpstream(callbackUrl, async (token) => {
+    const deliveryStatus = async (token: string) => {
       const check = await fetch(`${baseUrl}/events/authorize`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(3000),
       });
       await check.text();
-      return check.status === 204;
-    });
+      return check.status;
+    };
+    const upstream = makeUpstream(
+      callbackUrl,
+      async (token) => (await deliveryStatus(token)) === 204,
+      beforeGrant,
+    );
     upstreamHandler = upstream.handler;
     const upstreamApp = express();
     upstreamApp.post('/mcp', express.text({ type: 'application/json' }), async (req, res) => {
@@ -388,6 +400,7 @@ describe('MCPHub direct delivery prototype', () => {
       hubUrl,
       params,
       upstream,
+      deliveryStatus,
       subscribe: () => rpc(hubUrl, 'events/subscribe', params, bearer),
     };
   };
@@ -506,6 +519,8 @@ describe('MCPHub direct delivery prototype', () => {
     expect(revoked.status).toBe(200);
     await revoked.text();
     expect(await upstream.publish('after-dashboard-revocation')).toBe('revoked');
+    const renewal = await subscribe();
+    expect((await renewal.json()).error.code).toBe(-32602);
   });
 
   it('cancels upstream delivery when the subscribing client unsubscribes', async () => {
@@ -538,5 +553,88 @@ describe('MCPHub direct delivery prototype', () => {
     expect(await upstream.publish('oauth-authorized')).toBe('delivered');
     await revokeToken(token.accessToken);
     expect(await upstream.publish('oauth-revoked')).toBe('revoked');
+  });
+
+  it('retains the old grant during a pending and failed renewal', async () => {
+    let grantCount = 0;
+    let originalToken = '';
+    const pending = Promise.withResolvers<string>();
+    const release = Promise.withResolvers<void>();
+    const { subscribe, upstream, deliveryStatus } = await startPrototype(
+      () => 204,
+      async (token) => {
+        grantCount += 1;
+        if (grantCount === 1) originalToken = token;
+        if (grantCount !== 2) return;
+        pending.resolve(token);
+        await release.promise;
+        throw new McpError(-32603, 'Synthetic renewal failure');
+      },
+    );
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    const renewal = subscribe();
+    try {
+      const pendingToken = await Promise.race([
+        pending.promise,
+        renewal.then(() => {
+          throw new Error('Renewal finished before the upstream held it');
+        }),
+      ]);
+      expect(await deliveryStatus(pendingToken)).toBe(503);
+      expect(await upstream.publish('during-renewal')).toBe('delivered');
+    } finally {
+      release.resolve();
+    }
+    expect((await (await renewal).json()).error.code).toBe(-32603);
+    expect(await upstream.publish('after-failed-renewal')).toBe('delivered');
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    expect(await deliveryStatus(originalToken)).toBe(403);
+    expect(await upstream.publish('after-successful-renewal')).toBe('delivered');
+  });
+
+  it('invalidates the grant when the upstream credentials change at the same URL', async () => {
+    const { subscribe, upstream } = await startPrototype(() => 204);
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    expect(await upstream.publish('before-upstream-change')).toBe('delivered');
+    expect(
+      await getServerDao().update(serverName, { headers: { Authorization: 'Bearer replacement' } }),
+    ).toMatchObject({ headers: { Authorization: 'Bearer replacement' } });
+    expect(await upstream.publish('after-upstream-change')).toBe('revoked');
+  });
+
+  it('does not let an in-flight renewal restore a dashboard-revoked subscription', async () => {
+    let grantCount = 0;
+    const pending = Promise.withResolvers<string>();
+    const release = Promise.withResolvers<void>();
+    const { baseUrl, deliveryStatus, subscribe } = await startPrototype(
+      () => 204,
+      async (token) => {
+        grantCount += 1;
+        if (grantCount !== 2) return;
+        pending.resolve(token);
+        await release.promise;
+      },
+    );
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    const admin = { headers: { 'x-test-admin': 'true' } };
+    const [{ id }] = (await (await fetch(`${baseUrl}/management`, admin)).json()).data
+      .subscriptions;
+    const renewal = subscribe();
+    try {
+      const token = await Promise.race([
+        pending.promise,
+        renewal.then(() => {
+          throw new Error('Renewal finished before the upstream held it');
+        }),
+      ]);
+      const revoked = await fetch(`${baseUrl}/management/${id}`, { ...admin, method: 'DELETE' });
+      expect(revoked.status).toBe(200);
+      await revoked.text();
+      expect(await deliveryStatus(token)).toBe(403);
+    } finally {
+      release.resolve();
+    }
+    expect((await (await renewal).json()).error.code).toBe(-32603);
+    expect((await (await subscribe()).json()).error.code).toBe(-32602);
   });
 });

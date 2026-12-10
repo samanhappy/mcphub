@@ -3,7 +3,7 @@ import { getSystemConfigDao } from '../dao/index.js';
 import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import {
   authorizeMcpEventDelivery,
-  clearMcpEventSubscriptions,
+  invalidateMcpEventGrants,
   defaultMcpEventsSettings,
   listMcpEventSubscriptions,
   mcpEventsAvailable,
@@ -16,7 +16,12 @@ import { parseBearerAuthorization } from '../utils/bearerAuth.js';
 export async function checkMcpEventDelivery(req: Request, res: Response) {
   res.set('Cache-Control', 'no-store');
   const token = parseBearerAuthorization(req.get('Authorization'));
-  if (!token || !(await authorizeMcpEventDelivery(token))) {
+  const status = token ? await authorizeMcpEventDelivery(token) : 'denied';
+  if (status === 'pending') {
+    res.set('Retry-After', '1').sendStatus(503);
+    return;
+  }
+  if (status === 'denied') {
     res.sendStatus(403);
     return;
   }
@@ -63,7 +68,7 @@ export async function updateMcpEventsSettings(req: Request, res: Response) {
   }
   const dao = getSystemConfigDao();
   await dao.update({ routing: { ...(await dao.get()).routing, events: settings.data } });
-  await runAfterTransactionCommit(clearMcpEventSubscriptions);
+  await runAfterTransactionCommit(invalidateMcpEventGrants);
   res.json({ success: true, data: settings.data });
 }
 
