@@ -42,6 +42,7 @@ jest.mock('../../src/config/index.js', () => ({
   getNameSeparator: jest.fn(() => '::'),
 }));
 
+import { findToolConfig } from '../../src/utils/toolConfig.js';
 import {
   getSmartRoutingMetaToolDefinitions,
   getSmartRoutingMetaToolDefinitionsPair,
@@ -142,8 +143,30 @@ describe('smartRoutingService tag and server metadata filtering', () => {
     mockFindById.mockImplementation(async (name: string) => serverConfigs[name] ?? null);
     mockSearchToolsByVector.mockResolvedValue([]);
 
-    mockFilterToolsByConfig = jest.fn(async (_serverName: string, tools: any[]) =>
-      tools.filter((t) => !disabledToolNames.has(t.name)),
+    mockFilterToolsByConfig = jest.fn(
+      async (
+        serverName: string,
+        tools: any[],
+        preloadedServerConfig?: any,
+        knownRuntimeToolNames?: readonly string[],
+      ) => {
+        const effectiveConfig =
+          preloadedServerConfig !== undefined ? preloadedServerConfig : serverConfigs[serverName];
+        const serverTools = serversList.find((s) => s.name === serverName)?.tools ?? [];
+        const runtimeNames =
+          serverTools.length > 0
+            ? serverTools.map((t: any) => t.name)
+            : knownRuntimeToolNames && knownRuntimeToolNames.length > 0
+              ? knownRuntimeToolNames
+              : tools.map((t: any) => t.name);
+        return tools.filter((t) => {
+          if (disabledToolNames.has(t.name)) {
+            return false;
+          }
+          const toolConfig = findToolConfig(effectiveConfig?.tools, serverName, t.name, runtimeNames);
+          return toolConfig?.enabled !== false;
+        });
+      },
     );
     mockFilterToolsByGroup = jest.fn(async (_group: any, _serverName: string, tools: any[]) => tools);
 
@@ -753,6 +776,297 @@ describe('smartRoutingService tag and server metadata filtering', () => {
       const payload = parseSearchPayload(res);
 
       expect(payload.tools.map((t: any) => t.name)).toEqual(['crm::list_deals']);
+    });
+
+    it('makes tagged idle startOnDemand group-listed tools searchable under active toolPolicy', async () => {
+      serversList.push({
+        name: 'lazy-crm',
+        status: 'disconnected',
+        enabled: true,
+        config: { startOnDemand: true, tags: ['sales'] },
+        tools: [],
+      });
+      serverConfigs['lazy-crm'] = {
+        name: 'lazy-crm',
+        id: 'lazy-crm-id',
+        tags: ['sales'],
+        tools: {},
+      };
+      mockGetGroup.mockReturnValue('$smart/on-demand-team');
+      mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'lazy-crm', tools: ['list_deals', 'delete_deal'] },
+      ]);
+      mockGetPolicyConfig.mockResolvedValue({
+        toolPolicies: [
+          { id: 'allow-lazy-list', effect: 'allow', serverId: 'lazy-crm-id', tool: 'list_deals' },
+        ],
+      });
+
+      const { tools } = await getSmartRoutingTools('$smart/on-demand-team');
+      const searchTool = tools.find((t) => t.name === 'search_tools')!;
+      expect(searchTool.description).toContain('lazy-crm');
+      expect(searchTool.description).toContain('Available tags: sales');
+
+      mockSearchToolsByVector.mockResolvedValue([
+        {
+          ...hit('lazy-crm', 'lazy-crm::list_deals', 0.88),
+          description: 'List persisted CRM deals',
+          inputSchema: schema('stage'),
+        },
+      ]);
+
+      const taggedRes = await handleSearchToolsRequest('deals', 10, 'sess-1', undefined, {
+        tags: ['sales'],
+      });
+      const taggedPayload = parseSearchPayload(taggedRes);
+      expect(mockSearchToolsByVector).toHaveBeenLastCalledWith(
+        'deals',
+        10,
+        expect.any(Number),
+        ['lazy-crm'],
+        ['lazy-crm:lazy-crm::list_deals'],
+      );
+      expect(taggedPayload.tools).toEqual([
+        expect.objectContaining({
+          name: 'lazy-crm::list_deals',
+          description: 'List persisted CRM deals',
+          inputSchema: schema('stage'),
+          serverName: 'lazy-crm',
+          tags: ['sales'],
+        }),
+      ]);
+
+      const unfilteredRes = await handleSearchToolsRequest('deals', 10, 'sess-1');
+      const unfilteredPayload = parseSearchPayload(unfilteredRes);
+      expect(mockSearchToolsByVector).toHaveBeenLastCalledWith(
+        'deals',
+        10,
+        expect.any(Number),
+        ['lazy-crm'],
+        ['lazy-crm:lazy-crm::list_deals'],
+      );
+      expect(unfilteredPayload.tools).toEqual([
+        expect.objectContaining({
+          name: 'lazy-crm::list_deals',
+          description: 'List persisted CRM deals',
+          inputSchema: schema('stage'),
+          serverName: 'lazy-crm',
+          tags: ['sales'],
+        }),
+      ]);
+    });
+
+    it('does not leak ambiguous bare-name tool tags on empty-inventory idle servers', async () => {
+      serversList.push({
+        name: 'lazy-crm',
+        status: 'disconnected',
+        enabled: true,
+        config: { startOnDemand: true, tags: ['sales'] },
+        tools: [],
+      });
+      serverConfigs['lazy-crm'] = {
+        name: 'lazy-crm',
+        id: 'lazy-crm-id',
+        tags: ['sales'],
+        tools: {
+          // Runtime key belonging to the denied `sync` tool, not bare fallback for `lazy-crm::sync`.
+          'lazy-crm::sync': { enabled: false, tags: ['denied-secret'] },
+        },
+      };
+      mockGetGroup.mockReturnValue('$smart/ambiguous-tools');
+      mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'lazy-crm', tools: ['sync', 'lazy-crm::sync'] },
+      ]);
+      mockGetPolicyConfig.mockResolvedValue({
+        toolPolicies: [
+          {
+            id: 'allow-prefixed-sync',
+            effect: 'allow',
+            serverId: 'lazy-crm-id',
+            tool: 'lazy-crm::sync',
+          },
+        ],
+      });
+
+      const { tools } = await getSmartRoutingTools('$smart/ambiguous-tools');
+      const searchTool = tools.find((t) => t.name === 'search_tools')!;
+      expect(searchTool.description).toContain('Available tags: sales');
+      expect(searchTool.description).not.toContain('denied-secret');
+
+      mockSearchToolsByVector.mockResolvedValue([
+        {
+          ...hit('lazy-crm', 'lazy-crm::lazy-crm::sync', 0.9),
+          description: 'Sync prefixed CRM items',
+          inputSchema: schema('cursor'),
+        },
+      ]);
+
+      const allowedRes = await handleSearchToolsRequest('sync', 10, 'sess-1', undefined, {
+        tags: ['sales'],
+      });
+      const allowedPayload = parseSearchPayload(allowedRes);
+      expect(allowedPayload.tools).toEqual([
+        expect.objectContaining({
+          name: 'lazy-crm::lazy-crm::sync',
+          description: 'Sync prefixed CRM items',
+          tags: ['sales'],
+        }),
+      ]);
+
+      mockSearchToolsByVector.mockClear();
+      const secretRes = await handleSearchToolsRequest('sync', 10, 'sess-1', undefined, {
+        tags: ['denied-secret'],
+      });
+      const secretPayload = parseSearchPayload(secretRes);
+      expect(mockSearchToolsByVector).not.toHaveBeenCalled();
+      expect(secretPayload.tools).toEqual([]);
+    });
+
+    it('omits unsearchable idle startOnDemand tags when policy is active without an explicit group tool list', async () => {
+      serversList.push({
+        name: 'lazy-billing',
+        status: 'disconnected',
+        enabled: true,
+        config: { startOnDemand: true, tags: ['billing'] },
+        tools: [],
+      });
+      serverConfigs['lazy-billing'] = {
+        name: 'lazy-billing',
+        id: 'lazy-billing-id',
+        tags: ['billing'],
+        tools: {},
+      };
+      mockGetPolicyConfig.mockResolvedValue({
+        toolPolicies: [
+          { id: 'allow-crm-list', effect: 'allow', serverId: 'crm-id', tool: 'list_deals' },
+        ],
+      });
+
+      const { tools: rootTools } = await getSmartRoutingTools('$smart');
+      const rootSearch = rootTools.find((t) => t.name === 'search_tools')!;
+      expect(rootSearch.description).not.toContain('lazy-billing');
+      expect(rootSearch.description).not.toContain('billing');
+
+      mockGetGroup.mockReturnValue('$smart/all-tools');
+      mockGetServersInGroup.mockResolvedValue(['lazy-billing']);
+      mockGetServerConfigsInGroup.mockResolvedValue([{ name: 'lazy-billing', tools: 'all' }]);
+
+      const { tools: groupTools } = await getSmartRoutingTools('$smart/all-tools');
+      const groupSearch = groupTools.find((t) => t.name === 'search_tools')!;
+      expect(groupSearch.description).not.toContain('lazy-billing');
+      expect(groupSearch.description).not.toContain('Available tags:');
+    });
+
+    it('narrows empty-inventory group-listed idle servers via allowedToolIds even without active toolPolicy', async () => {
+      serversList.push({
+        name: 'lazy-crm',
+        status: 'disconnected',
+        enabled: true,
+        config: { startOnDemand: true, tags: ['sales'] },
+        tools: [],
+      });
+      serverConfigs['lazy-crm'] = {
+        name: 'lazy-crm',
+        id: 'lazy-crm-id',
+        tags: ['sales'],
+        tools: {},
+      };
+      mockGetGroup.mockReturnValue('$smart/partial-idle');
+      mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'lazy-crm', tools: ['list_deals'] },
+      ]);
+
+      mockSearchToolsByVector.mockResolvedValue([
+        {
+          ...hit('lazy-crm', 'lazy-crm::list_deals', 0.87),
+          description: 'List persisted CRM deals',
+          inputSchema: schema('stage'),
+        },
+      ]);
+
+      const res = await handleSearchToolsRequest('deals', 10, 'sess-1', undefined, {
+        tags: ['sales'],
+      });
+      const payload = parseSearchPayload(res);
+
+      expect(mockSearchToolsByVector).toHaveBeenCalledWith(
+        'deals',
+        10,
+        expect.any(Number),
+        ['lazy-crm'],
+        ['lazy-crm:lazy-crm::list_deals'],
+      );
+      expect(payload.tools).toEqual([
+        expect.objectContaining({
+          name: 'lazy-crm::list_deals',
+          description: 'List persisted CRM deals',
+          inputSchema: schema('stage'),
+          tags: ['sales'],
+        }),
+      ]);
+    });
+
+    it('preserves unambiguous bare-name tool tags and hiddenParams on empty-inventory idle servers', async () => {
+      serversList.push({
+        name: 'lazy-crm',
+        status: 'disconnected',
+        enabled: true,
+        config: { startOnDemand: true, tags: ['sales'] },
+        tools: [],
+      });
+      serverConfigs['lazy-crm'] = {
+        name: 'lazy-crm',
+        id: 'lazy-crm-id',
+        tags: ['sales'],
+        tools: {
+          // Bare key matching the only group-listed tool `lazy-crm::sync` (no sibling `sync` tool).
+          'lazy-crm::sync': { tags: ['migration'], hiddenParams: ['cursor'] },
+        },
+      };
+      mockGetGroup.mockReturnValue('$smart/unambiguous-bare');
+      mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'lazy-crm', tools: ['lazy-crm::sync'] },
+      ]);
+
+      const { tools } = await getSmartRoutingTools('$smart/unambiguous-bare');
+      const searchTool = tools.find((t) => t.name === 'search_tools')!;
+      expect(searchTool.description).toContain('Available tags: migration, sales');
+
+      mockSearchToolsByVector.mockResolvedValue([
+        {
+          ...hit('lazy-crm', 'lazy-crm::lazy-crm::sync', 0.91),
+          description: 'Sync CRM migration items',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              cursor: { type: 'string' },
+              limit: { type: 'number' },
+            },
+          },
+        },
+      ]);
+
+      const res = await handleSearchToolsRequest('sync', 10, 'sess-1', undefined, {
+        tags: ['migration'],
+      });
+      const payload = parseSearchPayload(res);
+      expect(payload.tools).toEqual([
+        expect.objectContaining({
+          name: 'lazy-crm::lazy-crm::sync',
+          description: 'Sync CRM migration items',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              limit: { type: 'number' },
+            },
+          },
+          tags: ['sales', 'migration'],
+        }),
+      ]);
     });
   });
 });

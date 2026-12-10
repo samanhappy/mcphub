@@ -3888,6 +3888,7 @@ const filterToolsByConfig = async (
   serverName: string,
   tools: Tool[],
   preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+  knownRuntimeToolNames?: readonly string[],
 ): Promise<Tool[]> => {
   const serverConfig =
     preloadedServerConfig !== undefined
@@ -3899,7 +3900,13 @@ const filterToolsByConfig = async (
   }
 
   // Callers may pass a subset; the key rule needs every tool of the server
-  const runtimeNames = (getServerByName(serverName)?.tools ?? tools).map((tool) => tool.name);
+  const serverTools = getServerByName(serverName)?.tools;
+  const runtimeNames =
+    serverTools && serverTools.length > 0
+      ? serverTools.map((tool) => tool.name)
+      : knownRuntimeToolNames && knownRuntimeToolNames.length > 0
+        ? knownRuntimeToolNames
+        : tools.map((tool) => tool.name);
   return tools.filter((tool) => {
     // A disable may be stored under the runtime or the bare name — same key rule
     // as findToolOnServer's execution-time gate (findToolConfig).

@@ -1142,6 +1142,7 @@ describe('vectorSearchService', () => {
     await saveToolsAsVectorEmbeddings('redis', tools);
 
     expect(mockVectorRepository.findEmbeddingStatus).toHaveBeenCalledWith('server', 'redis');
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(1);
     expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
       'server',
       'redis',
@@ -1150,6 +1151,471 @@ describe('vectorSearchService', () => {
       expect.objectContaining({
         serverName: 'redis',
       }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.deleteStaleToolEmbeddings).not.toHaveBeenCalled();
+  });
+
+  it('refreshes only the server embedding on full sync when upgrading a tagged server with unchanged tools', async () => {
+    const tools = [
+      {
+        name: 'redis-get',
+        description: 'Get a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+      {
+        name: 'redis-set',
+        description: 'Set a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+    ];
+
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'openai',
+      embeddingModel: 'text-embedding-3-small',
+      llmProviderBaseUrl: 'https://upgrade-tagged-server.example.com/v1',
+      llmProviderApiKey: 'sk-test',
+    });
+    mockEmbeddingCreate.mockResolvedValue({
+      data: [{ embedding: new Array(100).fill(0.1) }],
+    });
+    mockFindServerById.mockResolvedValue({
+      name: 'redis',
+      description: 'Fast in-memory data store and cache',
+      tags: ['cache', 'db'],
+    });
+    mockVectorRepository.countByServerNameAndModel.mockResolvedValue(2);
+    mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+      { contentId: 'redis:redis-get', toolSetHash: buildToolSetHash(tools) },
+      { contentId: 'redis:redis-set', toolSetHash: buildToolSetHash(tools) },
+    ]);
+    // Pre-upgrade server row does not include tags in text_content
+    mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+      model: 'text-embedding-3-small',
+      text_content: 'redis Fast in-memory data store and cache',
+      hasEmbedding: true,
+    });
+    mockVectorRepository.saveEmbedding.mockResolvedValue({});
+
+    const queryMock = mockGetAppDataSource().query as jest.Mock;
+
+    await saveToolsAsVectorEmbeddings('redis', tools);
+
+    expect(mockEmbeddingCreate).toHaveBeenCalledTimes(1);
+    expect(mockEmbeddingCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: 'redis Fast in-memory data store and cache cache db',
+      }),
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(1);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'server',
+      'redis',
+      'redis Fast in-memory data store and cache cache db',
+      expect.any(Array),
+      {
+        serverName: 'redis',
+        description: 'Fast in-memory data store and cache',
+        tags: ['cache', 'db'],
+      },
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.deleteStaleToolEmbeddings).not.toHaveBeenCalled();
+    const executedSql = queryMock.mock.calls.map(([sql]) => String(sql));
+    expect(
+      executedSql.some((sql) => /ALTER TABLE|DROP INDEX|CREATE INDEX/i.test(sql)),
+    ).toBe(false);
+  });
+
+  it('regenerates tool embeddings when a server-only refresh detects a vector dimension change', async () => {
+    const tools = [
+      {
+        name: 'redis-get',
+        description: 'Get a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+      {
+        name: 'redis-set',
+        description: 'Set a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+    ];
+
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'openai',
+      embeddingModel: 'text-embedding-3-small',
+      llmProviderBaseUrl: 'https://dimension-reset.example.com/v1',
+      llmProviderApiKey: 'sk-test',
+    });
+    // Current DB schema reports 100 dimensions (from beforeEach), while provider returns 64.
+    mockEmbeddingCreate.mockResolvedValue({
+      data: [{ embedding: new Array(64).fill(0.1) }],
+    });
+    mockFindServerById.mockResolvedValue({
+      name: 'redis',
+      description: 'Fast in-memory data store and cache',
+      tags: ['cache', 'db'],
+    });
+    mockVectorRepository.countByServerNameAndModel.mockResolvedValue(2);
+    mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+      { contentId: 'redis:redis-get', toolSetHash: buildToolSetHash(tools) },
+      { contentId: 'redis:redis-set', toolSetHash: buildToolSetHash(tools) },
+    ]);
+    mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+      model: 'text-embedding-3-small',
+      text_content: 'redis Fast in-memory data store and cache',
+      hasEmbedding: true,
+    });
+    mockVectorRepository.saveEmbedding.mockResolvedValue({});
+    mockVectorRepository.deleteStaleToolEmbeddings.mockResolvedValue(0);
+
+    await saveToolsAsVectorEmbeddings('redis', tools);
+
+    expect(mockEmbeddingCreate).toHaveBeenCalledTimes(3);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(3);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'tool',
+      'redis:redis-get',
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ serverName: 'redis', toolName: 'redis-get' }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'tool',
+      'redis:redis-set',
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ serverName: 'redis', toolName: 'redis-set' }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'server',
+      'redis',
+      'redis Fast in-memory data store and cache cache db',
+      expect.any(Array),
+      {
+        serverName: 'redis',
+        description: 'Fast in-memory data store and cache',
+        tags: ['cache', 'db'],
+      },
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.deleteStaleToolEmbeddings).toHaveBeenCalledWith(
+      'redis',
+      ['redis:redis-get', 'redis:redis-set'],
+      'text-embedding-3-small',
+    );
+  });
+
+  it('regenerates tool embeddings when vector column is untyped and the initial dimension probe fails transiently', async () => {
+    const tools = [
+      {
+        name: 'redis-get',
+        description: 'Get a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+      {
+        name: 'redis-set',
+        description: 'Set a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+    ];
+
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'openai',
+      embeddingModel: 'text-embedding-3-small',
+      llmProviderBaseUrl: 'https://transient-probe.example.com/v1',
+      llmProviderApiKey: 'sk-test',
+    });
+    mockEmbeddingCreate.mockResolvedValue({
+      data: [{ embedding: new Array(64).fill(0.1) }],
+    });
+    mockFindServerById.mockResolvedValue({
+      name: 'redis',
+      description: 'Fast in-memory data store and cache',
+      tags: ['cache', 'db'],
+    });
+    mockVectorRepository.countByServerNameAndModel.mockResolvedValue(2);
+    mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+      { contentId: 'redis:redis-get', toolSetHash: buildToolSetHash(tools) },
+      { contentId: 'redis:redis-set', toolSetHash: buildToolSetHash(tools) },
+    ]);
+    mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+      model: 'text-embedding-3-small',
+      text_content: 'redis Fast in-memory data store and cache',
+      hasEmbedding: true,
+    });
+    mockVectorRepository.saveEmbedding.mockResolvedValue({});
+    mockVectorRepository.deleteStaleToolEmbeddings.mockResolvedValue(0);
+
+    let recordCheckAttempts = 0;
+    mockGetAppDataSource.mockReturnValue({
+      isInitialized: true,
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('format_type')) {
+          return [{ atttypmod: -1, formatted_type: 'vector' }];
+        }
+        if (sql.includes('SELECT atttypmod as dimensions')) {
+          return [{ dimensions: -1 }];
+        }
+        if (sql.includes('GROUP BY dimensions, model')) {
+          recordCheckAttempts += 1;
+          if (recordCheckAttempts === 1) {
+            throw new Error('transient recordCheck failure');
+          }
+          return [{ dimensions: 100, model: 'text-embedding-3-small', count: 2 }];
+        }
+        return [];
+      }),
+    });
+
+    await saveToolsAsVectorEmbeddings('redis', tools);
+
+    expect(recordCheckAttempts).toBe(2);
+    expect(mockEmbeddingCreate).toHaveBeenCalledTimes(3);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(3);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'tool',
+      'redis:redis-get',
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ serverName: 'redis', toolName: 'redis-get' }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'tool',
+      'redis:redis-set',
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ serverName: 'redis', toolName: 'redis-set' }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'server',
+      'redis',
+      'redis Fast in-memory data store and cache cache db',
+      expect.any(Array),
+      {
+        serverName: 'redis',
+        description: 'Fast in-memory data store and cache',
+        tags: ['cache', 'db'],
+      },
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.deleteStaleToolEmbeddings).toHaveBeenCalledWith(
+      'redis',
+      ['redis:redis-get', 'redis:redis-set'],
+      'text-embedding-3-small',
+    );
+  });
+
+  it('skips redundant dimension DDL checks after locked verification passes on an untyped vector column', async () => {
+    const tools = [
+      {
+        name: 'redis-get',
+        description: 'Get a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+      {
+        name: 'redis-set',
+        description: 'Set a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+    ];
+
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'openai',
+      embeddingModel: 'text-embedding-3-small',
+      llmProviderBaseUrl: 'https://no-redundant-ddl.example.com/v1',
+      llmProviderApiKey: 'sk-test',
+    });
+    mockEmbeddingCreate.mockResolvedValue({
+      data: [{ embedding: new Array(100).fill(0.1) }],
+    });
+    mockFindServerById.mockResolvedValue({
+      name: 'redis',
+      description: 'Fast in-memory data store and cache',
+      tags: ['cache', 'db'],
+    });
+    mockVectorRepository.countByServerNameAndModel.mockResolvedValue(2);
+    mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+      { contentId: 'redis:redis-get', toolSetHash: buildToolSetHash(tools) },
+      { contentId: 'redis:redis-set', toolSetHash: buildToolSetHash(tools) },
+    ]);
+    mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+      model: 'text-embedding-3-small',
+      text_content: 'redis Fast in-memory data store and cache',
+      hasEmbedding: true,
+    });
+    mockVectorRepository.saveEmbedding.mockResolvedValue({});
+
+    let recordCheckAttempts = 0;
+    const querySpy = jest.fn(async (sql: string) => {
+      if (sql.includes('format_type')) {
+        return [{ atttypmod: -1, formatted_type: 'vector' }];
+      }
+      if (sql.includes('SELECT atttypmod as dimensions')) {
+        return [{ dimensions: -1 }];
+      }
+      if (sql.includes('GROUP BY dimensions, model')) {
+        recordCheckAttempts += 1;
+        if (recordCheckAttempts > 2) {
+          throw new Error('redundant third dimension query must not execute');
+        }
+        return [{ dimensions: 100, model: 'text-embedding-3-small', count: 2 }];
+      }
+      return [];
+    });
+    mockGetAppDataSource.mockReturnValue({
+      isInitialized: true,
+      query: querySpy,
+    });
+
+    await saveToolsAsVectorEmbeddings('redis', tools);
+
+    expect(recordCheckAttempts).toBe(2);
+    expect(mockEmbeddingCreate).toHaveBeenCalledTimes(1);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(1);
+    expect(mockVectorRepository.saveEmbedding.mock.calls[0][0]).toBe('server');
+    expect(mockVectorRepository.deleteStaleToolEmbeddings).not.toHaveBeenCalled();
+    const executedSql = querySpy.mock.calls.map(([sql]) => String(sql));
+    expect(
+      executedSql.some((sql) => /ALTER TABLE|DROP INDEX|CREATE INDEX/i.test(sql)),
+    ).toBe(false);
+  });
+
+  it('regenerates tool embeddings if locked dimension verification fails after precheck succeeded', async () => {
+    const tools = [
+      {
+        name: 'redis-get',
+        description: 'Get a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+      {
+        name: 'redis-set',
+        description: 'Set a cache value',
+        inputSchema: { type: 'object', properties: { key: { type: 'string' } } },
+      } as any,
+    ];
+
+    mockGetSmartRoutingConfig.mockResolvedValue({
+      enabled: true,
+      dbUrl: 'postgres://localhost/test',
+      embeddingProvider: 'openai',
+      embeddingModel: 'text-embedding-3-small',
+      llmProviderBaseUrl: 'https://locked-check-failure.example.com/v1',
+      llmProviderApiKey: 'sk-test',
+    });
+    mockEmbeddingCreate.mockResolvedValue({
+      data: [{ embedding: new Array(100).fill(0.1) }],
+    });
+    mockFindServerById.mockResolvedValue({
+      name: 'redis',
+      description: 'Fast in-memory data store and cache',
+      tags: ['cache', 'db'],
+    });
+    mockVectorRepository.countByServerNameAndModel.mockResolvedValue(2);
+    mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+      { contentId: 'redis:redis-get', toolSetHash: buildToolSetHash(tools) },
+      { contentId: 'redis:redis-set', toolSetHash: buildToolSetHash(tools) },
+    ]);
+    mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+      model: 'text-embedding-3-small',
+      text_content: 'redis Fast in-memory data store and cache',
+      hasEmbedding: true,
+    });
+    const events: string[] = [];
+    mockVectorRepository.saveEmbedding.mockImplementation(async () => {
+      if (!events.includes('saveEmbedding')) {
+        events.push('saveEmbedding');
+      }
+      return {};
+    });
+    mockVectorRepository.deleteStaleToolEmbeddings.mockResolvedValue(0);
+
+    let recordCheckAttempts = 0;
+    mockGetAppDataSource.mockReturnValue({
+      isInitialized: true,
+      query: jest.fn(async (sql: string) => {
+        if (sql.includes('format_type')) {
+          return [{ atttypmod: -1, formatted_type: 'vector' }];
+        }
+        if (sql.includes('SELECT atttypmod as dimensions')) {
+          return [{ dimensions: -1 }];
+        }
+        if (sql.includes('GROUP BY dimensions, model')) {
+          recordCheckAttempts += 1;
+          if (recordCheckAttempts === 2) {
+            throw new Error('transient failure under mutation lock');
+          }
+          if (recordCheckAttempts === 3) {
+            return [{ dimensions: 64, model: 'text-embedding-3-small', count: 2 }];
+          }
+          return [{ dimensions: 100, model: 'text-embedding-3-small', count: 2 }];
+        }
+        if (/DROP INDEX/i.test(sql)) {
+          events.push('DROP INDEX');
+        } else if (/ALTER TABLE/i.test(sql)) {
+          events.push('ALTER TABLE');
+        } else if (/CREATE INDEX/i.test(sql)) {
+          events.push('CREATE INDEX');
+        }
+        return [];
+      }),
+    });
+
+    await saveToolsAsVectorEmbeddings('redis', tools);
+
+    expect(recordCheckAttempts).toBe(3);
+    expect(events).toEqual([
+      'DROP INDEX',
+      'ALTER TABLE',
+      'DROP INDEX',
+      'CREATE INDEX',
+      'saveEmbedding',
+    ]);
+    expect(mockEmbeddingCreate).toHaveBeenCalledTimes(3);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledTimes(3);
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'tool',
+      'redis:redis-get',
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ serverName: 'redis', toolName: 'redis-get' }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'tool',
+      'redis:redis-set',
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ serverName: 'redis', toolName: 'redis-set' }),
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.saveEmbedding).toHaveBeenCalledWith(
+      'server',
+      'redis',
+      'redis Fast in-memory data store and cache cache db',
+      expect.any(Array),
+      {
+        serverName: 'redis',
+        description: 'Fast in-memory data store and cache',
+        tags: ['cache', 'db'],
+      },
+      'text-embedding-3-small',
+    );
+    expect(mockVectorRepository.deleteStaleToolEmbeddings).toHaveBeenCalledWith(
+      'redis',
+      ['redis:redis-get', 'redis:redis-set'],
       'text-embedding-3-small',
     );
   });

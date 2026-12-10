@@ -41,6 +41,7 @@ let filterToolsByConfigFn: (
   serverName: string,
   tools: Tool[],
   preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+  knownRuntimeToolNames?: readonly string[],
 ) => Promise<Tool[]>;
 let filterToolsByGroupFn: (
   group: string | undefined,
@@ -59,6 +60,7 @@ export const initSmartRoutingService = (
     serverName: string,
     tools: Tool[],
     preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+    knownRuntimeToolNames?: readonly string[],
   ) => Promise<Tool[]>,
   filterToolsByGroup: (
     group: string | undefined,
@@ -627,7 +629,7 @@ const resolveVisibleServerInventory = async (
       const storedConfig = storedConfigsByName.get(server.name) ?? null;
       const serverTags = getServerTags(server, storedConfig);
       const allServerTools = server.tools ?? [];
-      const runtimeToolNames = allServerTools.map((tool) => tool.name);
+      let runtimeToolNames = allServerTools.map((tool) => tool.name);
       const groupConfig = serverConfigsByName.get(server.name);
       const groupExcludesAllTools =
         Array.isArray(groupConfig?.tools) && groupConfig.tools.length === 0;
@@ -649,10 +651,19 @@ const resolveVisibleServerInventory = async (
       } else if (!groupExcludesAllTools && Array.isArray(groupConfig?.tools)) {
         // Without discovered upstream tools, still require at least one group-listed tool to survive config, group/hosted, and policy gates.
         const separator = getNameSeparator();
-        const candidateTools = groupConfig.tools
+        const uniqueGroupTools = Array.from(new Set(groupConfig.tools));
+        runtimeToolNames = uniqueGroupTools.map(
+          (rawName) => `${server.name}${separator}${rawName}`,
+        );
+        const candidateTools = uniqueGroupTools
           .map((rawName): Tool | null => {
             const prefixedName = `${server.name}${separator}${rawName}`;
-            const toolConfig = findToolConfig(effectiveToolsConfig, server.name, prefixedName, []);
+            const toolConfig = findToolConfig(
+              effectiveToolsConfig,
+              server.name,
+              prefixedName,
+              runtimeToolNames,
+            );
             return toolConfig?.enabled !== false
               ? ({
                   name: prefixedName,
@@ -669,6 +680,7 @@ const resolveVisibleServerInventory = async (
             server.name,
             candidateTools,
             storedConfig ?? null,
+            runtimeToolNames,
           );
           const selected = await filterToolsByGroupFn(
             targetGroup,
@@ -677,8 +689,13 @@ const resolveVisibleServerInventory = async (
             groupConfig,
             { skipPolicy: true },
           );
-          hasVisibleScope = (await filterToolsByPolicy(policy, server.name, selected)).length > 0;
+          visibleTools = await filterToolsByPolicy(policy, server.name, selected);
+          hasVisibleScope = visibleTools.length > 0;
         }
+      } else if (policy.active) {
+        // Without runtime tools or an explicit group tool list, tool-level policy cannot build a
+        // SQL allowlist for this idle server; omit it from advertised tags/scope until discoverable.
+        hasVisibleScope = false;
       }
 
       const toolEffectiveTagsByName = new Map<string, string[]>();
@@ -1087,8 +1104,12 @@ export const handleSearchToolsRequest = async (
         }
         matchedToolsByServer.set(entry.server.name, matchingTools);
         // Narrow via allowedToolIds before SQL LIMIT whenever any raw server tool is ineligible
-        // (disabled, excluded by group, or untagged) so ineligible hits cannot fill top-K.
-        if (!serverMatched || matchingTools.length < entry.allServerToolsCount) {
+        // (disabled, excluded by group, or untagged) or the idle server has no runtime tool list.
+        if (
+          !serverMatched ||
+          entry.allServerToolsCount === 0 ||
+          matchingTools.length < entry.allServerToolsCount
+        ) {
           needsToolLevelTagFilter = true;
         }
         nextScopedEntries.push(entry);
@@ -1261,6 +1282,7 @@ export const handleSearchToolsRequest = async (
             serverName,
             [tool as Tool],
             entry ? (entry.storedConfig ?? null) : undefined,
+            entry?.runtimeToolNames,
           );
           if (tools.length === 0) {
             return false;
