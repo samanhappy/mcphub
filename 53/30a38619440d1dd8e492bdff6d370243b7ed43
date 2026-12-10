@@ -1,0 +1,38 @@
+docs/features/group-management.mdx
+  s_9ef2cecabb9692::t_1d5065b5b02239 675,681,683,686-687
+src/controllers/mcpEventsController.ts
+  s_9ef2cecabb9692::t_b205f8bd1252b6 6,19-24,71
+src/utils/rateLimit.ts
+  s_9ef2cecabb9692::t_b205f8bd1252b6 131-135
+src/routes/index.ts
+  s_9ef2cecabb9692::t_b205f8bd1252b6 265,322
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_cf4d2b573cb33b 59,88-95,104-111,115-120,139-145,148
+  s_9ef2cecabb9692::t_1d5065b5b02239 8-11,138,146-147,156,364-366,369,371-375,401-413
+  s_9ef2cecabb9692::t_506343434377a4 57
+  s_9ef2cecabb9692::t_3ee11c343829bb 283-285,320-321,356-357,367,414,416,419,421,446,461
+  s_9ef2cecabb9692::t_28de0371033a9f 58,83-84,121,126,149-150,153,157-158,358-359,368,448,457,462
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_459a50cb40205c 567
+  s_9ef2cecabb9692::t_361c3e57157198 603-608,618-619,622-625,629-639
+  s_9ef2cecabb9692::t_39fadcdde14a06 22,115-119,170,302,340,347-348,403,522-523,557-559,561-562,574-578,582-589,593-598,602
+  s_9ef2cecabb9692::t_dc1e377e4fe180 560,590-592
+  s_9ef2cecabb9692::t_31dc1610c6071f 609-617,620-621,626-628
+  s_9ef2cecabb9692::t_1d5065b5b02239 349-353,563-566,568-573,579-581,599-601
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5330a38619440d1dd8e492bdff6d370243b7ed43",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
