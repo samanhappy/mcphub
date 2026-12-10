@@ -329,4 +329,91 @@ describe('modern upstream list refresh change detection (#1716)', () => {
     expect(remainingListTtl([info.prompts], startedAt, startedAt + 100)).toBeGreaterThan(0);
     expect(remainingListTtl([info.resources], startedAt, startedAt + 100)).toBeGreaterThan(0);
   });
+
+  it('retries failed embedding sync on the next identical shared refresh and skips once succeeded', async () => {
+    const updatedTools = [rawTool('ping', 'Updated description')];
+    const listTools = jest.fn(async () => ({ tools: updatedTools }));
+    mockSaveToolsAsVectorEmbeddings
+      .mockRejectedValueOnce(new Error('provider timeout'))
+      .mockResolvedValueOnce(undefined);
+    const info = makeModernServer({ listTools });
+    mcpService.setServerInfosForTest([info]);
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+    expect(mockRecordCapabilitySnapshot).toHaveBeenCalledTimes(1);
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+    expect(mockRecordCapabilitySnapshot).toHaveBeenCalledTimes(1);
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries failed embedding sync on the next identical personal-auth refresh and skips once succeeded', async () => {
+    const updatedTools = [rawTool('ping'), rawTool('pong')];
+    const listTools = jest.fn(async () => ({ tools: updatedTools }));
+    mockSaveToolsAsVectorEmbeddings
+      .mockRejectedValueOnce(new Error('database error'))
+      .mockResolvedValueOnce(undefined);
+    const info = makeModernServer({
+      listTools,
+      config: { oauth: { identityMode: 'personal' } } as any,
+    });
+
+    await withRequestServers([info], () =>
+      mcpService.handleListToolsRequest({}, { sessionId: 'session-1' }),
+    );
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+    expect(mockRecordCapabilitySnapshot).toHaveBeenCalledTimes(1);
+
+    await withRequestServers([info], () =>
+      mcpService.handleListToolsRequest({}, { sessionId: 'session-1' }),
+    );
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+    expect(mockRecordCapabilitySnapshot).toHaveBeenCalledTimes(1);
+
+    await withRequestServers([info], () =>
+      mcpService.handleListToolsRequest({}, { sessionId: 'session-1' }),
+    );
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips duplicate embedding sync while an earlier sync is still in flight, then retries if it fails', async () => {
+    const updatedTools = [rawTool('ping', 'Updated description')];
+    const listTools = jest.fn(async () => ({ tools: updatedTools }));
+    let rejectFirstSave!: (error: Error) => void;
+    mockSaveToolsAsVectorEmbeddings
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectFirstSave = reject;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    const info = makeModernServer({ listTools });
+    mcpService.setServerInfosForTest([info]);
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+
+    rejectFirstSave(new Error('provider timeout'));
+    await flushPromises();
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+  });
 });

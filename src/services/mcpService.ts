@@ -1562,6 +1562,32 @@ const getServerCacheVersions = (serverInfo: ServerInfo) => {
   return versions;
 };
 
+const serverToolEmbeddingSyncStates = new WeakMap<
+  ServerInfo,
+  { token: number; failed: boolean }
+>();
+
+const needsToolEmbeddingSyncRetry = (serverInfo: ServerInfo): boolean =>
+  serverToolEmbeddingSyncStates.get(serverInfo)?.failed === true;
+
+const trackToolEmbeddingSync = (
+  serverInfo: ServerInfo,
+  syncPromise: Promise<unknown>,
+  onErrorMessage: string,
+): void => {
+  const state = serverToolEmbeddingSyncStates.get(serverInfo) ?? { token: 0, failed: false };
+  const token = state.token + 1;
+  state.token = token;
+  state.failed = false;
+  serverToolEmbeddingSyncStates.set(serverInfo, state);
+  void syncPromise.catch(() => {
+    if (state.token === token) {
+      state.failed = true;
+    }
+    logger.warn(onErrorMessage);
+  });
+};
+
 export const updateServerToolsCache = (
   serverInfo: ServerInfo,
   tools: McpTool[],
@@ -1573,12 +1599,14 @@ export const updateServerToolsCache = (
     tools,
     tools.map((tool) => normalizeToolForCache(serverInfo.name, tool)),
   );
-  syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
-    reportProgress: options?.reportEmbeddingProgress === true,
-    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
-  }).catch(() => {
-    logger.warn('[EMBED_SYNC_ERROR] Failed to sync tool embeddings');
-  });
+  trackToolEmbeddingSync(
+    serverInfo,
+    syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
+      reportProgress: options?.reportEmbeddingProgress === true,
+      knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
+    }),
+    '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+  );
 };
 
 const updateServerPromptsCache = (serverInfo: ServerInfo, prompts: McpPrompt[]): void => {
@@ -1675,19 +1703,32 @@ const refreshModernServerLists = async (
           const changed = !isDeepStrictEqual(info.tools, normalized);
           if (hasPersonalAuthentication(info.config) || requestDiscoveryInfos.has(info)) {
             info.tools = preserveListFreshness(tools, normalized);
-            if (changed && !requestDiscoveryInfos.has(info)) {
-              recordCapabilitySnapshot(info, tools);
-              void syncCredentialServerToolEmbeddings(info.name, info.tools, {
-                partial: true,
-              }).catch(() => {
-                logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
-              });
+            if (!requestDiscoveryInfos.has(info)) {
+              if (changed) recordCapabilitySnapshot(info, tools);
+              if (changed || needsToolEmbeddingSyncRetry(info)) {
+                trackToolEmbeddingSync(
+                  info,
+                  syncCredentialServerToolEmbeddings(info.name, info.tools, {
+                    partial: true,
+                  }),
+                  '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+                );
+              }
             }
           } else if (changed) {
             updateServerToolsCache(info, tools);
             broadcastToolListChanged();
           } else {
             info.tools = preserveListFreshness(tools, normalized);
+            if (needsToolEmbeddingSyncRetry(info)) {
+              trackToolEmbeddingSync(
+                info,
+                syncToolsAsVectorEmbeddings(info.name, info.tools, {
+                  reportProgress: false,
+                }),
+                '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+              );
+            }
           }
         } else if (field === 'prompts') {
           const { prompts } = await client.listPrompts({}, info.options || {});
@@ -1810,6 +1851,15 @@ const createUpstreamMcpClient = (
                 normalizeToolForCache(serverInfo.name, tool),
               )
             ) {
+              if (needsToolEmbeddingSyncRetry(serverInfo)) {
+                trackToolEmbeddingSync(
+                  serverInfo,
+                  syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
+                    reportProgress: false,
+                  }),
+                  '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+                );
+              }
               return;
             }
             updateServerToolsCache(serverInfo, tools);
@@ -5028,9 +5078,11 @@ const createPrincipalRuntime = async (
   if (toolsOnly) {
     if (cachedTools === undefined) return undefined;
     info.tools = cachedTools.map((tool) => normalizeToolForCache(name, tool));
-    void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-      logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
-    });
+    trackToolEmbeddingSync(
+      info,
+      syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }),
+      '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+    );
     info.status = 'disconnected';
     return info;
   }
@@ -5190,9 +5242,11 @@ const createPrincipalRuntime = async (
     // its tools are seen outside a reindex. One user's list is not the whole
     // server's, so this only adds and refreshes rows; unchanged ones are skipped.
     if (!info.requestScoped) {
-      void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-        logger.warn(`[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`);
-      });
+      trackToolEmbeddingSync(
+        info,
+        syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }),
+        `[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`,
+      );
     }
     return info;
   } catch (error) {
