@@ -210,6 +210,10 @@ import {
   enqueueSingleToolSync,
   enqueueToolRemoval,
 } from './embeddingSyncScheduler.js';
+import {
+  needsToolEmbeddingSyncRetry,
+  trackToolEmbeddingSync,
+} from './toolEmbeddingSyncState.js';
 import { OpenAPIClient } from '../clients/openapi.js';
 import { GraphQLClient } from '../clients/graphql.js';
 import { RequestContextService } from './requestContextService.js';
@@ -1562,43 +1566,20 @@ const getServerCacheVersions = (serverInfo: ServerInfo) => {
   return versions;
 };
 
-const serverToolEmbeddingSyncStates = new WeakMap<
-  ServerInfo,
-  { token: number; failed: boolean }
->();
-
-const needsToolEmbeddingSyncRetry = (serverInfo: ServerInfo): boolean =>
-  serverToolEmbeddingSyncStates.get(serverInfo)?.failed === true;
-
-const trackToolEmbeddingSync = (
-  serverInfo: ServerInfo,
-  syncPromise: Promise<unknown>,
-  onErrorMessage: string,
-): void => {
-  const state = serverToolEmbeddingSyncStates.get(serverInfo) ?? { token: 0, failed: false };
-  const token = state.token + 1;
-  state.token = token;
-  state.failed = false;
-  serverToolEmbeddingSyncStates.set(serverInfo, state);
-  void syncPromise.catch(() => {
-    if (state.token === token) {
-      state.failed = true;
-    }
-    logger.warn(onErrorMessage);
-  });
-};
-
 export const updateServerToolsCache = (
   serverInfo: ServerInfo,
   tools: McpTool[],
-  options?: { reportEmbeddingProgress?: boolean; restored?: boolean },
+  options?: {
+    reportEmbeddingProgress?: boolean;
+    restored?: boolean;
+    normalizedTools?: Tool[];
+  },
 ): void => {
   getServerCacheVersions(serverInfo).tools += 1;
   if (!options?.restored) recordCapabilitySnapshot(serverInfo, tools);
-  serverInfo.tools = preserveListFreshness(
-    tools,
-    tools.map((tool) => normalizeToolForCache(serverInfo.name, tool)),
-  );
+  const normalizedTools =
+    options?.normalizedTools ?? tools.map((tool) => normalizeToolForCache(serverInfo.name, tool));
+  serverInfo.tools = preserveListFreshness(tools, normalizedTools);
   trackToolEmbeddingSync(
     serverInfo,
     syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
@@ -1609,17 +1590,28 @@ export const updateServerToolsCache = (
   );
 };
 
-const updateServerPromptsCache = (serverInfo: ServerInfo, prompts: McpPrompt[]): void => {
+const updateServerPromptsCache = (
+  serverInfo: ServerInfo,
+  prompts: McpPrompt[],
+  normalizedPrompts?: ServerInfo['prompts'],
+): void => {
   getServerCacheVersions(serverInfo).prompts += 1;
   serverInfo.prompts = preserveListFreshness(
     prompts,
-    prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
+    normalizedPrompts ?? prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
   );
 };
 
-const updateServerResourcesCache = (serverInfo: ServerInfo, resources: McpResource[]): void => {
+const updateServerResourcesCache = (
+  serverInfo: ServerInfo,
+  resources: McpResource[],
+  normalizedResources?: Resource[],
+): void => {
   getServerCacheVersions(serverInfo).resources += 1;
-  serverInfo.resources = preserveListFreshness(resources, normalizeResourcesForCache(resources));
+  serverInfo.resources = preserveListFreshness(
+    resources,
+    normalizedResources ?? normalizeResourcesForCache(resources),
+  );
 };
 
 const updateServerResourceTemplatesCache = (
@@ -1716,7 +1708,7 @@ const refreshModernServerLists = async (
               }
             }
           } else if (changed) {
-            updateServerToolsCache(info, tools);
+            updateServerToolsCache(info, tools, { normalizedTools: normalized });
             broadcastToolListChanged();
           } else {
             info.tools = preserveListFreshness(tools, normalized);
@@ -1725,6 +1717,7 @@ const refreshModernServerLists = async (
                 info,
                 syncToolsAsVectorEmbeddings(info.name, info.tools, {
                   reportProgress: false,
+                  knownRuntimeToolNames: info.tools.map((tool) => tool.name),
                 }),
                 '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
               );
@@ -1736,7 +1729,7 @@ const refreshModernServerLists = async (
             const normalized = prompts.map((prompt) => normalizePromptForCache(info.name, prompt));
             const changed = !isDeepStrictEqual(info.prompts, normalized);
             if (changed) {
-              updateServerPromptsCache(info, prompts);
+              updateServerPromptsCache(info, prompts, normalized);
               if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
                 broadcastPromptListChanged();
             } else {
@@ -1749,7 +1742,7 @@ const refreshModernServerLists = async (
             const normalized = normalizeResourcesForCache(resources);
             const changed = !isDeepStrictEqual(info.resources, normalized);
             if (changed) {
-              updateServerResourcesCache(info, resources);
+              updateServerResourcesCache(info, resources, normalized);
               if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
                 broadcastResourceListChanged();
             } else {
@@ -1765,21 +1758,6 @@ const refreshModernServerLists = async (
 const logListChangedRefreshError = (listType: 'tool' | 'prompt' | 'resource'): void => {
   logger.warn(`Failed to refresh ${listType} list after upstream notification`);
 };
-
-const hasNormalizedListChanged = <T extends object, U extends object>(
-  current: readonly U[],
-  next: readonly T[],
-  normalize: (item: T) => U,
-): boolean => !isDeepStrictEqual(current, next.map(normalize));
-
-// Resource cache writes deduplicate by URI before normalizing, so change
-// detection has to compare through the same pipeline. Comparing the cache
-// against a raw one-item-per-upstream-entry normalization makes a duplicate
-// list look different on every notification and rebroadcasts an unchanged list.
-const hasNormalizedResourceListChanged = (
-  current: readonly Resource[],
-  next: readonly McpResource[],
-): boolean => !isDeepStrictEqual(current, normalizeResourcesForCache([...next]));
 
 // A server that points back at this MCPHub instance is a client of our own
 // server descriptor. Product name/version is shared by every MCPHub process,
@@ -1846,23 +1824,23 @@ const createUpstreamMcpClient = (
             // an empty pre-publication cache, so deferred initial discovery cannot
             // overwrite a notification-driven removal or update.
             getServerCacheVersions(serverInfo).tools += 1;
-            if (
-              !hasNormalizedListChanged(serverInfo.tools, tools, (tool) =>
-                normalizeToolForCache(serverInfo.name, tool),
-              )
-            ) {
+            const normalizedTools = tools.map((tool) =>
+              normalizeToolForCache(serverInfo.name, tool),
+            );
+            if (isDeepStrictEqual(serverInfo.tools, normalizedTools)) {
               if (needsToolEmbeddingSyncRetry(serverInfo)) {
                 trackToolEmbeddingSync(
                   serverInfo,
                   syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
                     reportProgress: false,
+                    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
                   }),
                   '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
                 );
               }
               return;
             }
-            updateServerToolsCache(serverInfo, tools);
+            updateServerToolsCache(serverInfo, tools, { normalizedTools });
             broadcastToolListChanged();
           },
         },
@@ -1881,14 +1859,13 @@ const createUpstreamMcpClient = (
               return;
             }
             getServerCacheVersions(serverInfo).prompts += 1;
-            if (
-              !hasNormalizedListChanged(serverInfo.prompts, prompts, (prompt) =>
-                normalizePromptForCache(serverInfo.name, prompt),
-              )
-            ) {
+            const normalizedPrompts = prompts.map((prompt) =>
+              normalizePromptForCache(serverInfo.name, prompt),
+            );
+            if (isDeepStrictEqual(serverInfo.prompts, normalizedPrompts)) {
               return;
             }
-            updateServerPromptsCache(serverInfo, prompts);
+            updateServerPromptsCache(serverInfo, prompts, normalizedPrompts);
             broadcastPromptListChanged();
           },
         },
@@ -1907,12 +1884,15 @@ const createUpstreamMcpClient = (
               return;
             }
             getServerCacheVersions(serverInfo).resources += 1;
-            const resourcesChanged = hasNormalizedResourceListChanged(
+            // Resource cache writes deduplicate by URI before normalizing, so
+            // change detection compares through the same pipeline and reuses it.
+            const normalizedResources = normalizeResourcesForCache(resources);
+            const resourcesChanged = !isDeepStrictEqual(
               serverInfo.resources,
-              resources,
+              normalizedResources,
             );
             if (resourcesChanged) {
-              updateServerResourcesCache(serverInfo, resources);
+              updateServerResourcesCache(serverInfo, resources, normalizedResources);
               broadcastResourceListChanged();
             }
             // Templates have no list-changed notification of their own, so a
