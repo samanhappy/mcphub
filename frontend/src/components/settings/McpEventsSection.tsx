@@ -1,0 +1,244 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type {
+  McpEventsSettings,
+  McpEventSubscriptionSummary,
+} from '../../../../src/types/mcpEvents.js';
+import type { Server } from '@/types';
+import { useToast } from '@/contexts/ToastContext';
+import { apiDelete, apiGet, apiPut } from '@/utils/fetchInterceptor';
+import {
+  SettingsCard,
+  SettingsRow,
+  SettingsSaveBar,
+  SettingsToggleRow,
+} from './SettingsPrimitives';
+
+interface EventsManagement {
+  settings?: McpEventsSettings;
+  available: boolean;
+  subscriptions: McpEventSubscriptionSummary[];
+}
+
+interface Props {
+  servers: Server[];
+  highlighted: boolean;
+  onDirtyChange: (section: string, dirty: boolean) => void;
+}
+
+const section = 'mcp-events';
+const endpoint = '/mcp-events';
+
+export default function McpEventsSection({ servers, highlighted, onDirtyChange }: Props) {
+  const { t } = useTranslation();
+  const { showToast } = useToast();
+  const [data, setData] = useState<EventsManagement>();
+  const [draft, setDraft] = useState<McpEventsSettings>();
+  const [origins, setOrigins] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const dirty = Boolean(
+    draft && (draft !== data?.settings || origins !== draft.callbackOrigins.join('\n')),
+  );
+
+  const load = useCallback(async () => {
+    const response = await apiGet<{ success: boolean; data?: EventsManagement }>(endpoint);
+    setLoadFailed(!response.success || !response.data);
+    if (!response.success || !response.data) return;
+    setData(response.data);
+    setDraft(response.data.settings);
+    setOrigins(response.data.settings?.callbackOrigins.join('\n') ?? '');
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    onDirtyChange(section, dirty);
+    return () => onDirtyChange(section, false);
+  }, [dirty, onDirtyChange]);
+
+  const save = async () => {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      const response = await apiPut<{ success: boolean; message?: string }>(endpoint, {
+        ...draft,
+        callbackOrigins: [...new Set(origins.split(/\s+/).filter(Boolean))],
+      });
+      if (!response.success) {
+        showToast(response.message ?? t('settings.mcpEvents.saveFailed'), 'error');
+        return;
+      }
+      await load();
+      showToast(t('settings.systemConfigUpdated'), 'success');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (id: string) => {
+    setBusy(true);
+    try {
+      const response = await apiDelete<{ success: boolean }>(`${endpoint}/subscriptions/${id}`);
+      if (!response.success) {
+        showToast(t('settings.mcpEvents.revokeFailed'), 'error');
+        return;
+      }
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            subscriptions: current.subscriptions.filter((subscription) => subscription.id !== id),
+          },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const candidates = new Map(
+    servers.flatMap(({ config, name }) => (config?.id ? [[config.id, name]] : [])),
+  );
+  for (const id of draft?.serverIds ?? []) if (!candidates.has(id)) candidates.set(id, id);
+
+  return (
+    <SettingsCard
+      id={section}
+      title={t('settings.mcpEvents.title')}
+      description={t('settings.mcpEvents.description')}
+      highlighted={highlighted}
+    >
+      {loadFailed && <p role="alert">{t('settings.mcpEvents.loadFailed')}</p>}
+      {data && !data.available && <p role="status">{t('settings.mcpEvents.unavailable')}</p>}
+      {data?.available && draft && (
+        <div className="space-y-3">
+          <SettingsToggleRow
+            label={t('settings.mcpEvents.enabled')}
+            checked={draft.enabled}
+            disabled={busy}
+            onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
+          />
+          <SettingsRow
+            label={t('settings.mcpEvents.authorizationUrl')}
+            htmlFor="events-authorization-url"
+          >
+            <input
+              id="events-authorization-url"
+              className="hub-input w-full"
+              type="url"
+              disabled={busy}
+              value={draft.authorizationUrl}
+              onChange={(event) => setDraft({ ...draft, authorizationUrl: event.target.value })}
+            />
+          </SettingsRow>
+          <fieldset
+            disabled={busy}
+            className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
+          >
+            <legend>{t('settings.mcpEvents.trustedServers')}</legend>
+            {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
+            {[...candidates].map(([id, name]) => (
+              <label key={id} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={draft.serverIds.includes(id)}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      serverIds: event.target.checked
+                        ? [...draft.serverIds, id]
+                        : draft.serverIds.filter((serverId) => serverId !== id),
+                    })
+                  }
+                />
+                <span>{name}</span>
+              </label>
+            ))}
+          </fieldset>
+          <SettingsRow
+            label={t('settings.mcpEvents.callbackOrigins')}
+            htmlFor="events-callback-origins"
+            description={t('settings.mcpEvents.callbackOriginsHelp')}
+          >
+            <textarea
+              id="events-callback-origins"
+              rows={3}
+              className="hub-input w-full"
+              value={origins}
+              disabled={busy}
+              onChange={(event) => setOrigins(event.target.value)}
+            />
+          </SettingsRow>
+          <SettingsRow label={t('settings.mcpEvents.maxLifetime')} htmlFor="events-max-lifetime">
+            <input
+              id="events-max-lifetime"
+              className="hub-input w-full"
+              type="number"
+              min={1}
+              max={86400}
+              disabled={busy}
+              value={draft.maxTtlMs === 0 ? '' : draft.maxTtlMs / 1000}
+              onChange={(event) =>
+                setDraft({ ...draft, maxTtlMs: Number(event.target.value) * 1000 })
+              }
+            />
+          </SettingsRow>
+          <p className="text-xs text-[var(--hub-ink-3)]">{t('settings.mcpEvents.saveRevokes')}</p>
+          <SettingsSaveBar
+            dirty={dirty}
+            saving={busy}
+            onSave={() => void save()}
+            onDiscard={() => {
+              setDraft(data.settings);
+              setOrigins(data.settings?.callbackOrigins.join('\n') ?? '');
+            }}
+          />
+        </div>
+      )}
+      {data?.available && (
+        <div className="mt-4 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-medium">{t('settings.mcpEvents.subscriptions')}</h3>
+            <button
+              type="button"
+              className="hub-btn"
+              disabled={busy || dirty}
+              onClick={() => void load()}
+            >
+              {t('settings.mcpEvents.refresh')}
+            </button>
+          </div>
+          {!data.subscriptions.length && (
+            <p className="text-sm text-[var(--hub-ink-3)]">
+              {t('settings.mcpEvents.noSubscriptions')}
+            </p>
+          )}
+          {data.subscriptions.map((subscription) => (
+            <div
+              key={subscription.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hub-line)] py-2"
+            >
+              <div className="min-w-0 break-words text-sm">
+                <p className="font-medium">{subscription.event}</p>
+                <p>
+                  {subscription.group} / {subscription.server} ·{' '}
+                  {new Date(subscription.expiresAt).toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="hub-btn"
+                disabled={busy}
+                aria-label={t('settings.mcpEvents.revokeEvent', { event: subscription.event })}
+                onClick={() => void revoke(subscription.id)}
+              >
+                {t('settings.mcpEvents.revoke')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </SettingsCard>
+  );
+}

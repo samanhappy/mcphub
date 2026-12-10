@@ -9,6 +9,12 @@ import {
 } from '../controllers/passkeyController.js';
 import { handleOAuthRelay } from '../controllers/oauthRelayController.js';
 import { metrics } from '../controllers/metricsController.js';
+import {
+  checkMcpEventDelivery,
+  deleteMcpEventSubscription,
+  getMcpEventsManagement,
+  updateMcpEventsSettings,
+} from '../controllers/mcpEventsController.js';
 import { managePersonalOAuth } from '../controllers/personalOAuthController.js';
 import {
   copyMyCredential,
@@ -312,6 +318,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/livez', livenessCheck);
   app.get('/readyz', readinessCheck);
   app.get('/metrics', metrics);
+  app.post(`${config.basePath}/events/authorize`, mcpConnectionRateLimiter, checkMcpEventDelivery);
 
   // Hosted data-plane webhook ingress. HMAC-authenticated by INTERNAL_API_SECRET.
   app.post('/internal/v1/events', hostedInternalEventRateLimiter, receiveHostedInternalEvent);
@@ -557,6 +564,13 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     requireManagementPermission('system.config.manage'),
     updateSystemConfig,
   );
+  authenticatedRouter.get('/mcp-events', getMcpEventsManagement);
+  authenticatedRouter.put(
+    '/mcp-events',
+    requireManagementPermission('system.config.manage'),
+    updateMcpEventsSettings,
+  );
+  authenticatedRouter.delete('/mcp-events/subscriptions/:id', deleteMcpEventSubscription);
   authenticatedRouter.post(
     '/cache/clear',
     requireManagementPermission('diagnostics.manage'),

@@ -138,6 +138,7 @@ import {
 } from './capabilitySnapshotService.js';
 import { PrincipalRuntimeService } from './principalRuntimeService.js';
 import { UserContextService } from './userContextService.js';
+import { registerMcpEventHandlers } from './mcpEventsService.js';
 import { deleteCredentialBindings, missingCredentialError } from './credentialBindingService.js';
 import {
   CredentialBindingError,
@@ -686,7 +687,19 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
   );
 
   if (!sessionId) {
-    return createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const authorization =
+      RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
+    if (group && authorization && !isSmartRoutingGroup(group)) {
+      const route = await findRouteGroup(group);
+      if (route) {
+        const { filteredServerInfos } = await getFilteredServerInfosForGroup(group, {
+          requireClient: true,
+        });
+        await registerMcpEventHandlers(server, route, authorization, filteredServerInfos);
+      }
+    }
+    return server;
   }
 
   if (!servers[sessionId]) {

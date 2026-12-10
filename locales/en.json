@@ -1110,6 +1110,27 @@
     "restoreDefaultFailed": "Failed to restore the default prompt description"
   },
   "settings": {
+    "mcpEvents": {
+      "title": "MCP Events",
+      "description": "Manage direct Webhook delivery and event subscriptions.",
+      "enabled": "Enable MCP Events",
+      "authorizationUrl": "Delivery authorization URL",
+      "trustedServers": "Trusted upstream servers",
+      "noServers": "No upstream servers available.",
+      "callbackOrigins": "Allowed callback origins",
+      "callbackOriginsHelp": "Enter exact HTTPS origins, one per line.",
+      "maxLifetime": "Maximum subscription lifetime (seconds)",
+      "saveRevokes": "Saving these settings revokes active subscriptions.",
+      "subscriptions": "Active subscriptions",
+      "refresh": "Refresh",
+      "noSubscriptions": "No active subscriptions.",
+      "revoke": "Revoke",
+      "revokeEvent": "Revoke {{event}}",
+      "loadFailed": "Could not load MCP Events.",
+      "saveFailed": "Could not save MCP Events settings.",
+      "revokeFailed": "Could not revoke the subscription.",
+      "unavailable": "MCP Events require a single self-hosted instance."
+    },
     "dashboardName": "Dashboard name",
     "dashboardNameDescription": "Shown in the sidebar, header, login page and browser tab. Leave blank to restore the default name.",
     "dashboardNameSaveFailed": "Failed to save dashboard name",

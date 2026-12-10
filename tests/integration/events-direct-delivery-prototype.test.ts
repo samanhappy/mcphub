@@ -1,0 +1,542 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type { Server as HttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express from 'express';
+import { createMcpHandler, McpError, Server } from '@modelcontextprotocol/server';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { LegacyMcpClient } from '../../src/clients/legacyMcpClient.js';
+import {
+  checkMcpEventDelivery,
+  deleteMcpEventSubscription,
+  getMcpEventsManagement,
+} from '../../src/controllers/mcpEventsController.js';
+import { clearMcpEventSubscriptions } from '../../src/services/mcpEventsService.js';
+import { z } from 'zod';
+import { clearSettingsCache } from '../../src/config/index.js';
+import {
+  getBearerKeyDao,
+  getGroupDao,
+  JsonFileDaoFactory,
+  setDaoFactory,
+} from '../../src/dao/DaoFactory.js';
+import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { revokeToken, saveToken } from '../../src/models/OAuth.js';
+import * as mcpService from '../../src/services/mcpService.js';
+import { initOAuthServer } from '../../src/services/oauthServerService.js';
+import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
+import { UserContextService } from '../../src/services/userContextService.js';
+import type { McpSettings } from '../../src/types/index.js';
+import { getUserSessionVersion } from '../../src/utils/userSession.js';
+
+jest.mock('openid-client', () => ({}));
+
+const version = '2026-07-28';
+const eventName = 'prototype.message.received';
+const keyId = 'events-prototype-key';
+const bearer = randomBytes(32).toString('hex');
+const secret = randomBytes(32);
+const group = 'events-prototype';
+const serverName = 'synthetic-events';
+const serverId = 'e39308a1-4189-4dd4-bcdd-2ebcac86d29d';
+const oauthUser = { username: 'events-subscriber', password: 'fixture-password' };
+const callbackAddress = 'https://receiver.example.test/callback';
+const authorizationAddress = 'https://hub.example.test/events/authorize';
+const grantExtension = 'io.mcphub/events-delivery-authorization';
+const grantSchema = z.object({
+  id: z.string(),
+  url: z.literal(authorizationAddress),
+  token: z.string(),
+  expiresAt: z.iso.datetime(),
+});
+
+const rpc = (url: string, method: string, params = {}, token?: string) =>
+  fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-method': method,
+      'mcp-protocol-version': version,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': version,
+          'io.modelcontextprotocol/clientCapabilities': {},
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(3000),
+  });
+
+const signature = (id: string, timestamp: string, body: string, key: Buffer) =>
+  `v1,${createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64')}`;
+
+const subscribeParams = z.object({
+  name: z.literal(eventName),
+  delivery: z.object({
+    mode: z.literal('webhook'),
+    url: z.string(),
+    secret: z.string().regex(/^whsec_[A-Za-z0-9+/]+=*$/),
+  }),
+});
+const listSchema = { params: z.object({}).optional() };
+const extension = 'io.modelcontextprotocol/events';
+const capabilities = { events: {}, extensions: { [extension]: {} } };
+const eventDefinition = {
+  name: eventName,
+  delivery: ['webhook'],
+  inputSchema: { type: 'object', properties: {} },
+  payloadSchema: {
+    type: 'object',
+    required: ['message'],
+    properties: { message: { type: 'string' } },
+  },
+};
+
+type SyntheticEvent = {
+  eventId: string;
+  name: typeof eventName;
+  timestamp: string;
+  data: { message: string };
+  cursor: null;
+};
+
+// The test resolves its fixed HTTPS addresses to isolated loopback listeners.
+function makeUpstream(callbackUrl: string, isAuthorized: (token: string) => Promise<boolean>) {
+  let subscription: { key: Buffer; expiresAt: number; token: string } | undefined;
+  const pendingRetries = new Map<string, SyntheticEvent>();
+  const subscriptionId = 'prototype-subscription';
+  const post = (body: object, id: string, key: Buffer) => {
+    const json = JSON.stringify(body);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    return fetch(callbackUrl, {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        'content-type': 'application/json',
+        'webhook-id': id,
+        'webhook-timestamp': timestamp,
+        'webhook-signature': signature(id, timestamp, json, key),
+        'x-mcp-subscription-id': subscriptionId,
+      },
+      body: json,
+      signal: AbortSignal.timeout(3000),
+    });
+  };
+
+  const handler = createMcpHandler(
+    async () => {
+      const server = new Server(
+        { name: 'synthetic-events', version: '1.0.0' },
+        { capabilities: { extensions: { [extension]: {}, [grantExtension]: {} } } },
+      );
+      server.setRequestHandler('events/list', listSchema, async () => ({
+        events: [eventDefinition],
+      }));
+      server.setRequestHandler('events/unsubscribe', listSchema, async () => {
+        subscription = undefined;
+        return {};
+      });
+      server.setRequestHandler(
+        'events/subscribe',
+        {
+          params: subscribeParams.extend({ _meta: z.object({ [grantExtension]: grantSchema }) }),
+        },
+        async (params) => {
+          if (params.delivery.url !== callbackAddress)
+            throw new McpError(-32602, 'Unexpected callback');
+          const key = Buffer.from(params.delivery.secret.slice('whsec_'.length), 'base64');
+          if (key.length < 24 || key.length > 64) throw new McpError(-32602, 'Invalid secret');
+          const challenge = randomBytes(24).toString('hex');
+          const response = await post({ type: 'verification', challenge }, challenge, key);
+          if (!response.ok || (await response.json()).challenge !== challenge) {
+            throw new McpError(-32602, 'Callback verification failed');
+          }
+          const grant = params._meta[grantExtension];
+          const expiresAt = Date.parse(grant.expiresAt);
+          subscription = { key, expiresAt, token: grant.token };
+          return {
+            id: subscriptionId,
+            refreshBefore: new Date(expiresAt).toISOString(),
+            cursor: null,
+            truncated: false,
+          };
+        },
+      );
+      return server;
+    },
+    { legacy: 'reject' },
+  );
+
+  const deliver = async (event: SyntheticEvent) => {
+    const active = subscription;
+    if (!active) return 'inactive';
+    if (active.expiresAt <= Date.now() || !(await isAuthorized(active.token))) {
+      if (subscription === active) {
+        subscription = undefined;
+        pendingRetries.clear();
+      }
+      return 'revoked';
+    }
+    if (subscription !== active) return 'inactive';
+
+    const response = await post(event, event.eventId, active.key);
+    await response.text();
+    if (response.status === 503 && subscription === active) {
+      pendingRetries.set(event.eventId, event);
+      return 'queued';
+    }
+    if (!response.ok) throw new Error(`Webhook delivery failed: ${response.status}`);
+    return 'delivered';
+  };
+
+  return {
+    handler,
+    publish: (eventId: string) =>
+      deliver({
+        eventId,
+        name: eventName,
+        timestamp: new Date().toISOString(),
+        data: { message: 'Synthetic message' },
+        cursor: null,
+      }),
+    async retry(eventId: string) {
+      const queued = pendingRetries.get(eventId);
+      if (!queued) return 'inactive';
+      pendingRetries.delete(eventId);
+      return deliver(queued);
+    },
+  };
+}
+
+describe('MCPHub direct delivery prototype', () => {
+  const originalPath = process.env.MCPHUB_SETTING_PATH;
+  const listeners: HttpServer[] = [];
+  let upstreamClient: LegacyMcpClient | undefined;
+  let upstreamHandler: ReturnType<typeof createMcpHandler> | undefined;
+  let directory: string;
+
+  const listen = async (app: express.Express) => {
+    const server = await new Promise<HttpServer>((resolve, reject) => {
+      const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+      listener.once('error', reject);
+    });
+    listeners.push(server);
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'mcphub-events-prototype-'));
+    process.env.MCPHUB_SETTING_PATH = join(directory, 'mcp_settings.json');
+    const settings: McpSettings = {
+      mcpServers: {
+        [serverName]: {
+          id: serverId,
+          type: 'streamable-http',
+          url: 'https://upstream.example.test/mcp',
+          visibility: 'public',
+        },
+      },
+      users: [oauthUser],
+      groups: [{ id: group, name: group, servers: [serverName], owner: 'admin' }],
+      bearerKeys: [
+        { id: keyId, name: keyId, token: bearer, kind: 'system', enabled: true, accessType: 'all' },
+      ],
+      systemConfig: {
+        routing: {
+          enableBearerAuth: true,
+          enableGroupNameRoute: true,
+          events: {
+            enabled: true,
+            serverIds: [serverId],
+            authorizationUrl: authorizationAddress,
+            callbackOrigins: [new URL(callbackAddress).origin],
+            maxTtlMs: 60_000,
+          },
+        },
+      },
+    };
+    writeFileSync(process.env.MCPHUB_SETTING_PATH, JSON.stringify(settings));
+    clearSettingsCache();
+    setDaoFactory(new JsonFileDaoFactory());
+  });
+
+  afterEach(async () => {
+    await initOAuthServer({ oauthServer: { enabled: false } });
+    clearMcpEventSubscriptions();
+    mcpService.setServerInfosForTest([]);
+    await upstreamClient?.close();
+    upstreamClient = undefined;
+    await upstreamHandler?.close();
+    upstreamHandler = undefined;
+    await closeModernMcpHandler();
+    await Promise.all(
+      listeners
+        .splice(0)
+        .map((listener) => new Promise<void>((resolve) => listener.close(() => resolve()))),
+    );
+    jest.restoreAllMocks();
+    if (originalPath === undefined) delete process.env.MCPHUB_SETTING_PATH;
+    else process.env.MCPHUB_SETTING_PATH = originalPath;
+    clearSettingsCache();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const startPrototype = async (
+    receive: (event: SyntheticEvent & { subscriptionId?: string }) => number | Promise<number>,
+  ) => {
+    const receiver = express();
+    receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
+      const id = req.get('webhook-id') ?? '';
+      const stamp = req.get('webhook-timestamp') ?? '';
+      if (
+        !id ||
+        !stamp ||
+        req.get('webhook-signature') !== signature(id, stamp, req.body, secret)
+      ) {
+        res.sendStatus(401);
+        return;
+      }
+      const body = JSON.parse(req.body);
+      if (body.type === 'verification') {
+        res.json({ challenge: body.challenge });
+        return;
+      }
+      res.sendStatus(await receive({ ...body, subscriptionId: req.get('x-mcp-subscription-id') }));
+    });
+    const callbackUrl = `${await listen(receiver)}/callback`;
+
+    const hub = express();
+    hub.use(express.json());
+    hub.post('/events/authorize', checkMcpEventDelivery);
+    hub.post('/mcp/:group', sseUserContextMiddleware, handleMcpPostRequest);
+    hub.use('/management', (req, _res, next) => {
+      UserContextService.getInstance().runWithContext(next, {
+        username: 'events-test-user',
+        password: '',
+        isAdmin: req.get('x-test-admin') === 'true',
+      });
+    });
+    hub.get('/management', getMcpEventsManagement);
+    hub.delete('/management/:id', deleteMcpEventSubscription);
+    const baseUrl = await listen(hub);
+    const hubUrl = `${baseUrl}/mcp/${group}`;
+    const upstream = makeUpstream(callbackUrl, async (token) => {
+      const check = await fetch(`${baseUrl}/events/authorize`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(3000),
+      });
+      await check.text();
+      return check.status === 204;
+    });
+    upstreamHandler = upstream.handler;
+    const upstreamApp = express();
+    upstreamApp.post('/mcp', express.text({ type: 'application/json' }), async (req, res) => {
+      const result = await upstream.handler.fetch(
+        new Request('http://127.0.0.1/mcp', {
+          method: 'POST',
+          headers: req.headers as Record<string, string>,
+          body: req.body,
+        }),
+      );
+      res
+        .status(result.status)
+        .type('application/json')
+        .send(await result.text());
+    });
+    upstreamClient = new LegacyMcpClient(
+      { name: 'events-test', version: '1.0.0' },
+      { versionNegotiation: { mode: 'auto' } },
+    );
+    await upstreamClient.connect(
+      new StreamableHTTPClientTransport(new URL(`${await listen(upstreamApp)}/mcp`)),
+    );
+    mcpService.setServerInfosForTest([
+      {
+        name: serverName,
+        config: { id: serverId, type: 'streamable-http', url: 'https://upstream.example.test/mcp' },
+        client: upstreamClient,
+        status: 'connected',
+        visibility: 'public',
+        error: null,
+        tools: [],
+        prompts: [],
+        resources: [],
+      },
+    ]);
+
+    const params = {
+      name: eventName,
+      delivery: {
+        mode: 'webhook',
+        url: callbackAddress,
+        secret: `whsec_${secret.toString('base64')}`,
+      },
+    };
+    return {
+      baseUrl,
+      hubUrl,
+      params,
+      upstream,
+      subscribe: () => rpc(hubUrl, 'events/subscribe', params, bearer),
+    };
+  };
+
+  it('subscribes through MCPHub, receives a signed event, and stops after the key is disabled', async () => {
+    const deliveries: unknown[] = [];
+    const { hubUrl, upstream, subscribe } = await startPrototype((event) => {
+      deliveries.push(event);
+      return 204;
+    });
+    const discovery = await rpc(hubUrl, 'server/discover', {}, bearer);
+    expect(discovery.status).toBe(200);
+    expect((await discovery.json()).result.capabilities).toMatchObject(capabilities);
+    const catalog = await rpc(hubUrl, 'events/list', {}, bearer);
+    expect((await catalog.json()).result.events).toEqual([eventDefinition]);
+
+    const subscribed = await subscribe();
+    expect(subscribed.status).toBe(200);
+    const { id } = (await subscribed.json()).result;
+    expect(id).toBe('prototype-subscription');
+    expect(await upstream.publish('before-revocation')).toBe('delivered');
+    expect(deliveries).toEqual([
+      expect.objectContaining({
+        eventId: 'before-revocation',
+        name: eventName,
+        subscriptionId: id,
+        data: { message: 'Synthetic message' },
+      }),
+    ]);
+
+    expect(await getBearerKeyDao().update(keyId, { enabled: false })).toMatchObject({
+      enabled: false,
+    });
+    expect(await upstream.publish('after-revocation')).toBe('revoked');
+    const denied = await subscribe();
+    expect(denied.status).toBe(401);
+    await denied.text();
+    expect(await getBearerKeyDao().update(keyId, { enabled: true })).toMatchObject({
+      enabled: true,
+    });
+    expect(await upstream.publish('after-restoring-access')).toBe('inactive');
+    expect(deliveries).toHaveLength(1);
+  });
+
+  it('cannot recall an in-flight POST and does not retry it after revocation', async () => {
+    const attempts: string[] = [];
+    const arrived = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const { upstream, subscribe } = await startPrototype(async ({ eventId }) => {
+      attempts.push(eventId);
+      if (eventId === 'in-flight') {
+        arrived.resolve();
+        await release.promise;
+        return 503;
+      }
+      return attempts.filter((id) => id === eventId).length === 1 ? 503 : 204;
+    });
+
+    const subscribed = await subscribe();
+    expect(subscribed.status).toBe(200);
+    await subscribed.text();
+    expect(await upstream.publish('allowed-retry')).toBe('queued');
+    expect(await upstream.retry('allowed-retry')).toBe('delivered');
+
+    const inFlight = upstream.publish('in-flight');
+    try {
+      await Promise.race([
+        arrived.promise,
+        inFlight.then(() => {
+          throw new Error('Expected the receiver to hold the POST open');
+        }),
+      ]);
+      expect(await getBearerKeyDao().update(keyId, { enabled: false })).toMatchObject({
+        enabled: false,
+      });
+    } finally {
+      release.resolve();
+      await inFlight;
+    }
+    expect(await inFlight).toBe('queued');
+    expect(await upstream.retry('in-flight')).toBe('revoked');
+    expect(attempts).toEqual(['allowed-retry', 'allowed-retry', 'in-flight']);
+  });
+
+  it('rejects other callback origins and denies delivery after removal from the group', async () => {
+    const { hubUrl, params, subscribe, upstream } = await startPrototype(() => 204);
+    const badOrigin = await rpc(
+      hubUrl,
+      'events/subscribe',
+      {
+        ...params,
+        delivery: { ...params.delivery, url: 'https://other.example.test/callback' },
+      },
+      bearer,
+    );
+    expect((await badOrigin.json()).error.code).toBe(-32602);
+    expect(await upstream.publish('after-rejection')).toBe('inactive');
+    const subscribed = await subscribe();
+    expect((await subscribed.json()).result.id).toBe('prototype-subscription');
+    expect(await getGroupDao().update(group, { servers: [] })).toMatchObject({ servers: [] });
+    expect(await upstream.publish('after-group-change')).toBe('revoked');
+  });
+
+  it('allows the admin to revoke a system-key subscription without exposing it to another user', async () => {
+    const { baseUrl, subscribe, upstream } = await startPrototype(() => 204);
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    const admin = { headers: { 'x-test-admin': 'true' } };
+    const list = await fetch(`${baseUrl}/management`, admin);
+    const [{ id }] = (await list.json()).data.subscriptions;
+    const personal = await fetch(`${baseUrl}/management`);
+    expect((await personal.json()).data).toMatchObject({ subscriptions: [] });
+    const withoutPermission = await fetch(`${baseUrl}/management/${id}`, { method: 'DELETE' });
+    await withoutPermission.text();
+    expect(await upstream.publish('after-other-user-action')).toBe('delivered');
+    const revoked = await fetch(`${baseUrl}/management/${id}`, { ...admin, method: 'DELETE' });
+    expect(revoked.status).toBe(200);
+    await revoked.text();
+    expect(await upstream.publish('after-dashboard-revocation')).toBe('revoked');
+  });
+
+  it('cancels upstream delivery when the subscribing client unsubscribes', async () => {
+    const { hubUrl, params, subscribe, upstream } = await startPrototype(() => 204);
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    const result = await rpc(
+      hubUrl,
+      'events/unsubscribe',
+      {
+        name: params.name,
+        delivery: { mode: 'webhook', url: params.delivery.url },
+      },
+      bearer,
+    );
+    expect((await result.json()).result).toMatchObject({ resultType: 'complete' });
+    expect(await upstream.publish('after-unsubscribe')).toBe('inactive');
+  });
+
+  it('stops an OAuth subscription when its resource-bound access token is revoked', async () => {
+    await initOAuthServer({ oauthServer: { enabled: true } });
+    const { hubUrl, params, upstream } = await startPrototype(() => 204);
+    const token = await saveToken({
+      username: oauthUser.username,
+      sessionVersion: getUserSessionVersion(oauthUser),
+      clientId: 'fixture-oauth-client',
+      resource: hubUrl,
+    });
+    const subscribed = await rpc(hubUrl, 'events/subscribe', params, token.accessToken);
+    expect(await subscribed.json()).toMatchObject({ result: { id: 'prototype-subscription' } });
+    expect(await upstream.publish('oauth-authorized')).toBe('delivered');
+    await revokeToken(token.accessToken);
+    expect(await upstream.publish('oauth-revoked')).toBe('revoked');
+  });
+});
