@@ -41,7 +41,6 @@ let filterToolsByConfigFn: (
   serverName: string,
   tools: Tool[],
   preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
-  knownRuntimeToolNames?: readonly string[],
 ) => Promise<Tool[]>;
 let filterToolsByGroupFn: (
   group: string | undefined,
@@ -60,7 +59,6 @@ export const initSmartRoutingService = (
     serverName: string,
     tools: Tool[],
     preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
-    knownRuntimeToolNames?: readonly string[],
   ) => Promise<Tool[]>,
   filterToolsByGroup: (
     group: string | undefined,
@@ -629,7 +627,7 @@ const resolveVisibleServerInventory = async (
       const storedConfig = storedConfigsByName.get(server.name) ?? null;
       const serverTags = getServerTags(server, storedConfig);
       const allServerTools = server.tools ?? [];
-      let runtimeToolNames = allServerTools.map((tool) => tool.name);
+      const runtimeToolNames = allServerTools.map((tool) => tool.name);
       const groupConfig = serverConfigsByName.get(server.name);
       const groupExcludesAllTools =
         Array.isArray(groupConfig?.tools) && groupConfig.tools.length === 0;
@@ -651,11 +649,7 @@ const resolveVisibleServerInventory = async (
       } else if (!groupExcludesAllTools && Array.isArray(groupConfig?.tools)) {
         // Without discovered upstream tools, still require at least one group-listed tool to survive config, group/hosted, and policy gates.
         const separator = getNameSeparator();
-        const uniqueGroupTools = Array.from(new Set(groupConfig.tools));
-        runtimeToolNames = uniqueGroupTools.map(
-          (rawName) => `${server.name}${separator}${rawName}`,
-        );
-        const candidateTools = uniqueGroupTools
+        const candidateTools = Array.from(new Set(groupConfig.tools))
           .map((rawName): Tool | null => {
             const prefixedName = `${server.name}${separator}${rawName}`;
             const toolConfig = findToolConfig(
@@ -680,7 +674,6 @@ const resolveVisibleServerInventory = async (
             server.name,
             candidateTools,
             storedConfig ?? null,
-            runtimeToolNames,
           );
           const selected = await filterToolsByGroupFn(
             targetGroup,
@@ -1282,7 +1275,6 @@ export const handleSearchToolsRequest = async (
             serverName,
             [tool as Tool],
             entry ? (entry.storedConfig ?? null) : undefined,
-            entry?.runtimeToolNames,
           );
           if (tools.length === 0) {
             return false;

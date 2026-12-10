@@ -65,6 +65,7 @@ import {
   initUpstreamServers,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
+import { withRequestServers } from '../../src/services/mcpRequestScope.js';
 
 describe('MCP request scope across replica and personal runtime wrappers', () => {
   const oldMode = process.env.MCPHUB_REPLICA_MODE;
@@ -321,5 +322,55 @@ describe('MCP request scope across replica and personal runtime wrappers', () =>
     expect(hostedDesc).not.toContain('Available tags:');
     expect(hostedDesc).not.toContain('hosted-secret-tag');
     expect(hostedDesc).not.toContain('lazy-hosted');
+  });
+
+  it('uses the request-scoped catalog in filterToolsByConfig so bare-disabled personal tools stay hidden on tools/list', async () => {
+    mockFindAll.mockResolvedValue([]);
+    await initUpstreamServers();
+
+    const baseServer: ServerInfo = {
+      name: 'fc',
+      enabled: true,
+      status: 'disconnected',
+      visibility: 'public',
+      tools: [],
+      prompts: [],
+      resources: [],
+      createTime: Date.now(),
+      error: null,
+      config: {
+        type: 'stdio',
+        command: 'node',
+        tools: { 'fc::sync': { enabled: false } },
+      },
+    } as ServerInfo;
+
+    setServerInfosForTest([baseServer]);
+    mockFindById.mockImplementation(async (name: string) =>
+      name === 'fc'
+        ? ({
+            name: 'fc',
+            enabled: true,
+            tools: { 'fc::sync': { enabled: false } },
+          } as ServerConfig)
+        : null,
+    );
+
+    const requestServer: ServerInfo = {
+      ...baseServer,
+      status: 'connected',
+      tools: [
+        {
+          name: 'fc::fc::sync',
+          description: 'Sync items',
+          inputSchema: { type: 'object' },
+        },
+      ],
+    };
+
+    const result = await withRequestServers([requestServer], () =>
+      handleListToolsRequest({}, { sessionId: 'sess-personal' }),
+    );
+    expect(result.tools).toEqual([]);
   });
 });

@@ -1081,13 +1081,17 @@ const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): 
 const applyDescriptionOverridesForEmbedding = async (
   serverName: string,
   tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
 ): Promise<Tool[]> => {
   const serverConfig = await getServerDao().findById(serverName);
   if (!serverConfig?.tools) {
     return tools;
   }
-  // A partial sync passes only some tools; the key rule needs all of them
-  const runtimeNames = (getServerByName(serverName)?.tools ?? tools).map((tool) => tool.name);
+  const globalServerTools = getServerByName(serverName)?.tools;
+  const runtimeNames =
+    globalServerTools && globalServerTools.length > 0
+      ? globalServerTools.map((tool) => tool.name)
+      : (knownRuntimeToolNames ?? []);
   return tools.map((tool) => {
     const toolConfig = findToolConfig(serverConfig.tools, serverName, tool.name, runtimeNames);
     const visibleTool = applyHiddenParams(tool, toolConfig);
@@ -1101,15 +1105,28 @@ const applyDescriptionOverridesForEmbedding = async (
   });
 };
 
-const prepareToolsForEmbedding = async (serverName: string, tools: Tool[]): Promise<Tool[]> => {
-  const toolsWithOverrides = await applyDescriptionOverridesForEmbedding(serverName, tools);
+const prepareToolsForEmbedding = async (
+  serverName: string,
+  tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
+): Promise<Tool[]> => {
+  const toolsWithOverrides = await applyDescriptionOverridesForEmbedding(
+    serverName,
+    tools,
+    knownRuntimeToolNames,
+  );
   return filterModelVisibleTools(toolsWithOverrides);
 };
 
 export const syncToolsAsVectorEmbeddings = (
   serverName: string,
   tools: Tool[],
-  options?: { reportProgress?: boolean; partial?: boolean; serverMetadataOnly?: boolean },
+  options?: {
+    reportProgress?: boolean;
+    partial?: boolean;
+    serverMetadataOnly?: boolean;
+    knownRuntimeToolNames?: readonly string[];
+  },
 ): Promise<void> => enqueueServerSync(serverName, tools, options, prepareToolsForEmbedding);
 
 /**
@@ -1135,7 +1152,8 @@ export const syncCredentialServerToolEmbeddings = async (
   tools: Tool[],
   options?: { reportProgress?: boolean; partial?: boolean },
 ): Promise<number> => {
-  const enabledTools = await filterToolsByConfig(serverName, tools);
+  const batchRuntimeNames = tools.map((tool) => tool.name);
+  const enabledTools = await filterToolsByConfig(serverName, tools, undefined, true);
   if (options?.partial) {
     const enabledNames = new Set(enabledTools.map((tool) => tool.name));
     const disabledNames = tools
@@ -1145,7 +1163,10 @@ export const syncCredentialServerToolEmbeddings = async (
       void enqueueToolRemoval(serverName, disabledNames).catch(() => undefined);
     }
   }
-  await syncToolsAsVectorEmbeddings(serverName, enabledTools, options);
+  await syncToolsAsVectorEmbeddings(serverName, enabledTools, {
+    ...options,
+    knownRuntimeToolNames: batchRuntimeNames,
+  });
   return enabledTools.length;
 };
 
@@ -1525,6 +1546,7 @@ export const updateServerToolsCache = (
   );
   syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
     reportProgress: options?.reportEmbeddingProgress === true,
+    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
   }).catch(() => {
     logger.warn('[EMBED_SYNC_ERROR] Failed to sync tool embeddings');
   });
@@ -2942,6 +2964,7 @@ export const initializeClientsFromSettings = async (
           // Save tools as vector embeddings for search
           syncToolsAsVectorEmbeddings(name, mcpTools, {
             reportProgress: options?.reportEmbeddingProgress === true && serverName === name,
+            knownRuntimeToolNames: mcpTools.map((tool) => tool.name),
           }).catch((error) => {
             logger.warn(
               `[EMBED_SYNC_ERROR] Failed to sync OpenAPI embeddings for server "${name}"`,
@@ -3888,7 +3911,7 @@ const filterToolsByConfig = async (
   serverName: string,
   tools: Tool[],
   preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
-  knownRuntimeToolNames?: readonly string[],
+  completeCatalog = false,
 ): Promise<Tool[]> => {
   const serverConfig =
     preloadedServerConfig !== undefined
@@ -3899,14 +3922,15 @@ const filterToolsByConfig = async (
     return tools;
   }
 
-  // Callers may pass a subset; the key rule needs every tool of the server
-  const serverTools = getServerByName(serverName)?.tools;
+  // Prefer the complete request-scoped (personal credential) or global server inventory;
+  // only fall back to `tools` when the caller explicitly passes a complete catalog.
+  const serverTools = getRequestServers(serverInfos).find((info) => info.name === serverName)?.tools;
   const runtimeNames =
     serverTools && serverTools.length > 0
       ? serverTools.map((tool) => tool.name)
-      : knownRuntimeToolNames && knownRuntimeToolNames.length > 0
-        ? knownRuntimeToolNames
-        : tools.map((tool) => tool.name);
+      : completeCatalog
+        ? tools.map((tool) => tool.name)
+        : [];
   return tools.filter((tool) => {
     // A disable may be stored under the runtime or the bare name — same key rule
     // as findToolOnServer's execution-time gate (findToolConfig).

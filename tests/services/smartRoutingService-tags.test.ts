@@ -144,21 +144,11 @@ describe('smartRoutingService tag and server metadata filtering', () => {
     mockSearchToolsByVector.mockResolvedValue([]);
 
     mockFilterToolsByConfig = jest.fn(
-      async (
-        serverName: string,
-        tools: any[],
-        preloadedServerConfig?: any,
-        knownRuntimeToolNames?: readonly string[],
-      ) => {
+      async (serverName: string, tools: any[], preloadedServerConfig?: any) => {
         const effectiveConfig =
           preloadedServerConfig !== undefined ? preloadedServerConfig : serverConfigs[serverName];
         const serverTools = serversList.find((s) => s.name === serverName)?.tools ?? [];
-        const runtimeNames =
-          serverTools.length > 0
-            ? serverTools.map((t: any) => t.name)
-            : knownRuntimeToolNames && knownRuntimeToolNames.length > 0
-              ? knownRuntimeToolNames
-              : tools.map((t: any) => t.name);
+        const runtimeNames = serverTools.map((t: any) => t.name);
         return tools.filter((t) => {
           if (disabledToolNames.has(t.name)) {
             return false;
@@ -857,7 +847,7 @@ describe('smartRoutingService tag and server metadata filtering', () => {
       ]);
     });
 
-    it('does not leak ambiguous bare-name tool tags on empty-inventory idle servers', async () => {
+    it('does not leak or apply excluded sibling tool config on empty-inventory idle servers', async () => {
       serversList.push({
         name: 'lazy-crm',
         status: 'disconnected',
@@ -870,14 +860,19 @@ describe('smartRoutingService tag and server metadata filtering', () => {
         id: 'lazy-crm-id',
         tags: ['sales'],
         tools: {
-          // Runtime key belonging to the denied `sync` tool, not bare fallback for `lazy-crm::sync`.
-          'lazy-crm::sync': { enabled: false, tags: ['denied-secret'] },
+          // Runtime key belonging to the out-of-group sibling `sync` tool, not bare fallback for `lazy-crm::sync`.
+          'lazy-crm::sync': {
+            enabled: false,
+            tags: ['denied-secret'],
+            hiddenParams: ['cursor'],
+          },
         },
       };
       mockGetGroup.mockReturnValue('$smart/ambiguous-tools');
       mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
       mockGetServerConfigsInGroup.mockResolvedValue([
-        { name: 'lazy-crm', tools: ['sync', 'lazy-crm::sync'] },
+        // Sibling `sync` is outside the group; only `lazy-crm::sync` is listed.
+        { name: 'lazy-crm', tools: ['lazy-crm::sync'] },
       ]);
       mockGetPolicyConfig.mockResolvedValue({
         toolPolicies: [
@@ -895,11 +890,18 @@ describe('smartRoutingService tag and server metadata filtering', () => {
       expect(searchTool.description).toContain('Available tags: sales');
       expect(searchTool.description).not.toContain('denied-secret');
 
+      const schemaWithCursor = {
+        type: 'object',
+        properties: {
+          cursor: { type: 'string' },
+          limit: { type: 'number' },
+        },
+      };
       mockSearchToolsByVector.mockResolvedValue([
         {
           ...hit('lazy-crm', 'lazy-crm::lazy-crm::sync', 0.9),
           description: 'Sync prefixed CRM items',
-          inputSchema: schema('cursor'),
+          inputSchema: schemaWithCursor,
         },
       ]);
 
@@ -911,6 +913,7 @@ describe('smartRoutingService tag and server metadata filtering', () => {
         expect.objectContaining({
           name: 'lazy-crm::lazy-crm::sync',
           description: 'Sync prefixed CRM items',
+          inputSchema: schemaWithCursor,
           tags: ['sales'],
         }),
       ]);
@@ -1022,24 +1025,23 @@ describe('smartRoutingService tag and server metadata filtering', () => {
         id: 'lazy-crm-id',
         tags: ['sales'],
         tools: {
-          // Bare key matching the only group-listed tool `lazy-crm::sync` (no sibling `sync` tool).
-          'lazy-crm::sync': { tags: ['migration'], hiddenParams: ['cursor'] },
+          list_deals: { tags: ['pipeline'], hiddenParams: ['cursor'] },
         },
       };
       mockGetGroup.mockReturnValue('$smart/unambiguous-bare');
       mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
       mockGetServerConfigsInGroup.mockResolvedValue([
-        { name: 'lazy-crm', tools: ['lazy-crm::sync'] },
+        { name: 'lazy-crm', tools: ['list_deals'] },
       ]);
 
       const { tools } = await getSmartRoutingTools('$smart/unambiguous-bare');
       const searchTool = tools.find((t) => t.name === 'search_tools')!;
-      expect(searchTool.description).toContain('Available tags: migration, sales');
+      expect(searchTool.description).toContain('Available tags: pipeline, sales');
 
       mockSearchToolsByVector.mockResolvedValue([
         {
-          ...hit('lazy-crm', 'lazy-crm::lazy-crm::sync', 0.91),
-          description: 'Sync CRM migration items',
+          ...hit('lazy-crm', 'lazy-crm::list_deals', 0.91),
+          description: 'List CRM pipeline deals',
           inputSchema: {
             type: 'object',
             properties: {
@@ -1050,6 +1052,67 @@ describe('smartRoutingService tag and server metadata filtering', () => {
         },
       ]);
 
+      const res = await handleSearchToolsRequest('deals', 10, 'sess-1', undefined, {
+        tags: ['pipeline'],
+      });
+      const payload = parseSearchPayload(res);
+      expect(payload.tools).toEqual([
+        expect.objectContaining({
+          name: 'lazy-crm::list_deals',
+          description: 'List CRM pipeline deals',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              limit: { type: 'number' },
+            },
+          },
+          tags: ['sales', 'pipeline'],
+        }),
+      ]);
+    });
+
+    it('preserves prefixed bare-name config when complete cached server inventory proves no sibling collision', async () => {
+      serversList.push({
+        name: 'lazy-crm',
+        status: 'disconnected',
+        enabled: true,
+        config: { startOnDemand: true, tags: ['sales'] },
+        tools: [
+          {
+            name: 'lazy-crm::lazy-crm::sync',
+            description: 'Sync CRM migration items',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                cursor: { type: 'string' },
+                limit: { type: 'number' },
+              },
+            },
+          },
+        ],
+      });
+      serverConfigs['lazy-crm'] = {
+        name: 'lazy-crm',
+        id: 'lazy-crm-id',
+        tags: ['sales'],
+        tools: {
+          'lazy-crm::sync': { tags: ['migration'], hiddenParams: ['cursor'] },
+        },
+      };
+      mockGetGroup.mockReturnValue('$smart/cached-bare');
+      mockGetServersInGroup.mockResolvedValue(['lazy-crm']);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'lazy-crm', tools: ['lazy-crm::sync'] },
+      ]);
+
+      const { tools } = await getSmartRoutingTools('$smart/cached-bare');
+      const searchTool = tools.find((t) => t.name === 'search_tools')!;
+      expect(searchTool.description).toContain('Available tags: migration, sales');
+
+      mockSearchToolsByVector.mockResolvedValue([
+        hit('lazy-crm', 'lazy-crm::lazy-crm::sync', 0.91),
+      ]);
+
       const res = await handleSearchToolsRequest('sync', 10, 'sess-1', undefined, {
         tags: ['migration'],
       });
@@ -1057,7 +1120,6 @@ describe('smartRoutingService tag and server metadata filtering', () => {
       expect(payload.tools).toEqual([
         expect.objectContaining({
           name: 'lazy-crm::lazy-crm::sync',
-          description: 'Sync CRM migration items',
           inputSchema: {
             type: 'object',
             properties: {
