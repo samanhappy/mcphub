@@ -961,8 +961,19 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
     const currentUser = getRequestUser(req);
     const defaultOwner = currentUser?.username || 'admin';
 
-    for (const server of servers) {
-      const { name, config } = server;
+    for (const server of servers as unknown[]) {
+      // Report a null or non-object entry as a failed item instead of throwing,
+      // which would answer 500 for the whole batch.
+      if (!server || typeof server !== 'object' || Array.isArray(server)) {
+        results.push({
+          name: 'unknown',
+          success: false,
+          message: 'Server entry must be an object',
+        });
+        failureCount++;
+        continue;
+      }
+      const { name, config } = server as AddServerRequest;
 
       // Validate server configuration
       let validation: ReturnType<typeof validateServerConfig>;

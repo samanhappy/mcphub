@@ -311,52 +311,11 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
         return { valid: false, message: skillsDeliveryError };
       }
 
-      if (group.servers !== undefined && !Array.isArray(group.servers)) {
-        return { valid: false, message: 'Group servers must be an array' };
-      }
-
-      // Validate server configurations if provided in new format
-      if (group.servers) {
-        for (const server of group.servers) {
-          if (typeof server === 'object' && server !== null) {
-            if (!server.name || typeof server.name !== 'string') {
-              return {
-                valid: false,
-                message: 'Server configuration must have a name property',
-              };
-            }
-
-            if (!isValidPreserveToolNames(server.preserveToolNames)) {
-              return {
-                valid: false,
-                message: 'Server preserveToolNames must be a boolean when provided',
-              };
-            }
-
-            if (!isValidServerAlias(server.alias)) {
-              return {
-                valid: false,
-                message: 'Server alias must be a string when provided',
-              };
-            }
-
-            if (!isValidPinnedTools(server.pinnedTools)) {
-              return { valid: false, message: PINNED_TOOLS_MESSAGE };
-            }
-
-            if (
-              !isValidCapabilitySelection(server.tools) ||
-              !isValidCapabilitySelection(server.prompts) ||
-              !isValidCapabilitySelection(server.resources)
-            ) {
-              return {
-                valid: false,
-                message:
-                  'Server tools, prompts, and resources must each be "all" or an array of names',
-              };
-            }
-          }
-        }
+      // Same entry rules as a single create, so a null or non-object server
+      // entry is rejected instead of failing later as a misleading error.
+      const serversError = validateGroupServersConfig(group.servers);
+      if (serversError) {
+        return { valid: false, message: serversError };
       }
 
       return { valid: true };
@@ -372,8 +331,16 @@ export const batchCreateGroups = async (req: Request, res: Response): Promise<vo
     const currentUser = (req as any).user;
     const defaultOwner = currentUser?.username || 'admin';
 
-    for (const rawGroupData of groups) {
-      const groupData = { ...rawGroupData, name: trimGroupName(rawGroupData.name) };
+    for (const rawGroupData of groups as unknown[]) {
+      // Report a null or non-object entry as a failed item instead of throwing,
+      // which would answer 500 for the whole batch.
+      if (!rawGroupData || typeof rawGroupData !== 'object' || Array.isArray(rawGroupData)) {
+        results.push({ name: 'unknown', success: false, message: 'Group entry must be an object' });
+        failureCount++;
+        continue;
+      }
+      const groupEntry = rawGroupData as AddGroupRequest;
+      const groupData = { ...groupEntry, name: trimGroupName(groupEntry.name) };
       const {
         name,
         description,

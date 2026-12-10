@@ -124,4 +124,40 @@ describe('groupController name validation', () => {
     expect(createGroup).toHaveBeenCalledTimes(1);
     expect((createGroup as jest.Mock).mock.calls[0][0]).toBe('ok');
   });
+
+  it('reports a non-object entry in a batch create as a failed item', async () => {
+    const res = mockResponse();
+    await batchCreateGroups(
+      { body: { groups: [{ name: 'ok' }, null, 'team'] } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(207);
+    const body = (res.json as jest.Mock).mock.calls[0][0];
+    expect(body.results).toEqual([
+      { name: 'ok', success: true, message: 'Group created successfully' },
+      { name: 'unknown', success: false, message: 'Group entry must be an object' },
+      { name: 'unknown', success: false, message: 'Group entry must be an object' },
+    ]);
+    expect(createGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects non-object server entries in a batch create like a single create', async () => {
+    const res = mockResponse();
+    await batchCreateGroups(
+      { body: { groups: [{ name: 'team', servers: ['fetch', null] }] } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    const body = (res.json as jest.Mock).mock.calls[0][0];
+    expect(body.results).toEqual([
+      {
+        name: 'team',
+        success: false,
+        message: 'Group server entries must be strings or objects',
+      },
+    ]);
+    expect(createGroup).not.toHaveBeenCalled();
+  });
 });
