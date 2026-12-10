@@ -333,3 +333,24 @@ describe('acquireRequestScoped', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 });
+
+test('keeps an idle runtime until an idleTimeoutMs beyond the timer range has elapsed', async () => {
+  jest.useFakeTimers();
+  const idleTimeoutMs = 30 * 24 * 60 * 60 * 1000;
+  currentDefinition = { ...mockDefinition, idleTimeoutMs };
+  const close = jest.fn();
+  const pool = new PrincipalRuntimeService(async () => info(), close);
+  try {
+    const lease = await pool.acquire('shared', alice);
+    lease.release();
+    // Past 2^31 - 1 ms (about 24.9 days), Node's largest timer delay.
+    await jest.advanceTimersByTimeAsync(idleTimeoutMs - 1);
+    expect(close).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(close).toHaveBeenCalledWith(lease.info);
+  } finally {
+    pool.invalidate();
+    jest.useRealTimers();
+  }
+});

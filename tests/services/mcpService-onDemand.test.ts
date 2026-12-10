@@ -259,6 +259,57 @@ describe('startOnDemand lifecycle', () => {
     if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
   });
 
+  it('keeps an on-demand server running when idleTimeoutMs exceeds the timer range', async () => {
+    // Node runs a timer whose delay is above 2^31 - 1 ms after 1 ms instead.
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs: 30 * 24 * 60 * 60 * 1000 };
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({ config });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+
+    await mcpService.handleCallToolRequest(
+      { params: { name: 'demo::ping', arguments: {} } },
+      { sessionId: 'session-1' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(serverInfo.status).toBe('connected');
+
+    if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
+  });
+
+  it('shuts an on-demand server down only once an idleTimeoutMs beyond the timer range has elapsed', async () => {
+    jest.useFakeTimers();
+    process.env.MCPHUB_REPLICA_MODE = 'false';
+    const idleTimeoutMs = 30 * 24 * 60 * 60 * 1000;
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs };
+    mockFindAll.mockResolvedValue([config]);
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({
+      status: 'connected',
+      client: mockClient,
+      config,
+    });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+    try {
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      );
+      // Past 2^31 - 1 ms (about 24.9 days), Node's largest timer delay.
+      await jest.advanceTimersByTimeAsync(idleTimeoutMs - 1);
+      expect(mockClient.close).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockClient.close).toHaveBeenCalledTimes(1);
+      expect(serverInfo.status).toBe('disconnected');
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
+  });
+
   it('does not treat a reconnected on-demand runtime as ready', async () => {
     // reconnectServer closes the client before rebuilding the entry; a stale
     // `status: 'connected'` would make ensureServerReady return immediately and
