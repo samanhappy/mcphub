@@ -1,0 +1,21 @@
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_b99d793d5f13fd 1144-1151
+src/services/sseService.ts
+  s_9ef2cecabb9692::t_b99d793d5f13fd 1041
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b3583c72a033195ec8f82abab583f76b79446d82",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
