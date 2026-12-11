@@ -10,7 +10,11 @@ import {
   handleTokenRequest,
   handleAuthenticateRequest,
 } from '../services/oauthServerService.js';
-import { findOAuthClientIncludingCimd, isCimdClientId } from '../services/cimdClientService.js';
+import {
+  findOAuthClientIncludingCimd,
+  isCimdClientId,
+  isCimdEnabled,
+} from '../services/cimdClientService.js';
 import { getSystemConfigDao, getGroupDao, getServerDao } from '../dao/index.js';
 import OAuth2Server from '@node-oauth/oauth2-server';
 import { resolveBetterAuthUser } from '../services/betterAuthSession.js';
@@ -1195,7 +1199,7 @@ export const getMetadata = async (req: Request, res: Response): Promise<void> =>
       metadata.registration_endpoint = `${baseUrl}/oauth/register`;
     }
 
-    if (oauthConfig.clientIdMetadata?.enabled) {
+    if (isCimdEnabled(oauthConfig)) {
       metadata.client_id_metadata_document_supported = true;
     }
 

@@ -131,6 +131,12 @@ The JWT bearer grant exchanges identity assertions (ID-JAG) from trusted issuers
 | `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | Access token lifetime in seconds, at most `86400`. Defaults to `3600`. No refresh token is issued. |
 | `OAUTH_JWT_BEARER_ALGORITHMS` | Accepted asymmetric algorithms. Defaults to `ES256,RS256`. `HS*` and `none` are never accepted. |
 
+### Client ID Metadata Documents
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | Accept https URLs as `client_id` and read the client from its metadata document (CIMD). Overrides `systemConfig.oauthServer.clientIdMetadata.enabled`. Defaults to `false`. Clients such as AI assistants use CIMD instead of dynamic registration; it also lets them use the JWT bearer grant when their document lists it. |
+
 ## Storage
 
 MCPHub picks file or database storage at boot:

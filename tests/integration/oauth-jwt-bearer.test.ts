@@ -14,6 +14,7 @@ let users: IUser[];
 let tokens: IOAuthToken[];
 let bindings: ExternalIdentityBinding[];
 let jwtBearerSettings: Record<string, unknown> | undefined;
+let cimdEnabled = false;
 
 const clients = [
   {
@@ -33,6 +34,7 @@ const systemConfig = () => ({
     enabled: true,
     allowedScopes: ['read', 'write'],
     ...(jwtBearerSettings ? { jwtBearer: jwtBearerSettings } : {}),
+    ...(cimdEnabled ? { clientIdMetadata: { enabled: true } } : {}),
   },
 });
 
@@ -93,6 +95,11 @@ import { initOAuthServer } from '../../src/services/oauthServerService.js';
 import { resetJwtBearerStateForTests } from '../../src/services/jwtBearerGrantService.js';
 import { resetJwtBearerConfigStateForTests } from '../../src/services/jwtBearerConfig.js';
 import { resolveOAuthAuthFromToken } from '../../src/utils/oauthBearer.js';
+import {
+  clearCimdCacheForTesting,
+  setCimdDnsLookupForTesting,
+  setCimdFetchImplForTesting,
+} from '../../src/services/cimdClientService.js';
 
 const HUB = 'https://hub.example';
 const RESOURCE = `${HUB}/mcp`;
@@ -473,6 +480,48 @@ describe('JWT bearer grant (ID-JAG)', () => {
       { client_id: 'interactive-client' },
     );
     expect(response.body.error).toBe('unauthorized_client');
+  });
+
+  it('accepts a Client ID Metadata Document client that declares the grant', async () => {
+    const cimdClient = 'https://client.example.com/oauth/mcp-metadata';
+    const document = (grantTypes: string[]) =>
+      (async () =>
+        new Response(
+          JSON.stringify({
+            client_id: cimdClient,
+            redirect_uris: ['https://client.example.com/callback'],
+            grant_types: grantTypes,
+            token_endpoint_auth_method: 'none',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )) as unknown as typeof fetch;
+    cimdEnabled = true;
+    clearCimdCacheForTesting();
+    setCimdDnsLookupForTesting(async () => ['93.184.216.34']);
+    setCimdFetchImplForTesting(document(['authorization_code', 'refresh_token', JWT_BEARER]));
+    jwtBearerSettings = {
+      enabled: true,
+      issuers: [issuerEntry({ allowedClientIds: [cimdClient] })],
+    };
+    try {
+      const response = await exchange(await assertion({ claims: { client_id: cimdClient } }), {
+        client_id: cimdClient,
+      });
+      expect(response.status).toBe(200);
+      expect(tokens[0]).toMatchObject({ clientId: cimdClient, username: 'alice' });
+
+      // A document that does not declare the grant cannot use it.
+      clearCimdCacheForTesting();
+      setCimdFetchImplForTesting(document(['authorization_code', 'refresh_token']));
+      const undeclared = await exchange(await assertion({ claims: { client_id: cimdClient } }), {
+        client_id: cimdClient,
+      });
+      expect(undeclared.body.error).toBe('unauthorized_client');
+    } finally {
+      cimdEnabled = false;
+      clearCimdCacheForTesting();
+      setCimdDnsLookupForTesting(undefined);
+    }
   });
 
   it('refuses the grant while it is disabled', async () => {

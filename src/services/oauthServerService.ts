@@ -192,7 +192,8 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(code.clientId);
+    // CIMD clients are never stored, so resolve them like at consent.
+    const client = await findOAuthClientIncludingCimd(code.clientId);
     if (!client) {
       return false;
     }
@@ -293,7 +294,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -334,7 +335,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }

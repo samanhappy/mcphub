@@ -135,6 +135,12 @@ JWT bearer 授权用受信任签发方的身份断言（ID-JAG）换取访问令
 | `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | 访问令牌有效期（秒），最多 `86400`，默认 `3600`。不签发刷新令牌。 |
 | `OAUTH_JWT_BEARER_ALGORITHMS` | 接受的非对称算法，默认 `ES256,RS256`。永不接受 `HS*` 和 `none`。 |
 
+### 客户端 ID 元数据文档
+
+| 变量 | 说明 |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | 接受 https URL 作为 `client_id`，并从其元数据文档读取客户端信息（CIMD）。优先于 `systemConfig.oauthServer.clientIdMetadata.enabled`，默认 `false`。AI 助手等客户端使用 CIMD 代替动态注册；如果其文档列出了 JWT bearer 授权类型，也可以使用该授权。 |
+
 ## 文件暂存
 
 以下变量用于可选的[文件暂存](/zh/features/file-staging)存储及其一次性下载路由。

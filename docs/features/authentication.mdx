@@ -170,7 +170,7 @@ OAuth access tokens issued here authenticate MCP transport requests and `/oauth/
 
 Clients that support MCP enterprise-managed authorization can exchange a signed identity assertion (ID-JAG) at `POST /oauth/token` with the RFC 7523 grant `urn:ietf:params:oauth:grant-type:jwt-bearer`, so members connect without a browser sign-in. The grant is **off by default**. While it is enabled, the authorization server metadata lists the grant in `grant_types_supported` and `urn:ietf:params:oauth:grant-profile:id-jag` in `authorization_grant_profiles_supported`.
 
-Trusted issuers can be configured **only** in the settings file or through `OAUTH_JWT_BEARER_*` environment variables, never in the dashboard: a trusted issuer can assert any user in its email domains. Settings are read on each request, so changes do not require a restart. In database mode the settings file is imported only on first start, so use the environment variables there.
+Trusted issuers can be configured **only** in the settings file or through `OAUTH_JWT_BEARER_*` environment variables, never in the dashboard: a trusted issuer can assert any user in its email domains. Settings are read on each request, so changes do not require a restart. In database mode the settings file is imported only on first start, so use the environment variables there; `OAUTH_CLIENT_ID_METADATA_ENABLED` switches Client ID Metadata Documents on the same way.
 
 ```json
 "oauthServer": {

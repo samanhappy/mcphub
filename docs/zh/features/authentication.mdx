@@ -41,7 +41,7 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 支持 MCP 企业托管授权的客户端可以在 `POST /oauth/token` 使用 RFC 7523 授权类型 `urn:ietf:params:oauth:grant-type:jwt-bearer`，以签名的身份断言（ID-JAG）换取访问令牌，成员无需在浏览器中登录。该功能**默认关闭**。启用后，授权服务器元数据会在 `grant_types_supported` 中列出该授权类型，并在 `authorization_grant_profiles_supported` 中列出 `urn:ietf:params:oauth:grant-profile:id-jag`。
 
-受信任的签发方**只能**通过设置文件或 `OAUTH_JWT_BEARER_*` 环境变量配置，不能在控制台中修改：受信任的签发方可以为其邮箱域中的任意用户出具断言。配置在每次请求时读取，修改后无需重启。数据库模式下设置文件只在首次启动时导入，因此请使用环境变量。
+受信任的签发方**只能**通过设置文件或 `OAUTH_JWT_BEARER_*` 环境变量配置，不能在控制台中修改：受信任的签发方可以为其邮箱域中的任意用户出具断言。配置在每次请求时读取，修改后无需重启。数据库模式下设置文件只在首次启动时导入，因此请使用环境变量；`OAUTH_CLIENT_ID_METADATA_ENABLED` 以相同方式启用客户端 ID 元数据文档。
 
 ```json
 "oauthServer": {
