@@ -1,6 +1,6 @@
 ---
 title: '企业身份联邦（Identity Federation）'
-description: '面向 Streamable HTTP MCP Server 的可选出站 OAuth 2.0 Token Exchange（Keycloak RFC 8693）与 Microsoft Entra ID On-Behalf-Of（OBO）'
+description: '面向 Streamable HTTP MCP Server 的可选出站 OAuth 2.0 Token Exchange（Keycloak / Casdoor RFC 8693）与 Microsoft Entra ID On-Behalf-Of（OBO）'
 tag: '企业版'
 ---
 
@@ -12,9 +12,10 @@ tag: '企业版'
 
 MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）**能力：当企业 AI 平台 / Agent、MCPHub 与受保护的 Streamable HTTP MCP Server 共用同一企业身份提供商（IdP）时，用户身份可以安全地逐跳传递至下游 MCP Server，无需重复登录或手动维护每服务个人凭据。
 
-当前支持两种独立协议策略：
+当前支持三种企业身份提供商配置：
 
 - **Keycloak 26.2+（`keycloak_rfc8693`）**：面向标准的 OAuth 2.0 Token Exchange（RFC 8693，Standard Token Exchange V2）。
+- **Casdoor v4.32+（`casdoor_rfc8693`）**：OAuth 2.0 Token Exchange（RFC 8693），内置 Casdoor 访问令牌兼容校验（`tokenType: "access-token"` 与允许省略 `issued_token_type`）。
 - **Microsoft Entra ID v2.0（`entra_obo`）**：OAuth 2.0 On-Behalf-Of（`urn:ietf:params:oauth:grant-type:jwt-bearer`，`requested_token_use=on_behalf_of`）。
 
 核心安全保障：
@@ -51,6 +52,12 @@ MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）
 - 确保客户端包含 `sub`（`basic` / `oidc-sub-mapper`）与 `preferred_username` 映射，以便 Forward Auth 识别用户。
 - **防提权（Upscoping）保护**：Keycloak 26.2+ 默认允许客户端请求未包含在 `subject_token` 中的可选 Scope。MCPHub 在配置校验期（`targetScopes ⊆ inboundScopes`）与请求期（`targetScopes ⊆ grant.scope`）双重拦截隐式扩权。
 - 同时支持 `client_secret_post` 与符合 RFC 6749 §2.3.1 URL 编码规范的 `client_secret_basic`。
+
+### Casdoor v4.32+（`casdoor_rfc8693`）
+
+- 为上游 Agent、MCPHub 与下游 MCP Server 分别配置独立的 Casdoor 应用（`aud` 使用目标应用的 Client ID）。
+- Forward Auth 配置 `usernameClaim: "name"` 以匹配 Casdoor 访问令牌声明。
+- Casdoor `v4.32.0` 在换票响应中省略 `issued_token_type`，并通过签名后的 `tokenType: "access-token"` 标识访问令牌；`casdoor_rfc8693` 显式校验该声明且不放宽 Keycloak 的严格 RFC 8693 校验。
 
 ### Microsoft Entra ID v2.0（`entra_obo`）
 

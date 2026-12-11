@@ -1,6 +1,6 @@
 ---
 title: 'Enterprise Identity Federation'
-description: 'Opt-in outbound OAuth 2.0 Token Exchange (Keycloak RFC 8693) and Microsoft Entra ID On-Behalf-Of (OBO) for Streamable HTTP MCP servers'
+description: 'Opt-in outbound OAuth 2.0 Token Exchange (Keycloak & Casdoor RFC 8693) and Microsoft Entra ID On-Behalf-Of (OBO) for Streamable HTTP MCP servers'
 tag: 'Enterprise'
 ---
 
@@ -12,9 +12,10 @@ tag: 'Enterprise'
 
 MCPHub Enterprise adds opt-in **outbound token exchange** so AI platforms, agents, and protected Streamable HTTP MCP servers that share a corporate identity provider can propagate delegated user identity across every hop—without repeated interactive logins or manual per-server credentials.
 
-Two independent protocol strategies are supported:
+Three enterprise identity provider profiles are supported:
 
 - **Keycloak 26.2+ (`keycloak_rfc8693`)**: Standards-oriented OAuth 2.0 Token Exchange (RFC 8693, Standard Token Exchange V2).
+- **Casdoor v4.32+ (`casdoor_rfc8693`)**: OAuth 2.0 Token Exchange (RFC 8693) with Casdoor access-token compatibility (`tokenType: "access-token"` and omitted `issued_token_type` handling).
 - **Microsoft Entra ID v2.0 (`entra_obo`)**: OAuth 2.0 On-Behalf-Of (`urn:ietf:params:oauth:grant-type:jwt-bearer`, `requested_token_use=on_behalf_of`).
 
 Core security guarantees:
@@ -51,6 +52,12 @@ Enterprise Identity Federation is **disabled by default** so existing deployment
 - Ensure `sub` (`basic` / `oidc-sub-mapper`) and `preferred_username` mappers are attached so Forward Auth can identify users.
 - **Upscoping protection**: Keycloak 26.2+ permits requesting optional client scopes even when absent from `subject_token`. MCPHub blocks implicit upscoping both at configuration validation time (`targetScopes ⊆ inboundScopes`) and at request time (`targetScopes ⊆ grant.scope`).
 - Supports both `client_secret_post` and RFC 6749 §2.3.1 URL-encoded `client_secret_basic`.
+
+### Casdoor v4.32+ (`casdoor_rfc8693`)
+
+- Configure distinct Casdoor applications for the upstream Agent, MCPHub, and downstream MCP server (`aud` uses the target application's client ID).
+- Configure Forward Auth with `usernameClaim: "name"` to match Casdoor access tokens.
+- Casdoor `v4.32.0` omits `issued_token_type` in exchange responses and identifies access tokens via the signed `tokenType: "access-token"` claim; `casdoor_rfc8693` enforces this explicitly without relaxing Keycloak's strict RFC 8693 checks.
 
 ### Microsoft Entra ID v2.0 (`entra_obo`)
 
