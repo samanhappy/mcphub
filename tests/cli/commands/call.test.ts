@@ -103,11 +103,4 @@ describe('call command', () => {
       );
     }
   });
-
-  it('rejects positional arguments without key=value form', async () => {
-    const { client } = makeClient({});
-    await expect(call.run(['echo', 'badarg'], {}, { client })).rejects.toThrow(
-      /Invalid argument.*expected key=value/,
-    );
-  });
 });

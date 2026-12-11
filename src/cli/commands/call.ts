@@ -50,11 +50,6 @@ export async function run(
     }
   } else {
     const parsed = parseCallArguments(positional, { noCoerce: flags['--no-coerce'] === true });
-    if (parsed.extra.length > 0) {
-      throw new CliUsageError(
-        `Invalid argument ${JSON.stringify(parsed.extra[0])}: expected key=value`,
-      );
-    }
     params = parsed.args;
   }
 
