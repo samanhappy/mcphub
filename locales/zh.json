@@ -917,6 +917,8 @@
     "grantingAccessTo": "将授予访问权限：",
     "resourceAll": "所有 MCP 服务器",
     "resourceSmart": "智能路由",
+    "resourceAdmin": "MCPHub 管理",
+    "resourceAdminWarning": "此应用将能够以你的权限管理此 Hub 的服务器、分组、工具、密钥和设置。",
     "resourceServer": "MCP 服务器：{{name}}",
     "resourceGroup": "MCP 分组：{{name}}",
     "clientId": "客户端 ID",
@@ -1557,7 +1559,23 @@
     "validationPositiveInteger": "{{field}} 必须是正数。",
     "validationRange": "{{field}} 必须在 {{min}} 到 {{max}} 之间。",
     "selectAtLeastOneGroupOrServer": "请至少选择一个分组或服务器",
-    "selectAtLeastOneExcludedGroupOrServer": "请至少选择一个要排除的分组或服务器"
+    "selectAtLeastOneExcludedGroupOrServer": "请至少选择一个要排除的分组或服务器",
+    "adminMcp": {
+      "title": "管理 MCP 端点",
+      "description": "允许智能体通过 /mcp-admin 以 MCP 方式管理此 Hub 的服务器、工具、分组、密钥和设置。它从不调用上游工具。",
+      "enabled": "启用管理 MCP 端点",
+      "enabledDescription": "默认关闭。关闭时 /mcp-admin 返回 404。",
+      "readOnly": "只读",
+      "readOnlyDescription": "仅提供列表和读取工具。写入工具会被隐藏并拒绝。",
+      "endpoint": "端点 URL",
+      "copyEndpoint": "复制端点 URL",
+      "credentials": "可接受的凭据：为此端点签发的 MCPHub OAuth 令牌、Forward Auth JWT，以及具有全部访问权限的系统 Bearer 密钥。每个工具都按登录用户对应的控制台操作进行授权。",
+      "isolation": "请让智能体单独连接此端点。不要在同一个智能体中同时连接普通分组或其他 MCP 服务器：它们的工具结果可能携带针对这些管理工具的指令。",
+      "skipAuthWarning": "已跳过身份验证（routing.skipAuth），在重新开启之前端点会拒绝所有请求。",
+      "envOverridden": "是否启用由 MCPHUB_ADMIN_MCP 决定；请修改该环境变量。",
+      "hosted": "托管模式下不提供管理 MCP 端点。",
+      "saveFailed": "更新管理 MCP 端点设置失败"
+    }
   },
   "mcpb": {
     "upload": "上传",

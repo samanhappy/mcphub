@@ -985,6 +985,28 @@ describe('serverController - updateSystemConfig', () => {
     mockSystemConfigDao.update.mockResolvedValue(true);
   });
 
+  it('merges adminMcp settings', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ adminMcp: { enabled: false, readOnly: true } });
+    mockRequest.body = { adminMcp: { enabled: true } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({ adminMcp: { enabled: true, readOnly: true } }),
+    );
+  });
+
+  it.each([
+    [{ enabled: 'yes' }, 'adminMcp.enabled must be a boolean'],
+    [{ readOnly: 1 }, 'adminMcp.readOnly must be a boolean'],
+    [[true], 'adminMcp must be an object'],
+  ])('rejects invalid adminMcp %j', async (adminMcp, message) => {
+    mockRequest.body = { adminMcp };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ message }));
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+  });
+
   it('rejects clearing the project in a partial update while Google Cloud routing is enabled', async () => {
     const config = {
       enabled: true,

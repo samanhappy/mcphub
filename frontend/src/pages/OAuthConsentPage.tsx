@@ -57,6 +57,8 @@ const OAuthConsentPage: React.FC = () => {
         return t('oauthServer.resourceServer', { name: resource.name ?? '' });
       case 'group':
         return t('oauthServer.resourceGroup', { name: resource.name ?? '' });
+      case 'admin':
+        return t('oauthServer.resourceAdmin');
       default:
         return resource.name || resource.raw;
     }
@@ -201,6 +203,14 @@ const OAuthConsentPage: React.FC = () => {
                 >
                   {context.resource.raw}
                 </span>
+                {context.resource.kind === 'admin' ? (
+                  <span
+                    role="note"
+                    style={{ fontSize: 12.5, color: 'var(--hub-ink-2)', marginTop: 4 }}
+                  >
+                    {t('oauthServer.resourceAdminWarning')}
+                  </span>
+                ) : null}
               </div>
             ) : null}
 

@@ -915,6 +915,8 @@
     "grantingAccessTo": "Cấp quyền truy cập cho:",
     "resourceAll": "Tất cả máy chủ MCP",
     "resourceSmart": "Định tuyến thông minh",
+    "resourceAdmin": "Quản trị MCPHub",
+    "resourceAdminWarning": "Ứng dụng này sẽ có thể quản lý máy chủ, nhóm, công cụ, khóa và cài đặt của hub này bằng quyền của bạn.",
     "resourceServer": "Máy chủ MCP: {{name}}",
     "resourceGroup": "Nhóm MCP: {{name}}",
     "clientId": "Client ID",
@@ -1554,7 +1556,23 @@
     "validationPositiveInteger": "{{field}} phải là một số dương.",
     "validationRange": "{{field}} phải nằm trong khoảng từ {{min}} đến {{max}}.",
     "selectAtLeastOneGroupOrServer": "Vui lòng chọn ít nhất một nhóm hoặc máy chủ",
-    "selectAtLeastOneExcludedGroupOrServer": "Vui lòng chọn ít nhất một nhóm hoặc máy chủ để loại trừ"
+    "selectAtLeastOneExcludedGroupOrServer": "Vui lòng chọn ít nhất một nhóm hoặc máy chủ để loại trừ",
+    "adminMcp": {
+      "title": "Endpoint MCP quản trị",
+      "description": "Cho phép agent quản lý máy chủ, công cụ, nhóm, khóa và cài đặt của hub này qua MCP tại /mcp-admin. Endpoint không bao giờ gọi công cụ upstream.",
+      "enabled": "Bật endpoint MCP quản trị",
+      "enabledDescription": "Mặc định tắt. Khi tắt, /mcp-admin trả về 404.",
+      "readOnly": "Chỉ đọc",
+      "readOnlyDescription": "Chỉ có công cụ liệt kê và đọc. Công cụ ghi bị ẩn và bị từ chối.",
+      "endpoint": "URL endpoint",
+      "copyEndpoint": "Sao chép URL endpoint",
+      "credentials": "Thông tin xác thực được chấp nhận: token OAuth của MCPHub cấp cho endpoint này, JWT forward auth và khóa bearer hệ thống có toàn quyền. Mỗi công cụ được cấp quyền như thao tác tương ứng trên bảng điều khiển của người dùng.",
+      "isolation": "Hãy kết nối agent với endpoint này một cách riêng biệt. Đừng kết hợp trong cùng một agent với nhóm thông thường hoặc máy chủ MCP khác: kết quả công cụ của chúng có thể chứa chỉ dẫn nhắm vào các công cụ quản trị này.",
+      "skipAuthWarning": "Xác thực đang bị bỏ qua (routing.skipAuth), nên endpoint từ chối mọi yêu cầu cho đến khi bật lại.",
+      "envOverridden": "MCPHUB_ADMIN_MCP quyết định endpoint có được bật hay không; hãy đổi biến môi trường để thay đổi.",
+      "hosted": "Endpoint MCP quản trị không khả dụng ở chế độ hosted.",
+      "saveFailed": "Không thể cập nhật cài đặt endpoint MCP quản trị"
+    }
   },
   "mcpb": {
     "upload": "Tải lên",

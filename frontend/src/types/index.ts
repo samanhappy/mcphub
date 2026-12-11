@@ -1113,7 +1113,14 @@ export interface OAuthApproval {
 }
 
 // Configuration & access audit trail types (#1530)
-export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth' | 'password';
+export type AuditActorVia =
+  | 'jwt'
+  | 'bearer'
+  | 'sso'
+  | 'forward-auth'
+  | 'skip-auth'
+  | 'password'
+  | 'oauth';
 
 export type AuditTargetType =
   | 'server'

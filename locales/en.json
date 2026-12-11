@@ -918,6 +918,8 @@
     "grantingAccessTo": "Granting access to:",
     "resourceAll": "All MCP servers",
     "resourceSmart": "Smart routing",
+    "resourceAdmin": "MCPHub administration",
+    "resourceAdminWarning": "This application will be able to manage this hub's servers, groups, tools, keys and settings with your permissions.",
     "resourceServer": "MCP server: {{name}}",
     "resourceGroup": "MCP group: {{name}}",
     "clientId": "Client ID",
@@ -1557,7 +1559,23 @@
     "validationPositiveInteger": "{{field}} must be a positive number.",
     "validationRange": "{{field}} must be between {{min}} and {{max}}.",
     "selectAtLeastOneGroupOrServer": "Please select at least one group or server",
-    "selectAtLeastOneExcludedGroupOrServer": "Please select at least one group or server to exclude"
+    "selectAtLeastOneExcludedGroupOrServer": "Please select at least one group or server to exclude",
+    "adminMcp": {
+      "title": "Admin MCP endpoint",
+      "description": "Let an agent manage this hub's servers, tools, groups, keys and settings over MCP at /mcp-admin. It never calls upstream tools.",
+      "enabled": "Enable admin MCP endpoint",
+      "enabledDescription": "Off by default. While off, /mcp-admin answers 404.",
+      "readOnly": "Read-only",
+      "readOnlyDescription": "Only list and read tools. Write tools are hidden and refused.",
+      "endpoint": "Endpoint URL",
+      "copyEndpoint": "Copy endpoint URL",
+      "credentials": "Accepted credentials: MCPHub OAuth tokens issued for this endpoint, forward-auth JWTs, and system bearer keys with all access. Each tool is authorized like the matching dashboard action for the signed-in user.",
+      "isolation": "Connect an agent to this endpoint on its own. Do not combine it with a regular group or other MCP servers in the same agent: their tool results could carry instructions aimed at these management tools.",
+      "skipAuthWarning": "Authentication is skipped (routing.skipAuth), so the endpoint refuses every request until it is turned back on.",
+      "envOverridden": "MCPHUB_ADMIN_MCP sets whether the endpoint is enabled; change the environment variable to change it.",
+      "hosted": "The admin MCP endpoint is not available in hosted mode.",
+      "saveFailed": "Failed to update the admin MCP endpoint settings"
+    }
   },
   "mcpb": {
     "upload": "Upload",

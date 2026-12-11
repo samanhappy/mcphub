@@ -920,6 +920,8 @@
     "grantingAccessTo": "Accord de l'accès à :",
     "resourceAll": "Tous les serveurs MCP",
     "resourceSmart": "Routage intelligent",
+    "resourceAdmin": "Administration de MCPHub",
+    "resourceAdminWarning": "Cette application pourra gérer les serveurs, groupes, outils, clés et paramètres de ce hub avec vos autorisations.",
     "resourceServer": "Serveur MCP : {{name}}",
     "resourceGroup": "Groupe MCP : {{name}}",
     "clientId": "ID client",
@@ -1559,7 +1561,23 @@
     "validationPositiveInteger": "{{field}} doit être un nombre positif.",
     "validationRange": "{{field}} doit être compris entre {{min}} et {{max}}.",
     "selectAtLeastOneGroupOrServer": "Veuillez sélectionner au moins un groupe ou un serveur",
-    "selectAtLeastOneExcludedGroupOrServer": "Veuillez sélectionner au moins un groupe ou un serveur à exclure"
+    "selectAtLeastOneExcludedGroupOrServer": "Veuillez sélectionner au moins un groupe ou un serveur à exclure",
+    "adminMcp": {
+      "title": "Point de terminaison MCP d'administration",
+      "description": "Permet à un agent de gérer les serveurs, outils, groupes, clés et paramètres de ce hub via MCP sur /mcp-admin. Il n'appelle jamais les outils en amont.",
+      "enabled": "Activer le point de terminaison MCP d'administration",
+      "enabledDescription": "Désactivé par défaut. Tant qu'il est désactivé, /mcp-admin répond 404.",
+      "readOnly": "Lecture seule",
+      "readOnlyDescription": "Uniquement les outils de liste et de lecture. Les outils d'écriture sont masqués et refusés.",
+      "endpoint": "URL du point de terminaison",
+      "copyEndpoint": "Copier l'URL du point de terminaison",
+      "credentials": "Identifiants acceptés : jetons OAuth MCPHub émis pour ce point de terminaison, JWT de forward auth et clés bearer système avec accès complet. Chaque outil est autorisé comme l'action correspondante du tableau de bord pour l'utilisateur.",
+      "isolation": "Connectez un agent à ce point de terminaison seul. Ne le combinez pas dans le même agent avec un groupe ordinaire ou d'autres serveurs MCP : leurs résultats pourraient contenir des instructions visant ces outils de gestion.",
+      "skipAuthWarning": "L'authentification est ignorée (routing.skipAuth) : le point de terminaison refuse toutes les requêtes jusqu'à sa réactivation.",
+      "envOverridden": "MCPHUB_ADMIN_MCP détermine si le point de terminaison est activé ; modifiez la variable d'environnement pour le changer.",
+      "hosted": "Le point de terminaison MCP d'administration n'est pas disponible en mode hébergé.",
+      "saveFailed": "Échec de la mise à jour des paramètres du point de terminaison MCP d'administration"
+    }
   },
   "mcpb": {
     "upload": "Télécharger",

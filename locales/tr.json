@@ -914,6 +914,8 @@
     "grantingAccessTo": "Erişim verilecek hedef:",
     "resourceAll": "Tüm MCP sunucuları",
     "resourceSmart": "Akıllı yönlendirme",
+    "resourceAdmin": "MCPHub yönetimi",
+    "resourceAdminWarning": "Bu uygulama, bu hub'ın sunucularını, gruplarını, araçlarını, anahtarlarını ve ayarlarını sizin izinlerinizle yönetebilecek.",
     "resourceServer": "MCP sunucusu: {{name}}",
     "resourceGroup": "MCP grubu: {{name}}",
     "clientId": "İstemci kimliği",
@@ -1552,7 +1554,23 @@
     "validationPositiveInteger": "{{field}} pozitif bir sayı olmalıdır.",
     "validationRange": "{{field}} {{min}} ile {{max}} arasında olmalıdır.",
     "selectAtLeastOneGroupOrServer": "Lütfen en az bir grup veya sunucu seçin",
-    "selectAtLeastOneExcludedGroupOrServer": "Lütfen hariç tutulacak en az bir grup veya sunucu seçin"
+    "selectAtLeastOneExcludedGroupOrServer": "Lütfen hariç tutulacak en az bir grup veya sunucu seçin",
+    "adminMcp": {
+      "title": "Yönetici MCP uç noktası",
+      "description": "Bir ajanın bu hub'ın sunucularını, araçlarını, gruplarını, anahtarlarını ve ayarlarını /mcp-admin üzerinden MCP ile yönetmesine izin verir. Upstream araçlarını asla çağırmaz.",
+      "enabled": "Yönetici MCP uç noktasını etkinleştir",
+      "enabledDescription": "Varsayılan olarak kapalı. Kapalıyken /mcp-admin 404 döndürür.",
+      "readOnly": "Salt okunur",
+      "readOnlyDescription": "Yalnızca listeleme ve okuma araçları. Yazma araçları gizlenir ve reddedilir.",
+      "endpoint": "Uç nokta URL'si",
+      "copyEndpoint": "Uç nokta URL'sini kopyala",
+      "credentials": "Kabul edilen kimlik bilgileri: bu uç nokta için verilmiş MCPHub OAuth belirteçleri, forward auth JWT'leri ve tam erişimli sistem bearer anahtarları. Her araç, kullanıcı için ilgili pano işlemi gibi yetkilendirilir.",
+      "isolation": "Bir ajanı bu uç noktaya tek başına bağlayın. Aynı ajanda normal bir grup veya başka MCP sunucularıyla birleştirmeyin: araç sonuçları bu yönetim araçlarını hedefleyen talimatlar taşıyabilir.",
+      "skipAuthWarning": "Kimlik doğrulama atlanıyor (routing.skipAuth); yeniden açılana kadar uç nokta tüm istekleri reddeder.",
+      "envOverridden": "Uç noktanın etkin olup olmadığını MCPHUB_ADMIN_MCP belirler; değiştirmek için ortam değişkenini güncelleyin.",
+      "hosted": "Yönetici MCP uç noktası barındırılan modda kullanılamaz.",
+      "saveFailed": "Yönetici MCP uç noktası ayarları güncellenemedi"
+    }
   },
   "mcpb": {
     "upload": "Yükle",
