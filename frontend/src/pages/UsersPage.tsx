@@ -54,7 +54,7 @@ const UsersPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.users.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{users.length}</span> {t('nav.users').toLowerCase()}
+            <span className="hub-num">{users.length}</span> {t('common.countUser', { count: users.length })}
           </p>
         </div>
         <div className="flex gap-2">

@@ -874,7 +874,7 @@ const ServerCard = ({
                   e.stopPropagation();
                   setShowMenu((v) => !v);
                 }}
-                aria-label="More"
+                aria-label={t('common.moreActions')}
                 aria-busy={isDuplicating}
               >
                 {isDuplicating ? (

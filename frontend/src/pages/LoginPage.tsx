@@ -254,7 +254,7 @@ const LoginPage: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           className="hub-icon-btn"
-          aria-label="GitHub Repository"
+          aria-label={t('header.github')}
         >
           <GitHubIcon className="h-4 w-4" />
         </a>
@@ -263,7 +263,7 @@ const LoginPage: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           className="hub-icon-btn"
-          aria-label="Documentation"
+          aria-label={t('header.documentation')}
         >
           <BookOpen className="h-4 w-4" />
         </a>

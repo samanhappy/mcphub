@@ -333,7 +333,7 @@ describe('serverFormUi helpers', () => {
     ];
 
     it('provides all new server form labels across every supported locale', () => {
-      for (const locale of ['en', 'es', 'fr', 'tr', 'vi', 'zh']) {
+      for (const locale of ['en', 'es', 'fr', 'ru', 'tr', 'vi', 'zh']) {
         const localePath = path.join(process.cwd(), 'locales', `${locale}.json`);
         const translations = JSON.parse(fs.readFileSync(localePath, 'utf8'));
         for (const key of requiredKeys) {

@@ -142,6 +142,7 @@
     "system": "Sistem"
   },
   "auth": {
+    "user": "Kullanıcı",
     "createAccount": "Hesap oluştur",
     "backToLogin": "Girişe dön",
     "userAlreadyExists": "Kullanıcı adı zaten mevcut",
@@ -533,6 +534,7 @@
     "oauthClientIdHint": "Bu sunucuda önceden yapılandırılmış bir OAuth istemci kimliği var. Yetkilendirme \"invalid redirect_uri\" hatasıyla başarısız olursa, MCPHub'ın kendi OAuth istemcisini otomatik olarak kaydedebilmesi için clientId'yi kaldırın."
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "Route yapılandırması güncellenemedi",
     "general": "Bir şeyler yanlış gitti",
     "network": "Ağ bağlantı hatası. Lütfen internet bağlantınızı kontrol edin",
     "serverConnection": "Sunucuya bağlanılamıyor. Lütfen sunucunun çalışıp çalışmadığını kontrol edin",
@@ -548,6 +550,29 @@
     "failedToUpdateBetterAuthConfig": "Better Auth yapılandırması güncellenemedi"
   },
   "common": {
+    "changeLanguage": "Dili değiştir",
+    "moreActions": "Diğer işlemler",
+    "countServer_one": "sunucu",
+    "countServer_few": "sunucu",
+    "countServer_many": "sunucu",
+    "countServer_other": "sunucu",
+    "countGroup_one": "grup",
+    "countGroup_few": "grup",
+    "countGroup_many": "grup",
+    "countGroup_other": "grup",
+    "countUser_one": "kullanıcı",
+    "countUser_few": "kullanıcı",
+    "countUser_many": "kullanıcı",
+    "countUser_other": "kullanıcı",
+    "countTool_one": "araç",
+    "countTool_few": "araç",
+    "countTool_many": "araç",
+    "countTool_other": "araç",
+    "countEntry_one": "kayıt",
+    "countEntry_few": "kayıt",
+    "countEntry_many": "kayıt",
+    "countEntry_other": "kayıt",
+    "loading": "Yükleniyor...",
     "processing": "İşleniyor...",
     "save": "Kaydet",
     "cancel": "İptal",
@@ -1152,6 +1177,7 @@
     "bearerKeysSectionDescription": "Farklı erişim kapsamlarına sahip birden fazla anahtarı yönetin.",
     "noBearerKeys": "Henüz yapılandırılmış herhangi bir anahtar yok.",
     "bearerKeyName": "Ad",
+    "bearerKeyNamePlaceholder": "Ör. CI anahtarı",
     "bearerKeyToken": "Token",
     "bearerKeyEnabled": "Etkin",
     "bearerKeyAccessType": "Erişim kapsamı",
@@ -1354,6 +1380,11 @@
     "toolResultCompressionDescription": "Büyük metin araç çıktılarını MCP istemcilerine ulaşmadan önce küçültür. Değişiklikler bir sonraki araç çağrısında uygulanır.",
     "toolResultCompressionStrategy": "Strateji",
     "toolResultCompressionStrategyDescription": "JSON, günlük, arama çıktısı, diff ve düz metni otomatik algılar.",
+    "toolResultCompressionAuto": "Otomatik",
+    "toolResultCompressionLog": "Günlükler",
+    "toolResultCompressionSearch": "Arama sonuçları",
+    "toolResultCompressionDiff": "Farklar",
+    "toolResultCompressionText": "Düz metin",
     "toolResultCompressionMinTokens": "Minimum token",
     "toolResultCompressionMinTokensDescription": "Yalnızca bu boyuta eşit veya daha büyük metin bloklarını sıkıştırır.",
     "toolResultCompressionMaxOutputTokens": "Çıkış token bütçesi",
@@ -1612,6 +1643,7 @@
     "partialSuccess": "{{total}} gruptan {{count}} tanesi başarıyla içe aktarıldı. Bazı gruplar başarısız oldu:"
   },
   "users": {
+    "fetchError": "Kullanıcı bilgileri alınamadı",
     "status": "Durum",
     "active": "Etkin",
     "suspended": "Askıya alındı",
@@ -1673,8 +1705,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "İç sunucu hatası",
+      "validation_failed": "Doğrulama başarısız",
       "readonly": "Demo ortamı için salt okunur",
       "invalid_credentials": "Geçersiz kullanıcı adı veya şifre",
+      "invalid_skill_archive": "Geçersiz ZIP arşivi",
       "password_login_disabled": "Parola ile giriş devre dışı. SSO ile giriş yapın veya API erişimi için bir bearer anahtarı kullanın.",
       "serverNameRequired": "Sunucu adı gereklidir",
       "serverConfigRequired": "Sunucu yapılandırması gereklidir",
@@ -1726,6 +1761,7 @@
       "passkey_login_failed": "Geçiş anahtarıyla oturum açılamadı"
     },
     "success": {
+      "login_successful": "Giriş başarılı",
       "serverCreated": "Sunucu başarıyla oluşturuldu",
       "serverUpdated": "Sunucu başarıyla güncellendi",
       "serverRemoved": "Sunucu başarıyla kaldırıldı",
