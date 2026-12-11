@@ -45,6 +45,9 @@ export async function run(
     } catch (e) {
       throw new CliUsageError(`--params-json is not valid JSON: ${(e as Error).message}`);
     }
+    if (params === null || typeof params !== 'object' || Array.isArray(params)) {
+      throw new CliUsageError('--params-json must be a JSON object');
+    }
   } else {
     const parsed = parseCallArguments(positional, { noCoerce: flags['--no-coerce'] === true });
     if (parsed.extra.length > 0) {

@@ -102,4 +102,13 @@ describe('call command', () => {
     await call.run(['echo', 'n=42', '--no-coerce'], {}, { client });
     expect(calls[0].body.params.arguments).toEqual({ n: '42' });
   });
+
+  it('rejects non-object --params-json values', async () => {
+    const { client } = makeClient({});
+    for (const raw of ['[]', 'null', '42', '"hello"']) {
+      await expect(call.run(['echo', '--params-json', raw], {}, { client })).rejects.toThrow(
+        /--params-json must be a JSON object/,
+      );
+    }
+  });
 });
