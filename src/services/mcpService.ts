@@ -2726,22 +2726,37 @@ const callToolWithReconnect = async (
 
 const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig): void => {
   const client = serverInfo.client;
+  const alwaysOnStdio = isStdioServer(serverConfig) && serverConfig.startOnDemand !== true;
   if (
     client &&
     serverInfo.status === 'connected' &&
     (serverInfo.transport instanceof SSEClientTransport ||
-      serverInfo.transport instanceof StreamableHTTPClientTransport)
+      serverInfo.transport instanceof StreamableHTTPClientTransport ||
+      alwaysOnStdio)
   ) {
     client.onclose = () => {
       const current = getServerByName(serverInfo.name);
       if (current?.client !== client || current.status !== 'connected') return;
       current.status = 'disconnected';
       current.error = 'Upstream connection closed';
+      // Only arm stdio recovery after an established connection is lost.
+      if (alwaysOnStdio) current.recovery ??= { attempts: 0 };
       setupServerKeepAlive(current, serverConfig);
     };
   }
   setupClientKeepAlive(serverInfo, serverConfig, {
     reconnectServer,
+    ...(alwaysOnStdio && serverInfo.recovery
+      ? {
+          recoverStdio: true,
+          reconnectServer: (name: string) =>
+            reconnectServer(name, {
+              info: serverInfo,
+              recovery: serverInfo.recovery,
+              generation: serverInfo.runtimeGeneration,
+            }),
+        }
+      : {}),
   }).catch((error) =>
     logger.warn('Keepalive setup failed', {
       serverName: serverInfo.name,
@@ -3913,9 +3928,16 @@ export const getServerByPendingOAuthState = (state: string): ServerInfo | undefi
  * Reconnect a server after OAuth authorization or configuration change
  * This will close the existing connection and reinitialize the server
  */
-export const reconnectServer = async (serverName: string): Promise<void> => {
+export const reconnectServer = async (
+  serverName: string,
+  stdioRecovery?: {
+    info: ServerInfo;
+    recovery: ServerInfo['recovery'];
+    generation: ServerInfo['runtimeGeneration'];
+  },
+): Promise<void> => {
   logger.log(`Reconnecting server: ${serverName}`);
-  principalRuntimes.invalidate({ serverName });
+  if (!stdioRecovery) principalRuntimes.invalidate({ serverName });
 
   const serverInfo = getServerByName(serverName);
   if (!serverInfo) {
@@ -3923,10 +3945,28 @@ export const reconnectServer = async (serverName: string): Promise<void> => {
   }
 
   const serverConfig = await getServerDao().findById(serverName);
+  // Disabling, retiring or manually reloading a server can invalidate a timer
+  // while the configuration lookup is in flight.
+  if (
+    stdioRecovery &&
+    (!stdioRecovery.recovery ||
+      getServerByName(serverName) !== stdioRecovery.info ||
+      serverInfo.recovery !== stdioRecovery.recovery ||
+      serverInfo.runtimeGeneration !== stdioRecovery.generation ||
+      serverInfo.status !== 'disconnected' ||
+      serverInfo.enabled === false ||
+      !serverConfig ||
+      !isStdioServer(serverConfig) ||
+      requiresRequestCredentials(serverConfig) ||
+      serverConfig.startOnDemand === true)
+  ) {
+    return;
+  }
   if (serverConfig?.enabled === false) {
     logger.log(`Skipping reconnect for disabled server: ${serverName}`);
     return;
   }
+  if (stdioRecovery) principalRuntimes.invalidate({ serverName });
 
   // Close existing connection if any
   if (serverInfo.client) {

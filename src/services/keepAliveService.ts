@@ -6,22 +6,24 @@ import { logger } from '../utils/logger.js';
 export interface KeepAliveOptions {
   enabled?: boolean;
   intervalMs?: number;
+  recoverStdio?: boolean;
   reconnectServer?: (serverName: string) => Promise<void>;
 }
 
 /**
  * Set up keep-alive ping for MCP client connections (SSE or Streamable HTTP).
  * Remote server health checks are opt-in because probes may count as upstream calls.
+ * Always-on stdio can reuse the recovery timer after a child exits, without polling.
  */
 export const setupClientKeepAlive = async (
   serverInfo: ServerInfo,
   serverConfig: ServerConfig,
   options: KeepAliveOptions = {},
 ): Promise<void> => {
-  // Only set up keep-alive for SSE or Streamable HTTP client transports
   const isSSE = serverInfo.transport instanceof SSEClientTransport;
   const isStreamableHttp = serverInfo.transport instanceof StreamableHTTPClientTransport;
-  if (!isSSE && !isStreamableHttp) {
+  const recoverStdio = options.recoverStdio === true;
+  if (!isSSE && !isStreamableHttp && !recoverStdio) {
     return;
   }
 
@@ -73,6 +75,7 @@ export const setupClientKeepAlive = async (
   }
 
   if (serverInfo.status === 'connected') serverInfo.recovery = undefined;
+  if (recoverStdio) return;
   const enabled = serverConfig.enableKeepAlive === true;
   if (!enabled) return;
 

@@ -52,7 +52,7 @@ jest.mock('@modelcontextprotocol/client', () => {
 });
 
 jest.mock('@modelcontextprotocol/client/stdio', () => ({
-  StdioClientTransport: jest.fn(),
+  StdioClientTransport: jest.fn().mockImplementation(() => ({ close: jest.fn() })),
 }));
 
 jest.mock('../../src/services/oauthService.js', () => ({
@@ -356,6 +356,106 @@ describe('mcpService reconnect config integration', () => {
       jest.clearAllTimers();
       jest.useRealTimers();
     }
+  });
+
+  describe('always-on stdio recovery', () => {
+    const config = { name: 'local-server', type: 'stdio', command: 'node', args: ['fixture.js'] };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.spyOn(Math, 'random').mockReturnValue(0);
+      mockServerDao.findAll.mockResolvedValue([config] as never);
+      mockServerDao.findById.mockResolvedValue(config as never);
+      mockReconnectClient.connect.mockResolvedValue(undefined);
+      mcpService.setServerInfosForTest([]);
+    });
+
+    afterEach(() => {
+      mcpService.cleanupAllServers();
+      mcpService.setServerInfosForTest([]);
+      mockServerDao.findAll.mockResolvedValue([]);
+      mockServerDao.findById.mockResolvedValue({
+        name: 'clock-server',
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        enabled: true,
+      });
+      mockReconnectClient.connect.mockResolvedValue(undefined);
+      jest.restoreAllMocks();
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    });
+
+    const start = async () => {
+      await mcpService.initializeClientsFromSettings(false);
+      await jest.advanceTimersByTimeAsync(0);
+      return mcpService.getServerByName(config.name)!;
+    };
+
+    it('restarts only the closed runtime, backs off on failure, and does not replay calls', async () => {
+      const info = await start();
+      expect(info.status).toBe('connected');
+      expect(info.keepAliveIntervalId).toBeUndefined();
+      const closed = info.client!.onclose!;
+      closed();
+      closed();
+      expect(info.status).toBe('disconnected');
+      expect(info.recovery?.nextAttemptAt).toBe(Date.now() + 5000);
+      expect(jest.getTimerCount()).toBe(1);
+      mockReconnectClient.connect.mockRejectedValueOnce(new Error('child failed to start'));
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(2);
+      const failed = mcpService.getServerByName(config.name)!;
+      expect(failed.status).toBe('disconnected');
+      expect(failed.recovery?.nextAttemptAt).toBe(Date.now() + 10000);
+      await jest.advanceTimersByTimeAsync(10000);
+      const recovered = mcpService.getServerByName(config.name)!;
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(3);
+      expect(recovered.status).toBe('connected');
+      expect(recovered.recovery).toBeUndefined();
+      expect(mockReconnectClient.callTool).not.toHaveBeenCalled();
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it.each(['disabled', 'shutdown'])('does not respawn after %s', async (action) => {
+      const info = await start();
+      info.client!.onclose!();
+      if (action === 'disabled') {
+        expect((await mcpService.toggleServerStatus(info.name, false)).success).toBe(true);
+      } else {
+        mcpService.cleanupAllServers();
+      }
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('does not arm retries for an initial startup failure', async () => {
+      mockReconnectClient.connect.mockRejectedValueOnce(new Error('bad startup'));
+      const info = await start();
+      expect(info.status).toBe('disconnected');
+      expect(info.recovery).toBeUndefined();
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('abandons recovery if shutdown happens during the config lookup', async () => {
+      const info = await start();
+      let releaseConfig!: (value: never) => void;
+      mockServerDao.findById.mockReturnValueOnce(
+        new Promise<never>((resolve) => {
+          releaseConfig = resolve;
+        }),
+      );
+      info.client!.onclose!();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(mockServerDao.findById).toHaveBeenCalledWith(info.name);
+      mcpService.cleanupAllServers();
+      releaseConfig(config as never);
+      await jest.advanceTimersByTimeAsync(10000);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
   });
 
   it('does not replace the shared keepalive timer on isolated session reconnect', async () => {
