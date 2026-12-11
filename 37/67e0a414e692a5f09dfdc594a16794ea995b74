@@ -1,0 +1,28 @@
+src/services/sseService.ts
+  s_9ef2cecabb9692::t_6dfa67b42d2e27 2,1036,1044
+  s_9ef2cecabb9692::t_a2bc17041447fb 1037-1043
+tests/services/mcpService-per-session-client.test.ts
+  s_9ef2cecabb9692::t_90efc46f302e70 75
+src/utils/bearerAuth.ts
+  s_9ef2cecabb9692::t_6dfa67b42d2e27 125
+src/services/mcpEventWebhook.ts
+  s_9ef2cecabb9692::t_250bee0e1b602f 44
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_250bee0e1b602f 278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3767e0a414e692a5f09dfdc594a16794ea995b74",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
