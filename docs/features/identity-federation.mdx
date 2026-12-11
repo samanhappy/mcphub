@@ -16,7 +16,7 @@ Three enterprise identity provider profiles are supported:
 
 - **Keycloak 26.2+ (`keycloak_rfc8693`)**: Standards-oriented OAuth 2.0 Token Exchange (RFC 8693, Standard Token Exchange V2).
 - **Casdoor v4.32+ (`casdoor_rfc8693`)**: OAuth 2.0 Token Exchange (RFC 8693) with Casdoor access-token compatibility (`tokenType: "access-token"` and omitted `issued_token_type` handling).
-- **Microsoft Entra ID v2.0 (`entra_obo`)**: OAuth 2.0 On-Behalf-Of (`urn:ietf:params:oauth:grant-type:jwt-bearer`, `requested_token_use=on_behalf_of`).
+- **Microsoft Entra ID v2.0 (`entra_obo`, Beta)**: OAuth 2.0 On-Behalf-Of (`urn:ietf:params:oauth:grant-type:jwt-bearer`, `requested_token_use=on_behalf_of`). Validate against a non-production Entra tenant before production rollout.
 
 Core security guarantees:
 
@@ -59,7 +59,7 @@ Enterprise Identity Federation is **disabled by default** so existing deployment
 - Configure Forward Auth with `usernameClaim: "name"` to match Casdoor access tokens.
 - Casdoor `v4.32.0` omits `issued_token_type` in exchange responses and identifies access tokens via the signed `tokenType: "access-token"` claim; `casdoor_rfc8693` enforces this explicitly without relaxing Keycloak's strict RFC 8693 checks.
 
-### Microsoft Entra ID v2.0 (`entra_obo`)
+### Microsoft Entra ID v2.0 (`entra_obo`, Beta)
 
 - Configure single-tenant app registrations with `accessTokenAcceptedVersion: 2` (`ver: "2.0"`), issuer `https://login.microsoftonline.com/<tenantId>/v2.0`, and consented delegated permissions (`scp`) from MCPHub to each downstream MCP server API.
 - Because Entra ID emits pairwise `sub` values per application, MCPHub verifies cross-hop user identity continuity via `oid` + `tid` and rejects app-only tokens (`roles` without `scp`).

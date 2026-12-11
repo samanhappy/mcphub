@@ -16,7 +16,7 @@ MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）
 
 - **Keycloak 26.2+（`keycloak_rfc8693`）**：面向标准的 OAuth 2.0 Token Exchange（RFC 8693，Standard Token Exchange V2）。
 - **Casdoor v4.32+（`casdoor_rfc8693`）**：OAuth 2.0 Token Exchange（RFC 8693），内置 Casdoor 访问令牌兼容校验（`tokenType: "access-token"` 与允许省略 `issued_token_type`）。
-- **Microsoft Entra ID v2.0（`entra_obo`）**：OAuth 2.0 On-Behalf-Of（`urn:ietf:params:oauth:grant-type:jwt-bearer`，`requested_token_use=on_behalf_of`）。
+- **Microsoft Entra ID v2.0（`entra_obo`，Beta）**：OAuth 2.0 On-Behalf-Of（`urn:ietf:params:oauth:grant-type:jwt-bearer`，`requested_token_use=on_behalf_of`）。生产启用前建议先在非生产 Entra 租户中验证。
 
 核心安全保障：
 
@@ -59,7 +59,7 @@ MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）
 - Forward Auth 配置 `usernameClaim: "name"` 以匹配 Casdoor 访问令牌声明。
 - Casdoor `v4.32.0` 在换票响应中省略 `issued_token_type`，并通过签名后的 `tokenType: "access-token"` 标识访问令牌；`casdoor_rfc8693` 显式校验该声明且不放宽 Keycloak 的严格 RFC 8693 校验。
 
-### Microsoft Entra ID v2.0（`entra_obo`）
+### Microsoft Entra ID v2.0（`entra_obo`，Beta）
 
 - 配置单租户应用注册并设置 `accessTokenAcceptedVersion: 2`（`ver: "2.0"`），Issuer 为 `https://login.microsoftonline.com/<tenantId>/v2.0`，并为 MCPHub 到目标下游 API 的委派权限（`scp`）授予同意。
 - 由于 Entra ID 按应用生成不同的 pairwise `sub`，MCPHub 通过 **`oid + tid`** 校验跨跳主体一致性，并拒绝仅含 `roles` 而无 `scp` 的 app-only Token。
