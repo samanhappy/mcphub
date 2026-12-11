@@ -197,7 +197,7 @@ Trusted issuers can be configured **only** in the settings file or through `OAUT
 | `issuers[].userMapping` | Explicit trust rule: `by: "email"` with the `emailDomains` this issuer may assert. `requireSsoUser` (default `true`) links only users created through single sign-on. |
 | `issuers[].requiredAmr` | Any of these `amr` values must be present, for example `mfa`. Empty means no requirement. |
 | `issuers[].maxAuthAgeSeconds` | Maximum age of `auth_time`. Unset means not checked. |
-| `allowedResources` | Exact resource URLs a token may be bound to. Empty means `<public URL>/mcp` only. |
+| `allowedResources` | Resource URLs a token may be bound to. An entry ending in `/*`, such as `https://mcphub.example.com/mcp/*`, allows every server, group and `$smart` route below it. Empty means `<public URL>/mcp` only. Each token still works only on the one route it was issued for. |
 | `accessTokenLifetime` | Token lifetime in seconds (default `3600`, at most `86400`). No refresh token is issued. |
 | `algorithms` | Accepted signature algorithms (default `ES256`, `RS256`). Only asymmetric algorithms are allowed. |
 

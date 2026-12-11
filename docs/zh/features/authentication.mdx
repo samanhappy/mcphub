@@ -68,7 +68,7 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 | `issuers[].userMapping` | 显式信任规则：`by: "email"`，并列出该签发方可以断言的 `emailDomains`。`requireSsoUser`（默认 `true`）只关联通过单点登录创建的用户。 |
 | `issuers[].requiredAmr` | 必须包含其中任一 `amr` 值，例如 `mfa`。为空表示不要求。 |
 | `issuers[].maxAuthAgeSeconds` | `auth_time` 的最长时间。不设置则不检查。 |
-| `allowedResources` | 令牌可以绑定的精确资源 URL。为空表示仅允许 `<公开 URL>/mcp`。 |
+| `allowedResources` | 令牌可以绑定的资源 URL。以 `/*` 结尾的条目（例如 `https://mcphub.example.com/mcp/*`）允许其下的所有服务器、分组和 `$smart` 路由。为空表示仅允许 `<公开 URL>/mcp`。每个令牌仍然只能用于签发时绑定的那一个路由。 |
 | `accessTokenLifetime` | 令牌有效期（秒，默认 `3600`，最多 `86400`）。不签发刷新令牌。 |
 | `algorithms` | 接受的签名算法（默认 `ES256`、`RS256`）。仅允许非对称算法。 |
 

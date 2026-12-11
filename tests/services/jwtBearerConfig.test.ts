@@ -107,6 +107,20 @@ describe('resolveJwtBearerConfig', () => {
     expect(resolveJwtBearerConfig(null).enabled).toBe(false);
   });
 
+  it('accepts route prefixes ending in /* and rejects other wildcards', () => {
+    process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
+    setIssuers(issuer());
+    process.env.OAUTH_JWT_BEARER_ALLOWED_RESOURCES =
+      'https://hub.example.com/mcp,https://hub.example.com/mcp/*';
+    expect(resolveJwtBearerConfig(null).allowedResources).toEqual([
+      'https://hub.example.com/mcp',
+      'https://hub.example.com/mcp/*',
+    ]);
+    resetJwtBearerConfigStateForTests();
+    process.env.OAUTH_JWT_BEARER_ALLOWED_RESOURCES = 'https://hub.example.com/*/mcp';
+    expect(resolveJwtBearerConfig(null).enabled).toBe(false);
+  });
+
   it('treats an empty lifetime variable as unset', () => {
     process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
     setIssuers(issuer());

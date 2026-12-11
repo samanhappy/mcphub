@@ -532,7 +532,7 @@ export interface JwtBearerIssuerConfig {
 export interface JwtBearerConfig {
   enabled?: boolean;
   issuers?: JwtBearerIssuerConfig[];
-  /** Exact resource URLs tokens may be bound to; empty means `<base>/mcp` only. */
+  /** Resource URLs tokens may be bound to; an entry ending in `/*` allows every route below it. Empty means `<base>/mcp` only. */
   allowedResources?: string[];
   /** Access token lifetime in seconds (default 3600). No refresh token is issued. */
   accessTokenLifetime?: number;

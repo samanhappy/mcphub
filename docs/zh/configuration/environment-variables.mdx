@@ -131,7 +131,7 @@ JWT bearer 授权用受信任签发方的身份断言（ID-JAG）换取访问令
 | --- | --- |
 | `OAUTH_JWT_BEARER_ENABLED` | 启用该授权，默认 `false`。需要启用 OAuth 授权服务器。 |
 | `OAUTH_JWT_BEARER_ISSUERS` | 受信任签发方的 JSON 数组，每项包含 `issuer`、`allowedClientIds`、`userMapping`（`{"by":"email","emailDomains":[...]}`）以及可选的 `requiredAmr` 和 `maxAuthAgeSeconds`。启用时必填。 |
-| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | 令牌可绑定的资源 URL，逗号分隔或 JSON 数组。默认 `<公开 URL>/mcp`。 |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | 令牌可绑定的资源 URL，逗号分隔或 JSON 数组。以 `/*` 结尾的条目允许其下的所有路由。默认 `<公开 URL>/mcp`。 |
 | `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | 访问令牌有效期（秒），最多 `86400`，默认 `3600`。不签发刷新令牌。 |
 | `OAUTH_JWT_BEARER_ALGORITHMS` | 接受的非对称算法，默认 `ES256,RS256`。永不接受 `HS*` 和 `none`。 |
 

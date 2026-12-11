@@ -363,6 +363,36 @@ describe('JWT bearer grant (ID-JAG)', () => {
     expect(tokens).toHaveLength(0);
   });
 
+  it('allows every route below a "/*" prefix and binds the token to that route only', async () => {
+    jwtBearerSettings = {
+      enabled: true,
+      issuers: [issuerEntry()],
+      allowedResources: [RESOURCE, `${HUB}/mcp/*`],
+    };
+    const route = `${HUB}/mcp/productive`;
+    const response = await tokenRequest(await assertion({ claims: { resource: route } }), route);
+    expect(response.status).toBe(200);
+    expect(tokens[0].resource).toBe(route);
+    expect((await resolveOAuthAuthFromToken(response.body.access_token, route))?.user).toBeTruthy();
+    expect(await resolveOAuthAuthFromToken(response.body.access_token, RESOURCE)).toBeNull();
+    expect(
+      await resolveOAuthAuthFromToken(response.body.access_token, `${HUB}/mcp/azure-devops`),
+    ).toBeNull();
+
+    for (const outside of [
+      `${HUB}/mcp/../api`,
+      `${HUB}/mcp/./x`,
+      `${HUB}/mcpx`,
+      `${HUB}/api/users`,
+    ]) {
+      const refused = await tokenRequest(
+        await assertion({ claims: { resource: outside } }),
+        outside,
+      );
+      expect(refused.body.error).toBe('invalid_target');
+    }
+  });
+
   it('accepts the resource from the parameter when the assertion omits it', async () => {
     const response = await tokenRequest(
       await assertion({ claims: { resource: undefined } }),

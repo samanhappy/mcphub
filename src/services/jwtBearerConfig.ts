@@ -174,8 +174,17 @@ export const resolveJwtBearerConfig = (
     settings.allowedResources,
     [],
   );
-  if (allowedResources.some((resource) => normalizeResourceUri(resource) !== resource)) {
-    reportConfigError('allowedResources must contain absolute resource URLs');
+  // An entry ending in "/*" allows every route below that path (for example
+  // all servers and groups under /mcp); everything else is an exact URL.
+  if (
+    allowedResources.some((resource) => {
+      const base = resource.endsWith('/*') ? resource.slice(0, -1) : resource;
+      return normalizeResourceUri(base) !== base || base.includes('*') || base.includes('?');
+    })
+  ) {
+    reportConfigError(
+      'allowedResources must contain absolute resource URLs or prefixes ending in /*',
+    );
     return DISABLED;
   }
 

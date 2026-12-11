@@ -127,7 +127,7 @@ The JWT bearer grant exchanges identity assertions (ID-JAG) from trusted issuers
 | --- | --- |
 | `OAUTH_JWT_BEARER_ENABLED` | Enable the grant. Defaults to `false`. Requires the OAuth authorization server. |
 | `OAUTH_JWT_BEARER_ISSUERS` | JSON array of trusted issuers, each with `issuer`, `allowedClientIds`, `userMapping` (`{"by":"email","emailDomains":[...]}`) and optional `requiredAmr` and `maxAuthAgeSeconds`. Required when enabled. |
-| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | Resource URLs a token may be bound to, as a comma-separated list or JSON array. Defaults to `<public URL>/mcp`. |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | Resource URLs a token may be bound to, as a comma-separated list or JSON array. An entry ending in `/*` allows every route below it. Defaults to `<public URL>/mcp`. |
 | `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | Access token lifetime in seconds, at most `86400`. Defaults to `3600`. No refresh token is issued. |
 | `OAUTH_JWT_BEARER_ALGORITHMS` | Accepted asymmetric algorithms. Defaults to `ES256,RS256`. `HS*` and `none` are never accepted. |
 

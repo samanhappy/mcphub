@@ -239,6 +239,20 @@ export const resolveLinkedUser = async (
 // Assertion verification
 // ---------------------------------------------------------------------------
 
+// A route below a "/*" prefix must be plain path segments: no query, no
+// fragment and no dot segments, so the bound resource string is exactly the
+// URL the MCP route will compute for the request.
+const ROUTE_SUFFIX =
+  /^[A-Za-z0-9_~$@-][A-Za-z0-9._~$@-]*(?:\/[A-Za-z0-9_~$@-][A-Za-z0-9._~$@-]*)*$/;
+
+export const isAllowedResource = (allowed: string, resource: string): boolean => {
+  if (!allowed.endsWith('/*')) return allowed === resource;
+  const prefix = allowed.slice(0, -1);
+  if (!resource.startsWith(prefix)) return false;
+  const suffix = resource.slice(prefix.length);
+  return ROUTE_SUFFIX.test(suffix) && !suffix.split('/').some((segment) => /^\.+$/.test(segment));
+};
+
 export interface VerifiedAssertion {
   issuerConfig: JwtBearerIssuerRuntimeConfig;
   claims: JWTPayload & { email: string; client_id: string; sub: string; jti: string };
@@ -372,7 +386,7 @@ export const verifyIdentityAssertion = async (params: {
     config.allowedResources.length > 0
       ? config.allowedResources
       : [`${authorizationServerIssuer.replace(/\/+$/, '')}/mcp`];
-  if (!resource || !allowedResources.includes(resource)) {
+  if (!resource || !allowedResources.some((allowed) => isAllowedResource(allowed, resource))) {
     throw invalidTarget('Invalid target: resource is not allowed');
   }
 
