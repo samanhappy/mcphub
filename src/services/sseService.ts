@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
@@ -1001,6 +1001,10 @@ const attachUserContextFromBearer = (result: BearerAuthResult, res: Response): v
   res.on('close', cleanup);
 };
 
+// Event grants are process-local. Key the identity derivation so subscription IDs
+// cannot be used to guess a subscriber's credentials offline.
+const eventsPrincipalKey = randomBytes(32);
+
 const eventsPrincipal = (
   result: BearerAuthResult,
   token: string,
@@ -1017,7 +1021,7 @@ const eventsPrincipal = (
     return undefined;
   }
   return {
-    id: createHash('sha256').update(JSON.stringify(identity)).digest('hex'),
+    id: createHmac('sha256', eventsPrincipalKey).update(JSON.stringify(identity)).digest('hex'),
     user,
     allowedServerNames,
     excludedServerNames,

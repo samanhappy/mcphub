@@ -12,13 +12,19 @@ import {
 } from '../services/mcpEventsService.js';
 import { UserContextService } from '../services/userContextService.js';
 import { parseBearerAuthorization } from '../utils/bearerAuth.js';
+import { logger } from '../utils/logger.js';
 
 export async function checkMcpEventDelivery(req: Request, res: Response) {
   res.set('Cache-Control', 'no-store');
   const token = parseBearerAuthorization(req.get('Authorization'));
-  const status = token ? await authorizeMcpEventDelivery(token) : 'denied';
-  if (status === 'pending') {
-    res.set('Retry-After', '1').sendStatus(503);
+  const status = token
+    ? await authorizeMcpEventDelivery(token).catch(() => {
+        logger.warn('MCP event delivery authorization is temporarily unavailable');
+        return 'unavailable' as const;
+      })
+    : 'denied';
+  if (status === 'pending' || status === 'unavailable') {
+    res.set('Retry-After', status === 'pending' ? '1' : '5').sendStatus(503);
     return;
   }
   if (status === 'denied') {

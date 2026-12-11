@@ -20,6 +20,7 @@ import {
   getBearerKeyDao,
   getGroupDao,
   getServerDao,
+  getSystemConfigDao,
   JsonFileDaoFactory,
   setDaoFactory,
 } from '../../src/dao/DaoFactory.js';
@@ -30,6 +31,10 @@ import { initOAuthServer } from '../../src/services/oauthServerService.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import type { McpSettings } from '../../src/types/index.js';
+import {
+  mcpConnectionRateLimiter,
+  mcpEventDeliveryRateLimiter,
+} from '../../src/utils/rateLimit.js';
 import { getUserSessionVersion } from '../../src/utils/userSession.js';
 
 jest.mock('openid-client', () => ({}));
@@ -345,8 +350,13 @@ describe('MCPHub direct delivery prototype', () => {
 
     const hub = express();
     hub.use(express.json());
-    hub.post('/events/authorize', checkMcpEventDelivery);
-    hub.post('/mcp/:group', sseUserContextMiddleware, handleMcpPostRequest);
+    hub.post('/events/authorize', mcpEventDeliveryRateLimiter, checkMcpEventDelivery);
+    hub.post(
+      '/mcp/:group',
+      mcpConnectionRateLimiter,
+      sseUserContextMiddleware,
+      handleMcpPostRequest,
+    );
     hub.use('/management', (req, _res, next) => {
       UserContextService.getInstance().runWithContext(next, {
         username: 'events-test-user',
@@ -617,6 +627,28 @@ describe('MCPHub direct delivery prototype', () => {
     expect(await upstream.publish('oauth-authorized')).toBe('delivered');
     await revokeToken(token.accessToken);
     expect(await upstream.publish('oauth-revoked')).toBe('revoked');
+  });
+
+  it('returns a retryable response when live subscription authorization cannot read settings', async () => {
+    let grant = '';
+    const { subscribe, deliveryStatus } = await startPrototype(
+      () => 204,
+      async (token) => {
+        grant = token;
+      },
+    );
+    expect((await (await subscribe()).json()).result.id).toBe('prototype-subscription');
+    const req = { get: () => `Bearer ${grant}` } as Parameters<typeof checkMcpEventDelivery>[0];
+    const set = jest.fn().mockReturnThis();
+    const sendStatus = jest.fn();
+    const res = { set, sendStatus } as unknown as Parameters<typeof checkMcpEventDelivery>[1];
+    jest
+      .spyOn(getSystemConfigDao(), 'get')
+      .mockRejectedValueOnce(new Error('Settings unavailable'));
+    await expect(checkMcpEventDelivery(req, res)).resolves.toBeUndefined();
+    expect(set).toHaveBeenCalledWith('Retry-After', '5');
+    expect(sendStatus).toHaveBeenCalledWith(503);
+    expect(await deliveryStatus(grant)).toBe(204);
   });
 
   it('retains the old grant during a pending and failed renewal', async () => {
