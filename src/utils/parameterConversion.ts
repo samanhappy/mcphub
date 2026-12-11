@@ -129,7 +129,11 @@ export function convertParametersToTypes(
           // Handle object conversion if needed
           if (typeof value === 'string') {
             try {
-              convertedParams[key] = JSON.parse(value);
+              const parsed = JSON.parse(value);
+              convertedParams[key] =
+                parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+                  ? parsed
+                  : value;
             } catch {
               // If parsing fails, keep as is
               convertedParams[key] = value;
