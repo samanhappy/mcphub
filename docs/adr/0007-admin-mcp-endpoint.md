@@ -12,7 +12,7 @@ The existing MCP routes cannot carry this. They are data-plane routes: depending
 
 ### 1. Scope
 
-The endpoint is the management plane carried over the MCP transport. It reads servers, groups, tools, keys and system settings, and (in later phases) composes groups, tunes per-server tool selection, writes group instructions and manages keys. It is not a data-plane route: it never calls an upstream tool, prompt or resource.
+The endpoint is the management plane carried over the MCP transport. It reads servers, groups, tools, keys and system settings, and (in later phases) composes groups, tunes per-server tool selection, writes group instructions and revokes keys. It is not a data-plane route: it never calls an upstream tool, prompt or resource.
 
 Users, roles, policies, OAuth clients, audit management, market and cloud installs, and stdio server creation (see §7) stay out of the first version.
 
@@ -70,6 +70,7 @@ Every tool declares the management action of the REST route it mirrors (`server.
 
 - **`update_system_config` uses an allow-list, not a deny-list.** It accepts only fields that cannot change who is authenticated, what they are authorized to do, what code runs on the host, or what network the hub reaches. A field added to `SystemConfig` later is not writable through this endpoint until it is added to the list deliberately. The initial list is `dashboardName`, `smartRouting` (excluding provider credentials), `toolResultCompression`, `normalizeToolNames` and `nameSeparator`. Among the fields that stay out: `routing.skipAuth`, `routing.enableBearerAuth`, `routing.bearerAuthHeaderName`, `routing.allowAuthorizationPassthrough`, the whole of `auth` (`forwardAuth`, `betterAuth`, `allowRegistration`), `oauthServer`, `oauth`, `toolPolicies`, `network`, `install` (package registries and proxies decide which code a stdio install runs, and `install.baseUrl` decides the public resource URL that OAuth tokens are bound to), `activityLog`, `audit`, `fileStaging`, `mcpRouter` and `adminMcp` itself. A request that touches a non-writable field is rejected as a whole, naming the fields, and changes nothing. `confirm: true` is no substitute for this rule: the agent supplies that argument itself.
 - **No stdio servers.** `add_server` and `update_server` accept remote transports only (`streamable-http`, `sse`, `openapi`) and refuse to change a server's transport to `stdio` or change its command, arguments or environment. A stdio server is a command executed on the host; through this endpoint, a successful prompt injection would become code execution. Stdio servers remain manageable from the dashboard and the REST API under their existing rules.
+- **No credential minting.** The endpoint never creates access that outlives the session. There is no `create_key`. `update_key` may only revoke or narrow: rename a key, disable it, or set or bring forward its `expiresAt`. It refuses to re-enable a key, extend or remove an expiry, or change `accessType`, `allowedGroups`, `allowedServers`, `excludedGroups`, `excludedServers`, `kind` or `owner`; a request that touches any of these is rejected as a whole, naming the fields, and changes nothing. A key with `accessType=all` survives the session that created it, so one injected call would leave independent long-term access behind, the same escape as a stdio command. Keys are created and widened from the dashboard and the REST API under their existing rules.
 - **Destructive tools require `confirm: true`** (`remove_server`, `delete_group`, `delete_key`, and any change that removes a server from a group). Without it they return a preview of what would change and change nothing.
 - **Audit.** Every write goes to the audit log with the principal and the authentication method, as dashboard writes do, plus a surface marker (`admin_mcp`), so activity through this endpoint is distinguishable. `AuditActorVia` gains `oauth` for writes made with an OAuth token, which the dashboard never needed.
 
@@ -79,7 +80,7 @@ Read tools project explicit fields. They never reuse an existing response bundle
 
 - **Never returned:** user passwords and password hashes, OAuth client secrets, OAuth access and refresh tokens, user configs, bearer key values and hashes, LLM provider API keys and other credentials in the system config (reported as set or unset), and upstream OAuth state.
 - **Server env and headers** follow the existing server-value visibility rules (`serverConfigPresenter.ts`): hidden values are reported by name only.
-- **Key values** appear once, in the `create_key` result, and never again.
+- **Key values** are never returned: the endpoint does not create keys (§7), so there is no creation result to show them in.
 - Users and OAuth clients are outside the first tool surface (§1). If they are added later, their projections are field allow-lists that exclude `password` and `clientSecret`.
 
 That `/api/settings` returns these fields to admins today is independent of this endpoint and is tracked separately.
@@ -93,7 +94,7 @@ Tool names are flat (`list_servers`, `create_group`, …) without a prefix: MCP 
 | Servers     | `list_servers`, `get_server`                        | `add_server`, `update_server`, `toggle_server`, `reload_server`, `remove_server`                                                                                        |
 | Tools       | `list_tools` (per server or group)                  | `set_tool_enabled`, `set_tool_description`                                                                                                                              |
 | Groups      | `list_groups`, `get_group`                          | `create_group`, `update_group` (including `instructions` and `visibility`), `delete_group`, `add_server_to_group`, `remove_server_from_group`, `set_group_server_tools` |
-| Keys        | `list_keys`                                         | `create_key`, `update_key`, `delete_key`                                                                                                                                |
+| Keys        | `list_keys`                                         | `update_key` (revoke and narrow only, §7), `delete_key`                                                                                                                 |
 | Settings    | `get_system_config`, `get_settings_overview`        | `update_system_config`                                                                                                                                                  |
 | Diagnostics | `get_system_status`, `get_logs`, `get_context_cost` | none                                                                                                                                                                    |
 
@@ -101,7 +102,7 @@ Tool names are flat (`list_servers`, `create_group`, …) without a prefix: MCP 
 
 1. Route, authenticator, the shared authorization core and `mcp_admin` route kind, the settings toggles in the dashboard, and the read tools.
 2. Write tools for servers, groups and tool selection, with `confirm`, previews and audit.
-3. Keys and `update_system_config` with the allow-list.
+3. Key revocation (`update_key`, `delete_key`) and `update_system_config` with the allow-list.
 
 Each phase ships with its documentation (EN and ZH) and its tests.
 
