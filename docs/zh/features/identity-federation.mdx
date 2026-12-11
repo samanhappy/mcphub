@@ -30,8 +30,10 @@ MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）
 
 企业身份联邦**默认关闭**，不影响既有部署。
 
-1. **数据库迁移（PostgreSQL 且 `DB_SYNCHRONIZE=false`）**：
-   启动副本前先幂等执行增量迁移脚本 `docs/ee/migrations/0002-identity-federation.sql`。JSON 文件模式（`USE_DB=false`）下，非敏感策略会自动持久化在与 `mcp_settings.json` 同目录的 `ee-identity-federation.json` 中。
+1. **数据库表结构（PostgreSQL / JSON）**：
+   - **默认 Docker / PostgreSQL 部署（`DB_SYNCHRONIZE` 未设为 `false`）**：开启开关后应用启动会自动幂等建表（`ee_federation_*`），**无需手动执行 SQL**。
+   - **仅当显式配置 `DB_SYNCHRONIZE=false` 时**（如多副本集群或 DBA 托管迁移）：启动副本前需先幂等执行增量迁移脚本 `docs/ee/migrations/0002-identity-federation.sql`。
+   - **JSON 文件模式（`USE_DB=false`）**：非敏感策略会自动持久化在与 `mcp_settings.json` 同目录的 `ee-identity-federation.json` 中。
 2. **环境变量配置**：
    使用 `MCPHUB_EE_FED_` 前缀导出客户端密钥并开启特性开关：
    ```bash

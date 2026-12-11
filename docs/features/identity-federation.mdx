@@ -30,8 +30,10 @@ Core security guarantees:
 
 Enterprise Identity Federation is **disabled by default** so existing deployments are unaffected.
 
-1. **Database migration (PostgreSQL with `DB_SYNCHRONIZE=false`)**:
-   Apply the additive, idempotent migration `docs/ee/migrations/0002-identity-federation.sql` before starting serving replicas. On JSON-file deployments (`USE_DB=false`), non-secret policies are stored in `ee-identity-federation.json` alongside `mcp_settings.json`.
+1. **Database schema (PostgreSQL & JSON)**:
+   - On default Docker / PostgreSQL deployments (`DB_SYNCHRONIZE=true`, the default), the `ee_federation_*` tables are created automatically and idempotently on startup—no manual SQL step is required.
+   - Only when `DB_SYNCHRONIZE=false` is explicitly set (for example, serving replicas or DBA-managed schemas), apply the additive, idempotent migration `docs/ee/migrations/0002-identity-federation.sql` before starting replicas.
+   - On JSON-file deployments (`USE_DB=false`), non-secret policies are stored in `ee-identity-federation.json` alongside `mcp_settings.json`.
 2. **Environment variables**:
    Export client secrets under the `MCPHUB_EE_FED_` prefix and enable the feature:
    ```bash
