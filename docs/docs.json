@@ -37,6 +37,8 @@
               "features/authentication",
               "features/rbac",
               "features/identity-federation",
+              "features/identity-federation-keycloak",
+              "features/identity-federation-casdoor",
               "features/monitoring",
               "features/cli"
             ]
@@ -91,6 +93,8 @@
               "zh/features/authentication",
               "zh/features/rbac",
               "zh/features/identity-federation",
+              "zh/features/identity-federation-keycloak",
+              "zh/features/identity-federation-casdoor",
               "zh/features/monitoring",
               "zh/features/cli"
             ]
