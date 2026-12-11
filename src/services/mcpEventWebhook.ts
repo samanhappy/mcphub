@@ -20,7 +20,7 @@ const eventSchema = z.union([
     name: z.string(),
     timestamp: z.iso.datetime({ offset: true }),
     data: z.unknown(),
-    cursor: z.string().nullable(),
+    cursor: z.string().nullable().optional(),
   }),
   z.object({ type: z.literal('gap'), cursor: z.string() }),
   z.object({

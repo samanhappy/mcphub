@@ -205,14 +205,12 @@ export async function relayMcpEventWebhook(
   const id = route.slice(0, 64);
   const active = subscriptions.get(id);
   const pending = pendingSubscriptions.get(id);
-  const candidate =
-    active?.relay?.ingress === route
-      ? active
-      : pending?.relay?.ingress === route
-        ? pending
-        : undefined;
+  const now = Date.now();
+  const candidate = [active, pending].find(
+    (subscription) => subscription?.relay?.ingress === route && subscription.expiresAt > now,
+  );
   const relay = candidate?.relay;
-  if (!candidate || !relay || candidate.expiresAt <= Date.now()) return { status: 410 };
+  if (!candidate || !relay) return { status: 410 };
   const event = verifyMcpEventWebhook(raw, headers, relay.upstreamKey);
   if (!event) return { status: 400 };
   if ('type' in event && event.type === 'verification') {
@@ -277,7 +275,7 @@ const unsubscribeParams = z.object({ ...fields, delivery: z.object(callback) });
 const subscribeResult = z.looseObject({
   id: z.string().min(1),
   refreshBefore: z.iso.datetime({ offset: true }).nullable(),
-  cursor: z.string().nullable(),
+  cursor: z.string().nullable().optional(),
   truncated: z.boolean(),
 });
 type EventIdentity = z.infer<typeof unsubscribeParams>;
@@ -612,7 +610,14 @@ export async function registerMcpEventHandlers(
       subscription.expiresAt = granted;
       if (relay) relay.upstreamId = result.id;
       subscriptions.set(id, subscription);
-      return relay ? { ...result, id, refreshBefore: new Date(granted).toISOString() } : result;
+      return relay
+        ? {
+            ...result,
+            id,
+            refreshBefore: new Date(granted).toISOString(),
+            cursor: result.cursor ?? null,
+          }
+        : result;
     } catch {
       throw new ProtocolError(-32603, 'Unable to activate upstream event subscription');
     } finally {

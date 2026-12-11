@@ -123,7 +123,7 @@ type SyntheticEvent = {
   name: typeof eventName;
   timestamp: string;
   data: { message: string };
-  cursor: null;
+  cursor?: null;
 };
 
 // The test resolves its fixed HTTPS addresses to isolated loopback listeners.
@@ -218,6 +218,7 @@ function makeUpstream(
           if (key.length < 24 || key.length > 64) throw new McpError(-32602, 'Invalid secret');
           if (relayBase && key.equals(secret))
             throw new McpError(-32602, 'Subscriber secret leaked');
+          if (relayBase) await beforeGrant?.(params.delivery.url);
           const challenge = randomBytes(24).toString('hex');
           const response = await post(url, { type: 'verification', challenge }, challenge, key);
           if (!response.ok || (await response.json()).challenge !== challenge) {
@@ -231,7 +232,7 @@ function makeUpstream(
           return {
             id: subscriptionId,
             refreshBefore: new Date(expiresAt).toISOString(),
-            cursor: params.cursor ?? null,
+            ...(!relayBase || params.cursor !== undefined ? { cursor: params.cursor ?? null } : {}),
             truncated: false,
           };
         },
@@ -275,7 +276,7 @@ function makeUpstream(
         name: eventName,
         timestamp: new Date().toISOString(),
         data: { message: 'Synthetic message' },
-        cursor: null,
+        ...(!relayBase && { cursor: null }),
       }),
     async retry(eventId: string) {
       const queued = pendingRetries.get(eventId);
@@ -886,6 +887,51 @@ describe('MCPHub direct delivery prototype', () => {
     );
     expect((await canceled.json()).result).toMatchObject({ resultType: 'complete' });
     expect(await upstream.publish('after-cancel')).toBe('inactive');
+  });
+
+  it('accepts a standard upstream subscription and event without a replay cursor', async () => {
+    const deliveries: SyntheticEvent[] = [];
+    const { hubUrl, params, upstream } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return 204;
+      },
+      undefined,
+      undefined,
+      true,
+    );
+    const response = await rpc(
+      hubUrl,
+      'events/subscribe',
+      { ...params, cursor: undefined },
+      bearer,
+    );
+    expect((await response.json()).result).toMatchObject({ cursor: null });
+    expect(await upstream.publish('without-cursor')).toBe('delivered');
+    expect(deliveries[0]).toMatchObject({ eventId: 'without-cursor' });
+  });
+
+  it('verifies a pending relay renewal after the previous lease expires', async () => {
+    let verificationCount = 0;
+    let advanceClock = () => {};
+    const { hubUrl, params, subscribe, upstream } = await startPrototype(
+      () => 204,
+      async () => {
+        if (++verificationCount === 2) advanceClock();
+      },
+      undefined,
+      true,
+    );
+    const response = await rpc(hubUrl, 'events/subscribe', { ...params, ttlMs: 5000 }, bearer);
+    const first = (await response.json()).result;
+    expect(first.id).toBeDefined();
+    const realNow = Date.now;
+    advanceClock = () => {
+      const offset = Date.parse(first.refreshBefore) - realNow() + 1;
+      jest.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    };
+    expect((await (await subscribe()).json()).result).toMatchObject({ id: first.id });
+    expect(await upstream.publish('after-lease-renewal')).toBe('delivered');
   });
 
   it('rejects private relay receivers even when the origin is configured', async () => {
