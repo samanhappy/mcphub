@@ -5,6 +5,7 @@ export interface McpEventsSettings {
   relayUrl: string;
   relayServerIds: string[];
   callbackOrigins: string[];
+  chatgptCallbackOrigins: string[];
   maxTtlMs: number;
 }
 

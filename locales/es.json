@@ -1126,6 +1126,8 @@
       "noServers": "No hay servidores de origen disponibles.",
       "callbackOrigins": "Orígenes de devolución de llamada permitidos",
       "callbackOriginsHelp": "Introduce un origen HTTPS exacto por línea.",
+      "chatgptCallbackOrigins": "Orígenes de callback de ChatGPT",
+      "chatgptCallbackOriginsHelp": "Activa la compatibilidad con ChatGPT para estos orígenes HTTPS permitidos, uno por línea.",
       "maxLifetime": "Duración máxima de la suscripción (segundos)",
       "saveRevokes": "Guardar estos ajustes revoca las suscripciones activas.",
       "subscriptions": "Suscripciones activas",

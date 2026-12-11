@@ -9,14 +9,14 @@ const callbackTimeoutMs = 5000;
 const timestampToleranceSeconds = 300;
 const dispatcher = new Agent({ connect: { lookup: createSafeLookup(undefined, []) } });
 
-export const webhookMessageId = z.string().regex(/^[!-~]{1,256}$/);
+export const webhookMessageId = z.string().regex(/^[A-Za-z0-9_-]{1,256}$/);
 const challengeSchema = z.object({
   type: z.literal('verification'),
   challenge: z.string().min(1).max(512),
 });
 const eventSchema = z.union([
   z.object({
-    eventId: webhookMessageId,
+    eventId: z.string(),
     name: z.string(),
     timestamp: z.iso.datetime({ offset: true }),
     data: z.unknown(),

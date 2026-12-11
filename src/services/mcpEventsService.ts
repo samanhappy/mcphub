@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { ProtocolError, type Server } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { getGroupDao, getServerDao, getSystemConfigDao, getUserDao } from '../dao/index.js';
@@ -10,17 +10,24 @@ import {
   type ServerRecord,
 } from '../utils/connectionRelevantConfig.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
-import { eventHeaderFields, eventParamHeaders } from '../utils/mcpEventHeaders.js';
+import {
+  eventHeaderFields,
+  eventParamHeaders,
+  mismatchedEventHeader,
+  type EventHeaderField,
+} from '../utils/mcpEventHeaders.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { safeCompare } from '../utils/safeCompare.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import {
+  maxMcpEventBytes,
   type McpEventCallback,
   type McpEventWebhookHeaders,
   postMcpEventWebhook,
   updateMcpEventCallback,
   verifyMcpEventCallback,
   verifyMcpEventWebhook,
+  webhookMessageId,
 } from './mcpEventWebhook.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
 import { getDataService } from './services.js';
@@ -28,6 +35,7 @@ import { UserContextService } from './userContextService.js';
 
 const eventsExtension = 'io.modelcontextprotocol/events';
 const deliveryExtension = 'io.mcphub/events-delivery-authorization';
+const chatgptMappedIdPrefix = 'evt_mcphub_';
 const maxSubscriptions = 1000;
 const maxCatalogPages = 20;
 
@@ -35,6 +43,7 @@ const httpsUrl = z.url().refine((value) => {
   const url = new URL(value);
   return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
 }, 'Expected an HTTPS URL without credentials or fragment');
+const origins = z.array(httpsUrl.refine((value) => new URL(value).origin === value)).max(100);
 
 const settingsSchema = z
   .object({
@@ -51,9 +60,15 @@ const settingsSchema = z
       ])
       .default(''),
     relayServerIds: z.array(z.string().min(1)).max(100).default([]),
-    callbackOrigins: z.array(httpsUrl.refine((value) => new URL(value).origin === value)).max(100),
+    callbackOrigins: origins,
+    chatgptCallbackOrigins: origins.default([]),
     maxTtlMs: z.number().int().min(1000).max(86_400_000),
   })
+  .refine(
+    (value) =>
+      value.chatgptCallbackOrigins.every((origin) => value.callbackOrigins.includes(origin)),
+    'ChatGPT callback origins must also be allowed callback origins',
+  )
   .refine(
     (value) => !value.serverIds.some((id) => value.relayServerIds.includes(id)),
     'Choose one Events delivery mode per upstream server',
@@ -77,6 +92,7 @@ export const defaultMcpEventsSettings: McpEventsSettings = {
   relayUrl: '',
   relayServerIds: [],
   callbackOrigins: [],
+  chatgptCallbackOrigins: [],
   maxTtlMs: 3_600_000,
 };
 
@@ -101,10 +117,13 @@ export interface McpEventsPrincipal {
 export interface McpEventsRequestAuthorization {
   principal: McpEventsPrincipal;
   recheck: (groupId: string) => Promise<McpEventsPrincipal | undefined>;
+  headers: Headers;
+  headerMismatch?: boolean;
 }
 
 interface Subscription extends McpEventSubscriptionSummary {
   ownerId?: string;
+  headerFields: EventHeaderField[];
   tokenHash: string;
   check: () => Promise<boolean>;
   cancel: (params: EventIdentity, grantHashes: string[]) => Promise<unknown>;
@@ -113,6 +132,7 @@ interface Subscription extends McpEventSubscriptionSummary {
     upstreamKey: Buffer;
     upstreamId?: string;
     receiver: McpEventCallback;
+    chatgpt: boolean;
     deliveredMessages: Set<string>;
   };
 }
@@ -229,12 +249,34 @@ export async function relayMcpEventWebhook(
   }
   if (subscriptions.get(id) !== active || active.expiresAt <= Date.now()) return { status: 503 };
   if (relay.deliveredMessages.has(headers.id)) return { status: 204 };
-  const response = await postMcpEventWebhook(
-    relay.receiver,
-    'eventId' in event ? event.eventId : headers.id,
-    id,
-    raw,
-  );
+  const terminated = 'type' in event && event.type === 'terminated';
+  if (relay.chatgpt && !('eventId' in event)) {
+    if (terminated) forget(active);
+    return { status: 204 };
+  }
+  // Message identity is per subscription and stays stable across upstream retries.
+  let messageId = `msg_${createHmac('sha256', relay.upstreamKey).update(headers.id).digest('hex')}`;
+  let body = raw;
+  if (relay.chatgpt && 'eventId' in event) {
+    messageId = event.eventId;
+    const headerSafe =
+      webhookMessageId.safeParse(messageId).success && !messageId.startsWith(chatgptMappedIdPrefix);
+    if (!headerSafe || event.cursor === undefined) {
+      // ChatGPT uses the occurrence ID as a header. Map incompatible IDs deterministically.
+      if (!headerSafe) {
+        messageId = `${chatgptMappedIdPrefix}${digest(messageId)}`;
+      }
+      body = Buffer.from(
+        JSON.stringify({
+          ...JSON.parse(raw.toString('utf8')),
+          eventId: messageId,
+          cursor: event.cursor ?? null,
+        }),
+      );
+    }
+  }
+  if (body.length > maxMcpEventBytes) return { status: 413 };
+  const response = await postMcpEventWebhook(relay.receiver, messageId, id, body);
   await response.body?.cancel();
   if (response.status === 410 || response.status === 413) return { status: response.status };
   if (!response.ok) return { status: 503 };
@@ -243,7 +285,7 @@ export async function relayMcpEventWebhook(
     const first = relay.deliveredMessages.values().next().value;
     if (first !== undefined) relay.deliveredMessages.delete(first);
   }
-  if ('type' in event && event.type === 'terminated') forget(active);
+  if (terminated) forget(active);
   return { status: 204 };
 }
 
@@ -394,6 +436,19 @@ export async function registerMcpEventHandlers(
   if (!settings || !group.id) return;
 
   const { principal, recheck } = authorization;
+  const checkHeaders = (
+    name?: string,
+    fields: EventHeaderField[] = [],
+    args?: Record<string, unknown>,
+    chatgpt = false,
+  ) => {
+    const mismatch = mismatchedEventHeader(authorization.headers, name, fields, args, chatgpt);
+    if (!mismatch) return;
+    authorization.headerMismatch = true;
+    throw new ProtocolError(-32020, `MCP header does not match the request: ${mismatch}`, {
+      mismatch: { header: mismatch },
+    });
+  };
   const eligible = await Promise.all(
     candidates
       .filter((candidate) => {
@@ -420,12 +475,20 @@ export async function registerMcpEventHandlers(
 
   // Unsubscribe remains available to the owner when a previous upstream disappears.
   server.setRequestHandler('events/unsubscribe', { params: unsubscribeParams }, async (params) => {
+    const chatgpt = settings.chatgptCallbackOrigins.includes(new URL(params.delivery.url).origin);
+    checkHeaders(params.name, [], params.arguments, chatgpt);
     const id = subscriptionId(group.id, principal.id, params);
     const active = subscriptions.get(id);
     const pending = pendingSubscriptions.get(id);
     const subscription = active ?? pending;
-    pendingSubscriptions.delete(id);
+    const fields =
+      subscription?.headerFields ??
+      (params.arguments
+        ? (await catalog(servers)).find(({ event }) => event.name === params.name)?.headers
+        : undefined);
+    checkHeaders(params.name, fields, params.arguments, chatgpt);
     if (subscription) {
+      pendingSubscriptions.delete(id);
       forget(subscription);
       try {
         await subscription.cancel(
@@ -449,11 +512,14 @@ export async function registerMcpEventHandlers(
     },
   } as Parameters<Server['registerCapabilities']>[0]);
   server.setRequestHandler('events/list', { params: listParams }, async (params) => {
+    checkHeaders();
     if (params?.cursor) throw new ProtocolError(-32602, 'Unexpected event catalog cursor');
     return { events: (await catalog(servers)).map(({ event }) => event) };
   });
   server.setRequestHandler('events/subscribe', { params: subscribeParams }, async (params) => {
     const callbackOrigin = new URL(params.delivery.url).origin;
+    const chatgpt = settings.chatgptCallbackOrigins.includes(callbackOrigin);
+    checkHeaders(params.name, [], params.arguments, chatgpt);
     if (
       !settings.callbackOrigins.includes(callbackOrigin) ||
       Buffer.from(params.delivery.secret.slice(6), 'base64').length > 64
@@ -462,6 +528,7 @@ export async function registerMcpEventHandlers(
     }
     const entry = (await catalog(servers)).find(({ event }) => event.name === params.name);
     if (!entry) throw new ProtocolError(-32602, 'Unknown webhook event');
+    checkHeaders(params.name, entry.headers, params.arguments, chatgpt);
     const definition = await liveServer(settings, group, entry.server, principal);
     if (!definition) {
       throw new ProtocolError(-32602, 'Upstream connection changed');
@@ -498,11 +565,13 @@ export async function registerMcpEventHandlers(
         Buffer.from(params.delivery.secret.slice(6), 'base64'),
         priorRelay?.receiver,
       ),
+      chatgpt,
       deliveredMessages: priorRelay?.deliveredMessages ?? new Set<string>(),
     };
     const upstreamUrl = relay && `${settings.relayUrl}/${relay.ingress}`;
     const subscription: Subscription = {
       id,
+      headerFields: entry.headers,
       tokenHash: digest(token),
       ownerId: principal.user && mcpEventOwnerId(principal.user),
       event: params.name,
@@ -534,6 +603,7 @@ export async function registerMcpEventHandlers(
             ? current.relayUrl !== settings.relayUrl
             : current.authorizationUrl !== settings.authorizationUrl) ||
           !current.callbackOrigins.includes(callbackOrigin) ||
+          current.chatgptCallbackOrigins.includes(callbackOrigin) !== chatgpt ||
           ttlMs > current.maxTtlMs ||
           !liveGroup ||
           currentPrincipal?.id !== principal.id

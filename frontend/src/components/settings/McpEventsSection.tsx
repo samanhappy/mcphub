@@ -35,10 +35,14 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const [data, setData] = useState<EventsManagement>();
   const [draft, setDraft] = useState<McpEventsSettings>();
   const [origins, setOrigins] = useState('');
+  const [chatgptOrigins, setChatgptOrigins] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const dirty = Boolean(
-    draft && (draft !== data?.settings || origins !== draft.callbackOrigins.join('\n')),
+    draft &&
+      (draft !== data?.settings ||
+        origins !== draft.callbackOrigins.join('\n') ||
+        chatgptOrigins !== draft.chatgptCallbackOrigins.join('\n')),
   );
 
   const load = useCallback(async () => {
@@ -48,6 +52,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     setData(response.data);
     setDraft(response.data.settings);
     setOrigins(response.data.settings?.callbackOrigins.join('\n') ?? '');
+    setChatgptOrigins(response.data.settings?.chatgptCallbackOrigins.join('\n') ?? '');
   }, []);
 
   useEffect(() => {
@@ -65,6 +70,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
       const response = await apiPut<{ success: boolean; message?: string }>(endpoint, {
         ...draft,
         callbackOrigins: [...new Set(origins.split(/\s+/).filter(Boolean))],
+        chatgptCallbackOrigins: [...new Set(chatgptOrigins.split(/\s+/).filter(Boolean))],
       });
       if (!response.success) {
         showToast(response.message ?? t('settings.mcpEvents.saveFailed'), 'error');
@@ -201,6 +207,20 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
               onChange={(event) => setOrigins(event.target.value)}
             />
           </SettingsRow>
+          <SettingsRow
+            label={t('settings.mcpEvents.chatgptCallbackOrigins')}
+            htmlFor="events-chatgpt-callback-origins"
+            description={t('settings.mcpEvents.chatgptCallbackOriginsHelp')}
+          >
+            <textarea
+              id="events-chatgpt-callback-origins"
+              rows={2}
+              className="hub-input w-full"
+              value={chatgptOrigins}
+              disabled={busy}
+              onChange={(event) => setChatgptOrigins(event.target.value)}
+            />
+          </SettingsRow>
           <SettingsRow label={t('settings.mcpEvents.maxLifetime')} htmlFor="events-max-lifetime">
             <input
               id="events-max-lifetime"
@@ -223,6 +243,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
             onDiscard={() => {
               setDraft(data.settings);
               setOrigins(data.settings?.callbackOrigins.join('\n') ?? '');
+              setChatgptOrigins(data.settings?.chatgptCallbackOrigins.join('\n') ?? '');
             }}
           />
         </div>

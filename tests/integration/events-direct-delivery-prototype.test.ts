@@ -65,16 +65,31 @@ const grantSchema = z.object({
   expiresAt: z.iso.datetime(),
 });
 
-const rpc = (url: string, method: string, params = {}, token?: string) =>
-  fetch(url, {
+const rpc = (
+  url: string,
+  method: string,
+  params: { name?: string; arguments?: Record<string, unknown>; [key: string]: unknown } = {},
+  token?: string,
+  headerOverrides: Record<string, string | null> = {},
+) => {
+  const headers = new Headers({
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+    'mcp-method': method,
+    'mcp-protocol-version': version,
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+    ...(params.name ? { 'mcp-name': params.name } : {}),
+    ...(typeof params.arguments?.region === 'string'
+      ? { 'mcp-param-region': encodeFixtureHeader(params.arguments.region) }
+      : {}),
+  });
+  for (const [name, value] of Object.entries(headerOverrides)) {
+    if (value === null) headers.delete(name);
+    else headers.set(name, value);
+  }
+  return fetch(url, {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json, text/event-stream',
-      'mcp-method': method,
-      'mcp-protocol-version': version,
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
+    headers,
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
@@ -89,6 +104,10 @@ const rpc = (url: string, method: string, params = {}, token?: string) =>
     }),
     signal: AbortSignal.timeout(3000),
   });
+};
+
+const encodeFixtureHeader = (value: string) =>
+  /^[ -~]*$/.test(value) ? value : `=?base64?${Buffer.from(value).toString('base64')}?=`;
 
 const signature = (id: string, timestamp: string, body: string, key: Buffer) =>
   `v1,${createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64')}`;
@@ -135,7 +154,7 @@ function makeUpstream(
   relayBase?: string,
 ) {
   let subscription: { key: Buffer; expiresAt: number; token?: string; url: string } | undefined;
-  const pendingRetries = new Map<string, SyntheticEvent>();
+  const pendingRetries = new Map<string, { event: SyntheticEvent; messageId: string }>();
   const subscriptionId = 'prototype-subscription';
   const post = (url: string, body: object, id: string, key: Buffer) => {
     const json = JSON.stringify(body);
@@ -242,7 +261,7 @@ function makeUpstream(
     { legacy: 'reject' },
   );
 
-  const deliver = async (event: SyntheticEvent) => {
+  const deliver = async (event: SyntheticEvent, messageId = randomBytes(24).toString('hex')) => {
     const active = subscription;
     if (!active) return 'inactive';
     if (active.expiresAt <= Date.now() || (active.token && !(await isAuthorized(active.token)))) {
@@ -254,10 +273,10 @@ function makeUpstream(
     }
     if (subscription !== active) return 'inactive';
 
-    const response = await post(active.url, event, event.eventId, active.key);
+    const response = await post(active.url, event, messageId, active.key);
     await response.text();
     if (response.status === 503 && subscription === active) {
-      pendingRetries.set(event.eventId, event);
+      pendingRetries.set(event.eventId, { event, messageId });
       return 'queued';
     }
     if (response.status === 410) return 'revoked';
@@ -282,7 +301,7 @@ function makeUpstream(
       const queued = pendingRetries.get(eventId);
       if (!queued) return 'inactive';
       pendingRetries.delete(eventId);
-      return deliver(queued);
+      return deliver(queued.event, queued.messageId);
     },
   };
 }
@@ -333,6 +352,7 @@ describe('MCPHub direct delivery prototype', () => {
             relayUrl: '',
             relayServerIds: [],
             callbackOrigins: [new URL(callbackAddress).origin],
+            chatgptCallbackOrigins: [],
             maxTtlMs: 60_000,
           },
         },
@@ -365,10 +385,12 @@ describe('MCPHub direct delivery prototype', () => {
   });
 
   const startPrototype = async (
-    receive: (event: SyntheticEvent & { subscriptionId?: string }) => number | Promise<number>,
+    receive: (
+      event: SyntheticEvent & { subscriptionId?: string; webhookId?: string },
+    ) => number | Promise<number>,
     beforeGrant?: (token: string) => Promise<void>,
     beforeCancel?: () => Promise<void>,
-    relay = false,
+    relay: boolean | 'chatgpt' = false,
   ) => {
     const receiver = express();
     receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
@@ -387,7 +409,13 @@ describe('MCPHub direct delivery prototype', () => {
         res.json({ challenge: body.challenge });
         return;
       }
-      res.sendStatus(await receive({ ...body, subscriptionId: req.get('x-mcp-subscription-id') }));
+      res.sendStatus(
+        await receive({
+          ...body,
+          subscriptionId: req.get('x-mcp-subscription-id'),
+          webhookId: id,
+        }),
+      );
     });
     const callbackUrl = `${await listen(receiver)}/callback`;
     if (relay) {
@@ -403,13 +431,15 @@ describe('MCPHub direct delivery prototype', () => {
             relayUrl: relayAddress,
             relayServerIds: [serverId],
             callbackOrigins: [new URL(relayReceiver).origin, 'https://127.0.0.1'],
+            chatgptCallbackOrigins: relay === 'chatgpt' ? [new URL(relayReceiver).origin] : [],
           },
         },
       });
       const http = jest.requireActual<typeof undici>('undici');
       const send = http.fetch;
       jest.spyOn(http, 'fetch').mockImplementation((url, options) => {
-        expect(String(url)).toBe(relayReceiver);
+        const destination = new URL(String(url));
+        expect(destination.origin + destination.pathname).toBe(relayReceiver);
         expect(options?.redirect).toBe('error');
         expect(options?.dispatcher).toBeDefined();
         return send(callbackUrl, { ...options, dispatcher: undefined });
@@ -465,7 +495,10 @@ describe('MCPHub direct delivery prototype', () => {
       if (relay && (method === 'events/subscribe' || method === 'events/unsubscribe')) {
         if (
           req.get('mcp-name') !== params.name ||
-          req.get('mcp-param-region') !== params.arguments?.region
+          req.get('mcp-param-region') !==
+            (params.arguments?.region === undefined
+              ? undefined
+              : encodeFixtureHeader(params.arguments.region))
         ) {
           res.status(400).json({
             jsonrpc: '2.0',
@@ -909,6 +942,130 @@ describe('MCPHub direct delivery prototype', () => {
     expect((await response.json()).result).toMatchObject({ cursor: null });
     expect(await upstream.publish('without-cursor')).toBe('delivered');
     expect(deliveries[0]).toMatchObject({ eventId: 'without-cursor' });
+  });
+
+  it('uses a stable message ID across retries and a distinct ID for a different subscription', async () => {
+    const deliveries: Array<{ eventId: string; webhookId?: string; subscriptionId?: string }> = [];
+    const { hubUrl, params, subscribe, upstream } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return deliveries.length === 1 ? 503 : 204;
+      },
+      undefined,
+      undefined,
+      true,
+    );
+    const first = (await (await subscribe()).json()).result;
+    const eventId = '消息 42';
+    expect(await upstream.publish(eventId)).toBe('queued');
+    expect(await upstream.retry(eventId)).toBe('delivered');
+    expect(deliveries[0]).toMatchObject({
+      eventId,
+      webhookId: expect.stringMatching(/^msg_[a-f0-9]{64}$/),
+      subscriptionId: first.id,
+    });
+    expect(deliveries[1].webhookId).toBe(deliveries[0].webhookId);
+
+    const second = await rpc(
+      hubUrl,
+      'events/subscribe',
+      {
+        ...params,
+        delivery: { ...params.delivery, url: `${params.delivery.url}?subscriber=2` },
+      },
+      bearer,
+    );
+    expect((await second.json()).result.id).not.toBe(first.id);
+    expect(await upstream.publish(eventId)).toBe('delivered');
+    expect(deliveries[2]).toMatchObject({ eventId });
+    expect(deliveries[2].webhookId).not.toBe(deliveries[0].webhookId);
+  });
+
+  it('validates the standard name and annotated argument headers before changing subscriptions', async () => {
+    const { hubUrl, params, upstream } = await startPrototype(
+      () => 204,
+      undefined,
+      undefined,
+      true,
+    );
+    const errors = [
+      { 'mcp-name': null },
+      { 'mcp-name': 'different.event' },
+      { 'mcp-param-region': null },
+      { 'mcp-param-region': 'elsewhere' },
+      { 'mcp-param-region': '=?base64?invalid?=' },
+    ];
+    for (const headers of errors) {
+      const response = await rpc(hubUrl, 'events/subscribe', params, bearer, headers);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe(-32020);
+      expect(upstream.callbackUrl).toBeUndefined();
+    }
+    const subscribed = await rpc(
+      hubUrl,
+      'events/subscribe',
+      { ...params, arguments: { region: '首尔' } },
+      bearer,
+    );
+    expect(subscribed.status).toBe(200);
+    expect((await subscribed.json()).result.id).toBeDefined();
+
+    const canceled = await rpc(
+      hubUrl,
+      'events/unsubscribe',
+      {
+        ...params,
+        arguments: { region: '首尔' },
+      },
+      bearer,
+      { 'mcp-param-region': 'mismatch' },
+    );
+    expect(canceled.status).toBe(400);
+    expect((await canceled.json()).error.code).toBe(-32020);
+    expect(await upstream.publish('still-subscribed')).toBe('delivered');
+
+    const listed = await rpc(hubUrl, 'events/list', {}, bearer, { 'mcp-name': eventName });
+    expect(listed.status).toBe(400);
+    expect((await listed.json()).error.code).toBe(-32020);
+  });
+
+  it('uses the ChatGPT webhook format only for an explicitly configured origin', async () => {
+    const deliveries: Array<{ eventId: string; webhookId?: string; cursor?: null }> = [];
+    const { hubUrl, params, upstream } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return 204;
+      },
+      undefined,
+      undefined,
+      'chatgpt',
+    );
+    const missingHeaders = { 'mcp-name': null, 'mcp-param-region': null };
+    const differentOrigin = await rpc(
+      hubUrl,
+      'events/subscribe',
+      {
+        ...params,
+        delivery: { ...params.delivery, url: 'https://127.0.0.1/callback' },
+      },
+      bearer,
+      missingHeaders,
+    );
+    expect(differentOrigin.status).toBe(400);
+    expect((await differentOrigin.json()).error.code).toBe(-32020);
+
+    const subscribed = await rpc(hubUrl, 'events/subscribe', params, bearer, missingHeaders);
+    expect(subscribed.status).toBe(200);
+    expect((await subscribed.json()).result.id).toBeDefined();
+    expect(await upstream.publish('chatgpt-event')).toBe('delivered');
+    expect(deliveries[0]).toMatchObject({
+      eventId: 'chatgpt-event',
+      webhookId: 'chatgpt-event',
+      cursor: null,
+    });
+    expect(await upstream.publish('消息 42')).toBe('delivered');
+    expect(deliveries[1].eventId).toMatch(/^evt_mcphub_[a-f0-9]{64}$/);
+    expect(deliveries[1].webhookId).toBe(deliveries[1].eventId);
   });
 
   it('verifies a pending relay renewal after the previous lease expires', async () => {

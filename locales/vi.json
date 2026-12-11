@@ -1120,6 +1120,8 @@
       "noServers": "Không có máy chủ nguồn khả dụng.",
       "callbackOrigins": "Nguồn URL gọi lại được phép",
       "callbackOriginsHelp": "Nhập đúng một nguồn HTTPS trên mỗi dòng.",
+      "chatgptCallbackOrigins": "Nguồn callback ChatGPT",
+      "chatgptCallbackOriginsHelp": "Bật chế độ tương thích ChatGPT cho các nguồn HTTPS đã được phép, mỗi dòng một nguồn.",
       "maxLifetime": "Thời hạn đăng ký tối đa (giây)",
       "saveRevokes": "Lưu các cài đặt này sẽ thu hồi những đăng ký đang hoạt động.",
       "subscriptions": "Đăng ký đang hoạt động",

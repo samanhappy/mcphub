@@ -1123,6 +1123,8 @@
       "noServers": "No upstream servers available.",
       "callbackOrigins": "Allowed callback origins",
       "callbackOriginsHelp": "Enter exact HTTPS origins, one per line.",
+      "chatgptCallbackOrigins": "ChatGPT callback origins",
+      "chatgptCallbackOriginsHelp": "Enable ChatGPT compatibility for these allowed HTTPS origins, one per line.",
       "maxLifetime": "Maximum subscription lifetime (seconds)",
       "saveRevokes": "Saving these settings revokes active subscriptions.",
       "subscriptions": "Active subscriptions",

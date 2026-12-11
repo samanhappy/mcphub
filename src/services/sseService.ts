@@ -136,11 +136,23 @@ const getModernMcpNodeHandler = (): ReturnType<typeof toNodeHandler> => {
       },
     },
   );
-  modernMcpNodeHandler = toNodeHandler(modernMcpHandler, {
-    onerror: (error) => {
-      logger.error('[MCP 2026] Node adapter error:', error);
+  const { fetch } = modernMcpHandler;
+  modernMcpNodeHandler = toNodeHandler(
+    {
+      fetch: async (request, options) => {
+        const response = await fetch(request, options);
+        const events = RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
+        return events?.headerMismatch && response.status === 200
+          ? new globalThis.Response(response.body, { status: 400, headers: response.headers })
+          : response;
+      },
     },
-  });
+    {
+      onerror: (error) => {
+        logger.error('[MCP 2026] Node adapter error:', error);
+      },
+    },
+  );
 
   return modernMcpNodeHandler;
 };
@@ -1030,6 +1042,7 @@ const eventsPrincipal = (
 
 function createEventsAuthorization(
   req: Request,
+  headers: Headers,
   original: BearerAuthResult,
   settings: SystemConfig,
 ): McpEventsRequestAuthorization | undefined {
@@ -1054,6 +1067,7 @@ function createEventsAuthorization(
   } as Request;
   return {
     principal,
+    headers,
     recheck: async (groupId) => {
       const current = await getSystemConfigDao().get();
       if (!current.routing?.events?.enabled || current.routing.enableBearerAuth === false)
@@ -1062,7 +1076,9 @@ function createEventsAuthorization(
       if (current.routing.enableGroupNameRoute === false && group !== groupId) return undefined;
       const resolvedGroup = await findBearerScopeGroup(group);
       if (resolvedGroup?.id !== groupId) return undefined;
-      const result = await validateBearerAuth(authorizationRequest, resolvedGroup, { stateless: true });
+      const result = await validateBearerAuth(authorizationRequest, resolvedGroup, {
+        stateless: true,
+      });
       return eventsPrincipal(result, token);
     },
   };
@@ -1471,6 +1487,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
       if (systemConfig)
         context.eventsAuthorization = createEventsAuthorization(
           req,
+          webRequest.headers,
           bearerAuthResult,
           systemConfig,
         );

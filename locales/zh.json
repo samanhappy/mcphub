@@ -1122,6 +1122,8 @@
       "noServers": "暂无可选的上游服务器。",
       "callbackOrigins": "允许的回调来源",
       "callbackOriginsHelp": "每行填写一个完整的 HTTPS 来源。",
+      "chatgptCallbackOrigins": "ChatGPT 回调来源",
+      "chatgptCallbackOriginsHelp": "为已允许的 HTTPS 来源启用 ChatGPT 兼容模式，每行一个。",
       "maxLifetime": "订阅最长有效期（秒）",
       "saveRevokes": "保存这些设置会撤销现有订阅。",
       "subscriptions": "有效订阅",

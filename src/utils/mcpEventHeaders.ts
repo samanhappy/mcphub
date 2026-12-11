@@ -21,11 +21,11 @@ export const withMcpEventNameHeader =
     return fetch(url, { ...init, headers });
   };
 
-type HeaderField = { name: string; path: string[] };
+export type EventHeaderField = { name: string; path: string[]; type: string };
 const primitiveTypes = ['string', 'integer', 'boolean'];
 
-export function eventHeaderFields(schema: Record<string, unknown>): HeaderField[] | undefined {
-  const fields = new Map<string, HeaderField>();
+export function eventHeaderFields(schema: Record<string, unknown>): EventHeaderField[] | undefined {
+  const fields = new Map<string, EventHeaderField>();
   const visit = (node: unknown, path?: string[]): boolean => {
     if (!node || typeof node !== 'object') return true;
     const value = node as Record<string, unknown>;
@@ -40,7 +40,7 @@ export function eventHeaderFields(schema: Record<string, unknown>): HeaderField[
         fields.has(name.toLowerCase())
       )
         return false;
-      fields.set(name.toLowerCase(), { name, path });
+      fields.set(name.toLowerCase(), { name, path, type: value.type });
     }
     for (const [key, child] of Object.entries(value)) {
       if (key === 'properties' && child && typeof child === 'object') {
@@ -59,9 +59,8 @@ export function eventHeaderFields(schema: Record<string, unknown>): HeaderField[
   return visit(schema, []) ? [...fields.values()] : undefined;
 }
 
-export function eventParamHeaders(fields: HeaderField[], args: Record<string, unknown> = {}) {
-  const headers: Record<string, string> = {};
-  for (const { name, path } of fields) {
+function annotatedEventArguments(fields: EventHeaderField[], args: Record<string, unknown> = {}) {
+  return fields.flatMap(({ name, path, type }) => {
     let value: unknown = args;
     for (const field of path) {
       value =
@@ -70,8 +69,54 @@ export function eventParamHeaders(fields: HeaderField[], args: Record<string, un
           : undefined;
     }
     if (typeof value === 'string' || typeof value === 'boolean' || Number.isSafeInteger(value)) {
-      headers[`Mcp-Param-${name}`] = encodeField(String(value));
+      return [{ header: `Mcp-Param-${name}`, value: String(value), type }];
     }
+    return [];
+  });
+}
+
+export function eventParamHeaders(fields: EventHeaderField[], args?: Record<string, unknown>) {
+  return Object.fromEntries(
+    annotatedEventArguments(fields, args).map(({ header, value }) => [header, encodeField(value)]),
+  );
+}
+
+function decodeField(value: string): string | undefined {
+  if (!value.startsWith('=?base64?') || !value.endsWith('?=')) {
+    return /^[\t\x20-\x7e]*$/.test(value) ? value : undefined;
   }
-  return headers;
+  const encoded = value.slice(9, -2);
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.toString('base64') !== encoded) return undefined;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+export function mismatchedEventHeader(
+  headers: Headers,
+  eventName: string | undefined,
+  fields: EventHeaderField[],
+  args: Record<string, unknown> | undefined,
+  allowMissing: boolean,
+): string | undefined {
+  const name = headers.get('Mcp-Name');
+  if (eventName === undefined) return name === null ? undefined : 'Mcp-Name';
+  if (name === null ? !allowMissing : decodeField(name) !== eventName) return 'Mcp-Name';
+  for (const { header, value, type } of annotatedEventArguments(fields, args)) {
+    const actual = headers.get(header);
+    if (actual === null && allowMissing) continue;
+    const decoded = actual === null ? undefined : decodeField(actual);
+    if (decoded === value) continue;
+    if (
+      type === 'integer' &&
+      decoded &&
+      /^-?\d+(?:\.0+)?$/.test(decoded) &&
+      Number(decoded) === Number(value)
+    )
+      continue;
+    return header;
+  }
 }

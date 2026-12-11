@@ -1119,6 +1119,8 @@
       "noServers": "Kullanılabilir kaynak sunucu yok.",
       "callbackOrigins": "İzin verilen geri çağırma kaynakları",
       "callbackOriginsHelp": "Her satıra bir tam HTTPS kaynağı girin.",
+      "chatgptCallbackOrigins": "ChatGPT geri çağrı kaynakları",
+      "chatgptCallbackOriginsHelp": "Bu izinli HTTPS kaynakları için ChatGPT uyumluluğunu etkinleştirin. Her satıra bir kaynak yazın.",
       "maxLifetime": "Azami abonelik süresi (saniye)",
       "saveRevokes": "Bu ayarlar kaydedildiğinde etkin abonelikler iptal edilir.",
       "subscriptions": "Etkin abonelikler",
