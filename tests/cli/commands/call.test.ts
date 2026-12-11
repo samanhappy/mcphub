@@ -75,6 +75,14 @@ describe('call command', () => {
     expect(calls[0].body.params.arguments).toEqual({ deep: { v: 1 } });
   });
 
+  it('rejects malformed positional arguments before calling the tool', async () => {
+    const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
+    await expect(call.run(['echo', 'msg', 'hello'], {}, { client })).rejects.toThrow(
+      /Tool arguments must use key=value/,
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it('throws CliUsageError on MCP error response', async () => {
     const { client } = makeClient({
       jsonrpc: '2.0',
