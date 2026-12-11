@@ -24,13 +24,13 @@ sequenceDiagram
 
 ## 2. 配置 Casdoor
 
-![Casdoor 实测控制台中分别创建的三个应用](/images/identity-federation/casdoor-applications.png)
+![Casdoor 实测控制台中分别创建的三个应用](/images/identity-federation/zh/casdoor-applications.png)
 
 1. 在 **Organizations** 创建 `federation-test`。本例使用实例级 Issuer。若开启组织级 Issuer，改用该组织的 Discovery，并核对 JWT 的 `iss`。
 2. 在 **Certificates** 创建用于 JWT 签名的 RS256 X.509 证书。在 **Applications** 中为该组织创建 `agent`、`mcphub`、`protected-tools`，三者都选择该签名证书，Token Format 选择 JWT。
 3. 在 **OIDC/OAuth** 给 Agent 和 MCPHub 应用启用 Token Exchange（`urn:ietf:params:oauth:grant-type:token-exchange`），分别取得客户端凭据。下文使用测试夹具的固定 ID，实际配置请用各应用的 **Client ID** 替换示例，包括受众和 Allowed Callers。
 
-![Casdoor 的 OAuth 授权类型已选择 Token Exchange](/images/identity-federation/casdoor-token-exchange.png)
+![Casdoor 的 OAuth 授权类型已选择 Token Exchange](/images/identity-federation/zh/casdoor-token-exchange.png)
 
 通过 Agent 应用现有的登录流程取得用户访问令牌 A。若使用授权码登录，在 Agent 应用启用对应授权方式并登记 Agent 的精确回调 URL。
 

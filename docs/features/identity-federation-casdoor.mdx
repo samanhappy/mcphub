@@ -24,13 +24,13 @@ sequenceDiagram
 
 ## 2. Set up Casdoor
 
-![The three separate applications in the Casdoor lab console](/images/identity-federation/casdoor-applications.png)
+![The three separate applications in the Casdoor lab console](/images/identity-federation/en/casdoor-applications.png)
 
 1. Under **Organizations**, create `federation-test`. This example uses the instance-level issuer. If you enable an organization issuer, use that organization's discovery document and check the JWT's `iss`.
 2. Under **Certificates**, create an RS256 X.509 certificate for JWT signing. Under **Applications**, create `agent`, `mcphub`, and `protected-tools` in that organization. Select the signing certificate and JWT token format for all three.
 3. Under **OIDC/OAuth**, enable Token Exchange (`urn:ietf:params:oauth:grant-type:token-exchange`) on the Agent and MCPHub applications. Copy their individual client credentials. Replace all sample IDs below with the actual **Client ID** values, including in audiences and Allowed Callers.
 
-![Token Exchange selected in the Casdoor OAuth grant type field](/images/identity-federation/casdoor-token-exchange.png)
+![Token Exchange selected in the Casdoor OAuth grant type field](/images/identity-federation/en/casdoor-token-exchange.png)
 
 Obtain the initial user access token (Token A) through the Agent application. For authorization code sign-in, enable that grant on the Agent application and register the exact callback URL of the Agent.
 

@@ -24,10 +24,10 @@ sequenceDiagram
 
 ## 2. 配置 Keycloak
 
-![Keycloak 实测控制台中已启用 Client authentication 和 Standard Token Exchange](/images/identity-federation/keycloak-token-exchange.png)
+![Keycloak 实测控制台中已启用 Client authentication 和 Standard Token Exchange](/images/identity-federation/zh/keycloak-token-exchange.png)
 
 1. 创建 Realm `mcphub-test`。在 **Clients** 中创建三个 OpenID Connect 客户端，ID 分别为 `agent`、`mcphub`、`protected-tools`。
-2. 在 `agent` 和 `mcphub` 的 **Capability config** 中开启 **Client authentication** 和 **Standard token exchange**，分别从 **Credentials** 取各自的密钥。
+2. 在 `agent` 和 `mcphub` 的 **功能配置**中开启**客户端认证** 和 **Standard token exchange**，分别从 **Credentials** 取各自的密钥。
 3. 在 **Client scopes** 创建下表的作用域。Audience Mapper 填 **Included Client Audience** 并开启 **Add to access token**。为两个业务作用域开启 **Include in token scope**，并将它们作为 Optional 分配给两个换票客户端。将 `identity-claims` 作为 Default 分配给两个客户端。
 4. 在两个换票客户端的专属 Client Scope 中关闭 **Full scope allowed**，检查默认作用域是否带入了额外受众。
 
