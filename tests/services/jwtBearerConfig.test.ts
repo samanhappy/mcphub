@@ -107,6 +107,15 @@ describe('resolveJwtBearerConfig', () => {
     expect(resolveJwtBearerConfig(null).enabled).toBe(false);
   });
 
+  it('treats an empty lifetime variable as unset', () => {
+    process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
+    setIssuers(issuer());
+    process.env.OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME = '';
+    const config = resolveJwtBearerConfig(null);
+    expect(config.enabled).toBe(true);
+    expect(config.accessTokenLifetime).toBe(3600);
+  });
+
   it('accepts a loopback http issuer for local testing', () => {
     process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
     setIssuers(issuer({ issuer: 'http://127.0.0.1:8080/issuer' }));

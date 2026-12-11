@@ -74,7 +74,8 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 校验规则：
 
-- 断言必须来自已配置的签发方，`typ` 为 `oauth-id-jag+jwt`，`aud` 包含 MCPHub 的公开 URL，携带发起请求的 `client_id`，并包含 `sub`、`exp`、`iat` 和 `jti`。每个 `jti` 只接受一次。
+- 该授权类型要求配置公开 URL（`systemConfig.install.baseUrl` 或 `INSTALL_BASE_URL`）；未配置时会拒绝请求且不在元数据中声明，因为取自请求 `Host` 头的地址会让调用方自行决定受众。
+- 断言必须来自已配置的签发方，`typ` 为 `oauth-id-jag+jwt`，`aud` 包含 MCPHub 的公开 URL，携带发起请求的 `client_id`，并包含 `sub`、`exp`、`iat` 和 `jti`。每个 `jti` 只接受一次。`resource` 声明可以是单个 URI 或数组；为数组时由 `resource` 参数选择其中一项。`scope` 声明限定所签发令牌的范围。
 - 令牌绑定到一个 MCP 资源，取自断言的 `resource` 声明或 `resource` 参数。两者同时存在时必须一致。令牌只能用于该资源。
 - 首次交换会把签发方的主体关联到邮箱匹配（忽略大小写）的唯一现有用户。此后关联被固定：同一主体换用其他邮箱，或同一用户换用其他主体，都会被拒绝。不会创建新用户。
 - 管理员、已停用的用户，以及在用户被暂停之前签发的断言都会被拒绝。管理员账户请使用交互式流程。

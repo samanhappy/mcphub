@@ -203,7 +203,8 @@ Trusted issuers can be configured **only** in the settings file or through `OAUT
 
 How an exchange is checked:
 
-- The assertion must come from a configured issuer, use `typ` `oauth-id-jag+jwt`, name MCPHub's public URL in `aud`, carry the requesting `client_id`, and include `sub`, `exp`, `iat` and `jti`. Each `jti` is accepted once.
+- The grant requires a configured public URL (`systemConfig.install.baseUrl` or `INSTALL_BASE_URL`); without one it is refused and not advertised, because a URL taken from the request's `Host` header would let a caller choose the audience.
+- The assertion must come from a configured issuer, use `typ` `oauth-id-jag+jwt`, name MCPHub's public URL in `aud`, carry the requesting `client_id`, and include `sub`, `exp`, `iat` and `jti`. Each `jti` is accepted once. A `resource` claim may be one URI or an array; with an array the `resource` parameter picks one of its entries. A `scope` claim caps the scopes of the issued token.
 - The token is bound to one MCP resource, taken from the assertion's `resource` claim or the `resource` parameter. When both are present they must agree. A token works only on that resource.
 - The first exchange links the issuer's subject to the single existing user whose email matches (ignoring case). Afterwards the link is pinned: the same subject with another email, or another subject for the same user, is refused. No user is ever created.
 - Administrators, disabled users and assertions issued before a user's suspension are refused. Use the interactive flow for administrator accounts.

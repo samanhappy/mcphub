@@ -308,6 +308,16 @@ export const verifyIdentityAssertion = async (params: {
   }
 
   const claims = payload as VerifiedAssertion['claims'];
+  // jose checks only that `sub` and `jti` are present; hashing a non-string
+  // value would throw (or collide) further down.
+  if (
+    typeof claims.sub !== 'string' ||
+    !claims.sub ||
+    typeof claims.jti !== 'string' ||
+    !claims.jti
+  ) {
+    throw new OAuth2Server.InvalidGrantError('Invalid assertion: sub and jti must be strings');
+  }
   if (typeof claims.client_id !== 'string' || claims.client_id !== clientId) {
     throw new OAuth2Server.InvalidGrantError(
       'Invalid assertion: client_id does not match the client',
@@ -326,18 +336,38 @@ export const verifyIdentityAssertion = async (params: {
   }
 
   // The token must be bound to exactly one MCP resource. Either the request
-  // parameter or the claim may name it; when both do, they must agree.
-  const claimResource =
-    claims.resource === undefined ? undefined : normalizeResourceUri(claims.resource);
+  // parameter or the claim may name it; when both do, they must agree. The
+  // ID-JAG `resource` claim may be a single URI or an array of URIs.
+  const rawClaimResources: unknown[] | undefined =
+    claims.resource === undefined
+      ? undefined
+      : Array.isArray(claims.resource)
+        ? claims.resource
+        : [claims.resource];
+  const claimResources = rawClaimResources?.map((value) => normalizeResourceUri(value));
   const paramResource =
     requestedResource === undefined ? undefined : normalizeResourceUri(requestedResource);
-  if (claimResource === null || paramResource === null) {
+  if (
+    paramResource === null ||
+    (claimResources !== undefined &&
+      (claimResources.length === 0 || claimResources.some((value) => value === null)))
+  ) {
     throw invalidTarget('Invalid target: resource is not a valid URI');
   }
-  if (claimResource && paramResource && claimResource !== paramResource) {
-    throw invalidTarget('Invalid target: resource does not match the assertion');
+  let resource: string | undefined;
+  if (claimResources && paramResource) {
+    if (!claimResources.includes(paramResource)) {
+      throw invalidTarget('Invalid target: resource does not match the assertion');
+    }
+    resource = paramResource;
+  } else if (claimResources) {
+    if (claimResources.length !== 1) {
+      throw invalidTarget('Invalid target: the assertion names several resources');
+    }
+    resource = claimResources[0] as string;
+  } else {
+    resource = paramResource;
   }
-  const resource = claimResource ?? paramResource;
   const allowedResources =
     config.allowedResources.length > 0
       ? config.allowedResources
@@ -404,7 +434,11 @@ export const getJwtBearerGrantType = (): typeof OAuth2Server.AbstractGrantType =
         AUTHORIZATION_SERVER_ISSUER_PROPERTY
       ];
       if (typeof authorizationServerIssuer !== 'string' || !authorizationServerIssuer) {
-        throw new OAuth2Server.ServerError('Server error: authorization server issuer is unknown');
+        // The audience check needs a fixed public URL; a Host-derived issuer
+        // would let a caller choose the audience the assertion is checked against.
+        throw new OAuth2Server.ServerError(
+          'Server error: the JWT bearer grant requires a configured public URL (install.baseUrl or INSTALL_BASE_URL)',
+        );
       }
       const assertion = request.body.assertion;
       if (typeof assertion !== 'string' || !assertion) {
@@ -435,8 +469,24 @@ export const getJwtBearerGrantType = (): typeof OAuth2Server.AbstractGrantType =
       }
 
       const tokenUser = { username: user.username };
-      const scope = await this.validateScope(tokenUser, client, this.getScope(request));
-      const scopeString = Array.isArray(scope) ? scope.join(' ') : (scope as string | undefined);
+      const validated = await this.validateScope(tokenUser, client, this.getScope(request));
+      let scope: string[] = Array.isArray(validated)
+        ? validated
+        : typeof validated === 'string'
+          ? validated.split(' ').filter(Boolean)
+          : [];
+      // The identity provider decides which scopes the client may receive: a
+      // `scope` claim caps the token, so a client cannot widen what was granted.
+      if (typeof verified.claims.scope === 'string') {
+        const granted = verified.claims.scope.split(/\s+/).filter(Boolean);
+        scope = scope.filter((value) => granted.includes(value));
+        if (scope.length === 0) {
+          throw new OAuth2Server.InvalidScopeError(
+            'Invalid scope: requested scope exceeds the assertion',
+          );
+        }
+      }
+      const scopeString = scope.length > 0 ? scope.join(' ') : undefined;
 
       // No refresh token: saveToken issues one only when a lifetime is passed.
       const saved = await saveToken(

@@ -22,6 +22,10 @@ export class ExternalIdentityDaoDbImpl implements ExternalIdentityDao {
     return this.repository.findOneBy({ issuer, username });
   }
 
+  async findByUsername(username: string): Promise<ExternalIdentityBinding[]> {
+    return this.repository.findBy({ username });
+  }
+
   async create(binding: ExternalIdentityBinding): Promise<boolean> {
     try {
       // INSERT, never upsert: the unique indexes make a concurrent first link fail.

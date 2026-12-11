@@ -194,10 +194,11 @@ export const resolveJwtBearerConfig = (
     return DISABLED;
   }
 
-  const lifetimeSetting =
-    process.env.OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME !== undefined
-      ? Number(process.env.OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME)
-      : (settings.accessTokenLifetime ?? DEFAULT_ACCESS_TOKEN_LIFETIME);
+  // An empty variable counts as unset, like the other OAUTH_JWT_BEARER_* values.
+  const lifetimeEnv = process.env.OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME?.trim();
+  const lifetimeSetting = lifetimeEnv
+    ? Number(lifetimeEnv)
+    : (settings.accessTokenLifetime ?? DEFAULT_ACCESS_TOKEN_LIFETIME);
   if (!Number.isInteger(lifetimeSetting) || lifetimeSetting <= 0 || lifetimeSetting > 86400) {
     reportConfigError('accessTokenLifetime must be an integer between 1 and 86400 seconds');
     return DISABLED;

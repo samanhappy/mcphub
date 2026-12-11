@@ -25,6 +25,7 @@ import {
   JWT_BEARER_GRANT_TYPE,
   resolveJwtBearerConfig,
 } from '../services/jwtBearerConfig.js';
+import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import config from '../config/index.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
 import {
@@ -1198,8 +1199,10 @@ export const getMetadata = async (req: Request, res: Response): Promise<void> =>
       metadata.client_id_metadata_document_supported = true;
     }
 
-    // RFC 7523 JWT bearer grant with identity assertion grants (ID-JAG).
-    if (resolveJwtBearerConfig(systemConfig).enabled) {
+    // RFC 7523 JWT bearer grant with identity assertion grants (ID-JAG). The
+    // grant needs a configured public URL as its audience, so it is advertised
+    // only when one is set.
+    if (resolveJwtBearerConfig(systemConfig).enabled && resolveInstallBaseUrl(systemConfig)) {
       metadata.grant_types_supported = [...metadata.grant_types_supported, JWT_BEARER_GRANT_TYPE];
       metadata.authorization_grant_profiles_supported = [ID_JAG_GRANT_PROFILE];
     }

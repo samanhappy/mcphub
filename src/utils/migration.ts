@@ -30,6 +30,8 @@ import { BuiltinPromptRepository } from '../db/repositories/BuiltinPromptReposit
 import { BuiltinResourceRepository } from '../db/repositories/BuiltinResourceRepository.js';
 import { PasskeyDaoImpl } from '../dao/PasskeyDao.js';
 import { PasskeyDaoDbImpl } from '../dao/PasskeyDaoDbImpl.js';
+import { ExternalIdentityDaoImpl } from '../dao/ExternalIdentityDao.js';
+import { ExternalIdentityDaoDbImpl } from '../dao/ExternalIdentityDaoDbImpl.js';
 import { isAuditTableAvailable } from '../services/auditService.js';
 import { logger } from './logger.js';
 
@@ -475,6 +477,26 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           'Skipped passkey migration; affected users must register their passkeys again',
           error,
         );
+      }
+    }
+
+    // Migrate the pinned JWT bearer identity links of the users created above.
+    // Without them the next exchange would re-link by email, so a different
+    // subject could claim an account that was already pinned. `create` keeps the
+    // database's unique links, so an existing link is never replaced.
+    if (createdUsernames.size > 0) {
+      try {
+        const sourceLinks = new ExternalIdentityDaoImpl();
+        const targetLinks = new ExternalIdentityDaoDbImpl();
+        for (const username of createdUsernames) {
+          for (const link of await sourceLinks.findByUsername(username)) {
+            if (await targetLinks.create(link)) {
+              logger.log(`  - Migrated an external identity link for user: ${username}`);
+            }
+          }
+        }
+      } catch (error) {
+        logger.warn('Skipped external identity link migration', error);
       }
     }
 

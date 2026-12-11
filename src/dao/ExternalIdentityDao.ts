@@ -12,6 +12,7 @@ import type { ExternalIdentityBinding } from '../types/index.js';
 export interface ExternalIdentityDao {
   findByIssuerSubject(issuer: string, subjectHash: string): Promise<ExternalIdentityBinding | null>;
   findByIssuerUsername(issuer: string, username: string): Promise<ExternalIdentityBinding | null>;
+  findByUsername(username: string): Promise<ExternalIdentityBinding[]>;
   /**
    * Stores a new link. Returns false, and stores nothing, when the issuer and
    * subject or the issuer and user are already linked (for example by a
@@ -72,6 +73,10 @@ export class ExternalIdentityDaoImpl implements ExternalIdentityDao {
     username: string,
   ): Promise<ExternalIdentityBinding | null> {
     return this.read().find((row) => row.issuer === issuer && row.username === username) ?? null;
+  }
+
+  async findByUsername(username: string): Promise<ExternalIdentityBinding[]> {
+    return this.read().filter((row) => row.username === username);
   }
 
   async create(binding: ExternalIdentityBinding): Promise<boolean> {

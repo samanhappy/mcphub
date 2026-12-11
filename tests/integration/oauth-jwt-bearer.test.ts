@@ -365,6 +365,70 @@ describe('JWT bearer grant (ID-JAG)', () => {
     expect(tokens[0].resource).toBe(RESOURCE);
   });
 
+  it('accepts a resource array that contains the requested resource', async () => {
+    const value = await assertion({ claims: { resource: [RESOURCE, `${HUB}/mcp/other`] } });
+    const response = await tokenRequest(value, RESOURCE);
+    expect(response.status).toBe(200);
+    expect(tokens[0].resource).toBe(RESOURCE);
+  });
+
+  it('refuses a resource array without a resource parameter when it names several', async () => {
+    const value = await assertion({ claims: { resource: [RESOURCE, `${HUB}/mcp/other`] } });
+    const response = await tokenRequest(value);
+    expect(response.body.error).toBe('invalid_target');
+    expect(response.body.error_description).toMatch(/several resources/);
+  });
+
+  it('caps the token scopes at the scope claim of the assertion', async () => {
+    const widened = await exchange(await assertion({ claims: { scope: 'read' } }), {
+      scope: 'read write',
+    });
+    expect(widened.status).toBe(200);
+    expect(widened.body.scope).toBe('read');
+
+    const outside = await exchange(await assertion({ claims: { scope: 'read' } }), {
+      scope: 'write',
+    });
+    expect(outside.body.error).toBe('invalid_scope');
+  });
+
+  it('issues the scopes of the assertion when the request names none', async () => {
+    const response = await tokenRequest(await assertion({ claims: { scope: 'read' } }), RESOURCE);
+    expect(response.status).toBe(200);
+    expect(response.body.scope).toBe('read');
+  });
+
+  it('rejects a non-string subject with invalid_grant instead of a server error', async () => {
+    const response = await exchange(await assertion({ claims: { sub: 12345 } }));
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('invalid_grant');
+  });
+
+  it('needs a configured public URL and never trusts the Host header as audience', async () => {
+    delete process.env.INSTALL_BASE_URL;
+    try {
+      const metadata = await request(app).get('/.well-known/oauth-authorization-server');
+      expect(metadata.body.grant_types_supported).not.toContain(JWT_BEARER);
+
+      // An assertion for another authorization server, sent with that server's Host.
+      const value = await assertion({ claims: { aud: ['https://other-as.example'] } });
+      const response = await request(app)
+        .post('/oauth/token')
+        .set('Host', 'other-as.example')
+        .type('form')
+        .send({
+          grant_type: JWT_BEARER,
+          client_id: 'enterprise-client',
+          assertion: value,
+          resource: 'https://other-as.example/mcp',
+        });
+      expect(response.body.error).toBe('server_error');
+      expect(tokens).toHaveLength(0);
+    } finally {
+      process.env.INSTALL_BASE_URL = HUB;
+    }
+  });
+
   it.each<[string, Record<string, unknown>, RegExp]>([
     ['a missing MFA method', { amr: ['pwd'] }, /authentication method/],
     ['an email outside the allowed domains', { email: 'alice@other.example' }, /email domain/],

@@ -24,7 +24,7 @@ import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientSer
 import { logger } from '../utils/logger.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
-import { getPublicInstallBaseUrl } from '../utils/protectedResource.js';
+import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
 import {
   AUTHORIZATION_SERVER_ISSUER_PROPERTY,
@@ -541,10 +541,13 @@ export const handleTokenRequest = async (
   const request = new Request(req);
   const response = new Response(res);
   // Extended grants only see the library request; give the JWT bearer grant the
-  // public issuer it must find in the assertion's audience.
+  // public issuer it must find in the assertion's audience. Only a configured
+  // public URL counts: a Host-derived issuer would let the caller pick the
+  // audience, so an assertion minted for another authorization server could be
+  // replayed here.
   const systemConfig = await getSystemConfigDao().get();
   (request as unknown as Record<string, unknown>)[AUTHORIZATION_SERVER_ISSUER_PROPERTY] =
-    getPublicInstallBaseUrl(req, systemConfig);
+    resolveInstallBaseUrl(systemConfig);
 
   return await oauth.token(request, response);
 };
