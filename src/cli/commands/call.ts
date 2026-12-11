@@ -47,6 +47,9 @@ export async function run(
     }
   } else {
     const parsed = parseCallArguments(positional, { noCoerce: flags['--no-coerce'] === true });
+    if (parsed.extra.length > 0) {
+      throw new CliUsageError('Tool arguments must use key=value.');
+    }
     params = parsed.args;
   }
 

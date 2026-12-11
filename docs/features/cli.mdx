@@ -145,6 +145,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 Routing precedence inside `call`: `--smart` > `--server <name>` > `--group <name>` > default (`$smart`). All three resolve to the same `/mcp/<slug>` endpoint; `--server` is the natural pair for `tools list`/`tools get` output.
 
+Unless you use `--params-json`, every positional tool argument must use `key=value`. The CLI reports a usage error instead of calling the tool if an argument is malformed.
+
 `key=value` argument coercion:
 
 | Form | Result |
