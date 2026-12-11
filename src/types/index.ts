@@ -585,6 +585,8 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  // Headers only: literal text sent before the bound value unless the value already starts with it.
+  prefix?: string;
 }
 
 export interface StoredCredentialBinding {

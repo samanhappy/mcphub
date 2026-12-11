@@ -225,6 +225,7 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  prefix?: string;
 }
 
 export interface MyCredentialBinding {
