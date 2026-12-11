@@ -71,7 +71,7 @@ MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）
 
 管理员可在 **系统 → 身份联邦（`/identity-federation`）** 中管理配置（受 `system.config.manage` 权限保护）：
 
-- **身份提供商（IdP）标签页**：新增/编辑 Keycloak 或 Entra ID Provider，查看 `env:MCPHUB_EE_FED_*` 密钥解析状态，并一键执行**运行诊断**（预检密钥存在性、Forward Auth 对齐、协议检查与 OIDC Discovery 连通性）。
+- **身份提供商（IdP）标签页**：新增/编辑 Keycloak、Casdoor 或 Entra ID Provider，查看 `env:MCPHUB_EE_FED_*` 密钥解析状态，并一键执行**运行诊断**（预检密钥存在性、Forward Auth 对齐、协议检查与 OIDC Discovery 连通性）。
 - **已纳管 MCP Server 标签页**：按稳定 ID 纳管 Streamable HTTP Server、编辑钉扎 URL/受众/作用域、查看**检测到 URL 漂移**告警，并可通过**暂停 / 恢复**（`enabled = false`）安全暂停单个 Server 的联邦访问（保持 fail-closed）而无需移除纳管。
 
 ### 禁用与回滚

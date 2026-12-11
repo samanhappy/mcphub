@@ -71,7 +71,7 @@ Enterprise Identity Federation is **disabled by default** so existing deployment
 
 Manage identity providers and enrolled Streamable HTTP servers in **System → Identity Federation** (`/identity-federation`, protected by `system.config.manage`):
 
-- **Providers tab**: Configure Keycloak or Entra ID providers, inspect `env:MCPHUB_EE_FED_*` secret resolution status, and run one-click **Diagnose** preflight checks (secret presence, Forward Auth alignment, protocol checks, and OIDC discovery reachability).
+- **Providers tab**: Configure Keycloak, Casdoor, or Entra ID providers, inspect `env:MCPHUB_EE_FED_*` secret resolution status, and run one-click **Diagnose** preflight checks (secret presence, Forward Auth alignment, protocol checks, and OIDC discovery reachability).
 - **Enrolled Servers tab**: Bind Streamable HTTP servers by stable ID, edit pinned URL / audience / scopes, inspect **URL Drift Detected** badges, and use **Pause / Resume** (`enabled = false`) to halt federated access safely (fail-closed) without un-enrolling the server.
 
 ### Disabling or Rolling Back
