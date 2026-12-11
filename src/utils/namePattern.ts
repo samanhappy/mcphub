@@ -5,12 +5,13 @@ export const matchesNamePattern = (name: string, pattern: string): boolean => {
   let star = -1;
   let retry = 0;
   while (n < name.length) {
-    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === name[n])) {
-      n++;
-      p++;
-    } else if (pattern[p] === '*') {
+    // A pattern `*` is always a wildcard, even when the name holds a literal `*`.
+    if (pattern[p] === '*') {
       star = p++;
       retry = n;
+    } else if (p < pattern.length && (pattern[p] === '?' || pattern[p] === name[n])) {
+      n++;
+      p++;
     } else if (star !== -1) {
       p = star + 1;
       n = ++retry;
