@@ -42,6 +42,7 @@ The configured segment is reserved for Smart Routing. Startup rejects existing s
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | random (`admin123` in `pnpm dev`) | Password seeded for the bootstrap `admin` user when no users exist yet. If unset, `pnpm dev` uses `admin123`; other starts generate a 24-character random password and print it to the logs. |
+| `MCPHUB_ADMIN_MCP` | unset | `true` or `false` overrides `systemConfig.adminMcp.enabled`, which turns the [admin MCP endpoint](/features/admin-mcp) at `/mcp-admin` on or off. Ignored in hosted mode, where the endpoint is never served. |
 | `JWT_SECRET` | random per-process | Secret used to sign JWTs issued by `/api/auth/login`. See the warning below — this **must** be set explicitly in any non-development deployment. |
 
 <Warning>

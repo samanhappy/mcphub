@@ -671,6 +671,27 @@ MCPHub 在启动和重新加载时验证配置：
 }
 ```
 
+## 管理 MCP 端点
+
+`systemConfig.adminMcp` 控制 `/mcp-admin` 上的[管理 MCP 端点](/zh/features/admin-mcp)，让智能体可以通过 MCP 管理此 Hub。可在 **设置 → 访问与认证 → 管理 MCP 端点** 中管理。
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": false,
+      "readOnly": true
+    }
+  }
+}
+```
+
+- `enabled` 默认为 `false`；关闭时该路由返回 `404`。`MCPHUB_ADMIN_MCP` 优先于此设置。
+- `readOnly` 默认为 `true`：只列出并允许调用读取类工具。
+- 该端点上的 `update_system_config` 不能修改 `adminMcp` 本身，也不能修改任何认证、路由或网络设置。
+
+使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署需在升级前执行 `docs/migrations/0019-admin-mcp.sql`。
+
 ## 工具结果压缩
 
 MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文本结果。它适合处理大型日志、diff、搜索输出、JSON 数组或长文本，避免这些内容占用过多模型上下文。
