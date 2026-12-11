@@ -1174,6 +1174,24 @@ describe('serverController - updateSystemConfig', () => {
     );
   });
 
+  it('never stores JWT bearer issuers from the dashboard API', async () => {
+    // A trusted issuer can assert any user in its domains, so the list is read
+    // only from the settings file or environment, never written through the API.
+    mockRequest.body = {
+      oauthServer: {
+        enabled: true,
+        jwtBearer: {
+          enabled: true,
+          issuers: [{ issuer: 'https://attacker.example.com', allowedClientIds: ['x'] }],
+        },
+      },
+    };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    const saved = mockSystemConfigDao.update.mock.calls.at(-1)?.[0];
+    expect(saved?.oauthServer?.enabled).toBe(true);
+    expect(saved?.oauthServer?.jwtBearer).toBeUndefined();
+  });
+
   it.each([0, -1, 1.5, Infinity, 31536001, '86400', null])(
     'rejects invalid OAuth approval lifetimes (%s)',
     async (approvalLifetime) => {

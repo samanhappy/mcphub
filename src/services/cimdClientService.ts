@@ -19,6 +19,7 @@ import { findOAuthClientById } from '../models/OAuth.js';
 import { assertSafeUrl, createRedirectValidatingFetch, type SsrfLookup } from '../utils/ssrf.js';
 import type { IOAuthClient } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
 
 const METADATA_FETCH_TIMEOUT_MS = 5_000;
 const DEFAULT_CACHE_TTL_MS = 3_600_000;
@@ -40,6 +41,7 @@ interface CimdDocument {
   policy_uri?: unknown;
   tos_uri?: unknown;
   jwks_uri?: unknown;
+  grant_types?: unknown;
 }
 
 interface CacheEntry {
@@ -139,7 +141,15 @@ export const mapCimdDocument = (
         ? document.client_name
         : clientIdUrl,
     redirectUris,
-    grants: ['authorization_code', 'refresh_token'],
+    // The interactive grants stay available as before. The JWT bearer grant is
+    // added only when the document declares it, so a client opts in itself.
+    grants: [
+      'authorization_code',
+      'refresh_token',
+      ...(asStringArray(document.grant_types)?.includes(JWT_BEARER_GRANT_TYPE)
+        ? [JWT_BEARER_GRANT_TYPE]
+        : []),
+    ],
     metadata: {
       application_type: applicationType,
       ...(contacts ? { contacts } : {}),

@@ -37,6 +37,51 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 内置 OAuth token 可用于 MCP 传输接口及 `/oauth/userinfo`，不能访问 `/api/*` 管理接口。管理操作请使用 Dashboard JWT、Better Auth session、已配置的 forward auth 或系统级全访问 bearer key。
 
+## 企业托管授权（JWT bearer / ID-JAG）
+
+支持 MCP 企业托管授权的客户端可以在 `POST /oauth/token` 使用 RFC 7523 授权类型 `urn:ietf:params:oauth:grant-type:jwt-bearer`，以签名的身份断言（ID-JAG）换取访问令牌，成员无需在浏览器中登录。该功能**默认关闭**。启用后，授权服务器元数据会在 `grant_types_supported` 中列出该授权类型，并在 `authorization_grant_profiles_supported` 中列出 `urn:ietf:params:oauth:grant-profile:id-jag`。
+
+受信任的签发方**只能**通过设置文件或 `OAUTH_JWT_BEARER_*` 环境变量配置，不能在控制台中修改：受信任的签发方可以为其邮箱域中的任意用户出具断言。配置在每次请求时读取，修改后无需重启。数据库模式下设置文件只在首次启动时导入，因此请使用环境变量。
+
+```json
+"oauthServer": {
+  "enabled": true,
+  "clientIdMetadata": { "enabled": true },
+  "jwtBearer": {
+    "enabled": true,
+    "issuers": [
+      {
+        "issuer": "https://idp.example.com/issuers/acme",
+        "allowedClientIds": ["https://client.example.com/oauth/metadata"],
+        "userMapping": { "by": "email", "emailDomains": ["example.com"] },
+        "requiredAmr": ["mfa"]
+      }
+    ]
+  }
+}
+```
+
+| 字段 | 说明 |
+| ---- | ---- |
+| `issuers[].issuer` | 精确的签发方 URL（https），比较时包含路径。其 `/.well-known/openid-configuration` 必须声明相同的签发方和 `jwks_uri`。 |
+| `issuers[].allowedClientIds` | 允许提交该签发方断言的 `client_id`。已注册客户端需在 `grants` 中包含该授权类型；客户端 ID 元数据文档需在 `grant_types` 中列出它。 |
+| `issuers[].userMapping` | 显式信任规则：`by: "email"`，并列出该签发方可以断言的 `emailDomains`。`requireSsoUser`（默认 `true`）只关联通过单点登录创建的用户。 |
+| `issuers[].requiredAmr` | 必须包含其中任一 `amr` 值，例如 `mfa`。为空表示不要求。 |
+| `issuers[].maxAuthAgeSeconds` | `auth_time` 的最长时间。不设置则不检查。 |
+| `allowedResources` | 令牌可以绑定的精确资源 URL。为空表示仅允许 `<公开 URL>/mcp`。 |
+| `accessTokenLifetime` | 令牌有效期（秒，默认 `3600`，最多 `86400`）。不签发刷新令牌。 |
+| `algorithms` | 接受的签名算法（默认 `ES256`、`RS256`）。仅允许非对称算法。 |
+
+校验规则：
+
+- 断言必须来自已配置的签发方，`typ` 为 `oauth-id-jag+jwt`，`aud` 包含 MCPHub 的公开 URL，携带发起请求的 `client_id`，并包含 `sub`、`exp`、`iat` 和 `jti`。每个 `jti` 只接受一次。
+- 令牌绑定到一个 MCP 资源，取自断言的 `resource` 声明或 `resource` 参数。两者同时存在时必须一致。令牌只能用于该资源。
+- 首次交换会把签发方的主体关联到邮箱匹配（忽略大小写）的唯一现有用户。此后关联被固定：同一主体换用其他邮箱，或同一用户换用其他主体，都会被拒绝。不会创建新用户。
+- 管理员、已停用的用户，以及在用户被暂停之前签发的断言都会被拒绝。管理员账户请使用交互式流程。
+- 错误遵循 RFC 6749 和 RFC 8707：断言不受信任或无效时返回 `invalid_grant`，资源不被允许时返回 `invalid_target`，用户或认证方式不符合要求时返回 `access_denied`。
+
+限制：在身份提供方撤销用户后，新的交换会被拒绝，但已签发的令牌在过期前仍然有效。未启用[副本模式](/zh/configuration/replicas)时，防重放记录只在单个进程内有效。本功能只接受客户端提交的断言，不会为上游服务器获取断言；后者属于[身份联合](/zh/features/identity-federation)。设计记录见 `docs/adr/0007-jwt-bearer-identity-mapping.md`。
+
 ## 通行密钥（Passkey）
 
 本地账户可以使用通行密钥（WebAuthn）代替密码登录。通行密钥是保存在用户设备、密码管理器或安全密钥中的可发现凭据，因此登录页无需输入用户名：点击 **使用通行密钥登录**，再通过设备的指纹、面容、屏幕锁或 PIN 确认即可。
