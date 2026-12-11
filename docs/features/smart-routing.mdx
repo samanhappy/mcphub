@@ -545,6 +545,15 @@ Progressive Disclosure is an optimization feature that reduces token usage when 
     tool text is truncated that many tokens earlier.
   </Accordion>
 
+  <Accordion title="Tag and Server Filtering">
+    `search_tools` (and Code Mode's `tools.search`) supports hard metadata pre-filtering via optional `tags?: string[]` and `servers?: string[]` arguments:
+
+    - **Two-level tag model (`server.tags ∪ tool.tags`)**: Tags configured on a server automatically apply to all of its tools during discovery. Individual tools can also define tool-own tags via the dashboard tool card or `PUT /api/servers/:serverName/tools/:toolName/tags` to slice mixed-domain servers (without propagating upward to the server or sibling tools).
+    - **OR semantics for `tags`, AND with `servers`**: Passing `tags: ["sales", "finance"]` matches any visible tool whose effective tags contain at least one requested tag (case-insensitive, whitespace-normalized; `[]` is treated as unfiltered). Passing `servers` narrows to those server names (supporting `$smart/{group}` exposed aliases); when both are supplied, they intersect.
+    - **Zero-leakage discovery & strict scoping**: When visible tags exist, `search_tools` (and `execute_code`) appends `Available tags: ...` to its description and `SMART_ROUTING_SERVER_DESCRIPTION_MODE=full` annotates servers with `[tags: ...]`. Both tag discovery and filtering run after RBAC, group membership, disabled-tool filtering, and `toolPolicy`. Unmatched tags or servers return empty results with `unmatchedTags` / `unmatchedServers` and `availableTags` guidance instead of silently falling back across domains.
+    - **Incremental embeddings without reconnects**: Server tags are included in the server embedding row and tool-own tags are included in that tool's embedding text (`partial` single-tool update), without reconnecting upstream servers or re-embedding unaffected tools.
+  </Accordion>
+
   <Accordion title="Search Results: Scores, Threshold and Schema Budget">
     Every `search_tools` hit carries a `score`: the cosine similarity between the query and
     the tool (0-1, two decimals), the same value the threshold is compared with. Results are

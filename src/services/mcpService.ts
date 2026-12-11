@@ -983,9 +983,27 @@ const withoutReadOnlyMetadata = (config: ServerConfig | undefined): ServerConfig
     tags: _tags,
     repositoryUrl: _repositoryUrl,
     documentationUrl: _documentationUrl,
+    tools,
     ...rest
   } = config;
-  return rest as ServerConfig;
+  if (!tools) {
+    return rest as ServerConfig;
+  }
+  const strippedTools = Object.fromEntries(
+    Object.entries(tools).flatMap(([toolName, toolConfig]) => {
+      if (!toolConfig || typeof toolConfig !== 'object') {
+        return [[toolName, toolConfig] as const];
+      }
+      const { tags: _toolTags, ...toolRest } = toolConfig;
+      // Drop empty default-only entries so removing the last tool tag matches an absent tools map.
+      const isDefaultOnly =
+        toolRest.enabled !== false && Object.keys(toolRest).every((key) => key === 'enabled');
+      return isDefaultOnly ? [] : ([[toolName, toolRest]] as const);
+    }),
+  );
+  return Object.keys(strippedTools).length > 0
+    ? ({ ...rest, tools: strippedTools } as ServerConfig)
+    : (rest as ServerConfig);
 };
 
 // Refresh a server's own embedding row (tags/description changed) without touching tool rows.
@@ -1068,12 +1086,14 @@ const resolveDescriptionOverride = (
 // lists every parameter to choose what to hide) and reports the configured list.
 const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): Tool => {
   const upstreamDescription = tool.description || '';
+  const toolTags = normalizeTagList(toolConfig?.tags);
 
   return {
     ...tool,
     description: resolveDescriptionOverride(upstreamDescription, toolConfig),
     defaultDescription: upstreamDescription,
     hasDescriptionOverride: hasDescriptionOverride(toolConfig),
+    ...(toolTags.length > 0 ? { tags: toolTags } : {}),
     ...(toolConfig?.hiddenParams?.length ? { hiddenParams: toolConfig.hiddenParams } : {}),
     ...(toolConfig?.disableResultCompression === true ? { disableResultCompression: true } : {}),
     ...(toolConfig?.fileStaging ? { fileStaging: toolConfig.fileStaging } : {}),
@@ -1081,11 +1101,11 @@ const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): 
   };
 };
 
-// Apply any per-tool description override and hidden parameters before the tool
-// text is embedded for Smart Routing search. Deliberately narrower than
-// buildToolWithDescriptionMetadata: only `description` (plus the
-// hasDescriptionOverride marker used by the tool-set hash) and `inputSchema`
-// are touched, so serverInfo.tools (built by
+// Apply any per-tool description override, tags, and hidden parameters before
+// the tool text is embedded for Smart Routing search. Deliberately narrower
+// than buildToolWithDescriptionMetadata: only `description` (plus the
+// hasDescriptionOverride marker used by the tool-set hash), `tags`, and
+// `inputSchema` are touched, so serverInfo.tools (built by
 // normalizeToolForCache/updateServerToolsCache) still never carries `enabled` --
 // preserving the existing invariant that execution gating reads the persisted
 // config directly, not this projection. Without this step, overrides only
@@ -1108,13 +1128,17 @@ const applyDescriptionOverridesForEmbedding = async (
   return tools.map((tool) => {
     const toolConfig = findToolConfig(serverConfig.tools, serverName, tool.name, runtimeNames);
     const visibleTool = applyHiddenParams(tool, toolConfig);
-    return hasDescriptionOverride(toolConfig)
-      ? {
-          ...visibleTool,
-          description: resolveDescriptionOverride(tool.description, toolConfig),
-          hasDescriptionOverride: true,
-        }
-      : visibleTool;
+    const toolTags = normalizeTagList(toolConfig?.tags);
+    return {
+      ...visibleTool,
+      ...(hasDescriptionOverride(toolConfig)
+        ? {
+            description: resolveDescriptionOverride(tool.description, toolConfig),
+            hasDescriptionOverride: true,
+          }
+        : {}),
+      ...(toolTags.length > 0 ? { tags: toolTags } : {}),
+    };
   });
 };
 
@@ -3604,6 +3628,20 @@ export const reconcileReplicaServers = async (
       info.config = next;
       if (!isDeepStrictEqual(normalizeTagList(previous?.tags), normalizeTagList(next.tags))) {
         syncServerMetadataEmbedding(info.name);
+      }
+      if (!isDeepStrictEqual(previous?.tools, next.tools)) {
+        const runtimeNames = info.tools.map((tool) => tool.name);
+        for (const tool of info.tools) {
+          const previousTags = normalizeTagList(
+            findToolConfig(previous?.tools, info.name, tool.name, runtimeNames)?.tags,
+          );
+          const nextTags = normalizeTagList(
+            findToolConfig(next.tools, info.name, tool.name, runtimeNames)?.tags,
+          );
+          if (!isDeepStrictEqual(previousTags, nextTags)) {
+            void syncToolEmbedding(info.name, tool.name);
+          }
+        }
       }
     }
   }

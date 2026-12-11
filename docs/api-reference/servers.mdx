@@ -17,6 +17,7 @@ import { Card, Cards } from 'mintlify';
 <Card title="PUT /api/servers/:serverName/tools/:toolName/description" href="#update-tool-description">Override a tool description.</Card>
 <Card title="DELETE /api/servers/:serverName/tools/:toolName/description" href="#reset-tool-description">Reset a tool description to upstream.</Card>
 <Card title="PUT /api/servers/:serverName/tools/:toolName/hidden-params" href="#hide-tool-parameters">Hide top-level input parameters from models.</Card>
+<Card title="PUT /api/servers/:serverName/tools/:toolName/tags" href="#set-tool-tags">Set tool-level Smart Routing tags.</Card>
 <Card title="Prompts on servers" href="#prompts">Toggle / describe / reset prompts.</Card>
 <Card title="Resources on servers" href="#resources">Toggle / describe / reset resources.</Card>
 <Card title="GET /api/settings" href="#get-settings">Read everything: servers, groups, system config.</Card>
@@ -105,7 +106,7 @@ Adds a new MCP server to the configuration.
     - `enabled` (boolean): Defaults to `true`. Disabled servers stay in the configuration but are not connected.
     - `owner` (string): The owner of the server. Defaults to the current user or `'admin'`.
     - `passthroughHeaders` (string[]): Inbound HTTP header names that should be forwarded to the upstream server.
-    - `tags` (string[]): Labels for organizing the dashboard server list. Metadata only; see [MCP Settings](/configuration/mcp-settings).
+    - `tags` (string[]): Labels for organizing the dashboard server list and filtering tools in Smart Routing (`$smart`). Metadata only; see [MCP Settings](/configuration/mcp-settings).
     - `repositoryUrl` (string): Absolute `http(s)` URL of the server's source repository. Metadata only; rendered as a link on the server card.
     - `documentationUrl` (string): Absolute `http(s)` URL of the server's documentation. Metadata only; rendered as a link on the server card.
     - `oauth`, `proxy`, `options`, `description`: Optional advanced settings — see [MCP Settings](/configuration/mcp-settings).
@@ -301,6 +302,24 @@ Administrators and server owners can change this setting without reconnecting th
 - **Tool name** Supply the bare or server-prefixed name.
 - **Body** `{ "disableResultCompression": true }` bypasses compression for this tool. Use `false` to inherit the global setting.
 - **Response** `data.disableResultCompression` contains the saved boolean. A missing or invalid boolean returns `400`.
+
+### Set Tool Tags
+
+Sets tool-own tags for a specific tool (combined with the parent server's `tags` during Smart Routing `search_tools` filtering). Updates runtime state and incrementally re-embeds only that tool without reconnecting the server.
+
+- **Endpoint**: `/api/servers/:serverName/tools/:toolName/tags`
+- **Method**: `PUT`
+- **Parameters**:
+  - `:serverName` (string, required): The name of the server.
+  - `:toolName` (string, required): The name of the tool, bare or server-prefixed.
+- **Body**:
+  ```json
+  {
+    "tags": ["readonly", "billing"]
+  }
+  ```
+  - `tags` (string[], required): Array of non-empty tags (whitespace-trimmed/collapsed, case-insensitively deduplicated, max 64 characters each). An empty array `[]` clears tool-own tags (server-level tags remain inherited).
+- **Response**: `data.tags` contains the saved normalized array of tool-own tags. A non-array body, non-string element, or tag exceeding 64 characters returns `400`.
 
 ---
 

@@ -1245,11 +1245,15 @@ export const buildToolSetHash = (tools: Tool[], documentPrefix = ''): string => 
   // their (overridden) description to the hash; tools without an override
   // contribute `null` and stay immune to upstream description churn.
   const normalized = tools
-    .map((tool) => ({
-      name: tool.name || '',
-      inputSchema: tool.inputSchema || null,
-      description: tool.hasDescriptionOverride ? (tool.description ?? '') : null,
-    }))
+    .map((tool) => {
+      const tags = normalizeTagList(tool.tags);
+      return {
+        name: tool.name || '',
+        inputSchema: tool.inputSchema || null,
+        description: tool.hasDescriptionOverride ? (tool.description ?? '') : null,
+        ...(tags.length > 0 ? { tags } : {}),
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
   // The document prefix is part of what gets embedded, so changing it must invalidate
   // the stored rows. It only joins the hash when set, so hashes computed before the
@@ -1310,10 +1314,11 @@ const parseEmbeddingMetadata = (metadata: unknown): Record<string, any> | null =
  * @param tools Array of tools to save
  */
 /** The text a tool is embedded from, and stored as its row's text_content. */
-const buildToolSearchableText = (tool: Tool): string =>
+export const buildToolSearchableText = (tool: Tool): string =>
   [
     tool.name,
     tool.description,
+    ...normalizeTagList(tool.tags),
     // Include input schema properties if available
     ...(tool.inputSchema && typeof tool.inputSchema === 'object'
       ? Object.keys(tool.inputSchema).filter((key) => key !== 'type' && key !== 'properties')
@@ -1732,7 +1737,12 @@ const saveToolsAsVectorEmbeddingsInternal = async (
 
         let dimensionsVerifiedCurrent = false;
         let knownCurrentDimensions: number | undefined;
-        if (toolEmbeddings.length === 0 && !serverMetadataStale && serverEmbedding.length > 0) {
+        const targetDimensions = toolEmbeddings[0]?.embedding.length ?? serverEmbedding.length;
+        const shouldCheckLockedDimensions =
+          targetDimensions > 0 &&
+          ((toolEmbeddings.length === 0 && !serverMetadataStale && serverEmbedding.length > 0) ||
+            (options.partial === true && (toolEmbeddings.length > 0 || !serverMetadataStale)));
+        if (shouldCheckLockedDimensions) {
           let lockedDimensions = 0;
           let lockedCheckFailed = false;
           let lockedCheckError: unknown;
@@ -1761,13 +1771,19 @@ const saveToolsAsVectorEmbeddingsInternal = async (
             if (lockedCheckFailed) {
               throw lockedCheckError;
             }
-            if (lockedDimensions > 0 && lockedDimensions !== serverEmbedding.length) {
+            if (lockedDimensions > 0 && lockedDimensions !== targetDimensions) {
+              if (toolEmbeddings.length === 0) {
+                logger.warn(
+                  `[Embedding] [${serverName}] Leaving metadata-only refresh pending on dimension mismatch (${lockedDimensions} -> ${targetDimensions}) to avoid clearing the shared tool index`,
+                );
+                return 'defer_metadata_refresh';
+              }
               logger.warn(
-                `[Embedding] [${serverName}] Leaving metadata-only refresh pending on dimension mismatch (${lockedDimensions} -> ${serverEmbedding.length}) to avoid clearing the shared tool index`,
+                `[Embedding] [${serverName}] Discarding partial tool sync on dimension mismatch (${lockedDimensions} -> ${targetDimensions}) to avoid clearing the shared tool index`,
               );
-              return 'defer_metadata_refresh';
+              return 'discarded';
             }
-            if (lockedDimensions === serverEmbedding.length) {
+            if (lockedDimensions === targetDimensions) {
               dimensionsVerifiedCurrent = true;
             } else {
               // Empty index (`lockedDimensions === 0`): reuse the probe result for initial setup.

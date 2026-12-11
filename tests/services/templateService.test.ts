@@ -805,5 +805,49 @@ describe('templateService', () => {
       });
       expect(imported.staging).toEqual({ adapter: 'ssh' });
     });
+
+    it('preserves per-tool tags on template export and import', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        {
+          name: 'erp',
+          type: 'stdio',
+          command: 'node',
+          args: ['erp.js'],
+          tags: ['enterprise'],
+          tools: {
+            read_order: {
+              enabled: true,
+              tags: ['sales', 'readonly'],
+            },
+          },
+        },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'G', servers: [{ name: 'erp', tools: 'all' }] },
+      ]);
+
+      const exported = await exportTemplate({ name: 'ERP' });
+      expect(exported.servers.erp.tags).toEqual(['enterprise']);
+      expect(exported.servers.erp.tools?.read_order.tags).toEqual(['sales', 'readonly']);
+
+      mockServerDao.findAll.mockResolvedValue([]);
+      mockGroupDao.findByName.mockResolvedValue(null);
+      mockAddServer.mockResolvedValue(undefined);
+
+      const imported = await importTemplate(exported, 'admin');
+      expect(imported.success).toBe(true);
+      expect(mockAddServer).toHaveBeenCalledWith(
+        'erp',
+        expect.objectContaining({
+          tags: ['enterprise'],
+          tools: {
+            read_order: {
+              enabled: true,
+              tags: ['sales', 'readonly'],
+            },
+          },
+        }),
+      );
+    });
   });
 });

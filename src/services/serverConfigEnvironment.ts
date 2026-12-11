@@ -33,8 +33,20 @@ export const expandServerConfig = async <T extends ServerConfig>(config: T): Pro
   } = config;
   validateAuthorizationParams(config.oauth?.authorizationParams);
   // Authorization and catalog metadata are literal and must never be controlled by expansion values.
+  const expanded = replaceEnvVars(transportConfig, await getServerEnvironment(config));
+  if (config.tools && expanded.tools) {
+    expanded.tools = Object.fromEntries(
+      Object.entries(expanded.tools).map(([toolName, toolConfig]) => {
+        const literalTags = config.tools?.[toolName]?.tags;
+        if (!Array.isArray(literalTags) || !toolConfig || typeof toolConfig !== 'object') {
+          return [toolName, toolConfig];
+        }
+        return [toolName, { ...toolConfig, tags: [...literalTags] }];
+      }),
+    );
+  }
   return {
-    ...replaceEnvVars(transportConfig, await getServerEnvironment(config)),
+    ...expanded,
     owner,
     visibility,
     sharedWithUsers,

@@ -1082,7 +1082,19 @@
     "fileStagingStaleParamHint": "Tham số này không còn tồn tại dưới dạng chuỗi trong lược đồ đầu vào. Chọn Không để gỡ bỏ.",
     "fileStagingRestartCwdNotice": "Bật trung chuyển tệp sẽ khởi động lại máy chủ này và chạy mọi tiến trình con stdio trong thư mục trung chuyển của người dùng thay vì thư mục làm việc của hub.",
     "fileStagingSaveSuccess": "Đã cập nhật cài đặt trung chuyển tệp của công cụ",
-    "fileStagingSaveFailed": "Cập nhật cài đặt trung chuyển tệp của công cụ thất bại"
+    "fileStagingSaveFailed": "Cập nhật cài đặt trung chuyển tệp của công cụ thất bại",
+    "tags": "Thẻ",
+    "tagsHelp": "Được Smart Routing ($smart) dùng để lọc search_tools. Thẻ của máy chủ được kế thừa tự động; thêm thẻ tại đây để phân loại riêng từng công cụ.",
+    "tagsPlaceholder": "Thêm thẻ và nhấn Enter",
+    "inheritedFromServer": "Máy chủ",
+    "inheritedTagTooltip": "Kế thừa từ thẻ của máy chủ. Hãy chỉnh sửa thẻ của máy chủ để thay đổi.",
+    "tagAlreadyInherited": "Thẻ \"{{tag}}\" đã được kế thừa từ máy chủ",
+    "tagTooLong": "Thẻ tối đa {{max}} ký tự",
+    "tagsSaveFailed": "Cập nhật thẻ công cụ thất bại",
+    "tagsUpdateSuccess": "Đã cập nhật thẻ công cụ",
+    "removeTag": "Gỡ thẻ {{tag}}",
+    "addTag": "Thêm",
+    "noTags": "Không có thẻ"
   },
   "prompt": {
     "run": "Lấy",

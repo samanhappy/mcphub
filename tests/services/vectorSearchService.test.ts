@@ -85,6 +85,7 @@ jest.mock('openai', () => ({
 
 import {
   buildServerSearchableText,
+  buildToolSearchableText,
   buildToolSetHash,
   clearQueryEmbeddingCache,
   registerFullResyncRequester,
@@ -2860,6 +2861,162 @@ describe('vectorSearchService', () => {
     });
   });
 
+  describe('tool-level tags indexing and partial dimension guard', () => {
+    it('includes tool tags in buildToolSearchableText and leaves untagged text identical', () => {
+      const baseTool = {
+        name: 'erp-query',
+        description: 'Query orders',
+        inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
+      } as any;
+      expect(buildToolSearchableText(baseTool)).toBe('erp-query Query orders id');
+      expect(buildToolSearchableText({ ...baseTool, tags: [] })).toBe('erp-query Query orders id');
+      expect(
+        buildToolSearchableText({
+          ...baseTool,
+          tags: [' Sales ', 'readonly', 'sales'],
+        }),
+      ).toBe('erp-query Query orders Sales readonly id');
+    });
+
+    it('keeps buildToolSetHash unchanged without tool tags and invalidates when tool tags change', () => {
+      const untagged = [
+        {
+          name: 'erp-query',
+          description: 'Query orders',
+          inputSchema: { type: 'object', properties: {} },
+        },
+      ] as any;
+      expect(buildToolSetHash([{ ...untagged[0], tags: [] }] as any)).toBe(
+        buildToolSetHash(untagged),
+      );
+      const tagged = [{ ...untagged[0], tags: ['sales', 'readonly'] }] as any;
+      expect(buildToolSetHash(tagged)).not.toBe(buildToolSetHash(untagged));
+      expect(
+        buildToolSetHash([{ ...untagged[0], tags: [' sales ', 'SALES', 'readonly'] }] as any),
+      ).toBe(buildToolSetHash(tagged));
+    });
+
+    it('re-embeds only the edited tool when partial tool tags change', async () => {
+      mockFindServerById.mockResolvedValue({
+        name: 'redis',
+        description: 'Fast in-memory data store and cache',
+      });
+      mockVectorRepository.saveEmbedding.mockResolvedValue({});
+      mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+        model: 'text-embedding-3-small',
+        text_content: 'redis Fast in-memory data store and cache',
+        hasEmbedding: true,
+      });
+      mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+        { contentId: 'redis:redis-get', textContent: 'redis-get Get a cache value readonly' },
+        { contentId: 'redis:redis-set', textContent: 'redis-set Set a cache value' },
+      ]);
+
+      await saveToolsAsVectorEmbeddings(
+        'redis',
+        [
+          {
+            name: 'redis-get',
+            description: 'Get a cache value',
+            tags: ['readonly', 'cache'],
+            inputSchema: { type: 'object', properties: {} },
+          } as any,
+          {
+            name: 'redis-set',
+            description: 'Set a cache value',
+            inputSchema: { type: 'object', properties: {} },
+          } as any,
+        ],
+        { partial: true },
+      );
+
+      const savedToolCalls = mockVectorRepository.saveEmbedding.mock.calls.filter(
+        (call) => call[0] === 'tool',
+      );
+      expect(savedToolCalls).toHaveLength(1);
+      expect(savedToolCalls[0]).toEqual([
+        'tool',
+        'redis:redis-get',
+        'redis-get Get a cache value readonly cache',
+        expect.any(Array),
+        expect.any(Object),
+        'text-embedding-3-small',
+      ]);
+      expect(mockVectorRepository.deleteStaleToolEmbeddings).not.toHaveBeenCalled();
+    });
+
+    it('discards partial tool sync without clearing the shared index on dimension mismatch', async () => {
+      const fullResyncSpy = jest.fn();
+      registerFullResyncRequester(fullResyncSpy);
+      try {
+        mockGetSmartRoutingConfig.mockResolvedValue({
+          enabled: true,
+          dbUrl: 'postgres://localhost/test',
+          embeddingProvider: 'openai',
+          embeddingModel: 'text-embedding-3-small',
+          llmProviderBaseUrl: 'https://partial-tool-dim-mismatch.example.com/v1',
+          llmProviderApiKey: 'sk-test',
+        });
+        mockEmbeddingCreate.mockResolvedValue({
+          data: [{ embedding: new Array(64).fill(0.2) }],
+        });
+        mockFindServerById.mockResolvedValue({
+          name: 'redis',
+          description: 'Fast in-memory data store and cache',
+        });
+        mockVectorRepository.findEmbeddingStatus.mockResolvedValue({
+          model: 'text-embedding-3-small',
+          text_content: 'redis Fast in-memory data store and cache',
+          hasEmbedding: true,
+        });
+        mockVectorRepository.getToolIdentityByServerNameAndModel.mockResolvedValue([
+          { contentId: 'redis:redis-get', textContent: 'redis-get Get a cache value' },
+        ]);
+        const querySpy = jest.fn(async (sql: string) => {
+          if (sql.includes('format_type')) {
+            return [{ formatted_type: 'vector(100)', atttypmod: 100 }];
+          }
+          if (sql.includes('SELECT atttypmod as dimensions')) {
+            return [{ dimensions: 100 }];
+          }
+          if (sql.includes('GROUP BY dimensions, model')) {
+            return [{ dimensions: 100, model: 'text-embedding-3-small', count: 4 }];
+          }
+          return [];
+        });
+        mockGetAppDataSource.mockReturnValue({
+          isInitialized: true,
+          query: querySpy,
+        });
+
+        await saveToolsAsVectorEmbeddings(
+          'redis',
+          [
+            {
+              name: 'redis-get',
+              description: 'Get a cache value',
+              tags: ['readonly'],
+              inputSchema: { type: 'object', properties: {} },
+            } as any,
+          ],
+          { partial: true },
+        );
+
+        expect(mockVectorRepository.saveEmbedding).not.toHaveBeenCalled();
+        expect(fullResyncSpy).not.toHaveBeenCalled();
+        expect(
+          querySpy.mock.calls
+            .map(([sql]) => String(sql))
+            .some((sql) =>
+              /DELETE FROM vector_embeddings|DROP INDEX|ALTER TABLE|CREATE INDEX/i.test(sql),
+            ),
+        ).toBe(false);
+      } finally {
+        registerFullResyncRequester(null);
+      }
+    });
+  });
+
   it.each([false, true])(
     'paces serialized encoding attempts (transient failure: %s)',
     async (retryFirst) => {
@@ -2903,7 +3060,7 @@ describe('vectorSearchService', () => {
         ]);
         const intervals = attempts.slice(1).map(({ at }, index) => at - attempts[index].at);
         if (retryFirst) expect(intervals.shift()).toBeGreaterThanOrEqual(4000);
-        expect(intervals).toEqual([1000, 1000, 1000]);
+    expect(intervals).toEqual([1000, 1000, 1000]);
       } finally {
         jest.useRealTimers();
       }

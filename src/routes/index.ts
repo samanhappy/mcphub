@@ -44,6 +44,7 @@ import {
   updateServerStaging,
   resetToolDescription,
   updateToolHiddenParams,
+  updateToolTags,
   updateToolResultCompression,
   togglePrompt,
   updatePromptDescription,
@@ -516,6 +517,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/servers/:serverName/tools/:toolName/hidden-params',
     requireServerManage,
     updateToolHiddenParams,
+  );
+  authenticatedRouter.put(
+    '/servers/:serverName/tools/:toolName/tags',
+    requireServerManage,
+    updateToolTags,
   );
   authenticatedRouter.put(
     '/servers/:serverName/tools/:toolName/result-compression',

@@ -82,6 +82,7 @@ import { getServerEnvironment } from '../services/serverConfigEnvironment.js';
 import {
   applyStoredMetadataDocumentMarker,
   normalizeServerConfigForPersistence,
+  normalizeServerTags,
   normalizeToolConfig,
   normalizeTagList,
 } from '../utils/serverConfigPersistence.js';
@@ -2531,6 +2532,96 @@ export const updateToolHiddenParams = async (req: Request, res: Response): Promi
       success: true,
       data: { hiddenParams: tools[configKey]?.hiddenParams ?? [] },
       message: `Tool ${toolName} hidden parameters updated successfully`,
+    });
+  } catch (error) {
+    if (error instanceof ServerConfigValidationError) {
+      res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+};
+
+// Update tool-level tags for a specific server tool. An empty list removes tool-own tags.
+export const updateToolTags = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const serverName = decodeURIComponent(req.params.serverName);
+    const toolName = decodeURIComponent(req.params.toolName);
+    const rawTags: unknown = req.body?.tags;
+
+    if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
+      res.status(400).json({
+        success: false,
+        message: 'Server name and tool name are required',
+      });
+      return;
+    }
+
+    if (!Array.isArray(rawTags)) {
+      res.status(400).json({
+        success: false,
+        message: 'tags must be an array of strings',
+      });
+      return;
+    }
+
+    const normalizedTags = normalizeServerTags(rawTags);
+
+    const server = await loadAuthorizedServer(req, res, serverName);
+    if (!server) {
+      return;
+    }
+
+    const tools: NonNullable<ServerConfig['tools']> = { ...(server.tools || {}) };
+    const configKey = findToolConfigKey(tools, serverName, toolName, liveToolNames(serverName));
+    const { tags: _previous, ...toolConfig } = tools[configKey] ?? { enabled: true };
+    const nextConfig = normalizeToolConfig(
+      configKey,
+      normalizedTags ? { ...toolConfig, tags: normalizedTags } : toolConfig,
+    );
+    if (nextConfig.enabled !== false && Object.keys(nextConfig).every((key) => key === 'enabled')) {
+      delete tools[configKey];
+    } else {
+      tools[configKey] = nextConfig;
+    }
+
+    const result = await getServerDao().updateTools(serverName, tools);
+    if (!result) {
+      res.status(500).json({
+        success: false,
+        message: 'Failed to save settings',
+      });
+      return;
+    }
+
+    await recordAuditEvent(req, {
+      action: 'server.tool.tags.update',
+      targetType: 'server',
+      targetId: serverName,
+      changedFields: ['tools.tags'],
+      detail: { toolName, count: normalizedTags?.length ?? 0 },
+    });
+
+    await runAfterTransactionCommit(() => {
+      const liveServer = getServerByName(serverName);
+      if (liveServer?.config) {
+        liveServer.config = { ...liveServer.config, tools };
+      }
+
+      broadcastToolListChanged();
+      void syncToolEmbedding(serverName, toolName);
+    });
+
+    res.json({
+      success: true,
+      data: { tags: tools[configKey]?.tags ?? [] },
+      message: `Tool ${toolName} tags updated successfully`,
     });
   } catch (error) {
     if (error instanceof ServerConfigValidationError) {
