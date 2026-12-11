@@ -5,6 +5,7 @@ import { GlobalFlags, buildClient, resolveTarget, resolveTargetForPublic } from 
 import { extractFlags } from '../parse-args.js';
 import { green, printJson, printLine, printWarn } from '../output.js';
 import { promptLine } from '../prompts.js';
+import { isDiscoveryDisabledError, notEnabledHint } from './discover.js';
 
 // Local mirrors of the #809 controller's response shape. See
 // `src/controllers/discoveryController.ts` on the implement-issue-809 branch.
@@ -84,6 +85,9 @@ export async function run(
       `/discovery/servers/${encodeURIComponent(name)}/install${typeQuery}`,
     );
   } catch (e) {
+    if (isDiscoveryDisabledError(e)) {
+      throw new CliUsageError(notEnabledHint());
+    }
     if (e instanceof CliApiError && e.status === 404) {
       // Surface the server's message verbatim so the "no 'docker' installation
       // method" hint reaches the user. discoveryController returns it in body.message.
