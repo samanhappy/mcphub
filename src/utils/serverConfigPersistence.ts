@@ -195,6 +195,67 @@ export const readStoredServerTags = (serverName: string, value: unknown): string
   return normalizeServerTags(valid);
 };
 
+const warnedStoredToolTags = new Set<string>();
+
+export const readStoredToolTags = (
+  serverName: string,
+  toolName: string,
+  value: unknown,
+): string[] | undefined => {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  const entries: unknown[] = Array.isArray(value) ? value : [];
+  const valid = entries.filter(
+    (tag): tag is string =>
+      typeof tag === 'string' && normalizeTagText(tag).length <= SERVER_TAG_MAX_LENGTH,
+  );
+  if (!Array.isArray(value) || valid.length !== entries.length) {
+    const warningKey = `${serverName}\u0000${toolName}\u0000${JSON.stringify(value)}`;
+    if (!warnedStoredToolTags.has(warningKey)) {
+      warnedStoredToolTags.add(warningKey);
+      logger.warn(
+        `Ignoring invalid tags for tool "${toolName}" on server "${serverName}": tags must be an array of strings of at most ${SERVER_TAG_MAX_LENGTH} characters`,
+      );
+    }
+  }
+  return normalizeServerTags(valid);
+};
+
+export const readStoredToolsTags = (
+  serverName: string,
+  tools: ServerConfig['tools'] | null | undefined,
+): ServerConfig['tools'] | undefined => {
+  if (!tools || typeof tools !== 'object' || Array.isArray(tools)) {
+    return tools ?? undefined;
+  }
+
+  let changed = false;
+  const sanitizedEntries: Array<[string, ToolConfig]> = [];
+  for (const [toolName, toolConfig] of Object.entries(tools)) {
+    if (
+      !toolConfig ||
+      typeof toolConfig !== 'object' ||
+      Array.isArray(toolConfig) ||
+      toolConfig.tags === undefined
+    ) {
+      sanitizedEntries.push([toolName, toolConfig]);
+      continue;
+    }
+
+    const sanitizedTags = readStoredToolTags(serverName, toolName, toolConfig.tags);
+    changed = true;
+    const { tags: _ignored, ...rest } = toolConfig;
+    sanitizedEntries.push([
+      toolName,
+      sanitizedTags !== undefined ? { ...rest, tags: sanitizedTags } : (rest as ToolConfig),
+    ]);
+  }
+
+  return changed ? Object.fromEntries(sanitizedEntries) : tools;
+};
+
 const normalizeSharedUsers = (value?: string[]): string[] | undefined => {
   const normalized = normalizeStringArray(value);
   return normalized ? Array.from(new Set(normalized)) : undefined;
@@ -581,6 +642,7 @@ export const normalizeToolConfig = (key: string, tool: unknown): ToolConfig => {
   ) {
     throw new ServerConfigValidationError(`tools.${key}.disableResultCompression must be a boolean`);
   }
+  const tags = normalizeServerTags(entry.tags);
   const fileStaging = normalizeToolFileStaging(entry.fileStaging, key);
   if (fileStaging?.enabled) {
     const declared = [...(fileStaging.inputParams ?? []), ...(fileStaging.outputParams ?? [])];
@@ -592,7 +654,15 @@ export const normalizeToolConfig = (key: string, tool: unknown): ToolConfig => {
       );
     }
   }
-  return fileStaging ? { ...entry, fileStaging } : { ...entry };
+  const { tags: _rawTags, ...rest } = entry;
+  const normalized: ToolConfig = { ...rest };
+  if (tags !== undefined) {
+    normalized.tags = tags;
+  }
+  if (fileStaging) {
+    normalized.fileStaging = fileStaging;
+  }
+  return normalized;
 };
 
 /**

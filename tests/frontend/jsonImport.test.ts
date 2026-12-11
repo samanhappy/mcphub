@@ -214,4 +214,40 @@ describe('normalizeImportedServers accepted fields', () => {
     expect(issues).toEqual([]);
     expect(servers[0].config.headers).toEqual({ 'X-Api-Key': 'value' });
   });
+
+  it('normalizes valid tool tags and rejects invalid tool tags on JSON import', () => {
+    const valid = normalizeImportedServers({
+      mcpServers: {
+        erp: {
+          type: 'stdio',
+          command: 'node',
+          args: ['erp.js'],
+          tools: {
+            query: { enabled: true, tags: ['  ReadOnly ', 'readonly', 'finance'] },
+            empty: { enabled: true, tags: ['   '] },
+          },
+        } as any,
+      },
+    });
+    expect(valid.issues).toEqual([]);
+    expect(valid.servers[0].config.tools).toEqual({
+      query: { enabled: true, tags: ['ReadOnly', 'finance'] },
+      empty: { enabled: true },
+    });
+
+    const invalid = normalizeImportedServers({
+      mcpServers: {
+        erp: {
+          type: 'stdio',
+          command: 'node',
+          args: ['erp.js'],
+          tools: {
+            query: { enabled: true, tags: 'readonly' as any },
+          },
+        },
+      },
+    });
+    expect(invalid.servers).toEqual([]);
+    expect(invalid.issues[0].message).toContain('tools.query.tags');
+  });
 });

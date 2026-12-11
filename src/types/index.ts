@@ -654,11 +654,12 @@ export interface ServerConfig {
     {
       enabled: boolean;
       description?: string;
+      tags?: string[];
       hiddenParams?: string[];
       fileStaging?: ToolFileStagingConfig;
       disableResultCompression?: boolean;
     }
-  >; // Tool-specific configurations: enable/disable state, custom description, top-level input parameters hidden from models, optional file staging (#1056)
+  >; // Tool-specific configurations: enable/disable state, custom description, tool-level tags, top-level input parameters hidden from models, optional file staging (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions
   options?: Partial<
@@ -898,6 +899,7 @@ export interface Tool {
   description: string; // Brief description of the tool
   defaultDescription?: string; // Upstream tool description before any MCPHub override is applied
   hasDescriptionOverride?: boolean; // Whether MCPHub is currently overriding the upstream description
+  tags?: string[]; // Tool-own tags (dashboard/API projection and embedding preparation; never sent on MCP tools/list)
   hiddenParams?: string[]; // Configured top-level input parameters hidden from models (dashboard/API projection)
   disableResultCompression?: boolean; // Dashboard/API projection
   fileStaging?: ToolFileStagingConfig; // Configured staging direction for this tool (#1056)

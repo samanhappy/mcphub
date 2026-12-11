@@ -416,6 +416,11 @@ const ServerCard = ({
     onRefresh?.();
   };
 
+  const handleToolTagsUpdate = () => {
+    showToast(t('tool.tagsUpdateSuccess'), 'success');
+    onRefresh?.();
+  };
+
   const handlePromptDescriptionUpdate = (_name: string, _desc: string, options?: { restored?: boolean }) => {
     showToast(
       options?.restored ? t('prompt.restoreDefaultSuccess') : t('prompt.descriptionUpdateSuccess'),
@@ -1163,6 +1168,7 @@ const ServerCard = ({
                     key={index}
                     server={server.name}
                     tool={tool}
+                    serverTags={getServerTagList(server)}
                     isNew={newToolSet.has(upstreamToolName(server.name, tool.name, nameSeparator))}
                     readOnly={!canManage}
                     isStdioServer={isStdioServer}
@@ -1170,6 +1176,7 @@ const ServerCard = ({
                     serverStagingAdapter={serverStagingAdapter}
                     onToggle={handleToolToggle}
                     onDescriptionUpdate={handleToolDescriptionUpdate}
+                    onTagsUpdate={handleToolTagsUpdate}
                     onFileStagingUpdate={onRefresh}
                     cost={cost?.items.find((i) => i.kind === 'tool' && i.name === tool.name)?.cost}
                   />

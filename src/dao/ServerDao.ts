@@ -6,6 +6,7 @@ import { JsonFileBaseDao } from './base/JsonFileBaseDao.js';
 import {
   readStoredMetadataUrl,
   readStoredServerTags,
+  readStoredToolsTags,
   unpackStartOnDemandOptions,
 } from '../utils/serverConfigPersistence.js';
 import {
@@ -193,6 +194,7 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
           : {}),
         id: config.id ?? legacyServerId(name),
         ...(config.tags !== undefined ? { tags: readStoredServerTags(name, config.tags) } : {}),
+        ...(config.tools !== undefined ? { tools: readStoredToolsTags(name, config.tools) } : {}),
         ...(config.repositoryUrl !== undefined
           ? { repositoryUrl: readStoredMetadataUrl(name, 'repositoryUrl', config.repositoryUrl) }
           : {}),

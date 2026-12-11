@@ -1084,7 +1084,19 @@
     "fileStagingStaleParamHint": "此参数已不再作为字符串存在于当前工具输入 schema 中，设为“无”即可移除。",
     "fileStagingRestartCwdNotice": "启用文件暂存会重启此服务器，并使该服务器的每个 stdio 子进程在调用用户的暂存目录（而非 hub 工作目录）中运行。",
     "fileStagingSaveSuccess": "工具文件暂存设置已更新",
-    "fileStagingSaveFailed": "更新工具文件暂存设置失败"
+    "fileStagingSaveFailed": "更新工具文件暂存设置失败",
+    "tags": "标签",
+    "tagsHelp": "供智能路由 ($smart) 的 search_tools 按标签筛选。服务器标签会自动继承；可在此补充工具级标签以进一步细分。",
+    "tagsPlaceholder": "输入工具标签后按 Enter",
+    "inheritedFromServer": "服务器",
+    "inheritedTagTooltip": "继承自服务器标签，请在服务器设置中修改。",
+    "tagAlreadyInherited": "标签“{{tag}}”已从服务器继承",
+    "tagTooLong": "单个标签长度不能超过 {{max}} 个字符",
+    "tagsSaveFailed": "更新工具标签失败",
+    "tagsUpdateSuccess": "工具标签已更新",
+    "removeTag": "移除标签 {{tag}}",
+    "addTag": "添加",
+    "noTags": "暂无标签"
   },
   "prompt": {
     "run": "获取",

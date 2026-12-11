@@ -141,6 +141,7 @@ export interface Tool {
   description: string;
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
+  tags?: string[];
   hiddenParams?: string[];
   disableResultCompression?: boolean;
   fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] };
@@ -269,7 +270,7 @@ export interface ServerConfig {
   // and shut it down automatically after a period of inactivity (stdio only).
   startOnDemand?: boolean;
   idleTimeoutMs?: number; // Milliseconds of inactivity before shutting down (default: 300_000)
-  tools?: Record<string, { enabled: boolean; description?: string; hiddenParams?: string[]; fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] } }>; // Tool-specific configurations with enable/disable state and custom descriptions
+  tools?: Record<string, { enabled: boolean; description?: string; tags?: string[]; hiddenParams?: string[]; fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] } }>; // Tool-specific configurations with enable/disable state and custom descriptions
   staging?: { shared?: boolean; adapter?: 'ssh' }; // File staging trust (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions

@@ -5,6 +5,7 @@ import { ServerConfig } from '../types/index.js';
 import {
   readStoredMetadataUrl,
   readStoredServerTags,
+  readStoredToolsTags,
   unpackStartOnDemandOptions,
   mirrorStartOnDemandIntoOptions,
 } from '../utils/serverConfigPersistence.js';
@@ -392,7 +393,7 @@ export class ServerDaoDbImpl implements ServerDao {
       enableKeepAlive: server.enableKeepAlive,
       keepAliveInterval: server.keepAliveInterval,
       protocolNegotiation: server.protocolNegotiation ?? undefined,
-      tools: server.tools,
+      tools: readStoredToolsTags(server.name, server.tools),
       staging: server.staging,
       prompts: server.prompts,
       resources: server.resources,

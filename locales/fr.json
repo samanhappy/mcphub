@@ -1087,7 +1087,19 @@
     "fileStagingStaleParamHint": "Ce paramètre n'existe plus en tant que chaîne dans le schéma d'entrée. Sélectionnez Aucun pour le retirer.",
     "fileStagingRestartCwdNotice": "L'activation du transit redémarre ce serveur et exécute chaque processus stdio dans le répertoire de transit de l'utilisateur au lieu du répertoire de travail du hub.",
     "fileStagingSaveSuccess": "Paramètres de transit de fichiers de l'outil mis à jour",
-    "fileStagingSaveFailed": "Échec de la mise à jour du transit de fichiers de l'outil"
+    "fileStagingSaveFailed": "Échec de la mise à jour du transit de fichiers de l'outil",
+    "tags": "Étiquettes",
+    "tagsHelp": "Utilisé par Smart Routing ($smart) pour filtrer search_tools. Les étiquettes du serveur sont héritées automatiquement ; ajoutez des étiquettes ici pour affiner par outil.",
+    "tagsPlaceholder": "Ajouter une étiquette et appuyer sur Entrée",
+    "inheritedFromServer": "Serveur",
+    "inheritedTagTooltip": "Héritée des étiquettes du serveur. Modifiez le serveur pour la changer.",
+    "tagAlreadyInherited": "L'étiquette « {{tag}} » est déjà héritée du serveur",
+    "tagTooLong": "Les étiquettes doivent contenir au maximum {{max}} caractères",
+    "tagsSaveFailed": "Échec de la mise à jour des étiquettes de l'outil",
+    "tagsUpdateSuccess": "Étiquettes de l'outil mises à jour",
+    "removeTag": "Retirer l'étiquette {{tag}}",
+    "addTag": "Ajouter",
+    "noTags": "Aucune étiquette"
   },
   "prompt": {
     "run": "Obtenir",

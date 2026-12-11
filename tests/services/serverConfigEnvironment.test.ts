@@ -61,4 +61,22 @@ describe('server configuration environment boundary', () => {
     });
     expect(env.KEY).toBe('literal-${HUB_SECRET}');
   });
+
+  it('keeps server and tool tags literal without expanding environment placeholders', async () => {
+    const config = {
+      owner: 'admin',
+      tags: ['${HUB_SECRET}', 'ops'],
+      tools: {
+        query: {
+          enabled: true,
+          description: 'Desc ${HUB_SECRET}',
+          tags: ['${HUB_SECRET}', 'readonly'],
+        },
+      },
+    };
+    const expanded = await expandServerConfig(config);
+    expect(expanded.tags).toEqual(['${HUB_SECRET}', 'ops']);
+    expect(expanded.tools?.query.tags).toEqual(['${HUB_SECRET}', 'readonly']);
+    expect(expanded.tools?.query.description).toBe('Desc synthetic-hub-secret');
+  });
 });

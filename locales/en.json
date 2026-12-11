@@ -1085,7 +1085,19 @@
     "fileStagingStaleParamHint": "This parameter is no longer present as a string in the tool input schema. Set it to None to remove it.",
     "fileStagingRestartCwdNotice": "Enabling file staging restarts this server and runs every stdio child in the calling user's staging directory instead of the hub working directory.",
     "fileStagingSaveSuccess": "Tool file staging settings updated",
-    "fileStagingSaveFailed": "Failed to update tool file staging settings"
+    "fileStagingSaveFailed": "Failed to update tool file staging settings",
+    "tags": "Tags",
+    "tagsHelp": "Used by Smart Routing ($smart) to scope search_tools. Server tags are inherited automatically; add tool tags here to slice a server further.",
+    "tagsPlaceholder": "Add a tool tag and press Enter",
+    "inheritedFromServer": "Server",
+    "inheritedTagTooltip": "Inherited from the server's tags. Edit server tags to change it.",
+    "tagAlreadyInherited": "Tag \"{{tag}}\" is already inherited from the server",
+    "tagTooLong": "Tags must be at most {{max}} characters",
+    "tagsSaveFailed": "Failed to update tool tags",
+    "tagsUpdateSuccess": "Tool tags updated successfully",
+    "removeTag": "Remove tag {{tag}}",
+    "addTag": "Add",
+    "noTags": "No tags"
   },
   "prompt": {
     "run": "Get",

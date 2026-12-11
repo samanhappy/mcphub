@@ -2,6 +2,7 @@ import {
   normalizeServerConfigForPersistence,
   readStoredMetadataUrl,
   readStoredServerTags,
+  readStoredToolsTags,
 } from './serverConfigPersistence.js';
 import {
   decryptServerSecretRecord,
@@ -170,6 +171,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           const normalized = normalizeServerConfigForPersistence({
             ...config,
             tags: readStoredServerTags(name, config.tags),
+            tools: readStoredToolsTags(name, config.tools),
             repositoryUrl:
               config.repositoryUrl === undefined
                 ? undefined

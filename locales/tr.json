@@ -1081,7 +1081,19 @@
     "fileStagingStaleParamHint": "Bu parametre artık araç giriş şemasında metin olarak bulunmuyor. Kaldırmak için Yok seçin.",
     "fileStagingRestartCwdNotice": "Dosya hazırlamayı etkinleştirmek bu sunucuyu yeniden başlatır ve her stdio alt sürecini hub çalışma dizini yerine çağıran kullanıcının hazırlama dizininde çalıştırır.",
     "fileStagingSaveSuccess": "Araç dosya hazırlama ayarları güncellendi",
-    "fileStagingSaveFailed": "Araç dosya hazırlama ayarları güncellenemedi"
+    "fileStagingSaveFailed": "Araç dosya hazırlama ayarları güncellenemedi",
+    "tags": "Etiketler",
+    "tagsHelp": "Smart Routing ($smart) içinde search_tools kapsamını daraltmak için kullanılır. Sunucu etiketleri otomatik devralınır; aracı ayrıca sınıflandırmak için buraya etiket ekleyin.",
+    "tagsPlaceholder": "Etiket ekleyin ve Enter'a basın",
+    "inheritedFromServer": "Sunucu",
+    "inheritedTagTooltip": "Sunucu etiketlerinden devralındı. Değiştirmek için sunucu etiketlerini düzenleyin.",
+    "tagAlreadyInherited": "\"{{tag}}\" etiketi zaten sunucudan devralınmış",
+    "tagTooLong": "Etiketler en fazla {{max}} karakter olabilir",
+    "tagsSaveFailed": "Araç etiketleri güncellenemedi",
+    "tagsUpdateSuccess": "Araç etiketleri güncellendi",
+    "removeTag": "{{tag}} etiketini kaldır",
+    "addTag": "Ekle",
+    "noTags": "Etiket yok"
   },
   "prompt": {
     "run": "Getir",

@@ -1088,7 +1088,19 @@
     "fileStagingStaleParamHint": "Este parámetro ya no existe como texto en el esquema de entrada. Selecciónalo como Ninguno para quitarlo.",
     "fileStagingRestartCwdNotice": "Habilitar el almacenamiento temporal reinicia este servidor y ejecuta cada proceso hijo stdio en el directorio temporal del usuario en lugar del directorio de trabajo del hub.",
     "fileStagingSaveSuccess": "Configuración de almacenamiento temporal de la herramienta actualizada",
-    "fileStagingSaveFailed": "No se pudo actualizar el almacenamiento temporal de la herramienta"
+    "fileStagingSaveFailed": "No se pudo actualizar el almacenamiento temporal de la herramienta",
+    "tags": "Etiquetas",
+    "tagsHelp": "Usado por Smart Routing ($smart) para filtrar search_tools. Las etiquetas del servidor se heredan automáticamente; agrega etiquetas aquí para segmentar la herramienta.",
+    "tagsPlaceholder": "Agrega una etiqueta y presiona Enter",
+    "inheritedFromServer": "Servidor",
+    "inheritedTagTooltip": "Heredada de las etiquetas del servidor. Edita el servidor para cambiarla.",
+    "tagAlreadyInherited": "La etiqueta \"{{tag}}\" ya se hereda del servidor",
+    "tagTooLong": "Las etiquetas deben tener como máximo {{max}} caracteres",
+    "tagsSaveFailed": "No se pudieron actualizar las etiquetas de la herramienta",
+    "tagsUpdateSuccess": "Etiquetas de la herramienta actualizadas",
+    "removeTag": "Quitar etiqueta {{tag}}",
+    "addTag": "Agregar",
+    "noTags": "Sin etiquetas"
   },
   "prompt": {
     "run": "Obtener",
