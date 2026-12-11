@@ -26,6 +26,11 @@ MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）
 - **安全密钥引用**：客户端密钥严禁以明文写入 PostgreSQL、JSON 或 API 响应，仅持久化 `env:MCPHUB_EE_FED_*` 环境变量引用。
 - **有效期封顶与防回显保护**：网关执行截止时间严格封顶为 `min(入站.exp, 下游.exp)`，禁用重定向与透传头，并拦截下游响应中回显的明文委派 Token。
 
+## 配置教程
+
+- [Keycloak](/zh/features/identity-federation-keycloak)
+- [Casdoor](/zh/features/identity-federation-casdoor)
+
 ## 启用与持久化
 
 企业身份联邦**默认关闭**，不影响既有部署。

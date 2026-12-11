@@ -26,6 +26,11 @@ Core security guarantees:
 - **Safe secret references**: Raw IdP client secrets are never stored in PostgreSQL, JSON files, or API responses—only `env:MCPHUB_EE_FED_*` environment variable references are persisted.
 - **Bounded deadlines & credential echo blocking**: Gateway deadlines clamp to `min(inbound.exp, downstream.exp)`, redirects and passthrough headers are blocked, and responses echoing the literal delegated token are discarded.
 
+## Configuration tutorials
+
+- [Keycloak](/features/identity-federation-keycloak)
+- [Casdoor](/features/identity-federation-casdoor)
+
 ## Activation & Persistence
 
 Enterprise Identity Federation is **disabled by default** so existing deployments are unaffected.
