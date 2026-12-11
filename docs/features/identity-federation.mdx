@@ -1,0 +1,81 @@
+---
+title: 'Enterprise Identity Federation'
+description: 'Opt-in outbound OAuth 2.0 Token Exchange (Keycloak & Casdoor RFC 8693) and Microsoft Entra ID On-Behalf-Of (OBO) for Streamable HTTP MCP servers'
+tag: 'Enterprise'
+---
+
+<Info>
+  Enterprise Identity Federation (outbound token exchange) is available in **MCPHub Enterprise** (`mcphubx`). Community Edition includes Forward Auth (JWKS), OIDC/SSO, OAuth, and per-user personal credentials. See [mcphub.app/pricing](https://mcphub.app/pricing) for edition comparison and licensing details.
+</Info>
+
+## Overview
+
+MCPHub Enterprise adds opt-in **outbound token exchange** so AI platforms, agents, and protected Streamable HTTP MCP servers that share a corporate identity provider can propagate delegated user identity across every hop—without repeated interactive logins or manual per-server credentials.
+
+Three enterprise identity provider profiles are supported:
+
+- **Keycloak 26.2+ (`keycloak_rfc8693`)**: Standards-oriented OAuth 2.0 Token Exchange (RFC 8693, Standard Token Exchange V2).
+- **Casdoor v4.32+ (`casdoor_rfc8693`)**: OAuth 2.0 Token Exchange (RFC 8693) with Casdoor access-token compatibility (`tokenType: "access-token"` and omitted `issued_token_type` handling).
+- **Microsoft Entra ID v2.0 (`entra_obo`, Beta)**: OAuth 2.0 On-Behalf-Of (`urn:ietf:params:oauth:grant-type:jwt-bearer`, `requested_token_use=on_behalf_of`). Validate against a non-production Entra tenant before production rollout.
+
+Core security guarantees:
+
+- **Resource-specific tokens at every hop**: Forward Auth verifies the inbound token (`aud = MCPHub`) and maps `iss + sub` locally; MCPHub exchanges it for a downstream token scoped strictly to the enrolled MCP server's audience and scopes.
+- **Request-scoped isolation, zero token caching**: Connections and tool discovery catalogs live for a single stateless Streamable HTTP request. No cross-request token or catalog reuse occurs across users.
+- **Fail-closed target pinning**: Enrolled servers are bound by stable `server.id` and pinned URL. URL drift, policy changes, exchange failures, or disabled targets fail closed without ever falling back to shared or administrator credentials.
+- **Safe secret references**: Raw IdP client secrets are never stored in PostgreSQL, JSON files, or API responses—only `env:MCPHUB_EE_FED_*` environment variable references are persisted.
+- **Bounded deadlines & credential echo blocking**: Gateway deadlines clamp to `min(inbound.exp, downstream.exp)`, redirects and passthrough headers are blocked, and responses echoing the literal delegated token are discarded.
+
+## Activation & Persistence
+
+Enterprise Identity Federation is **disabled by default** so existing deployments are unaffected.
+
+1. **Database schema (PostgreSQL & JSON)**:
+   - On default Docker / PostgreSQL deployments (`DB_SYNCHRONIZE=true`, the default), the `ee_federation_*` tables are created automatically and idempotently on startup—no manual SQL step is required.
+   - Only when `DB_SYNCHRONIZE=false` is explicitly set (for example, serving replicas or DBA-managed schemas), apply the additive, idempotent migration `docs/ee/migrations/0002-identity-federation.sql` before starting replicas.
+   - On JSON-file deployments (`USE_DB=false`), non-secret policies are stored in `ee-identity-federation.json` alongside `mcp_settings.json`.
+2. **Environment variables**:
+   Export client secrets under the `MCPHUB_EE_FED_` prefix and enable the feature:
+   ```bash
+   export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
+   export MCPHUB_EE_FED_KC_CLIENT_SECRET="<keycloak-client-secret>"
+   # or for Microsoft Entra ID:
+   export MCPHUB_EE_FED_ENTRA_CLIENT_SECRET="<entra-client-secret>"
+   ```
+3. **Configure Forward Auth**:
+   Enable [Forward Auth (JWKS)](/features/authentication) with the same `issuer` and `audience` (`hubAudience`) as your federation provider.
+
+## Provider Setup
+
+### Keycloak 26.2+ (`keycloak_rfc8693`)
+
+- Enable `"standard.token.exchange.enabled": "true"` on confidential clients (`agent` and `mcphub`).
+- Set `fullScopeAllowed: false` and attach explicit `oidc-audience-mapper` client scopes so Token B targets MCPHub exclusively and Token C targets the downstream MCP server exclusively.
+- Ensure `sub` (`basic` / `oidc-sub-mapper`) and `preferred_username` mappers are attached so Forward Auth can identify users.
+- **Upscoping protection**: Keycloak 26.2+ permits requesting optional client scopes even when absent from `subject_token`. MCPHub blocks implicit upscoping both at configuration validation time (`targetScopes ⊆ inboundScopes`) and at request time (`targetScopes ⊆ grant.scope`).
+- Supports both `client_secret_post` and RFC 6749 §2.3.1 URL-encoded `client_secret_basic`.
+
+### Casdoor v4.32+ (`casdoor_rfc8693`)
+
+- Configure distinct Casdoor applications for the upstream Agent, MCPHub, and downstream MCP server (`aud` uses the target application's client ID).
+- Configure Forward Auth with `usernameClaim: "name"` to match Casdoor access tokens.
+- Casdoor `v4.32.0` omits `issued_token_type` in exchange responses and identifies access tokens via the signed `tokenType: "access-token"` claim; `casdoor_rfc8693` enforces this explicitly without relaxing Keycloak's strict RFC 8693 checks.
+
+### Microsoft Entra ID v2.0 (`entra_obo`, Beta)
+
+- Configure single-tenant app registrations with `accessTokenAcceptedVersion: 2` (`ver: "2.0"`), issuer `https://login.microsoftonline.com/<tenantId>/v2.0`, and consented delegated permissions (`scp`) from MCPHub to each downstream MCP server API.
+- Because Entra ID emits pairwise `sub` values per application, MCPHub verifies cross-hop user identity continuity via `oid` + `tid` and rejects app-only tokens (`roles` without `scp`).
+- Entra OBO errors such as missing consent (`AADSTS65001`) or Conditional Access / MFA challenges (`AADSTS50076`) fail closed with non-sensitive structured audit reason codes.
+
+## Administration, Diagnostics & Safe Pause
+
+Manage identity providers and enrolled Streamable HTTP servers in **System → Identity Federation** (`/identity-federation`, protected by `system.config.manage`):
+
+- **Providers tab**: Configure Keycloak, Casdoor, or Entra ID providers, inspect `env:MCPHUB_EE_FED_*` secret resolution status, and run one-click **Diagnose** preflight checks (secret presence, Forward Auth alignment, protocol checks, and OIDC discovery reachability).
+- **Enrolled Servers tab**: Bind Streamable HTTP servers by stable ID, edit pinned URL / audience / scopes, inspect **URL Drift Detected** badges, and use **Pause / Resume** (`enabled = false`) to halt federated access safely (fail-closed) without un-enrolling the server.
+
+### Disabling or Rolling Back
+
+- To pause a single server safely without reverting it to a shared connection, click **Pause** (`target.enabled = false`) in the Dashboard.
+- Before setting `MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=false` and restarting, disable or mark enrolled MCP servers `private`.
+- Because `0002-identity-federation.sql` is purely additive, rolling back requires no destructive database changes.

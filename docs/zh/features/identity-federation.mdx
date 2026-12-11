@@ -1,0 +1,81 @@
+---
+title: '企业身份联邦（Identity Federation）'
+description: '面向 Streamable HTTP MCP Server 的可选出站 OAuth 2.0 Token Exchange（Keycloak / Casdoor RFC 8693）与 Microsoft Entra ID On-Behalf-Of（OBO）'
+tag: '企业版'
+---
+
+<Info>
+  企业身份联邦（出站换票）是 **MCPHub Enterprise（`mcphubx`）** 的企业版能力。社区版包含 Forward Auth（JWKS）、OIDC/SSO、OAuth 与用户级个人凭据。版本对比与商业授权说明请访问 [mcphub.app/pricing](https://mcphub.app/pricing)。
+</Info>
+
+## 概述
+
+MCPHub Enterprise 提供可选开启的**出站 Token 交换（Token Exchange）**能力：当企业 AI 平台 / Agent、MCPHub 与受保护的 Streamable HTTP MCP Server 共用同一企业身份提供商（IdP）时，用户身份可以安全地逐跳传递至下游 MCP Server，无需重复登录或手动维护每服务个人凭据。
+
+当前支持三种企业身份提供商配置：
+
+- **Keycloak 26.2+（`keycloak_rfc8693`）**：面向标准的 OAuth 2.0 Token Exchange（RFC 8693，Standard Token Exchange V2）。
+- **Casdoor v4.32+（`casdoor_rfc8693`）**：OAuth 2.0 Token Exchange（RFC 8693），内置 Casdoor 访问令牌兼容校验（`tokenType: "access-token"` 与允许省略 `issued_token_type`）。
+- **Microsoft Entra ID v2.0（`entra_obo`，Beta）**：OAuth 2.0 On-Behalf-Of（`urn:ietf:params:oauth:grant-type:jwt-bearer`，`requested_token_use=on_behalf_of`）。生产启用前建议先在非生产 Entra 租户中验证。
+
+核心安全保障：
+
+- **逐跳资源受众隔离**：入站由 Forward Auth 校验面向 MCPHub 的 Token B 并映射本地用户；出站由 MCPHub 向 IdP 换取仅面向目标 MCP Server 受众与作用域的 Token C。
+- **请求级隔离、零跨请求缓存**：下游连接与工具发现目录均按单次 Stateless Streamable HTTP 请求隔离，绝不跨用户复用 Token 或工具目录。
+- **Fail-Closed 目标钉扎**：已纳管 Server 按稳定 `server.id` 与 URL 钉扎；出现 URL 漂移、策略变更、换票失败或目标暂停时一律拒绝，绝不回退到共享或管理员凭据。
+- **安全密钥引用**：客户端密钥严禁以明文写入 PostgreSQL、JSON 或 API 响应，仅持久化 `env:MCPHUB_EE_FED_*` 环境变量引用。
+- **有效期封顶与防回显保护**：网关执行截止时间严格封顶为 `min(入站.exp, 下游.exp)`，禁用重定向与透传头，并拦截下游响应中回显的明文委派 Token。
+
+## 启用与持久化
+
+企业身份联邦**默认关闭**，不影响既有部署。
+
+1. **数据库表结构（PostgreSQL / JSON）**：
+   - **默认 Docker / PostgreSQL 部署（`DB_SYNCHRONIZE` 未设为 `false`）**：开启开关后应用启动会自动幂等建表（`ee_federation_*`），**无需手动执行 SQL**。
+   - **仅当显式配置 `DB_SYNCHRONIZE=false` 时**（如多副本集群或 DBA 托管迁移）：启动副本前需先幂等执行增量迁移脚本 `docs/ee/migrations/0002-identity-federation.sql`。
+   - **JSON 文件模式（`USE_DB=false`）**：非敏感策略会自动持久化在与 `mcp_settings.json` 同目录的 `ee-identity-federation.json` 中。
+2. **环境变量配置**：
+   使用 `MCPHUB_EE_FED_` 前缀导出客户端密钥并开启特性开关：
+   ```bash
+   export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
+   export MCPHUB_EE_FED_KC_CLIENT_SECRET="<keycloak-client-secret>"
+   # 或 Microsoft Entra ID：
+   export MCPHUB_EE_FED_ENTRA_CLIENT_SECRET="<entra-client-secret>"
+   ```
+3. **配置 Forward Auth**：
+   开启 [Forward Auth（JWKS）](/zh/features/authentication)，并确保其 `issuer` 与 `audience`（`hubAudience`）与联邦 Provider 保持一致。
+
+## 身份提供商配置要点
+
+### Keycloak 26.2+（`keycloak_rfc8693`）
+
+- 在机密客户端（`agent` 与 `mcphub`）上开启 `"standard.token.exchange.enabled": "true"`。
+- 关闭 `fullScopeAllowed`，通过显式 `oidc-audience-mapper` Client Scopes 确保 Token B 仅面向 MCPHub、Token C 仅面向目标下游 MCP Server。
+- 确保客户端包含 `sub`（`basic` / `oidc-sub-mapper`）与 `preferred_username` 映射，以便 Forward Auth 识别用户。
+- **防提权（Upscoping）保护**：Keycloak 26.2+ 默认允许客户端请求未包含在 `subject_token` 中的可选 Scope。MCPHub 在配置校验期（`targetScopes ⊆ inboundScopes`）与请求期（`targetScopes ⊆ grant.scope`）双重拦截隐式扩权。
+- 同时支持 `client_secret_post` 与符合 RFC 6749 §2.3.1 URL 编码规范的 `client_secret_basic`。
+
+### Casdoor v4.32+（`casdoor_rfc8693`）
+
+- 为上游 Agent、MCPHub 与下游 MCP Server 分别配置独立的 Casdoor 应用（`aud` 使用目标应用的 Client ID）。
+- Forward Auth 配置 `usernameClaim: "name"` 以匹配 Casdoor 访问令牌声明。
+- Casdoor `v4.32.0` 在换票响应中省略 `issued_token_type`，并通过签名后的 `tokenType: "access-token"` 标识访问令牌；`casdoor_rfc8693` 显式校验该声明且不放宽 Keycloak 的严格 RFC 8693 校验。
+
+### Microsoft Entra ID v2.0（`entra_obo`，Beta）
+
+- 配置单租户应用注册并设置 `accessTokenAcceptedVersion: 2`（`ver: "2.0"`），Issuer 为 `https://login.microsoftonline.com/<tenantId>/v2.0`，并为 MCPHub 到目标下游 API 的委派权限（`scp`）授予同意。
+- 由于 Entra ID 按应用生成不同的 pairwise `sub`，MCPHub 通过 **`oid + tid`** 校验跨跳主体一致性，并拒绝仅含 `roles` 而无 `scp` 的 app-only Token。
+- 缺少同意（`AADSTS65001`）或条件访问/MFA 挑战（`AADSTS50076`）等错误会 fail-closed，并在审计日志中记录脱敏的结构化原因码。
+
+## 控制台管理、诊断与安全暂停
+
+管理员可在 **系统 → 身份联邦（`/identity-federation`）** 中管理配置（受 `system.config.manage` 权限保护）：
+
+- **身份提供商（IdP）标签页**：新增/编辑 Keycloak、Casdoor 或 Entra ID Provider，查看 `env:MCPHUB_EE_FED_*` 密钥解析状态，并一键执行**运行诊断**（预检密钥存在性、Forward Auth 对齐、协议检查与 OIDC Discovery 连通性）。
+- **已纳管 MCP Server 标签页**：按稳定 ID 纳管 Streamable HTTP Server、编辑钉扎 URL/受众/作用域、查看**检测到 URL 漂移**告警，并可通过**暂停 / 恢复**（`enabled = false`）安全暂停单个 Server 的联邦访问（保持 fail-closed）而无需移除纳管。
+
+### 禁用与回滚
+
+- 若需临时暂停单个受保护 Server，请在控制台点击**暂停**（`target.enabled = false`），切勿直接移除纳管导致其退化为共享连接。
+- 在设置 `MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=false` 重启前，请先禁用或将已纳管的 MCP Server 设为 `private`。
+- `0002-identity-federation.sql` 为纯增量迁移，版本回滚无需破坏性数据库变更。

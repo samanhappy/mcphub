@@ -36,6 +36,7 @@
               "features/oauth",
               "features/authentication",
               "features/rbac",
+              "features/identity-federation",
               "features/monitoring",
               "features/cli"
             ]
@@ -89,6 +90,7 @@
               "zh/features/oauth",
               "zh/features/authentication",
               "zh/features/rbac",
+              "zh/features/identity-federation",
               "zh/features/monitoring",
               "zh/features/cli"
             ]
