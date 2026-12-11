@@ -204,6 +204,40 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       }
     }
 
+    if (normalizedConfig.tools && typeof normalizedConfig.tools === 'object') {
+      let toolTagError: string | undefined;
+      const sanitizedTools: NonNullable<ServerConfig['tools']> = {};
+      for (const [toolName, toolConfig] of Object.entries(normalizedConfig.tools)) {
+        if (!toolConfig || typeof toolConfig !== 'object' || Array.isArray(toolConfig)) {
+          sanitizedTools[toolName] = toolConfig;
+          continue;
+        }
+        const rawToolTags: unknown = (toolConfig as { tags?: unknown }).tags;
+        if (rawToolTags === undefined) {
+          sanitizedTools[toolName] = toolConfig;
+          continue;
+        }
+        if (!Array.isArray(rawToolTags) || !rawToolTags.every((tag) => typeof tag === 'string')) {
+          toolTagError = `"tools.${toolName}.tags" must be an array of strings.`;
+          break;
+        }
+        const toolTags = normalizeTags(rawToolTags);
+        const tooLong = toolTags.find((tag) => tag.length > SERVER_TAG_MAX_LENGTH);
+        if (tooLong) {
+          toolTagError = `tool "${toolName}" tag "${tooLong}" is longer than ${SERVER_TAG_MAX_LENGTH} characters.`;
+          break;
+        }
+        const { tags: _ignored, ...restToolConfig } = toolConfig;
+        sanitizedTools[toolName] =
+          toolTags.length > 0 ? { ...restToolConfig, tags: toolTags } : restToolConfig;
+      }
+      if (toolTagError) {
+        issues.push({ name, message: toolTagError });
+        continue;
+      }
+      normalizedConfig.tools = sanitizedTools;
+    }
+
     for (const field of ['repositoryUrl', 'documentationUrl'] as const) {
       const value = config[field];
       if (value === undefined) {

@@ -78,4 +78,24 @@ describe('server configuration environment boundary', () => {
     expect(expanded.credentialTemplate).toEqual(credentialTemplate);
     expect(expanded.headers?.['X-Static']).toBe('synthetic-hub-secret');
   });
+
+  it('keeps server and tool tags literal without expanding environment placeholders', async () => {
+    const config = {
+      owner: 'admin',
+      headers: { 'X-Connection': '${HUB_SECRET}' },
+      tags: ['${HUB_SECRET}', 'ops'],
+      tools: {
+        query: {
+          enabled: true,
+          description: 'Desc ${HUB_SECRET}',
+          tags: ['${HUB_SECRET}', 'readonly'],
+        },
+      },
+    };
+    const expanded = await expandServerConfig(config);
+    expect(expanded.tags).toEqual(['${HUB_SECRET}', 'ops']);
+    expect(expanded.tools?.query.tags).toEqual(['${HUB_SECRET}', 'readonly']);
+    expect(expanded.tools?.query.description).toBe('Desc synthetic-hub-secret');
+    expect(expanded.headers?.['X-Connection']).toBe('synthetic-hub-secret');
+  });
 });

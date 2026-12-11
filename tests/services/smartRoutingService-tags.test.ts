@@ -1129,6 +1129,13 @@ describe('smartRoutingService tag and server metadata filtering', () => {
           tags: ['sales', 'migration'],
         }),
       ]);
+
+      // Server-level tag filter also matches the same tool via union inheritance without duplicating tags.
+      const serverTagRes = await handleSearchToolsRequest('sync', 10, 'sess-1', undefined, {
+        tags: ['sales'],
+      });
+      const serverTagPayload = parseSearchPayload(serverTagRes);
+      expect(serverTagPayload.tools.map((t: any) => t.name)).toEqual(['lazy-crm::lazy-crm::sync']);
     });
   });
 });

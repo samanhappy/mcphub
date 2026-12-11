@@ -3,7 +3,10 @@ import { ServerConfig, ServerInfo } from '../../src/types/index.js';
 import { hasConnectionRelevantChange } from '../../src/utils/connectionRelevantConfig.js';
 import {
   applyStoredMetadataDocumentMarker,
+  normalizeToolConfig,
   readStoredServerTags,
+  readStoredToolTags,
+  readStoredToolsTags,
   readStoredMetadataUrl,
 } from '../../src/utils/serverConfigPersistence.js';
 import { logger } from '../../src/utils/logger.js';
@@ -915,5 +918,72 @@ describe('applyStoredMetadataDocumentMarker', () => {
     );
 
     expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+});
+
+describe('tool-level tags persistence and tolerant reads', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('normalizes and deduplicates tool tags and drops empty arrays in normalizeToolConfig', () => {
+    expect(
+      normalizeToolConfig('query', {
+        enabled: true,
+        tags: ['  ReadOnly ', 'finance', 'readonly', '  bill   pay '],
+      }),
+    ).toEqual({
+      enabled: true,
+      tags: ['ReadOnly', 'finance', 'bill pay'],
+    });
+
+    expect(normalizeToolConfig('query', { enabled: true, tags: ['   ', ''] })).toEqual({
+      enabled: true,
+    });
+
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'stdio',
+        command: 'node',
+        args: ['srv.js'],
+        tools: {
+          query: { enabled: true, tags: [' Sales ', 'sales'] },
+        },
+      }).tools,
+    ).toEqual({
+      query: { enabled: true, tags: ['Sales'] },
+    });
+  });
+
+  it('rejects non-array, non-string, and over-limit tool tags', () => {
+    expect(() =>
+      normalizeToolConfig('query', { enabled: true, tags: 'readonly' }),
+    ).toThrow(/array of strings/);
+    expect(() =>
+      normalizeToolConfig('query', { enabled: true, tags: [123] }),
+    ).toThrow(/array of strings/);
+    expect(() =>
+      normalizeToolConfig('query', { enabled: true, tags: ['a'.repeat(65)] }),
+    ).toThrow(/at most 64 characters/);
+  });
+
+  it('sanitizes malformed stored tool tags with a deduplicated warning while keeping sibling fields', () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(readStoredToolTags('erp', 'query', ['valid', 42, 'a'.repeat(65)])).toEqual(['valid']);
+    expect(readStoredToolTags('erp', 'query', ['valid', 42, 'a'.repeat(65)])).toEqual(['valid']);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    expect(
+      readStoredToolsTags('erp', {
+        query: { enabled: false, description: 'Query', tags: ['  ops ', 'a'.repeat(70) as any] },
+        emptyTags: { enabled: true, tags: ['   '] },
+      }),
+    ).toEqual({
+      query: { enabled: false, description: 'Query', tags: ['ops'] },
+      emptyTags: { enabled: true },
+    });
+
+    expect(readStoredToolsTags('erp', null)).toBeUndefined();
   });
 });
