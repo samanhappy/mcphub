@@ -1111,11 +1111,15 @@
   },
   "settings": {
     "mcpEvents": {
+      "relayUrl": "Webhook relay URL",
+      "modeOff": "Off",
+      "modeDirect": "Trusted direct delivery",
+      "modeRelay": "Relay through MCPHub",
       "title": "MCP Events",
-      "description": "Manage direct Webhook delivery and event subscriptions.",
+      "description": "Manage Webhook delivery and event subscriptions.",
       "enabled": "Enable MCP Events",
       "authorizationUrl": "Delivery authorization URL",
-      "trustedServers": "Trusted upstream servers",
+      "trustedServers": "Webhook delivery by upstream",
       "noServers": "No upstream servers available.",
       "callbackOrigins": "Allowed callback origins",
       "callbackOriginsHelp": "Enter exact HTTPS origins, one per line.",

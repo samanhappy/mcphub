@@ -13,6 +13,7 @@ import {
   checkMcpEventDelivery,
   deleteMcpEventSubscription,
   getMcpEventsManagement,
+  receiveMcpEventRelay,
   updateMcpEventsSettings,
 } from '../controllers/mcpEventsController.js';
 import { managePersonalOAuth } from '../controllers/personalOAuthController.js';
@@ -25,6 +26,7 @@ import {
   updateUserCredential,
 } from '../controllers/credentialBindingController.js';
 import express from 'express';
+import { maxMcpEventBytes } from '../services/mcpEventWebhook.js';
 import { check } from 'express-validator';
 import config from '../config/index.js';
 import {
@@ -320,6 +322,12 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/readyz', readinessCheck);
   app.get('/metrics', metrics);
   app.post(`${config.basePath}/events/authorize`, mcpEventDeliveryRateLimiter, checkMcpEventDelivery);
+  app.post(
+    `${config.basePath}/events/relay/:relay`,
+    mcpEventDeliveryRateLimiter,
+    express.raw({ type: 'application/json', inflate: false, limit: maxMcpEventBytes }),
+    receiveMcpEventRelay,
+  );
 
   // Hosted data-plane webhook ingress. HMAC-authenticated by INTERNAL_API_SECRET.
   app.post('/internal/v1/events', hostedInternalEventRateLimiter, receiveHostedInternalEvent);

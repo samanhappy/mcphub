@@ -1107,11 +1107,15 @@
   },
   "settings": {
     "mcpEvents": {
+      "relayUrl": "Webhook aktarma URL’si",
+      "modeOff": "Kapalı",
+      "modeDirect": "Güvenilen doğrudan teslimat",
+      "modeRelay": "MCPHub üzerinden aktar",
       "title": "MCP Etkinlikleri",
-      "description": "Doğrudan webhook teslimatını ve etkinlik aboneliklerini yönetin.",
+      "description": "Webhook teslimatını ve etkinlik aboneliklerini yönetin.",
       "enabled": "MCP Etkinliklerini etkinleştir",
       "authorizationUrl": "Teslimat yetkilendirme URL’si",
-      "trustedServers": "Güvenilen kaynak sunucular",
+      "trustedServers": "Kaynak sunucuya göre webhook teslimatı",
       "noServers": "Kullanılabilir kaynak sunucu yok.",
       "callbackOrigins": "İzin verilen geri çağırma kaynakları",
       "callbackOriginsHelp": "Her satıra bir tam HTTPS kaynağı girin.",

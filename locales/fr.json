@@ -1113,11 +1113,15 @@
   },
   "settings": {
     "mcpEvents": {
+      "relayUrl": "URL de relais des webhooks",
+      "modeOff": "Désactivé",
+      "modeDirect": "Livraison directe de confiance",
+      "modeRelay": "Relayer via MCPHub",
       "title": "Événements MCP",
-      "description": "Gérez la livraison directe par webhook et les abonnements aux événements.",
+      "description": "Gérez la livraison par webhook et les abonnements aux événements.",
       "enabled": "Activer les événements MCP",
       "authorizationUrl": "URL de vérification des droits de livraison",
-      "trustedServers": "Serveurs amont de confiance",
+      "trustedServers": "Livraison des webhooks par serveur",
       "noServers": "Aucun serveur amont disponible.",
       "callbackOrigins": "Origines de rappel autorisées",
       "callbackOriginsHelp": "Saisissez une origine HTTPS exacte par ligne.",

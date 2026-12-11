@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
+import type * as undici from 'undici';
 import { createMcpHandler, McpError, Server } from '@modelcontextprotocol/server';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { LegacyMcpClient } from '../../src/clients/legacyMcpClient.js';
@@ -12,6 +13,7 @@ import {
   checkMcpEventDelivery,
   deleteMcpEventSubscription,
   getMcpEventsManagement,
+  receiveMcpEventRelay,
 } from '../../src/controllers/mcpEventsController.js';
 import { clearMcpEventSubscriptions } from '../../src/services/mcpEventsService.js';
 import { z } from 'zod';
@@ -31,6 +33,7 @@ import { initOAuthServer } from '../../src/services/oauthServerService.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import type { McpSettings } from '../../src/types/index.js';
+import { withMcpEventNameHeader } from '../../src/utils/mcpEventHeaders.js';
 import {
   mcpConnectionRateLimiter,
   mcpEventDeliveryRateLimiter,
@@ -50,6 +53,8 @@ const serverId = 'e39308a1-4189-4dd4-bcdd-2ebcac86d29d';
 const oauthUser = { username: 'events-subscriber', password: 'fixture-password' };
 const callbackAddress = 'https://receiver.example.test/callback';
 const authorizationAddress = 'https://hub.example.test/events/authorize';
+const relayAddress = 'https://hub.example.test/events/relay';
+const relayReceiver = 'https://93.184.216.34/callback';
 const upstreamAddress = 'https://upstream.example.test/mcp';
 const upstreamAuth = 'Bearer synthetic-upstream-credential';
 const grantExtension = 'io.mcphub/events-delivery-authorization';
@@ -102,7 +107,10 @@ const capabilities = { events: {}, extensions: { [extension]: {} } };
 const eventDefinition = {
   name: eventName,
   delivery: ['webhook'],
-  inputSchema: { type: 'object', properties: {} },
+  inputSchema: {
+    type: 'object',
+    properties: { region: { type: 'string', 'x-mcp-header': 'Region' } },
+  },
   payloadSchema: {
     type: 'object',
     required: ['message'],
@@ -124,14 +132,15 @@ function makeUpstream(
   isAuthorized: (token: string) => Promise<boolean>,
   beforeGrant?: (token: string) => Promise<void>,
   beforeCancel?: () => Promise<void>,
+  relayBase?: string,
 ) {
-  let subscription: { key: Buffer; expiresAt: number; token: string } | undefined;
+  let subscription: { key: Buffer; expiresAt: number; token?: string; url: string } | undefined;
   const pendingRetries = new Map<string, SyntheticEvent>();
   const subscriptionId = 'prototype-subscription';
-  const post = (body: object, id: string, key: Buffer) => {
+  const post = (url: string, body: object, id: string, key: Buffer) => {
     const json = JSON.stringify(body);
     const timestamp = String(Math.floor(Date.now() / 1000));
-    return fetch(callbackUrl, {
+    return fetch(url, {
       method: 'POST',
       redirect: 'error',
       headers: {
@@ -150,7 +159,11 @@ function makeUpstream(
     async () => {
       const server = new Server(
         { name: 'synthetic-events', version: '1.0.0' },
-        { capabilities: { extensions: { [extension]: {}, [grantExtension]: {} } } },
+        {
+          capabilities: {
+            extensions: relayBase ? { [extension]: {} } : { [extension]: {}, [grantExtension]: {} },
+          },
+        },
       );
       server.setRequestHandler('events/list', listSchema, async () => ({
         events: [eventDefinition],
@@ -159,44 +172,66 @@ function makeUpstream(
         'events/unsubscribe',
         {
           params: z.object({
-            _meta: z.object({ [grantExtension]: z.object({ grantHashes: z.array(z.string()) }) }),
+            delivery: z.object({ url: z.string() }),
+            _meta: z
+              .object({
+                [grantExtension]: z.object({ grantHashes: z.array(z.string()) }).optional(),
+              })
+              .optional(),
           }),
         },
         async (params) => {
           await beforeCancel?.();
-          if (
-            subscription &&
-            params._meta[grantExtension].grantHashes.includes(
-              createHash('sha256').update(subscription.token).digest('hex'),
-            )
-          )
-            subscription = undefined;
+          if (subscription) {
+            const match = subscription.token
+              ? params._meta?.[grantExtension]?.grantHashes.includes(
+                  createHash('sha256').update(subscription.token).digest('hex'),
+                )
+              : subscription.url === `${relayBase}${new URL(params.delivery.url).pathname}`;
+            if (match) subscription = undefined;
+          }
           return {};
         },
       );
       server.setRequestHandler(
         'events/subscribe',
         {
-          params: subscribeParams.extend({ _meta: z.object({ [grantExtension]: grantSchema }) }),
+          params: subscribeParams.extend({
+            _meta: z.object({ [grantExtension]: grantSchema.optional() }).optional(),
+            ttlMs: z.number().optional(),
+            cursor: z.string().nullable().optional(),
+          }),
         },
         async (params) => {
-          if (params.delivery.url !== callbackAddress)
-            throw new McpError(-32602, 'Unexpected callback');
+          const grant = params._meta?.[grantExtension];
+          const url = relayBase
+            ? `${relayBase}${new URL(params.delivery.url).pathname}`
+            : callbackUrl;
+          if (
+            relayBase
+              ? grant || !params.delivery.url.startsWith(`${relayAddress}/`)
+              : !grant || params.delivery.url !== callbackAddress
+          ) {
+            throw new McpError(-32602, 'Unexpected upstream subscription contract');
+          }
           const key = Buffer.from(params.delivery.secret.slice('whsec_'.length), 'base64');
           if (key.length < 24 || key.length > 64) throw new McpError(-32602, 'Invalid secret');
+          if (relayBase && key.equals(secret))
+            throw new McpError(-32602, 'Subscriber secret leaked');
           const challenge = randomBytes(24).toString('hex');
-          const response = await post({ type: 'verification', challenge }, challenge, key);
+          const response = await post(url, { type: 'verification', challenge }, challenge, key);
           if (!response.ok || (await response.json()).challenge !== challenge) {
             throw new McpError(-32602, 'Callback verification failed');
           }
-          const grant = params._meta[grantExtension];
-          await beforeGrant?.(grant.token);
-          const expiresAt = Date.parse(grant.expiresAt);
-          subscription = { key, expiresAt, token: grant.token };
+          if (grant) await beforeGrant?.(grant.token);
+          const expiresAt = grant
+            ? Date.parse(grant.expiresAt)
+            : Date.now() + (params.ttlMs ?? 60_000);
+          subscription = { key, expiresAt, token: grant?.token, url };
           return {
             id: subscriptionId,
             refreshBefore: new Date(expiresAt).toISOString(),
-            cursor: null,
+            cursor: params.cursor ?? null,
             truncated: false,
           };
         },
@@ -209,7 +244,7 @@ function makeUpstream(
   const deliver = async (event: SyntheticEvent) => {
     const active = subscription;
     if (!active) return 'inactive';
-    if (active.expiresAt <= Date.now() || !(await isAuthorized(active.token))) {
+    if (active.expiresAt <= Date.now() || (active.token && !(await isAuthorized(active.token)))) {
       if (subscription === active) {
         subscription = undefined;
         pendingRetries.clear();
@@ -218,18 +253,22 @@ function makeUpstream(
     }
     if (subscription !== active) return 'inactive';
 
-    const response = await post(event, event.eventId, active.key);
+    const response = await post(active.url, event, event.eventId, active.key);
     await response.text();
     if (response.status === 503 && subscription === active) {
       pendingRetries.set(event.eventId, event);
       return 'queued';
     }
+    if (response.status === 410) return 'revoked';
     if (!response.ok) throw new Error(`Webhook delivery failed: ${response.status}`);
     return 'delivered';
   };
 
   return {
     handler,
+    get callbackUrl() {
+      return subscription?.url;
+    },
     publish: (eventId: string) =>
       deliver({
         eventId,
@@ -290,6 +329,8 @@ describe('MCPHub direct delivery prototype', () => {
             enabled: true,
             serverIds: [serverId],
             authorizationUrl: authorizationAddress,
+            relayUrl: '',
+            relayServerIds: [],
             callbackOrigins: [new URL(callbackAddress).origin],
             maxTtlMs: 60_000,
           },
@@ -326,6 +367,7 @@ describe('MCPHub direct delivery prototype', () => {
     receive: (event: SyntheticEvent & { subscriptionId?: string }) => number | Promise<number>,
     beforeGrant?: (token: string) => Promise<void>,
     beforeCancel?: () => Promise<void>,
+    relay = false,
   ) => {
     const receiver = express();
     receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
@@ -347,8 +389,39 @@ describe('MCPHub direct delivery prototype', () => {
       res.sendStatus(await receive({ ...body, subscriptionId: req.get('x-mcp-subscription-id') }));
     });
     const callbackUrl = `${await listen(receiver)}/callback`;
+    if (relay) {
+      const dao = getSystemConfigDao();
+      const config = await dao.get();
+      await dao.update({
+        routing: {
+          ...config.routing,
+          events: {
+            ...config.routing!.events!,
+            authorizationUrl: '',
+            serverIds: [],
+            relayUrl: relayAddress,
+            relayServerIds: [serverId],
+            callbackOrigins: [new URL(relayReceiver).origin, 'https://127.0.0.1'],
+          },
+        },
+      });
+      const http = jest.requireActual<typeof undici>('undici');
+      const send = http.fetch;
+      jest.spyOn(http, 'fetch').mockImplementation((url, options) => {
+        expect(String(url)).toBe(relayReceiver);
+        expect(options?.redirect).toBe('error');
+        expect(options?.dispatcher).toBeDefined();
+        return send(callbackUrl, { ...options, dispatcher: undefined });
+      });
+    }
 
     const hub = express();
+    hub.post(
+      '/events/relay/:relay',
+      mcpEventDeliveryRateLimiter,
+      express.raw({ type: 'application/json', limit: '256kb' }),
+      receiveMcpEventRelay,
+    );
     hub.use(express.json());
     hub.post('/events/authorize', mcpEventDeliveryRateLimiter, checkMcpEventDelivery);
     hub.post(
@@ -382,10 +455,25 @@ describe('MCPHub direct delivery prototype', () => {
       async (token) => (await deliveryStatus(token)) === 204,
       beforeGrant,
       beforeCancel,
+      relay ? baseUrl : undefined,
     );
     upstreamHandler = upstream.handler;
     const upstreamApp = express();
     upstreamApp.post('/mcp', express.text({ type: 'application/json' }), async (req, res) => {
+      const { method, params } = JSON.parse(req.body);
+      if (relay && (method === 'events/subscribe' || method === 'events/unsubscribe')) {
+        if (
+          req.get('mcp-name') !== params.name ||
+          req.get('mcp-param-region') !== params.arguments?.region
+        ) {
+          res.status(400).json({
+            jsonrpc: '2.0',
+            id: JSON.parse(req.body).id,
+            error: { code: -32020, message: 'Header mismatch' },
+          });
+          return;
+        }
+      }
       const result = await upstream.handler.fetch(
         new Request('http://127.0.0.1/mcp', {
           method: 'POST',
@@ -403,7 +491,9 @@ describe('MCPHub direct delivery prototype', () => {
       { versionNegotiation: { mode: 'auto' } },
     );
     await upstreamClient.connect(
-      new StreamableHTTPClientTransport(new URL(`${await listen(upstreamApp)}/mcp`)),
+      new StreamableHTTPClientTransport(new URL(`${await listen(upstreamApp)}/mcp`), {
+        fetch: withMcpEventNameHeader(fetch),
+      }),
     );
     mcpService.setServerInfosForTest([
       {
@@ -427,9 +517,10 @@ describe('MCPHub direct delivery prototype', () => {
 
     const params = {
       name: eventName,
+      ...(relay && { arguments: { region: 'seoul' }, cursor: 'relay-cursor' }),
       delivery: {
         mode: 'webhook',
-        url: callbackAddress,
+        url: relay ? relayReceiver : callbackAddress,
         secret: `whsec_${secret.toString('base64')}`,
       },
     };
@@ -732,5 +823,88 @@ describe('MCPHub direct delivery prototype', () => {
     }
     expect((await (await renewal).json()).error.code).toBe(-32603);
     expect((await (await subscribe()).json()).error.code).toBe(-32602);
+  });
+
+  it('relays a standard upstream event and blocks a retry after the subscriber loses access', async () => {
+    const deliveries: Array<SyntheticEvent & { subscriptionId?: string }> = [];
+    const { hubUrl, subscribe, upstream } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return event.eventId === 'retry-after-revocation' ? 503 : 204;
+      },
+      undefined,
+      undefined,
+      true,
+    );
+    const catalog = await rpc(hubUrl, 'events/list', {}, bearer);
+    expect((await catalog.json()).result.events).toEqual([eventDefinition]);
+    const response = await subscribe();
+    const body = await response.json();
+    expect(body).toMatchObject({
+      result: { id: expect.stringMatching(/^[a-f0-9]{64}$/), cursor: 'relay-cursor' },
+    });
+    const id = body.result.id;
+    const unsigned = await fetch(upstream.callbackUrl!, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ eventId: 'unsigned-event', name: eventName }),
+    });
+    expect(unsigned.status).toBe(400);
+    await unsigned.text();
+    expect(await upstream.publish('relayed')).toBe('delivered');
+    expect(deliveries).toEqual([
+      expect.objectContaining({ eventId: 'relayed', name: eventName, subscriptionId: id }),
+    ]);
+
+    expect(await upstream.publish('retry-after-revocation')).toBe('queued');
+    await getBearerKeyDao().update(keyId, { enabled: false });
+    expect(await upstream.retry('retry-after-revocation')).toBe('revoked');
+    expect(deliveries.map(({ eventId }) => eventId)).toEqual(['relayed', 'retry-after-revocation']);
+  });
+
+  it('retains the relay routing ID on renewal and cancels using the upstream callback URL', async () => {
+    const { hubUrl, params, subscribe, upstream } = await startPrototype(
+      () => 204,
+      undefined,
+      undefined,
+      true,
+    );
+    const first = (await (await subscribe()).json()).result;
+    expect(first.id).toBeDefined();
+    const callbackUrl = upstream.callbackUrl;
+    expect((await (await subscribe()).json()).result.id).toBe(first.id);
+    expect(upstream.callbackUrl).toBe(callbackUrl);
+    const canceled = await rpc(
+      hubUrl,
+      'events/unsubscribe',
+      {
+        name: params.name,
+        arguments: params.arguments,
+        delivery: { mode: 'webhook', url: params.delivery.url },
+      },
+      bearer,
+    );
+    expect((await canceled.json()).result).toMatchObject({ resultType: 'complete' });
+    expect(await upstream.publish('after-cancel')).toBe('inactive');
+  });
+
+  it('rejects private relay receivers even when the origin is configured', async () => {
+    const { hubUrl, params, upstream } = await startPrototype(
+      () => 204,
+      undefined,
+      undefined,
+      true,
+    );
+    const response = await rpc(
+      hubUrl,
+      'events/subscribe',
+      {
+        ...params,
+        delivery: { ...params.delivery, url: 'https://127.0.0.1/callback' },
+      },
+      bearer,
+    );
+    expect((await response.json()).error.code).toBe(-32603);
+    expect(upstream.callbackUrl).toBeUndefined();
   });
 });

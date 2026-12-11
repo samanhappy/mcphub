@@ -8,6 +8,7 @@ import {
   listMcpEventSubscriptions,
   mcpEventsAvailable,
   parseMcpEventsSettings,
+  relayMcpEventWebhook,
   revokeMcpEventSubscription,
 } from '../services/mcpEventsService.js';
 import { UserContextService } from '../services/userContextService.js';
@@ -32,6 +33,29 @@ export async function checkMcpEventDelivery(req: Request, res: Response) {
     return;
   }
   res.sendStatus(204);
+}
+
+export async function receiveMcpEventRelay(req: Request, res: Response) {
+  res.set('Cache-Control', 'no-store');
+  if (!Buffer.isBuffer(req.body)) {
+    res.sendStatus(415);
+    return;
+  }
+  try {
+    const result = await relayMcpEventWebhook(req.params.relay, req.body, {
+      id: req.get('webhook-id') ?? '',
+      timestamp: req.get('webhook-timestamp') ?? '',
+      signature: req.get('webhook-signature') ?? '',
+      subscriptionId: req.get('x-mcp-subscription-id') ?? '',
+    });
+    if (result.challenge !== undefined) {
+      res.status(result.status).json({ challenge: result.challenge });
+      return;
+    }
+    res.sendStatus(result.status);
+  } catch {
+    res.set('Retry-After', '5').sendStatus(503);
+  }
 }
 
 export async function getMcpEventsManagement(_req: Request, res: Response) {

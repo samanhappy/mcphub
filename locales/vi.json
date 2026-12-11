@@ -1108,11 +1108,15 @@
   },
   "settings": {
     "mcpEvents": {
+      "relayUrl": "URL chuyển tiếp webhook",
+      "modeOff": "Tắt",
+      "modeDirect": "Gửi trực tiếp từ nguồn tin cậy",
+      "modeRelay": "Chuyển tiếp qua MCPHub",
       "title": "Sự kiện MCP",
-      "description": "Quản lý việc gửi webhook trực tiếp và các đăng ký sự kiện.",
+      "description": "Quản lý việc gửi webhook và các đăng ký sự kiện.",
       "enabled": "Bật sự kiện MCP",
       "authorizationUrl": "URL kiểm tra quyền gửi",
-      "trustedServers": "Máy chủ nguồn tin cậy",
+      "trustedServers": "Cách gửi webhook theo máy chủ",
       "noServers": "Không có máy chủ nguồn khả dụng.",
       "callbackOrigins": "Nguồn URL gọi lại được phép",
       "callbackOriginsHelp": "Nhập đúng một nguồn HTTPS trên mỗi dòng.",

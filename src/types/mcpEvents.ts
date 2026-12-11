@@ -2,6 +2,8 @@ export interface McpEventsSettings {
   enabled: boolean;
   authorizationUrl: string;
   serverIds: string[];
+  relayUrl: string;
+  relayServerIds: string[];
   callbackOrigins: string[];
   maxTtlMs: number;
 }

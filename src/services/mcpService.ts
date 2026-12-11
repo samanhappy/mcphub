@@ -180,6 +180,7 @@ import type {
 } from '@modelcontextprotocol/server';
 import { createFetchWithProxy, getProxyConfigFromEnv } from './proxy.js';
 import { assertSafeUrl, createRedirectValidatingFetch } from '../utils/ssrf.js';
+import { withMcpEventNameHeader } from '../utils/mcpEventHeaders.js';
 import { createAbortIsolatingFetch } from '../utils/abortIsolatingFetch.js';
 import { ResilientJsonSchemaValidator } from '../utils/jsonSchemaValidator.js';
 import { getUserDao } from '../dao/index.js';
@@ -2245,8 +2246,9 @@ export const createTransportFromConfig = async (
       };
     }
 
-    options.fetch =
-      personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
+    options.fetch = withMcpEventNameHeader(
+      personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch,
+    );
 
     transport = new StreamableHTTPClientTransport(new URL(conf.url || ''), options);
   } else if (conf.url) {

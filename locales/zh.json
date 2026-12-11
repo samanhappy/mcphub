@@ -1110,11 +1110,15 @@
   },
   "settings": {
     "mcpEvents": {
+      "relayUrl": "Webhook 转发地址",
+      "modeOff": "关闭",
+      "modeDirect": "受信上游直投",
+      "modeRelay": "通过 MCPHub 转发",
       "title": "MCP Events",
-      "description": "管理 Webhook 直投和事件订阅。",
+      "description": "管理 Webhook 投递和事件订阅。",
       "enabled": "启用 MCP Events",
       "authorizationUrl": "投递授权检查地址",
-      "trustedServers": "受信上游服务器",
+      "trustedServers": "各上游的 Webhook 投递方式",
       "noServers": "暂无可选的上游服务器。",
       "callbackOrigins": "允许的回调来源",
       "callbackOriginsHelp": "每行填写一个完整的 HTTPS 来源。",

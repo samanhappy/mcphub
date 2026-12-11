@@ -10,9 +10,18 @@ import {
   type ServerRecord,
 } from '../utils/connectionRelevantConfig.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import { eventHeaderFields, eventParamHeaders } from '../utils/mcpEventHeaders.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { safeCompare } from '../utils/safeCompare.js';
 import { isHostedModeEnabled } from './hostedMode.js';
+import {
+  type McpEventCallback,
+  type McpEventWebhookHeaders,
+  postMcpEventWebhook,
+  updateMcpEventCallback,
+  verifyMcpEventCallback,
+  verifyMcpEventWebhook,
+} from './mcpEventWebhook.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
 import { getDataService } from './services.js';
 import { UserContextService } from './userContextService.js';
@@ -32,20 +41,41 @@ const settingsSchema = z
     enabled: z.boolean(),
     authorizationUrl: z.union([z.literal(''), httpsUrl.refine((value) => !new URL(value).search)]),
     serverIds: z.array(z.string().min(1)).max(100),
+    relayUrl: z
+      .union([
+        z.literal(''),
+        httpsUrl.refine((value) => {
+          const url = new URL(value);
+          return !url.search && url.pathname.endsWith('/events/relay');
+        }),
+      ])
+      .default(''),
+    relayServerIds: z.array(z.string().min(1)).max(100).default([]),
     callbackOrigins: z.array(httpsUrl.refine((value) => new URL(value).origin === value)).max(100),
     maxTtlMs: z.number().int().min(1000).max(86_400_000),
   })
   .refine(
+    (value) => !value.serverIds.some((id) => value.relayServerIds.includes(id)),
+    'Choose one Events delivery mode per upstream server',
+  )
+  .refine(
     (value) =>
       !value.enabled ||
-      Boolean(value.authorizationUrl && value.serverIds.length && value.callbackOrigins.length),
-    'Enabled Events require an authorization URL, trusted servers, and callback origins',
+      Boolean(
+        value.callbackOrigins.length &&
+          (value.serverIds.length || value.relayServerIds.length) &&
+          (!value.serverIds.length || value.authorizationUrl) &&
+          (!value.relayServerIds.length || value.relayUrl),
+      ),
+    'Enabled Events require callback origins and an endpoint URL for each configured delivery mode',
   );
 
 export const defaultMcpEventsSettings: McpEventsSettings = {
   enabled: false,
   authorizationUrl: '',
   serverIds: [],
+  relayUrl: '',
+  relayServerIds: [],
   callbackOrigins: [],
   maxTtlMs: 3_600_000,
 };
@@ -78,6 +108,13 @@ interface Subscription extends McpEventSubscriptionSummary {
   tokenHash: string;
   check: () => Promise<boolean>;
   cancel: (params: EventIdentity, grantHashes: string[]) => Promise<unknown>;
+  relay?: {
+    ingress: string;
+    upstreamKey: Buffer;
+    upstreamId?: string;
+    receiver: McpEventCallback;
+    deliveredMessages: Set<string>;
+  };
 }
 
 const subscriptions = new Map<string, Subscription>();
@@ -159,6 +196,59 @@ export async function authorizeMcpEventDelivery(
     : 'denied';
 }
 
+export async function relayMcpEventWebhook(
+  route: string,
+  raw: Buffer,
+  headers: McpEventWebhookHeaders,
+): Promise<{ status: number; challenge?: string }> {
+  if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(route)) return { status: 410 };
+  const id = route.slice(0, 64);
+  const active = subscriptions.get(id);
+  const pending = pendingSubscriptions.get(id);
+  const candidate =
+    active?.relay?.ingress === route
+      ? active
+      : pending?.relay?.ingress === route
+        ? pending
+        : undefined;
+  const relay = candidate?.relay;
+  if (!candidate || !relay || candidate.expiresAt <= Date.now()) return { status: 410 };
+  const event = verifyMcpEventWebhook(raw, headers, relay.upstreamKey);
+  if (!event) return { status: 400 };
+  if ('type' in event && event.type === 'verification') {
+    return { status: 200, challenge: event.challenge };
+  }
+  if (candidate !== active) return { status: 503 };
+  if (
+    headers.subscriptionId !== relay.upstreamId ||
+    ('name' in event && event.name !== active.event)
+  ) {
+    return { status: 400 };
+  }
+  if (!(await active.check())) {
+    forget(active);
+    return { status: 410 };
+  }
+  if (subscriptions.get(id) !== active || active.expiresAt <= Date.now()) return { status: 503 };
+  if (relay.deliveredMessages.has(headers.id)) return { status: 204 };
+  const response = await postMcpEventWebhook(
+    relay.receiver,
+    'eventId' in event ? event.eventId : headers.id,
+    id,
+    raw,
+  );
+  await response.body?.cancel();
+  if (response.status === 410 || response.status === 413) return { status: response.status };
+  if (!response.ok) return { status: 503 };
+  relay.deliveredMessages.add(headers.id);
+  if (relay.deliveredMessages.size > 256) {
+    const first = relay.deliveredMessages.values().next().value;
+    if (first !== undefined) relay.deliveredMessages.delete(first);
+  }
+  if ('type' in event && event.type === 'terminated') forget(active);
+  return { status: 204 };
+}
+
 const listParams = z.object({ cursor: z.string().optional() }).optional();
 const eventSchema = z.looseObject({
   name: z.string().min(1).max(256),
@@ -180,11 +270,13 @@ const subscribeParams = z.object({
     cursor: z.string().nullable().optional(),
   }),
   ttlMs: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).nullable().optional(),
+  cursor: z.string().nullable().optional(),
+  maxAgeMs: z.number().int().nonnegative().optional(),
 });
 const unsubscribeParams = z.object({ ...fields, delivery: z.object(callback) });
 const subscribeResult = z.looseObject({
   id: z.string().min(1),
-  refreshBefore: z.iso.datetime({ offset: true }),
+  refreshBefore: z.iso.datetime({ offset: true }).nullable(),
   cursor: z.string().nullable(),
   truncated: z.boolean(),
 });
@@ -220,7 +312,10 @@ const catalog = async (servers: ServerInfo[]) => {
         events.push(...result.events.filter((event) => event.delivery.includes('webhook')));
         cursor = result.nextCursor;
         if (!cursor)
-          return events.map((event) => ({ event: { ...event, delivery: ['webhook'] }, server }));
+          return events.flatMap((event) => {
+            const headers = eventHeaderFields(event.inputSchema);
+            return headers ? [{ event: { ...event, delivery: ['webhook'] }, server, headers }] : [];
+          });
       }
       throw new ProtocolError(-32603, 'Upstream event catalog exceeds the page limit');
     }),
@@ -255,6 +350,13 @@ const eligibleOwner = async (owner?: string) => {
   return Boolean(user?.isAdmin && !user.disabled);
 };
 
+const deliveryMode = (settings: McpEventsSettings, id: string) =>
+  settings.relayServerIds.includes(id)
+    ? 'relay'
+    : settings.serverIds.includes(id)
+      ? 'direct'
+      : undefined;
+
 async function liveServer(
   settings: McpEventsSettings,
   group: IGroup,
@@ -265,7 +367,7 @@ async function liveServer(
   if (
     !definition?.id ||
     definition.id !== runtime.config?.id ||
-    !settings.serverIds.includes(definition.id) ||
+    !deliveryMode(settings, definition.id) ||
     definition.enabled === false ||
     !belongsTo(group, runtime.name) ||
     hasPersonalAuthentication(definition) ||
@@ -299,12 +401,15 @@ export async function registerMcpEventHandlers(
       .filter((candidate) => {
         const client = candidate.client;
         const extensions = client?.getServerCapabilities()?.extensions;
+        const mode = candidate.config?.id && deliveryMode(settings, candidate.config.id);
         return (
           client?.getProtocolEra() === 'modern' &&
           Boolean(
             extensions &&
               Object.prototype.hasOwnProperty.call(extensions, eventsExtension) &&
-              Object.prototype.hasOwnProperty.call(extensions, deliveryExtension),
+              (mode === 'relay' ||
+                (mode === 'direct' &&
+                  Object.prototype.hasOwnProperty.call(extensions, deliveryExtension))),
           )
         );
       })
@@ -366,6 +471,8 @@ export async function registerMcpEventHandlers(
     const ttlMs = Math.min(params.ttlMs ?? settings.maxTtlMs, settings.maxTtlMs);
     const id = subscriptionId(group.id, principal.id, params);
     const token = `${id}.${randomBytes(32).toString('hex')}`;
+    const serverId = definition.id!;
+    const mode = deliveryMode(settings, serverId);
     purgeExpired();
     if (revokedUntil.has(id))
       throw new ProtocolError(
@@ -381,6 +488,21 @@ export async function registerMcpEventHandlers(
     ) {
       throw new ProtocolError(-32603, 'Event subscription limit reached');
     }
+    const previous = subscriptions.get(id);
+    const priorRelay = previous?.server === entry.server.name ? previous.relay : undefined;
+    const upstreamKey = mode === 'relay' ? (priorRelay?.upstreamKey ?? randomBytes(32)) : undefined;
+    const relay = upstreamKey && {
+      ingress: priorRelay?.ingress ?? `${id}.${randomBytes(32).toString('hex')}`,
+      upstreamKey,
+      upstreamId: undefined as string | undefined,
+      receiver: updateMcpEventCallback(
+        params.delivery.url,
+        Buffer.from(params.delivery.secret.slice(6), 'base64'),
+        priorRelay?.receiver,
+      ),
+      deliveredMessages: priorRelay?.deliveredMessages ?? new Set<string>(),
+    };
+    const upstreamUrl = relay && `${settings.relayUrl}/${relay.ingress}`;
     const subscription: Subscription = {
       id,
       tokenHash: digest(token),
@@ -389,14 +511,17 @@ export async function registerMcpEventHandlers(
       group: group.name,
       server: entry.server.name,
       expiresAt: Date.now() + ttlMs,
+      relay,
       cancel: (cancelParams, grantHashes) =>
         entry.server.client!.request(
           {
             method: 'events/unsubscribe',
-            params: { ...cancelParams, _meta: { [deliveryExtension]: { id, grantHashes } } },
+            params: upstreamUrl
+              ? { ...cancelParams, delivery: { mode: 'webhook', url: upstreamUrl } }
+              : { ...cancelParams, _meta: { [deliveryExtension]: { id, grantHashes } } },
           },
           z.object({}),
-          { timeout: 5000 },
+          { timeout: 5000, headers: eventParamHeaders(entry.headers, cancelParams.arguments) },
         ),
       check: async () => {
         const [current, liveGroup, currentPrincipal] = await Promise.all([
@@ -406,7 +531,10 @@ export async function registerMcpEventHandlers(
         ]);
         if (
           !current ||
-          current.authorizationUrl !== settings.authorizationUrl ||
+          deliveryMode(current, serverId) !== mode ||
+          (mode === 'relay'
+            ? current.relayUrl !== settings.relayUrl
+            : current.authorizationUrl !== settings.authorizationUrl) ||
           !current.callbackOrigins.includes(callbackOrigin) ||
           ttlMs > current.maxTtlMs ||
           !liveGroup ||
@@ -427,26 +555,48 @@ export async function registerMcpEventHandlers(
       if (!(await subscription.check()) || pendingSubscriptions.get(id) !== subscription) {
         throw new ProtocolError(-32603, 'Event subscription is no longer authorized');
       }
+      if (relay && !(await verifyMcpEventCallback(relay.receiver, id))) {
+        throw new ProtocolError(-32603, 'Unable to verify downstream event callback');
+      }
+      if (pendingSubscriptions.get(id) !== subscription) {
+        throw new ProtocolError(-32603, 'Event subscription is no longer authorized');
+      }
       const result = await entry.server.client!.request(
         {
           method: 'events/subscribe',
-          params: {
-            ...params,
-            ttlMs,
-            _meta: {
-              [deliveryExtension]: {
-                id,
-                url: settings.authorizationUrl,
-                token,
-                expiresAt: new Date(subscription.expiresAt).toISOString(),
-              },
-            },
-          },
+          params:
+            relay && upstreamUrl
+              ? {
+                  name: params.name,
+                  arguments: params.arguments,
+                  delivery: {
+                    mode: 'webhook',
+                    url: upstreamUrl,
+                    secret: `whsec_${relay.upstreamKey.toString('base64')}`,
+                  },
+                  cursor: params.cursor === undefined ? params.delivery.cursor : params.cursor,
+                  maxAgeMs: params.maxAgeMs,
+                  ttlMs,
+                }
+              : {
+                  ...params,
+                  ttlMs,
+                  _meta: {
+                    [deliveryExtension]: {
+                      id,
+                      url: settings.authorizationUrl,
+                      token,
+                      expiresAt: new Date(subscription.expiresAt).toISOString(),
+                    },
+                  },
+                },
         },
         subscribeResult,
-        { timeout: 10_000 },
+        { timeout: 10_000, headers: eventParamHeaders(entry.headers, params.arguments) },
       );
-      const granted = Date.parse(result.refreshBefore);
+      const upstreamExpiry =
+        result.refreshBefore === null ? Infinity : Date.parse(result.refreshBefore);
+      const granted = relay ? Math.min(upstreamExpiry, subscription.expiresAt) : upstreamExpiry;
       if (
         !(granted > Date.now() && granted <= subscription.expiresAt) ||
         pendingSubscriptions.get(id) !== subscription ||
@@ -460,8 +610,9 @@ export async function registerMcpEventHandlers(
         );
       }
       subscription.expiresAt = granted;
+      if (relay) relay.upstreamId = result.id;
       subscriptions.set(id, subscription);
-      return result;
+      return relay ? { ...result, id, refreshBefore: new Date(granted).toISOString() } : result;
     } catch {
       throw new ProtocolError(-32603, 'Unable to activate upstream event subscription');
     } finally {

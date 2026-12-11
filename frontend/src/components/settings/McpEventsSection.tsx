@@ -100,7 +100,9 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const candidates = new Map(
     servers.flatMap(({ config, name }) => (config?.id ? [[config.id, name]] : [])),
   );
-  for (const id of draft?.serverIds ?? []) if (!candidates.has(id)) candidates.set(id, id);
+  for (const id of [...(draft?.serverIds ?? []), ...(draft?.relayServerIds ?? [])]) {
+    if (!candidates.has(id)) candidates.set(id, id);
+  }
 
   return (
     <SettingsCard
@@ -119,19 +121,33 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
             disabled={busy}
             onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
           />
-          <SettingsRow
-            label={t('settings.mcpEvents.authorizationUrl')}
-            htmlFor="events-authorization-url"
-          >
-            <input
-              id="events-authorization-url"
-              className="hub-input w-full"
-              type="url"
-              disabled={busy}
-              value={draft.authorizationUrl}
-              onChange={(event) => setDraft({ ...draft, authorizationUrl: event.target.value })}
-            />
-          </SettingsRow>
+          {draft.serverIds.length > 0 && (
+            <SettingsRow
+              label={t('settings.mcpEvents.authorizationUrl')}
+              htmlFor="events-authorization-url"
+            >
+              <input
+                id="events-authorization-url"
+                className="hub-input w-full"
+                type="url"
+                disabled={busy}
+                value={draft.authorizationUrl}
+                onChange={(event) => setDraft({ ...draft, authorizationUrl: event.target.value })}
+              />
+            </SettingsRow>
+          )}
+          {draft.relayServerIds.length > 0 && (
+            <SettingsRow label={t('settings.mcpEvents.relayUrl')} htmlFor="events-relay-url">
+              <input
+                id="events-relay-url"
+                className="hub-input w-full"
+                type="url"
+                disabled={busy}
+                value={draft.relayUrl}
+                onChange={(event) => setDraft({ ...draft, relayUrl: event.target.value })}
+              />
+            </SettingsRow>
+          )}
           <fieldset
             disabled={busy}
             className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
@@ -139,20 +155,35 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
             <legend>{t('settings.mcpEvents.trustedServers')}</legend>
             {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
             {[...candidates].map(([id, name]) => (
-              <label key={id} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={draft.serverIds.includes(id)}
+              <label key={id} className="flex flex-wrap items-center justify-between gap-2">
+                <span>{name}</span>
+                <select
+                  className="hub-input"
+                  value={
+                    draft.relayServerIds.includes(id)
+                      ? 'relay'
+                      : draft.serverIds.includes(id)
+                        ? 'direct'
+                        : 'off'
+                  }
                   onChange={(event) =>
                     setDraft({
                       ...draft,
-                      serverIds: event.target.checked
-                        ? [...draft.serverIds, id]
-                        : draft.serverIds.filter((serverId) => serverId !== id),
+                      serverIds:
+                        event.target.value === 'direct'
+                          ? [...draft.serverIds, id]
+                          : draft.serverIds.filter((serverId) => serverId !== id),
+                      relayServerIds:
+                        event.target.value === 'relay'
+                          ? [...draft.relayServerIds, id]
+                          : draft.relayServerIds.filter((serverId) => serverId !== id),
                     })
                   }
-                />
-                <span>{name}</span>
+                >
+                  <option value="off">{t('settings.mcpEvents.modeOff')}</option>
+                  <option value="direct">{t('settings.mcpEvents.modeDirect')}</option>
+                  <option value="relay">{t('settings.mcpEvents.modeRelay')}</option>
+                </select>
               </label>
             ))}
           </fieldset>
