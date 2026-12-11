@@ -1,0 +1,24 @@
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_77cf7f12739a24 1004-1015,1038-1046,1078-1086
+  s_9ef2cecabb9692::t_56bcd34c7b898b 1087
+src/utils/mcpEventHeaders.ts
+  s_9ef2cecabb9692::t_696adec534acb6 63,71-73,79-81,111-116
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_696adec534acb6 484-486,489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09ed95e8f2df612911bc35607eff3ce838ab2d25",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
