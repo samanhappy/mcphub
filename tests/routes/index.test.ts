@@ -40,6 +40,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   updateToolDescription: routeHandler,
   resetToolDescription: routeHandler,
   updateToolHiddenParams: routeHandler,
+  updateToolTags: routeHandler,
   updateToolResultCompression: routeHandler,
   togglePrompt: routeHandler,
   updatePromptDescription: routeHandler,
