@@ -28,8 +28,9 @@ sequenceDiagram
 
 1. Create the realm `mcphub-test`. Under **Clients**, create OpenID Connect clients `agent`, `mcphub`, and `protected-tools`.
 2. Under **Capability config** on both `agent` and `mcphub`, turn on **Client authentication** and **Standard token exchange**. Obtain the two separate secrets from **Credentials**.
-3. Under **Client scopes**, configure the scopes below. On each audience mapper set **Included Client Audience** and **Add to access token**. Enable **Include in token scope** on the two business scopes. Assign both as Optional to `agent` and `mcphub`. Assign `identity-claims` as Default to both clients.
-4. Under each exchanging client's dedicated scope, turn off **Full scope allowed** and review effective default scopes for unintended audience mappers.
+3. Under **Client scopes**, configure the scopes below. On each audience mapper set **Included Client Audience** and **Add to access token**. Enable **Include in token scope** on the two business scopes and turn it off on `identity-claims`. Assign both as Optional to `agent` and `mcphub`. Assign `identity-claims` as Default to both clients.
+4. Under each exchanging client's dedicated scope, turn off **Full scope allowed**.
+5. Under **Clients → Client scopes** for both clients, remove inherited Default assignments that add scope strings or audiences. A fresh realm assigns `profile` and `email` by default. Remove those client assignments and any other defaults that add scope strings or audiences, so `identity-claims` is the only shared Default scope used by this example. Keep `mcp:invoke` and `tools:read` as Optional.
 
 | Client Scope | Mapper |
 | --- | --- |
@@ -91,7 +92,7 @@ TOKEN_B=$(
 
 In an MCP client, connect to the enrolled server through MCPHub, for example `https://hub.example.com/mcp`, and set `Authorization: Bearer <Token B>`. Run `tools/list`, then `tools/call` on a listed tool. Use a second user with different permissions to verify that catalog and tool access follow the calling identity. Repeat with a wrong-audience token and expect rejection.
 
-The downstream server verifies Token C's signature, issuer, expiry, audience `protected-tools`, and scope `tools:read`, then applies its authorization policy to the user. Check that B and C have the same `sub`. Inspect claims locally and keep raw tokens out of logs and screenshots.
+The downstream server verifies Token C's signature, issuer, expiry, audience `protected-tools`, and scope `tools:read`, then applies its authorization policy to the user. Check that B and C have the same `sub` and that C’s `scope` claim contains only `tools:read`. Inspect claims locally and keep raw tokens out of logs and screenshots.
 
 | Claim | Token B (inbound to MCPHub) | Token C (outbound to the server) |
 | --- | --- | --- |

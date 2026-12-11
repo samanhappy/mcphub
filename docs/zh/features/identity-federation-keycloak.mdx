@@ -28,8 +28,9 @@ sequenceDiagram
 
 1. 创建 Realm `mcphub-test`。在 **Clients** 中创建三个 OpenID Connect 客户端，ID 分别为 `agent`、`mcphub`、`protected-tools`。
 2. 在 `agent` 和 `mcphub` 的 **功能配置**中开启**客户端认证** 和 **Standard token exchange**，分别从 **Credentials** 取各自的密钥。
-3. 在 **Client scopes** 创建下表的作用域。Audience Mapper 填 **Included Client Audience** 并开启 **Add to access token**。为两个业务作用域开启 **Include in token scope**，并将它们作为 Optional 分配给两个换票客户端。将 `identity-claims` 作为 Default 分配给两个客户端。
-4. 在两个换票客户端的专属 Client Scope 中关闭 **Full scope allowed**，检查默认作用域是否带入了额外受众。
+3. 在 **Client scopes** 创建下表的作用域。Audience Mapper 填 **Included Client Audience** 并开启 **Add to access token**。为两个业务作用域开启 **Include in token scope**，在 `identity-claims` 上关闭该选项，并将它们作为 Optional 分配给两个换票客户端。将 `identity-claims` 作为 Default 分配给两个客户端。
+4. 在两个换票客户端的专属 Client Scope 中关闭 **Full scope allowed**。
+5. 在两个客户端各自的 **客户端 → 客户端范围** 中移除会写入额外 `scope` 或受众的 Default 分配。新 Realm 默认包含 `profile` 和 `email`，把它们及其他会带入额外作用域或受众的默认分配从客户端移除。本例只保留 `identity-claims` 作为共享 Default，`mcp:invoke` 和 `tools:read` 继续设为 Optional。
 
 | Client Scope | Mapper |
 | --- | --- |
@@ -91,7 +92,7 @@ TOKEN_B=$(
 
 用 MCP 客户端连接 MCPHub 的 Server 地址，例如 `https://hub.example.com/mcp`，请求头设为 `Authorization: Bearer <Token B>`。执行 `tools/list`，再通过 `tools/call` 调用列出的工具。更换权限不同的测试用户，核对工具目录和调用权限随身份变化。再用错误受众的令牌确认请求被拒绝。
 
-下游使用 JWKS 校验 Token C 的签名、Issuer 和有效期，核对受众 `protected-tools` 与作用域 `tools:read`，再按用户身份执行授权。核对 B 和 C 的 `sub` 一致。仅在本地查看声明，截图和日志中避免保留完整令牌。
+下游使用 JWKS 校验 Token C 的签名、Issuer 和有效期，核对受众 `protected-tools` 与作用域 `tools:read`，再按用户身份执行授权。核对 B 和 C 的 `sub` 一致，并确认 C 的 `scope` 声明只有 `tools:read`。仅在本地查看声明，截图和日志中避免保留完整令牌。
 
 | 声明 | Token B（进入 MCPHub） | Token C（发往下游） |
 | --- | --- | --- |
