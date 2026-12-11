@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
@@ -1033,7 +1033,15 @@ const eventsPrincipal = (
     return undefined;
   }
   return {
-    id: createHmac('sha256', eventsPrincipalKey).update(JSON.stringify(identity)).digest('hex'),
+    id: Buffer.from(
+      hkdfSync(
+        'sha256',
+        eventsPrincipalKey,
+        'mcphub:events-principal:v1',
+        JSON.stringify(identity),
+        32,
+      ),
+    ).toString('hex'),
     user,
     allowedServerNames,
     excludedServerNames,

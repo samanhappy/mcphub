@@ -41,7 +41,7 @@ export interface McpEventWebhookHeaders {
 
 export function verifyMcpEventWebhook(raw: Buffer, headers: McpEventWebhookHeaders, key: Buffer) {
   if (
-    raw.length > maxMcpEventBytes ||
+    Buffer.byteLength(raw) > maxMcpEventBytes ||
     !webhookMessageId.safeParse(headers.id).success ||
     !/^\d{1,13}$/.test(headers.timestamp) ||
     Math.abs(Date.now() / 1000 - Number(headers.timestamp)) > timestampToleranceSeconds ||

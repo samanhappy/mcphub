@@ -275,7 +275,7 @@ export async function relayMcpEventWebhook(
       );
     }
   }
-  if (body.length > maxMcpEventBytes) return { status: 413 };
+  if (Buffer.byteLength(body) > maxMcpEventBytes) return { status: 413 };
   const response = await postMcpEventWebhook(relay.receiver, messageId, id, body);
   await response.body?.cancel();
   if (response.status === 410 || response.status === 413) return { status: response.status };

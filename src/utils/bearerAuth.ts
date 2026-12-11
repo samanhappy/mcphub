@@ -122,7 +122,7 @@ export const getBearerAuthHeaderValue = (
  * The auth-scheme is matched case-insensitively (RFC 7235 section 2.1).
  */
 export const parseBearerAuthorization = (value: string | undefined | null): string | null => {
-  const match = /^bearer[ \t]+(.*)$/i.exec(value ?? '');
+  const match = /^bearer[ \t]+([^ \t\r\n\u2028\u2029].*)$/i.exec(value ?? '');
   return match?.[1].trim() || null;
 };
 
