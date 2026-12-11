@@ -1,0 +1,56 @@
+src/services/sseService.ts
+  s_9ef2cecabb9692::t_616b60a6bbe517 139,1045,1070,1490
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 140-145,147-148,150-155,1079-1081
+  s_9ef2cecabb9692::t_1dfcb5ee678f1e 146
+src/utils/mcpEventHeaders.ts
+  s_9ef2cecabb9692::t_6cf2ee1b283bf8 24,27-28,43,62-63,72,74-112,119-120
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 113-118
+locales/tr.json
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 1122-1123
+locales/fr.json
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 1128-1129
+locales/zh.json
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 1125-1126
+src/services/mcpEventWebhook.ts
+  s_9ef2cecabb9692::t_616b60a6bbe517 12,19
+frontend/src/components/settings/McpEventsSection.tsx
+  s_9ef2cecabb9692::t_ec60bb3d46f315 38,55,73,210-223,246
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 42-45
+src/types/mcpEvents.ts
+  s_9ef2cecabb9692::t_6cf2ee1b283bf8 8
+locales/es.json
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 1129-1130
+docs/features/group-management.mdx
+  s_9ef2cecabb9692::t_f85c8281608fa4 678-679
+locales/en.json
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 1126-1127
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_15d7111ad111cc 38,262-263,267,491
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 68-69,269-275
+  s_9ef2cecabb9692::t_e9851117e32328 23
+  s_9ef2cecabb9692::t_86b3290997243a 264,266,278
+  s_9ef2cecabb9692::t_616b60a6bbe517 1,13-18,30,46,63-64,67,70-71,95,120-121,126,135,252-261,265,268,276-277,279,288,439-451,478-479,484-489,515,521-522,531,568,574,606
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_f5fdb7527190c5 68-90,92,107-110,157,264,276,279,304,355,388-390,393,434,441-442
+  s_9ef2cecabb9692::t_c0dc443e42adca 412-418,498-501,963-965,969-977,985-990,1005-1008,1013-1022,1038-1041,1044-1053,1062-1064
+  s_9ef2cecabb9692::t_4b3b0374e29201 947-962,966-968,978-984,991-1004,1009-1012,1023-1037,1042-1043,1054-1061,1065-1066,1068-1070
+  s_9ef2cecabb9692::t_15d7111ad111cc 1067
+locales/vi.json
+  s_9ef2cecabb9692::t_a4e507dfc3ef9d 1123-1124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2376824fff04b2aff4a10a8035bca1d4cd9896f2",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
