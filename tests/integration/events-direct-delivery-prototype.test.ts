@@ -1141,4 +1141,12 @@ describe('MCPHub direct delivery prototype', () => {
     expect((await response.json()).error.code).toBe(-32603);
     expect(upstream.callbackUrl).toBeUndefined();
   });
+
+  it('supports an imported bearer key longer than the HKDF context limit', async () => {
+    const { hubUrl, params } = await startPrototype(() => 204);
+    const importedToken = 'legacy-'.padEnd(1200, 'a');
+    await getBearerKeyDao().update(keyId, { token: importedToken });
+    const response = await rpc(hubUrl, 'events/subscribe', params, importedToken);
+    expect((await response.json()).result).toMatchObject({ id: 'prototype-subscription' });
+  });
 });

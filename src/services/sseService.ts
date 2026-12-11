@@ -1037,8 +1037,8 @@ const eventsPrincipal = (
       hkdfSync(
         'sha256',
         eventsPrincipalKey,
-        'mcphub:events-principal:v1',
         JSON.stringify(identity),
+        'mcphub:events-principal:v1',
         32,
       ),
     ).toString('hex'),
