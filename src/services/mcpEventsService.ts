@@ -481,9 +481,12 @@ export async function registerMcpEventHandlers(
     const active = subscriptions.get(id);
     const pending = pendingSubscriptions.get(id);
     const subscription = active ?? pending;
+    const hasParamHeaders = [...authorization.headers.keys()].some((key) =>
+      key.startsWith('mcp-param-'),
+    );
     const fields =
       subscription?.headerFields ??
-      (params.arguments
+      (params.arguments || hasParamHeaders
         ? (await catalog(servers)).find(({ event }) => event.name === params.name)?.headers
         : undefined);
     checkHeaders(params.name, fields, params.arguments, chatgpt);

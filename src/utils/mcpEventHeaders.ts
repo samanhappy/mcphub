@@ -60,7 +60,7 @@ export function eventHeaderFields(schema: Record<string, unknown>): EventHeaderF
 }
 
 function annotatedEventArguments(fields: EventHeaderField[], args: Record<string, unknown> = {}) {
-  return fields.flatMap(({ name, path, type }) => {
+  return fields.map(({ name, path, type }) => {
     let value: unknown = args;
     for (const field of path) {
       value =
@@ -68,16 +68,17 @@ function annotatedEventArguments(fields: EventHeaderField[], args: Record<string
           ? (value as Record<string, unknown>)[field]
           : undefined;
     }
-    if (typeof value === 'string' || typeof value === 'boolean' || Number.isSafeInteger(value)) {
-      return [{ header: `Mcp-Param-${name}`, value: String(value), type }];
-    }
-    return [];
+    const primitive =
+      typeof value === 'string' || typeof value === 'boolean' || Number.isSafeInteger(value);
+    return { header: `Mcp-Param-${name}`, value: primitive ? String(value) : undefined, type };
   });
 }
 
 export function eventParamHeaders(fields: EventHeaderField[], args?: Record<string, unknown>) {
   return Object.fromEntries(
-    annotatedEventArguments(fields, args).map(({ header, value }) => [header, encodeField(value)]),
+    annotatedEventArguments(fields, args).flatMap(({ header, value }) =>
+      value === undefined ? [] : [[header, encodeField(value)]],
+    ),
   );
 }
 
@@ -107,8 +108,12 @@ export function mismatchedEventHeader(
   if (name === null ? !allowMissing : decodeField(name) !== eventName) return 'Mcp-Name';
   for (const { header, value, type } of annotatedEventArguments(fields, args)) {
     const actual = headers.get(header);
-    if (actual === null && allowMissing) continue;
-    const decoded = actual === null ? undefined : decodeField(actual);
+    if (actual === null) {
+      if (allowMissing || value === undefined) continue;
+      return header;
+    }
+    if (value === undefined) return header;
+    const decoded = decodeField(actual);
     if (decoded === value) continue;
     if (
       type === 'integer' &&

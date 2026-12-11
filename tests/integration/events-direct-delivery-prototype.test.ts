@@ -1001,6 +1001,18 @@ describe('MCPHub direct delivery prototype', () => {
       expect((await response.json()).error.code).toBe(-32020);
       expect(upstream.callbackUrl).toBeUndefined();
     }
+    for (const args of [undefined, { region: null }]) {
+      const response = await rpc(
+        hubUrl,
+        'events/subscribe',
+        { ...params, arguments: args },
+        bearer,
+        { 'mcp-param-region': 'header-only' },
+      );
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe(-32020);
+      expect(upstream.callbackUrl).toBeUndefined();
+    }
     const subscribed = await rpc(
       hubUrl,
       'events/subscribe',
@@ -1023,6 +1035,15 @@ describe('MCPHub direct delivery prototype', () => {
     expect(canceled.status).toBe(400);
     expect((await canceled.json()).error.code).toBe(-32020);
     expect(await upstream.publish('still-subscribed')).toBe('delivered');
+    const unmatched = await rpc(
+      hubUrl,
+      'events/unsubscribe',
+      { ...params, arguments: undefined },
+      bearer,
+      { 'mcp-param-region': 'header-only' },
+    );
+    expect(unmatched.status).toBe(400);
+    expect((await unmatched.json()).error.code).toBe(-32020);
 
     const listed = await rpc(hubUrl, 'events/list', {}, bearer, { 'mcp-name': eventName });
     expect(listed.status).toBe(400);
@@ -1053,6 +1074,16 @@ describe('MCPHub direct delivery prototype', () => {
     );
     expect(differentOrigin.status).toBe(400);
     expect((await differentOrigin.json()).error.code).toBe(-32020);
+
+    const conflicting = await rpc(
+      hubUrl,
+      'events/subscribe',
+      { ...params, arguments: { region: null } },
+      bearer,
+      { ...missingHeaders, 'mcp-param-region': 'header-only' },
+    );
+    expect(conflicting.status).toBe(400);
+    expect((await conflicting.json()).error.code).toBe(-32020);
 
     const subscribed = await rpc(hubUrl, 'events/subscribe', params, bearer, missingHeaders);
     expect(subscribed.status).toBe(200);
