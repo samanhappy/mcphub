@@ -331,6 +331,42 @@ describe('Parameter Conversion Utilities', () => {
       });
     });
 
+    it('should parse a JSON array string instead of splitting it on commas', () => {
+      const schema = {
+        properties: {
+          tags: { type: 'array', items: { type: 'string' } },
+          ids: { type: 'array', items: { type: 'integer' } },
+          single: { type: 'array', items: { type: 'string' } },
+          filters: { type: 'array', items: { type: 'object' } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            tags: '["a, b", "c"]',
+            ids: '["1", 2]',
+            single: '["solo"]',
+            filters: '[{"field":"x","op":"eq"}]',
+          },
+          schema,
+        ),
+      ).toEqual({
+        tags: ['a, b', 'c'],
+        ids: [1, 2],
+        single: ['solo'],
+        filters: [{ field: 'x', op: 'eq' }],
+      });
+    });
+
+    it('should still split bracketed text that is not a JSON array', () => {
+      const schema = { properties: { tags: { type: 'array', items: { type: 'string' } } } };
+
+      expect(convertParametersToTypes({ tags: '[draft], final' }, schema)).toEqual({
+        tags: ['[draft]', 'final'],
+      });
+    });
+
     it('should treat a type list with one non-null member as that type', () => {
       const schema = {
         properties: {
