@@ -1,0 +1,21 @@
+tests/services/toolResultCompressionBinary.test.ts
+  s_9b4bcd19e2d02a::t_7b25aac2a8f166 96-118
+src/services/toolResultCompressionService.ts
+  s_9b4bcd19e2d02a::t_5885016ad01897 136-139,579-580,592-593
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88a6296b75504228d1b8529552ce93b028567fbc",
+  "prompts": {},
+  "sessions": {
+    "s_9b4bcd19e2d02a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26a58-d597-7672-b1a0-8a5ed0db7c4a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
