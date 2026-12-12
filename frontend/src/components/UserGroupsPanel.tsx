@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Edit3,
   Plus,
-  RefreshCw,
   Trash2,
   Users as UsersIcon,
   X,
@@ -14,10 +13,21 @@ import { apiDelete, apiGet, apiPost, apiPut } from '@/utils/fetchInterceptor';
 
 interface UserGroupsPanelProps {
   users: User[];
+  refreshSignal?: number;
+  createSignal?: number;
+  onCountChange?: (count: number) => void;
   onMembershipChanged?: () => void;
 }
 
-const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipChanged }) => {
+const GROUP_ROW_GRID = 'minmax(160px, 1.4fr) minmax(180px, 1.6fr) 100px 180px';
+
+const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({
+  users,
+  refreshSignal = 0,
+  createSignal = 0,
+  onCountChange,
+  onMembershipChanged,
+}) => {
   const { t } = useTranslation();
   const [groups, setGroups] = useState<UserGroupSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,24 +57,31 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
         return;
       }
       setGroups(res.data);
+      onCountChange?.(res.data.length);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('userGroups.fetchError'));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [onCountChange, t]);
 
   useEffect(() => {
     void fetchGroups();
-  }, [fetchGroups]);
+  }, [fetchGroups, refreshSignal]);
 
-  const openCreateModal = () => {
+  const openCreateModal = useCallback(() => {
     setEditingGroup(null);
     setFormName('');
     setFormDescription('');
     setShowFormModal(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (createSignal > 0) {
+      openCreateModal();
+    }
+  }, [createSignal, openCreateModal]);
 
   const openEditModal = (group: UserGroupSummary) => {
     setEditingGroup(group);
@@ -193,24 +210,6 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <p className="hub-sub">
-          <span className="hub-num">{groups.length}</span> {t('userGroups.countLabel')}
-        </p>
-        <div className="flex gap-2">
-          <button
-            className="hub-btn"
-            onClick={() => void fetchGroups()}
-            aria-label={t('common.refresh')}
-          >
-            <RefreshCw size={13} /> {t('common.refresh')}
-          </button>
-          <button className="hub-btn primary" onClick={openCreateModal}>
-            <Plus size={13} /> {t('userGroups.add')}
-          </button>
-        </div>
-      </div>
-
       {error && (
         <div
           className="hub-card flex items-center justify-between gap-3 mb-4"
@@ -263,70 +262,78 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
           </div>
         </div>
       ) : (
-        <div className="hub-card overflow-hidden">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr
-                style={{
-                  borderBottom: '1px solid var(--hub-line)',
-                  fontSize: 11,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  color: 'var(--hub-ink-3)',
-                }}
+        <div className="hub-card overflow-x-auto">
+          <div className="min-w-[680px]">
+            <div
+              className="hub-row head hub-mono"
+              style={{ gridTemplateColumns: GROUP_ROW_GRID }}
+            >
+              <div>{t('userGroups.name')}</div>
+              <div>{t('userGroups.description')}</div>
+              <div>{t('userGroups.members')}</div>
+              <div className="text-right">{t('users.actions')}</div>
+            </div>
+            {groups.map((group) => (
+              <div
+                key={group.id}
+                className="hub-row hover"
+                style={{ gridTemplateColumns: GROUP_ROW_GRID }}
               >
-                <th className="py-2.5 px-4 font-medium">{t('userGroups.name')}</th>
-                <th className="py-2.5 px-4 font-medium">{t('userGroups.description')}</th>
-                <th className="py-2.5 px-4 font-medium">{t('userGroups.members')}</th>
-                <th className="py-2.5 px-4 font-medium text-right">{t('common.actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((group) => (
-                <tr
-                  key={group.id}
-                  style={{ borderBottom: '1px solid var(--hub-line)', fontSize: 13 }}
-                >
-                  <td className="py-3 px-4 font-medium" style={{ color: 'var(--hub-ink)' }}>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className="grid place-items-center flex-shrink-0"
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 7,
+                      background: 'var(--hub-bg-2)',
+                      border: '1px solid var(--hub-line)',
+                      color: 'var(--hub-ink-2)',
+                    }}
+                  >
+                    <UsersIcon size={13} />
+                  </div>
+                  <span
+                    className="truncate font-medium"
+                    style={{ color: 'var(--hub-ink)', fontSize: 13 }}
+                  >
                     {group.name}
-                  </td>
-                  <td className="py-3 px-4" style={{ color: 'var(--hub-ink-3)' }}>
-                    {group.description || '—'}
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="hub-num">{group.memberCount}</span>
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        className="hub-btn sm"
-                        onClick={() => void openMembersModal(group)}
-                      >
-                        <UsersIcon size={12} /> {t('userGroups.manageMembers')}
-                      </button>
-                      <button
-                        className="hub-icon-btn sm"
-                        onClick={() => openEditModal(group)}
-                        aria-label={t('users.edit')}
-                        title={t('users.edit')}
-                      >
-                        <Edit3 size={13} />
-                      </button>
-                      <button
-                        className="hub-icon-btn sm"
-                        onClick={() => setGroupToDelete(group)}
-                        aria-label={t('common.delete')}
-                        title={t('common.delete')}
-                        style={{ color: 'var(--hub-err)' }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </span>
+                </div>
+                <div className="truncate" style={{ color: 'var(--hub-ink-3)', fontSize: 13 }}>
+                  {group.description || '—'}
+                </div>
+                <div className="hub-mono" style={{ color: 'var(--hub-ink-2)', fontSize: 13 }}>
+                  <span className="hub-num">{group.memberCount}</span>
+                </div>
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    className="hub-btn sm"
+                    onClick={() => void openMembersModal(group)}
+                  >
+                    <UsersIcon size={12} /> {t('userGroups.manageMembers')}
+                  </button>
+                  <button
+                    className="hub-icon-btn sm"
+                    onClick={() => openEditModal(group)}
+                    aria-label={t('users.edit')}
+                    title={t('users.edit')}
+                  >
+                    <Edit3 size={13} />
+                  </button>
+                  <button
+                    className="hub-icon-btn sm"
+                    onClick={() => setGroupToDelete(group)}
+                    aria-label={t('common.delete')}
+                    title={t('common.delete')}
+                    style={{ color: 'var(--hub-err)' }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -359,9 +366,9 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
                   type="text"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded border"
+                  className="w-full px-3 py-2 text-sm rounded-md"
                   style={{
-                    borderColor: 'var(--hub-line)',
+                    border: '1px solid var(--hub-line)',
                     background: 'var(--hub-bg)',
                     color: 'var(--hub-ink)',
                   }}
@@ -381,9 +388,9 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
                   id="user-group-description"
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded border"
+                  className="w-full px-3 py-2 text-sm rounded-md"
                   style={{
-                    borderColor: 'var(--hub-line)',
+                    border: '1px solid var(--hub-line)',
                     background: 'var(--hub-bg)',
                     color: 'var(--hub-ink)',
                   }}
@@ -412,7 +419,7 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
       {membersGroup && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="hub-card w-full max-w-lg p-6">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-1.5">
               <h2 className="text-base font-semibold" style={{ color: 'var(--hub-ink)' }}>
                 {t('userGroups.membersModalTitle', { name: membersGroup.name })}
               </h2>
@@ -433,24 +440,35 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
               </div>
             ) : (
               <div
-                className="max-h-72 overflow-y-auto divide-y rounded border mb-4"
-                style={{ borderColor: 'var(--hub-line)' }}
+                className="max-h-72 overflow-y-auto rounded-lg mb-4"
+                style={{
+                  border: '1px solid var(--hub-line)',
+                  background: 'var(--hub-bg)',
+                }}
               >
-                {users.map((user) => {
+                {users.map((user, index) => {
                   const checked = selectedManualUsers.includes(user.username);
                   const externalSources = externalSourcesByUsername.get(user.username) || [];
                   return (
                     <label
                       key={user.username}
-                      className="flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer text-sm"
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer text-[13px] transition-colors hover:bg-[var(--hub-bg-2)]"
+                      style={{
+                        borderBottom:
+                          index < users.length - 1 ? '1px solid var(--hub-line)' : undefined,
+                      }}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleManualMember(user.username)}
+                          className="rounded"
                         />
-                        <span className="truncate font-medium" style={{ color: 'var(--hub-ink)' }}>
+                        <span
+                          className="truncate font-medium hub-mono"
+                          style={{ color: 'var(--hub-ink)' }}
+                        >
                           {user.username}
                         </span>
                         {user.email && (
@@ -464,7 +482,7 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
                           {externalSources.map((src) => (
                             <span
                               key={src}
-                              className="px-1.5 py-0.5 text-[11px] rounded"
+                              className="px-1.5 py-0.5 text-[11px] rounded hub-mono"
                               style={{
                                 background: 'var(--hub-bg-2)',
                                 border: '1px solid var(--hub-line)',

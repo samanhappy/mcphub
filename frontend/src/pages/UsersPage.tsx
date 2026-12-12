@@ -39,6 +39,9 @@ const UsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
+  const [groupCount, setGroupCount] = useState<number>(0);
+  const [groupRefreshSignal, setGroupRefreshSignal] = useState(0);
+  const [groupCreateSignal, setGroupCreateSignal] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'groups' ? 'groups' : 'users';
   const roleLabels = useRoleLabels(users);
@@ -66,27 +69,46 @@ const UsersPage: React.FC = () => {
       <div className="flex items-end justify-between gap-4 mb-4">
         <div>
           <h1 className="hub-h1">{t('pages.users.title')}</h1>
-          {activeTab === 'users' && (
-            <p className="hub-sub">
-              <span className="hub-num">{users.length}</span>{' '}
-              {t('common.countUser', { count: users.length })}
-            </p>
-          )}
+          <p className="hub-sub">
+            {activeTab === 'users' ? (
+              <>
+                <span className="hub-num">{users.length}</span>{' '}
+                {t('common.countUser', { count: users.length })}
+              </>
+            ) : (
+              <>
+                <span className="hub-num">{groupCount}</span> {t('userGroups.countLabel')}
+              </>
+            )}
+          </p>
         </div>
-        {activeTab === 'users' && (
-          <div className="flex gap-2">
-            <button
-              className="hub-btn"
-              onClick={() => triggerRefresh()}
-              aria-label={t('common.refresh')}
-            >
-              <RefreshCw size={13} /> {t('common.refresh')}
-            </button>
+        <div className="flex gap-2">
+          <button
+            className="hub-btn"
+            onClick={() => {
+              if (activeTab === 'users') {
+                triggerRefresh();
+              } else {
+                setGroupRefreshSignal((n) => n + 1);
+              }
+            }}
+            aria-label={t('common.refresh')}
+          >
+            <RefreshCw size={13} /> {t('common.refresh')}
+          </button>
+          {activeTab === 'users' ? (
             <button className="hub-btn primary" onClick={() => setShowAddForm(true)}>
               <Plus size={13} /> {t('users.add')}
             </button>
-          </div>
-        )}
+          ) : (
+            <button
+              className="hub-btn primary"
+              onClick={() => setGroupCreateSignal((n) => n + 1)}
+            >
+              <Plus size={13} /> {t('userGroups.add')}
+            </button>
+          )}
+        </div>
       </div>
 
       <div
@@ -127,7 +149,13 @@ const UsersPage: React.FC = () => {
       </div>
 
       {activeTab === 'groups' ? (
-        <UserGroupsPanel users={users} onMembershipChanged={() => triggerRefresh()} />
+        <UserGroupsPanel
+          users={users}
+          refreshSignal={groupRefreshSignal}
+          createSignal={groupCreateSignal}
+          onCountChange={setGroupCount}
+          onMembershipChanged={() => triggerRefresh()}
+        />
       ) : (
         <>
 
