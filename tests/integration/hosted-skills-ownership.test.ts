@@ -25,6 +25,7 @@ import {
   mcpConnectionRateLimiter,
 } from '../../src/utils/rateLimit.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import { GroupDaoImpl } from '../../src/dao/GroupDao.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { deleteUser } from '../../src/services/userService.js';
 import { isRegistrationUsernameReserved } from '../../src/services/registrationService.js';
@@ -352,6 +353,49 @@ it('enforces catalog-wide unique names without leaking private Skill metadata on
   const conflict = await importAs('bob', 'unique-skill').expect(409);
   expect(conflict.body.message).toBe('A Skill with this name already exists.');
   expect(JSON.stringify(conflict.body)).not.toContain('alice');
+});
+
+it('lets the owner or an administrator replace files while preserving sharing and publication', async () => {
+  await setAllowUserImport(true).expect(200);
+  const created = (await importAs('alice', 'unique-skill').expect(201)).body.data;
+  const published = (await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-User', 'admin')
+    .send({
+      enabled: true,
+      global: true,
+      groupIds: [aliceGroupId, adminPrivateGroupId],
+      visibility: 'group',
+      sharedWithUsers: ['bob'],
+      sharedWithUserGroups: ['editors'],
+    })
+    .expect(200)).body.data;
+  await importAs('bob', 'unique-skill').expect(409);
+  const owned = (await importAs('alice', 'unique-skill').expect(200)).body.data;
+  expect(owned.id).toBe(created.id);
+  const admin = (await importAs('admin', 'unique-skill').expect(200)).body.data;
+  expect(admin).toMatchObject({
+    id: created.id,
+    owner: 'alice',
+    visibility: 'group',
+    sharedWithUsers: ['bob'],
+    sharedWithUserGroups: ['editors'],
+    enabled: true,
+    global: true,
+    groupIds: published.groupIds,
+  });
+});
+
+it('leaves the catalog unchanged when the group lookup fails during a non-admin import', async () => {
+  await setAllowUserImport(true).expect(200);
+  jest
+    .spyOn(GroupDaoImpl.prototype, 'findAll')
+    .mockRejectedValueOnce(new Error('groups unavailable'));
+  await importAs('alice', 'lookup-skill').expect(500);
+  const listed = (await request(server).get('/api/skills').set('X-Test-User', 'admin').expect(200))
+    .body.data;
+  expect(listed.map((skill: { name: string }) => skill.name)).not.toContain('lookup-skill');
+  await importAs('alice', 'lookup-skill').expect(201);
 });
 
 it('enforces ownership, visibility, sharing, group mutation checks, and cross-user group linking', async () => {

@@ -63,6 +63,7 @@
     "installCount": "Yüklemeler: {{formatted}}",
     "title": "Beceriler",
     "import": "Beceri içe aktar",
+    "replaceHelp": "Düzenleyebildiğiniz bir Skill ile aynı ada sahip bir Skill içe aktarmak, yayımlanmış içerik dahil onu hemen değiştirir. Yeni içe aktarmada olmayan dosyalar silinir. Yayınlama ayarları korunur.",
     "source": "Kaynak",
     "directory": "Yerel klasör",
     "archive": "Zip arşivi",

@@ -63,6 +63,7 @@
     "installCount": "安装量：{{formatted}}",
     "title": "技能",
     "import": "导入技能",
+    "replaceHelp": "导入与你可编辑的技能同名的技能会立即替换它，包括已发布的内容。新导入中没有的文件会被删除。发布设置会保留。",
     "source": "来源",
     "directory": "本地文件夹",
     "archive": "Zip 压缩包",

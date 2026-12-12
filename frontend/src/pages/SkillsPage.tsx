@@ -155,6 +155,7 @@ function SkillImportDialog({
         <h2 id="skill-import-title" className="hub-h1 mb-4!">
           {t('skills.import')}
         </h2>
+        <p className="hub-sub mb-4">{t('skills.replaceHelp')}</p>
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           {!catalogUrl && (
             <label className="flex flex-col gap-1">
