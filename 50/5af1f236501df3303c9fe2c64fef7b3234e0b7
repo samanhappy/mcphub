@@ -1,0 +1,22 @@
+src/betterAuth.ts
+  h_18676a549cd52a 14-15,159-189,193
+src/services/auditService.ts
+  h_18676a549cd52a 108-112
+src/services/betterAuthSession.ts
+  h_18676a549cd52a 46-50,52-62,68,75,97,156-165
+src/services/oidcSignInReconciler.ts
+  h_18676a549cd52a 1-278
+tests/services/oidcSignInReconciler.test.ts
+  h_18676a549cd52a 1-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "505af1f236501df3303c9fe2c64fef7b3234e0b7",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
