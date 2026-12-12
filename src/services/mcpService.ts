@@ -2191,6 +2191,7 @@ export const createTransportFromConfig = async (
   principalUsername?: string,
   authorizationProvider?: MCPHubOAuthProvider,
   credential?: RequestScopedCredential,
+  canStartStdio?: () => boolean,
 ): Promise<any> => {
   if (isRequestScopedTarget(conf) && !credential) {
     throw new Error('Request-scoped access required');
@@ -2397,6 +2398,7 @@ export const createTransportFromConfig = async (
         };
         stdio.start = async () => {
           const owner = await getUserDao().findByUsername(grant.owner);
+          if (canStartStdio && !canStartStdio()) throw new QueuedConnectCancelledError();
           if (grant.revoked || !hasStdioOwnerPermission(owner)) {
             throw new Error(STDIO_PERMISSION_REVOKED);
           }
@@ -2407,6 +2409,12 @@ export const createTransportFromConfig = async (
           };
           grant.started = true;
           await start.call(stdio);
+        };
+      } else if (canStartStdio) {
+        const start = stdio.start.bind(stdio);
+        stdio.start = async () => {
+          if (!canStartStdio()) throw new QueuedConnectCancelledError();
+          await start();
         };
       }
       transport = stdio;
@@ -2726,22 +2734,37 @@ const callToolWithReconnect = async (
 
 const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig): void => {
   const client = serverInfo.client;
+  const alwaysOnStdio = isStdioServer(serverConfig) && serverConfig.startOnDemand !== true;
   if (
     client &&
     serverInfo.status === 'connected' &&
     (serverInfo.transport instanceof SSEClientTransport ||
-      serverInfo.transport instanceof StreamableHTTPClientTransport)
+      serverInfo.transport instanceof StreamableHTTPClientTransport ||
+      alwaysOnStdio)
   ) {
     client.onclose = () => {
       const current = getServerByName(serverInfo.name);
       if (current?.client !== client || current.status !== 'connected') return;
       current.status = 'disconnected';
       current.error = 'Upstream connection closed';
+      // Only arm stdio recovery after an established connection is lost.
+      if (alwaysOnStdio) current.recovery ??= { attempts: 0 };
       setupServerKeepAlive(current, serverConfig);
     };
   }
   setupClientKeepAlive(serverInfo, serverConfig, {
     reconnectServer,
+    ...(alwaysOnStdio && serverInfo.recovery
+      ? {
+          recoverStdio: true,
+          reconnectServer: (name: string) =>
+            reconnectServer(name, {
+              info: serverInfo,
+              recovery: serverInfo.recovery,
+              generation: serverInfo.runtimeGeneration,
+            }),
+        }
+      : {}),
   }).catch((error) =>
     logger.warn('Keepalive setup failed', {
       serverName: serverInfo.name,
@@ -2749,6 +2772,27 @@ const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig
     }),
   );
 };
+
+const canRecoverStdio = (conf: ServerConfig | null | undefined): conf is ServerConfig =>
+  !!conf &&
+  conf.enabled !== false &&
+  isStdioServer(conf) &&
+  !requiresRequestCredentials(conf) &&
+  conf.startOnDemand !== true;
+
+type StdioRecovery = {
+  info: ServerInfo;
+  recovery: ServerInfo['recovery'];
+  generation: ServerInfo['runtimeGeneration'];
+};
+
+const stillOwnsStdioRecovery = ({ info, recovery, generation }: StdioRecovery): boolean =>
+  !!recovery &&
+  getServerByName(info.name) === info &&
+  info.recovery === recovery &&
+  info.runtimeGeneration === generation &&
+  info.status === 'disconnected' &&
+  info.enabled !== false;
 
 // Initialize MCP server clients
 export const initializeClientsFromSettings = async (
@@ -2758,13 +2802,15 @@ export const initializeClientsFromSettings = async (
     reportEmbeddingProgress?: boolean;
     declarations?: ServerConfigWithName[];
     preserveExisting?: boolean;
+    stdioRecovery?: StdioRecovery;
   },
 ): Promise<ServerInfo[]> => {
   const allServers: ServerConfigWithName[] =
     options?.declarations ?? (await getServerDao().findAll());
   const existingServerInfos = serverInfos;
   const nextServerInfos: ServerInfo[] = [];
-  const generation = ++initGeneration;
+  const stdioRecovery = options?.stdioRecovery;
+  const generation = stdioRecovery ? initGeneration : ++initGeneration;
   const concurrency = resolveStartupConcurrency();
   const connectGate = createConnectGate(concurrency);
   // Set once this pass swaps its entries into `serverInfos`. Until then a
@@ -2793,6 +2839,12 @@ export const initializeClientsFromSettings = async (
 
       // Expand environment variables in all configuration values
       const expandedConf = await expandServerConfig(conf);
+      if (
+        stdioRecovery &&
+        (!stillOwnsStdioRecovery(stdioRecovery) || !canRecoverStdio(expandedConf))
+      ) {
+        return serverInfos;
+      }
 
       if (options?.preserveExisting) {
         const existing = existingServerInfos.find((info) => info.name === name);
@@ -3153,8 +3205,23 @@ export const initializeClientsFromSettings = async (
         }
       } else {
         try {
-          transport = await createTransportFromConfig(name, expandedConf);
+          transport = stdioRecovery
+            ? await createTransportFromConfig(
+                name,
+                expandedConf,
+                undefined,
+                undefined,
+                undefined,
+                () => getServerByName(name)?.transport === transport,
+              )
+            : await createTransportFromConfig(name, expandedConf);
         } catch (error) {
+          if (stdioRecovery) {
+            // Keep the disconnected entry and its backoff state. The recovery
+            // timer handles the rejection and schedules the next attempt.
+            if (stillOwnsStdioRecovery(stdioRecovery)) throw error;
+            return serverInfos;
+          }
           // Fail this server only. Letting the error escape the loop hits the
           // outer catch, which restores `serverInfos` to its previous value -
           // empty at startup - so a single malformed config (an unparseable URL
@@ -3234,7 +3301,30 @@ export const initializeClientsFromSettings = async (
           state: pendingAuth.state,
         };
       }
-      nextServerInfos.push(serverInfo);
+      if (stdioRecovery) {
+        if (!stillOwnsStdioRecovery(stdioRecovery)) {
+          // Construction can finish after disable or shutdown. This transport
+          // was never started, but can still own temporary files.
+          try {
+            await transport.close();
+          } catch (error) {
+            logger.warn('Error closing cancelled stdio recovery transport', {
+              serverName: name,
+              error,
+            });
+          }
+          return serverInfos;
+        }
+        // Replace only this entry against live state, before starting the
+        // child. Cleanup can then find and close it during the handshake.
+        serverInfos = serverInfos.map((entry) =>
+          entry === stdioRecovery.info ? serverInfo : entry,
+        );
+        entriesPublished = true;
+        closeServerRuntime(stdioRecovery.info);
+      } else {
+        nextServerInfos.push(serverInfo);
+      }
 
       // Before publication this pass owns the entry. Once published, the
       // live runtime must still own the client when discovery settles.
@@ -3536,10 +3626,11 @@ export const initializeClientsFromSettings = async (
     }
   } catch (error) {
     // Restore previous state if initialization fails to avoid exposing an empty server list
-    serverInfos = existingServerInfos;
+    if (!stdioRecovery) serverInfos = existingServerInfos;
     throw error;
   }
 
+  if (stdioRecovery) return serverInfos;
   serverInfos = nextServerInfos;
   entriesPublished = true;
 
@@ -3913,9 +4004,12 @@ export const getServerByPendingOAuthState = (state: string): ServerInfo | undefi
  * Reconnect a server after OAuth authorization or configuration change
  * This will close the existing connection and reinitialize the server
  */
-export const reconnectServer = async (serverName: string): Promise<void> => {
+export const reconnectServer = async (
+  serverName: string,
+  stdioRecovery?: StdioRecovery,
+): Promise<void> => {
   logger.log(`Reconnecting server: ${serverName}`);
-  principalRuntimes.invalidate({ serverName });
+  if (!stdioRecovery) principalRuntimes.invalidate({ serverName });
 
   const serverInfo = getServerByName(serverName);
   if (!serverInfo) {
@@ -3923,6 +4017,16 @@ export const reconnectServer = async (serverName: string): Promise<void> => {
   }
 
   const serverConfig = await getServerDao().findById(serverName);
+  // Disabling, retiring or manually reloading a server can invalidate a timer
+  // while the configuration lookup is in flight.
+  if (stdioRecovery) {
+    if (!stillOwnsStdioRecovery(stdioRecovery) || !canRecoverStdio(serverConfig)) return;
+    await initializeClientsFromSettings(false, serverName, {
+      declarations: [{ ...serverConfig, name: serverName }],
+      stdioRecovery,
+    });
+    return;
+  }
   if (serverConfig?.enabled === false) {
     logger.log(`Skipping reconnect for disabled server: ${serverName}`);
     return;
