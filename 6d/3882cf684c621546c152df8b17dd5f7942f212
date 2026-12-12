@@ -1,0 +1,51 @@
+frontend/src/components/UserGroupsPanel.tsx
+  s_c7b6a3f76903fd::t_5f83d57f4b31e0 1-540
+frontend/src/pages/UsersPage.tsx
+  s_c7b6a3f76903fd::t_e5c59d35ee30e9 1,9,42-43,46-55,66,69-70,73-74,76-89,92-133,363-364
+frontend/src/types/index.ts
+  s_c7b6a3f76903fd::t_ccccb03136153d 639-654
+locales/en.json
+  s_c7b6a3f76903fd::t_6701cad2f5c317 2166-2187
+locales/es.json
+  s_c7b6a3f76903fd::t_2177279a321a8f 2169-2190
+locales/fr.json
+  s_c7b6a3f76903fd::t_8da5f55d5fc0a2 2167-2188
+locales/tr.json
+  s_c7b6a3f76903fd::t_1d001907e535a8 2160-2181
+locales/vi.json
+  s_c7b6a3f76903fd::t_e1e88fa256c947 2163-2184
+locales/zh.json
+  s_c7b6a3f76903fd::t_8e664655e0667b 2165-2186
+src/controllers/groupController.ts
+  s_c7b6a3f76903fd::t_3dd6dc8c2d127d 4,952-955,958
+src/controllers/hostedSkillController.ts
+  s_c7b6a3f76903fd::t_8a5ec712783bc3 4,223-226,229
+src/controllers/serverController.ts
+  s_c7b6a3f76903fd::t_00fce0e9a8987d 2,422,426
+src/controllers/userGroupController.ts
+  s_c7b6a3f76903fd::t_af319e8bfa69cd 1-169
+src/routes/index.ts
+  s_c7b6a3f76903fd::t_2e86ae95cfb7fc 163-171,663-691
+src/services/userGroupService.ts
+  s_c7b6a3f76903fd::t_6aa63945bea404 1-617
+src/services/userService.ts
+  s_c7b6a3f76903fd::t_dfbb736bbc467f 7-8,186,287-289
+tests/services/userGroupService.test.ts
+  s_c7b6a3f76903fd::t_004cd58819a7ce 1-325
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6d3882cf684c621546c152df8b17dd5f7942f212",
+  "prompts": {},
+  "sessions": {
+    "s_c7b6a3f76903fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268a7-b69e-7ac1-9274-0fe1403929c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
