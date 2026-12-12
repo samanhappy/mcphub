@@ -93916,5 +93916,70 @@
     ],
     "is_official": true,
     "is_archived": false
+  },
+  "taskade": {
+    "name": "taskade",
+    "display_name": "Taskade",
+    "description": "Official Taskade MCP server. Read and update projects and tasks, work with AI agents and run automations in your Taskade workspace. Local stdio package that forwards to the hosted server with a personal access token. A hosted OAuth server is at https://www.taskade.com/mcp. Works on every Taskade plan, Free included.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/taskade/mcp"
+    },
+    "homepage": "https://www.taskade.com/mcp",
+    "author": {
+      "name": "Taskade",
+      "url": "https://www.taskade.com"
+    },
+    "license": "MIT",
+    "categories": [
+      "Productivity"
+    ],
+    "tags": [
+      "project management",
+      "tasks",
+      "ai agents",
+      "automation"
+    ],
+    "arguments": {
+      "TASKADE_API_KEY": {
+        "description": "Taskade personal access token. Create it at https://www.taskade.com/settings/api",
+        "required": true,
+        "example": "your-taskade-api-key"
+      }
+    },
+    "installations": {
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@taskade/mcp-server"
+        ],
+        "env": {
+          "TASKADE_API_KEY": "${TASKADE_API_KEY}"
+        },
+        "description": "Run with npx",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Plan a project",
+        "description": "Create a project with tasks in a workspace",
+        "prompt": "Create a Taskade project called Launch Plan with tasks for the website, the announcement and the final review."
+      },
+      {
+        "title": "Review open work",
+        "description": "Read the tasks of a project and complete one",
+        "prompt": "List the open tasks in my Launch Plan project and mark the website task complete."
+      },
+      {
+        "title": "Run an automation",
+        "description": "Find an automation and start a run",
+        "prompt": "List my Taskade automations and run the weekly report automation."
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
   }
 }
