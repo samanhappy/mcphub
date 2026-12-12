@@ -245,6 +245,25 @@ describe('serverFormUi helpers', () => {
       });
     });
 
+    it('rejects a header slot prefix the backend would refuse', () => {
+      const form = (prefix: string) =>
+        createBaseForm({
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          credentialTemplate: [{ target: 'headers', name: 'Authorization', prefix }],
+        });
+      expect(
+        validateServerForm({ formData: form(' Bearer'), serverType: 'streamable-http' }),
+      ).toEqual({
+        tab: 'access',
+        messageKey: 'server.validationCredentialSlotPrefixInvalid',
+        focusId: 'credential-slot-prefix-0',
+      });
+      expect(
+        validateServerForm({ formData: form('Bearer '), serverType: 'streamable-http' }),
+      ).toBeNull();
+    });
+
     it('validates credential slots and runtime minimums on access and runtime tabs', () => {
       expect(
         validateServerForm({
