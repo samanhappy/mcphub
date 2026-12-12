@@ -93920,7 +93920,7 @@
   "taskade": {
     "name": "taskade",
     "display_name": "Taskade",
-    "description": "Official Taskade MCP server. Read and update projects and tasks, work with AI agents and run automations in your Taskade workspace. Works on every Taskade plan, Free included.",
+    "description": "Official Taskade MCP server. Read and update projects and tasks, work with AI agents and run automations in your Taskade workspace. Local stdio package that forwards to the hosted server with a personal access token. A hosted OAuth server is at https://www.taskade.com/mcp. Works on every Taskade plan, Free included.",
     "repository": {
       "type": "git",
       "url": "https://github.com/taskade/mcp"
@@ -93938,31 +93938,28 @@
       "project management",
       "tasks",
       "ai agents",
-      "automation",
-      "oauth",
-      "remote"
+      "automation"
     ],
     "arguments": {
       "TASKADE_API_KEY": {
-        "description": "Taskade personal access token from Taskade Settings > API. Only the http-api-key installation uses it. The http installation signs in with OAuth.",
-        "required": false,
-        "example": "<personal-access-token>"
+        "description": "Taskade personal access token. Create it at https://www.taskade.com/settings/api",
+        "required": true,
+        "example": "your-taskade-api-key"
       }
     },
     "installations": {
-      "http": {
-        "type": "http",
-        "url": "https://www.taskade.com/mcp",
-        "description": "Hosted Streamable HTTP endpoint. Sign in with your Taskade account through OAuth 2.0 with PKCE and dynamic client registration.",
-        "recommended": true
-      },
-      "http-api-key": {
-        "type": "http",
-        "url": "https://www.taskade.com/mcp",
-        "headers": {
-          "Authorization": "Bearer ${TASKADE_API_KEY}"
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@taskade/mcp-server"
+        ],
+        "env": {
+          "TASKADE_API_KEY": "${TASKADE_API_KEY}"
         },
-        "description": "Hosted Streamable HTTP with a Taskade personal access token in place of OAuth."
+        "description": "Run with npx",
+        "recommended": true
       }
     },
     "examples": [
