@@ -1,0 +1,22 @@
+src/utils/__tests__/jsonSchemaValidator.test.ts
+  s_094d3bf960839b::t_bacf6cb7662feb 1,120-128
+  s_094d3bf960839b::t_bcaaf87d97ff8e 129-130
+src/utils/jsonSchemaValidator.ts
+  s_094d3bf960839b::t_bf1cab5ba15271 58-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7e77f984e09021f053448618cf77e14b12c6b53c",
+  "prompts": {},
+  "sessions": {
+    "s_094d3bf960839b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26a64-a6cf-7e50-8b4c-6edca4776074",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
