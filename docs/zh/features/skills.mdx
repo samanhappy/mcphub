@@ -5,6 +5,14 @@ description: "在 MCPHub 端点导入和发布包含多个文件的 Agent Skills
 
 管理员和获得授权的用户可以从 MCPHub 发布 [Agent Skills](https://agentskills.io/specification)。客户端可以通过 MCP 2026-07-28 的 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发现和读取技能，也可以通过分组端点的标准 MCP 工具读取。
 
+## 读取上游服务器的技能
+
+编辑 Streamable HTTP 服务器，在**运行与高级**中开启**代理上游 Skills**。此选项默认关闭，也可在服务器 JSON 配置中设置 `proxySkills: true`。请使用自动协议协商和共享连接，不启用个人凭据、会话隔离或请求头透传。
+
+使用声明了 `io.modelcontextprotocol/skills` 的新版客户端连接到 `/mcp/<服务器名称>`。上游须声明 Skills 和 Resources 能力。该路由实时转发 `skills/list` 和 `skills/get`，无需导入副本。仅当上游声明 `directoryRead: true` 时，才提供 `resources/directory/read`。分组、全局和智能路由沿用原有发布规则。
+
+读取文件时，MCPHub 使用已授权的服务器连接，最多查找 32 页实时技能目录，并校验静态清单中文件的字节数和 SHA-256 摘要。动态技能没有摘要保证，可读取入口文件，其他附件需要通过普通资源权限访问。
+
 ## 所有权与可见性
 
 每项技能会在 `.mcphub.json` 元数据中保存 `owner`、`visibility`（`private`、`group` 或 `public`，默认 `private`）、`sharedWithUsers` 和 `sharedWithUserGroups`，语义与[单服务器可见性](/zh/features/authentication#%E5%8D%95%E6%9C%8D%E5%8A%A1%E5%99%A8%E5%8F%AF%E8%A7%81%E6%80%A7)保持一致。不含所有权字段的已有技能会自动迁移为 `admin` 所有且 `private`，同时保留原有的发布范围。

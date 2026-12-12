@@ -82,8 +82,12 @@ import {
   resolveStdioPath,
 } from './serverConfigEnvironment.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
+import { upstreamSkills, type UpstreamSkills } from './upstreamSkills.js';
 import { isHostedSkillUri } from './hostedSkillCatalog.js';
 import {
+  clientAdvertisesSkills,
+  registerUpstreamSkillHandlers,
+  SKILLS_EXTENSION_ID,
   canServeNativeSkills,
   getGroupSkillsDelivery,
   readHostedSkillResource,
@@ -614,6 +618,7 @@ type McpServerDescriptor = {
   instructions?: string;
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
+  upstreamSkills?: UpstreamSkills;
 };
 
 // Blank parts are dropped; nothing left means no instructions at all, not "".
@@ -660,12 +665,21 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
   const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
+    // A group with one visible server is still a group, even if its name matches.
+    const proxy =
+      serverInfo.config?.proxySkills === true &&
+      group === serverInfo.name &&
+      RequestContextService.getInstance().getRequestContext()?.stateless &&
+      clientAdvertisesSkills() &&
+      !(await findRouteGroup(group));
     return {
+      upstreamSkills: proxy ? await upstreamSkills(serverInfo, SKILLS_EXTENSION_ID) : undefined,
       name: serverInfo.name,
       version: serverInfo.version || config.mcpHubVersion,
       instructions: joinInstructions(groupInstructions, serverInfo.instructions),
       appendGroupSuffix: false,
-      skillsDelivery,
+      // Never substitute the hosted catalog for a missing upstream capability.
+      skillsDelivery: proxy ? 'off' : skillsDelivery,
     };
   }
 
@@ -1817,7 +1831,13 @@ const createUpstreamMcpClient = (
     },
     {
       versionNegotiation: { mode },
-      capabilities: { ...MCP_APPS_CAPABILITIES, ...(elicitation ? { elicitation } : {}) },
+      capabilities: {
+        ...MCP_APPS_CAPABILITIES,
+        ...(serverConfig.proxySkills === true && mode === 'auto'
+          ? { extensions: { ...MCP_APPS_CAPABILITIES.extensions, [SKILLS_EXTENSION_ID]: {} } }
+          : {}),
+        ...(elicitation ? { elicitation } : {}),
+      },
       jsonSchemaValidator: new ResilientJsonSchemaValidator(),
       listChanged: {
         tools: {
@@ -6159,6 +6179,7 @@ type CreateMcpServerOptions = {
   instructions?: string;
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
+  upstreamSkills?: UpstreamSkills;
 };
 
 export const createMcpServer = (
@@ -6202,7 +6223,15 @@ export const createMcpServer = (
   server.setRequestHandler('prompts/list', handleListPromptsRequest);
   server.setRequestHandler('resources/list', handleListResourcesRequest);
   server.setRequestHandler('resources/templates/list', handleListResourceTemplatesRequest);
-  if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
+  const source = normalizedOptions.upstreamSkills;
+  if (source) {
+    registerUpstreamSkillHandlers(server, source);
+    server.setRequestHandler(
+      'resources/read',
+      async (request, extra) =>
+        (await source.read(request.params.uri)) ?? handleReadResourceRequest(request, extra),
+    );
+  } else if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
     registerSkillHandlers(server);
     server.setRequestHandler('resources/read', (request, extra) =>
       isHostedSkillUri(request.params.uri)

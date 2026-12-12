@@ -42,6 +42,7 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'visibility',
   'keepAliveInterval',
   'enableKeepAlive',
+  'proxySkills',
   'protocolNegotiation',
   'perSessionClient',
   'tools',
@@ -95,6 +96,13 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       continue;
     }
 
+    if (config.proxySkills !== undefined) {
+      if (typeof config.proxySkills !== 'boolean' || config.type !== 'streamable-http') {
+        issues.push({ name, message: 'proxySkills must be a boolean on a streamable-http server.' });
+        continue;
+      }
+      normalizedConfig.proxySkills = config.proxySkills;
+    }
     if (config.protocolNegotiation !== undefined) {
       if (
         !['auto', 'legacy'].includes(config.protocolNegotiation) ||

@@ -310,6 +310,8 @@
     "keepAliveDescription": "Bağlantıyı düzenli olarak denetleyin. Bağlantısı kesilen uzak sunucular artan bekleme süreleriyle otomatik olarak yeniden bağlanır.",
     "keepAliveInterval": "Denetim aralığı (ms)",
     "keepAliveIntervalDescription": "Sağlık denetimleri arasındaki süre (varsayılan: 60000ms = 1 dakika)",
+    "proxySkills": "Sunucudaki Skills içeriklerini aktar",
+    "proxySkillsDescription": "Canlı Skills içeriklerini bu sunucunun kendi yolunda sunar. Modern MCP ve paylaşılan bağlantı gerektirir.",
     "protocolNegotiation": "Üst sunucu protokolü anlaşması",
     "protocolNegotiationAuto": "Otomatik (desteklenen sürümü algıla)",
     "protocolNegotiationLegacy": "Yalnızca eski protokol",

@@ -66,6 +66,7 @@ const declarationSchema = z.object({
           keepAliveInterval: z.number().int().positive().optional(),
           startOnDemand: z.boolean().optional(),
           idleTimeoutMs: z.number().positive().optional(),
+          proxySkills: z.boolean().optional(),
           perSessionClient: z.boolean().optional(),
           passthroughHeaders: z.array(z.string()).optional(),
           options: z.record(z.string(), z.unknown()).optional(),
