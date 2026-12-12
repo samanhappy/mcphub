@@ -1,0 +1,22 @@
+frontend/src/components/UserGroupsPanel.tsx
+  h_18676a549cd52a 310-311,530
+src/db/replicaSchema.ts
+  h_18676a549cd52a 8-9
+src/middlewares/replicaConfig.ts
+  h_18676a549cd52a 57
+src/services/userGroupService.ts
+  h_18676a549cd52a 12,341-346,358-363,378,390,398-400,406-426,689-692
+tests/services/userGroupService.test.ts
+  h_18676a549cd52a 20,23-30,192-193,248-253,259-264,354-355,363,367,379,390,392,408,412,414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9077dcbf0e588e1c4a8a5b8b755dce0c4ca570a0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
