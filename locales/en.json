@@ -142,6 +142,7 @@
     "system": "System"
   },
   "auth": {
+    "user": "User",
     "createAccount": "Create account",
     "backToLogin": "Back to sign in",
     "userAlreadyExists": "Username already exists",
@@ -533,6 +534,7 @@
     "oauthClientIdHint": "This server has a preconfigured OAuth client ID. If authorization fails with \"invalid redirect_uri\", remove the clientId so MCPHub can register its own OAuth client automatically."
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "Failed to update route configuration",
     "general": "Something went wrong",
     "network": "Network connection error. Please check your internet connection",
     "serverConnection": "Unable to connect to the server. Please check if the server is running",
@@ -547,6 +549,29 @@
     "failedToUpdateBetterAuthConfig": "Failed to update Better Auth configuration"
   },
   "common": {
+    "changeLanguage": "Change language",
+    "moreActions": "More actions",
+    "countServer_one": "server",
+    "countServer_few": "servers",
+    "countServer_many": "servers",
+    "countServer_other": "servers",
+    "countGroup_one": "group",
+    "countGroup_few": "groups",
+    "countGroup_many": "groups",
+    "countGroup_other": "groups",
+    "countUser_one": "user",
+    "countUser_few": "users",
+    "countUser_many": "users",
+    "countUser_other": "users",
+    "countTool_one": "tool",
+    "countTool_few": "tools",
+    "countTool_many": "tools",
+    "countTool_other": "tools",
+    "countEntry_one": "entry",
+    "countEntry_few": "entries",
+    "countEntry_many": "entries",
+    "countEntry_other": "entries",
+    "loading": "Loading...",
     "processing": "Processing...",
     "save": "Save",
     "cancel": "Cancel",
@@ -781,10 +806,10 @@
     "skillsAvailableCount": "{{available}}/{{linked}} available",
     "skillsCountLabel_one": "skill",
     "skillsCountLabel_other": "skills",
-    "promptsCountLabel_one": "prompt",
-    "promptsCountLabel_other": "prompts",
-    "resourcesCountLabel_one": "resource",
-    "resourcesCountLabel_other": "resources",
+    "promptsCountLabel_one": "Prompt",
+    "promptsCountLabel_other": "Prompts",
+    "resourcesCountLabel_one": "Resource",
+    "resourcesCountLabel_other": "Resources",
     "allSkillsPaused": "All paused",
     "instructionsPlaceholder": "e.g. Use fetch for web pages; if it fails, use firecrawl_scrape.",
     "nameRequired": "Group name is required",
@@ -1157,6 +1182,7 @@
     "bearerKeyScopeFilter": "Filter by scope",
     "noBearerKeys": "No keys configured yet.",
     "bearerKeyName": "Name",
+    "bearerKeyNamePlaceholder": "e.g. CI key",
     "bearerKeyToken": "Token",
     "bearerKeyEnabled": "Enabled",
     "bearerKeyAccessType": "Access scope",
@@ -1359,6 +1385,11 @@
     "toolResultCompressionDescription": "Reduce large text tool outputs before they reach MCP clients. Changes apply to the next tool call.",
     "toolResultCompressionStrategy": "Strategy",
     "toolResultCompressionStrategyDescription": "Auto detects JSON, logs, search output, diffs, and plain text.",
+    "toolResultCompressionAuto": "Auto",
+    "toolResultCompressionLog": "Log",
+    "toolResultCompressionSearch": "Search results",
+    "toolResultCompressionDiff": "Diff",
+    "toolResultCompressionText": "Plain text",
     "toolResultCompressionMinTokens": "Minimum tokens",
     "toolResultCompressionMinTokensDescription": "Only compress text blocks at or above this size.",
     "toolResultCompressionMaxOutputTokens": "Output token budget",
@@ -1617,6 +1648,7 @@
     "partialSuccess": "Imported {{count}} of {{total}} groups successfully. Some groups failed:"
   },
   "users": {
+    "fetchError": "Failed to get users information",
     "status": "Status",
     "active": "Active",
     "suspended": "Suspended",
@@ -1678,8 +1710,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "Internal server error",
+      "validation_failed": "Validation failed",
       "readonly": "Readonly for demo environment",
       "invalid_credentials": "Invalid username or password",
+      "invalid_skill_archive": "Invalid zip archive",
       "password_login_disabled": "Password login is disabled. Sign in with SSO, or use a bearer key for API access.",
       "serverNameRequired": "Server name is required",
       "serverConfigRequired": "Server configuration is required",
@@ -1732,6 +1767,7 @@
       "passkey_login_failed": "Passkey sign-in failed"
     },
     "success": {
+      "login_successful": "Login successful",
       "serverCreated": "Server created successfully",
       "serverUpdated": "Server updated successfully",
       "serverRemoved": "Server removed successfully",

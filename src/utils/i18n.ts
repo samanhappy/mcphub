@@ -2,10 +2,11 @@ import i18n from 'i18next';
 import Backend from 'i18next-fs-backend';
 import path from 'path';
 import fs from 'fs';
+import { findPackageRoot } from './path.js';
 
 // Discover available languages from the locales directory so shipped translation
 // files are reachable without maintaining a hardcoded whitelist here.
-const localesDir = path.join(process.cwd(), 'locales');
+const localesDir = path.join(findPackageRoot() ?? process.cwd(), 'locales');
 const discoverSupportedLanguages = (): string[] => {
   try {
     const languages = fs
@@ -30,7 +31,7 @@ const initI18n = async () => {
 
     backend: {
       // Path to translation files
-      loadPath: path.join(process.cwd(), 'locales', '{{lng}}.json'),
+      loadPath: path.join(localesDir, '{{lng}}.json'),
     },
 
     interpolation: {

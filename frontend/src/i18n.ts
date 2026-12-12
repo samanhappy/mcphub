@@ -9,6 +9,11 @@ import zhTranslation from '../../locales/zh.json';
 import frTranslation from '../../locales/fr.json';
 import trTranslation from '../../locales/tr.json';
 import esTranslation from '../../locales/es.json';
+import ruTranslation from '../../locales/ru.json';
+
+i18n.on('languageChanged', () => {
+  document.documentElement.lang = i18n.resolvedLanguage ?? 'en';
+});
 
 i18n
   // Detect user language
@@ -35,6 +40,9 @@ i18n
       },
       es: {
         translation: esTranslation,
+      },
+      ru: {
+        translation: ruTranslation,
       },
     },
     fallbackLng: 'en',

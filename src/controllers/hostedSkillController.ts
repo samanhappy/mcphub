@@ -14,7 +14,7 @@ import {
   updateGroupSkillLinks,
   updateSkillPublication,
 } from '../services/hostedSkillCatalog.js';
-import { importSkillArchive } from '../services/hostedSkillArchive.js';
+import { importSkillArchive, InvalidSkillArchiveError } from '../services/hostedSkillArchive.js';
 import {
   importRemoteSkill,
   importSkillDirectory,
@@ -98,6 +98,19 @@ export const withSkillsApi =
     } catch (error) {
       if (error instanceof SkillNameConflict) {
         failure(res, 409, error.message);
+        return;
+      }
+      if (error instanceof InvalidSkillArchiveError) {
+        const { t } = req as Request & {
+          t?: (key: string, options: { defaultValue: string }) => string;
+        };
+        res.status(400).json({
+          success: false,
+          code: error.code,
+          message:
+            t?.('api.errors.invalid_skill_archive', { defaultValue: error.message }) ??
+            error.message,
+        });
         return;
       }
       if (error instanceof SkillInputError) {

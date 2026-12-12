@@ -142,6 +142,7 @@
     "system": "Système"
   },
   "auth": {
+    "user": "Utilisateur",
     "createAccount": "Créer un compte",
     "backToLogin": "Retour à la connexion",
     "userAlreadyExists": "Ce nom d’utilisateur existe déjà",
@@ -533,6 +534,7 @@
     "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth."
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "Échec de la mise à jour de la configuration de routage",
     "general": "Une erreur est survenue",
     "network": "Erreur de connexion réseau. Veuillez vérifier votre connexion Internet",
     "serverConnection": "Impossible de se connecter au serveur. Veuillez vérifier si le serveur est en cours d'exécution",
@@ -548,6 +550,29 @@
     "failedToUpdateBetterAuthConfig": "Échec de la mise à jour de la configuration Better Auth"
   },
   "common": {
+    "changeLanguage": "Changer de langue",
+    "moreActions": "Autres actions",
+    "countServer_one": "serveur",
+    "countServer_few": "serveurs",
+    "countServer_many": "serveurs",
+    "countServer_other": "serveurs",
+    "countGroup_one": "groupe",
+    "countGroup_few": "groupes",
+    "countGroup_many": "groupes",
+    "countGroup_other": "groupes",
+    "countUser_one": "utilisateur",
+    "countUser_few": "utilisateurs",
+    "countUser_many": "utilisateurs",
+    "countUser_other": "utilisateurs",
+    "countTool_one": "outil",
+    "countTool_few": "outils",
+    "countTool_many": "outils",
+    "countTool_other": "outils",
+    "countEntry_one": "entrée",
+    "countEntry_few": "entrées",
+    "countEntry_many": "entrées",
+    "countEntry_other": "entrées",
+    "loading": "Chargement...",
     "processing": "En cours de traitement...",
     "save": "Enregistrer",
     "cancel": "Annuler",
@@ -1159,6 +1184,7 @@
     "bearerKeyScopeFilter": "Filtrer par portée",
     "noBearerKeys": "Aucune clé configurée pour le moment.",
     "bearerKeyName": "Nom",
+    "bearerKeyNamePlaceholder": "Par exemple, clé de CI",
     "bearerKeyToken": "Jeton",
     "bearerKeyEnabled": "Activée",
     "bearerKeyAccessType": "Portée d’accès",
@@ -1361,6 +1387,11 @@
     "toolResultCompressionDescription": "Réduisez les grands résultats d'outils texte avant qu'ils n'atteignent les clients MCP. Les changements s'appliquent au prochain appel d'outil.",
     "toolResultCompressionStrategy": "Stratégie",
     "toolResultCompressionStrategyDescription": "Auto détecte JSON, journaux, résultats de recherche, diffs et texte brut.",
+    "toolResultCompressionAuto": "Automatique",
+    "toolResultCompressionLog": "Journaux",
+    "toolResultCompressionSearch": "Résultats de recherche",
+    "toolResultCompressionDiff": "Différences",
+    "toolResultCompressionText": "Texte brut",
     "toolResultCompressionMinTokens": "Tokens minimum",
     "toolResultCompressionMinTokensDescription": "Compresser uniquement les blocs de texte à partir de cette taille.",
     "toolResultCompressionMaxOutputTokens": "Budget de tokens en sortie",
@@ -1619,6 +1650,7 @@
     "partialSuccess": "{{count}} groupe(s) sur {{total}} importé(s) avec succès. Certains groupes ont échoué :"
   },
   "users": {
+    "fetchError": "Impossible de récupérer les informations des utilisateurs",
     "status": "Statut",
     "active": "Actif",
     "suspended": "Suspendu",
@@ -1680,8 +1712,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "Erreur interne du serveur",
+      "validation_failed": "Échec de la validation",
       "readonly": "Lecture seule pour l'environnement de démonstration",
       "invalid_credentials": "Nom d'utilisateur ou mot de passe invalide",
+      "invalid_skill_archive": "Archive ZIP non valide",
       "password_login_disabled": "La connexion par mot de passe est désactivée. Connectez-vous via SSO, ou utilisez une clé bearer pour l'accès API.",
       "serverNameRequired": "Le nom du serveur est requis",
       "serverConfigRequired": "La configuration du serveur est requise",
@@ -1733,6 +1768,7 @@
       "passkey_login_failed": "Échec de la connexion par clé d'accès"
     },
     "success": {
+      "login_successful": "Connexion réussie",
       "serverCreated": "Serveur créé avec succès",
       "serverUpdated": "Serveur mis à jour avec succès",
       "serverRemoved": "Serveur supprimé avec succès",

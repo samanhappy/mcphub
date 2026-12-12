@@ -142,6 +142,7 @@
     "system": "系统"
   },
   "auth": {
+    "user": "用户",
     "createAccount": "创建账号",
     "backToLogin": "返回登录",
     "userAlreadyExists": "用户名已存在",
@@ -533,6 +534,7 @@
     "oauthClientIdHint": "该服务器配置了预设的 OAuth 客户端 ID。如果授权因“invalid redirect_uri”失败，请删除 clientId，让 MCPHub 自动注册自己的 OAuth 客户端。"
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "更新路由配置失败",
     "general": "发生错误",
     "network": "网络连接错误，请检查您的互联网连接",
     "serverConnection": "无法连接到服务器，请检查服务器是否正在运行",
@@ -549,6 +551,29 @@
     "failedToUpdateBetterAuthConfig": "更新 Better Auth 配置失败"
   },
   "common": {
+    "changeLanguage": "切换语言",
+    "moreActions": "更多操作",
+    "countServer_one": "个服务器",
+    "countServer_few": "个服务器",
+    "countServer_many": "个服务器",
+    "countServer_other": "个服务器",
+    "countGroup_one": "个分组",
+    "countGroup_few": "个分组",
+    "countGroup_many": "个分组",
+    "countGroup_other": "个分组",
+    "countUser_one": "个用户",
+    "countUser_few": "个用户",
+    "countUser_many": "个用户",
+    "countUser_other": "个用户",
+    "countTool_one": "个工具",
+    "countTool_few": "个工具",
+    "countTool_many": "个工具",
+    "countTool_other": "个工具",
+    "countEntry_one": "条记录",
+    "countEntry_few": "条记录",
+    "countEntry_many": "条记录",
+    "countEntry_other": "条记录",
+    "loading": "加载中...",
     "processing": "处理中...",
     "save": "保存",
     "cancel": "取消",
@@ -1156,6 +1181,7 @@
     "bearerKeyScopeFilter": "访问范围筛选",
     "noBearerKeys": "当前还没有配置任何密钥。",
     "bearerKeyName": "名称",
+    "bearerKeyNamePlaceholder": "例如：CI 密钥",
     "bearerKeyToken": "密钥值",
     "bearerKeyEnabled": "启用",
     "bearerKeyAccessType": "访问范围",
@@ -1359,6 +1385,11 @@
     "toolResultCompressionDescription": "在大型文本工具结果到达 MCP 客户端前进行压缩。改动会在下一次工具调用生效。",
     "toolResultCompressionStrategy": "策略",
     "toolResultCompressionStrategyDescription": "自动检测 JSON、日志、搜索结果、diff 和纯文本。",
+    "toolResultCompressionAuto": "自动",
+    "toolResultCompressionLog": "日志",
+    "toolResultCompressionSearch": "搜索结果",
+    "toolResultCompressionDiff": "差异",
+    "toolResultCompressionText": "纯文本",
     "toolResultCompressionMinTokens": "最小 Token 数",
     "toolResultCompressionMinTokensDescription": "仅压缩达到或超过此大小的文本块。",
     "toolResultCompressionMaxOutputTokens": "输出 Token 预算",
@@ -1617,6 +1648,7 @@
     "partialSuccess": "成功导入 {{count}} / {{total}} 个分组。部分分组失败："
   },
   "users": {
+    "fetchError": "获取用户信息失败",
     "status": "状态",
     "active": "正常",
     "suspended": "已停用",
@@ -1678,8 +1710,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "服务器内部错误",
+      "validation_failed": "验证失败",
       "readonly": "演示环境无法修改数据",
       "invalid_credentials": "用户名或密码错误",
+      "invalid_skill_archive": "ZIP 压缩包无效",
       "password_login_disabled": "已禁用密码登录。请使用 SSO 登录，或使用 Bearer 密钥访问 API。",
       "serverNameRequired": "服务器名称是必需的",
       "serverConfigRequired": "服务器配置是必需的",
@@ -1731,6 +1766,7 @@
       "passkey_login_failed": "通行密钥登录失败"
     },
     "success": {
+      "login_successful": "登录成功",
       "serverCreated": "服务器创建成功",
       "serverUpdated": "服务器更新成功",
       "serverRemoved": "服务器删除成功",

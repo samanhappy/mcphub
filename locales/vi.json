@@ -142,6 +142,7 @@
     "system": "Hệ thống"
   },
   "auth": {
+    "user": "Người dùng",
     "createAccount": "Tạo tài khoản",
     "backToLogin": "Quay lại trang đăng nhập",
     "userAlreadyExists": "Tên người dùng đã tồn tại",
@@ -533,6 +534,7 @@
     "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng."
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "Cập nhật cấu hình định tuyến thất bại",
     "general": "Đã xảy ra lỗi",
     "network": "Lỗi kết nối mạng. Vui lòng kiểm tra đường truyền Internet của bạn",
     "serverConnection": "Không thể kết nối với máy chủ. Vui lòng kiểm tra xem máy chủ có đang chạy không",
@@ -547,6 +549,29 @@
     "failedToUpdateBetterAuthConfig": "Cập nhật cấu hình Better Auth thất bại"
   },
   "common": {
+    "changeLanguage": "Đổi ngôn ngữ",
+    "moreActions": "Thao tác khác",
+    "countServer_one": "máy chủ",
+    "countServer_few": "máy chủ",
+    "countServer_many": "máy chủ",
+    "countServer_other": "máy chủ",
+    "countGroup_one": "nhóm",
+    "countGroup_few": "nhóm",
+    "countGroup_many": "nhóm",
+    "countGroup_other": "nhóm",
+    "countUser_one": "người dùng",
+    "countUser_few": "người dùng",
+    "countUser_many": "người dùng",
+    "countUser_other": "người dùng",
+    "countTool_one": "công cụ",
+    "countTool_few": "công cụ",
+    "countTool_many": "công cụ",
+    "countTool_other": "công cụ",
+    "countEntry_one": "bản ghi",
+    "countEntry_few": "bản ghi",
+    "countEntry_many": "bản ghi",
+    "countEntry_other": "bản ghi",
+    "loading": "Đang tải...",
     "processing": "Đang xử lý...",
     "save": "Lưu",
     "cancel": "Hủy",
@@ -1154,6 +1179,7 @@
     "bearerKeyScopeFilter": "Lọc theo phạm vi",
     "noBearerKeys": "Chưa có khóa nào được cấu hình.",
     "bearerKeyName": "Tên",
+    "bearerKeyNamePlaceholder": "Ví dụ: khóa CI",
     "bearerKeyToken": "Token",
     "bearerKeyEnabled": "Đã bật",
     "bearerKeyAccessType": "Phạm vi truy cập",
@@ -1356,6 +1382,11 @@
     "toolResultCompressionDescription": "Giảm dung lượng đầu ra văn bản lớn của các công cụ trước khi chúng đến tay MCP clients. Những thay đổi sẽ áp dụng cho lệnh gọi công cụ tiếp theo.",
     "toolResultCompressionStrategy": "Chiến lược",
     "toolResultCompressionStrategyDescription": "Tự động phát hiện JSON, logs, đầu ra tìm kiếm, diffs, và văn bản thuần túy.",
+    "toolResultCompressionAuto": "Tự động",
+    "toolResultCompressionLog": "Nhật ký",
+    "toolResultCompressionSearch": "Kết quả tìm kiếm",
+    "toolResultCompressionDiff": "Khác biệt",
+    "toolResultCompressionText": "Văn bản thuần túy",
     "toolResultCompressionMinTokens": "Số token tối thiểu",
     "toolResultCompressionMinTokensDescription": "Chỉ nén các khối văn bản đạt hoặc vượt quá kích thước này.",
     "toolResultCompressionMaxOutputTokens": "Ngân sách token đầu ra",
@@ -1614,6 +1645,7 @@
     "partialSuccess": "Nhập thành công {{count}} trong tổng số {{total}} nhóm. Một vài nhóm bị lỗi:"
   },
   "users": {
+    "fetchError": "Không thể tải thông tin người dùng",
     "status": "Trạng thái",
     "active": "Hoạt động",
     "suspended": "Đã tạm ngưng",
@@ -1675,8 +1707,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "Lỗi máy chủ nội bộ",
+      "validation_failed": "Xác thực dữ liệu thất bại",
       "readonly": "Môi trường demo chỉ cho phép xem",
       "invalid_credentials": "Tên người dùng hoặc mật khẩu không hợp lệ",
+      "invalid_skill_archive": "Tệp ZIP không hợp lệ",
       "password_login_disabled": "Chức năng đăng nhập bằng mật khẩu bị tắt. Vui lòng đăng nhập bằng SSO hoặc dùng bearer key để truy cập API.",
       "serverNameRequired": "Tên máy chủ là bắt buộc",
       "serverConfigRequired": "Cấu hình máy chủ là bắt buộc",
@@ -1729,6 +1764,7 @@
       "passkey_login_failed": "Đăng nhập bằng passkey thất bại"
     },
     "success": {
+      "login_successful": "Đăng nhập thành công",
       "serverCreated": "Tạo máy chủ thành công",
       "serverUpdated": "Cập nhật máy chủ thành công",
       "serverRemoved": "Gỡ bỏ máy chủ thành công",
