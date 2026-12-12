@@ -58,6 +58,8 @@ import { closeHttpServer } from './utils/serverShutdown.js';
 import { formatBoundAddress, listenOnAddress, resolveDisplayHost } from './utils/listenAddress.js';
 import { exitAfterBindFailure } from './utils/bindFailureExit.js';
 import { logger } from './utils/logger.js';
+import { closeAdminMcpHandler, handleAdminMcpRequest } from './services/adminMcp/handler.js';
+import { ADMIN_MCP_PATH } from './services/adminMcp/settings.js';
 
 /**
  * Get the directory of the current module
@@ -162,6 +164,17 @@ export class AppServer {
 
       initMiddlewares(this.app);
       await initRoutes(this.app);
+
+      // Admin MCP endpoint (ADR 0007): one path segment, so it never matches
+      // `/:user/mcp/:group` or group routing, and it bypasses the data-plane
+      // middleware. It answers 404 unless enabled.
+      for (const method of ['post', 'get', 'delete'] as const) {
+        this.app[method](
+          `${this.basePath}${ADMIN_MCP_PATH}`,
+          mcpConnectionRateLimiter,
+          handleAdminMcpRequest,
+        );
+      }
 
       // Bring up the file-staging ledger before serving tool calls (#1056,
       // R4b): the process/DB lock must fail at startup, not on the first tool
@@ -382,6 +395,7 @@ export class AppServer {
     try {
       cleanupAllServers();
       await closeModernMcpHandler?.();
+      await closeAdminMcpHandler?.();
       // Every caller of shutdown() calls process.exit() right afterwards. That
       // cancels the asynchronous half of an upstream termination, the tree-kill
       // spawn and the SIGKILL escalation, and leaves the descendants of an

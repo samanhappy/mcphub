@@ -1,6 +1,6 @@
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
+import { withServerConfigLock } from '../services/serverConfigLock.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
-import { withKeyedLock } from '../services/replicaLock.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import {
@@ -157,8 +157,10 @@ const SYSTEM_CONFIG_AUDIT_FIELDS = new Set([
   'fileStaging',
   'network',
   'toolPolicies',
+  'adminMcp',
 ]);
 import { setCachedSystemConfig } from '../utils/systemConfigCache.js';
+import { resolveAdminMcpSettings } from '../services/adminMcp/settings.js';
 import { getDefaultInstallBaseUrl, withResolvedInstallBaseUrl } from '../utils/installBaseUrl.js';
 import {
   getSmartRoutingConfig,
@@ -556,7 +558,12 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
       users,
       mcpServers,
       groups,
-      systemConfig: systemConfigForResponse,
+      systemConfig: {
+        ...systemConfigForResponse,
+        // Effective values: the dashboard shows what the endpoint does, including
+        // an environment override or hosted mode.
+        adminMcp: resolveAdminMcpSettings(systemConfig),
+      },
       userConfigs,
       oauthClients,
       oauthTokens,
@@ -1597,18 +1604,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-export const updateServer = (req: Request, res: Response): Promise<void> => {
-  const name = req.params.name ?? '';
-  const target = validateServerName(req.body?.newName).normalized;
-  const lock = (serverName: string) => JSON.stringify(['server-config', serverName]);
-  const update = () => updateServerConfig(req, res);
-
-  if (!target || target === name) return withKeyedLock(lock(name), update);
-
-  // A rename can publish the target name before its configuration write finishes.
-  const [first, second] = [name, target].sort();
-  return withKeyedLock(lock(first), () => withKeyedLock(lock(second), update));
-};
+export const updateServer = (req: Request, res: Response): Promise<void> =>
+  withServerConfigLock(req.params.name ?? '', req.body?.newName, () =>
+    updateServerConfig(req, res),
+  );
 
 export const getServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -2644,6 +2643,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       fileStaging: requestFileStaging,
       network,
       toolPolicies,
+      adminMcp,
     } = req.body;
     if (
       oauthServer?.approvalLifetime !== undefined &&
@@ -2851,6 +2851,21 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
     const hasActivityLogUpdate = activityLog && typeof activityLog.storeToolPayload === 'boolean';
 
+    if (adminMcp !== undefined) {
+      if (typeof adminMcp !== 'object' || adminMcp === null || Array.isArray(adminMcp)) {
+        res.status(400).json({ success: false, message: 'adminMcp must be an object' });
+        return;
+      }
+      for (const field of ['enabled', 'readOnly'] as const) {
+        if (adminMcp[field] !== undefined && typeof adminMcp[field] !== 'boolean') {
+          res.status(400).json({ success: false, message: `adminMcp.${field} must be a boolean` });
+          return;
+        }
+      }
+    }
+    const hasAdminMcpUpdate =
+      typeof adminMcp?.enabled === 'boolean' || typeof adminMcp?.readOnly === 'boolean';
+
     let validatedAuditRetentionDays: number | undefined;
     if (audit !== undefined) {
       if (typeof audit !== 'object' || audit === null || Array.isArray(audit)) {
@@ -2925,6 +2940,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       !hasAuditUpdate &&
       !hasFileStagingUpdate &&
       !hasNetworkUpdate &&
+      !hasAdminMcpUpdate &&
       toolPolicies === undefined
     ) {
       res.status(400).json({
@@ -3732,6 +3748,14 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
 
     if (toolPolicies !== undefined) systemConfig.toolPolicies = toolPolicies;
+
+    if (hasAdminMcpUpdate) {
+      systemConfig.adminMcp = {
+        ...systemConfig.adminMcp,
+        ...(typeof adminMcp.enabled === 'boolean' ? { enabled: adminMcp.enabled } : {}),
+        ...(typeof adminMcp.readOnly === 'boolean' ? { readOnly: adminMcp.readOnly } : {}),
+      };
+    }
 
     // Save using DAO (supports both file and database modes)
     try {

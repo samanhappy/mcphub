@@ -63,6 +63,9 @@ export class SystemConfig {
   @Column({ type: 'simple-json', nullable: true })
   fileStaging?: import('../../types/index.js').FileStagingSettings;
 
+  @Column({ type: 'simple-json', nullable: true })
+  adminMcp?: import('../../types/index.js').AdminMcpSettings;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;
 

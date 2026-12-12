@@ -177,6 +177,9 @@ export type AuthorizationRouteKind =
   | 'openapi_scoped'
   | 'openapi_legacy'
   | 'dashboard_api'
+  // Management tools served over MCP at /mcp-admin (ADR 0007). Management
+  // actions only: data-plane actions are never evaluated on this route.
+  | 'mcp_admin'
   | 'internal';
 
 export interface AuthorizationContext {

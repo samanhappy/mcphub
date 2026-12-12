@@ -65,6 +65,7 @@ const VALID_ACTOR_VIA = new Set<AuditActorVia>([
   'sso',
   'skip-auth',
   'password',
+  'oauth',
 ]);
 
 const SENSITIVE_FIELD_CONTAINERS = new Set([
@@ -105,6 +106,7 @@ const ALLOWED_DETAIL_KEYS = new Set([
   'retentionDays',
   'deletedCount',
   'reason',
+  'surface',
   'providerId',
   'reasonCode',
   'addedCount',
@@ -983,6 +985,15 @@ export const sanitizeAuditDetail = (
 /**
  * Extract authenticated actor identity and request metadata from trusted Express context.
  */
+const auditSurfaces = new WeakMap<object, 'admin_mcp'>();
+
+/** Mark a server-built request as originating from a non-dashboard management surface. */
+export const setAuditSurface = (req: Request, surface: 'admin_mcp'): void => {
+  auditSurfaces.set(req, surface);
+};
+
+export const getAuditSurface = (req: Request): 'admin_mcp' | undefined => auditSurfaces.get(req);
+
 export const extractAuditActor = (req: Request): AuditActorInfo => {
   const reqAny = req as Request & {
     user?: { username?: string };
@@ -1042,7 +1053,10 @@ export const recordAuditEvent = async (
   const changedFields = entry.changedFields
     ? sanitizeChangedFields(entry.changedFields, entry.changedFieldAllowlist)
     : [];
-  const detail = sanitizeAuditDetail(entry.detail);
+  // Writes dispatched by the admin MCP endpoint carry a trusted surface marker
+  // set server-side, never taken from the request body (ADR 0007 §7).
+  const surface = getAuditSurface(req);
+  const detail = sanitizeAuditDetail(surface ? { ...(entry.detail ?? {}), surface } : entry.detail);
 
   try {
     return await auditDao.create({

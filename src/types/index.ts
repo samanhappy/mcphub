@@ -401,6 +401,18 @@ export interface SystemConfig {
     retentionDays?: number;
   };
   fileStaging?: FileStagingSettings;
+  adminMcp?: AdminMcpSettings;
+}
+
+/**
+ * Admin MCP endpoint (`/mcp-admin`, ADR 0007): the management plane over MCP.
+ * Off by default; `readOnly` hides every write tool.
+ */
+export interface AdminMcpSettings {
+  enabled?: boolean; // Serve the endpoint (default: false; MCPHUB_ADMIN_MCP overrides)
+  readOnly?: boolean; // List and allow read tools only (default: true)
+  envOverridden?: boolean; // Response only: MCPHUB_ADMIN_MCP decides `enabled`
+  hosted?: boolean; // Response only: hosted mode never serves the endpoint
 }
 
 export interface UserConfig {
@@ -1326,7 +1338,14 @@ export interface BatchToggleToolsResponse {
   enabled: boolean;
 }
 
-export type AuditActorVia = 'jwt' | 'bearer' | 'forward-auth' | 'sso' | 'skip-auth' | 'password';
+export type AuditActorVia =
+  | 'jwt'
+  | 'bearer'
+  | 'forward-auth'
+  | 'sso'
+  | 'skip-auth'
+  | 'password'
+  | 'oauth';
 
 export type AuditTargetType =
   | 'server'

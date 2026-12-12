@@ -40,7 +40,8 @@
               "features/identity-federation-keycloak",
               "features/identity-federation-casdoor",
               "features/monitoring",
-              "features/cli"
+              "features/cli",
+              "features/admin-mcp"
             ]
           },
           {
@@ -96,7 +97,8 @@
               "zh/features/identity-federation-keycloak",
               "zh/features/identity-federation-casdoor",
               "zh/features/monitoring",
-              "zh/features/cli"
+              "zh/features/cli",
+              "zh/features/admin-mcp"
             ]
           },
           {

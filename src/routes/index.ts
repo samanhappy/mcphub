@@ -282,6 +282,13 @@ import {
 const router = express.Router();
 const authenticatedRouter = express.Router();
 
+/**
+ * The authenticated management router, for the admin MCP endpoint (ADR 0007)
+ * to dispatch management calls through the same gates, transactions and
+ * audit as the dashboard API.
+ */
+export const getManagementRouter = (): express.Router => authenticatedRouter;
+
 export const initRoutes = async (app: express.Application): Promise<void> => {
   const isTestEnv =
     process.env.NODE_ENV === 'test' ||

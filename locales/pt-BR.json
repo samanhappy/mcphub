@@ -932,6 +932,8 @@
     "grantingAccessTo": "Recursos que o aplicativo poderá acessar:",
     "resourceAll": "Todos os servidores MCP",
     "resourceSmart": "Roteamento inteligente",
+    "resourceAdmin": "Administração do MCPHub",
+    "resourceAdminWarning": "Este aplicativo poderá gerenciar os servidores, grupos, ferramentas, chaves e configurações deste hub com as suas permissões.",
     "resourceServer": "Servidor MCP: {{name}}",
     "resourceGroup": "Grupo MCP: {{name}}",
     "clientId": "ID do cliente",
@@ -1604,7 +1606,23 @@
     "auditRetentionDaysDescription": "Número de dias para manter eventos de auditoria de configuração e acesso no PostgreSQL (1 a 3650).",
     "auditRetentionDaysInvalid": "O período de retenção da auditoria deve ser um número inteiro entre 1 e 3650 dias",
     "auditRetentionUpdated": "Período de retenção da auditoria atualizado",
-    "auditRetentionUpdateFailed": "Falha ao atualizar o período de retenção da auditoria"
+    "auditRetentionUpdateFailed": "Falha ao atualizar o período de retenção da auditoria",
+    "adminMcp": {
+      "title": "Endpoint MCP de administração",
+      "description": "Permite que um agente gerencie os servidores, ferramentas, grupos, chaves e configurações deste hub via MCP em /mcp-admin. Ele nunca chama ferramentas dos servidores upstream.",
+      "enabled": "Ativar o endpoint MCP de administração",
+      "enabledDescription": "Desativado por padrão. Enquanto estiver desativado, /mcp-admin responde 404.",
+      "readOnly": "Somente leitura",
+      "readOnlyDescription": "Apenas ferramentas de listagem e leitura. As ferramentas de escrita ficam ocultas e são recusadas.",
+      "endpoint": "URL do endpoint",
+      "copyEndpoint": "Copiar URL do endpoint",
+      "credentials": "Credenciais aceitas: tokens OAuth do MCPHub emitidos para este endpoint, JWTs de forward-auth e chaves bearer de sistema com acesso total. Cada ferramenta é autorizada como a ação correspondente do painel para o usuário conectado.",
+      "isolation": "Conecte um agente a este endpoint de forma isolada. Não o combine com um grupo comum ou outros servidores MCP no mesmo agente: os resultados das ferramentas deles podem conter instruções direcionadas a estas ferramentas de gerenciamento.",
+      "skipAuthWarning": "A autenticação está desativada (routing.skipAuth), portanto o endpoint recusa todas as requisições até que ela seja reativada.",
+      "envOverridden": "MCPHUB_ADMIN_MCP define se o endpoint está ativado; altere a variável de ambiente para mudar isso.",
+      "hosted": "O endpoint MCP de administração não está disponível no modo hospedado.",
+      "saveFailed": "Falha ao atualizar as configurações do endpoint MCP de administração"
+    }
   },
   "mcpb": {
     "upload": "Enviar",

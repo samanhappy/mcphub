@@ -761,6 +761,27 @@ Administrators can enable this in **Settings → Keys → Allow Authorization pa
 
 After configuring the server's passthrough list, send `X-MCP-Authorization: Bearer <mcphub-key>` and `Authorization: Bearer <upstream-user-token>` with each MCP request. Static upstream headers and personal credentials remain separate authentication options; they do not replace per-request caller tokens.
 
+## Admin MCP Endpoint
+
+`systemConfig.adminMcp` controls the [admin MCP endpoint](/features/admin-mcp) at `/mcp-admin`, which lets an agent manage this hub over MCP. Manage it in **Settings → Access & Auth → Admin MCP endpoint**.
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": false,
+      "readOnly": true
+    }
+  }
+}
+```
+
+- `enabled` defaults to `false`; while off, the route answers `404`. `MCPHUB_ADMIN_MCP` overrides it.
+- `readOnly` defaults to `true`: only read tools are listed and callable.
+- `update_system_config` on that endpoint cannot change `adminMcp` itself, nor any authentication, routing or network setting.
+
+For PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0019-admin-mcp.sql` before upgrading.
+
 ## OpenAI-compatible Tool Names
 
 Tool name normalization is **disabled by default**. Enable **Settings → System Settings → OpenAI-compatible tool names**, or set `systemConfig.normalizeToolNames` to `true`:
