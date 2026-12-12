@@ -275,8 +275,10 @@ function writeMetadata(directory: string, snapshot: Snapshot) {
 }
 
 const backupPrefix = '.backup-';
-// Directories under these prefixes are never restored, only removed.
-const discardPrefixes = ['.retired-', '.deleted-'];
+// Directories we generate for retired backups and deleted Skills. They are never restored,
+// only removed, and nothing else in the catalog root is touched.
+const discardedPattern =
+  /^\.(?:retired|deleted)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function removeDiscarded(path: string) {
   try {
@@ -305,7 +307,7 @@ function retireBackup(root: string, backup: string): boolean {
 
 function recoverReplacements(root: string) {
   for (const entry of storageEntries(root)) {
-    if (discardPrefixes.some((prefix) => entry.startsWith(prefix))) {
+    if (discardedPattern.test(entry)) {
       const discarded = containedPath(root, entry);
       if (fileStat(discarded)?.isDirectory()) removeDiscarded(discarded);
       continue;

@@ -301,6 +301,26 @@ it('refuses to delete a Skill while its previous snapshot is still recoverable',
   expect(fs.readdirSync(catalogPath())).toEqual([]);
 });
 
+it('only sweeps generated leftovers from the catalog root', async () => {
+  const root = catalogPath();
+  const archive = path.join(root, '.retired-team-guide');
+  const deletedArchive = path.join(root, '.deleted-old-notes');
+  const generated = [
+    '.retired-0f8b8a52-3c1e-4d2a-9b7e-5a6c4d3e2f10',
+    '.deleted-6e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b',
+  ];
+  for (const dir of [archive, deletedArchive, ...generated.map((entry) => path.join(root, entry))]) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sentinel.txt'), 'keep');
+  }
+
+  await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200);
+
+  expect(fs.readFileSync(path.join(archive, 'sentinel.txt'), 'utf8')).toBe('keep');
+  expect(fs.readFileSync(path.join(deletedArchive, 'sentinel.txt'), 'utf8')).toBe('keep');
+  expect(fs.readdirSync(root).sort()).toEqual(['.deleted-old-notes', '.retired-team-guide']);
+});
+
 it('keeps shared hub Skills outside a personal server allowlist', async () => {
   const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
   await request(server)
