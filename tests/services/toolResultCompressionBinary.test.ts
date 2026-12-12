@@ -93,6 +93,29 @@ describe('toolResultCompressionService: encoded binary payloads', () => {
     expect('structuredContent' in compressed).toBe(false);
   });
 
+  it('round-trips MIME-wrapped zero-filled files', async () => {
+    enableCompression();
+    const bytes = Buffer.alloc(16 * 1024);
+    const text = (bytes.toString('base64').match(/.{1,76}/g) ?? []).join('\r\n');
+    const result = { content: [{ type: 'text', text }] };
+
+    const compressed = await maybeCompressToolResult(result);
+
+    expect(compressed).toBe(result);
+    expect(Buffer.from(compressed.content[0].text as string, 'base64').equals(bytes)).toBe(true);
+  });
+
+  it('enforces the binary limit below the text compression threshold', async () => {
+    enableCompression({ minTokens: 10_000, binaryPayloadMaxTokens: 1000 });
+    const text = fileResult(Buffer.alloc(16 * 1024));
+    const compressed = await maybeCompressToolResult({ content: [{ type: 'text', text }] });
+
+    expect(compressed.isError).toBe(true);
+    expect(compressed.content[0].text).toContain('limit=1000');
+    const prose = { content: [{ type: 'text', text: 'word '.repeat(3000) }] };
+    await expect(maybeCompressToolResult(prose)).resolves.toBe(prose);
+  });
+
   it('honours a raised binary limit', async () => {
     enableCompression({ binaryPayloadMaxTokens: 500_000 });
     const docx = randomBytes(55 * 1024);

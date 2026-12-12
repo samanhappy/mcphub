@@ -133,7 +133,10 @@ const joinMimeBlock = (block: string): string | null => {
   const last = lines[lines.length - 1];
   if (!full.every((line) => line.length === width) || last.length > width) return null;
   const joined = lines.join('');
-  return hasEncodingMix(joined) ? joined : null;
+  // Keep fixed-width hash lists out of the fallback for uniform file data.
+  const uniform =
+    joined.length >= ENCODED_UNIFORM_RUN_MIN_CHARS && /^([A-Za-z0-9+/])\1*={0,2}$/.test(joined);
+  return hasEncodingMix(joined) || uniform ? joined : null;
 };
 
 const hasEncodingMix = (run: string): boolean =>
@@ -573,7 +576,8 @@ const compressTextBlock = async (
   config: Required<ToolResultCompressionConfig>,
 ): Promise<BlockOutcome> => {
   const originalTokens = await countTokens(text);
-  if (originalTokens < config.minTokens) return { text };
+  const belowThreshold = originalTokens < config.minTokens;
+  if (belowThreshold && originalTokens <= config.binaryPayloadMaxTokens) return { text };
 
   const ratio = encodedPayloadRatio(text);
   if (ratio >= ENCODED_DOMINANT_RATIO) {
@@ -584,6 +588,8 @@ const compressTextBlock = async (
       refuse: true,
     };
   }
+
+  if (belowThreshold) return { text };
 
   let source = text;
   let omittedEncodedChars = 0;
