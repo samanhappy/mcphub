@@ -593,9 +593,28 @@ export const reconcileManualUserGroupsByNames = async (
   ];
 
   const userGroupDao = getUserGroupDao();
+  const existingMemberships = await userGroupDao.listMemberships({ username });
+  const existingManualGroupIds = new Set(
+    existingMemberships
+      .filter((m) => m.source === MANUAL_USER_GROUP_SOURCE)
+      .map((m) => m.groupId),
+  );
+  const externalOnlyGroupIds = new Set(
+    existingMemberships
+      .filter((m) => m.source !== MANUAL_USER_GROUP_SOURCE && !existingManualGroupIds.has(m.groupId))
+      .map((m) => m.groupId),
+  );
+
   const groupIds: string[] = [];
   for (const name of normalizedNames) {
     const group = await ensureGroupByName(name);
+    // Legacy callers (such as EditUserForm) echo the effective `user.userGroups`
+    // union back on unrelated profile edits. Do not silently promote an
+    // external-only membership into a manual grant; explicit manual additions
+    // are managed via `PUT /api/user-groups/:id/members`.
+    if (externalOnlyGroupIds.has(group.id)) {
+      continue;
+    }
     groupIds.push(group.id);
   }
 

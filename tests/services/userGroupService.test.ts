@@ -287,11 +287,17 @@ describe('userGroupService', () => {
     expect(sync1.effectiveGroupNames).toEqual(['idp-only', 'manual-only', 'shared-overlap']);
     expect(store.users[0].userGroups).toEqual(['idp-only', 'manual-only', 'shared-overlap']);
 
-    // Manual edit via legacy PUT /api/users/:username must NOT wipe out oidc:entra memberships
-    const afterManualEdit = await reconcileManualUserGroupsByNames('alice', ['manual-only'], 'admin');
-    expect(afterManualEdit).toEqual(['idp-only', 'manual-only', 'shared-overlap']);
+    // Legacy EditUserForm echoes the effective union back on unrelated profile saves;
+    // it must NOT wipe out oidc:entra memberships or promote external-only groups into manual grants.
+    const afterManualEcho = await reconcileManualUserGroupsByNames(
+      'alice',
+      ['idp-only', 'manual-only'],
+      'admin',
+    );
+    expect(afterManualEcho).toEqual(['idp-only', 'manual-only', 'shared-overlap']);
 
     // External IdP removes shared-overlap and idp-only -> manual-only remains untouched
+    // and idp-only is fully revoked (not leaked as a manual grant)
     const sync2 = await replaceUserGroupMembershipsForSource('alice', 'oidc:entra', [], 'oidc-sync');
     expect(sync2.removedGroupIds.sort()).toEqual([gIdp.id, gOverlap.id].sort());
     expect(store.users[0].userGroups).toEqual(['manual-only']);
