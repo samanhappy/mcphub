@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | 日本語
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | 日本語 | [Русский](README.ru.md)
 
 MCPHub は、AI クライアントと MCP サーバーのあいだに統一されたコントロールポイントを提供します。ローカル／リモートの MCP サーバーを一度つなげば、その機能を安定したエンドポイント経由で整理・ルーティングでき、認証、スコープ付きクレデンシャル、ユーザーごとの表示制御でアクセスを管理し、集約されたログ、アクティビティ追跡、ヘルスモニタリングで全体を運用できます。
 
