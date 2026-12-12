@@ -55,7 +55,16 @@ function canonicalizeSchema(value: unknown, seen = new Set<object>()): string | 
 
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
-      return undefined;
+      // JSON from another realm has its own Object.prototype. Exclude class
+      // instances and custom prototype chains from structural cache keys.
+      const ctor = Object.getOwnPropertyDescriptor(proto, 'constructor')?.value;
+      if (
+        Object.getPrototypeOf(proto) !== null ||
+        typeof ctor !== 'function' ||
+        Function.prototype.toString.call(ctor) !== Function.prototype.toString.call(Object)
+      ) {
+        return undefined;
+      }
     }
 
     const record = value as Record<string, unknown>;

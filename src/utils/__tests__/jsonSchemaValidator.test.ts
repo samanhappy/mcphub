@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from '@jest/globals';
 
 import { ResilientJsonSchemaValidator } from '../jsonSchemaValidator.js';
@@ -114,6 +115,17 @@ describe('ResilientJsonSchemaValidator', () => {
     });
     expect(reordered).toBe(first);
     expect(ajvCache.size).toBe(sizeAfterFirst);
+  });
+
+  it('reuses validators for JSON parsed in another JavaScript realm', () => {
+    const fresh = new ResilientJsonSchemaValidator();
+    const parse = runInNewContext('JSON.parse') as typeof JSON.parse;
+    const schema = { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] };
+    const validate = fresh.getValidator(schema);
+    const foreign = parse(JSON.stringify(schema));
+    expect(Object.getPrototypeOf(foreign)).not.toBe(Object.prototype);
+    expect(fresh.getValidator(foreign)).toBe(validate);
+    expect(validate({ id: 42 }).valid).toBe(false);
   });
 
   it('bounds cached schemas and evicts oldest entries from AJV cache when full', () => {
