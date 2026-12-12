@@ -62,3 +62,20 @@ describe('lang query parameter over HTTP', () => {
     expect(res.body).toEqual({ language: 'zh' });
   });
 });
+
+test('resolves regional Russian and interpolates translated messages', () => {
+  const req = {
+    headers: { 'accept-language': 'ru-RU,ru;q=0.9' },
+    query: {},
+  } as unknown as Request & { language: string; t: (key: string, options?: object) => string };
+
+  const next = jest.fn();
+  i18nMiddleware(req, {} as Response, next);
+
+  expect(next).toHaveBeenCalledTimes(1);
+  expect(req.language).toBe('ru');
+  expect(req.t('errors.serverUpdate', { serverName: 'example' })).toBe(
+    'Не удалось изменить сервер example. Проверьте состояние сервера',
+  );
+  expect(req.t('api.errors.serverNotFound')).toBe('Сервер не найден');
+});

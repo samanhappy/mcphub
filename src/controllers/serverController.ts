@@ -1,4 +1,5 @@
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
+import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import { withKeyedLock } from '../services/replicaLock.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
@@ -418,10 +419,11 @@ export const getServerShareCandidates = async (req: Request, res: Response): Pro
       .filter((username) => username !== effectiveOwner)
       .sort((left, right) => left.localeCompare(right));
 
+    const userGroups = await listAvailableUserGroupNames();
     res.json({
       success: true,
       data: usernames,
-      userGroups: [...new Set(users.flatMap((user) => user.userGroups ?? []))].sort(),
+      userGroups,
     });
   } catch (error) {
     logger.error('Failed to get server share candidates:', error);

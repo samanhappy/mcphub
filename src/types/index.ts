@@ -42,6 +42,37 @@ export interface IUser {
   stagingSalt?: string;
 }
 
+export const MANUAL_USER_GROUP_SOURCE = 'manual';
+
+export interface IUserGroup {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IUserGroupMembership {
+  username: string;
+  userId?: string;
+  groupId: string;
+  source: string;
+  grantedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IUserGroupSummary extends IUserGroup {
+  memberCount: number;
+}
+
+export interface IUserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
+}
+
 export type { SkillsDeliveryMode } from './hostedSkill.js';
 
 // Group interface for server grouping
@@ -317,6 +348,7 @@ export interface SystemConfig {
     fakeIpExceptions?: FakeIpException[];
   };
   routing?: {
+    events?: import('./mcpEvents.js').McpEventsSettings;
     enableGlobalRoute?: boolean; // Controls whether the /sse endpoint without group is enabled
     enableGroupNameRoute?: boolean; // Controls whether group routing by name is allowed
     enableBearerAuth?: boolean; // Controls whether MCP endpoints require bearer authentication
@@ -580,6 +612,8 @@ export interface BearerKey {
 // Represents the settings for MCP servers
 export interface McpSettings {
   users?: IUser[]; // Array of user credentials and permissions
+  userGroups?: IUserGroup[]; // First-class flat user groups for resource sharing
+  userGroupMemberships?: IUserGroupMembership[]; // User group membership provenance records
   mcpServers: {
     [key: string]: ServerConfig; // Key-value pairs of server names and their configurations
   };
@@ -641,6 +675,8 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  // Headers only: literal text sent before the bound value unless the value already starts with it.
+  prefix?: string;
 }
 
 export interface StoredCredentialBinding {
@@ -1297,6 +1333,7 @@ export type AuditTargetType =
   | 'group'
   | 'bearer_key'
   | 'user'
+  | 'user_group'
   | 'system_config'
   | 'template';
 

@@ -347,17 +347,18 @@ export const buildServerPayload = ({
         : undefined,
     sharedWithUsers:
       formData.visibility === 'group' ? normalizeSharedUsers(formData.sharedWithUsers) : undefined,
-    credentialTemplate: formData.credentialTemplate?.map((slot) => ({
-      ...slot,
-      target:
+    credentialTemplate: formData.credentialTemplate?.map(({ prefix, ...slot }) => {
+      const target =
         serverType === 'stdio'
           ? slot.target === 'args'
             ? 'args'
             : 'env'
           : slot.target === 'url'
             ? 'url'
-            : 'headers',
-    })),
+            : 'headers';
+      // A prefix only applies to header slots; an empty input clears it.
+      return { ...slot, target, ...(target === 'headers' && prefix ? { prefix } : {}) };
+    }),
     perSessionClient: formData.perSessionClient === true ? true : undefined,
     startOnDemand: formData.startOnDemand === true ? true : undefined,
     idleTimeoutMs:

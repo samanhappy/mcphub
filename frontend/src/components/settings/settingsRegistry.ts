@@ -12,6 +12,7 @@ export type SettingsCategoryId =
 export type SettingsSectionId =
   | 'appearance'
   | 'system'
+  | 'mcp-events'
   | 'bearer-keys'
   | 'oauth-server'
   | 'better-auth'
@@ -134,6 +135,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       '密钥',
       '令牌',
     ],
+  },
+  {
+    id: 'mcp-events',
+    category: 'access',
+    titleKey: 'settings.mcpEvents.title',
+    descriptionKey: 'settings.mcpEvents.description',
+    keywords: ['events', 'webhook', 'subscriptions', '事件', '订阅'],
   },
   {
     id: 'oauth-server',

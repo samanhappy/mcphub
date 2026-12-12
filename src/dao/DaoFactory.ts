@@ -4,6 +4,7 @@ import { ExternalIdentityDao, ExternalIdentityDaoImpl } from './ExternalIdentity
 import { CapabilitySnapshotDao, CapabilitySnapshotDaoImpl } from './CapabilitySnapshotDao.js';
 import { CredentialBindingDao, CredentialBindingDaoImpl } from './CredentialBindingDao.js';
 import { UserDao, UserDaoImpl } from './UserDao.js';
+import { UserGroupDao, UserGroupDaoImpl } from './UserGroupDao.js';
 import { ServerDao, ServerDaoImpl } from './ServerDao.js';
 import { GroupDao, GroupDaoImpl } from './GroupDao.js';
 import { SystemConfigDao, SystemConfigDaoImpl } from './SystemConfigDao.js';
@@ -27,6 +28,7 @@ export interface DaoFactory {
   getCapabilitySnapshotDao(): CapabilitySnapshotDao;
   getCredentialBindingDao(): CredentialBindingDao;
   getUserDao(): UserDao;
+  getUserGroupDao(): UserGroupDao;
   getServerDao(): ServerDao;
   getGroupDao(): GroupDao;
   getSystemConfigDao(): SystemConfigDao;
@@ -47,6 +49,7 @@ export class JsonFileDaoFactory implements DaoFactory {
   private static instance: JsonFileDaoFactory;
 
   private userDao: UserDao | null = null;
+  private userGroupDao: UserGroupDao | null = null;
   private serverDao: ServerDao | null = null;
   private groupDao: GroupDao | null = null;
   private systemConfigDao: SystemConfigDao | null = null;
@@ -96,6 +99,13 @@ export class JsonFileDaoFactory implements DaoFactory {
       this.userDao = new UserDaoImpl();
     }
     return this.userDao;
+  }
+
+  getUserGroupDao(): UserGroupDao {
+    if (!this.userGroupDao) {
+      this.userGroupDao = new UserGroupDaoImpl();
+    }
+    return this.userGroupDao;
   }
 
   getServerDao(): ServerDao {
@@ -166,6 +176,7 @@ export class JsonFileDaoFactory implements DaoFactory {
    */
   public resetInstances(): void {
     this.userDao = null;
+    this.userGroupDao = null;
     this.serverDao = null;
     this.groupDao = null;
     this.systemConfigDao = null;
@@ -221,6 +232,10 @@ export async function initializeDaoFactory(): Promise<void> {
  */
 export function getUserDao(): UserDao {
   return getDaoFactory().getUserDao();
+}
+
+export function getUserGroupDao(): UserGroupDao {
+  return getDaoFactory().getUserGroupDao();
 }
 
 export function getServerDao(): ServerDao {

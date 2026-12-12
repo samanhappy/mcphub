@@ -24,6 +24,7 @@ const AVAILABLE_LANGUAGES = [
   { code: 'zh', label: '中文' },
   { code: 'es', label: 'Español' },
   { code: 'fr', label: 'Français' },
+  { code: 'ru', label: 'Русский' },
   { code: 'tr', label: 'Türkçe' },
   { code: 'vi', label: 'Tiếng Việt' },
 ];

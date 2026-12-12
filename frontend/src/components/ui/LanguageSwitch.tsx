@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import LanguageIcon from '@/components/icons/LanguageIcon';
 
 const LanguageSwitch: React.FC = () => {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [languageDropdownOpen, setLanguageDropdownOpen] = useState(false);
   const [currentLanguage, setCurrentLanguage] = useState(i18n.language);
 
@@ -14,7 +14,8 @@ const LanguageSwitch: React.FC = () => {
     { code: 'zh', label: '中文' },
     { code: 'fr', label: 'Français' },
     { code: 'tr', label: 'Türkçe' },
-    { code: 'es', label: 'Español' }
+    { code: 'es', label: 'Español' },
+    { code: 'ru', label: 'Русский' }
   ];
 
   // Update current language when it changes
@@ -57,7 +58,7 @@ const LanguageSwitch: React.FC = () => {
       <button
         onClick={handleLanguageToggle}
         className="hub-icon-btn focus:outline-none"
-        aria-label="Language Switcher"
+        aria-label={t('common.changeLanguage')}
       >
         <LanguageIcon className="h-4 w-4" />
       </button>
