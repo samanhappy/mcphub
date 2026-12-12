@@ -276,6 +276,14 @@ function writeMetadata(directory: string, snapshot: Snapshot) {
 
 const backupPrefix = '.backup-';
 
+function removeBackup(backup: string) {
+  try {
+    fs.rmSync(backup, { recursive: true });
+  } catch (error) {
+    logger.warn(`Could not remove Skill backup ${backup}: ${error}`);
+  }
+}
+
 function recoverReplacements(root: string) {
   for (const entry of storageEntries(root)) {
     if (!entry.startsWith(backupPrefix)) continue;
@@ -285,7 +293,7 @@ function recoverReplacements(root: string) {
     if (!fileStat(backup)?.isDirectory()) continue;
     const target = containedPath(root, name);
     if (!fileStat(target)) fs.renameSync(backup, target);
-    else if (readMetadata(root, name)) fs.rmSync(backup, { recursive: true });
+    else if (readMetadata(root, name)) removeBackup(backup);
   }
 }
 
@@ -333,7 +341,7 @@ function writeSnapshot(
         fs.renameSync(backup, target);
         throw error;
       }
-      fs.rmSync(backup, { recursive: true });
+      removeBackup(backup);
     } else {
       fs.renameSync(staged, target);
     }

@@ -227,6 +227,32 @@ it('restores the previous snapshot if installing the replacement fails', async (
   expect(listed[0].version).toBe(created.version);
 });
 
+it('keeps the new snapshot live when the old backup cannot be removed', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  const backupPath = path.join(catalogPath(), '.backup-team-guide');
+  const rm = fs.rmSync.bind(fs);
+  const rmSpy = jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
+    if (String(target) === backupPath) throw new Error('backup locked');
+    return rm(target, options);
+  });
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
+  const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
+  expect(replaced.id).toBe(created.id);
+  expect(fs.existsSync(backupPath)).toBe(true);
+  const listed = (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200))
+    .body.data;
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({
+    id: created.id,
+    version: replaced.version,
+    description: 'Updated',
+  });
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+  rmSpy.mockRestore();
+  await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200);
+  expect(fs.existsSync(backupPath)).toBe(false);
+});
+
 it('keeps shared hub Skills outside a personal server allowlist', async () => {
   const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
   await request(server)

@@ -245,9 +245,9 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
     );
   snapshot.skill.owner = user?.username?.trim() || 'admin';
   snapshot.skill.visibility = 'private';
+  const visibleGroupIds = await getVisibleGroupIds(user);
   const { skill, replaced } = saveSkillSnapshot(snapshot, (existing) => canMutateSkill(existing, user));
   if (replaced && skill.enabled) broadcastToolListChanged();
-  const visibleGroupIds = await getVisibleGroupIds(user);
   res.status(replaced ? 200 : 201).json({ success: true, data: presentSkill(skill, user, visibleGroupIds) });
 });
 

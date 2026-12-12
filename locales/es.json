@@ -63,6 +63,7 @@
     "installCount": "Instalaciones: {{formatted}}",
     "title": "Habilidades",
     "import": "Importar habilidad",
+    "replaceHelp": "Importar una Skill con el mismo nombre que una que puedes editar la reemplaza de inmediato, incluido el contenido publicado. Se eliminan los archivos que no estén en la nueva importación. Se conserva la configuración de publicación.",
     "source": "Origen",
     "directory": "Carpeta local",
     "archive": "Archivo zip",

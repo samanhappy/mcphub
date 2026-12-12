@@ -63,6 +63,7 @@
     "installCount": "Lượt cài đặt: {{formatted}}",
     "title": "Kỹ năng",
     "import": "Nhập kỹ năng",
+    "replaceHelp": "Nhập một Skill trùng tên với Skill bạn có thể chỉnh sửa sẽ thay thế nó ngay lập tức, kể cả nội dung đã công bố. Các tệp không có trong lần nhập mới sẽ bị xóa. Cài đặt công bố được giữ nguyên.",
     "source": "Nguồn",
     "directory": "Thư mục cục bộ",
     "archive": "Tệp zip",

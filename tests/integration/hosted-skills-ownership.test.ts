@@ -25,6 +25,7 @@ import {
   mcpConnectionRateLimiter,
 } from '../../src/utils/rateLimit.js';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import { GroupDaoImpl } from '../../src/dao/GroupDao.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { deleteUser } from '../../src/services/userService.js';
 import { isRegistrationUsernameReserved } from '../../src/services/registrationService.js';
@@ -383,6 +384,18 @@ it('lets the owner or an administrator replace files while preserving sharing an
     global: true,
     groupIds: published.groupIds,
   });
+});
+
+it('leaves the catalog unchanged when the group lookup fails during a non-admin import', async () => {
+  await setAllowUserImport(true).expect(200);
+  jest
+    .spyOn(GroupDaoImpl.prototype, 'findAll')
+    .mockRejectedValueOnce(new Error('groups unavailable'));
+  await importAs('alice', 'lookup-skill').expect(500);
+  const listed = (await request(server).get('/api/skills').set('X-Test-User', 'admin').expect(200))
+    .body.data;
+  expect(listed.map((skill: { name: string }) => skill.name)).not.toContain('lookup-skill');
+  await importAs('alice', 'lookup-skill').expect(201);
 });
 
 it('enforces ownership, visibility, sharing, group mutation checks, and cross-user group linking', async () => {

@@ -63,6 +63,7 @@
     "installCount": "Installs: {{formatted}}",
     "title": "Skills",
     "import": "Import Skill",
+    "replaceHelp": "Importing a Skill with the same name as one you can edit replaces it right away, including published content. Files missing from the new import are removed. Publication settings are kept.",
     "source": "Source",
     "directory": "Local directory",
     "archive": "Zip archive",
