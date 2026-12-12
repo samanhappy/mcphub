@@ -135,6 +135,25 @@ describe('OAuth registration persistence', () => {
     },
   );
 
+  it('registers a callback with other query values exactly as written', async () => {
+    const config = makeConfig();
+    config.oauth!.redirectUri =
+      'https://public.example.com/oauth/callback?next=/home&scope=a:b&server=test';
+    let advertised: string[] | undefined;
+    mockDynamicClientRegistration.mockImplementationOnce(async (_issuer, metadata) => {
+      advertised = metadata.redirect_uris;
+      return {
+        clientMetadata: () => ({ client_id: 'query-client' }),
+        serverMetadata: () => ({}),
+      };
+    });
+
+    const registered = await registerClient(serverName, config);
+
+    expect(registered.clientId).toBe('query-client');
+    expect(advertised).toEqual(['https://public.example.com/oauth/callback?next=/home&scope=a:b']);
+  });
+
   it.each(['missing record', 'write rejection', 'empty update result'])(
     'leaves registration retryable after %s',
     async (failure) => {
