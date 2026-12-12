@@ -62,6 +62,20 @@ describe('oidcSignInReconciler SPI', () => {
     expect(hasOidcSignInReconcilers()).toBe(false);
   });
 
+  it('scopes cleanup callbacks to the original registration after ID replacement', async () => {
+    const staleCleanup = registerTracked('shared-id', () => ({ allow: true }));
+    unregisterOidcSignInReconciler('shared-id');
+
+    registerTracked('shared-id', () => ({ allow: false, reasonCode: 'replacement_deny' }));
+    staleCleanup(); // delayed cleanup from the retired registration must not remove the replacement
+
+    expect(hasOidcSignInReconcilers()).toBe(true);
+    expect(await runOidcSignInReconcilers(sampleInput)).toEqual({
+      allow: false,
+      reasonCode: 'replacement_deny',
+    });
+  });
+
   it('returns allow=true immediately when no reconcilers are registered', async () => {
     expect(hasOidcSignInReconcilers()).toBe(false);
     expect(await runOidcSignInReconcilers(sampleInput)).toEqual({ allow: true });
@@ -110,12 +124,22 @@ describe('oidcSignInReconciler SPI', () => {
   });
 
   it('matches only the configured OIDC provider callback context', () => {
+    expect(isOidcCallbackContext({ path: '/callback/:id', params: { id: 'oidc' } }, 'oidc')).toBe(
+      true,
+    );
+    expect(isOidcCallbackContext({ path: '/callback/oidc' }, 'oidc')).toBe(true);
     expect(isOidcCallbackContext({ path: '/oauth2/callback/oidc' }, 'oidc')).toBe(true);
     expect(isOidcCallbackContext({ path: '/api/auth/better/oauth2/callback/entra' }, 'entra')).toBe(
       true,
     );
     expect(isOidcCallbackContext({ params: { providerId: 'oidc' } }, 'oidc')).toBe(true);
+    expect(isOidcCallbackContext({ path: '/callback/:id', params: { id: 'github' } }, 'oidc')).toBe(
+      false,
+    );
     expect(isOidcCallbackContext({ path: '/callback/github' }, 'oidc')).toBe(false);
+    expect(isOidcCallbackContext({ path: '/users/:id', params: { id: 'oidc' } }, 'oidc')).toBe(
+      false,
+    );
     expect(isOidcCallbackContext({ params: { providerId: 'google' } }, 'oidc')).toBe(false);
     expect(isOidcCallbackContext(null, 'oidc')).toBe(false);
   });
@@ -194,6 +218,41 @@ describe('oidcSignInReconciler SPI', () => {
       expect(res2).toBe(false);
 
       expect(observedTokens).toEqual(['fresh-jwt-1', undefined]);
+    });
+
+    it('reconciles Better Auth 1.7.x core /callback/:id endpoint with params.id and aborts session on deny', async () => {
+      const observedTokens: Array<string | undefined> = [];
+      let allow = true;
+      registerTracked('core-callback-policy', (input) => {
+        observedTokens.push(input.idToken);
+        return allow ? { allow: true } : { allow: false, reasonCode: 'groups_claim_missing' };
+      });
+      jest.spyOn(logger, 'warn').mockImplementation(() => {});
+
+      const hooks = createOidcSignInDatabaseHooks({
+        providerId: 'oidc',
+        discoveryUrl: sampleInput.discoveryUrl,
+        clientId: sampleInput.clientId,
+        loadIdentityAndAccount: async () => ({
+          user: { id: 'ba-user-1', email: 'alice@example.com', name: 'Alice' },
+          accountId: 'oidc-sub-1',
+        }),
+        ensureMappedUser: async () => sampleInput.user,
+      });
+
+      const allowCtx = { path: '/callback/:id', params: { id: 'oidc' } };
+      await hooks.account.create.before({ providerId: 'oidc', idToken: 'core-jwt-1' }, allowCtx);
+      expect(await hooks.session.create.before({ userId: 'ba-user-1' }, allowCtx)).toBeUndefined();
+
+      allow = false;
+      const denyCtx = { path: '/callback/:id', params: { id: 'oidc' } };
+      await hooks.account.update.before({ providerId: 'oidc', idToken: 'core-jwt-2' }, denyCtx);
+      expect(await hooks.session.create.before({ userId: 'ba-user-1' }, denyCtx)).toBe(false);
+
+      const githubCtx = { path: '/callback/:id', params: { id: 'github' } };
+      expect(await hooks.session.create.before({ userId: 'ba-user-1' }, githubCtx)).toBeUndefined();
+
+      expect(observedTokens).toEqual(['core-jwt-1', 'core-jwt-2']);
     });
 
     it('fails closed when user mapping or account lookup fails', async () => {

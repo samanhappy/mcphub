@@ -27,12 +27,18 @@ export interface OidcSignInReconciler {
   ): Promise<OidcSignInReconcileResult> | OidcSignInReconcileResult;
 }
 
-const reconcilers = new Map<string, OidcSignInReconciler>();
+interface RegisteredReconcilerEntry {
+  readonly token: symbol;
+  readonly reconciler: OidcSignInReconciler;
+}
+
+const reconcilers = new Map<string, RegisteredReconcilerEntry>();
 
 /**
  * Register a strategy invoked during OIDC sign-in before Better Auth creates a session.
- * Follows the multi-strategy SPI contract: unique ID, idempotent unregister,
- * error isolation without leaking raw tokens, and fail-closed evaluation.
+ * Follows the multi-strategy SPI contract: unique ID, idempotent unregister scoped
+ * strictly to this registration, error isolation without leaking raw tokens, and
+ * fail-closed evaluation.
  */
 export const registerOidcSignInReconciler = (reconciler: OidcSignInReconciler): (() => void) => {
   const id = typeof reconciler?.id === 'string' ? reconciler.id.trim() : '';
@@ -46,12 +52,15 @@ export const registerOidcSignInReconciler = (reconciler: OidcSignInReconciler): 
     throw new Error(`OIDC sign-in reconciler "${id}" is already registered`);
   }
 
-  reconcilers.set(id, reconciler);
+  const entry: RegisteredReconcilerEntry = { token: Symbol(id), reconciler };
+  reconcilers.set(id, entry);
   let unregistered = false;
   return () => {
     if (unregistered) return;
     unregistered = true;
-    reconcilers.delete(id);
+    if (reconcilers.get(id)?.token === entry.token) {
+      reconcilers.delete(id);
+    }
   };
 };
 
@@ -74,9 +83,9 @@ export const runOidcSignInReconcilers = async (
     return { allow: true };
   }
 
-  for (const [id, reconciler] of reconcilers.entries()) {
+  for (const [id, entry] of reconcilers.entries()) {
     try {
-      const decision = await reconciler.reconcile(input);
+      const decision = await entry.reconciler.reconcile(input);
       if (!decision || typeof decision.allow !== 'boolean') {
         logger.warn('OIDC sign-in reconciler returned malformed decision; failing closed', {
           reconcilerId: id,
@@ -119,19 +128,45 @@ export interface PendingOidcCallbackToken {
 /**
  * Checks whether a Better Auth hook context corresponds to the OAuth2 callback
  * for the configured OIDC provider.
+ *
+ * Supports both Better Auth's core `/callback/:id` endpoint (used by
+ * `genericOAuth` in Better Auth 1.7.x with `params.id`) and the plugin
+ * `/oauth2/callback/:providerId` endpoint shape.
  */
 export const isOidcCallbackContext = (
   ctx: { path?: string; params?: Record<string, unknown> } | null | undefined,
   oidcProviderId: string,
 ): boolean => {
   if (!ctx) return false;
+  const path = typeof ctx.path === 'string' ? ctx.path : '';
+  const isCallbackRoute =
+    !path ||
+    path === '/callback/:id' ||
+    path.endsWith('/callback/:id') ||
+    path === '/oauth2/callback/:providerId' ||
+    path.endsWith('/oauth2/callback/:providerId') ||
+    path === `/callback/${oidcProviderId}` ||
+    path.endsWith(`/callback/${oidcProviderId}`) ||
+    path === `/oauth2/callback/${oidcProviderId}` ||
+    path.endsWith(`/oauth2/callback/${oidcProviderId}`);
+
+  if (!isCallbackRoute) {
+    return false;
+  }
+
   const paramProviderId =
-    typeof ctx.params?.providerId === 'string' ? ctx.params.providerId : undefined;
-  if (paramProviderId) {
+    typeof ctx.params?.providerId === 'string'
+      ? ctx.params.providerId
+      : typeof ctx.params?.id === 'string'
+        ? ctx.params.id
+        : undefined;
+  if (paramProviderId !== undefined) {
     return paramProviderId === oidcProviderId;
   }
-  const path = typeof ctx.path === 'string' ? ctx.path : '';
+
   return (
+    path === `/callback/${oidcProviderId}` ||
+    path.endsWith(`/callback/${oidcProviderId}`) ||
     path === `/oauth2/callback/${oidcProviderId}` ||
     path.endsWith(`/oauth2/callback/${oidcProviderId}`)
   );
