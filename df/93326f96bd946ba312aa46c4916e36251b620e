@@ -1,0 +1,28 @@
+docs/api-reference/mcp-http.mdx
+  s_094d3bf960839b::t_03a72a081222e0 55
+  s_094d3bf960839b::t_9d6032eaf5843d 54
+docs/zh/api-reference/mcp-http.mdx
+  s_094d3bf960839b::t_9d6032eaf5843d 54
+  s_094d3bf960839b::t_03a72a081222e0 55
+tests/integration/sse-service-real-client.test.ts
+  s_094d3bf960839b::t_a0c6d7491f88d2 1162,1164,1173-1189
+  s_094d3bf960839b::t_58e3533a766d5b 51-55,1152-1161,1163,1165-1172,1190-1194
+src/services/sseService.ts
+  s_094d3bf960839b::t_3f92c980f213bd 194-220,1364,1409,1690,1818
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df93326f96bd946ba312aa46c4916e36251b620e",
+  "prompts": {},
+  "sessions": {
+    "s_094d3bf960839b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26a64-a6cf-7e50-8b4c-6edca4776074",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
