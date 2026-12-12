@@ -27,6 +27,7 @@ MCPHub 使用环境变量进行配置。本指南涵盖了所有可用的变量�
 | `MCPHUB_SETTING_PATH` | | MCPHub 设置文件的路径 |
 | `INSTALL_BASE_URL` | - | 当 `systemConfig.install.baseUrl` 未设置时使用的公网安装地址。Dashboard/API 中显式保存的 Base URL 优先于该环境变量，适合 Docker/Kubernetes 等声明式部署和 OAuth 回调地址。两者均未设置时，Dashboard 中显示的端点地址跟随正在运行的服务：若 `MCPHUB_HOST` 指定了单一地址，则使用实际绑定的地址和端口（例如 `http://127.0.0.1:3300`）；若监听所有接口，则使用浏览器打开 Dashboard 时所用的地址；两种情况都会加上 `BASE_PATH`。使用反向代理时，请将 `INSTALL_BASE_URL` 设为对外地址。 |
 | `NODE_ENV` | `development` | 应用程序环境 (`development`, `production`, `test`) |
+| `ALLOWED_ORIGINS` | 未设置 | 允许跨域访问 MCPHub 的额外浏览器来源，多个值用逗号分隔，例如 `https://dashboard.example.com,https://admin.example.com`。每一项必须与请求的 `Origin` 头完全一致（协议、主机和端口，末尾不带斜杠），不支持通配符。同主机来源始终允许。不带 `Origin` 头的请求（如 MCP 客户端和服务端之间的调用）不受影响。 |
 
 ```env
 PORT=3000
@@ -182,6 +183,18 @@ OIDC_CLIENT_SECRET=your-oidc-client-secret
 
   「智能路由 → 启用」与「数据库 URL」同样遵循该顺序，但面板会直接反映环境变量的结果，而不是显示警告：开关会跟随环境变量，URL 字段会显示 `${DB_URL}` 占位符。
 </Note>
+
+## 版本更新检查
+
+Dashboard 通过 `GET /api/changelog/update-info` 检查 MCPHub 新版本。服务端先请求 MCPHub changelog API，失败时回退到 npm registry 的最新版本，并将结果缓存在内存中。
+
+| 变量 | 默认值 | 描述 |
+| --- | --- | --- |
+| `DISABLE_UPDATE_CHECK` | `false` | 设为 `true`（必须完全一致）时关闭检查：不发出任何外部请求，Dashboard 显示无可用更新。适用于离线或隔离网络部署。 |
+| `MCPHUB_UPDATE_CHECK_TIMEOUT_MS` | `5000` | 每次外部更新检查请求的超时时间（毫秒）。非正数或无效值使用默认值。 |
+| `MCPHUB_UPDATE_CHECK_CACHE_TTL_SECONDS` | `21600` | 成功结果的缓存时长（秒）。`0` 表示不缓存，无效值使用默认值。 |
+| `MCPHUB_CHANGELOG_API_BASE` | `https://www.mcphub.app/api/v1/changelog` | 优先请求的 changelog API 地址，Dashboard 中显示的更新日志链接也由它推导。 |
+| `MCPHUB_NPM_LATEST_URL` | `https://registry.npmjs.org/@samanhappy/mcphub/latest` | 作为回退的 npm registry 地址，例如私有镜像。 |
 
 ## 配置示例
 

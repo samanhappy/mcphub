@@ -7,6 +7,7 @@ import { cn } from '@/utils/cn';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 type CapabilityKey = 'tools' | 'prompts' | 'resources';
 
@@ -484,22 +485,28 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                           onChange={(event) => updateServerAlias(server.name, event.target.value)}
                           className="hub-input"
                         />
-                        <label className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)]">
-                          <input
-                            type="checkbox"
+                        <div className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)]">
+                          <Switch
+                            id={`preserve-tool-names-${server.name}`}
+                            size="compact"
                             checked={serverConfig.preserveToolNames === true}
-                            onChange={(event) =>
+                            onCheckedChange={(checked) =>
                               onChange(
                                 normalizedValue.map((config) =>
                                   config.name === server.name
-                                    ? { ...config, preserveToolNames: event.target.checked }
+                                    ? { ...config, preserveToolNames: checked }
                                     : config,
                                 ),
                               )
                             }
                           />
-                          {t('groups.preserveToolNames')}
-                        </label>
+                          <label
+                            htmlFor={`preserve-tool-names-${server.name}`}
+                            className="cursor-pointer"
+                          >
+                            {t('groups.preserveToolNames')}
+                          </label>
+                        </div>
                         <p className="text-xs text-[var(--hub-ink-3)]">
                           {t('groups.preserveToolNamesHint')}
                         </p>

@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tool } from '@/types';
 import {
@@ -16,6 +16,7 @@ import {
   updateToolDescription,
   resetToolDescription,
   updateToolHiddenParams,
+  updateToolResultCompression,
 } from '@/services/toolService';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { useToast } from '@/contexts/ToastContext';
@@ -87,6 +88,9 @@ const ToolCard = ({
   const [copiedToolName, setCopiedToolName] = useState(false);
   const [hiddenParams, setHiddenParams] = useState<string[]>(tool.hiddenParams || []);
   const [isSavingHiddenParams, setIsSavingHiddenParams] = useState(false);
+  const compressionId = useId();
+  const [skipCompression, setSkipCompression] = useState(tool.disableResultCompression === true);
+  const [isSavingCompression, setIsSavingCompression] = useState(false);
 
   // Focus the input when editing mode is activated
   useEffect(() => {
@@ -113,6 +117,24 @@ const ToolCard = ({
   useEffect(() => {
     setHiddenParams(tool.hiddenParams || []);
   }, [tool.hiddenParams]);
+
+  useEffect(() => {
+    setSkipCompression(tool.disableResultCompression === true);
+  }, [server, tool.name, tool.disableResultCompression]);
+
+  const handleCompressionChange = async (disabled: boolean) => {
+    setIsSavingCompression(true);
+    try {
+      const result = await updateToolResultCompression(server, tool.name, disabled);
+      if (result.success) {
+        setSkipCompression(disabled);
+      } else {
+        showToast(result.message || t('tool.resultCompressionSaveFailed'), 'error');
+      }
+    } finally {
+      setIsSavingCompression(false);
+    }
+  };
 
   const schemaProperties = Object.keys(tool.inputSchema?.properties || {});
   const requiredParams: string[] = Array.isArray(tool.inputSchema?.required)
@@ -448,50 +470,91 @@ const ToolCard = ({
             </div>
           )}
 
-          {/* Parameters a model sees; required ones cannot be hidden */}
-          {!showRunForm && schemaProperties.length > 0 && (
-            <div style={{ background: 'var(--hub-bg-2)', borderRadius: 7, padding: '8px 12px', border: '1px solid var(--hub-line)' }}>
-              <div className="hub-sect" style={{ marginBottom: 4 }}>{t('tool.visibleParams')}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--hub-ink-3)', marginBottom: 6 }}>
-                {t('tool.visibleParamsHelp')}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
-                {schemaProperties.map((param) => {
-                  const required = requiredParams.includes(param);
-                  return (
-                    <label
-                      key={param}
-                      className="hub-mono"
-                      style={{ fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 5 }}
-                      title={required ? t('tool.requiredParam') : undefined}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={required || !hiddenParams.includes(param)}
-                        disabled={readOnly || required || isSavingHiddenParams}
-                        onChange={(e) => handleParamVisibilityChange(param, e.target.checked)}
-                      />
-                      {param}
-                      {required && ' *'}
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {!showRunForm && (
+            <details>
+              <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
+                {t('tool.advancedSettings')}
+              </summary>
+              <div className="mt-2 flex flex-col gap-2.5">
+                {/* Parameters a model sees; required ones cannot be hidden */}
+                {schemaProperties.length > 0 && (
+                  <div style={{ background: 'var(--hub-bg-2)', borderRadius: 7, padding: '8px 12px', border: '1px solid var(--hub-line)' }}>
+                    <div className="hub-sect" style={{ marginBottom: 4 }}>{t('tool.visibleParams')}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--hub-ink-3)', marginBottom: 6 }}>
+                      {t('tool.visibleParamsHelp')}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+                      {schemaProperties.map((param) => {
+                        const required = requiredParams.includes(param);
+                        return (
+                          <label
+                            key={param}
+                            className="hub-mono"
+                            style={{ fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 5 }}
+                            title={required ? t('tool.requiredParam') : undefined}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={required || !hiddenParams.includes(param)}
+                              disabled={readOnly || required || isSavingHiddenParams}
+                              onChange={(e) => handleParamVisibilityChange(param, e.target.checked)}
+                            />
+                            {param}
+                            {required && ' *'}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
-          {/* File staging configuration (stdio servers) */}
-          {!showRunForm && (isStdioServer || Boolean(tool.fileStaging)) && (
-            <ToolFileStagingEditor
-              serverName={server}
-              toolName={upstreamToolName(server, tool.name, nameSeparator)}
-              tool={tool}
-              hiddenParams={hiddenParams}
-              readOnly={readOnly}
-              serverHasStagingAdapter={serverHasStagingAdapter}
-              serverStagingAdapter={serverStagingAdapter}
-              onSaved={onFileStagingUpdate}
-            />
+                <div
+                  className="flex items-center justify-between gap-3"
+                  style={{
+                    background: 'var(--hub-bg-2)',
+                    borderRadius: 7,
+                    padding: '8px 12px',
+                    border: '1px solid var(--hub-line)',
+                  }}
+                >
+                  <div>
+                    <label className="hub-sect" htmlFor={compressionId}>
+                      {t('tool.skipResultCompression')}
+                    </label>
+                    <div
+                      id={`${compressionId}-help`}
+                      className="mt-1"
+                      style={{ fontSize: 11.5, color: 'var(--hub-ink-3)' }}
+                    >
+                      {t('tool.skipResultCompressionHelp')}
+                    </div>
+                  </div>
+                  <Switch
+                    id={compressionId}
+                    aria-describedby={`${compressionId}-help`}
+                    checked={skipCompression}
+                    onCheckedChange={handleCompressionChange}
+                    disabled={readOnly || isSavingCompression}
+                    size="compact"
+                    className="shrink-0"
+                  />
+                </div>
+
+                {/* File staging configuration (stdio servers) */}
+                {(isStdioServer || Boolean(tool.fileStaging)) && (
+                  <ToolFileStagingEditor
+                    serverName={server}
+                    toolName={upstreamToolName(server, tool.name, nameSeparator)}
+                    tool={tool}
+                    hiddenParams={hiddenParams}
+                    readOnly={readOnly}
+                    serverHasStagingAdapter={serverHasStagingAdapter}
+                    serverStagingAdapter={serverStagingAdapter}
+                    onSaved={onFileStagingUpdate}
+                  />
+                )}
+              </div>
+            </details>
           )}
 
           {/* Schema Display */}

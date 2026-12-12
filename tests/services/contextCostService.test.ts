@@ -2,7 +2,7 @@ const mockGetServersInfo = jest.fn();
 const mockGetAllGroups = jest.fn();
 const mockNormalizeGroupServers = jest.fn();
 const mockGetSmartRoutingConfig = jest.fn();
-const mockGetSmartRoutingMetaToolDefinitions = jest.fn();
+const mockGetSmartRoutingMetaToolDefinitionsPair = jest.fn();
 
 jest.mock('../../src/services/mcpService.js', () => ({
   getServersInfo: mockGetServersInfo,
@@ -18,7 +18,7 @@ jest.mock('../../src/utils/smartRouting.js', () => ({
 }));
 
 jest.mock('../../src/services/smartRoutingService.js', () => ({
-  getSmartRoutingMetaToolDefinitions: mockGetSmartRoutingMetaToolDefinitions,
+  getSmartRoutingMetaToolDefinitionsPair: mockGetSmartRoutingMetaToolDefinitionsPair,
 }));
 
 // getNameSeparator lives in config/index.js — mock the whole module
@@ -248,14 +248,10 @@ describe('getGroupCosts', () => {
       },
     });
 
-    mockGetSmartRoutingMetaToolDefinitions.mockImplementation(
-      (_group: string | undefined, progressiveDisclosure: boolean) => {
-        if (progressiveDisclosure) {
-          return Promise.resolve([pdTool('search_tools'), pdTool('describe_tool'), pdTool('call_tool')]);
-        }
-        return Promise.resolve([baseTool('search_tools'), baseTool('call_tool')]);
-      },
-    );
+    mockGetSmartRoutingMetaToolDefinitionsPair.mockResolvedValue({
+      base: [baseTool('search_tools'), baseTool('call_tool')],
+      progressiveDisclosure: [pdTool('search_tools'), pdTool('describe_tool'), pdTool('call_tool')],
+    });
 
     const costs = await getGroupCosts();
 
@@ -286,9 +282,12 @@ describe('getGroupCosts', () => {
       ),
     );
     mockGetSmartRoutingConfig.mockResolvedValue({ enabled: true });
-    mockGetSmartRoutingMetaToolDefinitions.mockResolvedValue([
-      { name: 'search_tools', description: 'search', inputSchema: { type: 'object' } },
-    ]);
+    mockGetSmartRoutingMetaToolDefinitionsPair.mockResolvedValue({
+      base: [{ name: 'search_tools', description: 'search', inputSchema: { type: 'object' } }],
+      progressiveDisclosure: [
+        { name: 'search_tools', description: 'search', inputSchema: { type: 'object' } },
+      ],
+    });
 
     const costs = await getGroupCosts();
     const toolACost = (await serverCostFromInfo(info as ServerInfo)).items.find(

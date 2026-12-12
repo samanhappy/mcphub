@@ -8,6 +8,7 @@ import type {
 } from '../types/index.js';
 import type { FilteredGroupServersResult, McpAppsRouteContext } from '../types/mcpRouting.js';
 import { getBuiltinResourceDao, getServerDao } from '../dao/index.js';
+import { filterBuiltinPublication, isPublishedBuiltin } from './builtinPublication.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { combineListFreshness } from '../utils/listFreshness.js';
 import { uriMatchesResourceTemplate } from '../utils/resourceTemplateMatch.js';
@@ -15,6 +16,7 @@ import { stripMcpAppsMetadata } from '../utils/mcpApps.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { RequestContextService } from './requestContextService.js';
+import { getContentPolicy } from './mcpContentPolicy.js';
 import { revalidateUpstreamList } from './upstreamListRefresh.js';
 
 interface ResourceRoutingDependencies {
@@ -101,7 +103,16 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
     const appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
 
     // Start with built-in resources (only enabled ones)
-    const builtinResources = await getBuiltinResourceDao().findEnabled();
+    const policy = await getContentPolicy(group);
+    const builtinResources = await policy.filter(
+      'resource.discover',
+      await filterBuiltinPublication(
+        await getBuiltinResourceDao().findEnabled(),
+        group,
+        extra?.server,
+      ),
+      (item) => ({ id: item.id, name: item.uri }),
+    );
     const allResources: any[] = builtinResources.map((br) =>
       normalizeResourceForList({
         uri: br.uri,
@@ -132,6 +143,15 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
           serverInfo.name,
           enabledResources,
           serverConfigsByName.get(serverInfo.name),
+        );
+
+        enabledResources = await policy.filter(
+          'resource.discover',
+          enabledResources,
+          (resource) => ({
+            serverName: serverInfo.name,
+            name: resource.uri,
+          }),
         );
 
         // Apply custom descriptions from server configuration
@@ -178,10 +198,14 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
       (serverInfo) => !serverInfo.client || !isHubSelfConnection(serverInfo.client),
     );
 
+    const policy = await getContentPolicy(group);
     const snapshots: object[] = [];
     const results = await Promise.allSettled(
       templateServerInfos.map(async (serverInfo) => {
-        if (!serverInfo.client?.listResourceTemplates) {
+        if (
+          !serverInfo.client?.listResourceTemplates ||
+          !(await policy.authorize('resource.discover', { serverName: serverInfo.name }, true))
+        ) {
           return [];
         }
 
@@ -195,11 +219,19 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         const enabledTemplates = (templates.resourceTemplates || []).filter(
           (template) => serverConfig?.resources?.[template.uriTemplate]?.enabled !== false,
         );
-        const filteredTemplates = await filterResourceTemplatesByGroup(
+        let filteredTemplates = await filterResourceTemplatesByGroup(
           lookupGroup,
           serverInfo.name,
           enabledTemplates,
           serverConfigsByName.get(serverInfo.name),
+        );
+        filteredTemplates = await policy.filter(
+          'resource.discover',
+          filteredTemplates,
+          (template) => ({
+            serverName: serverInfo.name,
+            name: template.uriTemplate,
+          }),
         );
         return appsRouteContext.enabled
           ? filteredTemplates
@@ -312,9 +344,13 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
       const lookupGroup = getGroupLookupName(group);
       const appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
 
+      const policy = await getContentPolicy(group);
       // Check built-in resources first
       const builtinResource = await getBuiltinResourceDao().findByUri(uri);
-      if (builtinResource && builtinResource.enabled !== false) {
+      if (builtinResource && (await isPublishedBuiltin(builtinResource, group, extra?.server))) {
+        if (!(await policy.authorize('resource.read', { id: builtinResource.id, name: uri }))) {
+          throw new Error(`Resource not found: ${uri}`);
+        }
         return {
           contents: [
             {
@@ -329,8 +365,12 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
       const { filteredServerInfos, serverConfigsByName } =
         await getFilteredServerInfosForGroup(lookupGroup);
 
+      const readableServers = await policy.filter('resource.read', filteredServerInfos, (info) => ({
+        serverName: info.name,
+        name: uri,
+      }));
       let server: ServerInfo | undefined;
-      for (const serverInfo of filteredServerInfos) {
+      for (const serverInfo of readableServers) {
         const idleOnDemand =
           serverInfo.config?.startOnDemand === true &&
           serverInfo.status === 'disconnected' &&
@@ -397,6 +437,8 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
           : (appsRouteContext.serverInfos ?? []);
 
         for (const candidate of candidates) {
+          if (!(await policy.authorize('resource.read', { serverName: candidate.name, name: uri })))
+            continue;
           const config = await getServerDao().findById(candidate.name);
           if (config?.resources?.[uri]?.enabled === false) continue;
           const allowed = await filterResourcesByGroup(
@@ -444,7 +486,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         const templateServer = await findResourceTemplateServer(
           uri,
           lookupGroup,
-          filteredServerInfos,
+          readableServers,
           serverConfigsByName,
         );
         if (!templateServer) {

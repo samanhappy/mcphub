@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import type { SystemConfig } from '../types/index.js';
 import config from '../config/index.js';
-import { resolveInstallBaseUrl } from './installBaseUrl.js';
+import { getDefaultInstallBaseUrl, resolveInstallBaseUrl } from './installBaseUrl.js';
 
 export const getPublicInstallBaseUrl = (
   req: Request,
@@ -17,7 +17,11 @@ export const getPublicInstallBaseUrl = (
 };
 
 export const getPublicResourceUrl = (req: Request, systemConfig?: SystemConfig | null): string => {
-  const baseUrl = getPublicInstallBaseUrl(req, systemConfig)!;
+  // This value is used as the audience of OAuth bearer tokens and in the 401
+  // challenge's metadata URL, so it must never throw. When no host or configured
+  // base URL resolves (internal calls, Host stripped by a proxy), fall back to
+  // the instance default; a bound token then fails closed on a mismatch.
+  const baseUrl = getPublicInstallBaseUrl(req, systemConfig) ?? getDefaultInstallBaseUrl();
   const path = (req.originalUrl || req.path || '/').split('?')[0];
   const basePath = (config.basePath || '').replace(/\/+$/, '');
   const resourcePath =

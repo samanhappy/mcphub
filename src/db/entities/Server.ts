@@ -1,4 +1,4 @@
-import type { CredentialSlot } from '../../types/index.js';
+import type { CredentialSlot, ServerConfig } from '../../types/index.js';
 import { emptySafeJsonTransformer } from '../transformers/emptySafeJson.js';
 import {
   Entity,
@@ -20,7 +20,7 @@ export class Server {
   name: string;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
-  type?: string; // 'stdio', 'sse', 'streamable-http', 'openapi'
+  type?: string; // 'stdio', 'sse', 'streamable-http', 'openapi', 'graphql'
 
   @Column({ type: 'text', nullable: true })
   description?: string;
@@ -40,6 +40,9 @@ export class Server {
   @Column({ type: 'varchar', length: 500, nullable: true })
   command?: string;
 
+  @Column({ name: 'requires_stdio_owner_grant', type: 'boolean', default: false })
+  requiresStdioOwnerGrant?: boolean;
+
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   args?: string[];
 
@@ -48,6 +51,9 @@ export class Server {
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   headers?: Record<string, string>;
+
+  @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
+  visibleValues?: ServerConfig['visibleValues'];
 
   @Column({ type: 'boolean', default: true })
   enabled: boolean;
@@ -101,6 +107,9 @@ export class Server {
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   openapi?: Record<string, any>;
+
+  @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
+  graphql?: Record<string, any>;
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   passthroughHeaders?: string[];

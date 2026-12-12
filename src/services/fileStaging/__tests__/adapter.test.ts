@@ -47,34 +47,93 @@ const baseConfig = (overrides: Partial<ServerConfig> = {}): ServerConfig => ({
 });
 
 describe('ssh staging adapter', () => {
-  it('requires the exact pinned package specifier', () => {
+  it('requires the exact pinned package specifier with actionable config guidance and omits raw arg values', () => {
     expect(validateSshServerConfig(baseConfig()).ok).toBe(true);
-    const unpinned = baseConfig({ args: ['-y', '@fangjunjie/ssh-mcp-server', '--host', 'h'] });
-    expect(validateSshServerConfig(unpinned)).toMatchObject({ ok: false });
-    const other = baseConfig({
-      args: ['-y', '@fangjunjie/ssh-mcp-server@1.10.0', '--host', 'h'],
+    const missingLauncher = baseConfig({ command: 'bash', args: ['@fangjunjie/ssh-mcp-server@1.11.0'] });
+    const missingLauncherResult = validateSshServerConfig(missingLauncher);
+    expect(missingLauncherResult).toEqual({
+      ok: false,
+      reason: expect.stringMatching(
+        /npx.*@fangjunjie\/ssh-mcp-server@1\.11\.0.*args.*\/api\/servers\/:name\/reload/,
+      ),
     });
-    expect(validateSshServerConfig(other)).toMatchObject({ ok: false });
+    expect(missingLauncherResult.reason).not.toContain('or node');
+    const unpinned = baseConfig({ args: ['-y', '@fangjunjie/ssh-mcp-server', '--host', 'h'] });
+    const unpinnedResult = validateSshServerConfig(unpinned);
+    expect(unpinnedResult).toEqual({
+      ok: false,
+      reason: expect.stringMatching(
+        /npx.*@fangjunjie\/ssh-mcp-server@1\.11\.0.*args.*\/api\/servers\/:name\/reload/,
+      ),
+    });
+    expect(unpinnedResult.reason).not.toContain('or node');
+    const other = baseConfig({
+      args: ['-y', '@fangjunjie/ssh-mcp-server@1.10.0?token=super-secret-value', '--host', 'h'],
+    });
+    const otherResult = validateSshServerConfig(other);
+    expect(otherResult).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/pin @fangjunjie\/ssh-mcp-server@1\.11\.0.*args.*reload/),
+    });
+    expect(otherResult.reason).not.toContain('super-secret-value');
+    expect(otherResult.reason).not.toContain('1.10.0');
   });
 
-  it('rejects non-stdio configs and missing trust', () => {
+  it('rejects non-stdio configs and missing trust with actionable config guidance', () => {
     expect(
       validateSshServerConfig(baseConfig({ type: 'sse', url: 'https://x', command: undefined })),
-    ).toMatchObject({ ok: false });
+    ).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/type: "stdio".*command.*clear url/),
+    });
     expect(
       validateSshServerConfig(baseConfig({ staging: undefined, tools: {} })),
-    ).toMatchObject({ ok: false });
+    ).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/staging\.adapter.*PATCH \/api\/servers\/:name\/staging/),
+    });
     expect(
       validateSshServerConfig({
         ...baseConfig(),
         args: ['-y', '@fangjunjie/ssh-mcp-server@1.11.0', '--allowed-local-paths=/'],
       }),
-    ).toMatchObject({ ok: false });
+    ).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/--allowed-local-paths.*remove it from args.*reload/),
+    });
   });
 
-  it('requires credential slots for a shared server', () => {
+  it('includes credentialTemplate and reload guidance when resolved args reject forbidden or unknown options', () => {
+    expect(validateResolvedSshArgs(['--host', 'h', '--allowed-local-paths=/'])).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/--allowed-local-paths.*args or credentialTemplate.*reload/),
+    });
+    const unknownOptionResult = validateResolvedSshArgs([
+      '--host',
+      'h',
+      '--synthetic-secret-token=super-secret-value',
+    ]);
+    expect(unknownOptionResult).toEqual({
+      ok: false,
+      reason: expect.stringMatching(
+        /Unknown SSH option in resolved args.*args or credentialTemplate.*\/api\/servers\/:name\/reload/,
+      ),
+    });
+    expect(unknownOptionResult.reason).not.toContain('synthetic-secret-token');
+    expect(unknownOptionResult.reason).not.toContain('super-secret-value');
+  });
+
+  it('requires credential slots and staging.shared for a shared server', () => {
+    const missingShared = baseConfig({ visibility: 'public', staging: { adapter: 'ssh' } });
+    expect(validateSshServerConfig(missingShared)).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/staging\.shared: true/),
+    });
     const shared = baseConfig({ visibility: 'public', staging: { shared: true, adapter: 'ssh' } });
-    expect(validateSshServerConfig(shared)).toMatchObject({ ok: false });
+    expect(validateSshServerConfig(shared)).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/credentialTemplate/),
+    });
     expect(
       validateSshServerConfig({
         ...shared,
@@ -280,6 +339,20 @@ describe('ssh staging adapter', () => {
       );
       await expect(resolveStagingCwd(shared)).resolves.toBe(
         path.join(root, 'staging', '_placeholder'),
+      );
+    });
+
+    it('fails closed when staging.adapter is missing or invalid with actionable PATCH guidance', async () => {
+      const noAdapter = baseConfig({ staging: undefined });
+      await expect(resolveStagingCwd(noAdapter)).rejects.toThrow(
+        /File staging failed to start this stdio server:.*staging\.adapter.*PATCH \/api\/servers\/:name\/staging/,
+      );
+    });
+
+    it('fails closed when server staging config is invalid', async () => {
+      const unpinned = baseConfig({ args: ['-y', '@fangjunjie/ssh-mcp-server', '--host', 'h'] });
+      await expect(resolveStagingCwd(unpinned)).rejects.toThrow(
+        /File staging failed to start this stdio server:.*@fangjunjie\/ssh-mcp-server@1\.11\.0.*args/,
       );
     });
 

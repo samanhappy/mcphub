@@ -76,9 +76,9 @@ curl -X PATCH http://localhost:3000/api/servers/ssh/file-staging \
 
 - 服务器必须是 **stdio** 类型，HTTP/SSE 和 OpenAPI 服务器无法使用暂存。
 - 服务器声明 `staging.adapter: "ssh"`，每个需要暂存的工具单独开启 `fileStaging`。
-- 目前只验证了固定版本 `@fangjunjie/ssh-mcp-server@1.11.0` 这一种适配器配置。启动命令必须是 `npx`（或 `node`），且该精确版本说明必须是第一个位置参数；连接后的服务器必须报告版本 `1.11.0`。其他包、版本或启动方式都会保持关闭。
-- 解析后的命令行会按每个用户检查 SSH 参数白名单。会扩大子进程本地根目录的参数——`--allowed-local-paths`、`--config-file`，以及携带同一设置的 `--ssh`/`--ssh-config-file` 连接对象——会使该服务器的暂存被关闭。
-- 共享、分组或公开服务器还需要 `"staging": { "adapter": "ssh", "shared": true }` 和带按用户槽位的 `credentialTemplate`；两者缺一，服务器暂存都会被拒绝。
+- 目前只验证了固定版本 `@fangjunjie/ssh-mcp-server@1.11.0` 这一种适配器配置。请使用 `npx` 启动服务器，并将该精确版本说明作为第一个位置参数（例如 `"-y", "@fangjunjie/ssh-mcp-server@1.11.0"`）。一旦服务器上有任意工具启用了 `fileStaging.enabled`，若配置的包说明符或启动器不符，hub 会在连接阶段 fail closed 并拒绝启动该 stdio 子进程（避免子进程回退到 hub 工作目录）；修正 `command` 或 `args` 并保存（或调用 `POST /api/servers/:name/reload`）即可恢复连接。若已连接的服务器在调用阶段未通过持久化配置校验，或在握手后上报的运行时版本不是 `1.11.0`，则在调用阶段保持暂存关闭并记录警告（普通非暂存调用仍可执行，`mcpfile://` 引用会被拒绝）。
+- 解析后的命令行（包括 `credentialTemplate` 凭据替换后的参数）会按每个用户检查 SSH 参数白名单。会扩大子进程本地根目录的参数——`--allowed-local-paths`、`--config-file`，以及携带同一设置的 `--ssh`/`--ssh-config-file` 连接对象——在存在已启用 `fileStaging` 的工具时会在连接阶段 fail closed（拒绝启动子进程）；若服务器持久化 `args` 中仍残留这些参数，调用阶段也会关闭暂存并拒绝 `mcpfile://` 引用。
+- 共享、分组或公开服务器还需要 `"staging": { "adapter": "ssh", "shared": true }` 和带按用户槽位的 `credentialTemplate`；两者缺一，已启用 `fileStaging` 工具的服务器会在连接阶段 fail closed（拒绝启动子进程），并在调用阶段拒绝暂存引用。
 - 需要下载链接时，必须配置 `install.baseUrl`（或 `INSTALL_BASE_URL`），因为远程客户端无法解析 hub 的 `localhost`。
 
 ## 配置
@@ -111,6 +111,8 @@ curl -X PATCH http://localhost:3000/api/servers/ssh/file-staging \
 `inputParams` 列出可以携带“hub 已持有的文件”引用的参数；`outputParams` 列出工具会写出、由 hub 登记的目标参数。方向用反、写在未声明的参数里，或在一次调用中重复使用同一个引用，都会在工具执行前被拒绝。同一个参数不能同时出现在两个列表中。
 
 只有 `ready` 引用能作为输入，只有 `reserved` 引用能作为输出。能拿到工具 schema 时，声明过的参数必须存在于该 schema 中，且类型必须是字符串。`hiddenParams` 不能与 `inputParams`/`outputParams` 重叠。启用了 `fileStaging` 却没有任何参数，会在保存时被拒绝。
+
+登录用户所在的路由提供文件暂存时，`tools/list` 和智能路由的 `search_tools`、`describe_tool` 会给暂存工具加上 `[File staging]` 说明，列出可见的输入与输出参数，以及如何取得对应引用（路由存在多个暂存目标时，还会标明调用上传工具需传入的 `server` 参数，支持分组别名）。返回结果包含输入 schema 时，每个暂存参数的描述也会标明方向和用法。
 
 配置模板和分组模板不会导出服务器的 `staging` 声明或按工具的 `fileStaging`；导入模板本身不会启用暂存。
 

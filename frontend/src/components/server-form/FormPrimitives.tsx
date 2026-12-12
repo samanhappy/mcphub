@@ -1,3 +1,4 @@
+import { Switch } from '@/components/ui/ToggleGroup';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -7,6 +8,7 @@ import {
   Globe,
   Plus,
   Radio,
+  Share2,
   Terminal,
   Trash2,
 } from 'lucide-react';
@@ -120,10 +122,13 @@ interface KeyValueListEditorProps {
   addLabel: string;
   items: EnvVar[];
   onAdd: () => void;
-  onChange: (index: number, field: 'key' | 'value', value: string) => void;
+  onChange: (index: number, field: 'key' | 'value' | 'visible', value: string | boolean) => void;
   onRemove: (index: number) => void;
   keyPlaceholder: string;
   valuePlaceholder: string;
+  visibilityLabel: string;
+  savedValuePlaceholder: string;
+  visibleAfterSavePlaceholder: string;
   getRemoveAriaLabel: (index: number) => string;
   separator?: string;
 }
@@ -137,6 +142,9 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
   onRemove,
   keyPlaceholder,
   valuePlaceholder,
+  visibilityLabel,
+  savedValuePlaceholder,
+  visibleAfterSavePlaceholder,
   getRemoveAriaLabel,
   separator = ':',
 }) => (
@@ -151,27 +159,50 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
     {items.length > 0 && (
       <div className="space-y-2">
         {items.map((item, index) => (
-          <div key={index} className="flex items-center gap-2">
+          <div
+            key={index}
+            className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_auto]"
+          >
             <input
               type="text"
               value={item.key}
+              readOnly={item.retain && item.hidden}
               onChange={(e) => onChange(index, 'key', e.target.value)}
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0 hub-mono`}
               placeholder={keyPlaceholder}
             />
             <span className="text-xs text-[var(--hub-ink-3)] select-none">{separator}</span>
             <input
-              type="text"
+              type={item.visible ? 'text' : 'password'}
+              autoComplete="new-password"
               value={item.value}
               onChange={(e) => onChange(index, 'value', e.target.value)}
               className={`${FORM_CONTROL_CLASS} flex-1 min-w-0`}
-              placeholder={valuePlaceholder}
+              placeholder={
+                item.retain && item.hidden
+                  ? item.visible
+                    ? visibleAfterSavePlaceholder
+                    : savedValuePlaceholder
+                  : valuePlaceholder
+              }
             />
+            <label className="col-span-2 row-start-2 inline-flex items-center gap-1.5 text-xs sm:col-span-1 sm:col-start-4 sm:row-start-1">
+              <Switch
+                checked={item.visible === true}
+                onCheckedChange={(checked) => onChange(index, 'visible', checked)}
+                size="compact"
+                aria-label={`${visibilityLabel} ${item.key || index + 1}`}
+              />
+              {visibilityLabel}
+              <span aria-live="polite" className="sr-only">
+                {item.retain && item.hidden && item.visible ? visibleAfterSavePlaceholder : ''}
+              </span>
+            </label>
             <button
               type="button"
               onClick={() => onRemove(index)}
               aria-label={getRemoveAriaLabel(index + 1)}
-              className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+              className="hub-icon-btn sm col-start-3 row-start-2 justify-self-end hover:text-[var(--hub-err)] sm:col-start-5 sm:row-start-1"
             >
               <Trash2 size={14} />
             </button>
@@ -243,7 +274,7 @@ export const ArgumentListEditor: React.FC<ArgumentListEditorProps> = ({
 interface ServerTypeSelectorProps {
   value: ServerType;
   onChange: (type: ServerType) => void;
-  isAdmin: boolean;
+  canInstallStdio: boolean;
 }
 
 const SERVER_TYPE_OPTIONS: Array<{
@@ -286,12 +317,20 @@ const SERVER_TYPE_OPTIONS: Array<{
     fallbackHint: 'REST API bridge',
     icon: FileCode2,
   },
+  {
+    type: 'graphql',
+    id: 'server-type-graphql',
+    labelKey: 'server.typeGraphql',
+    hintKey: 'server.typeGraphqlHint',
+    fallbackHint: 'Predefined queries',
+    icon: Share2,
+  },
 ];
 
 export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
   value,
   onChange,
-  isAdmin,
+  canInstallStdio,
 }) => {
   const { t } = useTranslation();
 
@@ -299,7 +338,7 @@ export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
     <div role="radiogroup" aria-label={t('server.type')} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
       {SERVER_TYPE_OPTIONS.map(({ type, id, labelKey, hintKey, fallbackHint, icon: Icon }) => {
         const selected = value === type;
-        const disabled = type === 'stdio' && !isAdmin;
+        const disabled = type === 'stdio' && !canInstallStdio;
 
         return (
           <label

@@ -4,9 +4,11 @@ import { Link, NavLink } from 'react-router-dom';
 import {
   Activity,
   Blocks,
+  ClipboardList,
   FileText,
   LayoutGrid,
   MessageSquare,
+  Puzzle,
   Route as RouteIcon,
   ScrollText,
   Server as ServerIcon,
@@ -19,7 +21,8 @@ import { useBranding } from '@/contexts/BrandingContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useGroupData } from '@/hooks/useGroupData';
-import { canViewActivity } from '@/utils/navigationPermissions';
+import { canViewActivity, canViewAudit } from '@/utils/navigationPermissions';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import {
   getVisibleSidebarSections,
   type NavIconId,
@@ -27,6 +30,7 @@ import {
 } from '@/utils/navigationRegistry';
 import UserProfileMenu from '@/components/ui/UserProfileMenu';
 import { checkActivityAvailable } from '@/services/activityService';
+import { checkAuditAvailable } from '@/services/auditService';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -44,24 +48,25 @@ const SIDEBAR_ICON_MAP: Partial<Record<NavIconId, React.ReactNode>> = {
   skills: <Blocks className="h-4 w-4" aria-hidden="true" />,
   users: <UsersIcon className="h-4 w-4" aria-hidden="true" />,
   activity: <Activity className="h-4 w-4" aria-hidden="true" />,
+  audit: <ClipboardList className="h-4 w-4" aria-hidden="true" />,
   logs: <ScrollText className="h-4 w-4" aria-hidden="true" />,
   settings: <SettingsIcon className="h-4 w-4" aria-hidden="true" />,
+  extension: <Puzzle className="h-4 w-4" aria-hidden="true" />,
 };
 
-const Sidebar: React.FC<SidebarProps> = ({
-  collapsed,
-  mobileOpen = false,
-  onCloseMobile,
-}) => {
+const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onCloseMobile }) => {
   const { t } = useTranslation();
   const { dashboardTitle } = useBranding();
   const { auth } = useAuth();
   const { allServers } = useServerContext();
   const { groups } = useGroupData();
   const [activityAvailable, setActivityAvailable] = useState(false);
+  const [auditAvailable, setAuditAvailable] = useState(false);
 
   const appVersion = import.meta.env.PACKAGE_VERSION as string;
-  const userCanViewActivity = canViewActivity(auth.user);
+  const { capabilities } = useCapabilities();
+  const userCanViewActivity = canViewActivity(auth.user, capabilities);
+  const userCanViewAudit = canViewAudit(auth.user, capabilities);
 
   useEffect(() => {
     if (!userCanViewActivity) {
@@ -87,13 +92,39 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [userCanViewActivity]);
 
+  useEffect(() => {
+    if (!userCanViewAudit) {
+      setAuditAvailable(false);
+      return;
+    }
+
+    let active = true;
+    checkAuditAvailable()
+      .then((available) => {
+        if (active) {
+          setAuditAvailable(available);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAuditAvailable(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userCanViewAudit]);
+
   const sections = useMemo(
     () =>
       getVisibleSidebarSections({
         user: auth.user,
+        capabilities,
         activityAvailable,
+        auditAvailable,
       }),
-    [auth.user, activityAvailable],
+    [auth.user, capabilities, activityAvailable, auditAvailable],
   );
 
   // Mobile drawer is always rendered in expanded mode so labels remain readable.
@@ -141,7 +172,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                   : 'text-[var(--hub-ink-3)] group-hover:text-[var(--hub-ink-2)] flex-shrink-0'
               }
             >
-              {SIDEBAR_ICON_MAP[item.icon]}
+              {item.iconComponent ? (
+                <item.iconComponent className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                SIDEBAR_ICON_MAP[item.icon]
+              )}
             </span>
             {!isCompact && (
               <>
@@ -240,11 +275,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   />
                 )
               ) : (
-                <div
-                  className={
-                    'hub-sect px-3 pb-1.5 ' + (sectionIndex === 0 ? 'pt-2' : 'pt-3.5')
-                  }
-                >
+                <div className={'hub-sect px-3 pb-1.5 ' + (sectionIndex === 0 ? 'pt-2' : 'pt-3.5')}>
                   {t(section.labelKey)}
                 </div>
               )}
@@ -260,11 +291,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         {/* User profile & account menu */}
         <div className="p-2 border-t border-[var(--hub-line)]">
-          <UserProfileMenu
-            collapsed={isCompact}
-            version={appVersion}
-            onNavigate={onCloseMobile}
-          />
+          <UserProfileMenu collapsed={isCompact} version={appVersion} onNavigate={onCloseMobile} />
         </div>
       </aside>
     </>

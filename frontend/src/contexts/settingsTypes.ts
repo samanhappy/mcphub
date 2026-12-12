@@ -20,7 +20,9 @@ export type SettingsSectionKey =
   | 'fakeIpExceptions'
   | 'allowedCidrs'
   | 'storeToolPayload'
+  | 'auditRetention'
   | 'skillImportProxy'
+  | 'allowUserSkillImport'
   | 'exportConfig'
   | 'bearerKeys';
 
@@ -89,7 +91,9 @@ export interface SmartRoutingConfig {
   enabled: boolean;
   dbUrl: string;
   basePacingDelayMs?: number | null;
-  embeddingProvider?: 'openai' | 'azure_openai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
+  googleCloudProject?: string;
+  googleCloudLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   embeddingDimensions?: number | null;
   embeddingDimensionsApiPassthrough: boolean;
@@ -160,6 +164,7 @@ export interface BetterAuthOidcConfig {
   enabled: boolean;
   providerId: string;
   discoveryUrl: string;
+  logoutRedirectUrl: string;
   scopes: string[];
   pkce: boolean;
   prompt: string;
@@ -182,7 +187,10 @@ export interface SystemSettings {
   systemConfig?: {
     toolPolicies?: ToolPolicyRule[];
     routing?: RoutingConfig;
-    install?: InstallConfig & { skillImportProxy?: string };
+    install?: InstallConfig & {
+      skillImportProxy?: string;
+      allowUserSkillImport?: boolean;
+    };
     smartRouting?: SmartRoutingConfig;
     toolResultCompression?: ToolResultCompressionConfig;
     fileStaging?: FileStagingConfig;
@@ -198,6 +206,9 @@ export interface SystemSettings {
     network?: { allowedCidrs?: string[]; fakeIpExceptions?: FakeIpException[] };
     activityLog?: {
       storeToolPayload?: boolean;
+    };
+    audit?: {
+      retentionDays?: number;
     };
   };
   bearerKeys?: BearerKey[];
@@ -233,10 +244,12 @@ export interface RuntimeSettingsContextValue {
   normalizeToolNames: boolean;
   nameSeparator: string;
   skillImportProxy: string;
+  allowUserSkillImport: boolean;
   enableSessionRebuild: boolean;
   fakeIpExceptions: FakeIpException[];
   allowedCidrs: string[];
   storeToolPayload: boolean;
+  auditRetentionDays: number;
   initialLoading: boolean;
   error: string | null;
 }
@@ -260,9 +273,10 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<InstallConfig & { skillImportProxy?: string }>,
+    updates: Partial<InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }>,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
+  updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;
   updateSmartRoutingConfig: (
     key: keyof SmartRoutingConfig,
     value: unknown,
@@ -300,6 +314,7 @@ export interface SettingsActionsContextValue {
   updateFakeIpExceptions: (value: FakeIpException[]) => Promise<boolean>;
   updateAllowedCidrs: (value: string[]) => Promise<boolean>;
   updateStoreToolPayload: (value: boolean) => Promise<boolean | undefined>;
+  updateAuditRetentionDays: (value: number) => Promise<boolean | undefined>;
   exportMCPSettings: (
     serverName?: string,
   ) => Promise<ApiResponse<ExportedMcpSettingsData> | undefined>;
@@ -307,10 +322,7 @@ export interface SettingsActionsContextValue {
   createBearerKey: (
     payload: Pick<BearerKey, 'name'> & BearerKeyWritePayload,
   ) => Promise<BearerKey | null>;
-  updateBearerKey: (
-    id: string,
-    updates: BearerKeyWritePayload,
-  ) => Promise<BearerKey | null>;
+  updateBearerKey: (id: string, updates: BearerKeyWritePayload) => Promise<BearerKey | null>;
   deleteBearerKey: (id: string) => Promise<boolean>;
 }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ToolInputSchema } from '@/types';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 interface JsonSchema {
   type: string;
@@ -354,11 +355,11 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
 
     if (schema.type === 'boolean') {
       return (
-        <input
-          type="checkbox"
-          checked={value || false}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+        <Switch
+          size="compact"
+          aria-label={key}
+          checked={Boolean(value)}
+          onCheckedChange={(checked) => onChange(checked)}
         />
       );
     }
@@ -629,16 +630,17 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
     }
 
     if (propSchema.type === 'boolean') {
+      const switchId = `dynamic-bool-${fullPath}`;
       return (
         <div key={fullPath} className="mb-4">
-          <div className="flex items-center">
-            <input
-              type="checkbox"
-              checked={value || false}
-              onChange={(e) => handleInputChange(fullPath, e.target.checked)}
-              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+          <div className="flex items-center gap-2.5">
+            <Switch
+              id={switchId}
+              size="compact"
+              checked={Boolean(value)}
+              onCheckedChange={(checked) => handleInputChange(fullPath, checked)}
             />
-            <label className="ml-2 block text-sm text-gray-700">
+            <label htmlFor={switchId} className="block cursor-pointer text-sm text-gray-700">
               {key}
               {(path ? false : jsonSchema.required?.includes(key)) && (
                 <span className="text-status-red ml-1">*</span>

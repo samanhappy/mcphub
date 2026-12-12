@@ -7,11 +7,11 @@ import {
 } from '../../frontend/src/components/settings/settingsRegistry';
 
 describe('settingsRegistry', () => {
-  const adminAccess = { isAdmin: true, permissions: [] };
-  const userAccess = { isAdmin: false, permissions: [] };
+  const adminAccess = { isAdmin: true };
+  const userAccess = { isAdmin: false };
   const smartRoutingOnlyAccess = {
     isAdmin: false,
-    permissions: [PERMISSIONS.SETTINGS_SMART_ROUTING],
+    capabilities: { [PERMISSIONS.SETTINGS_SMART_ROUTING]: 'allow' as const },
   };
 
   it('shows all 6 categories to admins and only user-accessible categories to ordinary users', () => {
@@ -33,6 +33,7 @@ describe('settingsRegistry', () => {
     expect(getVisibleSections(userAccess).map((s) => s.id)).toEqual([
       'appearance',
       'bearer-keys',
+      'mcp-events',
       'password',
       'account-security',
     ]);

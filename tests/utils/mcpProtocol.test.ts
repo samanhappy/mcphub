@@ -1,4 +1,7 @@
-import { resolveUpstreamProtocolMode } from '../../src/utils/mcpProtocol.js';
+import {
+  isEraNegotiationFailure,
+  resolveUpstreamProtocolMode,
+} from '../../src/utils/mcpProtocol.js';
 
 describe('upstream negotiation policy', () => {
   it('defaults Streamable HTTP to auto and honors the legacy escape hatch', () => {
@@ -17,9 +20,36 @@ describe('upstream negotiation policy', () => {
     },
   );
   it('treats a nullable database override as the default', () => {
-    expect(resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: null } as never)).toBe('auto');
+    expect(
+      resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: null } as never),
+    ).toBe('auto');
   });
-  it('preserves the legacy elicitation relay without advertising modern support', () => {
+  it('keeps isolated elicitation legacy unless Streamable HTTP explicitly opts into auto', () => {
     expect(resolveUpstreamProtocolMode({ type: 'streamable-http' }, true)).toBe('legacy');
+    expect(
+      resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: 'legacy' }, true),
+    ).toBe('legacy');
+    expect(
+      resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: 'auto' }, true),
+    ).toBe('auto');
+  });
+});
+
+describe('era negotiation failure detection', () => {
+  it('accepts only the SDK code for an inconclusive probe', () => {
+    expect(isEraNegotiationFailure({ code: 'ERA_NEGOTIATION_FAILED' })).toBe(true);
+  });
+  it.each([
+    { code: 'CLIENT_HTTP_AUTHENTICATION' },
+    { code: 'CLIENT_HTTP_FORBIDDEN' },
+    { code: 'CLIENT_HTTP_NOT_IMPLEMENTED' },
+    { code: -32602 },
+    { code: undefined },
+    {},
+    'ERA_NEGOTIATION_FAILED',
+    null,
+    undefined,
+  ])('rejects %j', (error) => {
+    expect(isEraNegotiationFailure(error)).toBe(false);
   });
 });

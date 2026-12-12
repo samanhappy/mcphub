@@ -159,6 +159,16 @@ export const updateToolHiddenParams = async (
   }
 };
 
+export const updateToolResultCompression = async (
+  serverName: string,
+  toolName: string,
+  disableResultCompression: boolean,
+): Promise<{ success: boolean; message?: string }> =>
+  apiPut<{ success: boolean; message?: string }>(
+    `/servers/${encodeURIComponent(serverName)}/tools/${encodeURIComponent(toolName)}/result-compression`,
+    { disableResultCompression },
+  );
+
 /**
  * Reset a tool's description override for a specific server
  */

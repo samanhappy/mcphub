@@ -26,6 +26,7 @@ MCPHub offre une manière unifiée de connecter et de gérer plusieurs serveurs 
 ### Connecter une fois, exposer partout
 
 - **Routage intelligent** ⭐ - Découverte d'outils propulsée par IA utilisant la recherche sémantique vectorielle ([En savoir plus](https://docs.mcphub.app/features/smart-routing))
+- **Mode Code** - Option du routage intelligent : le modèle écrit un court script JavaScript qui recherche et appelle des outils dans un bac à sable et ne renvoie que le résultat final, réduisant les allers-retours et les tokens ([En savoir plus](https://docs.mcphub.app/features/code-mode))
 - **Passerelle MCP unifiée** - Exposez tous les serveurs connectés via des points de terminaison MCP stables, avec des routes pour les groupes et les serveurs individuels
 - **Alias et routage des serveurs** - Définissez des alias et routez les clients vers tous les serveurs, des groupes, un serveur individuel ou le routage intelligent
 - **Prise en charge SSE / Streamable HTTP / stdio** - Connectez des serveurs MCP locaux et distants via les transports pris en charge
@@ -142,6 +143,7 @@ Définissez `SMART_ROUTING_PATH=my_smart` pour utiliser `/mcp/my_smart` et `/mcp
 | [Mode Base de données](https://docs.mcphub.app/configuration/database-configuration) | Configuration PostgreSQL pour la production |
 | [OAuth](https://docs.mcphub.app/features/oauth)                                      | Configuration client et serveur OAuth 2.0   |
 | [Routage intelligent](https://docs.mcphub.app/features/smart-routing)                | Découverte d'outils propulsée par IA        |
+| [Mode Code](https://docs.mcphub.app/features/code-mode)                              | Orchestration d'outils en bac à sable JS    |
 | [Guide CLI](https://docs.mcphub.app/features/cli)                                 | Gérer et appeler le hub depuis un terminal  |
 | [Configuration Docker](https://docs.mcphub.app/configuration/docker-setup)           | Guide de déploiement Docker                 |
 

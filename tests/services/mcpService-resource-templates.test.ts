@@ -137,12 +137,18 @@ import {
   initUpstreamServers,
 } from '../../src/services/mcpService.js';
 import { MCP_APPS_CAPABILITIES } from '../../src/utils/mcpApps.js';
+import {
+  registerAuthorizationEvaluator,
+  type AuthorizationDecision,
+  type AuthorizationRequest,
+} from '../../src/services/authorization/index.js';
 
 const flushPromises = async () => {
   for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 
 const makeServerConfig = (name: string, extra: Record<string, unknown> = {}) => ({
+  id: `${name}-id`,
   name,
   type: 'stdio' as const,
   command: 'node',
@@ -575,6 +581,299 @@ describe('resources/read through upstream resource templates', () => {
     expect(
       result.resourceTemplates.map((template: { uriTemplate: string }) => template.uriTemplate),
     ).toEqual(['x://enabled/{id}']);
+  });
+
+  describe('resource action authorization', () => {
+    let unregister: (() => void) | undefined;
+
+    const registerResourcePolicy = (allow: (request: AuthorizationRequest) => boolean) => {
+      const requests: AuthorizationRequest[] = [];
+      const evaluate = (request: AuthorizationRequest): AuthorizationDecision => {
+        requests.push(request);
+        const allowed = allow(request);
+        return {
+          allowed,
+          effect: allowed ? 'allow' : 'deny',
+          reason: 'resource-action-test',
+          mode: 'managed',
+        };
+      };
+      unregister = registerAuthorizationEvaluator({
+        id: 'resource-template-action-test',
+        applies: async (request) => request.action.startsWith('resource.'),
+        appliesSync: (request) => request.action.startsWith('resource.'),
+        evaluate: async (request) => evaluate(request),
+        evaluateSync: evaluate,
+      });
+      return requests;
+    };
+
+    afterEach(() => {
+      unregister?.();
+      unregister = undefined;
+    });
+
+    it('filters discovered templates by canonical URI and immutable server id, not display name', async () => {
+      const visible = { uriTemplate: 'x://shared/{id}', name: 'Friendly visible name' };
+      const hidden = { uriTemplate: 'x://private/{id}', name: 'Friendly hidden name' };
+      const alpha = addUpstream('alpha', []);
+      alpha.listResourceTemplates.mockResolvedValue({ resourceTemplates: [visible, hidden] });
+      const beta = addUpstream('beta', [visible.uriTemplate]);
+      await start('alpha', 'beta');
+      alpha.listResourceTemplates.mockClear();
+      beta.listResourceTemplates.mockClear();
+      const requests = registerResourcePolicy(
+        ({ action, resource, context }) =>
+          action === 'resource.discover' &&
+          (context.potential === true ||
+            (resource.serverId === 'alpha-id' && resource.name === visible.uriTemplate)),
+      );
+
+      const result = await handleListResourceTemplatesRequest({}, { sessionId: 'pair-session' });
+
+      expect(result.resourceTemplates).toEqual([visible]);
+      expect(alpha.listResourceTemplates).toHaveBeenCalledTimes(1);
+      expect(beta.listResourceTemplates).toHaveBeenCalledTimes(1);
+      expect(
+        requests.filter(({ context }) => !context.potential).map(({ resource }) => resource),
+      ).toEqual(
+        expect.arrayContaining([
+          {
+            type: 'resource',
+            serverName: 'alpha',
+            serverId: 'alpha-id',
+            name: visible.uriTemplate,
+          },
+          { type: 'resource', serverName: 'alpha', serverId: 'alpha-id', name: hidden.uriTemplate },
+          { type: 'resource', serverName: 'beta', serverId: 'beta-id', name: visible.uriTemplate },
+        ]),
+      );
+    });
+
+    it('does not list templates from a discovery-denied server while listing an allowed server', async () => {
+      const alpha = addUpstream('alpha', ['x://alpha/{id}']);
+      const beta = addUpstream('beta', ['x://beta/{id}']);
+      await start('alpha', 'beta');
+      alpha.listResourceTemplates.mockClear();
+      beta.listResourceTemplates.mockClear();
+      const requests = registerResourcePolicy(
+        ({ action, resource }) => action === 'resource.discover' && resource.serverId === 'beta-id',
+      );
+
+      const result = await handleListResourceTemplatesRequest({}, { sessionId: 'pair-session' });
+
+      expect(result.resourceTemplates).toEqual([
+        { uriTemplate: 'x://beta/{id}', name: 'x://beta/{id}' },
+      ]);
+      expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+      expect(beta.listResourceTemplates).toHaveBeenCalledTimes(1);
+      expect(requests).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: 'resource.discover',
+            resource: expect.objectContaining({ serverName: 'alpha', serverId: 'alpha-id' }),
+            context: expect.objectContaining({ potential: true }),
+          }),
+        ]),
+      );
+    });
+
+    it.each(['legacy cache miss', 'modern refresh'])(
+      'authorizes the concrete read URI before template and resource refresh (%s)',
+      async (mode) => {
+        const alpha = addUpstream('alpha', ['x://items/{id}']);
+        if (mode === 'legacy cache miss') {
+          alpha.listResourceTemplates.mockRejectedValueOnce(new Error('temporarily unavailable'));
+        } else {
+          (alpha as any).getProtocolEra = jest.fn(() => 'modern');
+        }
+        await start('alpha');
+        alpha.listResourceTemplates.mockClear();
+        alpha.listResources.mockClear();
+        alpha.connect.mockClear();
+        const requests = registerResourcePolicy(
+          ({ action, resource }) =>
+            action === 'resource.discover' ||
+            (action === 'resource.read' &&
+              resource.serverId === 'alpha-id' &&
+              resource.name === 'x://items/42'),
+        );
+
+        expect((await read('x://items/41', 'alpha-session')).contents[0].text).toBe(
+          'Error: Error | Resource not found: x://items/41',
+        );
+        expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+        expect(alpha.listResources).not.toHaveBeenCalled();
+        expect(alpha.connect).not.toHaveBeenCalled();
+        expect(alpha.readResource).not.toHaveBeenCalled();
+
+        expect((await read('x://items/42', 'alpha-session')).contents[0].text).toBe(
+          'alpha:x://items/42',
+        );
+        expect(alpha.listResourceTemplates).toHaveBeenCalledTimes(1);
+        expect(alpha.listResources).toHaveBeenCalledTimes(mode === 'modern refresh' ? 1 : 0);
+        expect(alpha.readResource).toHaveBeenCalledTimes(1);
+        expect(alpha.readResource).toHaveBeenCalledWith({ uri: 'x://items/42' });
+        for (const uri of ['x://items/41', 'x://items/42']) {
+          expect(requests).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                action: 'resource.read',
+                resource: {
+                  type: 'resource',
+                  serverName: 'alpha',
+                  serverId: 'alpha-id',
+                  name: uri,
+                },
+                context: expect.objectContaining({ potential: false }),
+              }),
+            ]),
+          );
+        }
+      },
+    );
+
+    it('skips a denied matching template server and reads the same URI from an allowed server', async () => {
+      const alpha = addUpstream('alpha', ['x://items/{id}']);
+      const beta = addUpstream('beta', ['x://items/{id}']);
+      for (const client of [alpha, beta]) {
+        (client as any).getProtocolEra = jest.fn(() => 'modern');
+      }
+      await start('alpha', 'beta');
+      for (const client of [alpha, beta]) {
+        client.listResourceTemplates.mockClear();
+        client.listResources.mockClear();
+      }
+      registerResourcePolicy(
+        ({ action, resource }) =>
+          action === 'resource.read' &&
+          resource.serverId === 'beta-id' &&
+          resource.name === 'x://items/42',
+      );
+
+      const result = await read('x://items/42', 'pair-session');
+
+      expect(result.contents[0].text).toBe('beta:x://items/42');
+      expect(alpha.readResource).not.toHaveBeenCalled();
+      expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+      expect(alpha.listResources).not.toHaveBeenCalled();
+      expect(beta.readResource).toHaveBeenCalledWith({ uri: 'x://items/42' });
+      expect(beta.listResourceTemplates).toHaveBeenCalledTimes(1);
+      expect(beta.listResources).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])(
+      'enforces resource.read on dynamic ui:// fallback (allowed=%s)',
+      async (allowed) => {
+        const uri = 'ui://widget.html';
+        const alpha = addUpstream('alpha', []);
+        await start('alpha');
+        const server = await getMcpServer('apps-session', 'alpha');
+        (server as any)._clientCapabilities = MCP_APPS_CAPABILITIES;
+        alpha.listResourceTemplates.mockClear();
+        alpha.listResources.mockClear();
+        const requests = registerResourcePolicy(
+          ({ action, resource }) =>
+            allowed &&
+            action === 'resource.read' &&
+            resource.serverId === 'alpha-id' &&
+            resource.name === uri,
+        );
+
+        const result = await read(uri, 'apps-session');
+
+        expect(result.contents[0].text).toBe(
+          allowed ? `alpha:${uri}` : `Error: Error | Resource not found: ${uri}`,
+        );
+        expect(alpha.readResource).toHaveBeenCalledTimes(allowed ? 1 : 0);
+        if (allowed) expect(alpha.readResource).toHaveBeenCalledWith({ uri });
+        expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+        expect(alpha.listResources).not.toHaveBeenCalled();
+        expect(requests).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              action: 'resource.read',
+              resource: { type: 'resource', serverName: 'alpha', serverId: 'alpha-id', name: uri },
+            }),
+          ]),
+        );
+      },
+    );
+
+    it('probes only authorized dynamic ui:// candidates on a multi-server Apps route', async () => {
+      const uri = 'ui://widget.html';
+      const alpha = addUpstream('alpha', []);
+      const beta = addUpstream('beta', []);
+      await start('alpha', 'beta');
+      const server = await getMcpServer('pair-session', 'pair');
+      (server as any)._clientCapabilities = MCP_APPS_CAPABILITIES;
+      registerResourcePolicy(
+        ({ action, resource }) =>
+          action === 'resource.read' && resource.serverId === 'beta-id' && resource.name === uri,
+      );
+
+      const result = await read(uri, 'pair-session');
+
+      expect(result.contents[0].text).toBe(`beta:${uri}`);
+      expect(alpha.readResource).not.toHaveBeenCalled();
+      expect(beta.readResource).toHaveBeenCalledTimes(1);
+      expect(beta.readResource).toHaveBeenCalledWith({ uri });
+    });
+
+    it.each([
+      { kind: 'listed', allowed: false },
+      { kind: 'listed', allowed: true },
+      { kind: 'template', allowed: false },
+      { kind: 'template', allowed: true },
+    ])(
+      'authorizes $kind on-demand reads before waking the client (allowed=$allowed)',
+      async ({ kind, allowed }) => {
+        const uri = kind === 'listed' ? 'x://static' : 'x://items/42';
+        const alpha = addUpstream('alpha', kind === 'template' ? ['x://items/{id}'] : []);
+        if (kind === 'listed') {
+          alpha.listResources.mockResolvedValue({ resources: [{ uri, name: 'Static' }] });
+        }
+        await start('alpha');
+        const onDemandConfig = makeServerConfig('alpha', { startOnDemand: true });
+        mockFindById.mockResolvedValue(onDemandConfig);
+        const info = getServerByName('alpha')!;
+        info.config = onDemandConfig;
+        info.status = 'disconnected';
+        info.client = undefined;
+        info.transport = undefined;
+        const activeCallsBefore = info.activeToolCalls;
+        const lastUsedBefore = info.lastUsedAt;
+        alpha.connect.mockClear();
+        alpha.listResourceTemplates.mockClear();
+        alpha.listResources.mockClear();
+        registerResourcePolicy(
+          ({ action, resource }) =>
+            allowed &&
+            action === 'resource.read' &&
+            resource.serverId === 'alpha-id' &&
+            resource.name === uri,
+        );
+
+        const result = await read(uri, 'alpha-session');
+
+        expect(result.contents[0].text).toBe(
+          allowed ? `alpha:${uri}` : `Error: Error | Resource not found: ${uri}`,
+        );
+        expect(alpha.connect).toHaveBeenCalledTimes(allowed ? 1 : 0);
+        expect(alpha.readResource).toHaveBeenCalledTimes(allowed ? 1 : 0);
+        expect(info.status).toBe(allowed ? 'connected' : 'disconnected');
+        if (allowed) {
+          expect(alpha.readResource).toHaveBeenCalledWith({ uri });
+          expect(info.activeToolCalls).toBe(0);
+        } else {
+          expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+          expect(alpha.listResources).not.toHaveBeenCalled();
+          expect(info.client).toBeUndefined();
+          expect(info.activeToolCalls).toBe(activeCallsBefore);
+          expect(info.lastUsedAt).toBe(lastUsedBefore);
+        }
+      },
+    );
   });
 
   describe('modern upstreams', () => {

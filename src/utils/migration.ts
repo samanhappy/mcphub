@@ -3,6 +3,10 @@ import {
   readStoredMetadataUrl,
   readStoredServerTags,
 } from './serverConfigPersistence.js';
+import {
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+} from './serverSecretEncryption.js';
 import { isReplicaMode } from './replicaMode.js';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -15,6 +19,7 @@ import { initializeDatabase } from '../db/connection.js';
 import { setDaoFactory } from '../dao/DaoFactory.js';
 import { DatabaseDaoFactory } from '../dao/DatabaseDaoFactory.js';
 import { UserRepository } from '../db/repositories/UserRepository.js';
+import { UserGroupRepository } from '../db/repositories/UserGroupRepository.js';
 import { ServerRepository } from '../db/repositories/ServerRepository.js';
 import { GroupRepository } from '../db/repositories/GroupRepository.js';
 import { SystemConfigRepository } from '../db/repositories/SystemConfigRepository.js';
@@ -26,6 +31,7 @@ import { BuiltinPromptRepository } from '../db/repositories/BuiltinPromptReposit
 import { BuiltinResourceRepository } from '../db/repositories/BuiltinResourceRepository.js';
 import { PasskeyDaoImpl } from '../dao/PasskeyDao.js';
 import { PasskeyDaoDbImpl } from '../dao/PasskeyDaoDbImpl.js';
+import { isAuditTableAvailable } from '../services/auditService.js';
 import { logger } from './logger.js';
 
 /**
@@ -109,6 +115,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     const bearerKeyRepo = new BearerKeyRepository();
     const builtinPromptRepo = new BuiltinPromptRepository();
     const builtinResourceRepo = new BuiltinResourceRepository();
+    const userGroupRepo = new UserGroupRepository();
 
     // Migrate users
     const createdUsernames = new Set<string>();
@@ -121,6 +128,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             username: user.username,
             password: user.password,
             isAdmin: user.isAdmin || false,
+            allowStdioInstall: user.allowStdioInstall ?? false,
             email: user.email ?? null,
             ssoUserId: (user as any).ssoUserId ?? null,
             disabled: user.disabled ?? false,
@@ -132,6 +140,50 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
         } else {
           logger.log(`  - User already exists: ${user.username}`);
         }
+      }
+    }
+
+    // Migrate first-class user groups and memberships
+    const migratedGroupIdByOldId = new Map<string, string>();
+    if (settings.userGroups && settings.userGroups.length > 0) {
+      logger.log(`Migrating ${settings.userGroups.length} user groups...`);
+      for (const group of settings.userGroups) {
+        const name = typeof group.name === 'string' ? group.name.trim() : '';
+        if (!name) continue;
+        const existingByName = await userGroupRepo.findByName(name);
+        if (existingByName) {
+          migratedGroupIdByOldId.set(group.id, existingByName.id);
+        } else {
+          const created = await userGroupRepo.create({
+            id: group.id,
+            name,
+            description: group.description ?? null,
+          });
+          migratedGroupIdByOldId.set(group.id, created.id);
+        }
+      }
+    }
+    if (settings.userGroupMemberships && settings.userGroupMemberships.length > 0) {
+      const groupedByGroupAndSource = new Map<string, { groupId: string; source: string; usernames: string[]; grantedBy?: string }>();
+      for (const membership of settings.userGroupMemberships) {
+        const resolvedGroupId = migratedGroupIdByOldId.get(membership.groupId) ?? membership.groupId;
+        const key = `${resolvedGroupId}\0${membership.source}`;
+        const bucket = groupedByGroupAndSource.get(key) ?? {
+          groupId: resolvedGroupId,
+          source: membership.source,
+          usernames: [],
+          grantedBy: membership.grantedBy,
+        };
+        bucket.usernames.push(membership.username);
+        groupedByGroupAndSource.set(key, bucket);
+      }
+      for (const bucket of groupedByGroupAndSource.values()) {
+        await userGroupRepo.setMembershipsForGroupBySource(
+          bucket.groupId,
+          bucket.source,
+          bucket.usernames,
+          bucket.grantedBy,
+        );
       }
     }
 
@@ -188,9 +240,13 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             documentationUrl: normalized.documentationUrl,
             url: config.url,
             command: config.command,
+            requiresStdioOwnerGrant: config.requiresStdioOwnerGrant === true,
             args: config.args,
-            env: config.env,
-            headers: config.headers,
+            env: encryptServerSecretRecord('env', decryptServerSecretRecord('env', config.env)),
+            headers: encryptServerSecretRecord(
+              'headers',
+              decryptServerSecretRecord('headers', config.headers),
+            ),
             enabled: config.enabled !== undefined ? config.enabled : true,
             owner: config.owner,
             visibility: config.visibility ?? 'private',
@@ -206,9 +262,11 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             options: Object.keys(options).length > 0 ? options : config.options,
             oauth: config.oauth,
             openapi: config.openapi,
+            graphql: config.graphql,
             passthroughHeaders: config.passthroughHeaders,
             perSessionClient: config.perSessionClient,
             credentialTemplate: config.credentialTemplate,
+            visibleValues: normalized.visibleValues,
           });
           logger.log(`  - Created server: ${name}`);
         } else {
@@ -280,7 +338,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           ...(key.tokenHash
             ? { tokenHash: key.tokenHash, tokenPrefix: key.tokenPrefix }
             : { token: key.token }),
-          enabled: key.enabled,
+          enabled: key.enabled === true,
           kind: key.kind ?? 'system',
           owner: key.owner,
           accessType: key.accessType,
@@ -375,6 +433,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
               ? new Date(token.refreshTokenExpiresAt)
               : undefined,
             scope: token.scope,
+            resource: token.resource,
             clientId: token.clientId,
             username: token.username,
             sessionVersion: token.sessionVersion,
@@ -385,6 +444,17 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           logger.log(`  - OAuth token already exists: ${token.accessToken.substring(0, 8)}...`);
         }
       }
+    }
+
+    async function migratedPublicationGroups(ids?: string[] | null) {
+      if (ids == null) return null;
+      const mapped = [];
+      for (const id of ids) {
+        const source = settings.groups?.find((group) => group.id === id);
+        const target = source && (await groupRepo.findByName(source.name));
+        if (target) mapped.push(target.id);
+      }
+      return mapped;
     }
 
     // Migrate built-in prompts
@@ -399,6 +469,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: prompt.description,
             template: prompt.template,
             arguments: prompt.arguments,
+            groupIds: await migratedPublicationGroups(prompt.groupIds),
             enabled: prompt.enabled !== false,
           } as any);
           logger.log(`  - Created built-in prompt: ${prompt.name}`);
@@ -420,6 +491,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: resource.description,
             mimeType: resource.mimeType,
             content: resource.content,
+            groupIds: await migratedPublicationGroups(resource.groupIds),
             enabled: resource.enabled !== false,
           } as any);
           logger.log(`  - Created built-in resource: ${resource.uri}`);
@@ -534,6 +606,9 @@ export async function initializeDatabaseMode(): Promise<boolean> {
     }
 
     await syncSettingsToDatabase();
+    if (typeof isAuditTableAvailable === 'function') {
+      await isAuditTableAvailable();
+    }
 
     logger.log('✅ Database mode initialized successfully');
     return true;

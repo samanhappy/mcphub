@@ -40,6 +40,18 @@ Administrators assign user groups in **Users → Edit → User groups**, using c
 
 The visibility is editable per server from the dashboard (Server form → Advanced Options → Visibility). Edit an existing server to select local usernames for `'group'` sharing. For deployments where every user should see every server (single-user self-hosted, small trusted team), an operator can set the relevant servers to `'public'` from the dashboard.
 
+### Per-user stdio server permission
+
+By default, only administrators can create, modify, or import local `stdio` servers. An administrator can grant `allowStdioInstall` to a specific non-admin account from **Users → Add/Edit User → Allow stdio servers** (or via `POST /api/users` and `PUT /api/users/:username`). A user with `allowStdioInstall` can create, edit, and import their own `stdio` servers (including from the Market and Registry) while remaining a regular user with standard non-admin visibility into other users' servers, environment variables, and system settings.
+
+<Warning>
+  `stdio` servers execute arbitrary local commands as the MCPHub OS process and can read files accessible to that process. `allowStdioInstall` separates dashboard and API administration from local server installation for trusted teammates — it is not an OS-level tenant sandbox. Only grant it to trusted users.
+</Warning>
+
+Admin-only server capabilities remain restricted to administrators even when `allowStdioInstall` is enabled, including caller header forwarding (`passthroughHeaders`), HTTP OAuth token exceptions (`oauth.allowInsecureTokenEndpoint`), OAuth authorization relays (`oauth.authorizationRelay`), shared file staging (`staging.shared`), and `.mcpb` archive uploads (`/api/mcpb/upload`). Non-admin `stdio` servers continue to exclude the hub's inherited `process.env` variables.
+
+Permission changes apply immediately to active sessions. Revoking `allowStdioInstall` (or removing administrator access from a user without `allowStdioInstall`) disconnects the user's self-installed `stdio` servers and blocks new starts until the user regains permission. Existing configurations from before this feature and configurations saved by an administrator retain their runtime eligibility. Saving a `stdio` configuration as a non-admin makes it dependent on that user's grant. Before upgrading PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0014-user-stdio-permission.sql`.
+
 ## Login (JWT)
 
 The dashboard and any script that does not present a bearer key uses the JWT flow:
@@ -105,13 +117,26 @@ group/server endpoint, MCPHub resolves the current owner record and applies that
 visibility. The optional `/:user/mcp/...` routes remain supported, but the URL username must match the
 key owner.
 
-Personal keys support `accessType: 'all'` (the default, retaining the owner's permissions) or `accessType: 'groups'` with a non-empty `allowedGroups` array. Select the scope when creating or editing a key in Settings. The API accepts existing group names or IDs and saves group IDs. A restricted key can use only `/mcp/{allowed-group}` and `/mcp/$smart/{allowed-group}` (and equivalent SSE/user-scoped routes). Global `/mcp`, global `$smart`, direct-server routes, and other groups are denied, even when the target server belongs to an allowed group. This preserves group capability selections. Multiple allowed groups are accessed through their individual endpoints, without an aggregate global catalog.
+Personal keys support `accessType: 'all'` (the default, retaining the owner's permissions), `accessType: 'servers'`, or `accessType: 'groups'` with a non-empty `allowedGroups` array. Select the scope when creating or editing a key in Settings. For group scope, the API accepts existing group names or IDs and saves group IDs. A group-scoped key can use only `/mcp/{allowed-group}` and `/mcp/$smart/{allowed-group}` (and equivalent SSE/user-scoped routes). Global `/mcp`, global `$smart`, direct-server routes, and other groups are denied, even when the target server belongs to an allowed group. This preserves group capability selections. Multiple allowed groups are accessed through their individual endpoints, without an aggregate global catalog.
+
+Choose **Servers** in Settings to give a personal key its own server allowlist. The key can use the shared Streamable HTTP `/mcp` endpoint (with global routing enabled) and the per-server `/mcp/{server}` endpoints; group routes and smart routing stay denied. You can edit the allowlist without changing the token or the client URL. The key exposes tools, prompts, and resources from selected servers that the owner can currently access. Hub built-ins are outside this scope.
+
+For API writes to `/api/auth/keys`, use `accessType: 'servers'` with a non-empty `allowedServers` array of server names or IDs visible to the owner. UUID-shaped entries are treated as IDs. The API saves and returns server IDs, assigning a persistent ID on first binding for legacy JSON servers. Use `GET /api/auth/keys/server-options` to list available names and IDs. Administrators can pass `?owner=<username>` to list servers visible to the selected owner.
 
 The key scope always intersects with the owner's current group/server visibility and group capability selections; it never grants additional permissions. An administrator-owned personal key still obeys its group scope. Group deletion or an empty persisted allow list denies access rather than restoring unrestricted access. Existing keys without a group restriction retain their behavior. Recognized personal keys still enforce their identity and scope when `enableBearerAuth` is `false`; anonymous requests remain governed by that deployment setting.
 
 System-level keys preserve the original scoped-key behavior. Only system-level keys with
 `accessType === 'all'` are accepted by the dashboard / management API middleware. Restricted
 system-level keys are enforced at the MCP transport layer.
+
+A system-level key with `accessType: 'servers'` can use the per-server `/mcp/{server}` endpoints and
+the shared `/mcp` endpoint. On `/mcp` the request scope is bounded to the named servers, so listings,
+smart routing and tool/prompt/resource calls cannot reach anything else, and hub built-ins are not
+advertised there. Global `$smart` stays denied; a group route remains available only when every
+server in the group is named on the key. The legacy SSE endpoints keep requiring a route target.
+Reaching a group route this way does not grant content published to that group — Skills, built-in
+prompts, and built-in resources stay out of reach unless the key names the group in `allowedGroups`
+(`accessType: 'groups'` or `custom`).
 
 `accessType: 'exclude'` is the inverse of an allow list: the key can use the global `/mcp` and
 `/mcp/$smart` endpoints, but servers named in `excludedServers` and every member of a group named
@@ -183,6 +208,8 @@ For a local issuer (for example Keycloak, Authentik, or Dex), you can either con
 - optional `scopes`, `pkce`, and `prompt`
 
 The `discoveryUrl` should point at the provider's `/.well-known/openid-configuration` endpoint. `OIDC_DISCOVERY_URL` remains supported as a legacy alias for `BETTER_AUTH_OIDC_DISCOVERY_URL`, and it can still be referenced from config files via `${OIDC_DISCOVERY_URL}`. The login page shows a generic **Continue with OIDC** button when this provider is enabled.
+
+To return users to MCPHub after OIDC sign-out, set **OIDC logout redirect URL** in Settings → Better Auth or set `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`. The dashboard suggests the login URL using the public installation base URL, including any deployment subpath. Register the exact absolute HTTP(S) URL with the issuer, which must advertise an `end_session_endpoint`. For Casdoor, add it to the application's Redirect URLs. Save the setting and restart MCPHub to apply it. Leaving the field empty preserves the issuer's usual logout behavior.
 
 If the dashboard runs behind a different public origin, set `BETTER_AUTH_TRUSTED_ORIGINS` (or `systemConfig.auth.betterAuth.trustedOrigins`) to allow that origin to start the login flow. If no explicit trusted origins are configured, MCPHub automatically trusts the origins from `BETTER_AUTH_URL` and `systemConfig.install.baseUrl` when they are set.
 
@@ -276,7 +303,7 @@ Forward-auth settings are read on each request, so changes do not require a rest
 Set `READONLY=true` to prevent any mutating request from succeeding. The middleware permits:
 
 - All `GET` requests.
-- All paths starting with `${basePath}/tools/` (so OpenAPI tool execution still works).
+- All paths starting with `${basePath}/api/tools/` (so OpenAPI tool execution still works).
 
 Other methods receive `403`.
 

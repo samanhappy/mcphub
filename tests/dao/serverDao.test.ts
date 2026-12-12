@@ -11,7 +11,7 @@ describe('ServerDaoImpl', () => {
       },
     };
     const dao = new ServerDaoImpl();
-    jest.spyOn(dao as any, 'loadSettings').mockResolvedValue(settings);
+    jest.spyOn(dao as any, 'loadSettingsSync').mockReturnValue(settings);
     jest.spyOn(dao as any, 'saveSettings').mockResolvedValue(undefined);
     const original = await dao.findById('original');
     expect(original?.id).toMatch(/^[a-f0-9-]{36}$/);
@@ -134,7 +134,7 @@ describe('server id migration keeps policy bindings', () => {
       },
     };
     const dao = new ServerDaoImpl();
-    jest.spyOn(dao as any, 'loadSettings').mockResolvedValue(settings);
+    jest.spyOn(dao as any, 'loadSettingsSync').mockReturnValue(settings);
     jest.spyOn(dao as any, 'saveSettings').mockResolvedValue(undefined);
 
     const policyDao = {

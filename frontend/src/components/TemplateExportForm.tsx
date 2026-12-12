@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiPost } from '@/utils/fetchInterceptor';
 import { Group, ConfigTemplate } from '@/types';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 interface TemplateExportFormProps {
   groups: Group[];
@@ -152,15 +153,20 @@ const TemplateExportForm: React.FC<TemplateExportFormProps> = ({ groups, onCance
             </div>
           </div>
 
-          <label className="flex items-center space-x-2 cursor-pointer">
-            <input
-              type="checkbox"
+          <div className="flex items-center gap-2.5">
+            <Switch
+              id="template-include-disabled"
+              size="compact"
               checked={includeDisabled}
-              onChange={(e) => setIncludeDisabled(e.target.checked)}
-              className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+              onCheckedChange={setIncludeDisabled}
             />
-            <span className="text-sm text-gray-700">{t('template.includeDisabled')}</span>
-          </label>
+            <label
+              htmlFor="template-include-disabled"
+              className="cursor-pointer text-sm text-gray-700"
+            >
+              {t('template.includeDisabled')}
+            </label>
+          </div>
         </div>
 
         <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700/60 rounded-md">

@@ -333,9 +333,33 @@ test.each(['upsert', 'prune'])(
   },
 );
 
+test('syncs an explicitly typed graphql declaration and persists its block', async () => {
+  const graphql = {
+    schema: 'type Query { ok: Boolean }',
+    operations: [{ document: 'query Ok { ok }' }],
+  };
+  write({ mcpServers: { gql: { type: 'graphql', url: 'https://api.example.com/graphql', graphql } } });
+
+  await syncSettingsToDatabase();
+
+  expect(servers.get('gql')).toMatchObject({
+    type: 'graphql',
+    url: 'https://api.example.com/graphql',
+    graphql,
+  });
+});
+
+test('rejects a graphql declaration without an endpoint url', async () => {
+  write({
+    mcpServers: { gql: { type: 'graphql', graphql: { schema: 'type Query { ok: Boolean }' } } },
+  });
+
+  await expect(syncSettingsToDatabase()).rejects.toThrow('connection configuration');
+  expect(transaction).not.toHaveBeenCalled();
+});
+
 test.each(['upsert', 'prune'])(
-  'disabled mode does not read files; invalid mode or missing file fails explicitly (%s)',
-  async (mode) => {
+  'disabled mode does not read files; invalid mode or missing file fails explicitly (%s)',  async (mode) => {
     delete process.env.MCPHUB_SETTINGS_SYNC;
     await syncSettingsToDatabase();
     expect(transaction).not.toHaveBeenCalled();

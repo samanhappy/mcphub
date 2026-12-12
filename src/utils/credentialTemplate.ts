@@ -29,6 +29,21 @@ export const credentialSlotId = (slot: CredentialSlot): string => `${slot.target
 export const hasUrlCredentialSlots = (config: ServerConfig): boolean =>
   !!config.credentialTemplate?.some((slot) => slot.target === 'url');
 
+// Visible ASCII, starting with a non-space character; internal and trailing spaces are kept.
+const credentialPrefixPattern = /^[\x21-\x7e][\x20-\x7e]{0,63}$/;
+
+const isCredentialPrefixValid = (prefix: unknown): prefix is string =>
+  typeof prefix === 'string' && credentialPrefixPattern.test(prefix);
+
+// Header slots may declare a prefix such as "Bearer " so users can bind the bare token.
+// A value that already starts with the prefix (case-insensitively) is sent unchanged.
+export const applyCredentialPrefix = (slot: CredentialSlot, value: string): string =>
+  slot.target === 'headers' &&
+  slot.prefix &&
+  !value.toLowerCase().startsWith(slot.prefix.toLowerCase())
+    ? slot.prefix + value
+    : value;
+
 export const isCredentialValueAllowed = (slot: CredentialSlot, value: unknown): value is string =>
   typeof value === 'string' &&
   value.length > 0 &&
@@ -110,7 +125,13 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
       typeof slot !== 'object' ||
       Object.keys(slot).some(
         (key) =>
-          !['target', 'name', 'label', ...(slot.target === 'url' ? ['allowed'] : [])].includes(key),
+          ![
+            'target',
+            'name',
+            'label',
+            ...(slot.target === 'url' ? ['allowed'] : []),
+            ...(slot.target === 'headers' ? ['prefix'] : []),
+          ].includes(key),
       ) ||
       !(stdio ? ['env', 'args'] : ['headers', 'url']).includes(slot.target) ||
       typeof slot.name !== 'string' ||
@@ -121,7 +142,8 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
           : /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
       ).test(slot.name) ||
       ['__proto__', 'constructor', 'prototype'].includes(slot.name.toLowerCase()) ||
-      (slot.label !== undefined && (typeof slot.label !== 'string' || slot.label.length > 200))
+      (slot.label !== undefined && (typeof slot.label !== 'string' || slot.label.length > 200)) ||
+      (slot.prefix !== undefined && !isCredentialPrefixValid(slot.prefix))
     ) {
       throw new CredentialBindingError(
         'Invalid credential slot: use env or args for stdio, or headers/url for HTTP servers',
@@ -175,11 +197,12 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
     );
   }
   return slots.length
-    ? slots.map(({ target, name, label, allowed }) => ({
+    ? slots.map(({ target, name, label, allowed, prefix }) => ({
         target,
         name,
         ...(label ? { label } : {}),
         ...(allowed ? { allowed: [...allowed] } : {}),
+        ...(prefix ? { prefix } : {}),
       }))
     : undefined;
 };

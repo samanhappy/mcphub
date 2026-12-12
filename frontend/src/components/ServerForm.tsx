@@ -11,8 +11,8 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useServerContext } from '../contexts/ServerContext';
 import { getServerTagOptions, normalizeTags } from '../utils/serverTags';
-import { getServerConfigPermissionError } from '../utils/serverPermissions.js';
-import type { Server, EnvVar, ServerFormData, OpenApiToolStats } from '@/types';
+import { canInstallStdio, getServerConfigPermissionError } from '../utils/serverPermissions.js';
+import type { Server, EnvVar, GraphQLToolStats, ServerFormData, OpenApiToolStats } from '@/types';
 import { apiGet, apiPost } from '../utils/fetchInterceptor';
 import { parseOAuthRelayForm } from '../utils/oauthRelayForm';
 import { buildServerPayload } from '../utils/serverFormPayload';
@@ -32,6 +32,11 @@ import {
   isOpenApiSourceReady,
   shouldAutoAnalyzeOpenApiSource,
 } from '../utils/openApiSourceAnalysis';
+import {
+  getGraphQLSource,
+  isGraphQLSourceReady,
+  shouldAutoAnalyzeGraphQLSource,
+} from '../utils/graphqlSourceAnalysis';
 import { isValidServerName } from '../utils/serverName';
 import { getInitialMetadataLinks } from '../utils/serverMetadataLinks';
 import {
@@ -69,6 +74,17 @@ interface ServerFormProps {
    */
   shareCandidatesFrom?: string | null;
 }
+
+const updateValueRow = (
+  row: EnvVar,
+  field: 'key' | 'value' | 'visible',
+  value: string | boolean,
+): EnvVar => {
+  if (field === 'visible') return { ...row, visible: value === true };
+  if (typeof value !== 'string' || row[field] === value) return row;
+  if (field === 'key') return { ...row, key: value, retain: false };
+  return { ...row, value, retain: false, missing: false };
+};
 
 const ServerForm = ({
   onSubmit,
@@ -110,14 +126,18 @@ const ServerForm = ({
     }
   };
 
-  const getInitialServerEnvVars = (data: Server | null): EnvVar[] => {
-    if (!data || !data.config || !data.config.env) return [];
-
-    return Object.entries(data.config.env).map(([key, value]) => ({
-      key,
-      value,
-      description: '',
-    }));
+  const isEdit = mode ? mode === 'edit' : Boolean(initialData);
+  const getInitialValues = (field: 'env' | 'headers'): EnvVar[] => {
+    const config = initialData?.config;
+    const visible = config?.visibleValues?.[field] ?? [];
+    return [
+      ...Object.entries(config?.[field] ?? {}).map(([key, value]) => ({
+        key, value, visible: visible.includes(key), retain: isEdit,
+      })),
+      ...(config?.hiddenValues?.[field] ?? []).map((key) => ({
+        key, value: '', retain: isEdit, hidden: isEdit, missing: !isEdit,
+      })),
+    ];
   };
 
   const getInitialOAuthConfig = (data: Server | null): ServerFormData['oauth'] => {
@@ -168,7 +188,7 @@ const ServerForm = ({
     arguments: '',
     args: (initialData && initialData.config && initialData.config.args) || [],
     type: getInitialServerType(),
-    env: getInitialServerEnvVars(initialData),
+    env: getInitialValues('env'),
     headers: [],
     passthroughHeaders: initialData?.config?.passthroughHeaders?.join(', ') || '',
     visibility: (initialData?.config?.visibility ?? 'private') as 'private' | 'group' | 'public',
@@ -227,6 +247,7 @@ const ServerForm = ({
             oauth2ClientId: initialData.config.openapi.security?.oauth2?.clientId || '',
             oauth2ClientSecret: initialData.config.openapi.security?.oauth2?.clientSecret || '',
             oauth2Token: initialData.config.openapi.security?.oauth2?.token || '',
+            oauth2ExpiresAt: initialData.config.openapi.security?.oauth2?.expiresAt,
             openIdConnectUrl: initialData.config.openapi.security?.openIdConnect?.url || '',
             openIdConnectToken: initialData.config.openapi.security?.openIdConnect?.token || '',
             specSecurityType:
@@ -254,6 +275,47 @@ const ServerForm = ({
             specHttpScheme: 'basic',
             passthroughHeaders: '',
             cookieSession: false,
+          },
+    graphql:
+      initialData && initialData.config && initialData.config.graphql
+        ? {
+            endpoint: initialData.config.url || '',
+            schemaInputMode: initialData.config.graphql.schemaPath ? 'path' : 'inline',
+            schema: initialData.config.graphql.schema || '',
+            schemaPath: initialData.config.graphql.schemaPath || '',
+            root: initialData.config.graphql.root || '',
+            operations: (initialData.config.graphql.operations ?? []).map((operation) => ({
+              inputMode: operation.path ? ('path' as const) : ('inline' as const),
+              document: operation.document || '',
+              path: operation.path || '',
+              description: operation.description || '',
+            })),
+            securityType: initialData.config.graphql.security?.type || 'none',
+            apiKeyName: initialData.config.graphql.security?.apiKey?.name || '',
+            apiKeyIn: initialData.config.graphql.security?.apiKey?.in || 'header',
+            apiKeyValue: initialData.config.graphql.security?.apiKey?.value || '',
+            httpScheme: initialData.config.graphql.security?.http?.scheme || 'bearer',
+            httpCredentials: initialData.config.graphql.security?.http?.credentials || '',
+            oauth2TokenUrl: initialData.config.graphql.security?.oauth2?.tokenUrl || '',
+            oauth2ClientId: initialData.config.graphql.security?.oauth2?.clientId || '',
+            oauth2ClientSecret: initialData.config.graphql.security?.oauth2?.clientSecret || '',
+            oauth2Token: initialData.config.graphql.security?.oauth2?.token || '',
+            oauth2ExpiresAt: initialData.config.graphql.security?.oauth2?.expiresAt,
+            openIdConnectUrl: initialData.config.graphql.security?.openIdConnect?.url || '',
+            openIdConnectToken: initialData.config.graphql.security?.openIdConnect?.token || '',
+            passthroughHeaders: initialData.config.graphql.passthroughHeaders
+              ? initialData.config.graphql.passthroughHeaders.join(', ')
+              : '',
+          }
+        : {
+            endpoint: '',
+            schemaInputMode: 'inline',
+            schema: '',
+            schemaPath: '',
+            root: '',
+            operations: [],
+            securityType: 'none',
+            passthroughHeaders: '',
           },
   });
 
@@ -342,17 +404,8 @@ const ServerForm = ({
     }));
   };
 
-  const [envVars, setEnvVars] = useState<EnvVar[]>(
-    initialData && initialData.config && initialData.config.env
-      ? Object.entries(initialData.config.env).map(([key, value]) => ({ key, value }))
-      : [],
-  );
-
-  const [headerVars, setHeaderVars] = useState<EnvVar[]>(
-    initialData && initialData.config && initialData.config.headers
-      ? Object.entries(initialData.config.headers).map(([key, value]) => ({ key, value }))
-      : [],
-  );
+  const [envVars, setEnvVars] = useState<EnvVar[]>(() => getInitialValues('env'));
+  const [headerVars, setHeaderVars] = useState<EnvVar[]>(() => getInitialValues('headers'));
 
   // OpenAPI source analysis (#1082, #1093)
   const [openApiStats, setOpenApiStats] = useState<OpenApiToolStats | null>(null);
@@ -373,6 +426,19 @@ const ServerForm = ({
   );
   const [securityDetectionLoading, setSecurityDetectionLoading] = useState(false);
 
+  // GraphQL source analysis (#1657)
+  const [graphQLStats, setGraphQLStats] = useState<GraphQLToolStats | null>(null);
+  const [graphQLStatsLoading, setGraphQLStatsLoading] = useState(false);
+  const [graphQLStatsUnavailable, setGraphQLStatsUnavailable] = useState(false);
+  const graphQLStatsRequestId = useRef(0);
+  const analyzedGraphQLSourceKey = useRef<string | null>(null);
+  const graphQLFormDataRef = useRef(formData);
+  graphQLFormDataRef.current = formData;
+  const graphQLEnvVarsRef = useRef(envVars);
+  graphQLEnvVarsRef.current = envVars;
+  const graphQLHeaderVarsRef = useRef(headerVars);
+  graphQLHeaderVarsRef.current = headerVars;
+
   const [relayOrigins, setRelayOrigins] = useState(
     initialData?.config?.oauth?.authorizationRelay?.allowedRedirectOrigins.join('\n') || '',
   );
@@ -382,9 +448,9 @@ const ServerForm = ({
       : '',
   );
   const [error, setError] = useState<string | null>(null);
-  const isEdit = mode ? mode === 'edit' : Boolean(initialData);
   const isSubmitting = externalSubmitting || localSubmitting;
   const isAdmin = auth.user?.isAdmin === true;
+  const canUseStdio = canInstallStdio(auth.user);
 
   const availableTabs = useMemo(() => getAvailableServerFormTabs(serverType), [serverType]);
   const configuredTabs = useMemo(
@@ -443,9 +509,11 @@ const ServerForm = ({
     setFormData((prev) => ({ ...prev, type }));
   };
 
-  const handleEnvVarChange = (index: number, field: 'key' | 'value', value: string) => {
+  const handleEnvVarChange = (
+    index: number, field: 'key' | 'value' | 'visible', value: string | boolean,
+  ) => {
     setEnvVars((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => (i === index ? updateValueRow(item, field, value) : item)),
     );
   };
 
@@ -457,9 +525,11 @@ const ServerForm = ({
     setEnvVars((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleHeaderVarChange = (index: number, field: 'key' | 'value', value: string) => {
+  const handleHeaderVarChange = (
+    index: number, field: 'key' | 'value' | 'visible', value: string | boolean,
+  ) => {
     setHeaderVars((prev) =>
-      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+      prev.map((item, i) => (i === index ? updateValueRow(item, field, value) : item)),
     );
   };
 
@@ -503,7 +573,7 @@ const ServerForm = ({
     try {
       const response = await apiPost<{ success: boolean; data?: OpenApiToolStats }>(
         '/servers/openapi/tool-stats',
-        { config: payload.config },
+        { config: payload.config, serverName: isEdit ? initialData?.name : undefined },
         { signal: AbortSignal.timeout(60000) },
       );
       return response.success && response.data ? response.data : null;
@@ -620,6 +690,81 @@ const ServerForm = ({
     };
   }, [isEdit, openApiSource.key, serverType]);
 
+  const runGraphQLToolStats = async (
+    payload: ReturnType<typeof buildServerPayload>,
+  ): Promise<GraphQLToolStats | null> => {
+    try {
+      const response = await apiPost<{ success: boolean; data?: GraphQLToolStats }>(
+        '/servers/graphql/tool-stats',
+        { config: payload.config, serverName: isEdit ? initialData?.name : undefined },
+        { signal: AbortSignal.timeout(60000) },
+      );
+      return response.success && response.data ? response.data : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const analyzeGraphQLSource = async (
+    payload: ReturnType<typeof buildServerPayload>,
+    sourceKey: string,
+  ) => {
+    const requestId = ++graphQLStatsRequestId.current;
+    setGraphQLStatsLoading(true);
+    setGraphQLStatsUnavailable(false);
+
+    const data = await runGraphQLToolStats(payload);
+    if (graphQLStatsRequestId.current !== requestId) return;
+
+    if (!data) {
+      setGraphQLStatsUnavailable(true);
+      setGraphQLStatsLoading(false);
+      return;
+    }
+
+    analyzedGraphQLSourceKey.current = sourceKey;
+    setGraphQLStats(data);
+    setGraphQLStatsLoading(false);
+  };
+
+  const graphQLSource = getGraphQLSource(formData);
+  const graphQLEndpoint = formData.graphql?.endpoint || '';
+  const graphQLSourcePresent = serverType === 'graphql' && isGraphQLSourceReady(graphQLSource);
+
+  useEffect(() => {
+    graphQLStatsRequestId.current += 1;
+    setGraphQLStats(null);
+    setGraphQLStatsUnavailable(false);
+    setGraphQLStatsLoading(false);
+
+    if (
+      !shouldAutoAnalyzeGraphQLSource({
+        isEdit,
+        serverType,
+        endpoint: graphQLEndpoint,
+        source: graphQLSource,
+        analyzedSourceKey: analyzedGraphQLSourceKey.current,
+      })
+    ) {
+      return;
+    }
+
+    setGraphQLStatsLoading(true);
+    const timeoutId = window.setTimeout(() => {
+      const payload = buildServerPayload({
+        formData: graphQLFormDataRef.current,
+        serverType,
+        envVars: graphQLEnvVarsRef.current,
+        headerVars: graphQLHeaderVarsRef.current,
+      });
+      void analyzeGraphQLSource(payload, graphQLSource.key);
+    }, 600);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [isEdit, graphQLEndpoint, graphQLSource.key, serverType]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -686,9 +831,16 @@ const ServerForm = ({
         serverType,
         envVars,
         headerVars,
+        originalKeys: isEdit
+          ? {
+              env: getInitialValues('env').map(({ key }) => key),
+              headers: getInitialValues('headers').map(({ key }) => key),
+            }
+          : undefined,
       });
 
-      const permissionError = getServerConfigPermissionError(payload.config, auth.user?.isAdmin);
+      if (isEdit) payload.config.expectedVisibleValues = initialData?.config?.visibleValues ?? {};
+      const permissionError = getServerConfigPermissionError(payload.config, auth.user);
       if (permissionError) {
         setError(t(permissionError));
         return;
@@ -747,7 +899,9 @@ const ServerForm = ({
         ? t('server.typeStreamableHttp')
         : serverType === 'sse'
           ? t('server.typeSse')
-          : t('server.typeOpenapi');
+          : serverType === 'graphql'
+            ? t('server.typeGraphql')
+            : t('server.typeOpenapi');
 
   const activeError = error || formError;
 
@@ -838,7 +992,8 @@ const ServerForm = ({
               setFormData={setFormData}
               serverType={serverType}
               onServerTypeChange={updateServerType}
-              isAdmin={isAdmin}
+              canInstallStdio={canUseStdio}
+              canUseLocalFiles={isAdmin}
               isEdit={isEdit}
               enforceNamePattern={enforceNamePattern}
               tagSuggestions={tagSuggestions}
@@ -854,6 +1009,10 @@ const ServerForm = ({
               openApiStats={openApiStats}
               openApiStatsLoading={openApiStatsLoading}
               openApiStatsUnavailable={openApiStatsUnavailable}
+              graphQLSourcePresent={graphQLSourcePresent}
+              graphQLStats={graphQLStats}
+              graphQLStatsLoading={graphQLStatsLoading}
+              graphQLStatsUnavailable={graphQLStatsUnavailable}
               onFieldMutated={handleFieldMutated}
             />
           )}
@@ -902,7 +1061,7 @@ const ServerForm = ({
             />
           )}
 
-          {activeTab === 'runtime' && serverType !== 'openapi' && (
+          {activeTab === 'runtime' && serverType !== 'openapi' && serverType !== 'graphql' && (
             <RuntimeSection
               formData={formData}
               setFormData={setFormData}

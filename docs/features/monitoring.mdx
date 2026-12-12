@@ -53,6 +53,7 @@ scrape_configs:
 | `mcphub_tool_calls_total` | `server`, `status` | Completed client tool calls (`success` or `error`), including Smart Routing meta-tools and failures before execution. |
 | `mcphub_tool_call_duration_seconds` | `server` | Histogram of complete call duration, including credential preparation, upstream connection, and retries. |
 | `mcphub_active_sessions` | none | Gauge of stateful client transport sessions, excluding stateless HTTP and synthetic REST session IDs. |
+| `mcphub_login_audit_drops_total` | `outcome`, `reason` | Per-attempt counter for local sign-in audit write outcomes: `cap_skip`, `timeout`, `write_error` (incremented per attempt; `success` attempts before `COMMIT` may later succeed on queue replay, so summing these is not a final dropped-event count), and `queue_overflow` (explicit drops when the per-process in-memory success retry queue is full). |
 
 Calls through MCP, Dashboard and the OpenAPI tool API share instrumentation. One client call counts once regardless of internal retries; both thrown errors and `isError` results count as failures. Calls without a resolved upstream (including search/describe meta-tools and credential preparation failures) use `server="unknown"`. These counters do not include HTTP authentication rejections before the tool handler. There are no group, user, session, tool-name or raw-error labels. Error categories and an OTel exporter are outside this initial implementation.
 
@@ -85,9 +86,29 @@ Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/
 | `GET /api/activities/stats` | Aggregate stats with the same filters. |
 | `GET /api/activities/filters` | Distinct values for filter dropdowns. |
 | `GET /api/activities/:id` | Full record including request input and response output. |
-| `DELETE /api/activities/cleanup` | Delete activities older than a configured retention threshold. |
+| `DELETE /api/activities/cleanup` | Delete activities older than `daysOld` days (a positive integer, default `30`). Any other value, or one reaching back before year 1, answers `400`. |
 
 In file mode, the availability endpoint reports `available: false` and the dashboard hides the Activity page.
+
+## Configuration audit trail (PostgreSQL mode)
+
+In PostgreSQL database mode, MCPHub records administrative configuration and access changes in the `audit_events` table. File mode does not support audit logging, and `GET /api/audit/available` verifies both PostgreSQL mode and that the `audit_events` table exists (returning `{ available: false }` with an operational warning if missing, so unmigrated `DB_SYNCHRONIZE=false` deployments keep hiding the Audit view without blocking sign-in).
+
+Each covered configuration mutation executes together with its `audit_events` insert inside one database transaction (on both single-node PostgreSQL and replica deployments). If recording the audit row fails, the configuration change is rolled back and post-commit runtime side effects (such as MCP client reconnects or list-change broadcasts) are skipped. Denied or invalid configuration mutation requests (`4xx`/`5xx`) do not write audit rows.
+
+- **Covered actions**: Server creation/updates/deletion/toggles/staging edits and tool, prompt, and resource configuration changes; group creation/updates/deletion/server assignments and per-group tool policies; template imports; bearer key create/update/reset/delete; admin role grants or revocations on users; `PUT /api/system-config` updates; and evaluated local username/password sign-in attempts via `POST /api/auth/login` (best-effort, producing **at most one** audit event per evaluated credential decision—pre-auth rejections such as `400` validation failures, `429` rate limits, and `403` disabled password-login responses stay outside this slice; `auth.login.success` after JWT issuance uses the verified `user.username`, while `auth.login.failure` on `401` rejections or user-lookup errors uses `actorUsername: "anonymous"` with `targetId` set to the matched account username or fixed `"unknown"` for unmatched/lookup-error attempts so mistyped credentials are never stored, and `detail.reason` distinguishes `"unknown"` sentinel rows from a user literally named `"unknown"`; login audit writes capture `occurredAt` at the sign-in decision and run outside request transactions through a dedicated bounded connection pool (capped at `2` connections so stalled audit writes never exhaust small `DB_POOL_SIZE` request pools), where an evaluated login request may wait up to the `2000ms` deadline under a per-process cap of `2` concurrent writes without ever rejecting or withholding a token on audit failure/timeout: `failure` events drop immediately with per-attempt counters, while `success` events skipped at the cap or failing/timing out before `COMMIT` is dispatched retry through a bounded per-process in-memory queue (`100` entries max, `queue_overflow` counted on overflow)—once `COMMIT` is dispatched, unknown outcomes never retry).
+- **Allowlisted metadata only**: Records store actor identity (`actorUsername`, `actorVia`, `actorKeyId` for bearer auth), `action`, `targetType`, `targetId`, `ip`, `requestId`, and allowlisted field names or scalar counts (`changedFields`, `detail`). Request bodies, secrets, passwords, bearer tokens, environment variables, header keys/values, and arbitrary diffs are never persisted.
+- **Retention**: Configure `audit.retentionDays` (`1`–`3650`, default `365`) under **Settings → General → System Settings** or via `PUT /api/system-config`. Background retention pruning coordinates replicas via a PostgreSQL advisory lock, and admins can also trigger cleanup manually via `DELETE /api/audit/cleanup`.
+- **Manual schema migration (`DB_SYNCHRONIZE=false`)**: Apply `docs/migrations/0016-audit-events.sql` before upgrading.
+
+| Method & Path | Description |
+| ------------- | ----------- |
+| `GET /api/audit/available` | Requires `audit.read` (admin or delegated); verifies PostgreSQL database mode and that the `audit_events` table exists. |
+| `GET /api/audit` | Requires `audit.read` (admin or delegated); keyset-paginated audit events (`limit`, `cursor`, `actor`, `actionPrefix`, `targetType`, `targetId`, `startDate`, `endDate`). |
+| `GET /api/audit/export` | Requires `audit.export` (admin or delegated); exports bounded JSONL or CSV (with spreadsheet formula-injection escaping) using the same filters. |
+| `DELETE /api/audit/cleanup` | Requires `audit.manage` (admin or delegated); deletes audit events older than the configured threshold or optional `days` query parameter (`1`–`3650`), returning `409` (`skipped: true`) if another worker already holds the cleanup lock. |
+
+See the [Audit API reference](/api-reference/audit) for request and response schemas.
 
 ## Process-level metrics
 

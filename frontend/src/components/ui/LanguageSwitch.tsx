@@ -4,7 +4,7 @@ import { fallbackLanguage, languageOptions } from '@/i18n';
 import LanguageIcon from '@/components/icons/LanguageIcon';
 
 const LanguageSwitch: React.FC = () => {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [languageDropdownOpen, setLanguageDropdownOpen] = useState(false);
   const currentLanguage = i18n.resolvedLanguage ?? fallbackLanguage;
 
@@ -41,7 +41,7 @@ const LanguageSwitch: React.FC = () => {
       <button
         onClick={handleLanguageToggle}
         className="hub-icon-btn focus:outline-none"
-        aria-label="Language Switcher"
+        aria-label={t('common.changeLanguage')}
       >
         <LanguageIcon className="h-4 w-4" />
       </button>

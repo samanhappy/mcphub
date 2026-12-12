@@ -46,6 +46,7 @@ describe('serverFilters', () => {
     expect(getServerFilterCounts(servers)).toEqual({
       all: 4,
       online: 2,
+      requestScoped: 0,
       issues: 1,
       disabled: 2,
     });
@@ -60,6 +61,18 @@ describe('serverFilters', () => {
 
   it('still excludes disabled servers from the issues filter', () => {
     expect(filterServers(servers, 'issues').map((server) => server.name)).toEqual(['issue-server']);
+  });
+
+  it('keeps enabled request-scoped servers out of inactive counts and filters', () => {
+    const requestScoped = {
+      ...servers[1],
+      name: 'request-scoped-server',
+      requestScoped: true,
+    };
+    const entries = [...servers, requestScoped];
+    expect(getServerFilterCounts(entries)).toMatchObject({ issues: 1, requestScoped: 1 });
+    expect(filterServers(entries, 'issues').map((server) => server.name)).toEqual(['issue-server']);
+    expect(filterServers(entries, 'requestScoped')).toEqual([requestScoped]);
   });
 
   it('applies search terms after the disabled filter', () => {

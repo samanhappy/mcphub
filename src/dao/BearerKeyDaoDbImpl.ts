@@ -61,7 +61,7 @@ export class BearerKeyDaoDbImpl implements BearerKeyDao {
   // Auth-path lookups intentionally skip `bearer_key_usage` so usage-table latency or
   // failures never impact authentication.
   async findEnabled(): Promise<BearerKeyModel[]> {
-    const entities = (await this.repository.findAll()).filter((e) => e.enabled);
+    const entities = (await this.repository.findAll()).filter((e) => e.enabled === true);
     return entities.map((e) => this.toModel(e));
   }
 
@@ -160,6 +160,7 @@ export class BearerKeyDaoDbImpl implements BearerKeyDao {
     let updatedCount = 0;
 
     for (const key of allKeys) {
+      if (key.kind === 'user' && key.accessType === 'servers') continue;
       let updated = false;
 
       for (const field of ['allowedServers', 'excludedServers'] as const) {

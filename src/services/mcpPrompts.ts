@@ -2,7 +2,9 @@ import type { IGroupServerConfig, ServerInfo } from '../types/index.js';
 import type { FilteredGroupServersResult } from '../types/mcpRouting.js';
 import { getBuiltinPromptDao, getServerDao } from '../dao/index.js';
 import { getNameSeparator } from '../config/index.js';
+import { filterBuiltinPublication, isPublishedBuiltin } from './builtinPublication.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
+import { getContentPolicy } from './mcpContentPolicy.js';
 import {
   getGroupLookupName,
   projectNameForGroup,
@@ -122,10 +124,19 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
     try {
       const { name, arguments: promptArgs } = request.params;
       const group = getMcpRequestGroup(extra);
+      const policy = await getContentPolicy(group);
 
       // Check built-in prompts first
       const builtinPrompt = !extra?.server && (await getBuiltinPromptDao().findByName(name));
-      if (builtinPrompt && builtinPrompt.enabled !== false) {
+      if (builtinPrompt && (await isPublishedBuiltin(builtinPrompt, group, extra?.server))) {
+        if (
+          !(await policy.authorize('prompt.get', {
+            id: builtinPrompt.id,
+            name: builtinPrompt.name,
+          }))
+        ) {
+          throw new ToolUnavailableError(`Prompt not available: ${name}`, 'policy-denied');
+        }
         // Perform {{param}} template substitution
         let content = builtinPrompt.template;
         if (promptArgs && typeof promptArgs === 'object' && !Array.isArray(promptArgs)) {
@@ -185,6 +196,12 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
         ? promptNameForServer.substring(prefix.length)
         : promptNameForServer;
 
+      if (
+        !(await policy.authorize('prompt.get', { serverName: server.name, name: cleanPromptName }))
+      ) {
+        throw new ToolUnavailableError(`Prompt not available: ${name}`, 'policy-denied');
+      }
+
       const promptParams = {
         name: cleanPromptName || '',
         arguments: promptArgs,
@@ -230,7 +247,16 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
     logger.log(`Handling ListPromptsRequest for group: ${group}`);
 
     // Start with built-in prompts (only enabled ones)
-    const builtinPrompts = await getBuiltinPromptDao().findEnabled();
+    const policy = await getContentPolicy(group);
+    const builtinPrompts = await policy.filter(
+      'prompt.discover',
+      await filterBuiltinPublication(
+        await getBuiltinPromptDao().findEnabled(),
+        group,
+        extra?.server,
+      ),
+      (item) => ({ id: item.id, name: item.name }),
+    );
     const allPrompts: any[] = builtinPrompts.map((bp) =>
       normalizePromptForList({
         name: bp.name,
@@ -270,6 +296,12 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
           enabledPrompts,
           groupServerConfig,
         );
+
+        const prefix = `${serverInfo.name}${getNameSeparator()}`;
+        enabledPrompts = await policy.filter('prompt.discover', enabledPrompts, (prompt) => ({
+          serverName: serverInfo.name,
+          name: prompt.name.startsWith(prefix) ? prompt.name.slice(prefix.length) : prompt.name,
+        }));
 
         // Apply custom descriptions from server configuration
         const promptsWithCustomDescriptions = enabledPrompts.map((prompt: any) => {

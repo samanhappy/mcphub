@@ -531,7 +531,12 @@ describe('loginWithPasskey', () => {
     expect(res.body).toEqual({
       success: true,
       token: 'token-for-alice',
-      user: { username: 'alice', isAdmin: true, permissions: ['servers:read'] },
+      user: {
+        username: 'alice',
+        isAdmin: true,
+        allowStdioInstall: false,
+        permissions: ['servers:read'],
+      },
     });
     expect(finishAuthenticationMock).toHaveBeenCalledWith('challenge-token', credentialResponse);
   });

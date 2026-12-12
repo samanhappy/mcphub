@@ -31,6 +31,43 @@ The image defaults to `/app/data/mcp_settings.json`. Mount the entire data direc
 
 Existing file mounts at `/app/mcp_settings.json` are detected automatically and take precedence over the data directory, so existing Docker commands keep working. An explicit `MCPHUB_SETTING_PATH` always takes precedence over both locations. For full persistence, migrate the settings file and its existing `.credentials.json` and `.credentials.key` sidecars together into the mounted data directory. Explicit `MCPHUB_SETTING_PATH` values remain supported.
 
+### Verifying official release images
+
+Official version-tag releases built with the attestation-enabled workflow include BuildKit provenance (`mode=max`) and an SPDX SBOM for both `linux/amd64` and `linux/arm64`. The standard and `-full` multi-platform image indexes each receive a GitHub-signed build provenance attestation. Their `latest` and `latest-full` aliases point to the same respective indexes when published.
+
+GitHub signing and explicit SBOM generation apply only to tag pushes in `samanhappy/mcphub`, not manual `edge` builds or forks, whose existing BuildKit provenance behavior is unchanged. Images published before this workflow change are not retroactively attested. Use a version published with the new workflow and wait for both the build and attestation jobs to succeed.
+
+Install Docker Buildx, `jq`, and a current GitHub CLI, and authenticate with `gh auth login` and `docker login docker.io` before verifying. Replace the version placeholder below (without the Git tag's `v` prefix). Resolve each tag once, then inspect, verify, and deploy that immutable digest rather than a mutable tag:
+
+```bash
+VERSION='<version-with-attestations>'
+IMAGE='docker.io/samanhappy/mcphub'
+
+for SUFFIX in '' '-full'; do
+  DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION$SUFFIX" \
+    --format '{{json .Manifest}}' | jq -er '.digest') || exit 1
+  REF="$IMAGE@$DIGEST"
+
+  # The index must contain linux/amd64 and linux/arm64 manifests.
+  docker buildx imagetools inspect "$REF" || exit 1
+  docker buildx imagetools inspect "$REF" --format '{{json .Provenance}}' \
+    | jq -e '."linux/amd64".SLSA and ."linux/arm64".SLSA' || exit 1
+  docker buildx imagetools inspect "$REF" --format '{{json .SBOM}}' \
+    | jq -e '."linux/amd64".SPDX and ."linux/arm64".SPDX' || exit 1
+
+  gh attestation verify "oci://$REF" --repo samanhappy/mcphub \
+    --signer-workflow samanhappy/mcphub/.github/workflows/build.yml \
+    --source-ref "refs/tags/v$VERSION" || exit 1
+
+  # Use this exact verified reference in docker run or Compose.
+  printf '%s\n' "$REF"
+done
+```
+
+To inspect the full metadata instead of checking its presence, pipe the `.Provenance` or `.SBOM` output to `jq .`. GitHub CLI retrieves signed attestations from GitHub by default; this workflow does not push signatures to Docker Hub, so do not use `--bundle-from-oci`.
+
+Successful signature verification binds the index digest to this repository's workflow and the requested source tag. BuildKit provenance describes the build inputs, and the SBOM inventories detected packages for scanning; they are inspectable metadata, not separate GitHub-signed SBOM attestations. Neither provenance nor an SBOM guarantees that an image is vulnerability-free, that the inventory is exhaustive, or that builds are reproducible. Tags remain mutable, so retain the verified digest for deployment.
+
 ### Building from Source
 
 ```bash

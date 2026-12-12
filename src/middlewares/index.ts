@@ -19,6 +19,14 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction,
 ): void => {
+  // Client errors such as a malformed JSON body (400) or a body over the
+  // size limit (413) carry their own status; answer it instead of a 500.
+  const { status, expose } = err as Error & { status?: unknown; expose?: unknown };
+  if (expose === true && typeof status === 'number' && status >= 400 && status < 500) {
+    res.status(status).json({ success: false, message: err.message });
+    return;
+  }
+
   logger.error('Unhandled error:', err);
   res.status(500).json({
     success: false,
@@ -36,6 +44,12 @@ export const initMiddlewares = (app: express.Application): void => {
   app.use(async (req, res, next) => {
     // Probes must reach their handlers even when configuration storage is unavailable.
     if (['/health', '/livez', '/readyz'].includes(req.path)) return next();
+    // Relay callbacks need the original bytes for Standard Webhooks signature verification.
+    if (
+      req.method === 'POST' &&
+      req.path.toLowerCase().startsWith(`${config.basePath}/events/relay/`.toLowerCase())
+    )
+      return next();
 
     // Only apply JSON parsing for API and auth routes, not for SSE or message endpoints
     // TODO exclude sse responses by mcp endpoint
@@ -93,8 +107,9 @@ export const initMiddlewares = (app: express.Application): void => {
         return;
       }
 
-      // Apply authentication middleware first
-      auth(req, res, (err) => {
+      // Apply authentication middleware first. It is async, and Express 4
+      // ignores returned promises, so await it to route rejections to next().
+      await auth(req, res, (err) => {
         if (err) {
           next(err);
         } else {

@@ -225,6 +225,7 @@ describe('local user offboarding', () => {
         redirect_uri: client.redirectUris[0],
         response_type: 'code',
         scope: 'read',
+        resource: 'https://hub.example/mcp',
         token,
         code_challenge: generateCodeChallenge(verifier),
         code_challenge_method: 'S256',

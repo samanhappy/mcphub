@@ -4,13 +4,12 @@ import { assertSafeUrl, createRedirectValidatingFetch } from '../utils/ssrf.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { getRegisteredClient, removeRegisteredClient } from './oauthClientRegistration.js';
 import { clearOAuthData, loadServerConfig } from './oauthSettingsStore.js';
-import { getServerByName, reconnectServer, resetServerOAuthConnection } from './mcpService.js';
+import { reconnectServer, resetServerOAuthConnection } from './mcpService.js';
+import { ensureSharedOAuthAuthorizationAfterReconnect } from './sharedOAuthFlowService.js';
 
-export type UpstreamOAuthDisconnectScope = 'tokens' | 'all';
 import { logger } from '../utils/logger.js';
 
-const OAUTH_RECONNECT_WAIT_TIMEOUT_MS = 3000;
-const OAUTH_RECONNECT_WAIT_INTERVAL_MS = 50;
+export type UpstreamOAuthDisconnectScope = 'tokens' | 'all';
 
 interface RevokeableToken {
   token: string;
@@ -132,30 +131,6 @@ export const canServerOwnerReachInternalUrls = async (serverConfig: ServerConfig
   }
 };
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-const waitForFreshAuthorizationUrl = async (serverName: string): Promise<void> => {
-  const deadline = Date.now() + OAUTH_RECONNECT_WAIT_TIMEOUT_MS;
-
-  while (Date.now() <= deadline) {
-    const serverInfo = getServerByName(serverName);
-
-    if (serverInfo?.status === 'oauth_required' && serverInfo.oauth?.authorizationUrl) {
-      return;
-    }
-
-    if (
-      serverInfo &&
-      serverInfo.status !== 'connecting' &&
-      serverInfo.status !== 'oauth_required'
-    ) {
-      return;
-    }
-
-    await sleep(OAUTH_RECONNECT_WAIT_INTERVAL_MS);
-  }
-};
-
 const restartServerOAuthFlow = async (serverName: string): Promise<void> => {
   const runtimeReset = resetServerOAuthConnection(serverName);
   if (!runtimeReset) {
@@ -164,7 +139,7 @@ const restartServerOAuthFlow = async (serverName: string): Promise<void> => {
 
   try {
     await reconnectServer(serverName);
-    await waitForFreshAuthorizationUrl(serverName);
+    await ensureSharedOAuthAuthorizationAfterReconnect(serverName);
   } catch (error) {
     logger.warn('Failed to restart upstream OAuth authorization after disconnect', {
       serverName,

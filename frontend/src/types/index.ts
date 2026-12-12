@@ -142,6 +142,7 @@ export interface Tool {
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
   hiddenParams?: string[];
+  disableResultCompression?: boolean;
   fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] };
   inputSchema: ToolInputSchema;
   annotations?: Record<string, unknown>;
@@ -184,6 +185,8 @@ export interface PromptArgument {
 
 // Built-in prompt defined via configuration
 export interface BuiltinPrompt {
+  /** null or omitted publishes globally; an empty list publishes nowhere. */
+  groupIds?: string[] | null;
   id: string;
   name: string;
   title?: string;
@@ -195,6 +198,8 @@ export interface BuiltinPrompt {
 
 // Built-in resource defined via configuration
 export interface BuiltinResource {
+  /** null or omitted publishes globally; an empty list publishes nowhere. */
+  groupIds?: string[] | null;
   id: string;
   uri: string;
   name?: string;
@@ -220,6 +225,7 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  prefix?: string;
 }
 
 export interface MyCredentialBinding {
@@ -235,7 +241,7 @@ export interface MyCredentialBinding {
 export interface ServerConfig {
   id?: string;
   credentialTemplate?: CredentialSlot[];
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi';
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   description?: string;
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -245,6 +251,11 @@ export interface ServerConfig {
   args?: string[];
   env?: Record<string, string>;
   headers?: Record<string, string>;
+  visibleValues?: ServerValueKeys;
+  hiddenValues?: ServerValueKeys;
+  retainValues?: ServerValueKeys;
+  removeValues?: ServerValueKeys;
+  expectedVisibleValues?: ServerValueKeys;
   passthroughHeaders?: string[];
   enabled?: boolean;
   // Per-server visibility for non-admin users.
@@ -340,6 +351,24 @@ export interface ServerConfig {
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to upstream OpenAPI endpoints
     cookieSession?: boolean; // Opt-in: capture upstream Set-Cookie and replay on later calls, isolated per downstream MCP session
   };
+  // GraphQL specific configuration (#1657). Only predefined query operations
+  // are exposed; mutations and subscriptions are rejected.
+  graphql?: {
+    schema?: string; // Inline GraphQL schema document (SDL)
+    schemaPath?: string; // Schema document path, resolved inside `root`
+    root?: string; // Directory boundary for `schemaPath` and operation paths
+    operations?: GraphQLOperationConfig[];
+    security?: OpenAPISecurityConfig;
+    passthroughHeaders?: string[];
+  };
+}
+
+// One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
+// `document` (inline) or `path` (file inside `graphql.root`) must be set.
+export interface GraphQLOperationConfig {
+  document?: string;
+  path?: string;
+  description?: string; // Tool description override; the operation name stays the tool name
 }
 
 // OpenAPI Security Configuration
@@ -379,6 +408,7 @@ export interface OpenAPISecurityConfig {
 export interface Server {
   name: string;
   protocolVersion?: string;
+  requestScoped?: boolean;
   version?: string;
   owner?: string;
   visibility?: 'private' | 'group' | 'public';
@@ -430,9 +460,15 @@ export interface Group {
 }
 
 // Environment variable types
+export type ServerValueKeys = Partial<Record<'env' | 'headers', string[]>>;
+
 export interface EnvVar {
   key: string;
   value: string;
+  visible?: boolean;
+  retain?: boolean;
+  hidden?: boolean;
+  missing?: boolean;
 }
 
 // Form data types
@@ -448,7 +484,7 @@ export interface ServerFormData {
   command: string;
   arguments: string;
   args?: string[]; // Added explicit args field
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi'; // Added type field with openapi support
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Added type field with openapi support
   env: EnvVar[];
   headers: EnvVar[];
   passthroughHeaders?: string;
@@ -527,6 +563,7 @@ export interface ServerFormData {
     oauth2ClientId?: string;
     oauth2ClientSecret?: string;
     oauth2Token?: string;
+    oauth2ExpiresAt?: number;
     // OpenID Connect fields
     openIdConnectUrl?: string;
     openIdConnectClientId?: string;
@@ -546,6 +583,36 @@ export interface ServerFormData {
     // Passthrough headers
     passthroughHeaders?: string; // Comma-separated list of header names
     cookieSession?: boolean; // Opt-in dynamic cookie session handling
+  };
+  // GraphQL specific fields (#1657)
+  graphql?: {
+    endpoint?: string; // GraphQL endpoint URL
+    schemaInputMode?: 'inline' | 'path';
+    schema?: string; // Inline SDL
+    schemaPath?: string;
+    root?: string;
+    // One entry per predefined operation. `inputMode` selects which of
+    // document/path is sent, so the form can never produce both.
+    operations?: Array<{
+      inputMode?: 'inline' | 'path';
+      document?: string;
+      path?: string;
+      description?: string;
+    }>;
+    securityType?: 'none' | 'apiKey' | 'http' | 'oauth2' | 'openIdConnect';
+    apiKeyName?: string;
+    apiKeyIn?: 'header' | 'query' | 'cookie';
+    apiKeyValue?: string;
+    httpScheme?: 'basic' | 'bearer' | 'digest';
+    httpCredentials?: string;
+    oauth2TokenUrl?: string;
+    oauth2ClientId?: string;
+    oauth2ClientSecret?: string;
+    oauth2Token?: string;
+    oauth2ExpiresAt?: number;
+    openIdConnectUrl?: string;
+    openIdConnectToken?: string;
+    passthroughHeaders?: string; // Comma-separated list of header names
   };
 }
 
@@ -567,6 +634,22 @@ export interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   errors?: string[];
+}
+
+export interface UserGroupSummary {
+  id: string;
+  name: string;
+  description?: string;
+  memberCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
 }
 
 // Bearer authentication key configuration (frontend view model)
@@ -597,6 +680,7 @@ export interface BearerKeyWritePayload extends Partial<Omit<BearerKey, 'id' | 't
 export interface IUser {
   username: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   permissions?: string[];
 }
 
@@ -606,13 +690,16 @@ export interface User {
   userGroups?: string[];
   username: string;
   isAdmin: boolean;
+  allowStdioInstall?: boolean;
   email?: string;
 }
 
 export interface UserFormData {
   username: string;
   password: string;
-  isAdmin: boolean;
+  /** Supplied by the active role provider, never by a form field. */
+  isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   email?: string;
 }
 
@@ -620,6 +707,7 @@ export interface UserUpdateData {
   disabled?: boolean;
   userGroups?: string[];
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
   newPassword?: string;
   email?: string;
 }
@@ -923,6 +1011,14 @@ export interface TemplateServerConfig {
     specSecurity?: OpenAPISecurityConfig; // Spec-download credential (#1079)
     passthroughHeaders?: string[];
   };
+  graphql?: {
+    schema?: string;
+    schemaPath?: string;
+    root?: string;
+    operations?: GraphQLOperationConfig[];
+    security?: OpenAPISecurityConfig;
+    passthroughHeaders?: string[];
+  };
 }
 
 export interface TemplateGroup {
@@ -1005,6 +1101,14 @@ export interface OpenApiToolStats {
   declaredSecurity?: OpenAPIDeclaredSecurity;
 }
 
+// Pre-save GraphQL import preview (#1657)
+export interface GraphQLToolStats {
+  toolCount: number;
+  definitionsBytes: number;
+  estimatedTokens: number;
+  warnings: string[];
+}
+
 export interface Passkey {
   id: string;
   name: string;
@@ -1023,4 +1127,56 @@ export interface OAuthApproval {
   resource?: string;
   approvedAt: string;
   expiresAt: string;
+}
+
+// Configuration & access audit trail types (#1530)
+export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth' | 'password';
+
+export type AuditTargetType =
+  | 'server'
+  | 'group'
+  | 'bearer_key'
+  | 'user'
+  | 'system_config'
+  | 'template';
+
+export type AuditOutcome = 'success' | 'failure';
+
+export type AuditDetailValue = string | number | boolean | string[];
+
+export interface AuditEvent {
+  id: string;
+  occurredAt: string;
+  actorUsername: string;
+  actorVia: AuditActorVia | string;
+  actorKeyId?: string | null;
+  action: string;
+  targetType: AuditTargetType | string;
+  targetId: string;
+  outcome: AuditOutcome | string;
+  changedFields?: string[] | null;
+  detail?: Record<string, AuditDetailValue> | null;
+  ip?: string | null;
+  requestId?: string | null;
+}
+
+export interface AuditEventFilter {
+  actor?: string;
+  actionPrefix?: string;
+  targetType?: AuditTargetType | '';
+  targetId?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface AuditPagination {
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+export interface AuditCleanupResult {
+  deletedCount: number;
+  retentionDays: number;
+  skipped?: boolean;
 }

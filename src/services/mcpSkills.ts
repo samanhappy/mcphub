@@ -1,12 +1,16 @@
 import { fromJsonSchema, ProtocolError, type Server } from '@modelcontextprotocol/server';
-import { getGroupDao } from '../dao/DaoFactory.js';
-import type { IGroup, SkillsDeliveryMode } from '../types/index.js';
-import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import {
+  resolvePublicationGroup as resolveAccessibleSkillGroup,
+  resolveRouteGroup,
+} from './publicationGroup.js';
+export { resolveAccessibleSkillGroup };
+import type { SkillsDeliveryMode } from '../types/index.js';
 import { getGroupLookupName } from '../utils/mcpRouteNames.js';
 import { RequestContextService } from './requestContextService.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { UserContextService } from './userContextService.js';
-import type { SkillPublication } from '../types/hostedSkill.js';
+import { getDataService } from './services.js';
+import type { HostedSkill } from '../types/hostedSkill.js';
 import {
   describeSkillEntry,
   findSkillSnapshot,
@@ -25,35 +29,21 @@ function resolveLookupTarget(routeGroup?: string): string | undefined {
   return getGroupLookupName(routeGroup ?? getMcpRequestGroup()) || undefined;
 }
 
-export async function resolveAccessibleSkillGroup(routeGroup?: string): Promise<IGroup | null> {
-  const target = resolveLookupTarget(routeGroup);
-  if (!target) return null;
-  const dao = getGroupDao();
-  const group =
-    (await dao.findByName(target)) ??
-    (/^[a-f0-9-]{36}$/i.test(target) ? await dao.findById(target) : null);
-  const user = UserContextService.getInstance().getCurrentUser();
-  if (
-    !group ||
-    ((group.visibility === 'private' || group.visibility === 'group') && !user) ||
-    !canAccessGroupRoute(group, user ?? undefined)
-  ) {
-    return null;
-  }
-  return group;
-}
-
 export async function getGroupSkillsDelivery(routeGroup?: string): Promise<SkillsDeliveryMode> {
-  const group = await resolveAccessibleSkillGroup(routeGroup);
+  // The route decides which delivery mode is advertised; publications stay gated by
+  // the caller's grant on the group.
+  const group = await resolveRouteGroup(routeGroup);
   return group?.skillsDelivery ?? 'native';
 }
 
 export function canServeNativeSkills(mode?: SkillsDeliveryMode): boolean {
+  const context = RequestContextService.getInstance().getRequestContext();
   return (
     mode !== 'off' &&
     mode !== 'tools' &&
     skillsAvailable() &&
-    RequestContextService.getInstance().getRequestContext()?.stateless === true
+    context?.stateless === true &&
+    !context.serverScopedKey
   );
 }
 
@@ -67,18 +57,31 @@ export function clientCanUseNativeSkills(mode: SkillsDeliveryMode): boolean {
   return Object.prototype.hasOwnProperty.call(extensions, SKILLS_EXTENSION_ID);
 }
 
+const canUserSeeSkill = (skill: HostedSkill): boolean => {
+  const user = UserContextService.getInstance().getCurrentUser();
+  if (!user || user.isAdmin) return true;
+  return getDataService().filterData([skill], user).length > 0;
+};
+
 export async function getPublicationFilter(
   routeGroup?: string,
   options?: { allowNativeOnly?: boolean },
-): Promise<(skill: SkillPublication) => boolean> {
-  if (!skillsAvailable()) return () => false;
+): Promise<(skill: HostedSkill) => boolean> {
+  if (
+    !skillsAvailable() ||
+    RequestContextService.getInstance().getRequestContext()?.serverScopedKey
+  ) {
+    return () => false;
+  }
   const target = resolveLookupTarget(routeGroup);
-  if (!target) return (skill) => skill.enabled && skill.global;
+  if (!target) return (skill) => skill.enabled && skill.global && canUserSeeSkill(skill);
   const group = await resolveAccessibleSkillGroup(routeGroup);
   if (!group || group.skillsDelivery === 'off') return () => false;
   if (options?.allowNativeOnly && group.skillsDelivery === 'tools') {
     return () => false;
   }
+  // Publication to the group is the grant: a caller authorized for the group reads
+  // every enabled Skill published to it, whatever the Skill's own visibility (#1673).
   return (skill) => skill.enabled && skill.groupIds.includes(group.id);
 }
 

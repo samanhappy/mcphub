@@ -14,6 +14,7 @@ import {
 } from '../services/userService.js';
 import type { RequestPrincipal } from '../services/authorizationService.js';
 import { validatePasswordStrength } from '../utils/passwordValidation.js';
+import { recordAuditEvent } from '../services/auditService.js';
 
 // Admin permission check middleware function
 const requireAdmin = async (req: Request, res: Response): Promise<boolean> => {
@@ -91,7 +92,18 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
   if (!(await requireAdmin(req, res))) return;
 
   try {
-    const { username, password, isAdmin, email } = req.body;
+    const { username, password, isAdmin, email, allowStdioInstall } = req.body;
+
+    if (
+      (isAdmin !== undefined && typeof isAdmin !== 'boolean') ||
+      (allowStdioInstall !== undefined && typeof allowStdioInstall !== 'boolean')
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'isAdmin and allowStdioInstall must be boolean',
+      });
+      return;
+    }
 
     if (!username || !password) {
       res.status(400).json({
@@ -122,13 +134,29 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const newUser = await createNewUser(username, password, isAdmin || false, email);
+    const newUser =
+      allowStdioInstall !== undefined
+        ? await createNewUser(username, password, isAdmin || false, email, allowStdioInstall)
+        : await createNewUser(username, password, isAdmin || false, email);
     if (!newUser) {
       res.status(400).json({
         success: false,
         message: 'Failed to create user or username already exists',
       });
       return;
+    }
+
+    if (newUser.isAdmin) {
+      await recordAuditEvent(req, {
+        action: 'user.admin.grant',
+        targetType: 'user',
+        targetId: newUser.username,
+        changedFields: ['isAdmin'],
+        detail: {
+          isAdmin: true,
+          previousIsAdmin: false,
+        },
+      });
     }
 
     const { password: _, suspendedAt: _suspendedAt, ...userData } = newUser; // Remove password from response
@@ -152,12 +180,16 @@ export const updateExistingUser = async (req: Request, res: Response): Promise<v
 
   try {
     const { username } = req.params;
-    const { isAdmin, newPassword, email, userGroups, disabled } = req.body;
+    const { isAdmin, allowStdioInstall, newPassword, email, userGroups, disabled } = req.body;
     if (
       (disabled !== undefined && typeof disabled !== 'boolean') ||
-      (isAdmin !== undefined && typeof isAdmin !== 'boolean')
+      (isAdmin !== undefined && typeof isAdmin !== 'boolean') ||
+      (allowStdioInstall !== undefined && typeof allowStdioInstall !== 'boolean')
     ) {
-      res.status(400).json({ success: false, message: 'disabled and isAdmin must be boolean' });
+      res.status(400).json({
+        success: false,
+        message: 'disabled, isAdmin, and allowStdioInstall must be boolean',
+      });
       return;
     }
     if (
@@ -184,6 +216,7 @@ export const updateExistingUser = async (req: Request, res: Response): Promise<v
     if (userGroups !== undefined)
       updateData.userGroups = [...new Set<string>(userGroups.map((name: string) => name.trim()))];
     if (isAdmin !== undefined) updateData.isAdmin = isAdmin;
+    if (allowStdioInstall !== undefined) updateData.allowStdioInstall = allowStdioInstall;
     if (email !== undefined) updateData.email = email;
     if (newPassword) {
       // Validate new password strength
@@ -207,17 +240,35 @@ export const updateExistingUser = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const updatedUser = await updateUser(
-      username,
-      updateData,
-      (req as Request & { user?: RequestPrincipal }).user,
-    );
+    let previousIsAdmin: boolean | null = null;
+    const actorPrincipal = (req as Request & { user?: RequestPrincipal }).user;
+    const updatedUser =
+      isAdmin !== undefined
+        ? await updateUser(username, updateData, actorPrincipal, {
+            onBeforeUpdate: (before) => {
+              previousIsAdmin = Boolean(before.isAdmin);
+            },
+          })
+        : await updateUser(username, updateData, actorPrincipal);
     if (!updatedUser) {
       res.status(404).json({
         success: false,
         message: 'User not found or update failed',
       });
       return;
+    }
+
+    if (isAdmin !== undefined && previousIsAdmin !== null && updatedUser.isAdmin !== previousIsAdmin) {
+      await recordAuditEvent(req, {
+        action: updatedUser.isAdmin ? 'user.admin.grant' : 'user.admin.revoke',
+        targetType: 'user',
+        targetId: username,
+        changedFields: ['isAdmin'],
+        detail: {
+          isAdmin: updatedUser.isAdmin,
+          previousIsAdmin,
+        },
+      });
     }
 
     const { password: _, suspendedAt: _suspendedAt, ...userData } = updatedUser; // Remove password from response
@@ -263,7 +314,12 @@ export const deleteExistingUser = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    const success = await deleteUser(username, currentUser);
+    let deletedWasAdmin = false;
+    const success = await deleteUser(username, currentUser, {
+      onBeforeDelete: (before) => {
+        deletedWasAdmin = Boolean(before.isAdmin);
+      },
+    });
     if (success) await deleteCredentialBindings({ username });
     if (!success) {
       res.status(400).json({
@@ -271,6 +327,19 @@ export const deleteExistingUser = async (req: Request, res: Response): Promise<v
         message: 'User not found, failed to delete, or cannot delete the last admin',
       });
       return;
+    }
+
+    if (deletedWasAdmin) {
+      await recordAuditEvent(req, {
+        action: 'user.admin.revoke',
+        targetType: 'user',
+        targetId: username,
+        changedFields: ['isAdmin'],
+        detail: {
+          isAdmin: false,
+          previousIsAdmin: true,
+        },
+      });
     }
 
     res.json({

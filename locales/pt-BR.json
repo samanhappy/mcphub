@@ -54,7 +54,16 @@
     "global": "Endpoint global",
     "requestFailed": "Falha na solicitação da habilidade.",
     "invalidDirectory": "Escolha um diretório com até 512 arquivos e tamanho total de até 16 MiB.",
-    "removeConfirm": "Remover {{name}} e os arquivos dessa habilidade?"
+    "removeConfirm": "Remover {{name}} e os arquivos dessa habilidade?",
+    "owner": "Proprietário",
+    "visibilityDescription": "Habilidades privadas são visíveis apenas para o proprietário e os administradores. Habilidades compartilhadas são visíveis para usuários e grupos selecionados. Habilidades públicas são visíveis para todos os usuários autenticados.",
+    "shareWithUsersDescription": "Os usuários selecionados podem ver e usar esta habilidade, mas não podem editá-la nem excluí-la.",
+    "noMutableGroups": "Crie um grupo de sua propriedade para publicar esta habilidade em um endpoint.",
+    "allowUserImport": "Permitir que usuários importem habilidades",
+    "allowUserImportHelp": "Permite que usuários sem privilégios administrativos importem habilidades de um diretório local, arquivo ZIP, GitHub ou skills.sh. Mesmo com a opção desativada, os proprietários podem gerenciar as habilidades existentes.",
+    "archive": "Arquivo ZIP",
+    "archiveHelp": "Envie um arquivo .zip com uma única habilidade. Se houver uma única pasta na raiz, ela será removida. O limite é de 512 arquivos e 16 MiB após a descompactação.",
+    "invalidArchive": "Escolha um arquivo .zip."
   },
   "app": {
     "title": "Painel do MCPHub",
@@ -169,7 +178,8 @@
     "passwordStrengthHint": "Use pelo menos 8 caracteres e inclua letras, números e caracteres especiais.",
     "loginWithPasskey": "Entrar com uma chave de acesso",
     "passkeyCancelled": "A entrada com a chave de acesso foi cancelada ou o tempo de espera se esgotou.",
-    "passkeyLoginFailed": "Não foi possível entrar com esta chave de acesso. Ela pode ter sido removida da sua conta."
+    "passkeyLoginFailed": "Não foi possível entrar com esta chave de acesso. Ela pode ter sido removida da sua conta.",
+    "user": "Usuário"
   },
   "server": {
     "protocolVersion": "Protocolo MCP",
@@ -451,7 +461,53 @@
     "documentationUrl": "URL da documentação",
     "documentationUrlPlaceholder": "https://docs.example.com (opcional)",
     "repositoryLink": "Repositório",
-    "documentationLink": "Documentação"
+    "documentationLink": "Documentação",
+    "graphql": {
+      "endpoint": "URL do endpoint GraphQL",
+      "inputMode": "Origem do esquema",
+      "inputModeInline": "SDL embutida",
+      "inputModePath": "Caminho do arquivo",
+      "root": "Diretório raiz",
+      "rootHelp": "Os caminhos do esquema e das operações são resolvidos neste diretório. Caminhos externos são rejeitados.",
+      "schema": "Esquema GraphQL (SDL)",
+      "schemaHelp": "Cole o documento completo do esquema usado para validar as operações.",
+      "schemaPath": "Caminho do arquivo de esquema",
+      "operations": "Operações predefinidas",
+      "operationsHelp": "Cada consulta nomeada se torna uma ferramenta. Mutações e assinaturas são rejeitadas.",
+      "addOperation": "Adicionar operação",
+      "removeOperation": "Remover operação {{index}}",
+      "operationLabel": "Operação {{index}}",
+      "operationDocument": "Documento de consulta da operação {{index}}",
+      "operationPath": "Caminho do arquivo de consulta da operação {{index}}",
+      "operationDescription": "Descrição da operação {{index}}",
+      "operationDescriptionPlaceholder": "Descrição alternativa da ferramenta (opcional)",
+      "localFilesRequireAdmin": "Somente administradores podem ler documentos de arquivos locais.",
+      "security": "Segurança do GraphQL",
+      "statsMeasuring": "Medindo a lista de ferramentas gerada…",
+      "statsSummary": "{{toolCount}} ferramentas · ~{{bytes}} de definições · ~{{tokens}} tokens",
+      "statsWarning": "Esta lista de ferramentas por si só pode se aproximar do limite de contexto de modelos comuns ou excedê-lo. Considere expor menos operações.",
+      "statsUnavailable": "Não foi possível medir as operações. Você pode continuar. O servidor fará a validação no envio."
+    },
+    "passthroughHeadersRequiresAdmin": "Somente administradores podem encaminhar cabeçalhos do solicitante.",
+    "stagingSharedRequiresAdmin": "Somente administradores podem usar a área compartilhada de preparação de arquivos.",
+    "valueVisible": "Permitir exibição",
+    "valueVisibleAfterSave": "Exibido após salvar",
+    "valueSaved": "•••• Salvo",
+    "protocolNegotiation": "Negociação de protocolo com o servidor de origem",
+    "protocolNegotiationAuto": "Automático (detectar versão compatível)",
+    "protocolNegotiationLegacy": "Apenas legado",
+    "protocolNegotiationDescription": "Escolha Automático para encaminhar solicitações de aprovação modernas do servidor de origem a clientes legados quando o isolamento por sessão estiver ativo. Por padrão, conexões que encaminham solicitações de aprovação usam a negociação legada.",
+    "typeGraphql": "GraphQL",
+    "typeGraphqlHint": "Consultas predefinidas",
+    "validationCredentialSlotPrefixInvalid": "O prefixo do valor deve conter no máximo 64 caracteres ASCII visíveis e não pode começar com espaço.",
+    "validationGraphQLEndpointRequired": "É necessário informar uma URL válida para o endpoint GraphQL.",
+    "validationGraphQLRootRequired": "É necessário informar um diretório raiz para ler o esquema de um arquivo.",
+    "validationGraphQLSchemaPathRequired": "Informe o caminho do arquivo de esquema.",
+    "validationGraphQLSchemaRequired": "Informe um documento de esquema GraphQL.",
+    "validationGraphQLOperationsRequired": "É necessário definir pelo menos uma operação.",
+    "validationGraphQLOperationRequired": "A operação {{index}} requer um documento de consulta.",
+    "validationGraphQLOperationPathRequired": "A operação {{index}} requer um caminho de arquivo.",
+    "graphqlLocalFilesRequireAdmin": "Somente administradores podem ler documentos GraphQL de arquivos locais."
   },
   "status": {
     "sleeping": "Em espera",
@@ -462,7 +518,8 @@
     "oauthRequired": "Autorização OAuth necessária",
     "clickToAuthorize": "Clique para autorizar via OAuth",
     "oauthWindowOpened": "A janela de autorização OAuth está aberta. Conclua a autorização nessa janela.",
-    "oauthClientIdHint": "Este servidor tem um ID de cliente OAuth pré-configurado. Se a autorização falhar com \"invalid redirect_uri\", remova o clientId para que o MCPHub possa registrar seu próprio cliente OAuth automaticamente."
+    "oauthClientIdHint": "Este servidor tem um ID de cliente OAuth pré-configurado. Se a autorização falhar com \"invalid redirect_uri\", remova o clientId para que o MCPHub possa registrar seu próprio cliente OAuth automaticamente.",
+    "requestScoped": "Conexão por solicitação"
   },
   "errors": {
     "general": "Ocorreu um erro",
@@ -476,7 +533,8 @@
     "failedToFetchSettings": "Falha ao carregar as configurações",
     "failedToUpdateRouteConfig": "Falha ao atualizar a configuração de rotas",
     "failedToUpdateSmartRoutingConfig": "Falha ao atualizar a configuração do roteamento inteligente",
-    "failedToUpdateBetterAuthConfig": "Falha ao atualizar a configuração do Better Auth"
+    "failedToUpdateBetterAuthConfig": "Falha ao atualizar a configuração do Better Auth",
+    "failedToUpdateRoutingConfig": "Falha ao atualizar a configuração da rota"
   },
   "common": {
     "processing": "Processando...",
@@ -529,7 +587,30 @@
     "viewAll": "Ver tudo",
     "docs": "Documentação",
     "all": "Todos",
-    "reset": "Redefinir"
+    "reset": "Redefinir",
+    "changeLanguage": "Alterar idioma",
+    "moreActions": "Mais ações",
+    "countServer_one": "servidor",
+    "countServer_few": "servidores",
+    "countServer_many": "servidores",
+    "countServer_other": "servidores",
+    "countGroup_one": "grupo",
+    "countGroup_few": "grupos",
+    "countGroup_many": "grupos",
+    "countGroup_other": "grupos",
+    "countUser_one": "usuário",
+    "countUser_few": "usuários",
+    "countUser_many": "usuários",
+    "countUser_other": "usuários",
+    "countTool_one": "ferramenta",
+    "countTool_few": "ferramentas",
+    "countTool_many": "ferramentas",
+    "countTool_other": "ferramentas",
+    "countEntry_one": "registro",
+    "countEntry_few": "registros",
+    "countEntry_many": "registros",
+    "countEntry_other": "registros",
+    "loading": "Carregando..."
   },
   "clientConfig": {
     "title": "Copiar configuração MCP",
@@ -620,7 +701,8 @@
     "capabilities": "Funcionalidades",
     "system": "Sistema",
     "account": "Conta",
-    "breadcrumb": "Caminho de navegação"
+    "breadcrumb": "Caminho de navegação",
+    "audit": "Auditoria"
   },
   "header": {
     "github": "Repositório no GitHub",
@@ -783,7 +865,11 @@
     "risk_create": "Criação",
     "risk_update": "Atualização",
     "risk_delete": "Exclusão",
-    "risk_other": "Outros / sem classificação"
+    "risk_other": "Outros / sem classificação",
+    "promptsCountLabel_one": "Prompt",
+    "promptsCountLabel_other": "Prompts",
+    "resourcesCountLabel_one": "Recurso",
+    "resourcesCountLabel_other": "Recursos"
   },
   "market": {
     "title": "Instalação local",
@@ -1009,7 +1095,11 @@
     "fileStagingStaleParamHint": "Este parâmetro deixou de ser um campo de texto no esquema de entrada da ferramenta. Selecione Nenhum para removê-lo.",
     "fileStagingRestartCwdNotice": "Ao ativar a preparação de arquivos, o servidor será reiniciado e cada processo filho stdio passará a usar o diretório de preparação do usuário que fez a chamada em vez do diretório de trabalho do hub.",
     "fileStagingSaveSuccess": "Configurações de preparação de arquivos da ferramenta atualizadas",
-    "fileStagingSaveFailed": "Falha ao atualizar as configurações de preparação de arquivos da ferramenta"
+    "fileStagingSaveFailed": "Falha ao atualizar as configurações de preparação de arquivos da ferramenta",
+    "advancedSettings": "Configurações avançadas",
+    "skipResultCompression": "Ignorar compactação do resultado",
+    "skipResultCompressionHelp": "Retorna o resultado completo desta ferramenta. Desative para usar a configuração global.",
+    "resultCompressionSaveFailed": "Não foi possível salvar a configuração de compactação do resultado"
   },
   "prompt": {
     "run": "Obter",
@@ -1467,7 +1557,54 @@
     "validationPositiveInteger": "O valor de {{field}} deve ser positivo.",
     "validationRange": "O valor de {{field}} deve ficar entre {{min}} e {{max}}.",
     "selectAtLeastOneGroupOrServer": "Selecione pelo menos um grupo ou servidor.",
-    "selectAtLeastOneExcludedGroupOrServer": "Selecione pelo menos um grupo ou servidor para excluir."
+    "selectAtLeastOneExcludedGroupOrServer": "Selecione pelo menos um grupo ou servidor para excluir.",
+    "mcpEvents": {
+      "relayUrl": "URL de retransmissão do webhook",
+      "modeOff": "Desativado",
+      "modeDirect": "Entrega direta confiável",
+      "modeRelay": "Retransmitir pelo MCPHub",
+      "title": "Eventos MCP",
+      "description": "Gerencie a entrega de webhooks e as assinaturas de eventos.",
+      "enabled": "Ativar eventos MCP",
+      "authorizationUrl": "URL de autorização de entrega",
+      "trustedServers": "Entrega de webhooks por servidor de origem",
+      "noServers": "Nenhum servidor de origem disponível.",
+      "callbackOrigins": "Origens de callback permitidas",
+      "callbackOriginsHelp": "Informe as origens HTTPS exatas, uma por linha.",
+      "chatgptCallbackOrigins": "Origens de callback do ChatGPT",
+      "chatgptCallbackOriginsHelp": "Ative a compatibilidade com o ChatGPT para estas origens HTTPS permitidas, uma por linha.",
+      "maxLifetime": "Duração máxima da assinatura (segundos)",
+      "saveRevokes": "Salvar estas configurações revoga as assinaturas ativas.",
+      "subscriptions": "Assinaturas ativas",
+      "refresh": "Atualizar",
+      "noSubscriptions": "Nenhuma assinatura ativa.",
+      "revoke": "Revogar",
+      "revokeEvent": "Revogar {{event}}",
+      "loadFailed": "Não foi possível carregar os eventos MCP.",
+      "saveFailed": "Não foi possível salvar as configurações de eventos MCP.",
+      "revokeFailed": "Não foi possível revogar a assinatura.",
+      "unavailable": "Os eventos MCP exigem uma única instância auto-hospedada."
+    },
+    "bearerKeyNamePlaceholder": "Ex.: chave de CI",
+    "bearerKeyPersonalServerScopeHint": "Esta chave pode acessar os servidores selecionados em /mcp e /mcp/{server}, dentro das permissões atuais do proprietário da chave. Os recursos integrados do hub não estão incluídos.",
+    "bearerKeySystemServerScopeHint": "Esta chave pode acessar os servidores selecionados em /mcp e /mcp/{server}. Em /mcp, apenas esses servidores ficam disponíveis.",
+    "betterAuthOidcLogoutRedirectUrl": "URL de redirecionamento após sair do OIDC",
+    "betterAuthOidcLogoutRedirectUrlDescription": "Registre a URL exata no provedor OIDC, salve e reinicie o MCPHub.",
+    "betterAuthOidcUseSuggestedLogoutRedirectUrl": "Usar URL sugerida",
+    "betterAuthOidcLogoutRedirectUrlError": "Informe uma URL HTTP ou HTTPS absoluta ou deixe este campo em branco.",
+    "googleCloudProject": "ID do projeto do Google Cloud",
+    "googleCloudLocation": "Local do Google Cloud",
+    "googleCloudAdcDescription": "Usa as credenciais padrão de aplicativo do Google, incluindo a identidade da carga de trabalho do GKE. Não é necessária uma chave de API.",
+    "toolResultCompressionAuto": "Automático",
+    "toolResultCompressionLog": "Log",
+    "toolResultCompressionSearch": "Resultados da pesquisa",
+    "toolResultCompressionDiff": "Diferenças",
+    "toolResultCompressionText": "Texto simples",
+    "auditRetentionDaysLabel": "Retenção do log de auditoria (dias)",
+    "auditRetentionDaysDescription": "Número de dias para manter eventos de auditoria de configuração e acesso no PostgreSQL (1 a 3650).",
+    "auditRetentionDaysInvalid": "O período de retenção da auditoria deve ser um número inteiro entre 1 e 3650 dias",
+    "auditRetentionUpdated": "Período de retenção da auditoria atualizado",
+    "auditRetentionUpdateFailed": "Falha ao atualizar o período de retenção da auditoria"
   },
   "mcpb": {
     "upload": "Enviar",
@@ -1575,7 +1712,18 @@
     "statsError": "Não foi possível obter as estatísticas do usuário.",
     "deleteConfirmation": "Excluir o usuário '{{username}}'? Essa ação não pode ser desfeita.",
     "confirmDelete": "Excluir usuário",
-    "deleteWarning": "Excluir o usuário '{{username}}'? Essa ação não pode ser desfeita."
+    "deleteWarning": "Excluir o usuário '{{username}}'? Essa ação não pode ser desfeita.",
+    "fetchError": "Falha ao obter informações dos usuários",
+    "allowStdioInstall": "Permitir servidores stdio",
+    "allowStdioInstallHint": "Permite que este usuário crie e gerencie seus próprios servidores stdio locais sem ter a visibilidade de um administrador.",
+    "allowStdioInstallAdminNote": "Administradores já podem criar e gerenciar servidores stdio.",
+    "allowStdioInstallWarning": "Permissão de alta confiança. Servidores stdio executam comandos locais arbitrários como o processo do MCPHub e podem acessar arquivos que esse processo consegue ler. Conceda esta permissão apenas a usuários confiáveis.",
+    "allowStdioInstallConfirm": "Entendo que servidores stdio executam comandos locais como o processo do MCPHub",
+    "allowStdioInstallConfirmRequired": "Confirme o risco de execução via stdio antes de conceder esta permissão",
+    "allowStdioInstallRevokeNotice": "Revogar esta permissão desconectará imediatamente os servidores stdio em execução deste usuário.",
+    "stdioBadge": "stdio",
+    "roleSelectPlaceholder": "Selecione uma função",
+    "roleUnavailable": "As funções estão indisponíveis no momento. Nenhuma alteração de função foi aplicada."
   },
   "api": {
     "errors": {
@@ -1630,7 +1778,10 @@
       "passkey_already_registered": "Esta chave de acesso já está cadastrada.",
       "passkey_verification_failed": "Não foi possível verificar a chave de acesso.",
       "passkey_not_found": "Chave de acesso não encontrada.",
-      "passkey_login_failed": "Não foi possível entrar com a chave de acesso."
+      "passkey_login_failed": "Não foi possível entrar com a chave de acesso.",
+      "server_error": "Erro interno do servidor",
+      "validation_failed": "Falha na validação",
+      "invalid_skill_archive": "Arquivo ZIP inválido"
     },
     "success": {
       "serverCreated": "Servidor criado.",
@@ -1645,7 +1796,8 @@
       "groupDeleted": "Grupo excluído.",
       "serverAddedToGroup": "Servidor adicionado ao grupo.",
       "serverRemovedFromGroup": "Servidor removido do grupo.",
-      "serverToolsUpdated": "Ferramentas do servidor atualizadas."
+      "serverToolsUpdated": "Ferramentas do servidor atualizadas.",
+      "login_successful": "Login realizado com sucesso"
     }
   },
   "oauthCallback": {
@@ -1672,7 +1824,9 @@
     "configurationErrorMessage": "O transporte do servidor não oferece suporte a finishAuth() do OAuth. Verifique se o servidor usa o transporte streamable-http.",
     "internalError": "Erro interno",
     "internalErrorMessage": "Ocorreu um erro inesperado ao processar o retorno do OAuth.",
-    "closeWindow": "Fechar janela"
+    "closeWindow": "Fechar janela",
+    "linkExpired": "Link de autorização expirado",
+    "linkExpiredMessage": "Este link de autorização expirou. Reconecte o servidor e autorize novamente."
   },
   "builtinPrompts": {
     "add": "Adicionar prompt",
@@ -1884,7 +2038,12 @@
     "sourceUrlMismatch": "Os valores de URL não correspondem",
     "noOtherServers": "Nenhum outro servidor tem campos de credenciais",
     "noSourcesHelp": "Para copiar, configure as credenciais pessoais em outro servidor com os mesmos campos.",
-    "deleteConfirm": "Excluir as credenciais de {{server}}? Será preciso configurá-las novamente para fazer novas solicitações."
+    "deleteConfirm": "Excluir as credenciais de {{server}}? Será preciso configurá-las novamente para fazer novas solicitações.",
+    "prefix": "Prefixo",
+    "prefixHint": "Opcional. Enviado antes do valor de cada usuário, exceto quando o valor já começa com esse prefixo.",
+    "prefixPreview": "Enviado como:",
+    "prefixPreviewValue": "valor",
+    "prefixApplied": "{{prefix}} é adicionado automaticamente. Informe o valor sem o prefixo."
   },
   "oauthApprovals": {
     "title": "Aplicativos autorizados",
@@ -1944,5 +2103,116 @@
     "insecureContext": "Para usar chaves de acesso, abra o painel pelo nome de domínio com HTTPS ou em localhost.",
     "unsupported": "Este navegador não oferece suporte a chaves de acesso.",
     "unavailable": "As chaves de acesso estão indisponíveis porque esta instalação permite apenas login único (SSO)."
+  },
+  "builtinPublication": {
+    "retry": "Tentar novamente",
+    "failed": "Não foi possível atualizar o catálogo de publicação.",
+    "title": "Publicação MCP",
+    "help": "A seleção de grupos limita apenas a publicação MCP. Usuários conectados ainda podem ler este item no painel. Sem seleção, o item não será publicado em nenhum lugar.",
+    "global": "Publicar globalmente",
+    "groupHelp": "Selecione os itens integrados para publicar pelo endpoint MCP deste grupo. Selecionar um item global restringe sua publicação a este grupo.",
+    "globalStatus": "Publicado globalmente",
+    "noResults": "Nenhum item corresponde à pesquisa.",
+    "saveFailed": "Não foi possível salvar a publicação MCP. {{message}}",
+    "partialSave": "Algumas alterações foram salvas. Não foi possível concluir a publicação MCP. {{message}}",
+    "restrict": "Restringir a este grupo"
+  },
+  "audit": {
+    "filters": {
+      "actor": "Responsável",
+      "actorPlaceholder": "Nome de usuário",
+      "actionPrefix": "Prefixo da ação",
+      "actionPrefixPlaceholder": "Ex.: server. ou key.",
+      "targetType": "Tipo de destino",
+      "allTargets": "Todos os destinos",
+      "targetId": "ID do destino",
+      "targetIdPlaceholder": "Nome do servidor, ID do grupo, ID da chave...",
+      "startDate": "Hora de início",
+      "endDate": "Hora de término",
+      "pageSize": "Por página",
+      "reset": "Redefinir",
+      "apply": "Aplicar filtros"
+    },
+    "targetTypes": {
+      "server": "Servidor",
+      "group": "Grupo",
+      "bearer_key": "Chave Bearer",
+      "user": "Usuário",
+      "system_config": "Configuração do sistema",
+      "template": "Modelo"
+    },
+    "columns": {
+      "timestamp": "Data e hora",
+      "actor": "Responsável",
+      "action": "Ação",
+      "target": "Destino",
+      "changedFields": "Campos alterados",
+      "details": "Detalhes"
+    },
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Próxima"
+    },
+    "detailModal": {
+      "title": "Detalhes do evento de auditoria",
+      "occurredAt": "Data e hora",
+      "outcome": "Resultado",
+      "actor": "Responsável",
+      "actorKeyId": "ID da chave Bearer",
+      "target": "Destino",
+      "ip": "IP de origem",
+      "requestId": "ID da solicitação",
+      "changedFields": "Campos alterados",
+      "metadata": "Metadados seguros"
+    },
+    "cleanupModal": {
+      "title": "Limpar eventos de auditoria expirados",
+      "description": "Excluir eventos de auditoria anteriores ao período de retenção especificado (padrão configurado de {{days}} dias).",
+      "daysLabel": "Dias de retenção (1 a 3650)",
+      "confirm": "Excluir eventos expirados",
+      "running": "Limpando...",
+      "daysPlaceholder": "Deixe em branco para usar o padrão configurado ({{days}} dias)"
+    },
+    "title": "Trilha de auditoria",
+    "subtitle": "Registro imutável das alterações de configuração e acesso armazenado no PostgreSQL",
+    "unavailableTitle": "Trilha de auditoria indisponível",
+    "unavailableDescription": "O registro de auditoria de configuração só está disponível quando o MCPHub usa o PostgreSQL como banco de dados.",
+    "refresh": "Atualizar",
+    "exportCsv": "Exportar CSV",
+    "exportJsonl": "Exportar JSONL",
+    "exportSuccess": "{{count}} eventos de auditoria exportados",
+    "exportTruncated": "{{count}} eventos de auditoria exportados (limite atingido, reduza o intervalo de datas para ver mais)",
+    "exportError": "Falha ao exportar eventos de auditoria",
+    "cleanup": "Limpar eventos antigos",
+    "fetchError": "Falha ao carregar eventos de auditoria",
+    "empty": "Nenhum evento de auditoria correspondente encontrado.",
+    "viewDetails": "Detalhes",
+    "paginationSummary": "Página {{page}} · {{count}} eventos exibidos",
+    "cleanupDaysInvalid": "O período de retenção deve ser um número inteiro entre 1 e 3650 dias",
+    "cleanupError": "Falha ao limpar eventos de auditoria expirados",
+    "cleanupSuccess": "{{count}} eventos de auditoria com mais de {{days}} dias excluídos",
+    "cleanupSkipped": "A limpeza de auditoria já está em execução em outro processo. Tente novamente mais tarde."
+  },
+  "userGroups": {
+    "title": "Grupos de usuários",
+    "countLabel": "grupos de usuários",
+    "add": "Adicionar grupo de usuários",
+    "empty": "Ainda não há grupos de usuários",
+    "name": "Nome",
+    "description": "Descrição",
+    "members": "Membros",
+    "manageMembers": "Membros",
+    "createTitle": "Criar grupo de usuários",
+    "editTitle": "Editar grupo de usuários",
+    "membersModalTitle": "Gerenciar membros — {{name}}",
+    "membersModalHint": "Selecione os membros manuais deste grupo de usuários. Os vínculos sincronizados externamente aparecem com indicadores e são preservados automaticamente.",
+    "confirmDelete": "Excluir grupo de usuários",
+    "deleteWarning": "Tem certeza de que deseja excluir o grupo de usuários \"{{name}}\"? Ele será removido dos usuários e recursos compartilhados.",
+    "nameRequired": "O nome do grupo de usuários é obrigatório",
+    "fetchError": "Falha ao buscar grupos de usuários",
+    "saveError": "Falha ao salvar grupo de usuários",
+    "deleteError": "Falha ao excluir grupo de usuários",
+    "membersFetchError": "Falha ao buscar membros do grupo de usuários",
+    "membersSaveError": "Falha ao salvar membros do grupo de usuários"
   }
 }

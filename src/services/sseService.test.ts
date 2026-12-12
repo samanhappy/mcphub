@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { jest } from '@jest/globals';
 import {
+  createOwnerBoundSessionId,
   handleSseConnection,
   validateBearerAuth,
   handleSseMessage,
@@ -137,6 +138,7 @@ jest.mock('@modelcontextprotocol/server', () => ({
 // Import mocked modules
 import { getMcpServer } from './mcpService.js';
 import { UserContextService } from './userContextService.js';
+import { resolveOAuthUserFromToken } from '../utils/oauthBearer.js';
 import { getBearerKeyDao, getGroupDao, getServerDao, getUserDao } from '../dao/index.js';
 
 // Helper function to update the mock system config
@@ -822,6 +824,90 @@ describe('sseService', () => {
       // Cleanup
       delete transports['group-session-id'];
     });
+
+    it('validates the follow-up POST against the protected resource recorded on the SSE GET', async () => {
+      // Regression (P1): a legacy SSE client authenticates GET /sse/:group and
+      // then posts to /messages?sessionId=... The two requests have different
+      // URLs; the POST must reuse the GET's protected-resource URI, otherwise
+      // the correctly issued token is rejected with 401.
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: '',
+          skipAuth: false,
+        },
+        enableSessionRebuild: false,
+      });
+
+      const mockResolveOAuthUserFromToken = resolveOAuthUserFromToken as jest.MockedFunction<
+        typeof resolveOAuthUserFromToken
+      >;
+      mockResolveOAuthUserFromToken.mockClear();
+      mockResolveOAuthUserFromToken.mockResolvedValue({ username: 'testuser' } as any);
+
+      // 1) Open the SSE connection. sessionId from the mocked transport is 'test-session-id'.
+      const connectReq = createMockRequest({ originalUrl: '/test/sse' });
+      const connectRes = createMockResponse();
+      await handleSseConnection(connectReq, connectRes);
+
+      const session = transports['test-session-id'];
+      expect(session).toBeDefined();
+      expect(session.resourceUri).toBe('http://localhost:3000/test/sse');
+
+      // 2) Follow-up POST hits a different path (/test/messages) with the same token.
+      const messageReq = createMockRequest({
+        originalUrl: '/test/messages',
+        query: { sessionId: 'test-session-id' },
+        headers: { authorization: 'Bearer oauth-token' },
+      });
+      const messageRes = createMockResponse();
+      await handleSseMessage(messageReq, messageRes);
+
+      // Bearer validation must use the session's resource URI, not the POST path.
+      expect(mockResolveOAuthUserFromToken).toHaveBeenCalledWith(
+        'oauth-token',
+        'http://localhost:3000/test/sse',
+      );
+      expect(messageRes.status).not.toHaveBeenCalledWith(401);
+      expect(session.transport.handlePostMessage).toHaveBeenCalledWith(messageReq, messageRes);
+
+      delete transports['test-session-id'];
+    });
+
+    it('does not reuse a legacy SSE session audience for stateless MCP bearer validation', async () => {
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: '',
+          skipAuth: false,
+        },
+      });
+      const mockResolveOAuthUserFromToken = resolveOAuthUserFromToken as jest.MockedFunction<
+        typeof resolveOAuthUserFromToken
+      >;
+      mockResolveOAuthUserFromToken.mockClear();
+      mockResolveOAuthUserFromToken.mockResolvedValue({ username: 'testuser' } as any);
+      transports['test-session-id'] = { resourceUri: 'http://localhost:3000/test/sse' } as any;
+
+      const req = createMockRequest({
+        originalUrl: '/test/mcp',
+        headers: {
+          authorization: 'Bearer oauth-token',
+          'mcp-session-id': 'test-session-id',
+        },
+      });
+      await validateBearerAuth(req, undefined, { stateless: true });
+
+      expect(mockResolveOAuthUserFromToken).toHaveBeenCalledWith(
+        'oauth-token',
+        'http://localhost:3000/test/mcp',
+      );
+      delete transports['test-session-id'];
+    });
   });
 
   describe('handleMcpPostRequest', () => {
@@ -907,7 +993,7 @@ describe('sseService', () => {
       });
     });
 
-    it('should transparently rebuild invalid session when enabled', async () => {
+    it('should transparently rebuild a missing owner-bound session when enabled', async () => {
       // Enable session rebuild for this test
       setMockSystemConfig({
         routing: {
@@ -920,16 +1006,17 @@ describe('sseService', () => {
         enableSessionRebuild: true, // Enable session rebuild
       });
 
+      const ownerBoundSessionId = createOwnerBoundSessionId({ username: 'testuser' });
       const req = createMockRequest({
         params: { group: 'test-group' },
-        headers: { 'mcp-session-id': 'invalid-session' },
+        headers: { 'mcp-session-id': ownerBoundSessionId },
         body: { method: 'someMethod' },
       });
       const res = createMockResponse();
 
       await handleMcpPostRequest(req, res);
 
-      // With session rebuild enabled, invalid sessions should be transparently rebuilt
+      // With session rebuild enabled, owner-bound sessions should be transparently rebuilt
       expect(NodeStreamableHTTPServerTransport).toHaveBeenCalled();
       const mockInstance = (
         NodeStreamableHTTPServerTransport as jest.MockedClass<
@@ -939,13 +1026,47 @@ describe('sseService', () => {
       expect(mockInstance.handleRequest).toHaveBeenCalledWith(req, res, req.body);
     });
 
+    it('requires a fresh handshake when session rebuild lacks a matching owner binding', async () => {
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: false,
+          bearerAuthKey: 'test-key',
+          skipAuth: false,
+        },
+        enableSessionRebuild: true,
+      });
+
+      for (const sessionId of [
+        'unbound-legacy-session',
+        createOwnerBoundSessionId({ username: 'different-user' }),
+      ]) {
+        const req = createMockRequest({
+          params: { group: 'test-group' },
+          headers: { 'mcp-session-id': sessionId },
+          body: { method: 'tools/list' },
+        });
+        const res = createMockResponse();
+
+        await handleMcpPostRequest(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(NodeStreamableHTTPServerTransport).not.toHaveBeenCalled();
+      }
+    });
+
     it('requires reinitialization on another replica even when session rebuild is enabled', async () => {
       const previous = process.env.MCPHUB_REPLICA_MODE;
       process.env.MCPHUB_REPLICA_MODE = 'true';
       try {
-        setMockSystemConfig({ routing: { enableGlobalRoute: true, enableBearerAuth: false }, enableSessionRebuild: true });
+        setMockSystemConfig({
+          routing: { enableGlobalRoute: true, enableBearerAuth: false },
+          enableSessionRebuild: true,
+        });
         const req = createMockRequest({
-          params: { group: 'test-group' }, headers: { 'mcp-session-id': 'other-node-session' },
+          params: { group: 'test-group' },
+          headers: { 'mcp-session-id': 'other-node-session' },
           body: { method: 'tools/list' },
         });
         const res = createMockResponse();
@@ -970,9 +1091,10 @@ describe('sseService', () => {
         enableSessionRebuild: true,
       });
 
+      const rebuiltSessionId = createOwnerBoundSessionId({ username: 'testuser' });
       const req = createMockRequest({
         params: { group: 'test-group' },
-        headers: { 'mcp-session-id': 'rebuilt-session' },
+        headers: { 'mcp-session-id': rebuiltSessionId },
         body: {
           method: 'tools/call',
           params: {
@@ -986,7 +1108,7 @@ describe('sseService', () => {
       await handleMcpPostRequest(req, res);
 
       expect(mockStreamableHTTPServerTransport._webStandardTransport.sessionId).toBe(
-        'rebuilt-session',
+        rebuiltSessionId,
       );
       expect(mockStreamableHTTPServerTransport._webStandardTransport._initialized).toBe(true);
       expect(mockStreamableHTTPServerTransport.handleRequest).toHaveBeenCalledTimes(1);
@@ -1013,9 +1135,10 @@ describe('sseService', () => {
         new Error('Server not initialized'),
       );
 
+      const brokenSessionId = createOwnerBoundSessionId({ username: 'testuser' });
       const req = createMockRequest({
         params: { group: 'test-group' },
-        headers: { 'mcp-session-id': 'broken-session' },
+        headers: { 'mcp-session-id': brokenSessionId },
         body: {
           method: 'tools/call',
           params: {
@@ -1038,7 +1161,7 @@ describe('sseService', () => {
         },
         id: null,
       });
-      expect(transports['broken-session']).toBeUndefined();
+      expect(transports[brokenSessionId]).toBeUndefined();
     });
 
     it('should return 401 when bearer auth fails', async () => {
@@ -1226,7 +1349,9 @@ describe('sseService', () => {
         ...overrides,
       });
 
-      const groupDaoFor = (groups: Record<string, { id: string; name: string; servers: string[] }>) => ({
+      const groupDaoFor = (
+        groups: Record<string, { id: string; name: string; servers: string[] }>,
+      ) => ({
         findByName: jest.fn((name: string) => Promise.resolve(groups[name] ?? null)),
         findById: jest.fn((id: string) =>
           Promise.resolve(Object.values(groups).find((group) => group.id === id) ?? null),
@@ -1401,7 +1526,7 @@ describe('sseService', () => {
       expect(res.send).toHaveBeenCalledWith('Session not found. Please reinitialize the session.');
     });
 
-    it('should transparently rebuild invalid session in handleMcpOtherRequest when enabled', async () => {
+    it('should transparently rebuild owner-bound session in handleMcpOtherRequest when enabled', async () => {
       // Enable bearer auth and session rebuild for this test
       setMockSystemConfig({
         routing: {
@@ -1414,9 +1539,13 @@ describe('sseService', () => {
         enableSessionRebuild: true, // Enable session rebuild
       });
 
+      const ownerBoundSessionId = createOwnerBoundSessionId({
+        username: 'testuser',
+        keyId: 'test-key-id',
+      });
       const req = createMockRequest({
         headers: {
-          'mcp-session-id': 'invalid-session',
+          'mcp-session-id': ownerBoundSessionId,
           authorization: 'Bearer test-key',
         },
       });
@@ -1430,6 +1559,37 @@ describe('sseService', () => {
 
       // Should attempt to handle the request (session was rebuilt)
       expect(mockStreamableHTTPServerTransport.handleRequest).toHaveBeenCalled();
+    });
+
+    it('rejects auxiliary session rebuild when owner binding is missing or mismatched', async () => {
+      setMockSystemConfig({
+        routing: {
+          enableGlobalRoute: true,
+          enableGroupNameRoute: true,
+          enableBearerAuth: true,
+          bearerAuthKey: 'test-key',
+          skipAuth: false,
+        },
+        enableSessionRebuild: true,
+      });
+
+      for (const sessionId of [
+        'unbound-auxiliary-session',
+        createOwnerBoundSessionId({ username: 'other-user', keyId: 'test-key-id' }),
+      ]) {
+        const req = createMockRequest({
+          headers: {
+            'mcp-session-id': sessionId,
+            authorization: 'Bearer test-key',
+          },
+        });
+        const res = createMockResponse();
+
+        await handleMcpOtherRequest(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(mockStreamableHTTPServerTransport.handleRequest).not.toHaveBeenCalled();
+      }
     });
 
     it('should return 401 when bearer auth fails', async () => {

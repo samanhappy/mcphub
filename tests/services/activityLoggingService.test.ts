@@ -17,31 +17,35 @@ jest.mock('../../src/utils/systemConfigCache.js', () => ({
 }));
 
 describe('ActivityLoggingService', () => {
-  it('retains policy reasons while personal credential payloads and errors are omitted', async () => {
-    const policy = {
-      decision: 'deny' as const,
-      reason: 'matching-deny',
-      policyId: 'block',
-      serverId: 'server-id',
-      groupId: 'group-id',
-    };
-    await getActivityLoggingService().logToolCall({
-      server: 'demo',
-      tool: 'write',
-      duration: 0,
-      status: 'error',
-      username: 'alice',
-      keyId: 'key-id',
-      policy,
-      hasCredentialTemplate: true,
-      input: { secret: 'never-store' },
-      errorMessage: 'never-store',
-    });
-    expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ policy, username: 'alice', keyId: 'key-id' }),
-    );
-    expect(JSON.stringify(mockCreate.mock.calls[0][0])).not.toContain('never-store');
-  });
+  it.each(['hasCredentialTemplate', 'requestScoped'] as const)(
+    'retains policy reasons while %s suppresses credential payloads and errors',
+    async (credentialFlag) => {
+      const policy = {
+        decision: 'deny' as const,
+        reason: 'matching-deny',
+        policyId: 'block',
+        serverId: 'server-id',
+        groupId: 'group-id',
+      };
+      await getActivityLoggingService().logToolCall({
+        server: 'demo',
+        tool: 'write',
+        duration: 0,
+        status: 'error',
+        username: 'alice',
+        keyId: 'key-id',
+        policy,
+        [credentialFlag]: true,
+        input: { secret: 'never-store' },
+        output: { result: 'never-store' },
+        errorMessage: 'never-store',
+      });
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ policy, username: 'alice', keyId: 'key-id' }),
+      );
+      expect(JSON.stringify(mockCreate.mock.calls[0][0])).not.toContain('never-store');
+    },
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();

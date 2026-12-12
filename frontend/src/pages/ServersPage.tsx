@@ -214,8 +214,13 @@ const ServersPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.servers.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{counts.all}</span> {t('nav.servers').toLowerCase()} ·{' '}
+            <span className="hub-num">{counts.all}</span> {t('common.countServer', { count: counts.all })} ·{' '}
             <span className="hub-num">{counts.online}</span> {t('status.online')} ·{' '}
+            {counts.requestScoped > 0 && (
+              <>
+                <span className="hub-num">{counts.requestScoped}</span> {t('status.requestScoped')} ·{' '}
+              </>
+            )}
             <span className="hub-num">{counts.issues}</span>{' '}
             {t('common.inactive') || 'issues'}
           </p>
@@ -281,6 +286,9 @@ const ServersPage: React.FC = () => {
             [
               ['all', t('common.all') || 'All', tabCounts.all],
               ['online', t('status.online'), tabCounts.online],
+              ...(counts.requestScoped > 0 || filter === 'requestScoped'
+                ? [['requestScoped', t('status.requestScoped'), tabCounts.requestScoped]]
+                : []),
               ['issues', t('common.inactive') || 'Issues', tabCounts.issues],
               ['disabled', t('pages.dashboard.disabledServers') || 'Disabled', tabCounts.disabled],
             ] as [ServerFilter, string, number][]

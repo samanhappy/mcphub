@@ -22,6 +22,8 @@ import {
   type CodeSandboxRunRequest,
   type CodeSandboxRunResult,
   type CodeSandboxRunner,
+  type CodeSandboxToolCallOptions,
+  type CodeSearchOptions,
 } from './types.js';
 
 export const resolvePackageFileUrl = (specifier: string): string => {
@@ -128,6 +130,24 @@ const port = parentPort;
     return parsed.value;
   };
 
+  // Error kinds the bridge rejects with (carried in the guest error's name), plus the worker's own
+  // kinds, so an uncaught sandbox error keeps its documented kind.
+  const GUEST_ERROR_KINDS = [
+    'timeout',
+    'cpu_timeout',
+    'memory_limit',
+    'call_budget_exceeded',
+    'source_too_large',
+    'output_too_large',
+    'tool_result_too_large',
+    'tool_timeout',
+    'concurrency_limit',
+    'unauthorized',
+    'readonly_violation',
+    'elicitation_unsupported',
+    'disabled',
+  ];
+
   const classifyGuestError = (errObj) => {
     if (cpuTimedOut) {
       return { kind: 'cpu_timeout', message: 'Script exceeded CPU time limit (' + cpuTimeoutMs + 'ms)' };
@@ -138,6 +158,15 @@ const port = parentPort;
         ? errObj.message
         : String(errObj);
 
+    // Bridge rejections arrive as guest errors named after their sandbox error kind. Preserve
+    // that kind when the script does not catch it, so the documented taxonomy holds instead of
+    // collapsing every uncaught sandbox error into a generic runtime_error. This must run before
+    // the message heuristics below: bridge messages embed tool names, so a tool called e.g.
+    // 'ops-list_interrupted_jobs' would otherwise turn a tool_timeout into a cpu_timeout. Real
+    // CPU interrupts are already identified by the cpuTimedOut flag above.
+    if (GUEST_ERROR_KINDS.indexOf(name) !== -1) {
+      return { kind: name, message: message || name };
+    }
     if (/out of memory|memory limit/i.test(message) || name === 'InternalError' && /memory/i.test(message)) {
       return { kind: 'memory_limit', message: 'Script exceeded memory limit (' + memoryLimitMb + 'MB)' };
     }
@@ -257,10 +286,11 @@ const port = parentPort;
     const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
     return sendRpc('search', { query, options });
   });
-  const callFn = vm.newFunction('call', (toolNameHandle, argsHandle) => {
+  const callFn = vm.newFunction('call', (toolNameHandle, argsHandle, optionsHandle) => {
     const toolName = toolNameHandle ? vm.dump(toolNameHandle) : undefined;
     const args = argsHandle ? vm.dump(argsHandle) : undefined;
-    return sendRpc('call', { toolName, args });
+    const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
+    return sendRpc('call', { toolName, args, options });
   });
   vm.setProp(toolsObj, 'search', searchFn);
   vm.setProp(toolsObj, 'call', callFn);
@@ -489,17 +519,10 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
               let value: unknown;
               if (msg.method === 'search') {
                 const query = typeof msg.payload?.query === 'string' ? msg.payload.query : '';
-                const rawOptions = msg.payload?.options;
-                const options =
-                  rawOptions && typeof rawOptions === 'object'
-                    ? {
-                        limit:
-                          typeof (rawOptions as Record<string, unknown>).limit === 'number'
-                            ? ((rawOptions as Record<string, unknown>).limit as number)
-                            : undefined,
-                      }
-                    : undefined;
-                value = await bridge.search(query, options);
+                value = await bridge.search(
+                  query,
+                  msg.payload?.options as CodeSearchOptions | undefined,
+                );
               } else {
                 const toolName =
                   typeof msg.payload?.toolName === 'string' ? msg.payload.toolName : '';
@@ -507,7 +530,13 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
                   msg.payload?.args && typeof msg.payload.args === 'object'
                     ? (msg.payload.args as Record<string, unknown>)
                     : undefined;
-                value = await bridge.call(toolName, args);
+                // Pass per-call options through unvalidated; the bridge validates them so
+                // a bad value surfaces as a catchable guest error rather than a dropped knob.
+                const options =
+                  msg.payload?.options && typeof msg.payload.options === 'object'
+                    ? (msg.payload.options as CodeSandboxToolCallOptions)
+                    : undefined;
+                value = await bridge.call(toolName, args, options);
               }
               if (!settled) {
                 worker.postMessage({ type: 'rpc_reply', rpcId: msg.rpcId, ok: true, value });

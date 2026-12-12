@@ -1,3 +1,4 @@
+import BuiltinPublicationFields from '@/components/BuiltinPublicationFields';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BuiltinResource } from '@/types';
@@ -6,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Edit, Trash, Plus, FileText, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 // Form dialog for creating/editing a built-in resource
 interface ResourceFormDialogProps {
@@ -24,6 +26,7 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
   const [description, setDescription] = useState(resource?.description || '');
   const [mimeType, setMimeType] = useState(resource?.mimeType || 'text/plain');
   const [content, setContent] = useState(resource?.content || '');
+  const [groupIds, setGroupIds] = useState<string[] | null>(resource?.groupIds ?? null);
   const [enabled, setEnabled] = useState(resource?.enabled !== false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -47,6 +50,7 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
         description: description.trim() || undefined,
         mimeType: mimeType.trim() || 'text/plain',
         content,
+        ...(groupIds !== (resource?.groupIds ?? null) && { groupIds }),
         enabled,
       });
       if (!result.success) {
@@ -74,6 +78,7 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
           )}
 
           <div className="space-y-5">
+            <BuiltinPublicationFields value={groupIds} onChange={setGroupIds} />
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 {t('builtinResources.uri')} <span className="text-red-500">*</span>
@@ -146,16 +151,18 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
               />
             </div>
 
-            <div className="flex items-center pt-2">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2.5 pt-2">
+              <Switch
                 id="enabled"
+                size="compact"
                 checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                onCheckedChange={setEnabled}
                 disabled={isSubmitting}
               />
-              <label htmlFor="enabled" className="ml-2 block text-sm text-gray-700 dark:text-gray-300">
+              <label
+                htmlFor="enabled"
+                className="block cursor-pointer text-sm text-gray-700 dark:text-gray-300"
+              >
                 {t('builtinResources.enabled')}
               </label>
             </div>
@@ -243,7 +250,8 @@ const ResourcesPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.resources.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{resources.length}</span> {t('nav.resources').toLowerCase()}
+            <span className="hub-num">{resources.length}</span>{' '}
+            {t('groups.resourcesCountLabel', { count: resources.length })}
           </p>
         </div>
         {isAdmin && (

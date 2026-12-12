@@ -1,10 +1,23 @@
+import type { ComponentType } from 'react';
+import {
+  getFrontendExtensionNavItems,
+  type FrontendExtensionAccessCheck,
+  type FrontendExtensionIconProps,
+} from '../extensions/registry';
 import {
   canManageSkills,
   canManageUsers,
   canViewActivity,
+  canViewAudit,
+  canViewGroups,
+  canViewMarket,
+  canViewPrompts,
+  canViewResources,
+  canViewServers,
   canViewSystemLogs,
   type NavigationUser,
 } from './navigationPermissions';
+import type { CapabilityMap } from '../services/capabilityService';
 
 export type NavSectionId = 'workspace' | 'capabilities' | 'system';
 
@@ -18,19 +31,27 @@ export type NavIconId =
   | 'skills'
   | 'users'
   | 'activity'
+  | 'audit'
   | 'logs'
   | 'settings'
   | 'credentials'
   | 'passkeys'
   | 'oauthApplications'
-  | 'changePassword';
+  | 'changePassword'
+  | 'extension';
 
 export type NavAccessRule =
   | 'authenticated'
+  | 'viewServers'
+  | 'viewGroups'
+  | 'viewMarket'
+  | 'viewPrompts'
+  | 'viewResources'
   | 'manageUsers'
   | 'manageSkills'
   | 'viewLogs'
-  | 'viewActivity';
+  | 'viewActivity'
+  | 'viewAudit';
 
 export interface NavItemMeta {
   id: string;
@@ -40,6 +61,10 @@ export interface NavItemMeta {
   end?: boolean;
   access: NavAccessRule;
   badgeKey?: 'servers' | 'groups';
+  /** Custom icon supplied by a frontend extension; overrides `icon` when set. */
+  iconComponent?: ComponentType<FrontendExtensionIconProps>;
+  /** Additional visibility check supplied by a frontend extension. */
+  canAccess?: FrontendExtensionAccessCheck;
 }
 
 export interface NavSectionMeta {
@@ -58,7 +83,9 @@ export interface AccountMenuItemMeta {
 
 export interface NavAccessContext {
   user: NavigationUser;
+  capabilities?: CapabilityMap | null;
   activityAvailable?: boolean;
+  auditAvailable?: boolean;
 }
 
 export interface BreadcrumbItem {
@@ -84,7 +111,7 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/servers',
         labelKey: 'nav.servers',
         icon: 'servers',
-        access: 'authenticated',
+        access: 'viewServers',
         badgeKey: 'servers',
       },
       {
@@ -92,7 +119,7 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/groups',
         labelKey: 'nav.groups',
         icon: 'groups',
-        access: 'authenticated',
+        access: 'viewGroups',
         badgeKey: 'groups',
       },
       {
@@ -100,7 +127,7 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/market',
         labelKey: 'nav.market',
         icon: 'market',
-        access: 'authenticated',
+        access: 'viewMarket',
       },
     ],
   },
@@ -113,14 +140,14 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         path: '/prompts',
         labelKey: 'nav.prompts',
         icon: 'prompts',
-        access: 'authenticated',
+        access: 'viewPrompts',
       },
       {
         id: 'resources',
         path: '/resources',
         labelKey: 'nav.resources',
         icon: 'resources',
-        access: 'authenticated',
+        access: 'viewResources',
       },
       {
         id: 'skills',
@@ -148,6 +175,13 @@ export const SIDEBAR_SECTIONS: NavSectionMeta[] = [
         labelKey: 'nav.activity',
         icon: 'activity',
         access: 'viewActivity',
+      },
+      {
+        id: 'audit',
+        path: '/audit',
+        labelKey: 'nav.audit',
+        icon: 'audit',
+        access: 'viewAudit',
       },
       {
         id: 'logs',
@@ -201,22 +235,125 @@ export const canAccessNavRule = (rule: NavAccessRule, context: NavAccessContext)
   switch (rule) {
     case 'authenticated':
       return true;
+    case 'viewServers':
+      return canViewServers(context.user, context.capabilities);
+    case 'viewGroups':
+      return canViewGroups(context.user, context.capabilities);
+    case 'viewMarket':
+      return canViewMarket(context.user, context.capabilities);
+    case 'viewPrompts':
+      return canViewPrompts(context.user, context.capabilities);
+    case 'viewResources':
+      return canViewResources(context.user, context.capabilities);
     case 'manageUsers':
-      return canManageUsers(context.user);
+      return canManageUsers(context.user, context.capabilities);
     case 'manageSkills':
-      return canManageSkills(context.user);
+      return canManageSkills(context.user, context.capabilities);
     case 'viewLogs':
-      return canViewSystemLogs(context.user);
+      return canViewSystemLogs(context.user, context.capabilities);
     case 'viewActivity':
-      return Boolean(context.activityAvailable) && canViewActivity(context.user);
+      return (
+        Boolean(context.activityAvailable) && canViewActivity(context.user, context.capabilities)
+      );
+    case 'viewAudit':
+      return Boolean(context.auditAvailable) && canViewAudit(context.user, context.capabilities);
+  }
+};
+
+const BUILT_IN_SIDEBAR_IDS = new Set(
+  SIDEBAR_SECTIONS.flatMap((section) => section.items.map((item) => item.id)),
+);
+const BUILT_IN_SIDEBAR_PATHS = new Set(
+  SIDEBAR_SECTIONS.flatMap((section) => section.items.map((item) => item.path)),
+);
+
+/**
+ * Returns extension navigation items for one section, sorted by `order` and
+ * excluding any item that collides with a built-in entry.
+ */
+const getExtensionSectionItems = (
+  sectionId: NavSectionId,
+): Array<{ item: NavItemMeta; after?: string }> =>
+  getFrontendExtensionNavItems()
+    .filter(
+      (item) =>
+        item.section === sectionId &&
+        !BUILT_IN_SIDEBAR_IDS.has(item.id) &&
+        !BUILT_IN_SIDEBAR_PATHS.has(item.path),
+    )
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0) || a.index - b.index)
+    .map(({ item }) => ({
+      item: {
+        id: item.id,
+        path: item.path,
+        labelKey: item.labelKey,
+        icon: 'extension' as const,
+        iconComponent: item.icon,
+        end: item.end,
+        access: 'authenticated' as const,
+        canAccess: item.canAccess,
+      },
+      after: item.after,
+    }));
+
+/**
+ * Built-in sidebar sections merged with registered extension items. An item
+ * that names a built-in anchor is inserted directly after it; every other
+ * extension item follows the built-in items of the section.
+ */
+export const getSidebarSections = (): NavSectionMeta[] =>
+  SIDEBAR_SECTIONS.map((section) => {
+    const anchored = new Map<string, NavItemMeta[]>();
+    const unanchored: NavItemMeta[] = [];
+
+    for (const { item, after } of getExtensionSectionItems(section.id)) {
+      if (after && section.items.some((candidate) => candidate.id === after)) {
+        const group = anchored.get(after);
+        if (group) {
+          group.push(item);
+        } else {
+          anchored.set(after, [item]);
+        }
+        continue;
+      }
+      unanchored.push(item);
+    }
+
+    const items: NavItemMeta[] = [];
+    for (const item of section.items) {
+      items.push(item);
+      const group = anchored.get(item.id);
+      if (group) {
+        items.push(...group);
+      }
+    }
+
+    return { ...section, items: [...items, ...unanchored] };
+  });
+
+const canAccessNavItem = (item: NavItemMeta, context: NavAccessContext): boolean => {
+  if (!canAccessNavRule(item.access, context)) {
+    return false;
+  }
+  if (!item.canAccess) {
+    return true;
+  }
+  try {
+    return item.canAccess(context.user, context.capabilities);
+  } catch {
+    // Fail closed when an extension visibility check throws.
+    return false;
   }
 };
 
 export const getVisibleSidebarSections = (context: NavAccessContext): NavSectionMeta[] =>
-  SIDEBAR_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter((item) => canAccessNavRule(item.access, context)),
-  })).filter((section) => section.items.length > 0);
+  getSidebarSections()
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canAccessNavItem(item, context)),
+    }))
+    .filter((section) => section.items.length > 0);
 
 const ACCOUNT_ROUTE_PREFIXES = ACCOUNT_MENU_ITEMS.map((item) => item.matchPath).filter(
   (matchPath): matchPath is string => Boolean(matchPath),
@@ -224,8 +361,6 @@ const ACCOUNT_ROUTE_PREFIXES = ACCOUNT_MENU_ITEMS.map((item) => item.matchPath).
 
 export const isAccountRoute = (pathname: string): boolean =>
   ACCOUNT_ROUTE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-
-const ALL_SIDEBAR_ITEMS = SIDEBAR_SECTIONS.flatMap((section) => section.items);
 
 export const resolveBreadcrumbs = (
   pathname: string,
@@ -261,10 +396,12 @@ export const resolveBreadcrumbs = (
     return [{ label: rootLabel, to: '/' }, { label: translate('nav.market') }];
   }
 
-  const matchedItem = ALL_SIDEBAR_ITEMS.find(
-    (item) =>
-      item.path !== '/' && (pathname === item.path || pathname.startsWith(`${item.path}/`)),
-  );
+  const matchedItem = getSidebarSections()
+    .flatMap((section) => section.items)
+    .find(
+      (item) =>
+        item.path !== '/' && (pathname === item.path || pathname.startsWith(`${item.path}/`)),
+    );
   if (matchedItem) {
     return [{ label: rootLabel, to: '/' }, { label: translate(matchedItem.labelKey) }];
   }

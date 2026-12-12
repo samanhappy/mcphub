@@ -3,6 +3,13 @@ import { Request } from 'express';
 import ipaddr from 'ipaddr.js';
 import type { BearerKeyKind } from '../types/index.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
+import type { RequestScopedGrantSet } from './requestScopedRuntime.js';
+import type { McpEventsRequestAuthorization } from './mcpEventsService.js';
+import type {
+  AuthMethod,
+  AuthorizationRouteKind,
+  VerifiedActor,
+} from './authorization/types.js';
 
 /**
  * Request context interface for MCP request handling
@@ -13,6 +20,7 @@ export interface RequestContext {
   /** Set only after HTTP authentication and modern-protocol classification. */
   clientStateScope?: string;
   stateless?: boolean;
+  eventsAuthorization?: McpEventsRequestAuthorization;
   /** Per-request client capabilities declared by 2026-07-28 stateless clients. */
   clientCapabilities?: unknown;
   userAgent?: string;
@@ -24,7 +32,19 @@ export interface RequestContext {
   keyKind?: BearerKeyKind;
   /** Server names hidden from a system bearer key with accessType 'exclude'. */
   excludedServers?: string[];
+  /** Set when the request is bounded to a bearer key's explicit server allowlist. */
+  serverScopedKey?: boolean;
   hostedAuth?: HostedAuthContext;
+  /** Opaque per-strategy grants derived from a verified inbound token. */
+  requestScopedGrants?: RequestScopedGrantSet;
+  /** Verified authentication method for the current request. */
+  authMethod?: AuthMethod;
+  /** Non-sensitive verified calling client/actor metadata (never raw tokens). */
+  verifiedActor?: VerifiedActor;
+  /** Route classification for unified authorization context. */
+  routeKind?: AuthorizationRouteKind;
+  /** Per-request authorization snapshot memoization store. */
+  authorizationMemo?: Map<string, unknown>;
 }
 
 const normalizeRemoteAddress = (remoteAddress?: string): string | undefined => {
@@ -74,8 +94,9 @@ export class RequestContextService {
   }
 
   private cloneRequestContext(context: RequestContext): RequestContext {
+    const { authorizationMemo: _ignoredMemo, ...rest } = context;
     return {
-      ...context,
+      ...rest,
       headers: { ...context.headers },
       remoteAddress: normalizeRemoteAddress(context.remoteAddress),
     };
@@ -273,5 +294,70 @@ export class RequestContextService {
 
   public getHostedAuthContext(): HostedAuthContext | undefined {
     return this.getRequestContext()?.hostedAuth;
+  }
+
+  public setAuthMethod(authMethod?: AuthMethod): void {
+    const requestContext = this.getRequestContext();
+    if (requestContext) {
+      requestContext.authMethod = authMethod;
+    }
+  }
+
+  public getAuthMethod(): AuthMethod | undefined {
+    return this.getRequestContext()?.authMethod;
+  }
+
+  public setVerifiedActor(actor?: VerifiedActor): void {
+    const requestContext = this.getRequestContext();
+    if (requestContext) {
+      requestContext.verifiedActor = actor;
+    }
+  }
+
+  public getVerifiedActor(): VerifiedActor | undefined {
+    return this.getRequestContext()?.verifiedActor;
+  }
+
+  public setRouteKind(routeKind?: AuthorizationRouteKind): void {
+    const requestContext = this.getRequestContext();
+    if (requestContext) {
+      requestContext.routeKind = routeKind;
+    }
+  }
+
+  public getRouteKind(): AuthorizationRouteKind | undefined {
+    return this.getRequestContext()?.routeKind;
+  }
+
+  public getAuthorizationMemo(): Map<string, unknown> | undefined {
+    const requestContext = this.getRequestContext();
+    if (!requestContext) {
+      return undefined;
+    }
+    if (!requestContext.authorizationMemo) {
+      requestContext.authorizationMemo = new Map();
+    }
+    return requestContext.authorizationMemo;
+  }
+
+  public clearAuthorizationMemo(): void {
+    const requestContext = this.getRequestContext();
+    requestContext?.authorizationMemo?.clear();
+  }
+
+  public runWithFreshAuthorizationMemo<T>(callback: () => T): T;
+  public runWithFreshAuthorizationMemo<T>(callback: () => Promise<T>): Promise<T>;
+  public runWithFreshAuthorizationMemo<T>(callback: () => T | Promise<T>): T | Promise<T> {
+    const current = this.getRequestContext();
+    if (!current) {
+      return callback();
+    }
+    return this.asyncLocalStorage.run(
+      {
+        ...current,
+        authorizationMemo: new Map(),
+      },
+      callback,
+    );
   }
 }

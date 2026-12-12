@@ -6,10 +6,19 @@ import {
   withPersonalOAuthLock,
 } from './personalOAuthService.js';
 import { getServerDao } from '../dao/DaoFactory.js';
+import {
+  authorizeRequestScopedAccess,
+  findRequestScopedStrategy,
+  isRequestScopedTarget,
+  type RequestScopedCredential,
+  type RequestScopedGrantSet,
+  type RequestScopedOperation,
+} from './requestScopedRuntime.js';
 import { credentialBindingEvents, resolveCredentialBinding } from './credentialBindingService.js';
 import { authorizationService, type RequestPrincipal } from './authorizationService.js';
 import { CredentialBindingError, hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
+import { setLongTimeout } from '../utils/longTimeout.js';
 import type { CapabilityScope } from './capabilitySnapshotService.js';
 import type { ServerConfig, ServerInfo, Tool } from '../types/index.js';
 
@@ -51,8 +60,9 @@ export class PrincipalRuntimeService {
       name: string,
       config: ServerConfig,
       scope?: CapabilityScope,
+      credential?: RequestScopedCredential,
     ) => Promise<ServerInfo>,
-    private readonly close: (info: ServerInfo) => void,
+    private readonly close: (info: ServerInfo) => void | Promise<void>,
     private readonly restoreTools?: (
       name: string,
       config: ServerConfig,
@@ -80,6 +90,78 @@ export class PrincipalRuntimeService {
       clearTimeout(entry.timer);
       this.entries.delete(key);
       void entry.promise.then((info) => this.close(info)).catch(() => undefined);
+    }
+  }
+
+  /** Connects a request-scoped server with a credential minted for this request alone. */
+  async acquireRequestScoped(
+    serverName: string,
+    principal: RequestPrincipal,
+    grants: RequestScopedGrantSet | undefined,
+    signal: AbortSignal | undefined,
+    operation: RequestScopedOperation = 'tool',
+  ): Promise<{ info: ServerInfo; release: () => void | Promise<void> }> {
+    const definition = await getServerDao().findById(serverName);
+    if (
+      !definition ||
+      definition.enabled === false ||
+      hasPersonalAuthentication(definition) ||
+      !authorizationService.can('server.invoke', definition, principal)
+    ) {
+      throw new CredentialBindingError('Request-scoped access denied');
+    }
+
+    const definitionSnapshot = JSON.stringify(definition);
+    const expandedDefinition = await expandServerConfig(definition);
+    const rawTarget = isRequestScopedTarget(definition);
+    const expandedStrategy = findRequestScopedStrategy(expandedDefinition);
+    const rawStrategy = findRequestScopedStrategy(definition);
+    if (
+      expandedDefinition.type !== 'streamable-http' ||
+      !expandedDefinition.url ||
+      hasPersonalAuthentication(expandedDefinition) ||
+      !expandedStrategy ||
+      (rawTarget && rawStrategy?.id !== expandedStrategy.id)
+    ) {
+      throw new CredentialBindingError('Request-scoped access denied');
+    }
+
+    const credential = await authorizeRequestScopedAccess(
+      serverName,
+      expandedDefinition,
+      principal,
+      grants,
+      signal,
+      operation,
+    );
+    const beforeConnect = await getServerDao().findById(serverName);
+    if (
+      credential.signal.aborted ||
+      credential.expiresAt <= Date.now() ||
+      !beforeConnect ||
+      beforeConnect.enabled === false ||
+      JSON.stringify(beforeConnect) !== definitionSnapshot ||
+      !authorizationService.can('server.invoke', beforeConnect, principal)
+    ) {
+      throw new CredentialBindingError('Request-scoped target configuration changed');
+    }
+    const info = await this.connect(serverName, expandedDefinition, undefined, credential);
+    try {
+      const afterConnect = await getServerDao().findById(serverName);
+      if (
+        credential.signal.aborted ||
+        credential.expiresAt <= Date.now() ||
+        !afterConnect ||
+        afterConnect.enabled === false ||
+        JSON.stringify(afterConnect) !== definitionSnapshot ||
+        !authorizationService.can('server.invoke', afterConnect, principal)
+      ) {
+        throw new CredentialBindingError('Request-scoped target configuration changed');
+      }
+      return { info, release: () => this.close(info) };
+    } catch (error) {
+      await this.close(info);
+      throw error;
     }
   }
 
@@ -229,7 +311,7 @@ export class PrincipalRuntimeService {
           definition.idleTimeoutMs && definition.idleTimeoutMs > 0
             ? definition.idleTimeoutMs
             : 300_000;
-        held.timer = setTimeout(() => {
+        const shutDownIdle = () => {
           const info = held.info;
           this.invalidate({ serverName, username: principal.username });
           if (info?.status !== 'connected' || !info.config) return;
@@ -266,8 +348,11 @@ export class PrincipalRuntimeService {
             const oldest = this.idleCatalogs.keys().next().value;
             if (oldest !== undefined) this.idleCatalogs.delete(oldest);
           }
-        }, idleMs);
-        held.timer.unref?.();
+        };
+        setLongTimeout(shutDownIdle, idleMs, (timer) => {
+          held.timer = timer;
+          timer.unref?.();
+        });
       }
     };
     try {

@@ -1,6 +1,10 @@
 import { Request, Response } from 'express';
 import { ApiResponse, Tool } from '../types/index.js';
-import { getSmartRoutingConfig, type SmartRoutingConfig } from '../utils/smartRouting.js';
+import {
+  getSmartRoutingConfig,
+  persistedEmbeddingModel,
+  type SmartRoutingConfig,
+} from '../utils/smartRouting.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
 import { logger } from '../utils/logger.js';
@@ -24,14 +28,8 @@ import {
  * persisted with. Mirrors the resolution in vectorSearchService.saveToolsAsVectorEmbeddings
  * so the reported model matches what is actually written to vector_embeddings.
  */
-const resolvePersistedEmbeddingModel = (
-  config: SmartRoutingConfig,
-): string | null => {
-  const provider = config.embeddingProvider || 'openai';
-  if (provider === 'azure_openai') {
-    return config.azureOpenaiEmbeddingModel?.trim() || 'text-embedding-3-small';
-  }
-  return config.embeddingModel?.trim() || null;
+const resolvePersistedEmbeddingModel = (config: SmartRoutingConfig): string | null => {
+  return persistedEmbeddingModel(config) || null;
 };
 
 /**
@@ -141,10 +139,7 @@ let reindexInFlight = false;
  * `settings:smart_routing` permission, and the snapshot exposes global
  * operational state (database configuration, index coverage).
  */
-export const getSmartRoutingPerformance = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const getSmartRoutingPerformance = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAdmin(req, res))) return;
 
   try {
@@ -154,8 +149,7 @@ export const getSmartRoutingPerformance = async (
     // Only reach into the database when smart routing is enabled and a DB URL
     // is configured; otherwise report the disabled/unconfigured state as-is.
     const dbAvailable =
-      smartRoutingConfig.enabled &&
-      Boolean(smartRoutingConfig.dbUrl || process.env.DB_URL);
+      smartRoutingConfig.enabled && Boolean(smartRoutingConfig.dbUrl || process.env.DB_URL);
 
     let vectorStore: Awaited<ReturnType<typeof queryVectorStoreStats>> = null;
     if (dbAvailable) {
@@ -193,9 +187,7 @@ export const getSmartRoutingPerformance = async (
     const indexedServerSet = new Set(
       (vectorStore?.byServer ?? []).map((entry) => entry.serverName),
     );
-    const missingIndexServers = enabledServerNames.filter(
-      (name) => !indexedServerSet.has(name),
-    );
+    const missingIndexServers = enabledServerNames.filter((name) => !indexedServerSet.has(name));
 
     const provider = smartRoutingConfig.embeddingProvider || 'openai';
     const data = {
@@ -242,7 +234,9 @@ export const getSmartRoutingPerformance = async (
     res.json(response);
   } catch (error) {
     logger.error('Failed to collect smart routing performance stats:', error);
-    res.status(500).json({ success: false, message: 'Failed to collect smart routing performance stats' });
+    res
+      .status(500)
+      .json({ success: false, message: 'Failed to collect smart routing performance stats' });
   }
 };
 
@@ -250,10 +244,7 @@ export const getSmartRoutingPerformance = async (
  * Usernames holding a personal credential binding for a server, ordered with
  * the server owner first so indexing favours the account that defines it.
  */
-const listBindingUsernames = async (
-  serverName: string,
-  owner?: string,
-): Promise<string[]> => {
+const listBindingUsernames = async (serverName: string, owner?: string): Promise<string[]> => {
   try {
     const usernames = await getCredentialBindingDao().listUsernames(serverName);
     const unique = [
@@ -303,9 +294,7 @@ const collectToolsForPrincipals = async (
       }
       principals.push(username);
     } catch (error: any) {
-      errors.push(
-        `${username}: ${error?.message ? String(error.message) : 'unknown error'}`,
-      );
+      errors.push(`${username}: ${error?.message ? String(error.message) : 'unknown error'}`);
     }
   }
 
@@ -332,10 +321,7 @@ const collectToolsForPrincipals = async (
  * Admin-only, and serialized: it clears a global table and spends embedding
  * quota, so a second concurrent call is answered with 409.
  */
-export const reindexSmartRouting = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
+export const reindexSmartRouting = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAdmin(req, res))) return;
 
   if (reindexInFlight) {

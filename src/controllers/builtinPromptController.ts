@@ -2,14 +2,35 @@ import { Request, Response } from 'express';
 import { ApiResponse, BuiltinPrompt } from '../types/index.js';
 import { getBuiltinPromptDao } from '../dao/index.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
+import {
+  filterVisibleBuiltinItems,
+  presentVisibleBuiltinItem,
+  validPublicationGroups,
+} from '../services/builtinPublication.js';
+import { broadcastPromptListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
+import { getContentPolicy } from '../services/mcpContentPolicy.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 
 /**
- * List all built-in prompts
+ * List built-in prompts visible to the requesting user
  */
-export const listBuiltinPrompts = async (_req: Request, res: Response): Promise<void> => {
+export const listBuiltinPrompts = async (req: Request, res: Response): Promise<void> => {
   try {
-    const prompts = await getBuiltinPromptDao().findAll();
+    const prompts = await withDashboardContentContext(req, async () => {
+      const visible = await filterVisibleBuiltinItems(
+        await getBuiltinPromptDao().findAll(),
+        (req as any).user,
+      );
+      const policy = await getContentPolicy('');
+      const target = (prompt: BuiltinPrompt) => ({ id: prompt.id, name: prompt.name });
+      // Configuration lists contain templates, not just discovery metadata.
+      return policy.filter(
+        'prompt.get',
+        await policy.filter('prompt.discover', visible, target),
+        target,
+      );
+    });
     const response: ApiResponse<BuiltinPrompt[]> = {
       success: true,
       data: prompts,
@@ -30,7 +51,17 @@ export const listBuiltinPrompts = async (_req: Request, res: Response): Promise<
 export const getBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const prompt = await getBuiltinPromptDao().findById(id);
+    const prompt = await withDashboardContentContext(req, async () => {
+      const visible = await presentVisibleBuiltinItem(
+        await getBuiltinPromptDao().findById(id),
+        (req as any).user,
+      );
+      if (!visible) return null;
+      const policy = await getContentPolicy('');
+      return (await policy.authorize('prompt.get', { id: visible.id, name: visible.name }))
+        ? visible
+        : null;
+    });
     if (!prompt) {
       res.status(404).json({ success: false, message: 'Built-in prompt not found' });
       return;
@@ -52,6 +83,10 @@ export const getBuiltinPrompt = async (req: Request, res: Response): Promise<voi
 export const createBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAdmin(req, res))) return;
   try {
+    if (!(await validPublicationGroups(req.body.groupIds))) {
+      res.status(400).json({ success: false, message: 'Invalid publication group IDs' });
+      return;
+    }
     const { name, title, description, template, arguments: args, enabled } = req.body;
     if (!name || !template) {
       res.status(400).json({ success: false, message: 'name and template are required' });
@@ -63,9 +98,11 @@ export const createBuiltinPrompt = async (req: Request, res: Response): Promise<
       description,
       template,
       arguments: args,
+      groupIds: req.body.groupIds,
       enabled: enabled !== false,
     });
     const response: ApiResponse<BuiltinPrompt> = { success: true, data: prompt };
+    broadcastPromptListChanged();
     res.status(201).json(response);
   } catch (error) {
     logger.error('Error creating built-in prompt:', error);
@@ -84,12 +121,17 @@ export const updateBuiltinPrompt = async (req: Request, res: Response): Promise<
   if (!(await requireAdmin(req, res))) return;
   try {
     const { id } = req.params;
+    if (!(await validPublicationGroups(req.body.groupIds))) {
+      res.status(400).json({ success: false, message: 'Invalid publication group IDs' });
+      return;
+    }
     const updates = req.body;
     const prompt = await getBuiltinPromptDao().update(id, updates);
     if (!prompt) {
       res.status(404).json({ success: false, message: 'Built-in prompt not found' });
       return;
     }
+    broadcastPromptListChanged();
     const response: ApiResponse<BuiltinPrompt> = { success: true, data: prompt };
     res.json(response);
   } catch (error) {
@@ -123,3 +165,24 @@ export const deleteBuiltinPrompt = async (req: Request, res: Response): Promise<
     });
   }
 };
+
+export async function setBuiltinPromptGroupLink(req: Request, res: Response): Promise<void> {
+  if (!(await requireAdmin(req, res))) return;
+  const { id, groupId } = req.params;
+  try {
+    if (typeof req.body?.linked !== 'boolean' || !(await validPublicationGroups([groupId]))) {
+      res.status(400).json({ success: false, message: 'Invalid group or membership' });
+      return;
+    }
+    const item = await getBuiltinPromptDao().setGroupLink(id, groupId, req.body.linked);
+    if (!item) {
+      res.status(404).json({ success: false, message: 'Built-in prompt not found' });
+      return;
+    }
+    broadcastPromptListChanged();
+    res.json({ success: true, data: item });
+  } catch (error) {
+    logger.error('Failed to change prompt group membership', error);
+    res.status(500).json({ success: false, message: 'Failed to change group membership' });
+  }
+}

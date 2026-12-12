@@ -1,0 +1,120 @@
+---
+title: '用 Keycloak 配置身份联邦'
+description: '配置出站换票，验证工具发现与委派调用。'
+---
+
+本教程以 Keycloak 26.2.5 为例。准备 MCPHub Enterprise 管理员账号、身份提供商里的测试用户，以及一个校验 JWT 的下游 Streamable HTTP MCP Server。部署配置使用 MCPHub 后端可访问的 HTTPS 地址。
+
+## 1. 划分三个应用和两次换票
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant I as Keycloak
+    participant H as MCPHub
+    participant T as protected-tools
+    A->>I: Token A + audience=mcphub
+    I-->>A: Token B (aud=mcphub)
+    A->>H: MCP request + Bearer B
+    H->>I: Token B + audience=protected-tools
+    I-->>H: Token C (aud=protected-tools)
+    H->>T: MCP request + Bearer C
+    T-->>H: tools/list or tools/call result
+```
+
+## 2. 配置 Keycloak
+
+![Keycloak 实测控制台中已启用 Client authentication 和 Standard Token Exchange](/images/identity-federation/zh/keycloak-token-exchange.png)
+
+1. 创建 Realm `mcphub-test`。在 **Clients** 中创建三个 OpenID Connect 客户端，ID 分别为 `agent`、`mcphub`、`protected-tools`。
+2. 在 `agent` 和 `mcphub` 的 **功能配置**中开启**客户端认证** 和 **Standard token exchange**，分别从 **Credentials** 取各自的密钥。
+3. 在 **Client scopes** 创建下表的作用域。Audience Mapper 填 **Included Client Audience** 并开启 **Add to access token**。为两个业务作用域开启 **Include in token scope**，在 `identity-claims` 上关闭该选项，并将它们作为 Optional 分配给两个换票客户端。将 `identity-claims` 作为 Default 分配给两个客户端。
+4. 在两个换票客户端的专属 Client Scope 中关闭 **Full scope allowed**。
+5. 在两个客户端各自的 **客户端 → 客户端范围** 中移除会写入额外 `scope` 或受众的 Default 分配。新 Realm 默认包含 `profile` 和 `email`，把它们及其他会带入额外作用域或受众的默认分配从客户端移除。本例只保留 `identity-claims` 作为共享 Default，`mcp:invoke` 和 `tools:read` 继续设为 Optional。
+
+| Client Scope | Mapper |
+| --- | --- |
+| `identity-claims` | Subject (`oidc-sub-mapper`) + Username (`preferred_username`) |
+| `mcp:invoke` | Audience → `mcphub` |
+| `tools:read` | Audience → `protected-tools` |
+
+通过 Agent 应用现有的登录流程取得用户访问令牌 A。若使用授权码登录，在 Agent 应用启用对应授权方式并登记 Agent 的精确回调 URL。
+
+## 3. 配置 MCPHub
+
+读取 Discovery 并使用其返回的实际地址。将示例域名换成你的部署域名。
+
+```bash
+curl -fsS 'https://keycloak.example.com/realms/mcphub-test/.well-known/openid-configuration' |
+  jq '{issuer, jwks_uri, token_endpoint}'
+```
+
+将 MCPHub 应用密钥注入 MCPHub 进程或容器环境，然后重启服务。
+
+```bash
+export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
+export MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET='<MCPHub client secret>'
+```
+
+开启 [Forward Auth（JWKS）](/zh/features/authentication)。Issuer 和 JWKS URI 取自 Discovery，Audience 填 `mcphub`，Username Claim 填 `preferred_username`，签名算法填 `RS256`。首次验证可使用新测试用户，通过默认的自动创建行为生成本地用户。
+
+打开 **系统 → 身份联邦 → 身份提供商**，按下表新增 Provider。保存后运行诊断，检查密钥引用、Forward Auth 对齐和 Discovery。
+
+| 字段 | 填写值 |
+| --- | --- |
+| Protocol | `keycloak_rfc8693` |
+| Issuer / JWKS URI / Token Endpoint | Discovery 返回的对应值 |
+| MCPHub Client ID / MCPHub Audience | `mcphub` |
+| Client Auth Method | `client_secret_post` |
+| Secret Ref | `env:MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET` |
+| Allowed Callers (`azp`) | `agent` |
+| Inbound Scopes | `mcp:invoke tools:read` |
+
+在 Server 列表添加下游 Streamable HTTP Server，例如 `protected`，URL 为 `https://tools.example.com/mcp`。授予测试用户该 Server 和工具的访问权限。到 **身份联邦 → 已纳管 MCP Server**，选择新建的 Provider，按稳定 Server ID 纳管。钉扎 Server 的完整 URL，Target Audience 填 `protected-tools`，Target Scopes 填 `tools:read`，并开启精确作用域匹配。
+
+## 4. 取得 Token B 并验证工具调用
+
+将 Discovery 返回的令牌端点设为 TOKEN_ENDPOINT，Agent 的客户端密钥设为 AGENT_CLIENT_SECRET，用户访问令牌设为 TOKEN_A。
+
+```bash
+TOKEN_B=$(
+  curl -fsS "$TOKEN_ENDPOINT" \
+    --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+    --data-urlencode 'client_id=agent' \
+    --data-urlencode "client_secret=$AGENT_CLIENT_SECRET" \
+    --data-urlencode "subject_token=$TOKEN_A" \
+    --data-urlencode 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \
+    --data-urlencode 'audience=mcphub' \
+    --data-urlencode 'scope=mcp:invoke tools:read' |
+    jq -er '.access_token'
+)
+```
+
+用 MCP 客户端连接 MCPHub 的 Server 地址，例如 `https://hub.example.com/mcp`，请求头设为 `Authorization: Bearer <Token B>`。执行 `tools/list`，再通过 `tools/call` 调用列出的工具。更换权限不同的测试用户，核对工具目录和调用权限随身份变化。再用错误受众的令牌确认请求被拒绝。
+
+下游使用 JWKS 校验 Token C 的签名、Issuer 和有效期，核对受众 `protected-tools` 与作用域 `tools:read`，再按用户身份执行授权。核对 B 和 C 的 `sub` 一致，并确认 C 的 `scope` 声明只有 `tools:read`。仅在本地查看声明，截图和日志中避免保留完整令牌。
+
+| 声明 | Token B（进入 MCPHub） | Token C（发往下游） |
+| --- | --- | --- |
+| `aud` | `mcphub` | `protected-tools` |
+| `azp` | `agent` | `mcphub` |
+| `scope` | `mcp:invoke tools:read` | `tools:read` |
+
+## 5. 复现实验与排查
+
+本次使用真实 IdP 容器运行下方脚本，6 个用例通过，1 个仅适用于模拟 IdP 的用例跳过。
+
+有 MCPHub Enterprise 源码访问权限且完成依赖安装后，运行下方脚本。脚本启动固定版本的 Keycloak Docker 镜像，创建应用和两个测试用户，验证工具发现及调用，退出时清理容器和临时凭据。实验的身份提供商仅绑定本地回环地址。
+
+测试脚本通过一次性实验账号获取初始 Token A，然后验证两段真实换票与 MCP 请求。上文的浏览器授权码登录需按现有 Agent 的回调配置单独验证。
+
+```bash
+bash scripts/ee/verify-keycloak-federation.sh
+```
+
+- **Discovery 诊断失败**。从 MCPHub 后端检查 HTTPS 连通性，并比较 Discovery 的 Issuer 和签名后的 `iss`。
+- **Forward Auth 拒绝请求**。核对 B 的唯一受众、`sub`、`preferred_username`、签名和有效期。
+- **诊断通过但调用失败**。核对 B 的 `azp` 和作用域、纳管 URL，以及网关的结构化失败原因。
+- **Keycloak 拒绝受众或作用域**。检查 Standard Token Exchange 开关和 Optional Scope 的 Audience Mapper。B 要保留 `tools:read` 才能传给第二跳。
+
+[返回身份联邦概览](/zh/features/identity-federation) · [Keycloak 官方文档](https://www.keycloak.org/securing-apps/token-exchange)

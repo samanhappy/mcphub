@@ -3,6 +3,7 @@ import { ApiResponse } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 
 const REGISTRY_BASE_URL = 'https://registry.modelcontextprotocol.io/v0.1';
+const REGISTRY_TIMEOUT_MS = 8_000;
 
 /**
  * Get all MCP servers from the official registry
@@ -32,6 +33,7 @@ export const getAllRegistryServers = async (req: Request, res: Response): Promis
       headers: {
         Accept: 'application/json, application/problem+json',
       },
+      signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -78,6 +80,7 @@ export const getRegistryServerVersions = async (req: Request, res: Response): Pr
       headers: {
         Accept: 'application/json, application/problem+json',
       },
+      signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -135,6 +138,7 @@ export const getRegistryServerVersion = async (req: Request, res: Response): Pro
         headers: {
           Accept: 'application/json, application/problem+json',
         },
+        signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS),
       },
     );
 

@@ -1,4 +1,4 @@
-import type { EnvVar, ServerConfig, ServerFormData } from '../types';
+import type { EnvVar, ServerConfig, ServerFormData, ServerValueKeys } from '../types';
 import { normalizeTags } from './serverTags';
 
 type ServerType = NonNullable<ServerConfig['type']>;
@@ -8,19 +8,14 @@ interface BuildServerPayloadInput {
   serverType: ServerType;
   envVars: EnvVar[];
   headerVars: EnvVar[];
+  originalKeys?: ServerValueKeys;
 }
 
 const buildKeyValueRecord = (vars: EnvVar[]): Record<string, string> => {
-  const record: Record<string, string> = {};
-
-  vars.forEach(({ key, value }) => {
-    const trimmedKey = key.trim();
-    if (trimmedKey) {
-      record[trimmedKey] = value;
-    }
-  });
-
-  return record;
+  return Object.fromEntries(
+    vars.filter(({ key, retain, missing }) => key.trim() && !retain && !missing)
+      .map(({ key, value }) => [key.trim(), value]),
+  );
 };
 
 const parseCommaSeparatedList = (value?: string): string[] => {
@@ -205,6 +200,9 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
           }),
           ...(oauth2Token && {
             token: oauth2Token,
+            ...(typeof formData.openapi.oauth2ExpiresAt === 'number' && {
+              expiresAt: formData.openapi.oauth2ExpiresAt,
+            }),
           }),
         },
       }),
@@ -246,11 +244,87 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
   return openapi;
 };
 
+const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig['graphql']> => {
+  const graphql: NonNullable<ServerConfig['graphql']> = {
+    passthroughHeaders: parseCommaSeparatedList(formData.graphql?.passthroughHeaders),
+  };
+
+  if (formData.graphql?.schemaInputMode === 'path') {
+    graphql.schemaPath = formData.graphql.schemaPath?.trim() || '';
+  } else {
+    graphql.schema = formData.graphql?.schema || '';
+  }
+
+  // The root bounds every file-backed source, so an operation that reads from a
+  // file needs it even when the schema itself is inline.
+  const root = formData.graphql?.root?.trim();
+  if (root) {
+    graphql.root = root;
+  }
+
+  const operations = (formData.graphql?.operations ?? []).map((operation) => ({
+    ...(operation.inputMode === 'path'
+      ? { path: operation.path?.trim() || undefined }
+      : { document: operation.document?.trim() || undefined }),
+    description: operation.description?.trim() || undefined,
+  }));
+  if (operations.length > 0) {
+    graphql.operations = operations;
+  }
+
+  const securityType = formData.graphql?.securityType;
+  if (securityType && securityType !== 'none') {
+    const oauth2TokenUrl = formData.graphql?.oauth2TokenUrl?.trim();
+    const oauth2ClientId = formData.graphql?.oauth2ClientId?.trim();
+    const oauth2ClientSecret = formData.graphql?.oauth2ClientSecret?.trim();
+    const oauth2Token = formData.graphql?.oauth2Token?.trim();
+
+    graphql.security = {
+      type: securityType,
+      ...(securityType === 'apiKey' && {
+        apiKey: {
+          name: formData.graphql?.apiKeyName || '',
+          in: formData.graphql?.apiKeyIn || 'header',
+          value: formData.graphql?.apiKeyValue || '',
+        },
+      }),
+      ...(securityType === 'http' && {
+        http: {
+          scheme: formData.graphql?.httpScheme || 'bearer',
+          credentials: formData.graphql?.httpCredentials || '',
+        },
+      }),
+      ...(securityType === 'oauth2' && {
+        oauth2: {
+          ...(oauth2TokenUrl && { tokenUrl: oauth2TokenUrl }),
+          ...(oauth2ClientId && { clientId: oauth2ClientId }),
+          ...(oauth2ClientSecret && { clientSecret: oauth2ClientSecret }),
+          ...(oauth2Token && {
+            token: oauth2Token,
+            ...(typeof formData.graphql?.oauth2ExpiresAt === 'number' && {
+              expiresAt: formData.graphql.oauth2ExpiresAt,
+            }),
+          }),
+        },
+      }),
+      ...(securityType === 'openIdConnect' && {
+        openIdConnect: {
+          url: formData.graphql?.openIdConnectUrl || '',
+          token: formData.graphql?.openIdConnectToken || '',
+        },
+      }),
+    };
+  }
+
+  return graphql;
+};
+
 export const buildServerPayload = ({
   formData,
   serverType,
   envVars,
   headerVars,
+  originalKeys,
 }: BuildServerPayloadInput) => {
   const env = buildKeyValueRecord(envVars);
   const headers = buildKeyValueRecord(headerVars);
@@ -273,17 +347,18 @@ export const buildServerPayload = ({
         : undefined,
     sharedWithUsers:
       formData.visibility === 'group' ? normalizeSharedUsers(formData.sharedWithUsers) : undefined,
-    credentialTemplate: formData.credentialTemplate?.map((slot) => ({
-      ...slot,
-      target:
+    credentialTemplate: formData.credentialTemplate?.map(({ prefix, ...slot }) => {
+      const target =
         serverType === 'stdio'
           ? slot.target === 'args'
             ? 'args'
             : 'env'
           : slot.target === 'url'
             ? 'url'
-            : 'headers',
-    })),
+            : 'headers';
+      // A prefix only applies to header slots; an empty input clears it.
+      return { ...slot, target, ...(target === 'headers' && prefix ? { prefix } : {}) };
+    }),
     perSessionClient: formData.perSessionClient === true ? true : undefined,
     startOnDemand: formData.startOnDemand === true ? true : undefined,
     idleTimeoutMs:
@@ -300,7 +375,11 @@ export const buildServerPayload = ({
     staging: formData.staging,
   };
 
-  if (serverType === 'openapi') {
+  if (serverType === 'graphql') {
+    config.url = formData.graphql?.endpoint?.trim() || '';
+    config.headers = headers;
+    config.graphql = buildGraphQLConfig(formData);
+  } else if (serverType === 'openapi') {
     config.headers = headers;
     config.openapi = buildOpenApiConfig(formData);
     if (formData.oauth?.identityMode === 'personal')
@@ -321,6 +400,21 @@ export const buildServerPayload = ({
     config.command = formData.command.trim();
     config.args = formData.args;
     config.env = env;
+  }
+
+  for (const [field, rows] of [['env', envVars], ['headers', headerVars]] as const) {
+    if (config[field] === undefined) continue;
+    const visible = rows.filter((row) => row.visible && !row.missing && row.key.trim())
+      .map((row) => row.key.trim());
+    const retained = rows.filter((row) => row.retain && row.key.trim()).map((row) => row.key);
+    if (visible.length) (config.visibleValues ??= {})[field] = visible;
+    if (retained.length) (config.retainValues ??= {})[field] = retained;
+    if (originalKeys) {
+      const currentKeys = new Set(rows.map((row) => row.retain ? row.key : row.key.trim()));
+      (config.removeValues ??= {})[field] = (originalKeys[field] ?? [])
+        .filter((key) => !currentKeys.has(key));
+      config.visibleValues ??= {};
+    }
   }
 
   return {

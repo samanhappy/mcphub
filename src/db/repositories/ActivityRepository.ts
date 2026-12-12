@@ -1,4 +1,11 @@
-import { Repository, Between, Like, FindOptionsWhere } from 'typeorm';
+import {
+  Repository,
+  Between,
+  LessThanOrEqual,
+  Like,
+  MoreThanOrEqual,
+  FindOptionsWhere,
+} from 'typeorm';
 import { Activity } from '../entities/Activity.js';
 import { getAppDataSource } from '../connection.js';
 import { IActivityFilter, IActivityStats } from '../../types/index.js';
@@ -76,6 +83,10 @@ export class ActivityRepository {
     }
     if (filter?.startDate && filter?.endDate) {
       where.timestamp = Between(filter.startDate, filter.endDate);
+    } else if (filter?.startDate) {
+      where.timestamp = MoreThanOrEqual(filter.startDate);
+    } else if (filter?.endDate) {
+      where.timestamp = LessThanOrEqual(filter.endDate);
     }
 
     return where;

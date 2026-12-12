@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserData } from '@/hooks/useUserData';
+import { Switch } from '@/components/ui/ToggleGroup';
+import { useRoleControl } from '@/roles/useRoleControl';
 import { UserFormData } from '@/types';
 import {
   validatePasswordStrength,
@@ -15,6 +17,7 @@ interface AddUserFormProps {
 const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
   const { t } = useTranslation();
   const { createUser } = useUserData();
+  const { state: roleState, selectedRole, rolePayload, selectRole } = useRoleControl();
   const [error, setError] = useState<string | null>(null);
   const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -22,9 +25,17 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
   const [formData, setFormData] = useState<UserFormData>({
     username: '',
     password: '',
-    isAdmin: false,
+    allowStdioInstall: false,
     email: '',
   });
+  const [stdioRiskConfirmed, setStdioRiskConfirmed] = useState(false);
+
+  const roleIsAdministrator = Boolean(selectedRole?.isAdministrator);
+  const requiresStdioConfirmation = !roleIsAdministrator && Boolean(formData.allowStdioInstall);
+  const roleUnavailable = roleState.status === 'unavailable';
+  // A user must never be created without a role the operator could see, so a
+  // missing role payload blocks creation instead of guessing.
+  const roleMissing = rolePayload === null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +52,16 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
       return;
     }
 
+    if (roleMissing) {
+      setError(roleUnavailable ? t('users.roleUnavailable') : t('users.roleSelectPlaceholder'));
+      return;
+    }
+
+    if (requiresStdioConfirmation && !stdioRiskConfirmed) {
+      setError(t('users.allowStdioInstallConfirmRequired'));
+      return;
+    }
+
     const validation = validatePasswordStrength(formData.password);
     if (!validation.isValid) {
       setError(t('auth.passwordStrengthError'));
@@ -51,15 +72,20 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
     setIsSubmitting(true);
 
     try {
-      const result = await createUser(formData);
-      if (result?.success) {
-        onAdd();
-      } else if (result?.errors?.length) {
-        setError(result.message || t('auth.passwordStrengthError'));
-        setPasswordErrors(mapBackendPasswordErrors(result.errors).map((key) => t(key)));
-      } else {
-        setError(result?.message || t('users.createError'));
+      // The role fields come from the active provider and travel in this same
+      // request, so creating a user with a role costs no extra call.
+      const result = await createUser({ ...formData, ...rolePayload });
+      if (!result?.success) {
+        if (result?.errors?.length) {
+          setError(result.message || t('auth.passwordStrengthError'));
+          setPasswordErrors(mapBackendPasswordErrors(result.errors).map((key) => t(key)));
+        } else {
+          setError(result?.message || t('users.createError'));
+        }
+        return;
       }
+
+      onAdd();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('users.createError'));
     } finally {
@@ -149,22 +175,83 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
               </p>
             </div>
 
-            <div className="flex items-center pt-2">
-              <input
-                type="checkbox"
-                id="isAdmin"
-                name="isAdmin"
-                checked={formData.isAdmin}
-                onChange={handleInputChange}
-                className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded transition-colors duration-200"
-                disabled={isSubmitting}
-              />
-              <label
-                htmlFor="isAdmin"
-                className="ml-3 block text-sm font-medium text-gray-700 cursor-pointer select-none"
-              >
-                {t('users.adminRole')}
+            <div>
+              <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
+                {t('users.role')}
               </label>
+              <select
+                id="role"
+                className="hub-input w-full"
+                value={roleState.status === 'ready' ? (roleState.selectedRoleId ?? '') : ''}
+                onChange={(e) => selectRole(e.target.value)}
+                disabled={isSubmitting || roleState.status !== 'ready'}
+              >
+                {roleState.status === 'ready' && roleState.selectedRoleId === null && (
+                  <option value="" disabled>
+                    {t('users.roleSelectPlaceholder')}
+                  </option>
+                )}
+                {roleState.status === 'ready' &&
+                  roleState.roles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.labelKey ? t(role.labelKey) : role.name}
+                    </option>
+                  ))}
+              </select>
+              {roleUnavailable && (
+                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  {t('users.roleUnavailable')}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div className="flex items-start gap-3">
+                <div className="pt-0.5">
+                  <Switch
+                    id="allowStdioInstall"
+                    size="compact"
+                    checked={roleIsAdministrator || Boolean(formData.allowStdioInstall)}
+                    onCheckedChange={(checked) => {
+                      setFormData((prev) => ({ ...prev, allowStdioInstall: checked }));
+                      if (!checked) setStdioRiskConfirmed(false);
+                    }}
+                    disabled={isSubmitting || roleIsAdministrator}
+                    aria-describedby="allowStdioInstall-hint"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="allowStdioInstall"
+                    className="block text-sm font-medium text-gray-700 dark:text-gray-200 cursor-pointer select-none"
+                  >
+                    {t('users.allowStdioInstall')}
+                  </label>
+                  <p id="allowStdioInstall-hint" className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    {roleIsAdministrator
+                      ? t('users.allowStdioInstallAdminNote')
+                      : t('users.allowStdioInstallHint')}
+                  </p>
+                </div>
+              </div>
+
+              {requiresStdioConfirmation && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:border-amber-700/70 dark:bg-amber-950/30 p-3 space-y-2">
+                  <p className="text-xs text-amber-900 dark:text-amber-200">
+                    {t('users.allowStdioInstallWarning')}
+                  </p>
+                  <label className="flex items-start gap-2 text-xs font-medium text-amber-950 dark:text-amber-100 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={stdioRiskConfirmed}
+                      onChange={(e) => setStdioRiskConfirmed(e.target.checked)}
+                      disabled={isSubmitting}
+                      className="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span>{t('users.allowStdioInstallConfirm')}</span>
+                  </label>
+                </div>
+              )}
             </div>
           </div>
 
@@ -180,7 +267,9 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
             <button
               type="submit"
               className="hub-btn primary"
-              disabled={isSubmitting}
+              disabled={
+                isSubmitting || roleMissing || (requiresStdioConfirmation && !stdioRiskConfirmed)
+              }
             >
               {isSubmitting && (
                 <svg

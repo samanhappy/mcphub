@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import * as install from '../../../src/cli/commands/install.js';
 import { ApiClient } from '../../../src/cli/http.js';
 
@@ -94,6 +97,8 @@ describe('install command', () => {
       renameSync: (from: any, to: any) => {
         lastRename = { from: String(from), to: String(to) };
       },
+      statSync: () => ({ mode: 0o100644 }),
+      chmodSync: () => {},
     } as any;
     await install.run(
       ['amap-maps', '--to', 'file', '--out', '/tmp/claude.json', '--env', 'AMAP_MAPS_API_KEY=k'],
@@ -107,6 +112,32 @@ describe('install command', () => {
     expect(merged.mcpServers.other).toEqual({ command: 'foo' });
     expect(merged.mcpServers['amap-maps']).toBeDefined();
   });
+
+  const itPosix = process.platform === 'win32' ? it.skip : it;
+
+  itPosix.each([0o600, 0o640])(
+    '--to file keeps the permissions (%o) of the config it replaces',
+    async (mode) => {
+      const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-install-'));
+      try {
+        const outPath = path.join(dir, 'claude.json');
+        fs.writeFileSync(outPath, JSON.stringify({ mcpServers: {} }));
+        fs.chmodSync(outPath, mode);
+        await install.run(
+          ['amap-maps', '--to', 'file', '--out', outPath, '--env', 'AMAP_MAPS_API_KEY=k'],
+          {},
+          { sourceClient: source },
+        );
+        expect(fs.statSync(outPath).mode & 0o777).toBe(mode);
+        const written = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+        expect(written.mcpServers['amap-maps'].env.AMAP_MAPS_API_KEY).toBe('k');
+        expect(fs.readdirSync(dir)).toEqual(['claude.json']);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('--to file refuses to overwrite without --force', async () => {
     const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
@@ -150,6 +181,23 @@ describe('install command', () => {
     expect(destCalls[0].body.config.env).toEqual({
       AMAP_MAPS_API_KEY: 'secret',
       DEBUG: '1',
+    });
+  });
+
+  it('--env before the server name is not read as the name', async () => {
+    const { client: source, calls: sourceCalls } = makeClient(() => ({ body: INSTALL_RESPONSE }));
+    const { client: dest, calls: destCalls } = makeClient(() => ({
+      body: { success: true },
+    }));
+    await install.run(
+      ['--env', 'AMAP_MAPS_API_KEY=secret', '--env=DEBUG=1', 'amap-maps', '--to', 'hub'],
+      {},
+      { sourceClient: source, destClient: dest },
+    );
+    expect(sourceCalls[0].url).toBe('http://hub.test/discovery/servers/amap-maps/install');
+    expect(destCalls[0].body).toMatchObject({
+      name: 'amap-maps',
+      config: { env: { AMAP_MAPS_API_KEY: 'secret', DEBUG: '1' } },
     });
   });
 

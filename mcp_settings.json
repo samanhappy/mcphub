@@ -39,6 +39,15 @@
   "systemConfig": {
     "dashboardName": "",
     "toolPolicies": [],
+    "auth": {
+      "betterAuth": {
+        "providers": {
+          "oidc": {
+            "logoutRedirectUrl": ""
+          }
+        }
+      }
+    },
     "oauthServer": {
       "alwaysShowApprovalScreen": true,
       "approvalLifetime": 1209600,

@@ -128,6 +128,9 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
     const normalized: BearerKey = {
       ...key,
       kind: key.kind ?? 'system',
+      // Only a real `true` enables a key. A hand-edited or older value such as
+      // the string "false" reads as disabled, here and in the dashboard.
+      enabled: key.enabled === true,
     };
 
     // Preserve malformed persisted expiresAt values instead of dropping them so
@@ -215,7 +218,8 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
   }
 
   private async saveKeys(keys: BearerKey[]): Promise<void> {
-    const settings = await this.loadSettings();
+    // Read the latest file without an await before replacing only the key list.
+    const settings = this.loadSettingsSync();
     settings.bearerKeys = this.stripOperationalFields(keys);
     await this.saveSettings(settings);
   }
@@ -227,7 +231,7 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
   // Auth-path lookups skip reading the usage sidecar.
   async findEnabled(): Promise<BearerKey[]> {
     const keys = await this.loadKeysWithMigration(false);
-    return keys.filter((key) => key.enabled);
+    return keys.filter((key) => key.enabled === true);
   }
 
   async findById(id: string): Promise<BearerKey | undefined> {
@@ -369,6 +373,7 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
     let updatedCount = 0;
 
     for (const key of keys) {
+      if (key.kind === 'user' && key.accessType === 'servers') continue;
       let updated = false;
 
       for (const field of ['allowedServers', 'excludedServers'] as const) {

@@ -3,6 +3,7 @@ import { PasskeyDao, PasskeyDaoImpl } from './PasskeyDao.js';
 import { CapabilitySnapshotDao, CapabilitySnapshotDaoImpl } from './CapabilitySnapshotDao.js';
 import { CredentialBindingDao, CredentialBindingDaoImpl } from './CredentialBindingDao.js';
 import { UserDao, UserDaoImpl } from './UserDao.js';
+import { UserGroupDao, UserGroupDaoImpl } from './UserGroupDao.js';
 import { ServerDao, ServerDaoImpl } from './ServerDao.js';
 import { GroupDao, GroupDaoImpl } from './GroupDao.js';
 import { SystemConfigDao, SystemConfigDaoImpl } from './SystemConfigDao.js';
@@ -11,6 +12,7 @@ import { OAuthClientDao, OAuthClientDaoImpl } from './OAuthClientDao.js';
 import { OAuthTokenDao, OAuthTokenDaoImpl } from './OAuthTokenDao.js';
 import { BearerKeyDao, BearerKeyDaoImpl } from './BearerKeyDao.js';
 import { ActivityDao } from './ActivityDao.js';
+import { AuditDao } from './AuditDao.js';
 import { BuiltinPromptDao, BuiltinPromptDaoImpl } from './BuiltinPromptDao.js';
 import { BuiltinResourceDao, BuiltinResourceDaoImpl } from './BuiltinResourceDao.js';
 import { logger } from '../utils/logger.js';
@@ -24,6 +26,7 @@ export interface DaoFactory {
   getCapabilitySnapshotDao(): CapabilitySnapshotDao;
   getCredentialBindingDao(): CredentialBindingDao;
   getUserDao(): UserDao;
+  getUserGroupDao(): UserGroupDao;
   getServerDao(): ServerDao;
   getGroupDao(): GroupDao;
   getSystemConfigDao(): SystemConfigDao;
@@ -34,6 +37,7 @@ export interface DaoFactory {
   getBuiltinPromptDao(): BuiltinPromptDao;
   getBuiltinResourceDao(): BuiltinResourceDao;
   getActivityDao?(): ActivityDao; // Optional - only available in database mode
+  getAuditDao?(): AuditDao; // Optional - only available in database mode
 }
 
 /**
@@ -43,6 +47,7 @@ export class JsonFileDaoFactory implements DaoFactory {
   private static instance: JsonFileDaoFactory;
 
   private userDao: UserDao | null = null;
+  private userGroupDao: UserGroupDao | null = null;
   private serverDao: ServerDao | null = null;
   private groupDao: GroupDao | null = null;
   private systemConfigDao: SystemConfigDao | null = null;
@@ -88,6 +93,13 @@ export class JsonFileDaoFactory implements DaoFactory {
       this.userDao = new UserDaoImpl();
     }
     return this.userDao;
+  }
+
+  getUserGroupDao(): UserGroupDao {
+    if (!this.userGroupDao) {
+      this.userGroupDao = new UserGroupDaoImpl();
+    }
+    return this.userGroupDao;
   }
 
   getServerDao(): ServerDao {
@@ -158,6 +170,7 @@ export class JsonFileDaoFactory implements DaoFactory {
    */
   public resetInstances(): void {
     this.userDao = null;
+    this.userGroupDao = null;
     this.serverDao = null;
     this.groupDao = null;
     this.systemConfigDao = null;
@@ -215,6 +228,10 @@ export function getUserDao(): UserDao {
   return getDaoFactory().getUserDao();
 }
 
+export function getUserGroupDao(): UserGroupDao {
+  return getDaoFactory().getUserGroupDao();
+}
+
 export function getServerDao(): ServerDao {
   return getDaoFactory().getServerDao();
 }
@@ -260,6 +277,17 @@ export function getActivityDao(): ActivityDao | undefined {
  */
 export function isActivityLoggingEnabled(): boolean {
   return typeof getDaoFactory().getActivityDao === 'function';
+}
+
+export function getAuditDao(): AuditDao | undefined {
+  return getDaoFactory().getAuditDao?.();
+}
+
+/**
+ * Check if configuration audit logging is available (database mode only)
+ */
+export function isAuditLoggingEnabled(): boolean {
+  return typeof getDaoFactory().getAuditDao === 'function';
 }
 
 export function getCapabilitySnapshotDao(): CapabilitySnapshotDao {

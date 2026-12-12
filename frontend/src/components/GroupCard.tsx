@@ -9,9 +9,9 @@ import {
   Link as LinkIcon,
   FileCode,
   ChevronDown,
-  ChevronRight,
   BookOpen,
-  Plus,
+  MessageSquare,
+  FileText,
 } from 'lucide-react';
 import { Group, Server, IGroupServerConfig, GroupCost } from '@/types';
 import DeleteDialog from '@/components/ui/DeleteDialog';
@@ -20,6 +20,7 @@ import { ACCESS_TOKEN_PLACEHOLDER, type ClientSnippetTarget } from '@/utils/mcpC
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
+import type { BuiltinPublicationItem } from '@/hooks/useBuiltinCatalog';
 import type { GroupFormSection } from './GroupForm';
 import type { HostedSkill } from '../../../src/types/hostedSkill';
 import { formatTokens, percentSaved } from '@/utils/contextCost';
@@ -31,6 +32,8 @@ interface GroupCardProps {
   onDelete: (groupId: string) => void;
   cost?: GroupCost;
   skills?: HostedSkill[];
+  prompts?: BuiltinPublicationItem[];
+  resources?: BuiltinPublicationItem[];
 }
 
 const getServerNames = (servers: string[] | IGroupServerConfig[]): string[] =>
@@ -55,14 +58,14 @@ const getServerDisplayName = (group: Group, serverName: string): string => {
 function GroupRouteLines({
   diagram,
   serverOrder,
-  skillsAvailable,
+  mcpSourceCounts,
 }: {
   diagram: RefObject<HTMLDivElement | null>;
   serverOrder: string;
-  skillsAvailable: boolean;
+  mcpSourceCounts: string;
 }) {
   const svg = useRef<SVGSVGElement>(null);
-  const [paths, setPaths] = useState({ servers: '', skills: '' });
+  const [paths, setPaths] = useState({ servers: '', mcp: '' });
 
   useEffect(() => {
     const root = diagram.current;
@@ -71,7 +74,7 @@ function GroupRouteLines({
     const openApi = root?.querySelector('[data-route-endpoint="openapi"]');
     if (!root || !canvas || !mcp || !openApi) return;
     const servers = [...root.querySelectorAll('[data-route-source="server"]')];
-    const skills = root.querySelector('[data-route-source="skills"]');
+    const mcpNodes = [...root.querySelectorAll('[data-route-source="mcp"]')];
 
     const draw = () => {
       const { top, width } = canvas.getBoundingClientRect();
@@ -85,7 +88,6 @@ function GroupRouteLines({
       const junctionX = width * 0.55;
       const serverYs = servers.map(center);
       const routeYs = [...serverYs, mcpY, openApiY];
-      const skillsY = skills ? center(skills) : 0;
       const mergeX = width - 8;
       const next = {
         servers: servers.length
@@ -96,23 +98,23 @@ function GroupRouteLines({
               `M ${junctionX},${openApiY} H ${width}`,
             ].join(' ')
           : '',
-        skills:
-          skillsAvailable && skills
-            ? `M 0,${skillsY} H ${junctionX} C ${mergeX},${skillsY} ${junctionX},${mcpY} ${mergeX},${mcpY} H ${width}`
-            : '',
+        mcp: mcpNodes
+          .map((node) => {
+            const y = center(node);
+            return `M 0,${y} H ${junctionX} C ${mergeX},${y} ${junctionX},${mcpY} ${mergeX},${mcpY} H ${width}`;
+          })
+          .join(' '),
       };
       setPaths((current) =>
-        current.servers === next.servers && current.skills === next.skills ? current : next,
+        current.servers === next.servers && current.mcp === next.mcp ? current : next,
       );
     };
 
     draw();
     const observer = new ResizeObserver(draw);
-    [root, canvas, mcp, openApi, ...servers, ...(skills ? [skills] : [])].forEach((node) =>
-      observer.observe(node),
-    );
+    [root, canvas, mcp, openApi, ...servers, ...mcpNodes].forEach((node) => observer.observe(node));
     return () => observer.disconnect();
-  }, [diagram, serverOrder, skillsAvailable]);
+  }, [diagram, serverOrder, mcpSourceCounts]);
 
   return (
     <div className="group-route-lines relative self-stretch" aria-hidden="true">
@@ -126,13 +128,22 @@ function GroupRouteLines({
         strokeLinecap="round"
       >
         <path d={paths.servers} />
-        <path d={skillsAvailable ? paths.skills : ''} />
+        <path d={paths.mcp} />
       </svg>
     </div>
   );
 }
 
-const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCardProps) => {
+const GroupCard = ({
+  group,
+  servers,
+  onEdit,
+  onDelete,
+  cost,
+  skills,
+  prompts,
+  resources,
+}: GroupCardProps) => {
   const { t } = useTranslation();
   const { auth } = useAuth();
   const canManage = !!auth.user && (auth.user.isAdmin || auth.user.username === group.owner);
@@ -140,8 +151,19 @@ const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCard
   const availableSkills =
     skills && (skillsDelivery === 'off' ? 0 : skills.filter((skill) => skill.enabled).length);
   const linksToMcp = !!availableSkills;
-  const addSkills = skills?.length === 0 && canManage && auth.user?.isAdmin;
-  const skillNodeLabel = addSkills ? t('groups.addSkills') : t('skills.title');
+  const countGroupBuiltins = (items?: BuiltinPublicationItem[]) =>
+    items?.filter(
+      (item) =>
+        item.enabled !== false && Array.isArray(item.groupIds) && item.groupIds.includes(group.id),
+    ).length;
+  const builtinNodes = [
+    { kind: 'prompts', count: countGroupBuiltins(prompts), Icon: MessageSquare },
+    { kind: 'resources', count: countGroupBuiltins(resources), Icon: FileText },
+  ] as const;
+  const mcpSourceCounts = JSON.stringify([
+    availableSkills,
+    ...builtinNodes.map(({ count }) => count),
+  ]);
   const skillNodeStatus =
     skillsDelivery === 'off'
       ? 'groups.skillsDeliveryOff'
@@ -233,32 +255,19 @@ const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCard
   const skillNode = (
     <>
       <span className="group-route-marker text-[var(--hub-ink-3)]">
-        {addSkills ? (
-          <Plus size={12} aria-hidden="true" />
-        ) : (
-          <BookOpen size={12} aria-hidden="true" />
-        )}
+        <BookOpen size={12} aria-hidden="true" />
       </span>
-      <span className="flex min-w-0 flex-1 items-center gap-1">
-        <span className="truncate" title={skillNodeLabel}>
-          {skillNodeLabel}
-        </span>
-        {canManage && (
-          <ChevronRight size={11} className="shrink-0 text-[var(--hub-ink-3)]" aria-hidden="true" />
-        )}
-      </span>
+      <span className="min-w-0 flex-1 truncate">{t('skills.title')}</span>
       <span className="group-route-value">
         {skillNodeStatus ? (
           <>
             {skills?.length ? `0/${skills.length} · ` : ''}
             {t(skillNodeStatus)}
           </>
+        ) : skills?.length ? (
+          t('groups.skillsAvailableCount', { available: availableSkills, linked: skills.length })
         ) : (
-          !!skills?.length &&
-          t('groups.skillsAvailableCount', {
-            available: availableSkills,
-            linked: skills.length,
-          })
+          availableSkills
         )}
       </span>
       {linksToMcp && <span className="sr-only"> · MCP</span>}
@@ -415,29 +424,32 @@ const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCard
                 </div>
               );
             })}
-            <div data-route-source="skills">
-              {canManage ? (
-                <button
-                  type="button"
-                  className="group-route-node"
-                  aria-haspopup="dialog"
-                  onClick={(event) => {
-                    event.currentTarget.focus();
-                    onEdit(group, 'skills');
-                  }}
-                >
-                  {skillNode}
-                </button>
-              ) : (
-                <div className="group-route-node">{skillNode}</div>
-              )}
+            <div data-route-source={linksToMcp ? 'mcp' : undefined} className="group-route-node">
+              {skillNode}
             </div>
+            {builtinNodes.map(
+              ({ kind, count, Icon }) =>
+                count !== undefined && (
+                  <div
+                    key={kind}
+                    data-route-source={count > 0 ? 'mcp' : undefined}
+                    className="group-route-node"
+                  >
+                    <span className="group-route-marker text-[var(--hub-ink-3)]">
+                      <Icon size={12} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1 wrap-anywhere">{t(`pages.${kind}.title`)}</span>
+                    <span className="group-route-value hub-mono">{count}</span>
+                    {count > 0 && <span className="sr-only"> · MCP</span>}
+                  </div>
+                ),
+            )}
           </div>
 
           <GroupRouteLines
             diagram={diagramRef}
             serverOrder={JSON.stringify(groupServers.map(({ name }) => name))}
-            skillsAvailable={linksToMcp}
+            mcpSourceCounts={mcpSourceCounts}
           />
 
           <div className="min-w-0 divide-y divide-[var(--hub-line)] overflow-hidden rounded-md border border-[var(--hub-line)] bg-[var(--hub-bg-2)]">
@@ -482,16 +494,30 @@ const GroupCard = ({ group, servers, onEdit, onDelete, cost, skills }: GroupCard
       >
         <div>
           <div className="hub-mono">
-            <span style={{ color: 'var(--hub-ink-2)' }}>{groupServers.length}</span>{' '}
-            {t('nav.servers').toLowerCase()} ·{' '}
-            <span style={{ color: 'var(--hub-ink-2)' }}>{totalVisibleTools}</span>{' '}
-            {t('server.tools').toLowerCase()}
+            <span className="inline-block whitespace-nowrap">
+              <span style={{ color: 'var(--hub-ink-2)' }}>{groupServers.length}</span>{' '}
+              {t('common.countServer', { count: groupServers.length })}
+            </span>
+            <span className="inline-block whitespace-nowrap">
+              {' · '}
+              <span style={{ color: 'var(--hub-ink-2)' }}>{totalVisibleTools}</span>{' '}
+              {t('common.countTool', { count: totalVisibleTools })}
+            </span>
             {availableSkills !== undefined && (
-              <>
+              <span className="inline-block whitespace-nowrap">
                 {' · '}
                 <span style={{ color: 'var(--hub-ink-2)' }}>{availableSkills}</span>{' '}
                 {t('groups.skillsCountLabel', { count: availableSkills })}
-              </>
+              </span>
+            )}
+            {builtinNodes.map(({ kind, count }) =>
+              count !== undefined ? (
+                <span key={kind} className="inline-block whitespace-nowrap">
+                  {' · '}
+                  <span style={{ color: 'var(--hub-ink-2)' }}>{count}</span>{' '}
+                  {t(`groups.${kind}CountLabel`, { count })}
+                </span>
+              ) : null,
             )}
           </div>
           {cost && (

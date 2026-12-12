@@ -123,11 +123,9 @@ export async function shouldExposeSkillTools(
   const mode = group.skillsDelivery ?? 'native';
   if (mode === 'native' || mode === 'off') return false;
   if (mode === 'both' && clientCanUseNativeSkills(mode)) return false;
+  const allowed = await getPublicationFilter(routeGroup);
   return listSkillSnapshots(
-    (snapshot) =>
-      snapshot.skill.enabled &&
-      snapshot.skill.groupIds.includes(group.id) &&
-      snapshot.entries.length > 0,
+    (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
   ).some(Boolean);
 }
 

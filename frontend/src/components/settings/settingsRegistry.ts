@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '../../constants/permissions';
+import { canPerform, type CapabilityMap } from '../../services/capabilityService';
 
 export type SettingsCategoryId =
   | 'general'
@@ -11,6 +12,7 @@ export type SettingsCategoryId =
 export type SettingsSectionId =
   | 'appearance'
   | 'system'
+  | 'mcp-events'
   | 'bearer-keys'
   | 'oauth-server'
   | 'better-auth'
@@ -29,7 +31,8 @@ export type SettingsSectionId =
 
 export interface SettingsAccessContext {
   isAdmin: boolean;
-  permissions: string[];
+  /** Management capability report; `null` while unknown, which denies. */
+  capabilities?: CapabilityMap | null;
 }
 
 export interface SettingsSectionMeta {
@@ -107,9 +110,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       'rebuild',
       'payload',
       'activity',
+      'audit',
+      'retention',
       '系统',
       '分隔符',
       '名称',
+      '审计',
+      '保留',
     ],
   },
   {
@@ -128,6 +135,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       '密钥',
       '令牌',
     ],
+  },
+  {
+    id: 'mcp-events',
+    category: 'access',
+    titleKey: 'settings.mcpEvents.title',
+    descriptionKey: 'settings.mcpEvents.description',
+    keywords: ['events', 'webhook', 'subscriptions', '事件', '订阅'],
   },
   {
     id: 'oauth-server',
@@ -162,6 +176,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       'github',
       'oidc',
       'trusted origins',
+      'logout redirect',
       'password login',
       '单点登录',
     ],
@@ -263,12 +278,15 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       'registry',
       'proxy',
       'skill',
+      'skills',
+      'import',
       'cache',
       'clear',
       '安装',
       '镜像',
       '缓存',
       '代理',
+      '技能',
     ],
   },
   {
@@ -323,10 +341,10 @@ export function canAccessSettingsSection(
   if (!section.requiredPermissions || section.requiredPermissions.length === 0) {
     return true;
   }
-  if (access.isAdmin || access.permissions.includes('*')) {
+  if (access.isAdmin) {
     return true;
   }
-  return section.requiredPermissions.some((perm) => access.permissions.includes(perm));
+  return section.requiredPermissions.some((perm) => canPerform(perm, access.capabilities ?? null));
 }
 
 export function getVisibleSections(access: SettingsAccessContext): SettingsSectionMeta[] {

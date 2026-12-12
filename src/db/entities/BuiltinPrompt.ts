@@ -34,6 +34,9 @@ export class BuiltinPrompt {
     required?: boolean;
   }>;
 
+  @Column({ type: 'jsonb', nullable: true })
+  groupIds?: string[] | null;
+
   @Column({ type: 'boolean', default: true })
   enabled: boolean;
 

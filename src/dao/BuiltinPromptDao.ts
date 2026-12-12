@@ -12,6 +12,7 @@ export interface BuiltinPromptDao {
   findByName(name: string): Promise<BuiltinPrompt | null>;
   create(data: Omit<BuiltinPrompt, 'id'>): Promise<BuiltinPrompt>;
   update(id: string, data: Partial<Omit<BuiltinPrompt, 'id'>>): Promise<BuiltinPrompt | null>;
+  setGroupLink(id: string, groupId: string, linked: boolean): Promise<BuiltinPrompt | null>;
   delete(id: string): Promise<boolean>;
 }
 
@@ -23,12 +24,6 @@ export class BuiltinPromptDaoImpl extends JsonFileBaseDao implements BuiltinProm
   private async loadPrompts(): Promise<BuiltinPrompt[]> {
     const settings = await this.loadSettings();
     return settings.prompts || [];
-  }
-
-  private async savePrompts(prompts: BuiltinPrompt[]): Promise<void> {
-    const settings = await this.loadSettings();
-    settings.prompts = prompts;
-    await this.saveSettings(settings);
   }
 
   async findAll(): Promise<BuiltinPrompt[]> {
@@ -51,7 +46,8 @@ export class BuiltinPromptDaoImpl extends JsonFileBaseDao implements BuiltinProm
   }
 
   async create(data: Omit<BuiltinPrompt, 'id'>): Promise<BuiltinPrompt> {
-    const prompts = await this.loadPrompts();
+    const settings = this.loadSettingsSync();
+    const prompts = settings.prompts ?? [];
 
     // Check for duplicate name
     if (prompts.find((p) => p.name === data.name)) {
@@ -64,7 +60,7 @@ export class BuiltinPromptDaoImpl extends JsonFileBaseDao implements BuiltinProm
       ...data,
     };
     prompts.push(newPrompt);
-    await this.savePrompts(prompts);
+    this.saveSettingsSync({ ...settings, prompts });
     return newPrompt;
   }
 
@@ -72,7 +68,8 @@ export class BuiltinPromptDaoImpl extends JsonFileBaseDao implements BuiltinProm
     id: string,
     data: Partial<Omit<BuiltinPrompt, 'id'>>,
   ): Promise<BuiltinPrompt | null> {
-    const prompts = await this.loadPrompts();
+    const settings = this.loadSettingsSync(true);
+    const prompts = settings.prompts ?? [];
     const index = prompts.findIndex((p) => p.id === id);
     if (index === -1) return null;
 
@@ -84,17 +81,34 @@ export class BuiltinPromptDaoImpl extends JsonFileBaseDao implements BuiltinProm
     }
 
     prompts[index] = { ...prompts[index], ...data };
-    await this.savePrompts(prompts);
+    this.saveSettingsSync({ ...settings, prompts });
     return prompts[index];
   }
 
+  async setGroupLink(id: string, groupId: string, linked: boolean): Promise<BuiltinPrompt | null> {
+    const settings = this.loadSettingsSync(true);
+    const item = settings.prompts?.find((entry) => entry.id === id);
+    if (!item) return null;
+    if (!linked && item.groupIds == null) return item;
+    const ids = new Set(item.groupIds);
+    if (linked) ids.add(groupId);
+    else ids.delete(groupId);
+    const updated = { ...item, groupIds: [...ids] };
+    this.saveSettingsSync({
+      ...settings,
+      prompts: settings.prompts!.map((entry) => (entry.id === id ? updated : entry)),
+    });
+    return updated;
+  }
+
   async delete(id: string): Promise<boolean> {
-    const prompts = await this.loadPrompts();
+    const settings = this.loadSettingsSync(true);
+    const prompts = settings.prompts ?? [];
     const index = prompts.findIndex((p) => p.id === id);
     if (index === -1) return false;
 
     prompts.splice(index, 1);
-    await this.savePrompts(prompts);
+    this.saveSettingsSync({ ...settings, prompts });
     return true;
   }
 }

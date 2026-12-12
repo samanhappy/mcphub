@@ -71,7 +71,7 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 
 | Field | Type | Required | Description |
 | ----- | ---- | -------- | ----------- |
-| `type` | `"stdio" \| "sse" \| "streamable-http" \| "openapi"` | Recommended | Transport. Defaults to `stdio` when omitted but a `command` is provided. |
+| `type` | `"stdio" \| "sse" \| "streamable-http" \| "openapi" \| "graphql"` | Recommended | Transport. Defaults to `stdio` when omitted but a `command` is provided. |
 | `enabled` | boolean | no | Defaults to `true`. Disabled servers stay in settings but are not connected. |
 | `owner` | string | no | Username that owns the entry. Defaults to the creating user or `admin`. Used for user-scoped routes (`/:user/mcp/...`). |
 | `visibility` | `"private" \| "group" \| "public"` | no | Runtime access for non-admin users. Defaults to `private`; `group` grants access to selected users and user-group members. |
@@ -141,6 +141,48 @@ MCPHub stores tokens per user and refreshes them on expiry or once after an upst
   }
 }
 ```
+
+### `type: "graphql"`
+
+Exposes a fixed set of predefined GraphQL **query** operations as MCP tools ([#1657](https://github.com/samanhappy/mcphub/issues/1657)). Unlike `openapi`, nothing is discovered at runtime: the schema and every operation come from configuration, so the whole tool set is validated before the first request.
+
+| Field | Type | Required | Description |
+| ----- | ---- | -------- | ----------- |
+| `url` | string | yes | GraphQL endpoint URL. Checked by the same outbound URL validation as other server types. |
+| `graphql.schema` | string | one of `schema`/`schemaPath` | Inline schema document (SDL) that operations are validated against. |
+| `graphql.schemaPath` | string | one of `schema`/`schemaPath` | Schema document path, resolved inside `graphql.root`. |
+| `graphql.root` | string | with any `path` | Directory boundary for `schemaPath` and operation paths. A path resolving outside it — through `..` or a symlink — is rejected. |
+| `graphql.operations` | object[] | yes | Predefined operations. Each entry sets exactly one of `document` (inline) or `path` (file inside `graphql.root`), plus an optional `description`. |
+| `graphql.security` | object | no | Endpoint authentication: `none`, `apiKey`, `http`, `oauth2`, or `openIdConnect`. Same shape as `openapi.security`. |
+| `graphql.passthroughHeaders` | string[] | no | Headers to forward from the caller. Admin-only. |
+| `headers` | object | no | Static headers applied to outbound calls. |
+
+Every operation must be a named query; mutations and subscriptions are rejected. The operation name becomes the tool name, and `graphql.operations[].description` overrides the generated description. Variable types, nullability, and defaults are derived from the operation and the schema: a nullable variable becomes `anyOf: [T, { "type": "null" }]`, enums and input objects are inlined so the tool schema needs no `$ref` resolution, and an input type with no JSON Schema representation fails the server with `Unsupported input type '<name>'`. A custom scalar has no JSON Schema representation, so it accepts any value and produces a warning. A recursive input type cannot be expanded finitely, so the recursive member becomes an unconstrained schema that accepts any value.
+
+Reading documents from local files requires an admin-owned server. The dashboard disables the **File path** source for other users, and both configuration and connection reject a path on a server that is not admin-owned.
+
+A tool call POSTs `{ query, variables, operationName }` to `url` and returns the raw response body as JSON text. GraphQL reports application errors in the body, sometimes with HTTP 200, so a response whose `errors` array is non-empty is returned with `isError: true` and logged with status `error`. A partial result (`data` plus `errors`) is therefore reported as an error instead of success, and the caller still receives the full body.
+
+```json
+{
+  "type": "graphql",
+  "url": "https://api.example.com/graphql",
+  "graphql": {
+    "schema": "type Query { customer(id: ID!): Customer }\ntype Customer { id: ID! name: String }",
+    "operations": [
+      { "document": "query FindCustomer($id: ID!) { customer(id: $id) { id name } }" }
+    ]
+  }
+}
+```
+
+### Saved environment variables and headers
+
+Saved `env` and `headers` values are hidden by default, including from administrators. In the server editor, turn on **Allow display** for individual entries that are safe to display. The stored value becomes visible after saving and reopening the editor. Editing another field preserves a saved value, and deleting its row removes it. In the settings file, `visibleValues` accepts an `env` and a `headers` array of key names.
+
+Configuration exports retain the names of hidden entries and omit their values. Template exports preserve standalone variable references for users who can read the configuration and use new placeholders for hidden literal values. Keep a storage-level backup for migrations that need every original value. This setting controls display, and database and settings-file copies still contain the stored values.
+
+For PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0016-server-value-visibility.sql` before upgrading.
 
 ## Common MCP Server Examples
 
@@ -232,9 +274,14 @@ concurrent sessions, so leave it off when neither feature is needed.
 
 Streamable HTTP upstreams default to `protocolNegotiation: "auto"`. MCPHub probes
 `server/discover` and uses modern stateless HTTP when supported; legacy servers
-fall back to the existing handshake. HTTP probe timeouts and network or
-authentication failures can fail the connection rather than trigger fallback.
-To skip discovery for a known legacy endpoint, configure:
+fall back to the existing handshake. When the probe fails without an answer about
+the upstream's protocol - an HTTP 5xx response, a network failure or a connection
+closed during the probe - MCPHub retries the legacy handshake on a fresh
+connection, so such a server connects instead of failing every attempt. An HTTP
+probe timeout and a probe rejected with HTTP 401 or 403 still fail the connection:
+the SDK reports a timeout as a request timeout rather than a protocol failure, and
+a 401/403 asks for authentication rather than answering, so no legacy handshake is
+sent. To skip discovery for a known legacy endpoint, configure:
 
 ```json
 {
@@ -763,6 +810,8 @@ Compression only applies to successful tool responses. Responses with `isError: 
 ```
 
 The activity log records the original upstream output before compression, so operators can inspect full results in MCPHub even when clients receive compressed content.
+
+Tools inherit the global setting by default. To preserve the full response for one tool, expand it under **Servers → Tools** and turn on **Skip result compression**. In `mcp_settings.json`, set `disableResultCompression: true` on the tool entry, for example `"tools": { "get_note": { "enabled": true, "disableResultCompression": true } }` on the KeepIT-MCP server. An omitted value or `false` inherits the global setting.
 
 ## Best Practices
 

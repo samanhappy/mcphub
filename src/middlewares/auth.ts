@@ -80,8 +80,9 @@ const checkReadonly = (req: Request): boolean => {
     return true;
   }
 
+  // req.path is relative to the `${basePath}/api` mount, so it never carries the base path.
   for (const path of readonlyAllowPaths) {
-    if (req.path.startsWith(defaultConfig.basePath + path)) {
+    if (req.path.startsWith(path)) {
       return true;
     }
   }
@@ -137,9 +138,14 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       ...(forwardAuthResult.user.id ? { id: forwardAuthResult.user.id } : {}),
       username: forwardAuthResult.user.username,
       isAdmin: forwardAuthResult.user.isAdmin || false,
+      ...(forwardAuthResult.user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: forwardAuthResult.user.userGroups,
     };
+    (req as any).authVia = 'forward-auth';
     (req as any).forwardAuthUser = forwardAuthResult.user;
+    if (forwardAuthResult.actor) {
+      (req as any).verifiedActor = forwardAuthResult.actor;
+    }
     next();
     return;
   }
@@ -159,6 +165,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       isAdmin: true,
       credentialEligible: false,
     };
+    (req as any).authVia = 'bearer';
     (req as any).bearerKey = matchingBearerKey;
     next();
     return;
@@ -172,8 +179,10 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
         ...(betterAuthUser.id ? { id: betterAuthUser.id } : {}),
         username: betterAuthUser.username,
         isAdmin: betterAuthUser.isAdmin || false,
+        ...(betterAuthUser.allowStdioInstall ? { allowStdioInstall: true } : {}),
         userGroups: betterAuthUser.userGroups,
       };
+      (req as any).authVia = 'sso';
       next();
       return;
     }
@@ -186,6 +195,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
 
   if (!token && routingConfig.skipAuth && isDashboardApiRequest(req)) {
     (req as any).user = createSkipAuthUser();
+    (req as any).authVia = 'skip-auth';
     next();
     return;
   }
@@ -207,8 +217,10 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       ...(user.id ? { id: user.id } : {}),
       username: user.username,
       isAdmin: user.isAdmin || false,
+      ...(user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: user.userGroups,
     };
+    (req as any).authVia = 'jwt';
     next();
   } catch (error) {
     res.status(401).json({ success: false, message: 'Token is not valid' });

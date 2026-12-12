@@ -290,3 +290,177 @@ describe('opt-in modern upstream negotiation', () => {
     }
   });
 });
+
+describe('modern 2026-07-28 omitted cache hints', () => {
+  const connectModernStub = async (
+    responder: (method: string, params: Record<string, unknown> | undefined) => unknown,
+  ) => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    serverTransport.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message) || message.id === undefined) return;
+      if (message.method === 'server/discover') {
+        void serverTransport.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            resultType: 'complete',
+            ttlMs: 0,
+            cacheScope: 'private',
+            supportedVersions: ['2026-07-28'],
+            capabilities: { tools: {}, prompts: {}, resources: {} },
+          },
+        });
+        return;
+      }
+      const result = responder(
+        message.method,
+        message.params as Record<string, unknown> | undefined,
+      );
+      void serverTransport.send({ jsonrpc: '2.0', id: message.id, result: result as any });
+    };
+    await serverTransport.start();
+    const client = new LegacyMcpClient(
+      { name: 'hub', version: '1' },
+      { versionNegotiation: { mode: 'auto' } },
+    );
+    await client.connect(clientTransport);
+    expect(client.getProtocolEra()).toBe('modern');
+    expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
+    return { client, serverTransport };
+  };
+
+  it('defaults omitted ttlMs and cacheScope to 0 and private on all 2026-07-28 cacheable results', async () => {
+    const { client, serverTransport } = await connectModernStub((method, params) => {
+      switch (method) {
+        case 'tools/list':
+          return {
+            resultType: 'complete',
+            tools: [{ name: 'list_models', inputSchema: { type: 'object' } }],
+          };
+        case 'prompts/list':
+          return {
+            resultType: 'complete',
+            prompts: [{ name: 'triage' }],
+          };
+        case 'resources/list':
+          return {
+            resultType: 'complete',
+            resources: [
+              { uri: 'ollaya://models', name: 'models', mimeType: 'application/json' },
+            ],
+          };
+        case 'resources/templates/list':
+          return {
+            resultType: 'complete',
+            resourceTemplates: [{ uriTemplate: 'ollaya://presets/{name}', name: 'preset' }],
+          };
+        case 'resources/read':
+          return {
+            resultType: 'complete',
+            contents: [{ uri: String(params?.uri), text: '{"models":[]}' }],
+          };
+        default:
+          throw new Error(`Unexpected method: ${method}`);
+      }
+    });
+
+    try {
+      const tools = await client.listTools({});
+      expect(tools).toMatchObject({
+        ttlMs: 0,
+        cacheScope: 'private',
+        tools: [{ name: 'list_models' }],
+      });
+      const prompts = await client.listPrompts({});
+      expect(prompts).toMatchObject({
+        ttlMs: 0,
+        cacheScope: 'private',
+        prompts: [{ name: 'triage' }],
+      });
+      const resources = await client.listResources({});
+      expect(resources).toMatchObject({
+        ttlMs: 0,
+        cacheScope: 'private',
+        resources: [{ uri: 'ollaya://models', name: 'models' }],
+      });
+      const templates = await client.listResourceTemplates({});
+      expect(templates).toMatchObject({
+        ttlMs: 0,
+        cacheScope: 'private',
+        resourceTemplates: [{ uriTemplate: 'ollaya://presets/{name}' }],
+      });
+      const read = await client.readResource({ uri: 'ollaya://models' });
+      expect(read).toMatchObject({
+        ttlMs: 0,
+        cacheScope: 'private',
+        contents: [{ uri: 'ollaya://models', text: '{"models":[]}' }],
+      });
+
+      const now = performance.now();
+      expect(
+        remainingListTtl(
+          [tools.tools, prompts.prompts, resources.resources, templates.resourceTemplates],
+          now,
+          now,
+        ),
+      ).toBe(0);
+    } finally {
+      await client.close();
+      await serverTransport.close();
+    }
+  });
+
+  it('preserves a supplied cache hint when only the other hint is omitted', async () => {
+    const { client, serverTransport } = await connectModernStub((method) => {
+      if (method === 'resources/list') {
+        return {
+          resultType: 'complete',
+          ttlMs: 30000,
+          resources: [{ uri: 'test://a', name: 'a' }],
+        };
+      }
+      if (method === 'prompts/list') {
+        return {
+          resultType: 'complete',
+          cacheScope: 'public',
+          prompts: [{ name: 'p' }],
+        };
+      }
+      throw new Error(`Unexpected method: ${method}`);
+    });
+
+    try {
+      const resources = await client.listResources({});
+      expect(resources).toMatchObject({ ttlMs: 30000, cacheScope: 'private' });
+      const prompts = await client.listPrompts({});
+      expect(prompts).toMatchObject({ ttlMs: 0, cacheScope: 'public' });
+    } finally {
+      await client.close();
+      await serverTransport.close();
+    }
+  });
+
+  it('still rejects malformed ttlMs/cacheScope values and missing resultType on 2026-07-28', async () => {
+    let nextPayload: Record<string, unknown> = {};
+    const { client, serverTransport } = await connectModernStub(() => nextPayload);
+
+    try {
+      for (const badPayload of [
+        { resultType: 'complete', ttlMs: -1, cacheScope: 'private', resources: [] },
+        { resultType: 'complete', ttlMs: null, cacheScope: 'private', resources: [] },
+        { resultType: 'complete', ttlMs: 0, cacheScope: 'bogus', resources: [] },
+        { resultType: 'complete', ttlMs: 0, cacheScope: null, resources: [] },
+        { ttlMs: 0, cacheScope: 'private', resources: [] },
+      ]) {
+        nextPayload = badPayload;
+        await expect(client.listResources({})).rejects.toMatchObject({
+          name: 'SdkError',
+          code: 'INVALID_RESULT',
+        });
+      }
+    } finally {
+      await client.close();
+      await serverTransport.close();
+    }
+  });
+});

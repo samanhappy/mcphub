@@ -5,8 +5,9 @@ type ServerLike = {
 };
 
 type UserLike = {
-  username: string;
+  username?: string;
   isAdmin?: boolean;
+  allowStdioInstall?: boolean;
 } | null | undefined;
 
 export const canManageServer = (server: ServerLike, user: UserLike): boolean => {
@@ -18,25 +19,48 @@ export const canManageServer = (server: ServerLike, user: UserLike): boolean => 
     return true;
   }
 
-  return Boolean(server.owner && server.owner === user.username);
+  return Boolean(server.owner && user.username && server.owner === user.username);
 };
 
-// Mirror the backend's isPrivilegedServerConfig; parity is covered by tests.
+export const canInstallStdio = (user: UserLike): boolean =>
+  Boolean(user?.isAdmin || user?.allowStdioInstall);
+
+// Mirror the backend's getPrivilegedServerConfigError; parity is covered by tests.
 export const getServerConfigPermissionError = (
   config: ServerConfig,
-  isAdmin?: boolean,
+  userOrIsAdmin?: boolean | UserLike,
 ): string | null => {
-  if (isAdmin === true) return null;
+  const isAdmin =
+    typeof userOrIsAdmin === 'boolean' ? userOrIsAdmin : userOrIsAdmin?.isAdmin === true;
+  const allowStdioInstall =
+    typeof userOrIsAdmin === 'boolean' ? false : userOrIsAdmin?.allowStdioInstall === true;
+
+  if (isAdmin) return null;
   if (config.oauth?.authorizationRelay) return 'server.oauth.relayRequiresAdmin';
   if (config.oauth?.allowInsecureTokenEndpoint === true) {
     return 'server.httpOAuthRequiresAdmin';
   }
   if (
+    config.passthroughHeaders?.length ||
+    config.openapi?.passthroughHeaders?.length ||
+    config.graphql?.passthroughHeaders?.length
+  ) {
+    return 'server.passthroughHeadersRequiresAdmin';
+  }
+  if (config.graphql?.schemaPath || config.graphql?.operations?.some((op) => op.path)) {
+    return 'server.graphqlLocalFilesRequireAdmin';
+  }
+  if (config.staging?.shared === true) {
+    return 'server.stagingSharedRequiresAdmin';
+  }
+  if (
     config.type === 'stdio' ||
+    Boolean(config.staging) ||
     config.command ||
     (Array.isArray(config.args) && config.args.length > 0) ||
-    (!config.url && !config.openapi?.url && !config.openapi?.schema)
+    (!config.url && !config.openapi?.url && !config.openapi?.schema && !config.graphql)
   ) {
+    if (allowStdioInstall) return null;
     return 'server.localExecutionRequiresAdmin';
   }
   return null;

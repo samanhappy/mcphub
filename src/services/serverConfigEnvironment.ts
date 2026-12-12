@@ -21,14 +21,29 @@ export const getServerEnvironment = async (
 };
 
 export const expandServerConfig = async <T extends ServerConfig>(config: T): Promise<T> => {
-  const { owner, visibility, sharedWithUsers, sharedWithUserGroups, ...transportConfig } = config;
+  const {
+    owner,
+    visibility,
+    sharedWithUsers,
+    sharedWithUserGroups,
+    tags,
+    repositoryUrl,
+    documentationUrl,
+    credentialTemplate,
+    ...transportConfig
+  } = config;
   validateAuthorizationParams(config.oauth?.authorizationParams);
-  // Authorization metadata is literal and must never be controlled by expansion values.
+  // Authorization and catalog metadata are literal and must never be controlled by expansion values.
+  // Credential slots are declarations too; expansion would also trim a slot prefix such as "Bearer ".
   return {
     ...replaceEnvVars(transportConfig, await getServerEnvironment(config)),
     owner,
     visibility,
     sharedWithUsers,
     sharedWithUserGroups,
+    ...(credentialTemplate !== undefined ? { credentialTemplate } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+    ...(repositoryUrl !== undefined ? { repositoryUrl } : {}),
+    ...(documentationUrl !== undefined ? { documentationUrl } : {}),
   } as T;
 };

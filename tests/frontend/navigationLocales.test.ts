@@ -12,6 +12,7 @@ describe('navigation locale strings', () => {
     'resources',
     'users',
     'activity',
+    'audit',
     'logs',
     'settings',
     'changePassword',

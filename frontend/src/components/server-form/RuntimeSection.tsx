@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ServerFormData } from '@/types';
 import type { ServerType } from '../../utils/serverFormUi';
 import { FieldLabel, FORM_CONTROL_CLASS, SectionCard } from './FormPrimitives';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 interface RuntimeSectionProps {
   formData: ServerFormData;
@@ -67,7 +68,10 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                 );
               }}
               onBlur={() => {
-                if (formData.options?.timeout === undefined || Number.isNaN(formData.options.timeout)) {
+                if (
+                  formData.options?.timeout === undefined ||
+                  Number.isNaN(formData.options.timeout)
+                ) {
                   onOptionsChange('timeout', 60000);
                 }
               }}
@@ -75,9 +79,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
               placeholder="60000"
               min="1000"
             />
-            <p className="text-xs text-[var(--hub-ink-3)] mt-1">
-              {t('server.timeoutDescription')}
-            </p>
+            <p className="text-xs text-[var(--hub-ink-3)] mt-1">{t('server.timeoutDescription')}</p>
           </div>
 
           <div>
@@ -104,29 +106,26 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
         </div>
 
         <div className="pt-3 border-t border-[var(--hub-line-2)]">
-          <label
-            htmlFor="resetTimeoutOnProgress"
-            className="flex items-start gap-2.5 cursor-pointer"
-          >
-            <input
-              id="resetTimeoutOnProgress"
-              type="checkbox"
-              checked={formData.options?.resetTimeoutOnProgress ?? true}
-              onChange={(e) => {
-                onFieldMutated();
-                onOptionsChange('resetTimeoutOnProgress', e.target.checked);
-              }}
-              className="mt-0.5"
-            />
-            <div>
+          <div className="flex items-start justify-between gap-4">
+            <label htmlFor="resetTimeoutOnProgress" className="min-w-0 flex-1 cursor-pointer">
               <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
                 {t('server.resetTimeoutOnProgress')}
               </span>
               <span className="text-xs text-[var(--hub-ink-3)] block mt-0.5">
                 {t('server.resetTimeoutOnProgressDescription')}
               </span>
-            </div>
-          </label>
+            </label>
+            <Switch
+              id="resetTimeoutOnProgress"
+              size="compact"
+              className="mt-0.5 shrink-0"
+              checked={formData.options?.resetTimeoutOnProgress ?? true}
+              onCheckedChange={(checked) => {
+                onFieldMutated();
+                onOptionsChange('resetTimeoutOnProgress', checked);
+              }}
+            />
+          </div>
         </div>
       </SectionCard>
 
@@ -138,26 +137,30 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
             'Run periodic health checks. Disconnected remote servers always reconnect automatically with backoff.',
           )}
         >
-          <label htmlFor="enableKeepAlive" className="flex items-center gap-2.5 cursor-pointer">
-            <input
-              type="checkbox"
+          <div className="flex items-center justify-between gap-4">
+            <label
+              htmlFor="enableKeepAlive"
+              className="min-w-0 flex-1 cursor-pointer text-[13px] font-medium text-[var(--hub-ink)]"
+            >
+              {t('server.enableKeepAlive', 'Enable Health Checks')}
+            </label>
+            <Switch
               id="enableKeepAlive"
+              size="compact"
+              className="shrink-0"
               checked={formData.keepAlive?.enabled || false}
-              onChange={(e) => {
+              onCheckedChange={(checked) => {
                 onFieldMutated();
                 setFormData((prev) => ({
                   ...prev,
                   keepAlive: {
                     ...prev.keepAlive,
-                    enabled: e.target.checked,
+                    enabled: checked,
                   },
                 }));
               }}
             />
-            <span className="text-[13px] font-medium text-[var(--hub-ink)]">
-              {t('server.enableKeepAlive', 'Enable Health Checks')}
-            </span>
-          </label>
+          </div>
 
           {formData.keepAlive?.enabled && (
             <div className="pt-2">
@@ -174,8 +177,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                     ...prev,
                     keepAlive: {
                       ...prev.keepAlive,
-                      interval:
-                        e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                      interval: e.target.value === '' ? undefined : parseInt(e.target.value, 10),
                     },
                   }));
                 }}
@@ -207,21 +209,8 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
 
       <SectionCard title={t('server.sessionLifecycle', 'Session & Lifecycle')}>
         <div className="space-y-4">
-          <label htmlFor="perSessionClient" className="flex items-start gap-2.5 cursor-pointer">
-            <input
-              type="checkbox"
-              id="perSessionClient"
-              checked={formData.perSessionClient || false}
-              onChange={(e) => {
-                onFieldMutated();
-                setFormData((prev) => ({
-                  ...prev,
-                  perSessionClient: e.target.checked,
-                }));
-              }}
-              className="mt-0.5"
-            />
-            <div>
+          <div className="flex items-start justify-between gap-4">
+            <label htmlFor="perSessionClient" className="min-w-0 flex-1 cursor-pointer">
               <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
                 {t('server.perSessionClient', 'Per-Session Client Isolation')}
               </span>
@@ -231,26 +220,58 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                   'Create a dedicated upstream connection per session instead of sharing one across all sessions. Enable for stateful servers like Playwright. Increases upstream connections with concurrent sessions.',
                 )}
               </span>
+            </label>
+            <Switch
+              id="perSessionClient"
+              size="compact"
+              className="mt-0.5 shrink-0"
+              checked={formData.perSessionClient || false}
+              onCheckedChange={(checked) => {
+                onFieldMutated();
+                setFormData((prev) => ({
+                  ...prev,
+                  perSessionClient: checked,
+                }));
+              }}
+            />
+          </div>
+
+          {serverType === 'streamable-http' && (
+            <div>
+              <FieldLabel htmlFor="protocolNegotiation">
+                {t('server.protocolNegotiation')}
+              </FieldLabel>
+              <select
+                id="protocolNegotiation"
+                className={FORM_CONTROL_CLASS}
+                value={formData.protocolNegotiation ?? ''}
+                aria-describedby="protocolNegotiationDescription"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  onFieldMutated();
+                  setFormData((prev) => ({
+                    ...prev,
+                    protocolNegotiation: value === 'auto' || value === 'legacy' ? value : undefined,
+                  }));
+                }}
+              >
+                <option value="">{t('common.default')}</option>
+                <option value="auto">{t('server.protocolNegotiationAuto')}</option>
+                <option value="legacy">{t('server.protocolNegotiationLegacy')}</option>
+              </select>
+              <p
+                id="protocolNegotiationDescription"
+                className="text-xs text-[var(--hub-ink-3)] mt-1"
+              >
+                {t('server.protocolNegotiationDescription')}
+              </p>
             </div>
-          </label>
+          )}
 
           {serverType === 'stdio' && (
             <div className="pt-3 border-t border-[var(--hub-line-2)] space-y-3">
-              <label htmlFor="startOnDemand" className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  id="startOnDemand"
-                  checked={formData.startOnDemand || false}
-                  onChange={(e) => {
-                    onFieldMutated();
-                    setFormData((prev) => ({
-                      ...prev,
-                      startOnDemand: e.target.checked,
-                    }));
-                  }}
-                  className="mt-0.5"
-                />
-                <div>
+              <div className="flex items-start justify-between gap-4">
+                <label htmlFor="startOnDemand" className="min-w-0 flex-1 cursor-pointer">
                   <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
                     {t('server.startOnDemand', 'Start On Demand')}
                   </span>
@@ -260,8 +281,21 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                       'Skip startup connect and spawn this server only when a tool call arrives. The process is shut down automatically after the idle timeout, then restarted on the next call. Reduces persistent memory usage for rarely-used servers.',
                     )}
                   </span>
-                </div>
-              </label>
+                </label>
+                <Switch
+                  id="startOnDemand"
+                  size="compact"
+                  className="mt-0.5 shrink-0"
+                  checked={formData.startOnDemand || false}
+                  onCheckedChange={(checked) => {
+                    onFieldMutated();
+                    setFormData((prev) => ({
+                      ...prev,
+                      startOnDemand: checked,
+                    }));
+                  }}
+                />
+              </div>
 
               {(formData.startOnDemand || Boolean(formData.credentialTemplate?.length)) && (
                 <div className="pl-6">
@@ -278,8 +312,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                       onFieldMutated();
                       setFormData((prev) => ({
                         ...prev,
-                        idleTimeoutMs:
-                          e.target.value === '' ? undefined : Number(e.target.value),
+                        idleTimeoutMs: e.target.value === '' ? undefined : Number(e.target.value),
                       }));
                     }}
                     onBlur={() => {

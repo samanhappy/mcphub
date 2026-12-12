@@ -940,6 +940,61 @@ test('HTTP and OpenAPI resolve the latest personal headers without passthrough o
   expect(createOAuthProvider).not.toHaveBeenCalled();
 });
 
+test('a header slot prefix reaches the upstream once, whether or not users enter it', async () => {
+  app.post('/prefix-upstream', async (req, res) => {
+    const upstream = new McpServer(
+      { name: 'prefix-fixture', version: '1' },
+      { capabilities: { tools: {} } },
+    );
+    upstream.setRequestHandler('tools/list', async () => ({
+      tools: [{ name: 'identity', inputSchema: { type: 'object' } }],
+    }));
+    upstream.setRequestHandler('tools/call', async () => ({
+      content: [{ type: 'text', text: JSON.stringify({ credential: req.headers.authorization }) }],
+    }));
+    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on('close', () => {
+      void transport.close();
+      void upstream.close();
+    });
+    await upstream.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  });
+  await getServerDao().create({
+    name: 'prefixShared',
+    type: 'streamable-http',
+    url: `${baseUrl}/prefix-upstream`,
+    owner: 'admin',
+    visibility: 'public',
+    credentialTemplate: [
+      { target: 'headers', name: 'Authorization', label: 'API token', prefix: 'Bearer ' },
+    ],
+  });
+  await initializeClientsFromSettings(false);
+  const listed = await request(app).get('/api/credentials').set('x-auth-token', apiToken(alice));
+  expect(
+    listed.body.data.find((entry: { serverName: string }) => entry.serverName === 'prefixShared')
+      .credentialTemplate,
+  ).toEqual([{ target: 'headers', name: 'Authorization', label: 'API token', prefix: 'Bearer ' }]);
+  for (const [username, value] of [
+    [alice, 'alice-token'],
+    [bob, 'Bearer bob-token'],
+  ]) {
+    const saved = await request(app)
+      .put('/api/credentials/prefixShared')
+      .set('x-auth-token', apiToken(username))
+      .send({ values: { 'headers.Authorization': value } });
+    expect(saved.status).toBe(200);
+  }
+  const [a, b] = await Promise.all([connect(alice, 'prefixShared'), connect(bob, 'prefixShared')]);
+  const toolName = (await a.listTools()).tools[0].name;
+  const results = await Promise.all([a, b].map((client) => client.callTool({ name: toolName })));
+  expect(results.map(parseIdentity).map((item) => item.credential)).toEqual([
+    'Bearer alice-token',
+    'Bearer bob-token',
+  ]);
+});
+
 test('group visibility composes with personal credentials and revokes existing MCP sessions', async () => {
   const groupDao = getGroupDao();
   const group = await groupDao.create({
@@ -1784,6 +1839,7 @@ test('a share-list edit keeps personal OAuth for retained users, and access remo
 test('batch tool status uses the owner personal inventory and immediately gates discovery and calls', async () => {
   const name = 'batchPersonal';
   const prefix = `${name}${getNameSeparator()}`;
+  await getUserDao().update(alice, { allowStdioInstall: true });
   await getServerDao().create({
     name,
     type: 'stdio',
@@ -1827,6 +1883,7 @@ test('batch tool status uses the owner personal inventory and immediately gates 
     await toggle(true).expect(200);
     expect((await ownerClient.callTool({ name: 'identity' })).isError).toBeFalsy();
   } finally {
+    await getUserDao().update(alice, { allowStdioInstall: false });
     await removeServer(name);
   }
 });

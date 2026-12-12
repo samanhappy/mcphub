@@ -55,6 +55,14 @@ const UserCard: React.FC<UserCardProps> = ({ user, currentUser, onEdit, onDelete
                 >
                   {user.isAdmin ? t('users.admin') : t('users.user')}
                 </span>
+                {!user.isAdmin && user.allowStdioInstall && (
+                  <span
+                    className="px-2 py-1 text-xs font-medium rounded bg-amber-100 text-amber-800"
+                    title={t('users.allowStdioInstall')}
+                  >
+                    {t('users.stdioBadge')}
+                  </span>
+                )}
               </div>
             </div>
           </div>

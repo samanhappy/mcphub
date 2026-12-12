@@ -20,6 +20,7 @@ import { ServerConfig } from '../types/index.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { resolvePreferredRedirectUris } from '../utils/oauthRedirectUri.js';
 import { logger } from '../utils/logger.js';
+import { defaultOfflineScope } from '../utils/oauthAuthorizationParams.js';
 import {
   assertSafeUrl,
   createRedirectValidatingFetch,
@@ -360,27 +361,48 @@ const registerAndPersistClient = async (
       resolveInstallBaseUrl(systemConfig),
     );
 
-    // Determine scopes: priority is metadata.scope > autoDetectedScopes > configured scopes > 'openid'.
+    // Determine scopes: priority is metadata.scope > autoDetectedScopes > configured scopes > none.
     // autoDetectedScopes and serverConfig.oauth.scopes are `string[] | undefined`: `undefined`
     // means "not detected / not configured", while `[]` is a valid, meaningful result (the
     // upstream server published an empty `scopes_supported` list, i.e. it uses no scopes at
-    // all). Checking `.length > 0` instead of `!== undefined` collapses that distinction and
-    // silently falls back to 'openid', which many zero-scope authorization servers reject
-    // outright during dynamic client registration (see #1227).
-    let scopeValue: string;
+    // all), so check `!== undefined`, not `.length > 0` (#1227).
+    let scopeValue: string | undefined;
     if (metadata.scope) {
       scopeValue = metadata.scope;
     } else if (autoDetectedScopes !== undefined) {
       scopeValue = autoDetectedScopes.join(' ');
-    } else if (serverConfig.oauth?.scopes !== undefined) {
-      scopeValue = serverConfig.oauth.scopes.join(' ');
     } else {
-      scopeValue = 'openid';
+      scopeValue = serverConfig.oauth?.scopes?.join(' ');
+    }
+
+    const grantTypes = metadata.grant_types || ['authorization_code', 'refresh_token'];
+    const safeFetch = await createOAuthFetch(serverConfig);
+
+    // The SDK later reuses this client ID, so register the scope it will request.
+    // Registration discovers again, so it must read the document the scope came from.
+    let discoveryAlgorithm: 'oauth2' | 'oidc' | undefined;
+    if (scopeValue === undefined) {
+      try {
+        // Same order as the MCP SDK: oauth-authorization-server first, then openid-configuration
+        // (openid-client alone would try openid-configuration first).
+        const discover = (algorithm: 'oauth2' | 'oidc') =>
+          client.discovery(serverUrl, 'mcphub-temp', undefined, client.None(), {
+            [client.customFetch]: toOpenIdClientFetch(safeFetch),
+            algorithm,
+          });
+        let algorithm: 'oauth2' | 'oidc' = 'oauth2';
+        const issuer = await discover(algorithm).catch(() => discover((algorithm = 'oidc')));
+        // A document without a registration endpoint cannot register; keep the library default then.
+        if (issuer.serverMetadata().registration_endpoint) discoveryAlgorithm = algorithm;
+        scopeValue = defaultOfflineScope(issuer.serverMetadata().scopes_supported, grantTypes);
+      } catch (error) {
+        logger.log('Could not read issuer scopes; registering without a scope', { error });
+      }
     }
 
     const clientMetadata: Partial<client.ClientMetadata> = {
       client_name: metadata.client_name || `MCPHub - ${serverName}`,
-      grant_types: metadata.grant_types || ['authorization_code', 'refresh_token'],
+      grant_types: grantTypes,
       response_types: metadata.response_types || ['code'],
       token_endpoint_auth_method: metadata.token_endpoint_auth_method || 'client_secret_post',
       scope: scopeValue,
@@ -397,10 +419,10 @@ const registerAndPersistClient = async (
     const clientAuth = dynamicConfig?.initialAccessToken
       ? client.ClientSecretPost(dynamicConfig.initialAccessToken)
       : client.None();
-    const safeFetch = await createOAuthFetch(serverConfig);
 
     const config = await client.dynamicClientRegistration(serverUrl, clientMetadata, clientAuth, {
       [client.customFetch]: toOpenIdClientFetch(safeFetch),
+      algorithm: discoveryAlgorithm,
     });
 
     logger.log('Successfully registered OAuth client', { serverName });
@@ -470,15 +492,15 @@ export const getAuthorizationUrl = async (
     // Generate code challenge for PKCE (required by MCP spec)
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
 
-    // Build authorization parameters. See the comment in registerAndPersistClient for why
-    // `!== undefined` (not `.length > 0` / truthiness) is required here.
+    // Build authorization parameters. `scope` is sent only when scopes are configured; `[]` is
+    // sent as an empty scope (#1227).
     const configuredScopes = serverConfig.oauth?.scopes;
     const params: Record<string, string> = {
       redirect_uri: redirectUri,
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
-      scope: configuredScopes !== undefined ? configuredScopes.join(' ') : 'openid',
+      ...(configuredScopes !== undefined && { scope: configuredScopes.join(' ') }),
     };
 
     // Add resource parameter for MCP (RFC8707)
@@ -642,7 +664,7 @@ export const getRegisteredClient = (serverName: string): RegisteredClientInfo | 
  * of through `createOAuthProvider` (which already runs its own pre-registration discovery for
  * the "no oauth block at all" case). Without this, a server pre-registered at startup or via
  * `getServerOAuthToken` with `dynamicRegistration.enabled: true` and no configured scopes would
- * register with the default `scope: 'openid'`, reproducing #1227 in these two call sites too.
+ * register without the discovered scopes, reproducing #1227 in these two call sites too.
  */
 const ensureScopesResolved = async (serverName: string, serverConfig: ServerConfig): Promise<void> => {
   if (!serverConfig.oauth || serverConfig.oauth.scopes !== undefined || !serverConfig.url) {

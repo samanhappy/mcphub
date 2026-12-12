@@ -1,6 +1,6 @@
 import { CliApiError, CliUsageError } from './errors.js';
 import { GlobalFlags } from './context.js';
-import { parseGlobalFlags } from './parse-args.js';
+import { isSubcommandValueFlag, parseGlobalFlags } from './parse-args.js';
 import { printError, printLine, printWarn } from './output.js';
 import { printHelp, printVersion } from './help.js';
 
@@ -44,6 +44,12 @@ export async function runCli(argv: string[]): Promise<void> {
     if (!loader) {
       throw new CliUsageError(`Unknown command: ${command}. Run \`mcphub --help\` for a list.`);
     }
+    // `mcphub <command> --help` prints that command's help instead of running
+    // it. The help scan stops at `--`.
+    if (wantsHelp(command, rest)) {
+      printHelp(command);
+      return;
+    }
 
     const mod = await loader();
     const handler = command === 'logout' ? mod.logout : mod.run;
@@ -54,6 +60,18 @@ export async function runCli(argv: string[]): Promise<void> {
   } catch (err) {
     handleTopLevelError(err, globalFlags);
   }
+}
+
+function wantsHelp(command: string, args: string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--') return false;
+    if (arg === '--help' || arg === '-h') return true;
+    // Skip the value of a flag such as `servers add --arg`, which may itself
+    // be `--help` for a wrapped CLI.
+    if (isSubcommandValueFlag(command, args[0], arg)) i++;
+  }
+  return false;
 }
 
 function handleTopLevelError(err: unknown, globals: GlobalFlags): void {

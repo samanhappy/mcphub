@@ -9,6 +9,7 @@ const mockDelete = jest.fn();
 const mockFindUserByUsername = jest.fn();
 const mockFindGroupById = jest.fn();
 const mockFindGroupByName = jest.fn();
+const mockFindServers = jest.fn();
 
 jest.mock('../../src/dao/index.js', () => ({
   getBearerKeyDao: jest.fn(() => ({
@@ -20,6 +21,7 @@ jest.mock('../../src/dao/index.js', () => ({
     delete: mockDelete,
   })),
   getGroupDao: jest.fn(() => ({ findById: mockFindGroupById, findByName: mockFindGroupByName })),
+  getServerDao: jest.fn(() => ({ findAll: mockFindServers })),
   getUserDao: jest.fn(() => ({
     findByUsername: mockFindUserByUsername,
   })),
@@ -29,6 +31,7 @@ import {
   createBearerKey,
   deleteBearerKey,
   getBearerKeys,
+  getPersonalBearerKeyServerOptions,
   updateBearerKey,
 } from '../../src/controllers/bearerKeyController.js';
 
@@ -53,6 +56,10 @@ describe('bearerKeyController', () => {
     jest.clearAllMocks();
     mockFindGroupById.mockResolvedValue(null);
     mockFindGroupByName.mockResolvedValue({ id: 'group-id', name: 'admins' });
+    mockFindServers.mockResolvedValue([
+      { id: 'public-id', name: 'public', visibility: 'public' },
+      { id: 'private-id', name: 'private', owner: 'admin', visibility: 'private' },
+    ]);
   });
 
   it('lists only the current user keys and masks tokens', async () => {
@@ -134,8 +141,33 @@ describe('bearerKeyController', () => {
     );
   });
 
+  it('lists only the selected owner’s visible servers and restricts owner selection to admins', async () => {
+    mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+    mockFindServers.mockResolvedValueOnce([
+      { id: 'public-id', name: 'public', visibility: 'public' },
+      { id: 'private-id', name: 'private', visibility: 'private' },
+      { id: 'duplicate-id', name: 'duplicate-one', visibility: 'public' },
+      { id: 'duplicate-id', name: 'duplicate-two', visibility: 'private' },
+    ]);
+    const adminResponse = makeRes();
+    await getPersonalBearerKeyServerOptions(
+      makeReq({ user: { username: 'admin', isAdmin: true }, query: { owner: 'alice' } }),
+      adminResponse,
+    );
+    expect(adminResponse.json).toHaveBeenCalledWith({
+      success: true,
+      data: [{ id: 'public-id', name: 'public' }],
+    });
+
+    const forbidden = makeRes();
+    await getPersonalBearerKeyServerOptions(makeReq({ query: { owner: 'admin' } }), forbidden);
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+  });
+
   it.each([
     { accessType: 'servers', allowedServers: ['private'] },
+    { accessType: 'servers', allowedServers: [] },
+    { accessType: 'servers', allowedServers: ['public', 42] },
     { accessType: null },
     { accessType: 'groups', allowedGroups: null },
     { accessType: 'groups', allowedGroups: [] },
@@ -150,6 +182,35 @@ describe('bearerKeyController', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('saves stable server IDs for personal keys and edits the allowlist independently', async () => {
+    mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+    mockCreate.mockImplementation(async (data) => ({ id: 'key-1', ...data }));
+    const res = makeRes();
+    await createBearerKey(
+      makeReq({
+        body: { name: 'agent', accessType: 'servers', allowedServers: ['public', 'public-id'] },
+      }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ allowedServers: ['public-id'] }),
+    );
+
+    mockFindById.mockResolvedValue({
+      id: 'key-1',
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'servers',
+    });
+    mockUpdate.mockImplementation(async (id, data) => ({ id, ...data }));
+    await updateBearerKey(
+      makeReq({ params: { id: 'key-1' }, body: { allowedServers: ['public'] } }),
+      makeRes(),
+    );
+    expect(mockUpdate).toHaveBeenCalledWith('key-1', { allowedServers: ['public-id'] });
+  });
+
   it('rejects unknown group references', async () => {
     mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
     mockFindGroupByName.mockResolvedValue(null);
@@ -160,6 +221,36 @@ describe('bearerKeyController', () => {
     );
     expect(res.status).toHaveBeenCalledWith(400);
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('cannot rebind a stale server ID to a matching server name during an edit', async () => {
+    const staleId = '11111111-1111-4111-8111-111111111112';
+    mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+    mockFindServers.mockResolvedValue([
+      { id: '22222222-2222-4222-8222-222222222223', name: staleId, visibility: 'public' },
+    ]);
+    mockFindById.mockResolvedValue({
+      id: 'key-1',
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'servers',
+      allowedServers: [staleId],
+    });
+    mockUpdate.mockImplementation(async (id, data) => ({ id, ...data }));
+    await updateBearerKey(
+      makeReq({ params: { id: 'key-1' }, body: { name: 'new name', accessType: 'servers' } }),
+      makeRes(),
+    );
+    expect(mockUpdate).toHaveBeenCalledWith('key-1', { name: 'new name' });
+    mockUpdate.mockClear();
+
+    const res = makeRes();
+    await updateBearerKey(
+      makeReq({ params: { id: 'key-1' }, body: { allowedServers: [staleId] } }),
+      res,
+    );
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it('updates the scope of an owned personal key without changing its identity', async () => {
@@ -252,6 +343,69 @@ describe('bearerKeyController', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(403);
   });
+
+  describe('field validation on update', () => {
+    const ownedKey = {
+      id: 'key-1',
+      name: 'cursor',
+      token: 'secret',
+      enabled: true,
+      kind: 'user',
+      owner: 'alice',
+      accessType: 'all',
+    };
+
+    beforeEach(() => {
+      mockFindById.mockResolvedValue(ownedKey);
+      mockUpdate.mockImplementation(async (id, data) => ({ ...ownedKey, id, ...data }));
+    });
+
+    it.each([['false'], [0], [null]])('rejects a non-boolean enabled value %p', async (enabled) => {
+      const res = makeRes();
+      await updateBearerKey(makeReq({ params: { id: 'key-1' }, body: { enabled } }), res);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    it.each([[''], ['   '], [123], [null]])('rejects an invalid name %p', async (name) => {
+      const res = makeRes();
+      await updateBearerKey(makeReq({ params: { id: 'key-1' }, body: { name } }), res);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+    });
+
+    it('stores a trimmed name and a boolean enabled flag', async () => {
+      const res = makeRes();
+      await updateBearerKey(
+        makeReq({ params: { id: 'key-1' }, body: { name: '  renamed  ', enabled: false } }),
+        res,
+      );
+      expect(mockUpdate).toHaveBeenCalledWith(
+        'key-1',
+        expect.objectContaining({ name: 'renamed', enabled: false }),
+      );
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the key disappears before the update is stored', async () => {
+      mockUpdate.mockResolvedValue(null);
+      const res = makeRes();
+      await updateBearerKey(makeReq({ params: { id: 'key-1' }, body: { enabled: false } }), res);
+      expect(res.status).toHaveBeenCalledWith(404);
+      expect(res.json).toHaveBeenCalledWith({ success: false, message: 'Bearer key not found' });
+    });
+  });
+
+  it.each([[{ name: 'cursor', enabled: 'false' }], [{ name: '   ' }]])(
+    'rejects invalid fields on create %p',
+    async (body) => {
+      mockFindUserByUsername.mockResolvedValue({ username: 'alice' });
+      const res = makeRes();
+      await createBearerKey(makeReq({ body }), res);
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+    },
+  );
 
   it('does not allow a user to delete another user key', async () => {
     mockFindById.mockResolvedValue({

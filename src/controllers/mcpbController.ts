@@ -71,30 +71,6 @@ const resolveMcpbServerExtractDir = (baseDir: string, serverName: string): strin
   return resolvedTargetDir;
 };
 
-// Clean up old MCPB server files when installing a new version
-const cleanupOldMcpbServer = (serverName: string): void => {
-  try {
-    const uploadDir = getMcpbUploadDir();
-    const serverPattern = `server-${serverName}`;
-
-    if (fs.existsSync(uploadDir)) {
-      const files = fs.readdirSync(uploadDir);
-      files.forEach((file) => {
-        if (file.startsWith(serverPattern)) {
-          const filePath = path.join(uploadDir, file);
-          if (fs.statSync(filePath).isDirectory()) {
-            fs.rmSync(filePath, { recursive: true, force: true });
-            logger.log(`Cleaned up old MCPB server directory: ${filePath}`);
-          }
-        }
-      });
-    }
-  } catch (error) {
-    logger.warn('Failed to cleanup old MCPB server files:', error);
-    // Don't fail the installation if cleanup fails
-  }
-};
-
 export const uploadMcpbFile = async (req: Request, res: Response): Promise<void> => {
   try {
     // Defense in depth: the route already gates this endpoint behind
@@ -160,14 +136,15 @@ export const uploadMcpbFile = async (req: Request, res: Response): Promise<void>
         safeServerName,
       );
 
-      // Clean up any existing version of this server
-      cleanupOldMcpbServer(safeServerName);
-      // renameSync replaces an existing empty directory on POSIX but fails with
-      // EPERM on Windows, so the target must not exist when we move into place.
-      // cleanupOldMcpbServer swallows its own errors, so re-check rather than
-      // assume the path is already clear.
+      // Remove the previous version of this server. Only its own extract
+      // directory goes: a prefix match would also delete servers whose names
+      // start with this one (e.g. `github` vs `github-enterprise`). The target
+      // must not exist before renameSync, which replaces an empty directory on
+      // POSIX but fails with EPERM on Windows, so a failed removal fails the
+      // upload.
       if (fs.existsSync(finalExtractDir)) {
         fs.rmSync(finalExtractDir, { recursive: true, force: true });
+        logger.log(`Cleaned up old MCPB server directory: ${finalExtractDir}`);
       }
 
       // Move the temporary directory to the final location

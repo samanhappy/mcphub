@@ -126,6 +126,7 @@ const transportLabel = (t: any, type?: string) => {
   if (type === 'sse') return t('server.typeSse') || 'sse';
   if (type === 'streamable-http') return t('server.typeStreamableHttp') || 'http';
   if (type === 'openapi') return t('server.typeOpenapi') || 'openapi';
+  if (type === 'graphql') return t('server.typeGraphql') || 'graphql';
   return type;
 };
 
@@ -710,13 +711,14 @@ const ServerCard = ({
 
           {/* Status */}
           <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
-            {server.config?.oauth?.identityMode === 'personal' ? (
+            {!server.requestScoped && server.config?.oauth?.identityMode === 'personal' ? (
               <PersonalOAuthControls serverName={server.name} enabled={enabled} />
             ) : (
               <ServerStatusDot
                 status={server.status}
                 enabled={server.enabled}
                 startOnDemand={server.config?.startOnDemand === true}
+                requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
                 className="hub-server-card-status"
               />
@@ -754,7 +756,9 @@ const ServerCard = ({
             ) : (
               <span style={{ color: 'var(--hub-ink-3)', fontSize: 12 }}>—</span>
             )}
-            {server.config?.type !== 'openapi' && (
+            {!server.requestScoped &&
+              server.config?.type !== 'openapi' &&
+              server.config?.type !== 'graphql' && (
               <span className="hub-server-card-protocol" title={t('server.protocolVersion')}>
                 MCP{' '}
                 {enabled && server.status === 'connected' && server.protocolVersion ? (
@@ -870,7 +874,7 @@ const ServerCard = ({
                   e.stopPropagation();
                   setShowMenu((v) => !v);
                 }}
-                aria-label="More"
+                aria-label={t('common.moreActions')}
                 aria-busy={isDuplicating}
               >
                 {isDuplicating ? (
@@ -1011,9 +1015,6 @@ const ServerCard = ({
                 </p>
               </section>
             )}
-            {isStdioServer && canManage && (
-              <ServerStagingEditor server={server} onSaved={onRefresh} />
-            )}
             {/* Capability tabs + endpoint on same row */}
             <div className="flex items-center gap-1 mb-2 flex-wrap">
               {capabilitySummaries.map((tab) => {
@@ -1109,6 +1110,17 @@ const ServerCard = ({
                 </div>
               </div>
             </div>
+
+            {isStdioServer && canManage && (
+              <details className="mb-2">
+                <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
+                  {t('settings.fileStagingTitle')}
+                </summary>
+                <div className="mt-2">
+                  <ServerStagingEditor server={server} onSaved={onRefresh} />
+                </div>
+              </details>
+            )}
 
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (

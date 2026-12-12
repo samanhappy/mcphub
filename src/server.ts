@@ -18,6 +18,11 @@ import {
   STDIO_TERMINATION_DRAIN_BUDGET_MS,
 } from './services/mcpService.js';
 import { startReplicaSync, stopReplicaSync } from './services/replicaService.js';
+import {
+  closeLoginAuditPool,
+  startAuditRetentionScheduler,
+  stopAuditRetentionScheduler,
+} from './services/auditService.js';
 import { replicaRequestContext } from './middlewares/replicaConfig.js';
 import { isReplicaMode } from './utils/replicaMode.js';
 import { initMiddlewares } from './middlewares/index.js';
@@ -35,6 +40,7 @@ import {
   handleMcpOtherRequest,
   closeModernMcpHandler,
 } from './services/sseService.js';
+import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
 import { findPackageRoot } from './utils/path.js';
@@ -116,6 +122,11 @@ export class AppServer {
 
       // Initialize default admin user if no users exist
       await initializeDefaultUser();
+      try {
+        await ensureUserGroupsBackfilled();
+      } catch (error) {
+        logger.warn('Could not backfill first-class user groups:', error);
+      }
       await warnMissingToolPolicyReferences();
 
       // Replace raw bearer tokens stored by older versions with their hash
@@ -156,6 +167,7 @@ export class AppServer {
       // R4b): the process/DB lock must fail at startup, not on the first tool
       // call that needs staging. Failure is logged, never fatal.
       await this.initializeFileStaging();
+      startAuditRetentionScheduler();
 
       logger.log('Server initialized successfully');
 
@@ -355,6 +367,7 @@ export class AppServer {
    */
   async shutdown(): Promise<void> {
     logger.log('[SHUTDOWN] Starting graceful shutdown...');
+    stopAuditRetentionScheduler();
     await stopReplicaSync();
 
     // Stop accepting new connections while existing requests finish within the grace period.
@@ -395,6 +408,7 @@ export class AppServer {
     }
 
     // Close database connection if in database mode
+    await closeLoginAuditPool({ stopQueue: true }).catch(() => undefined);
     const useDatabase =
       process.env.USE_DB !== undefined ? process.env.USE_DB === 'true' : !!process.env.DB_URL;
     if (useDatabase) {
