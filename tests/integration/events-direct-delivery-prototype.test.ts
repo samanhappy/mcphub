@@ -519,7 +519,7 @@ describe('MCPHub direct delivery prototype', () => {
                 jsonrpc: '2.0',
                 method: 'notifications/events/' + kind,
                 params: { ...body, _meta: { 'io.modelcontextprotocol/subscriptionId': id } },
-              }) +
+              }).replace(/</g, '\\u003c') +
               '\n\n',
           );
         send('active', { heartbeatMs: 30000, cursor: null, truncated: false });
