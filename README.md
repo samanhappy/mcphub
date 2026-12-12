@@ -1,4 +1,4 @@
-я# MCPHub
+# MCPHub
 
 > An open-source, self-hosted MCP gateway and control plane for connecting, controlling, and operating MCP servers.
 

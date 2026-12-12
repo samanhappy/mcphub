@@ -15,7 +15,7 @@ MCPHub — единая точка управления между ИИ-клие
 
 Поддерживаются MCP-клиенты Claude Code, Cursor, Cherry Studio, OpenWebUI и другие приложения, совместимые с MCP.
 
-![Панель управления](assets/dashboard.ru.png)
+![Панель управления](assets/dashboard.png)
 
 ## 🌐 Сайт, демо и документация
 
