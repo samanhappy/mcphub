@@ -171,13 +171,22 @@ const assertEligible = (user: IUser, issuedAt: number): void => {
  * links the subject to the single existing user with that email (ignoring
  * case), and the link is then pinned: the same email with another subject, or
  * the same subject with another email, is refused. No user is ever created.
+ *
+ * Resolution only reads. The returned `commit` stores the new link (or records
+ * the use of an existing one) and must run only once the exchange is otherwise
+ * accepted, so a rejected exchange never pins an account.
  */
+export interface ResolvedIdentity {
+  user: IUser;
+  commit: () => Promise<void>;
+}
+
 export const resolveLinkedUser = async (
   issuerConfig: JwtBearerIssuerRuntimeConfig,
   subject: string,
   email: string,
   issuedAt: number,
-): Promise<IUser> => {
+): Promise<ResolvedIdentity> => {
   const dao = getExternalIdentityDao();
   const subjectHash = hash(subject);
   const now = new Date().toISOString();
@@ -193,8 +202,7 @@ export const resolveLinkedUser = async (
       );
     }
     assertEligible(user, issuedAt);
-    await dao.recordUse(binding.id, now);
-    return user;
+    return { user, commit: () => dao.recordUse(binding.id, now) };
   }
 
   const candidates = await findUsersByEmailInsensitive(email);
@@ -213,26 +221,28 @@ export const resolveLinkedUser = async (
       'Access denied: user is already linked to another subject of this issuer',
     );
   }
-  const created = await dao.create({
-    id: randomUUID(),
-    issuer: issuerConfig.issuer,
-    subjectHash,
-    username: user.username,
-    createdAt: now,
-    lastUsedAt: now,
-  });
-  if (!created) {
-    // A concurrent first exchange may have linked the same pair; anything else is a conflict.
-    const raced = await dao.findByIssuerSubject(issuerConfig.issuer, subjectHash);
-    if (raced?.username !== user.username) {
-      throw new OAuth2Server.AccessDeniedError('Access denied: identity link conflict');
+  const commit = async (): Promise<void> => {
+    const created = await dao.create({
+      id: randomUUID(),
+      issuer: issuerConfig.issuer,
+      subjectHash,
+      username: user.username,
+      createdAt: now,
+      lastUsedAt: now,
+    });
+    if (!created) {
+      // A concurrent first exchange may have linked the same pair; anything else is a conflict.
+      const raced = await dao.findByIssuerSubject(issuerConfig.issuer, subjectHash);
+      if (raced?.username !== user.username) {
+        throw new OAuth2Server.AccessDeniedError('Access denied: identity link conflict');
+      }
+    } else {
+      logger.info(
+        `JWT bearer grant linked issuer ${issuerConfig.issuer} subject ${shortHash(subject)} to user ${user.username}`,
+      );
     }
-  } else {
-    logger.info(
-      `JWT bearer grant linked issuer ${issuerConfig.issuer} subject ${shortHash(subject)} to user ${user.username}`,
-    );
-  }
-  return user;
+  };
+  return { user, commit };
 };
 
 // ---------------------------------------------------------------------------
@@ -460,7 +470,7 @@ export const getJwtBearerGrantType = (): typeof OAuth2Server.AbstractGrantType =
       }
 
       let verified: VerifiedAssertion;
-      let user: IUser;
+      let identity: ResolvedIdentity;
       try {
         verified = await verifyIdentityAssertion({
           assertion,
@@ -469,7 +479,7 @@ export const getJwtBearerGrantType = (): typeof OAuth2Server.AbstractGrantType =
           authorizationServerIssuer,
           config,
         });
-        user = await resolveLinkedUser(
+        identity = await resolveLinkedUser(
           verified.issuerConfig,
           verified.claims.sub,
           verified.claims.email,
@@ -482,6 +492,7 @@ export const getJwtBearerGrantType = (): typeof OAuth2Server.AbstractGrantType =
         throw error;
       }
 
+      const { user } = identity;
       const tokenUser = { username: user.username };
       const validated = await this.validateScope(tokenUser, client, this.getScope(request));
       let scope: string[] = Array.isArray(validated)
@@ -501,6 +512,16 @@ export const getJwtBearerGrantType = (): typeof OAuth2Server.AbstractGrantType =
         }
       }
       const scopeString = scope.length > 0 ? scope.join(' ') : undefined;
+
+      // Only an accepted exchange may create or touch the identity link.
+      try {
+        await identity.commit();
+      } catch (error) {
+        logger.warn(
+          `JWT bearer grant refused for issuer ${verified.issuerConfig.issuer}: ${(error as Error).message}`,
+        );
+        throw error;
+      }
 
       // No refresh token: saveToken issues one only when a lifetime is passed.
       const saved = await saveToken(

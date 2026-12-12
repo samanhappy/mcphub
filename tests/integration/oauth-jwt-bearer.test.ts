@@ -13,6 +13,7 @@ import type { ExternalIdentityBinding, IOAuthToken, IUser } from '../../src/type
 let users: IUser[];
 let tokens: IOAuthToken[];
 let bindings: ExternalIdentityBinding[];
+let recordedUses: string[];
 let jwtBearerSettings: Record<string, unknown> | undefined;
 let cimdEnabled = false;
 
@@ -79,7 +80,9 @@ jest.mock('../../src/dao/index.js', () => ({
       bindings.push(binding);
       return true;
     },
-    recordUse: async () => undefined,
+    recordUse: async (id: string) => {
+      recordedUses.push(id);
+    },
   }),
   getSystemConfigDao: () => ({ get: async () => systemConfig() }),
 }));
@@ -214,6 +217,7 @@ beforeEach(async () => {
   ];
   tokens = [];
   bindings = [];
+  recordedUses = [];
   jwtBearerSettings = { enabled: true, issuers: [issuerEntry()] };
   resetJwtBearerStateForTests();
   resetJwtBearerConfigStateForTests();
@@ -427,6 +431,33 @@ describe('JWT bearer grant (ID-JAG)', () => {
       scope: 'write',
     });
     expect(outside.body.error).toBe('invalid_scope');
+  });
+
+  it('does not link or touch an identity when the exchange is rejected for its scope', async () => {
+    const rejected = await exchange(await assertion({ claims: { scope: 'read' } }), {
+      scope: 'write',
+    });
+    expect(rejected.body.error).toBe('invalid_scope');
+    expect(bindings).toEqual([]);
+
+    const accepted = await exchange(await assertion({ claims: { scope: 'read' } }), {
+      scope: 'read',
+    });
+    expect(accepted.status).toBe(200);
+    expect(bindings).toHaveLength(1);
+    expect(recordedUses).toEqual([]);
+
+    const rejectedAgain = await exchange(await assertion({ claims: { scope: 'read' } }), {
+      scope: 'write',
+    });
+    expect(rejectedAgain.body.error).toBe('invalid_scope');
+    expect(recordedUses).toEqual([]);
+
+    const reused = await exchange(await assertion({ claims: { scope: 'read' } }), {
+      scope: 'read',
+    });
+    expect(reused.status).toBe(200);
+    expect(recordedUses).toEqual([bindings[0].id]);
   });
 
   it('issues the scopes of the assertion when the request names none', async () => {

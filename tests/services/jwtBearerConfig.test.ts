@@ -107,6 +107,61 @@ describe('resolveJwtBearerConfig', () => {
     expect(resolveJwtBearerConfig(null).enabled).toBe(false);
   });
 
+  it.each([
+    ['a non-string resource', { allowedResources: [123] }],
+    ['an empty resource entry', { allowedResources: ['https://hub.example.com/mcp', ''] }],
+    ['a resource string instead of a list', { allowedResources: 'https://hub.example.com/mcp' }],
+    ['a non-string algorithm', { algorithms: [256] }],
+    ['an algorithm string instead of a list', { algorithms: 'ES256' }],
+  ])('fails closed on %s in the settings file instead of applying the default', (_l, extra) => {
+    const config = resolveJwtBearerConfig(
+      settings({ enabled: true, issuers: [issuer()], ...extra }),
+    );
+    expect(config.enabled).toBe(false);
+  });
+
+  it.each([
+    ['OAUTH_JWT_BEARER_ALLOWED_RESOURCES', '[123]'],
+    ['OAUTH_JWT_BEARER_ALLOWED_RESOURCES', '["https://hub.example.com/mcp"'],
+    ['OAUTH_JWT_BEARER_ALLOWED_RESOURCES', 'https://hub.example.com/mcp,,'],
+    ['OAUTH_JWT_BEARER_ALGORITHMS', '[1]'],
+    ['OAUTH_JWT_BEARER_ALGORITHMS', '[ES256'],
+  ])('fails closed on malformed %s=%s instead of using the settings file', (name, value) => {
+    process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
+    process.env[name] = value;
+    const config = resolveJwtBearerConfig(
+      settings({
+        issuers: [issuer()],
+        allowedResources: ['https://hub.example.com/mcp'],
+        algorithms: ['ES256'],
+      }),
+    );
+    expect(config.enabled).toBe(false);
+  });
+
+  it('expands environment variable references in list entries', () => {
+    process.env.JWT_BEARER_TEST_HUB = 'https://hub.example.com';
+    const config = resolveJwtBearerConfig(
+      settings({
+        enabled: true,
+        issuers: [issuer()],
+        allowedResources: ['${JWT_BEARER_TEST_HUB}/mcp'],
+      }),
+    );
+    delete process.env.JWT_BEARER_TEST_HUB;
+    expect(config.allowedResources).toEqual(['https://hub.example.com/mcp']);
+  });
+
+  it('reads a JSON list from the environment', () => {
+    process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
+    setIssuers(issuer());
+    process.env.OAUTH_JWT_BEARER_ALLOWED_RESOURCES = '["https://hub.example.com/mcp/*"]';
+    process.env.OAUTH_JWT_BEARER_ALGORITHMS = '["ES256"]';
+    const config = resolveJwtBearerConfig(null);
+    expect(config.allowedResources).toEqual(['https://hub.example.com/mcp/*']);
+    expect(config.algorithms).toEqual(['ES256']);
+  });
+
   it('accepts route prefixes ending in /* and rejects other wildcards', () => {
     process.env.OAUTH_JWT_BEARER_ENABLED = 'true';
     setIssuers(issuer());

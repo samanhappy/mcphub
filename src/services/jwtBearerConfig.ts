@@ -1,7 +1,8 @@
+import { expandEnvVars } from '../config/index.js';
 import type { JwtBearerConfig, JwtBearerIssuerConfig, SystemConfig } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
-import { resolveBooleanSetting, resolveStringArraySetting } from '../utils/settingResolvers.js';
+import { resolveBooleanSetting } from '../utils/settingResolvers.js';
 
 export const JWT_BEARER_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 export const ID_JAG_GRANT_PROFILE = 'urn:ietf:params:oauth:grant-profile:id-jag';
@@ -77,6 +78,48 @@ const isAllowedIssuerUrl = (value: string): boolean => {
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim() !== '');
+
+// Entries may reference environment variables (${VAR}), like other list settings.
+const expandEntries = (entries: string[], name: string): string[] | { error: string } => {
+  const expanded = entries.map((item) => expandEnvVars(item).trim());
+  return expanded.some((item) => item === '')
+    ? { error: `${name} contains an empty entry` }
+    : expanded;
+};
+
+/**
+ * Reads a list setting strictly: the environment variable wins when it is set,
+ * and a malformed value never falls back to the settings file or to a default.
+ * Returns the trimmed entries (empty when unset), or an error message.
+ */
+const resolveStrictListSetting = (
+  envName: string,
+  settingsName: string,
+  settingsValue: unknown,
+): string[] | { error: string } => {
+  const envValue = process.env[envName] ? expandEnvVars(process.env[envName]).trim() : '';
+  if (envValue) {
+    if (envValue.startsWith('[')) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(envValue);
+      } catch {
+        return { error: `${envName} is not valid JSON` };
+      }
+      if (!isStringArray(parsed)) {
+        return { error: `${envName} must be a list of non-empty strings` };
+      }
+      return expandEntries(parsed, envName);
+    }
+    const delimiter = envValue.includes(',') ? ',' : /\s+/;
+    return expandEntries(envValue.split(delimiter), envName);
+  }
+  if (settingsValue === undefined || settingsValue === null) return [];
+  if (!isStringArray(settingsValue)) {
+    return { error: `${settingsName} must be a list of non-empty strings` };
+  }
+  return expandEntries(settingsValue, settingsName);
+};
 
 const parseIssuer = (value: unknown, index: number): JwtBearerIssuerRuntimeConfig | string => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -169,11 +212,17 @@ export const resolveJwtBearerConfig = (
     issuers.push(parsed);
   }
 
-  const allowedResources = resolveStringArraySetting(
-    process.env.OAUTH_JWT_BEARER_ALLOWED_RESOURCES,
+  // Lists are validated before any default applies: a malformed entry must not
+  // shrink the list to empty and so enable the hub-wide default resource.
+  const allowedResources = resolveStrictListSetting(
+    'OAUTH_JWT_BEARER_ALLOWED_RESOURCES',
+    'allowedResources',
     settings.allowedResources,
-    [],
   );
+  if (!Array.isArray(allowedResources)) {
+    reportConfigError(allowedResources.error);
+    return DISABLED;
+  }
   // An entry ending in "/*" allows every route below that path (for example
   // all servers and groups under /mcp); everything else is an exact URL.
   if (
@@ -188,11 +237,16 @@ export const resolveJwtBearerConfig = (
     return DISABLED;
   }
 
-  const configuredAlgorithms = resolveStringArraySetting(
-    process.env.OAUTH_JWT_BEARER_ALGORITHMS,
+  const listedAlgorithms = resolveStrictListSetting(
+    'OAUTH_JWT_BEARER_ALGORITHMS',
+    'algorithms',
     settings.algorithms,
-    DEFAULT_ALGORITHMS,
   );
+  if (!Array.isArray(listedAlgorithms)) {
+    reportConfigError(listedAlgorithms.error);
+    return DISABLED;
+  }
+  const configuredAlgorithms = listedAlgorithms.length > 0 ? listedAlgorithms : DEFAULT_ALGORITHMS;
   if (
     configuredAlgorithms.length === 0 ||
     configuredAlgorithms.some((alg) => !ASYMMETRIC_ALGORITHMS.has(alg))
