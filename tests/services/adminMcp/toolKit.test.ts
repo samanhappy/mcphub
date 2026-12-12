@@ -13,7 +13,7 @@ describe('validateArguments', () => {
       level: { type: 'string', enum: ['info', 'error'] },
       headers: {
         type: 'object',
-        additionalProperties: { type: 'string', nullable: true },
+        additionalProperties: { type: ['string', 'null'] },
       },
       tools: {
         oneOf: [
@@ -46,7 +46,8 @@ describe('validateArguments', () => {
     [{ name: 'a', bogus: 1 }, /bogus is not a supported argument/],
     [{ name: 'a', enabled: 'yes' }, /enabled/],
     [{ name: 'a', level: 'debug' }, /level must be one of/],
-    [{ name: 'a', headers: { 'X-A': 1 } }, /headers/],
+    [{ name: 'a', headers: { 'X-A': 1 } }, /headers\.X-A must be a string or null/],
+    [{ name: null }, /name must be a string$/],
     [{ name: 'a', tools: 'some' }, /tools/],
     [{ name: 'a', tools: [1] }, /tools/],
   ])('refuses %j', (args, message) => {

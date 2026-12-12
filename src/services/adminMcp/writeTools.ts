@@ -1,4 +1,5 @@
 import { getServerDao } from '../../dao/index.js';
+import { withServerConfigLock } from '../serverConfigLock.js';
 import { fetchGroup } from './readTools.js';
 import {
   AdminToolError,
@@ -26,11 +27,41 @@ const HEADERS_ARG: ArgSchema = {
   type: 'object',
   description:
     'HTTP headers sent to the upstream server. In update_server a null value removes a header.',
-  additionalProperties: { type: 'string', nullable: true },
+  additionalProperties: { type: ['string', 'null'] },
 };
 
 const isStdio = (config: Json): boolean =>
   config.type === 'stdio' || (!config.type && Boolean(config.command));
+
+/** The transport a stored configuration runs with, inferred as the hub does for untyped records. */
+const transportOf = (config: Json): string | undefined => {
+  if (config.type) return config.type;
+  if (config.openapi?.url || config.openapi?.schema) return 'openapi';
+  if (config.graphql?.schema || config.graphql?.schemaPath || config.graphql?.operations?.length)
+    return 'graphql';
+  return config.url ? 'sse' : undefined;
+};
+
+/**
+ * Refuse a URL the resulting transport would not use: persistence drops `url`
+ * from an OpenAPI server and `openapi` from every other type, so the call
+ * would report success while the server kept its old endpoint.
+ */
+const assertEndpointFitsTransport = (type: string | undefined, args: Json, config: Json) => {
+  if (type === 'openapi') {
+    if (args.url !== undefined)
+      throw new AdminToolError('url does not apply to an openapi server; use openapi_url');
+    if (!config.openapi?.url && !config.openapi?.schema)
+      throw new AdminToolError('openapi_url is required for an openapi server');
+    return;
+  }
+  if (args.openapi_url !== undefined)
+    throw new AdminToolError(
+      `openapi_url applies only to an openapi server; this server would be ${type ?? 'untyped'}`,
+    );
+  if ((type === 'sse' || type === 'streamable-http') && !config.url)
+    throw new AdminToolError(`url is required for ${type}`);
+};
 
 const changed = (result: unknown, summary: string) => ({ applied: true, summary, result });
 
@@ -60,13 +91,9 @@ export const writeTools: AdminToolDefinition[] = [
     routes: ['POST /servers'],
     handler: async (context, args) => {
       const config: Json = { type: args.type };
-      if (args.type === 'openapi') {
-        if (!args.openapi_url) throw new AdminToolError('openapi_url is required for openapi');
-        config.openapi = { url: args.openapi_url };
-      } else {
-        if (!args.url) throw new AdminToolError(`url is required for ${args.type}`);
-        config.url = args.url;
-      }
+      if (args.openapi_url !== undefined) config.openapi = { url: args.openapi_url };
+      if (args.url !== undefined) config.url = args.url;
+      assertEndpointFitsTransport(args.type, args, config);
       if (args.headers) {
         config.headers = Object.fromEntries(
           Object.entries(args.headers as Record<string, string | null>).filter(
@@ -106,44 +133,52 @@ export const writeTools: AdminToolDefinition[] = [
     action: 'server.manage',
     routes: ['GET /servers/:name', 'PUT /servers/:name'],
     handler: async (context, args) => {
-      // Visibility and permission go through the gated read first; the stored
-      // record is only used server-side to rebuild the full configuration the
-      // update route expects, so secret values never leave the hub.
-      expectOk(await context.call({ method: 'GET', path: `/servers/${segment(args.name)}` }));
-      const stored = await getServerDao().findById(args.name);
-      if (!stored) throw new AdminToolError(`Server '${args.name}' not found`);
-      const { name: _name, ...current } = stored as Json;
-      if (isStdio(current)) {
-        throw new AdminToolError(
-          'Stdio servers are managed from the dashboard or the REST API, not through the admin MCP endpoint',
-        );
-      }
-      const config: Json = { ...current };
-      if (args.type !== undefined) config.type = args.type;
-      if (args.url !== undefined) config.url = args.url;
-      if (args.openapi_url !== undefined)
-        config.openapi = { ...(current.openapi ?? {}), url: args.openapi_url };
-      if (args.description !== undefined) config.description = args.description;
-      if (args.headers !== undefined) {
-        const headers: Json = { ...(current.headers ?? {}) };
-        for (const [key, value] of Object.entries(args.headers as Record<string, string | null>)) {
-          if (value === null) delete headers[key];
-          else headers[key] = value;
-        }
-        config.headers = headers;
-      }
       if (Object.keys(args).length === 1) throw new AdminToolError('No change requested');
-      const result = expectOk(
-        await context.call({
-          method: 'PUT',
-          path: `/servers/${segment(args.name)}`,
-          body: { config, ...(args.new_name ? { newName: args.new_name } : {}) },
-        }),
-      );
-      return changed(
-        result ? { name: args.new_name ?? args.name } : undefined,
-        `Server '${args.name}' updated`,
-      );
+      // The update route replaces the whole configuration, so the patch is
+      // merged into the latest stored record under the same lock the route
+      // takes: a concurrent update cannot land between this read and the write.
+      return withServerConfigLock(args.name, args.new_name, async () => {
+        // Visibility and permission go through the gated read first; the stored
+        // record is only used server-side to rebuild the full configuration the
+        // update route expects, so secret values never leave the hub.
+        expectOk(await context.call({ method: 'GET', path: `/servers/${segment(args.name)}` }));
+        const stored = await getServerDao().findById(args.name);
+        if (!stored) throw new AdminToolError(`Server '${args.name}' not found`);
+        const { name: _name, ...current } = stored as Json;
+        if (isStdio(current)) {
+          throw new AdminToolError(
+            'Stdio servers are managed from the dashboard or the REST API, not through the admin MCP endpoint',
+          );
+        }
+        const config: Json = { ...current };
+        if (args.type !== undefined) config.type = args.type;
+        if (args.url !== undefined) config.url = args.url;
+        if (args.openapi_url !== undefined)
+          config.openapi = { ...(current.openapi ?? {}), url: args.openapi_url };
+        if (args.description !== undefined) config.description = args.description;
+        if (args.headers !== undefined) {
+          const headers: Json = { ...(current.headers ?? {}) };
+          for (const [key, value] of Object.entries(
+            args.headers as Record<string, string | null>,
+          )) {
+            if (value === null) delete headers[key];
+            else headers[key] = value;
+          }
+          config.headers = headers;
+        }
+        assertEndpointFitsTransport(transportOf(config), args, config);
+        const result = expectOk(
+          await context.call({
+            method: 'PUT',
+            path: `/servers/${segment(args.name)}`,
+            body: { config, ...(args.new_name ? { newName: args.new_name } : {}) },
+          }),
+        );
+        return changed(
+          result ? { name: args.new_name ?? args.name } : undefined,
+          `Server '${args.name}' updated`,
+        );
+      });
     },
   },
   {
@@ -245,8 +280,7 @@ export const writeTools: AdminToolDefinition[] = [
         server: SERVER_ARG,
         tool: { type: 'string', minLength: 1, description: 'Tool name as listed by list_tools.' },
         description: {
-          type: 'string',
-          nullable: true,
+          type: ['string', 'null'],
           description: 'New description, or null to reset.',
         },
       },

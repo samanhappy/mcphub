@@ -7,7 +7,7 @@ import express from 'express';
 import request from 'supertest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
-import { getSystemConfigDao, getUserDao } from '../../src/dao/index.js';
+import { getServerDao, getSystemConfigDao, getUserDao } from '../../src/dao/index.js';
 import { clearSettingsCache } from '../../src/config/index.js';
 import { initRoutes } from '../../src/routes/index.js';
 import { initMiddlewares } from '../../src/middlewares/index.js';
@@ -319,6 +319,54 @@ describe('admin MCP tools', () => {
       Authorization: `Bearer ${SECRET_HEADER}`,
       'X-Team': 'ops',
     });
+  });
+
+  it('keeps both edits of concurrent partial server updates', async () => {
+    const client = await connect('all-token');
+    // A slow stored read lets both calls read the record before either writes,
+    // unless the read and the write share the update lock.
+    const dao = getServerDao();
+    const findById = dao.findById.bind(dao);
+    const slowRead = jest.spyOn(dao, 'findById').mockImplementation(async (name: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return findById(name);
+    });
+    const [rotate, retitle] = await Promise.all([
+      callJson(client, 'update_server', {
+        name: 'remote',
+        headers: { Authorization: 'Bearer rotated-secret' },
+      }),
+      callJson(client, 'update_server', { name: 'remote', description: 'Team server' }),
+    ]).finally(() => slowRead.mockRestore());
+    expect(rotate.data).toMatchObject({ applied: true });
+    expect(retitle.data).toMatchObject({ applied: true });
+    const stored = readSettingsFile().mcpServers.remote;
+    expect(stored.headers?.Authorization).toBe('Bearer rotated-secret');
+    expect(stored.description).toBe('Team server');
+  });
+
+  it.each([
+    ['an OpenAPI URL on a remote MCP server', { openapi_url: 'http://127.0.0.1:9/spec.json' }],
+    ['a server URL on an OpenAPI server', { type: 'openapi', url: 'http://127.0.0.1:9/other' }],
+    ['a switch to OpenAPI without a specification URL', { type: 'openapi' }],
+  ])('refuses %s and changes nothing', async (_label, change) => {
+    const client = await connect('all-token');
+    const before = readSettingsFile().mcpServers.remote;
+    const result = await callJson(client, 'update_server', { name: 'remote', ...change });
+    expect(result.isError).toBe(true);
+    expect(readSettingsFile().mcpServers.remote).toEqual(before);
+  });
+
+  it('refuses a server URL when it adds an OpenAPI server', async () => {
+    const client = await connect('all-token');
+    const result = await callJson(client, 'add_server', {
+      name: 'spec',
+      type: 'openapi',
+      openapi_url: 'http://127.0.0.1:9/spec.json',
+      url: 'http://127.0.0.1:9/mcp',
+    });
+    expect(result.isError).toBe(true);
+    expect(readSettingsFile().mcpServers.spec).toBeUndefined();
   });
 
   it('refuses settings outside the allow-list and changes nothing', async () => {

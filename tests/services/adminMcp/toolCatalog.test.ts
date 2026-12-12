@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import Ajv from 'ajv';
 import { governanceTools } from '../../../src/services/adminMcp/governanceTools.js';
 import { readTools } from '../../../src/services/adminMcp/readTools.js';
 import { writeTools } from '../../../src/services/adminMcp/writeTools.js';
@@ -70,6 +71,34 @@ describe('admin MCP tool catalog', () => {
     for (const tool of tools.filter((entry) => entry.annotations?.destructiveHint)) {
       expect(tool.inputSchema.properties).toHaveProperty('confirm');
     }
+  });
+
+  it('publishes input schemas that a standard JSON Schema validator accepts', () => {
+    // Clients may validate arguments against the tools/list schema before the
+    // call reaches the hub, so the published schema must be plain JSON Schema.
+    const ajv = new Ajv({ strict: true, allowUnionTypes: true });
+    for (const tool of tools) {
+      expect(JSON.stringify(tool.inputSchema)).not.toContain('"nullable"');
+      expect(() => ajv.compile(tool.inputSchema)).not.toThrow();
+    }
+  });
+
+  it.each([
+    [
+      'set_tool_description',
+      { server: 's', tool: 't', description: null },
+      { server: 's', tool: 't', description: 1 },
+    ],
+    [
+      'update_server',
+      { name: 's', headers: { Authorization: null, 'X-Team': 'ops' } },
+      { name: 's', headers: { Authorization: 1 } },
+    ],
+  ])('lets a schema-validating client send the documented null of %s', (name, valid, invalid) => {
+    const tool = tools.find((entry) => entry.name === name)!;
+    const validate = new Ajv({ allowUnionTypes: true }).compile(tool.inputSchema);
+    expect(validate(valid)).toBe(true);
+    expect(validate(invalid)).toBe(false);
   });
 
   it('parses the gated routes of the management router', () => {

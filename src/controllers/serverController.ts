@@ -1,5 +1,5 @@
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
-import { withKeyedLock } from '../services/replicaLock.js';
+import { withServerConfigLock } from '../services/serverConfigLock.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import {
@@ -1602,18 +1602,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-export const updateServer = (req: Request, res: Response): Promise<void> => {
-  const name = req.params.name ?? '';
-  const target = validateServerName(req.body?.newName).normalized;
-  const lock = (serverName: string) => JSON.stringify(['server-config', serverName]);
-  const update = () => updateServerConfig(req, res);
-
-  if (!target || target === name) return withKeyedLock(lock(name), update);
-
-  // A rename can publish the target name before its configuration write finishes.
-  const [first, second] = [name, target].sort();
-  return withKeyedLock(lock(first), () => withKeyedLock(lock(second), update));
-};
+export const updateServer = (req: Request, res: Response): Promise<void> =>
+  withServerConfigLock(req.params.name ?? '', req.body?.newName, () =>
+    updateServerConfig(req, res),
+  );
 
 export const getServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {

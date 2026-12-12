@@ -1,10 +1,17 @@
 import type { AuthorizationAction } from '../authorization/types.js';
 import type { ManagementCall, ManagementCallResult } from './dispatch.js';
 
-/** JSON Schema subset the admin tools use for their arguments. */
+type ArgType = 'string' | 'boolean' | 'number' | 'integer' | 'array' | 'object' | 'null';
+
+/**
+ * JSON Schema subset the admin tools use for their arguments. It is published
+ * as is in tools/list, so it must stay plain JSON Schema that any client-side
+ * validator accepts: a nullable value is a type union with 'null', never the
+ * OpenAPI `nullable` keyword.
+ */
 export interface ArgSchema {
   /** Omitted only together with `oneOf`. */
-  type?: 'string' | 'boolean' | 'number' | 'integer' | 'array' | 'object';
+  type?: ArgType | readonly ArgType[];
   description?: string;
   enum?: readonly (string | number | boolean)[];
   items?: ArgSchema;
@@ -13,7 +20,6 @@ export interface ArgSchema {
   additionalProperties?: boolean | ArgSchema;
   minLength?: number;
   oneOf?: readonly ArgSchema[];
-  nullable?: boolean;
 }
 
 export interface ObjectArgSchema extends ArgSchema {
@@ -48,20 +54,24 @@ export class AdminToolError extends Error {}
 const typeOf = (value: unknown): string =>
   value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
 
+const describeType = (type: ArgType): string =>
+  type === 'null' ? 'null' : type === 'array' || type === 'object' ? `an ${type}` : `a ${type}`;
+
 const matches = (schema: ArgSchema, value: unknown, path: string): string | undefined => {
-  if (value === null && schema.nullable) return undefined;
   if (schema.oneOf) {
     return schema.oneOf.some((option) => matches(option, value, path) === undefined)
       ? undefined
       : `${path} has an unsupported value`;
   }
+  if (!schema.type) return undefined;
   const actual = typeOf(value);
-  const expected = schema.type;
-  if (!expected) return undefined;
-  const typeOk =
-    expected === actual ||
-    (expected === 'integer' && actual === 'number' && Number.isInteger(value));
-  if (!typeOk) return `${path} must be ${expected === 'array' ? 'an array' : `a ${expected}`}`;
+  const allowed: readonly ArgType[] = Array.isArray(schema.type) ? schema.type : [schema.type];
+  const expected = allowed.find(
+    (type) =>
+      type === actual || (type === 'integer' && actual === 'number' && Number.isInteger(value)),
+  );
+  if (!expected) return `${path} must be ${allowed.map(describeType).join(' or ')}`;
+  if (expected === 'null') return undefined;
   if (schema.enum && !schema.enum.includes(value as never)) {
     return `${path} must be one of: ${schema.enum.join(', ')}`;
   }
