@@ -1,0 +1,23 @@
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_5ddcb197df9e15::t_a55298ac075d8c 905-910,924-929
+  s_5ddcb197df9e15::t_fc467f9f30e66c 289-291,535,543,571,904,911-923,930-936
+  s_5ddcb197df9e15::t_095ccfd58c58fd 937
+src/services/mcpEventsService.ts
+  s_5ddcb197df9e15::t_a55298ac075d8c 131,282,562-567,570
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff08c102054c773e906c63b81bde4257c02b864c",
+  "prompts": {},
+  "sessions": {
+    "s_5ddcb197df9e15": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2698d-5b3b-75a1-bf07-c55668eff4f5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
