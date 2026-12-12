@@ -60,7 +60,7 @@ Claude Code、Cursor、Cherry Studio、OpenWebUI、その他 MCP 互換アプリ
 ### 前提条件
 
 - **Docker**（推奨）— MCPHub を動かす最速の方法。以下のコマンドはすべて Docker を使う
-- **Node.js** `>=22.0.0` と **pnpm** `10.12.4` — ソースから実行する場合、またはローカル開発の場合のみ必要（[ローカル開発](#local-development) を参照）
+- **Node.js** `>=22.0.0` と **pnpm** `10.34.9` — ソースから実行する場合、またはローカル開発の場合のみ必要（[ローカル開発](#local-development) を参照）
 
 ### Docker で始める
 
