@@ -275,17 +275,41 @@ function writeMetadata(directory: string, snapshot: Snapshot) {
 }
 
 const backupPrefix = '.backup-';
+// Directories under these prefixes are never restored, only removed.
+const discardPrefixes = ['.retired-', '.deleted-'];
 
-function removeBackup(backup: string) {
+function removeDiscarded(path: string) {
   try {
-    fs.rmSync(backup, { recursive: true });
+    fs.rmSync(path, { recursive: true });
   } catch (error) {
-    logger.warn(`Could not remove Skill backup ${backup}: ${error}`);
+    logger.warn(`Could not remove discarded Skill directory ${path}: ${error}`);
   }
+}
+
+/**
+ * Moves a committed backup out of the recovery namespace, then removes it. Once renamed, a
+ * failed removal can no longer bring the old snapshot back. Returns false when the backup is
+ * still recoverable because the rename failed.
+ */
+function retireBackup(root: string, backup: string): boolean {
+  const retired = containedPath(root, `.retired-${randomUUID()}`);
+  try {
+    fs.renameSync(backup, retired);
+  } catch (error) {
+    logger.warn(`Could not retire Skill backup ${backup}: ${error}`);
+    return false;
+  }
+  removeDiscarded(retired);
+  return true;
 }
 
 function recoverReplacements(root: string) {
   for (const entry of storageEntries(root)) {
+    if (discardPrefixes.some((prefix) => entry.startsWith(prefix))) {
+      const discarded = containedPath(root, entry);
+      if (fileStat(discarded)?.isDirectory()) removeDiscarded(discarded);
+      continue;
+    }
     if (!entry.startsWith(backupPrefix)) continue;
     const name = entry.slice(backupPrefix.length);
     if (!skillNamePattern.test(name)) continue;
@@ -293,7 +317,7 @@ function recoverReplacements(root: string) {
     if (!fileStat(backup)?.isDirectory()) continue;
     const target = containedPath(root, name);
     if (!fileStat(target)) fs.renameSync(backup, target);
-    else if (readMetadata(root, name)) removeBackup(backup);
+    else if (readMetadata(root, name)) retireBackup(root, backup);
   }
 }
 
@@ -341,7 +365,7 @@ function writeSnapshot(
         fs.renameSync(backup, target);
         throw error;
       }
-      removeBackup(backup);
+      retireBackup(root, backup);
     } else {
       fs.renameSync(staged, target);
     }
@@ -437,6 +461,11 @@ export function listSkillSnapshots<T>(project: (snapshot: Snapshot) => T): T[] {
   return Array.from(storedSnapshots(prepareStore()), project);
 }
 
+const isSameSource = (current: HostedSkillSource, incoming: HostedSkillSource): boolean =>
+  current.type !== 'directory' &&
+  incoming.type === current.type &&
+  incoming.url === current.url;
+
 export function saveSkillSnapshot(
   snapshot: Snapshot & { contents: Buffer[] },
   canReplace?: (skill: HostedSkill) => boolean,
@@ -447,15 +476,21 @@ export function saveSkillSnapshot(
     if (!canReplace?.(existing.skill)) {
       throw new SkillNameConflict('A Skill with this name already exists.');
     }
+    // A refresh from the same remote records the newly fetched commit. Any other import keeps
+    // the Skill's original source.
+    const source = isSameSource(existing.skill.source, snapshot.skill.source)
+      ? snapshot.skill.source
+      : existing.skill.source;
     const replacement = buildSkillSnapshot(
       snapshot.skill.name,
-      existing.skill.source,
+      source,
       snapshot.skill.files.map((file, index) => ({ path: file.path, bytes: snapshot.contents[index] })),
       existing.skill.id,
       existing.skill.owner,
     );
     replacement.skill = {
       ...existing.skill,
+      source,
       description: replacement.skill.description,
       files: replacement.skill.files,
       version: replacement.skill.version,
@@ -576,9 +611,14 @@ export function removeSkill(id: string): { wasPublished: boolean } | undefined {
   const snapshot = readSnapshot(root, id);
   if (!snapshot) return;
   const directory = containedPath(root, snapshot.skill.name);
+  // A backup left behind by a replacement would be restored once the live directory is gone.
+  const backup = containedPath(root, `${backupPrefix}${snapshot.skill.name}`);
+  if (fileStat(backup) && !retireBackup(root, backup)) {
+    throw new Error('Cannot delete the Skill while its previous snapshot is still recoverable');
+  }
   const removed = containedPath(root, `.deleted-${randomUUID()}`);
   fs.renameSync(directory, removed);
-  fs.rmSync(removed, { recursive: true });
+  removeDiscarded(removed);
   return { wasPublished: publishedTargets(snapshot.skill).length > 0 };
 }
 

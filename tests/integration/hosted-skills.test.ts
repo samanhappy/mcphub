@@ -227,20 +227,32 @@ it('restores the previous snapshot if installing the replacement fails', async (
   expect(listed[0].version).toBe(created.version);
 });
 
-it('keeps the new snapshot live when the old backup cannot be removed', async () => {
+it('keeps the new snapshot live and a later delete final when the old backup cannot be removed', async () => {
   const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [] })
+    .expect(200);
   const backupPath = path.join(catalogPath(), '.backup-team-guide');
+  const locked = (target: fs.PathLike) =>
+    String(target) === backupPath || path.basename(String(target)).startsWith('.retired-');
   const rm = fs.rmSync.bind(fs);
   const rmSpy = jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
-    if (String(target) === backupPath) throw new Error('backup locked');
+    if (locked(target)) throw new Error('backup locked');
     return rm(target, options);
   });
+  const leftovers = () =>
+    fs.readdirSync(catalogPath()).filter((entry) => entry !== 'team-guide');
+  const list = async () =>
+    (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200)).body.data;
   const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
   const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
   expect(replaced.id).toBe(created.id);
-  expect(fs.existsSync(backupPath)).toBe(true);
-  const listed = (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200))
-    .body.data;
+  // The committed backup leaves the recovery namespace even though it cannot be removed.
+  expect(fs.existsSync(backupPath)).toBe(false);
+  expect(leftovers()).toEqual([expect.stringMatching(/^\.retired-/)]);
+  const listed = await list();
   expect(listed).toHaveLength(1);
   expect(listed[0]).toMatchObject({
     id: created.id,
@@ -248,9 +260,45 @@ it('keeps the new snapshot live when the old backup cannot be removed', async ()
     description: 'Updated',
   });
   expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+
+  await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(200);
+  expect(await list()).toEqual([]);
+  expect(await list()).toEqual([]);
+  expect(fs.existsSync(skillPath())).toBe(false);
+  expect((await rpc('skills/list')).body.result.skills).toEqual([]);
+
   rmSpy.mockRestore();
-  await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200);
-  expect(fs.existsSync(backupPath)).toBe(false);
+  expect(await list()).toEqual([]);
+  expect(fs.readdirSync(catalogPath())).toEqual([]);
+});
+
+it('refuses to delete a Skill while its previous snapshot is still recoverable', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  const backupPath = path.join(catalogPath(), '.backup-team-guide');
+  const rename = fs.renameSync.bind(fs);
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (String(oldPath) === backupPath && path.basename(String(newPath)).startsWith('.retired-')) {
+      throw new Error('backup locked');
+    }
+    return rename(oldPath, newPath);
+  });
+  const list = async () =>
+    (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200)).body.data;
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
+  const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
+  expect(fs.existsSync(backupPath)).toBe(true);
+
+  await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(500);
+  const listed = await list();
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ id: created.id, version: replaced.version });
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+
+  renameSpy.mockRestore();
+  await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(200);
+  expect(await list()).toEqual([]);
+  expect(await list()).toEqual([]);
+  expect(fs.readdirSync(catalogPath())).toEqual([]);
 });
 
 it('keeps shared hub Skills outside a personal server allowlist', async () => {
@@ -504,6 +552,75 @@ it.each(['100644', '120000'])(
 );
 
 const itWithFileSymlinks = process.platform === 'win32' ? it.skip : it;
+
+it('records the new commit when the same GitHub source is imported again', async () => {
+  const url = 'https://github.com/test/repo/tree/main/team-guide';
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated guide\n---\nB\n');
+  const revisions = {
+    ['a'.repeat(40)]: { root: 'b'.repeat(40), tree: 'c'.repeat(40), bytes: manifest },
+    ['d'.repeat(40)]: { root: 'e'.repeat(40), tree: 'f'.repeat(40), bytes: updatedManifest },
+  };
+  let head = 'a'.repeat(40);
+  jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    const requested = String(input);
+    const { root, tree, bytes } = revisions[head];
+    if (requested.endsWith('/commits/main'))
+      return Response.json({ sha: head, commit: { tree: { sha: root } } });
+    if (requested.endsWith(`/git/trees/${root}`))
+      return Response.json({ tree: [{ type: 'tree', path: 'team-guide', sha: tree }] });
+    if (requested.endsWith(`/git/trees/${tree}?recursive=1`)) {
+      return Response.json({
+        tree: [
+          {
+            path: 'SKILL.md',
+            mode: '100644',
+            type: 'blob',
+            size: bytes.length,
+            sha: createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),
+          },
+        ],
+      });
+    }
+    if (requested === `https://raw.githubusercontent.com/test/repo/${head}/team-guide/SKILL.md`)
+      return new Response(new Uint8Array(bytes));
+    throw new Error('Unexpected GitHub request: ' + requested);
+  });
+  const importUrl = () =>
+    request(server).post('/api/skills').set('X-Test-Admin', 'yes').send({ url });
+
+  const created = (await importUrl().expect(201)).body.data;
+  expect(created.source).toEqual({ type: 'github', url, commit: 'a'.repeat(40) });
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [team], visibility: 'public' })
+    .expect(200);
+
+  head = 'd'.repeat(40);
+  const refreshed = (await importUrl().expect(200)).body.data;
+  const expected = {
+    id: created.id,
+    source: { type: 'github', url, commit: 'd'.repeat(40) },
+    description: 'Updated guide',
+    enabled: true,
+    global: true,
+    groupIds: [team],
+    visibility: 'public',
+  };
+  expect(refreshed).toMatchObject(expected);
+  expect(refreshed.version).not.toBe(created.version);
+  const listed = (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200))
+    .body.data;
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ ...expected, version: refreshed.version });
+
+  // A local upload over a remote Skill keeps the remote source.
+  const uploaded = (
+    await importDirectory([['SKILL.md', Buffer.from('---\nname: team-guide\ndescription: Local\n---\n')]])
+      .expect(200)
+  ).body.data;
+  expect(uploaded.source).toEqual(expected.source);
+});
 
 itWithFileSymlinks('ignores linked Skill directories and linked resource parents', async () => {
   const created = (
