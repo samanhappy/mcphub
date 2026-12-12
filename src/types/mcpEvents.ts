@@ -3,6 +3,8 @@ export interface McpEventsSettings {
   authorizationUrl: string;
   serverIds: string[];
   relayUrl: string;
+  streamServerIds?: string[];
+  bridgeServerIds?: string[];
   relayServerIds: string[];
   callbackOrigins: string[];
   chatgptCallbackOrigins: string[];
@@ -14,5 +16,7 @@ export interface McpEventSubscriptionSummary {
   event: string;
   group: string;
   server: string;
+  streamStatus?: 'connecting' | 'online' | 'reconnecting';
+  delivery?: 'push' | 'webhook';
   expiresAt: number;
 }
