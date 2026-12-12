@@ -115,6 +115,9 @@ export class Server {
   passthroughHeaders?: string[];
 
   @Column({ type: 'boolean', nullable: true })
+  proxySkills?: boolean;
+
+  @Column({ type: 'boolean', nullable: true })
   perSessionClient?: boolean;
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })

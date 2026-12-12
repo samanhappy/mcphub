@@ -310,6 +310,8 @@
     "keepAliveDescription": "Comprobar el estado periódicamente. Los servidores remotos desconectados siempre se reconectan automáticamente con espera progresiva.",
     "keepAliveInterval": "Intervalo de comprobación (ms)",
     "keepAliveIntervalDescription": "Tiempo entre comprobaciones en milisegundos (predeterminado: 60000 ms = 1 minuto)",
+    "proxySkills": "Retransmitir Skills del servidor",
+    "proxySkillsDescription": "Expone Skills en tiempo real en la ruta de este servidor. Requiere MCP moderno y una conexión compartida.",
     "protocolNegotiation": "Negociación del protocolo ascendente",
     "protocolNegotiationAuto": "Automática (detectar versión compatible)",
     "protocolNegotiationLegacy": "Solo protocolo heredado",

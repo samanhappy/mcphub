@@ -493,6 +493,8 @@
     "valueVisible": "Permitir exibição",
     "valueVisibleAfterSave": "Exibido após salvar",
     "valueSaved": "•••• Salvo",
+    "proxySkills": "Encaminhar Skills do servidor",
+    "proxySkillsDescription": "Disponibiliza Skills em tempo real na rota deste servidor. Requer MCP moderno e uma conexão compartilhada.",
     "protocolNegotiation": "Negociação de protocolo com o servidor de origem",
     "protocolNegotiationAuto": "Automático (detectar versão compatível)",
     "protocolNegotiationLegacy": "Apenas legado",

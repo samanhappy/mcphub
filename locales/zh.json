@@ -310,6 +310,8 @@
     "keepAliveDescription": "周期性检查连接健康状态。已断连的远端服务始终会按退避策略自动重连。",
     "keepAliveInterval": "检查间隔（毫秒）",
     "keepAliveIntervalDescription": "健康检查的时间间隔（默认：60000毫秒 = 1分钟）",
+    "proxySkills": "代理上游 Skills",
+    "proxySkillsDescription": "仅在此服务器的独立路由上提供实时 Skills。需要新版 MCP 协议和共享连接。",
     "protocolNegotiation": "上游协议协商",
     "protocolNegotiationAuto": "自动（探测支持的版本）",
     "protocolNegotiationLegacy": "仅旧版",

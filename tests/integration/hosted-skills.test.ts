@@ -1,5 +1,10 @@
 jest.mock('openid-client', () => ({}));
 
+import { createMcpHandler, Server } from '@modelcontextprotocol/server';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { z } from 'zod';
+import { LegacyMcpClient } from '../../src/clients/legacyMcpClient.js';
+import { setServerInfosForTest } from '../../src/services/mcpService.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,7 +28,13 @@ import {
   authenticatedRouteRateLimiter,
   mcpConnectionRateLimiter,
 } from '../../src/utils/rateLimit.js';
-import { getSystemConfigDao, JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import {
+  getGroupDao,
+  getServerDao,
+  getSystemConfigDao,
+  JsonFileDaoFactory,
+  setDaoFactory,
+} from '../../src/dao/DaoFactory.js';
 
 import { updateSystemConfig } from '../../src/controllers/serverController.js';
 
@@ -54,6 +65,7 @@ const rpc = (
   params: Record<string, unknown> = {},
   endpoint = '/mcp',
   token = publicToken,
+  clientCapabilities: Record<string, unknown> = {},
 ) =>
   request(server)
     .post(endpoint)
@@ -71,7 +83,7 @@ const rpc = (
         _meta: {
           'io.modelcontextprotocol/protocolVersion': '2026-07-28',
           'io.modelcontextprotocol/clientInfo': { name: 'skills-test', version: '1' },
-          'io.modelcontextprotocol/clientCapabilities': {},
+          'io.modelcontextprotocol/clientCapabilities': clientCapabilities,
         },
       },
     });
@@ -814,4 +826,158 @@ it('requires an explicit GitHub directory when more than one Skill directory mat
 it('returns a gateway error when the skills.sh search service is unavailable', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
   await request(server).get('/api/skills/discover?q=team').set('X-Test-Admin', 'yes').expect(502);
+});
+
+it('proxies live manifests and unlisted skill files only on the authorized server route', async () => {
+  const extension = 'io.modelcontextprotocol/skills';
+  const root = 'skill://remote/team-guide';
+  const uri = root + '/SKILL.md';
+  const file = root + '/guide.bin';
+  const resource = (uri: string, bytes: Buffer) => ({
+    uri,
+    size: bytes.length,
+    digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+  });
+  const skill = {
+    uri,
+    frontmatter: { name: 'team-guide', description: 'Team workflow' },
+    resources: [resource(uri, manifest), resource(file, attachment)],
+  };
+  const cache = { ttlMs: 0, cacheScope: 'private' as const };
+  let changed = false;
+  const reads: string[] = [];
+  const handler = createMcpHandler(async () => {
+    const upstream = new Server(
+      { name: 'remote', version: '1' },
+      {
+        capabilities: {
+          tools: {},
+          resources: {},
+          extensions: { [extension]: { directoryRead: true } },
+        },
+      },
+    );
+    upstream.setRequestHandler('tools/list', async () => ({
+      tools: [{ name: 'ping', inputSchema: { type: 'object' as const } }],
+      ...cache,
+    }));
+    upstream.setRequestHandler('skills/list', { params: z.object({}).optional() }, async () => ({
+      skills: [skill],
+      ...cache,
+    }));
+    upstream.setRequestHandler(
+      'skills/get',
+      { params: z.object({ uri: z.string() }) },
+      async () => ({ skill, ...cache }),
+    );
+    upstream.setRequestHandler(
+      'resources/directory/read',
+      { params: z.object({ uri: z.string() }) },
+      async () => ({ resources: [{ name: 'guide.bin', uri: file }], ...cache }),
+    );
+    upstream.setRequestHandler('resources/read', async ({ params: { uri: target } }) => {
+      reads.push(target);
+      return {
+        contents: [
+          target === uri
+            ? { uri, text: changed ? 'changed' : manifest.toString() }
+            : { uri: target, blob: attachment.toString('base64') },
+        ],
+        ...cache,
+      };
+    });
+    return upstream;
+  });
+  const client = new LegacyMcpClient(
+    { name: 'proxy', version: '1' },
+    { versionNegotiation: { mode: 'auto' } },
+  );
+  const url = 'https://remote.example.org/mcp';
+  const config = await getServerDao().create({
+    name: 'remote',
+    owner: 'admin',
+    visibility: 'public',
+    enabled: true,
+    type: 'streamable-http',
+    url,
+    proxySkills: true,
+  });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(url), {
+        fetch: async (url, init) => handler.fetch(new Request(url, init)),
+      }),
+    );
+    setServerInfosForTest([
+      {
+        name: 'remote',
+        config,
+        client,
+        status: 'connected',
+        enabled: true,
+        visibility: 'public',
+        tools: [],
+        resources: [],
+        prompts: [],
+      },
+    ]);
+    const call = (method: string, params = {}, token = publicToken, route = '/mcp/remote') =>
+      rpc(method, params, route, token, { extensions: { [extension]: {} } });
+    const result = async (method: string, params = {}) =>
+      (await call(method, params).expect(200)).body.result;
+    expect((await result('skills/list')).skills).toEqual([skill]);
+    expect((await result('skills/get', { uri })).skill).toEqual(skill);
+    expect((await result('resources/read', { uri })).contents[0].text).toBe(manifest.toString());
+    expect((await result('resources/read', { uri: file })).contents[0].blob).toBe(
+      attachment.toString('base64'),
+    );
+    expect((await result('resources/directory/read', { uri: root })).resources[0].uri).toBe(file);
+    expect(await getGroupDao().update(team, { servers: ['remote'] })).toMatchObject({
+      servers: ['remote'],
+    });
+    expect((await call('skills/list', {}, publicToken, '/mcp/team')).body.result.skills).toEqual(
+      [],
+    );
+    expect((await rpc('skills/list', {}, '/mcp/remote')).body.result.skills).toEqual([]);
+    for (const method of [
+      'skills/list',
+      'skills/get',
+      'resources/read',
+      'resources/directory/read',
+    ]) {
+      const denied = await call(method, method === 'skills/list' ? {} : { uri }, memberToken);
+      expect(denied.body.result).toBeUndefined();
+    }
+    await call('resources/read', { uri: root + '/other.bin' });
+    expect(reads).toEqual([uri, file]);
+    await getServerDao().update('remote', { resources: { [file]: { enabled: false } } });
+    expect((await result('skills/list')).skills).toEqual([]);
+    expect((await call('resources/read', { uri: file })).body.error).toBeDefined();
+    expect(reads).toEqual([uri, file]);
+    await getServerDao().update('remote', { resources: {} });
+    changed = true;
+    expect((await call('resources/read', { uri })).body.error).toBeDefined();
+    skill.frontmatter.description = 'Updated';
+    expect((await result('skills/list')).skills[0].frontmatter.description).toBe('Updated');
+    const caps = client.getServerCapabilities()!;
+    const mock = jest.spyOn(client, 'getServerCapabilities');
+    mock.mockReturnValue({ ...caps, extensions: { [extension]: {} } });
+    expect((await result('server/discover')).capabilities.extensions[extension].directoryRead).toBe(
+      false,
+    );
+    await call('resources/directory/read', { uri: root }).expect(404);
+    mock.mockReturnValue({ ...caps, extensions: {} });
+    expect((await result('server/discover')).capabilities.extensions?.[extension]).toBeUndefined();
+    expect((await result('tools/list')).tools).toHaveLength(1);
+    mock.mockRestore();
+    await getServerDao().update('remote', { proxySkills: false });
+    await call('skills/list').expect(404);
+    expect(reads).toHaveLength(3);
+  } finally {
+    await getGroupDao().update(team, { servers: [] });
+    setServerInfosForTest([]);
+    await client.close();
+    await handler.close();
+    await getServerDao().delete('remote');
+  }
 });

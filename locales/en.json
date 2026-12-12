@@ -310,6 +310,8 @@
     "keepAliveDescription": "Run periodic health checks. Disconnected remote servers always reconnect automatically with backoff.",
     "keepAliveInterval": "Check interval (ms)",
     "keepAliveIntervalDescription": "Time between health checks in milliseconds (default: 60000ms = 1 minute)",
+    "proxySkills": "Proxy upstream Skills",
+    "proxySkillsDescription": "Expose live Skills on this server’s own route. Requires modern MCP and a shared connection.",
     "protocolNegotiation": "Upstream Protocol Negotiation",
     "protocolNegotiationAuto": "Auto (detect supported version)",
     "protocolNegotiationLegacy": "Legacy only",

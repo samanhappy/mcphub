@@ -605,6 +605,30 @@ test('switching a shared OAuth server to personal mode removes shared tokens fro
   expect(result.config.oauth).toEqual({ identityMode: 'personal' });
 });
 
+it('only submits upstream Skills for an opted-in Streamable HTTP server', () => {
+  const input = {
+    formData: {
+      name: 'remote',
+      url: 'https://example.org/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      proxySkills: true,
+    },
+    envVars: [],
+    headerVars: [],
+  };
+  expect(buildServerPayload({ ...input, serverType: 'streamable-http' }).config.proxySkills).toBe(
+    true,
+  );
+  expect(buildServerPayload({ ...input, serverType: 'stdio' }).config.proxySkills).toBeUndefined();
+  input.formData.proxySkills = false;
+  expect(
+    buildServerPayload({ ...input, serverType: 'streamable-http' }).config.proxySkills,
+  ).toBeUndefined();
+});
+
 describe('upstream protocol config in dashboard payloads', () => {
   it.each(['auto', 'legacy'] as const)(
     'preserves %s when editing or duplicating HTTP servers',

@@ -128,6 +128,7 @@ export class ServerDaoDbImpl implements ServerDao {
       openapi: entity.openapi,
       graphql: entity.graphql,
       passthroughHeaders: entity.passthroughHeaders,
+      proxySkills: entity.proxySkills,
       perSessionClient: entity.perSessionClient,
       credentialTemplate: entity.credentialTemplate,
     });
@@ -200,6 +201,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('openapi');
     assignNullable('graphql');
     assignNullable('passthroughHeaders');
+    assignNullable('proxySkills');
     assignNullable('perSessionClient');
     assignNullable('credentialTemplate');
 
@@ -352,6 +354,7 @@ export class ServerDaoDbImpl implements ServerDao {
     graphql?: Record<string, any>;
     passthroughHeaders?: string[];
     protocolNegotiation?: ServerConfig['protocolNegotiation'];
+    proxySkills?: boolean;
     perSessionClient?: boolean;
     credentialTemplate?: ServerConfig['credentialTemplate'];
   }): ServerConfigWithName {
@@ -402,6 +405,7 @@ export class ServerDaoDbImpl implements ServerDao {
       openapi: server.openapi,
       graphql: server.graphql,
       passthroughHeaders: server.passthroughHeaders,
+      proxySkills: server.proxySkills ?? undefined,
       perSessionClient: server.perSessionClient,
       credentialTemplate: server.credentialTemplate,
       startOnDemand,

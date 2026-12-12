@@ -317,6 +317,7 @@ function serverConfigToTemplate(config: ServerConfig): {
   if (config.args) templateConfig.args = [...config.args];
   if (config.passthroughHeaders) templateConfig.passthroughHeaders = [...config.passthroughHeaders];
   if (config.enabled !== undefined) templateConfig.enabled = config.enabled;
+  if (config.proxySkills === true) templateConfig.proxySkills = true;
   if (config.protocolNegotiation !== undefined)
     templateConfig.protocolNegotiation = config.protocolNegotiation;
   if (config.enableKeepAlive !== undefined) templateConfig.enableKeepAlive = config.enableKeepAlive;

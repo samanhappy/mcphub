@@ -5,6 +5,14 @@ description: "Import and publish multi-file Agent Skills on MCPHub endpoints."
 
 Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group endpoint.
 
+## Read Skills from an upstream server
+
+Edit a Streamable HTTP server and enable **Runtime & Advanced → Proxy upstream Skills**. The setting is off by default. In JSON, set `proxySkills` to `true` on the server. Use automatic protocol negotiation and a shared connection without personal credentials, per-session isolation or forwarded request headers.
+
+Connect to `/mcp/<server-name>` with a modern client that declares `io.modelcontextprotocol/skills`. The upstream must advertise Skills and Resources. The server route forwards `skills/list` and `skills/get` live, without importing a copy. It exposes `resources/directory/read` only when the upstream declares `directoryRead: true`. Group, global and smart routes keep their existing publication rules.
+
+File reads use the authorized server connection. MCPHub searches up to 32 pages of the live Skills catalog and checks the byte length and SHA-256 digest of files in static manifests. Dynamic Skills have no digest guarantee. Their entry file is readable, and supporting files must be available through ordinary resource access.
+
 ## Ownership and visibility
 
 Each Skill stores `owner`, `visibility` (`private`, `group`, or `public`, defaulting to `private`), `sharedWithUsers`, and `sharedWithUserGroups` in its `.mcphub.json` metadata with the same semantics as [per-server visibility](/features/authentication#per-server-visibility). Existing Skills without ownership metadata migrate as `admin`-owned and `private`, preserving their current publication settings.

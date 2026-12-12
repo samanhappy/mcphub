@@ -216,6 +216,7 @@ const ServerForm = ({
       interval: initialData?.config?.keepAliveInterval || 60000,
     },
     perSessionClient: initialData?.config?.perSessionClient === true,
+    proxySkills: initialData?.config?.proxySkills === true,
     protocolNegotiation: initialData?.config?.protocolNegotiation,
     credentialTemplate: initialData?.config?.credentialTemplate || [],
     // Round-trip non-editable stored values so edits do not drop them.

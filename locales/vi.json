@@ -310,6 +310,8 @@
     "keepAliveDescription": "Kiểm tra kết nối định kỳ. Máy chủ từ xa bị ngắt luôn tự động kết nối lại với thời gian chờ tăng dần.",
     "keepAliveInterval": "Chu kỳ kiểm tra (ms)",
     "keepAliveIntervalDescription": "Thời gian giữa các lần kiểm tra tính bằng mili-giây (mặc định: 60000ms = 1 phút)",
+    "proxySkills": "Chuyển tiếp Skills từ máy chủ",
+    "proxySkillsDescription": "Cung cấp Skills trực tiếp trên tuyến riêng của máy chủ này. Yêu cầu MCP hiện đại và kết nối dùng chung.",
     "protocolNegotiation": "Thương lượng giao thức máy chủ nguồn",
     "protocolNegotiationAuto": "Tự động (phát hiện phiên bản được hỗ trợ)",
     "protocolNegotiationLegacy": "Chỉ giao thức cũ",

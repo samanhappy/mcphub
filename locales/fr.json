@@ -310,6 +310,8 @@
     "keepAliveDescription": "Vérifier périodiquement la connexion. Les serveurs distants déconnectés se reconnectent toujours automatiquement avec un délai progressif.",
     "keepAliveInterval": "Intervalle de vérification (ms)",
     "keepAliveIntervalDescription": "Temps entre les vérifications en millisecondes (par défaut : 60000ms = 1 minute)",
+    "proxySkills": "Relayer les Skills en amont",
+    "proxySkillsDescription": "Publier les Skills en direct sur la route de ce serveur. Nécessite le protocole MCP moderne et une connexion partagée.",
     "protocolNegotiation": "Négociation du protocole amont",
     "protocolNegotiationAuto": "Automatique (détecter la version prise en charge)",
     "protocolNegotiationLegacy": "Protocole hérité uniquement",
