@@ -120,6 +120,24 @@ Forward auth trusts a JWT issued to users by an upstream gateway and verifies it
 | `FORWARD_AUTH_EMAIL_CLAIM` | Claim used for the email of newly created users. Defaults to `email`. |
 | `FORWARD_AUTH_AUTO_CREATE` | Create a non-admin local user for a new identity. Defaults to `true`. |
 
+### JWT bearer grant (enterprise-managed authorization)
+
+The JWT bearer grant exchanges identity assertions (ID-JAG) from trusted issuers for access tokens. See [Authentication → Enterprise-managed authorization](/features/authentication) for the behavior. Values resolve in this order: `OAUTH_JWT_BEARER_*` environment variables, then `systemConfig.oauthServer.jwtBearer` from the settings file, then built-in defaults. The dashboard never changes these settings. They are read per request, so no restart is needed. Any invalid value disables the grant and is logged once.
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_JWT_BEARER_ENABLED` | Enable the grant. Defaults to `false`. Requires the OAuth authorization server. |
+| `OAUTH_JWT_BEARER_ISSUERS` | JSON array of trusted issuers, each with `issuer`, `allowedClientIds`, `userMapping` (`{"by":"email","emailDomains":[...]}`) and optional `requiredAmr` and `maxAuthAgeSeconds`. Required when enabled. |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | Resource URLs a token may be bound to, as a comma-separated list or JSON array. An entry ending in `/*` allows every route below it. Defaults to `<public URL>/mcp`. |
+| `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | Access token lifetime in seconds, at most `86400`. Defaults to `3600`. No refresh token is issued. |
+| `OAUTH_JWT_BEARER_ALGORITHMS` | Accepted asymmetric algorithms. Defaults to `ES256,RS256`. `HS*` and `none` are never accepted. |
+
+### Client ID Metadata Documents
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | Accept https URLs as `client_id` and read the client from its metadata document (CIMD). Overrides `systemConfig.oauthServer.clientIdMetadata.enabled`. Defaults to `false`. Clients such as AI assistants use CIMD instead of dynamic registration; it also lets them use the JWT bearer grant when their document lists it. |
+
 ## Storage
 
 MCPHub picks file or database storage at boot:

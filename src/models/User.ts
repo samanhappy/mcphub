@@ -79,6 +79,16 @@ export const findUserByUsername = async (username: string): Promise<IUser | unde
 };
 
 // Find user by email
+/** Users whose email matches ignoring case; more than one means ambiguous. */
+export const findUsersByEmailInsensitive = async (email: string): Promise<IUser[]> => {
+  try {
+    return await getUserDao().findAllByEmailInsensitive(email);
+  } catch (error) {
+    logger.error('Error finding users by email:', error);
+    return [];
+  }
+};
+
 export const findUserByEmail = async (email: string): Promise<IUser | undefined> => {
   try {
     const userDao = getUserDao();

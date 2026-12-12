@@ -79,3 +79,8 @@ test('resolves regional Russian and interpolates translated messages', () => {
   );
   expect(req.t('api.errors.serverNotFound')).toBe('Сервер не найден');
 });
+
+test('resolves the Brazilian Portuguese catalog from a lowercase language header', () => {
+  const { language } = runMiddleware({}, { 'accept-language': 'pt-br,pt;q=0.9' });
+  expect(language).toBe('pt-BR');
+});

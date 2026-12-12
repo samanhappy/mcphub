@@ -107,6 +107,11 @@ const ALLOWED_DETAIL_KEYS = new Set([
   'deletedCount',
   'reason',
   'surface',
+  'providerId',
+  'reasonCode',
+  'addedCount',
+  'removedCount',
+  'mappingId',
 ]);
 
 type AuditDetailValue = string | number | boolean | string[];

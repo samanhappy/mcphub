@@ -4,6 +4,7 @@ import ipaddr from 'ipaddr.js';
 import type { BearerKeyKind } from '../types/index.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
 import type { RequestScopedGrantSet } from './requestScopedRuntime.js';
+import type { McpEventsRequestAuthorization } from './mcpEventsService.js';
 import type {
   AuthMethod,
   AuthorizationRouteKind,
@@ -19,6 +20,7 @@ export interface RequestContext {
   /** Set only after HTTP authentication and modern-protocol classification. */
   clientStateScope?: string;
   stateless?: boolean;
+  eventsAuthorization?: McpEventsRequestAuthorization;
   /** Per-request client capabilities declared by 2026-07-28 stateless clients. */
   clientCapabilities?: unknown;
   userAgent?: string;

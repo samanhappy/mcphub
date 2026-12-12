@@ -1,5 +1,6 @@
 import { OAuthApproval } from './OAuthApproval.js';
 import { Passkey } from './Passkey.js';
+import { ExternalIdentity } from './ExternalIdentity.js';
 import { CapabilitySnapshot } from './CapabilitySnapshot.js';
 import { OAuthState } from './OAuthState.js';
 import { CredentialBindingImport } from './CredentialBindingImport.js';
@@ -27,6 +28,7 @@ import { FileStagingTokenEntity } from './FileStagingToken.js';
 export default [
   OAuthApproval,
   Passkey,
+  ExternalIdentity,
   OAuthState,
   CapabilitySnapshot,
   CredentialBinding,
@@ -55,6 +57,7 @@ export default [
 export {
   OAuthApproval,
   Passkey,
+  ExternalIdentity,
   OAuthState,
   CapabilitySnapshot,
   CredentialBinding,

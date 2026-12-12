@@ -138,6 +138,7 @@ import {
 } from './capabilitySnapshotService.js';
 import { PrincipalRuntimeService } from './principalRuntimeService.js';
 import { UserContextService } from './userContextService.js';
+import { registerMcpEventHandlers } from './mcpEventsService.js';
 import { deleteCredentialBindings, missingCredentialError } from './credentialBindingService.js';
 import {
   CredentialBindingError,
@@ -179,6 +180,7 @@ import type {
 } from '@modelcontextprotocol/server';
 import { createFetchWithProxy, getProxyConfigFromEnv } from './proxy.js';
 import { assertSafeUrl, createRedirectValidatingFetch } from '../utils/ssrf.js';
+import { withMcpEventNameHeader } from '../utils/mcpEventHeaders.js';
 import { createAbortIsolatingFetch } from '../utils/abortIsolatingFetch.js';
 import { ResilientJsonSchemaValidator } from '../utils/jsonSchemaValidator.js';
 import { getUserDao } from '../dao/index.js';
@@ -690,7 +692,19 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
   );
 
   if (!sessionId) {
-    return createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const authorization =
+      RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
+    if (group && authorization && !isSmartRoutingGroup(group)) {
+      const route = await findRouteGroup(group);
+      if (route) {
+        const { filteredServerInfos } = await getFilteredServerInfosForGroup(group, {
+          requireClient: true,
+        });
+        await registerMcpEventHandlers(server, route, authorization, filteredServerInfos);
+      }
+    }
+    return server;
   }
 
   if (!servers[sessionId]) {
@@ -2265,8 +2279,9 @@ export const createTransportFromConfig = async (
       };
     }
 
-    options.fetch =
-      personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
+    options.fetch = withMcpEventNameHeader(
+      personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch,
+    );
 
     transport = new StreamableHTTPClientTransport(new URL(conf.url || ''), options);
   } else if (conf.url) {

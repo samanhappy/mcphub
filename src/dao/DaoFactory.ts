@@ -1,5 +1,6 @@
 import { OAuthApprovalDao, OAuthApprovalDaoImpl } from './OAuthApprovalDao.js';
 import { PasskeyDao, PasskeyDaoImpl } from './PasskeyDao.js';
+import { ExternalIdentityDao, ExternalIdentityDaoImpl } from './ExternalIdentityDao.js';
 import { CapabilitySnapshotDao, CapabilitySnapshotDaoImpl } from './CapabilitySnapshotDao.js';
 import { CredentialBindingDao, CredentialBindingDaoImpl } from './CredentialBindingDao.js';
 import { UserDao, UserDaoImpl } from './UserDao.js';
@@ -23,6 +24,7 @@ import { logger } from '../utils/logger.js';
 export interface DaoFactory {
   getOAuthApprovalDao(): OAuthApprovalDao;
   getPasskeyDao(): PasskeyDao;
+  getExternalIdentityDao(): ExternalIdentityDao;
   getCapabilitySnapshotDao(): CapabilitySnapshotDao;
   getCredentialBindingDao(): CredentialBindingDao;
   getUserDao(): UserDao;
@@ -78,6 +80,10 @@ export class JsonFileDaoFactory implements DaoFactory {
 
   getPasskeyDao(): PasskeyDao {
     return new PasskeyDaoImpl();
+  }
+
+  getExternalIdentityDao(): ExternalIdentityDao {
+    return new ExternalIdentityDaoImpl();
   }
 
   getCapabilitySnapshotDao(): CapabilitySnapshotDao {
@@ -304,4 +310,8 @@ export function getOAuthApprovalDao(): OAuthApprovalDao {
 
 export function getPasskeyDao(): PasskeyDao {
   return getDaoFactory().getPasskeyDao();
+}
+
+export function getExternalIdentityDao(): ExternalIdentityDao {
+  return getDaoFactory().getExternalIdentityDao();
 }
