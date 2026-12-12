@@ -1281,6 +1281,24 @@ describe('serverController - updateSystemConfig', () => {
     expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
   });
 
+  it('saves the binary payload limit and excluded servers for tool result compression', async () => {
+    mockRequest.body = {
+      toolResultCompression: {
+        binaryPayloadMaxTokens: 40000.7,
+        excludedServers: [' files-server ', 'files-server', '', 'immich'],
+      },
+    };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolResultCompression: expect.objectContaining({
+          binaryPayloadMaxTokens: 40000,
+          excludedServers: ['files-server', 'immich'],
+        }),
+      }),
+    );
+  });
+
   it('saves and clears operator policies without losing unrelated configuration', async () => {
     for (const toolPolicies of [[{ id: 'read', effect: 'allow', keyId: 'key', tool: 'read' }], []]) {
       mockRequest.body = { toolPolicies };

@@ -811,7 +811,9 @@ Tool result compression is disabled by default. Enable and tune it from **Settin
       "enabled": false,
       "minTokens": 2000,
       "maxOutputTokens": 1200,
-      "strategy": "auto"
+      "strategy": "auto",
+      "binaryPayloadMaxTokens": 25000,
+      "excludedServers": []
     }
   }
 }
@@ -823,11 +825,20 @@ Tool result compression is disabled by default. Enable and tune it from **Settin
 | `minTokens` | number | `2000` | Only compress a text block when its estimated token count is at or above this threshold. |
 | `maxOutputTokens` | number | `1200` | Target token budget for each compressed text block. |
 | `strategy` | `"auto" \| "json" \| "log" \| "search" \| "diff" \| "text"` | `"auto"` | Compression strategy. `auto` detects common structured output formats. |
+| `binaryPayloadMaxTokens` | number | `25000` | A text block made mostly of encoded binary data (base64 or base64url, also line-wrapped) is never cut. Up to this many tokens it passes through unchanged; above it the whole result is replaced by an `isError: true` result that asks the client to read the data in smaller pieces. Shorter encoded runs inside ordinary output (for example an inline image in HTML) are replaced by `[mcphub:omitted N base64 chars]` and the rest is compressed as usual. The limit is global; use `excludedServers` to turn compression off for one server. |
+| `excludedServers` | string[] | `[]` | Server names whose tool results are never compressed. |
 
 Compression only applies to successful tool responses. Responses with `isError: true` are returned unchanged, non-text content blocks are preserved, and each text block is evaluated independently. When MCPHub compresses a result, it prepends a marker such as:
 
 ```text
 [mcphub:compressed-tool-result strategy=log original_tokens=9000 compressed_tokens=1200 omitted_lines=240]
+```
+
+An encoded payload that is too large is refused rather than cut, because a shortened base64 string decodes to a corrupt file:
+
+```text
+[mcphub:binary-payload-too-large tokens=50235 limit=25000]
+This tool result contains encoded binary data (base64). ...
 ```
 
 The activity log records the original upstream output before compression, so operators can inspect full results in MCPHub even when clients receive compressed content.

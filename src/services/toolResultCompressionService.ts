@@ -10,11 +10,16 @@ import { getCachedSystemConfig } from '../utils/systemConfigCache.js';
 import { getSystemConfigDao } from '../dao/index.js';
 import { logger } from '../utils/logger.js';
 
+export const DEFAULT_BINARY_PAYLOAD_MAX_TOKENS = 25000;
+const MAX_EXCLUDED_SERVERS = 200;
+
 const DEFAULT_CONFIG: Required<ToolResultCompressionConfig> = {
   enabled: false,
   minTokens: 2000,
   maxOutputTokens: 1200,
   strategy: 'auto',
+  binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+  excludedServers: [],
 };
 
 const VALID_STRATEGIES = new Set<ToolResultCompressionStrategy>([
@@ -40,6 +45,7 @@ type ToolResultLike = {
 
 type CompressionMetadata = {
   strategy: Exclude<ToolResultCompressionStrategy, 'auto'>;
+  omittedEncodedChars?: number;
   omittedItems?: number;
   omittedLines?: number;
   omittedMatches?: number;
@@ -64,6 +70,18 @@ const normalizePositiveInteger = (value: unknown, fallback: number): number => {
   return normalized > 0 ? normalized : fallback;
 };
 
+export const normalizeExcludedServers = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+  const names: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const name = entry.trim();
+    if (name && !names.includes(name)) names.push(name);
+    if (names.length >= MAX_EXCLUDED_SERVERS) break;
+  }
+  return names;
+};
+
 export const normalizeToolResultCompressionConfig = (
   config?: ToolResultCompressionConfig,
 ): Required<ToolResultCompressionConfig> => {
@@ -76,8 +94,108 @@ export const normalizeToolResultCompressionConfig = (
       DEFAULT_CONFIG.maxOutputTokens,
     ),
     strategy: strategy && VALID_STRATEGIES.has(strategy) ? strategy : DEFAULT_CONFIG.strategy,
+    binaryPayloadMaxTokens: normalizePositiveInteger(
+      config?.binaryPayloadMaxTokens,
+      DEFAULT_CONFIG.binaryPayloadMaxTokens,
+    ),
+    excludedServers: normalizeExcludedServers(config?.excludedServers),
   };
 };
+
+// A long unbroken run of the base64 (or base64url) alphabet. Prose, logs and
+// JSON keys always break such runs with spaces or punctuation; encoded file
+// content does not. Hex digests are far shorter than the threshold.
+const ENCODED_RUN_MIN_CHARS = 256;
+// Runs this long count even without the usual letter/digit mix (e.g. the
+// "AAAA..." encoding of zero-filled data).
+const ENCODED_UNIFORM_RUN_MIN_CHARS = 1024;
+// A block counts as a binary payload when encoded runs make up this share of it.
+const ENCODED_DOMINANT_RATIO = 0.5;
+const ENCODED_RUN_PATTERNS = [
+  new RegExp(`[A-Za-z0-9+/]{${ENCODED_RUN_MIN_CHARS},}={0,2}`, 'g'),
+  new RegExp(`[A-Za-z0-9_-]{${ENCODED_RUN_MIN_CHARS},}={0,2}`, 'g'),
+];
+// MIME-style base64: at least three full lines of one fixed width (60-120
+// chars) plus an optional shorter last line, separated by raw or JSON-escaped
+// (also nested) line breaks. Only such blocks are joined for detection, so a
+// list of hashes, ids or names stays an ordinary list.
+const LINE_BREAK = String.raw`(?:(?:\\+r)?\\+n|\r?\n)`;
+const MIME_BLOCK = new RegExp(
+  `(?:[A-Za-z0-9+/]{60,120}${LINE_BREAK}){3,}[A-Za-z0-9+/]{0,120}={0,2}`,
+  'g',
+);
+const LINE_BREAK_ONLY = new RegExp(LINE_BREAK, 'g');
+
+const joinMimeBlock = (block: string): string | null => {
+  const lines = block.split(LINE_BREAK_ONLY);
+  const width = lines[0].length;
+  const full = lines.slice(0, -1);
+  const last = lines[lines.length - 1];
+  if (!full.every((line) => line.length === width) || last.length > width) return null;
+  const joined = lines.join('');
+  // Keep fixed-width hash lists out of the fallback for uniform file data.
+  const uniform =
+    joined.length >= ENCODED_UNIFORM_RUN_MIN_CHARS && /^([A-Za-z0-9+/])\1*={0,2}$/.test(joined);
+  return hasEncodingMix(joined) || uniform ? joined : null;
+};
+
+const hasEncodingMix = (run: string): boolean =>
+  /[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run);
+
+const isEncodedRun = (run: string): boolean =>
+  hasEncodingMix(run) ||
+  // Uniform data such as the AAAA... of zero bytes; a run of only '-', '_'
+  // or '=' is a separator line, not data.
+  (run.length >= ENCODED_UNIFORM_RUN_MIN_CHARS && /[A-Za-z0-9+/]/.test(run));
+
+const joinMimeBlocks = (text: string): string =>
+  text.replace(MIME_BLOCK, (block) => joinMimeBlock(block) ?? block);
+
+/** Share of `text` (after joining wrapped lines) that is encoded binary data. */
+export const encodedPayloadRatio = (text: string): number => {
+  if (text.length === 0) return 0;
+  const joined = joinMimeBlocks(text);
+  // The two alphabets overlap; take the larger total rather than the sum.
+  const totals = ENCODED_RUN_PATTERNS.map((pattern) => {
+    let total = 0;
+    for (const match of joined.matchAll(pattern)) {
+      if (isEncodedRun(match[0])) total += match[0].length;
+    }
+    return total;
+  });
+  return Math.max(...totals) / joined.length;
+};
+
+export const containsEncodedBinaryPayload = (text: string): boolean =>
+  encodedPayloadRatio(text) > 0;
+
+/** Replace embedded encoded runs with an explicit placeholder; returns chars removed. */
+const omitEmbeddedEncodedRuns = (text: string): { text: string; omitted: number } => {
+  let omitted = 0;
+  // Wrapped attachments first: each line alone is below the run threshold.
+  let output = text.replace(MIME_BLOCK, (block) => {
+    const joined = joinMimeBlock(block);
+    if (joined === null) return block;
+    omitted += joined.length;
+    return `[mcphub:omitted ${joined.length} base64 chars]`;
+  });
+  for (const pattern of ENCODED_RUN_PATTERNS) {
+    output = output.replace(pattern, (run) => {
+      if (!isEncodedRun(run)) return run;
+      omitted += run.length;
+      return `[mcphub:omitted ${run.length} base64 chars]`;
+    });
+  }
+  return { text: output, omitted };
+};
+
+export const binaryPayloadTooLargeMessage = (tokens: number, limit: number): string =>
+  `[mcphub:binary-payload-too-large tokens=${tokens} limit=${limit}]\n` +
+  'This tool result contains encoded binary data (base64). MCPHub never shortens encoded ' +
+  'data, because a cut payload is corrupt, and this result is larger than ' +
+  `toolResultCompression.binaryPayloadMaxTokens (${limit}). Request the data in smaller ` +
+  'pieces instead, for example with an offset/length or chunked read tool of the same server, ' +
+  'or ask an administrator to raise the limit or exclude this server from compression.';
 
 const getRuntimeConfig = async (): Promise<Required<ToolResultCompressionConfig>> => {
   const cached = getCachedSystemConfig();
@@ -104,6 +222,9 @@ const markerFor = (
   if (metadata.omittedLines) attrs.push(`omitted_lines=${metadata.omittedLines}`);
   if (metadata.omittedMatches) attrs.push(`omitted_matches=${metadata.omittedMatches}`);
   if (metadata.omittedHunks) attrs.push(`omitted_hunks=${metadata.omittedHunks}`);
+  if (metadata.omittedEncodedChars) {
+    attrs.push(`omitted_base64_chars=${metadata.omittedEncodedChars}`);
+  }
 
   return `[mcphub:compressed-tool-result ${attrs.join(' ')}]`;
 };
@@ -448,21 +569,47 @@ const fitToTokenBudget = async (text: string, maxOutputTokens: number): Promise<
   )}`;
 };
 
+type BlockOutcome = { text: string; refuse?: boolean };
+
 const compressTextBlock = async (
   text: string,
   config: Required<ToolResultCompressionConfig>,
-): Promise<string> => {
+): Promise<BlockOutcome> => {
   const originalTokens = await countTokens(text);
-  if (originalTokens < config.minTokens) return text;
+  const belowThreshold = originalTokens < config.minTokens;
+  if (belowThreshold && originalTokens <= config.binaryPayloadMaxTokens) return { text };
 
-  const strategy = detectStrategy(text, config.strategy);
-  const result = compressByStrategy(text, strategy);
+  const ratio = encodedPayloadRatio(text);
+  if (ratio >= ENCODED_DOMINANT_RATIO) {
+    // The block *is* encoded data (a file, an image): never shorten it.
+    if (originalTokens <= config.binaryPayloadMaxTokens) return { text };
+    return {
+      text: binaryPayloadTooLargeMessage(originalTokens, config.binaryPayloadMaxTokens),
+      refuse: true,
+    };
+  }
+
+  if (belowThreshold) return { text };
+
+  let source = text;
+  let omittedEncodedChars = 0;
+  if (ratio > 0) {
+    // Encoded data embedded in ordinary output (an inline image in HTML):
+    // drop it explicitly instead of letting a cut produce corrupt base64.
+    const omitted = omitEmbeddedEncodedRuns(text);
+    source = omitted.text;
+    omittedEncodedChars = omitted.omitted;
+  }
+
+  const strategy = detectStrategy(source, config.strategy);
+  const result = compressByStrategy(source, strategy);
+  if (omittedEncodedChars) result.metadata.omittedEncodedChars = omittedEncodedChars;
   const fitted = await fitToTokenBudget(result.text, config.maxOutputTokens);
   const compressedTokens = await countTokens(fitted);
 
-  if (compressedTokens >= originalTokens) return text;
+  if (compressedTokens >= originalTokens) return { text };
 
-  return `${markerFor(result.metadata, originalTokens, compressedTokens)}\n${fitted}`;
+  return { text: `${markerFor(result.metadata, originalTokens, compressedTokens)}\n${fitted}` };
 };
 
 export const maybeCompressToolResult = async <T extends ToolResultLike>(
@@ -476,17 +623,34 @@ export const maybeCompressToolResult = async <T extends ToolResultLike>(
     if (!config.enabled || result?.isError === true || !Array.isArray(result?.content)) {
       return result;
     }
+    if (context.serverName && config.excludedServers.includes(context.serverName)) {
+      return result;
+    }
 
     let changed = false;
+    let refusal: string | undefined;
     const content = await Promise.all(
       result.content.map(async (block) => {
         if (block?.type !== 'text' || typeof block.text !== 'string') return block;
-        const text = await compressTextBlock(block.text, config);
-        if (text === block.text) return block;
+        const outcome = await compressTextBlock(block.text, config);
+        if (outcome.refuse) refusal = outcome.text;
+        if (outcome.text === block.text) return block;
         changed = true;
-        return { ...block, text };
+        return { ...block, text: outcome.text };
       }),
     );
+
+    if (refusal !== undefined) {
+      // An oversized encoded payload must never reach the client as a
+      // "successful" but unusable result: replace it with an explicit error.
+      logger.warn('Tool result carries an encoded payload above the binary limit', {
+        serverName: context.serverName,
+        toolName: context.toolName,
+      });
+      // Drop structured output as well: an error result carries no data.
+      const { structuredContent: _dropped, ...rest } = result as ToolResultLike;
+      return { ...rest, isError: true, content: [{ type: 'text', text: refusal }] } as T;
+    }
 
     return changed ? ({ ...result, content } as T) : result;
   } catch (error) {

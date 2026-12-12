@@ -313,6 +313,12 @@ export interface ToolResultCompressionConfig {
   minTokens?: number;
   maxOutputTokens?: number;
   strategy?: ToolResultCompressionStrategy;
+  // Text blocks carrying encoded binary data (base64) are never compressed,
+  // because a shortened payload is corrupt. Up to this size they pass through
+  // unchanged; above it the result becomes an error that asks for smaller reads.
+  binaryPayloadMaxTokens?: number;
+  // Server names whose tool results are never compressed.
+  excludedServers?: string[];
 }
 
 export type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';

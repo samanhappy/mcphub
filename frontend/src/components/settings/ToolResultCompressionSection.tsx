@@ -39,6 +39,8 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
       minTokens: String(toolResultCompressionConfig.minTokens || 2000),
       maxOutputTokens: String(toolResultCompressionConfig.maxOutputTokens || 1200),
       strategy: (toolResultCompressionConfig.strategy || 'auto') as ToolResultCompressionStrategy,
+      binaryPayloadMaxTokens: String(toolResultCompressionConfig.binaryPayloadMaxTokens || 25000),
+      excludedServers: (toolResultCompressionConfig.excludedServers || []).join(', '),
     }),
     [toolResultCompressionConfig],
   );
@@ -66,6 +68,7 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
     const errors: Record<string, string> = {};
     const parsedMin = Number(draft.values.minTokens);
     const parsedMax = Number(draft.values.maxOutputTokens);
+    const parsedBinaryMax = Number(draft.values.binaryPayloadMaxTokens);
 
     if (!Number.isFinite(parsedMin) || parsedMin <= 0) {
       errors.minTokens = t('settings.validationPositiveInteger', {
@@ -75,6 +78,12 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
     if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
       errors.maxOutputTokens = t('settings.validationPositiveInteger', {
         field: t('settings.toolResultCompressionMaxOutputTokens') || 'Output token budget',
+      });
+    }
+
+    if (!Number.isFinite(parsedBinaryMax) || parsedBinaryMax < 1) {
+      errors.binaryPayloadMaxTokens = t('settings.validationPositiveInteger', {
+        field: t('settings.toolResultCompressionBinaryPayloadMaxTokens') || 'Binary payload limit',
       });
     }
 
@@ -96,6 +105,21 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
     }
     if (draft.values.strategy !== toolResultCompressionConfig.strategy) {
       updates.strategy = draft.values.strategy;
+    }
+    const binaryPayloadMaxTokens = Math.floor(parsedBinaryMax);
+    if (binaryPayloadMaxTokens !== toolResultCompressionConfig.binaryPayloadMaxTokens) {
+      updates.binaryPayloadMaxTokens = binaryPayloadMaxTokens;
+    }
+    const excludedServers = Array.from(
+      new Set(
+        draft.values.excludedServers
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    );
+    if (excludedServers.join('\n') !== (toolResultCompressionConfig.excludedServers || []).join('\n')) {
+      updates.excludedServers = excludedServers;
     }
 
     if (Object.keys(updates).length === 0) {
@@ -184,6 +208,43 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
               min="1"
               value={draft.values.maxOutputTokens}
               onChange={(e) => setField('maxOutputTokens', e.target.value)}
+              className={settingsInputClass}
+              disabled={busy}
+            />
+          </SettingsRow>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <SettingsRow
+            htmlFor="tool-compression-binary-max-tokens"
+            label={
+              t('settings.toolResultCompressionBinaryPayloadMaxTokens') || 'Binary payload limit'
+            }
+            description={t('settings.toolResultCompressionBinaryPayloadMaxTokensDescription')}
+            error={fieldErrors.binaryPayloadMaxTokens}
+          >
+            <input
+              id="tool-compression-binary-max-tokens"
+              type="number"
+              min="1"
+              value={draft.values.binaryPayloadMaxTokens}
+              onChange={(e) => setField('binaryPayloadMaxTokens', e.target.value)}
+              className={settingsInputClass}
+              disabled={busy}
+            />
+          </SettingsRow>
+
+          <SettingsRow
+            htmlFor="tool-compression-excluded-servers"
+            label={t('settings.toolResultCompressionExcludedServers') || 'Excluded servers'}
+            description={t('settings.toolResultCompressionExcludedServersDescription')}
+          >
+            <input
+              id="tool-compression-excluded-servers"
+              type="text"
+              value={draft.values.excludedServers}
+              onChange={(e) => setField('excludedServers', e.target.value)}
+              placeholder="server-a, server-b"
               className={settingsInputClass}
               disabled={busy}
             />

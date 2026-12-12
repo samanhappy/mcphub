@@ -98,6 +98,10 @@ import {
 } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
+import {
+  DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+  normalizeExcludedServers,
+} from '../services/toolResultCompressionService.js';
 import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
@@ -516,6 +520,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
         minTokens: 2000,
         maxOutputTokens: 1200,
         strategy: 'auto',
+        binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+        excludedServers: [],
       };
     }
 
@@ -2831,7 +2837,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       (typeof toolResultCompression.enabled === 'boolean' ||
         typeof toolResultCompression.minTokens === 'number' ||
         typeof toolResultCompression.maxOutputTokens === 'number' ||
-        typeof toolResultCompression.strategy === 'string');
+        typeof toolResultCompression.strategy === 'string' ||
+        typeof toolResultCompression.binaryPayloadMaxTokens === 'number' ||
+        Array.isArray(toolResultCompression.excludedServers));
 
     const hasMcpRouterUpdate =
       mcpRouter &&
@@ -3011,6 +3019,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           minTokens: 2000,
           maxOutputTokens: 1200,
           strategy: 'auto',
+          binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+          excludedServers: [],
         },
         mcpRouter: {
           apiKey: '',
@@ -3068,6 +3078,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         minTokens: 2000,
         maxOutputTokens: 1200,
         strategy: 'auto',
+        binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+        excludedServers: [],
       };
     }
 
@@ -3535,6 +3547,16 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         target.strategy = ['auto', 'json', 'log', 'search', 'diff', 'text'].includes(normalized)
           ? (normalized as any)
           : 'auto';
+      }
+      if (
+        typeof toolResultCompression.binaryPayloadMaxTokens === 'number' &&
+        Number.isFinite(toolResultCompression.binaryPayloadMaxTokens) &&
+        toolResultCompression.binaryPayloadMaxTokens >= 1
+      ) {
+        target.binaryPayloadMaxTokens = Math.floor(toolResultCompression.binaryPayloadMaxTokens);
+      }
+      if (Array.isArray(toolResultCompression.excludedServers)) {
+        target.excludedServers = normalizeExcludedServers(toolResultCompression.excludedServers);
       }
     }
 

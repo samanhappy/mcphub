@@ -138,6 +138,8 @@ export interface ToolResultCompressionConfig {
   minTokens: number;
   maxOutputTokens: number;
   strategy: ToolResultCompressionStrategy;
+  binaryPayloadMaxTokens: number;
+  excludedServers: string[];
 }
 
 export interface MCPRouterConfig {
