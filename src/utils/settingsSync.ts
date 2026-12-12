@@ -21,6 +21,8 @@ import {
 } from './serverSecretEncryption.js';
 import { logger } from './logger.js';
 import { isLegacyServerId } from './serverIdentity.js';
+import { validateAllowedCidrs } from './ssrf.js';
+import { SystemConfig } from '../db/entities/SystemConfig.js';
 
 const deriveFingerprint = promisify(pbkdf2);
 
@@ -186,9 +188,26 @@ export async function syncSettingsToDatabase(): Promise<void> {
   if (mode !== 'upsert' && mode !== 'prune')
     throw new Error(`Unsupported MCPHUB_SETTINGS_SYNC: ${mode}`);
 
-  const declaration = declarationSchema.parse(
-    JSON.parse(fs.readFileSync(getSettingsPath(), 'utf8').replace(/^\uFEFF/, '')),
-  );
+  const rawSettings = JSON.parse(fs.readFileSync(getSettingsPath(), 'utf8').replace(/^\uFEFF/, ''));
+  const declaration = declarationSchema.parse(rawSettings);
+  let allowedCidrs: string[] | undefined;
+  if (process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS === 'true') {
+    const networkDeclaration = z
+      .object({
+        systemConfig: z
+          .object({
+            network: z.object({ allowedCidrs: z.unknown().optional() }).optional(),
+          })
+          .optional(),
+      })
+      .parse(rawSettings);
+    const value = networkDeclaration.systemConfig?.network?.allowedCidrs;
+    if (value !== undefined) {
+      if (!validateAllowedCidrs(value))
+        throw new Error('Invalid systemConfig.network.allowedCidrs');
+      allowedCidrs = [...new Set(value)];
+    }
+  }
   for (const name of Object.keys(declaration.mcpServers ?? {}))
     assertSmartRoutingNameAvailable(name);
   for (const group of declaration.groups ?? []) assertSmartRoutingNameAvailable(group.name);
@@ -236,6 +255,22 @@ export async function syncSettingsToDatabase(): Promise<void> {
   };
 
   await getAppDataSource().transaction(async (manager) => {
+    if (allowedCidrs !== undefined) {
+      const configRepo = manager.getRepository(SystemConfig);
+      const config = await configRepo.findOne({
+        where: { id: 'default' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!config || !isDeepStrictEqual(config.network?.allowedCidrs, allowedCidrs)) {
+        await configRepo.save(
+          configRepo.create({
+            ...config,
+            id: 'default',
+            network: { ...config?.network, allowedCidrs },
+          }),
+        );
+      }
+    }
     const serverRepo = manager.getRepository(Server);
     for (const { serverName, config, signature } of servers) {
       const existing = await serverRepo.findOneBy({ name: serverName });

@@ -160,6 +160,7 @@ JWT bearer 授权用受信任签发方的身份断言（ID-JAG）换取访问令
 
 | 变量 | 默认值 | 描述 |
 | --- | --- | --- |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | 设置为 `true` 且启用数据库配置同步时，在启动时同步声明的 `systemConfig.network.allowedCidrs`。 |
 | `SMART_ROUTING_ENABLED` | `false` | 智能路由的规范总开关。`ENABLE_SMART_ROUTING` 仍作为旧版兼容别名；两者同时设置时，以本变量为准。 |
 | `SMART_ROUTING_EMBEDDING_PROVIDER` | `openai` | 嵌入提供商，目前支持 `openai` 和 `azure_openai`。 |
 | `SMART_ROUTING_EMBEDDING_ENCODING_FORMAT` | `auto` | 覆盖发送给嵌入 API 的 `encoding_format`。 |
