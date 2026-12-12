@@ -32,6 +32,8 @@ CREATE INDEX IF NOT EXISTS "idx_user_group_memberships_group"
   ON "user_group_memberships" ("group_id");
 
 -- Idempotent backfill of existing user group names referenced by users, servers, and groups.
+-- Note: users."userGroups" and servers."sharedWithUserGroups" are PostgreSQL text[] columns,
+-- whereas groups."sharedWithUserGroups" is a TypeORM simple-json (text) column.
 INSERT INTO "user_groups" ("name")
 SELECT DISTINCT BTRIM(g)
 FROM (
@@ -39,7 +41,10 @@ FROM (
   UNION
   SELECT unnest(COALESCE("sharedWithUserGroups", ARRAY[]::text[])) AS g FROM "servers"
   UNION
-  SELECT unnest(COALESCE("sharedWithUserGroups", ARRAY[]::text[])) AS g FROM "groups"
+  SELECT jsonb_array_elements_text("sharedWithUserGroups"::jsonb) AS g
+  FROM "groups"
+  WHERE "sharedWithUserGroups" IS NOT NULL
+    AND BTRIM("sharedWithUserGroups") LIKE '[%'
 ) existing
 WHERE BTRIM(g) <> '' AND char_length(BTRIM(g)) <= 120
 ON CONFLICT ("name") DO NOTHING;

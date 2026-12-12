@@ -1,4 +1,7 @@
 import crypto from 'crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   clearUserGroupMembershipsBySource,
   createUserGroup,
@@ -15,6 +18,10 @@ import {
   UserGroupConflictError,
   UserGroupValidationError,
 } from '../../src/services/userGroupService.js';
+import {
+  readSkillSnapshotById,
+  saveSkillSnapshot,
+} from '../../src/services/hostedSkillCatalog.js';
 import {
   DaoFactory,
   getDaoFactory,
@@ -321,5 +328,75 @@ describe('userGroupService', () => {
     await expect(
       replaceUserGroupMembershipsForSource('alice', 'oidc:entra', ['non-existent-id']),
     ).rejects.toThrow(UserGroupValidationError);
+  });
+
+  it('cascades user group renames and deletions to hosted skills', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-ug-skills-'));
+    const prevSettingPath = process.env.MCPHUB_SETTING_PATH;
+    process.env.MCPHUB_SETTING_PATH = path.join(tmpDir, 'mcp_settings.json');
+    try {
+      const store = createMemoryDaoFactory({
+        users: [{ username: 'alice', password: 'x' }],
+      });
+      setDaoFactory(store.factory);
+
+      const skillId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const skillBytes = Buffer.from('---\nname: demo-skill\ndescription: demo\n---\n# Demo\n');
+      saveSkillSnapshot({
+        skill: {
+          id: skillId,
+          name: 'demo-skill',
+          description: 'demo',
+          enabled: true,
+          global: false,
+          groupIds: [],
+          owner: 'admin',
+          visibility: 'group',
+          sharedWithUserGroups: ['team-skill'],
+          source: { kind: 'upload' },
+          files: [
+            {
+              path: 'SKILL.md',
+              uri: 'skill://mcphub/demo-skill/SKILL.md',
+              mimeType: 'text/markdown',
+              size: skillBytes.length,
+              sha256: crypto.createHash('sha256').update(skillBytes).digest('hex'),
+            },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        },
+        entries: [
+          {
+            name: 'demo-skill',
+            description: 'demo',
+            uri: 'skill://mcphub/demo-skill/SKILL.md',
+            path: 'SKILL.md',
+          },
+        ],
+        contents: [skillBytes],
+      });
+
+      await ensureUserGroupsBackfilled();
+      const groups = await listUserGroups();
+      const skillGroup = groups.find((g) => g.name === 'team-skill');
+      expect(skillGroup).toBeDefined();
+
+      await updateUserGroup(skillGroup!.id, { name: 'team-skill-renamed' });
+      expect(readSkillSnapshotById(skillId)?.skill.sharedWithUserGroups).toEqual([
+        'team-skill-renamed',
+      ]);
+
+      await deleteUserGroup(skillGroup!.id);
+      expect(readSkillSnapshotById(skillId)?.skill.sharedWithUserGroups).toBeUndefined();
+    } finally {
+      if (prevSettingPath === undefined) {
+        delete process.env.MCPHUB_SETTING_PATH;
+      } else {
+        process.env.MCPHUB_SETTING_PATH = prevSettingPath;
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

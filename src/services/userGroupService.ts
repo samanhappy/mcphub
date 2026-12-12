@@ -5,6 +5,11 @@ import {
   getUserGroupDao,
 } from '../dao/index.js';
 import {
+  listSkillSnapshots,
+  skillsAvailable,
+  updateSkillPublication,
+} from './hostedSkillCatalog.js';
+import {
   IUserGroup,
   IUserGroupMemberSummary,
   IUserGroupSummary,
@@ -221,6 +226,20 @@ export const ensureUserGroupsBackfilled = async (): Promise<void> => {
       }
     }
   }
+  if (skillsAvailable()) {
+    try {
+      for (const skill of listSkillSnapshots((snapshot) => snapshot.skill)) {
+        for (const raw of skill.sharedWithUserGroups ?? []) {
+          const name = typeof raw === 'string' ? raw.trim() : '';
+          if (name && name.length <= MAX_USER_GROUP_NAME_LENGTH) {
+            discoveredNames.add(name);
+          }
+        }
+      }
+    } catch (error) {
+      logger.warn('Could not scan hosted skills during user group backfill:', error);
+    }
+  }
 
   for (const name of discoveredNames) {
     if (!groupByName.has(name)) {
@@ -341,6 +360,31 @@ const cascadeGroupNameChangeInSharedResources = async (
       ),
     ];
     await groupDao.update(serverGroup.id, { sharedWithUserGroups: nextList });
+  }
+
+  if (skillsAvailable()) {
+    try {
+      for (const skill of listSkillSnapshots((snapshot) => snapshot.skill)) {
+        if (!skill.sharedWithUserGroups?.includes(oldName)) continue;
+        const nextList = [
+          ...new Set(
+            skill.sharedWithUserGroups
+              .map((item) => (item === oldName ? newName : item))
+              .filter((item): item is string => Boolean(item)),
+          ),
+        ];
+        updateSkillPublication(skill.id, {
+          enabled: skill.enabled,
+          global: skill.global,
+          groupIds: skill.groupIds,
+          visibility: skill.visibility,
+          sharedWithUsers: skill.sharedWithUsers,
+          sharedWithUserGroups: nextList,
+        });
+      }
+    } catch (error) {
+      logger.warn('Could not cascade user group change to hosted skills:', error);
+    }
   }
 };
 
