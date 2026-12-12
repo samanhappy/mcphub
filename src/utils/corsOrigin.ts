@@ -13,9 +13,22 @@ const parseAllowedOrigins = (raw: string | undefined): string[] =>
     .map((entry) => entry.trim())
     .filter(Boolean);
 
-const extractHostFromOrigin = (origin: string): string | null => {
+const parseOrigin = (origin: string): URL | null => {
   try {
-    return new URL(origin).host;
+    return new URL(origin);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Read the Host header the way URL reads the origin's host: lowercased, and
+ * without the scheme's default port, so `MCPHub.example.com:443` matches
+ * `https://mcphub.example.com`.
+ */
+const normalizeRequestHost = (requestHost: string, protocol: string): string | null => {
+  try {
+    return new URL(`${protocol}//${requestHost}`).host;
   } catch {
     return null;
   }
@@ -42,9 +55,11 @@ export const resolveCorsOrigin = (
 
   // Allow same-host requests regardless of scheme/port mismatch behind
   // reverse proxies, as long as the effective host matches.
-  const originHost = extractHostFromOrigin(requestOrigin);
-  if (originHost && requestHost && originHost === requestHost) {
-    return requestOrigin;
+  const origin = parseOrigin(requestOrigin);
+  if (origin && origin.host && requestHost) {
+    if (origin.host === normalizeRequestHost(requestHost, origin.protocol)) {
+      return requestOrigin;
+    }
   }
 
   return false;
