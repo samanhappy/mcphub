@@ -1,0 +1,79 @@
+frontend/src/components/UserGroupsPanel.tsx
+  s_c7b6a3f76903fd::t_5f83d57f4b31e0 1-6,7-15,19-21,31-59,61-66,68-70,72,74-77,85-212,213-264,281,300,337-368,370,372-390,392,394-421,423-442,448,450-454,460-465,467,472-484,486-547,549-558
+  h_18676a549cd52a 16-18,22-30,60,67,71,73,78-84,265-280,282-299,301-336,369,371,391,393,422,443-447,449,455-459,466,468-471,485,548
+frontend/src/pages/UsersPage.tsx
+  s_c7b6a3f76903fd::t_e5c59d35ee30e9 1,9,45-46,49-58,69,100-102,114-151,159-161,391-392
+  h_18676a549cd52a 42-44,72-83,85-99,103-111,152-158
+frontend/src/types/index.ts
+  s_c7b6a3f76903fd::t_ccccb03136153d 639-654
+locales/en.json
+  s_c7b6a3f76903fd::t_6701cad2f5c317 2166-2187
+locales/es.json
+  s_c7b6a3f76903fd::t_2177279a321a8f 2169-2190
+locales/fr.json
+  s_c7b6a3f76903fd::t_8da5f55d5fc0a2 2167-2188
+locales/tr.json
+  s_c7b6a3f76903fd::t_1d001907e535a8 2160-2181
+locales/vi.json
+  s_c7b6a3f76903fd::t_e1e88fa256c947 2163-2184
+locales/zh.json
+  s_c7b6a3f76903fd::t_8e664655e0667b 2165-2186
+src/controllers/groupController.ts
+  s_c7b6a3f76903fd::t_3dd6dc8c2d127d 4,952-955,958
+src/controllers/hostedSkillController.ts
+  s_c7b6a3f76903fd::t_8a5ec712783bc3 4,223-226,229
+src/controllers/serverController.ts
+  s_c7b6a3f76903fd::t_00fce0e9a8987d 2,422,426
+src/controllers/userGroupController.ts
+  s_c7b6a3f76903fd::t_af319e8bfa69cd 1-169
+src/routes/index.ts
+  s_c7b6a3f76903fd::t_2e86ae95cfb7fc 163-171,663-691
+src/services/userGroupService.ts
+  s_c7b6a3f76903fd::t_6aa63945bea404 1-6,13-229,244-340,347-357,364-376,427-595,608-610,618-707,712-721
+  h_18676a549cd52a 7-11,12,230-243,341-346,358-363,377,378,379-389,390,391-397,398-400,401-405,406-426,596-607,611-617,708-711
+src/services/userService.ts
+  s_c7b6a3f76903fd::t_dfbb736bbc467f 7-8,186,287-289
+tests/services/userGroupService.test.ts
+  s_c7b6a3f76903fd::t_004cd58819a7ce 1-17,31-191,194-247,254-258,265-289,298-299,301-357,423
+  h_18676a549cd52a 18-19,20,21-22,23-30,192-193,248-253,259-264,290-297,300,358-359,360-361,362-367,368,369,370-372,373,374-384,385,386-395,396,397,398,399-413,414,415-417,418,419,420,421-422
+docs/migrations/0019-user-groups.sql
+  h_18676a549cd52a 35-36,44-47
+  s_c7b6a3f76903fd::t_42a528e428356b 52-53,60-65
+locales/ru.json
+  h_18676a549cd52a 313-327,339-344,1523-1570,2172-2193
+src/db/replicaSchema.ts
+  h_18676a549cd52a 8-9
+src/middlewares/replicaConfig.ts
+  h_18676a549cd52a 57
+src/betterAuth.ts
+  h_18676a549cd52a 14-15,159-189,193
+src/services/auditService.ts
+  h_18676a549cd52a 108-112
+src/services/betterAuthSession.ts
+  h_18676a549cd52a 46-50,52-62,68,75,97,156-165
+src/services/oidcSignInReconciler.ts
+  h_18676a549cd52a 1-278
+tests/services/oidcSignInReconciler.test.ts
+  h_18676a549cd52a 1-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "853b010600804a74a03380280e5c7c9952eaa01c",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_c7b6a3f76903fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268a7-b69e-7ac1-9274-0fe1403929c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
