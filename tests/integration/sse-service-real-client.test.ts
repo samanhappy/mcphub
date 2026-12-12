@@ -48,7 +48,11 @@ import {
   updateServerToolsCache,
 } from '../../src/services/mcpService.js';
 import type { ServerInfo } from '../../src/types/index.js';
-import { closeModernMcpHandler, transports } from '../../src/services/sseService.js';
+import {
+  closeModernMcpHandler,
+  sweepIdleHttpSessions,
+  transports,
+} from '../../src/services/sseService.js';
 import { MCP_APPS_CAPABILITIES } from '../../src/utils/mcpApps.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { getSystemConfigDao, getBearerKeyDao } from '../../src/dao/index.js';
@@ -1144,6 +1148,49 @@ describe('Real Client Transport Integration Tests', () => {
       expect(error).toBeNull();
       expect(isConnected).toBe(true);
     }, 60000);
+
+    it('keeps an open HTTP stream alive and expires the abandoned session after an idle hour', async () => {
+      const url = new URL('/mcp/integration-test-group', baseURL);
+      const headers = { Authorization: 'Bearer test-auth-token-123' };
+      const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers } });
+      const client = new Client({ name: 'idle-test', version: '1' }, { capabilities: {} });
+      const hour = 60 * 60 * 1000;
+      try {
+        await client.connect(transport);
+        await client.listTools({});
+        const id = transport.sessionId!;
+        expect(transports[id]).toBeDefined();
+        sweepIdleHttpSessions(Date.now() + 2 * hour);
+        expect(transports[id]).toBeDefined();
+        await client.close();
+        // Let the server observe the client's socket close.
+        for (let i = 0; i < 50 && transports[id]; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          sweepIdleHttpSessions(Date.now() + hour - 5000);
+          expect(transports[id]).toBeDefined();
+          sweepIdleHttpSessions(Date.now() + hour);
+        }
+        expect(transports[id]).toBeUndefined();
+        // This fixture enables owner-bound rebuild. A POST should restore the session.
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            ...headers,
+            Accept: 'application/json, text/event-stream',
+            'Content-Type': 'application/json',
+            'mcp-session-id': id,
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        });
+        expect(await response.text()).toContain('"tools"');
+        expect(response.status).toBe(200);
+        expect(transports[id]).toBeDefined();
+        sweepIdleHttpSessions(Date.now() + hour);
+        expect(transports[id]).toBeUndefined();
+      } finally {
+        await client.close();
+      }
+    });
 
     it('continues an existing HTTP session through equivalent group routes', async () => {
       const testGroup = 'integration-test-group';

@@ -191,6 +191,33 @@ const cleanupSessionState = (sessionId: string): void => {
   deleteMcpServer(sessionId);
 };
 
+const HTTP_SESSION_IDLE_MS = 60 * 60 * 1000;
+const httpActivity = new WeakMap<Transport, { active: number; idleSince: number }>();
+
+// The SDK can return before the response stream ends. Count concurrent responses
+// until Node closes them, including standalone GET streams and aborted requests.
+const trackHttpResponse = (transport: Transport, res: Response): void => {
+  if (!(transport instanceof NodeStreamableHTTPServerTransport)) return;
+  const activity = httpActivity.get(transport) ?? { active: 0, idleSince: Date.now() };
+  httpActivity.set(transport, activity);
+  if (res.destroyed) return;
+  activity.active++;
+  res.once('close', () => {
+    if (--activity.active === 0) activity.idleSince = Date.now();
+  });
+};
+
+export const sweepIdleHttpSessions = (now = Date.now()): void => {
+  for (const [id, session] of Object.entries(transports)) {
+    const activity = httpActivity.get(session.transport);
+    if (activity && activity.active === 0 && now - activity.idleSince >= HTTP_SESSION_IDLE_MS) {
+      cleanupSessionState(id);
+    }
+  }
+};
+
+setInterval(sweepIdleHttpSessions, 60_000).unref();
+
 const sendSessionNotFoundJsonRpc = (res: Response): void => {
   res.status(404).json({
     jsonrpc: '2.0',
@@ -1334,6 +1361,7 @@ async function createSessionWithId(
   });
 
   transport.onclose = () => {
+    if (transports[sessionId] && transports[sessionId].transport !== transport) return;
     logger.log(`[SESSION REBUILD] Transport closed: ${sessionId}`);
     delete transports[sessionId];
     deleteMcpServer(sessionId);
@@ -1378,6 +1406,7 @@ async function createNewSession(
   });
 
   transport.onclose = () => {
+    if (transports[newSessionId] && transports[newSessionId].transport !== transport) return;
     logger.log(`[SESSION NEW] Transport closed: ${newSessionId}`);
     delete transports[newSessionId];
     deleteMcpServer(newSessionId);
@@ -1658,6 +1687,7 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
 
     try {
+      trackHttpResponse(transport, res);
       await withKeyScope(() => transport.handleRequest(req, res, req.body));
     } catch (error: any) {
       if (sessionId && error?.message?.includes('Server not initialized')) {
@@ -1785,6 +1815,7 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   const { transport } = transportEntry;
 
   try {
+    trackHttpResponse(transport, res);
     await (transport as NodeStreamableHTTPServerTransport).handleRequest(req, res);
   } catch (error: any) {
     if (error?.message?.includes('Server not initialized')) {
