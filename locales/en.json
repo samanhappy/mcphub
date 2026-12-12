@@ -2163,5 +2163,27 @@
     "insecureContext": "Passkeys need the dashboard to be opened by its domain name over HTTPS (or on localhost).",
     "unsupported": "This browser does not support passkeys.",
     "unavailable": "Passkeys are unavailable because this deployment only allows single sign-on."
+  },
+  "userGroups": {
+    "title": "User Groups",
+    "countLabel": "user groups",
+    "add": "Add User Group",
+    "empty": "No user groups yet",
+    "name": "Name",
+    "description": "Description",
+    "members": "Members",
+    "manageMembers": "Members",
+    "createTitle": "Create User Group",
+    "editTitle": "Edit User Group",
+    "membersModalTitle": "Manage Members — {{name}}",
+    "membersModalHint": "Select manual members for this user group. Externally synced memberships are shown as badges and preserved automatically.",
+    "confirmDelete": "Delete User Group",
+    "deleteWarning": "Are you sure you want to delete user group \"{{name}}\"? It will be removed from users and shared resources.",
+    "nameRequired": "User group name is required",
+    "fetchError": "Failed to fetch user groups",
+    "saveError": "Failed to save user group",
+    "deleteError": "Failed to delete user group",
+    "membersFetchError": "Failed to fetch user group members",
+    "membersSaveError": "Failed to save user group members"
   }
 }

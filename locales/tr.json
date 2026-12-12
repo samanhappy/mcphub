@@ -2157,5 +2157,27 @@
     "insecureContext": "Geçiş anahtarları, panelin alan adıyla HTTPS üzerinden (veya localhost’ta) açılmasını gerektirir.",
     "unsupported": "Bu tarayıcı geçiş anahtarlarını desteklemiyor.",
     "unavailable": "Bu kurulum yalnızca çoklu oturum açmaya (SSO) izin verdiğinden geçiş anahtarları kullanılamıyor."
+  },
+  "userGroups": {
+    "title": "Kullanıcı Grupları",
+    "countLabel": "kullanıcı grubu",
+    "add": "Kullanıcı Grubu Ekle",
+    "empty": "Henüz kullanıcı grubu yok",
+    "name": "Ad",
+    "description": "Açıklama",
+    "members": "Üyeler",
+    "manageMembers": "Üyeler",
+    "createTitle": "Kullanıcı Grubu Oluştur",
+    "editTitle": "Kullanıcı Grubunu Düzenle",
+    "membersModalTitle": "Üyeleri Yönet — {{name}}",
+    "membersModalHint": "Bu grup için manuel üyeleri seçin. Harici olarak senkronize edilen üyelikler rozet olarak gösterilir ve otomatik korunur.",
+    "confirmDelete": "Kullanıcı Grubunu Sil",
+    "deleteWarning": "\"{{name}}\" kullanıcı grubunu silmek istediğinize emin misiniz? Kullanıcılardan ve paylaşılan kaynaklardan kaldırılacaktır.",
+    "nameRequired": "Kullanıcı grubu adı zorunludur",
+    "fetchError": "Kullanıcı grupları yüklenemedi",
+    "saveError": "Kullanıcı grubu kaydedilemedi",
+    "deleteError": "Kullanıcı grubu silinemedi",
+    "membersFetchError": "Grup üyeleri yüklenemedi",
+    "membersSaveError": "Grup üyeleri kaydedilemedi"
   }
 }

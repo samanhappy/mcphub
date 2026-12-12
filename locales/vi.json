@@ -2160,5 +2160,27 @@
     "insecureContext": "Passkey yêu cầu mở dashboard bằng tên miền qua HTTPS (hoặc trên localhost).",
     "unsupported": "Trình duyệt này không hỗ trợ passkey.",
     "unavailable": "Không thể dùng passkey vì hệ thống này chỉ cho phép đăng nhập một lần (SSO)."
+  },
+  "userGroups": {
+    "title": "Nhóm người dùng",
+    "countLabel": "nhóm người dùng",
+    "add": "Thêm nhóm người dùng",
+    "empty": "Chưa có nhóm người dùng nào",
+    "name": "Tên",
+    "description": "Mô tả",
+    "members": "Thành viên",
+    "manageMembers": "Thành viên",
+    "createTitle": "Tạo nhóm người dùng",
+    "editTitle": "Chỉnh sửa nhóm người dùng",
+    "membersModalTitle": "Quản lý thành viên — {{name}}",
+    "membersModalHint": "Chọn thành viên thủ công cho nhóm này. Thành viên đồng bộ từ bên ngoài được hiển thị dưới dạng nhãn và tự động giữ nguyên.",
+    "confirmDelete": "Xóa nhóm người dùng",
+    "deleteWarning": "Bạn có chắc muốn xóa nhóm người dùng \"{{name}}\"? Nhóm sẽ bị gỡ khỏi người dùng và tài nguyên chia sẻ.",
+    "nameRequired": "Tên nhóm người dùng là bắt buộc",
+    "fetchError": "Không thể tải danh sách nhóm người dùng",
+    "saveError": "Không thể lưu nhóm người dùng",
+    "deleteError": "Không thể xóa nhóm người dùng",
+    "membersFetchError": "Không thể tải danh sách thành viên nhóm",
+    "membersSaveError": "Không thể lưu danh sách thành viên nhóm"
   }
 }

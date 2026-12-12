@@ -310,11 +310,21 @@
       "endpoints": "MCP Endpoints",
       "endpointsHint": "Используйте эти URL в Claude Desktop, Cursor или другом клиенте MCP"
     },
-    "servers": { "title": "Управление серверами" },
-    "groups": { "title": "Управление группами" },
-    "prompts": { "title": "Встроенные Prompts" },
-    "resources": { "title": "Встроенные Resources" },
-    "users": { "title": "Управление пользователями" },
+    "servers": {
+      "title": "Управление серверами"
+    },
+    "groups": {
+      "title": "Управление группами"
+    },
+    "prompts": {
+      "title": "Встроенные Prompts"
+    },
+    "resources": {
+      "title": "Встроенные Resources"
+    },
+    "users": {
+      "title": "Управление пользователями"
+    },
     "settings": {
       "title": "Настройки",
       "language": "Язык",
@@ -326,8 +336,12 @@
       "smartRouting": "Умная маршрутизация",
       "oauthServer": "Сервер OAuth"
     },
-    "market": { "title": "Каталог локальных и облачных серверов" },
-    "logs": { "title": "Системные логи" }
+    "market": {
+      "title": "Каталог локальных и облачных серверов"
+    },
+    "logs": {
+      "title": "Системные логи"
+    }
   },
   "logs": {
     "filters": "Фильтры",
@@ -1506,18 +1520,54 @@
         "label": "Общий HTTP",
         "hint": "Базовая запись: для удалённых Endpoints — HTTP (источники SSE содержат маркер \"type\": \"sse\"), для локальных серверов — stdio (command/args/env). Вставьте запись в список серверов клиента; для большинства клиентов используйте общий формат (mcpServers)."
       },
-      "claude-code": { "label": "Claude Code", "hint": "Claude Code: `claude mcp add` или блок mcpServers в ~/.claude.json." },
-      "cursor": { "label": "Cursor", "hint": "Cursor: .cursor/mcp.json в проекте или ~/.cursor/mcp.json глобально." },
-      "vscode": { "label": "VS Code / Copilot", "hint": "VS Code / Copilot: .vscode/mcp.json в рабочем пространстве или mcp.json в профиле пользователя." },
-      "codex": { "label": "Codex", "hint": "Codex: ~/.codex/config.toml или .codex/config.toml на уровне проекта." },
-      "opencode": { "label": "OpenCode", "hint": "OpenCode: ~/.config/opencode/opencode.json глобально или opencode.json в проекте." },
-      "windsurf": { "label": "Windsurf", "hint": "Windsurf: ~/.codeium/windsurf/mcp_config.json." },
-      "cherry-studio": { "label": "Cherry Studio", "hint": "Cherry Studio: Settings > MCP Servers > Add Server > Import JSON." },
-      "codebuddy": { "label": "CodeBuddy Code", "hint": "CodeBuddy Code: ~/.codebuddy/.mcp.json глобально или .mcp.json в проекте." },
-      "qoder": { "label": "Qoder", "hint": "Qoder: Settings > MCP > Add Manually, затем вставьте JSON." },
-      "trae": { "label": "TRAE", "hint": "TRAE: Settings > MCP > Add > Add Manually, затем вставьте JSON." },
-      "zcode": { "label": "ZCode", "hint": "ZCode: Settings > MCP Servers > New MCP Server > Full configuration." },
-      "workbuddy": { "label": "WorkBuddy", "hint": "WorkBuddy: Plugins > MCP Servers > Configure MCP или ~/.workbuddy/mcp.json." }
+      "claude-code": {
+        "label": "Claude Code",
+        "hint": "Claude Code: `claude mcp add` или блок mcpServers в ~/.claude.json."
+      },
+      "cursor": {
+        "label": "Cursor",
+        "hint": "Cursor: .cursor/mcp.json в проекте или ~/.cursor/mcp.json глобально."
+      },
+      "vscode": {
+        "label": "VS Code / Copilot",
+        "hint": "VS Code / Copilot: .vscode/mcp.json в рабочем пространстве или mcp.json в профиле пользователя."
+      },
+      "codex": {
+        "label": "Codex",
+        "hint": "Codex: ~/.codex/config.toml или .codex/config.toml на уровне проекта."
+      },
+      "opencode": {
+        "label": "OpenCode",
+        "hint": "OpenCode: ~/.config/opencode/opencode.json глобально или opencode.json в проекте."
+      },
+      "windsurf": {
+        "label": "Windsurf",
+        "hint": "Windsurf: ~/.codeium/windsurf/mcp_config.json."
+      },
+      "cherry-studio": {
+        "label": "Cherry Studio",
+        "hint": "Cherry Studio: Settings > MCP Servers > Add Server > Import JSON."
+      },
+      "codebuddy": {
+        "label": "CodeBuddy Code",
+        "hint": "CodeBuddy Code: ~/.codebuddy/.mcp.json глобально или .mcp.json в проекте."
+      },
+      "qoder": {
+        "label": "Qoder",
+        "hint": "Qoder: Settings > MCP > Add Manually, затем вставьте JSON."
+      },
+      "trae": {
+        "label": "TRAE",
+        "hint": "TRAE: Settings > MCP > Add > Add Manually, затем вставьте JSON."
+      },
+      "zcode": {
+        "label": "ZCode",
+        "hint": "ZCode: Settings > MCP Servers > New MCP Server > Full configuration."
+      },
+      "workbuddy": {
+        "label": "WorkBuddy",
+        "hint": "WorkBuddy: Plugins > MCP Servers > Configure MCP или ~/.workbuddy/mcp.json."
+      }
     }
   },
   "mcpb": {
@@ -2119,5 +2169,27 @@
     "failedToUpdateRouteConfig": "Не удалось обновить настройки маршрутизации",
     "failedToUpdateSmartRoutingConfig": "Не удалось обновить настройки умной маршрутизации",
     "failedToUpdateBetterAuthConfig": "Не удалось обновить настройки Better Auth"
+  },
+  "userGroups": {
+    "title": "Группы пользователей",
+    "countLabel": "групп пользователей",
+    "add": "Добавить группу пользователей",
+    "empty": "Групп пользователей пока нет",
+    "name": "Название",
+    "description": "Описание",
+    "members": "Участники",
+    "manageMembers": "Участники",
+    "createTitle": "Создать группу пользователей",
+    "editTitle": "Редактировать группу пользователей",
+    "membersModalTitle": "Управление участниками — {{name}}",
+    "membersModalHint": "Выберите ручных участников для этой группы. Синхронизированные извне участники отображаются в виде значков и сохраняются автоматически.",
+    "confirmDelete": "Удалить группу пользователей",
+    "deleteWarning": "Вы уверены, что хотите удалить группу пользователей \"{{name}}\"? Она будет удалена у пользователей и из общих ресурсов.",
+    "nameRequired": "Название группы пользователей обязательно",
+    "fetchError": "Не удалось загрузить группы пользователей",
+    "saveError": "Не удалось сохранить группу пользователей",
+    "deleteError": "Не удалось удалить группу пользователей",
+    "membersFetchError": "Не удалось загрузить участников группы",
+    "membersSaveError": "Не удалось сохранить участников группы"
   }
 }
