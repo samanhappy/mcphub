@@ -1,6 +1,7 @@
 import { isSkillsDeliveryMode, SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { getSmartRoutingNameError } from '../utils/smartRoutingPath.js';
 import { getGroupDao, getUserDao } from '../dao/index.js';
+import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import { getGroupNameError, validateGroupAccess } from '../utils/groupAccess.js';
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger.js';
@@ -948,10 +949,13 @@ export const getGroupShareCandidates = async (req: Request, res: Response): Prom
       res.status(404).json({ success: false, message: 'Group not found' });
       return;
     }
-    const users = await getUserDao().findAll();
+    const [users, userGroups] = await Promise.all([
+      getUserDao().findAll(),
+      listAvailableUserGroupNames(),
+    ]);
     res.json({
       success: true,
-      userGroups: [...new Set(users.flatMap((user) => user.userGroups ?? []))].sort(),
+      userGroups,
       data: users
         .map((user) => user.username)
         .filter((username) => username !== group.owner)

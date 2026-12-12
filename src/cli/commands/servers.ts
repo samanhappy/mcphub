@@ -85,8 +85,17 @@ async function add(
 ): Promise<void> {
   // --arg and --env are listed so their values, which may look like the flags
   // below (`--arg --url`), are skipped here. collectRepeated reads every one.
+  const addValuedFlags = [
+    '--from-file',
+    '--type',
+    '--command',
+    '--url',
+    '--description',
+    '--arg',
+    '--env',
+  ];
   const { positional, flags } = extractFlags(args, {
-    valued: ['--from-file', '--type', '--command', '--url', '--description', '--arg', '--env'],
+    valued: addValuedFlags,
     boolean: ['--enabled', '--disabled'],
   });
   const name = positional[0];
@@ -103,8 +112,8 @@ async function add(
     const raw = (deps.fs ?? fs).readFileSync(path, 'utf8');
     config = JSON.parse(raw) as ServerConfig;
   } else {
-    const argArgs = collectRepeated(args, '--arg');
-    const envEntries = collectRepeated(args, '--env').map((kv) => {
+    const argArgs = collectRepeated(args, '--arg', addValuedFlags);
+    const envEntries = collectRepeated(args, '--env', addValuedFlags).map((kv) => {
       const idx = kv.indexOf('=');
       if (idx < 0) throw new CliUsageError(`--env expects KEY=VALUE, got: ${kv}`);
       return [kv.slice(0, idx), kv.slice(idx + 1)] as const;
@@ -172,17 +181,21 @@ async function reinstall(client: ApiClient, args: string[]): Promise<void> {
 // may legitimately start with `--` (e.g. `--arg --version` for a wrapped CLI);
 // we consume them unconditionally and skip the next index so we don't re-scan
 // the value as another flag boundary.
-function collectRepeated(argv: string[], flag: string): string[] {
+function collectRepeated(argv: string[], flag: string, allValuedFlags: string[]): string[] {
+  const otherValued = new Set(allValuedFlags.filter((f) => f !== flag));
   const out: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === flag) {
+    const arg = argv[i];
+    if (arg === flag) {
       const v = argv[i + 1];
       if (v !== undefined) {
         out.push(v);
         i++;
       }
-    } else if (argv[i].startsWith(`${flag}=`)) {
-      out.push(argv[i].slice(flag.length + 1));
+    } else if (arg.startsWith(`${flag}=`)) {
+      out.push(arg.slice(flag.length + 1));
+    } else if (otherValued.has(arg)) {
+      i++;
     }
   }
   return out;

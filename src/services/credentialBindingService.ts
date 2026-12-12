@@ -12,6 +12,7 @@ import { logger } from '../utils/logger.js';
 import type { ServerConfig, StoredCredentialBinding } from '../types/index.js';
 import {
   CredentialBindingError,
+  applyCredentialPrefix,
   isCredentialValueAllowed,
   resolveCredentialUrl,
   argumentCredentialBindings,
@@ -354,7 +355,7 @@ export const resolveCredentialBinding = async (
         if (name.toLowerCase() === slot.name.toLowerCase()) delete resolved.headers![name];
       }
     }
-    resolved[slot.target]![slot.name] = value;
+    resolved[slot.target]![slot.name] = applyCredentialPrefix(slot, value);
   }
   argumentCredentialBindings.set(resolved, argumentValues);
   // Caller-supplied passthrough headers must never override a bound slot.

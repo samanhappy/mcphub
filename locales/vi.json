@@ -143,6 +143,7 @@
     "system": "Hệ thống"
   },
   "auth": {
+    "user": "Người dùng",
     "createAccount": "Tạo tài khoản",
     "backToLogin": "Quay lại trang đăng nhập",
     "userAlreadyExists": "Tên người dùng đã tồn tại",
@@ -455,6 +456,7 @@
     "validationPersonalOAuthRequired": "Personal OAuth yêu cầu Client ID, Authorization Endpoint và Token Endpoint.",
     "validationCredentialSlotNameRequired": "Mỗi trường thông tin xác thực cần có tên trường.",
     "validationCredentialSlotAllowedRequired": "Trường xác thực kiểu URL cần ít nhất một giá trị được phép.",
+    "validationCredentialSlotPrefixInvalid": "Tiền tố giá trị phải là văn bản ASCII hiển thị được, tối đa 64 ký tự và không được bắt đầu bằng dấu cách.",
     "validationTimeoutRange": "Thời gian chờ yêu cầu phải ít nhất 1.000 ms.",
     "validationMaxTotalTimeoutMin": "Tổng thời gian chờ tối đa phải ít nhất 1.000 ms.",
     "validationMaxBufferSizeMin": "Giới hạn bộ đệm Stdio phải là số nguyên dương.",
@@ -534,6 +536,7 @@
     "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng."
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "Cập nhật cấu hình định tuyến thất bại",
     "general": "Đã xảy ra lỗi",
     "network": "Lỗi kết nối mạng. Vui lòng kiểm tra đường truyền Internet của bạn",
     "serverConnection": "Không thể kết nối với máy chủ. Vui lòng kiểm tra xem máy chủ có đang chạy không",
@@ -548,6 +551,29 @@
     "failedToUpdateBetterAuthConfig": "Cập nhật cấu hình Better Auth thất bại"
   },
   "common": {
+    "changeLanguage": "Đổi ngôn ngữ",
+    "moreActions": "Thao tác khác",
+    "countServer_one": "máy chủ",
+    "countServer_few": "máy chủ",
+    "countServer_many": "máy chủ",
+    "countServer_other": "máy chủ",
+    "countGroup_one": "nhóm",
+    "countGroup_few": "nhóm",
+    "countGroup_many": "nhóm",
+    "countGroup_other": "nhóm",
+    "countUser_one": "người dùng",
+    "countUser_few": "người dùng",
+    "countUser_many": "người dùng",
+    "countUser_other": "người dùng",
+    "countTool_one": "công cụ",
+    "countTool_few": "công cụ",
+    "countTool_many": "công cụ",
+    "countTool_other": "công cụ",
+    "countEntry_one": "bản ghi",
+    "countEntry_few": "bản ghi",
+    "countEntry_many": "bản ghi",
+    "countEntry_other": "bản ghi",
+    "loading": "Đang tải...",
     "processing": "Đang xử lý...",
     "save": "Lưu",
     "cancel": "Hủy",
@@ -1155,6 +1181,7 @@
     "bearerKeyScopeFilter": "Lọc theo phạm vi",
     "noBearerKeys": "Chưa có khóa nào được cấu hình.",
     "bearerKeyName": "Tên",
+    "bearerKeyNamePlaceholder": "Ví dụ: khóa CI",
     "bearerKeyToken": "Token",
     "bearerKeyEnabled": "Đã bật",
     "bearerKeyAccessType": "Phạm vi truy cập",
@@ -1357,6 +1384,11 @@
     "toolResultCompressionDescription": "Giảm dung lượng đầu ra văn bản lớn của các công cụ trước khi chúng đến tay MCP clients. Những thay đổi sẽ áp dụng cho lệnh gọi công cụ tiếp theo.",
     "toolResultCompressionStrategy": "Chiến lược",
     "toolResultCompressionStrategyDescription": "Tự động phát hiện JSON, logs, đầu ra tìm kiếm, diffs, và văn bản thuần túy.",
+    "toolResultCompressionAuto": "Tự động",
+    "toolResultCompressionLog": "Nhật ký",
+    "toolResultCompressionSearch": "Kết quả tìm kiếm",
+    "toolResultCompressionDiff": "Khác biệt",
+    "toolResultCompressionText": "Văn bản thuần túy",
     "toolResultCompressionMinTokens": "Số token tối thiểu",
     "toolResultCompressionMinTokensDescription": "Chỉ nén các khối văn bản đạt hoặc vượt quá kích thước này.",
     "toolResultCompressionMaxOutputTokens": "Ngân sách token đầu ra",
@@ -1615,6 +1647,7 @@
     "partialSuccess": "Nhập thành công {{count}} trong tổng số {{total}} nhóm. Một vài nhóm bị lỗi:"
   },
   "users": {
+    "fetchError": "Không thể tải thông tin người dùng",
     "status": "Trạng thái",
     "active": "Hoạt động",
     "suspended": "Đã tạm ngưng",
@@ -1676,8 +1709,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "Lỗi máy chủ nội bộ",
+      "validation_failed": "Xác thực dữ liệu thất bại",
       "readonly": "Môi trường demo chỉ cho phép xem",
       "invalid_credentials": "Tên người dùng hoặc mật khẩu không hợp lệ",
+      "invalid_skill_archive": "Tệp ZIP không hợp lệ",
       "password_login_disabled": "Chức năng đăng nhập bằng mật khẩu bị tắt. Vui lòng đăng nhập bằng SSO hoặc dùng bearer key để truy cập API.",
       "serverNameRequired": "Tên máy chủ là bắt buộc",
       "serverConfigRequired": "Cấu hình máy chủ là bắt buộc",
@@ -1730,6 +1766,7 @@
       "passkey_login_failed": "Đăng nhập bằng passkey thất bại"
     },
     "success": {
+      "login_successful": "Đăng nhập thành công",
       "serverCreated": "Tạo máy chủ thành công",
       "serverUpdated": "Cập nhật máy chủ thành công",
       "serverRemoved": "Gỡ bỏ máy chủ thành công",
@@ -2013,6 +2050,11 @@
     "target": "Mục tiêu xác thực",
     "urlHint": "Với khe URL, đặt {{placeholder}} làm nhãn máy chủ hoặc đoạn đường dẫn hoàn chỉnh và liệt kê các giá trị được phép.",
     "allowed": "Giá trị được phép (mỗi dòng một giá trị)",
+    "prefix": "Tiền tố",
+    "prefixHint": "Tùy chọn. Được gửi trước giá trị của mỗi người dùng, trừ khi giá trị đã bắt đầu bằng tiền tố này.",
+    "prefixPreview": "Được gửi dưới dạng:",
+    "prefixPreviewValue": "giá trị",
+    "prefixApplied": "{{prefix}} được thêm tự động; hãy nhập giá trị không kèm tiền tố.",
     "argsHint": "Đối với các khe cắm thuộc đối số, hãy dùng {{placeholder}} trong đối số đó, thay thế API_KEY bằng tên trường. Giá trị sẽ được chèn trực tiếp mà không qua shell.",
     "fieldName": "Tên trường",
     "label": "Nhãn (tùy chọn)",
@@ -2119,5 +2161,27 @@
     "insecureContext": "Passkey yêu cầu mở dashboard bằng tên miền qua HTTPS (hoặc trên localhost).",
     "unsupported": "Trình duyệt này không hỗ trợ passkey.",
     "unavailable": "Không thể dùng passkey vì hệ thống này chỉ cho phép đăng nhập một lần (SSO)."
+  },
+  "userGroups": {
+    "title": "Nhóm người dùng",
+    "countLabel": "nhóm người dùng",
+    "add": "Thêm nhóm người dùng",
+    "empty": "Chưa có nhóm người dùng nào",
+    "name": "Tên",
+    "description": "Mô tả",
+    "members": "Thành viên",
+    "manageMembers": "Thành viên",
+    "createTitle": "Tạo nhóm người dùng",
+    "editTitle": "Chỉnh sửa nhóm người dùng",
+    "membersModalTitle": "Quản lý thành viên — {{name}}",
+    "membersModalHint": "Chọn thành viên thủ công cho nhóm này. Thành viên đồng bộ từ bên ngoài được hiển thị dưới dạng nhãn và tự động giữ nguyên.",
+    "confirmDelete": "Xóa nhóm người dùng",
+    "deleteWarning": "Bạn có chắc muốn xóa nhóm người dùng \"{{name}}\"? Nhóm sẽ bị gỡ khỏi người dùng và tài nguyên chia sẻ.",
+    "nameRequired": "Tên nhóm người dùng là bắt buộc",
+    "fetchError": "Không thể tải danh sách nhóm người dùng",
+    "saveError": "Không thể lưu nhóm người dùng",
+    "deleteError": "Không thể xóa nhóm người dùng",
+    "membersFetchError": "Không thể tải danh sách thành viên nhóm",
+    "membersSaveError": "Không thể lưu danh sách thành viên nhóm"
   }
 }
