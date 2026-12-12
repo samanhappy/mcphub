@@ -49,11 +49,18 @@ FROM (
 WHERE BTRIM(g) <> '' AND char_length(BTRIM(g)) <= 120
 ON CONFLICT ("name") DO NOTHING;
 
--- Backfill existing users."userGroups" as manual memberships.
+-- Backfill existing users."userGroups" as manual memberships without promoting
+-- user/group pairs already covered by an external membership source.
 INSERT INTO "user_group_memberships" ("user_id", "group_id", "source")
 SELECT DISTINCT u."id", ug."id", 'manual'
 FROM "users" u
 CROSS JOIN LATERAL unnest(COALESCE(u."userGroups", ARRAY[]::text[])) AS raw_name
 JOIN "user_groups" ug ON ug."name" = BTRIM(raw_name)
 WHERE BTRIM(raw_name) <> ''
+  AND NOT EXISTS (
+    SELECT 1
+    FROM "user_group_memberships" existing
+    WHERE existing."user_id" = u."id"
+      AND existing."group_id" = ug."id"
+  )
 ON CONFLICT ("user_id", "group_id", "source") DO NOTHING;
