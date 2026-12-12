@@ -128,6 +128,7 @@ interface Subscription extends McpEventSubscriptionSummary {
   check: () => Promise<boolean>;
   cancel: (params: EventIdentity, grantHashes: string[]) => Promise<unknown>;
   relay?: {
+    definition: ServerRecord;
     ingress: string;
     upstreamKey: Buffer;
     upstreamId?: string;
@@ -278,6 +279,7 @@ export async function relayMcpEventWebhook(
   if (Buffer.byteLength(body) > maxMcpEventBytes) return { status: 413 };
   const response = await postMcpEventWebhook(relay.receiver, messageId, id, body);
   await response.body?.cancel();
+  if (response.status === 410) forget(active);
   if (response.status === 410 || response.status === 413) return { status: response.status };
   if (!response.ok) return { status: 503 };
   relay.deliveredMessages.add(headers.id);
@@ -557,9 +559,15 @@ export async function registerMcpEventHandlers(
       throw new ProtocolError(-32603, 'Event subscription limit reached');
     }
     const previous = subscriptions.get(id);
-    const priorRelay = previous?.server === entry.server.name ? previous.relay : undefined;
+    const priorRelay =
+      previous?.server === entry.server.name &&
+      previous.relay?.definition.id === serverId &&
+      sameUpstream(definition, previous.relay.definition)
+        ? previous.relay
+        : undefined;
     const upstreamKey = mode === 'relay' ? (priorRelay?.upstreamKey ?? randomBytes(32)) : undefined;
     const relay = upstreamKey && {
+      definition,
       ingress: priorRelay?.ingress ?? `${id}.${randomBytes(32).toString('hex')}`,
       upstreamKey,
       upstreamId: undefined as string | undefined,

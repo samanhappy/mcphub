@@ -286,6 +286,9 @@ function makeUpstream(
 
   return {
     handler,
+    get signingKey() {
+      return subscription?.key;
+    },
     get callbackUrl() {
       return subscription?.url;
     },
@@ -529,6 +532,7 @@ describe('MCPHub direct delivery prototype', () => {
         fetch: withMcpEventNameHeader(fetch),
       }),
     );
+    const headers = { Authorization: upstreamAuth };
     mcpService.setServerInfosForTest([
       {
         name: serverName,
@@ -536,7 +540,7 @@ describe('MCPHub direct delivery prototype', () => {
           id: serverId,
           type: 'streamable-http',
           url: upstreamAddress,
-          headers: { Authorization: upstreamAuth },
+          headers,
           env: { EVENTS_FIXTURE_URL: upstreamAddress, EVENTS_FIXTURE_AUTH: upstreamAuth },
         },
         client: upstreamClient,
@@ -564,6 +568,7 @@ describe('MCPHub direct delivery prototype', () => {
       params,
       upstream,
       deliveryStatus,
+      headers,
       subscribe: () => rpc(hubUrl, 'events/subscribe', params, bearer),
     };
   };
@@ -894,6 +899,40 @@ describe('MCPHub direct delivery prototype', () => {
     await getBearerKeyDao().update(keyId, { enabled: false });
     expect(await upstream.retry('retry-after-revocation')).toBe('revoked');
     expect(deliveries.map(({ eventId }) => eventId)).toEqual(['relayed', 'retry-after-revocation']);
+  });
+
+  it('rotates relay credentials on renewal after upstream authentication changes', async () => {
+    const { subscribe, upstream, headers } = await startPrototype(
+      () => 204,
+      undefined,
+      undefined,
+      true,
+    );
+    const first = (await (await subscribe()).json()).result;
+    const { callbackUrl, signingKey } = upstream;
+    headers.Authorization = 'Bearer replacement';
+    await getServerDao().update(serverName, { headers });
+
+    expect((await (await subscribe()).json()).result.id).toBe(first.id);
+    expect(upstream.callbackUrl).not.toBe(callbackUrl);
+    expect(upstream.signingKey).not.toEqual(signingKey);
+    expect(await upstream.publish('renewed')).toBe('delivered');
+  });
+
+  it('removes the relay subscription when the receiver returns 410', async () => {
+    const receive = jest.fn(() => 410);
+    const { baseUrl, subscribe, upstream } = await startPrototype(
+      receive,
+      undefined,
+      undefined,
+      true,
+    );
+    expect((await (await subscribe()).json()).result.id).toBeDefined();
+    expect(await upstream.publish('gone')).toBe('revoked');
+    const list = await fetch(`${baseUrl}/management`, { headers: { 'x-test-admin': 'true' } });
+    expect((await list.json()).data.subscriptions).toEqual([]);
+    expect(await upstream.publish('late')).toBe('revoked');
+    expect(receive).toHaveBeenCalledTimes(1);
   });
 
   it('retains the relay routing ID on renewal and cancels using the upstream callback URL', async () => {
