@@ -81,6 +81,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
 import { disconnectUpstreamOAuth } from '../../src/services/upstreamOAuthDisconnectService.js';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
 import { refreshSharedOAuthAfterReload } from '../../src/services/sharedOAuthFlowService.js';
+import { reconnectServer } from '../../src/services/mcpService.js';
 
 describe('Shared OAuth disconnect integration (unauthenticated upstream connect)', () => {
   const resourceUrl = 'https://sheets.googleapis.com/mcp';
@@ -359,5 +360,206 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
     await refreshSharedOAuthAfterReload('authed-sheets', authedConfig);
     expect(runtimeServers.get('authed-sheets')!.status).toBe('connected');
     expect(mockCreateOAuthFetch).not.toHaveBeenCalled();
+  });
+
+  describe('when the upstream connect outlasts the post-reconnect wait (#1679)', () => {
+    const WAIT_BUDGET_MS = 3000;
+
+    /**
+     * Mirrors `reconnectServer`: it only schedules the connect. The entry gets
+     * a new client and generation, starts as `connecting` (or `oauth_required`
+     * with the persisted pending URL), and turns `connected` when the
+     * handshake settles - but only if this connect still owns the entry.
+     */
+    const queueSlowReconnect = () => {
+      const settles: Array<() => Promise<void>> = [];
+      (reconnectServer as jest.Mock).mockImplementationOnce(async (name: string) => {
+        const info = runtimeServers.get(name)!;
+        const client = {} as ServerInfo['client'];
+        const pending = storedServers.get(name)?.oauth?.pendingAuthorization;
+        let resolve!: () => void;
+        const connectingPromise = new Promise<void>((r) => {
+          resolve = r;
+        });
+        info.client = client;
+        info.runtimeGeneration = (info.runtimeGeneration ?? 0) + 1;
+        info.connectingPromise = connectingPromise;
+        if (pending?.authorizationUrl) {
+          info.status = 'oauth_required';
+          info.oauth = { authorizationUrl: pending.authorizationUrl, state: pending.state };
+        } else {
+          info.status = 'connecting';
+          info.oauth = undefined;
+        }
+        settles.push(async () => {
+          if (info.client === client) info.status = 'connected';
+          if (info.connectingPromise === connectingPromise) info.connectingPromise = undefined;
+          resolve();
+          await connectingPromise;
+        });
+      });
+      return () => settles[0]();
+    };
+
+    const waitFor = async (predicate: () => boolean, timeoutMs = 2000): Promise<void> => {
+      const deadline = Date.now() + timeoutMs;
+      while (!predicate()) {
+        if (Date.now() > deadline) throw new Error('Timed out waiting for condition');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    };
+
+    const tokenlessConfig = (pendingState?: string): ServerConfig => ({
+      type: 'streamable-http',
+      url: resourceUrl,
+      owner: 'admin',
+      oauth: {
+        clientId: 'google-client-id',
+        clientSecret: 'google-client-secret',
+        scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+        ...(pendingState
+          ? {
+              pendingAuthorization: {
+                authorizationUrl: `${issuer}/o/oauth2/v2/auth?state=${pendingState}`,
+                state: pendingState,
+                codeVerifier: `${pendingState}-verifier`,
+                createdAt: Date.now() - 20 * 60 * 1000,
+              },
+            }
+          : {}),
+      },
+    });
+
+    const addRuntime = (name: string, config: ServerConfig) => {
+      storedServers.set(name, config);
+      runtimeServers.set(name, {
+        name,
+        status: 'connected',
+        tools: [],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: structuredClone(config),
+      });
+    };
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('starts authorization once a slow reconnect after disconnect settles', async () => {
+      addRuntime('slow-disconnect', {
+        ...tokenlessConfig(),
+        oauth: { ...tokenlessConfig().oauth, accessToken: 'stale-access-token' },
+      });
+      const settle = queueSlowReconnect();
+
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      const disconnect = disconnectUpstreamOAuth('slow-disconnect', { scope: 'tokens' });
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await disconnect;
+      jest.useRealTimers();
+
+      const info = runtimeServers.get('slow-disconnect')!;
+      expect(info.status).toBe('connecting');
+
+      await settle();
+      await waitFor(() => info.status === 'oauth_required');
+
+      expect(info.oauth?.authorizationUrl).toContain(`state=${info.oauth!.state}`);
+      expect(storedServers.get('slow-disconnect')!.oauth?.pendingAuthorization?.state).toBe(
+        info.oauth!.state,
+      );
+    });
+
+    it('replaces an expired pending URL once a slow reconnect after reload settles', async () => {
+      const config = tokenlessConfig('expired-state');
+      addRuntime('slow-reload', config);
+      const settle = queueSlowReconnect();
+
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      await reconnectServer('slow-reload');
+      const reload = refreshSharedOAuthAfterReload('slow-reload', config);
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await reload;
+      jest.useRealTimers();
+
+      const info = runtimeServers.get('slow-reload')!;
+      await settle();
+      await waitFor(
+        () => info.status === 'oauth_required' && info.oauth?.state !== 'expired-state',
+      );
+
+      expect(info.oauth?.authorizationUrl).toContain(`state=${info.oauth!.state}`);
+      expect(storedServers.get('slow-reload')!.oauth?.pendingAuthorization?.state).toBe(
+        info.oauth!.state,
+      );
+    });
+
+    it('starts a single authorization when a superseded slow connect settles alongside the live one', async () => {
+      addRuntime('slow-overlap', tokenlessConfig());
+      const startSpy = jest.spyOn(MCPHubOAuthProvider.prototype, 'startMcpAuthorization');
+      const settleFirst = queueSlowReconnect();
+      const settleSecond = queueSlowReconnect();
+
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      const disconnect = disconnectUpstreamOAuth('slow-overlap', { scope: 'tokens' });
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await disconnect;
+
+      await reconnectServer('slow-overlap');
+      const reload = refreshSharedOAuthAfterReload(
+        'slow-overlap',
+        storedServers.get('slow-overlap')!,
+      );
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await reload;
+      jest.useRealTimers();
+
+      const info = runtimeServers.get('slow-overlap')!;
+      // The live connect settles first, then the superseded one reports in.
+      await Promise.all([settleSecond(), settleFirst()]);
+      await waitFor(() => info.status === 'oauth_required');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(startSpy).toHaveBeenCalledTimes(1);
+      expect(storedServers.get('slow-overlap')!.oauth?.pendingAuthorization?.state).toBe(
+        info.oauth!.state,
+      );
+      startSpy.mockRestore();
+    });
+
+    it('starts a single authorization when disconnect and reload both wait on the same slow connect', async () => {
+      addRuntime('slow-shared-wait', tokenlessConfig());
+      const startSpy = jest.spyOn(MCPHubOAuthProvider.prototype, 'startMcpAuthorization');
+      const settleFirst = queueSlowReconnect();
+      const settleSecond = queueSlowReconnect();
+
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      const disconnect = disconnectUpstreamOAuth('slow-shared-wait', { scope: 'tokens' });
+      await jest.advanceTimersByTimeAsync(1000);
+
+      // A reload lands while the disconnect is still waiting, so both end up
+      // waiting on the reload's connect.
+      await reconnectServer('slow-shared-wait');
+      const reload = refreshSharedOAuthAfterReload(
+        'slow-shared-wait',
+        storedServers.get('slow-shared-wait')!,
+      );
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await Promise.all([disconnect, reload]);
+      jest.useRealTimers();
+
+      const info = runtimeServers.get('slow-shared-wait')!;
+      await Promise.all([settleSecond(), settleFirst()]);
+      await waitFor(() => info.status === 'oauth_required');
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(startSpy).toHaveBeenCalledTimes(1);
+      expect(storedServers.get('slow-shared-wait')!.oauth?.pendingAuthorization?.state).toBe(
+        info.oauth!.state,
+      );
+      startSpy.mockRestore();
+    });
   });
 });

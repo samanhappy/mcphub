@@ -81,16 +81,30 @@ export interface EnsureSharedOAuthAfterReconnectOptions {
   requireExplicitOAuthConfig?: boolean;
 }
 
-export const ensureSharedOAuthAuthorizationAfterReconnect = async (
-  serverName: string,
-  options: EnsureSharedOAuthAfterReconnectOptions = {},
-): Promise<void> => {
-  const serverInfo = await waitForFreshAuthorizationUrl(serverName, options.previousPendingState);
-  const hasFreshUrl =
-    Boolean(serverInfo?.oauth?.authorizationUrl) &&
-    (!options.previousPendingState || serverInfo?.oauth?.state !== options.previousPendingState);
+/**
+ * Connections (identified by their client) that already had a shared
+ * authorization started, so overlapping disconnect/reload follow-ups for the
+ * same handshake start one flow instead of racing to replace each other's
+ * pending state.
+ */
+const authorizationStartedFor = new WeakSet<object>();
 
-  if (serverInfo?.status !== 'connected' || hasFreshUrl) {
+const hasFreshAuthorizationUrl = (
+  serverInfo: ReturnType<typeof getServerByName>,
+  previousPendingState?: string,
+): boolean =>
+  Boolean(serverInfo?.oauth?.authorizationUrl) &&
+  (!previousPendingState || serverInfo?.oauth?.state !== previousPendingState);
+
+const startSharedAuthorizationIfUnauthorized = async (
+  serverName: string,
+  options: EnsureSharedOAuthAfterReconnectOptions,
+): Promise<void> => {
+  const serverInfo = getServerByName(serverName);
+  if (
+    serverInfo?.status !== 'connected' ||
+    hasFreshAuthorizationUrl(serverInfo, options.previousPendingState)
+  ) {
     return;
   }
 
@@ -106,6 +120,14 @@ export const ensureSharedOAuthAuthorizationAfterReconnect = async (
     (options.requireExplicitOAuthConfig && !hasExplicitSharedOAuthConfig(latestConfig))
   ) {
     return;
+  }
+
+  const client = serverInfo.client;
+  if (client) {
+    if (authorizationStartedFor.has(client)) {
+      return;
+    }
+    authorizationStartedFor.add(client);
   }
 
   const expandedConfig = await expandServerConfig(latestConfig);
@@ -130,6 +152,60 @@ export const ensureSharedOAuthAuthorizationAfterReconnect = async (
     }
     throw error;
   }
+};
+
+/**
+ * Re-run the authorization check when a connect that outlasted the wait
+ * settles. A connect superseded by a later reconnect is skipped: the later
+ * reconnect schedules its own check.
+ */
+const startSharedAuthorizationWhenConnectSettles = (
+  serverName: string,
+  serverInfo: NonNullable<ReturnType<typeof getServerByName>>,
+  connectingPromise: Promise<void>,
+  options: EnsureSharedOAuthAfterReconnectOptions,
+): void => {
+  const { client, runtimeGeneration } = serverInfo;
+  const settled = connectingPromise.then(
+    () => undefined,
+    () => undefined,
+  );
+
+  void settled
+    .then(async () => {
+      const current = getServerByName(serverName);
+      if (current?.client !== client || current?.runtimeGeneration !== runtimeGeneration) {
+        logger.log('Skipping shared OAuth check for a superseded connection', { serverName });
+        return;
+      }
+      await startSharedAuthorizationIfUnauthorized(serverName, options);
+    })
+    .catch((error) => {
+      logger.warn('Failed to start shared upstream OAuth authorization after slow reconnect', {
+        serverName,
+        error: summarizeErrorForLogging(error),
+      });
+    });
+};
+
+export const ensureSharedOAuthAuthorizationAfterReconnect = async (
+  serverName: string,
+  options: EnsureSharedOAuthAfterReconnectOptions = {},
+): Promise<void> => {
+  const serverInfo = await waitForFreshAuthorizationUrl(serverName, options.previousPendingState);
+  if (hasFreshAuthorizationUrl(serverInfo, options.previousPendingState)) {
+    return;
+  }
+
+  // `reconnectServer` only schedules the connect. When it outlasts the wait,
+  // check again once it settles instead of giving up while still connecting.
+  const connectingPromise = serverInfo?.connectingPromise;
+  if (serverInfo && connectingPromise && serverInfo.status !== 'connected') {
+    startSharedAuthorizationWhenConnectSettles(serverName, serverInfo, connectingPromise, options);
+    return;
+  }
+
+  await startSharedAuthorizationIfUnauthorized(serverName, options);
 };
 
 export const refreshSharedOAuthAfterReload = async (
