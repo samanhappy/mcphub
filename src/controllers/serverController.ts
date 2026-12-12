@@ -62,11 +62,8 @@ import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.
 import {
   getBearerKeyDao,
   getGroupDao,
-  getOAuthClientDao,
-  getOAuthTokenDao,
   getServerDao,
   getSystemConfigDao,
-  getUserConfigDao,
   getUserDao,
 } from '../dao/DaoFactory.js';
 import { migrateLegacySmartRoutingConfig } from '../dao/SystemConfigDao.js';
@@ -442,23 +439,16 @@ export const getServerShareCandidates = async (req: Request, res: Response): Pro
 
 export const getAllSettings = async (req: Request, res: Response): Promise<void> => {
   try {
-    const [
-      servers,
-      users,
-      groups,
-      systemConfigResult,
-      userConfigs,
-      oauthClients,
-      oauthTokens,
-      bearerKeys,
-    ] = await Promise.all([
+    // Issue #1769: this endpoint used to ship password hashes, OAuth client
+    // secrets, raw OAuth tokens and per-user configs to any admin browser tab,
+    // extension or proxy. None of them has a dashboard consumer — oauthClients
+    // has none at all, and /users already serves the password-free projection —
+    // so they are not read here anymore instead of being masked downstream.
+    const [servers, users, groups, systemConfigResult, bearerKeys] = await Promise.all([
       getServerDao().findAll(),
       getUserDao().findAll(),
       getGroupDao().findAll(),
       getSystemConfigDao().get(),
-      getUserConfigDao().getAll(),
-      getOAuthClientDao().findAll(),
-      getOAuthTokenDao().findAll(),
       getBearerKeyDao().findAll(),
     ]);
 
@@ -561,7 +551,10 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
     );
 
     const settings: McpSettings = {
-      users,
+      // McpSettings.users is the persisted shape (password required); this
+      // response never carries it. ponytail: local cast — split the response
+      // type out of McpSettings if another caller needs the distinction.
+      users: users.map(({ password: _password, ...user }) => user) as McpSettings['users'],
       mcpServers,
       groups,
       systemConfig: {
@@ -570,9 +563,6 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
         // an environment override or hosted mode.
         adminMcp: resolveAdminMcpSettings(systemConfig),
       },
-      userConfigs,
-      oauthClients,
-      oauthTokens,
       bearerKeys: bearerKeys.map(({ tokenHash, tokenPrefix, ...key }) => ({
         ...key,
         kind: key.kind ?? 'system',

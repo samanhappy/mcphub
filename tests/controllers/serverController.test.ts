@@ -698,6 +698,37 @@ describe('serverController - getAllSettings', () => {
     });
   });
 
+  it('never returns password hashes, OAuth secrets or per-user configs to admins (#1769)', async () => {
+    mockUserDao.findAll.mockResolvedValue([
+      {
+        username: 'admin',
+        password: '$2b$10$hashed',
+        isAdmin: true,
+      },
+    ]);
+    mockOAuthClientDao.findAll.mockResolvedValue([
+      { clientId: 'c1', clientSecret: 'super-secret', name: 'client', redirectUris: [], grants: [] },
+    ]);
+    mockOAuthTokenDao.findAll.mockResolvedValue([
+      { accessToken: 'access-1', refreshToken: 'refresh-1', clientId: 'c1', username: 'admin' },
+    ]);
+    mockUserConfigDao.getAll.mockResolvedValue({ alice: { routing: { model: 'x' } } });
+
+    const req = { user: { username: 'admin', isAdmin: true } } as unknown as Request;
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
+
+    await getAllSettings(req, res);
+
+    const payload = (res.json as jest.Mock).mock.calls[0][0].data;
+    expect(payload.users).toEqual([{ username: 'admin', isAdmin: true }]);
+    expect(JSON.stringify(payload)).not.toContain('$2b$10$hashed');
+    expect(JSON.stringify(payload)).not.toContain('super-secret');
+    expect(JSON.stringify(payload)).not.toContain('access-1');
+    expect(payload).not.toHaveProperty('oauthClients');
+    expect(payload).not.toHaveProperty('oauthTokens');
+    expect(payload).not.toHaveProperty('userConfigs');
+  });
+
   describe('install base URL when none is configured', () => {
     const originalPort = process.env.PORT;
     const originalHost = process.env.MCPHUB_HOST;
