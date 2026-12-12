@@ -30,6 +30,22 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
 }
 
 /**
+ * Parse a string holding a JSON array, such as `["a","b"]` from a query string.
+ * Splitting it on commas instead would keep the brackets and quotes in the items.
+ * Returns undefined for anything that is not a JSON array.
+ */
+function parseJsonArray(value: string): unknown[] | undefined {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('[')) return undefined;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Convert parameters to their proper types based on the tool's input schema
  * This ensures that form-submitted string values are converted to the correct types
  * (e.g., numbers, booleans, arrays) before being passed to MCP tools.
@@ -98,11 +114,15 @@ export function convertParametersToTypes(
           break;
 
         case 'array': {
-          // Handle array conversion if needed (e.g., comma-separated strings)
+          // Handle array conversion if needed: a JSON array string (as the object
+          // case accepts JSON objects) or comma-separated values.
+          const jsonItems = typeof value === 'string' ? parseJsonArray(value) : undefined;
           let items =
-            typeof value === 'string' && value.includes(',')
-              ? value.split(',').map((item) => item.trim())
-              : value;
+            jsonItems !== undefined
+              ? jsonItems
+              : typeof value === 'string' && value.includes(',')
+                ? value.split(',').map((item) => item.trim())
+                : value;
           if (
             !Array.isArray(items) &&
             items !== '' &&

@@ -40,6 +40,7 @@ import {
   handleMcpOtherRequest,
   closeModernMcpHandler,
 } from './services/sseService.js';
+import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
 import { findPackageRoot } from './utils/path.js';
@@ -123,6 +124,11 @@ export class AppServer {
 
       // Initialize default admin user if no users exist
       await initializeDefaultUser();
+      try {
+        await ensureUserGroupsBackfilled();
+      } catch (error) {
+        logger.warn('Could not backfill first-class user groups:', error);
+      }
       await warnMissingToolPolicyReferences();
 
       // Replace raw bearer tokens stored by older versions with their hash

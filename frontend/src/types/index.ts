@@ -225,6 +225,7 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  prefix?: string;
 }
 
 export interface MyCredentialBinding {
@@ -633,6 +634,22 @@ export interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   errors?: string[];
+}
+
+export interface UserGroupSummary {
+  id: string;
+  name: string;
+  description?: string;
+  memberCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
 }
 
 // Bearer authentication key configuration (frontend view model)

@@ -10,6 +10,7 @@
   "files": [
     "dist",
     "bin",
+    "locales",
     "mcp_settings.json",
     "servers.json",
     "frontend/dist",

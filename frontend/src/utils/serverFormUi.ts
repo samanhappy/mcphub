@@ -293,6 +293,19 @@ export const validateServerForm = ({
         focusId: `credential-slot-name-${i}`,
       };
     }
+    // Mirrors the backend rule: visible ASCII up to 64 characters, not starting with a space.
+    if (
+      serverType !== 'stdio' &&
+      slot.target !== 'url' &&
+      slot.prefix &&
+      !/^[\x21-\x7e][\x20-\x7e]{0,63}$/.test(slot.prefix)
+    ) {
+      return {
+        tab: 'access',
+        messageKey: 'server.validationCredentialSlotPrefixInvalid',
+        focusId: `credential-slot-prefix-${i}`,
+      };
+    }
     if (slot.target === 'url') {
       const hasAllowed = (slot.allowed || []).some((entry) => entry.trim().length > 0);
       if (!hasAllowed) {

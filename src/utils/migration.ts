@@ -19,6 +19,7 @@ import { initializeDatabase } from '../db/connection.js';
 import { setDaoFactory } from '../dao/DaoFactory.js';
 import { DatabaseDaoFactory } from '../dao/DatabaseDaoFactory.js';
 import { UserRepository } from '../db/repositories/UserRepository.js';
+import { UserGroupRepository } from '../db/repositories/UserGroupRepository.js';
 import { ServerRepository } from '../db/repositories/ServerRepository.js';
 import { GroupRepository } from '../db/repositories/GroupRepository.js';
 import { SystemConfigRepository } from '../db/repositories/SystemConfigRepository.js';
@@ -114,6 +115,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     const bearerKeyRepo = new BearerKeyRepository();
     const builtinPromptRepo = new BuiltinPromptRepository();
     const builtinResourceRepo = new BuiltinResourceRepository();
+    const userGroupRepo = new UserGroupRepository();
 
     // Migrate users
     const createdUsernames = new Set<string>();
@@ -138,6 +140,50 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
         } else {
           logger.log(`  - User already exists: ${user.username}`);
         }
+      }
+    }
+
+    // Migrate first-class user groups and memberships
+    const migratedGroupIdByOldId = new Map<string, string>();
+    if (settings.userGroups && settings.userGroups.length > 0) {
+      logger.log(`Migrating ${settings.userGroups.length} user groups...`);
+      for (const group of settings.userGroups) {
+        const name = typeof group.name === 'string' ? group.name.trim() : '';
+        if (!name) continue;
+        const existingByName = await userGroupRepo.findByName(name);
+        if (existingByName) {
+          migratedGroupIdByOldId.set(group.id, existingByName.id);
+        } else {
+          const created = await userGroupRepo.create({
+            id: group.id,
+            name,
+            description: group.description ?? null,
+          });
+          migratedGroupIdByOldId.set(group.id, created.id);
+        }
+      }
+    }
+    if (settings.userGroupMemberships && settings.userGroupMemberships.length > 0) {
+      const groupedByGroupAndSource = new Map<string, { groupId: string; source: string; usernames: string[]; grantedBy?: string }>();
+      for (const membership of settings.userGroupMemberships) {
+        const resolvedGroupId = migratedGroupIdByOldId.get(membership.groupId) ?? membership.groupId;
+        const key = `${resolvedGroupId}\0${membership.source}`;
+        const bucket = groupedByGroupAndSource.get(key) ?? {
+          groupId: resolvedGroupId,
+          source: membership.source,
+          usernames: [],
+          grantedBy: membership.grantedBy,
+        };
+        bucket.usernames.push(membership.username);
+        groupedByGroupAndSource.set(key, bucket);
+      }
+      for (const bucket of groupedByGroupAndSource.values()) {
+        await userGroupRepo.setMembershipsForGroupBySource(
+          bucket.groupId,
+          bucket.source,
+          bucket.usernames,
+          bucket.grantedBy,
+        );
       }
     }
 

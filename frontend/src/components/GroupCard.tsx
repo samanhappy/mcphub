@@ -496,12 +496,12 @@ const GroupCard = ({
           <div className="hub-mono">
             <span className="inline-block whitespace-nowrap">
               <span style={{ color: 'var(--hub-ink-2)' }}>{groupServers.length}</span>{' '}
-              {t('nav.servers').toLowerCase()}
+              {t('common.countServer', { count: groupServers.length })}
             </span>
             <span className="inline-block whitespace-nowrap">
               {' · '}
               <span style={{ color: 'var(--hub-ink-2)' }}>{totalVisibleTools}</span>{' '}
-              {t('server.tools').toLowerCase()}
+              {t('common.countTool', { count: totalVisibleTools })}
             </span>
             {availableSkills !== undefined && (
               <span className="inline-block whitespace-nowrap">
