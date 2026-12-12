@@ -49,7 +49,7 @@ describe('buildServerPayload', () => {
     });
   });
 
-  test('omits specSecurity when the toggle is off', () => {
+  test.each([undefined, 'none'] as const)('spec download mode %s', (specSecurityType) => {
     const payload = buildServerPayload({
       formData: {
         name: 'plain-openapi',
@@ -71,7 +71,7 @@ describe('buildServerPayload', () => {
           url: 'https://api.example.com/openapi.json',
           version: '3.1.0',
           securityType: 'none',
-          specSecurityType: 'none',
+          specSecurityType,
           passthroughHeaders: '',
         },
       },
@@ -80,7 +80,11 @@ describe('buildServerPayload', () => {
       headerVars: [],
     });
 
-    expect(payload.config.openapi).not.toHaveProperty('specSecurity');
+    if (specSecurityType === 'none') {
+      expect(payload.config.openapi?.specSecurity).toEqual({ type: 'none' });
+    } else {
+      expect(payload.config.openapi).not.toHaveProperty('specSecurity');
+    }
   });
 
   test('includes OpenAPI OAuth2 client credentials fields in the saved payload', () => {

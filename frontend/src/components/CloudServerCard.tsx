@@ -107,7 +107,7 @@ const CloudServerCard: React.FC<CloudServerCardProps> = ({ server, onClick }) =>
           {server.tools && server.tools.length > 0 && (
             <span className="inline-flex items-center gap-1">
               <Zap size={11} />
-              {server.tools.length} {t('server.tools').toLowerCase()}
+              {server.tools.length} {t('common.countTool', { count: server.tools.length })}
             </span>
           )}
           {server.updated_at && <span>{formatDate(server.updated_at)}</span>}

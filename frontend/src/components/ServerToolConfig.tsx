@@ -7,6 +7,7 @@ import { cn } from '@/utils/cn';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
+import { Switch } from '@/components/ui/ToggleGroup';
 
 type CapabilityKey = 'tools' | 'prompts' | 'resources';
 
@@ -66,29 +67,28 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
     });
   }, [value]);
 
-  // Get available servers (enabled only)
-  const availableServers = React.useMemo(
-    () => servers.filter((server) => server.enabled !== false),
-    [servers],
-  );
+  const visibleServers = React.useMemo(() => {
+    const configuredNames = new Set(normalizedValue.map(({ name }) => name));
+    return servers.filter((server) => server.enabled !== false || configuredNames.has(server.name));
+  }, [servers, normalizedValue]);
 
   // Clean up expanded servers when servers are removed from configuration
   // But keep servers that were explicitly expanded even if they have no configuration
   React.useEffect(() => {
     const configuredServerNames = new Set(normalizedValue.map((config) => config.name));
-    const availableServerNames = new Set(availableServers.map((server) => server.name));
+    const visibleServerNames = new Set(visibleServers.map((server) => server.name));
 
     setExpandedServers((prev) => {
       const newSet = new Set<string>();
       prev.forEach((serverName) => {
         // Keep expanded if server is configured OR if server exists and user manually expanded it
-        if (configuredServerNames.has(serverName) || availableServerNames.has(serverName)) {
+        if (configuredServerNames.has(serverName) || visibleServerNames.has(serverName)) {
           newSet.add(serverName);
         }
       });
       return newSet;
     });
-  }, [normalizedValue, availableServers]);
+  }, [normalizedValue, visibleServers]);
 
   const toggleServer = (serverName: string) => {
     const existingIndex = normalizedValue.findIndex((config) => config.name === serverName);
@@ -265,7 +265,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
     capability: CapabilityKey,
     itemValue: string,
   ) => {
-    const server = availableServers.find((s) => s.name === serverName);
+    const server = visibleServers.find((s) => s.name === serverName);
     if (!server) return;
 
     const allItems = getCapabilityItems(server, capability).map((item) => item.value);
@@ -382,14 +382,15 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
   return (
     <div className={cn('space-y-4', className)}>
       <div className="space-y-3">
-        {availableServers.map((server) => {
-          const isSelected = isServerSelected(server.name);
+        {visibleServers.map((server) => {
+          const isDisabled = server.enabled === false;
+          const isSelected = isDisabled || isServerSelected(server.name);
           const isPartiallySelected = isServerPartiallySelected(server.name);
           const isExpanded = expandedServers.has(server.name);
           const serverConfig = normalizedValue.find((config) => config.name === server.name);
-          const summaryBadges = getServerSummaryBadges(server);
+          const summaryBadges = isDisabled ? [] : getServerSummaryBadges(server);
           const serverCapabilities = capabilityConfigs.filter(
-            ({ key }) => getCapabilityItems(server, key).length > 0,
+            ({ key }) => !isDisabled && getCapabilityItems(server, key).length > 0,
           );
           const costMap = costMapForServer(server.name);
 
@@ -399,15 +400,15 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
               className="border border-[var(--hub-line)] rounded-lg bg-[var(--hub-surface)] hover:border-[var(--hub-ink-3)] hover:bg-[var(--hub-surface-hover)] transition-colors"
             >
               <div
-                className="flex items-center justify-between p-3 cursor-pointer rounded-lg transition-colors"
-                onClick={() => toggleServerExpanded(server.name)}
+                className={cn(
+                  'flex items-center justify-between p-3 rounded-lg transition-colors',
+                  !isDisabled && 'cursor-pointer',
+                )}
+                onClick={isDisabled ? undefined : () => toggleServerExpanded(server.name)}
               >
-                <div
-                  className="flex items-center space-x-3"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleServer(server.name);
-                  }}
+                <label
+                  className="flex cursor-pointer items-center space-x-3"
+                  onClick={(e) => e.stopPropagation()}
                 >
                   <input
                     type="checkbox"
@@ -418,10 +419,13 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                   <span className="font-medium text-[var(--hub-ink)] cursor-pointer select-none">
                     {server.name}
                   </span>
-                </div>
+                </label>
 
                 <div className="flex items-center space-x-3">
-                  {getServerSelectedCost(server) > 0 && (
+                  {isDisabled && (
+                    <span className="hub-status muted">{t('server.disabled')}</span>
+                  )}
+                  {!isDisabled && getServerSelectedCost(server) > 0 && (
                     <span className="text-sm text-[var(--hub-ink-3)] hub-mono" title={t('cost.estimate')}>
                       Σ {formatTokens(getServerSelectedCost(server))}
                     </span>
@@ -481,22 +485,28 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                           onChange={(event) => updateServerAlias(server.name, event.target.value)}
                           className="hub-input"
                         />
-                        <label className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)]">
-                          <input
-                            type="checkbox"
+                        <div className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)]">
+                          <Switch
+                            id={`preserve-tool-names-${server.name}`}
+                            size="compact"
                             checked={serverConfig.preserveToolNames === true}
-                            onChange={(event) =>
+                            onCheckedChange={(checked) =>
                               onChange(
                                 normalizedValue.map((config) =>
                                   config.name === server.name
-                                    ? { ...config, preserveToolNames: event.target.checked }
+                                    ? { ...config, preserveToolNames: checked }
                                     : config,
                                 ),
                               )
                             }
                           />
-                          {t('groups.preserveToolNames')}
-                        </label>
+                          <label
+                            htmlFor={`preserve-tool-names-${server.name}`}
+                            className="cursor-pointer"
+                          >
+                            {t('groups.preserveToolNames')}
+                          </label>
+                        </div>
                         <p className="text-xs text-[var(--hub-ink-3)]">
                           {t('groups.preserveToolNamesHint')}
                         </p>
@@ -660,7 +670,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
         })}
       </div>
 
-      {availableServers.length === 0 && (
+      {visibleServers.length === 0 && (
         <p className="text-[var(--hub-ink-3)] text-sm">{t('groups.noServerOptions')}</p>
       )}
     </div>

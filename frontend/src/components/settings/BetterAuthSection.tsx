@@ -6,6 +6,7 @@ import { PERMISSIONS } from '@/constants/permissions';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import type { BetterAuthConfig } from '@/contexts/settingsTypes';
+import { normalizeOidcLogoutRedirectUrl } from '../../../../src/utils/oidcLogoutRedirect.js';
 import {
   SettingsAlert,
   SettingsCard,
@@ -24,6 +25,16 @@ const parseCommaSeparated = (value: string): string[] =>
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 
+const getSuggestedLogoutRedirectUrl = (publicBaseUrl: string): string | undefined => {
+  const normalized = normalizeOidcLogoutRedirectUrl(publicBaseUrl);
+  if (!normalized) return undefined;
+
+  const base = new URL(normalized);
+  const login = new URL(base.origin);
+  login.pathname = `${base.pathname.replace(/\/+$/, '')}/login`;
+  return login.href;
+};
+
 interface BetterAuthSectionProps {
   highlightedSection?: string | null;
   onDirtyChange?: (sectionId: string, dirty: boolean) => void;
@@ -34,7 +45,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   onDirtyChange,
 }) => {
   const { t } = useTranslation();
-  const { betterAuthConfig, initialLoading } = useRuntimeSettings();
+  const { betterAuthConfig, installConfig, initialLoading } = useRuntimeSettings();
   const { isSectionSaving, updateBetterAuthConfigBatch } = useSettingsActions();
 
   const remoteForm = useMemo(
@@ -44,6 +55,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
       trustedOrigins: betterAuthConfig.trustedOrigins?.join(', ') || '',
       oidcProviderId: betterAuthConfig.providers.oidc.providerId || 'oidc',
       oidcDiscoveryUrl: betterAuthConfig.providers.oidc.discoveryUrl || '',
+      oidcLogoutRedirectUrl: betterAuthConfig.providers.oidc.logoutRedirectUrl,
       oidcScopes:
         betterAuthConfig.providers.oidc.scopes?.join(', ') || DEFAULT_OIDC_SCOPES.join(', '),
       oidcPrompt: betterAuthConfig.providers.oidc.prompt || '',
@@ -54,6 +66,10 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   const draft = useSettingsDraft(remoteForm);
   const saving = isSectionSaving('betterAuth');
   const busy = initialLoading || saving;
+  const suggestedLogoutRedirectUrl = getSuggestedLogoutRedirectUrl(installConfig.baseUrl);
+  const logoutRedirectUrl = draft.values.oidcLogoutRedirectUrl.trim();
+  const normalizedLogoutRedirectUrl = normalizeOidcLogoutRedirectUrl(logoutRedirectUrl);
+  const invalidLogoutRedirect = Boolean(logoutRedirectUrl && !normalizedLogoutRedirectUrl);
 
   useEffect(() => {
     onDirtyChange?.('better-auth', draft.dirty);
@@ -61,6 +77,8 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   }, [draft.dirty, onDirtyChange]);
 
   const handleSave = async () => {
+    if (invalidLogoutRedirect) return;
+
     const updates: Partial<BetterAuthConfig> = {};
     const normalizedBaseUrl = draft.values.baseUrl.trim();
     const normalizedBasePath = draft.values.basePath.trim() || '/api/auth/better';
@@ -87,6 +105,9 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
     }
     if (normalizedDiscoveryUrl !== (betterAuthConfig.providers.oidc.discoveryUrl || '')) {
       oidcUpdates.discoveryUrl = normalizedDiscoveryUrl;
+    }
+    if ((normalizedLogoutRedirectUrl || '') !== betterAuthConfig.providers.oidc.logoutRedirectUrl) {
+      oidcUpdates.logoutRedirectUrl = normalizedLogoutRedirectUrl || '';
     }
     if (normalizedScopes.join('|') !== betterAuthConfig.providers.oidc.scopes.join('|')) {
       oidcUpdates.scopes = normalizedScopes;
@@ -333,6 +354,45 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
               </SettingsRow>
             </div>
 
+            <SettingsRow
+              htmlFor="better-auth-oidc-logout-redirect-url"
+              label={t('settings.betterAuthOidcLogoutRedirectUrl')}
+              description={
+                <span id="better-auth-oidc-logout-redirect-description">
+                  {t('settings.betterAuthOidcLogoutRedirectUrlDescription')}
+                </span>
+              }
+              error={
+                invalidLogoutRedirect
+                  ? t('settings.betterAuthOidcLogoutRedirectUrlError')
+                  : undefined
+              }
+            >
+              <input
+                id="better-auth-oidc-logout-redirect-url"
+                type="url"
+                value={draft.values.oidcLogoutRedirectUrl}
+                onChange={(e) => draft.setField('oidcLogoutRedirectUrl', e.target.value)}
+                placeholder={suggestedLogoutRedirectUrl}
+                className={`${settingsInputClass} mono`}
+                aria-describedby="better-auth-oidc-logout-redirect-description"
+                aria-invalid={invalidLogoutRedirect}
+                disabled={busy}
+              />
+              {suggestedLogoutRedirectUrl && (
+                <button
+                  type="button"
+                  className="hub-btn mt-2"
+                  disabled={busy || logoutRedirectUrl === suggestedLogoutRedirectUrl}
+                  onClick={() =>
+                    draft.setField('oidcLogoutRedirectUrl', suggestedLogoutRedirectUrl)
+                  }
+                >
+                  {t('settings.betterAuthOidcUseSuggestedLogoutRedirectUrl')}
+                </button>
+              )}
+            </SettingsRow>
+
             <SettingsToggleRow
               id="better-auth-oidc-pkce"
               label={t('settings.betterAuthOidcPkce') || 'Enable PKCE'}
@@ -355,6 +415,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
           dirty={draft.dirty}
           saving={saving}
           disabled={initialLoading}
+          saveDisabled={invalidLogoutRedirect}
           onSave={handleSave}
           onDiscard={draft.discard}
         />

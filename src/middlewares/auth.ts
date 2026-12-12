@@ -6,6 +6,8 @@ import { BearerKey, SystemConfig } from '../types/index.js';
 import { getBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
 import { authenticateForwardAuthToken } from '../services/forwardAuthService.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
+import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
+import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
 import { getBearerTokenFromHeaders, getForwardAuthTokenFromHeaders } from '../utils/bearerAuth.js';
 import { logger } from '../utils/logger.js';
 
@@ -33,9 +35,9 @@ const validateBearerAuth = async (
   }
 
   const bearerKeyDao = getBearerKeyDao();
-  const enabledKeys = await bearerKeyDao.findEnabled();
+  const enabledKeys = (await bearerKeyDao.findEnabled()).filter((key) => !isBearerKeyExpired(key));
 
-  // If there are no enabled keys, bearer auth via static keys is disabled
+  // If there are no active (enabled and unexpired) keys, bearer auth via static keys is disabled
   if (enabledKeys.length === 0) {
     return null;
   }
@@ -63,6 +65,8 @@ const validateBearerAuth = async (
     return null;
   }
 
+  scheduleBearerKeyUsage(matchingKey.id);
+
   logger.log(
     `Bearer auth succeeded with key id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
   );
@@ -76,8 +80,9 @@ const checkReadonly = (req: Request): boolean => {
     return true;
   }
 
+  // req.path is relative to the `${basePath}/api` mount, so it never carries the base path.
   for (const path of readonlyAllowPaths) {
-    if (req.path.startsWith(defaultConfig.basePath + path)) {
+    if (req.path.startsWith(path)) {
       return true;
     }
   }
@@ -130,11 +135,17 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
   }
   if (forwardAuthResult.status === 'authenticated') {
     (req as any).user = {
+      ...(forwardAuthResult.user.id ? { id: forwardAuthResult.user.id } : {}),
       username: forwardAuthResult.user.username,
       isAdmin: forwardAuthResult.user.isAdmin || false,
+      ...(forwardAuthResult.user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: forwardAuthResult.user.userGroups,
     };
+    (req as any).authVia = 'forward-auth';
     (req as any).forwardAuthUser = forwardAuthResult.user;
+    if (forwardAuthResult.actor) {
+      (req as any).verifiedActor = forwardAuthResult.actor;
+    }
     next();
     return;
   }
@@ -154,6 +165,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       isAdmin: true,
       credentialEligible: false,
     };
+    (req as any).authVia = 'bearer';
     (req as any).bearerKey = matchingBearerKey;
     next();
     return;
@@ -164,10 +176,13 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
     const betterAuthUser = await resolveBetterAuthUserSafe(req);
     if (betterAuthUser) {
       (req as any).user = {
+        ...(betterAuthUser.id ? { id: betterAuthUser.id } : {}),
         username: betterAuthUser.username,
         isAdmin: betterAuthUser.isAdmin || false,
+        ...(betterAuthUser.allowStdioInstall ? { allowStdioInstall: true } : {}),
         userGroups: betterAuthUser.userGroups,
       };
+      (req as any).authVia = 'sso';
       next();
       return;
     }
@@ -180,6 +195,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
 
   if (!token && routingConfig.skipAuth && isDashboardApiRequest(req)) {
     (req as any).user = createSkipAuthUser();
+    (req as any).authVia = 'skip-auth';
     next();
     return;
   }
@@ -198,10 +214,13 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       return;
     }
     (req as any).user = {
+      ...(user.id ? { id: user.id } : {}),
       username: user.username,
       isAdmin: user.isAdmin || false,
+      ...(user.allowStdioInstall ? { allowStdioInstall: true } : {}),
       userGroups: user.userGroups,
     };
+    (req as any).authVia = 'jwt';
     next();
   } catch (error) {
     res.status(401).json({ success: false, message: 'Token is not valid' });

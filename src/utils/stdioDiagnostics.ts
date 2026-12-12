@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder';
 import { sanitizeStringForLogging } from './serialization.js';
 
 const STDERR_TAIL_LIMIT = 32_768;
@@ -42,14 +43,20 @@ export const observeStdioStderr = (
     }
   };
 
-  stderr.on('data', (data) => {
-    const chunk = data.toString();
+  // One decoder per stream, so a character split across chunks stays whole.
+  const decoder = new StringDecoder('utf8');
+  const append = (chunk: string): void => {
     state.rawTail = keepTail(state.rawTail + chunk);
     state.pendingLine = keepTail(state.pendingLine + chunk);
+  };
+
+  stderr.on('data', (data) => {
+    append(typeof data === 'string' ? data : decoder.write(data));
     flushCompleteLines();
   });
 
   stderr.on('end', () => {
+    append(decoder.end());
     if (state.pendingLine.length > 0) {
       logLine(sanitizeStringForLogging(state.pendingLine));
       state.pendingLine = '';

@@ -18,6 +18,12 @@ export interface UserDao extends BaseDao<IUser, string> {
   findByEmail(email: string): Promise<IUser | null>;
 
   /**
+   * Find every user whose email equals the given one, ignoring case. More than
+   * one result means the address is ambiguous and must not be used to link.
+   */
+  findAllByEmailInsensitive(email: string): Promise<IUser[]>;
+
+  /**
    * Find user by SSO user ID (Better Auth user.id, stable across email changes)
    */
   findBySsoUserId(ssoUserId: string): Promise<IUser | null>;
@@ -36,6 +42,7 @@ export interface UserDao extends BaseDao<IUser, string> {
     isAdmin?: boolean,
     email?: string,
     ssoUserId?: string,
+    allowStdioInstall?: boolean,
   ): Promise<IUser>;
 
   /**
@@ -111,6 +118,14 @@ export class UserDaoImpl extends JsonFileBaseDao implements UserDao {
     return users.find((user) => user.email === email) || null;
   }
 
+  async findAllByEmailInsensitive(email: string): Promise<IUser[]> {
+    const wanted = email.toLowerCase();
+    const users = await this.getAll();
+    return users.filter(
+      (user) => typeof user.email === 'string' && user.email.toLowerCase() === wanted,
+    );
+  }
+
   async findBySsoUserId(ssoUserId: string): Promise<IUser | null> {
     const users = await this.getAll();
     return users.find((user) => user.ssoUserId === ssoUserId) || null;
@@ -126,6 +141,7 @@ export class UserDaoImpl extends JsonFileBaseDao implements UserDao {
     isAdmin: boolean = false,
     email?: string,
     ssoUserId?: string,
+    allowStdioInstall: boolean = false,
   ): Promise<IUser> {
     // Hash outside the write lock: it is slow and needs no shared state.
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -148,6 +164,8 @@ export class UserDaoImpl extends JsonFileBaseDao implements UserDao {
         username,
         password: hashedPassword,
         isAdmin,
+        allowStdioInstall: Boolean(allowStdioInstall),
+        disabled: false,
         email,
         ssoUserId,
       };
@@ -211,7 +229,7 @@ export class UserDaoImpl extends JsonFileBaseDao implements UserDao {
 
   async validateCredentials(username: string, password: string): Promise<boolean> {
     const user = await this.findByUsername(username);
-    if (!user) {
+    if (!user || user.disabled) {
       return false;
     }
 

@@ -14,6 +14,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useGroupData } from '@/hooks/useGroupData';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { apiGet } from '@/utils/fetchInterceptor';
 import { cn } from '@/utils/cn';
@@ -32,6 +33,8 @@ import BearerKeysSection from '@/components/settings/BearerKeysSection';
 import OAuthServerSection from '@/components/settings/OAuthServerSection';
 import BetterAuthSection from '@/components/settings/BetterAuthSection';
 import UserRegistrationSection from '@/components/settings/UserRegistrationSection';
+import AdminMcpSection from '@/components/settings/AdminMcpSection';
+import McpEventsSection from '@/components/settings/McpEventsSection';
 import RoutingNetworkSection from '@/components/settings/RoutingNetworkSection';
 import SmartRoutingSection from '@/components/settings/SmartRoutingSection';
 import ToolResultCompressionSection from '@/components/settings/ToolResultCompressionSection';
@@ -53,7 +56,7 @@ const SettingsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { auth } = useAuth();
   const { allServers: servers } = useServerContext();
-  const { groups } = useGroupData();
+  const { groups } = useGroupData({ refreshOnMount: true });
   const {
     toolPolicies,
     nameSeparator,
@@ -69,11 +72,8 @@ const SettingsPage: React.FC = () => {
   } = useSettingsActions();
 
   const isAdmin = auth.user?.isAdmin === true;
-  const userPermissions = useMemo(() => auth.user?.permissions || [], [auth.user?.permissions]);
-  const access = useMemo(
-    () => ({ isAdmin, permissions: userPermissions }),
-    [isAdmin, userPermissions],
-  );
+  const { capabilities } = useCapabilities();
+  const access = useMemo(() => ({ isAdmin, capabilities }), [isAdmin, capabilities]);
 
   const visibleCategories = useMemo(() => getVisibleCategories(access), [access]);
 
@@ -392,6 +392,12 @@ const SettingsPage: React.FC = () => {
                 onDirtyChange={handleDirtyChange}
               />
               <UserRegistrationSection highlightedSection={highlightedSection} />
+              <AdminMcpSection highlightedSection={highlightedSection} />
+              <McpEventsSection
+                servers={servers}
+                highlighted={highlightedSection === 'mcp-events'}
+                onDirtyChange={handleDirtyChange}
+              />
             </div>
           )}
 

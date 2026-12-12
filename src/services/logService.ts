@@ -66,6 +66,13 @@ const levelColors = {
   debug: colors.cyan,
 };
 
+const singleLine = (value: string): string =>
+  value
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+
 // Maximum number of logs to keep in memory
 const MAX_LOGS = 1000;
 
@@ -114,6 +121,7 @@ class LogService {
   // Override console methods to capture logs
   private overrideConsole() {
     const originalConsoleLog = console.log;
+    const originalConsoleInfo = console.info;
     const originalConsoleError = console.error;
     const originalConsoleWarn = console.warn;
     const originalConsoleDebug = console.debug;
@@ -126,9 +134,9 @@ class LogService {
     ) => {
       const firstArg = args.length > 0 ? this.formatArgument(args[0]) : { text: '' };
       const remainingArgs = args.slice(1).map((arg) => this.formatArgument(arg).text);
-      const combinedMessage = [firstArg.text, ...remainingArgs].join(' ');
-      const source = firstArg.source || 'main';
-      const processId = firstArg.processId;
+      const combinedMessage = singleLine([firstArg.text, ...remainingArgs].join(' '));
+      const source = singleLine(firstArg.source || 'main');
+      const processId = firstArg.processId && singleLine(firstArg.processId);
       this.addLog(type, source, combinedMessage, processId);
       originalMethod.apply(console, [
         this.formatLogMessage(type, source, combinedMessage, processId),
@@ -137,6 +145,10 @@ class LogService {
 
     console.log = (...args: any[]) => {
       handleConsoleMethod('info', originalConsoleLog, ...args);
+    };
+
+    console.info = (...args: any[]) => {
+      handleConsoleMethod('info', originalConsoleInfo, ...args);
     };
 
     console.error = (...args: any[]) => {
@@ -162,13 +174,13 @@ class LogService {
     if (typeof arg === 'object') {
       if (arg instanceof Error) {
         try {
-          return { text: safeStringify(arg, 2) };
+          return { text: safeStringify(arg) };
         } catch (e) {
           return { text: arg.stack ?? `${arg.name}: ${arg.message}` };
         }
       }
       try {
-        return { text: safeStringify(arg, 2) };
+        return { text: safeStringify(arg) };
       } catch (e) {
         return { text: String(arg) };
       }
@@ -178,7 +190,7 @@ class LogService {
     const argStr = String(arg);
 
     // Check for patterns like [processId] [source] message or [processId] [source-processId] message
-    const structuredPattern = /^\s*\[([^\]]+)\]\s*\[([^\]]+)\]\s*(.*)/;
+    const structuredPattern = /^\s*\[([^\]]+)\]\s*\[([^\]]+)\][ \t]*([\s\S]*)/;
     const match = argStr.match(structuredPattern);
 
     if (match) {

@@ -1,4 +1,6 @@
+import { readServerValueKeys, SERVER_VALUE_FIELDS } from './serverValueVisibility.js';
 import { oauthServerMetadataSchema, validateAuthorizationRelay } from './oauthServerMetadata.js';
+import { validateAuthorizationParams } from './oauthAuthorizationParams.js';
 import { resolveUpstreamProtocolMode } from './mcpProtocol.js';
 import { validateCredentialTemplate } from './credentialTemplate.js';
 import { validateMaxBufferSize } from './stdioOptions.js';
@@ -12,7 +14,7 @@ import {
 // same name would be silently shadowed at list time and the staging tool
 // disabled (#1056, R12).
 import { STAGING_TOOL_PREFIX } from '../services/fileStaging/tools.js';
-import { ServerConfig } from '../types/index.js';
+import { ServerConfig, GraphQLOperationConfig } from '../types/index.js';
 import { logger } from './logger.js';
 
 const trimToUndefined = (value?: string): string | undefined => {
@@ -45,9 +47,110 @@ const normalizeStringArray = (value?: string[]): string[] | undefined => {
   return normalized.length > 0 ? normalized : undefined;
 };
 
+// Optional metadata links (#1495). Only absolute http(s) URLs are accepted so
+// the dashboard never renders a link that cannot open; anything else fails
+// loudly instead of being silently dropped like a free-form note.
+export const METADATA_URL_MAX_LENGTH = 2048;
+
+// `new URL("https:docs.example.com")` parses without a base, but the stored
+// string is not what the browser resolves: used as an href on an HTTPS page it
+// becomes "https://hub.example/docs.example.com". Demand the "//" so the value
+// we keep means the same thing wherever it is read back.
+const ABSOLUTE_METADATA_URL = /^https?:\/\//i;
+
+const normalizeMetadataUrl = (field: string, value: unknown): string | undefined => {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (typeof value !== 'string') {
+    throw new ServerConfigValidationError(`${field} must be a string URL`);
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  if (trimmed.length > METADATA_URL_MAX_LENGTH) {
+    throw new ServerConfigValidationError(
+      `${field} must be at most ${METADATA_URL_MAX_LENGTH} characters`,
+    );
+  }
+  if (!ABSOLUTE_METADATA_URL.test(trimmed)) {
+    throw new ServerConfigValidationError(`${field} must be an absolute http(s) URL`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new ServerConfigValidationError(`${field} must be an absolute http(s) URL`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ServerConfigValidationError(`${field} must be an absolute http(s) URL`);
+  }
+  if (!parsed.hostname) {
+    throw new ServerConfigValidationError(`${field} must be an absolute http(s) URL`);
+  }
+  return trimmed;
+};
+
+const warnedStoredMetadataUrls = new Set<string>();
+
+// Hand-edited settings are dropped per field instead of failing the whole read:
+// one bad URL must not make every server unreadable. The warning is deduplicated
+// per server and value so a repeatedly-read bad file logs once.
+export const readStoredMetadataUrl = (
+  serverName: string,
+  field: string,
+  value: unknown,
+): string | undefined => {
+  try {
+    return normalizeMetadataUrl(field, value);
+  } catch (error) {
+    const warningKey = `${serverName}\u0000${field}\u0000${JSON.stringify(value)}`;
+    if (!warnedStoredMetadataUrls.has(warningKey)) {
+      warnedStoredMetadataUrls.add(warningKey);
+      logger.warn(
+        `Ignoring invalid ${field} for server "${serverName}": ${
+          error instanceof Error ? error.message : 'invalid value'
+        }`,
+      );
+    }
+    return undefined;
+  }
+};
+
 export const SERVER_TAG_MAX_LENGTH = 64;
 
-const normalizeTagText = (tag: string): string => tag.trim().replace(/\s+/g, ' ');
+export const normalizeTagText = (tag: string): string => tag.trim().replace(/\s+/g, ' ');
+
+/**
+ * Normalize and deduplicate a tag list case-insensitively while preserving the
+ * first-seen display casing. Non-array inputs and non-string/empty entries are
+ * safely ignored for read/filter paths; strict persistence validation remains
+ * in `normalizeServerTags`.
+ */
+export const normalizeTagList = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') {
+      continue;
+    }
+    const tag = normalizeTagText(raw);
+    if (!tag) {
+      continue;
+    }
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(tag);
+    }
+  }
+  return tags;
+};
 
 export const normalizeServerTags = (value: unknown): string[] | undefined => {
   if (value === undefined || value === null) {
@@ -57,24 +160,14 @@ export const normalizeServerTags = (value: unknown): string[] | undefined => {
     throw new ServerConfigValidationError('tags must be an array of strings');
   }
 
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const raw of value as string[]) {
-    const tag = normalizeTagText(raw);
-    if (!tag) {
-      continue;
-    }
-    if (tag.length > SERVER_TAG_MAX_LENGTH) {
+  for (const raw of value) {
+    if (normalizeTagText(raw).length > SERVER_TAG_MAX_LENGTH) {
       throw new ServerConfigValidationError(
         `tags must be at most ${SERVER_TAG_MAX_LENGTH} characters`,
       );
     }
-    const key = tag.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      tags.push(tag);
-    }
   }
+  const tags = normalizeTagList(value);
   return tags.length > 0 ? tags : undefined;
 };
 
@@ -234,6 +327,8 @@ export const normalizeOAuth = (
   }
 
   const normalized: NonNullable<ServerConfig['oauth']> = {};
+  const authorizationParams = validateAuthorizationParams(oauth.authorizationParams);
+  if (authorizationParams) normalized.authorizationParams = authorizationParams;
 
   if (oauth.identityMode !== undefined) {
     if (!['shared', 'personal'].includes(oauth.identityMode))
@@ -281,6 +376,11 @@ export const normalizeOAuth = (
   const scopes = normalizeOAuthScopes(oauth.scopes);
 
   if (clientId) normalized.clientId = clientId;
+  // clientIdIsMetadataDocument is deliberately absent from this whitelist: it is
+  // runtime state MCPHub writes about its own client, never a declaration, so an
+  // incoming payload may not assert it. A full-config write over an existing
+  // server carries it from the stored side instead - see
+  // applyStoredMetadataDocumentMarker below.
   if (clientSecret) normalized.clientSecret = clientSecret;
   if (scopes !== undefined) normalized.scopes = scopes;
   if (accessToken) normalized.accessToken = accessToken;
@@ -363,6 +463,71 @@ const normalizeOpenApi = (
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 };
 
+const normalizeGraphQl = (
+  graphql?: ServerConfig['graphql'],
+): ServerConfig['graphql'] | undefined => {
+  if (!graphql) {
+    return undefined;
+  }
+
+  const normalized: NonNullable<ServerConfig['graphql']> = {};
+
+  const schema = trimToUndefined(graphql.schema);
+  const schemaPath = trimToUndefined(graphql.schemaPath);
+  const root = trimToUndefined(graphql.root);
+  const passthroughHeaders = normalizeStringArray(graphql.passthroughHeaders);
+
+  if (schema) {
+    normalized.schema = schema;
+  }
+
+  if (schemaPath) {
+    normalized.schemaPath = schemaPath;
+  }
+
+  if (root) {
+    normalized.root = root;
+  }
+
+  if (graphql.security) {
+    normalized.security = graphql.security;
+  }
+
+  if (passthroughHeaders) {
+    normalized.passthroughHeaders = passthroughHeaders;
+  }
+
+  // An entry that names neither a document nor a path is not an operation; it is
+  // dropped here so the client reports "exactly one of" against what was stored
+  // rather than against an empty placeholder.
+  const operations = Array.isArray(graphql.operations)
+    ? graphql.operations
+        .map((operation) => {
+          const entry: GraphQLOperationConfig = {};
+          const document = trimToUndefined(operation?.document);
+          const operationPath = trimToUndefined(operation?.path);
+          const description = trimToUndefined(operation?.description);
+          if (document) {
+            entry.document = document;
+          }
+          if (operationPath) {
+            entry.path = operationPath;
+          }
+          if (description) {
+            entry.description = description;
+          }
+          return entry;
+        })
+        .filter((entry) => Object.keys(entry).length > 0)
+    : undefined;
+
+  if (operations?.length) {
+    normalized.operations = operations;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+};
+
 const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']> | undefined => {
   if (config.type) {
     return config.type;
@@ -370,6 +535,10 @@ const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']
 
   if (config.openapi?.url || config.openapi?.schema) {
     return 'openapi';
+  }
+
+  if (config.graphql?.schema || config.graphql?.schemaPath || config.graphql?.operations?.length) {
+    return 'graphql';
   }
 
   if (config.url) {
@@ -386,8 +555,7 @@ const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']
 type ToolConfig = NonNullable<ServerConfig['tools']>[string];
 
 /**
- * Normalize one tool config entry, preserving every field other than
- * `fileStaging` verbatim. Throws a ServerConfigValidationError when the entry
+ * Normalize one tool config entry. Throws a ServerConfigValidationError when the entry
  * is malformed, when its key claims the hub's reserved staging namespace
  * (#1056, R12), or when its staging params collide with hidden params.
  *
@@ -407,6 +575,12 @@ export const normalizeToolConfig = (key: string, tool: unknown): ToolConfig => {
     throw new ServerConfigValidationError(`tools.${key} must be an object`);
   }
   const entry = tool as ToolConfig;
+  if (
+    entry.disableResultCompression !== undefined &&
+    typeof entry.disableResultCompression !== 'boolean'
+  ) {
+    throw new ServerConfigValidationError(`tools.${key}.disableResultCompression must be a boolean`);
+  }
   const fileStaging = normalizeToolFileStaging(entry.fileStaging, key);
   if (fileStaging?.enabled) {
     const declared = [...(fileStaging.inputParams ?? []), ...(fileStaging.outputParams ?? [])];
@@ -442,11 +616,52 @@ const normalizeToolsConfig = (
   return normalized;
 };
 
+/**
+ * Carry `oauth.clientIdIsMetadataDocument` from the stored server config onto a
+ * full-config write, for as long as it still describes the same client ID.
+ *
+ * The marker says that `oauth.clientId` is the Client ID Metadata Document URL
+ * MCPHub published for itself, which the provider re-derives instead of
+ * presenting once the installation stops serving that document. Operator-facing
+ * payloads do not carry it - the dashboard rebuilds `oauth` from its own
+ * whitelist - and a write replaces the stored `oauth` wholesale, so without this
+ * any edit of the server would leave the hub's own document URL behind as what
+ * looks like a statically configured client: never re-derived, and flagged to the
+ * user as a `clientId` to remove.
+ *
+ * The stored side is the only source. An incoming marker is always discarded
+ * first, so changing `clientId` - or asserting the marker for a client the hub
+ * did not publish - cannot inherit it.
+ */
+export const applyStoredMetadataDocumentMarker = (
+  config: ServerConfig,
+  stored?: ServerConfig,
+): ServerConfig => {
+  if (!config.oauth) {
+    return config;
+  }
+
+  delete config.oauth.clientIdIsMetadataDocument;
+
+  const storedClientId = stored?.oauth?.clientId;
+  if (
+    stored?.oauth?.clientIdIsMetadataDocument === true &&
+    storedClientId !== undefined &&
+    config.oauth.clientId === storedClientId
+  ) {
+    config.oauth.clientIdIsMetadataDocument = true;
+  }
+
+  return config;
+};
+
 export const normalizeServerConfigForPersistence = (config: ServerConfig): ServerConfig => {
   const normalizedType = inferServerType(config);
   resolveUpstreamProtocolMode({ ...config, type: normalizedType });
   const description = trimToUndefined(config.description);
   const tags = normalizeServerTags(config.tags);
+  const repositoryUrl = normalizeMetadataUrl('repositoryUrl', config.repositoryUrl);
+  const documentationUrl = normalizeMetadataUrl('documentationUrl', config.documentationUrl);
   const owner = trimToUndefined(config.owner) ?? config.owner;
   const url = trimToUndefined(config.url);
   const command = trimToUndefined(config.command);
@@ -461,6 +676,16 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   );
   const oauth = normalizeOAuth(config.oauth);
   if (
+    oauth?.authorizationParams &&
+    normalizedType !== 'sse' &&
+    normalizedType !== 'streamable-http' &&
+    !(normalizedType === 'openapi' && oauth.identityMode === 'personal')
+  ) {
+    throw new ServerConfigValidationError(
+      'oauth.authorizationParams requires HTTP MCP or personal OpenAPI OAuth',
+    );
+  }
+  if (
     oauth?.identityMode === 'personal' &&
     (!['sse', 'streamable-http', 'openapi'].includes(normalizedType || '') ||
       oauth.accessToken ||
@@ -473,6 +698,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     );
   }
   const openapi = normalizeOpenApi(config.openapi);
+  const graphql = normalizeGraphQl(config.graphql);
   if (normalizedType === 'openapi' && oauth?.identityMode === 'personal') {
     if (
       !oauth.clientId ||
@@ -517,6 +743,8 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     credentialTemplate: validateCredentialTemplate({ ...config, type: normalizedType }),
     description,
     tags,
+    repositoryUrl,
+    documentationUrl,
     owner,
     visibility,
     sharedWithUsers,
@@ -546,6 +774,25 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   // Runtime-only fields surfaced on the API response (npx/uvx package version
   // and update hint, #1166) must never be persisted into the config blob, even
   // if a client round-trips the fetched config verbatim.
+  const responseFields = normalized as ServerConfig & {
+    hiddenValues?: unknown;
+    retainValues?: unknown;
+    removeValues?: unknown;
+    expectedVisibleValues?: unknown;
+  };
+  delete responseFields.hiddenValues;
+  delete responseFields.retainValues;
+  delete responseFields.removeValues;
+  delete responseFields.expectedVisibleValues;
+  const visibleValues = readServerValueKeys(config.visibleValues ?? undefined);
+  for (const field of SERVER_VALUE_FIELDS) {
+    const keys = visibleValues[field]?.filter((key) =>
+      Object.prototype.hasOwnProperty.call((field === 'env' ? env : headers) ?? {}, key),
+    );
+    if (keys?.length) visibleValues[field] = keys;
+    else delete visibleValues[field];
+  }
+  if (config.visibleValues !== undefined) normalized.visibleValues = visibleValues;
   delete (normalized as unknown as Record<string, unknown>).packageVersion;
   delete (normalized as unknown as Record<string, unknown>).latestVersion;
   delete (normalized as unknown as Record<string, unknown>).updateAvailable;
@@ -575,6 +822,21 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     return normalized;
   }
 
+  if (normalizedType === 'graphql') {
+    normalized.url = url;
+    normalized.command = undefined;
+    normalized.args = undefined;
+    normalized.env = undefined;
+    normalized.headers = headers;
+    normalized.passthroughHeaders = undefined;
+    normalized.oauth = undefined;
+    normalized.enableKeepAlive = undefined;
+    normalized.keepAliveInterval = undefined;
+    normalized.openapi = undefined;
+    normalized.graphql = graphql;
+    return normalized;
+  }
+
   if (normalizedType === 'sse' || normalizedType === 'streamable-http') {
     const keepAliveEnabled = config.enableKeepAlive === true;
 
@@ -601,6 +863,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   normalized.enableKeepAlive = undefined;
   normalized.keepAliveInterval = undefined;
   normalized.openapi = undefined;
+  normalized.graphql = undefined;
 
   return normalized;
 };

@@ -78,4 +78,29 @@ describe('server configuration installation permissions', () => {
       isPrivilegedServerConfig(config),
     );
   });
+
+  it('allows stdio for users with allowStdioInstall while keeping admin-only options restricted', () => {
+    const trustedUser = { isAdmin: false, allowStdioInstall: true };
+    expect(getServerConfigPermissionError({ type: 'stdio', command: 'npx' }, trustedUser)).toBeNull();
+    expect(
+      getServerConfigPermissionError(
+        {
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          oauth: { allowInsecureTokenEndpoint: true },
+        },
+        trustedUser,
+      ),
+    ).toBe('server.httpOAuthRequiresAdmin');
+    expect(
+      getServerConfigPermissionError(
+        {
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          oauth: { authorizationRelay: { allowedRedirectOrigins: ['https://login.example.com'] } },
+        },
+        trustedUser,
+      ),
+    ).toBe('server.oauth.relayRequiresAdmin');
+  });
 });

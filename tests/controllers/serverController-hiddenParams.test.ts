@@ -1,9 +1,9 @@
 /**
- * The hidden-params endpoint drives the live config, like toggleTool, so the
- * next call already drops a hidden argument without a reconnect.
+ * Per-tool settings update the live configuration used by the next tool call.
  */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { Request, Response } from 'express';
+import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
 
 const toolsStore: Record<string, Record<string, any>> = {
   firecrawl: {},
@@ -113,9 +113,6 @@ jest.mock('../../src/services/activityLoggingService.js', () => ({
     logToolCall: jest.fn().mockResolvedValue(undefined),
   })),
 }));
-jest.mock('../../src/services/toolResultCompressionService.js', () => ({
-  maybeCompressToolResult: jest.fn((r: any) => r),
-}));
 jest.mock('../../src/services/keepAliveService.js', () => ({
   setupClientKeepAlive: jest.fn().mockResolvedValue(undefined),
 }));
@@ -185,6 +182,7 @@ import {
   toggleTool,
   updateToolDescription,
   updateToolHiddenParams,
+  updateToolResultCompression,
 } from '../../src/controllers/serverController.js';
 import * as mcpService from '../../src/services/mcpService.js';
 
@@ -213,7 +211,7 @@ const scrapeSchema = {
   required: ['url'],
 };
 
-describe('updateToolHiddenParams', () => {
+describe('per-tool settings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     toolsStore.firecrawl = {};
@@ -233,6 +231,74 @@ describe('updateToolHiddenParams', () => {
         config: { tools: {} } as any,
       } as any,
     ]);
+  });
+
+  afterEach(() => setCachedSystemConfig(null));
+
+  it('updates compression for the next call and preserves other settings on the same tool', async () => {
+    toolsStore.firecrawl = { scrape: { enabled: true, description: 'Short.' } };
+    setCachedSystemConfig({
+      toolResultCompression: { enabled: true, minTokens: 1, maxOutputTokens: 160, strategy: 'json' },
+    });
+    const upstream = {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            items: Array.from({ length: 39 }, (_, id) => ({
+              id,
+              title: `Checklist item ${id} with a long description`,
+            })),
+          }),
+        },
+      ],
+    };
+    mockCallTool.mockResolvedValueOnce(upstream).mockResolvedValueOnce(upstream);
+    const callTool = () =>
+      mcpService.handleCallToolRequest(
+        { params: { name: 'firecrawl-scrape', arguments: { url: 'u' } } },
+        { sessionId: 'session-1' },
+      );
+
+    const res = mockRes();
+    await updateToolResultCompression(
+      request('firecrawl-scrape', { disableResultCompression: true }),
+      res,
+    );
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      data: { disableResultCompression: true },
+    });
+    expect(toolsStore.firecrawl).toEqual({
+      scrape: { enabled: true, description: 'Short.', disableResultCompression: true },
+    });
+    await expect(callTool()).resolves.toEqual(upstream);
+
+    await updateToolResultCompression(
+      request('firecrawl-scrape', { disableResultCompression: false }),
+      mockRes(),
+    );
+    await expect(callTool()).resolves.toMatchObject({
+      content: [{ text: expect.stringContaining('omitted_items=') }],
+    });
+  });
+
+  it('rejects compression writes from non-owners and non-boolean settings', async () => {
+    const invalid = mockRes();
+    await updateToolResultCompression(
+      request('firecrawl-scrape', { disableResultCompression: 'true' }),
+      invalid,
+    );
+    expect(invalid.status).toHaveBeenCalledWith(400);
+
+    const forbidden = mockRes();
+    const nonOwner = {
+      ...request('firecrawl-scrape', { disableResultCompression: true }),
+      user: { username: 'viewer' },
+    } as unknown as Request;
+    await updateToolResultCompression(nonOwner, forbidden);
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+    expect(controllerServerDao.updateTools).not.toHaveBeenCalled();
   });
 
   it('stores the list and drops the argument from the very next call', async () => {
@@ -442,5 +508,49 @@ describe('updateToolHiddenParams', () => {
       name: 'firecrawl-scrape',
       arguments: { url: 'u', alexandria: {} },
     });
+  });
+
+  it('rejects hiding a parameter that is actively declared for file staging', async () => {
+    toolsStore.firecrawl = {
+      scrape: {
+        enabled: true,
+        fileStaging: { enabled: true, inputParams: ['profile'] },
+      },
+    };
+    const res = mockRes();
+
+    await updateToolHiddenParams(
+      request('firecrawl-scrape', { hiddenParams: ['profile'] }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        message: expect.stringContaining('cannot also be hidden'),
+      }),
+    );
+    expect(controllerServerDao.updateTools).not.toHaveBeenCalled();
+  });
+
+  it('allows hiding a parameter when file staging is disabled on the tool', async () => {
+    toolsStore.firecrawl = {
+      scrape: {
+        enabled: true,
+        fileStaging: { enabled: false, inputParams: ['profile'] },
+      },
+    };
+    const res = mockRes();
+
+    await updateToolHiddenParams(
+      request('firecrawl-scrape', { hiddenParams: ['profile'] }),
+      res,
+    );
+
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true, data: { hiddenParams: ['profile'] } }),
+    );
+    expect(controllerServerDao.updateTools).toHaveBeenCalledTimes(1);
   });
 });

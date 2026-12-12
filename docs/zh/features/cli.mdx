@@ -55,6 +55,8 @@ mcphub config list
 | `--json` | 输出 JSON 而非人类可读表格 |
 | `--debug` | 出错时打印堆栈 |
 
+全局参数可以写在命令之前或之后。有两个子命令定义了同名参数，写在这些子命令之后的参数归子命令所有：`servers add <name> --url <url>` 设置新 server 的 URL，`config set-token <token> --bearer` 保存 bearer key。如需在 `servers add` 时覆盖 hub URL，请把 `--url` 写在 `servers` 之前。
+
 ## 子命令
 
 ### `servers`
@@ -142,6 +144,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 `call` 的路由优先级：`--smart` > `--server <name>` > `--group <name>` > 默认（`$smart`）。三种最终都走 `/mcp/<slug>` 同一个端点；`--server` 是和 `tools list`/`tools get` 输出天然对齐的写法。
 
+未使用 `--params-json` 时，每个工具位置参数都必须采用 `key=value` 格式。如果参数格式错误，CLI 会提示用法错误，而不会调用工具。
+
 `key=value` 强转规则：
 
 | 形式 | 结果 |
@@ -149,10 +153,14 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 | `n=42`、`f=1.5` | 数字 |
 | `b=true`、`b=false` | 布尔 |
 | `x=null` | `null` |
-| `obj={"a":1}`、`arr=[1,2]` | JSON 解析 |
+| `obj='{"a":1}'`、`arr='[1,2]'` | JSON 解析 |
 | `payload=@./body.json` | 从文件加载 JSON |
 | `phone=0123` | 保留为字符串 `"0123"`（保护前导零） |
+| `id=12345678901234567890`、`x=1e400`、`x=1e-400` | 保留为字符串，因为发送的 JSON 数字与输入不一致（大整数会被舍入或以不同的数字序列化，上溢会被发送为 `null`，下溢会变成 `0`） |
+| `v='"42"'` | 字符串 `"42"`（显式 JSON 字符串） |
 | 其他 | 字符串 |
+
+上表按 POSIX shell 中的输入形式书写。shell 会在 `mcphub` 收到参数前去掉未转义的引号，因此 `v="42"` 实际收到的是 `v=42`（数字 `42`），`obj={"a":1}` 实际收到的是 `obj={a:1}`（不是合法 JSON，因此按字符串处理）。JSON 和显式字符串请用单引号包裹，或转义双引号（`v=\"42\"`）。
 
 `--no-coerce` 强制所有值按字符串处理。
 
@@ -193,7 +201,7 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 
 - `--type` 选择安装方式（`npm`、`docker`、`uvx`、`pip`、`binary`）。不指定则由 hub 选第一个可用；指定但不存在时 CLI 会列出可用类型。
 - `--env KEY=VAL`（可重复）注入环境变量——预声明的键和新增的键都会合并进最终 `env`。
-- `--to file` 采用原子写（临时文件 + rename），中断不会破坏客户端配置。
+- `--to file` 采用原子写（临时文件 + rename），中断不会破坏客户端配置。已有文件会保留原权限，`0600` 的配置不会变为其他用户可读。
 
 ## 退出码
 

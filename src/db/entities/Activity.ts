@@ -12,6 +12,7 @@ import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, Index } from 
 @Index(['username'])
 @Index(['keyId'])
 @Index(['timestamp'])
+@Index('idx_activities_owner_timestamp', ['ownerId', 'timestamp'])
 export class Activity {
   @Column({ type: 'simple-json', nullable: true })
   policy?: import('../../types/index.js').ToolPolicyAudit;
@@ -45,6 +46,9 @@ export class Activity {
 
   @Column({ type: 'varchar', length: 255, nullable: true, name: 'username' })
   username?: string;
+
+  @Column({ type: 'uuid', nullable: true, name: 'owner_id' })
+  ownerId?: string;
 
   @Column({ type: 'varchar', length: 255, nullable: true, name: 'key_id' })
   keyId?: string;

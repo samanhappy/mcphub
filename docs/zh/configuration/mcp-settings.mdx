@@ -59,7 +59,9 @@ MCPHub 使用几个配置文件：
       "env": {
         "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}",
         "SLACK_TEAM_ID": "${SLACK_TEAM_ID}"
-      }
+      },
+      "repositoryUrl": "https://github.com/modelcontextprotocol/servers",
+      "documentationUrl": "https://github.com/modelcontextprotocol/servers-archived/blob/main/src/slack/README.md"
     }
   }
 }
@@ -87,19 +89,31 @@ MCPHub 使用几个配置文件：
 | `stdio`        | string  | `pipe`          | stdio 配置         |
 | `perSessionClient` | boolean | `false`     | 为每个下游 MCP 会话创建独立的上游客户端，而不是在所有会话间共享同一个连接。适用于 Playwright 等有状态服务器。参见[会话级客户端隔离](#会话级客户端隔离有状态服务器)。 |
 
+### 服务元数据链接
+
+仪表盘服务器卡片可以显示该服务器的源码仓库和文档入口（[#1495](https://github.com/samanhappy/mcphub/issues/1495)），方便在服务器变多后回查用途与更新日志。两个字段都只用于导航，不参与连接、MCP 端点或分组：
+
+| 字段 | 类型 | 默认值 | 描述 |
+| ---- | ---- | ------ | ---- |
+| `repositoryUrl` | string | 无 | 源码仓库的绝对 `http(s)` URL。 |
+| `documentationUrl` | string | 无 | 文档站点的绝对 `http(s)` URL。 |
+
+非 `http(s)`、无法解析或超过 2048 字符的链接会在保存/导入时被拒绝；未配置时不渲染任何元素，服务器卡片高度不变。若使用 `DB_SYNCHRONIZE=false`，升级前请先执行 `docs/migrations/0011-server-metadata-links.sql`。
+
 ### `type: "openapi"`
 
 | 字段 | 类型 | 必需 | 描述 |
 | ---- | ---- | ---- | ---- |
 | `openapi.url` | string | `url`/`schema` 二选一 | MCPHub 将下载的 OpenAPI 文档 URL。 |
 | `openapi.schema` | object | `url`/`schema` 二选一 | 内联的 OpenAPI 文档。 |
-| `headers` | object | 否 | 应用于所有出站请求的静态请求头，包括文档下载本身。 |
+| `openapi.specSecurity` | object | 否 | 下载规范文档时使用的认证。省略时沿用 API 认证，公开文档可设置为 `{ "type": "none" }`。 |
+| `headers` | object | 否 | 应用于出站请求的静态请求头。设置 `specSecurity.type: "none"` 时，下载规范文档会跳过这些请求头。 |
 | `openapi.passthroughHeaders` | string[] | 否 | 从调用方转发到上游的请求头名称。 |
 
 每个字段的权威定义见 [src/types/index.ts](src/types/index.ts) 中的 `ServerConfig` 类型；如需此处未描述的行为，请查阅该类型。
 
 <Note>
-受保护的 `openapi.url` 会通过 MCPHub 的已认证客户端下载，因此配置的 `headers` 与 OpenAPI `security` 凭证（HTTP Basic/Bearer、API Key、OAuth2 令牌）会用于该次拉取的认证。凭证仅作用于文档所在源，不会转发给外部 `$ref` 解析或跨源重定向。若受保护的文档引用了同样需要认证的外部 `$ref`，请改用 `openapi.schema` 内联文档。
+如果规范文档公开但 API 需要认证，请在 **认证与安全 → 规范文档下载** 中选择 **无**。下载时会跳过 API 凭据和静态请求头。选择 **沿用 API 认证** 可共用 API 凭据，也可选择其他认证类型为文档单独配置凭据。外部 `$ref` 的获取不带凭据，且下载禁用重定向。若文档引用了需要认证的外部 `$ref`，请使用 `openapi.schema` 内联文档。
 </Note>
 
 #### OpenAPI 个人 OAuth
@@ -122,6 +136,48 @@ MCPHub 按用户保存令牌，在令牌过期时刷新，或在上游返回 401
   }
 }
 ```
+
+### `type: "graphql"`
+
+将一组预先定义的 GraphQL **查询**操作暴露为 MCP 工具（[#1657](https://github.com/samanhappy/mcphub/issues/1657)）。与 `openapi` 不同，运行时不会做任何发现：schema 与每个操作都来自配置，因此整套工具在首次请求前就能完成校验。
+
+| 字段 | 类型 | 必需 | 描述 |
+| ---- | ---- | ---- | ---- |
+| `url` | string | 是 | GraphQL 端点 URL，使用与其他服务器类型相同的出站 URL 校验。 |
+| `graphql.schema` | string | `schema`/`schemaPath` 二选一 | 用于校验操作的内联 schema 文档（SDL）。 |
+| `graphql.schemaPath` | string | `schema`/`schemaPath` 二选一 | schema 文档路径，在 `graphql.root` 内解析。 |
+| `graphql.root` | string | 使用任一 `path` 时必需 | `schemaPath` 与操作路径的目录边界。通过 `..` 或符号链接解析到该目录之外的路径会被拒绝。 |
+| `graphql.operations` | object[] | 是 | 预定义操作。每个条目在 `document`（内联）与 `path`（`graphql.root` 内的文件）中二选一，并可附加 `description`。 |
+| `graphql.security` | object | 否 | 端点认证：`none`、`apiKey`、`http`、`oauth2` 或 `openIdConnect`，结构与 `openapi.security` 相同。 |
+| `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。仅管理员可用。 |
+| `headers` | object | 否 | 应用于出站请求的静态请求头。 |
+
+每个操作必须是具名查询，mutation 与 subscription 会被拒绝。操作名即工具名，`graphql.operations[].description` 可覆盖生成的描述。变量类型、可空性与默认值由操作和 schema 推导：可空变量生成 `anyOf: [T, { "type": "null" }]`，枚举与输入对象会被内联，工具 schema 无需解析 `$ref`，无法用 JSON Schema 表达的输入类型会让服务器失败并提示 `Unsupported input type '<name>'`。自定义标量没有 JSON Schema 表示，因此接受任意值并产生一条警告。递归输入类型无法有限展开，因此其递归成员会变成接受任意值的无约束 schema。
+
+从本地文件读取文档要求服务器归属管理员。仪表盘会对其他用户禁用 **文件路径** 来源，配置与连接两个阶段都会拒绝非管理员服务器的路径。
+
+工具调用会向 `url` 发送 `{ query, variables, operationName }`，并以 JSON 文本返回原始响应体。GraphQL 在响应体中报告应用层错误，有时仍返回 HTTP 200，因此 `errors` 数组非空的响应会带上 `isError: true` 返回，并以 `error` 状态记录日志。于是部分成功（`data` 加 `errors`）会被报告为错误而不是成功，调用方依然能拿到完整响应体。
+
+```json
+{
+  "type": "graphql",
+  "url": "https://api.example.com/graphql",
+  "graphql": {
+    "schema": "type Query { customer(id: ID!): Customer }\ntype Customer { id: ID! name: String }",
+    "operations": [
+      { "document": "query FindCustomer($id: ID!) { customer(id: $id) { id name } }" }
+    ]
+  }
+}
+```
+
+### 已保存的环境变量与请求头
+
+已保存的 `env` 和 `headers` 值默认隐藏，对管理员同样适用。可在服务器编辑表单中逐项开启 **可显示**，保存并重新打开编辑表单即可查看该值。编辑其他字段会保留已保存的值，删除条目会移除该值。在配置文件中，可通过 `visibleValues` 下的 `env` 和 `headers` 键名数组指定允许显示的条目。
+
+配置导出保留隐藏条目的键名，模板导出为有权读取配置的用户保留独立的变量引用，隐藏的字面值使用新的占位符。迁移需要全部原值时，请使用存储层备份。此设置控制回显，数据库和配置文件副本仍包含已保存的值。
+
+使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署需在升级前执行 `docs/migrations/0016-server-value-visibility.sql`。
 
 ## 常见 MCP 服务器示例
 
@@ -209,7 +265,10 @@ MCP 自身的 `--isolated` 标志不同，后者控制 Playwright 侧的浏览�
 
 Streamable HTTP 上游默认使用 `protocolNegotiation: "auto"`，先探测
 `server/discover`，支持时使用新版无状态 HTTP，否则按 SDK 规则回退旧版握手。
-HTTP 探测超时、网络故障和认证失败可能使连接失败，而不是回退。
+若探测没有给出上游协议结论（HTTP 5xx 响应、网络故障或探测期间连接被关闭），MCPHub 会在
+新连接上重试旧版握手，使这类服务器能够连上，而不是每次尝试都失败。
+HTTP 探测超时仍会使连接失败，因为 SDK 将超时报告为请求超时而非协议失败；
+探测被 HTTP 401 或 403 拒绝属于认证问题而非协议结论，连接同样失败，且不会发送旧版握手。
 已知只支持旧版的端点可跳过探测：
 
 ```json
@@ -612,6 +671,27 @@ MCPHub 在启动和重新加载时验证配置：
 }
 ```
 
+## 管理 MCP 端点
+
+`systemConfig.adminMcp` 控制 `/mcp-admin` 上的[管理 MCP 端点](/zh/features/admin-mcp)，让智能体可以通过 MCP 管理此 Hub。可在 **设置 → 访问与认证 → 管理 MCP 端点** 中管理。
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": false,
+      "readOnly": true
+    }
+  }
+}
+```
+
+- `enabled` 默认为 `false`；关闭时该路由返回 `404`。`MCPHUB_ADMIN_MCP` 优先于此设置。
+- `readOnly` 默认为 `true`：只列出并允许调用读取类工具。
+- 该端点上的 `update_system_config` 不能修改 `adminMcp` 本身，也不能修改任何认证、路由或网络设置。
+
+使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署需在升级前执行 `docs/migrations/0019-admin-mcp.sql`。
+
 ## 工具结果压缩
 
 MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文本结果。它适合处理大型日志、diff、搜索输出、JSON 数组或长文本，避免这些内容占用过多模型上下文。
@@ -649,6 +729,8 @@ MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文�
 ```
 
 活动日志仍记录上游工具的原始输出，压缩只发生在返回 MCP 客户端之前，因此运维人员仍可在 MCPHub 中查看完整结果。
+
+工具默认继承全局设置。要保留某个工具的完整响应，请在 **服务器 → 工具** 中展开该工具并开启 **跳过结果压缩**。在 `mcp_settings.json` 中，可以为工具设置 `disableResultCompression: true`，例如在 KeepIT-MCP 服务器下配置 `"tools": { "get_note": { "enabled": true, "disableResultCompression": true } }`。省略此字段或设为 `false` 时，工具将继承全局设置。
 
 ## 最佳实践
 
@@ -874,7 +956,7 @@ ls -la /path/to/server
 
 文件模式将快照保存在设置文件旁的 `<settings-path>.capabilities.json`，容器替换后仍要保留快照时，请将该目录挂载到持久化存储。数据库模式使用 `capability_snapshots`表。快照不进入设置导出，也不包含启动配置或凭据；但工具定义可能包含上游私有元数据，请按运行时数据的要求保护其存储。
 
-服务器列表和详情 API 提供 `capabilityCache.state`（`fresh`、`stale`、`missing`）及可用时的 `capabilityCache.capturedAt`。`fresh` 表示配置匹配的历史发现结果，不保证上游此刻未发生变化。启动配置、子进程实际环境或个人凭据绑定变更会让快照失效。每次列举工具仍重新应用当前权限及服务器、分组的工具配置。个人快照按认证用户隔离，读取时仍要求有效的凭据绑定和当前服务器访问权限。
+服务器列表和详情 API 提供 `capabilityCache.state`（`fresh`、`stale`、`missing`）及可用时的 `capabilityCache.capturedAt`。`fresh` 表示配置匹配的历史发现结果，不保证上游此刻未发生变化。启动配置、子进程实际环境或个人凭据绑定变更会让快照失效。容器每次重建都会改变继承的 `HOSTNAME`，因此它不参与比对；除非服务器在 `env.HOSTNAME` 中显式设置，或在启动配置中引用 `${HOSTNAME}` / `$HOSTNAME`。每次列举工具仍重新应用当前权限及服务器、分组的工具配置。个人快照按认证用户隔离，读取时仍要求有效的凭据绑定和当前服务器访问权限。
 
 快照缺失或不兼容时沿用实时发现流程：共享 stdio 服务器在启动时预发现，个人服务器在首次认证使用时发现。不增加全量后台刷新。配置不变时，上游包更新或外部权限变化需要等下次真实连接才能被发现。本阶段不持久化提示词和资源；个人服务器的提示词、资源请求仍连接真实上游。
 

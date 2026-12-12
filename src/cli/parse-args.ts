@@ -10,6 +10,32 @@ const BOOLEAN_GLOBALS = new Set(['--bearer', '--json', '--debug']);
 
 const VALUED_GLOBALS = new Set(['--url', '--token', '--profile']);
 
+// Subcommand flags that are spelled like a global flag (`owns`), or whose value
+// may look like one (`opaque`, e.g. `--arg --debug` for a wrapped CLI). Once argv
+// has reached the subcommand they pass through to it with their values, so
+// `servers add x --url <server-url>` is not taken as the hub URL. A global flag
+// placed before the command keeps its global meaning.
+const SUBCOMMAND_FLAGS: Record<string, { owns?: string[]; opaque?: string[] }> = {
+  'servers add': { owns: ['--url'], opaque: ['--arg', '--env'] },
+  'config set-token': { owns: ['--bearer'] },
+};
+
+// Whether `arg`, passed to `<command> <subcommand>`, is a subcommand flag that
+// takes the next token as its value even when it looks like a flag, e.g. the
+// `--help` in `servers add x --arg --help`.
+export function isSubcommandValueFlag(
+  command: string,
+  subcommand: string | undefined,
+  arg: string,
+): boolean {
+  const local = SUBCOMMAND_FLAGS[`${command} ${subcommand}`];
+  if (!local) return false;
+  return (
+    (local.opaque?.includes(arg) ?? false) ||
+    ((local.owns?.includes(arg) ?? false) && VALUED_GLOBALS.has(arg))
+  );
+}
+
 export interface ParsedGlobals {
   globalFlags: GlobalFlags;
   rest: string[];
@@ -21,6 +47,21 @@ export function parseGlobalFlags(argv: string[]): ParsedGlobals {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+
+    const local = SUBCOMMAND_FLAGS[`${rest[0]} ${rest[1]}`];
+    if (local) {
+      const eq = arg.startsWith('--') ? arg.indexOf('=') : -1;
+      const name = eq > 0 ? arg.slice(0, eq) : arg;
+      const opaque = local.opaque?.includes(name) ?? false;
+      if (opaque || local.owns?.includes(name)) {
+        rest.push(arg);
+        const takesValue = opaque || VALUED_GLOBALS.has(name);
+        if (eq <= 0 && takesValue && i + 1 < argv.length) {
+          rest.push(argv[++i]);
+        }
+        continue;
+      }
+    }
 
     if (BOOLEAN_GLOBALS.has(arg)) {
       assignFlag(globalFlags, arg, true);

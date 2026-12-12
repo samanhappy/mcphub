@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { CORE_SCHEMA, load } from 'js-yaml';
 import { getSettingsPath } from '../config/index.js';
 import { logger } from '../utils/logger.js';
@@ -14,6 +15,8 @@ import {
   type SkillEntry,
   type SkillPreview,
   type SkillPublication,
+  type SkillPublicationUpdate,
+  type SkillVisibility,
 } from '../types/hostedSkill.js';
 
 export const skillsAvailable = () => !isReplicaMode() && !isHostedModeEnabled();
@@ -24,6 +27,18 @@ const SKILL_URI_PREFIX = 'skill://mcphub/';
 const skillIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const metadataFile = '.mcphub.json';
+const skillMimeTypes: Record<string, string> = {
+  '.md': 'text/markdown',
+  '.txt': 'text/plain',
+  '.json': 'application/json',
+  '.yaml': 'application/yaml',
+  '.yml': 'application/yaml',
+  '.html': 'text/html',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.pdf': 'application/pdf',
+};
 
 type InputFile = { path: string; bytes: Buffer };
 type Snapshot = {
@@ -51,12 +66,24 @@ export function validateSkillPath(path: string): void {
 
 const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
 
-const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmatter'] => {
-  if (!isUtf8(bytes)) throw new SkillInputError('SKILL.md must be valid UTF-8');
+export const MAX_FRONTMATTER_BYTES = 64 * 1024;
+
+/**
+ * The YAML between a UTF-8 manifest's `---` fences, or undefined when there is none or it
+ * exceeds the frontmatter limit. Every import path reads the block through this, so the limit
+ * applies before any YAML is parsed.
+ */
+export const boundedFrontmatterYaml = (bytes: Buffer): string | undefined => {
   const yaml = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(
     bytes.toString('utf8'),
   )?.[1];
-  if (!yaml || Buffer.byteLength(yaml) > 64 * 1024) {
+  return yaml && Buffer.byteLength(yaml) <= MAX_FRONTMATTER_BYTES ? yaml : undefined;
+};
+
+const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmatter'] => {
+  if (!isUtf8(bytes)) throw new SkillInputError('SKILL.md must be valid UTF-8');
+  const yaml = boundedFrontmatterYaml(bytes);
+  if (!yaml) {
     throw new SkillInputError('SKILL.md needs YAML frontmatter of up to 64 KiB');
   }
   try {
@@ -92,11 +119,46 @@ const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmat
   throw new SkillInputError('Invalid SKILL.md frontmatter or name does not match its directory');
 };
 
+const isSkillVisibility = (value: unknown): value is SkillVisibility =>
+  value === 'private' || value === 'group' || value === 'public';
+
+const normalizeShareList = (values: unknown): string[] | undefined => {
+  if (!Array.isArray(values)) return undefined;
+  const normalized = [
+    ...new Set(
+      values
+        .filter((entry): entry is string => typeof entry === 'string')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    ),
+  ];
+  return normalized.length > 0 ? normalized : undefined;
+};
+
+const normalizeSkillAccess = (skill: HostedSkill): HostedSkill => {
+  const owner = typeof skill.owner === 'string' && skill.owner.trim() ? skill.owner.trim() : 'admin';
+  const visibility: SkillVisibility = isSkillVisibility(skill.visibility)
+    ? skill.visibility
+    : 'private';
+  const sharedWithUsers =
+    visibility === 'group' ? normalizeShareList(skill.sharedWithUsers) : undefined;
+  const sharedWithUserGroups =
+    visibility === 'group' ? normalizeShareList(skill.sharedWithUserGroups) : undefined;
+  skill.owner = owner;
+  skill.visibility = visibility;
+  if (sharedWithUsers) skill.sharedWithUsers = sharedWithUsers;
+  else delete skill.sharedWithUsers;
+  if (sharedWithUserGroups) skill.sharedWithUserGroups = sharedWithUserGroups;
+  else delete skill.sharedWithUserGroups;
+  return skill;
+};
+
 export function buildSkillSnapshot(
   directory: string,
   source: HostedSkillSource,
   files: InputFile[],
   id: string = randomUUID(),
+  owner = 'admin',
 ): Snapshot & { contents: Buffer[] } {
   if (
     files.length > MAX_SKILL_FILES ||
@@ -142,6 +204,8 @@ export function buildSkillSnapshot(
       id,
       name: frontmatter.name,
       description: frontmatter.description,
+      owner: owner.trim() || 'admin',
+      visibility: 'private',
       source,
       enabled: false,
       global: false,
@@ -194,7 +258,10 @@ function readMetadata(root: string, name: string): Snapshot | undefined {
   const bytes = readRegularFile(join(directory, metadataFile), 8 * MAX_SKILL_BYTES);
   if (!bytes) return;
   const snapshot: Snapshot = JSON.parse(bytes.toString('utf8'));
-  if (snapshot.skill.name === name && skillIdPattern.test(snapshot.skill.id)) return snapshot;
+  if (snapshot.skill.name === name && skillIdPattern.test(snapshot.skill.id)) {
+    normalizeSkillAccess(snapshot.skill);
+    return snapshot;
+  }
 }
 
 function writeMetadata(directory: string, snapshot: Snapshot) {
@@ -279,8 +346,18 @@ function prepareStore(): string {
           })),
           entry.slice(0, -5),
         );
-        const { enabled, global, groupIds } = legacy.skill;
-        Object.assign(snapshot.skill, { enabled, global, groupIds });
+        const { enabled, global, groupIds, owner, visibility, sharedWithUsers, sharedWithUserGroups } =
+          legacy.skill;
+        Object.assign(snapshot.skill, {
+          enabled,
+          global,
+          groupIds,
+          ...(owner !== undefined ? { owner } : {}),
+          ...(visibility !== undefined ? { visibility } : {}),
+          ...(sharedWithUsers !== undefined ? { sharedWithUsers } : {}),
+          ...(sharedWithUserGroups !== undefined ? { sharedWithUserGroups } : {}),
+        });
+        normalizeSkillAccess(snapshot.skill);
         const current = readMetadata(root, snapshot.skill.name);
         const metadata = { skill: snapshot.skill, entries: snapshot.entries };
         if (JSON.stringify(current) !== JSON.stringify(metadata)) {
@@ -313,6 +390,10 @@ function readSnapshot(root: string, id: string): Snapshot | undefined {
   }
 }
 
+export function readSkillSnapshotById(id: string): Snapshot | undefined {
+  return readSnapshot(prepareStore(), id);
+}
+
 export function readSkillPreview(id: string, path: string): SkillPreview | undefined {
   validateSkillPath(path);
   const snapshot = readSnapshot(prepareStore(), id);
@@ -337,27 +418,119 @@ export function saveSkillSnapshot(snapshot: Snapshot & { contents: Buffer[] }): 
   return snapshot.skill;
 }
 
+const publishedTargets = (skill: SkillPublication): string[] =>
+  skill.enabled ? [...new Set([...skill.groupIds, ...(skill.global ? ['/mcp'] : [])])].sort() : [];
+
 export function updateSkillPublication(
   id: string,
-  publication: SkillPublication,
-): HostedSkill | undefined {
+  publication: SkillPublicationUpdate,
+): { skill: HostedSkill; publicationChanged: boolean } | undefined {
   const root = prepareStore();
   const snapshot = readSnapshot(root, id);
   if (!snapshot) return;
-  Object.assign(snapshot.skill, publication);
+  const nextVisibility: SkillVisibility = publication.visibility ?? snapshot.skill.visibility;
+  const nextSharedUsers =
+    nextVisibility === 'group'
+      ? publication.sharedWithUsers !== undefined
+        ? normalizeShareList(publication.sharedWithUsers)
+        : snapshot.skill.sharedWithUsers
+      : undefined;
+  const nextSharedUserGroups =
+    nextVisibility === 'group'
+      ? publication.sharedWithUserGroups !== undefined
+        ? normalizeShareList(publication.sharedWithUserGroups)
+        : snapshot.skill.sharedWithUserGroups
+      : undefined;
+  const targetsChanged = !isDeepStrictEqual(
+    publishedTargets(snapshot.skill),
+    publishedTargets(publication),
+  );
+  const accessChanged =
+    (snapshot.skill.enabled || publication.enabled) &&
+    (snapshot.skill.visibility !== nextVisibility ||
+      !isDeepStrictEqual(snapshot.skill.sharedWithUsers ?? [], nextSharedUsers ?? []) ||
+      !isDeepStrictEqual(snapshot.skill.sharedWithUserGroups ?? [], nextSharedUserGroups ?? []));
+  const publicationChanged = targetsChanged || accessChanged;
+  snapshot.skill.enabled = publication.enabled;
+  snapshot.skill.global = publication.global;
+  snapshot.skill.groupIds = publication.groupIds;
+  snapshot.skill.visibility = nextVisibility;
+  if (nextSharedUsers) snapshot.skill.sharedWithUsers = nextSharedUsers;
+  else delete snapshot.skill.sharedWithUsers;
+  if (nextSharedUserGroups) snapshot.skill.sharedWithUserGroups = nextSharedUserGroups;
+  else delete snapshot.skill.sharedWithUserGroups;
   writeMetadata(containedPath(root, snapshot.skill.name), snapshot);
-  return snapshot.skill;
+  return { skill: snapshot.skill, publicationChanged };
 }
 
-export function removeSkill(id: string): boolean {
+export function updateGroupSkillLinks(
+  groupId: string,
+  add: Set<string>,
+  remove: Set<string>,
+  onPublicationChanged: () => void,
+  canSelect?: (skill: HostedSkill) => boolean,
+): HostedSkill[] {
+  const root = prepareStore();
+  const affected = Array.from(storedSnapshots(root)).filter(
+    ({ skill }) => (add.has(skill.id) || remove.has(skill.id)) && (!canSelect || canSelect(skill)),
+  );
+  if (affected.length !== add.size + remove.size) throw new SkillInputError('Unknown Skill');
+
+  let publicationChanged = false;
+  try {
+    for (const snapshot of affected) {
+      const { skill } = snapshot;
+      const linked = skill.groupIds.includes(groupId);
+      const shouldLink = add.has(skill.id);
+      if (linked === shouldLink) continue;
+      skill.groupIds = shouldLink
+        ? [...skill.groupIds, groupId]
+        : skill.groupIds.filter((id) => id !== groupId);
+      writeMetadata(containedPath(root, skill.name), snapshot);
+      publicationChanged ||= skill.enabled;
+    }
+  } finally {
+    if (publicationChanged) onPublicationChanged();
+  }
+  return affected.map(({ skill }) => skill);
+}
+
+export function removeUserFromSkillShares(username: string): boolean {
+  if (!skillsAvailable()) return false;
+  const root = prepareStore();
+  let publicationChanged = false;
+  for (const snapshot of storedSnapshots(root)) {
+    const shared = snapshot.skill.sharedWithUsers;
+    if (!shared?.includes(username)) continue;
+    const remaining = shared.filter((name) => name !== username);
+    if (remaining.length > 0) snapshot.skill.sharedWithUsers = remaining;
+    else delete snapshot.skill.sharedWithUsers;
+    writeMetadata(containedPath(root, snapshot.skill.name), snapshot);
+    publicationChanged ||= publishedTargets(snapshot.skill).length > 0;
+  }
+  return publicationChanged;
+}
+
+export function isUsernameReferencedBySkills(username: string): boolean {
+  if (!skillsAvailable()) return false;
+  const root = prepareStore();
+  for (const { skill } of storedSnapshots(root)) {
+    if (skill.owner === username || skill.sharedWithUsers?.includes(username) === true) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function removeSkill(id: string): { wasPublished: boolean } | undefined {
   const root = prepareStore();
   const snapshot = readSnapshot(root, id);
-  if (!snapshot) return false;
+  if (!snapshot) return;
   const directory = containedPath(root, snapshot.skill.name);
   const removed = containedPath(root, `.deleted-${randomUUID()}`);
   fs.renameSync(directory, removed);
   fs.rmSync(removed, { recursive: true });
-  return true;
+  return { wasPublished: publishedTargets(snapshot.skill).length > 0 };
 }
 
 function getHostedSkillId(uri: string): string | undefined {
@@ -391,6 +564,66 @@ export function describeSkillEntry(
   };
 }
 
+export function listSkillDirectory(
+  snapshot: Snapshot,
+  uri: string,
+): Array<{ uri: string; name: string; mimeType?: string }> | undefined {
+  if (uri.endsWith('/')) return;
+  const rootUri = `${SKILL_URI_PREFIX}${snapshot.skill.id}/${snapshot.skill.name}`;
+  if (uri !== rootUri && !uri.startsWith(`${rootUri}/`)) return;
+  if (snapshot.skill.files.some((file) => file.uri === uri)) return;
+
+  const prefix = `${uri}/`;
+  const matching = snapshot.skill.files.filter((file) => file.uri.startsWith(prefix));
+  if (matching.length === 0) return;
+
+  let directory = containedPath(storePath(), snapshot.skill.name);
+  if (!fileStat(directory)?.isDirectory()) return;
+  if (uri !== rootUri) {
+    const relEncoded = uri.slice(rootUri.length + 1);
+    let relSegments: string[];
+    try {
+      relSegments = relEncoded.split('/').map(decodeURIComponent);
+    } catch {
+      return;
+    }
+    for (const part of relSegments) {
+      directory = containedPath(directory, part);
+      if (!fileStat(directory)?.isDirectory()) return;
+    }
+  }
+
+  const children = new Map<string, { uri: string; name: string; mimeType?: string }>();
+  for (const file of matching) {
+    const rest = file.uri.slice(prefix.length);
+    const slashIdx = rest.indexOf('/');
+    if (slashIdx !== -1) {
+      const encodedSegment = rest.slice(0, slashIdx);
+      const childUri = `${prefix}${encodedSegment}`;
+      if (!children.has(childUri)) {
+        const childName = decodeURIComponent(encodedSegment);
+        if (!fileStat(containedPath(directory, childName))?.isDirectory()) continue;
+        children.set(childUri, {
+          uri: childUri,
+          name: childName,
+          mimeType: 'inode/directory',
+        });
+      }
+    } else {
+      const childName = decodeURIComponent(rest);
+      if (!fileStat(containedPath(directory, childName))?.isFile()) continue;
+      const mimeType = skillMimeTypes[extname(file.path).toLowerCase()];
+      children.set(file.uri, {
+        uri: file.uri,
+        name: childName,
+        ...(mimeType ? { mimeType } : {}),
+      });
+    }
+  }
+
+  return Array.from(children.values()).sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
+}
+
 export function readSkillFile(snapshot: Snapshot, uri: string) {
   const file = snapshot.skill.files.find((file) => file.uri === uri);
   if (!file) return;
@@ -409,21 +642,10 @@ export function readSkillFile(snapshot: Snapshot, uri: string) {
     Math.min(size, MAX_SKILL_BYTES),
   );
   if (!bytes || bytes.length !== size || `sha256:${sha256(bytes)}` !== digest) return;
-  const mimeTypes: Record<string, string> = {
-    '.md': 'text/markdown',
-    '.txt': 'text/plain',
-    '.json': 'application/json',
-    '.yaml': 'application/yaml',
-    '.yml': 'application/yaml',
-    '.html': 'text/html',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.pdf': 'application/pdf',
-  };
   const text = isUtf8(bytes);
   const mimeType =
-    mimeTypes[extname(path).toLowerCase()] ?? (text ? 'text/plain' : 'application/octet-stream');
+    skillMimeTypes[extname(path).toLowerCase()] ??
+    (text ? 'text/plain' : 'application/octet-stream');
   return {
     uri,
     mimeType,

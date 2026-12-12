@@ -285,7 +285,7 @@ export function createRedirectValidatingFetch(
   lookup: SsrfLookup = defaultLookup,
   allowedCidrs?: string[],
   serverId?: string,
-): FetchLike {
+): FetchLike & { dispose(): Promise<void> } {
   const maxHops = 5;
   const dispatcher = allowInternal
     ? undefined
@@ -294,7 +294,7 @@ export function createRedirectValidatingFetch(
       : !serverId && lookup === defaultLookup && allowedCidrs?.length === 0
         ? publicOnlyDispatcher
         : new Agent({ connect: { lookup: createSafeLookup(lookup, allowedCidrs, serverId) } });
-  return async (url, init) => {
+  const guardedFetch: FetchLike = async (url, init) => {
     let currentUrl = typeof url === 'string' ? url : url.toString();
     let hops = 0;
     currentUrl = await assertSafeUrl(currentUrl, { allowInternal, lookup, allowedCidrs, serverId });
@@ -332,4 +332,11 @@ export function createRedirectValidatingFetch(
     }
     return response;
   };
+  return Object.assign(guardedFetch, {
+    async dispose() {
+      if (dispatcher && dispatcher !== safeDispatcher && dispatcher !== publicOnlyDispatcher) {
+        await dispatcher.destroy();
+      }
+    },
+  });
 }

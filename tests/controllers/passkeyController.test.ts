@@ -475,6 +475,15 @@ describe('createPasskeyLoginOptions', () => {
     );
   });
 
+  it('answers 400 for an IP address origin without issuing a challenge', async () => {
+    expectFailure(
+      await call(createPasskeyLoginOptions, { headers: { origin: 'http://100.102.254.35:8834' } }),
+      400,
+      'passkey_origin_invalid',
+    );
+    expect(startAuthenticationMock).not.toHaveBeenCalled();
+  });
+
   it('issues a challenge for the request origin', async () => {
     startAuthenticationMock.mockResolvedValue({
       options: { challenge: 'abc' },
@@ -522,7 +531,12 @@ describe('loginWithPasskey', () => {
     expect(res.body).toEqual({
       success: true,
       token: 'token-for-alice',
-      user: { username: 'alice', isAdmin: true, permissions: ['servers:read'] },
+      user: {
+        username: 'alice',
+        isAdmin: true,
+        allowStdioInstall: false,
+        permissions: ['servers:read'],
+      },
     });
     expect(finishAuthenticationMock).toHaveBeenCalledWith('challenge-token', credentialResponse);
   });

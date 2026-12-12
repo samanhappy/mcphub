@@ -11,6 +11,8 @@ import { getSystemConfigDao } from '../dao/index.js';
 import { logger } from '../utils/logger.js';
 // MCPRouter API default base URL
 const DEFAULT_MCPROUTER_API_BASE = 'https://api.mcprouter.to/v1';
+// axios has no timeout by default; bound the catalog reads (tool calls may legitimately run long).
+const MCPROUTER_LIST_TIMEOUT_MS = 8_000;
 
 // Get MCPRouter API config from system configuration
 const getMCPRouterConfig = async () => {
@@ -50,7 +52,7 @@ export const getCloudServers = async (): Promise<CloudServer[]> => {
     const response = await axios.post<MCPRouterResponse<MCPRouterListServersResponse>>(
       `${mcpRouterConfig.baseUrl}/list-servers`,
       {},
-      axiosConfig,
+      { ...axiosConfig, timeout: MCPROUTER_LIST_TIMEOUT_MS },
     );
 
     const data = response.data;
@@ -95,7 +97,7 @@ export const getCloudServerTools = async (serverKey: string): Promise<CloudTool[
       {
         server: serverKey,
       },
-      axiosConfig,
+      { ...axiosConfig, timeout: MCPROUTER_LIST_TIMEOUT_MS },
     );
 
     const data = response.data;

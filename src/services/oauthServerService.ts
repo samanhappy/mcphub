@@ -22,7 +22,14 @@ import { safeCompare } from '../utils/safeCompare.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientService.js';
 import { logger } from '../utils/logger.js';
+import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
+import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
+import {
+  AUTHORIZATION_SERVER_ISSUER_PROPERTY,
+  getJwtBearerGrantType,
+} from './jwtBearerGrantService.js';
 
 const { Request, Response } = OAuth2Server;
 
@@ -34,8 +41,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    * Confidential clients (a secret is registered) MUST always present their
    * secret, even when the global requireClientSecret toggle is off — that
    * toggle only permits secret-less PUBLIC clients (GHSA-3m7m).
+   *
+   * `clientSecret === null` is the library's authorization-endpoint lookup,
+   * where no client authentication happens; see the check below.
    */
-  getClient: async (clientId: string, clientSecret?: string) => {
+  getClient: async (clientId: string, clientSecret?: string | null) => {
     let client = await findOAuthClientById(clientId);
 
     // CIMD fallback: URL-shaped client_ids resolve to public clients via their
@@ -59,7 +69,14 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     }
 
     // If the registered client has a secret, it must be presented and match.
-    if (client.clientSecret) {
+    //
+    // Exception: the authorization endpoint identifies the client only by
+    // client_id + redirect_uri and never receives the secret, so
+    // @node-oauth/oauth2-server's AuthorizeHandler calls getClient(clientId, null).
+    // Requiring the secret there rejected every confidential client at consent.
+    // The token endpoint never passes null (credentials are a string or
+    // undefined), so the secret is still enforced wherever it is presented.
+    if (client.clientSecret && clientSecret !== null) {
       if (!clientSecret || !safeCompare(client.clientSecret, clientSecret)) {
         return false;
       }
@@ -101,13 +118,19 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     const scopeString = Array.isArray(code.scope) ? code.scope.join(' ') : code.scope;
 
     const currentUser = await resolveUserSession(user);
-    if (!currentUser) throw new OAuth2Server.InvalidGrantError('User no longer exists');
+    if (!currentUser || currentUser.suspendedAt !== user.suspendedAt) {
+      throw new OAuth2Server.InvalidGrantError('User session is no longer valid');
+    }
     const sessionVersion = getUserSessionVersion(currentUser);
 
     let approvalId = user.approvalId as string | undefined;
     if (
       approvalId &&
-      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id))
+      !(await isApprovalGrantValid(
+        { ...user, username: user.username },
+        client.id,
+        user.approvalContext?.resource,
+      ))
     ) {
       throw new OAuth2Server.InvalidGrantError('Consent has been revoked');
     }
@@ -129,7 +152,9 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         clientId: client.id,
         username: user.username,
         sessionVersion,
+        suspendedAt: currentUser.suspendedAt,
         approvalId,
+        resource: user.approvalContext?.resource || undefined,
         codeChallenge: code.codeChallenge,
         codeChallengeMethod: code.codeChallengeMethod,
       },
@@ -155,15 +180,20 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getAuthorizationCode: async (authorizationCode: string) => {
     const code = await getAuthorizationCode(authorizationCode);
+    const resource = normalizeResourceUri(code?.resource);
+    const account = code && (await resolveUserSession(code));
     if (
       !code ||
-      !(await resolveUserSession(code)) ||
-      !(await isApprovalGrantValid(code, code.clientId))
+      !resource ||
+      !account ||
+      account.suspendedAt !== code.suspendedAt ||
+      !(await isApprovalGrantValid(code, code.clientId, resource))
     ) {
       return false;
     }
 
-    const client = await findOAuthClientById(code.clientId);
+    // CIMD clients are never stored, so resolve them like at consent.
+    const client = await findOAuthClientIncludingCimd(code.clientId);
     if (!client) {
       return false;
     }
@@ -185,7 +215,9 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       user: {
         username: code.username,
         sessionVersion: code.sessionVersion,
+        authorizationSuspension: code.suspendedAt ?? null,
         approvalId: code.approvalId,
+        resource,
       },
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,
@@ -215,9 +247,12 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
 
     const scopeString = Array.isArray(token.scope) ? token.scope.join(' ') : token.scope;
 
+    const account = await resolveUserSession(user);
     if (
-      !(await resolveUserSession(user)) ||
-      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id))
+      !account ||
+      (user.authorizationSuspension !== undefined &&
+        user.authorizationSuspension !== (account.suspendedAt ?? null)) ||
+      !(await isApprovalGrantValid({ ...user, username: user.username }, client.id, user.resource))
     ) {
       throw new OAuth2Server.InvalidGrantError('User session is no longer valid');
     }
@@ -229,6 +264,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: user.username,
         sessionVersion: user.sessionVersion,
         approvalId: user.approvalId,
+        resource: user.resource,
       },
       accessTokenLifetime,
       refreshTokenLifetime,
@@ -258,7 +294,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -280,6 +316,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
+        resource: token.resource,
       },
     };
   },
@@ -293,7 +330,12 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const resource = normalizeResourceUri(token.resource);
+    if (!resource) {
+      return false;
+    }
+
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -315,6 +357,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         username: token.username,
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
+        resource,
       },
     };
   },
@@ -391,10 +434,15 @@ export const initOAuthServer = async (configuration?: SystemConfig | null): Prom
       authorizationCodeLifetime: oauthConfig.authorizationCodeLifetime || 300,
       allowEmptyState: !requireState,
       allowBearerTokensInQueryString: false,
-      // When requireClientSecret is false, allow PKCE without client secret
+      // When requireClientSecret is false, allow PKCE without client secret.
+      // The JWT bearer grant authenticates through the signed assertion, which
+      // is bound to the client_id, so it never requires a client secret.
       requireClientAuthentication: oauthConfig.requireClientSecret
-        ? { authorization_code: true, refresh_token: true }
-        : { authorization_code: false, refresh_token: false },
+        ? { authorization_code: true, refresh_token: true, [JWT_BEARER_GRANT_TYPE]: false }
+        : { authorization_code: false, refresh_token: false, [JWT_BEARER_GRANT_TYPE]: false },
+      // Always registered; the grant refuses requests unless it is enabled in
+      // the settings file or environment, which is read on every request.
+      extendedGrantTypes: { [JWT_BEARER_GRANT_TYPE]: getJwtBearerGrantType() },
     });
 
     logger.log('OAuth authorization server initialized successfully');
@@ -426,7 +474,7 @@ export const authenticateUser = async (
   password: string,
 ): Promise<OAuth2Server.User | null> => {
   const user = await findUserByUsername(username);
-  if (!user) {
+  if (!user || user.disabled) {
     return null;
   }
 
@@ -439,6 +487,7 @@ export const authenticateUser = async (
     username: user.username,
     isAdmin: user.isAdmin,
     sessionVersion: getUserSessionVersion(user),
+    suspendedAt: user.suspendedAt,
   };
 };
 
@@ -492,6 +541,14 @@ export const handleTokenRequest = async (
 
   const request = new Request(req);
   const response = new Response(res);
+  // Extended grants only see the library request; give the JWT bearer grant the
+  // public issuer it must find in the assertion's audience. Only a configured
+  // public URL counts: a Host-derived issuer would let the caller pick the
+  // audience, so an assertion minted for another authorization server could be
+  // replayed here.
+  const systemConfig = await getSystemConfigDao().get();
+  (request as unknown as Record<string, unknown>)[AUTHORIZATION_SERVER_ISSUER_PROPERTY] =
+    resolveInstallBaseUrl(systemConfig);
 
   return await oauth.token(request, response);
 };

@@ -1,10 +1,12 @@
 import { OAuthApprovalDaoDbImpl } from './OAuthApprovalDaoDbImpl.js';
 import { PasskeyDaoDbImpl } from './PasskeyDaoDbImpl.js';
+import { ExternalIdentityDaoDbImpl } from './ExternalIdentityDaoDbImpl.js';
 import { CapabilitySnapshotDaoDbImpl } from './CapabilitySnapshotDaoDbImpl.js';
 import { CredentialBindingDaoDbImpl } from './CredentialBindingDaoDbImpl.js';
 import {
   DaoFactory,
   UserDao,
+  UserGroupDao,
   ServerDao,
   GroupDao,
   SystemConfigDao,
@@ -16,6 +18,7 @@ import {
   BuiltinResourceDao,
 } from './index.js';
 import { UserDaoDbImpl } from './UserDaoDbImpl.js';
+import { UserGroupDaoDbImpl } from './UserGroupDaoDbImpl.js';
 import { ServerDaoDbImpl } from './ServerDaoDbImpl.js';
 import { GroupDaoDbImpl } from './GroupDaoDbImpl.js';
 import { SystemConfigDaoDbImpl } from './SystemConfigDaoDbImpl.js';
@@ -26,6 +29,7 @@ import { BearerKeyDaoDbImpl } from './BearerKeyDaoDbImpl.js';
 import { BuiltinPromptDaoDbImpl } from './BuiltinPromptDaoDbImpl.js';
 import { BuiltinResourceDaoDbImpl } from './BuiltinResourceDaoDbImpl.js';
 import { ActivityDao, ActivityDaoDbImpl } from './ActivityDao.js';
+import { AuditDao, AuditDaoDbImpl } from './AuditDao.js';
 
 /**
  * Database-backed DAO factory implementation
@@ -34,6 +38,7 @@ export class DatabaseDaoFactory implements DaoFactory {
   private static instance: DatabaseDaoFactory;
 
   private userDao: UserDao | null = null;
+  private userGroupDao: UserGroupDao | null = null;
   private serverDao: ServerDao | null = null;
   private groupDao: GroupDao | null = null;
   private systemConfigDao: SystemConfigDao | null = null;
@@ -44,6 +49,7 @@ export class DatabaseDaoFactory implements DaoFactory {
   private builtinPromptDao: BuiltinPromptDao | null = null;
   private builtinResourceDao: BuiltinResourceDao | null = null;
   private activityDao: ActivityDao | null = null;
+  private auditDao: AuditDao | null = null;
 
   /**
    * Get singleton instance
@@ -67,6 +73,10 @@ export class DatabaseDaoFactory implements DaoFactory {
     return new PasskeyDaoDbImpl();
   }
 
+  getExternalIdentityDao(): ExternalIdentityDaoDbImpl {
+    return new ExternalIdentityDaoDbImpl();
+  }
+
   getCapabilitySnapshotDao(): CapabilitySnapshotDaoDbImpl {
     return new CapabilitySnapshotDaoDbImpl();
   }
@@ -80,6 +90,13 @@ export class DatabaseDaoFactory implements DaoFactory {
       this.userDao = new UserDaoDbImpl();
     }
     return this.userDao!;
+  }
+
+  getUserGroupDao(): UserGroupDao {
+    if (!this.userGroupDao) {
+      this.userGroupDao = new UserGroupDaoDbImpl();
+    }
+    return this.userGroupDao!;
   }
 
   getServerDao(): ServerDao {
@@ -152,11 +169,19 @@ export class DatabaseDaoFactory implements DaoFactory {
     return this.activityDao!;
   }
 
+  getAuditDao(): AuditDao {
+    if (!this.auditDao) {
+      this.auditDao = new AuditDaoDbImpl();
+    }
+    return this.auditDao!;
+  }
+
   /**
    * Reset all cached DAO instances (useful for testing)
    */
   public resetInstances(): void {
     this.userDao = null;
+    this.userGroupDao = null;
     this.serverDao = null;
     this.groupDao = null;
     this.systemConfigDao = null;
@@ -167,5 +192,6 @@ export class DatabaseDaoFactory implements DaoFactory {
     this.builtinPromptDao = null;
     this.builtinResourceDao = null;
     this.activityDao = null;
+    this.auditDao = null;
   }
 }

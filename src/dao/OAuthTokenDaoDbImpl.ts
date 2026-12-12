@@ -48,6 +48,7 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
       refreshToken: entity.refreshToken,
       refreshTokenExpiresAt: entity.refreshTokenExpiresAt,
       scope: entity.scope,
+      resource: entity.resource,
       clientId: entity.clientId,
       username: entity.username,
       sessionVersion: entity.sessionVersion,
@@ -108,6 +109,7 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
     refreshToken?: string;
     refreshTokenExpiresAt?: Date;
     scope?: string;
+    resource?: string;
     clientId: string;
     username: string;
     sessionVersion?: string;
@@ -119,6 +121,7 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
       refreshToken: token.refreshToken,
       refreshTokenExpiresAt: token.refreshTokenExpiresAt,
       scope: token.scope,
+      resource: token.resource,
       clientId: token.clientId,
       username: token.username,
       sessionVersion: token.sessionVersion,

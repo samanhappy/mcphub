@@ -28,11 +28,12 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 ### Connect once, expose everywhere
 
 - **Smart Routing** ⭐ - AI-powered tool discovery using vector semantic search ([Learn more](https://docs.mcphub.app/features/smart-routing))
+- **Code Mode** - Opt-in for Smart Routing: the model writes a short JavaScript snippet that searches and calls tools inside a sandbox and returns only the final result, cutting round trips and tokens ([Learn more](https://docs.mcphub.app/features/code-mode))
 - **Unified MCP Gateway** - Expose all connected servers through stable MCP endpoints, including routes for groups and individual servers
 - **Server Aliases and Routing** - Define aliases and route clients to all servers, specific groups, individual servers, or smart routing
 - **SSE / Streamable HTTP / stdio Support** - Connect local and remote MCP servers over the supported transports
 - **File Staging** - Let stdio tools accept an uploaded copy of a client file or write a result the hub serves as a one-time download ([Learn more](docs/features/file-staging.mdx))
-- **Skills over MCP** - Import Agent Skills in the dashboard and publish them to compatible MCP clients ([Learn more](docs/features/skills.mdx))
+- **Skills over MCP** - Publish or pause Agent Skills by endpoint. Groups can use the native Skills extension, MCP tools, or automatic compatibility ([Learn more](docs/features/skills.mdx))
 - **Hot-Swappable Config** - Add, remove, or update servers without downtime
 
 ### Control access and credentials
@@ -154,6 +155,7 @@ Set `SMART_ROUTING_PATH=my_smart` to use `/mcp/my_smart` (and `/mcp/my_smart/{gr
 | [Database Mode](https://docs.mcphub.app/configuration/database-configuration) | PostgreSQL setup for production   |
 | [OAuth](https://docs.mcphub.app/features/oauth)                               | OAuth 2.0 client and server setup |
 | [Smart Routing](https://docs.mcphub.app/features/smart-routing)               | AI-powered tool discovery         |
+| [Code Mode](https://docs.mcphub.app/features/code-mode)                       | Orchestrate tools in a JS sandbox |
 | [MCP Apps](https://docs.mcphub.app/features/mcp-apps)                         | Interactive Apps transparent proxy |
 | [CLI Guide](https://docs.mcphub.app/features/cli)                             | Manage and call the hub from a terminal |
 | [Docker Setup](https://docs.mcphub.app/configuration/docker-setup)            | Docker deployment guide           |

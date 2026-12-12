@@ -1,8 +1,16 @@
+import express from 'express';
+import request from 'supertest';
 import {
+  DEFAULT_JSON_BODY_LIMIT,
   getBearerTokenFromHeaders,
   getForwardAuthTokenFromHeaders,
+  isValidJsonBodyLimit,
+  parseExpressBodyLimit,
+  parseJsonBodyLimit,
   resolveForwardAuthTokenHeaderName,
+  resolveJsonBodyLimit,
 } from '../../src/utils/bearerAuth.js';
+import { logger } from '../../src/utils/logger.js';
 
 describe('getBearerTokenFromHeaders', () => {
   it('extracts the token from a Bearer header', () => {
@@ -66,4 +74,134 @@ describe('getForwardAuthTokenFromHeaders', () => {
       getForwardAuthTokenFromHeaders({ 'x-env-jwt': 'a.b.c' }, withTokenHeader('X-Settings-Jwt')),
     ).toBe('a.b.c');
   });
+});
+
+describe('parseJsonBodyLimit', () => {
+  it.each([
+    ['1mb', 1024 * 1024],
+    ['512kb', 512 * 1024],
+    ['5 MB', 5 * 1024 * 1024],
+    ['1.5kb', 1536],
+    ['2048', 2048],
+    ['2048b', 2048],
+    ['1gb', 1024 ** 3],
+  ])('parses %j', (value, bytes) => {
+    expect(parseJsonBodyLimit(value)).toBe(bytes);
+  });
+
+  it.each(['', 'abc', '10 mega', '-5mb', '+5mb', '5\tmb', '1e3', 'mb'])(
+    'returns null for %j',
+    (value) => {
+      expect(parseJsonBodyLimit(value)).toBeNull();
+    },
+  );
+});
+
+describe('isValidJsonBodyLimit', () => {
+  it.each(['1kb', '1mb', '5mb', '100mb', ' 2mb '])('accepts %j', (value) => {
+    expect(isValidJsonBodyLimit(value)).toBe(true);
+  });
+
+  it.each(['abc', '10 mega', '-5mb', '0', '100', '1023b', '101mb', '200mb', '1gb'])(
+    'rejects %j',
+    (value) => {
+      expect(isValidJsonBodyLimit(value)).toBe(false);
+    },
+  );
+});
+
+describe('parseExpressBodyLimit', () => {
+  // Same results as bytes@3.1.2, which express.json uses to read `limit`.
+  it.each([
+    ['1mb', 1024 * 1024],
+    ['+5mb', 5 * 1024 * 1024],
+    ['5 MB', 5 * 1024 * 1024],
+    ['1.5kb', 1536],
+    ['2tb', 2 * 1024 ** 4],
+    ['1pb', 1024 ** 5],
+    ['2048', 2048],
+    ['2048b', 2048],
+    ['10 mega', 10],
+    ['-5mb', -5 * 1024 * 1024],
+  ])('reads %j as Express does', (value, bytes) => {
+    expect(parseExpressBodyLimit(value)).toBe(bytes);
+  });
+
+  it.each(['', 'abc', 'mb'])('returns null for %j', (value) => {
+    expect(parseExpressBodyLimit(value)).toBeNull();
+  });
+});
+
+describe('resolveJsonBodyLimit', () => {
+  const withLimit = (jsonBodyLimit: string) => ({ routing: { jsonBodyLimit } });
+
+  let warn: jest.SpiedFunction<typeof logger.warn>;
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  it('uses the default when nothing is set', () => {
+    expect(resolveJsonBodyLimit()).toBe(DEFAULT_JSON_BODY_LIMIT);
+    expect(resolveJsonBodyLimit(withLimit('  '))).toBe(DEFAULT_JSON_BODY_LIMIT);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps a valid stored value, large ones included', () => {
+    expect(resolveJsonBodyLimit(withLimit(' 5mb '))).toBe('5mb');
+    expect(resolveJsonBodyLimit(withLimit('200mb'))).toBe('200mb');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // Values saved before validation existed that Express read as a working
+  // size must keep that size after an upgrade, not drop to the 1mb default.
+  it.each(['+5mb', '2tb', '5000kb '])('keeps a stored %j that Express reads', (value) => {
+    expect(resolveJsonBodyLimit(withLimit(value))).toBe(value.trim());
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('still accepts a 2 MiB body when +5mb is stored', async () => {
+    const app = express();
+    app.use(express.json({ limit: resolveJsonBodyLimit(withLimit('+5mb')) }));
+    app.post('/upload', (req, res) => {
+      res.json({ length: req.body.content.length });
+    });
+
+    const content = 'a'.repeat(2 * 1024 * 1024);
+    const res = await request(app).post('/upload').send({ content });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ length: content.length });
+  });
+
+  it.each(['abc', '10 mega', '-5mb', '0', '100'])(
+    'falls back to the default for a stored %j and warns',
+    (value) => {
+      expect(resolveJsonBodyLimit(withLimit(value))).toBe(DEFAULT_JSON_BODY_LIMIT);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`"${value}"`));
+    },
+  );
+
+  it('warns once for the same bad value', () => {
+    resolveJsonBodyLimit(withLimit('broken'));
+    resolveJsonBodyLimit(withLimit('broken'));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // The limit feeds express.json on almost every route, login included.
+  it.each(['abc', '10 mega', '-5mb', '0'])(
+    'still parses a login body when %j is stored',
+    async (value) => {
+      const app = express();
+      app.use(express.json({ limit: resolveJsonBodyLimit(withLimit(value)) }));
+      app.post('/login', (req, res) => {
+        res.json({ username: req.body.username });
+      });
+
+      const res = await request(app).post('/login').send({ username: 'admin', password: 'secret' });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ username: 'admin' });
+    },
+  );
 });

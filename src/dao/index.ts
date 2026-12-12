@@ -2,6 +2,7 @@
 export * from './base/BaseDao.js';
 export * from './base/JsonFileBaseDao.js';
 export * from './UserDao.js';
+export * from './UserGroupDao.js';
 export * from './ServerDao.js';
 export * from './GroupDao.js';
 export * from './SystemConfigDao.js';
@@ -10,11 +11,13 @@ export * from './OAuthClientDao.js';
 export * from './OAuthTokenDao.js';
 export * from './BearerKeyDao.js';
 export * from './ActivityDao.js';
+export * from './AuditDao.js';
 export * from './BuiltinPromptDao.js';
 export * from './BuiltinResourceDao.js';
 
 // Export database implementations
 export * from './UserDaoDbImpl.js';
+export * from './UserGroupDaoDbImpl.js';
 export * from './ServerDaoDbImpl.js';
 export * from './GroupDaoDbImpl.js';
 export * from './SystemConfigDaoDbImpl.js';
@@ -31,3 +34,4 @@ export * from './DatabaseDaoFactory.js';
 
 export * from './OAuthApprovalDao.js';
 export * from './PasskeyDao.js';
+export * from './ExternalIdentityDao.js';

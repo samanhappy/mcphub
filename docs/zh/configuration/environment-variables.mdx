@@ -27,6 +27,7 @@ MCPHub 使用环境变量进行配置。本指南涵盖了所有可用的变量�
 | `MCPHUB_SETTING_PATH` | | MCPHub 设置文件的路径 |
 | `INSTALL_BASE_URL` | - | 当 `systemConfig.install.baseUrl` 未设置时使用的公网安装地址。Dashboard/API 中显式保存的 Base URL 优先于该环境变量，适合 Docker/Kubernetes 等声明式部署和 OAuth 回调地址。两者均未设置时，Dashboard 中显示的端点地址跟随正在运行的服务：若 `MCPHUB_HOST` 指定了单一地址，则使用实际绑定的地址和端口（例如 `http://127.0.0.1:3300`）；若监听所有接口，则使用浏览器打开 Dashboard 时所用的地址；两种情况都会加上 `BASE_PATH`。使用反向代理时，请将 `INSTALL_BASE_URL` 设为对外地址。 |
 | `NODE_ENV` | `development` | 应用程序环境 (`development`, `production`, `test`) |
+| `ALLOWED_ORIGINS` | 未设置 | 允许跨域访问 MCPHub 的额外浏览器来源，多个值用逗号分隔，例如 `https://dashboard.example.com,https://admin.example.com`。每一项必须与请求的 `Origin` 头完全一致（协议、主机和端口，末尾不带斜杠），不支持通配符。同主机来源始终允许。不带 `Origin` 头的请求（如 MCP 客户端和服务端之间的调用）不受影响。 |
 
 ```env
 PORT=3000
@@ -47,6 +48,7 @@ NODE_ENV=production
 | 变量 | 默认值 | 描述 |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | `pnpm dev` 中为 `admin123`，其他启动随机生成 | 首次启动且没有用户时用于创建 `admin` 用户的密码。未设置时，`pnpm dev` 使用 `admin123`；其他启动会生成随机密码并输出到日志。 |
+| `MCPHUB_ADMIN_MCP` | 未设置 | `true` 或 `false`，优先于 `systemConfig.adminMcp.enabled`，用于开关 `/mcp-admin` 上的[管理 MCP 端点](/zh/features/admin-mcp)。托管模式下忽略，该端点始终不提供。 |
 | `JWT_SECRET` | - | 用于 JWT 令牌签名的密钥 (必需) |
 
 ```env
@@ -122,6 +124,24 @@ OIDC_CLIENT_SECRET=your-oidc-client-secret
 | `FORWARD_AUTH_EMAIL_CLAIM` | 新建用户的邮箱所用声明，默认 `email`。 |
 | `FORWARD_AUTH_AUTO_CREATE` | 为新身份创建非管理员本地用户，默认 `true`。 |
 
+### JWT bearer 授权（企业托管授权）
+
+JWT bearer 授权用受信任签发方的身份断言（ID-JAG）换取访问令牌。行为说明参见[认证 → 企业托管授权](/zh/features/authentication)。取值优先级：`OAUTH_JWT_BEARER_*` 环境变量，其次为设置文件中的 `systemConfig.oauthServer.jwtBearer`，最后为内置默认值。控制台不会修改这些配置。配置在每次请求时读取，无需重启。任何无效值都会关闭该授权并记录一次日志。
+
+| 变量 | 说明 |
+| --- | --- |
+| `OAUTH_JWT_BEARER_ENABLED` | 启用该授权，默认 `false`。需要启用 OAuth 授权服务器。 |
+| `OAUTH_JWT_BEARER_ISSUERS` | 受信任签发方的 JSON 数组，每项包含 `issuer`、`allowedClientIds`、`userMapping`（`{"by":"email","emailDomains":[...]}`）以及可选的 `requiredAmr` 和 `maxAuthAgeSeconds`。启用时必填。 |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | 令牌可绑定的资源 URL，逗号分隔或 JSON 数组。以 `/*` 结尾的条目允许其下的所有路由。默认 `<公开 URL>/mcp`。 |
+| `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | 访问令牌有效期（秒），最多 `86400`，默认 `3600`。不签发刷新令牌。 |
+| `OAUTH_JWT_BEARER_ALGORITHMS` | 接受的非对称算法，默认 `ES256,RS256`。永不接受 `HS*` 和 `none`。 |
+
+### 客户端 ID 元数据文档
+
+| 变量 | 说明 |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | 接受 https URL 作为 `client_id`，并从其元数据文档读取客户端信息（CIMD）。优先于 `systemConfig.oauthServer.clientIdMetadata.enabled`，默认 `false`。AI 助手等客户端使用 CIMD 代替动态注册；如果其文档列出了 JWT bearer 授权类型，也可以使用该授权。 |
+
 ## 文件暂存
 
 以下变量用于可选的[文件暂存](/zh/features/file-staging)存储及其一次性下载路由。
@@ -182,6 +202,18 @@ OIDC_CLIENT_SECRET=your-oidc-client-secret
 
   「智能路由 → 启用」与「数据库 URL」同样遵循该顺序，但面板会直接反映环境变量的结果，而不是显示警告：开关会跟随环境变量，URL 字段会显示 `${DB_URL}` 占位符。
 </Note>
+
+## 版本更新检查
+
+Dashboard 通过 `GET /api/changelog/update-info` 检查 MCPHub 新版本。服务端先请求 MCPHub changelog API，失败时回退到 npm registry 的最新版本，并将结果缓存在内存中。
+
+| 变量 | 默认值 | 描述 |
+| --- | --- | --- |
+| `DISABLE_UPDATE_CHECK` | `false` | 设为 `true`（必须完全一致）时关闭检查：不发出任何外部请求，Dashboard 显示无可用更新。适用于离线或隔离网络部署。 |
+| `MCPHUB_UPDATE_CHECK_TIMEOUT_MS` | `5000` | 每次外部更新检查请求的超时时间（毫秒）。非正数或无效值使用默认值。 |
+| `MCPHUB_UPDATE_CHECK_CACHE_TTL_SECONDS` | `21600` | 成功结果的缓存时长（秒）。`0` 表示不缓存，无效值使用默认值。 |
+| `MCPHUB_CHANGELOG_API_BASE` | `https://www.mcphub.app/api/v1/changelog` | 优先请求的 changelog API 地址，Dashboard 中显示的更新日志链接也由它推导。 |
+| `MCPHUB_NPM_LATEST_URL` | `https://registry.npmjs.org/@samanhappy/mcphub/latest` | 作为回退的 npm registry 地址，例如私有镜像。 |
 
 ## 配置示例
 

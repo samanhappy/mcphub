@@ -9,6 +9,13 @@ import {
 } from '../controllers/passkeyController.js';
 import { handleOAuthRelay } from '../controllers/oauthRelayController.js';
 import { metrics } from '../controllers/metricsController.js';
+import {
+  checkMcpEventDelivery,
+  deleteMcpEventSubscription,
+  getMcpEventsManagement,
+  receiveMcpEventRelay,
+  updateMcpEventsSettings,
+} from '../controllers/mcpEventsController.js';
 import { managePersonalOAuth } from '../controllers/personalOAuthController.js';
 import {
   copyMyCredential,
@@ -19,6 +26,7 @@ import {
   updateUserCredential,
 } from '../controllers/credentialBindingController.js';
 import express from 'express';
+import { maxMcpEventBytes } from '../services/mcpEventWebhook.js';
 import { check } from 'express-validator';
 import config from '../config/index.js';
 import {
@@ -29,6 +37,7 @@ import {
   createServer,
   batchCreateServers,
   previewOpenApiToolStatsHandler,
+  previewGraphQLToolStatsHandler,
   updateServer,
   deleteServer,
   toggleServer,
@@ -43,6 +52,7 @@ import {
   updateServerStaging,
   resetToolDescription,
   updateToolHiddenParams,
+  updateToolResultCompression,
   togglePrompt,
   updatePromptDescription,
   resetPromptDescription,
@@ -128,6 +138,7 @@ import {
 import { callTool } from '../controllers/toolController.js';
 import { getPrompt } from '../controllers/promptController.js';
 import {
+  setBuiltinPromptGroupLink,
   listBuiltinPrompts,
   getBuiltinPrompt,
   createBuiltinPrompt,
@@ -135,6 +146,7 @@ import {
   deleteBuiltinPrompt,
 } from '../controllers/builtinPromptController.js';
 import {
+  setBuiltinResourceGroupLink,
   listBuiltinResources,
   getBuiltinResource,
   createBuiltinResource,
@@ -155,6 +167,16 @@ import { replicaConfiguration } from '../middlewares/replicaConfig.js';
 import { replicaStatus } from '../services/replicaService.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { getBetterAuthUser } from '../controllers/betterAuthController.js';
+import { getCapabilities } from '../controllers/capabilityController.js';
+import {
+  getUserGroups,
+  getUserGroup,
+  createUserGroupHandler,
+  updateUserGroupHandler,
+  deleteUserGroupHandler,
+  getUserGroupMembersHandler,
+  updateUserGroupMembersHandler,
+} from '../controllers/userGroupController.js';
 import {
   getOpenAPISpec,
   getScopedOpenAPISpec,
@@ -187,8 +209,10 @@ import {
   updateClientConfiguration,
   deleteClientRegistration,
 } from '../controllers/oauthDynamicRegistrationController.js';
+import { getCimdClientMetadata } from '../controllers/cimdClientMetadataController.js';
 import {
   getBearerKeys,
+  getPersonalBearerKeyServerOptions,
   createBearerKey,
   updateBearerKey,
   resetBearerKey,
@@ -203,6 +227,12 @@ import {
   deleteOldActivities,
 } from '../controllers/activityController.js';
 import {
+  checkAuditAvailable,
+  cleanupAuditEvents,
+  exportAuditEventsHandler,
+  getAuditEvents,
+} from '../controllers/auditController.js';
+import {
   getHostedInternalRuntimeCatalog,
   receiveHostedInternalEvent,
 } from '../controllers/hostedInternalController.js';
@@ -213,13 +243,24 @@ import {
 } from '../controllers/templateController.js';
 import { auth } from '../middlewares/auth.js';
 import { requireAdminMiddleware } from '../utils/requireAdmin.js';
+import { requireManagementPermission } from '../middlewares/managementPermission.js';
+import {
+  resolveBearerKeyFromParams,
+  resolveGroupFromParams,
+  resolveOAuthClientFromParams,
+  resolveServerFromParams,
+  resolveSkillFromParams,
+} from '../middlewares/managementResourceResolvers.js';
 import {
   deleteHostedSkill,
   discoverHostedSkills,
+  getHostedSkillShareCandidates,
   importHostedSkill,
   listHostedSkills,
   previewHostedSkillFile,
   publishHostedSkill,
+  requireSkillImportAllowed,
+  updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
 import {
@@ -232,6 +273,7 @@ import {
   authenticatedRouteRateLimiter,
   hostedInternalEventRateLimiter,
   mcpConnectionRateLimiter,
+  mcpEventDeliveryRateLimiter,
   passkeyChallengeRateLimiter,
   stagingDownloadRateLimiter,
   templateRateLimiter,
@@ -239,6 +281,13 @@ import {
 
 const router = express.Router();
 const authenticatedRouter = express.Router();
+
+/**
+ * The authenticated management router, for the admin MCP endpoint (ADR 0007)
+ * to dispatch management calls through the same gates, transactions and
+ * audit as the dashboard API.
+ */
+export const getManagementRouter = (): express.Router => authenticatedRouter;
 
 export const initRoutes = async (app: express.Application): Promise<void> => {
   const isTestEnv =
@@ -288,6 +337,13 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/livez', livenessCheck);
   app.get('/readyz', readinessCheck);
   app.get('/metrics', metrics);
+  app.post(`${config.basePath}/events/authorize`, mcpEventDeliveryRateLimiter, checkMcpEventDelivery);
+  app.post(
+    `${config.basePath}/events/relay/:relay`,
+    mcpEventDeliveryRateLimiter,
+    express.raw({ type: 'application/json', inflate: false, limit: maxMcpEventBytes }),
+    receiveMcpEventRelay,
+  );
 
   // Hosted data-plane webhook ingress. HMAC-authenticated by INTERNAL_API_SECRET.
   app.post('/internal/v1/events', hostedInternalEventRateLimiter, receiveHostedInternalEvent);
@@ -332,11 +388,19 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.put('/oauth/register/:clientId', mcpConnectionRateLimiter, updateClientConfiguration); // Update client configuration
   app.delete('/oauth/register/:clientId', mcpConnectionRateLimiter, deleteClientRegistration); // Delete client registration
 
+  // SEP-991 Client ID Metadata Document describing MCPHub as a client of upstream
+  // authorization servers (public: the authorization server fetches it by URL)
+  app.get('/oauth/client-metadata.json', mcpConnectionRateLimiter, getCimdClientMetadata);
+
   authenticatedRouter.use(authenticatedRouteRateLimiter);
-  authenticatedRouter.get('/cluster', requireAdminMiddleware, (_req, res) => {
-    if (!isReplicaMode()) { res.sendStatus(404); return; }
-    res.json({ success: true, data: replicaStatus() });
-  });
+  authenticatedRouter.get(
+    '/cluster',
+    requireManagementPermission('diagnostics.read'),
+    (_req, res) => {
+      if (!isReplicaMode()) { res.sendStatus(404); return; }
+      res.json({ success: true, data: replicaStatus() });
+    },
+  );
   authenticatedRouter.use(replicaConfiguration);
   // `authenticatedRouter` is mounted at the end of this function, after the public
   // routes below have been registered on `router`. The order matters: the limiter
@@ -347,118 +411,350 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   // instead of consuming the shared authenticated-route budget.
 
   // API routes protected by auth middleware in middlewares/index.ts and rate limited here
-  authenticatedRouter.get('/users/:username/credentials', listUserCredentials);
-  authenticatedRouter.put('/users/:username/credentials/:name', updateUserCredential);
-  authenticatedRouter.delete('/users/:username/credentials/:name', updateUserCredential);
-  authenticatedRouter.post('/users/:username/credentials/:name/copy', copyUserCredential);
-  authenticatedRouter.post('/credentials/:name/copy', copyMyCredential);
-  authenticatedRouter.get('/credentials', listMyCredentials);
-  authenticatedRouter.put('/credentials/:name', updateMyCredential);
-  authenticatedRouter.delete('/credentials/:name', updateMyCredential);
+  authenticatedRouter.get(
+    '/users/:username/credentials',
+    requireManagementPermission('credential.manage'),
+    listUserCredentials,
+  );
+  authenticatedRouter.put(
+    '/users/:username/credentials/:name',
+    requireManagementPermission('credential.manage'),
+    updateUserCredential,
+  );
+  authenticatedRouter.delete(
+    '/users/:username/credentials/:name',
+    requireManagementPermission('credential.manage'),
+    updateUserCredential,
+  );
+  authenticatedRouter.post(
+    '/users/:username/credentials/:name/copy',
+    requireManagementPermission('credential.manage'),
+    copyUserCredential,
+  );
+  authenticatedRouter.post(
+    '/credentials/:name/copy',
+    requireManagementPermission('credential.self.manage'),
+    copyMyCredential,
+  );
+  authenticatedRouter.get(
+    '/credentials',
+    requireManagementPermission('credential.self.read'),
+    listMyCredentials,
+  );
+  authenticatedRouter.put(
+    '/credentials/:name',
+    requireManagementPermission('credential.self.manage'),
+    updateMyCredential,
+  );
+  authenticatedRouter.delete(
+    '/credentials/:name',
+    requireManagementPermission('credential.self.manage'),
+    updateMyCredential,
+  );
   authenticatedRouter.get('/oauth/approvals', listMyOAuthApprovals);
   authenticatedRouter.delete('/oauth/approvals/:approvalId', revokeMyOAuthApproval);
-  authenticatedRouter.get('/servers', getAllServers);
-  authenticatedRouter.get('/servers/:name/share-candidates', getServerShareCandidates);
-  authenticatedRouter.get('/servers/:name', getServerConfig);
-  authenticatedRouter.get('/settings', getAllSettings);
-  authenticatedRouter.post('/servers', createServer);
-  authenticatedRouter.post('/servers/batch', batchCreateServers);
-  authenticatedRouter.post('/servers/openapi/tool-stats', previewOpenApiToolStatsHandler);
-  authenticatedRouter.put('/servers/:name', updateServer);
-  authenticatedRouter.delete('/servers/:name', deleteServer);
-  authenticatedRouter.post('/servers/:name/toggle', toggleServer);
-  authenticatedRouter.post('/servers/:name/reload', reloadServer);
-  authenticatedRouter.post('/servers/:name/reinstall', reinstallServerHandler);
+  authenticatedRouter.get('/servers', requireManagementPermission('server.list'), getAllServers);
+  authenticatedRouter.get(
+    '/servers/:name/share-candidates',
+    requireManagementPermission('server.list'),
+    getServerShareCandidates,
+  );
+  authenticatedRouter.get(
+    '/servers/:name',
+    requireManagementPermission('server.list'),
+    getServerConfig,
+  );
+  authenticatedRouter.get('/settings', requireManagementPermission('settings.read'), getAllSettings);
+  authenticatedRouter.post('/servers', requireManagementPermission('server.create'), createServer);
+  authenticatedRouter.post(
+    '/servers/batch',
+    requireManagementPermission('server.create'),
+    batchCreateServers,
+  );
+  authenticatedRouter.post(
+    '/servers/openapi/tool-stats',
+    requireManagementPermission('server.list'),
+    previewOpenApiToolStatsHandler,
+  );
+  authenticatedRouter.post(
+    '/servers/graphql/tool-stats',
+    requireManagementPermission('server.list'),
+    previewGraphQLToolStatsHandler,
+  );
+  authenticatedRouter.put(
+    '/servers/:name',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    updateServer,
+  );
+  authenticatedRouter.delete(
+    '/servers/:name',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    deleteServer,
+  );
+  authenticatedRouter.post(
+    '/servers/:name/toggle',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    toggleServer,
+  );
+  authenticatedRouter.post(
+    '/servers/:name/reload',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    reloadServer,
+  );
+  authenticatedRouter.post(
+    '/servers/:name/reinstall',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    reinstallServerHandler,
+  );
   authenticatedRouter.get('/servers/:name/oauth/personal', managePersonalOAuth);
   authenticatedRouter.post('/servers/:name/oauth/personal', managePersonalOAuth);
   authenticatedRouter.delete('/servers/:name/oauth/personal', managePersonalOAuth);
-  authenticatedRouter.post('/servers/:name/oauth/disconnect', disconnectServerOAuth);
-  authenticatedRouter.post('/servers/:serverName/tools/toggle', batchToggleTools);
-  authenticatedRouter.post('/servers/:serverName/tools/:toolName/toggle', toggleTool);
+  authenticatedRouter.post(
+    '/servers/:name/oauth/disconnect',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    disconnectServerOAuth,
+  );
+  const requireServerManage = requireManagementPermission('server.manage', {
+    resolveResource: resolveServerFromParams('serverName'),
+  });
+  authenticatedRouter.post('/servers/:serverName/tools/toggle', requireServerManage, batchToggleTools);
+  authenticatedRouter.post(
+    '/servers/:serverName/tools/:toolName/toggle',
+    requireServerManage,
+    toggleTool,
+  );
   // File staging (#1056, design §9.5): per-tool opt-in and per-server trust.
-  authenticatedRouter.patch('/servers/:name/file-staging', updateToolFileStaging);
-  authenticatedRouter.patch('/servers/:name/staging', updateServerStaging);
+  authenticatedRouter.patch(
+    '/servers/:name/file-staging',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    updateToolFileStaging,
+  );
+  authenticatedRouter.patch(
+    '/servers/:name/staging',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    updateServerStaging,
+  );
   authenticatedRouter.put(
     '/servers/:serverName/tools/:toolName/description',
+    requireServerManage,
     updateToolDescription,
   );
   authenticatedRouter.delete(
     '/servers/:serverName/tools/:toolName/description',
+    requireServerManage,
     resetToolDescription,
   );
   authenticatedRouter.put(
     '/servers/:serverName/tools/:toolName/hidden-params',
+    requireServerManage,
     updateToolHiddenParams,
   );
-  authenticatedRouter.post('/servers/:serverName/prompts/:promptName/toggle', togglePrompt);
+  authenticatedRouter.put(
+    '/servers/:serverName/tools/:toolName/result-compression',
+    requireServerManage,
+    updateToolResultCompression,
+  );
+  authenticatedRouter.post(
+    '/servers/:serverName/prompts/:promptName/toggle',
+    requireServerManage,
+    togglePrompt,
+  );
   authenticatedRouter.put(
     '/servers/:serverName/prompts/:promptName/description',
+    requireServerManage,
     updatePromptDescription,
   );
   authenticatedRouter.delete(
     '/servers/:serverName/prompts/:promptName/description',
+    requireServerManage,
     resetPromptDescription,
   );
-  authenticatedRouter.post('/servers/:serverName/resources/:resourceUri/toggle', toggleResource);
+  authenticatedRouter.post(
+    '/servers/:serverName/resources/:resourceUri/toggle',
+    requireServerManage,
+    toggleResource,
+  );
   authenticatedRouter.put(
     '/servers/:serverName/resources/:resourceUri/description',
+    requireServerManage,
     updateResourceDescription,
   );
   authenticatedRouter.delete(
     '/servers/:serverName/resources/:resourceUri/description',
+    requireServerManage,
     resetResourceDescription,
   );
-  authenticatedRouter.put('/system-config', updateSystemConfig);
-  authenticatedRouter.post('/cache/clear', clearCache);
+  authenticatedRouter.put(
+    '/system-config',
+    requireManagementPermission('system.config.manage'),
+    updateSystemConfig,
+  );
+  authenticatedRouter.get('/mcp-events', getMcpEventsManagement);
+  authenticatedRouter.put(
+    '/mcp-events',
+    requireManagementPermission('system.config.manage'),
+    updateMcpEventsSettings,
+  );
+  authenticatedRouter.delete('/mcp-events/subscriptions/:id', deleteMcpEventSubscription);
+  authenticatedRouter.post(
+    '/cache/clear',
+    requireManagementPermission('diagnostics.manage'),
+    clearCache,
+  );
 
   // Context Footprint cost routes
-  authenticatedRouter.get('/cost/servers', getServerCostsHandler);
-  authenticatedRouter.get('/cost/groups', getGroupCostsHandler);
+  authenticatedRouter.get(
+    '/cost/servers',
+    requireManagementPermission('cost.read'),
+    getServerCostsHandler,
+  );
+  authenticatedRouter.get(
+    '/cost/groups',
+    requireManagementPermission('cost.read'),
+    getGroupCostsHandler,
+  );
 
   // Smart Routing diagnostics and maintenance
-  authenticatedRouter.get('/smart-routing/performance', getSmartRoutingPerformance);
-  authenticatedRouter.post('/smart-routing/reindex', reindexSmartRouting);
+  authenticatedRouter.get(
+    '/smart-routing/performance',
+    requireManagementPermission('system.config.read'),
+    getSmartRoutingPerformance,
+  );
+  authenticatedRouter.post(
+    '/smart-routing/reindex',
+    requireManagementPermission('system.config.manage'),
+    reindexSmartRouting,
+  );
 
   // Group management routes
-  authenticatedRouter.get('/groups', getGroups);
-  authenticatedRouter.get('/groups/:id', getGroup);
-  authenticatedRouter.get('/groups/:id/share-candidates', getGroupShareCandidates);
-  authenticatedRouter.post('/groups', createNewGroup);
-  authenticatedRouter.post('/groups/batch', batchCreateGroups);
-  authenticatedRouter.put('/groups/:id', updateExistingGroup);
-  authenticatedRouter.delete('/groups/:id', deleteExistingGroup);
-  authenticatedRouter.post('/groups/:id/servers', addServerToExistingGroup);
-  authenticatedRouter.delete('/groups/:id/servers/:serverName', removeServerFromExistingGroup);
-  authenticatedRouter.get('/groups/:id/servers', getGroupServers);
+  authenticatedRouter.get('/groups', requireManagementPermission('group.read'), getGroups);
+  authenticatedRouter.get('/groups/:id', requireManagementPermission('group.read'), getGroup);
+  authenticatedRouter.get(
+    '/groups/:id/share-candidates',
+    requireManagementPermission('group.read'),
+    getGroupShareCandidates,
+  );
+  authenticatedRouter.post('/groups', requireManagementPermission('group.create'), createNewGroup);
+  authenticatedRouter.post(
+    '/groups/batch',
+    requireManagementPermission('group.create'),
+    batchCreateGroups,
+  );
+  const requireGroupManage = requireManagementPermission('group.manage', {
+    resolveResource: resolveGroupFromParams(),
+  });
+  authenticatedRouter.put('/groups/:id', requireGroupManage, updateExistingGroup);
+  authenticatedRouter.patch('/groups/:id/skills', requireGroupManage, updateGroupHostedSkills);
+  authenticatedRouter.delete('/groups/:id', requireGroupManage, deleteExistingGroup);
+  authenticatedRouter.post('/groups/:id/servers', requireGroupManage, addServerToExistingGroup);
+  authenticatedRouter.delete(
+    '/groups/:id/servers/:serverName',
+    requireGroupManage,
+    removeServerFromExistingGroup,
+  );
+  authenticatedRouter.get(
+    '/groups/:id/servers',
+    requireManagementPermission('group.read'),
+    getGroupServers,
+  );
   // New route for batch updating servers in a group
-  authenticatedRouter.put('/groups/:id/servers/batch', updateGroupServersBatch);
+  authenticatedRouter.put('/groups/:id/servers/batch', requireGroupManage, updateGroupServersBatch);
   // New routes for server configurations and tool management in groups
-  authenticatedRouter.get('/groups/:id/server-configs', getGroupServerConfigs);
-  authenticatedRouter.get('/groups/:id/server-configs/:serverName', getGroupServerConfig);
-  authenticatedRouter.put('/groups/:id/server-configs/:serverName/tools', updateGroupServerTools);
+  authenticatedRouter.get(
+    '/groups/:id/server-configs',
+    requireManagementPermission('group.read'),
+    getGroupServerConfigs,
+  );
+  authenticatedRouter.get(
+    '/groups/:id/server-configs/:serverName',
+    requireManagementPermission('group.read'),
+    getGroupServerConfig,
+  );
+  authenticatedRouter.put(
+    '/groups/:id/server-configs/:serverName/tools',
+    requireGroupManage,
+    updateGroupServerTools,
+  );
 
   // User management routes (admin only)
-  authenticatedRouter.get('/users', getUsers);
-  authenticatedRouter.get('/users/:username', getUser);
-  authenticatedRouter.post('/users', createUser);
-  authenticatedRouter.put('/users/:username', updateExistingUser);
-  authenticatedRouter.delete('/users/:username', deleteExistingUser);
-  authenticatedRouter.get('/users-stats', getUserStats);
+  authenticatedRouter.get('/users', requireManagementPermission('user.read'), getUsers);
+  authenticatedRouter.get('/users/:username', requireManagementPermission('user.read'), getUser);
+  authenticatedRouter.post('/users', requireManagementPermission('user.manage'), createUser);
+  authenticatedRouter.put(
+    '/users/:username',
+    requireManagementPermission('user.manage'),
+    updateExistingUser,
+  );
+  authenticatedRouter.delete(
+    '/users/:username',
+    requireManagementPermission('user.manage'),
+    deleteExistingUser,
+  );
+
+  // User group management routes (admin only)
+  authenticatedRouter.get('/user-groups', requireManagementPermission('user.read'), getUserGroups);
+  authenticatedRouter.get('/user-groups/:id', requireManagementPermission('user.read'), getUserGroup);
+  authenticatedRouter.post(
+    '/user-groups',
+    requireManagementPermission('user.manage'),
+    createUserGroupHandler,
+  );
+  authenticatedRouter.put(
+    '/user-groups/:id',
+    requireManagementPermission('user.manage'),
+    updateUserGroupHandler,
+  );
+  authenticatedRouter.delete(
+    '/user-groups/:id',
+    requireManagementPermission('user.manage'),
+    deleteUserGroupHandler,
+  );
+  authenticatedRouter.get(
+    '/user-groups/:id/members',
+    requireManagementPermission('user.read'),
+    getUserGroupMembersHandler,
+  );
+  authenticatedRouter.put(
+    '/user-groups/:id/members',
+    requireManagementPermission('user.manage'),
+    updateUserGroupMembersHandler,
+  );
+  authenticatedRouter.get(
+    '/users-stats',
+    requireManagementPermission('user.read'),
+    getUserStats,
+  );
 
   // OAuth Client management routes (admin only)
-  authenticatedRouter.get('/oauth/clients', getAllClients);
-  authenticatedRouter.get('/oauth/clients/:clientId', getClient);
+  authenticatedRouter.get(
+    '/oauth/clients',
+    requireManagementPermission('oauth.client.read'),
+    getAllClients,
+  );
+  authenticatedRouter.get(
+    '/oauth/clients/:clientId',
+    requireManagementPermission('oauth.client.read'),
+    getClient,
+  );
   authenticatedRouter.post(
     '/oauth/clients',
+    requireManagementPermission('oauth.client.create'),
     [
       check('name', 'Client name is required').not().isEmpty(),
       check('redirectUris', 'At least one redirect URI is required').isArray({ min: 1 }),
     ],
     createClient,
   );
-  authenticatedRouter.put('/oauth/clients/:clientId', updateClient);
-  authenticatedRouter.delete('/oauth/clients/:clientId', deleteClient);
-  authenticatedRouter.post('/oauth/clients/:clientId/regenerate-secret', regenerateSecret);
+  const requireOAuthClientManage = requireManagementPermission('oauth.client.self.manage', {
+    resolveResource: resolveOAuthClientFromParams(),
+  });
+  authenticatedRouter.put('/oauth/clients/:clientId', requireOAuthClientManage, updateClient);
+  authenticatedRouter.delete('/oauth/clients/:clientId', requireOAuthClientManage, deleteClient);
+  authenticatedRouter.post(
+    '/oauth/clients/:clientId/regenerate-secret',
+    requireOAuthClientManage,
+    regenerateSecret,
+  );
 
   // Bearer authentication key management (admin only)
   // Personal passkeys. Adding one re-checks the current password, so failed
@@ -472,62 +768,194 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/auth/passkeys', registerMyPasskey);
   authenticatedRouter.delete('/auth/passkeys/:id', deleteMyPasskey);
 
-  authenticatedRouter.get('/auth/keys', getBearerKeys);
-  authenticatedRouter.post('/auth/keys', createBearerKey);
-  authenticatedRouter.put('/auth/keys/:id', updateBearerKey);
-  authenticatedRouter.post('/auth/keys/:id/reset', resetBearerKey);
-  authenticatedRouter.delete('/auth/keys/:id', deleteBearerKey);
+  authenticatedRouter.get('/auth/keys', requireManagementPermission('key.self.read'), getBearerKeys);
+  authenticatedRouter.get(
+    '/auth/keys/server-options',
+    requireManagementPermission('key.self.read'),
+    getPersonalBearerKeyServerOptions,
+  );
+  authenticatedRouter.post(
+    '/auth/keys',
+    requireManagementPermission('key.self.create'),
+    createBearerKey,
+  );
+  const requireBearerKeyManage = requireManagementPermission('key.self.manage', {
+    resolveResource: resolveBearerKeyFromParams(),
+  });
+  authenticatedRouter.put('/auth/keys/:id', requireBearerKeyManage, updateBearerKey);
+  authenticatedRouter.post('/auth/keys/:id/reset', requireBearerKeyManage, resetBearerKey);
+  authenticatedRouter.delete('/auth/keys/:id', requireBearerKeyManage, deleteBearerKey);
 
   // Activity routes (database mode only)
-  authenticatedRouter.get('/activities/available', checkActivityAvailable);
-  authenticatedRouter.get('/activities', getActivities);
-  authenticatedRouter.get('/activities/stats', getActivityStats);
-  authenticatedRouter.get('/activities/filters', getActivityFilterOptions);
-  authenticatedRouter.get('/activities/:id', getActivityById);
-  authenticatedRouter.delete('/activities/cleanup', deleteOldActivities);
+  authenticatedRouter.get(
+    '/activities/available',
+    requireManagementPermission('activity.read'),
+    checkActivityAvailable,
+  );
+  authenticatedRouter.get(
+    '/activities',
+    requireManagementPermission('activity.read'),
+    getActivities,
+  );
+  authenticatedRouter.get(
+    '/activities/stats',
+    requireManagementPermission('activity.read'),
+    getActivityStats,
+  );
+  authenticatedRouter.get(
+    '/activities/filters',
+    requireManagementPermission('activity.read'),
+    getActivityFilterOptions,
+  );
+  authenticatedRouter.get(
+    '/activities/:id',
+    requireManagementPermission('activity.read'),
+    getActivityById,
+  );
+  authenticatedRouter.delete(
+    '/activities/cleanup',
+    requireManagementPermission('diagnostics.manage'),
+    deleteOldActivities,
+  );
+
+  // Configuration audit routes (PostgreSQL database mode only, admin only)
+  authenticatedRouter.get(
+    '/audit/available',
+    requireManagementPermission('audit.read'),
+    checkAuditAvailable,
+  );
+  authenticatedRouter.get('/audit', requireManagementPermission('audit.read'), getAuditEvents);
+  authenticatedRouter.get(
+    '/audit/export',
+    requireManagementPermission('audit.export'),
+    exportAuditEventsHandler,
+  );
+  authenticatedRouter.delete(
+    '/audit/cleanup',
+    requireManagementPermission('audit.manage'),
+    cleanupAuditEvents,
+  );
 
   // Configuration template routes
-  authenticatedRouter.post('/templates/export', templateRateLimiter, auth, exportConfigTemplate);
+  authenticatedRouter.post(
+    '/templates/export',
+    templateRateLimiter,
+    auth,
+    requireManagementPermission('template.export'),
+    exportConfigTemplate,
+  );
   authenticatedRouter.get(
     '/templates/export/groups/:id',
     templateRateLimiter,
     auth,
+    requireManagementPermission('template.export'),
     exportGroupAsTemplate,
   );
-  authenticatedRouter.post('/templates/import', templateRateLimiter, auth, importConfigTemplate);
-
-  // Tool management routes
-  authenticatedRouter.post('/tools/call/:server', callTool);
+  authenticatedRouter.post(
+    '/templates/import',
+    templateRateLimiter,
+    auth,
+    requireManagementPermission('template.import'),
+    importConfigTemplate,
+  );
 
   // Prompt management routes
   authenticatedRouter.post('/mcp/:serverName/prompts/:promptName', getPrompt);
 
   // Built-in prompt management routes
-  authenticatedRouter.get('/prompts', listBuiltinPrompts);
-  authenticatedRouter.get('/prompts/:id', getBuiltinPrompt);
-  authenticatedRouter.post('/prompts', createBuiltinPrompt);
-  authenticatedRouter.put('/prompts/:id', updateBuiltinPrompt);
-  authenticatedRouter.delete('/prompts/:id', deleteBuiltinPrompt);
+  authenticatedRouter.get('/prompts', requireManagementPermission('prompt.list'), listBuiltinPrompts);
+  authenticatedRouter.get(
+    '/prompts/:id',
+    requireManagementPermission('prompt.list'),
+    getBuiltinPrompt,
+  );
+  authenticatedRouter.put(
+    '/prompts/:id/groups/:groupId',
+    requireManagementPermission('prompt.manage'),
+    setBuiltinPromptGroupLink,
+  );
+  authenticatedRouter.post(
+    '/prompts',
+    requireManagementPermission('prompt.manage'),
+    createBuiltinPrompt,
+  );
+  authenticatedRouter.put(
+    '/prompts/:id',
+    requireManagementPermission('prompt.manage'),
+    updateBuiltinPrompt,
+  );
+  authenticatedRouter.delete(
+    '/prompts/:id',
+    requireManagementPermission('prompt.manage'),
+    deleteBuiltinPrompt,
+  );
 
   // Built-in resource management routes
-  authenticatedRouter.get('/resources', listBuiltinResources);
-  authenticatedRouter.get('/resources/:id', getBuiltinResource);
-  authenticatedRouter.post('/resources', createBuiltinResource);
-  authenticatedRouter.put('/resources/:id', updateBuiltinResource);
-  authenticatedRouter.delete('/resources/:id', deleteBuiltinResource);
+  authenticatedRouter.get(
+    '/resources',
+    requireManagementPermission('resource.list'),
+    listBuiltinResources,
+  );
+  authenticatedRouter.get(
+    '/resources/:id',
+    requireManagementPermission('resource.list'),
+    getBuiltinResource,
+  );
+  authenticatedRouter.put(
+    '/resources/:id/groups/:groupId',
+    requireManagementPermission('resource.manage'),
+    setBuiltinResourceGroupLink,
+  );
+  authenticatedRouter.post(
+    '/resources',
+    requireManagementPermission('resource.manage'),
+    createBuiltinResource,
+  );
+  authenticatedRouter.put(
+    '/resources/:id',
+    requireManagementPermission('resource.manage'),
+    updateBuiltinResource,
+  );
+  authenticatedRouter.delete(
+    '/resources/:id',
+    requireManagementPermission('resource.manage'),
+    deleteBuiltinResource,
+  );
   authenticatedRouter.post('/resources/read', readResource);
 
-  authenticatedRouter.get('/skills', requireAdminMiddleware, listHostedSkills);
-  authenticatedRouter.get('/skills/discover', requireAdminMiddleware, discoverHostedSkills);
-  authenticatedRouter.get('/skills/:id/file', requireAdminMiddleware, previewHostedSkillFile);
+  authenticatedRouter.get('/skills', requireManagementPermission('skill.list'), listHostedSkills);
+  authenticatedRouter.get(
+    '/skills/discover',
+    requireManagementPermission('skill.list'),
+    discoverHostedSkills,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/file',
+    requireManagementPermission('skill.list'),
+    previewHostedSkillFile,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/share-candidates',
+    requireManagementPermission('skill.list'),
+    getHostedSkillShareCandidates,
+  );
   authenticatedRouter.post(
     '/skills',
-    requireAdminMiddleware,
+    requireSkillImportAllowed,
+    requireManagementPermission('skill.create'),
     uploadSkillDirectory,
     importHostedSkill,
   );
-  authenticatedRouter.put('/skills/:id', requireAdminMiddleware, publishHostedSkill);
-  authenticatedRouter.delete('/skills/:id', requireAdminMiddleware, deleteHostedSkill);
+  authenticatedRouter.put(
+    '/skills/:id',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    publishHostedSkill,
+  );
+  authenticatedRouter.delete(
+    '/skills/:id',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    deleteHostedSkill,
+  );
 
   // MCPB upload routes. Admin-only: the handler replaces the code at the
   // deterministic `data/uploads/mcpb/server-<name>` path that existing stdio
@@ -543,47 +971,148 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
 
   // Market routes
-  authenticatedRouter.get('/market/catalog', getHostedMarketCatalog);
-  authenticatedRouter.get('/market/catalog/categories', getHostedMarketCatalog);
-  authenticatedRouter.get('/market/catalog/featured', getHostedMarketCatalog);
-  authenticatedRouter.get('/market/catalog/:author/:name', getHostedMarketCatalog);
-  authenticatedRouter.get('/market/servers', getAllMarketServers);
-  authenticatedRouter.get('/market/servers/search', searchMarketServersByQuery);
-  authenticatedRouter.get('/market/servers/:name', getMarketServer);
-  authenticatedRouter.get('/market/categories', getAllMarketCategories);
-  authenticatedRouter.get('/market/categories/:category', getMarketServersByCategory);
-  authenticatedRouter.get('/market/tags', getAllMarketTags);
-  authenticatedRouter.get('/market/tags/:tag', getMarketServersByTag);
+  authenticatedRouter.get(
+    '/market/catalog',
+    requireManagementPermission('market.read'),
+    getHostedMarketCatalog,
+  );
+  authenticatedRouter.get(
+    '/market/catalog/categories',
+    requireManagementPermission('market.read'),
+    getHostedMarketCatalog,
+  );
+  authenticatedRouter.get(
+    '/market/catalog/featured',
+    requireManagementPermission('market.read'),
+    getHostedMarketCatalog,
+  );
+  authenticatedRouter.get(
+    '/market/catalog/:author/:name',
+    requireManagementPermission('market.read'),
+    getHostedMarketCatalog,
+  );
+  authenticatedRouter.get(
+    '/market/servers',
+    requireManagementPermission('market.read'),
+    getAllMarketServers,
+  );
+  authenticatedRouter.get(
+    '/market/servers/search',
+    requireManagementPermission('market.read'),
+    searchMarketServersByQuery,
+  );
+  authenticatedRouter.get(
+    '/market/servers/:name',
+    requireManagementPermission('market.read'),
+    getMarketServer,
+  );
+  authenticatedRouter.get(
+    '/market/categories',
+    requireManagementPermission('market.read'),
+    getAllMarketCategories,
+  );
+  authenticatedRouter.get(
+    '/market/categories/:category',
+    requireManagementPermission('market.read'),
+    getMarketServersByCategory,
+  );
+  authenticatedRouter.get(
+    '/market/tags',
+    requireManagementPermission('market.read'),
+    getAllMarketTags,
+  );
+  authenticatedRouter.get(
+    '/market/tags/:tag',
+    requireManagementPermission('market.read'),
+    getMarketServersByTag,
+  );
 
   // Cloud Market routes
-  authenticatedRouter.get('/cloud/servers', getAllCloudServers);
-  authenticatedRouter.get('/cloud/servers/search', searchCloudServersByQuery);
-  authenticatedRouter.get('/cloud/servers/:name', getCloudServer);
-  authenticatedRouter.get('/cloud/categories', getAllCloudCategories);
-  authenticatedRouter.get('/cloud/categories/:category', getCloudServersByCategory);
-  authenticatedRouter.get('/cloud/tags', getAllCloudTags);
-  authenticatedRouter.get('/cloud/tags/:tag', getCloudServersByTag);
-  authenticatedRouter.get('/cloud/servers/:serverName/tools', getCloudServerToolsList);
-  authenticatedRouter.post('/cloud/servers/:serverName/tools/:toolName/call', callCloudTool);
+  authenticatedRouter.get(
+    '/cloud/servers',
+    requireManagementPermission('cloud.read'),
+    getAllCloudServers,
+  );
+  authenticatedRouter.get(
+    '/cloud/servers/search',
+    requireManagementPermission('cloud.read'),
+    searchCloudServersByQuery,
+  );
+  authenticatedRouter.get(
+    '/cloud/servers/:name',
+    requireManagementPermission('cloud.read'),
+    getCloudServer,
+  );
+  authenticatedRouter.get(
+    '/cloud/categories',
+    requireManagementPermission('cloud.read'),
+    getAllCloudCategories,
+  );
+  authenticatedRouter.get(
+    '/cloud/categories/:category',
+    requireManagementPermission('cloud.read'),
+    getCloudServersByCategory,
+  );
+  authenticatedRouter.get(
+    '/cloud/tags',
+    requireManagementPermission('cloud.read'),
+    getAllCloudTags,
+  );
+  authenticatedRouter.get(
+    '/cloud/tags/:tag',
+    requireManagementPermission('cloud.read'),
+    getCloudServersByTag,
+  );
+  authenticatedRouter.get(
+    '/cloud/servers/:serverName/tools',
+    requireManagementPermission('cloud.read'),
+    getCloudServerToolsList,
+  );
+  authenticatedRouter.post(
+    '/cloud/servers/:serverName/tools/:toolName/call',
+    requireManagementPermission('cloud.tool.invoke'),
+    callCloudTool,
+  );
 
   // Registry routes (proxy to official MCP registry)
-  authenticatedRouter.get('/registry/servers', getAllRegistryServers);
-  authenticatedRouter.get('/registry/servers/versions', getRegistryServerVersions);
-  authenticatedRouter.get('/registry/servers/version', getRegistryServerVersion);
+  authenticatedRouter.get(
+    '/registry/servers',
+    requireManagementPermission('registry.read'),
+    getAllRegistryServers,
+  );
+  authenticatedRouter.get(
+    '/registry/servers/versions',
+    requireManagementPermission('registry.read'),
+    getRegistryServerVersions,
+  );
+  authenticatedRouter.get(
+    '/registry/servers/version',
+    requireManagementPermission('registry.read'),
+    getRegistryServerVersion,
+  );
 
   // Changelog routes (proxy to mcphub-web changelog API)
   authenticatedRouter.get('/changelog/update-info', getChangelogUpdateInfoHandler);
 
   // Log routes
-  authenticatedRouter.get('/logs', getAllLogs);
-  authenticatedRouter.delete('/logs', clearLogs);
-  authenticatedRouter.get('/logs/stream', streamLogs);
+  authenticatedRouter.get('/logs', requireManagementPermission('diagnostics.read'), getAllLogs);
+  authenticatedRouter.delete('/logs', requireManagementPermission('diagnostics.manage'), clearLogs);
+  authenticatedRouter.get(
+    '/logs/stream',
+    requireManagementPermission('diagnostics.read'),
+    streamLogs,
+  );
 
   // MCP settings export route
-  authenticatedRouter.get('/mcp-settings/export', getMcpSettingsJson);
+  authenticatedRouter.get(
+    '/mcp-settings/export',
+    requireManagementPermission('system.config.export'),
+    getMcpSettingsJson,
+  );
 
   // Better Auth user route requires authentication and shares the authenticated route limiter
   authenticatedRouter.get('/better-auth/user', getBetterAuthUser);
+  authenticatedRouter.get('/auth/capabilities', getCapabilities);
 
   router.post(
     '/auth/login',
@@ -607,11 +1136,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Public passkey sign-in; exempted from the /api auth gate in isApiAuthExemptPath
   router.post('/auth/passkey/options', passkeyChallengeRateLimiter, createPasskeyLoginOptions);
+
+
   router.post('/auth/passkey/login', authAttemptRateLimiter, loginWithPasskey);
 
   router.get('/auth/user', authenticatedRouteRateLimiter, auth, getCurrentUser);
-
-
 
   // Add change password route
   router.post(
@@ -661,6 +1190,15 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get(`${config.basePath}/api/:name/openapi.yaml`, getGroupOpenAPISpec);
   app.get(`${config.basePath}/api/openapi/servers`, getOpenAPIServers);
   app.get(`${config.basePath}/api/openapi/stats`, getOpenAPIStats);
+
+  // Keep the dashboard route ahead of the OpenAPI wildcard while preserving the
+  // middleware chain it had on `authenticatedRouter`.
+  app.post(
+    `${config.basePath}/api/tools/call/:server`,
+    authenticatedRouteRateLimiter,
+    replicaConfiguration,
+    callTool,
+  );
 
   // OpenAPI-compatible tool execution endpoints
   app.get(`${config.basePath}/api/tools/:serverName/:toolName`, executeToolViaOpenAPI);

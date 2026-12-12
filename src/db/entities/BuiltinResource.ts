@@ -29,6 +29,9 @@ export class BuiltinResource {
   @Column({ type: 'text' })
   content: string;
 
+  @Column({ type: 'jsonb', nullable: true })
+  groupIds?: string[] | null;
+
   @Column({ type: 'boolean', default: true })
   enabled: boolean;
 

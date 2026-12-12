@@ -11,6 +11,7 @@ import { IOAuthClient, IOAuthAuthorizationCode, IOAuthToken } from '../types/ind
 import { logger } from '../utils/logger.js';
 import { LessThanOrEqual, MoreThan } from 'typeorm';
 import { getAppDataSource } from '../db/connection.js';
+import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import { OAuthState } from '../db/entities/OAuthState.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 
@@ -275,7 +276,7 @@ export const getToken = async (token: string): Promise<IOAuthToken | undefined> 
   }
 
   return (await resolveUserSession(tokenData)) &&
-    (await isApprovalGrantValid(tokenData, tokenData.clientId))
+    (await isApprovalGrantValid(tokenData, tokenData.clientId, tokenData.resource))
     ? tokenData
     : undefined;
 };
@@ -287,12 +288,19 @@ export const revokeToken = async (token: string): Promise<void> => {
   await getOAuthTokenDao().revokeToken(token);
 };
 
-/** Revoke the user's persisted tokens and pending in-process authorization codes. */
+export const revokeUserAuthorizationCodes = async (username: string): Promise<void> => {
+  if (isReplicaMode()) await stateRepository().delete({ username, kind: 'authorization_code' });
+  await runAfterTransactionCommit(() => {
+    for (const [code, authorization] of authorizationCodes) {
+      if (authorization.username === username) authorizationCodes.delete(code);
+    }
+  });
+};
+
+/** Revoke the user's persisted tokens and pending authorization state. */
 export const revokeUserTokens = async (username: string): Promise<void> => {
   if (isReplicaMode()) await stateRepository().delete({ username });
-  for (const [code, authorization] of authorizationCodes) {
-    if (authorization.username === username) authorizationCodes.delete(code);
-  }
+  await revokeUserAuthorizationCodes(username);
   await getOAuthTokenDao().revokeUserTokens(username);
 };
 

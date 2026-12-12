@@ -294,3 +294,51 @@ describe('group visibility', () => {
     );
   });
 });
+
+describe('group name validation', () => {
+  const group = { id: 'g1', name: 'team', owner: 'admin', servers: [] };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUserContextService.getCurrentUser.mockReturnValue({ username: 'admin', isAdmin: true });
+    mockGroupDao.findByName.mockResolvedValue(null);
+    mockGroupDao.findById.mockResolvedValue(group);
+    mockGroupDao.create.mockImplementation(async (created: any) => created);
+    mockGroupDao.update.mockImplementation(async (_id: string, data: any) => ({
+      ...group,
+      ...data,
+    }));
+    mockGroupDao.updateWithKeyScopes.mockImplementation(async (_id: string, data: any) => ({
+      ...group,
+      ...data,
+    }));
+    mockServerDao.findAll.mockResolvedValue([]);
+  });
+
+  it.each(['', '   ', 42 as unknown as string])(
+    'does not create a group named %j',
+    async (name) => {
+      await expect(createGroup(name)).resolves.toBeNull();
+      expect(mockGroupDao.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('creates a group with the trimmed name', async () => {
+    await expect(createGroup('  other  ')).resolves.toMatchObject({ name: 'other' });
+    expect(mockGroupDao.findByName).toHaveBeenCalledWith('other');
+  });
+
+  it.each(['', '   ', 42 as unknown as string])('does not rename a group to %j', async (name) => {
+    await expect(updateGroup('g1', { name })).resolves.toBeNull();
+    expect(mockGroupDao.update).not.toHaveBeenCalled();
+    expect(mockGroupDao.updateWithKeyScopes).not.toHaveBeenCalled();
+  });
+
+  it('renames a group to the trimmed name', async () => {
+    await expect(updateGroup('g1', { name: ' renamed ' })).resolves.toMatchObject({
+      name: 'renamed',
+    });
+    expect(mockGroupDao.findByName).toHaveBeenCalledWith('renamed');
+    expect(mockGroupDao.updateWithKeyScopes).toHaveBeenCalledWith('g1', { name: 'renamed' });
+  });
+});

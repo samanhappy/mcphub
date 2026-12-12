@@ -1,7 +1,28 @@
-import { Repository, Between, Like, FindOptionsWhere } from 'typeorm';
+import {
+  Repository,
+  Between,
+  LessThanOrEqual,
+  Like,
+  MoreThanOrEqual,
+  FindOptionsWhere,
+} from 'typeorm';
 import { Activity } from '../entities/Activity.js';
 import { getAppDataSource } from '../connection.js';
 import { IActivityFilter, IActivityStats } from '../../types/index.js';
+
+const personalActivityFields = {
+  id: true,
+  timestamp: true,
+  server: true,
+  tool: true,
+  duration: true,
+  status: true,
+  group: true,
+  username: true,
+  keyId: true,
+  keyName: true,
+  sourceIp: true,
+} as const;
 
 /**
  * Repository for Activity entity
@@ -22,15 +43,22 @@ export class ActivityRepository {
   /**
    * Find activity by ID
    */
-  async findById(id: string): Promise<Activity | null> {
-    return await this.repository.findOne({ where: { id } });
+  async findById(id: string, ownerId?: string): Promise<Activity | null> {
+    return await this.repository.findOne(
+      ownerId
+        ? {
+            where: { id, ownerId },
+            select: { ...personalActivityFields, input: true, output: true },
+          }
+        : { where: { id } },
+    );
   }
 
   /**
    * Build where clause from filter
    */
-  private buildWhereClause(filter?: IActivityFilter): FindOptionsWhere<Activity> {
-    const where: FindOptionsWhere<Activity> = {};
+  private buildWhereClause(filter?: IActivityFilter, ownerId?: string): FindOptionsWhere<Activity> {
+    const where: FindOptionsWhere<Activity> = ownerId ? { ownerId } : {};
 
     if (filter?.server) {
       where.server = Like(`%${filter.server}%`);
@@ -44,7 +72,7 @@ export class ActivityRepository {
     if (filter?.group) {
       where.group = Like(`%${filter.group}%`);
     }
-    if (filter?.username) {
+    if (!ownerId && filter?.username) {
       where.username = Like(`%${filter.username}%`);
     }
     if (filter?.keyId) {
@@ -55,6 +83,10 @@ export class ActivityRepository {
     }
     if (filter?.startDate && filter?.endDate) {
       where.timestamp = Between(filter.startDate, filter.endDate);
+    } else if (filter?.startDate) {
+      where.timestamp = MoreThanOrEqual(filter.startDate);
+    } else if (filter?.endDate) {
+      where.timestamp = LessThanOrEqual(filter.endDate);
     }
 
     return where;
@@ -67,12 +99,14 @@ export class ActivityRepository {
     page: number,
     limit: number,
     filter?: IActivityFilter,
+    ownerId?: string,
   ): Promise<{ data: Activity[]; total: number }> {
     const skip = (page - 1) * limit;
-    const where = this.buildWhereClause(filter);
+    const where = this.buildWhereClause(filter, ownerId);
 
     const [data, total] = await this.repository.findAndCount({
       where,
+      select: ownerId ? personalActivityFields : undefined,
       order: { timestamp: 'DESC' },
       skip,
       take: limit,
@@ -84,8 +118,8 @@ export class ActivityRepository {
   /**
    * Get activity statistics
    */
-  async getStats(filter?: IActivityFilter): Promise<IActivityStats> {
-    const where = this.buildWhereClause(filter);
+  async getStats(filter?: IActivityFilter, ownerId?: string): Promise<IActivityStats> {
+    const where = this.buildWhereClause(filter, ownerId);
 
     // Get total count
     const totalCalls = await this.repository.count({ where });
@@ -98,44 +132,8 @@ export class ActivityRepository {
     const errorWhere = { ...where, status: 'error' };
     const errorCount = await this.repository.count({ where: errorWhere });
 
-    // Get average duration using query builder for more complex aggregation
-    let avgDuration = 0;
-    if (totalCalls > 0) {
-      const qb = this.repository.createQueryBuilder('activity');
-
-      // Apply filters to query builder
-      if (filter?.server) {
-        qb.andWhere('activity.server LIKE :server', { server: `%${filter.server}%` });
-      }
-      if (filter?.tool) {
-        qb.andWhere('activity.tool LIKE :tool', { tool: `%${filter.tool}%` });
-      }
-      if (filter?.status) {
-        qb.andWhere('activity.status = :status', { status: filter.status });
-      }
-      if (filter?.group) {
-        qb.andWhere('activity.group_name LIKE :group', { group: `%${filter.group}%` });
-      }
-      if (filter?.username) {
-        qb.andWhere('activity.username LIKE :username', { username: `%${filter.username}%` });
-      }
-      if (filter?.keyId) {
-        qb.andWhere('activity.key_id = :keyId', { keyId: filter.keyId });
-      }
-      if (filter?.keyName) {
-        qb.andWhere('activity.key_name LIKE :keyName', { keyName: `%${filter.keyName}%` });
-      }
-      if (filter?.startDate && filter?.endDate) {
-        qb.andWhere('activity.timestamp BETWEEN :startDate AND :endDate', {
-          startDate: filter.startDate,
-          endDate: filter.endDate,
-        });
-      }
-
-      const result = await qb.select('AVG(activity.duration)', 'avgDuration').getRawOne();
-
-      avgDuration = Math.round(parseFloat(result?.avgDuration || '0'));
-    }
+    const avgDuration =
+      totalCalls > 0 ? Math.round((await this.repository.average('duration', where)) ?? 0) : 0;
 
     return {
       totalCalls,
@@ -161,57 +159,39 @@ export class ActivityRepository {
   /**
    * Get distinct values for filter dropdowns
    */
-  async getDistinctServers(): Promise<string[]> {
-    const result = await this.repository
-      .createQueryBuilder('activity')
-      .select('DISTINCT activity.server', 'server')
-      .orderBy('activity.server', 'ASC')
-      .getRawMany();
-
-    return result.map((r) => r.server);
+  async getDistinctServers(ownerId?: string): Promise<string[]> {
+    return this.getDistinctValues('server', ownerId);
   }
 
-  async getDistinctTools(): Promise<string[]> {
-    const result = await this.repository
-      .createQueryBuilder('activity')
-      .select('DISTINCT activity.tool', 'tool')
-      .orderBy('activity.tool', 'ASC')
-      .getRawMany();
-
-    return result.map((r) => r.tool);
+  async getDistinctTools(ownerId?: string): Promise<string[]> {
+    return this.getDistinctValues('tool', ownerId);
   }
 
-  async getDistinctGroups(): Promise<string[]> {
-    const result = await this.repository
-      .createQueryBuilder('activity')
-      .select('DISTINCT activity.group_name', 'group')
-      .where('activity.group_name IS NOT NULL')
-      .orderBy('activity.group_name', 'ASC')
-      .getRawMany();
-
-    return result.map((r) => r.group);
+  async getDistinctGroups(ownerId?: string): Promise<string[]> {
+    return this.getDistinctValues('group_name', ownerId);
   }
 
   async getDistinctUsernames(): Promise<string[]> {
-    const result = await this.repository
-      .createQueryBuilder('activity')
-      .select('DISTINCT activity.username', 'username')
-      .where('activity.username IS NOT NULL')
-      .orderBy('activity.username', 'ASC')
-      .getRawMany();
-
-    return result.map((r) => r.username);
+    return this.getDistinctValues('username');
   }
 
-  async getDistinctKeyNames(): Promise<string[]> {
-    const result = await this.repository
-      .createQueryBuilder('activity')
-      .select('DISTINCT activity.key_name', 'keyName')
-      .where('activity.key_name IS NOT NULL')
-      .orderBy('activity.key_name', 'ASC')
-      .getRawMany();
+  async getDistinctKeyNames(ownerId?: string): Promise<string[]> {
+    return this.getDistinctValues('key_name', ownerId);
+  }
 
-    return result.map((r) => r.keyName);
+  private async getDistinctValues(
+    column: 'server' | 'tool' | 'group_name' | 'username' | 'key_name',
+    ownerId?: string,
+  ): Promise<string[]> {
+    const field = `activity.${column}`;
+    const query = this.repository
+      .createQueryBuilder('activity')
+      .select(`DISTINCT ${field}`, 'value')
+      .where(`${field} IS NOT NULL`)
+      .orderBy(field, 'ASC');
+    if (ownerId) query.andWhere('activity.owner_id = :ownerId', { ownerId });
+    const result = await query.getRawMany<{ value: string }>();
+    return result.map(({ value }) => value);
   }
 }
 

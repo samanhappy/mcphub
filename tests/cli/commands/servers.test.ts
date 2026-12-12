@@ -107,6 +107,82 @@ describe('servers command', () => {
     expect(calls[0].body.config.args).toEqual(['--version', '-m', 'pkg']);
   });
 
+  it('add inline does not read --arg/--env values as add flags', async () => {
+    // A wrapped CLI can take its own --url, --type, --disabled, ... flags.
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'wrapped',
+        '--command',
+        'mycli',
+        '--arg',
+        '--url',
+        '--arg',
+        'https://upstream.test',
+        '--arg',
+        '--type',
+        '--arg',
+        'json',
+        '--arg',
+        '--disabled',
+        '--arg',
+        '--description',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body.config).toMatchObject({
+      type: 'stdio',
+      command: 'mycli',
+      args: ['--url', 'https://upstream.test', '--type', 'json', '--disabled', '--description'],
+      enabled: true,
+    });
+    expect(calls[0].body.config.url).toBeUndefined();
+    expect(calls[0].body.config.description).toBeUndefined();
+  });
+
+  it('add inline takes the name after --arg and --env flags', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      ['add', '--command', 'npx', '--arg', '-y', '--arg', 'pkg', '--env', 'KEY=A', 'fs'],
+      {},
+      { client },
+    );
+    expect(calls[0].body).toMatchObject({
+      name: 'fs',
+      config: { command: 'npx', args: ['-y', 'pkg'], env: { KEY: 'A' } },
+    });
+  });
+
+  it('add inline does not misread --arg value "--env" or --description value "--arg" as repeated flags', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'wrapped',
+        '--command',
+        'mycli',
+        '--description',
+        '--arg',
+        '--arg',
+        '--env',
+        '--arg',
+        'prod',
+        '--env',
+        'KEY=VAL',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body.config).toMatchObject({
+      command: 'mycli',
+      description: '--arg',
+      args: ['--env', 'prod'],
+      env: { KEY: 'VAL' },
+    });
+  });
+
   it('remove calls DELETE with URL-encoded name', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await servers.run(['remove', 'my server'], {}, { client });

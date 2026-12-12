@@ -1,3 +1,4 @@
+import { presentServerValues } from '../utils/serverValueVisibility.js';
 import type { CredentialSlot } from '../types/index.js';
 import { authorizationService, RequestPrincipal } from './authorizationService.js';
 
@@ -15,12 +16,14 @@ export interface PresentedServer<T> {
 }
 
 // Metadata a shared user legitimately needs. Everything else — including
-// url, command, args, env, headers, oauth, proxy, openapi, options and any
+// url, command, args, env, headers, oauth, proxy, openapi, graphql, options and any
 // unrecognized future field — is withheld.
 const SAFE_SERVER_CONFIG_FIELDS = [
   'name',
   'description',
   'tags',
+  'repositoryUrl',
+  'documentationUrl',
   'type',
   'visibility',
   'owner',
@@ -82,7 +85,7 @@ export const presentServerForPrincipal = <T extends object>(
   principal?: RequestPrincipal | null,
 ): PresentedServer<T> => {
   if (authorizationService.can('server.config.read', config as ServerConfigLike, principal)) {
-    return { view: 'full', data: clone(config) };
+    return { view: 'full', data: presentServerValues(clone(config)) };
   }
   return { view: 'safe', data: presentSafeServerConfig(config as ServerConfigLike) as T };
 };
@@ -111,7 +114,10 @@ export const presentServerInfoForPrincipal = <T extends object>(
   principal?: RequestPrincipal | null,
 ): T => {
   if (authorizationService.can('server.config.read', info as ServerConfigLike, principal)) {
-    return info;
+    const config = (info as ServerConfigLike).config;
+    return config && typeof config === 'object' && ('env' in config || 'headers' in config)
+      ? { ...info, config: presentServerValues(config) }
+      : info;
   }
 
   const entry = { ...(info as ServerConfigLike) };

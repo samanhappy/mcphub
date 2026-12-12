@@ -40,11 +40,16 @@ Updates various parts of the system configuration. You only need to provide the 
 
 - `enabled` (boolean): Enable or disable the Smart Routing feature.
 - `dbUrl` (string): The database connection URL for storing embeddings.
+- `embeddingProvider` (string): Embedding provider, such as `openai`, `azure_openai`, or `google_gemini`.
+- `googleCloudProject` (string): Google Cloud project ID for the `google_gemini` provider.
+- `googleCloudLocation` (string): Google Cloud location for the `google_gemini` provider.
 - `llmProviderBaseUrl` (string): The base URL for the OpenAI-compatible API for generating embeddings.
 - `llmProviderApiKey` (string): The API key for the embeddings service.
 - `embeddingModel` (string): The name of the embedding model to use.
 - `embeddingDimensions` (number, optional): The output dimensionality for providers that support configurable dimensions. Leave unset to use the model default. This value also declares the expected storage dimension, but it is only forwarded to the provider as the `dimensions` request parameter for models known to support Matryoshka (MRL) representations, or when `embeddingDimensionsApiPassthrough` is enabled (issue #1131).
 - `embeddingDimensionsApiPassthrough` (boolean, optional, default `false`): When `true`, always forward `embeddingDimensions` to the provider as the `dimensions` request parameter. Non-MRL models/backends (Qwen3-Embedding, BGE, vLLM/sglang) reject the parameter outright; enable only for other MRL-capable models. See also `EMBEDDING_DIMENSIONS_API_PASSTHROUGH`.
+
+When provided, `enabled` must be a boolean and the provider, project, location, and model fields must be strings. Invalid types, including `null`, return HTTP 400.
 
 #### Tool Result Compression Configuration (`toolResultCompression`)
 

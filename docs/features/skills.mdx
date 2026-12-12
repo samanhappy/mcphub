@@ -3,20 +3,43 @@ title: "Skills over MCP"
 description: "Import and publish multi-file Agent Skills on MCPHub endpoints."
 ---
 
-Administrators can publish [Agent Skills](https://agentskills.io/specification) through MCPHub using the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills). Remote discovery and loading require a client that supports the extension on MCP 2026-07-28. The client reads the Skill over MCP, so no files are installed into the agent's local environment by MCPHub.
+Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group endpoint.
+
+## Ownership and visibility
+
+Each Skill stores `owner`, `visibility` (`private`, `group`, or `public`, defaulting to `private`), `sharedWithUsers`, and `sharedWithUserGroups` in its `.mcphub.json` metadata with the same semantics as [per-server visibility](/features/authentication#per-server-visibility). Existing Skills without ownership metadata migrate as `admin`-owned and `private`, preserving their current publication settings.
+
+Administrators can enable **Allow users to import Skills** (`systemConfig.install.allowUserSkillImport`, disabled by default) under **Skills → Configuration** or **Settings → Install & Maintenance**. When disabled, non-admin import and discovery return `403`, while users can still browse Skills shared with them and manage any Skills they already own.
+
+Non-admin users can edit and delete their own Skills, publish them only to groups they own, and attach any visible Skill to their own groups from **Groups**. The global publication target remains administrator-only. Skill names stay unique catalog-wide, and name conflicts return a generic `409` error without disclosing details about private Skills.
+
+When serving over MCP (both native Skills and Skills tools), publication to a group is the grant: every caller authorized for that group reads each enabled Skill published to it, whatever the Skill's own visibility. Skill visibility still governs the dashboard catalog and the global endpoint. A bearer key reads a group's publications only when it holds a grant on that group — `all` and `exclude` keys hold one on every group, `groups` and `custom` keys only on the groups they name. A key that reaches the group solely because its servers are in scope does not.
 
 ## Import and publish
 
-1. Open **Skills** in the dashboard as an administrator. **Installed** opens by default.
-2. Choose **Import manually** to select a local folder containing `SKILL.md` or enter a public GitHub directory or skills.sh URL. Open **Discover** to browse the first 20 entries from the skills.sh all-time leaderboard, search the catalog, or select a skill to import.
-3. Select an installed Skill by name to open its details. The file browser starts with `SKILL.md` and previews Markdown, UTF-8 text, PNG, and JPEG files up to 512 KiB. Select **Enabled** in the detail page and choose the publication scope. Changes are saved automatically. **Global endpoint** publishes to `/mcp` if global routing is enabled. Selected groups publish to their group endpoints and apply the existing route authentication and group visibility.
-4. Connect a compatible client to the published endpoint. It discovers Skills via `skills/list`, fetches their manifests via `skills/get`, and reads individual files via `resources/read`.
+1. Open **Skills** in the dashboard. **Installed** opens by default and lists Skills you own or that are shared with you.
+2. When you are an administrator or **Allow users to import Skills** is enabled, choose **Import manually** to select a local folder containing `SKILL.md`, upload a `.zip` archive of one Skill, or enter a public GitHub directory or skills.sh URL. Open **Discover** to browse the first 20 entries from the skills.sh all-time leaderboard, search the catalog, or select a skill to import.
+3. Open a Skill you own (or any Skill as an administrator), choose **Manage publication**, set its visibility and sharing, select endpoints, and click **Publish Skill**. To change the destinations or visibility, edit the selection and save. **Pause publication** withdraws the Skill and retains its selections for **Resume publication**. Removing every selection returns the Skill to **Unpublished**. The file browser starts with `SKILL.md` and previews Markdown, UTF-8 text, PNG, and JPEG files up to 512 KiB.
+4. Open **Groups** to review linked and available Skills beside each endpoint. Choose **Configure Capabilities → Skills** to set the delivery mode. Group owners and administrators can also search visible installed Skills and update the selection for that group in one save. Group visibility, Skill visibility, and authentication still apply. A linked Skill becomes available when its publication is enabled and the group serves Skills.
+
+| Mode | Behavior |
+| --- | --- |
+| Automatic compatibility (`both`) | Uses the native extension when the connection supports it and the client declares support. Other connections get MCP tools. |
+| Native only (`native`, default) | Uses `skills/list`, `skills/get`, `resources/read`, and `resources/directory/read` on MCP 2026-07-28. |
+| MCP tools only (`tools`) | Exposes `mcphub_list_skills`, `mcphub_get_skill`, and `mcphub_get_skill_file`. |
+| Skills off (`off`) | Stops serving Skills for this Group and keeps its existing links. |
+
+The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses the native extension on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint.
+
+Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0012-group-skills-delivery.sql`.
 
 Open **Skills → Configuration** to choose the connection method for remote imports. By default, they use the server’s `HTTPS_PROXY` or `HTTP_PROXY` and honor `NO_PROXY`. With neither proxy variable set, they connect directly. You can also force a direct connection or enter a custom HTTP(S) proxy URL. Discovery continues to use the server’s default network configuration.
 
 Discovery uses the public skills.sh catalog endpoints and supports Skills from public GitHub repositories. A skills.sh import finds the Skill in the repository’s default branch and pins the import to that commit. If several directories match, enter a specific GitHub directory URL such as `https://github.com/owner/repo/tree/main/skill-name`. You can also use a commit SHA or URL-encode the slashes in a branch or tag name.
 
-The directory name must match the `name` in `SKILL.md` and be unique in the catalog. Import supports up to 512 regular files and 16 MiB of file content per Skill. GitHub imports resolve the source to a commit at import time. Turn off **Enabled** or delete the Skill to take it off the published endpoints.
+The directory name must match the `name` in `SKILL.md` and be unique in the catalog. Import supports up to 512 regular files and 16 MiB of file content per Skill. GitHub imports resolve the source to a commit at import time.
+
+A `.zip` import builds the same snapshot as a local folder. When every entry is inside one top-level folder, that folder is removed and becomes the Skill directory name, so `my-skill/SKILL.md` and a root `SKILL.md` both import the Skill named in the manifest. Symbolic links, other non-regular entries, absolute paths, paths that escape the archive, archives with too many entries, and archives that expand beyond 16 MiB are rejected before the Skill is stored.
 
 For the TypeScript SDK, create the client with `versionNegotiation: { mode: "auto" }` so it discovers the 2026-07-28 endpoint.
 

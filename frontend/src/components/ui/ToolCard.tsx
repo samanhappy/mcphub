@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tool } from '@/types';
 import {
@@ -16,6 +16,7 @@ import {
   updateToolDescription,
   resetToolDescription,
   updateToolHiddenParams,
+  updateToolResultCompression,
 } from '@/services/toolService';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { useToast } from '@/contexts/ToastContext';
@@ -23,20 +24,29 @@ import { Switch } from './ToggleGroup';
 import DynamicForm from './DynamicForm';
 import ToolResult from './ToolResult';
 import ResetDescriptionButton from './ResetDescriptionButton';
+import ToolFileStagingEditor from './ToolFileStagingEditor';
 import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
 import { nextHiddenParams } from '@/utils/hiddenParams';
+import type { StagingAdapterValue } from '@/utils/fileStaging';
+import { upstreamToolName } from '@/utils/toolChanges';
 
 interface ToolCardProps {
   server: string;
   tool: Tool;
+  /** Discovered since the user last acknowledged this server's tools (#1496). */
+  isNew?: boolean;
   readOnly?: boolean;
+  isStdioServer?: boolean;
+  serverHasStagingAdapter?: boolean;
+  serverStagingAdapter?: StagingAdapterValue | undefined;
   onToggle?: (toolName: string, enabled: boolean) => void;
   onDescriptionUpdate?: (
     toolName: string,
     description: string,
     options?: { restored?: boolean },
   ) => void;
+  onFileStagingUpdate?: () => void;
   cost?: number;
 }
 
@@ -49,7 +59,19 @@ function isEmptyValue(value: any): boolean {
   return false;
 }
 
-const ToolCard = ({ tool, server, readOnly = false, onToggle, onDescriptionUpdate, cost }: ToolCardProps) => {
+const ToolCard = ({
+  tool,
+  server,
+  isNew = false,
+  readOnly = false,
+  isStdioServer = false,
+  serverHasStagingAdapter = false,
+  serverStagingAdapter,
+  onToggle,
+  onDescriptionUpdate,
+  onFileStagingUpdate,
+  cost,
+}: ToolCardProps) => {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { nameSeparator } = useRuntimeSettings();
@@ -66,6 +88,9 @@ const ToolCard = ({ tool, server, readOnly = false, onToggle, onDescriptionUpdat
   const [copiedToolName, setCopiedToolName] = useState(false);
   const [hiddenParams, setHiddenParams] = useState<string[]>(tool.hiddenParams || []);
   const [isSavingHiddenParams, setIsSavingHiddenParams] = useState(false);
+  const compressionId = useId();
+  const [skipCompression, setSkipCompression] = useState(tool.disableResultCompression === true);
+  const [isSavingCompression, setIsSavingCompression] = useState(false);
 
   // Focus the input when editing mode is activated
   useEffect(() => {
@@ -92,6 +117,24 @@ const ToolCard = ({ tool, server, readOnly = false, onToggle, onDescriptionUpdat
   useEffect(() => {
     setHiddenParams(tool.hiddenParams || []);
   }, [tool.hiddenParams]);
+
+  useEffect(() => {
+    setSkipCompression(tool.disableResultCompression === true);
+  }, [server, tool.name, tool.disableResultCompression]);
+
+  const handleCompressionChange = async (disabled: boolean) => {
+    setIsSavingCompression(true);
+    try {
+      const result = await updateToolResultCompression(server, tool.name, disabled);
+      if (result.success) {
+        setSkipCompression(disabled);
+      } else {
+        showToast(result.message || t('tool.resultCompressionSaveFailed'), 'error');
+      }
+    } finally {
+      setIsSavingCompression(false);
+    }
+  };
 
   const schemaProperties = Object.keys(tool.inputSchema?.properties || {});
   const requiredParams: string[] = Array.isArray(tool.inputSchema?.required)
@@ -289,6 +332,10 @@ const ToolCard = ({ tool, server, readOnly = false, onToggle, onDescriptionUpdat
           <span className="hub-mono font-medium" style={{ fontSize: 13, color: 'var(--hub-ink)' }}>
             {toolDisplayName}
           </span>
+          {isNew && <span className="hub-tag accent">{t('tool.new')}</span>}
+          {tool.fileStaging?.enabled && (
+            <span className="hub-tag accent">{t('tool.fileStagingBadge')}</span>
+          )}
           <button
             className="hub-icon-btn sm"
             onClick={handleCopyToolName}
@@ -423,36 +470,91 @@ const ToolCard = ({ tool, server, readOnly = false, onToggle, onDescriptionUpdat
             </div>
           )}
 
-          {/* Parameters a model sees; required ones cannot be hidden */}
-          {!showRunForm && schemaProperties.length > 0 && (
-            <div style={{ background: 'var(--hub-bg-2)', borderRadius: 7, padding: '8px 12px', border: '1px solid var(--hub-line)' }}>
-              <div className="hub-sect" style={{ marginBottom: 4 }}>{t('tool.visibleParams')}</div>
-              <div style={{ fontSize: 11.5, color: 'var(--hub-ink-3)', marginBottom: 6 }}>
-                {t('tool.visibleParamsHelp')}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
-                {schemaProperties.map((param) => {
-                  const required = requiredParams.includes(param);
-                  return (
-                    <label
-                      key={param}
-                      className="hub-mono"
-                      style={{ fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 5 }}
-                      title={required ? t('tool.requiredParam') : undefined}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={required || !hiddenParams.includes(param)}
-                        disabled={readOnly || required || isSavingHiddenParams}
-                        onChange={(e) => handleParamVisibilityChange(param, e.target.checked)}
-                      />
-                      {param}
-                      {required && ' *'}
+          {!showRunForm && (
+            <details>
+              <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
+                {t('tool.advancedSettings')}
+              </summary>
+              <div className="mt-2 flex flex-col gap-2.5">
+                {/* Parameters a model sees; required ones cannot be hidden */}
+                {schemaProperties.length > 0 && (
+                  <div style={{ background: 'var(--hub-bg-2)', borderRadius: 7, padding: '8px 12px', border: '1px solid var(--hub-line)' }}>
+                    <div className="hub-sect" style={{ marginBottom: 4 }}>{t('tool.visibleParams')}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--hub-ink-3)', marginBottom: 6 }}>
+                      {t('tool.visibleParamsHelp')}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+                      {schemaProperties.map((param) => {
+                        const required = requiredParams.includes(param);
+                        return (
+                          <label
+                            key={param}
+                            className="hub-mono"
+                            style={{ fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 5 }}
+                            title={required ? t('tool.requiredParam') : undefined}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={required || !hiddenParams.includes(param)}
+                              disabled={readOnly || required || isSavingHiddenParams}
+                              onChange={(e) => handleParamVisibilityChange(param, e.target.checked)}
+                            />
+                            {param}
+                            {required && ' *'}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div
+                  className="flex items-center justify-between gap-3"
+                  style={{
+                    background: 'var(--hub-bg-2)',
+                    borderRadius: 7,
+                    padding: '8px 12px',
+                    border: '1px solid var(--hub-line)',
+                  }}
+                >
+                  <div>
+                    <label className="hub-sect" htmlFor={compressionId}>
+                      {t('tool.skipResultCompression')}
                     </label>
-                  );
-                })}
+                    <div
+                      id={`${compressionId}-help`}
+                      className="mt-1"
+                      style={{ fontSize: 11.5, color: 'var(--hub-ink-3)' }}
+                    >
+                      {t('tool.skipResultCompressionHelp')}
+                    </div>
+                  </div>
+                  <Switch
+                    id={compressionId}
+                    aria-describedby={`${compressionId}-help`}
+                    checked={skipCompression}
+                    onCheckedChange={handleCompressionChange}
+                    disabled={readOnly || isSavingCompression}
+                    size="compact"
+                    className="shrink-0"
+                  />
+                </div>
+
+                {/* File staging configuration (stdio servers) */}
+                {(isStdioServer || Boolean(tool.fileStaging)) && (
+                  <ToolFileStagingEditor
+                    serverName={server}
+                    toolName={upstreamToolName(server, tool.name, nameSeparator)}
+                    tool={tool}
+                    hiddenParams={hiddenParams}
+                    readOnly={readOnly}
+                    serverHasStagingAdapter={serverHasStagingAdapter}
+                    serverStagingAdapter={serverStagingAdapter}
+                    onSaved={onFileStagingUpdate}
+                  />
+                )}
               </div>
-            </div>
+            </details>
           )}
 
           {/* Schema Display */}

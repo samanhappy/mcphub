@@ -1,0 +1,141 @@
+---
+title: "Audit"
+description: "Query and manage PostgreSQL configuration and access audit events."
+---
+
+import { Card } from 'mintlify';
+
+All audit endpoints operate only when MCPHub is running in PostgreSQL database mode and require the corresponding authorization permission (`audit.read` for checking availability and querying; `audit.export` for CSV/JSONL export; `audit.manage` for cleanup), honored for both administrators and non-admin principals with delegated permissions. When `routing.skipAuth` is enabled for local development, unauthenticated requests inherit the synthetic admin identity (`actorVia: "skip-auth"`), as documented in [Authentication](/features/authentication) — never enable `skipAuth` in production.
+
+<Card
+  title="GET /api/audit/available"
+  href="#check-audit-availability"
+>
+  Check whether configuration audit logging is enabled.
+</Card>
+
+<Card
+  title="GET /api/audit"
+  href="#query-audit-events"
+>
+  List audit events using keyset cursor pagination and metadata filters.
+</Card>
+
+<Card
+  title="GET /api/audit/export"
+  href="#export-audit-events"
+>
+  Export filtered audit events as bounded JSONL or CSV.
+</Card>
+
+<Card
+  title="DELETE /api/audit/cleanup"
+  href="#clean-up-expired-audit-events"
+>
+  Prune audit events older than the configured or specified retention window.
+</Card>
+
+---
+
+### Check Audit Availability
+
+Checks whether PostgreSQL audit logging is active for the current deployment and verifies that the `audit_events` table exists (returning `available: false` when missing in unmigrated `DB_SYNCHRONIZE=false` deployments).
+
+- **Endpoint**: `/api/audit/available`
+- **Method**: `GET`
+- **Access**: Requires `audit.read` (`403` when denied)
+- **Success Response**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "available": true
+    }
+  }
+  ```
+
+---
+
+### Query Audit Events
+
+Returns configuration and access audit events ordered from newest to oldest `(occurredAt DESC, id DESC)` using keyset cursor pagination. Returns `404` when running in file mode.
+
+- **Endpoint**: `/api/audit`
+- **Method**: `GET`
+- **Access**: Requires `audit.read` (`403` when denied)
+- **Query Parameters**:
+  - `limit` (optional, integer `1`–`100`, default `50`): Number of events per page.
+  - `cursor` (optional, opaque string): `pagination.nextCursor` returned by a previous response.
+  - `actor` (optional, string): Exact `actorUsername` match (preserves leading/trailing whitespace across query and export).
+  - `actionPrefix` (optional, string): Prefix filter on `action` (trimmed; e.g. `auth.`, `server.`, `group.`, `key.`, `config.`).
+  - `targetType` (optional, enum): One of `server`, `group`, `bearer_key`, `user`, `system_config`, `template`.
+  - `targetId` (optional, string): Exact `targetId` match (preserves leading/trailing whitespace across query and export).
+  - `startDate` (optional, ISO 8601 date string): Inclusive lower bound for `occurredAt`.
+  - `endDate` (optional, ISO 8601 date string): Inclusive upper bound for `occurredAt`.
+- **Success Response**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": "42",
+        "occurredAt": "2026-12-03T10:00:00.123Z",
+        "actorUsername": "admin",
+        "actorVia": "jwt",
+        "actorKeyId": null,
+        "action": "server.update",
+        "targetType": "server",
+        "targetId": "srv1",
+        "outcome": "success",
+        "changedFields": ["description", "enabled"],
+        "detail": null,
+        "ip": "127.0.0.1",
+        "requestId": "req-9b1deb4d"
+      }
+    ],
+    "pagination": {
+      "limit": 50,
+      "hasMore": false,
+      "nextCursor": null
+    }
+  }
+  ```
+
+---
+
+### Export Audit Events
+
+Exports matching audit events ordered newest-first `(occurredAt DESC, id DESC)` as JSONL or CSV (with spreadsheet formula-injection escaping on cell values). Uses the same metadata filter rules as `GET /api/audit` (`actor` and `targetId` preserve leading/trailing whitespace; `actionPrefix` is trimmed), bounded by `maxRows` (up to `10000`).
+
+- **Endpoint**: `/api/audit/export`
+- **Method**: `GET`
+- **Access**: Requires `audit.export` (`403` when denied)
+- **Query Parameters**:
+  - `format` (optional, enum, default `jsonl`): `jsonl` or `csv`.
+  - `maxRows` (optional, integer `1`–`10000`, default `10000`): Maximum number of exported rows.
+  - `actor`, `actionPrefix`, `targetType`, `targetId`, `startDate`, `endDate` (optional): Same filters as `GET /api/audit`.
+- **Response Headers**: `X-Audit-Export-Count` (exported row count) and `X-Audit-Export-Truncated` (`true` or `false`).
+
+---
+
+### Clean Up Expired Audit Events
+
+Deletes audit events older than the configured retention period (`system_config.audit.retentionDays`, default `365`) or an explicit `days` override. Uses a PostgreSQL transaction advisory lock and batched deletes so multi-replica deployments do not contend on cleanup.
+
+- **Endpoint**: `/api/audit/cleanup`
+- **Method**: `DELETE`
+- **Access**: Requires `audit.manage` (`403` when denied)
+- **Query Parameters**:
+  - `days` (optional, integer `1`–`3650`): Override the configured `audit.retentionDays` for this cleanup run.
+- **Success Response**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "deletedCount": 120,
+      "retentionDays": 365,
+      "skipped": false
+    }
+  }
+  ```
+- **Conflict Response (`409`)**: Returned when another worker already holds the cleanup advisory lock (`data.skipped === true`, `deletedCount === 0`).

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fallbackLanguage, languageOptions } from '@/i18n';
 import { Globe, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
 import { useBranding } from '@/contexts/BrandingContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -19,15 +20,6 @@ import {
   settingsSelectClass,
 } from './SettingsPrimitives';
 
-const AVAILABLE_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'zh', label: '中文' },
-  { code: 'es', label: 'Español' },
-  { code: 'fr', label: 'Français' },
-  { code: 'tr', label: 'Türkçe' },
-  { code: 'vi', label: 'Tiếng Việt' },
-];
-
 interface GeneralSettingsSectionProps {
   highlightedSection?: string | null;
   onDirtyChange?: (sectionId: string, dirty: boolean) => void;
@@ -46,6 +38,7 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     normalizeToolNames,
     enableSessionRebuild,
     storeToolPayload,
+    auditRetentionDays,
     initialLoading,
   } = useRuntimeSettings();
   const {
@@ -54,6 +47,7 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     updateNormalizeToolNames,
     updateSessionRebuild,
     updateStoreToolPayload,
+    updateAuditRetentionDays,
   } = useSettingsActions();
 
   const [savingSystem, setSavingSystem] = useState(false);
@@ -62,8 +56,9 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     () => ({
       dashboardName,
       nameSeparator,
+      auditRetentionDays: String(auditRetentionDays),
     }),
-    [dashboardName, nameSeparator],
+    [dashboardName, nameSeparator, auditRetentionDays],
   );
 
   const draft = useSettingsDraft(remoteSystem);
@@ -73,16 +68,22 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     return () => onDirtyChange?.('system', false);
   }, [draft.dirty, onDirtyChange]);
 
-  const currentLang =
-    AVAILABLE_LANGUAGES.find((lang) => i18n.language?.startsWith(lang.code))?.code || 'en';
-
-  const handleLanguageChange = (lang: string) => {
-    localStorage.setItem('i18nextLng', lang);
-    void i18n.changeLanguage(lang);
-  };
+  const currentLang = i18n.resolvedLanguage ?? fallbackLanguage;
 
   const handleSaveSystem = async () => {
     if (!draft.dirty) return;
+
+    let parsedRetentionDays: number | null = null;
+    if ('auditRetentionDays' in draft.dirtyFields) {
+      const trimmedDays = draft.values.auditRetentionDays.trim();
+      const numericDays = trimmedDays === '' ? Number.NaN : Number(trimmedDays);
+      if (!Number.isInteger(numericDays) || numericDays < 1 || numericDays > 3650) {
+        showToast(t('settings.auditRetentionDaysInvalid'), 'error');
+        return;
+      }
+      parsedRetentionDays = numericDays;
+    }
+
     setSavingSystem(true);
     try {
       let allOk = true;
@@ -95,7 +96,10 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
           allOk = false;
         } else {
           setDashboardName(trimmed);
-          if (!('nameSeparator' in draft.dirtyFields)) {
+          if (
+            !('nameSeparator' in draft.dirtyFields) &&
+            !('auditRetentionDays' in draft.dirtyFields)
+          ) {
             showToast(t('settings.systemConfigUpdated'), 'success');
           }
         }
@@ -103,6 +107,13 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
 
       if (allOk && 'nameSeparator' in draft.dirtyFields) {
         const ok = await updateNameSeparator(draft.values.nameSeparator);
+        if (!ok) {
+          allOk = false;
+        }
+      }
+
+      if (allOk && parsedRetentionDays !== null) {
+        const ok = await updateAuditRetentionDays(parsedRetentionDays);
         if (!ok) {
           allOk = false;
         }
@@ -118,7 +129,11 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     }
   };
 
-  const systemBusy = initialLoading || savingSystem || isSectionSaving('nameSeparator');
+  const systemBusy =
+    initialLoading ||
+    savingSystem ||
+    isSectionSaving('nameSeparator') ||
+    isSectionSaving('auditRetention');
   const togglesBusy =
     initialLoading ||
     isSectionSaving('normalizeToolNames') ||
@@ -185,9 +200,9 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
               id="settings-language-select"
               className={settingsSelectClass}
               value={currentLang}
-              onChange={(e) => handleLanguageChange(e.target.value)}
+              onChange={(e) => void i18n.changeLanguage(e.target.value)}
             >
-              {AVAILABLE_LANGUAGES.map((lang) => (
+              {languageOptions.map((lang) => (
                 <option key={lang.code} value={lang.code}>
                   {lang.label}
                 </option>
@@ -239,11 +254,34 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
                 className={cn(settingsInputClass, 'mono')}
               />
             </SettingsRow>
+
+            <SettingsRow
+              htmlFor="audit-retention-days-input"
+              label={t('settings.auditRetentionDaysLabel')}
+              description={t('settings.auditRetentionDaysDescription')}
+            >
+              <input
+                id="audit-retention-days-input"
+                type="number"
+                min={1}
+                max={3650}
+                step={1}
+                value={draft.values.auditRetentionDays}
+                onChange={(e) => draft.setField('auditRetentionDays', e.target.value)}
+                placeholder="365"
+                disabled={systemBusy}
+                className={cn(settingsInputClass, 'mono')}
+              />
+            </SettingsRow>
           </div>
 
           <SettingsSaveBar
             dirty={draft.dirty}
-            saving={savingSystem || isSectionSaving('nameSeparator')}
+            saving={
+              savingSystem ||
+              isSectionSaving('nameSeparator') ||
+              isSectionSaving('auditRetention')
+            }
             disabled={initialLoading}
             onSave={handleSaveSystem}
             onDiscard={draft.discard}

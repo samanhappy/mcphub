@@ -61,6 +61,7 @@ export type ToolResultCompressionContext = {
   serverName?: string;
   toolName?: string;
   group?: string;
+  disableResultCompression?: boolean;
 };
 
 const normalizePositiveInteger = (value: unknown, fallback: number): number => {
@@ -609,6 +610,8 @@ export const maybeCompressToolResult = async <T extends ToolResultLike>(
   result: T,
   context: ToolResultCompressionContext = {},
 ): Promise<T> => {
+  if (context.disableResultCompression === true) return result;
+
   try {
     const config = await getRuntimeConfig();
     if (!config.enabled || result?.isError === true || !Array.isArray(result?.content)) {

@@ -44,6 +44,32 @@ let isHealthy = false;
 let lastHealthCheckError: Error | null = null;
 let reconnectionInProgress = false;
 let reconnectionPromise: Promise<DataSource> | null = null;
+const databaseCloseHooks = new Set<() => Promise<void> | void>();
+const databaseOpenHooks = new Set<() => Promise<void> | void>();
+
+export const registerDatabaseCloseHook = (hook: () => Promise<void> | void): (() => void) => {
+  databaseCloseHooks.add(hook);
+  return () => {
+    databaseCloseHooks.delete(hook);
+  };
+};
+
+export const registerDatabaseOpenHook = (hook: () => Promise<void> | void): (() => void) => {
+  databaseOpenHooks.add(hook);
+  return () => {
+    databaseOpenHooks.delete(hook);
+  };
+};
+
+const runDatabaseOpenHooks = async (): Promise<void> => {
+  for (const hook of databaseOpenHooks) {
+    try {
+      await hook();
+    } catch (hookError) {
+      logger.warn('Database open hook failed:', hookError);
+    }
+  }
+};
 
 // Helper function to create required PostgreSQL extensions
 const createRequiredExtensions = async (dataSource: DataSource): Promise<void> => {
@@ -162,6 +188,8 @@ export const getAppDataSource = (): DataSource => {
   return scopedDataSource(appDataSource);
 };
 
+export const isDatabaseInitialized = (): boolean => Boolean(appDataSource?.isInitialized);
+
 // Reconnect the database using the current DataSource configuration
 export const reconnectDatabase = async (): Promise<DataSource> => {
   try {
@@ -196,6 +224,8 @@ export const initializeDatabase = async (): Promise<DataSource> => {
     // Start health check after successful initialization
     isHealthy = true;
     startHealthCheck();
+
+    await runDatabaseOpenHooks();
 
     return result;
   } catch (error) {
@@ -589,6 +619,7 @@ const attemptReconnection = (): Promise<DataSource> => {
           logger.log('[DB Reconnect] Successfully reconnected to database');
           isHealthy = true;
           lastHealthCheckError = null;
+          await runDatabaseOpenHooks();
           return dataSource;
         } catch (error) {
           lastError = error instanceof Error ? error : new Error(String(error));
@@ -648,6 +679,14 @@ const attemptReconnection = (): Promise<DataSource> => {
 export const closeDatabase = async (): Promise<void> => {
   // Stop health checks first
   stopHealthCheck();
+
+  for (const hook of databaseCloseHooks) {
+    try {
+      await hook();
+    } catch (error) {
+      logger.warn('Database close hook failed:', error);
+    }
+  }
 
   if (appDataSource && appDataSource.isInitialized) {
     await appDataSource.destroy();

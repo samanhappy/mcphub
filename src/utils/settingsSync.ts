@@ -9,9 +9,16 @@ import { Server } from '../db/entities/Server.js';
 import { CredentialBinding } from '../db/entities/CredentialBinding.js';
 import { Group } from '../db/entities/Group.js';
 import { expandServerConfig } from '../services/serverConfigEnvironment.js';
+import { SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { ServerConfig } from '../types/index.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
+import {
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+  getServerSecretEncryptionKey,
+  isEncryptedServerSecret,
+} from './serverSecretEncryption.js';
 import { logger } from './logger.js';
 import { isLegacyServerId } from './serverIdentity.js';
 
@@ -41,7 +48,7 @@ const declarationSchema = z.object({
       z
         .object({
           id: z.string().uuid().optional(),
-          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi']).optional(),
+          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql']).optional(),
           url: z.string().optional(),
           command: z.string().optional(),
           args: z.array(z.string()).optional(),
@@ -49,6 +56,8 @@ const declarationSchema = z.object({
           headers: z.record(z.string(), z.string()).optional(),
           description: z.string().optional(),
           tags: z.array(z.string()).optional(),
+          repositoryUrl: z.string().optional(),
+          documentationUrl: z.string().optional(),
           owner: z.string().optional(),
           sharedWithUserGroups: z.array(z.string()).optional(),
           sharedWithUsers: z.array(z.string()).optional(),
@@ -67,6 +76,7 @@ const declarationSchema = z.object({
                 enabled: z.boolean(),
                 description: z.string().optional(),
                 hiddenParams: z.array(z.string()).optional(),
+                disableResultCompression: z.boolean().optional(),
                 fileStaging: z
                   .object({
                     enabled: z.boolean(),
@@ -108,6 +118,7 @@ const declarationSchema = z.object({
         name,
         description: z.string().optional(),
         instructions: z.string().optional(),
+        skillsDelivery: z.enum(SKILLS_DELIVERY_MODES).optional(),
         owner: z.string().optional(),
         visibility: z.enum(['private', 'group', 'public']).optional(),
         sharedWithUserGroups: z.array(z.string()).optional(),
@@ -192,7 +203,8 @@ export async function syncSettingsToDatabase(): Promise<void> {
         !config.type ||
         (config.type === 'stdio' && !config.command) ||
         ((config.type === 'sse' || config.type === 'streamable-http') && !config.url) ||
-        (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema)
+        (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema) ||
+        (config.type === 'graphql' && !config.url)
       ) {
         throw new Error(`Server ${serverName} has no connection configuration`);
       }
@@ -259,6 +271,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
         enabled: config.enabled ?? true,
         visibility: config.visibility ?? 'private',
         enableKeepAlive: config.enableKeepAlive ?? false,
+        requiresStdioOwnerGrant: config.requiresStdioOwnerGrant === true,
         settingsSyncHash: hash,
         settingsSyncManaged: true,
       };
@@ -273,24 +286,62 @@ export async function syncSettingsToDatabase(): Promise<void> {
               : (config[column.propertyName as keyof ServerConfig] ?? null);
         }
       }
+      const encryptionEnabled = getServerSecretEncryptionKey() !== null;
+      const recordAlreadyEncrypted = (record: unknown): boolean => {
+        if (!encryptionEnabled || !record || typeof record !== 'object') {
+          return true;
+        }
+        return Object.values(record as Record<string, unknown>).every(
+          (val) => typeof val !== 'string' || isEncryptedServerSecret(val),
+        );
+      };
+
       const unchanged =
         existing &&
-        Object.entries(data).every(([key, value]) =>
-          isDeepStrictEqual(existing[key as keyof Server] ?? null, value ?? null),
-        );
+        Object.entries(data).every(([key, value]) => {
+          if (key === 'env' || key === 'headers') {
+            const existingRaw = existing[key];
+            const existingPlain =
+              decryptServerSecretRecord(key, existingRaw as Record<string, string> | undefined) ??
+              null;
+            const targetPlain =
+              decryptServerSecretRecord(key, value as Record<string, string> | undefined) ?? null;
+            return (
+              isDeepStrictEqual(existingPlain, targetPlain) && recordAlreadyEncrypted(existingRaw)
+            );
+          }
+          return isDeepStrictEqual(existing[key as keyof Server] ?? null, value ?? null);
+        });
       counts.servers[!existing ? 'created' : unchanged ? 'unchanged' : 'updated']++;
       if (!unchanged) {
-        const rotatingId = Boolean(existing?.id) && existing!.id !== data.id;
+        const persistedData: Record<string, unknown> = {
+          ...data,
+          env:
+            data.env === null
+              ? null
+              : encryptServerSecretRecord(
+                  'env',
+                  decryptServerSecretRecord('env', data.env as Record<string, string>),
+                ),
+          headers:
+            data.headers === null
+              ? null
+              : encryptServerSecretRecord(
+                  'headers',
+                  decryptServerSecretRecord('headers', data.headers as Record<string, string>),
+                ),
+        };
+        const rotatingId = Boolean(existing?.id) && existing!.id !== persistedData.id;
         if (rotatingId) {
           // A new id is an update of the existing row, not a second row with the
           // same name: `save()` on a fresh id would insert and hit the unique
           // name constraint before the references could be remapped.
-          await serverRepo.update({ id: existing!.id }, data as never);
+          await serverRepo.update({ id: existing!.id }, persistedData as never);
           // Same transaction: a deny rule keyed by the old id must move with it,
           // or it silently stops matching.
-          await remapServerIdReferences(existing!.id, String(data.id), manager);
+          await remapServerIdReferences(existing!.id, String(persistedData.id), manager);
         } else {
-          await serverRepo.save(serverRepo.create({ ...existing, ...data }));
+          await serverRepo.save(serverRepo.create({ ...existing, ...persistedData }));
         }
       }
     }
@@ -303,6 +354,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
         servers: group.servers,
         description: group.description ?? null,
         instructions: group.instructions ?? null,
+        skillsDelivery: group.skillsDelivery ?? null,
         owner: group.owner ?? null,
         visibility: group.visibility ?? null,
         sharedWithUserGroups: group.sharedWithUserGroups ?? null,

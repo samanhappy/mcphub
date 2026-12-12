@@ -346,6 +346,39 @@ describe('OpenAPI Generator Service', () => {
       const SwaggerParser = (await import('@apidevtools/swagger-parser')).default;
       await expect(SwaggerParser.validate(JSON.parse(JSON.stringify(spec)))).resolves.toBeDefined();
     });
+
+    it('advertises the resolved group ID when enableGroupNameRoute is false', async () => {
+      const groupId = '11111111-1111-4111-8111-111111111111';
+      const groupService = await import('../../src/services/groupService.js');
+      const daoModule = await import('../../src/dao/index.js');
+      const groupSpy = jest.spyOn(groupService, 'getGroupByIdOrName').mockResolvedValue({
+        id: groupId,
+        name: 'team-a',
+        servers: ['alpha'],
+      });
+      const sysDao = daoModule.getSystemConfigDao();
+      const configSpy = jest.spyOn(sysDao, 'get').mockResolvedValue({
+        routing: { enableGroupNameRoute: false },
+      });
+      mockGetServersInfo.mockResolvedValue([
+        {
+          name: 'alpha',
+          status: 'connected',
+          tools: [{ name: 'alpha-ping', description: 'ping', inputSchema: { type: 'object' } }],
+        },
+      ] as any);
+
+      try {
+        const spec = await generateOpenAPISpec({
+          groupFilter: 'team-a',
+          serverUrl: 'https://hub.example',
+        });
+        expect(spec.servers?.[0]?.url).toBe(`https://hub.example/api/${groupId}`);
+      } finally {
+        groupSpy.mockRestore();
+        configSpy.mockRestore();
+      }
+    });
   });
 
   describe('getToolStats', () => {

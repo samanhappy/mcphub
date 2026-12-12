@@ -8,8 +8,13 @@ import {
   reconnectDatabase,
 } from '../db/connection.js';
 import { getServerDao } from '../dao/index.js';
-import { getSmartRoutingConfig, type SmartRoutingConfig } from '../utils/smartRouting.js';
+import {
+  getSmartRoutingConfig,
+  persistedEmbeddingModel as resolvePersistedModel,
+  type SmartRoutingConfig,
+} from '../utils/smartRouting.js';
 import { filterModelVisibleTools } from '../utils/mcpApps.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { toFloat32Array } from '../utils/base64.js';
 import {
   truncateToTokenLimit,
@@ -18,14 +23,25 @@ import {
 } from '../utils/tokenTruncation.js';
 import { safeStringify, summarizeErrorForLogging } from '../utils/serialization.js';
 import logService from './logService.js';
-import { scryptSync } from 'node:crypto';
+import { QueryEmbeddingCache } from './queryEmbeddingCache.js';
+import { createHash, scryptSync } from 'node:crypto';
 import OpenAI from 'openai';
 import axios from 'axios';
 import { logger } from '../utils/logger.js';
+import { generateGoogleCloudEmbedding } from './googleCloudEmbeddingService.js';
 
 // Stable salt for the toolset cache key derivation. Not secret material — it
 // only domain-separates the derivation so identical inputs remain deterministic.
 const TOOLSET_HASH_KEY = 'mcphub:toolset-embedding-cache:v1';
+const OPENAI_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+// axios has no timeout by default; bound each Azure embedding request.
+const AZURE_EMBEDDING_TIMEOUT_MS = 60_000;
+const queryEmbeddingCache = new QueryEmbeddingCache();
+
+/** Clears cached query embeddings and detaches pending loads from the cache. */
+export const clearQueryEmbeddingCache = (): void => queryEmbeddingCache.clear();
+
+const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 const maskApiKey = (apiKey: string): string => {
   if (!apiKey) {
@@ -48,7 +64,7 @@ const buildEmbeddingsDebugCurl = (
     dimensions?: number;
   },
 ): string => {
-  const normalizedBaseURL = (baseURL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const normalizedBaseURL = (baseURL || OPENAI_DEFAULT_BASE_URL).replace(/\/+$/, '');
   const payloadJson = JSON.stringify(payload);
   return [
     `curl -s -X POST ${normalizedBaseURL}/embeddings`,
@@ -85,20 +101,24 @@ const getLlmProviderConfig = async (snapshot?: SmartRoutingConfig) => {
 };
 
 const getAzureOpenAIConfig = (smartRoutingConfig: SmartRoutingConfig) => {
+  const embeddingModel = smartRoutingConfig.azureOpenaiEmbeddingModel || 'text-embedding-3-small';
   return {
     endpoint: smartRoutingConfig.azureOpenaiEndpoint,
     apiKey: smartRoutingConfig.azureOpenaiApiKey,
     apiVersion: smartRoutingConfig.azureOpenaiApiVersion,
     embeddingDeployment: smartRoutingConfig.azureOpenaiEmbeddingDeployment,
+    embeddingModel,
+    maxTokens: smartRoutingConfig.embeddingMaxTokens ?? getModelDefaultTokenLimit(embeddingModel),
+    dimensions: smartRoutingConfig.embeddingDimensions,
+    dimensionsApiPassthrough: smartRoutingConfig.embeddingDimensionsApiPassthrough ?? false,
+    tokenizerApiKey: smartRoutingConfig.llmProviderApiKey,
   };
 };
 
 const generateAzureOpenAIEmbedding = async (
   text: string,
-  smartRoutingConfig: SmartRoutingConfig,
+  azureConfig: ReturnType<typeof getAzureOpenAIConfig>,
 ): Promise<number[]> => {
-  const azureConfig = getAzureOpenAIConfig(smartRoutingConfig);
-
   if (!azureConfig.endpoint || !azureConfig.apiKey) {
     throw new Error('Azure OpenAI endpoint/apiKey is not configured');
   }
@@ -122,31 +142,28 @@ const generateAzureOpenAIEmbedding = async (
   // (e.g. text-embedding-3-small) so they share the same cl100k_base BPE tokenizer.
   // Use the dedicated azureOpenaiEmbeddingModel field (the actual underlying OpenAI model name)
   // so that truncation uses the correct token limit and tokenizer family.
-  const embeddingModel = smartRoutingConfig.azureOpenaiEmbeddingModel || 'text-embedding-3-small';
-  const azureMaxTokens =
-    smartRoutingConfig.embeddingMaxTokens ?? getModelDefaultTokenLimit(embeddingModel);
   text = await truncateToTokenLimit(
     text,
-    azureMaxTokens,
-    embeddingModel,
-    smartRoutingConfig.llmProviderApiKey,
+    azureConfig.maxTokens,
+    azureConfig.embeddingModel,
+    azureConfig.tokenizerApiKey,
   );
 
   // Only forward `dimensions` for models known to support it (or when the user
   // explicitly opts into passthrough). Non-MRL deployments reject the parameter
   // outright (issue #1131).
   const forwardDimensions = shouldForwardDimensionsToApi(
-    embeddingModel,
-    smartRoutingConfig.embeddingDimensions,
-    smartRoutingConfig.embeddingDimensionsApiPassthrough,
+    azureConfig.embeddingModel,
+    azureConfig.dimensions,
+    azureConfig.dimensionsApiPassthrough,
   );
 
   const response = await axios.post(
     url,
     {
       input: text,
-      ...(forwardDimensions && smartRoutingConfig.embeddingDimensions !== undefined
-        ? { dimensions: smartRoutingConfig.embeddingDimensions }
+      ...(forwardDimensions && azureConfig.dimensions !== undefined
+        ? { dimensions: azureConfig.dimensions }
         : {}),
     },
     {
@@ -154,12 +171,17 @@ const generateAzureOpenAIEmbedding = async (
         'api-key': azureConfig.apiKey,
         'Content-Type': 'application/json',
       },
+      timeout: AZURE_EMBEDDING_TIMEOUT_MS,
     },
   );
 
   const embedding = response?.data?.data?.[0]?.embedding;
-  if (!Array.isArray(embedding)) {
-    throw new Error('Azure embeddings response missing embedding data');
+  if (
+    !Array.isArray(embedding) ||
+    !embedding.length ||
+    !embedding.every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    throw new Error('Azure embeddings response must contain a non-empty array of finite numbers');
   }
 
   return normalizeEmbedding(embedding);
@@ -244,13 +266,17 @@ let configuredBasePacingDelayMs = SAFE_BASE_PACING_DELAY_MS;
 // Used to calculate cooldown before allowing delay to decrease.
 let lastPacingIncreaseAt = 0;
 
-// Flag indicating a full embeddings resync has been scheduled.
-// Prevents multiple redundant resync operations.
-let fullResyncScheduled = false;
+// Callback registered by embeddingSyncScheduler to handle full resync requests
+// without introducing a circular static import.
+let fullResyncRequester: ((reason: string) => void) | null = null;
+const deferredServerMetadataRefreshes = new Set<string>();
 
-// Flag indicating a full embeddings resync is currently in progress.
-// Prevents concurrent resync operations.
-let fullResyncInProgress = false;
+export const registerFullResyncRequester = (requester: ((reason: string) => void) | null): void => {
+  fullResyncRequester = requester;
+  if (requester === null) {
+    deferredServerMetadataRefreshes.clear();
+  }
+};
 
 // Timestamp (ms) of the last embedding API call.
 // Used to calculate required wait time before next call in the queue.
@@ -286,16 +312,24 @@ const isRetryableStatus = (status?: number): boolean => {
 };
 
 /**
+ * Reads a Retry-After header from either a fetch `Headers` object (openai v5+
+ * errors) or a plain header record (axios responses).
+ */
+const readRetryAfterHeader = (headers: any): string | undefined => {
+  if (typeof headers?.get === 'function') {
+    return headers.get('retry-after') ?? undefined;
+  }
+  return headers?.['retry-after'] || headers?.['Retry-After'];
+};
+
+/**
  * Extract Retry-After header value from error response and convert to milliseconds.
  * Handles both seconds (numeric) and HTTP-date formats.
  * Returns undefined if no valid Retry-After header is found.
  */
 const extractRetryAfterMs = (error: any): number | undefined => {
   const retryAfter =
-    error?.response?.headers?.['retry-after'] ||
-    error?.response?.headers?.['Retry-After'] ||
-    error?.headers?.['retry-after'] ||
-    error?.headers?.['Retry-After'];
+    readRetryAfterHeader(error?.response?.headers) || readRetryAfterHeader(error?.headers);
 
   if (!retryAfter) {
     return undefined;
@@ -479,34 +513,24 @@ const withEmbeddingQueue = <T>(operation: () => Promise<T>): Promise<T> => {
   return result;
 };
 
-const scheduleFullEmbeddingResync = (reason: string): void => {
-  if (fullResyncScheduled || fullResyncInProgress) {
-    logger.log(
-      `[Embedding] Full embeddings resync already in progress/scheduled. reason=${reason}`,
-    );
+const triggerFullEmbeddingResync = (reason: string): void => {
+  if (fullResyncRequester) {
+    fullResyncRequester(reason);
     return;
   }
 
-  fullResyncScheduled = true;
-  logger.warn(`[Embedding] Scheduling full embeddings resync. reason=${reason}`);
-
-  setTimeout(async () => {
-    if (fullResyncInProgress) {
-      fullResyncScheduled = false;
-      return;
-    }
-
-    fullResyncScheduled = false;
-    fullResyncInProgress = true;
-
-    try {
-      await syncAllServerToolsEmbeddings();
-    } catch (error) {
-      logger.error('[EMBED_SYNC_ERROR] Full embeddings resync failed', { reason, error });
-    } finally {
-      fullResyncInProgress = false;
-    }
-  }, 5000);
+  void import('./embeddingSyncScheduler.js')
+    .then(({ requestFullResync }) =>
+      requestFullResync(reason, { bumpGeneration: true }).catch((error) => {
+        logger.error('[EMBED_SYNC_ERROR] Full embeddings resync failed', { reason, error });
+      }),
+    )
+    .catch((error) => {
+      logger.error('[EMBED_SYNC_ERROR] Failed to schedule full embeddings resync', {
+        reason,
+        error,
+      });
+    });
 };
 
 // pgvector index limits (as of pgvector 0.7.0+)
@@ -737,15 +761,6 @@ const shouldForwardDimensionsToApi = (
   return forcePassthrough === true || supportsDimensionsParameter(model);
 };
 
-// Initialize the OpenAI client with smartRouting configuration
-const getOpenAIClient = async (snapshot?: SmartRoutingConfig) => {
-  const config = await getLlmProviderConfig(snapshot);
-  return new OpenAI({
-    apiKey: config.apiKey, // Get API key from smartRouting settings or environment variables
-    baseURL: config.baseURL, // Get base URL from smartRouting settings or fallback to default
-  });
-};
-
 // Only explicit encoding rejections qualify for negotiation, never generic request failures.
 const isEncodingRejected = (error: unknown): boolean => {
   if (extractErrorStatus(error) !== 400 && extractErrorStatus(error) !== 422) return false;
@@ -800,7 +815,6 @@ async function generateEmbedding(
   snapshot?: SmartRoutingConfig,
 ): Promise<number[]> {
   const smartRoutingConfig = snapshot ?? (await getSmartRoutingConfig());
-  applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
   const provider = smartRoutingConfig.embeddingProvider || 'openai';
 
   // Normalize whitespace before generating the embedding (issue #639):
@@ -818,6 +832,33 @@ async function generateEmbedding(
       : smartRoutingConfig.embeddingDocumentPrefix) || '';
   const input = prefix + text;
 
+  if (provider === 'google_gemini') {
+    const maxTokens =
+      smartRoutingConfig.embeddingMaxTokens ??
+      getModelDefaultTokenLimit(smartRoutingConfig.embeddingModel);
+    const truncatedInput = truncateWithHeuristic(input, maxTokens);
+    const options = {
+      project: smartRoutingConfig.googleCloudProject || '',
+      location: smartRoutingConfig.googleCloudLocation || 'us-central1',
+      model: smartRoutingConfig.embeddingModel,
+      dimensions: smartRoutingConfig.embeddingDimensions,
+    };
+    const load = () => {
+      applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
+      return withEmbeddingQueue(() =>
+        executeWithRetry(() => generateGoogleCloudEmbedding(truncatedInput, kind, options), {
+          provider,
+          model: options.model,
+        }),
+      );
+    };
+    if (kind !== 'query' || !text) return load();
+    return queryEmbeddingCache.getOrCreate(
+      JSON.stringify([provider, options, maxTokens, sha256(text), sha256(prefix)]),
+      load,
+    );
+  }
+
   if (provider === 'azure_openai') {
     const azureConfig = getAzureOpenAIConfig(smartRoutingConfig);
 
@@ -826,32 +867,51 @@ async function generateEmbedding(
       return generateFallbackEmbedding(text);
     }
 
-    try {
-      return await withEmbeddingQueue(() =>
-        executeWithRetry(() => generateAzureOpenAIEmbedding(input, smartRoutingConfig), {
-          provider: 'azure_openai',
-          model: smartRoutingConfig.azureOpenaiEmbeddingModel,
-          baseURL: azureConfig.endpoint,
-        }),
-      );
-    } catch (error: any) {
-      const status = extractErrorStatus(error);
-      logger.warn('Azure OpenAI embeddings request failed after retries', {
-        status: status ?? 'unknown',
-        endpoint: azureConfig.endpoint || 'missing',
-        deployment: azureConfig.embeddingDeployment || 'missing',
-        apiVersion: azureConfig.apiVersion || 'missing',
-        error,
-      });
-      throw error;
-    }
+    const load = async () => {
+      applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
+      try {
+        return await withEmbeddingQueue(() =>
+          executeWithRetry(() => generateAzureOpenAIEmbedding(input, azureConfig), {
+            provider,
+            model: smartRoutingConfig.azureOpenaiEmbeddingModel,
+            baseURL: azureConfig.endpoint,
+          }),
+        );
+      } catch (error) {
+        const status = extractErrorStatus(error);
+        logger.warn('Azure OpenAI embeddings request failed after retries', {
+          status: status ?? 'unknown',
+          endpoint: azureConfig.endpoint || 'missing',
+          deployment: azureConfig.embeddingDeployment || 'missing',
+          apiVersion: azureConfig.apiVersion || 'missing',
+          error,
+        });
+        throw error;
+      }
+    };
+
+    if (kind !== 'query' || !text) return load();
+    // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
+    const cacheKey = JSON.stringify([
+      provider,
+      sha256(text),
+      sha256(prefix),
+      azureConfig.endpoint,
+      azureConfig.embeddingDeployment,
+      azureConfig.apiVersion,
+      azureConfig.embeddingModel,
+      azureConfig.dimensions,
+      azureConfig.dimensionsApiPassthrough,
+      azureConfig.maxTokens,
+      sha256(azureConfig.apiKey),
+      azureConfig.tokenizerApiKey ? sha256(azureConfig.tokenizerApiKey) : undefined,
+    ]);
+    return queryEmbeddingCache.getOrCreate(cacheKey, load);
   }
 
   const config = await getLlmProviderConfig(smartRoutingConfig);
-  const openai = await getOpenAIClient(smartRoutingConfig);
 
-  // Check if API key is configured
-  if (!openai.apiKey) {
+  if (!config.apiKey) {
     logger.warn('OpenAI API key is not configured. Using fallback embedding method.');
     return generateFallbackEmbedding(text);
   }
@@ -864,6 +924,55 @@ async function generateEmbedding(
   const rawMaxTokens =
     smartRoutingConfig.embeddingMaxTokens ?? getModelDefaultTokenLimit(config.embeddingModel);
   const maxTokens = isSiliconFlow ? Math.floor(rawMaxTokens * TOKEN_SAFETY_FACTOR) : rawMaxTokens;
+  const encodingFormatSetting = smartRoutingConfig.embeddingEncodingFormat || 'auto';
+  const dimensionsApiPassthrough = smartRoutingConfig.embeddingDimensionsApiPassthrough ?? false;
+  const customHeaders = process.env.OPENAI_CUSTOM_HEADERS;
+  // The SDK also accepts these environment overrides for provider routing.
+  const encodingIdentity = [
+    provider,
+    (config.baseURL ?? process.env.OPENAI_BASE_URL) || OPENAI_DEFAULT_BASE_URL,
+    config.embeddingModel,
+    sha256(config.apiKey),
+    config.embeddingDimensions,
+    dimensionsApiPassthrough,
+    encodingFormatSetting,
+    process.env.OPENAI_ORG_ID,
+    process.env.OPENAI_PROJECT_ID,
+    customHeaders ? sha256(customHeaders) : undefined,
+  ];
+  const load = () => {
+    applyConfiguredBasePacingDelay(smartRoutingConfig.basePacingDelayMs);
+    return generateOpenAIEmbedding(input, config, {
+      maxTokens,
+      encodingFormatSetting,
+      dimensionsApiPassthrough,
+      encodingCacheKey: JSON.stringify(encodingIdentity),
+    });
+  };
+
+  if (kind !== 'query' || !text) return load();
+  // Hash query text (and prefix) so long search strings do not bloat retained cache keys.
+  const cacheKey = JSON.stringify([encodingIdentity, sha256(text), sha256(prefix), maxTokens]);
+  return queryEmbeddingCache.getOrCreate(cacheKey, load);
+}
+
+/** Requests an OpenAI-compatible vector using the resolved embedding options. */
+async function generateOpenAIEmbedding(
+  input: string,
+  config: Awaited<ReturnType<typeof getLlmProviderConfig>>,
+  {
+    maxTokens,
+    encodingFormatSetting,
+    dimensionsApiPassthrough,
+    encodingCacheKey,
+  }: {
+    maxTokens: number;
+    encodingFormatSetting: NonNullable<SmartRoutingConfig['embeddingEncodingFormat']>;
+    dimensionsApiPassthrough: boolean;
+    encodingCacheKey: string;
+  },
+): Promise<number[]> {
+  const openai = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseURL });
 
   let truncatedText: string;
   const _truncateStart = Date.now();
@@ -874,10 +983,10 @@ async function generateEmbedding(
       config.embeddingModel,
       config.apiKey,
     );
-  } catch (truncationError: any) {
+  } catch (truncationError) {
     logger.warn(
       `Token truncation failed for model ${config.embeddingModel}: ${
-        truncationError?.message ?? String(truncationError)
+        truncationError instanceof Error ? truncationError.message : String(truncationError)
       }. Falling back to character-based truncation.`,
     );
     // As a fallback, use the shared conservative character-based heuristic (~3 chars/token)
@@ -888,17 +997,6 @@ async function generateEmbedding(
     `[Embedding] Truncation: ${input.length} → ${truncatedText.length} chars (${Date.now() - _truncateStart}ms, maxTokens=${maxTokens})`,
   );
 
-  // Determine encoding format based on configuration
-  const encodingFormatSetting = smartRoutingConfig.embeddingEncodingFormat || 'auto';
-  const encodingCacheKey = JSON.stringify([
-    provider,
-    config.baseURL,
-    config.embeddingModel,
-    config.apiKey,
-    config.embeddingDimensions,
-    smartRoutingConfig.embeddingDimensionsApiPassthrough,
-    encodingFormatSetting,
-  ]);
   // Only forward `dimensions` for models known to support it (or when the user
   // explicitly opts into passthrough). Non-MRL deployments reject the parameter
   // outright — even when the value equals the model's native dimension
@@ -906,7 +1004,7 @@ async function generateEmbedding(
   const forwardDimensions = shouldForwardDimensionsToApi(
     config.embeddingModel,
     config.embeddingDimensions,
-    smartRoutingConfig.embeddingDimensionsApiPassthrough,
+    dimensionsApiPassthrough,
   );
 
   const embeddingPayload = {
@@ -935,7 +1033,7 @@ async function generateEmbedding(
           logger.log(
             `[Embedding] HTTP request details: ${JSON.stringify(
               {
-                url: `${(config.baseURL || 'https://api.openai.com/v1').replace(/\/+$/, '')}/embeddings`,
+                url: `${(config.baseURL || OPENAI_DEFAULT_BASE_URL).replace(/\/+$/, '')}/embeddings`,
                 method: 'POST',
                 headers: {
                   Authorization: `Bearer ${maskApiKey(config.apiKey || '')}`,
@@ -968,7 +1066,7 @@ async function generateEmbedding(
               : openai.embeddings.create(payload);
           },
           {
-            provider,
+            provider: 'openai',
             model: config.embeddingModel,
             baseURL: config.baseURL,
           },
@@ -996,7 +1094,7 @@ async function generateEmbedding(
       }
       return embedding;
     });
-  } catch (error: any) {
+  } catch (error) {
     const status = extractErrorStatus(error);
     logger.warn('OpenAI-compatible embeddings request failed after retries', {
       status: status ?? 'unknown',
@@ -1169,8 +1267,11 @@ export const buildToolSetHash = (tools: Tool[], documentPrefix = ''): string => 
   }).toString('hex');
 };
 
-const buildServerSearchableText = (serverName: string, description?: string | null): string =>
-  [serverName, description || ''].filter(Boolean).join(' ');
+export const buildServerSearchableText = (
+  serverName: string,
+  description?: string | null,
+  tags?: readonly string[] | null,
+): string => [serverName, description || '', ...normalizeTagList(tags)].filter(Boolean).join(' ');
 
 const parseEmbeddingMetadata = (metadata: unknown): Record<string, any> | null => {
   if (!metadata) {
@@ -1243,7 +1344,7 @@ const withEmbeddingMutation = <T>(operation: () => Promise<T>): Promise<T> => {
 type EmbeddingBatch = { invalidated: boolean };
 const activeEmbeddingBatches = new Map<string, Set<EmbeddingBatch>>();
 
-const invalidateEmbeddingBatches = (serverName: string): void => {
+export const invalidateEmbeddingBatches = (serverName: string): void => {
   for (const batch of activeEmbeddingBatches.get(serverName) ?? []) {
     batch.invalidated = true;
   }
@@ -1256,6 +1357,8 @@ const embeddingConfigIdentity = (config: SmartRoutingConfig): string =>
     config.enabled,
     config.dbUrl,
     config.embeddingProvider,
+    config.googleCloudProject,
+    config.googleCloudLocation,
     config.embeddingModel,
     config.embeddingDimensions,
     config.embeddingDimensionsApiPassthrough,
@@ -1271,6 +1374,18 @@ const embeddingConfigIdentity = (config: SmartRoutingConfig): string =>
     config.azureOpenaiEmbeddingModel,
   ]);
 
+type InternalSaveToolsOptions = {
+  reportProgress?: boolean;
+  // Partial updates must never remove tools omitted from this request.
+  partial?: boolean;
+  // With `partial` and no tools, refresh only the server embedding row.
+  serverMetadataOnly?: boolean;
+  // Force a lightweight dimension probe during full resync even when skip-check matches.
+  verifyDimensions?: boolean;
+  // Prevent nested full-resync scheduling while already inside syncAllServerToolsEmbeddings.
+  inFullResync?: boolean;
+};
+
 export const saveToolsAsVectorEmbeddings = async (
   serverName: string,
   tools: Tool[],
@@ -1278,8 +1393,18 @@ export const saveToolsAsVectorEmbeddings = async (
     reportProgress?: boolean;
     // Partial updates must never remove tools omitted from this request.
     partial?: boolean;
+    // With `partial` and no tools, refresh only the server embedding row.
+    serverMetadataOnly?: boolean;
   } = {},
 ): Promise<void> => {
+  await saveToolsAsVectorEmbeddingsInternal(serverName, tools, options);
+};
+
+const saveToolsAsVectorEmbeddingsInternal = async (
+  serverName: string,
+  tools: Tool[],
+  options: InternalSaveToolsOptions = {},
+): Promise<boolean> => {
   tools = filterModelVisibleTools(tools);
   const shouldReport = options.reportProgress === true;
   let progressErrorEmitted = false;
@@ -1309,15 +1434,17 @@ export const saveToolsAsVectorEmbeddings = async (
 
   try {
     if (tools.length === 0) {
-      if (options.partial) return;
-      await removeServerToolEmbeddings(serverName);
-      return;
+      if (options.partial && !options.serverMetadataOnly) return false;
+      if (!options.partial) {
+        await removeServerToolEmbeddings(serverName);
+        return false;
+      }
     }
 
     const smartRoutingConfig = { ...(await getSmartRoutingConfig()) };
     const configIdentity = embeddingConfigIdentity(smartRoutingConfig);
     if (!smartRoutingConfig.enabled) {
-      return;
+      return false;
     }
 
     // Ensure database is initialized before starting
@@ -1327,20 +1454,22 @@ export const saveToolsAsVectorEmbeddings = async (
     }
 
     const config = await getLlmProviderConfig(smartRoutingConfig);
-    const embeddingProvider = smartRoutingConfig.embeddingProvider || 'openai';
-    const persistedEmbeddingModel =
-      embeddingProvider === 'azure_openai'
-        ? smartRoutingConfig.azureOpenaiEmbeddingModel || 'text-embedding-3-small'
-        : config.embeddingModel;
+    const persistedEmbeddingModel = resolvePersistedModel(smartRoutingConfig);
     const serverConfig = await getServerDao().findById(serverName);
-    if (!serverConfig || serverConfig.enabled === false || batch.invalidated) return;
+    if (!serverConfig || serverConfig.enabled === false || batch.invalidated) return false;
     const serverDescription = serverConfig.description || '';
-    const serverSearchableText = buildServerSearchableText(serverName, serverDescription);
+    const serverTags = normalizeTagList(serverConfig.tags);
+    const serverSearchableText = buildServerSearchableText(
+      serverName,
+      serverDescription,
+      serverTags,
+    );
 
     const expectedContentIds = tools
       .map((tool) => `${serverName}:${tool.name}`)
       .sort((a, b) => a.localeCompare(b));
     const expectedToolSetHash = buildToolSetHash(tools, smartRoutingConfig.embeddingDocumentPrefix);
+    let deferredToolsForDimensionCheck: Tool[] = [];
 
     // ── Partial updates: only embed tools whose row is missing or out of date ──
     // A partial list is one view of the server's index (a single tool update, or
@@ -1349,18 +1478,21 @@ export const saveToolsAsVectorEmbeddings = async (
     if (options.partial && isDatabaseConnected()) {
       try {
         const partialRepo = getRepositoryFactory('vectorEmbeddings')() as VectorEmbeddingRepository;
-        const existingText = new Map(
-          (
-            await partialRepo.getToolIdentityByServerNameAndModel(
-              serverName,
-              persistedEmbeddingModel,
-            )
-          ).map((item) => [item.contentId, item.textContent]),
-        );
-        const staleTools = tools.filter(
-          (tool) =>
-            existingText.get(`${serverName}:${tool.name}`) !== buildToolSearchableText(tool),
-        );
+        let staleTools: Tool[] = [];
+        if (!(tools.length === 0 && options.serverMetadataOnly)) {
+          const existingText = new Map(
+            (
+              await partialRepo.getToolIdentityByServerNameAndModel(
+                serverName,
+                persistedEmbeddingModel,
+              )
+            ).map((item) => [item.contentId, item.textContent]),
+          );
+          staleTools = tools.filter(
+            (tool) =>
+              existingText.get(`${serverName}:${tool.name}`) !== buildToolSearchableText(tool),
+          );
+        }
         const serverEmbStatus = await partialRepo.findEmbeddingStatus('server', serverName);
         const hasCurrentServerEmbedding =
           serverEmbStatus?.model === persistedEmbeddingModel &&
@@ -1370,7 +1502,7 @@ export const saveToolsAsVectorEmbeddings = async (
           logger.log(
             `[Embedding] [${serverName}] Skipping — all ${tools.length} tool(s) of the partial update already indexed (model=${persistedEmbeddingModel})`,
           );
-          return;
+          return false;
         }
         logger.log(
           `[Embedding] [${serverName}] Partial update: embedding ${staleTools.length} of ${tools.length} tool(s) (model=${persistedEmbeddingModel})`,
@@ -1426,16 +1558,29 @@ export const saveToolsAsVectorEmbeddings = async (
             serverEmbStatus.text_content === serverSearchableText &&
             serverEmbStatus.hasEmbedding === true;
 
-          if (hasExactContentIds && hasMatchingToolSetHash && hasCurrentServerEmbedding) {
+          if (
+            !options.verifyDimensions &&
+            hasExactContentIds &&
+            hasMatchingToolSetHash &&
+            hasCurrentServerEmbedding
+          ) {
             logger.log(
               `[Embedding] [${serverName}] Skipping — tool set already up-to-date (model=${persistedEmbeddingModel}, hash=${expectedToolSetHash.substring(0, 12)})`,
             );
-            return;
+            return false;
           }
 
-          logger.log(
-            `[Embedding] [${serverName}] Generating embeddings: existing=${existingCount}, expected=${tools.length} (model=${persistedEmbeddingModel}, hash=${expectedToolSetHash.substring(0, 12)})`,
-          );
+          if (hasExactContentIds && hasMatchingToolSetHash) {
+            logger.log(
+              `[Embedding] [${serverName}] Tool set already up-to-date — refreshing server embedding only (model=${persistedEmbeddingModel}, hash=${expectedToolSetHash.substring(0, 12)})`,
+            );
+            deferredToolsForDimensionCheck = tools;
+            tools = [];
+          } else {
+            logger.log(
+              `[Embedding] [${serverName}] Generating embeddings: existing=${existingCount}, expected=${tools.length} (model=${persistedEmbeddingModel}, hash=${expectedToolSetHash.substring(0, 12)})`,
+            );
+          }
         }
       } catch (skipCheckError: any) {
         logger.warn(
@@ -1457,33 +1602,37 @@ export const saveToolsAsVectorEmbeddings = async (
 
     let vectorDimensionsReset = false;
 
-    emitProgress(0, 'started');
+    const generateToolEmbeddings = async (): Promise<void> => {
+      emitProgress(0, 'started');
 
-    for (let _toolIdx = 0; _toolIdx < tools.length; _toolIdx++) {
-      const tool = tools[_toolIdx];
+      for (let _toolIdx = 0; _toolIdx < tools.length; _toolIdx++) {
+        const tool = tools[_toolIdx];
 
-      const searchableText = buildToolSearchableText(tool);
+        const searchableText = buildToolSearchableText(tool);
 
-      logger.debug(
-        `[Embedding] [${serverName}] Tool ${_toolIdx + 1}/${tools.length}: "${tool.name}" | raw text: ${searchableText.length} chars | preview: "${searchableText.substring(0, 200).replace(/\s+/g, ' ')}"`,
-      );
+        logger.debug(
+          `[Embedding] [${serverName}] Tool ${_toolIdx + 1}/${tools.length}: "${tool.name}" | raw text: ${searchableText.length} chars | preview: "${searchableText.substring(0, 200).replace(/\s+/g, ' ')}"`,
+        );
 
-      try {
-        const embedding = await generateEmbedding(searchableText, 'document', smartRoutingConfig);
-        toolEmbeddings.push({ tool, searchableText, embedding });
-        emitProgress(_toolIdx + 1, 'in_progress');
-      } catch (error: any) {
-        const status = extractErrorStatus(error);
-        logger.warn('[EMBED_SYNC_ERROR] Failed while embedding tool', {
-          serverName,
-          toolName: tool.name,
-          status: status ?? 'unknown',
-          error: summarizeErrorForLogging(error),
-        });
-        emitProgress(_toolIdx, 'error');
-        throw error;
+        try {
+          const embedding = await generateEmbedding(searchableText, 'document', smartRoutingConfig);
+          toolEmbeddings.push({ tool, searchableText, embedding });
+          emitProgress(_toolIdx + 1, 'in_progress');
+        } catch (error: any) {
+          const status = extractErrorStatus(error);
+          logger.warn('[EMBED_SYNC_ERROR] Failed while embedding tool', {
+            serverName,
+            toolName: tool.name,
+            status: status ?? 'unknown',
+            error: summarizeErrorForLogging(error),
+          });
+          emitProgress(_toolIdx, 'error');
+          throw error;
+        }
       }
-    }
+    };
+
+    await generateToolEmbeddings();
 
     let serverEmbedding: number[];
     try {
@@ -1503,104 +1652,219 @@ export const saveToolsAsVectorEmbeddings = async (
       throw error;
     }
 
-    const persisted = await withEmbeddingMutation(async () => {
-      // ── Phase 2: Persist embeddings to DB ──────────────────────────────────────
-      // Probe the connection before writing; reconnect if it went stale during the
-      // (potentially long) embedding-generation phase above.
-      if (!isDatabaseConnected()) {
-        logger.info('Database connection lost during embedding generation, reinitializing...');
-        await initializeDatabase();
-      } else {
-        try {
-          await getAppDataSource().query('SELECT 1');
-        } catch {
-          logger.warn(
-            'DB connection stale after embedding generation for server %s — reconnecting...',
-            serverName,
+    if (deferredToolsForDimensionCheck.length > 0 && serverEmbedding.length > 0) {
+      let currentDimensions = 0;
+      let dimensionCheckFailed = false;
+      try {
+        if (!isDatabaseConnected()) {
+          await initializeDatabase();
+        }
+        currentDimensions = await readCurrentDatabaseVectorDimensions({
+          throwOnRecordCheckError: true,
+        });
+      } catch (error) {
+        dimensionCheckFailed = true;
+        logger.warn(
+          `[Embedding] [${serverName}] Could not verify vector dimensions before server-only refresh, regenerating tool embeddings`,
+          { error },
+        );
+      }
+      if (dimensionCheckFailed || currentDimensions !== serverEmbedding.length) {
+        logger.log(
+          `[Embedding] [${serverName}] Vector dimensions mismatch or unverified (${currentDimensions} vs ${serverEmbedding.length}) — regenerating ${deferredToolsForDimensionCheck.length} tool embedding(s)`,
+        );
+        tools = deferredToolsForDimensionCheck;
+        deferredToolsForDimensionCheck = [];
+        await generateToolEmbeddings();
+      }
+    }
+
+    const persistBatch = async (): Promise<
+      'persisted' | 'discarded' | 'regenerate_tools' | 'defer_metadata_refresh'
+    > =>
+      withEmbeddingMutation(async () => {
+        // ── Phase 2: Persist embeddings to DB ──────────────────────────────────────
+        // Probe the connection before writing; reconnect if it went stale during the
+        // (potentially long) embedding-generation phase above.
+        if (!isDatabaseConnected()) {
+          logger.info('Database connection lost during embedding generation, reinitializing...');
+          await initializeDatabase();
+        } else {
+          try {
+            await getAppDataSource().query('SELECT 1');
+          } catch {
+            logger.warn(
+              'DB connection stale after embedding generation for server %s — reconnecting...',
+              serverName,
+            );
+            await reconnectDatabase();
+          }
+        }
+
+        const currentServer = await getServerDao().findById(serverName);
+        if (batch.invalidated || !currentServer || currentServer.enabled === false) {
+          logger.log('[Embedding] Discarding stale server batch', { serverName });
+          emitProgress(toolEmbeddings.length, 'error');
+          return 'discarded';
+        }
+        const latestServerText = buildServerSearchableText(
+          serverName,
+          currentServer.description || '',
+          normalizeTagList(currentServer.tags),
+        );
+        const serverMetadataStale = latestServerText !== serverSearchableText;
+        if (serverMetadataStale && toolEmbeddings.length === 0) {
+          logger.log('[Embedding] Discarding stale server metadata batch', { serverName });
+          emitProgress(toolEmbeddings.length, 'error');
+          return 'discarded';
+        }
+        if (serverMetadataStale) {
+          logger.log(
+            '[Embedding] Skipping stale server row while persisting current tool embeddings',
+            { serverName },
           );
-          await reconnectDatabase();
         }
-      }
+        if (configIdentity !== embeddingConfigIdentity(await getSmartRoutingConfig())) {
+          throw new Error(
+            'Embedding configuration changed during generation; discarding stale batch',
+          );
+        }
 
-      const currentServer = await getServerDao().findById(serverName);
-      if (batch.invalidated || !currentServer || currentServer.enabled === false) {
-        logger.log('[Embedding] Discarding stale server batch', { serverName });
-        emitProgress(toolEmbeddings.length, 'error');
-        return false;
-      }
-      if (configIdentity !== embeddingConfigIdentity(await getSmartRoutingConfig())) {
-        throw new Error(
-          'Embedding configuration changed during generation; discarding stale batch',
-        );
-      }
+        let dimensionsVerifiedCurrent = false;
+        let knownCurrentDimensions: number | undefined;
+        if (toolEmbeddings.length === 0 && !serverMetadataStale && serverEmbedding.length > 0) {
+          let lockedDimensions = 0;
+          let lockedCheckFailed = false;
+          let lockedCheckError: unknown;
+          try {
+            lockedDimensions = await readCurrentDatabaseVectorDimensions({
+              throwOnRecordCheckError: true,
+            });
+          } catch (error) {
+            lockedCheckFailed = true;
+            lockedCheckError = error;
+            logger.warn(
+              `[Embedding] [${serverName}] Vector dimension verification failed under mutation lock`,
+              { error },
+            );
+          }
 
-      const vectorRepository = getRepositoryFactory(
-        'vectorEmbeddings',
-      )() as VectorEmbeddingRepository;
+          if (deferredToolsForDimensionCheck.length > 0) {
+            if (lockedCheckFailed || lockedDimensions !== serverEmbedding.length) {
+              logger.log(
+                `[Embedding] [${serverName}] Vector dimensions changed before persistence (${lockedDimensions} -> ${serverEmbedding.length}) — deferring reset until tool embeddings are generated`,
+              );
+              return 'regenerate_tools';
+            }
+            dimensionsVerifiedCurrent = true;
+          } else if (options.partial) {
+            if (lockedCheckFailed) {
+              throw lockedCheckError;
+            }
+            if (lockedDimensions > 0 && lockedDimensions !== serverEmbedding.length) {
+              logger.warn(
+                `[Embedding] [${serverName}] Leaving metadata-only refresh pending on dimension mismatch (${lockedDimensions} -> ${serverEmbedding.length}) to avoid clearing the shared tool index`,
+              );
+              return 'defer_metadata_refresh';
+            }
+            if (lockedDimensions === serverEmbedding.length) {
+              dimensionsVerifiedCurrent = true;
+            } else {
+              // Empty index (`lockedDimensions === 0`): reuse the probe result for initial setup.
+              knownCurrentDimensions = 0;
+            }
+          }
+        }
 
-      // Check DB vector dimensions exactly once for the whole batch (all embeddings
-      // produced by the same model always share the same dimension count).
-      if (toolEmbeddings.length > 0 || serverEmbedding.length > 0) {
-        vectorDimensionsReset = await checkDatabaseVectorDimensions(
-          toolEmbeddings[0]?.embedding.length ?? serverEmbedding.length,
-        );
-      }
+        const vectorRepository = getRepositoryFactory(
+          'vectorEmbeddings',
+        )() as VectorEmbeddingRepository;
 
-      for (const { tool, searchableText, embedding } of toolEmbeddings) {
-        await vectorRepository.saveEmbedding(
-          'tool',
-          `${serverName}:${tool.name}`,
-          searchableText,
-          embedding,
-          {
+        // Check DB vector dimensions exactly once for the whole batch (all embeddings
+        // produced by the same model always share the same dimension count).
+        if (
+          !dimensionsVerifiedCurrent &&
+          (toolEmbeddings.length > 0 || (!serverMetadataStale && serverEmbedding.length > 0))
+        ) {
+          vectorDimensionsReset = await checkDatabaseVectorDimensions(
+            toolEmbeddings[0]?.embedding.length ?? serverEmbedding.length,
+            knownCurrentDimensions,
+          );
+        }
+
+        for (const { tool, searchableText, embedding } of toolEmbeddings) {
+          await vectorRepository.saveEmbedding(
+            'tool',
+            `${serverName}:${tool.name}`,
+            searchableText,
+            embedding,
+            {
+              serverName,
+              toolName: tool.name,
+              description: tool.description,
+              inputSchema: tool.inputSchema,
+              toolSetHash: expectedToolSetHash,
+            },
+            persistedEmbeddingModel,
+          );
+        }
+
+        // Remove stale tool embeddings left over from previously-removed tools.
+        // Without this, count(existing) > count(expected) and the skip check on the
+        // next restart would always fail, forcing a full re-generation every time.
+        if (!options.partial && toolEmbeddings.length > 0) {
+          const currentContentIds = toolEmbeddings.map(({ tool }) => `${serverName}:${tool.name}`);
+          const staleCount = await vectorRepository.deleteStaleToolEmbeddings(
             serverName,
-            toolName: tool.name,
-            description: tool.description,
-            inputSchema: tool.inputSchema,
-            toolSetHash: expectedToolSetHash,
-          },
-          persistedEmbeddingModel,
-        );
-      }
-
-      // Remove stale tool embeddings left over from previously-removed tools.
-      // Without this, count(existing) > count(expected) and the skip check on the
-      // next restart would always fail, forcing a full re-generation every time.
-      if (!options.partial && toolEmbeddings.length > 0) {
-        const currentContentIds = toolEmbeddings.map(({ tool }) => `${serverName}:${tool.name}`);
-        const staleCount = await vectorRepository.deleteStaleToolEmbeddings(
-          serverName,
-          currentContentIds,
-          persistedEmbeddingModel,
-        );
-        if (staleCount > 0) {
-          logger.log(`[Embedding] [${serverName}] Removed ${staleCount} stale tool embedding(s)`);
+            currentContentIds,
+            persistedEmbeddingModel,
+          );
+          if (staleCount > 0) {
+            logger.log(
+              `[Embedding] [${serverName}] Removed ${staleCount} stale tool embedding(s)`,
+            );
+          }
         }
-      }
 
-      await vectorRepository.saveEmbedding(
-        'server',
-        serverName,
-        serverSearchableText,
-        serverEmbedding,
-        {
-          serverName,
-          description: serverDescription,
-        },
-        persistedEmbeddingModel,
-      );
+        if (!serverMetadataStale) {
+          await vectorRepository.saveEmbedding(
+            'server',
+            serverName,
+            serverSearchableText,
+            serverEmbedding,
+            {
+              serverName,
+              description: serverDescription,
+              ...(serverTags.length > 0 ? { tags: serverTags } : {}),
+            },
+            persistedEmbeddingModel,
+          );
+        }
 
-      return true;
-    });
-    if (!persisted) return;
+        return 'persisted';
+      });
+
+    let persistOutcome = await persistBatch();
+    if (persistOutcome === 'regenerate_tools') {
+      tools = deferredToolsForDimensionCheck;
+      deferredToolsForDimensionCheck = [];
+      await generateToolEmbeddings();
+      persistOutcome = await persistBatch();
+    }
+    if (persistOutcome === 'defer_metadata_refresh') {
+      deferredServerMetadataRefreshes.add(serverName);
+      return false;
+    }
+    if (persistOutcome !== 'persisted') return false;
 
     emitProgress(toolEmbeddings.length, 'completed');
 
-    if (vectorDimensionsReset) {
-      scheduleFullEmbeddingResync(`Vector dimensions changed while syncing server "${serverName}"`);
+    if (vectorDimensionsReset && !options.inFullResync) {
+      triggerFullEmbeddingResync(`Vector dimensions changed while syncing server "${serverName}"`);
     }
 
     logger.log('Saved tool embeddings', safeStringify({ serverName, toolCount: tools.length }));
+    return true;
   } catch (error) {
     if (shouldReport && !progressErrorEmitted) {
       emitProgress(lastProgressCurrent, 'error');
@@ -1644,7 +1908,9 @@ export const searchToolsByVector = async (
     const vectorRepository = getRepositoryFactory(
       'vectorEmbeddings',
     )() as VectorEmbeddingRepository;
-    const queryEmbedding = await generateEmbedding(query, 'query');
+    const searchConfig = await getSmartRoutingConfig();
+    const queryEmbedding = await generateEmbedding(query, 'query', searchConfig);
+    const model = resolvePersistedModel(searchConfig);
 
     // Scope the search in SQL, not after the fact: `limit` has to count rows the
     // caller can actually use. Embeddings are keyed per server, and the same tool
@@ -1664,8 +1930,17 @@ export const searchToolsByVector = async (
         ['tool'],
         scopedServerNames,
         allowedToolIds,
+        model,
       ),
-      vectorRepository.searchSimilar(queryEmbedding, 50, 0.1, ['server'], scopedServerNames),
+      vectorRepository.searchSimilar(
+        queryEmbedding,
+        50,
+        0.1,
+        ['server'],
+        scopedServerNames,
+        undefined,
+        model,
+      ),
     ]);
 
     const allowedServerNames = scopedServerNames ? new Set(scopedServerNames) : null;
@@ -1870,6 +2145,7 @@ export const getAllVectorizedTools = async (
  * @param serverName Server name
  */
 export const removeServerToolEmbeddings = async (serverName: string): Promise<void> => {
+  deferredServerMetadataRefreshes.delete(serverName);
   invalidateEmbeddingBatches(serverName);
   await withEmbeddingMutation(async () => {
     try {
@@ -1946,6 +2222,11 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
     const { getServersInfo } = await import('./mcpService.js');
 
     const servers = await getServersInfo();
+    const retryMetadataServers = [...deferredServerMetadataRefreshes];
+    deferredServerMetadataRefreshes.clear();
+    const syncedServerNames = new Set<string>();
+    let needDimensionCheck = true;
+    let dimensionsMigratedOrVerified = false;
     let totalToolsSynced = 0;
     let serversSynced = 0;
 
@@ -1956,7 +2237,15 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
             serverName: server.name,
             toolCount: server.tools.length,
           });
-          await saveToolsAsVectorEmbeddings(server.name, server.tools);
+          const persisted = await saveToolsAsVectorEmbeddingsInternal(server.name, server.tools, {
+            verifyDimensions: needDimensionCheck,
+            inFullResync: true,
+          });
+          if (persisted) {
+            needDimensionCheck = false;
+            dimensionsMigratedOrVerified = true;
+            syncedServerNames.add(server.name);
+          }
           totalToolsSynced += server.tools.length;
           serversSynced++;
         } catch (error) {
@@ -1984,6 +2273,45 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
       }
     }
 
+    const pendingMetadataRetries = retryMetadataServers.filter(
+      (name) => !syncedServerNames.has(name),
+    );
+    if (pendingMetadataRetries.length > 0) {
+      const activeServerNames = new Set(servers.map((server) => server.name));
+      if (dimensionsMigratedOrVerified) {
+        for (const serverName of pendingMetadataRetries) {
+          try {
+            await saveToolsAsVectorEmbeddingsInternal(serverName, [], {
+              partial: true,
+              serverMetadataOnly: true,
+              inFullResync: true,
+            });
+          } catch (error) {
+            if (activeServerNames.has(serverName)) {
+              deferredServerMetadataRefreshes.add(serverName);
+            }
+            logger.warn(
+              `[EMBED_SYNC_ERROR] Failed to retry deferred metadata embedding for server "${serverName}"`,
+            );
+            logger.error(
+              'Failed to retry deferred server metadata embedding',
+              safeStringify({ serverName, error }),
+            );
+          }
+        }
+      } else {
+        for (const serverName of pendingMetadataRetries) {
+          if (activeServerNames.has(serverName)) {
+            deferredServerMetadataRefreshes.add(serverName);
+          }
+        }
+        logger.warn(
+          '[Embedding] Deferred server metadata refresh(es) remain pending because no connected server was available to verify or migrate vector dimensions',
+          { servers: pendingMetadataRetries },
+        );
+      }
+    }
+
     logger.log('Completed smart routing tool embedding sync', {
       totalToolsSynced,
       serversSynced,
@@ -1999,83 +2327,104 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
  * @param dimensionsNeeded The number of dimensions required
  * @returns Promise that resolves when check is complete
  */
-async function checkDatabaseVectorDimensions(dimensionsNeeded: number): Promise<boolean> {
+async function readCurrentDatabaseVectorDimensions(options?: {
+  throwOnRecordCheckError?: boolean;
+}): Promise<number> {
+  if (!getAppDataSource().isInitialized) {
+    logger.info('Database not initialized, initializing...');
+    await initializeDatabase();
+  }
+
+  // Check current vector dimension in the database
+  // First try to get vector type info directly
+  let vectorTypeInfo;
   try {
-    // First check if database is initialized
-    if (!getAppDataSource().isInitialized) {
-      logger.info('Database not initialized, initializing...');
-      await initializeDatabase();
-    }
-
-    // Check current vector dimension in the database
-    // First try to get vector type info directly
-    let vectorTypeInfo;
-    try {
-      vectorTypeInfo = await getAppDataSource().query(`
-        SELECT 
-          atttypmod,
-          format_type(atttypid, atttypmod) as formatted_type
-        FROM pg_attribute 
-        WHERE attrelid = 'vector_embeddings'::regclass 
-        AND attname = 'embedding'
-      `);
-    } catch (error) {
-      logger.warn('Could not get vector type info, falling back to atttypmod query');
-    }
-
-    // Fallback to original query
-    const result = await getAppDataSource().query(`
-      SELECT atttypmod as dimensions
-      FROM pg_attribute 
-      WHERE attrelid = 'vector_embeddings'::regclass 
+    vectorTypeInfo = await getAppDataSource().query(`
+      SELECT
+        atttypmod,
+        format_type(atttypid, atttypmod) as formatted_type
+      FROM pg_attribute
+      WHERE attrelid = 'vector_embeddings'::regclass
       AND attname = 'embedding'
     `);
+  } catch (error) {
+    logger.warn('Could not get vector type info, falling back to atttypmod query');
+  }
 
-    let currentDimensions = 0;
+  // Fallback to original query
+  const result = await getAppDataSource().query(`
+    SELECT atttypmod as dimensions
+    FROM pg_attribute
+    WHERE attrelid = 'vector_embeddings'::regclass
+    AND attname = 'embedding'
+  `);
 
-    // Parse dimensions from result
-    if (result && result.length > 0 && result[0].dimensions) {
-      if (vectorTypeInfo && vectorTypeInfo.length > 0) {
-        // Try to extract dimensions from formatted type like "vector(1024)"
-        const match = vectorTypeInfo[0].formatted_type?.match(/vector\((\d+)\)/);
-        if (match) {
-          currentDimensions = parseInt(match[1]);
-        }
-      }
+  let currentDimensions = 0;
 
-      // If we couldn't extract from formatted type, use the atttypmod value directly
-      if (currentDimensions === 0) {
-        const rawValue = result[0].dimensions;
-
-        if (rawValue === -1) {
-          // No type modifier specified
-          currentDimensions = 0;
-        } else {
-          // For this version of pgvector, atttypmod stores the dimension value directly
-          currentDimensions = rawValue;
-        }
+  // Parse dimensions from result
+  if (result && result.length > 0 && result[0].dimensions) {
+    if (vectorTypeInfo && vectorTypeInfo.length > 0) {
+      // Try to extract dimensions from formatted type like "vector(1024)"
+      const match = vectorTypeInfo[0].formatted_type?.match(/vector\((\d+)\)/);
+      if (match) {
+        currentDimensions = parseInt(match[1]);
       }
     }
 
-    // Also check the dimensions stored in actual records for validation
-    try {
-      const recordCheck = await getAppDataSource().query(`
-        SELECT dimensions, model, COUNT(*) as count
-        FROM vector_embeddings 
-        GROUP BY dimensions, model
-        ORDER BY count DESC
-        LIMIT 5
-      `);
+    // If we couldn't extract from formatted type, use the atttypmod value directly
+    if (currentDimensions === 0) {
+      const rawValue = result[0].dimensions;
 
-      if (recordCheck && recordCheck.length > 0) {
-        // If we couldn't determine dimensions from schema, use the most common dimension from records
-        if (currentDimensions === 0 && recordCheck[0].dimensions) {
-          currentDimensions = recordCheck[0].dimensions;
-        }
+      if (rawValue === -1) {
+        // No type modifier specified
+        currentDimensions = 0;
+      } else {
+        // For this version of pgvector, atttypmod stores the dimension value directly
+        currentDimensions = rawValue;
       }
-    } catch (error) {
-      logger.warn('Could not check vector dimensions from actual records', { error });
     }
+  }
+
+  // Also check the dimensions stored in actual records for validation
+  try {
+    const recordCheck = await getAppDataSource().query(`
+      SELECT dimensions, model, COUNT(*) as count
+      FROM vector_embeddings
+      GROUP BY dimensions, model
+      ORDER BY count DESC
+      LIMIT 5
+    `);
+
+    if (recordCheck && recordCheck.length > 0) {
+      // If we couldn't determine dimensions from schema, use the most common dimension from records
+      if (currentDimensions === 0 && recordCheck[0].dimensions) {
+        currentDimensions = recordCheck[0].dimensions;
+      }
+    }
+  } catch (error) {
+    logger.warn('Could not check vector dimensions from actual records', { error });
+    if (currentDimensions === 0 && options?.throwOnRecordCheckError) {
+      throw error;
+    }
+  }
+
+  return currentDimensions;
+}
+
+/**
+ * Check database vector dimensions and dynamically adjust if needed
+ * @param dimensionsNeeded Required number of dimensions
+ * @returns Promise that resolves when check is complete
+ */
+async function checkDatabaseVectorDimensions(
+  dimensionsNeeded: number,
+  knownCurrentDimensions?: number,
+): Promise<boolean> {
+  try {
+    const currentDimensions =
+      knownCurrentDimensions !== undefined
+        ? knownCurrentDimensions
+        : await readCurrentDatabaseVectorDimensions();
 
     // If no dimensions are set or they don't match what we need, handle the mismatch
     if (currentDimensions === 0 || currentDimensions !== dimensionsNeeded) {

@@ -58,7 +58,13 @@ export class SystemConfig {
   activityLog?: Record<string, any>;
 
   @Column({ type: 'simple-json', nullable: true })
+  audit?: import('../../types/index.js').SystemConfig['audit'];
+
+  @Column({ type: 'simple-json', nullable: true })
   fileStaging?: import('../../types/index.js').FileStagingSettings;
+
+  @Column({ type: 'simple-json', nullable: true })
+  adminMcp?: import('../../types/index.js').AdminMcpSettings;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;

@@ -1,11 +1,27 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-it('completes OIDC login using the installed Better Auth routes', async () => {
-  const { stdout } = await promisify(execFile)(
-    process.execPath,
-    ['--import', 'tsx', 'tests/fixtures/better-auth-oidc.mts'],
-    { cwd: process.cwd(), timeout: 20000 },
-  );
-  expect(stdout).toContain('OIDC sign-in, PKCE, callback and session passed');
-}, 25000);
+it.each([
+  { scenario: 'a public base URL and no saved redirect', saved: '', expected: '' },
+  {
+    scenario: 'a saved redirect',
+    saved: 'https://hub.example.com/mcphub/login?from=oidc',
+    expected: 'https://hub.example.com/mcphub/login?from=oidc',
+  },
+  {
+    scenario: 'an unsupported saved URL',
+    saved: 'javascript:void(0)',
+    expected: '',
+  },
+])(
+  'completes OIDC login and logout with $scenario',
+  async ({ saved, expected }) => {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ['--import', 'tsx', 'tests/fixtures/better-auth-oidc.mts', saved, expected],
+      { cwd: process.cwd(), timeout: 20000 },
+    );
+    expect(stdout).toContain('OIDC sign-in, PKCE, callback, session and sign-out passed');
+  },
+  25000,
+);

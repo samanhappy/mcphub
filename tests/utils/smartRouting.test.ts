@@ -7,10 +7,12 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 
 import {
   getSmartRoutingConfig,
+  persistedEmbeddingModel,
   parseFullSchemaTopN,
   parseSimilarityThreshold,
   parseToolDefinitionFields,
 } from '../../src/utils/smartRouting.js';
+import { normalizeEmbeddingProvider } from '../../src/utils/embeddingProvider.js';
 
 // List of every smart-routing-related env var this suite manipulates. We delete
 // them all in beforeEach so global setup (tests/setup.ts sets DB_URL, etc.) does
@@ -21,6 +23,8 @@ const SMART_ROUTING_ENV_VARS = [
   'DB_URL',
   'SMART_ROUTING_BASE_PACING_DELAY_MS',
   'SMART_ROUTING_EMBEDDING_PROVIDER',
+  'GOOGLE_CLOUD_PROJECT',
+  'GOOGLE_CLOUD_LOCATION',
   'SMART_ROUTING_EMBEDDING_ENCODING_FORMAT',
   'EMBEDDING_DIMENSIONS',
   'EMBEDDING_DIMENSIONS_API_PASSTHROUGH',
@@ -44,6 +48,28 @@ const SMART_ROUTING_ENV_VARS = [
 ];
 
 describe('smartRouting config resolution', () => {
+  it.each([
+    ['google_gemini', 'google_gemini'],
+    [' AZURE ', 'azure_openai'],
+    ['azure_openai', 'azure_openai'],
+    ['unexpected', 'openai'],
+    [undefined, 'openai'],
+  ])('normalizes provider %s to %s', (input, expected) => {
+    expect(normalizeEmbeddingProvider(input)).toBe(expected);
+  });
+  it('resolves Google Cloud settings and their embedding index identity', async () => {
+    process.env.SMART_ROUTING_EMBEDDING_PROVIDER = 'google_gemini';
+    process.env.GOOGLE_CLOUD_PROJECT = 'project-123';
+    process.env.GOOGLE_CLOUD_LOCATION = 'us-central1';
+    const config = await getSmartRoutingConfig();
+    expect(config.embeddingProvider).toBe('google_gemini');
+    expect(config.googleCloudProject).toBe('project-123');
+    expect(config.googleCloudLocation).toBe('us-central1');
+    expect(persistedEmbeddingModel(config)).toBe(
+      'google_gemini:project-123:us-central1:text-embedding-3-small:default',
+    );
+  });
+
   const originalEnv = process.env;
 
   beforeEach(() => {
@@ -303,6 +329,8 @@ describe('smartRouting config resolution', () => {
         enabled: false,
         dbUrl: '',
         basePacingDelayMs: 0,
+        googleCloudProject: '',
+        googleCloudLocation: 'us-central1',
         embeddingProvider: 'openai',
         embeddingEncodingFormat: 'auto',
         embeddingDimensions: undefined,
@@ -323,6 +351,19 @@ describe('smartRouting config resolution', () => {
         similarityThreshold: undefined,
         fullSchemaTopN: undefined,
         toolDefinitionFields: ['title', 'annotations'],
+        codeMode: {
+          enabled: false,
+          readOnlyVariantEnabled: true,
+          timeoutMs: 30000,
+          cpuTimeoutMs: 5000,
+          memoryLimitMb: 32,
+          maxToolCalls: 20,
+          maxSourceBytes: 32768,
+          maxLogBytes: 16384,
+          maxToolResultBytes: 524288,
+          maxOutputBytes: 65536,
+          maxConcurrentRuns: 4,
+        },
         envOverriddenFields: [],
       });
     });

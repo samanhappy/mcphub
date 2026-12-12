@@ -169,12 +169,12 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
             className={settingsSelectClass}
             disabled={busy}
           >
-            <option value="auto">Auto</option>
+            <option value="auto">{t('settings.toolResultCompressionAuto')}</option>
             <option value="json">JSON</option>
-            <option value="log">Log</option>
-            <option value="search">Search</option>
-            <option value="diff">Diff</option>
-            <option value="text">Text</option>
+            <option value="log">{t('settings.toolResultCompressionLog')}</option>
+            <option value="search">{t('settings.toolResultCompressionSearch')}</option>
+            <option value="diff">{t('settings.toolResultCompressionDiff')}</option>
+            <option value="text">{t('settings.toolResultCompressionText')}</option>
           </select>
         </SettingsRow>
 

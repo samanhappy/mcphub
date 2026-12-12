@@ -124,18 +124,23 @@ import { Card, Cards } from 'mintlify';
   ```
   - `name` (string, 必填): 服务器的唯一名称。
   - `config` (object, 必填): 服务器配置对象。
-    - `type` (string): `stdio`、`sse`、`streamable-http` 或 `openapi`。
+    - `type` (string): `stdio`、`sse`、`streamable-http`、`openapi` 或 `graphql`。
     - `command` (string): `stdio` 类型要执行的命令。
     - `args` (array of strings): 命令的参数。
-    - `url` (string): `sse`、`streamable-http` 或 `openapi` 类型的 URL。
+    - `url` (string): `sse`、`streamable-http`、`openapi` 或 `graphql` 类型的 URL。
     - `openapi` (object): OpenAPI 配置。
       - `url` (string): OpenAPI 模式的 URL。
       - `schema` (object): OpenAPI 模式对象本身。
-    - `headers` (object): `sse`、`streamable-http` 和 `openapi` 类型请求要发送的标头。
+    - `graphql` (object): GraphQL 配置，参见 [MCP 设置](/zh/configuration/mcp-settings#type-graphql)。
+      - `schema` (string): 内联 schema 文档（SDL），也可使用 `schemaPath` 配合 `root`。
+      - `operations` (array): 预定义的具名查询操作，每项使用 `document` 或 `path`。
+    - `headers` (object): `sse`、`streamable-http`、`openapi` 和 `graphql` 类型请求要发送的标头。
     - `keepAliveInterval` (number): 远端服务健康检查的间隔（毫秒）。默认为 60000。
     - `enableKeepAlive` (boolean): 是否为远端服务启用周期性健康检查。已断连的远端服务始终会通过有上限的指数退避和随机抖动自动重连。
     - `owner` (string): 服务器的所有者。默认为当前用户或“admin”。
     - `tags` (string[]): 用于整理控制台服务器列表的标签，仅为元数据，不影响连接。
+    - `repositoryUrl` (string): 源码仓库的绝对 `http(s)` URL。仅为元数据，在服务器卡片上显示为链接。
+    - `documentationUrl` (string): 文档站点的绝对 `http(s)` URL。仅为元数据，在服务器卡片上显示为链接。
 
 ---
 
@@ -279,6 +284,15 @@ import { Card, Cards } from 'mintlify';
   ```
   - `hiddenParams` (string[], 必填): 顶层参数名。空数组表示移除该设置。
 - **错误**: 参数名不属于该工具或列在其 `required` 中时返回 `400`。这些检查在服务器已连接时进行；否则按原样保存，且必填参数始终不会被隐藏。
+
+### 设置单个工具的结果压缩选项
+
+管理员和服务器所有者可以修改此设置，无需重新连接服务器。
+
+- **端点** `PUT /api/servers/:serverName/tools/:toolName/result-compression`
+- **工具名称** 可使用原始名称或带服务器前缀的名称。
+- **正文** `{ "disableResultCompression": true }` 跳过此工具的结果压缩。使用 `false` 恢复继承全局设置。
+- **响应** `data.disableResultCompression` 包含保存的布尔值。缺少布尔值或值无效时返回 `400`。
 
 ---
 

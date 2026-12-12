@@ -48,6 +48,7 @@ jest.mock('../../src/services/sseService.js', () => ({
   getGroup: jest.fn(),
 }));
 
+const mockFindUser = jest.fn();
 const mockServerDao = {
   findById: jest.fn(),
   findAll: jest.fn(() => Promise.resolve([] as any[])),
@@ -56,6 +57,7 @@ const mockServerDao = {
 
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: jest.fn(() => mockServerDao),
+  getUserDao: () => ({ findByUsername: mockFindUser }),
   getSystemConfigDao: jest.fn(() => ({
     get: jest.fn(),
   })),
@@ -207,6 +209,30 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
     expect(mockClientConnect).toHaveBeenCalledTimes(1);
   });
 
+  it('closes an unchanged stdio runtime when another replica revokes its owner grant', async () => {
+    const declaration = { name: 'test-server', owner: 'alice', command: 'node', requiresStdioOwnerGrant: true };
+    const close = jest.fn();
+    setServerInfosForTest([{
+      name: declaration.name,
+      status: 'connected',
+      error: null,
+      tools: [], prompts: [], resources: [], createTime: 1,
+      config: declaration,
+      client: { close },
+    } as any]);
+    mockFindUser.mockResolvedValue({ username: 'alice', allowStdioInstall: false });
+
+    await reconcileReplicaServers([declaration]);
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(getServerByName(declaration.name)?.status).toBe('disconnected');
+    expect(mockClientConnect).not.toHaveBeenCalled();
+
+    mockFindUser.mockResolvedValue({ username: 'alice', allowStdioInstall: true });
+    await reconcileReplicaServers([declaration]);
+    expect(mockClientConnect).toHaveBeenCalledTimes(1);
+  });
+
   it('applies a tags-only change from another replica without reconnecting (#1506)', async () => {
     const base = { name: 'test-server', enabled: true, command: 'node', args: ['server.js'] };
     setServerInfosForTest([
@@ -235,9 +261,15 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
     expect(mockClientConnect).not.toHaveBeenCalled();
     expect(getServerByName('test-server')?.status).toBe('connected');
     expect(getServerByName('test-server')?.config?.tags).toEqual(['db', 'prod']);
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledWith('test-server', [], {
+      partial: true,
+      serverMetadataOnly: true,
+    });
 
+    mockSaveToolsAsVectorEmbeddings.mockClear();
     await reconcileReplicaServers([{ ...base, tags: ['db', 'prod'] }]);
     expect(mockClientConnect).not.toHaveBeenCalled();
+    expect(mockSaveToolsAsVectorEmbeddings).not.toHaveBeenCalled();
   });
 
   it('treats null database columns like absent fields when reconciling (#1506)', async () => {
@@ -275,6 +307,45 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
 
     expect(mockClientConnect).not.toHaveBeenCalled();
     expect(getServerByName('test-server')?.config?.tags).toEqual(['db', 'prod']);
+  });
+
+  it('applies metadata link changes from another replica without reconnecting (#1495)', async () => {
+    const base = { name: 'test-server', enabled: true, command: 'node', args: ['server.js'] };
+    setServerInfosForTest([
+      {
+        name: 'test-server',
+        enabled: true,
+        status: 'connected',
+        error: null,
+        tools: [],
+        prompts: [],
+        resources: [],
+        createTime: 1,
+        config: {
+          ...base,
+          repositoryUrl: 'https://github.com/owner/repo',
+          documentationUrl: 'https://docs.example.com',
+          owner: undefined,
+          visibility: undefined,
+          sharedWithUsers: undefined,
+          sharedWithUserGroups: undefined,
+        },
+      } as any,
+    ]);
+
+    await reconcileReplicaServers([
+      {
+        ...base,
+        repositoryUrl: 'https://github.com/owner/other',
+        documentationUrl: 'https://docs.example.com',
+      },
+    ]);
+
+    expect(mockClientConnect).not.toHaveBeenCalled();
+    expect(getServerByName('test-server')?.status).toBe('connected');
+    expect(getServerByName('test-server')?.config?.repositoryUrl).toBe(
+      'https://github.com/owner/other',
+    );
   });
 
   it('drops a runtime whose server another replica deleted, even with tags (#1506)', async () => {

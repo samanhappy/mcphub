@@ -1,7 +1,32 @@
+export const SKILLS_DELIVERY_MODES = ['native', 'tools', 'both', 'off'] as const;
+export type SkillsDeliveryMode = (typeof SKILLS_DELIVERY_MODES)[number];
+
+export const isSkillsDeliveryMode = (value: unknown): value is SkillsDeliveryMode =>
+  SKILLS_DELIVERY_MODES.some((mode) => mode === value);
+
+export type SkillVisibility = 'private' | 'group' | 'public';
+
+export interface SkillAccess {
+  visibility: SkillVisibility;
+  sharedWithUsers?: string[];
+  sharedWithUserGroups?: string[];
+}
+
 export interface SkillPublication {
   enabled: boolean;
   global: boolean;
   groupIds: string[];
+}
+
+export interface SkillPublicationUpdate extends SkillPublication {
+  visibility?: SkillVisibility;
+  sharedWithUsers?: string[];
+  sharedWithUserGroups?: string[];
+}
+
+export interface GroupSkillChanges {
+  add: string[];
+  remove: string[];
 }
 
 export type HostedSkillSource =
@@ -28,10 +53,11 @@ export interface SkillEntry {
   resources: Array<Omit<SkillFile, 'path'>>;
 }
 
-export interface HostedSkill extends SkillPublication {
+export interface HostedSkill extends SkillPublication, SkillAccess {
   id: string;
   name: string;
   description: string;
+  owner: string;
   source: HostedSkillSource;
   version: string;
   files: SkillFile[];

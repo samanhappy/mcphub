@@ -21,6 +21,9 @@ export class UserDaoDbImpl implements UserDao {
       userGroups: u.userGroups ?? undefined,
       password: u.password,
       isAdmin: u.isAdmin,
+      allowStdioInstall: Boolean(u.allowStdioInstall),
+      disabled: u.disabled,
+      suspendedAt: u.suspendedAt ?? undefined,
       email: u.email ?? undefined,
       ssoUserId: u.ssoUserId ?? undefined,
     };
@@ -47,6 +50,11 @@ export class UserDaoDbImpl implements UserDao {
     return this.toIUser(user);
   }
 
+  async findAllByEmailInsensitive(email: string): Promise<IUser[]> {
+    const users = await this.repository.findAllByEmailInsensitive(email);
+    return users.map((user) => this.toIUser(user));
+  }
+
   async findBySsoUserId(ssoUserId: string): Promise<IUser | null> {
     const user = await this.repository.findBySsoUserId(ssoUserId);
     if (!user) return null;
@@ -59,6 +67,9 @@ export class UserDaoDbImpl implements UserDao {
       userGroups: entity.userGroups,
       password: entity.password,
       isAdmin: entity.isAdmin || false,
+      allowStdioInstall: entity.allowStdioInstall ?? false,
+      disabled: entity.disabled ?? false,
+      suspendedAt: entity.suspendedAt,
       email: entity.email ?? null,
       ssoUserId: entity.ssoUserId ?? null,
     });
@@ -71,16 +82,29 @@ export class UserDaoDbImpl implements UserDao {
     isAdmin: boolean,
     email?: string,
     ssoUserId?: string,
+    allowStdioInstall?: boolean,
   ): Promise<IUser> {
     const hashedPassword = await bcrypt.hash(password, 10);
-    return await this.create({ username, password: hashedPassword, isAdmin, email, ssoUserId });
+    return await this.create({
+      username,
+      password: hashedPassword,
+      isAdmin,
+      allowStdioInstall: allowStdioInstall ?? false,
+      email,
+      ssoUserId,
+    });
   }
 
   async update(username: string, entity: Partial<IUser>): Promise<IUser | null> {
-    const updateData: any = {};
+    const updateData: Partial<User> = {};
+    if (entity.disabled !== undefined) updateData.disabled = entity.disabled;
+    if (entity.suspendedAt !== undefined) updateData.suspendedAt = entity.suspendedAt;
     if (entity.userGroups !== undefined) updateData.userGroups = entity.userGroups;
     if (entity.password !== undefined) updateData.password = entity.password;
     if (entity.isAdmin !== undefined) updateData.isAdmin = entity.isAdmin;
+    if (entity.allowStdioInstall !== undefined) {
+      updateData.allowStdioInstall = entity.allowStdioInstall;
+    }
     if (entity.email !== undefined) updateData.email = entity.email ?? null;
     if (entity.ssoUserId !== undefined) updateData.ssoUserId = entity.ssoUserId ?? null;
 
@@ -103,7 +127,7 @@ export class UserDaoDbImpl implements UserDao {
 
   async validateCredentials(username: string, password: string): Promise<boolean> {
     const user = await this.findByUsername(username);
-    if (!user) {
+    if (!user || user.disabled) {
       return false;
     }
     return await bcrypt.compare(password, user.password);

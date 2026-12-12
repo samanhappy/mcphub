@@ -64,6 +64,43 @@ describe('protocol negotiation JSON import', () => {
   });
 });
 
+describe('normalizeImportedServers metadata links (#1495)', () => {
+  it('imports trimmed repository and documentation links', () => {
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: {
+        mongo: {
+          command: 'npx',
+          repositoryUrl: '  https://github.com/owner/repo ',
+          documentationUrl: 'https://docs.example.com',
+        },
+      },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers[0].config.repositoryUrl).toBe('https://github.com/owner/repo');
+    expect(servers[0].config.documentationUrl).toBe('https://docs.example.com');
+  });
+
+  it('reports non-string links and drops them from the import', () => {
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { mongo: { command: 'npx', repositoryUrl: 42 as unknown as string } },
+    });
+
+    expect(issues).toEqual([
+      { name: 'mongo', message: '"repositoryUrl" must be a string URL.' },
+    ]);
+    expect(servers[0].config.repositoryUrl).toBeUndefined();
+  });
+
+  it('omits blank links instead of storing empty strings', () => {
+    const { servers } = normalizeImportedServers({
+      mcpServers: { mongo: { command: 'npx', documentationUrl: '   ' } },
+    });
+
+    expect(servers[0].config).not.toHaveProperty('documentationUrl');
+  });
+});
+
 describe('normalizeImportedServers tags (#1506)', () => {
   it('imports and normalizes server tags', () => {
     const { servers, issues } = normalizeImportedServers({
@@ -99,5 +136,82 @@ describe('normalizeImportedServers tags (#1506)', () => {
 
     expect(servers).toEqual([]);
     expect(issues).toEqual([{ name: 'mongo', message: '"tags" must be an array of strings.' }]);
+  });
+});
+
+describe('normalizeImportedServers accepted fields', () => {
+  it('keeps transport-independent fields on a remote server instead of dropping them', () => {
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: {
+        remote: {
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          enabled: false,
+          visibility: 'public',
+          enableKeepAlive: true,
+          keepAliveInterval: 30000,
+          perSessionClient: true,
+          passthroughHeaders: ['X-Tenant'],
+          options: { timeout: 120000 },
+          tools: { search: { enabled: false } },
+          prompts: { summarize: { enabled: false, description: 'Short summary' } },
+        },
+      },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers).toEqual([
+      {
+        name: 'remote',
+        config: {
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          enabled: false,
+          visibility: 'public',
+          enableKeepAlive: true,
+          keepAliveInterval: 30000,
+          perSessionClient: true,
+          passthroughHeaders: ['X-Tenant'],
+          options: { timeout: 120000 },
+          tools: { search: { enabled: false } },
+          prompts: { summarize: { enabled: false, description: 'Short summary' } },
+        },
+      },
+    ]);
+  });
+
+  it('keeps the proxy configuration on a stdio server', () => {
+    const proxy = { enabled: true, type: 'socks5' as const, host: '127.0.0.1', port: 1080 };
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { local: { command: 'npx', enabled: false, proxy } },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers[0].config).toEqual({
+      type: 'stdio',
+      command: 'npx',
+      args: [],
+      enabled: false,
+      proxy,
+    });
+  });
+
+  it.each([
+    ['openapi', { type: 'openapi' as const, openapi: { url: 'https://example.com/openapi.json' } }],
+    [
+      'graphql',
+      {
+        type: 'graphql' as const,
+        url: 'https://example.com/graphql',
+        graphql: { schema: 'type Query { a: String }' },
+      },
+    ],
+  ])('keeps static headers on %s servers', (_type, config) => {
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { api: { ...config, headers: { 'X-Api-Key': 'value' } } },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers[0].config.headers).toEqual({ 'X-Api-Key': 'value' });
   });
 });

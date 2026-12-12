@@ -1,9 +1,14 @@
-import { DASHBOARD_TOKEN_EXPIRY, getUserSessionVersion } from '../utils/userSession.js';
+import {
+  DASHBOARD_TOKEN_EXPIRY,
+  getUserSessionVersion,
+  signDashboardToken,
+} from '../utils/userSession.js';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { validationResult } from 'express-validator';
 import {
   findUserByUsername,
+  lookupUserByUsername,
   verifyPassword,
   createUser,
   updateUserPassword,
@@ -17,6 +22,10 @@ import { validatePasswordStrength, isDefaultPassword } from '../utils/passwordVa
 import { getPackageVersion } from '../utils/version.js';
 import { logger } from '../utils/logger.js';
 import { getBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
+import {
+  extractSafeAuditErrorCode,
+  recordLoginAuditEvent,
+} from '../services/auditService.js';
 
 const dataService: DataService = getDataService();
 
@@ -46,10 +55,60 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   const { username, password } = req.body;
 
   try {
-    // Find user by username
-    const user = await findUserByUsername(username);
+    if (typeof username !== 'string') {
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'unknown_user',
+      });
+      res.status(401).json({
+        success: false,
+        message: t('api.errors.invalid_credentials'),
+      });
+      return;
+    }
+
+    // Find user by username without masking DB lookup failures as unknown_user
+    let user;
+    try {
+      user = await lookupUserByUsername(username);
+    } catch (lookupError) {
+      const reqId = (req as Request & { requestId?: unknown }).requestId;
+      const errorName = lookupError instanceof Error ? lookupError.name : 'UnknownError';
+      const errorCode = extractSafeAuditErrorCode(lookupError);
+      logger.error('Login user lookup failed', {
+        requestId: typeof reqId === 'string' && reqId.trim() ? reqId.trim().slice(0, 128) : 'none',
+        errorName,
+        ...(errorCode ? { errorCode } : {}),
+      });
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'lookup_error',
+      });
+      res.status(401).json({
+        success: false,
+        message: t('api.errors.invalid_credentials'),
+      });
+      return;
+    }
 
     if (!user) {
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'unknown_user',
+      });
+      res.status(401).json({
+        success: false,
+        message: t('api.errors.invalid_credentials'),
+      });
+      return;
+    }
+
+    if (user.disabled) {
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'account_disabled',
+        verifiedTargetUsername: user.username,
+      });
       res.status(401).json({
         success: false,
         message: t('api.errors.invalid_credentials'),
@@ -58,9 +117,15 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     // Verify password
-    const isPasswordValid = await verifyPassword(password, user.password);
+    const isPasswordValid =
+      typeof password === 'string' && (await verifyPassword(password, user.password));
 
     if (!isPasswordValid) {
+      await recordLoginAuditEvent(req, {
+        outcome: 'failure',
+        reason: 'invalid_password',
+        verifiedTargetUsername: user.username,
+      });
       res.status(401).json({
         success: false,
         message: t('api.errors.invalid_credentials'),
@@ -68,33 +133,28 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Generate JWT token
-    const payload = {
-      user: {
-        username: user.username,
-        sessionVersion: getUserSessionVersion(user),
-        isAdmin: user.isAdmin || false,
-      },
-    };
-
     // Check if user is admin with default password
     const version = getPackageVersion();
     const isUsingDefaultPassword =
       user.username === 'admin' && user.isAdmin && isDefaultPassword(password) && version !== 'dev';
 
-    jwt.sign(payload, JWT_SECRET, { expiresIn: TOKEN_EXPIRY }, (err, token) => {
-      if (err) throw err;
-      res.json({
-        success: true,
-        message: t('api.success.login_successful'),
-        token,
-        user: {
-          username: user.username,
-          isAdmin: user.isAdmin,
-          permissions: dataService.getPermissions(user),
-        },
-        isUsingDefaultPassword,
-      });
+    const token = signDashboardToken(user);
+    await recordLoginAuditEvent(req, {
+      outcome: 'success',
+      verifiedUsername: user.username,
+    });
+
+    res.json({
+      success: true,
+      message: t('api.success.login_successful'),
+      token,
+      user: {
+        username: user.username,
+        isAdmin: user.isAdmin,
+        allowStdioInstall: Boolean(user.allowStdioInstall),
+        permissions: dataService.getPermissions(user),
+      },
+      isUsingDefaultPassword,
     });
   } catch (error) {
     logger.error('Login error:', error);
@@ -170,6 +230,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         user: {
           username: newUser.username,
           isAdmin: newUser.isAdmin,
+          allowStdioInstall: Boolean(newUser.allowStdioInstall),
           permissions: dataService.getPermissions(newUser),
         },
       });
@@ -191,6 +252,7 @@ export const getCurrentUser = (req: Request, res: Response): void => {
       user: {
         username: user.username,
         isAdmin: user.isAdmin,
+        allowStdioInstall: Boolean(user.allowStdioInstall),
         permissions: dataService.getPermissions(user),
       },
     });

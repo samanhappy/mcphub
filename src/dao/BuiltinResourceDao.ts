@@ -12,6 +12,7 @@ export interface BuiltinResourceDao {
   findByUri(uri: string): Promise<BuiltinResource | null>;
   create(data: Omit<BuiltinResource, 'id'>): Promise<BuiltinResource>;
   update(id: string, data: Partial<Omit<BuiltinResource, 'id'>>): Promise<BuiltinResource | null>;
+  setGroupLink(id: string, groupId: string, linked: boolean): Promise<BuiltinResource | null>;
   delete(id: string): Promise<boolean>;
 }
 
@@ -23,12 +24,6 @@ export class BuiltinResourceDaoImpl extends JsonFileBaseDao implements BuiltinRe
   private async loadResources(): Promise<BuiltinResource[]> {
     const settings = await this.loadSettings();
     return settings.resources || [];
-  }
-
-  private async saveResources(resources: BuiltinResource[]): Promise<void> {
-    const settings = await this.loadSettings();
-    settings.resources = resources;
-    await this.saveSettings(settings);
   }
 
   async findAll(): Promise<BuiltinResource[]> {
@@ -51,7 +46,8 @@ export class BuiltinResourceDaoImpl extends JsonFileBaseDao implements BuiltinRe
   }
 
   async create(data: Omit<BuiltinResource, 'id'>): Promise<BuiltinResource> {
-    const resources = await this.loadResources();
+    const settings = this.loadSettingsSync();
+    const resources = settings.resources ?? [];
 
     // Check for duplicate URI
     if (resources.find((r) => r.uri === data.uri)) {
@@ -64,7 +60,7 @@ export class BuiltinResourceDaoImpl extends JsonFileBaseDao implements BuiltinRe
       ...data,
     };
     resources.push(newResource);
-    await this.saveResources(resources);
+    this.saveSettingsSync({ ...settings, resources });
     return newResource;
   }
 
@@ -72,7 +68,8 @@ export class BuiltinResourceDaoImpl extends JsonFileBaseDao implements BuiltinRe
     id: string,
     data: Partial<Omit<BuiltinResource, 'id'>>,
   ): Promise<BuiltinResource | null> {
-    const resources = await this.loadResources();
+    const settings = this.loadSettingsSync(true);
+    const resources = settings.resources ?? [];
     const index = resources.findIndex((r) => r.id === id);
     if (index === -1) return null;
 
@@ -84,17 +81,38 @@ export class BuiltinResourceDaoImpl extends JsonFileBaseDao implements BuiltinRe
     }
 
     resources[index] = { ...resources[index], ...data };
-    await this.saveResources(resources);
+    this.saveSettingsSync({ ...settings, resources });
     return resources[index];
   }
 
+  async setGroupLink(
+    id: string,
+    groupId: string,
+    linked: boolean,
+  ): Promise<BuiltinResource | null> {
+    const settings = this.loadSettingsSync(true);
+    const item = settings.resources?.find((entry) => entry.id === id);
+    if (!item) return null;
+    if (!linked && item.groupIds == null) return item;
+    const ids = new Set(item.groupIds);
+    if (linked) ids.add(groupId);
+    else ids.delete(groupId);
+    const updated = { ...item, groupIds: [...ids] };
+    this.saveSettingsSync({
+      ...settings,
+      resources: settings.resources!.map((entry) => (entry.id === id ? updated : entry)),
+    });
+    return updated;
+  }
+
   async delete(id: string): Promise<boolean> {
-    const resources = await this.loadResources();
+    const settings = this.loadSettingsSync(true);
+    const resources = settings.resources ?? [];
     const index = resources.findIndex((r) => r.id === id);
     if (index === -1) return false;
 
     resources.splice(index, 1);
-    await this.saveResources(resources);
+    this.saveSettingsSync({ ...settings, resources });
     return true;
   }
 }

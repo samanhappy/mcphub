@@ -10,6 +10,9 @@ import McpbUploadForm from '@/components/McpbUploadForm';
 import JSONImportForm from '@/components/JSONImportForm';
 import Pagination from '@/components/ui/Pagination';
 import { useServerData } from '@/hooks/useServerData';
+import { useRuntimeSettings } from '@/hooks/useSettingsData';
+import { useToolBaselines } from '@/hooks/useNewTools';
+import { useAuth } from '@/contexts/AuthContext';
 import { serverCostRevision } from '@/utils/costRevision';
 import { useCostData } from '@/hooks/useCostData';
 import {
@@ -31,7 +34,6 @@ const ServersPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const {
-    servers,
     allServers,
     error,
     setError,
@@ -53,6 +55,14 @@ const ServersPage: React.FC = () => {
   } = useServerData({ refreshOnMount: true });
 
   const { serverCosts } = useCostData(serverCostRevision(allServers));
+  const { nameSeparator, initialLoading } = useRuntimeSettings();
+  const { auth } = useAuth();
+  useToolBaselines(
+    allServers,
+    nameSeparator,
+    auth.user?.username,
+    hasLoadedServers && !initialLoading && !auth.loading,
+  );
 
   const [editingServer, setEditingServer] = useState<Server | null>(null);
   const [duplicateServer, setDuplicateServer] = useState<Server | null>(null);
@@ -204,8 +214,13 @@ const ServersPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.servers.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{counts.all}</span> {t('nav.servers').toLowerCase()} ·{' '}
+            <span className="hub-num">{counts.all}</span> {t('common.countServer', { count: counts.all })} ·{' '}
             <span className="hub-num">{counts.online}</span> {t('status.online')} ·{' '}
+            {counts.requestScoped > 0 && (
+              <>
+                <span className="hub-num">{counts.requestScoped}</span> {t('status.requestScoped')} ·{' '}
+              </>
+            )}
             <span className="hub-num">{counts.issues}</span>{' '}
             {t('common.inactive') || 'issues'}
           </p>
@@ -271,6 +286,9 @@ const ServersPage: React.FC = () => {
             [
               ['all', t('common.all') || 'All', tabCounts.all],
               ['online', t('status.online'), tabCounts.online],
+              ...(counts.requestScoped > 0 || filter === 'requestScoped'
+                ? [['requestScoped', t('status.requestScoped'), tabCounts.requestScoped]]
+                : []),
               ['issues', t('common.inactive') || 'Issues', tabCounts.issues],
               ['disabled', t('pages.dashboard.disabledServers') || 'Disabled', tabCounts.disabled],
             ] as [ServerFilter, string, number][]
@@ -337,12 +355,12 @@ const ServersPage: React.FC = () => {
         </div>
 
         <div className="ml-auto hub-mono text-[12px]" style={{ color: 'var(--hub-ink-3)' }}>
-          {clientPagination.total}/{allServers.length}
+          {hasLoadedServers ? `${clientPagination.total}/${allServers.length}` : '—'}
         </div>
       </div>
 
       {/* List */}
-      {isLoading && servers.length === 0 ? (
+      {isLoading && allServers.length === 0 ? (
         <div className="hub-card p-6 flex items-center justify-center">
           <div className="flex flex-col items-center gap-2">
             <RefreshCw size={20} className="animate-spin" style={{ color: 'var(--hub-ink-3)' }} />
@@ -351,7 +369,7 @@ const ServersPage: React.FC = () => {
         </div>
       ) : visibleServers.length === 0 ? (
         <div className="hub-card p-10 text-center" style={{ color: 'var(--hub-ink-3)' }}>
-          <p>{servers.length === 0 ? t('app.noServers') : t('market.noServers')}</p>
+          <p>{allServers.length === 0 ? t('app.noServers') : t('market.noServers')}</p>
         </div>
       ) : (
         <>

@@ -23,7 +23,65 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 `POST /api/auth/register` 遵循上文默认关闭的自助注册策略，并始终创建普通用户。角色分配请使用管理员用户管理 API。
 
+### 单用户 stdio 服务器权限
+
+默认情况下，只有管理员可以创建、修改或导入本地 `stdio` 服务器。管理员可以在 **用户 → 添加/编辑用户 → 允许安装 stdio 服务器**（或通过 `POST /api/users`、`PUT /api/users/:username` 的 `allowStdioInstall` 字段）为指定的普通用户授予该权限。获得权限的用户可以创建、编辑和导入自己的本地 `stdio` 服务器（包括从市场和注册表安装），但仍保持普通用户身份，无法查看其他用户的服务器配置、环境变量或系统设置。
+
+<Warning>
+  `stdio` 服务器会以 MCPHub 操作系统进程身份执行任意本地命令，并可访问该进程可读的文件。`allowStdioInstall` 用于在受信任的团队成员之间分离控制台/API 管理可见性与本地服务器安装能力，并非操作系统级多租户沙箱，请仅授予受信任的用户。
+</Warning>
+
+即使开启了 `allowStdioInstall`，仅限管理员的高级服务器能力仍保持管理员独占，包括调用方请求头转发（`passthroughHeaders`）、HTTP OAuth 令牌端点例外（`oauth.allowInsecureTokenEndpoint`）、OAuth 授权中继（`oauth.authorizationRelay`）、共享文件暂存（`staging.shared`）以及 `.mcpb` 上传（`/api/mcpb/upload`）。普通用户的 `stdio` 服务器也不会继承主进程的 `process.env` 环境变量。
+
+权限变更对现有会话立即生效。撤销 `allowStdioInstall`（或取消未获该授权的用户的管理员身份）会断开该用户自行安装的 `stdio` 服务，并在恢复权限前阻止重新启动。此功能上线前的配置和管理员保存的配置保留原有运行资格。普通用户保存 `stdio` 配置后，该配置的运行依赖其授权。使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署应在升级前应用 `docs/migrations/0014-user-stdio-permission.sql`。
+
 内置 OAuth token 可用于 MCP 传输接口及 `/oauth/userinfo`，不能访问 `/api/*` 管理接口。管理操作请使用 Dashboard JWT、Better Auth session、已配置的 forward auth 或系统级全访问 bearer key。
+
+## 企业托管授权（JWT bearer / ID-JAG）
+
+支持 MCP 企业托管授权的客户端可以在 `POST /oauth/token` 使用 RFC 7523 授权类型 `urn:ietf:params:oauth:grant-type:jwt-bearer`，以签名的身份断言（ID-JAG）换取访问令牌，成员无需在浏览器中登录。该功能**默认关闭**。启用后，授权服务器元数据会在 `grant_types_supported` 中列出该授权类型，并在 `authorization_grant_profiles_supported` 中列出 `urn:ietf:params:oauth:grant-profile:id-jag`。
+
+受信任的签发方**只能**通过设置文件或 `OAUTH_JWT_BEARER_*` 环境变量配置，不能在控制台中修改：受信任的签发方可以为其邮箱域中的任意用户出具断言。配置在每次请求时读取，修改后无需重启。数据库模式下设置文件只在首次启动时导入，因此请使用环境变量；`OAUTH_CLIENT_ID_METADATA_ENABLED` 以相同方式启用客户端 ID 元数据文档。
+
+```json
+"oauthServer": {
+  "enabled": true,
+  "clientIdMetadata": { "enabled": true },
+  "jwtBearer": {
+    "enabled": true,
+    "issuers": [
+      {
+        "issuer": "https://idp.example.com/issuers/acme",
+        "allowedClientIds": ["https://client.example.com/oauth/metadata"],
+        "userMapping": { "by": "email", "emailDomains": ["example.com"] },
+        "requiredAmr": ["mfa"]
+      }
+    ]
+  }
+}
+```
+
+| 字段 | 说明 |
+| ---- | ---- |
+| `issuers[].issuer` | 精确的签发方 URL（https），比较时包含路径。其 `/.well-known/openid-configuration` 必须声明相同的签发方和 `jwks_uri`。 |
+| `issuers[].allowedClientIds` | 允许提交该签发方断言的 `client_id`。已注册客户端需在 `grants` 中包含该授权类型；客户端 ID 元数据文档需在 `grant_types` 中列出它。 |
+| `issuers[].userMapping` | 显式信任规则：`by: "email"`，并列出该签发方可以断言的 `emailDomains`。`requireSsoUser`（默认 `true`）只关联通过单点登录创建的用户。 |
+| `issuers[].requiredAmr` | 必须包含其中任一 `amr` 值，例如 `mfa`。为空表示不要求。 |
+| `issuers[].maxAuthAgeSeconds` | `auth_time` 的最长时间。不设置则不检查。 |
+| `allowedResources` | 令牌可以绑定的资源 URL。以 `/*` 结尾的条目（例如 `https://mcphub.example.com/mcp/*`）允许其下的所有服务器、分组和 `$smart` 路由。为空表示仅允许 `<公开 URL>/mcp`。每个令牌仍然只能用于签发时绑定的那一个路由。 |
+| `accessTokenLifetime` | 令牌有效期（秒，默认 `3600`，最多 `86400`）。不签发刷新令牌。 |
+| `algorithms` | 接受的签名算法（默认 `ES256`、`RS256`）。仅允许非对称算法。 |
+
+校验规则：
+
+- 该授权类型要求配置公开 URL（`systemConfig.install.baseUrl` 或 `INSTALL_BASE_URL`）；未配置时会拒绝请求且不在元数据中声明，因为取自请求 `Host` 头的地址会让调用方自行决定受众。
+- 断言必须来自已配置的签发方，`typ` 为 `oauth-id-jag+jwt`，`aud` 包含 MCPHub 的公开 URL，携带发起请求的 `client_id`，并包含 `sub`、`exp`、`iat` 和 `jti`。每个 `jti` 只接受一次。`resource` 声明可以是单个 URI 或数组；为数组时由 `resource` 参数选择其中一项。`scope` 声明限定所签发令牌的范围。
+- 令牌绑定到一个 MCP 资源，取自断言的 `resource` 声明或 `resource` 参数。两者同时存在时必须一致。令牌只能用于该资源。
+- 首次交换会把签发方的主体关联到邮箱匹配（忽略大小写）的唯一现有用户。此后关联被固定：同一主体换用其他邮箱，或同一用户换用其他主体，都会被拒绝。不会创建新用户。
+- 管理员、已停用的用户，以及在用户被暂停之前签发的断言都会被拒绝。管理员账户请使用交互式流程。
+- 错误遵循 RFC 6749 和 RFC 8707：断言不受信任或无效时返回 `invalid_grant`，资源不被允许时返回 `invalid_target`，用户或认证方式不符合要求时返回 `access_denied`。
+
+限制：在身份提供方撤销用户后，新的交换会被拒绝，但已签发的令牌在过期前仍然有效。未启用[副本模式](/zh/configuration/replicas)时，防重放记录只在单个进程内有效。本功能只接受客户端提交的断言，不会为上游服务器获取断言；后者属于[身份联合](/zh/features/identity-federation)。设计记录见 `docs/adr/0007-jwt-bearer-identity-mapping.md`。
 
 ## 通行密钥（Passkey）
 
@@ -31,7 +89,7 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 添加方法：打开用户菜单 → **通行密钥** → **添加通行密钥**，填写可选名称和当前密码，然后按照浏览器提示操作。添加长期凭据前会用密码再次确认会话所有者。页面列出每个通行密钥的添加时间、上次使用时间以及是否已同步，并可在确认后移除。每个账户最多可保存 20 个通行密钥。
 
-- **安全上下文：** 浏览器只在 HTTPS 页面或 `localhost` 上提供通行密钥，并且只支持域名，不支持 IP 地址。
+- **安全上下文：** 浏览器只在 HTTPS 页面或 `localhost` 上提供通行密钥，并且只支持域名，不支持 IP 地址。通过普通 HTTP 或 IP 地址（例如 `http://192.168.1.10:3000` 或 Tailscale 的 `100.x.y.z` 地址）打开控制台时，通行密钥页面会给出相应提示，登录页会隐藏通行密钥按钮；服务器也会拒绝为 IP 地址发起通行密钥流程。请改为通过带 TLS 证书的域名访问控制台，例如使用反向代理（Caddy、Nginx、Traefik），或使用 `tailscale serve` 提供的 `*.ts.net` 域名。
 - **绑定主机名：** 通行密钥属于创建时打开控制台所用的主机名（WebAuthn 依赖方 ID）。MCPHub 从浏览器的 `Origin` 获取该值并随通行密钥保存，之后只在同一主机名下接受该通行密钥。通过其他主机名打开控制台时，需要在那里另外添加通行密钥。使用反向代理时，请把原始 `Origin`（或 `Host` 与协议）传给 MCPHub。
 - **会话：** 通行密钥登录签发与密码登录相同的 24 小时 JWT，并要求认证器完成用户验证。每个挑战五分钟后过期，且只被接受一次；在 [副本模式](/zh/configuration/replicas) 下，已使用的挑战记录在共享的 `oauth_state` 表中，因此跨副本同样只接受一次。签名计数器会拒绝上报计数器的克隆认证器：已保存的计数器只会前进，并发登录时也是如此；始终上报 0 的认证器（多数同步通行密钥）不受影响。挑战使用 `JWT_SECRET` 签名，因此一次登录的两个请求可以到达不同副本。
 - **策略：** 通行密钥属于本地账户凭据，因此 [仅允许 SSO 登录](#仅允许-sso-登录) 生效时同样拒绝通行密钥登录和注册；重新启用密码登录后，已保存的通行密钥恢复可用。Bearer 密钥、转发认证身份和跳过认证模式不能注册通行密钥；由 SSO 创建的用户没有已知的本地密码，继续通过身份提供商登录。
@@ -78,6 +136,7 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 - `BETTER_AUTH_OIDC_SCOPES`
 - `BETTER_AUTH_OIDC_PKCE`
 - `BETTER_AUTH_OIDC_PROMPT`
+- `BETTER_AUTH_OIDC_TRUST_EMAIL`（可选，默认 `false`；仅控制 Better Auth 内部的提供商账户关联，不会将 Better Auth 会话关联到已有的 MCPHub 本地账户）
 - `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET`
 
 本地 OIDC 登录也可以继续在 `systemConfig.auth.betterAuth.providers.oidc` 中配置：
@@ -89,6 +148,8 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 
 `discoveryUrl` 应指向 OIDC Provider 的 `/.well-known/openid-configuration`。如果仍然使用配置文件插值，`OIDC_DISCOVERY_URL` 也会继续生效。
 
+如需让用户在 OIDC 退出登录后返回 MCPHub，可在「设置 → Better Auth」填写 **OIDC 退出登录重定向 URL**，或设置 `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`。界面会根据公开安装基础地址建议登录页 URL，并保留部署子路径。身份提供方需要在发现文档中声明 `end_session_endpoint`，并注册完整的 HTTP(S) 绝对 URL。在 Casdoor 中，请将该 URL 添加到应用的 Redirect URLs 列表。保存后重启 MCPHub 即可生效。留空时沿用身份提供方的退出行为。
+
 如果 Dashboard 通过不同的公网来源发起登录，请设置 `BETTER_AUTH_TRUSTED_ORIGINS`（或 `systemConfig.auth.betterAuth.trustedOrigins`）来允许该来源。如果没有显式配置 `trustedOrigins`，MCPHub 会自动信任 `BETTER_AUTH_URL` 和 `systemConfig.install.baseUrl` 的来源。
 
 当 OIDC Provider 可用时，登录页会显示“使用 OIDC 登录”按钮。
@@ -97,15 +158,17 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 
 ### 本地用户映射规则
 
-Better Auth 登录成功后，MCPHub 会把会话映射回本地用户：
+MCPHub 严格仅按会话的 `ssoUserId`（Better Auth `user.id`）将 Better Auth 会话绑定到本地用户。**不会**通过邮箱或用户名匹配来接管或关联已有账户，因此 SSO 身份无法接管本地 `admin`、普通本地账户、转发认证账户或其他 SSO 账户。
+
+当允许自动创建用户（默认开启）且该 `ssoUserId` 尚未绑定时，MCPHub 会按以下顺序确定新用户的 `username`，并创建一个**非管理员**本地用户：
 
 - 优先使用 `email`
 - 其次使用 `name`
-- 最后回退到 provider 返回的 `id`
+- 最后回退到 Better Auth 会话的 `id`
 
-如果本地不存在对应 `username`，MCPHub 会自动创建一个**非管理员**用户。
+如果计算出的 `username` 或 `email` 已被其他账户占用，登录会以失败关闭（fail-closed）方式被拒绝，不会修改或返回已有账户。当 `BETTER_AUTH_DISABLE_AUTO_CREATE`（`systemConfig.auth.betterAuth.disableAutoCreate`）为 `true` 时，所有未绑定的 SSO 身份都会被拒绝，即使其邮箱或名称与已有本地用户一致。
 
-> OIDC / GitHub / Google 登录都不会自动授予管理员权限。只有本地已存在同名且 `isAdmin=true` 的用户，映射后才会拥有管理员权限。
+> OIDC / GitHub / Google 登录都不会自动授予管理员权限；管理员权限仅来自已绑定本地用户记录本身（例如由管理员在控制台中提升该自动创建的 SSO 用户）。`BETTER_AUTH_OIDC_TRUST_EMAIL` 仅控制 Better Auth 内部的提供商账户关联，不会绕过 MCPHub 严格的 `ssoUserId` 绑定规则。
 
 ### 仅允许 SSO 登录
 
@@ -278,9 +341,13 @@ Bearer 密钥通过 `/api/auth/keys` 管理。管理员可管理所有密钥，�
 
 限定分组的密钥只能访问 `/mcp/{允许的分组}`、`/mcp/$smart/{允许的分组}` 及对应的 SSE 和用户级路由。全局 `/mcp`、全局 `$smart`、直接服务器端点和其他分组均被拒绝，即使目标服务器属于允许的分组也不能通过直接服务器端点访问，以保留分组中的能力选择限制。允许多个分组时，需分别连接各分组端点，不提供聚合的全局目录。
 
+在设置中选择**服务器**可为个人密钥配置独立的服务器允许列表。该密钥可使用共享的 Streamable HTTP `/mcp` 端点（需启用全局路由）和 `/mcp/{server}` 直连端点；分组端点与智能路由仍被拒绝。修改允许列表无需更换 token 或客户端 URL。密钥只暴露所属用户当前可访问的选定服务器的工具、提示和资源，不包含 Hub 内置能力。API 写入时使用 `accessType: 'servers'` 与非空的 `allowedServers`（服务器名称或 ID，UUID 形态视为 ID），并通过 `GET /api/auth/keys/server-options` 查询可选服务器。
+
 密钥范围始终与所属用户当前的分组、服务器可见性及分组中的能力选择取交集，不会授予额外权限。管理员拥有的个人密钥同样受分组范围限制。分组删除或已保存的允许列表为空时会拒绝访问，不会恢复为无限制访问。未限定分组的已有密钥保持原有行为。即使 `enableBearerAuth` 为 `false`，已识别的个人密钥仍会校验身份和范围；匿名请求继续遵循该部署设置。
 
 系统密钥（`kind: 'system'`）保留原有范围规则。只有 `accessType: 'all'` 的系统密钥可访问仪表盘和管理 API，受限系统密钥的范围在 MCP 传输层执行。
+
+`accessType: 'servers'` 的系统密钥可使用 `/mcp/{server}` 直连端点和共享的 `/mcp` 端点。在 `/mcp` 上，请求范围被限制为密钥列出的服务器，列表、智能路由以及工具/提示/资源调用都无法触达其他服务器，且不再公布 Hub 内置能力。全局 `$smart` 仍被拒绝；只有当分组内的所有服务器都在密钥允许列表中时，才可访问该分组端点。旧版 SSE 端点仍需指定路由目标。以这种方式访问分组端点并不会获得该分组的发布内容授权——除非在 `allowedGroups` 中点名该分组（`accessType: 'groups'` 或 `custom`），否则技能、内置提示词和内置资源都读取不到。
 
 ## 重置 Bearer key
 

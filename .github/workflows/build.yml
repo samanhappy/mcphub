@@ -15,7 +15,7 @@ jobs:
       matrix:
         variant: ${{ startsWith(github.ref, 'refs/tags/') && fromJSON('["base", "full"]') || fromJSON('["base"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -30,18 +30,18 @@ jobs:
           grep -m 1 "version" package.json
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to Docker Hub
         if: endsWith(github.repository, 'mcphub')
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Login to GitHub Container Registry
         if: endsWith(github.repository, 'mcphubx')
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -49,7 +49,7 @@ jobs:
 
       - name: Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: |
             ${{ endsWith(github.repository, 'mcphub') && github.repository || '' }}
@@ -62,8 +62,9 @@ jobs:
             latest=false
 
       - name: Build and Push Docker Image
+        id: build
         if: endsWith(github.repository, 'mcphub') || endsWith(github.repository, 'mcphubx')
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
@@ -72,5 +73,61 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.variant }}
           cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
           platforms: linux/amd64,linux/arm64
+          provenance: ${{ github.repository == 'samanhappy/mcphub' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'mode=max' || '' }}
+          sbom: ${{ github.repository == 'samanhappy/mcphub' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
           build-args: |
             INSTALL_EXT=${{ matrix.variant == 'full' && 'true' || 'false' }}
+
+      - name: Save pushed index digest
+        id: save-digest
+        if: github.repository == 'samanhappy/mcphub' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/image-digest"
+          printf '%s\n' "$IMAGE_DIGEST" > "$RUNNER_TEMP/image-digest/digest.txt"
+
+      - name: Upload index digest
+        if: github.repository == 'samanhappy/mcphub' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-digest-${{ matrix.variant }}
+          path: ${{ runner.temp }}/image-digest/digest.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  attest:
+    if: github.repository == 'samanhappy/mcphub' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        variant: [base, full]
+    steps:
+      - name: Download index digest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-digest-${{ matrix.variant }}
+          path: ${{ runner.temp }}/image-digest
+
+      - name: Validate index digest
+        id: digest
+        run: |
+          DIGEST=$(< "$RUNNER_TEMP/image-digest/digest.txt")
+          if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo '::error::Invalid image index digest'
+            exit 1
+          fi
+          printf 'digest=%s\n' "$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Attest image index
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: docker.io/samanhappy/mcphub
+          subject-digest: ${{ steps.digest.outputs.digest }}
+          push-to-registry: false

@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { ApiResponse, BearerKey, FileStagingConfig } from '@/types';
+import type { ApiResponse, BearerKey, BearerKeyWritePayload, FileStagingConfig } from '@/types';
 import type { FakeIpException } from '../../../src/types/network.js';
 import type { ToolPolicyRule } from '../../../src/types/toolPolicy.js';
 
@@ -20,9 +20,20 @@ export type SettingsSectionKey =
   | 'fakeIpExceptions'
   | 'allowedCidrs'
   | 'storeToolPayload'
+  | 'auditRetention'
+  | 'adminMcp'
   | 'skillImportProxy'
+  | 'allowUserSkillImport'
   | 'exportConfig'
   | 'bearerKeys';
+
+/** Admin MCP endpoint settings as the settings API reports them (effective values). */
+export interface AdminMcpConfig {
+  enabled: boolean;
+  readOnly: boolean;
+  envOverridden: boolean;
+  hosted: boolean;
+}
 
 export interface RoutingConfig {
   enableGlobalRoute: boolean;
@@ -41,11 +52,57 @@ export interface InstallConfig {
   baseUrl: string;
 }
 
+export interface SmartRoutingCodeModeConfig {
+  enabled: boolean;
+  readOnlyVariantEnabled: boolean;
+  timeoutMs: number;
+  cpuTimeoutMs: number;
+  memoryLimitMb: number;
+  maxToolCalls: number;
+  maxSourceBytes: number;
+  maxLogBytes: number;
+  maxToolResultBytes: number;
+  maxOutputBytes: number;
+  maxConcurrentRuns: number;
+}
+
+export const DEFAULT_SMART_ROUTING_CODE_MODE: SmartRoutingCodeModeConfig = {
+  enabled: false,
+  readOnlyVariantEnabled: true,
+  timeoutMs: 30000,
+  cpuTimeoutMs: 5000,
+  memoryLimitMb: 32,
+  maxToolCalls: 20,
+  maxSourceBytes: 32768,
+  maxLogBytes: 16384,
+  maxToolResultBytes: 524288,
+  maxOutputBytes: 65536,
+  maxConcurrentRuns: 4,
+};
+
+export const mergeSmartRoutingConfigUpdate = (
+  prev: SmartRoutingConfig,
+  updates: Partial<SmartRoutingConfig>,
+): SmartRoutingConfig => ({
+  ...prev,
+  ...updates,
+  ...(updates.codeMode
+    ? {
+        codeMode: {
+          ...(prev.codeMode ?? DEFAULT_SMART_ROUTING_CODE_MODE),
+          ...updates.codeMode,
+        },
+      }
+    : {}),
+});
+
 export interface SmartRoutingConfig {
   enabled: boolean;
   dbUrl: string;
   basePacingDelayMs?: number | null;
-  embeddingProvider?: 'openai' | 'azure_openai';
+  embeddingProvider?: 'openai' | 'azure_openai' | 'google_gemini';
+  googleCloudProject?: string;
+  googleCloudLocation?: string;
   embeddingEncodingFormat?: 'auto' | 'base64' | 'float';
   embeddingDimensions?: number | null;
   embeddingDimensionsApiPassthrough: boolean;
@@ -65,6 +122,7 @@ export interface SmartRoutingConfig {
   fullSchemaTopN?: number | null;
   // Unset = server default (title, annotations)
   toolDefinitionFields?: string[];
+  codeMode?: SmartRoutingCodeModeConfig;
   /**
    * Read-only metadata from the server (issue #642): fields whose runtime value
    * comes from an environment variable, so whatever is typed into the form for
@@ -117,6 +175,7 @@ export interface BetterAuthOidcConfig {
   enabled: boolean;
   providerId: string;
   discoveryUrl: string;
+  logoutRedirectUrl: string;
   scopes: string[];
   pkce: boolean;
   prompt: string;
@@ -139,7 +198,10 @@ export interface SystemSettings {
   systemConfig?: {
     toolPolicies?: ToolPolicyRule[];
     routing?: RoutingConfig;
-    install?: InstallConfig & { skillImportProxy?: string };
+    install?: InstallConfig & {
+      skillImportProxy?: string;
+      allowUserSkillImport?: boolean;
+    };
     smartRouting?: SmartRoutingConfig;
     toolResultCompression?: ToolResultCompressionConfig;
     fileStaging?: FileStagingConfig;
@@ -155,6 +217,10 @@ export interface SystemSettings {
     network?: { allowedCidrs?: string[]; fakeIpExceptions?: FakeIpException[] };
     activityLog?: {
       storeToolPayload?: boolean;
+    };
+    adminMcp?: Partial<AdminMcpConfig>;
+    audit?: {
+      retentionDays?: number;
     };
   };
   bearerKeys?: BearerKey[];
@@ -190,10 +256,13 @@ export interface RuntimeSettingsContextValue {
   normalizeToolNames: boolean;
   nameSeparator: string;
   skillImportProxy: string;
+  allowUserSkillImport: boolean;
   enableSessionRebuild: boolean;
   fakeIpExceptions: FakeIpException[];
   allowedCidrs: string[];
   storeToolPayload: boolean;
+  auditRetentionDays: number;
+  adminMcpConfig: AdminMcpConfig;
   initialLoading: boolean;
   error: string | null;
 }
@@ -217,9 +286,10 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<InstallConfig & { skillImportProxy?: string }>,
+    updates: Partial<InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }>,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
+  updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;
   updateSmartRoutingConfig: (
     key: keyof SmartRoutingConfig,
     value: unknown,
@@ -257,17 +327,18 @@ export interface SettingsActionsContextValue {
   updateFakeIpExceptions: (value: FakeIpException[]) => Promise<boolean>;
   updateAllowedCidrs: (value: string[]) => Promise<boolean>;
   updateStoreToolPayload: (value: boolean) => Promise<boolean | undefined>;
+  updateAdminMcpConfig: (
+    value: Partial<Pick<AdminMcpConfig, 'enabled' | 'readOnly'>>,
+  ) => Promise<boolean | undefined>;
+  updateAuditRetentionDays: (value: number) => Promise<boolean | undefined>;
   exportMCPSettings: (
     serverName?: string,
   ) => Promise<ApiResponse<ExportedMcpSettingsData> | undefined>;
   refreshBearerKeys: () => Promise<void>;
   createBearerKey: (
-    payload: Pick<BearerKey, 'name'> & Partial<Omit<BearerKey, 'id' | 'name' | 'token'>>,
+    payload: Pick<BearerKey, 'name'> & BearerKeyWritePayload,
   ) => Promise<BearerKey | null>;
-  updateBearerKey: (
-    id: string,
-    updates: Partial<Omit<BearerKey, 'id'>>,
-  ) => Promise<BearerKey | null>;
+  updateBearerKey: (id: string, updates: BearerKeyWritePayload) => Promise<BearerKey | null>;
   deleteBearerKey: (id: string) => Promise<boolean>;
 }
 

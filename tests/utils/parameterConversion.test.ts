@@ -51,6 +51,29 @@ describe('Parameter Conversion Utilities', () => {
       expect(result.flag).toBe(true);
     });
 
+    it('should convert boolean strings regardless of case and surrounding spaces', () => {
+      const schema = { properties: { flag: { type: 'boolean' } } };
+      const convert = (flag: string) => convertParametersToTypes({ flag }, schema).flag;
+
+      expect(['TRUE', ' true ', 'True', ' 1'].map(convert)).toEqual([true, true, true, true]);
+      expect(['FALSE', ' false', '0 ', ''].map(convert)).toEqual([false, false, false, false]);
+    });
+
+    it('should leave unrecognized boolean strings unchanged for schema validation', () => {
+      // `dryRun=yes` must not reach the tool as `dryRun: false`.
+      const schema = {
+        properties: {
+          dryRun: { type: 'boolean' },
+          flags: { type: 'array', items: { type: 'boolean' } },
+        },
+      };
+
+      expect(convertParametersToTypes({ dryRun: 'yes', flags: 'true,on' }, schema)).toEqual({
+        dryRun: 'yes',
+        flags: [true, 'on'],
+      });
+    });
+
     it('should convert comma-separated string to array when schema type is array', () => {
       const params = { tags: 'one,two,three' };
       const schema = {
@@ -305,6 +328,42 @@ describe('Parameter Conversion Utilities', () => {
         ids: [5],
         tags: ['solo'],
         anything: [7],
+      });
+    });
+
+    it('should parse a JSON array string instead of splitting it on commas', () => {
+      const schema = {
+        properties: {
+          tags: { type: 'array', items: { type: 'string' } },
+          ids: { type: 'array', items: { type: 'integer' } },
+          single: { type: 'array', items: { type: 'string' } },
+          filters: { type: 'array', items: { type: 'object' } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            tags: '["a, b", "c"]',
+            ids: '["1", 2]',
+            single: '["solo"]',
+            filters: '[{"field":"x","op":"eq"}]',
+          },
+          schema,
+        ),
+      ).toEqual({
+        tags: ['a, b', 'c'],
+        ids: [1, 2],
+        single: ['solo'],
+        filters: [{ field: 'x', op: 'eq' }],
+      });
+    });
+
+    it('should still split bracketed text that is not a JSON array', () => {
+      const schema = { properties: { tags: { type: 'array', items: { type: 'string' } } } };
+
+      expect(convertParametersToTypes({ tags: '[draft], final' }, schema)).toEqual({
+        tags: ['[draft]', 'final'],
       });
     });
 

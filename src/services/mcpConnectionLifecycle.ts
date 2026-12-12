@@ -10,6 +10,7 @@ import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../type
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
+import { setLongTimeout } from '../utils/longTimeout.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
 import { prepareCapabilitySnapshot, flushCapabilitySnapshot } from './capabilitySnapshotService.js';
@@ -161,11 +162,17 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     }
 
     const idleMs = serverInfo.config.idleTimeoutMs ?? 300_000; // default 5 minutes
-    serverInfo.idleTimeoutId = setTimeout(() => {
-      if (serverInfo.status === 'connected') {
-        shutdownOnDemandServer(serverInfo);
-      }
-    }, idleMs);
+    setLongTimeout(
+      () => {
+        if (serverInfo.status === 'connected') {
+          shutdownOnDemandServer(serverInfo);
+        }
+      },
+      idleMs,
+      (timer) => {
+        serverInfo.idleTimeoutId = timer;
+      },
+    );
   };
 
   const beginOnDemandToolCall = (serverInfo: ServerInfo): (() => void) | undefined => {
@@ -251,9 +258,9 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       }
       const expandedConf = await expandServerConfig(rawConfig);
 
-      // startOnDemand is a stdio-only optimisation; OpenAPI/HTTP servers have no
-      // deferred process to spawn, so there is nothing to wake.
-      if (expandedConf.type === 'openapi') {
+      // startOnDemand is a stdio-only optimisation; OpenAPI/GraphQL/HTTP servers
+      // have no deferred process to spawn, so there is nothing to wake.
+      if (expandedConf.type === 'openapi' || expandedConf.type === 'graphql') {
         return;
       }
 
@@ -263,6 +270,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
 
       const transport = await createTransportFromConfig(name, expandedConf);
       spawnTransport = transport;
+      if (stale()) throw new Error('Server runtime changed');
       const client = createUpstreamMcpClient(name, () => serverInfo, expandedConf);
       spawnClient = client;
 

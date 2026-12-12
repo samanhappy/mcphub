@@ -31,6 +31,43 @@ docker run -d \
 
 启动时会自动识别旧方式挂载的 `/app/mcp_settings.json`，并优先于数据目录使用，因此原有 Docker 命令无需修改。显式设置的 `MCPHUB_SETTING_PATH` 始终拥有最高优先级。为完整持久化数据，应将配置文件及已有的 `.credentials.json`、`.credentials.key` 伴随文件一起迁入挂载的数据目录。仍支持显式覆盖 `MCPHUB_SETTING_PATH`。
 
+### 验证官方发布镜像
+
+使用启用证明功能的工作流构建的官方版本标签镜像，均包含 `linux/amd64` 和 `linux/arm64` 的 BuildKit 构建来源信息（`mode=max`）及 SPDX SBOM。标准版与 `-full` 版的多架构镜像索引分别获得 GitHub 签名的构建来源证明，发布时 `latest` 和 `latest-full` 别名分别指向相同索引。
+
+GitHub 签名和显式 SBOM 生成仅适用于 `samanhappy/mcphub` 仓库的标签推送，不适用于手动构建的 `edge` 镜像或 fork；后两者现有的 BuildKit 来源信息行为保持不变。工作流变更前发布的镜像不会补签；请选择使用新工作流发布的版本，并等待构建和证明任务全部成功。
+
+安装 Docker Buildx、`jq` 和最新版 GitHub CLI，先运行 `gh auth login` 与 `docker login docker.io` 登录。将下方版本占位符替换为实际版本（不含 Git 标签的 `v` 前缀）。每个标签仅解析一次，随后使用不可变摘要进行检查、验证和部署，而不是继续使用可变标签：
+
+```bash
+VERSION='<version-with-attestations>'
+IMAGE='docker.io/samanhappy/mcphub'
+
+for SUFFIX in '' '-full'; do
+  DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION$SUFFIX" \
+    --format '{{json .Manifest}}' | jq -er '.digest') || exit 1
+  REF="$IMAGE@$DIGEST"
+
+  # 索引必须包含 linux/amd64 和 linux/arm64 的清单。
+  docker buildx imagetools inspect "$REF" || exit 1
+  docker buildx imagetools inspect "$REF" --format '{{json .Provenance}}' \
+    | jq -e '."linux/amd64".SLSA and ."linux/arm64".SLSA' || exit 1
+  docker buildx imagetools inspect "$REF" --format '{{json .SBOM}}' \
+    | jq -e '."linux/amd64".SPDX and ."linux/arm64".SPDX' || exit 1
+
+  gh attestation verify "oci://$REF" --repo samanhappy/mcphub \
+    --signer-workflow samanhappy/mcphub/.github/workflows/build.yml \
+    --source-ref "refs/tags/v$VERSION" || exit 1
+
+  # 在 docker run 或 Compose 中使用此已验证的完整引用。
+  printf '%s\n' "$REF"
+done
+```
+
+如需查看完整元数据而不只是检查是否存在，将 `.Provenance` 或 `.SBOM` 的输出传给 `jq .`。GitHub CLI 默认从 GitHub 获取签名证明；此工作流不向 Docker Hub 推送签名，因此不要使用 `--bundle-from-oci`。
+
+签名验证成功表示该索引摘要与本仓库的工作流及指定源码标签关联。BuildKit 来源信息描述构建输入，SBOM 列出检测到的软件包供扫描使用；这些是可检查的元数据，不是独立的 GitHub 签名 SBOM 证明。来源证明和 SBOM 均不保证镜像无漏洞、清单完整或构建可复现。标签仍可变动，部署时应保留并使用已验证的摘要。
+
 ### 从源码构建
 
 ```bash

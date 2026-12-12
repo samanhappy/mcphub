@@ -55,7 +55,9 @@ MCPHub uses several configuration files:
       "env": {
         "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}",
         "SLACK_TEAM_ID": "${SLACK_TEAM_ID}"
-      }
+      },
+      "repositoryUrl": "https://github.com/modelcontextprotocol/servers",
+      "documentationUrl": "https://github.com/modelcontextprotocol/servers-archived/blob/main/src/slack/README.md"
     }
   }
 }
@@ -69,7 +71,7 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 
 | Field | Type | Required | Description |
 | ----- | ---- | -------- | ----------- |
-| `type` | `"stdio" \| "sse" \| "streamable-http" \| "openapi"` | Recommended | Transport. Defaults to `stdio` when omitted but a `command` is provided. |
+| `type` | `"stdio" \| "sse" \| "streamable-http" \| "openapi" \| "graphql"` | Recommended | Transport. Defaults to `stdio` when omitted but a `command` is provided. |
 | `enabled` | boolean | no | Defaults to `true`. Disabled servers stay in settings but are not connected. |
 | `owner` | string | no | Username that owns the entry. Defaults to the creating user or `admin`. Used for user-scoped routes (`/:user/mcp/...`). |
 | `visibility` | `"private" \| "group" \| "public"` | no | Runtime access for non-admin users. Defaults to `private`; `group` grants access to selected users and user-group members. |
@@ -77,6 +79,8 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 | `sharedWithUserGroups` | string[] | no | Case-sensitive user-group names whose members can use this server when `visibility` is `group`. Administrators set `userGroups` on users through the user edit form or `PUT /api/users/:username`. Existing user-key and OAuth requests read current memberships. |
 | `description` | string | no | Free-form description displayed in the dashboard. |
 | `tags` | string[] | no | Labels for organizing the dashboard server list. Values are trimmed, compared case-insensitively, de-duplicated, and limited to 64 characters each. Tags are metadata only: they do not affect connections, MCP endpoints, or Groups. With database schema synchronization disabled, apply `docs/migrations/0009-server-tags.sql` before upgrading. |
+| `repositoryUrl` | string | no | Absolute `http(s)` URL of the server's source repository, shown as a link on the server card ([#1495](https://github.com/samanhappy/mcphub/issues/1495)). Metadata only: it does not affect connections, MCP endpoints, or Groups. With database schema synchronization disabled, apply `docs/migrations/0011-server-metadata-links.sql` before upgrading. |
+| `documentationUrl` | string | no | Absolute `http(s)` URL of the server's documentation, shown next to `repositoryUrl`. Same validation and limits as `repositoryUrl`. |
 | `options` | object | no | Per-server runtime options (see `src/types/index.ts`). |
 | `proxy` | object | no | Optional HTTP proxy settings (`url`, `noProxy`, etc.). |
 | `oauth` | object | no | Upstream OAuth client settings (used when the upstream server requires OAuth). |
@@ -107,18 +111,14 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 | ----- | ---- | -------- | ----------- |
 | `openapi.url` | string | one of `url`/`schema` | URL of an OpenAPI document MCPHub will download. |
 | `openapi.schema` | object | one of `url`/`schema` | Inline OpenAPI document. |
-| `headers` | object | no | Static headers applied to outbound calls, including the spec download itself. |
+| `openapi.specSecurity` | object | no | Authentication for the spec download. Omit to reuse API authentication, or set `{ "type": "none" }` for a public spec. |
+| `headers` | object | no | Static headers applied to outbound calls. A spec download with `specSecurity.type: "none"` skips these headers. |
 | `openapi.passthroughHeaders` | string[] | no | Headers to forward from the caller. |
 
 The authoritative definition of every field is the `ServerConfig` type in [src/types/index.ts](src/types/index.ts) — consult it if you need behavior not described here.
 
 <Note>
-A protected `openapi.url` is downloaded through MCPHub's authenticated client, so the
-configured `headers` and OpenAPI `security` credentials (HTTP Basic/Bearer, API key,
-OAuth2 token) authenticate the fetch. Credentials are scoped to the document origin only —
-they are **not** forwarded to external `$ref` resolutions or cross-origin redirects. If a
-protected document references external `$ref`s that also require auth, inline the document
-via `openapi.schema` instead.
+For a public spec and a protected API, select **None** under **Auth & Security → Specification download**. This skips API credentials and static headers during the download. Select **Use API authentication** to share the API credentials, or choose an authentication type to set separate credentials for the document. External `$ref`s are fetched without credentials and redirects are disabled. For a document with protected external `$ref`s, use `openapi.schema` to inline the document.
 </Note>
 
 #### Personal OAuth for OpenAPI
@@ -141,6 +141,48 @@ MCPHub stores tokens per user and refreshes them on expiry or once after an upst
   }
 }
 ```
+
+### `type: "graphql"`
+
+Exposes a fixed set of predefined GraphQL **query** operations as MCP tools ([#1657](https://github.com/samanhappy/mcphub/issues/1657)). Unlike `openapi`, nothing is discovered at runtime: the schema and every operation come from configuration, so the whole tool set is validated before the first request.
+
+| Field | Type | Required | Description |
+| ----- | ---- | -------- | ----------- |
+| `url` | string | yes | GraphQL endpoint URL. Checked by the same outbound URL validation as other server types. |
+| `graphql.schema` | string | one of `schema`/`schemaPath` | Inline schema document (SDL) that operations are validated against. |
+| `graphql.schemaPath` | string | one of `schema`/`schemaPath` | Schema document path, resolved inside `graphql.root`. |
+| `graphql.root` | string | with any `path` | Directory boundary for `schemaPath` and operation paths. A path resolving outside it — through `..` or a symlink — is rejected. |
+| `graphql.operations` | object[] | yes | Predefined operations. Each entry sets exactly one of `document` (inline) or `path` (file inside `graphql.root`), plus an optional `description`. |
+| `graphql.security` | object | no | Endpoint authentication: `none`, `apiKey`, `http`, `oauth2`, or `openIdConnect`. Same shape as `openapi.security`. |
+| `graphql.passthroughHeaders` | string[] | no | Headers to forward from the caller. Admin-only. |
+| `headers` | object | no | Static headers applied to outbound calls. |
+
+Every operation must be a named query; mutations and subscriptions are rejected. The operation name becomes the tool name, and `graphql.operations[].description` overrides the generated description. Variable types, nullability, and defaults are derived from the operation and the schema: a nullable variable becomes `anyOf: [T, { "type": "null" }]`, enums and input objects are inlined so the tool schema needs no `$ref` resolution, and an input type with no JSON Schema representation fails the server with `Unsupported input type '<name>'`. A custom scalar has no JSON Schema representation, so it accepts any value and produces a warning. A recursive input type cannot be expanded finitely, so the recursive member becomes an unconstrained schema that accepts any value.
+
+Reading documents from local files requires an admin-owned server. The dashboard disables the **File path** source for other users, and both configuration and connection reject a path on a server that is not admin-owned.
+
+A tool call POSTs `{ query, variables, operationName }` to `url` and returns the raw response body as JSON text. GraphQL reports application errors in the body, sometimes with HTTP 200, so a response whose `errors` array is non-empty is returned with `isError: true` and logged with status `error`. A partial result (`data` plus `errors`) is therefore reported as an error instead of success, and the caller still receives the full body.
+
+```json
+{
+  "type": "graphql",
+  "url": "https://api.example.com/graphql",
+  "graphql": {
+    "schema": "type Query { customer(id: ID!): Customer }\ntype Customer { id: ID! name: String }",
+    "operations": [
+      { "document": "query FindCustomer($id: ID!) { customer(id: $id) { id name } }" }
+    ]
+  }
+}
+```
+
+### Saved environment variables and headers
+
+Saved `env` and `headers` values are hidden by default, including from administrators. In the server editor, turn on **Allow display** for individual entries that are safe to display. The stored value becomes visible after saving and reopening the editor. Editing another field preserves a saved value, and deleting its row removes it. In the settings file, `visibleValues` accepts an `env` and a `headers` array of key names.
+
+Configuration exports retain the names of hidden entries and omit their values. Template exports preserve standalone variable references for users who can read the configuration and use new placeholders for hidden literal values. Keep a storage-level backup for migrations that need every original value. This setting controls display, and database and settings-file copies still contain the stored values.
+
+For PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0016-server-value-visibility.sql` before upgrading.
 
 ## Common MCP Server Examples
 
@@ -232,9 +274,14 @@ concurrent sessions, so leave it off when neither feature is needed.
 
 Streamable HTTP upstreams default to `protocolNegotiation: "auto"`. MCPHub probes
 `server/discover` and uses modern stateless HTTP when supported; legacy servers
-fall back to the existing handshake. HTTP probe timeouts and network or
-authentication failures can fail the connection rather than trigger fallback.
-To skip discovery for a known legacy endpoint, configure:
+fall back to the existing handshake. When the probe fails without an answer about
+the upstream's protocol - an HTTP 5xx response, a network failure or a connection
+closed during the probe - MCPHub retries the legacy handshake on a fresh
+connection, so such a server connects instead of failing every attempt. An HTTP
+probe timeout and a probe rejected with HTTP 401 or 403 still fail the connection:
+the SDK reports a timeout as a request timeout rather than a protocol failure, and
+a 401/403 asks for authentication rather than answering, so no legacy handshake is
+sent. To skip discovery for a known legacy endpoint, configure:
 
 ```json
 {
@@ -714,6 +761,27 @@ Administrators can enable this in **Settings → Keys → Allow Authorization pa
 
 After configuring the server's passthrough list, send `X-MCP-Authorization: Bearer <mcphub-key>` and `Authorization: Bearer <upstream-user-token>` with each MCP request. Static upstream headers and personal credentials remain separate authentication options; they do not replace per-request caller tokens.
 
+## Admin MCP Endpoint
+
+`systemConfig.adminMcp` controls the [admin MCP endpoint](/features/admin-mcp) at `/mcp-admin`, which lets an agent manage this hub over MCP. Manage it in **Settings → Access & Auth → Admin MCP endpoint**.
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": false,
+      "readOnly": true
+    }
+  }
+}
+```
+
+- `enabled` defaults to `false`; while off, the route answers `404`. `MCPHUB_ADMIN_MCP` overrides it.
+- `readOnly` defaults to `true`: only read tools are listed and callable.
+- `update_system_config` on that endpoint cannot change `adminMcp` itself, nor any authentication, routing or network setting.
+
+For PostgreSQL deployments with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0019-admin-mcp.sql` before upgrading.
+
 ## OpenAI-compatible Tool Names
 
 Tool name normalization is **disabled by default**. Enable **Settings → System Settings → OpenAI-compatible tool names**, or set `systemConfig.normalizeToolNames` to `true`:
@@ -774,6 +842,8 @@ This tool result contains encoded binary data (base64). ...
 ```
 
 The activity log records the original upstream output before compression, so operators can inspect full results in MCPHub even when clients receive compressed content.
+
+Tools inherit the global setting by default. To preserve the full response for one tool, expand it under **Servers → Tools** and turn on **Skip result compression**. In `mcp_settings.json`, set `disableResultCompression: true` on the tool entry, for example `"tools": { "get_note": { "enabled": true, "disableResultCompression": true } }` on the KeepIT-MCP server. An omitted value or `false` inherits the global setting.
 
 ## Best Practices
 
@@ -980,7 +1050,7 @@ For stdio servers, `startOnDemand: true` keeps the child process asleep until it
 
 File mode stores snapshots beside the settings file as `<settings-path>.capabilities.json`; mount that directory on persistent storage to retain snapshots across container replacement. Database mode stores them in the `capability_snapshots` table. Snapshots stay outside settings exports and contain no launch configuration or credentials. Tool definitions themselves may contain private upstream metadata, so protect snapshot storage like other runtime data.
 
-The server-list and server-detail APIs expose `capabilityCache.state` (`fresh`, `stale`, or `missing`) and `capabilityCache.capturedAt` when available. Here `fresh` means configuration-matching last-known discovery, not guaranteed current upstream state. Launch configuration, effective child environment, and personal credential binding changes invalidate a snapshot. Server/group tool overrides and permissions are reapplied when listing; they are never frozen into the snapshot. Personal snapshots are isolated by authenticated user, and listing still requires a valid binding and current server access.
+The server-list and server-detail APIs expose `capabilityCache.state` (`fresh`, `stale`, or `missing`) and `capabilityCache.capturedAt` when available. Here `fresh` means configuration-matching last-known discovery, not guaranteed current upstream state. Launch configuration, effective child environment, and personal credential binding changes invalidate a snapshot. The inherited `HOSTNAME`, which container runtimes change on every recreate, is ignored unless the server sets `env.HOSTNAME` or references `${HOSTNAME}` / `$HOSTNAME` in its launch configuration. Server/group tool overrides and permissions are reapplied when listing; they are never frozen into the snapshot. Personal snapshots are isolated by authenticated user, and listing still requires a valid binding and current server access.
 
 Missing or incompatible snapshots retain live discovery (startup priming for shared stdio servers, first authenticated use for personal servers). No fleet-wide background refresh is scheduled. Unchanged configuration cannot detect an upstream package update or external permission change until the next live connection. Prompts and resources are not persisted in this phase; personal prompt/resource requests still connect live.
 

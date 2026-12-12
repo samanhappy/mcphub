@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Download, Upload, AlertCircle, X } from 'lucide-react';
-import { Group } from '@/types';
+import { ApiResponse, Group } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiGet } from '@/utils/fetchInterceptor';
+import type { HostedSkill } from '../../../src/types/hostedSkill';
+import { builtinKinds, useBuiltinCatalog } from '@/hooks/useBuiltinCatalog';
 import { useGroupData } from '@/hooks/useGroupData';
 import { useServerData } from '@/hooks/useServerData';
-import AddGroupForm from '@/components/AddGroupForm';
-import EditGroupForm from '@/components/EditGroupForm';
+import GroupForm, { type GroupFormSection } from '@/components/GroupForm';
 import GroupCard from '@/components/GroupCard';
 import GroupImportForm from '@/components/GroupImportForm';
 import TemplateExportForm from '@/components/TemplateExportForm';
@@ -15,6 +18,10 @@ import { useCostData } from '@/hooks/useCostData';
 
 const GroupsPage: React.FC = () => {
   const { t } = useTranslation();
+  const { auth } = useAuth();
+  const isAuthenticated = Boolean(auth.user);
+  const canManageGroupSkills = (group?: Group) =>
+    Boolean(auth.user && (!group || auth.user.isAdmin || group.owner === auth.user.username));
   const {
     groups,
     loading: groupsLoading,
@@ -22,15 +29,44 @@ const GroupsPage: React.FC = () => {
     setError: setGroupError,
     deleteGroup,
     triggerRefresh,
-  } = useGroupData();
+  } = useGroupData({ refreshOnMount: true });
   const { allServers } = useServerData({ refreshOnMount: true });
   const { groupCosts } = useCostData(JSON.stringify([groups, serverCostRevision(allServers)]));
 
-  const [editingGroup, setEditingGroup] = useState<Group | null>(null);
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [groupForm, setGroupForm] = useState<{ group?: Group; section: GroupFormSection } | null>(
+    null,
+  );
   const [showImportForm, setShowImportForm] = useState(false);
   const [showTemplateExport, setShowTemplateExport] = useState(false);
   const [showTemplateImport, setShowTemplateImport] = useState(false);
+  const [skills, setSkills] = useState<HostedSkill[]>();
+  const [skillsFailed, setSkillsFailed] = useState(false);
+  const prompts = useBuiltinCatalog('prompts', auth.user?.username);
+  const resources = useBuiltinCatalog('resources', auth.user?.username);
+  const builtins = { prompts, resources };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const controller = new AbortController();
+    void apiGet<ApiResponse<HostedSkill[]>>('/skills', { signal: controller.signal }).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        if (result.success && result.data) setSkills(result.data);
+        else setSkillsFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [isAuthenticated]);
+
+  const updateSkills = (updated: HostedSkill[]) => {
+    const byId = new Map(updated.map((skill) => [skill.id, skill]));
+    setSkills((current) => current?.map((skill) => byId.get(skill.id) ?? skill));
+  };
+
+  const openAddForm = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.focus();
+    setGroupForm({ section: 'general' });
+  };
 
   const handleDeleteGroup = async (groupId: string) => {
     const result = await deleteGroup(groupId);
@@ -41,14 +77,14 @@ const GroupsPage: React.FC = () => {
 
   return (
     <div>
-      <div className="flex items-end justify-between gap-4 mb-6">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="hub-h1">{t('pages.groups.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{groups.length}</span> {t('nav.groups').toLowerCase()}
+            <span className="hub-num">{groups.length}</span> {t('common.countGroup', { count: groups.length })}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="hub-btn" onClick={() => setShowImportForm(true)}>
             <Upload size={13} /> {t('groupImport.button')}
           </button>
@@ -58,7 +94,7 @@ const GroupsPage: React.FC = () => {
           <button className="hub-btn" onClick={() => setShowTemplateImport(true)}>
             <Upload size={13} /> {t('template.importButton')}
           </button>
-          <button className="hub-btn primary" onClick={() => setShowAddForm(true)}>
+          <button className="hub-btn primary" onClick={openAddForm}>
             <Plus size={13} /> {t('groups.add')}
           </button>
         </div>
@@ -84,6 +120,30 @@ const GroupsPage: React.FC = () => {
         </div>
       )}
 
+      {isAuthenticated &&
+        builtinKinds.map((kind) => {
+          const { error, retry } = builtins[kind];
+          return (
+            error !== null && (
+              <div key={kind} className="hub-card mb-3 flex flex-wrap items-center gap-2 px-3 py-2">
+                <p role="alert" className="hub-sub flex-1">
+                  <strong>{t(`pages.${kind}.title`)}</strong>
+                  {' · '}
+                  {error || t('builtinPublication.failed')}
+                </p>
+                <button
+                  type="button"
+                  className="hub-btn sm"
+                  aria-label={`${t('builtinPublication.retry')} · ${t(`pages.${kind}.title`)}`}
+                  onClick={retry}
+                >
+                  {t('builtinPublication.retry')}
+                </button>
+              </div>
+            )
+          );
+        })}
+
       {groupsLoading ? (
         <div className="hub-card p-6 text-center" style={{ color: 'var(--hub-ink-3)' }}>
           {t('app.loading')}
@@ -99,13 +159,20 @@ const GroupsPage: React.FC = () => {
               key={group.id}
               group={group}
               servers={allServers}
-              onEdit={setEditingGroup}
+              onEdit={(group, section) => setGroupForm({ group, section })}
               onDelete={handleDeleteGroup}
               cost={groupCosts.find((c) => c.id === group.id)}
+              prompts={prompts.items}
+              resources={resources.items}
+              skills={
+                isAuthenticated
+                  ? skills?.filter((skill) => skill.groupIds.includes(group.id))
+                  : undefined
+              }
             />
           ))}
           <button
-            onClick={() => setShowAddForm(true)}
+            onClick={openAddForm}
             className="flex items-center justify-center text-[var(--hub-ink-3)] hover:text-[var(--hub-ink-2)] transition-colors"
             style={{
               border: '1px dashed var(--hub-line)',
@@ -136,16 +203,6 @@ const GroupsPage: React.FC = () => {
         </div>
       )}
 
-      {showAddForm && (
-        <AddGroupForm
-          onAdd={() => {
-            setShowAddForm(false);
-            triggerRefresh();
-          }}
-          onCancel={() => setShowAddForm(false)}
-        />
-      )}
-
       {showImportForm && (
         <GroupImportForm
           onSuccess={() => {
@@ -156,14 +213,16 @@ const GroupsPage: React.FC = () => {
         />
       )}
 
-      {editingGroup && (
-        <EditGroupForm
-          group={editingGroup}
-          onEdit={() => {
-            setEditingGroup(null);
-            triggerRefresh();
-          }}
-          onCancel={() => setEditingGroup(null)}
+      {groupForm && (
+        <GroupForm
+          group={groupForm.group}
+          initialSection={groupForm.section}
+          canManageSkills={canManageGroupSkills(groupForm.group)}
+          skills={canManageGroupSkills(groupForm.group) ? skills : undefined}
+          skillsFailed={skillsFailed}
+          builtins={builtins}
+          onSkillsSaved={updateSkills}
+          onClose={() => setGroupForm(null)}
         />
       )}
 

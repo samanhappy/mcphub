@@ -8,6 +8,8 @@ jest.mock('../../src/services/mcpService.js', () => ({ getServerByName: jest.fn(
 jest.mock('../../src/services/oauthClientRegistration.js', () => ({
   getRegisteredClient: jest.fn(),
   removeRegisteredClient: jest.fn(),
+  createOAuthFetch: jest.fn(),
+  fetchScopesFromServer: jest.fn(),
 }));
 
 const issuer = 'https://as.example.com';
@@ -16,12 +18,18 @@ let stored: ServerConfig;
 let tokenCalls: number;
 let issRequired: boolean;
 let tokenBody: URLSearchParams;
+let issuerScopes: string[] | undefined;
+let registrationBody: { scope?: string };
 const fetchFn: typeof fetch = async (input, init) => {
   const url = String(input);
   if (url === `${issuer}/token`) {
     tokenCalls++;
     tokenBody = new URLSearchParams(String(init?.body));
     return Response.json({ access_token: 'access-token', token_type: 'Bearer' });
+  }
+  if (url === `${issuer}/register`) {
+    registrationBody = JSON.parse(String(init?.body));
+    return Response.json({ ...registrationBody, client_id: 'registered' }, { status: 201 });
   }
   if (url.includes('oauth-protected-resource')) {
     return Response.json({ resource: serverUrl, authorization_servers: [issuer] });
@@ -30,6 +38,8 @@ const fetchFn: typeof fetch = async (input, init) => {
     issuer,
     authorization_endpoint: `${issuer}/authorize`,
     token_endpoint: `${issuer}/token`,
+    registration_endpoint: `${issuer}/register`,
+    scopes_supported: issuerScopes,
     response_types_supported: ['code'],
     code_challenge_methods_supported: ['S256'],
     authorization_response_iss_parameter_supported: issRequired,
@@ -51,6 +61,8 @@ beforeEach(() => {
   tokenCalls = 0;
   issRequired = false;
   tokenBody = new URLSearchParams();
+  issuerScopes = undefined;
+  registrationBody = {};
   stored = {
     url: serverUrl,
     oauth: {
@@ -143,5 +155,34 @@ it('does not expose a redirect when persisting its discovery snapshot fails', as
   jest.mocked(dao.update).mockRejectedValueOnce(new Error('storage unavailable'));
   await expect(provider.redirectToAuthorization(new URL(`${issuer}/authorize`))).rejects.toThrow(
     'storage unavailable',
+  );
+});
+
+it.each([
+  ['omits scope when metadata is silent', undefined, undefined, undefined, null],
+  ['omits scope without offline_access', undefined, ['openid'], undefined, null],
+  ['keeps a challenge scope', 'mcp', undefined, undefined, 'mcp'],
+  [
+    'keeps advertised offline access',
+    undefined,
+    ['openid', 'offline_access'],
+    undefined,
+    'openid offline_access',
+  ],
+  ['requests only advertised scopes', undefined, ['offline_access'], undefined, 'offline_access'],
+  ['honors an explicit empty scope list', undefined, ['openid', 'offline_access'], [], null],
+])('%s in registration and redirect', async (_name, challenge, advertised, scopes, expected) => {
+  issuerScopes = advertised;
+  delete stored.oauth!.clientId;
+  stored.oauth!.scopes = scopes;
+  await expect(auth(createProvider(), { serverUrl, fetchFn, scope: challenge })).rejects.toThrow(
+    'OAuth authorization required',
+  );
+  const url = new URL(stored.oauth!.pendingAuthorization!.authorizationUrl!);
+  // An explicit empty list is sent as no value at all, in whichever form the SDK chooses.
+  expect(url.searchParams.get('scope') || null).toBe(expected);
+  expect(registrationBody.scope || null).toBe(expected);
+  expect(url.searchParams.get('prompt')).toBe(
+    expected?.includes('offline_access') ? 'consent' : null,
   );
 });

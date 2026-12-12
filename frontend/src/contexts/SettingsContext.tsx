@@ -1,3 +1,4 @@
+import { normalizeEmbeddingProvider } from '../../../src/utils/embeddingProvider.js';
 import React, {
   createContext,
   useContext,
@@ -8,31 +9,35 @@ import React, {
   ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiResponse, BearerKey, FileStagingConfig } from '@/types';
+import { ApiResponse, BearerKey, BearerKeyWritePayload, FileStagingConfig } from '@/types';
 import type { FakeIpException } from '../../../src/types/network.js';
 import type { ToolPolicyRule } from '../../../src/types/toolPolicy.js';
+import { normalizeOidcLogoutRedirectUrl } from '../../../src/utils/oidcLogoutRedirect.js';
 import { validateToolPolicies } from '../../../src/utils/toolPolicy.js';
 import { useToast } from '@/contexts/ToastContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiGet, apiPut, apiPost, apiDelete } from '@/utils/fetchInterceptor';
-import type {
-  BetterAuthConfig,
-  ExportedMcpSettingsData,
-  InstallConfig,
-  MCPRouterConfig,
-  OAuthServerConfig,
-  RoutingConfig,
-  RuntimeSettingsContextValue,
-  SettingsActionsContextValue,
-  SettingsContextValue,
-  SettingsSectionKey,
-  SmartRoutingConfig,
-  SystemSettings,
-  TempRoutingConfig,
-  ToolResultCompressionConfig,
+import {
+  mergeSmartRoutingConfigUpdate,
+  type AdminMcpConfig,
+  type BetterAuthConfig,
+  type ExportedMcpSettingsData,
+  type InstallConfig,
+  type MCPRouterConfig,
+  type OAuthServerConfig,
+  type RoutingConfig,
+  type RuntimeSettingsContextValue,
+  type SettingsActionsContextValue,
+  type SettingsContextValue,
+  type SettingsSectionKey,
+  type SmartRoutingConfig,
+  type SystemSettings,
+  type TempRoutingConfig,
+  type ToolResultCompressionConfig,
 } from './settingsTypes';
 
 export type {
+  AdminMcpConfig,
   BetterAuthConfig,
   InstallConfig,
   MCPRouterConfig,
@@ -85,6 +90,7 @@ const getDefaultBetterAuthConfig = (): BetterAuthConfig => ({
       enabled: false,
       providerId: 'oidc',
       discoveryUrl: '',
+      logoutRedirectUrl: '',
       scopes: [...DEFAULT_OIDC_SCOPES],
       pkce: true,
       prompt: '',
@@ -124,6 +130,8 @@ const normalizeBetterAuthConfig = (config?: Partial<BetterAuthConfig>): BetterAu
         providerId:
           config?.providers?.oidc?.providerId?.trim() || defaults.providers.oidc.providerId,
         discoveryUrl: config?.providers?.oidc?.discoveryUrl?.trim() || '',
+        logoutRedirectUrl:
+          normalizeOidcLogoutRedirectUrl(config?.providers?.oidc?.logoutRedirectUrl) ?? '',
         scopes: normalizeStringArray(config?.providers?.oidc?.scopes, DEFAULT_OIDC_SCOPES),
         pkce: config?.providers?.oidc?.pkce ?? defaults.providers.oidc.pkce,
         prompt: config?.providers?.oidc?.prompt?.trim() || '',
@@ -252,6 +260,19 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     embeddingDocumentPrefix: '',
     similarityThreshold: undefined,
     fullSchemaTopN: undefined,
+    codeMode: {
+      enabled: false,
+      readOnlyVariantEnabled: true,
+      timeoutMs: 30000,
+      cpuTimeoutMs: 5000,
+      memoryLimitMb: 32,
+      maxToolCalls: 20,
+      maxSourceBytes: 32768,
+      maxLogBytes: 16384,
+      maxToolResultBytes: 524288,
+      maxOutputBytes: 65536,
+      maxConcurrentRuns: 4,
+    },
   });
 
   const [toolResultCompressionConfig, setToolResultCompressionConfig] =
@@ -295,11 +316,19 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [normalizeToolNames, setNormalizeToolNames] = useState(false);
   const [nameSeparator, setNameSeparator] = useState<string>('-');
   const [skillImportProxy, setSkillImportProxy] = useState('server');
+  const [allowUserSkillImport, setAllowUserSkillImport] = useState(false);
   const [enableSessionRebuild, setEnableSessionRebuild] = useState<boolean>(false);
   const [fakeIpExceptions, setFakeIpExceptions] = useState<FakeIpException[]>([]);
   const [allowedCidrs, setAllowedCidrs] = useState<string[]>([]);
   const [toolPolicies, setToolPolicies] = useState<ToolPolicyRule[]>();
   const [storeToolPayload, setStoreToolPayload] = useState<boolean>(true);
+  const [adminMcpConfig, setAdminMcpConfig] = useState<AdminMcpConfig>({
+    enabled: false,
+    readOnly: true,
+    envOverridden: false,
+    hosted: false,
+  });
+  const [auditRetentionDays, setAuditRetentionDays] = useState<number>(365);
   const [bearerKeys, setBearerKeys] = useState<BearerKey[]>([]);
 
   const [initialLoading, setInitialLoading] = useState(true);
@@ -374,7 +403,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           enabled: sr.enabled ?? false,
           dbUrl: sr.dbUrl || '',
           basePacingDelayMs: sr.basePacingDelayMs,
-          embeddingProvider: sr.embeddingProvider === 'azure_openai' ? 'azure_openai' : 'openai',
+          embeddingProvider: normalizeEmbeddingProvider(sr.embeddingProvider),
+          googleCloudProject: sr.googleCloudProject || '',
+          googleCloudLocation: sr.googleCloudLocation || 'us-central1',
           embeddingEncodingFormat:
             sr.embeddingEncodingFormat === 'base64'
               ? 'base64'
@@ -398,6 +429,19 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           similarityThreshold: sr.similarityThreshold,
           fullSchemaTopN: sr.fullSchemaTopN,
           toolDefinitionFields: sr.toolDefinitionFields,
+          codeMode: {
+            enabled: sr.codeMode?.enabled ?? false,
+            readOnlyVariantEnabled: sr.codeMode?.readOnlyVariantEnabled ?? true,
+            timeoutMs: sr.codeMode?.timeoutMs ?? 30000,
+            cpuTimeoutMs: sr.codeMode?.cpuTimeoutMs ?? 5000,
+            memoryLimitMb: sr.codeMode?.memoryLimitMb ?? 32,
+            maxToolCalls: sr.codeMode?.maxToolCalls ?? 20,
+            maxSourceBytes: sr.codeMode?.maxSourceBytes ?? 32768,
+            maxLogBytes: sr.codeMode?.maxLogBytes ?? 16384,
+            maxToolResultBytes: sr.codeMode?.maxToolResultBytes ?? 524288,
+            maxOutputBytes: sr.codeMode?.maxOutputBytes ?? 65536,
+            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 4,
+          },
           envOverriddenFields: sr.envOverriddenFields ?? [],
         });
       }
@@ -488,6 +532,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setAllowedCidrs(data.data?.systemConfig?.network?.allowedCidrs ?? []);
         setNormalizeToolNames(data.data?.systemConfig?.normalizeToolNames === true);
         setSkillImportProxy(data.data?.systemConfig?.install?.skillImportProxy ?? 'server');
+        setAllowUserSkillImport(data.data?.systemConfig?.install?.allowUserSkillImport === true);
       }
       if (data.success && data.data?.systemConfig?.nameSeparator !== undefined) {
         setNameSeparator(data.data.systemConfig.nameSeparator);
@@ -497,6 +542,25 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       }
       if (data.success && data.data?.systemConfig?.activityLog?.storeToolPayload !== undefined) {
         setStoreToolPayload(data.data.systemConfig.activityLog.storeToolPayload);
+      }
+      if (data.success && data.data?.systemConfig?.adminMcp) {
+        const adminMcp = data.data.systemConfig.adminMcp;
+        setAdminMcpConfig({
+          enabled: adminMcp.enabled === true,
+          readOnly: adminMcp.readOnly !== false,
+          envOverridden: adminMcp.envOverridden === true,
+          hosted: adminMcp.hosted === true,
+        });
+      }
+      const rawRetentionDays = data.data?.systemConfig?.audit?.retentionDays;
+      if (
+        data.success &&
+        typeof rawRetentionDays === 'number' &&
+        Number.isInteger(rawRetentionDays) &&
+        rawRetentionDays >= 1 &&
+        rawRetentionDays <= 3650
+      ) {
+        setAuditRetentionDays(rawRetentionDays);
       }
       if (data.success && Array.isArray(data.data?.bearerKeys)) {
         setBearerKeys(data.data.bearerKeys);
@@ -511,7 +575,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   }, [t, showToast]);
 
   const runSystemConfigUpdate = useCallback(
-    async <TData = unknown>(
+    async <TData = unknown,>(
       section: SettingsSectionKey,
       payload: Record<string, unknown>,
       onSuccess: (responseData: TData) => void,
@@ -582,17 +646,28 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   );
 
   const updateInstallConfigBatch = useCallback(
-    async (updates: Partial<InstallConfig & { skillImportProxy?: string }>) =>
+    async (
+      updates: Partial<
+        InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }
+      >,
+    ) =>
       runSystemConfigUpdate(
         'install',
         { install: updates },
         () => {
-          const { skillImportProxy: nextProxy, ...installFields } = updates;
+          const {
+            skillImportProxy: nextProxy,
+            allowUserSkillImport: nextAllowImport,
+            ...installFields
+          } = updates;
           if (Object.keys(installFields).length > 0) {
             setInstallConfig((prev) => ({ ...prev, ...installFields }));
           }
           if (nextProxy !== undefined) {
             setSkillImportProxy(nextProxy);
+          }
+          if (nextAllowImport !== undefined) {
+            setAllowUserSkillImport(nextAllowImport);
           }
         },
         'errors.failedToUpdateInstallConfig',
@@ -613,12 +688,27 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     [runSystemConfigUpdate],
   );
 
+  const updateAllowUserSkillImport = useCallback(
+    async (value: boolean): Promise<boolean> =>
+      runSystemConfigUpdate(
+        'allowUserSkillImport',
+        { install: { allowUserSkillImport: value } },
+        () => setAllowUserSkillImport(value),
+        'errors.failedToUpdateInstallConfig',
+        'Failed to update skill import permission',
+      ),
+    [runSystemConfigUpdate],
+  );
+
   const updateSmartRoutingConfig = useCallback(
     async (key: keyof SmartRoutingConfig, value: unknown) =>
       runSystemConfigUpdate(
         'smartRouting',
         { smartRouting: { [key]: value } },
-        () => setSmartRoutingConfig((prev) => ({ ...prev, [key]: value })),
+        () =>
+          setSmartRoutingConfig((prev) =>
+            mergeSmartRoutingConfigUpdate(prev, { [key]: value } as Partial<SmartRoutingConfig>),
+          ),
         'errors.failedToUpdateSmartRoutingConfig',
         'Failed to update smart routing config',
       ),
@@ -630,7 +720,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       runSystemConfigUpdate(
         'smartRouting',
         { smartRouting: updates },
-        () => setSmartRoutingConfig((prev) => ({ ...prev, ...updates })),
+        () => setSmartRoutingConfig((prev) => mergeSmartRoutingConfigUpdate(prev, updates)),
         'errors.failedToUpdateSmartRoutingConfig',
         'Failed to update smart routing config',
       ),
@@ -837,6 +927,30 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     [runSystemConfigUpdate],
   );
 
+  const updateAdminMcpConfig = useCallback(
+    async (value: Partial<Pick<AdminMcpConfig, 'enabled' | 'readOnly'>>) =>
+      runSystemConfigUpdate(
+        'adminMcp',
+        { adminMcp: value },
+        () => setAdminMcpConfig((prev) => ({ ...prev, ...value })),
+        'settings.adminMcp.saveFailed',
+        'Failed to update the admin MCP endpoint settings',
+      ),
+    [runSystemConfigUpdate],
+  );
+
+  const updateAuditRetentionDays = useCallback(
+    async (value: number) =>
+      runSystemConfigUpdate(
+        'auditRetention',
+        { audit: { retentionDays: value } },
+        () => setAuditRetentionDays(value),
+        'settings.auditRetentionUpdateFailed',
+        'Failed to update audit retention days',
+      ),
+    [runSystemConfigUpdate],
+  );
+
   const exportMCPSettings = useCallback(
     async (serverName?: string): Promise<ApiResponse<ExportedMcpSettingsData> | undefined> => {
       setSectionSaving('exportConfig', true);
@@ -871,9 +985,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   }, [showToast, t]);
 
   const createBearerKey = useCallback(
-    async (
-      payload: Pick<BearerKey, 'name'> & Partial<Omit<BearerKey, 'id' | 'name' | 'token'>>,
-    ): Promise<BearerKey | null> => {
+    async (payload: Pick<BearerKey, 'name'> & BearerKeyWritePayload): Promise<BearerKey | null> => {
       setSectionSaving('bearerKeys', true);
       try {
         const data: ApiResponse<BearerKey> = await apiPost('/auth/keys', payload);
@@ -896,10 +1008,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   );
 
   const updateBearerKey = useCallback(
-    async (
-      id: string,
-      updates: Partial<Omit<BearerKey, 'id'>>,
-    ): Promise<BearerKey | null> => {
+    async (id: string, updates: BearerKeyWritePayload): Promise<BearerKey | null> => {
       setSectionSaving('bearerKeys', true);
       try {
         const data: ApiResponse<BearerKey> = await apiPut(`/auth/keys/${id}`, updates);
@@ -977,10 +1086,13 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,
       allowedCidrs,
       storeToolPayload,
+      auditRetentionDays,
+      adminMcpConfig,
       initialLoading,
       error,
     }),
@@ -998,10 +1110,13 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,
       allowedCidrs,
       storeToolPayload,
+      auditRetentionDays,
+      adminMcpConfig,
       initialLoading,
       error,
     ],
@@ -1024,6 +1139,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateInstallConfig,
       updateInstallConfigBatch,
       updateSkillImportProxy,
+      updateAllowUserSkillImport,
       updateSmartRoutingConfig,
       updateSmartRoutingConfigBatch,
       updateToolResultCompressionConfig,
@@ -1041,6 +1157,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateAdminMcpConfig,
+      updateAuditRetentionDays,
       exportMCPSettings,
       refreshBearerKeys,
       createBearerKey,
@@ -1061,6 +1179,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateInstallConfig,
       updateInstallConfigBatch,
       updateSkillImportProxy,
+      updateAllowUserSkillImport,
       updateSmartRoutingConfig,
       updateSmartRoutingConfigBatch,
       updateToolResultCompressionConfig,
@@ -1078,6 +1197,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateAdminMcpConfig,
+      updateAuditRetentionDays,
       exportMCPSettings,
       refreshBearerKeys,
       createBearerKey,

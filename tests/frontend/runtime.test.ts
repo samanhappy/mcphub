@@ -1,4 +1,4 @@
-import { loadRuntimeConfig } from '../../frontend/src/utils/runtime.js';
+import { getAppRootPath, loadRuntimeConfig } from '../../frontend/src/utils/runtime.js';
 
 describe('frontend runtime configuration', () => {
   const originalWindow = globalThis.window;
@@ -30,5 +30,17 @@ describe('frontend runtime configuration', () => {
       '/mcphub/config',
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+
+  it.each([
+    ['', '/'],
+    ['/mcphub', '/mcphub/'],
+    ['/nested/mcphub', '/nested/mcphub/'],
+  ])('returns the dashboard root for base path "%s"', (basePath, expected) => {
+    globalThis.window = {
+      __MCPHUB_CONFIG__: { basePath, version: 'dev', name: 'mcphub' },
+    } as unknown as Window & typeof globalThis;
+
+    expect(getAppRootPath()).toBe(expected);
   });
 });

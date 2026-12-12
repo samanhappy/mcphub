@@ -64,4 +64,98 @@ describe('parseCallArguments', () => {
     const { args } = parseCallArguments(['v="42"']);
     expect(args).toEqual({ v: '42' });
   });
+
+  it('keeps integers beyond Number.MAX_SAFE_INTEGER as strings instead of rounding them', () => {
+    const { args } = parseCallArguments([
+      'id=12345678901234567890',
+      'neg=-9007199254740993',
+      'max=9007199254740991',
+    ]);
+    expect(args).toEqual({
+      id: '12345678901234567890',
+      neg: '-9007199254740993',
+      max: 9007199254740991,
+    });
+  });
+
+  it('sends integers past Number.MAX_SAFE_INTEGER as numbers when they serialize unchanged', () => {
+    const { args } = parseCallArguments([
+      'a=9007199254740992',
+      'b=18014398509481984',
+      'c=10000000000000000000',
+      'e=1e21',
+    ]);
+    expect(args).toEqual({
+      a: 9007199254740992,
+      b: 18014398509481984,
+      c: 1e19,
+      e: 1e21,
+    });
+    // The decimal on the wire is the one the user typed.
+    expect(JSON.stringify(args)).toBe(
+      '{"a":9007199254740992,"b":18014398509481984,"c":10000000000000000000,"e":1e+21}',
+    );
+  });
+
+  it('keeps exactly representable integers that serialize with different digits as strings', () => {
+    // -2^60 and 2^64 are exact doubles, but JSON.stringify emits
+    // -1152921504606847000 and 18446744073709552000, which a parser with
+    // arbitrary-precision integers reads as different values.
+    expect(JSON.stringify(-1152921504606846976)).toBe('-1152921504606847000');
+    const { args } = parseCallArguments(['neg=-1152921504606846976', 'pow=18446744073709551616']);
+    expect(args).toEqual({ neg: '-1152921504606846976', pow: '18446744073709551616' });
+    expect(JSON.stringify(args)).toBe(
+      '{"neg":"-1152921504606846976","pow":"18446744073709551616"}',
+    );
+  });
+
+  it('keeps values a double would change as strings', () => {
+    const { args } = parseCallArguments([
+      'under=1e-400',
+      'neg_under=-1e-400',
+      'trailing=9007199254740993.0',
+      'exp=12345678901234567890e0',
+      'frac=1.0000000000000000001',
+    ]);
+    expect(args).toEqual({
+      under: '1e-400',
+      neg_under: '-1e-400',
+      trailing: '9007199254740993.0',
+      exp: '12345678901234567890e0',
+      frac: '1.0000000000000000001',
+    });
+  });
+
+  it('still coerces other spellings of the same number', () => {
+    const { args } = parseCallArguments([
+      'a=1.50',
+      'b=1e3',
+      'c=.5',
+      'd=5.',
+      'e=0.0',
+      'f=-0',
+      'g=1.5e-7',
+      'h=0.1',
+      'i=1E+3',
+      'j=9007199254740992.0',
+    ]);
+    expect(args).toEqual({
+      a: 1.5,
+      b: 1000,
+      c: 0.5,
+      d: 5,
+      e: 0,
+      f: -0,
+      g: 1.5e-7,
+      h: 0.1,
+      i: 1000,
+      j: 9007199254740992,
+    });
+  });
+
+  it('keeps values that overflow to Infinity as strings instead of sending null', () => {
+    const { args } = parseCallArguments(['big=1e400', 'small=-1e400', 'sci=1e3']);
+    expect(args).toEqual({ big: '1e400', small: '-1e400', sci: 1000 });
+    expect(JSON.parse(JSON.stringify(args))).toEqual(args);
+  });
 });

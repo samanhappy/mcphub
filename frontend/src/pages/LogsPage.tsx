@@ -12,7 +12,7 @@ const LogsPage: React.FC = () => {
       <div className="mb-6">
         <h1 className="hub-h1">{t('pages.logs.title')}</h1>
         <p className="hub-sub">
-          <span className="hub-num">{logs.length}</span> entries
+          <span className="hub-num">{logs.length}</span> {t('common.countEntry', { count: logs.length })}
         </p>
       </div>
       <div className="hub-card overflow-hidden">

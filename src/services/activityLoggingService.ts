@@ -3,6 +3,7 @@ import { IActivity, ActivityStatus, ToolPolicyAudit } from '../types/index.js';
 import { stringifyWithoutRedaction, sanitizeStringForLogging } from '../utils/serialization.js';
 import { getCachedSystemConfig } from '../utils/systemConfigCache.js';
 import { logger } from '../utils/logger.js';
+import { UserContextService } from './userContextService.js';
 
 const PAYLOAD_OMITTED = JSON.stringify({
   _omitted: true,
@@ -14,6 +15,7 @@ const CREDENTIAL_TEMPLATE_PAYLOAD_OMITTED = JSON.stringify({
   _reason: 'activityLog payload storage is disabled by security policy',
 });
 const CREDENTIAL_TEMPLATE_ERROR = 'Credential-templated server tool call failed';
+const REQUEST_SCOPED_CREDENTIAL_ERROR = 'Request-scoped server tool call failed';
 
 /**
  * Service for logging tool call activities
@@ -58,6 +60,8 @@ export class ActivityLoggingService {
     sourceIp?: string;
     errorMessage?: string;
     hasCredentialTemplate?: boolean;
+    /** The upstream was called with a credential minted for this request alone. */
+    requestScoped?: boolean;
     /**
      * Staged calls carry `mcpfile://` refs and absolute staging paths. The ref
      * is a capability for the hub's download endpoint, so the payload is never
@@ -75,24 +79,26 @@ export class ActivityLoggingService {
     }
 
     try {
-      // Personal credential calls are metadata-only because upstream responses can echo or
+      // Credential-protected calls are metadata-only because upstream responses can echo or
       // transform secrets in ways field-level redaction cannot reliably detect.
+      const hasSensitiveCredentials = params.hasCredentialTemplate || params.requestScoped;
       const storePayload =
         this.shouldStoreToolPayload() &&
-        !params.hasCredentialTemplate &&
+        !hasSensitiveCredentials &&
         params.suppressPayload !== true;
-      const omittedPayload =
-        params.hasCredentialTemplate
-          ? CREDENTIAL_TEMPLATE_PAYLOAD_OMITTED
-          : params.suppressPayload === true
-            ? STAGING_PAYLOAD_OMITTED
-            : PAYLOAD_OMITTED;
+      const omittedPayload = hasSensitiveCredentials
+        ? CREDENTIAL_TEMPLATE_PAYLOAD_OMITTED
+        : params.suppressPayload === true
+          ? STAGING_PAYLOAD_OMITTED
+          : PAYLOAD_OMITTED;
       const errorMessage = params.errorMessage
-        ? params.hasCredentialTemplate
-          ? CREDENTIAL_TEMPLATE_ERROR
-          : sanitizeStringForLogging(params.errorMessage)
+        ? params.requestScoped
+          ? REQUEST_SCOPED_CREDENTIAL_ERROR
+          : params.hasCredentialTemplate
+            ? CREDENTIAL_TEMPLATE_ERROR
+            : sanitizeStringForLogging(params.errorMessage)
         : undefined;
-      const activity: Omit<IActivity, 'id'> = {
+      const activity: Omit<IActivity, 'id'> & { ownerId?: string } = {
         policy: params.policy,
         timestamp: new Date(),
         server: params.server,
@@ -103,6 +109,7 @@ export class ActivityLoggingService {
         output: this.serializePayload(params.output, storePayload, omittedPayload),
         group: params.group,
         username: params.username,
+        ownerId: UserContextService.getInstance().getCurrentUser()?.id,
         keyId: params.keyId,
         keyName: params.keyName,
         sourceIp: params.sourceIp,

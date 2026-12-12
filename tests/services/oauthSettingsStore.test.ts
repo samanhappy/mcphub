@@ -47,6 +47,32 @@ describe('persistClientCredentials: explicitly-empty vs unset scopes (#1227)', (
     expect(patch.oauth).not.toHaveProperty('scopes');
   });
 
+  const documentUrl = 'https://hub.example.com/oauth/client-metadata.json';
+
+  it('marks a client ID the CIMD path published for this hub', async () => {
+    const published = await persistClientCredentials('pcloud', {
+      clientId: documentUrl,
+      clientIdIsMetadataDocument: true,
+    });
+
+    expect(published?.oauth.clientIdIsMetadataDocument).toBe(true);
+  });
+
+  it('clears the marker when a dynamically registered client replaces the document URL', async () => {
+    // Left behind, the marker would make the registered client look like a document
+    // URL this hub published, and the next authorization would discard it.
+    findById.mockResolvedValue({
+      name: 'pcloud',
+      url: 'https://mcp.pcloud.com/mcp',
+      oauth: { clientId: documentUrl, clientIdIsMetadataDocument: true },
+    });
+
+    const registered = await persistClientCredentials('pcloud', { clientId: 'registered-client' });
+
+    expect(registered?.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+    expect(registered?.oauth.clientId).toBe('registered-client');
+  });
+
   it('persists a non-empty scopes array as before', async () => {
     const result = await persistClientCredentials('pcloud', {
       clientId: 'client-id',

@@ -3,12 +3,15 @@ import type { Tool } from '../types/index.js';
 export const MCP_APPS_EXTENSION_ID = 'io.modelcontextprotocol/ui';
 export const MCP_APPS_MIME_TYPE = 'text/html;profile=mcp-app';
 
-export const MCP_APPS_CAPABILITIES = {
-  experimental: {
-    [MCP_APPS_EXTENSION_ID]: {
-      mimeTypes: [MCP_APPS_MIME_TYPE],
-    },
+const createMcpAppsExtension = () => ({
+  [MCP_APPS_EXTENSION_ID]: {
+    mimeTypes: [MCP_APPS_MIME_TYPE],
   },
+});
+
+export const MCP_APPS_CAPABILITIES = {
+  extensions: createMcpAppsExtension(),
+  experimental: createMcpAppsExtension(),
 };
 
 const toRecord = (value: unknown): Record<string, unknown> | undefined => {
@@ -17,13 +20,17 @@ const toRecord = (value: unknown): Record<string, unknown> | undefined => {
     : undefined;
 };
 
+const hasUiExtensionMimeType = (scope: unknown): boolean => {
+  const mimeTypes = toRecord(toRecord(scope)?.[MCP_APPS_EXTENSION_ID])?.mimeTypes;
+  return Array.isArray(mimeTypes) && mimeTypes.includes(MCP_APPS_MIME_TYPE);
+};
+
 export const hasMcpAppsCapability = (capabilities: unknown): boolean => {
   const capabilityRecord = toRecord(capabilities);
-  const extension =
-    toRecord(capabilityRecord?.experimental)?.[MCP_APPS_EXTENSION_ID] ??
-    toRecord(capabilityRecord?.extensions)?.[MCP_APPS_EXTENSION_ID];
-  const mimeTypes = toRecord(extension)?.mimeTypes;
-  return Array.isArray(mimeTypes) && mimeTypes.includes(MCP_APPS_MIME_TYPE);
+  return (
+    hasUiExtensionMimeType(capabilityRecord?.extensions) ||
+    hasUiExtensionMimeType(capabilityRecord?.experimental)
+  );
 };
 
 export const isAppOnlyTool = (tool: Pick<Tool, '_meta'>): boolean => {

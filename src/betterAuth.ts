@@ -10,6 +10,9 @@ import {
 } from './services/betterAuthConfig.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConfigCache.js';
 import { logger } from './utils/logger.js';
+import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
+import { createOidcSignInDatabaseHooks } from './services/oidcSignInReconciler.js';
+import { ensureBetterAuthMappedUser } from './services/betterAuthSession.js';
 
 const resolveSystemConfig = () => {
   const cachedSystemConfig = getCachedSystemConfig();
@@ -58,12 +61,16 @@ if (
   process.env.OIDC_CLIENT_ID &&
   process.env.OIDC_CLIENT_SECRET
 ) {
+  const postLogoutRedirectURI = normalizeOidcLogoutRedirectUrl(
+    systemConfig?.auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl,
+  );
   plugins.push(
     genericOAuth({
       config: [
         {
           providerId: runtimeConfig.providers.oidc.providerId,
           discoveryUrl: runtimeConfig.providers.oidc.discoveryUrl,
+          postLogoutRedirectURI,
           clientId: process.env.OIDC_CLIENT_ID,
           clientSecret: process.env.OIDC_CLIENT_SECRET,
           scopes: runtimeConfig.providers.oidc.scopes,
@@ -149,9 +156,41 @@ const database = new PostgresDialect({
   pool,
 });
 
+const oidcDatabaseHooks =
+  registeredSsoProviders.includes('oidc') && process.env.OIDC_CLIENT_ID
+    ? createOidcSignInDatabaseHooks({
+        providerId: runtimeConfig.providers.oidc.providerId,
+        discoveryUrl: runtimeConfig.providers.oidc.discoveryUrl,
+        clientId: process.env.OIDC_CLIENT_ID,
+        loadIdentityAndAccount: async (betterAuthUserId, providerId) => {
+          const [userResult, accountResult] = await Promise.all([
+            pool.query<{ id: string; email: string | null; name: string | null }>(
+              'select id, email, name from "user" where id = $1 limit 1',
+              [betterAuthUserId],
+            ),
+            pool.query<{ accountId: string }>(
+              'select "accountId" from "account" where "userId" = $1 and "providerId" = $2 limit 1',
+              [betterAuthUserId, providerId],
+            ),
+          ]);
+          const userRow = userResult.rows[0];
+          const accountRow = accountResult.rows[0];
+          if (!userRow || !accountRow?.accountId) {
+            return null;
+          }
+          return {
+            user: userRow,
+            accountId: accountRow.accountId,
+          };
+        },
+        ensureMappedUser: ensureBetterAuthMappedUser,
+      })
+    : undefined;
+
 const authOptions: BetterAuthOptions = {
   baseURL,
   database,
+  ...(oidcDatabaseHooks ? { databaseHooks: oidcDatabaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
   emailAndPassword: {
     enabled: false,
   },

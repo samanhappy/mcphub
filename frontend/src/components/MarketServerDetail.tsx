@@ -27,7 +27,7 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
   const { auth } = useAuth();
   const installPermissionError = getServerConfigPermissionError(
     { type: 'stdio' },
-    auth.user?.isAdmin,
+    auth.user,
   );
   const [modalVisible, setModalVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);

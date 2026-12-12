@@ -4,6 +4,26 @@ import { ApiResponse, BearerKey, BearerKeyAccessType, BearerKeyKind } from '../t
 import { getBearerKeyDao, getGroupDao, getUserDao } from '../dao/index.js';
 import { logger } from '../utils/logger.js';
 import { maskBearerKey, toStoredToken } from '../utils/bearerKeyToken.js';
+import { parseBearerKeyExpiryInput } from '../utils/bearerKeyExpiry.js';
+import { recordAuditEvent } from '../services/auditService.js';
+import {
+  listVisiblePersonalKeyServers,
+  pinPersonalKeyServerId,
+} from '../services/personalKeyServerScope.js';
+
+const BEARER_KEY_AUDIT_FIELDS = new Set([
+  'name',
+  'enabled',
+  'kind',
+  'owner',
+  'accessType',
+  'allowedGroups',
+  'allowedServers',
+  'excludedGroups',
+  'excludedServers',
+  'expiresAt',
+  'token',
+]);
 
 const VALID_ACCESS_TYPES: BearerKeyAccessType[] = [
   'all',
@@ -12,6 +32,7 @@ const VALID_ACCESS_TYPES: BearerKeyAccessType[] = [
   'custom',
   'exclude',
 ];
+const UUID_REFERENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const normalizeStringList = (value: unknown): string[] | undefined =>
   Array.isArray(value)
@@ -31,6 +52,25 @@ const validateExcludedScope = (
     message: 'Exclude scope requires at least one excluded group or server',
   });
   return false;
+};
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+// Reject malformed fields so that, for example, enabled: "false" cannot be stored as a truthy value.
+const validateKeyFields = (
+  { name, enabled }: { name?: unknown; enabled?: unknown },
+  res: Response,
+): boolean => {
+  if (name !== undefined && !isNonEmptyString(name)) {
+    res.status(400).json({ success: false, message: 'Key name is required' });
+    return false;
+  }
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    res.status(400).json({ success: false, message: 'enabled must be a boolean' });
+    return false;
+  }
+  return true;
 };
 
 type AuthenticatedUser = {
@@ -61,17 +101,65 @@ const validateSystemScope = (
   return true;
 };
 
+const personalServerOptions = async (owner: string) => {
+  const user = await getUserDao().findByUsername(owner);
+  const servers = await listVisiblePersonalKeyServers(user ?? null);
+  return servers.map(({ id, name }) => ({ id, name }));
+};
+
+const resolvePersonalServers = async (
+  owner: string,
+  references: unknown,
+  res: Response,
+): Promise<string[] | undefined> => {
+  if (
+    !Array.isArray(references) ||
+    references.length === 0 ||
+    !references.every((reference) => typeof reference === 'string' && reference.trim())
+  ) {
+    res.status(400).json({ success: false, message: 'Select at least one allowed server' });
+    return;
+  }
+  const options = await personalServerOptions(owner);
+  const selected = new Map<string, { id: string; name: string }>();
+  for (const reference of references) {
+    const server =
+      options.find(({ id }) => id === reference) ??
+      (!UUID_REFERENCE.test(reference) && options.find(({ name }) => name === reference));
+    if (!server) {
+      res.status(400).json({ success: false, message: 'Allowed server is unavailable' });
+      return;
+    }
+    selected.set(server.id, server);
+  }
+  const ids: string[] = [];
+  for (const server of selected.values()) {
+    const id = await pinPersonalKeyServerId(server);
+    if (!id) {
+      res.status(400).json({ success: false, message: 'Allowed server is unavailable' });
+      return;
+    }
+    ids.push(id);
+  }
+  return ids;
+};
+
 const resolvePersonalScope = async (
   accessType: BearerKeyAccessType | undefined,
   allowedGroups: unknown,
+  allowedServers: unknown,
+  owner: string,
   res: Response,
 ): Promise<Partial<BearerKey> | undefined> => {
-  if (accessType !== 'all' && accessType !== 'groups') {
+  if (accessType !== 'all' && accessType !== 'groups' && accessType !== 'servers') {
     res
       .status(400)
-      .json({ success: false, message: 'Personal keys support only all or groups scope' });
+      .json({ success: false, message: 'Personal keys support all, groups or servers scope' });
     return;
   }
+  const serverIds =
+    accessType === 'servers' ? await resolvePersonalServers(owner, allowedServers, res) : [];
+  if (!serverIds) return;
   const groupIds = new Set<string>();
   if (accessType === 'groups') {
     if (
@@ -85,7 +173,7 @@ const resolvePersonalScope = async (
     const dao = getGroupDao();
     for (const reference of allowedGroups as string[]) {
       const group =
-        (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reference)
+        (UUID_REFERENCE.test(reference)
           ? await dao.findById(reference)
           : null) || (await dao.findByName(reference));
       if (!group) {
@@ -99,10 +187,32 @@ const resolvePersonalScope = async (
   return {
     accessType,
     allowedGroups: [...groupIds],
-    allowedServers: [],
+    allowedServers: serverIds,
     excludedGroups: [],
     excludedServers: [],
   };
+};
+
+export const getPersonalBearerKeyServerOptions = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const user = getAuthenticatedUser(req);
+    const owner = req.query.owner ?? user?.username;
+    if (
+      typeof owner !== 'string' ||
+      !user?.username ||
+      (owner !== user.username && !user.isAdmin)
+    ) {
+      res.status(403).json({ success: false, message: 'Forbidden' });
+      return;
+    }
+    res.json({ success: true, data: await personalServerOptions(owner) });
+  } catch (error) {
+    logger.error('Failed to list personal bearer key servers:', error);
+    res.status(500).json({ success: false, message: 'Failed to list personal bearer key servers' });
+  }
 };
 
 export const getBearerKeys = async (req: Request, res: Response): Promise<void> => {
@@ -146,10 +256,11 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
       excludedServers,
     } = req.body as Partial<BearerKey>;
 
-    if (!name || typeof name !== 'string') {
+    if (!isNonEmptyString(name)) {
       res.status(400).json({ success: false, message: 'Key name is required' });
       return;
     }
+    if (!validateKeyFields({ enabled }, res)) return;
 
     const kind: BearerKeyKind = user.isAdmin ? (requestedKind ?? 'system') : 'user';
     if (!['system', 'user'].includes(kind)) {
@@ -171,8 +282,14 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
 
     const resolvedAccessType = kind === 'user' && accessType === undefined ? 'all' : accessType;
     const personalScope =
-      kind === 'user'
-        ? await resolvePersonalScope(resolvedAccessType, allowedGroups, res)
+      kind === 'user' && resolvedOwner
+        ? await resolvePersonalScope(
+            resolvedAccessType,
+            allowedGroups,
+            allowedServers,
+            resolvedOwner,
+            res,
+          )
         : undefined;
     if (kind === 'user' && !personalScope) return;
     if (kind === 'system' && !validateSystemScope(resolvedAccessType, res)) {
@@ -194,6 +311,12 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
       return;
     }
 
+    const expiryResult = parseBearerKeyExpiryInput(req.body as Record<string, unknown>);
+    if (!expiryResult.ok) {
+      res.status(400).json({ success: false, message: expiryResult.message });
+      return;
+    }
+
     const key = await getBearerKeyDao().create({
       name: name.trim(),
       token: `mcphub_${randomBytes(32).toString('hex')}`,
@@ -205,7 +328,22 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
       allowedServers: kind === 'system' && Array.isArray(allowedServers) ? allowedServers : [],
       excludedGroups: resolvedExcludedGroups,
       excludedServers: resolvedExcludedServers,
+      ...(expiryResult.specified && expiryResult.expiresAt
+        ? { expiresAt: expiryResult.expiresAt }
+        : {}),
       ...personalScope,
+    });
+
+    await recordAuditEvent(req, {
+      action: 'key.create',
+      targetType: 'bearer_key',
+      targetId: key.id,
+      changedFields: Object.keys(req.body ?? {}),
+      changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
+      detail: {
+        kind: key.kind ?? 'system',
+        accessType: key.accessType,
+      },
     });
 
     const { tokenHash: _hash, ...created } = key;
@@ -243,18 +381,42 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
 
     const { name, enabled, accessType, allowedGroups, allowedServers, excludedGroups, excludedServers } =
       req.body as Partial<BearerKey>;
-    const updates: Partial<BearerKey> = {};
-    if (name !== undefined) updates.name = name;
-    if (enabled !== undefined) updates.enabled = enabled;
+    if (!validateKeyFields({ name, enabled }, res)) return;
+    const expiryResult = parseBearerKeyExpiryInput(req.body as Record<string, unknown>);
+    if (!expiryResult.ok) {
+      res.status(400).json({ success: false, message: expiryResult.message });
+      return;
+    }
 
-    if (existing.kind === 'user' && (accessType !== undefined || allowedGroups !== undefined)) {
-      const scope = await resolvePersonalScope(
-        accessType === undefined ? existing.accessType : accessType,
-        allowedGroups === undefined ? existing.allowedGroups : allowedGroups,
-        res,
-      );
-      if (!scope) return;
-      Object.assign(updates, scope);
+    const updates: Partial<BearerKey> = {};
+    if (name !== undefined) updates.name = name.trim();
+    if (enabled !== undefined) updates.enabled = enabled;
+    if (expiryResult.specified) {
+      updates.expiresAt = expiryResult.expiresAt;
+    }
+
+    if (existing.kind === 'user' && existing.owner) {
+      const resultingScope = accessType === undefined ? existing.accessType : accessType;
+      if (existing.accessType === 'servers' && resultingScope === 'servers') {
+        if (allowedServers !== undefined) {
+          const serverIds = await resolvePersonalServers(existing.owner, allowedServers, res);
+          if (!serverIds) return;
+          updates.allowedServers = serverIds;
+        }
+      } else if (
+        accessType !== undefined ||
+        (resultingScope === 'groups' && allowedGroups !== undefined)
+      ) {
+        const scope = await resolvePersonalScope(
+          resultingScope,
+          allowedGroups === undefined ? existing.allowedGroups : allowedGroups,
+          allowedServers,
+          existing.owner,
+          res,
+        );
+        if (!scope) return;
+        Object.assign(updates, scope);
+      }
     }
 
     if (existing.kind !== 'user' && user?.isAdmin) {
@@ -299,7 +461,22 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
     }
 
     const updated = await dao.update(id, updates);
-    res.json({ success: true, data: sanitizeKey(updated!) } satisfies ApiResponse);
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'Bearer key not found' });
+      return;
+    }
+    await recordAuditEvent(req, {
+      action: 'key.update',
+      targetType: 'bearer_key',
+      targetId: id,
+      changedFields: Object.keys(updates),
+      changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
+      detail: {
+        kind: existing.kind ?? 'system',
+        accessType: updated.accessType ?? existing.accessType,
+      },
+    });
+    res.json({ success: true, data: sanitizeKey(updated) } satisfies ApiResponse);
   } catch (error) {
     logger.error('Failed to update bearer key:', error);
     res.status(500).json({ success: false, message: 'Failed to update bearer key' });
@@ -324,12 +501,31 @@ export const resetBearerKey = async (req: Request, res: Response): Promise<void>
       res.status(403).json({ success: false, message: 'Forbidden' });
       return;
     }
+    const expiryResult = parseBearerKeyExpiryInput(req.body as Record<string, unknown> | undefined);
+    if (!expiryResult.ok) {
+      res.status(400).json({ success: false, message: expiryResult.message });
+      return;
+    }
     const token = `mcphub_${randomBytes(32).toString('hex')}`;
-    const updated = await dao.update(id, { ...toStoredToken(token), token: undefined });
+    const updated = await dao.update(id, {
+      ...toStoredToken(token),
+      token: undefined,
+      ...(expiryResult.specified ? { expiresAt: expiryResult.expiresAt } : {}),
+    });
     if (!updated) {
       res.status(404).json({ success: false, message: 'Bearer key not found' });
       return;
     }
+    await recordAuditEvent(req, {
+      action: 'key.reset',
+      targetType: 'bearer_key',
+      targetId: id,
+      changedFields: expiryResult.specified ? ['token', 'expiresAt'] : ['token'],
+      changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
+      detail: {
+        kind: existing.kind ?? 'system',
+      },
+    });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, data: { ...sanitizeKey(updated), token } } satisfies ApiResponse);
   } catch (error) {
@@ -358,7 +554,19 @@ export const deleteBearerKey = async (req: Request, res: Response): Promise<void
       return;
     }
 
-    await dao.delete(id);
+    const deleted = await dao.delete(id);
+    if (!deleted) {
+      res.status(404).json({ success: false, message: 'Bearer key not found' });
+      return;
+    }
+    await recordAuditEvent(req, {
+      action: 'key.delete',
+      targetType: 'bearer_key',
+      targetId: id,
+      detail: {
+        kind: existing.kind ?? 'system',
+      },
+    });
     res.json({ success: true } satisfies ApiResponse);
   } catch (error) {
     logger.error('Failed to delete bearer key:', error);

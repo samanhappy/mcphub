@@ -3,7 +3,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 const mockConfig = jest.fn();
 const mockServer = jest.fn();
 const mockGenerate = jest.fn();
-jest.mock('../../src/utils/smartRouting.js', () => ({ getSmartRoutingConfig: mockConfig }));
+jest.mock('../../src/utils/smartRouting.js', () => ({
+  ...jest.requireActual('../../src/utils/smartRouting.js'),
+  getSmartRoutingConfig: mockConfig,
+}));
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: () => ({ findById: mockServer }),
 }));
@@ -16,6 +19,7 @@ jest.mock('openai', () => ({
 }));
 
 import { initializeDatabase, closeDatabase, getAppDataSource } from '../../src/db/connection.js';
+import { VectorEmbeddingRepository } from '../../src/db/repositories/VectorEmbeddingRepository.js';
 import {
   saveToolsAsVectorEmbeddings,
   removeServerToolEmbeddings,
@@ -150,5 +154,31 @@ dbSuite('embedding mutation ordering with real PostgreSQL/pgvector (#703)', () =
       "SELECT format_type(atttypid, atttypmod) AS type FROM pg_attribute WHERE attrelid = 'vector_embeddings'::regclass AND attname = 'embedding'",
     );
     expect(column.type).toBe('vector(3)');
+  });
+
+  test('searches only the requested model with mixed embedding dimensions', async () => {
+    const source = getAppDataSource();
+    await source.query('DROP INDEX IF EXISTS idx_vector_embeddings_embedding');
+    await source.query('ALTER TABLE vector_embeddings ALTER COLUMN embedding TYPE vector');
+    const repo = new VectorEmbeddingRepository();
+    try {
+      await repo.saveEmbedding('tool', 'demo:current', 'current', [1, 0, 0], {}, 'current');
+      await repo.saveEmbedding('tool', 'demo:old', 'old', [1, 0], {}, 'old');
+      await repo.saveEmbedding('tool', 'demo:other', 'other', [1, 0, 0], {}, 'other');
+      const results = await repo.searchSimilar(
+        [1, 0, 0],
+        10,
+        0.1,
+        ['tool'],
+        undefined,
+        undefined,
+        'current',
+      );
+      expect(results.map(({ embedding }) => embedding.content_id)).toEqual(['demo:current']);
+      expect(results[0].similarity).toBeCloseTo(1);
+    } finally {
+      await source.query('TRUNCATE vector_embeddings');
+      await source.query('ALTER TABLE vector_embeddings ALTER COLUMN embedding TYPE vector(3)');
+    }
   });
 });

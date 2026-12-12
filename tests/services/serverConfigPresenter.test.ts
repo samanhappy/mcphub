@@ -80,14 +80,23 @@ describe('serverConfigPresenter (#1036 Phase 1)', () => {
   });
 
   describe('presentServerForPrincipal', () => {
-    it('returns a full deep copy to admins and owners without mutating the input', () => {
-      const raw = buildRawServerConfig();
+    it('returns only opted-in values to config readers without mutating the input', () => {
+      const raw = {
+        ...buildRawServerConfig(),
+        headers: { Authorization: SENTINELS[0], Accept: 'application/json' },
+        visibleValues: { headers: ['Accept'] },
+      };
       const snapshot = JSON.stringify(raw);
 
       const presented = presentServerForPrincipal(raw, bob);
 
       expect(presented.view).toBe('full');
-      expect(presented.data).toEqual(raw);
+      expect(presented.data).toMatchObject({
+        env: {},
+        headers: { Accept: 'application/json' },
+        hiddenValues: { env: ['UPSTREAM_API_KEY'], headers: ['Authorization'] },
+      });
+      expect(presentServerForPrincipal(raw, admin).data).toEqual(presented.data);
       expect(JSON.stringify(raw)).toBe(snapshot);
       // Deep copy: mutating the presented data must not touch the source
       (presented.data as Record<string, unknown>).description = 'tampered';
@@ -119,6 +128,20 @@ describe('serverConfigPresenter (#1036 Phase 1)', () => {
       const presented = presentServerForPrincipal(raw, alice);
 
       expect((presented.data as Record<string, unknown>).tags).toEqual(['search', 'prod']);
+    });
+
+    it('keeps repository and documentation links in the shared-user view (#1495)', () => {
+      const raw = {
+        ...buildRawServerConfig(),
+        repositoryUrl: 'https://github.com/owner/repo',
+        documentationUrl: 'https://docs.example.com',
+      };
+
+      const presented = presentServerForPrincipal(raw, alice);
+
+      const data = presented.data as Record<string, unknown>;
+      expect(data.repositoryUrl).toBe('https://github.com/owner/repo');
+      expect(data.documentationUrl).toBe('https://docs.example.com');
     });
 
     it('withholds url, command and every other raw config field from shared users', () => {

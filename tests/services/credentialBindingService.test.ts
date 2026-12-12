@@ -399,6 +399,64 @@ test('injects literal personal headers and excludes passthrough overrides case-i
   ).rejects.toThrow();
 });
 
+test('adds a declared header prefix unless the bound value already carries it', async () => {
+  const config: ServerConfig = {
+    type: 'streamable-http',
+    credentialTemplate: [
+      { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+      { target: 'headers', name: 'X-Token', prefix: 'Token=' },
+    ],
+  };
+  await saveCredentialBinding('http', 'alice', config, {
+    'headers.Authorization': 'squ_alice',
+    'headers.X-Token': 'plain',
+  });
+  await saveCredentialBinding('http', 'bob', config, {
+    'headers.Authorization': 'bearer squ_bob',
+    'headers.X-Token': 'Token=already',
+  });
+  expect((await resolveCredentialBinding('http', 'alice', config)).config.headers).toEqual({
+    Authorization: 'Bearer squ_alice',
+    'X-Token': 'Token=plain',
+  });
+  expect((await resolveCredentialBinding('http', 'bob', config)).config.headers).toEqual({
+    Authorization: 'bearer squ_bob',
+    'X-Token': 'Token=already',
+  });
+  // The binding stores the values as entered; the prefix is applied only when resolving.
+  expect((await getCredentialBindingStatus('http', 'alice', config, true)).valuePreviews).toEqual({
+    'headers.Authorization': '••••lice',
+    'headers.X-Token': '••••in',
+  });
+});
+
+test('accepts a prefix only on header slots and only as visible ASCII', () => {
+  const http = (slot: object) =>
+    validateCredentialTemplate({
+      type: 'streamable-http',
+      credentialTemplate: [{ target: 'headers', name: 'Authorization', ...slot } as never],
+    });
+  expect(http({ prefix: 'Bearer ' })).toEqual([
+    { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+  ]);
+  for (const prefix of ['', ' Bearer', 'Bearer\r\n', 'Bé ', 'x'.repeat(65), 42]) {
+    expect(() => http({ prefix })).toThrow('Invalid credential slot');
+  }
+  expect(() =>
+    validateCredentialTemplate({
+      ...stdio,
+      credentialTemplate: [{ target: 'env', name: 'KEY', prefix: 'Bearer ' }],
+    }),
+  ).toThrow('Invalid credential slot');
+  expect(() =>
+    validateCredentialTemplate({
+      type: 'streamable-http',
+      url: 'https://{{url.region}}.example.com/mcp',
+      credentialTemplate: [{ target: 'url', name: 'region', allowed: ['eu'], prefix: 'x' }],
+    }),
+  ).toThrow('Invalid credential slot');
+});
+
 test('rejects values embedded in templates, duplicate headers, and wrong transport slots', () => {
   const http = {
     type: 'sse' as const,

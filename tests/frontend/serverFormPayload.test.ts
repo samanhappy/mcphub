@@ -2,6 +2,31 @@ import type { ServerFormData } from '../../frontend/src/types';
 import { buildServerPayload } from '../../frontend/src/utils/serverFormPayload';
 
 describe('buildServerPayload', () => {
+  it('sends keep, replace and remove metadata without echoing saved values', () => {
+    const { config } = buildServerPayload({
+      formData: {
+        name: 'remote', url: 'https://example.com/mcp', command: '', arguments: '',
+        env: [], headers: [],
+      },
+      serverType: 'streamable-http',
+      envVars: [{ key: 'SECRET', value: '', retain: true }],
+      headerVars: [
+        { key: 'Accept', value: 'application/json', visible: true, retain: true },
+        { key: 'X-Empty', value: '' },
+      ],
+      originalKeys: { env: ['SECRET'], headers: ['Accept', 'X-Remove'] },
+    });
+
+    expect(config).toMatchObject({
+      env: {},
+      headers: { 'X-Empty': '' },
+      visibleValues: { headers: ['Accept'] },
+      retainValues: { env: ['SECRET'], headers: ['Accept'] },
+      removeValues: { env: [], headers: ['X-Remove'] },
+    });
+    expect(config.headers).not.toHaveProperty('Accept');
+  });
+
   it('preserves args credential targets and placeholders when editing stdio servers', () => {
     const credentialTemplate: ServerFormData['credentialTemplate'] = [
       { target: 'env', name: 'ENV_KEY' },
@@ -24,6 +49,31 @@ describe('buildServerPayload', () => {
     });
     expect(payload.config.credentialTemplate).toEqual(credentialTemplate);
     expect(payload.config.args).toEqual(['--key={{args.API_KEY}}']);
+  });
+  it('sends a header slot prefix and drops empty or inapplicable prefixes', () => {
+    const payload = buildServerPayload({
+      formData: {
+        name: 'remote',
+        url: 'https://example.com/mcp',
+        command: '',
+        arguments: '',
+        env: [],
+        headers: [],
+        credentialTemplate: [
+          { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+          { target: 'headers', name: 'X-Key', prefix: '' },
+          { target: 'url', name: 'region', allowed: ['eu'], prefix: 'stale' },
+        ],
+      },
+      serverType: 'streamable-http',
+      envVars: [],
+      headerVars: [],
+    });
+    expect(JSON.parse(JSON.stringify(payload.config.credentialTemplate))).toEqual([
+      { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+      { target: 'headers', name: 'X-Key' },
+      { target: 'url', name: 'region', allowed: ['eu'] },
+    ]);
   });
   it('preserves stdio argument boundaries, empty values, and literal shell syntax', () => {
     const args = [
@@ -302,6 +352,22 @@ describe('buildServerPayload', () => {
       passthroughHeaders: '',
     },
   });
+
+  it.each(['shared', 'personal'] as const)(
+    'saves %s OAuth authorization parameters',
+    (identityMode) => {
+      const authorizationParams = { access_type: 'offline', prompt: 'consent' };
+      const build = (params: Record<string, string>) =>
+        buildServerPayload({
+          formData: buildSseForm({ identityMode, authorizationParams: params }),
+          serverType: 'sse',
+          envVars: [],
+          headerVars: [],
+        }).config.oauth;
+      expect(build(authorizationParams)).toMatchObject({ identityMode, authorizationParams });
+      expect(build({})).not.toHaveProperty('authorizationParams');
+    },
+  );
 
   it('uses personal OAuth for OpenAPI calls and keeps the specification auth separate', () => {
     const formData = buildSseForm({
@@ -628,6 +694,46 @@ test('round-trips stored tools and staging so an edit cannot silently drop them 
 
   expect(payload.config.tools).toEqual(tools);
   expect(payload.config.staging).toEqual(staging);
+});
+
+describe('buildServerPayload metadata links (#1495)', () => {
+  const formData = {
+    name: 'mongo',
+    url: '',
+    command: 'npx',
+    arguments: '',
+    args: ['-y', 'mongo-mcp'],
+    env: [],
+    headers: [],
+  } as ServerFormData;
+
+  it('sends trimmed repository and documentation links', () => {
+    const payload = buildServerPayload({
+      formData: {
+        ...formData,
+        repositoryUrl: '  https://github.com/owner/repo  ',
+        documentationUrl: 'https://docs.example.com',
+      },
+      serverType: 'stdio',
+      envVars: [],
+      headerVars: [],
+    });
+
+    expect(payload.config.repositoryUrl).toBe('https://github.com/owner/repo');
+    expect(payload.config.documentationUrl).toBe('https://docs.example.com');
+  });
+
+  it('clears links that were removed in the form', () => {
+    const payload = buildServerPayload({
+      formData: { ...formData, repositoryUrl: '', documentationUrl: '   ' },
+      serverType: 'stdio',
+      envVars: [],
+      headerVars: [],
+    });
+
+    expect(payload.config.repositoryUrl).toBeUndefined();
+    expect(payload.config.documentationUrl).toBeUndefined();
+  });
 });
 
 describe('buildServerPayload tags (#1506)', () => {

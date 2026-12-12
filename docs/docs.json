@@ -29,13 +29,19 @@
               "features/per-user-credentials",
               "features/group-management",
               "features/smart-routing",
+              "features/code-mode",
               "features/file-staging",
               "features/mcp-apps",
               "features/skills",
               "features/oauth",
               "features/authentication",
+              "features/rbac",
+              "features/identity-federation",
+              "features/identity-federation-keycloak",
+              "features/identity-federation-casdoor",
               "features/monitoring",
-              "features/cli"
+              "features/cli",
+              "features/admin-mcp"
             ]
           },
           {
@@ -80,13 +86,19 @@
               "zh/features/per-user-credentials",
               "zh/features/group-management",
               "zh/features/smart-routing",
+              "zh/features/code-mode",
               "zh/features/file-staging",
               "zh/features/mcp-apps",
               "zh/features/skills",
               "zh/features/oauth",
               "zh/features/authentication",
+              "zh/features/rbac",
+              "zh/features/identity-federation",
+              "zh/features/identity-federation-keycloak",
+              "zh/features/identity-federation-casdoor",
               "zh/features/monitoring",
-              "zh/features/cli"
+              "zh/features/cli",
+              "zh/features/admin-mcp"
             ]
           },
           {
@@ -131,6 +143,7 @@
               "api-reference/prompts",
               "api-reference/auth",
               "api-reference/logs",
+              "api-reference/audit",
               "api-reference/config",
               "api-reference/system"
             ]
@@ -165,6 +178,7 @@
               "zh/api-reference/prompts",
               "zh/api-reference/auth",
               "zh/api-reference/logs",
+              "zh/api-reference/audit",
               "zh/api-reference/config",
               "zh/api-reference/system"
             ]
@@ -185,6 +199,10 @@
       {
         "label": "Demo",
         "href": "https://demo.mcphub.app"
+      },
+      {
+        "label": "Enterprise",
+        "href": "https://mcphub.app/pricing"
       }
     ],
     "primary": {
