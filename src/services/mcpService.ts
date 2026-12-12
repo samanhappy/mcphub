@@ -2248,7 +2248,8 @@ export const createTransportFromConfig = async (
         ? conf.headers
         : replaceEnvVars(conf.headers, env)
       : {};
-    const baseFetch = createAbortIsolatingFetch(createFetchWithProxy(getProxyConfigFromEnv(env)));
+    // The patched HTTP transport isolates each signal through body completion.
+    const baseFetch = createFetchWithProxy(getProxyConfigFromEnv(env));
     const requestAwareFetch = createRedirectValidatingFetch(
       createRequestContextAwareFetch(baseFetch, conf.passthroughHeaders),
       allowInternal,
