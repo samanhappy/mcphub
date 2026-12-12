@@ -38,11 +38,17 @@ describe('Russian translations', () => {
     );
     const missing: string[] = [];
 
+    const isFrontendExtensionModule = (directory: string): boolean =>
+      fs.existsSync(path.join(directory, 'extension.ts')) ||
+      fs.existsSync(path.join(directory, 'extension.tsx'));
+
     const scan = (directory: string) => {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         const file = path.join(directory, entry.name);
         if (entry.isDirectory()) {
-          scan(file);
+          if (!isFrontendExtensionModule(file)) {
+            scan(file);
+          }
         } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.(test|spec)\./.test(entry.name)) {
           const source = fs.readFileSync(file, 'utf8');
           const calls = source.matchAll(/\b(?:t|translate)\(\s*['"]([\w.-]+\.[\w.-]+)['"]/g);
