@@ -15,7 +15,11 @@ import {
   getMcpEventsManagement,
   receiveMcpEventRelay,
 } from '../../src/controllers/mcpEventsController.js';
-import { clearMcpEventSubscriptions } from '../../src/services/mcpEventsService.js';
+import {
+  parseMcpEventsSettings,
+  defaultMcpEventsSettings,
+  clearMcpEventSubscriptions,
+} from '../../src/services/mcpEventsService.js';
 import { z } from 'zod';
 import { clearSettingsCache } from '../../src/config/index.js';
 import {
@@ -393,7 +397,7 @@ describe('MCPHub direct delivery prototype', () => {
     ) => number | Promise<number>,
     beforeGrant?: (token: string) => Promise<void>,
     beforeCancel?: () => Promise<void>,
-    relay: boolean | 'chatgpt' = false,
+    relay: boolean | 'chatgpt' | 'stream' = false,
   ) => {
     const receiver = express();
     receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
@@ -432,7 +436,9 @@ describe('MCPHub direct delivery prototype', () => {
             authorizationUrl: '',
             serverIds: [],
             relayUrl: relayAddress,
-            relayServerIds: [serverId],
+            relayServerIds: relay === 'stream' ? [] : [serverId],
+            streamServerIds: relay === 'stream' ? [serverId] : [],
+            bridgeServerIds: relay === 'stream' ? [serverId] : [],
             callbackOrigins: [new URL(relayReceiver).origin, 'https://127.0.0.1'],
             chatgptCallbackOrigins: relay === 'chatgpt' ? [new URL(relayReceiver).origin] : [],
           },
@@ -492,9 +498,42 @@ describe('MCPHub direct delivery prototype', () => {
       relay ? baseUrl : undefined,
     );
     upstreamHandler = upstream.handler;
+    const streamRequests: Record<string, unknown>[] = [];
+    const streams = new Map<string, express.Response>();
     const upstreamApp = express();
     upstreamApp.post('/mcp', express.text({ type: 'application/json' }), async (req, res) => {
-      const { method, params } = JSON.parse(req.body);
+      const { method, params, id } = JSON.parse(req.body);
+      if (relay === 'stream' && method === 'events/stream') {
+        if (req.get('mcp-name') !== eventName || req.get('mcp-param-region') !== 'seoul') {
+          res.sendStatus(400);
+          return;
+        }
+        streamRequests.push(params);
+        streams.set(id, res);
+        res.once('close', () => streams.delete(id));
+        res.type('text/event-stream');
+        const send = (kind: string, body: object) =>
+          res.write(
+            'event: message\ndata: ' +
+              JSON.stringify({
+                jsonrpc: '2.0',
+                method: 'notifications/events/' + kind,
+                params: { ...body, _meta: { 'io.modelcontextprotocol/subscriptionId': id } },
+              }).replace(/</g, '\\u003c') +
+              '\n\n',
+          );
+        send('active', { heartbeatMs: 30000, cursor: null, truncated: false });
+        const occurrence = {
+          name: eventName,
+          eventId: 'evt_1',
+          data: { message: 'hello' },
+          timestamp: new Date().toISOString(),
+          cursor: 'c1',
+        };
+        send('event', occurrence);
+        send('event', occurrence);
+        return;
+      }
       if (relay && (method === 'events/subscribe' || method === 'events/unsubscribe')) {
         if (
           req.get('mcp-name') !== params.name ||
@@ -518,6 +557,12 @@ describe('MCPHub direct delivery prototype', () => {
           body: req.body,
         }),
       );
+      if (relay === 'stream' && method === 'events/list') {
+        const body = await result.json();
+        body.result.events[0].delivery = ['push'];
+        res.json(body);
+        return;
+      }
       res
         .status(result.status)
         .type('application/json')
@@ -563,6 +608,8 @@ describe('MCPHub direct delivery prototype', () => {
       },
     };
     return {
+      streams,
+      streamRequests,
       baseUrl,
       hubUrl,
       params,
@@ -572,6 +619,121 @@ describe('MCPHub direct delivery prototype', () => {
       subscribe: () => rpc(hubUrl, 'events/subscribe', params, bearer),
     };
   };
+
+  it('allows push without a callback but requires an allowed origin for bridging', () => {
+    const push = { ...defaultMcpEventsSettings, enabled: true, streamServerIds: [serverId] };
+    expect(parseMcpEventsSettings(push).success).toBe(true);
+    expect(parseMcpEventsSettings({ ...push, bridgeServerIds: [serverId] }).success).toBe(false);
+    expect(
+      parseMcpEventsSettings({
+        ...push,
+        callbackOrigins: ['https://example.org'],
+        bridgeServerIds: ['other'],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('resumes from the delivered cursor and stops when the dashboard revokes the stream', async () => {
+    const deliveries: unknown[] = [];
+    const { streams, streamRequests, baseUrl, subscribe } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return 204;
+      },
+      undefined,
+      undefined,
+      'stream',
+    );
+    const { result } = await (await subscribe()).json();
+    const admin = { headers: { 'x-test-admin': 'true' } };
+    const subscriptions = async () =>
+      (await (await fetch(baseUrl + '/management', admin)).json()).data.subscriptions;
+    expect(await subscriptions()).toMatchObject([{ id: result.id, delivery: 'webhook' }]);
+    expect(streamRequests[0]).toMatchObject({
+      cursor: 'relay-cursor',
+      name: eventName,
+      arguments: { region: 'seoul' },
+    });
+    expect(streamRequests[0]).not.toHaveProperty('delivery');
+    for (let i = 0; i < 50 && !deliveries.length; i++) await new Promise((r) => setTimeout(r, 20));
+    streams.values().next().value!.end();
+    for (let i = 0; i < 100 && streamRequests.length < 2; i++)
+      await new Promise((r) => setTimeout(r, 20));
+    expect(streamRequests[1]).toMatchObject({ cursor: 'c1' });
+    const response = await fetch(baseUrl + '/management/' + result.id, {
+      ...admin,
+      method: 'DELETE',
+    });
+    await response.text();
+    for (let i = 0; i < 50 && streams.size; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(streams.size).toBe(0);
+    expect(await subscriptions()).toEqual([]);
+    expect(deliveries).toHaveLength(1);
+    expect((await (await subscribe()).json()).error).toBeDefined();
+  });
+
+  it('rechecks the bearer key before retrying a stream-backed webhook', async () => {
+    const deliveries: unknown[] = [];
+    const { streams, subscribe } = await startPrototype(
+      async (event) => {
+        deliveries.push(event);
+        await getBearerKeyDao().update(keyId, { enabled: false });
+        return 503;
+      },
+      undefined,
+      undefined,
+      'stream',
+    );
+    expect((await (await subscribe()).json()).result.id).toBeDefined();
+    for (let i = 0; i < 80 && streams.size; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(streams.size).toBe(0);
+    expect(deliveries).toHaveLength(1);
+  });
+
+  it('isolates simultaneous push and signed webhook subscriptions to a push-only upstream', async () => {
+    const deliveries: unknown[] = [];
+    const { streams, hubUrl, params, subscribe } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return deliveries.length === 1 ? 503 : 204;
+      },
+      undefined,
+      undefined,
+      'stream',
+    );
+    const list = await rpc(hubUrl, 'events/list', {}, bearer);
+    expect((await list.json()).result.events[0].delivery).toEqual(['push', 'webhook']);
+    const reply = await (await subscribe()).json();
+    expect(reply).toHaveProperty('result.id');
+    const response = await rpc(
+      hubUrl,
+      'events/stream',
+      { name: eventName, arguments: params.arguments },
+      bearer,
+    );
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const reader = response.body!.getReader();
+    let body = '';
+    while (!body.includes('evt_1')) {
+      const part = await reader.read();
+      if (part.done) break;
+      body += new TextDecoder().decode(part.value);
+    }
+    expect(body).toContain('notifications/events/active');
+    expect(body).toContain('"io.modelcontextprotocol/subscriptionId":1');
+    expect(body).toContain('evt_1');
+    expect(streams.size).toBe(2);
+    await reader.cancel();
+    for (let i = 0; i < 80 && (streams.size !== 1 || deliveries.length < 2); i++)
+      await new Promise((r) => setTimeout(r, 20));
+    expect(streams.size).toBe(1);
+    expect(deliveries).toHaveLength(2);
+    expect(deliveries[0]).toEqual(deliveries[1]);
+    expect(deliveries[0]).toMatchObject({ eventId: 'evt_1', subscriptionId: reply.result.id });
+    await (await rpc(hubUrl, 'events/unsubscribe', params, bearer)).text();
+    for (let i = 0; i < 50 && streams.size; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(streams.size).toBe(0);
+  });
 
   it('subscribes through MCPHub, receives a signed event, and stops after the key is disabled', async () => {
     const deliveries: unknown[] = [];
