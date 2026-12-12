@@ -128,6 +128,11 @@ export const mcpConnectionRateLimiter = createStandardRateLimiter({
   max: envLimit('MCP_RATE_LIMIT_MAX', 480),
 });
 
+export const mcpEventDeliveryRateLimiter = createStandardRateLimiter({
+  windowMs: MINUTE_1,
+  max: 600,
+});
+
 // Staged downloads are one-time tokens fetched by MCP clients; they must not
 // consume the MCP connection budget (a burst of downloads would then throttle
 // tool calls) nor be unlimited.

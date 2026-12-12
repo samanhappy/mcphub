@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
@@ -48,6 +48,7 @@ import {
   getBearerTokenFromHeaders,
   getForwardAuthTokenFromHeaders,
   parseBearerAuthorization,
+  resolveBearerAuthHeaderName,
 } from '../utils/bearerAuth.js';
 import {
   HostedAuthUnavailableError,
@@ -56,6 +57,7 @@ import {
 } from './hostedAuthService.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
 import { isHostedModeEnabled } from './hostedMode.js';
+import type { McpEventsPrincipal, McpEventsRequestAuthorization } from './mcpEventsService.js';
 import { authenticateForwardAuthToken } from './forwardAuthService.js';
 import { authenticateInboundIdentity } from './inboundIdentity.js';
 import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
@@ -134,11 +136,23 @@ const getModernMcpNodeHandler = (): ReturnType<typeof toNodeHandler> => {
       },
     },
   );
-  modernMcpNodeHandler = toNodeHandler(modernMcpHandler, {
-    onerror: (error) => {
-      logger.error('[MCP 2026] Node adapter error:', error);
+  const { fetch } = modernMcpHandler;
+  modernMcpNodeHandler = toNodeHandler(
+    {
+      fetch: async (request, options) => {
+        const response = await fetch(request, options);
+        const events = RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
+        return events?.headerMismatch && response.status === 200
+          ? new globalThis.Response(response.body, { status: 400, headers: response.headers })
+          : response;
+      },
     },
-  });
+    {
+      onerror: (error) => {
+        logger.error('[MCP 2026] Node adapter error:', error);
+      },
+    },
+  );
 
   return modernMcpNodeHandler;
 };
@@ -999,6 +1013,85 @@ const attachUserContextFromBearer = (result: BearerAuthResult, res: Response): v
   res.on('close', cleanup);
 };
 
+// Event grants are process-local. Key the identity derivation so subscription IDs
+// cannot be used to guess a subscriber's credentials offline.
+const eventsPrincipalKey = randomBytes(32);
+
+const eventsPrincipal = (
+  result: BearerAuthResult,
+  token: string,
+): McpEventsPrincipal | undefined => {
+  if (!result.valid) return undefined;
+  const { authMethod, keyId, user, verifiedActor, allowedServerNames, excludedServerNames } =
+    result;
+  let identity: string[];
+  if (authMethod === 'oauth_server' && user && verifiedActor?.type === 'oauth_client') {
+    identity = [authMethod, user.id ?? user.username, verifiedActor.id];
+  } else if ((authMethod === 'bearer_key_system' || authMethod === 'bearer_key_user') && keyId) {
+    identity = [authMethod, keyId, token];
+  } else {
+    return undefined;
+  }
+  return {
+    id: Buffer.from(
+      hkdfSync(
+        'sha256',
+        eventsPrincipalKey,
+        JSON.stringify(identity),
+        'mcphub:events-principal:v1',
+        32,
+      ),
+    ).toString('hex'),
+    user,
+    allowedServerNames,
+    excludedServerNames,
+  };
+};
+
+function createEventsAuthorization(
+  req: Request,
+  headers: Headers,
+  original: BearerAuthResult,
+  settings: SystemConfig,
+): McpEventsRequestAuthorization | undefined {
+  if (
+    !settings.routing?.events?.enabled ||
+    settings.routing.enableBearerAuth === false ||
+    !req.params.group
+  ) {
+    return undefined;
+  }
+  const token = getBearerTokenFromHeaders(req.headers, settings);
+  if (!token) return undefined;
+  const principal = eventsPrincipal(original, token);
+  if (!principal) return undefined;
+  const header = resolveBearerAuthHeaderName(settings).toLowerCase();
+  // Retain only the original credential and route data, never the HTTP request or subscription body.
+  const authorizationRequest = {
+    headers: { [header]: req.headers[header], host: req.headers.host },
+    params: { ...req.params },
+    protocol: req.protocol,
+    originalUrl: req.originalUrl.split('?')[0],
+  } as Request;
+  return {
+    principal,
+    headers,
+    recheck: async (groupId) => {
+      const current = await getSystemConfigDao().get();
+      if (!current.routing?.events?.enabled || current.routing.enableBearerAuth === false)
+        return undefined;
+      const group = authorizationRequest.params.group;
+      if (current.routing.enableGroupNameRoute === false && group !== groupId) return undefined;
+      const resolvedGroup = await findBearerScopeGroup(group);
+      if (resolvedGroup?.id !== groupId) return undefined;
+      const result = await validateBearerAuth(authorizationRequest, resolvedGroup, {
+        stateless: true,
+      });
+      return eventsPrincipal(result, token);
+    },
+  };
+}
+
 const escapeHeaderValue = (value: string): string => {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 };
@@ -1399,6 +1492,13 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
 
       const context = requestContextService.getRequestContext()!;
       context.stateless = true;
+      if (systemConfig)
+        context.eventsAuthorization = createEventsAuthorization(
+          req,
+          webRequest.headers,
+          bearerAuthResult,
+          systemConfig,
+        );
       context.requestScopedGrants = bearerAuthResult.requestScopedGrants;
       context.sessionId = undefined;
       const requestMeta = (Array.isArray(req.body) ? req.body[0] : req.body)?.params?._meta;
