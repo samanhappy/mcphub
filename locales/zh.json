@@ -2162,5 +2162,27 @@
     "insecureContext": "通行密钥要求通过域名以 HTTPS（或 localhost）访问控制台。",
     "unsupported": "此浏览器不支持通行密钥。",
     "unavailable": "此部署仅允许单点登录，因此无法使用通行密钥。"
+  },
+  "userGroups": {
+    "title": "用户组",
+    "countLabel": "个用户组",
+    "add": "新建用户组",
+    "empty": "暂无用户组",
+    "name": "名称",
+    "description": "描述",
+    "members": "成员数",
+    "manageMembers": "成员管理",
+    "createTitle": "新建用户组",
+    "editTitle": "编辑用户组",
+    "membersModalTitle": "管理成员 — {{name}}",
+    "membersModalHint": "勾选该用户组的手动成员。外部同步的成员来源将以标签展示并自动保留。",
+    "confirmDelete": "删除用户组",
+    "deleteWarning": "确定要删除用户组 \"{{name}}\" 吗？该组将从用户和共享资源中移除。",
+    "nameRequired": "请输入用户组名称",
+    "fetchError": "获取用户组列表失败",
+    "saveError": "保存用户组失败",
+    "deleteError": "删除用户组失败",
+    "membersFetchError": "获取用户组成员失败",
+    "membersSaveError": "保存用户组成员失败"
   }
 }

@@ -2166,5 +2166,27 @@
     "insecureContext": "Las llaves de acceso requieren abrir el panel por su nombre de dominio mediante HTTPS (o en localhost).",
     "unsupported": "Este navegador no admite llaves de acceso.",
     "unavailable": "Las llaves de acceso no están disponibles porque esta instalación solo permite el inicio de sesión único."
+  },
+  "userGroups": {
+    "title": "Grupos de usuarios",
+    "countLabel": "grupos de usuarios",
+    "add": "Añadir grupo de usuarios",
+    "empty": "Aún no hay grupos de usuarios",
+    "name": "Nombre",
+    "description": "Descripción",
+    "members": "Miembros",
+    "manageMembers": "Miembros",
+    "createTitle": "Crear grupo de usuarios",
+    "editTitle": "Editar grupo de usuarios",
+    "membersModalTitle": "Gestionar miembros — {{name}}",
+    "membersModalHint": "Selecciona miembros manuales para este grupo. Las membresías sincronizadas externamente se muestran como etiquetas y se conservan automáticamente.",
+    "confirmDelete": "Eliminar grupo de usuarios",
+    "deleteWarning": "¿Seguro que deseas eliminar el grupo de usuarios \"{{name}}\"? Se quitará de los usuarios y recursos compartidos.",
+    "nameRequired": "El nombre del grupo de usuarios es obligatorio",
+    "fetchError": "No se pudieron obtener los grupos de usuarios",
+    "saveError": "No se pudo guardar el grupo de usuarios",
+    "deleteError": "No se pudo eliminar el grupo de usuarios",
+    "membersFetchError": "No se pudieron obtener los miembros del grupo",
+    "membersSaveError": "No se pudieron guardar los miembros del grupo"
   }
 }

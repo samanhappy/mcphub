@@ -636,6 +636,22 @@ export interface ApiResponse<T = any> {
   errors?: string[];
 }
 
+export interface UserGroupSummary {
+  id: string;
+  name: string;
+  description?: string;
+  memberCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
+}
+
 // Bearer authentication key configuration (frontend view model)
 export type BearerKeyAccessType = 'all' | 'groups' | 'servers' | 'custom' | 'exclude';
 export type BearerKeyKind = 'system' | 'user';

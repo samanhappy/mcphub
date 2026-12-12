@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import multer from 'multer';
 import { getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
+import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import {
   listSkillSnapshots,
   MAX_SKILL_BYTES,
@@ -219,10 +220,13 @@ export const getHostedSkillShareCandidates = withSkillsApi(async (req, res) => {
     failure(res, 404, 'Skill not found');
     return;
   }
-  const users = await getUserDao().findAll();
+  const [users, userGroups] = await Promise.all([
+    getUserDao().findAll(),
+    listAvailableUserGroupNames(),
+  ]);
   res.json({
     success: true,
-    userGroups: [...new Set(users.flatMap((entry) => entry.userGroups ?? []))].sort(),
+    userGroups,
     data: users
       .map((entry) => entry.username)
       .filter((username) => username !== snapshot.skill.owner)

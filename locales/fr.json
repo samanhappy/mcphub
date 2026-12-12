@@ -2164,5 +2164,27 @@
     "insecureContext": "Les clés d'accès exigent d'ouvrir le tableau de bord par son nom de domaine en HTTPS (ou sur localhost).",
     "unsupported": "Ce navigateur ne prend pas en charge les clés d'accès.",
     "unavailable": "Les clés d'accès sont indisponibles car ce déploiement n'autorise que l'authentification unique."
+  },
+  "userGroups": {
+    "title": "Groupes d'utilisateurs",
+    "countLabel": "groupes d'utilisateurs",
+    "add": "Ajouter un groupe",
+    "empty": "Aucun groupe d'utilisateurs",
+    "name": "Nom",
+    "description": "Description",
+    "members": "Membres",
+    "manageMembers": "Membres",
+    "createTitle": "Créer un groupe d'utilisateurs",
+    "editTitle": "Modifier le groupe d'utilisateurs",
+    "membersModalTitle": "Gérer les membres — {{name}}",
+    "membersModalHint": "Sélectionnez les membres manuels de ce groupe. Les appartenances synchronisées en externe sont affichées sous forme de badges et conservées automatiquement.",
+    "confirmDelete": "Supprimer le groupe d'utilisateurs",
+    "deleteWarning": "Voulez-vous vraiment supprimer le groupe d'utilisateurs « {{name}} » ? Il sera retiré des utilisateurs et des ressources partagées.",
+    "nameRequired": "Le nom du groupe d'utilisateurs est requis",
+    "fetchError": "Échec du chargement des groupes d'utilisateurs",
+    "saveError": "Échec de l'enregistrement du groupe d'utilisateurs",
+    "deleteError": "Échec de la suppression du groupe d'utilisateurs",
+    "membersFetchError": "Échec du chargement des membres du groupe",
+    "membersSaveError": "Échec de l'enregistrement des membres du groupe"
   }
 }

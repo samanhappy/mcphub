@@ -161,6 +161,15 @@ import { isReplicaMode } from '../utils/replicaMode.js';
 import { getBetterAuthUser } from '../controllers/betterAuthController.js';
 import { getCapabilities } from '../controllers/capabilityController.js';
 import {
+  getUserGroups,
+  getUserGroup,
+  createUserGroupHandler,
+  updateUserGroupHandler,
+  deleteUserGroupHandler,
+  getUserGroupMembersHandler,
+  updateUserGroupMembersHandler,
+} from '../controllers/userGroupController.js';
+import {
   getOpenAPISpec,
   getScopedOpenAPISpec,
   executeScopedOpenAPITool,
@@ -650,6 +659,35 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/users/:username',
     requireManagementPermission('user.manage'),
     deleteExistingUser,
+  );
+
+  // User group management routes (admin only)
+  authenticatedRouter.get('/user-groups', requireManagementPermission('user.read'), getUserGroups);
+  authenticatedRouter.get('/user-groups/:id', requireManagementPermission('user.read'), getUserGroup);
+  authenticatedRouter.post(
+    '/user-groups',
+    requireManagementPermission('user.manage'),
+    createUserGroupHandler,
+  );
+  authenticatedRouter.put(
+    '/user-groups/:id',
+    requireManagementPermission('user.manage'),
+    updateUserGroupHandler,
+  );
+  authenticatedRouter.delete(
+    '/user-groups/:id',
+    requireManagementPermission('user.manage'),
+    deleteUserGroupHandler,
+  );
+  authenticatedRouter.get(
+    '/user-groups/:id/members',
+    requireManagementPermission('user.read'),
+    getUserGroupMembersHandler,
+  );
+  authenticatedRouter.put(
+    '/user-groups/:id/members',
+    requireManagementPermission('user.manage'),
+    updateUserGroupMembersHandler,
   );
   authenticatedRouter.get(
     '/users-stats',

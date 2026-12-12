@@ -6,6 +6,8 @@ import { CredentialBindingImport } from './CredentialBindingImport.js';
 import { CredentialBinding } from './CredentialBinding.js';
 import { VectorEmbedding } from './VectorEmbedding.js';
 import User from './User.js';
+import UserGroup from './UserGroup.js';
+import UserGroupMembership from './UserGroupMembership.js';
 import Server from './Server.js';
 import Group from './Group.js';
 import SystemConfig from './SystemConfig.js';
@@ -31,6 +33,8 @@ export default [
   CredentialBindingImport,
   VectorEmbedding,
   User,
+  UserGroup,
+  UserGroupMembership,
   Server,
   Group,
   SystemConfig,
@@ -57,6 +61,8 @@ export {
   CredentialBindingImport,
   VectorEmbedding,
   User,
+  UserGroup,
+  UserGroupMembership,
   Server,
   Group,
   SystemConfig,
