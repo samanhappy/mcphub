@@ -1,7 +1,4 @@
 import crypto from 'crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import {
   clearUserGroupMembershipsBySource,
   createUserGroup,
@@ -20,8 +17,17 @@ import {
 } from '../../src/services/userGroupService.js';
 import {
   readSkillSnapshotById,
+  removeSkill,
   saveSkillSnapshot,
 } from '../../src/services/hostedSkillCatalog.js';
+
+const mockUpdateServerInfoVisibility = jest.fn();
+const mockBroadcastToolListChanged = jest.fn();
+
+jest.mock('../../src/services/mcpService.js', () => ({
+  updateServerInfoVisibility: (...args: unknown[]) => mockUpdateServerInfoVisibility(...args),
+  broadcastToolListChanged: (...args: unknown[]) => mockBroadcastToolListChanged(...args),
+}));
 import {
   DaoFactory,
   getDaoFactory,
@@ -183,6 +189,8 @@ describe('userGroupService', () => {
 
   beforeEach(() => {
     originalFactory = getDaoFactory();
+    mockUpdateServerInfoVisibility.mockReset();
+    mockBroadcastToolListChanged.mockReset();
   });
 
   afterEach(() => {
@@ -237,11 +245,23 @@ describe('userGroupService', () => {
     expect(store.servers[0].sharedWithUserGroups).toEqual(['team-alpha']);
     expect(store.groups[0].sharedWithUserGroups).toEqual(['team-alpha']);
     expect(store.users[0].userGroups).toEqual(['team-alpha']);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith(
+      'srv-1',
+      'group',
+      undefined,
+      ['team-alpha'],
+    );
 
     await deleteUserGroup(created.id);
     expect(store.servers[0].sharedWithUserGroups).toEqual([]);
     expect(store.groups[0].sharedWithUserGroups).toEqual([]);
     expect(store.users[0].userGroups).toEqual([]);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenLastCalledWith(
+      'srv-1',
+      'group',
+      undefined,
+      [],
+    );
   });
 
   it('keeps manual and external memberships isolated and computes deterministic union', async () => {
@@ -331,22 +351,20 @@ describe('userGroupService', () => {
   });
 
   it('cascades user group renames and deletions to hosted skills', async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-ug-skills-'));
-    const prevSettingPath = process.env.MCPHUB_SETTING_PATH;
-    process.env.MCPHUB_SETTING_PATH = path.join(tmpDir, 'mcp_settings.json');
+    const skillId = crypto.randomUUID();
+    const skillName = `demo-skill-${skillId.slice(0, 8)}`;
     try {
       const store = createMemoryDaoFactory({
         users: [{ username: 'alice', password: 'x' }],
       });
       setDaoFactory(store.factory);
 
-      const skillId = crypto.randomUUID();
       const now = new Date().toISOString();
-      const skillBytes = Buffer.from('---\nname: demo-skill\ndescription: demo\n---\n# Demo\n');
+      const skillBytes = Buffer.from(`---\nname: ${skillName}\ndescription: demo\n---\n# Demo\n`);
       saveSkillSnapshot({
         skill: {
           id: skillId,
-          name: 'demo-skill',
+          name: skillName,
           description: 'demo',
           enabled: true,
           global: false,
@@ -358,7 +376,7 @@ describe('userGroupService', () => {
           files: [
             {
               path: 'SKILL.md',
-              uri: 'skill://mcphub/demo-skill/SKILL.md',
+              uri: `skill://mcphub/${skillName}/SKILL.md`,
               mimeType: 'text/markdown',
               size: skillBytes.length,
               sha256: crypto.createHash('sha256').update(skillBytes).digest('hex'),
@@ -369,9 +387,9 @@ describe('userGroupService', () => {
         },
         entries: [
           {
-            name: 'demo-skill',
+            name: skillName,
             description: 'demo',
-            uri: 'skill://mcphub/demo-skill/SKILL.md',
+            uri: `skill://mcphub/${skillName}/SKILL.md`,
             path: 'SKILL.md',
           },
         ],
@@ -387,16 +405,13 @@ describe('userGroupService', () => {
       expect(readSkillSnapshotById(skillId)?.skill.sharedWithUserGroups).toEqual([
         'team-skill-renamed',
       ]);
+      expect(mockBroadcastToolListChanged).toHaveBeenCalledTimes(1);
 
       await deleteUserGroup(skillGroup!.id);
       expect(readSkillSnapshotById(skillId)?.skill.sharedWithUserGroups).toBeUndefined();
+      expect(mockBroadcastToolListChanged).toHaveBeenCalledTimes(2);
     } finally {
-      if (prevSettingPath === undefined) {
-        delete process.env.MCPHUB_SETTING_PATH;
-      } else {
-        process.env.MCPHUB_SETTING_PATH = prevSettingPath;
-      }
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeSkill(skillId);
     }
   });
 });

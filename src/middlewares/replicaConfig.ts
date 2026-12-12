@@ -54,7 +54,7 @@ const isConfigurationPath = (rawPath: string): boolean => {
   )
     return false;
   return (
-    /^\/(servers|groups|settings|system-config|users|credentials|auth\/keys|oauth\/clients|prompts|resources)(\/|$)/.test(
+    /^\/(servers|groups|settings|system-config|users|user-groups|credentials|auth\/keys|oauth\/clients|prompts|resources)(\/|$)/.test(
       path,
     ) || path === '/templates/import'
   );

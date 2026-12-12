@@ -307,8 +307,8 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
                       <button
                         className="hub-icon-btn sm"
                         onClick={() => openEditModal(group)}
-                        aria-label={t('common.edit')}
-                        title={t('common.edit')}
+                        aria-label={t('users.edit')}
+                        title={t('users.edit')}
                       >
                         <Edit3 size={13} />
                       </button>
@@ -527,7 +527,7 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({ users, onMembershipCh
                 onClick={() => void handleConfirmDelete()}
                 disabled={deleting}
               >
-                {deleting ? t('common.deleting') : t('common.delete')}
+                {t('common.delete')}
               </button>
             </div>
           </div>

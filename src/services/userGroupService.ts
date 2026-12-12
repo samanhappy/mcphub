@@ -9,6 +9,7 @@ import {
   skillsAvailable,
   updateSkillPublication,
 } from './hostedSkillCatalog.js';
+import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import {
   IUserGroup,
   IUserGroupMemberSummary,
@@ -337,6 +338,12 @@ const cascadeGroupNameChangeInSharedResources = async (
   const groupDao = getGroupDao();
 
   const [servers, serverGroups] = await Promise.all([serverDao.findAll(), groupDao.findAll()]);
+  const serverVisibilityUpdates: Array<{
+    name: string;
+    visibility: 'private' | 'group' | 'public' | undefined;
+    sharedWithUsers: string[] | undefined;
+    sharedWithUserGroups: string[];
+  }> = [];
 
   for (const server of servers) {
     if (!server.sharedWithUserGroups?.includes(oldName)) continue;
@@ -348,6 +355,12 @@ const cascadeGroupNameChangeInSharedResources = async (
       ),
     ];
     await serverDao.update(server.name, { sharedWithUserGroups: nextList });
+    serverVisibilityUpdates.push({
+      name: server.name,
+      visibility: server.visibility,
+      sharedWithUsers: server.sharedWithUsers,
+      sharedWithUserGroups: nextList,
+    });
   }
 
   for (const serverGroup of serverGroups) {
@@ -362,6 +375,7 @@ const cascadeGroupNameChangeInSharedResources = async (
     await groupDao.update(serverGroup.id, { sharedWithUserGroups: nextList });
   }
 
+  let skillPublicationChanged = false;
   if (skillsAvailable()) {
     try {
       for (const skill of listSkillSnapshots((snapshot) => snapshot.skill)) {
@@ -373,7 +387,7 @@ const cascadeGroupNameChangeInSharedResources = async (
               .filter((item): item is string => Boolean(item)),
           ),
         ];
-        updateSkillPublication(skill.id, {
+        const result = updateSkillPublication(skill.id, {
           enabled: skill.enabled,
           global: skill.global,
           groupIds: skill.groupIds,
@@ -381,10 +395,34 @@ const cascadeGroupNameChangeInSharedResources = async (
           sharedWithUsers: skill.sharedWithUsers,
           sharedWithUserGroups: nextList,
         });
+        if (result?.publicationChanged) {
+          skillPublicationChanged = true;
+        }
       }
     } catch (error) {
       logger.warn('Could not cascade user group change to hosted skills:', error);
     }
+  }
+
+  if (serverVisibilityUpdates.length > 0) {
+    await runAfterTransactionCommit(async () => {
+      const { updateServerInfoVisibility } = await import('./mcpService.js');
+      for (const item of serverVisibilityUpdates) {
+        updateServerInfoVisibility(
+          item.name,
+          item.visibility,
+          item.sharedWithUsers,
+          item.sharedWithUserGroups,
+        );
+      }
+    });
+  }
+
+  if (skillPublicationChanged) {
+    await runAfterTransactionCommit(async () => {
+      const { broadcastToolListChanged } = await import('./mcpService.js');
+      broadcastToolListChanged();
+    });
   }
 };
 
@@ -648,7 +686,10 @@ export const clearUserGroupMembershipsBySource = async (source: string): Promise
  * (servers, server groups, hosted skills).
  */
 export const listAvailableUserGroupNames = async (): Promise<string[]> => {
-  const [groups, users] = await Promise.all([getUserGroupDao().findAll(), getUserDao().findAll()]);
+  const [groups, users] = await Promise.all([
+    typeof getUserGroupDao === 'function' ? getUserGroupDao().findAll() : Promise.resolve([]),
+    getUserDao().findAll(),
+  ]);
   return [
     ...new Set([
       ...groups.map((g) => g.name),
