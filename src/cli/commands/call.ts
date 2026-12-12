@@ -39,7 +39,7 @@ export async function run(
   }
 
   let params: unknown;
-  if (flags['--params-json']) {
+  if (flags['--params-json'] !== undefined) {
     try {
       params = JSON.parse(flags['--params-json'] as string);
     } catch (e) {

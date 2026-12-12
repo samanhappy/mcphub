@@ -75,6 +75,17 @@ describe('call command', () => {
     expect(calls[0].body.params.arguments).toEqual({ deep: { v: 1 } });
   });
 
+  it.each([['--params-json', ''], ['--params-json=']])(
+    'rejects an empty --params-json value before calling the tool (%j)',
+    async (...args) => {
+      const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
+      await expect(call.run(['echo', 'msg=fallback', ...args], {}, { client })).rejects.toThrow(
+        /--params-json is not valid JSON/,
+      );
+      expect(calls).toHaveLength(0);
+    },
+  );
+
   it('rejects malformed positional arguments before calling the tool', async () => {
     const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
     await expect(call.run(['echo', 'msg', 'hello'], {}, { client })).rejects.toThrow(
