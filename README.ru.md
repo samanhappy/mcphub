@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![Звёзды на GitHub](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | Русский
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | Русский
 
 MCPHub — единая точка управления между ИИ-клиентами и MCP-серверами. Подключите локальные и удалённые серверы один раз, организуйте их возможности и направляйте к ним запросы через постоянные адреса. Настраивайте доступ с помощью аутентификации, учётных данных с ограниченными правами и видимости для отдельных пользователей. Следите за работой системы с помощью общих журналов, отслеживания активности и мониторинга состояния.
 
