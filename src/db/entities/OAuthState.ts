@@ -10,7 +10,7 @@ export class OAuthState {
   tokenHash: string;
 
   @Column({ type: 'varchar', length: 32 })
-  kind: 'authorization_code' | 'registration' | 'passkey_challenge';
+  kind: 'authorization_code' | 'registration' | 'passkey_challenge' | 'id_jag_jti';
 
   @Column({ name: 'client_id', type: 'varchar' })
   clientId: string;

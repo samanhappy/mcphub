@@ -123,6 +123,24 @@ OIDC_CLIENT_SECRET=your-oidc-client-secret
 | `FORWARD_AUTH_EMAIL_CLAIM` | 新建用户的邮箱所用声明，默认 `email`。 |
 | `FORWARD_AUTH_AUTO_CREATE` | 为新身份创建非管理员本地用户，默认 `true`。 |
 
+### JWT bearer 授权（企业托管授权）
+
+JWT bearer 授权用受信任签发方的身份断言（ID-JAG）换取访问令牌。行为说明参见[认证 → 企业托管授权](/zh/features/authentication)。取值优先级：`OAUTH_JWT_BEARER_*` 环境变量，其次为设置文件中的 `systemConfig.oauthServer.jwtBearer`，最后为内置默认值。控制台不会修改这些配置。配置在每次请求时读取，无需重启。任何无效值都会关闭该授权并记录一次日志。
+
+| 变量 | 说明 |
+| --- | --- |
+| `OAUTH_JWT_BEARER_ENABLED` | 启用该授权，默认 `false`。需要启用 OAuth 授权服务器。 |
+| `OAUTH_JWT_BEARER_ISSUERS` | 受信任签发方的 JSON 数组，每项包含 `issuer`、`allowedClientIds`、`userMapping`（`{"by":"email","emailDomains":[...]}`）以及可选的 `requiredAmr` 和 `maxAuthAgeSeconds`。启用时必填。 |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | 令牌可绑定的资源 URL，逗号分隔或 JSON 数组。以 `/*` 结尾的条目允许其下的所有路由。默认 `<公开 URL>/mcp`。 |
+| `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | 访问令牌有效期（秒），最多 `86400`，默认 `3600`。不签发刷新令牌。 |
+| `OAUTH_JWT_BEARER_ALGORITHMS` | 接受的非对称算法，默认 `ES256,RS256`。永不接受 `HS*` 和 `none`。 |
+
+### 客户端 ID 元数据文档
+
+| 变量 | 说明 |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | 接受 https URL 作为 `client_id`，并从其元数据文档读取客户端信息（CIMD）。优先于 `systemConfig.oauthServer.clientIdMetadata.enabled`，默认 `false`。AI 助手等客户端使用 CIMD 代替动态注册；如果其文档列出了 JWT bearer 授权类型，也可以使用该授权。 |
+
 ## 文件暂存
 
 以下变量用于可选的[文件暂存](/zh/features/file-staging)存储及其一次性下载路由。

@@ -529,6 +529,62 @@ export interface OAuthServerConfig {
     enabled?: boolean;
     cacheTtlMs?: number; // Metadata document cache TTL in milliseconds (default: 3600000)
   };
+  /**
+   * JWT bearer grant (RFC 7523) for enterprise-managed authorization with
+   * identity assertion grants (ID-JAG). Read only from the settings file or
+   * OAUTH_JWT_BEARER_* environment variables, never from the dashboard API:
+   * a trusted issuer can assert any user in its email domains.
+   */
+  jwtBearer?: JwtBearerConfig;
+}
+
+/** One trusted issuer of identity assertions for the JWT bearer grant. */
+export interface JwtBearerIssuerConfig {
+  /** Exact issuer URL (https), compared including its path. */
+  issuer: string;
+  /** client_id values that may present this issuer's assertions. */
+  allowedClientIds: string[];
+  /**
+   * Explicit trust rule for linking an assertion to an existing local user on
+   * first use. After the first link, the issuer and subject stay bound to it.
+   */
+  userMapping: {
+    by: 'email';
+    /** Lowercase email domains this issuer may assert. */
+    emailDomains: string[];
+    /** Only link users created through single sign-on (default true). */
+    requireSsoUser?: boolean;
+  };
+  /** Any of these `amr` values must be present; empty means no requirement. */
+  requiredAmr?: string[];
+  /** Maximum age of `auth_time` in seconds; unset means not checked. */
+  maxAuthAgeSeconds?: number;
+}
+
+export interface JwtBearerConfig {
+  enabled?: boolean;
+  issuers?: JwtBearerIssuerConfig[];
+  /** Resource URLs tokens may be bound to; an entry ending in `/*` allows every route below it. Empty means `<base>/mcp` only. */
+  allowedResources?: string[];
+  /** Access token lifetime in seconds (default 3600). No refresh token is issued. */
+  accessTokenLifetime?: number;
+  /** Accepted signature algorithms (default ES256, RS256); asymmetric only. */
+  algorithms?: string[];
+}
+
+/**
+ * Link between an external identity (issuer + subject) and a local user,
+ * created on the first JWT bearer exchange. Runtime state like passkeys: kept
+ * out of declarative settings and exports.
+ */
+export interface ExternalIdentityBinding {
+  id: string;
+  issuer: string;
+  /** SHA-256 hex of the assertion subject. */
+  subjectHash: string;
+  username: string;
+  createdAt: string;
+  lastUsedAt?: string | null;
 }
 
 // Bearer authentication key configuration

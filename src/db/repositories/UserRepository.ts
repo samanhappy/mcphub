@@ -53,6 +53,17 @@ export class UserRepository {
     return this.withRetry(() => this.repository.findOne({ where: { email } }), 'findByEmail');
   }
 
+  async findAllByEmailInsensitive(email: string): Promise<User[]> {
+    return this.withRetry(
+      () =>
+        this.repository
+          .createQueryBuilder('user')
+          .where('LOWER(user.email) = LOWER(:email)', { email })
+          .getMany(),
+      'findAllByEmailInsensitive',
+    );
+  }
+
   async findBySsoUserId(ssoUserId: string): Promise<User | null> {
     return this.withRetry(
       () => this.repository.findOne({ where: { ssoUserId } }),

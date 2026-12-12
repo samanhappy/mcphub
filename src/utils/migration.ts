@@ -31,6 +31,8 @@ import { BuiltinPromptRepository } from '../db/repositories/BuiltinPromptReposit
 import { BuiltinResourceRepository } from '../db/repositories/BuiltinResourceRepository.js';
 import { PasskeyDaoImpl } from '../dao/PasskeyDao.js';
 import { PasskeyDaoDbImpl } from '../dao/PasskeyDaoDbImpl.js';
+import { ExternalIdentityDaoImpl } from '../dao/ExternalIdentityDao.js';
+import { ExternalIdentityDaoDbImpl } from '../dao/ExternalIdentityDaoDbImpl.js';
 import { isAuditTableAvailable } from '../services/auditService.js';
 import { logger } from './logger.js';
 
@@ -84,6 +86,29 @@ function scrubSourceFileSecrets(): void {
 }
 
 /**
+ * Copies the file-mode JWT bearer identity links of the given users into the
+ * database. Throws on any read or write failure, and on a conflicting link: an
+ * existing row is accepted only when it pins the same issuer and subject to the
+ * same user (an earlier, interrupted run), and is never replaced.
+ */
+async function migrateExternalIdentityLinks(usernames: string[]): Promise<void> {
+  const sourceLinks = new ExternalIdentityDaoImpl();
+  const targetLinks = new ExternalIdentityDaoDbImpl();
+  for (const username of usernames) {
+    for (const link of await sourceLinks.findByUsername(username)) {
+      if (await targetLinks.create(link)) {
+        logger.log(`  - Migrated an external identity link for user: ${username}`);
+        continue;
+      }
+      const existing = await targetLinks.findByIssuerSubject(link.issuer, link.subjectHash);
+      if (existing?.username !== link.username) {
+        throw new Error(`Could not migrate the external identity link for user: ${username}`);
+      }
+    }
+  }
+}
+
+/**
  * Migrate from file-based configuration to database
  */
 export async function migrateToDatabase(seedServersAndGroups = true): Promise<boolean> {
@@ -117,13 +142,28 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     const builtinResourceRepo = new BuiltinResourceRepository();
     const userGroupRepo = new UserGroupRepository();
 
+    // Users that do not exist in the database yet; they and their identity links
+    // are migrated, an existing account keeps only its own data.
+    const usersToCreate: NonNullable<typeof settings.users> = [];
+    for (const user of settings.users ?? []) {
+      if (!(await userRepo.exists(user.username))) usersToCreate.push(user);
+    }
+
+    // Migrate the pinned JWT bearer identity links before the users they belong
+    // to. Without them the next exchange would re-link by email, so a different
+    // subject could claim an account that was already pinned. Any failure aborts
+    // the migration while the database still has no users, so the next start
+    // runs it again instead of skipping it. Links reference users by name only.
+    if (usersToCreate.length > 0) {
+      await migrateExternalIdentityLinks(usersToCreate.map((user) => user.username));
+    }
+
     // Migrate users
     const createdUsernames = new Set<string>();
     if (settings.users && settings.users.length > 0) {
       logger.log(`Migrating ${settings.users.length} users...`);
       for (const user of settings.users) {
-        const exists = await userRepo.exists(user.username);
-        if (!exists) {
+        if (usersToCreate.includes(user)) {
           await userRepo.create({
             username: user.username,
             password: user.password,
