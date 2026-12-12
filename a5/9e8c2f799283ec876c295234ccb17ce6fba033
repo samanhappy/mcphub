@@ -1,0 +1,16 @@
+frontend/src/components/UserGroupsPanel.tsx
+  h_18676a549cd52a 16-18,22-30,60,67,71,73,78-84,265-280,282-299,301-336,369,371,391,393,422,443-447,449,455-459,466,468-471,485
+frontend/src/pages/UsersPage.tsx
+  h_18676a549cd52a 42-44,72-83,85-99,103-111,152-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a59e8c2f799283ec876c295234ccb17ce6fba033",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
