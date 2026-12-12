@@ -36,6 +36,10 @@ import type { BearerKey, IUser } from '../types/index.js';
 
 const isYamlSpecRequest = (req: Request): boolean => req.path.toLowerCase().endsWith('.yaml');
 
+// A repeated query key arrives as an array; only a single string is a valid option.
+const queryString = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value : undefined;
+
 const setOpenAPISpecHeaders = (
   res: Response,
   contentType: 'application/json' | 'application/yaml',
@@ -93,14 +97,15 @@ const runWithApiRequestContext = <T>(
  */
 export const getOpenAPISpec = async (req: Request, res: Response): Promise<void> => {
   try {
+    const servers = queryString(req.query.servers);
     const options: OpenAPIGenerationOptions = {
-      title: req.query.title as string,
-      description: req.query.description as string,
-      version: req.query.version as string,
-      serverUrl: req.query.serverUrl as string,
+      title: queryString(req.query.title),
+      description: queryString(req.query.description),
+      version: queryString(req.query.version),
+      serverUrl: queryString(req.query.serverUrl),
       includeDisabledTools: req.query.includeDisabled === 'true',
-      groupFilter: req.query.group as string,
-      serverFilter: req.query.servers ? (req.query.servers as string).split(',') : undefined,
+      groupFilter: queryString(req.query.group),
+      serverFilter: servers ? servers.split(',') : undefined,
     };
 
     const openApiSpec = await runWithApiRequestContext(req, () => generateOpenAPISpec(options));
@@ -289,11 +294,11 @@ export const getServerOpenAPISpec = async (req: Request, res: Response): Promise
     }
 
     const options: OpenAPIGenerationOptions = {
-      title: (req.query.title as string) || `${name} MCP API`,
+      title: queryString(req.query.title) || `${name} MCP API`,
       description:
-        (req.query.description as string) || `OpenAPI specification for ${name} MCP server tools`,
-      version: req.query.version as string,
-      serverUrl: req.query.serverUrl as string,
+        queryString(req.query.description) || `OpenAPI specification for ${name} MCP server tools`,
+      version: queryString(req.query.version),
+      serverUrl: queryString(req.query.serverUrl),
       includeDisabledTools: req.query.includeDisabled === 'true',
       serverFilter: [name], // Filter to only this server
     };
@@ -326,11 +331,11 @@ export const getGroupOpenAPISpec = async (req: Request, res: Response): Promise<
     }
 
     const options: OpenAPIGenerationOptions = {
-      title: (req.query.title as string) || `${group.name} Group MCP API`,
+      title: queryString(req.query.title) || `${group.name} Group MCP API`,
       description:
-        (req.query.description as string) || `OpenAPI specification for ${group.name} group tools`,
-      version: req.query.version as string,
-      serverUrl: req.query.serverUrl as string,
+        queryString(req.query.description) || `OpenAPI specification for ${group.name} group tools`,
+      version: queryString(req.query.version),
+      serverUrl: queryString(req.query.serverUrl),
       includeDisabledTools: req.query.includeDisabled === 'true',
       groupFilter: name, // Use existing group filter functionality
     };

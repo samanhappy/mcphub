@@ -142,6 +142,7 @@
     "system": "Sistema"
   },
   "auth": {
+    "user": "Usuario",
     "createAccount": "Crear cuenta",
     "backToLogin": "Volver al inicio de sesión",
     "userAlreadyExists": "El nombre de usuario ya existe",
@@ -454,6 +455,7 @@
     "validationPersonalOAuthRequired": "Personal OAuth requiere Client ID, punto de autorización y punto de token.",
     "validationCredentialSlotNameRequired": "Cada campo de credencial requiere un nombre.",
     "validationCredentialSlotAllowedRequired": "Los campos de credencial URL requieren al menos un valor permitido.",
+    "validationCredentialSlotPrefixInvalid": "El prefijo del valor debe ser texto ASCII visible de hasta 64 caracteres y no puede empezar con un espacio.",
     "validationTimeoutRange": "El tiempo de espera debe ser al menos 1,000 ms.",
     "validationMaxTotalTimeoutMin": "El tiempo de espera total máximo debe ser al menos 1,000 ms.",
     "validationMaxBufferSizeMin": "El límite de búfer Stdio debe ser un entero positivo.",
@@ -533,6 +535,7 @@
     "oauthClientIdHint": "Este servidor tiene un ID de cliente OAuth preconfigurado. Si la autorización falla con \"invalid redirect_uri\", elimina el clientId para que MCPHub pueda registrar su propio cliente OAuth automáticamente."
   },
   "errors": {
+    "failedToUpdateRoutingConfig": "Error al actualizar la configuración de rutas",
     "general": "Algo ha ido mal",
     "network": "Error de conexión de red. Comprueba tu conexión a internet",
     "serverConnection": "No se puede conectar con el servidor. Comprueba si el servidor está en ejecución",
@@ -547,6 +550,29 @@
     "failedToUpdateBetterAuthConfig": "Error al actualizar la configuración de Better Auth"
   },
   "common": {
+    "changeLanguage": "Cambiar idioma",
+    "moreActions": "Más acciones",
+    "countServer_one": "servidor",
+    "countServer_few": "servidores",
+    "countServer_many": "servidores",
+    "countServer_other": "servidores",
+    "countGroup_one": "grupo",
+    "countGroup_few": "grupos",
+    "countGroup_many": "grupos",
+    "countGroup_other": "grupos",
+    "countUser_one": "usuario",
+    "countUser_few": "usuarios",
+    "countUser_many": "usuarios",
+    "countUser_other": "usuarios",
+    "countTool_one": "herramienta",
+    "countTool_few": "herramientas",
+    "countTool_many": "herramientas",
+    "countTool_other": "herramientas",
+    "countEntry_one": "registro",
+    "countEntry_few": "registros",
+    "countEntry_many": "registros",
+    "countEntry_other": "registros",
+    "loading": "Cargando...",
     "processing": "Procesando...",
     "save": "Guardar",
     "cancel": "Cancelar",
@@ -1187,6 +1213,7 @@
     "bearerKeyScopeFilter": "Filtrar por ámbito",
     "noBearerKeys": "Aún no hay claves configuradas.",
     "bearerKeyName": "Nombre",
+    "bearerKeyNamePlaceholder": "P. ej., clave de CI",
     "bearerKeyToken": "Token",
     "bearerKeyEnabled": "Habilitada",
     "bearerKeyAccessType": "Ámbito de acceso",
@@ -1389,6 +1416,11 @@
     "toolResultCompressionDescription": "Reduce las salidas de texto grandes de las herramientas antes de que lleguen a los clientes MCP. Los cambios se aplican en la siguiente llamada de herramienta.",
     "toolResultCompressionStrategy": "Estrategia",
     "toolResultCompressionStrategyDescription": "Auto detecta JSON, registros, salidas de búsqueda, diffs y texto plano.",
+    "toolResultCompressionAuto": "Automático",
+    "toolResultCompressionLog": "Registros",
+    "toolResultCompressionSearch": "Resultados de búsqueda",
+    "toolResultCompressionDiff": "Diferencias",
+    "toolResultCompressionText": "Texto plano",
     "toolResultCompressionMinTokens": "Mínimo de tokens",
     "toolResultCompressionMinTokensDescription": "Solo comprime bloques de texto que alcancen o superen este tamaño.",
     "toolResultCompressionMaxOutputTokens": "Presupuesto de tokens de salida",
@@ -1647,6 +1679,7 @@
     "partialSuccess": "Se han importado {{count}} de {{total}} grupos correctamente. Algunos grupos han fallado:"
   },
   "users": {
+    "fetchError": "No se pudo obtener la información de los usuarios",
     "status": "Estado",
     "active": "Activa",
     "suspended": "Suspendida",
@@ -1708,8 +1741,11 @@
   },
   "api": {
     "errors": {
+      "server_error": "Error interno del servidor",
+      "validation_failed": "Error de validación",
       "readonly": "Solo lectura para el entorno de demostración",
       "invalid_credentials": "Nombre de usuario o contraseña no válidos",
+      "invalid_skill_archive": "Archivo ZIP no válido",
       "password_login_disabled": "El inicio de sesión con contraseña está deshabilitado. Inicia sesión con SSO o usa una clave Bearer para acceso a la API.",
       "serverNameRequired": "El nombre del servidor es obligatorio",
       "serverConfigRequired": "La configuración del servidor es obligatoria",
@@ -1762,6 +1798,7 @@
       "passkey_login_failed": "Error al iniciar sesión con la llave de acceso"
     },
     "success": {
+      "login_successful": "Inicio de sesión correcto",
       "serverCreated": "Servidor creado correctamente",
       "serverUpdated": "Servidor actualizado correctamente",
       "serverRemoved": "Servidor eliminado correctamente",
@@ -2045,6 +2082,11 @@
     "target": "Destino de la credencial",
     "urlHint": "Para campos URL, use {{placeholder}} como etiqueta de host o segmento de ruta completo e indique los valores permitidos.",
     "allowed": "Valores permitidos (uno por línea)",
+    "prefix": "Prefijo",
+    "prefixHint": "Opcional. Se envía antes del valor de cada usuario, salvo que el valor ya empiece por él.",
+    "prefixPreview": "Se envía como:",
+    "prefixPreviewValue": "valor",
+    "prefixApplied": "{{prefix}} se añade automáticamente; introduzca el valor sin él.",
     "argsHint": "Para campos de argumento, usa {{placeholder}} en un argumento, sustituyendo API_KEY por el nombre del campo. Los valores se insertan literalmente sin shell.",
     "fieldName": "Nombre del campo",
     "label": "Etiqueta (opcional)",
@@ -2151,5 +2193,27 @@
     "insecureContext": "Las llaves de acceso requieren abrir el panel por su nombre de dominio mediante HTTPS (o en localhost).",
     "unsupported": "Este navegador no admite llaves de acceso.",
     "unavailable": "Las llaves de acceso no están disponibles porque esta instalación solo permite el inicio de sesión único."
+  },
+  "userGroups": {
+    "title": "Grupos de usuarios",
+    "countLabel": "grupos de usuarios",
+    "add": "Añadir grupo de usuarios",
+    "empty": "Aún no hay grupos de usuarios",
+    "name": "Nombre",
+    "description": "Descripción",
+    "members": "Miembros",
+    "manageMembers": "Miembros",
+    "createTitle": "Crear grupo de usuarios",
+    "editTitle": "Editar grupo de usuarios",
+    "membersModalTitle": "Gestionar miembros — {{name}}",
+    "membersModalHint": "Selecciona miembros manuales para este grupo. Las membresías sincronizadas externamente se muestran como etiquetas y se conservan automáticamente.",
+    "confirmDelete": "Eliminar grupo de usuarios",
+    "deleteWarning": "¿Seguro que deseas eliminar el grupo de usuarios \"{{name}}\"? Se quitará de los usuarios y recursos compartidos.",
+    "nameRequired": "El nombre del grupo de usuarios es obligatorio",
+    "fetchError": "No se pudieron obtener los grupos de usuarios",
+    "saveError": "No se pudo guardar el grupo de usuarios",
+    "deleteError": "No se pudo eliminar el grupo de usuarios",
+    "membersFetchError": "No se pudieron obtener los miembros del grupo",
+    "membersSaveError": "No se pudieron guardar los miembros del grupo"
   }
 }

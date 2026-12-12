@@ -19,6 +19,27 @@ describe('resolveCorsOrigin', () => {
     );
   });
 
+  it('matches the Host header case-insensitively and without the default port', () => {
+    expect(resolveCorsOrigin('https://mcphub.example.com', 'MCPHub.Example.com', undefined)).toBe(
+      'https://mcphub.example.com',
+    );
+    expect(
+      resolveCorsOrigin('https://mcphub.example.com', 'mcphub.example.com:443', undefined),
+    ).toBe('https://mcphub.example.com');
+    expect(resolveCorsOrigin('http://mcphub.example.com', 'mcphub.example.com:80', undefined)).toBe(
+      'http://mcphub.example.com',
+    );
+  });
+
+  it('still rejects a same-name host on a different port', () => {
+    expect(
+      resolveCorsOrigin('http://mcphub.example.com', 'mcphub.example.com:443', undefined),
+    ).toBe(false);
+    expect(
+      resolveCorsOrigin('https://mcphub.example.com', 'mcphub.example.com:8443', undefined),
+    ).toBe(false);
+  });
+
   it('rejects cross-host origins without configuration', () => {
     expect(resolveCorsOrigin('http://evil.example.net', 'mcphub.local:3000', undefined)).toBe(
       false,

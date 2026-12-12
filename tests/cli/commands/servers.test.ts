@@ -155,6 +155,34 @@ describe('servers command', () => {
     });
   });
 
+  it('add inline does not misread --arg value "--env" or --description value "--arg" as repeated flags', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'wrapped',
+        '--command',
+        'mycli',
+        '--description',
+        '--arg',
+        '--arg',
+        '--env',
+        '--arg',
+        'prod',
+        '--env',
+        'KEY=VAL',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body.config).toMatchObject({
+      command: 'mycli',
+      description: '--arg',
+      args: ['--env', 'prod'],
+      env: { KEY: 'VAL' },
+    });
+  });
+
   it('remove calls DELETE with URL-encoded name', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await servers.run(['remove', 'my server'], {}, { client });

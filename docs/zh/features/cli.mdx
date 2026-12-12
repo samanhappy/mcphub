@@ -144,6 +144,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 `call` 的路由优先级：`--smart` > `--server <name>` > `--group <name>` > 默认（`$smart`）。三种最终都走 `/mcp/<slug>` 同一个端点；`--server` 是和 `tools list`/`tools get` 输出天然对齐的写法。
 
+未使用 `--params-json` 时，每个工具位置参数都必须采用 `key=value` 格式。如果参数格式错误，CLI 会提示用法错误，而不会调用工具。
+
 `key=value` 强转规则：
 
 | 形式 | 结果 |

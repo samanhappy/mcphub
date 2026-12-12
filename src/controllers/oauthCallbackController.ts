@@ -60,6 +60,21 @@ const escapeHtml = (value: string): string =>
     .replace(/'/g, '&#39;');
 
 /**
+ * Must match OAUTH_CALLBACK_CHANNEL in frontend/src/utils/oauthCallbackChannel.ts.
+ */
+export const OAUTH_CALLBACK_CHANNEL = 'mcphub-oauth-callback';
+
+/**
+ * Tells open dashboard tabs that a callback finished so they refetch server
+ * status. Without it the card keeps "OAuth required" until the next slow poll
+ * (#1754). BroadcastChannel reaches same-origin tabs even though the popup was
+ * opened with opener = null; browsers without it just wait for the poll.
+ */
+const OAUTH_CALLBACK_BROADCAST_SCRIPT = `try { const channel = new BroadcastChannel(${JSON.stringify(
+  OAUTH_CALLBACK_CHANNEL,
+)}); channel.postMessage({ type: 'oauth-callback-complete' }); channel.close(); } catch (error) {}`;
+
+/**
  * Generate HTML response page with i18n support.
  *
  * Styling mirrors the OAuth authorize consent page (oauthServerController) so the
@@ -118,7 +133,7 @@ const generateHtmlResponse = (
             .autoclose { color: #94a3b8; }
           }
         </style>
-        ${autoClose ? '<script>setTimeout(() => { window.close(); }, 3000);</script>' : ''}
+        <script>${OAUTH_CALLBACK_BROADCAST_SCRIPT}${autoClose ? 'setTimeout(() => { window.close(); }, 3000);' : ''}</script>
       </head>
       <body>
         <div class="container">

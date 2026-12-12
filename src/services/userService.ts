@@ -4,7 +4,8 @@ import { databaseTransaction, runAfterTransactionCommit } from '../db/transactio
 import { UserDaoDbImpl } from '../dao/UserDaoDbImpl.js';
 import { revokeUserAuthorizationCodes, revokeUserTokens } from '../models/OAuth.js';
 import { IUser } from '../types/index.js';
-import { getBearerKeyDao, getUserDao, getGroupDao, getServerDao } from '../dao/index.js';
+import { getBearerKeyDao, getUserDao, getUserGroupDao, getGroupDao, getServerDao } from '../dao/index.js';
+import { reconcileManualUserGroupsByNames } from './userGroupService.js';
 import type { RequestPrincipal } from './authorizationService.js';
 import { logger } from '../utils/logger.js';
 import { userAccessEvents } from './userAccessEvents.js';
@@ -182,7 +183,7 @@ export const updateUser = async (
     if (data.disabled || data.isAdmin === false) await requireOtherEnabledAdmin(user);
 
     if (data.userGroups !== undefined) {
-      if (!(await userDao.update(username, { userGroups: data.userGroups }))) return null;
+      await reconcileManualUserGroupsByNames(username, data.userGroups, actor?.username);
     }
 
     // Update email if provided
@@ -283,6 +284,9 @@ export const deleteUser = async (
       await revokeUserTokens(username);
       await getOAuthApprovalDao().deleteByUsername(username);
       await getPasskeyDao().deleteByUsername(username);
+      if (typeof getUserGroupDao === 'function') {
+        await getUserGroupDao().deleteMembershipsByUsername(username);
+      }
       const groupDao = getGroupDao();
       for (const group of await groupDao.findAll()) {
         if (group.sharedWithUsers?.includes(username)) {
