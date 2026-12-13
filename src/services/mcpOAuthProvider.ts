@@ -73,6 +73,13 @@ export class OAuthDiscoveryUnavailableError extends Error {}
 
 interface ExplicitAuthorization {
   clientContinuation?: PendingPersonalOAuthContinuation;
+  /**
+   * Whether the connection this authorization was started for is still the
+   * live one. Checked under the OAuth flow lock before the pending state is
+   * persisted and published, so a flow that a later reconnect superseded
+   * cannot replace that reconnect's authorization.
+   */
+  isCurrent?: () => boolean;
 }
 
 /**
@@ -786,6 +793,13 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     // codeVerifier) in the middle of this flow. The in-flight flow holds the
     // per-server OAuth lock until its callback's token exchange completes.
     await this.withOAuthFlowLock(async () => {
+      if (this.explicitAuthorization?.isCurrent?.() === false) {
+        logger.log('Skipping OAuth authorization for a superseded connection', {
+          serverName: this.serverName,
+        });
+        return;
+      }
+
       try {
         const pendingUpdate: Partial<NonNullable<ServerConfig['oauth']>['pendingAuthorization']> = {
           authorizationUrl,

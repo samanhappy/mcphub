@@ -614,5 +614,62 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
       );
       startSpy.mockRestore();
     });
+
+    it('keeps the newer authorization when a superseded follow-up finishes discovery after a later reload publishes', async () => {
+      addRuntime('slow-late-discovery', tokenlessConfig());
+      const settleFirst = queueSlowReconnect();
+      const settleSecond = queueSlowReconnect();
+
+      // Pause the first follow-up's discovery until the later reload has published.
+      let discoveryReached = false;
+      let releaseDiscovery!: () => void;
+      const discoveryGate = new Promise<void>((resolve) => {
+        releaseDiscovery = resolve;
+      });
+      const defaultOAuthFetch = mockCreateOAuthFetch.getMockImplementation()!;
+      mockCreateOAuthFetch.mockImplementationOnce(async (...args: unknown[]) => {
+        const oauthFetch = await defaultOAuthFetch(...args);
+        return async (input: RequestInfo | URL, init?: RequestInit) => {
+          discoveryReached = true;
+          await discoveryGate;
+          return oauthFetch(input, init);
+        };
+      });
+
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      const disconnect = disconnectUpstreamOAuth('slow-late-discovery', { scope: 'tokens' });
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await disconnect;
+      jest.useRealTimers();
+
+      // The disconnect's connect settles and its follow-up passes the ownership
+      // check, then stalls in discovery.
+      await settleFirst();
+      await waitFor(() => discoveryReached);
+
+      // A reload replaces the connection and publishes its own authorization.
+      await reconnectServer('slow-late-discovery');
+      const reload = refreshSharedOAuthAfterReload(
+        'slow-late-discovery',
+        storedServers.get('slow-late-discovery')!,
+      );
+      await settleSecond();
+      await reload;
+
+      const info = runtimeServers.get('slow-late-discovery')!;
+      expect(info.status).toBe('oauth_required');
+      const newerState = info.oauth!.state;
+      const newerUrl = info.oauth!.authorizationUrl;
+      expect(newerState).toBeTruthy();
+
+      releaseDiscovery();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(info.oauth?.state).toBe(newerState);
+      expect(info.oauth?.authorizationUrl).toBe(newerUrl);
+      const pending = storedServers.get('slow-late-discovery')!.oauth?.pendingAuthorization;
+      expect(pending?.state).toBe(newerState);
+      expect(pending?.authorizationUrl).toBe(newerUrl);
+    });
   });
 });

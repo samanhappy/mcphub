@@ -98,6 +98,15 @@ const hasFreshAuthorizationUrl = (
   Boolean(serverInfo?.oauth?.authorizationUrl) &&
   (!previousPendingState || serverInfo?.oauth?.state !== previousPendingState);
 
+const isSameConnection = (
+  serverName: string,
+  client: unknown,
+  runtimeGeneration: number | undefined,
+): boolean => {
+  const current = getServerByName(serverName);
+  return current?.client === client && current?.runtimeGeneration === runtimeGeneration;
+};
+
 const startSharedAuthorizationIfUnauthorized = async (
   serverName: string,
   options: EnsureSharedOAuthAfterReconnectOptions,
@@ -124,7 +133,7 @@ const startSharedAuthorizationIfUnauthorized = async (
     return;
   }
 
-  const client = serverInfo.client;
+  const { client, runtimeGeneration } = serverInfo;
   if (client) {
     if (authorizationStartedFor.has(client)) {
       return;
@@ -138,7 +147,11 @@ const startSharedAuthorizationIfUnauthorized = async (
     OAuthAuthorizationRequiredError,
     OAuthDiscoveryUnavailableError,
   } = await import('./mcpOAuthProvider.js');
-  const provider = await MCPHubOAuthProvider.create(serverName, expandedConfig, {});
+  // Discovery can outlive this connection. If a later reconnect replaces it,
+  // that reconnect's authorization must not be overwritten by this one.
+  const provider = await MCPHubOAuthProvider.create(serverName, expandedConfig, {
+    isCurrent: () => isSameConnection(serverName, client, runtimeGeneration),
+  });
 
   try {
     await provider.startMcpAuthorization();
@@ -175,8 +188,7 @@ const startSharedAuthorizationWhenConnectSettles = (
 
   void settled
     .then(async () => {
-      const current = getServerByName(serverName);
-      if (current?.client !== client || current?.runtimeGeneration !== runtimeGeneration) {
+      if (!isSameConnection(serverName, client, runtimeGeneration)) {
         logger.log('Skipping shared OAuth check for a superseded connection', { serverName });
         return;
       }
