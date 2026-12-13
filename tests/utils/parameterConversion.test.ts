@@ -445,6 +445,13 @@ describe('Parameter Conversion Utilities', () => {
       expect(convert(type, value)).toBe(expected);
     });
 
+    it('compares decimals with a long run of zeros', () => {
+      const zeros = '0'.repeat(16000);
+      expect(convert('number', `1.${zeros}1`)).toBe(`1.${zeros}1`);
+      expect(convert('number', `1.5${zeros}`)).toBe(1.5);
+      expect(convert('integer', `7${zeros}e-16000`)).toBe(7);
+    });
+
     it('keeps an array item a double would change as the string', () => {
       const schema = { properties: { ids: { type: 'array', items: { type: 'integer' } } } };
       expect(convertParametersToTypes({ ids: '9007199254740993,42' }, schema).ids).toEqual([
