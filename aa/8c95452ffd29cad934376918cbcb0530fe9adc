@@ -1,0 +1,20 @@
+locales/ru.json
+  s_54f687624b35a3::t_81ba9fbd7b52c8 2208
+  s_54f687624b35a3::t_7e74bba1523b5b 2206-2207,2209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aa8c95452ffd29cad934376918cbcb0530fe9adc",
+  "prompts": {},
+  "sessions": {
+    "s_54f687624b35a3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26f03-555e-7723-be97-4e185a9bb843",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
