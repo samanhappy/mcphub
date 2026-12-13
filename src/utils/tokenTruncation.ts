@@ -70,9 +70,25 @@ function isBgeM3Model(model: string): boolean {
   return model.toLowerCase().includes('bge-m3');
 }
 
+/**
+ * Returns the first `end` UTF-16 code units of `text`, one fewer when `end` falls
+ * between the two halves of a surrogate pair, so the result never ends with a lone
+ * high surrogate (which is not valid Unicode and is rejected or mangled downstream).
+ */
+export function sliceAtCodePoint(text: string, end: number): string {
+  if (end > 0 && end < text.length) {
+    const high = text.charCodeAt(end - 1);
+    const low = text.charCodeAt(end);
+    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+      return text.slice(0, end - 1);
+    }
+  }
+  return text.slice(0, end);
+}
+
 export function truncateWithHeuristic(text: string, maxTokens: number): string {
   const maxChars = maxTokens * 3;
-  return text.length <= maxChars ? text : text.substring(0, maxChars);
+  return text.length <= maxChars ? text : sliceAtCodePoint(text, maxChars);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -407,14 +423,14 @@ async function truncateWithGeminiAPI(
   let hi = text.length;
   while (lo < hi - 1) {
     const mid = Math.floor((lo + hi) / 2);
-    const count = await countTokens(text.slice(0, mid));
+    const count = await countTokens(sliceAtCodePoint(text, mid));
     if (count <= maxTokens) {
       lo = mid;
     } else {
       hi = mid;
     }
   }
-  return text.slice(0, lo);
+  return sliceAtCodePoint(text, lo);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
