@@ -107,7 +107,7 @@ export const CLIENT_SNIPPET_PRESETS: readonly ClientSnippetPreset[] = [
 export interface ClientSnippetTarget {
   name: string;
   /** Stored transport type; `sse` is called out so clients do not misdial it as http. */
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi';
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   /** HTTP targets carry a URL (and usually an Authorization header). */
   url?: string;
   headers?: Record<string, string>;
@@ -421,6 +421,7 @@ const asServerType = (value: unknown): ClientSnippetTarget['type'] => {
     case 'sse':
     case 'streamable-http':
     case 'openapi':
+    case 'graphql':
       return value;
     default:
       return undefined;

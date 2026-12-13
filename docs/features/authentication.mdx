@@ -166,6 +166,52 @@ When `systemConfig.oauthServer.enabled` is `true`, MCPHub exposes an OAuth 2.0 /
 
 OAuth access tokens issued here authenticate MCP transport requests and `/oauth/userinfo`. They are not dashboard API credentials and are rejected on `/api/*`; use a dashboard JWT, Better Auth session, configured forward auth, or a system all-access bearer key for management.
 
+### Enterprise-managed authorization (JWT bearer / ID-JAG)
+
+Clients that support MCP enterprise-managed authorization can exchange a signed identity assertion (ID-JAG) at `POST /oauth/token` with the RFC 7523 grant `urn:ietf:params:oauth:grant-type:jwt-bearer`, so members connect without a browser sign-in. The grant is **off by default**. While it is enabled, the authorization server metadata lists the grant in `grant_types_supported` and `urn:ietf:params:oauth:grant-profile:id-jag` in `authorization_grant_profiles_supported`.
+
+Trusted issuers can be configured **only** in the settings file or through `OAUTH_JWT_BEARER_*` environment variables, never in the dashboard: a trusted issuer can assert any user in its email domains. Settings are read on each request, so changes do not require a restart. In database mode the settings file is imported only on first start, so use the environment variables there; `OAUTH_CLIENT_ID_METADATA_ENABLED` switches Client ID Metadata Documents on the same way.
+
+```json
+"oauthServer": {
+  "enabled": true,
+  "clientIdMetadata": { "enabled": true },
+  "jwtBearer": {
+    "enabled": true,
+    "issuers": [
+      {
+        "issuer": "https://idp.example.com/issuers/acme",
+        "allowedClientIds": ["https://client.example.com/oauth/metadata"],
+        "userMapping": { "by": "email", "emailDomains": ["example.com"] },
+        "requiredAmr": ["mfa"]
+      }
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+| ----- | ------- |
+| `issuers[].issuer` | Exact issuer URL (https), compared including its path. Its `/.well-known/openid-configuration` must name the same issuer and a `jwks_uri`. |
+| `issuers[].allowedClientIds` | `client_id` values that may present this issuer's assertions. Registered clients need the grant in their `grants`; Client ID Metadata Documents must list it in `grant_types`. |
+| `issuers[].userMapping` | Explicit trust rule: `by: "email"` with the `emailDomains` this issuer may assert. `requireSsoUser` (default `true`) links only users created through single sign-on. |
+| `issuers[].requiredAmr` | Any of these `amr` values must be present, for example `mfa`. Empty means no requirement. |
+| `issuers[].maxAuthAgeSeconds` | Maximum age of `auth_time`. Unset means not checked. |
+| `allowedResources` | Resource URLs a token may be bound to. An entry ending in `/*`, such as `https://mcphub.example.com/mcp/*`, allows every server, group and `$smart` route below it. Empty means `<public URL>/mcp` only. Each token still works only on the one route it was issued for. |
+| `accessTokenLifetime` | Token lifetime in seconds (default `3600`, at most `86400`). No refresh token is issued. |
+| `algorithms` | Accepted signature algorithms (default `ES256`, `RS256`). Only asymmetric algorithms are allowed. |
+
+How an exchange is checked:
+
+- The grant requires a configured public URL (`systemConfig.install.baseUrl` or `INSTALL_BASE_URL`); without one it is refused and not advertised, because a URL taken from the request's `Host` header would let a caller choose the audience.
+- The assertion must come from a configured issuer, use `typ` `oauth-id-jag+jwt`, name MCPHub's public URL in `aud`, carry the requesting `client_id`, and include `sub`, `exp`, `iat` and `jti`. Each `jti` is accepted once. A `resource` claim may be one URI or an array; with an array the `resource` parameter picks one of its entries. A `scope` claim caps the scopes of the issued token.
+- The token is bound to one MCP resource, taken from the assertion's `resource` claim or the `resource` parameter. When both are present they must agree. A token works only on that resource.
+- The first exchange links the issuer's subject to the single existing user whose email matches (ignoring case). Afterwards the link is pinned: the same subject with another email, or another subject for the same user, is refused. No user is ever created.
+- Administrators, disabled users and assertions issued before a user's suspension are refused. Use the interactive flow for administrator accounts.
+- Errors follow RFC 6749 and RFC 8707: `invalid_grant` for an untrusted or invalid assertion, `invalid_target` for a resource that is not allowed, `access_denied` when the user or authentication method does not qualify.
+
+Limits: revoking a user at the identity provider takes effect at the next exchange, not for tokens already issued. Without [replica mode](/configuration/replicas), replay protection is kept per process. This feature accepts assertions from clients; it does not obtain assertions for upstream servers, which is what [identity federation](/features/identity-federation) covers. The design is recorded in `docs/adr/0007-jwt-bearer-identity-mapping.md`.
+
 ## Better Auth (GitHub / Google / local OIDC)
 
 <Warning>

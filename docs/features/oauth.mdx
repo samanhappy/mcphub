@@ -3,7 +3,8 @@
 ## At a Glance
 - Covers end-to-end OAuth 2.0 Authorization Code with PKCE for upstream MCP servers.
 - Supports automatic discovery from `WWW-Authenticate` responses and RFC 8414 metadata.
-- Implements dynamic client registration (RFC 7591) and resource indicators (RFC 8707).
+- Identifies itself with a Client ID Metadata Document (SEP-991) where the authorization server supports one, and with dynamic client registration (RFC 7591) elsewhere.
+- Implements resource indicators (RFC 8707).
 - Persists client credentials and tokens to `mcp_settings.json` for reconnects.
 
 ## When MCPHub Switches to OAuth
@@ -155,6 +156,31 @@ You can rely on auto-detection for most servers or declare OAuth settings explic
 - If `oauth.redirectUri` is provided, MCPHub uses it as the preferred callback URI and includes it in the dynamically registered `redirect_uris`.
 - Provide `initialAccessToken` only when the registration endpoint is protected.
 
+### Client ID Metadata Documents (SEP-991)
+
+MCP revision 2026-07-28 deprecates Dynamic Client Registration in favor of Client ID Metadata Documents: instead of registering, a client identifies itself with the HTTPS URL of a document that describes it. MCPHub publishes that document at `${Base URL}/oauth/client-metadata.json` and presents the URL as its `client_id` whenever an authorization server advertises `client_id_metadata_document_supported`. There is nothing to configure, and servers that still expect dynamic registration keep using it.
+
+The document is served without authentication, because the authorization server dereferences the URL server-to-server while identifying the client. It describes the hub and its own callback, never a configured server:
+
+```json
+{
+  "client_id": "https://mcphub.example.com/oauth/client-metadata.json",
+  "client_name": "MCPHub",
+  "redirect_uris": ["https://mcphub.example.com/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}
+```
+
+MCPHub falls back to dynamic registration whenever the published document cannot describe the flow:
+
+- **Settings → Installation → Base URL** is not HTTPS, since the authorization server has to fetch the document. The default `http://localhost:3000` is never advertised.
+- The server sets `oauth.redirectUri` to a callback other than `${Base URL}/oauth/callback`, which the document does not register.
+- The server has a `clientSecret`, or its `dynamicRegistration.metadata.token_endpoint_auth_method` requires a shared secret. A CIMD client is always public and authorizes with PKCE alone.
+
+A `clientId` configured for the server keeps taking precedence over both automatic paths, an operator-hosted document URL included: MCPHub never replaces a client it did not create for itself. The URL it does publish for itself is derived from the Base URL, so once that changes — or once any condition above stops holding — the stored URL is discarded and the client is identified again from the current installation, rather than pointing the authorization server at a document this hub no longer serves.
+
 ## Authorization Flow
 1. **Initialization** – On startup MCPHub processes every server entry, discovers metadata, and registers the client if `dynamicRegistration.enabled` is true.
 2. **User Authorization** – Initiating a connection launches the system browser to the server’s authorize page with PKCE parameters.
@@ -187,6 +213,7 @@ MCPHub rejects other keys, including `scope`, `resource`, `state`, and parameter
 - When running behind HTTPS, expose the callback URL publicly or configure a reverse proxy at `/oauth/callback`.
 - If authorization-server discovery fails for personal OAuth, configure a pre-registered client and supply `authorizationEndpoint` and `tokenEndpoint`, or configure the full authorization server metadata below.
 - Remove stale tokens from `mcp_settings.json` if an authorization server revokes access—MCPHub will prompt for a fresh login on the next request.
+- An authorization server that supports neither dynamic registration nor Client ID Metadata Documents needs a manually provisioned client; see **Static Client Credentials** above.
 
 ## Explicit authorization server metadata
 

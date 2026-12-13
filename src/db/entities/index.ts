@@ -1,11 +1,14 @@
 import { OAuthApproval } from './OAuthApproval.js';
 import { Passkey } from './Passkey.js';
+import { ExternalIdentity } from './ExternalIdentity.js';
 import { CapabilitySnapshot } from './CapabilitySnapshot.js';
 import { OAuthState } from './OAuthState.js';
 import { CredentialBindingImport } from './CredentialBindingImport.js';
 import { CredentialBinding } from './CredentialBinding.js';
 import { VectorEmbedding } from './VectorEmbedding.js';
 import User from './User.js';
+import UserGroup from './UserGroup.js';
+import UserGroupMembership from './UserGroupMembership.js';
 import Server from './Server.js';
 import Group from './Group.js';
 import SystemConfig from './SystemConfig.js';
@@ -25,12 +28,15 @@ import { FileStagingTokenEntity } from './FileStagingToken.js';
 export default [
   OAuthApproval,
   Passkey,
+  ExternalIdentity,
   OAuthState,
   CapabilitySnapshot,
   CredentialBinding,
   CredentialBindingImport,
   VectorEmbedding,
   User,
+  UserGroup,
+  UserGroupMembership,
   Server,
   Group,
   SystemConfig,
@@ -51,12 +57,15 @@ export default [
 export {
   OAuthApproval,
   Passkey,
+  ExternalIdentity,
   OAuthState,
   CapabilitySnapshot,
   CredentialBinding,
   CredentialBindingImport,
   VectorEmbedding,
   User,
+  UserGroup,
+  UserGroupMembership,
   Server,
   Group,
   SystemConfig,

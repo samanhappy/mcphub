@@ -21,10 +21,19 @@ export type SettingsSectionKey =
   | 'allowedCidrs'
   | 'storeToolPayload'
   | 'auditRetention'
+  | 'adminMcp'
   | 'skillImportProxy'
   | 'allowUserSkillImport'
   | 'exportConfig'
   | 'bearerKeys';
+
+/** Admin MCP endpoint settings as the settings API reports them (effective values). */
+export interface AdminMcpConfig {
+  enabled: boolean;
+  readOnly: boolean;
+  envOverridden: boolean;
+  hosted: boolean;
+}
 
 export interface RoutingConfig {
   enableGlobalRoute: boolean;
@@ -129,6 +138,8 @@ export interface ToolResultCompressionConfig {
   minTokens: number;
   maxOutputTokens: number;
   strategy: ToolResultCompressionStrategy;
+  binaryPayloadMaxTokens: number;
+  excludedServers: string[];
 }
 
 export interface MCPRouterConfig {
@@ -207,6 +218,7 @@ export interface SystemSettings {
     activityLog?: {
       storeToolPayload?: boolean;
     };
+    adminMcp?: Partial<AdminMcpConfig>;
     audit?: {
       retentionDays?: number;
     };
@@ -250,6 +262,7 @@ export interface RuntimeSettingsContextValue {
   allowedCidrs: string[];
   storeToolPayload: boolean;
   auditRetentionDays: number;
+  adminMcpConfig: AdminMcpConfig;
   initialLoading: boolean;
   error: string | null;
 }
@@ -314,6 +327,9 @@ export interface SettingsActionsContextValue {
   updateFakeIpExceptions: (value: FakeIpException[]) => Promise<boolean>;
   updateAllowedCidrs: (value: string[]) => Promise<boolean>;
   updateStoreToolPayload: (value: boolean) => Promise<boolean | undefined>;
+  updateAdminMcpConfig: (
+    value: Partial<Pick<AdminMcpConfig, 'enabled' | 'readOnly'>>,
+  ) => Promise<boolean | undefined>;
   updateAuditRetentionDays: (value: number) => Promise<boolean | undefined>;
   exportMCPSettings: (
     serverName?: string,

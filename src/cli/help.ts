@@ -81,8 +81,11 @@ Subcommands:
 
 Subcommands:
   list                             list bearer keys
-  create --name <n> [--access-type all|groups|servers|custom]
-         [--groups a,b] [--servers x,y]
+  create --name <n> [--access-type all|groups|servers|custom|exclude]
+         [--groups a,b]            needs --access-type groups or custom
+         [--servers x,y]           needs --access-type servers or custom
+         [--exclude-groups a,b] [--exclude-servers x,y]
+                                   need --access-type exclude
   delete <id>                      delete a key`,
 
   tools: `mcphub tools <subcommand>

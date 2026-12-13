@@ -50,7 +50,7 @@ pnpmfileChecksum: sha256-3bo+X3m9acxXSC0vVE085iGfn+vmN/CIgtnT24S01fc=
 
 patchedDependencies:
   '@modelcontextprotocol/client@2.1.0':
-    hash: 079c63400aa7d0a113255c26cee3b9b6239327d2bb468e1930f871a1e31b57be
+    hash: d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a
     path: patches/@modelcontextprotocol__client@2.1.0.patch
 
 importers:
@@ -71,7 +71,7 @@ importers:
         version: 0.32.0
       '@modelcontextprotocol/client':
         specifier: 2.1.0
-        version: 2.1.0(patch_hash=079c63400aa7d0a113255c26cee3b9b6239327d2bb468e1930f871a1e31b57be)
+        version: 2.1.0(patch_hash=d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a)
       '@modelcontextprotocol/node':
         specifier: ^2.1.0
         version: 2.1.0(@modelcontextprotocol/server@2.3.0)(hono@4.13.16)
@@ -144,6 +144,9 @@ importers:
       gpt-tokenizer:
         specifier: ^3.4.0
         version: 3.4.0
+      graphql:
+        specifier: ^16.15.0
+        version: 16.15.0
       hono:
         specifier: 4.13.16
         version: 4.13.16
@@ -3543,6 +3546,10 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
+  graphql@16.15.0:
+    resolution: {integrity: sha512-32kz9FecohDiC/tgcViwnRXM7HFBVTPiW7pHO+DikKOI5KjhU/jNULOReXsrFqt2WAYbE9xFXsTffJw6iTO8qw==}
+    engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
+
   handlebars@4.7.10:
     resolution: {integrity: sha512-P5VJMVM7qgBn6vjXMw8WG9uVI+ncf2pi72j4de4yz5ZULLj2RGqLYaKOYGsgyrViQ0tePOVlN1tDCCXXtFqXKg==}
     engines: {node: '>=0.4.7'}
@@ -6620,7 +6627,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modelcontextprotocol/client@2.1.0(patch_hash=079c63400aa7d0a113255c26cee3b9b6239327d2bb468e1930f871a1e31b57be)':
+  '@modelcontextprotocol/client@2.1.0(patch_hash=d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a)':
     dependencies:
       '@modelcontextprotocol/core': 2.1.0
       cross-spawn: 7.0.6
@@ -8949,6 +8956,8 @@ snapshots:
   gpt-tokenizer@3.4.0: {}
 
   graceful-fs@4.2.11: {}
+
+  graphql@16.15.0: {}
 
   handlebars@4.7.10:
     dependencies:

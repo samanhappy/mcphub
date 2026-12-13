@@ -81,7 +81,7 @@ const GroupsPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.groups.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{groups.length}</span> {t('nav.groups').toLowerCase()}
+            <span className="hub-num">{groups.length}</span> {t('common.countGroup', { count: groups.length })}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

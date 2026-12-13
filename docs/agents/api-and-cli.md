@@ -13,7 +13,7 @@ Inspect neighboring routes and controllers before introducing a new pattern.
 
 ## CLI commands
 
-Add a CLI subcommand in `src/cli/commands/<name>.ts`, register it in the dispatcher in `src/cli/main.ts`, document it in `src/cli/help.ts`, and add tests under `tests/cli/commands/`.
+Add a CLI subcommand in `src/cli/commands/<name>.ts`, register it in the dispatcher in `src/cli/main.ts` and in `CLI_COMMANDS` in `bin/cli-routing.js` (so the published `mcphub` binary routes it to the CLI), document it in `src/cli/help.ts`, and add tests under `tests/cli/commands/`.
 
 ## Public documentation
 

@@ -39,14 +39,20 @@ export async function run(
   }
 
   let params: unknown;
-  if (flags['--params-json']) {
+  if (flags['--params-json'] !== undefined) {
     try {
       params = JSON.parse(flags['--params-json'] as string);
     } catch (e) {
       throw new CliUsageError(`--params-json is not valid JSON: ${(e as Error).message}`);
     }
+    if (params === null || typeof params !== 'object' || Array.isArray(params)) {
+      throw new CliUsageError('--params-json must be a JSON object');
+    }
   } else {
     const parsed = parseCallArguments(positional, { noCoerce: flags['--no-coerce'] === true });
+    if (parsed.extra.length > 0) {
+      throw new CliUsageError('Tool arguments must use key=value.');
+    }
     params = parsed.args;
   }
 

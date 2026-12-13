@@ -28,6 +28,14 @@ describe('parseResourceTarget', () => {
     });
   });
 
+  it('maps /mcp-admin to "admin", not to a target named "-admin"', () => {
+    expect(parseResourceTarget('https://mcphub.example.com/mcp-admin')).toEqual({
+      raw: 'https://mcphub.example.com/mcp-admin',
+      path: '/mcp-admin',
+      kind: 'admin',
+    });
+  });
+
   it('maps /mcp/{name} to a named target', () => {
     expect(parseResourceTarget('https://mcphub.example.com/mcp/toggl')).toMatchObject({
       kind: 'target',

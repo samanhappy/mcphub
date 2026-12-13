@@ -164,6 +164,8 @@ The specification declares the base URL for tool execution in `servers[0].url`. 
 
 Decimal numeric strings are converted in full, including scientific notation (for example, an integer parameter of `1e3` becomes `1000`). Fractional values for integer parameters, non-finite values, and invalid strings are left unchanged for the tool's schema validation; they are not truncated into a different number. Already numeric values are forwarded unchanged.
 
+Boolean parameters accept `true`, `false`, `1`, `0` and an empty string, ignoring case and surrounding spaces. Any other string (for example `yes`) is left unchanged for the tool's schema validation instead of being sent as `false`.
+
 String array items submitted by the dashboard are converted according to the tool's `items.type` (`integer`, `number`, or `boolean`) before being forwarded to the MCP server.
 
 **Path Parameters:**

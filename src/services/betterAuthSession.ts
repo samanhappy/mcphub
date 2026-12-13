@@ -43,26 +43,36 @@ const rejectForwardAuthUser = (user: IUser | undefined): IUser | null | undefine
   return user;
 };
 
-export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null> => {
-  const session = await getBetterAuthSession(req);
-  if (!session) {
-    return null;
-  }
+export interface BetterAuthIdentityInput {
+  id?: string;
+  email?: string | null;
+  name?: string | null;
+}
 
-  const sessionCreatedAt = new Date(session.session?.createdAt).getTime();
+/**
+ * Resolves or auto-provisions the MCPHub user bound to a Better Auth identity.
+ * Shared by both request-time session resolution and OIDC sign-in callbacks so
+ * strict ssoUserId matching, forward-auth rejection, and collision fail-closed
+ * semantics stay identical across both paths.
+ */
+export const ensureBetterAuthMappedUser = async (
+  identity: BetterAuthIdentityInput | null | undefined,
+  options?: { sessionCreatedAt?: number },
+): Promise<IUser | null> => {
+  const sessionCreatedAt = options?.sessionCreatedAt ?? Date.now();
   const isAvailable = (user: IUser) =>
     !user.disabled && (!user.suspendedAt || sessionCreatedAt > Date.parse(user.suspendedAt));
 
   // Better Auth user.id is stable — linked to OIDC sub via account.accountId.
   // Require a non-empty ssoUserId; never fall back to email or username adoption.
-  const ssoUserId = typeof session.user?.id === 'string' ? session.user.id : '';
+  const ssoUserId = typeof identity?.id === 'string' ? identity.id : '';
   if (!ssoUserId.trim()) {
     logger.warn('Better Auth login refused: session has no usable user ID');
     return null;
   }
 
   const email =
-    typeof session.user?.email === 'string' && session.user.email ? session.user.email : undefined;
+    typeof identity?.email === 'string' && identity.email ? identity.email : undefined;
 
   // Priority 1: strict ssoUserId match (stable, survives email changes)
   const ssoMatch = rejectForwardAuthUser(await findUserBySsoUserId(ssoUserId));
@@ -84,7 +94,7 @@ export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null>
   }
 
   // Priority 2: auto-create new non-admin user (unless disabled)
-  const username = email || session.user?.name || ssoUserId;
+  const username = email || identity?.name || ssoUserId;
   if (!username) {
     return null;
   }
@@ -142,4 +152,14 @@ export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null>
   // may have created the user between our check and createUser.
   const refreshedUser = rejectForwardAuthUser(await findUserBySsoUserId(ssoUserId));
   return refreshedUser && isAvailable(refreshedUser) ? refreshedUser : null;
+};
+
+export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null> => {
+  const session = await getBetterAuthSession(req);
+  if (!session) {
+    return null;
+  }
+
+  const sessionCreatedAt = new Date(session.session?.createdAt).getTime();
+  return ensureBetterAuthMappedUser(session.user, { sessionCreatedAt });
 };

@@ -19,6 +19,7 @@ import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { getPrivilegedServerConfigError, isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersistence.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
+import { getGroupNameError } from '../utils/groupAccess.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
 import { getDataService } from './services.js';
@@ -29,6 +30,7 @@ const TEMPLATE_VERSION = '1.0';
 type TemplateOAuthConfig = NonNullable<TemplateServerConfig['oauth']>;
 type TemplateOpenApiConfig = NonNullable<TemplateServerConfig['openapi']>;
 type TemplateOpenApiSecurityConfig = NonNullable<TemplateOpenApiConfig['security']>;
+type TemplateGraphQLConfig = NonNullable<TemplateServerConfig['graphql']>;
 
 function extractPlaceholderName(value: string): string | null {
   const match = value.match(/^\$\{(.+)\}$/);
@@ -388,6 +390,30 @@ function serverConfigToTemplate(config: ServerConfig): {
     }
   }
 
+  if (config.graphql) {
+    const graphql: TemplateGraphQLConfig = {};
+    if (config.graphql.schema) graphql.schema = config.graphql.schema;
+    if (config.graphql.schemaPath) graphql.schemaPath = config.graphql.schemaPath;
+    if (config.graphql.root) graphql.root = config.graphql.root;
+    if (config.graphql.passthroughHeaders) {
+      graphql.passthroughHeaders = [...config.graphql.passthroughHeaders];
+    }
+    if (config.graphql.operations) {
+      graphql.operations = config.graphql.operations.map((operation) => ({ ...operation }));
+    }
+    if (config.graphql.security) {
+      // Same credential shape as OpenAPI, so the same stripping rules apply; a
+      // distinct prefix keeps a server's two slots from sharing an env var.
+      const { sanitized, placeholders } = stripOpenApiSecuritySecrets(
+        config.graphql.security,
+        'GRAPHQL',
+      );
+      graphql.security = sanitized;
+      envVars.push(...placeholders);
+    }
+    templateConfig.graphql = graphql;
+  }
+
   return { templateConfig, envVars };
 }
 
@@ -681,11 +707,23 @@ export async function importTemplate(
   let groupsSkipped = 0;
 
   for (const groupDef of template.groups) {
-    const existingGroup = await groupDao.findByName(groupDef.name);
+    const nameError = getGroupNameError(groupDef.name);
+    if (nameError) {
+      details.push({
+        type: 'group',
+        name: typeof groupDef.name === 'string' ? groupDef.name : '',
+        action: 'failed',
+        message: nameError,
+      });
+      continue;
+    }
+    const groupName = groupDef.name.trim();
+
+    const existingGroup = await groupDao.findByName(groupName);
     if (existingGroup) {
       details.push({
         type: 'group',
-        name: groupDef.name,
+        name: groupName,
         action: 'skipped',
         message: 'Group already exists',
       });
@@ -695,19 +733,19 @@ export async function importTemplate(
 
     try {
       const result = await createGroup(
-        groupDef.name,
+        groupName,
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
         { skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
-        details.push({ type: 'group', name: groupDef.name, action: 'created' });
+        details.push({ type: 'group', name: groupName, action: 'created' });
         groupsCreated++;
       } else {
         details.push({
           type: 'group',
-          name: groupDef.name,
+          name: groupName,
           action: 'failed',
           message: 'Failed to create group',
         });
@@ -715,7 +753,7 @@ export async function importTemplate(
     } catch (error) {
       details.push({
         type: 'group',
-        name: groupDef.name,
+        name: groupName,
         action: 'failed',
         message: error instanceof Error ? error.message : 'Unknown error',
       });

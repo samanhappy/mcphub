@@ -685,7 +685,7 @@ const ActivityView: React.FC = () => {
             <button
               onClick={() => setShowDetailModal(false)}
               className="hub-icon-btn sm"
-              aria-label="close"
+              aria-label={t('app.closeButton')}
             >
               <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
@@ -819,7 +819,8 @@ const ActivityView: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t(isAdmin ? 'activity.title' : 'activity.myTitle')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{pagination?.total ?? activities.length}</span> entries
+            <span className="hub-num">{pagination?.total ?? activities.length}</span>{' '}
+            {t('common.countEntry', { count: pagination?.total ?? activities.length })}
           </p>
         </div>
         {isAdmin && (
@@ -852,7 +853,11 @@ const ActivityView: React.FC = () => {
           }}
         >
           <span className="truncate text-[13px]">{error}</span>
-          <button className="hub-icon-btn sm" onClick={() => setError(null)} aria-label="close">
+          <button
+            className="hub-icon-btn sm"
+            onClick={() => setError(null)}
+            aria-label={t('app.closeButton')}
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-3 w-3"

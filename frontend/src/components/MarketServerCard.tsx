@@ -122,7 +122,7 @@ const MarketServerCard: React.FC<MarketServerCardProps> = ({
           {indexedTools > 0 && (
             <span className="inline-flex items-center gap-1">
               <Zap size={11} />
-              {indexedTools.toLocaleString()} {t('server.tools').toLowerCase()}
+              {indexedTools.toLocaleString()} {t('common.countTool', { count: indexedTools })}
             </span>
           )}
           {category && <span className="truncate">{category}</span>}

@@ -20,6 +20,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
 jest.mock('../../src/dao/index.js', () => ({
   getOAuthApprovalDao: () => ({ deleteByUsername: jest.fn() }),
   getPasskeyDao: () => ({ deleteByUsername: jest.fn() }),
+  getExternalIdentityDao: () => ({ deleteByUsername: jest.fn() }),
   getGroupDao: () => ({ findAll: async () => [] }),
   getServerDao: () => ({ findAll: mockFindServers, update: mockUpdateServer }),
   getUserDao: jest.fn(() => ({

@@ -1,5 +1,6 @@
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
-import { withKeyedLock } from '../services/replicaLock.js';
+import { withServerConfigLock } from '../services/serverConfigLock.js';
+import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import { presentServerValues, applyServerValueUpdates } from '../utils/serverValueVisibility.js';
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../services/credentialBindingService.js';
 import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
+import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
 import {
   ApiResponse,
@@ -49,20 +51,19 @@ import {
   waitForServerConnect,
   reinstallServer,
   updateServerInfoVisibility,
+  updateServerInfoMetadata,
+  syncServerMetadataEmbedding,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
-import appConfig, { getNameSeparator } from '../config/index.js';
+import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import {
   getBearerKeyDao,
   getGroupDao,
-  getOAuthClientDao,
-  getOAuthTokenDao,
   getServerDao,
   getSystemConfigDao,
-  getUserConfigDao,
   getUserDao,
 } from '../dao/DaoFactory.js';
 import { migrateLegacySmartRoutingConfig } from '../dao/SystemConfigDao.js';
@@ -79,9 +80,12 @@ import {
   refreshSharedOAuthAfterReload,
 } from '../services/sharedOAuthFlowService.js';
 import { hasPersonalOAuth } from '../services/personalOAuthService.js';
+import { getServerEnvironment } from '../services/serverConfigEnvironment.js';
 import {
+  applyStoredMetadataDocumentMarker,
   normalizeServerConfigForPersistence,
   normalizeToolConfig,
+  normalizeTagList,
 } from '../utils/serverConfigPersistence.js';
 import {
   hasConnectionRelevantChange,
@@ -95,6 +99,10 @@ import {
 } from '../utils/serverConfigValidation.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
+import {
+  DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+  normalizeExcludedServers,
+} from '../services/toolResultCompressionService.js';
 import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
@@ -117,6 +125,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'options',
   'oauth',
   'openapi',
+  'graphql',
   'proxy',
   'credentialTemplate',
   'protocolNegotiation',
@@ -153,8 +162,10 @@ const SYSTEM_CONFIG_AUDIT_FIELDS = new Set([
   'fileStaging',
   'network',
   'toolPolicies',
+  'adminMcp',
 ]);
 import { setCachedSystemConfig } from '../utils/systemConfigCache.js';
+import { resolveAdminMcpSettings } from '../services/adminMcp/settings.js';
 import { getDefaultInstallBaseUrl, withResolvedInstallBaseUrl } from '../utils/installBaseUrl.js';
 import {
   getSmartRoutingConfig,
@@ -171,7 +182,9 @@ import {
   type CodeModeNumericField,
 } from '../services/codeMode/types.js';
 import { previewOpenApiToolStats } from '../services/openApiToolStatsService.js';
+import { previewGraphQLToolStats } from '../services/graphqlToolStatsService.js';
 import { logger } from '../utils/logger.js';
+import { isValidJsonBodyLimit } from '../utils/bearerAuth.js';
 import { maskBearerKey } from '../utils/bearerKeyToken.js';
 import { findToolConfigKey, resolveRuntimeToolName } from '../utils/toolConfig.js';
 
@@ -413,10 +426,11 @@ export const getServerShareCandidates = async (req: Request, res: Response): Pro
       .filter((username) => username !== effectiveOwner)
       .sort((left, right) => left.localeCompare(right));
 
+    const userGroups = await listAvailableUserGroupNames();
     res.json({
       success: true,
       data: usernames,
-      userGroups: [...new Set(users.flatMap((user) => user.userGroups ?? []))].sort(),
+      userGroups,
     });
   } catch (error) {
     logger.error('Failed to get server share candidates:', error);
@@ -429,23 +443,16 @@ export const getServerShareCandidates = async (req: Request, res: Response): Pro
 
 export const getAllSettings = async (req: Request, res: Response): Promise<void> => {
   try {
-    const [
-      servers,
-      users,
-      groups,
-      systemConfigResult,
-      userConfigs,
-      oauthClients,
-      oauthTokens,
-      bearerKeys,
-    ] = await Promise.all([
+    // Issue #1769: this endpoint used to ship password hashes, OAuth client
+    // secrets, raw OAuth tokens and per-user configs to any admin browser tab,
+    // extension or proxy. None of them has a dashboard consumer — oauthClients
+    // has none at all, and /users already serves the password-free projection —
+    // so they are not read here anymore instead of being masked downstream.
+    const [servers, users, groups, systemConfigResult, bearerKeys] = await Promise.all([
       getServerDao().findAll(),
       getUserDao().findAll(),
       getGroupDao().findAll(),
       getSystemConfigDao().get(),
-      getUserConfigDao().getAll(),
-      getOAuthClientDao().findAll(),
-      getOAuthTokenDao().findAll(),
       getBearerKeyDao().findAll(),
     ]);
 
@@ -507,6 +514,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
         minTokens: 2000,
         maxOutputTokens: 1200,
         strategy: 'auto',
+        binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+        excludedServers: [],
       };
     }
 
@@ -546,13 +555,18 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
     );
 
     const settings: McpSettings = {
-      users,
+      // McpSettings.users is the persisted shape (password required); this
+      // response never carries it. ponytail: local cast — split the response
+      // type out of McpSettings if another caller needs the distinction.
+      users: users.map(({ password: _password, ...user }) => user) as McpSettings['users'],
       mcpServers,
       groups,
-      systemConfig: systemConfigForResponse,
-      userConfigs,
-      oauthClients,
-      oauthTokens,
+      systemConfig: {
+        ...systemConfigForResponse,
+        // Effective values: the dashboard shows what the endpoint does, including
+        // an environment override or hosted mode.
+        adminMcp: resolveAdminMcpSettings(systemConfig),
+      },
       bearerKeys: bearerKeys.map(({ tokenHash, tokenPrefix, ...key }) => ({
         ...key,
         kind: key.kind ?? 'system',
@@ -651,6 +665,52 @@ export const previewOpenApiToolStatsHandler = async (
   }
 };
 
+/**
+ * Preview the tool list a GraphQL import would generate, without persisting
+ * anything (#1657). The schema and every operation are validated here, so a
+ * mutation, a subscription or an operation that does not match the schema is
+ * reported before the server is saved.
+ */
+export const previewGraphQLToolStatsHandler = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { config } = req.body as AddServerRequest;
+    if (!config || typeof config !== 'object') {
+      res.status(400).json({
+        success: false,
+        message: 'Server configuration is required',
+      });
+      return;
+    }
+
+    const normalizedConfig = normalizeServerConfigForPersistence(config);
+
+    if (!normalizedConfig.graphql) {
+      res.status(400).json({
+        success: false,
+        message: 'GraphQL configuration is required',
+      });
+      return;
+    }
+
+    // Assign the requesting user as owner so initialize()'s admin check (and
+    // therefore local-file access and the internal-network SSRF allowance)
+    // matches what a real add-server request would produce for the same caller.
+    assignServerOwner(req, normalizedConfig);
+
+    const stats = await previewGraphQLToolStats(normalizedConfig);
+    res.json({ success: true, data: stats });
+  } catch (error) {
+    logger.warn('Failed to preview GraphQL tool stats:', error);
+    res.status(400).json({
+      success: false,
+      message: error instanceof Error ? error.message : 'Failed to analyze GraphQL operations',
+    });
+  }
+};
+
 export const createServer = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, config } = req.body as AddServerRequest;
@@ -678,6 +738,7 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
       !normalizedConfig.url &&
       !normalizedConfig.openapi?.url &&
       !normalizedConfig.openapi?.schema &&
+      !normalizedConfig.graphql &&
       !normalizedConfig.command
     ) {
       res.status(400).json({
@@ -691,18 +752,20 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
     // Validate the server type if specified
     if (
       normalizedConfig.type &&
-      !['stdio', 'sse', 'streamable-http', 'openapi'].includes(normalizedConfig.type)
+      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
     ) {
       res.status(400).json({
         success: false,
-        message: 'Server type must be one of: stdio, sse, streamable-http, openapi',
+        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
       });
       return;
     }
 
-    // Validate that URL is provided for sse and streamable-http types
+    // Validate that URL is provided for sse, streamable-http and graphql types
     if (
-      (normalizedConfig.type === 'sse' || normalizedConfig.type === 'streamable-http') &&
+      (normalizedConfig.type === 'sse' ||
+        normalizedConfig.type === 'streamable-http' ||
+        normalizedConfig.type === 'graphql') &&
       !normalizedConfig.url
     ) {
       res.status(400).json({
@@ -844,6 +907,7 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         !normalizedConfig.url &&
         !normalizedConfig.openapi?.url &&
         !normalizedConfig.openapi?.schema &&
+        !normalizedConfig.graphql &&
         !normalizedConfig.command
       ) {
         return {
@@ -856,17 +920,19 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
       // Validate server type if specified
       if (
         normalizedConfig.type &&
-        !['stdio', 'sse', 'streamable-http', 'openapi'].includes(normalizedConfig.type)
+        !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
       ) {
         return {
           valid: false,
-          message: 'Server type must be one of: stdio, sse, streamable-http, openapi',
+          message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
         };
       }
 
-      // Validate URL is provided for sse and streamable-http types
+      // Validate URL is provided for sse, streamable-http and graphql types
       if (
-        (normalizedConfig.type === 'sse' || normalizedConfig.type === 'streamable-http') &&
+        (normalizedConfig.type === 'sse' ||
+          normalizedConfig.type === 'streamable-http' ||
+          normalizedConfig.type === 'graphql') &&
         !normalizedConfig.url
       ) {
         return {
@@ -909,8 +975,19 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
     const currentUser = getRequestUser(req);
     const defaultOwner = currentUser?.username || 'admin';
 
-    for (const server of servers) {
-      const { name, config } = server;
+    for (const server of servers as unknown[]) {
+      // Report a null or non-object entry as a failed item instead of throwing,
+      // which would answer 500 for the whole batch.
+      if (!server || typeof server !== 'object' || Array.isArray(server)) {
+        results.push({
+          name: 'unknown',
+          success: false,
+          message: 'Server entry must be an object',
+        });
+        failureCount++;
+        continue;
+      }
+      const { name, config } = server as AddServerRequest;
 
       // Validate server configuration
       let validation: ReturnType<typeof validateServerConfig>;
@@ -1179,20 +1256,24 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const normalizedConfig = normalizeServerConfigForPersistence(
-      applyServerValueUpdates(
-        {
-          ...config,
-          visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined),
-        },
-        existingServer,
+    const normalizedConfig = applyStoredMetadataDocumentMarker(
+      normalizeServerConfigForPersistence(
+        applyServerValueUpdates(
+          {
+            ...config,
+            visibleValues: config.visibleValues ?? (existingServer.visibleValues ? {} : undefined),
+          },
+          existingServer,
+        ),
       ),
+      existingServer,
     );
 
     if (
       !normalizedConfig.url &&
       !normalizedConfig.openapi?.url &&
       !normalizedConfig.openapi?.schema &&
+      !normalizedConfig.graphql &&
       !normalizedConfig.command
     ) {
       res.status(400).json({
@@ -1206,18 +1287,20 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
     // Validate the server type if specified
     if (
       normalizedConfig.type &&
-      !['stdio', 'sse', 'streamable-http', 'openapi'].includes(normalizedConfig.type)
+      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
     ) {
       res.status(400).json({
         success: false,
-        message: 'Server type must be one of: stdio, sse, streamable-http, openapi',
+        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
       });
       return;
     }
 
-    // Validate that URL is provided for sse and streamable-http types
+    // Validate that URL is provided for sse, streamable-http and graphql types
     if (
-      (normalizedConfig.type === 'sse' || normalizedConfig.type === 'streamable-http') &&
+      (normalizedConfig.type === 'sse' ||
+        normalizedConfig.type === 'streamable-http' ||
+        normalizedConfig.type === 'graphql') &&
       !normalizedConfig.url
     ) {
       res.status(400).json({
@@ -1419,13 +1502,48 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
         changedFieldAllowlist: SERVER_AUDIT_FIELDS,
       });
 
-      await runAfterTransactionCommit(() => {
+      await runAfterTransactionCommit(async () => {
         updateServerInfoVisibility(
           finalName,
           normalizedConfig.visibility ?? 'private',
           normalizedConfig.sharedWithUsers,
           normalizedConfig.sharedWithUserGroups,
         );
+        // The DAO merges, so a key absent from the request keeps its stored value;
+        // tags are always present (normalized to undefined when cleared).
+        const pick = <K extends 'description' | 'repositoryUrl' | 'documentationUrl'>(key: K) =>
+          key in normalizedConfig ? normalizedConfig[key] : updatedServer[key];
+        const nextDescription = pick('description');
+        const runtimeDescription = getServerByName(finalName)?.config?.description;
+        const descriptionChanged =
+          (existingServer.description ?? '').trim() !== (nextDescription ?? '').trim();
+        const expandedNextDescription =
+          descriptionChanged && typeof nextDescription === 'string'
+            ? expandEnvVars(
+                nextDescription,
+                await getServerEnvironment({ ...existingServer, ...updatedServer }),
+              )
+            : nextDescription;
+        const metadata = {
+          tags: normalizedConfig.tags,
+          // Preserve an env-expanded runtime description when description was not edited so replica reconciliation stays identical.
+          description:
+            !descriptionChanged && nextDescription !== undefined && runtimeDescription !== undefined
+              ? runtimeDescription
+              : expandedNextDescription,
+          repositoryUrl: pick('repositoryUrl'),
+          documentationUrl: pick('documentationUrl'),
+        };
+        updateServerInfoMetadata(finalName, metadata);
+        if (
+          !isDeepStrictEqual(
+            normalizeTagList(existingServer.tags),
+            normalizeTagList(metadata.tags),
+          ) ||
+          descriptionChanged
+        ) {
+          syncServerMetadataEmbedding(finalName);
+        }
         broadcastToolListChanged();
       });
 
@@ -1486,18 +1604,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-export const updateServer = (req: Request, res: Response): Promise<void> => {
-  const name = req.params.name ?? '';
-  const target = validateServerName(req.body?.newName).normalized;
-  const lock = (serverName: string) => JSON.stringify(['server-config', serverName]);
-  const update = () => updateServerConfig(req, res);
-
-  if (!target || target === name) return withKeyedLock(lock(name), update);
-
-  // A rename can publish the target name before its configuration write finishes.
-  const [first, second] = [name, target].sort();
-  return withKeyedLock(lock(first), () => withKeyedLock(lock(second), update));
-};
+export const updateServer = (req: Request, res: Response): Promise<void> =>
+  withServerConfigLock(req.params.name ?? '', req.body?.newName, () =>
+    updateServerConfig(req, res),
+  );
 
 export const getServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -2592,6 +2702,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       fileStaging: requestFileStaging,
       network,
       toolPolicies,
+      adminMcp,
     } = req.body;
     if (
       oauthServer?.approvalLifetime !== undefined &&
@@ -2630,6 +2741,17 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       res.status(400).json({
         success: false,
         message: 'routing.allowAuthorizationPassthrough must be a boolean',
+      });
+      return;
+    }
+    if (
+      typeof routing?.jsonBodyLimit === 'string' &&
+      routing.jsonBodyLimit.trim() &&
+      !isValidJsonBodyLimit(routing.jsonBodyLimit)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'routing.jsonBodyLimit must be a size from 1kb to 100mb, such as 1mb or 512kb',
       });
       return;
     }
@@ -2768,7 +2890,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       (typeof toolResultCompression.enabled === 'boolean' ||
         typeof toolResultCompression.minTokens === 'number' ||
         typeof toolResultCompression.maxOutputTokens === 'number' ||
-        typeof toolResultCompression.strategy === 'string');
+        typeof toolResultCompression.strategy === 'string' ||
+        typeof toolResultCompression.binaryPayloadMaxTokens === 'number' ||
+        Array.isArray(toolResultCompression.excludedServers));
 
     const hasMcpRouterUpdate =
       mcpRouter &&
@@ -2787,6 +2911,21 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     const hasSessionRebuildUpdate = typeof enableSessionRebuild === 'boolean';
 
     const hasActivityLogUpdate = activityLog && typeof activityLog.storeToolPayload === 'boolean';
+
+    if (adminMcp !== undefined) {
+      if (typeof adminMcp !== 'object' || adminMcp === null || Array.isArray(adminMcp)) {
+        res.status(400).json({ success: false, message: 'adminMcp must be an object' });
+        return;
+      }
+      for (const field of ['enabled', 'readOnly'] as const) {
+        if (adminMcp[field] !== undefined && typeof adminMcp[field] !== 'boolean') {
+          res.status(400).json({ success: false, message: `adminMcp.${field} must be a boolean` });
+          return;
+        }
+      }
+    }
+    const hasAdminMcpUpdate =
+      typeof adminMcp?.enabled === 'boolean' || typeof adminMcp?.readOnly === 'boolean';
 
     let validatedAuditRetentionDays: number | undefined;
     if (audit !== undefined) {
@@ -2862,6 +3001,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       !hasAuditUpdate &&
       !hasFileStagingUpdate &&
       !hasNetworkUpdate &&
+      !hasAdminMcpUpdate &&
       toolPolicies === undefined
     ) {
       res.status(400).json({
@@ -2932,6 +3072,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           minTokens: 2000,
           maxOutputTokens: 1200,
           strategy: 'auto',
+          binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+          excludedServers: [],
         },
         mcpRouter: {
           apiKey: '',
@@ -2989,6 +3131,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         minTokens: 2000,
         maxOutputTokens: 1200,
         strategy: 'auto',
+        binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
+        excludedServers: [],
       };
     }
 
@@ -3457,6 +3601,16 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           ? (normalized as any)
           : 'auto';
       }
+      if (
+        typeof toolResultCompression.binaryPayloadMaxTokens === 'number' &&
+        Number.isFinite(toolResultCompression.binaryPayloadMaxTokens) &&
+        toolResultCompression.binaryPayloadMaxTokens >= 1
+      ) {
+        target.binaryPayloadMaxTokens = Math.floor(toolResultCompression.binaryPayloadMaxTokens);
+      }
+      if (Array.isArray(toolResultCompression.excludedServers)) {
+        target.excludedServers = normalizeExcludedServers(toolResultCompression.excludedServers);
+      }
     }
 
     if (oauthServer) {
@@ -3669,6 +3823,14 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
 
     if (toolPolicies !== undefined) systemConfig.toolPolicies = toolPolicies;
+
+    if (hasAdminMcpUpdate) {
+      systemConfig.adminMcp = {
+        ...systemConfig.adminMcp,
+        ...(typeof adminMcp.enabled === 'boolean' ? { enabled: adminMcp.enabled } : {}),
+        ...(typeof adminMcp.readOnly === 'boolean' ? { readOnly: adminMcp.readOnly } : {}),
+      };
+    }
 
     // Save using DAO (supports both file and database modes)
     try {

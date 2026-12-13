@@ -148,8 +148,14 @@ export interface CodeSandboxToolCallOptions {
   timeoutMs?: number;
 }
 
+export interface CodeSearchOptions {
+  limit?: number;
+  tags?: string[];
+  servers?: string[];
+}
+
 export interface CodeSandboxBridge {
-  search(query: string, options?: { limit?: number }): Promise<unknown>;
+  search(query: string, options?: CodeSearchOptions): Promise<unknown>;
   call(
     toolName: string,
     args?: Record<string, unknown>,

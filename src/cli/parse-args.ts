@@ -20,6 +20,22 @@ const SUBCOMMAND_FLAGS: Record<string, { owns?: string[]; opaque?: string[] }> =
   'config set-token': { owns: ['--bearer'] },
 };
 
+// Whether `arg`, passed to `<command> <subcommand>`, is a subcommand flag that
+// takes the next token as its value even when it looks like a flag, e.g. the
+// `--help` in `servers add x --arg --help`.
+export function isSubcommandValueFlag(
+  command: string,
+  subcommand: string | undefined,
+  arg: string,
+): boolean {
+  const local = SUBCOMMAND_FLAGS[`${command} ${subcommand}`];
+  if (!local) return false;
+  return (
+    (local.opaque?.includes(arg) ?? false) ||
+    ((local.owns?.includes(arg) ?? false) && VALUED_GLOBALS.has(arg))
+  );
+}
+
 export interface ParsedGlobals {
   globalFlags: GlobalFlags;
   rest: string[];

@@ -10,6 +10,7 @@
   "files": [
     "dist",
     "bin",
+    "locales",
     "mcp_settings.json",
     "servers.json",
     "frontend/dist",
@@ -80,6 +81,7 @@
     "express-rate-limit": "^8.3.0",
     "express-validator": "^7.3.1",
     "gpt-tokenizer": "^3.4.0",
+    "graphql": "^16.15.0",
     "hono": "4.13.16",
     "i18next": "^25.5.0",
     "i18next-fs-backend": "^2.6.7",

@@ -51,6 +51,29 @@ describe('Parameter Conversion Utilities', () => {
       expect(result.flag).toBe(true);
     });
 
+    it('should convert boolean strings regardless of case and surrounding spaces', () => {
+      const schema = { properties: { flag: { type: 'boolean' } } };
+      const convert = (flag: string) => convertParametersToTypes({ flag }, schema).flag;
+
+      expect(['TRUE', ' true ', 'True', ' 1'].map(convert)).toEqual([true, true, true, true]);
+      expect(['FALSE', ' false', '0 ', ''].map(convert)).toEqual([false, false, false, false]);
+    });
+
+    it('should leave unrecognized boolean strings unchanged for schema validation', () => {
+      // `dryRun=yes` must not reach the tool as `dryRun: false`.
+      const schema = {
+        properties: {
+          dryRun: { type: 'boolean' },
+          flags: { type: 'array', items: { type: 'boolean' } },
+        },
+      };
+
+      expect(convertParametersToTypes({ dryRun: 'yes', flags: 'true,on' }, schema)).toEqual({
+        dryRun: 'yes',
+        flags: [true, 'on'],
+      });
+    });
+
     it('should convert comma-separated string to array when schema type is array', () => {
       const params = { tags: 'one,two,three' };
       const schema = {
@@ -308,6 +331,42 @@ describe('Parameter Conversion Utilities', () => {
       });
     });
 
+    it('should parse a JSON array string instead of splitting it on commas', () => {
+      const schema = {
+        properties: {
+          tags: { type: 'array', items: { type: 'string' } },
+          ids: { type: 'array', items: { type: 'integer' } },
+          single: { type: 'array', items: { type: 'string' } },
+          filters: { type: 'array', items: { type: 'object' } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            tags: '["a, b", "c"]',
+            ids: '["1", 2]',
+            single: '["solo"]',
+            filters: '[{"field":"x","op":"eq"}]',
+          },
+          schema,
+        ),
+      ).toEqual({
+        tags: ['a, b', 'c'],
+        ids: [1, 2],
+        single: ['solo'],
+        filters: [{ field: 'x', op: 'eq' }],
+      });
+    });
+
+    it('should still split bracketed text that is not a JSON array', () => {
+      const schema = { properties: { tags: { type: 'array', items: { type: 'string' } } } };
+
+      expect(convertParametersToTypes({ tags: '[draft], final' }, schema)).toEqual({
+        tags: ['[draft]', 'final'],
+      });
+    });
+
     it('should treat a type list with one non-null member as that type', () => {
       const schema = {
         properties: {
@@ -354,6 +413,51 @@ describe('Parameter Conversion Utilities', () => {
         either: '5',
         mixed: '5',
       });
+    });
+  });
+
+  describe('numbers a double would change', () => {
+    const convert = (type: string, value: string) =>
+      convertParametersToTypes({ value }, { properties: { value: { type } } }).value;
+
+    it.each([
+      ['integer', '9007199254740993'],
+      ['number', '9007199254740993'],
+      ['integer', '-1152921504606846976'],
+      ['number', '0.1000000000000000000001'],
+    ])('keeps a %s parameter %s as the string', (type, value) => {
+      expect(convert(type, value)).toBe(value);
+    });
+
+    it.each([
+      ['integer', '+5', 5],
+      ['integer', '1e3', 1000],
+      ['integer', '1.0', 1],
+      ['integer', '007', 7],
+      ['integer', '-42', -42],
+      ['integer', '9007199254740992', 9007199254740992],
+      ['number', '19.99', 19.99],
+      ['number', '.5', 0.5],
+      ['number', '5.', 5],
+      ['number', '1.50', 1.5],
+      ['number', '-2.5e-3', -0.0025],
+    ])('still converts a %s parameter %s', (type, value, expected) => {
+      expect(convert(type, value)).toBe(expected);
+    });
+
+    it('compares decimals with a long run of zeros', () => {
+      const zeros = '0'.repeat(16000);
+      expect(convert('number', `1.${zeros}1`)).toBe(`1.${zeros}1`);
+      expect(convert('number', `1.5${zeros}`)).toBe(1.5);
+      expect(convert('integer', `7${zeros}e-16000`)).toBe(7);
+    });
+
+    it('keeps an array item a double would change as the string', () => {
+      const schema = { properties: { ids: { type: 'array', items: { type: 'integer' } } } };
+      expect(convertParametersToTypes({ ids: '9007199254740993,42' }, schema).ids).toEqual([
+        '9007199254740993',
+        42,
+      ]);
     });
   });
 });

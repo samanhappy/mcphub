@@ -89,6 +89,30 @@ describe('cimdClientService', () => {
       expect(client?.clientSecret).toBeUndefined();
     });
 
+    it('adds the JWT bearer grant only when the document declares it', () => {
+      const declared = mapCimdDocument(url, {
+        client_id: url,
+        redirect_uris: ['https://app.example.com/callback'],
+        grant_types: [
+          'authorization_code',
+          'refresh_token',
+          'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        ],
+      });
+      expect(declared?.grants).toEqual([
+        'authorization_code',
+        'refresh_token',
+        'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      ]);
+
+      const other = mapCimdDocument(url, {
+        client_id: url,
+        redirect_uris: ['https://app.example.com/callback'],
+        grant_types: ['authorization_code', 'client_credentials'],
+      });
+      expect(other?.grants).toEqual(['authorization_code', 'refresh_token']);
+    });
+
     it('rejects documents whose client_id does not match the fetch URL', () => {
       expect(
         mapCimdDocument(url, {

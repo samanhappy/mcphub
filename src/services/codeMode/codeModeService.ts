@@ -17,8 +17,49 @@ import {
   type CodeModeToolCallSummary,
   type CodeSandboxRunner,
   type CodeSandboxToolCallOptions,
+  type CodeSearchOptions,
   type ResolvedCodeModeConfig,
 } from './types.js';
+
+const parseCodeSearchOptions = (
+  options: unknown,
+): { limit: number; tags?: string[]; servers?: string[] } => {
+  if (options === undefined) {
+    return { limit: 10 };
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new Error('tools.search options must be an object');
+  }
+  const record = options as Record<string, unknown>;
+  const unknownKeys = Object.keys(record).filter(
+    (key) => key !== 'limit' && key !== 'tags' && key !== 'servers',
+  );
+  if (unknownKeys.length > 0) {
+    throw new Error(`Unknown tools.search option(s): ${unknownKeys.join(', ')}`);
+  }
+  const { limit: rawLimit, tags, servers } = record;
+  if (rawLimit !== undefined && (typeof rawLimit !== 'number' || !Number.isFinite(rawLimit))) {
+    throw new Error('tools.search limit option must be a finite number');
+  }
+  if (
+    tags !== undefined &&
+    (!Array.isArray(tags) || !tags.every((tag): tag is string => typeof tag === 'string'))
+  ) {
+    throw new Error('tools.search options.tags must be an array of strings');
+  }
+  if (
+    servers !== undefined &&
+    (!Array.isArray(servers) ||
+      !servers.every((server): server is string => typeof server === 'string'))
+  ) {
+    throw new Error('tools.search options.servers must be an array of strings');
+  }
+  return {
+    limit: typeof rawLimit === 'number' ? rawLimit : 10,
+    ...(tags !== undefined ? { tags } : {}),
+    ...(servers !== undefined ? { servers } : {}),
+  };
+};
 
 export const CODE_MODE_TOOL_NAMES = new Set(['execute_code', 'execute_code_read']);
 
@@ -168,18 +209,20 @@ export const buildCodeModeMetaTools = (
   config: ResolvedCodeModeConfig,
   scopeDescription: string,
   serversList: string,
+  availableTags?: readonly string[],
 ): any[] => {
   if (!config.enabled) {
     return [];
   }
 
+  const tagsLine = availableTags?.length ? `\nAvailable tags: ${availableTags.join(', ')}` : '';
   const codeSchema = {
     type: 'object',
     properties: {
       code: {
         type: 'string',
         description:
-          'Async JavaScript function body. Use `await tools.search(query, { limit })`, `await tools.call(toolName, args, { timeoutMs })`, `console.log(...)`, and `return value;`.',
+          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.call(toolName, args, { timeoutMs })`, `console.log(...)`, and `return value;`.',
       },
     },
     required: ['code'],
@@ -191,13 +234,13 @@ export const buildCodeModeMetaTools = (
       description: `Run an async JavaScript function body in an isolated sandbox to orchestrate multiple tool calls across ${scopeDescription} in a single turn.
 
 Available sandbox API:
-- await tools.search(query, { limit? }) — semantic search for tools in your scope
+- await tools.search(query, { limit?, tags?, servers? }) — semantic search for tools in your scope
 - await tools.call(toolName, args?, { timeoutMs? }) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent or throws on isError). Each call has its own deadline (default: whatever is left of the run budget); an expired call rejects with an Error whose \`name\` is "tool_timeout", which you can catch to continue.
 - console.log / info / warn / error — captured and returned alongside your return value
 
 Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tool calls. No network, filesystem, or process access.
 
-Available servers: ${serversList}`,
+Available servers: ${serversList}${tagsLine}`,
       inputSchema: codeSchema,
       annotations: {
         title: 'Execute Code',
@@ -213,7 +256,7 @@ Available servers: ${serversList}`,
 
 Note: read-only annotations are advisory hints declared by upstream servers.
 
-Available servers: ${serversList}`,
+Available servers: ${serversList}${tagsLine}`,
       inputSchema: codeSchema,
       annotations: {
         title: 'Execute Code (Read-Only)',
@@ -227,7 +270,11 @@ Available servers: ${serversList}`,
 };
 
 export interface ExecuteCodeDependencies {
-  searchTools: (query: string, limit: number) => Promise<any>;
+  searchTools: (
+    query: string,
+    limit: number,
+    options?: Pick<CodeSearchOptions, 'tags' | 'servers'>,
+  ) => Promise<any>;
   callTool: (toolName: string, args: Record<string, unknown>) => Promise<any>;
   resolveToolMetadata: (toolName: string) => Promise<Tool | undefined>;
   group?: string;
@@ -321,18 +368,21 @@ export const handleExecuteCodeRequest = async (
         maxConcurrentRuns: codeMode.maxConcurrentRuns,
       },
       bridge: {
-        search: async (query: string, options?: { limit?: number }) => {
+        search: async (query: string, options?: CodeSearchOptions) => {
           consumeBudget();
           if (typeof query !== 'string' || query.trim().length === 0) {
             throw new Error('tools.search requires a non-empty query string');
           }
-          const limit =
-            typeof options?.limit === 'number' && Number.isFinite(options.limit)
-              ? options.limit
-              : 10;
+          const { limit, tags, servers } = parseCodeSearchOptions(options);
           const startedAt = Date.now();
           try {
-            const raw = await deps.searchTools(query, limit);
+            const raw =
+              tags !== undefined || servers !== undefined
+                ? await deps.searchTools(query, limit, {
+                    ...(tags !== undefined ? { tags } : {}),
+                    ...(servers !== undefined ? { servers } : {}),
+                  })
+                : await deps.searchTools(query, limit);
             const unwrapped = unwrapToolCallResult(raw);
             assertResultWithinBytes(unwrapped, codeMode.maxToolResultBytes, 'search_tools');
             toolCalls.push({

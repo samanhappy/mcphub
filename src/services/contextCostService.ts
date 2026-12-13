@@ -25,7 +25,7 @@ import { applyHiddenParams } from '../utils/toolConfig.js';
 import { getNameSeparator } from '../config/index.js';
 import { getAllGroups, normalizeGroupServers } from './groupService.js';
 import { getSmartRoutingConfig } from '../utils/smartRouting.js';
-import { getSmartRoutingMetaToolDefinitions } from './smartRoutingService.js';
+import { getSmartRoutingMetaToolDefinitionsPair } from './smartRoutingService.js';
 
 const isConnected = (info: ServerInfo): boolean =>
   info.status === 'connected' && info.enabled !== false;
@@ -95,10 +95,8 @@ const smartRoutingCostFor = async (
     );
     return counts.reduce((a, b) => a + b, 0);
   };
-  const [baseTools, pdTools] = await Promise.all([
-    getSmartRoutingMetaToolDefinitions(ref, false),
-    getSmartRoutingMetaToolDefinitions(ref, true),
-  ]);
+  const { base: baseTools, progressiveDisclosure: pdTools } =
+    await getSmartRoutingMetaToolDefinitionsPair(ref);
   return {
     base: (await sumCost(baseTools)) + pinnedCost,
     progressiveDisclosure: (await sumCost(pdTools)) + pinnedCost,

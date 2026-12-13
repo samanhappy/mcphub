@@ -1,0 +1,96 @@
+---
+title: '管理 MCP 端点'
+description: '让智能体通过 /mcp-admin 以 MCP 管理 Hub'
+---
+
+## 概述
+
+管理 MCP 端点通过 MCP 传输提供 MCPHub 的管理平面。连接到它的智能体可以查看并修改服务器、工具、分组、密钥以及部分系统设置，例如审阅 Hub 的工具清单并重新组织为分组。
+
+它不是数据平面路由：从不调用上游的工具、提示词或资源，并且独立于 `/mcp`、`/mcp/{group}` 和智能路由。设计记录见 [ADR 0007](https://github.com/samanhappy/mcphub/blob/main/docs/adr/0007-admin-mcp-endpoint.md)。
+
+<Warning>
+  请让智能体**单独**连接此端点。不要把它加入同时连接了普通 MCPHub 分组或其他 MCP 服务器的智能体：这些工具结果可能包含第三方编写的指令，而这些指令会与能够修改 Hub 的工具处于同一上下文。
+</Warning>
+
+## 启用端点
+
+端点默认关闭。关闭时，`/mcp-admin` 返回 `404`。
+
+1. 打开 **设置 → 访问与认证 → 管理 MCP 端点**。
+2. 打开 **启用管理 MCP 端点**。
+3. 保持 **只读** 开启则只提供列表和读取类工具；关闭后允许修改。
+
+该设置区会显示要提供给 MCP 客户端的端点 URL：`https://<your-hub>/<base-path>/mcp-admin`。
+
+相同的设置位于 `systemConfig.adminMcp`：
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": true,
+      "readOnly": true
+    }
+  }
+}
+```
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `enabled` | `false` | 是否提供该端点。环境变量 `MCPHUB_ADMIN_MCP`（`true`/`false`）优先于此设置。 |
+| `readOnly` | `true` | 只列出并允许读取类工具，写入类工具既不列出也无法调用。设置 `READONLY=true` 时端点始终只读。 |
+
+托管模式下该端点始终不可用；`routing.skipAuth` 开启期间，端点拒绝所有请求。
+
+使用数据库存储且 `DB_SYNCHRONIZE=false` 时，升级前请先执行 `docs/migrations/0019-admin-mcp.sql`。
+
+## 凭据
+
+每个请求都必须对应一个用户。端点接受：
+
+- **为此端点签发的 MCPHub OAuth 访问令牌。** 启用 [OAuth 授权服务器](/zh/features/oauth) 后，支持 OAuth 的 MCP 客户端会从端点的 `401` 响应中发现它并让用户登录。授权确认页会以 "MCPHub 管理" 标明所请求的访问。为 `/mcp` 或分组路由签发的令牌在此会被拒绝，为此端点签发的令牌在那些路由上同样会被拒绝。
+- **Forward auth JWT**，以及覆盖控制台 API（`dashboard_api` 范围）的入站身份策略。仅限 `mcp` 范围的策略不适用于此端点。
+- **拥有全部访问权限的系统 Bearer 密钥**（`kind: system`、`accessType: all`），且需启用 Bearer 认证。
+
+有范围限制的系统密钥、用户密钥、控制台会话令牌以及没有凭据的请求会收到 `401`。
+
+```json
+{
+  "mcpServers": {
+    "mcphub-admin": {
+      "type": "streamable-http",
+      "url": "https://hub.example.com/mcp-admin",
+      "headers": { "Authorization": "Bearer <拥有全部访问权限的系统密钥>" }
+    }
+  }
+}
+```
+
+## 授权
+
+每个工具都按对应的控制台操作、以凭据背后的用户进行授权。端点通过管理 API 本身执行每一次修改，使用相同的权限检查、校验和审计日志，因此它能做的永远不会超过该用户在控制台中能做的。非管理员用户只能看到其角色允许的工具，以及其可以管理的资源。
+
+写入操作会记录到审计日志，包含认证方式和来源 `admin_mcp`。
+
+## 工具
+
+| 范围 | 读取 | 写入 |
+| --- | --- | --- |
+| 服务器 | `list_servers`、`get_server` | `add_server`、`update_server`、`toggle_server`、`reload_server`、`remove_server` |
+| 工具 | `list_tools` | `set_tool_enabled`、`set_tool_description` |
+| 分组 | `list_groups`、`get_group` | `create_group`、`update_group`、`delete_group`、`add_server_to_group`、`remove_server_from_group`、`set_group_server_tools` |
+| 密钥 | `list_keys` | `update_key`、`delete_key` |
+| 设置 | `get_system_config`、`get_settings_overview` | `update_system_config` |
+| 诊断 | `get_system_status`、`get_logs`、`get_context_cost` | 无 |
+
+## 安全限制
+
+以下修改只能在控制台和 REST API 中进行，因为一条被注入的指令就可能把它们变成长期访问或代码执行：
+
+- **仅限远程服务器。** `add_server` 和 `update_server` 只接受 `streamable-http`、`sse` 和 `openapi` 服务器。stdio 服务器会在主机上执行命令，不能在此创建或修改。
+- **不创建新凭据。** 没有创建密钥的工具。`update_key` 可以重命名密钥、禁用密钥或设置更早的过期时间；不能重新启用密钥、延长过期时间或扩大其范围。
+- **设置允许列表。** `update_system_config` 只修改 `dashboardName`、`normalizeToolNames`、`nameSeparator`、`smartRouting` 的调优字段以及 `toolResultCompression` 设置。涉及其他字段（如 `routing`、`auth`、`oauthServer`、`install`、提供商凭据或 `adminMcp`）的请求会被整体拒绝。
+- **确认。** `remove_server`、`delete_group`、`delete_key`、`remove_server_from_group`，以及修改可见性或共享的 `update_group` 调用会先返回预览且不做任何修改，需带 `confirm: true` 再次调用才会执行。
+
+端点从不返回机密：请求头和环境变量只返回名称，URL 会去掉凭据和查询参数的值，stdio 参数只返回数量，密钥值从不返回。`list_tools` 返回参数名称和类型，不含其上游描述；传入 `include_upstream_description: true` 可查看工具的原始描述。`get_logs` 只返回 Hub 进程自身写入的日志行。

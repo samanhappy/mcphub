@@ -3,7 +3,8 @@
 ## 核心亮点
 - 覆盖上游 MCP 服务器的 OAuth 2.0 授权码（PKCE）全流程。
 - 支持从 `WWW-Authenticate` 响应和 RFC 8414 元数据自动发现。
-- 实现动态客户端注册（RFC 7591）以及资源指示（RFC 8707）。
+- 授权服务器支持时，以客户端 ID 元数据文档（Client ID Metadata Document，SEP-991）标识自身，其余情况使用动态客户端注册（RFC 7591）。
+- 实现资源指示（RFC 8707）。
 - 会将客户端凭据与令牌持久化到 `mcp_settings.json`，重启后直接复用。
 
 ## MCPHub 何时启用 OAuth
@@ -155,6 +156,31 @@ SDK 客户端固定为 2.1.0，通过 pnpm 补丁增加按 provider 判断的例
 - 如果配置了 `oauth.redirectUri`，MCPHub 会优先使用它作为回调地址，并把它加入动态注册的 `redirect_uris`。
 - 只有当注册端点受保护时才需要提供 `initialAccessToken`。
 
+### 客户端 ID 元数据文档（SEP-991）
+
+MCP 2026-07-28 修订版弃用了动态客户端注册，转而采用客户端 ID 元数据文档：客户端不再注册，而是以一个描述自身的 HTTPS 文档地址作为标识。MCPHub 在 `${Base URL}/oauth/client-metadata.json` 发布该文档，并在授权服务器声明 `client_id_metadata_document_supported` 时以该地址作为 `client_id`。无需任何配置，仍然要求动态注册的服务器也不受影响。
+
+该文档无需认证即可访问，因为授权服务器会在识别客户端时从服务端直接拉取它。文档只描述 Hub 自身及其回调地址，不涉及任何已配置的服务器：
+
+```json
+{
+  "client_id": "https://mcphub.example.com/oauth/client-metadata.json",
+  "client_name": "MCPHub",
+  "redirect_uris": ["https://mcphub.example.com/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}
+```
+
+当已发布的文档无法描述该流程时，MCPHub 会回退到动态客户端注册：
+
+- **设置 → 安装 → Base URL** 不是 HTTPS。授权服务器必须能够拉取该文档，因此默认的 `http://localhost:3000` 不会被用作 `client_id`。
+- 服务器将 `oauth.redirectUri` 指向了 `${Base URL}/oauth/callback` 之外的回调地址，而该地址并未登记在已发布的文档中。
+- 服务器配置了 `clientSecret`，或 `dynamicRegistration.metadata.token_endpoint_auth_method` 需要共享密钥。CIMD 客户端始终是公开客户端，仅凭 PKCE 完成授权。
+
+为服务器显式配置的 `clientId` 仍然优先于上述两种自动方式，运维方自行托管的文档地址也是如此：MCPHub 不会替换并非由它自己创建的客户端。而 MCPHub 为自身发布的地址由 Base URL 推导而来，因此一旦 Base URL 变更，或上述任一条件不再成立，已保存的地址会被丢弃并按当前安装重新识别客户端，而不会让授权服务器去拉取本 Hub 已不再提供的文档。
+
 ## 授权流程
 1. **初始化**：启动时遍历服务器配置，发现元数据并在启用 `dynamicRegistration` 时注册客户端。
 2. **用户授权**：建立连接时自动打开系统浏览器，携带 PKCE 参数访问授权页。
@@ -168,6 +194,7 @@ SDK 客户端固定为 2.1.0，通过 pnpm 补丁增加按 provider 判断的例
 - 若部署在 HTTPS 域名下，请对外暴露 `/oauth/callback` 或通过反向代理转发。
 - 如无法完成自动发现，可显式提供 `authorizationEndpoint` 与 `tokenEndpoint`。
 - 授权服务器吊销令牌后，可手动清理 `mcp_settings.json` 中的旧令牌，MCPHub 会在下一次请求时重新触发授权。
+- 若授权服务器既不支持动态客户端注册，也不支持客户端 ID 元数据文档，则需要手动配置客户端，参见上文的 **静态客户端凭据（自带 Client）**。
 
 ## 显式授权服务器元数据
 

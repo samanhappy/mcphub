@@ -72,6 +72,7 @@ jest.mock('tree-kill', () => mockTreeKill);
 
 // SSRF guard is real in production; mock it here so tests stay hermetic (no DNS).
 jest.mock('../../src/utils/ssrf.js', () => ({
+  ...jest.requireActual('../../src/utils/ssrf.js'),
   assertSafeUrl: jest.fn().mockResolvedValue(undefined),
   createRedirectValidatingFetch: jest.fn((fetchImpl: any) => fetchImpl),
 }));

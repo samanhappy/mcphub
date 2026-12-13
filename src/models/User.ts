@@ -58,12 +58,20 @@ export const createUser = async (userData: IUser): Promise<IUser | null> => {
   }
 };
 
-// Find user by username
+/**
+ * Look up a user by exact username and propagate storage failures so callers
+ * such as local sign-in auditing can distinguish missing users from DB outages.
+ */
+export const lookupUserByUsername = async (username: string): Promise<IUser | undefined> => {
+  const userDao = getUserDao();
+  const user = await userDao.findByUsername(username);
+  return user || undefined;
+};
+
+// Find user by username (swallows storage errors for legacy callers)
 export const findUserByUsername = async (username: string): Promise<IUser | undefined> => {
   try {
-    const userDao = getUserDao();
-    const user = await userDao.findByUsername(username);
-    return user || undefined;
+    return await lookupUserByUsername(username);
   } catch (error) {
     logger.error('Error finding user:', error);
     return undefined;
@@ -71,6 +79,16 @@ export const findUserByUsername = async (username: string): Promise<IUser | unde
 };
 
 // Find user by email
+/** Users whose email matches ignoring case; more than one means ambiguous. */
+export const findUsersByEmailInsensitive = async (email: string): Promise<IUser[]> => {
+  try {
+    return await getUserDao().findAllByEmailInsensitive(email);
+  } catch (error) {
+    logger.error('Error finding users by email:', error);
+    return [];
+  }
+};
+
 export const findUserByEmail = async (email: string): Promise<IUser | undefined> => {
   try {
     const userDao = getUserDao();

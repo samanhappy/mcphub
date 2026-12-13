@@ -75,6 +75,25 @@ describe('call command', () => {
     expect(calls[0].body.params.arguments).toEqual({ deep: { v: 1 } });
   });
 
+  it.each([['--params-json', ''], ['--params-json=']])(
+    'rejects an empty --params-json value before calling the tool (%j)',
+    async (...args) => {
+      const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
+      await expect(call.run(['echo', 'msg=fallback', ...args], {}, { client })).rejects.toThrow(
+        /--params-json is not valid JSON/,
+      );
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it('rejects malformed positional arguments before calling the tool', async () => {
+    const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
+    await expect(call.run(['echo', 'msg', 'hello'], {}, { client })).rejects.toThrow(
+      /Tool arguments must use key=value/,
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it('throws CliUsageError on MCP error response', async () => {
     const { client } = makeClient({
       jsonrpc: '2.0',
@@ -93,5 +112,14 @@ describe('call command', () => {
     const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
     await call.run(['echo', 'n=42', '--no-coerce'], {}, { client });
     expect(calls[0].body.params.arguments).toEqual({ n: '42' });
+  });
+
+  it('rejects non-object --params-json values', async () => {
+    const { client } = makeClient({});
+    for (const raw of ['[]', 'null', '42', '"hello"']) {
+      await expect(call.run(['echo', '--params-json', raw], {}, { client })).rejects.toThrow(
+        /--params-json must be a JSON object/,
+      );
+    }
   });
 });

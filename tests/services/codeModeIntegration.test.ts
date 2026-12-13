@@ -47,12 +47,23 @@ jest.mock('../../src/utils/mcpRequestGroup.js', () => ({
   getMcpRequestGroup: (extra?: { group?: string }) => extra?.group,
 }));
 
+jest.mock('../../src/services/smartRoutingService.js', () => ({
+  ...jest.requireActual<typeof import('../../src/services/smartRoutingService.js')>(
+    '../../src/services/smartRoutingService.js',
+  ),
+  handleSearchToolsRequest: jest.fn(),
+}));
+
 import {
   buildSmartRoutingMetaTools,
   handleDescribeToolRequest,
+  handleSearchToolsRequest,
   initSmartRoutingService,
 } from '../../src/services/smartRoutingService.js';
-import { handleExecuteCodeRequest } from '../../src/services/codeMode/codeModeService.js';
+import {
+  buildCodeModeMetaTools,
+  handleExecuteCodeRequest,
+} from '../../src/services/codeMode/codeModeService.js';
 import { createToolHandlers } from '../../src/services/mcpTools.js';
 import { DEFAULT_CODE_MODE_CONFIG } from '../../src/services/codeMode/types.js';
 
@@ -117,6 +128,36 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(onWriteOnly.map((t) => t.name)).toEqual(['search_tools', 'call_tool', 'execute_code']);
   });
 
+  it('advertises search filters and only lists available tags when present', () => {
+    const { codeMode } = enabledSmartRoutingConfig();
+    const signature = 'await tools.search(query, { limit?, tags?, servers? })';
+    const withTags = buildCodeModeMetaTools(codeMode, 'all available servers', 'github', [
+      'repository',
+      'issues',
+    ]);
+
+    expect(withTags[0].description).toContain(signature);
+    for (const tool of withTags) {
+      expect(tool.inputSchema.properties.code.description).toContain(signature);
+      expect(
+        tool.description.endsWith('Available servers: github\nAvailable tags: repository, issues'),
+      ).toBe(true);
+    }
+
+    for (const availableTags of [undefined, []]) {
+      const withoutTags = buildCodeModeMetaTools(
+        codeMode,
+        'all available servers',
+        'github',
+        availableTags,
+      );
+      for (const tool of withoutTags) {
+        expect(tool.description.endsWith('Available servers: github')).toBe(true);
+        expect(tool.description).not.toContain('Available tags:');
+      }
+    }
+  });
+
   it('adds typescriptSignature to describe_tool responses', async () => {
     mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
     initSmartRoutingService(
@@ -150,6 +191,117 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(parsed.tool.name).toBe('github-list_issues');
     expect(parsed.tool.typescriptSignature).toContain('await tools.call("github-list_issues"');
     expect(parsed.tool.typescriptSignature).toContain('owner: string; repo: string');
+  });
+
+  it('forwards sandbox search filters and retains two arguments for searches with only a limit', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const searchTools = jest.fn(async () => ({ structuredContent: { tools: [] } }));
+    const response = await handleExecuteCodeRequest(
+      {
+        code: `
+          await tools.search('issues', { limit: 3, tags: ['repository'], servers: ['github'] });
+          return await tools.search('pull requests', { limit: 2 });
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools,
+        callTool: async () => undefined,
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(response.isError).toBeUndefined();
+    expect(searchTools.mock.calls).toStrictEqual([
+      ['issues', 3, { tags: ['repository'], servers: ['github'] }],
+      ['pull requests', 2],
+    ]);
+  });
+
+  it.each([
+    ['tags', '"repository"'],
+    ['tags', '["repository", 1]'],
+    ['servers', 'null'],
+    ['servers', '["github", 1]'],
+  ])('rejects tools.search options.%s with value %s', async (field, value) => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const searchTools = jest.fn(async () => ({ structuredContent: { tools: [] } }));
+    const response = await handleExecuteCodeRequest(
+      { code: `return await tools.search('issues', { ${field}: ${value} });`, readOnly: false },
+      {
+        searchTools,
+        callTool: async () => undefined,
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(response.isError).toBe(true);
+    expect(JSON.parse(response.content[0].text).error.message).toBe(
+      `tools.search options.${field} must be an array of strings`,
+    );
+    expect(searchTools).not.toHaveBeenCalled();
+  });
+
+  it('forwards each search filter through search_tools and execute_code while retaining four arguments without filters', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const searchTools = jest.mocked(handleSearchToolsRequest);
+    searchTools.mockResolvedValue({ structuredContent: { tools: [] } });
+    const handlers = createToolHandlers({
+      getVisibleServerInfos: () => [],
+      getVisibleServerByName: () => undefined,
+      getServerByName: () => undefined,
+      getDownstreamServer: () => undefined,
+      getMcpAppsRouteContext: async () => ({ enabled: false }),
+      getFilteredServerInfosForGroup: async () => ({
+        filteredServerInfos: [],
+        serverConfigsByName: new Map(),
+      }),
+      findRouteGroup: async () => null,
+      filterToolsByConfig: async (_server, tools) => tools,
+      filterToolsByGroup: async (_group, _server, tools) => tools,
+      resolveDescriptionOverride: (description) => description || '',
+      classifyUnavailableReason: () => 'tool-not-found',
+      beginOnDemandToolCall: () => undefined,
+      ensureServerReady: async () => undefined,
+      acquireClientState: () => ({ id: 'state-1', release: () => undefined }),
+      getOrCreateIsolatedClient: async () => {
+        throw new Error('Search should not acquire a downstream client');
+      },
+      callToolWithReconnect: async () => ({ content: [] }),
+      withoutHiddenArguments: (_info, _toolName, args) => args,
+      withStagingTools: async (_group, tools) => ({ tools }),
+      dispatchCodeModeToolCall: async () => ({}),
+    });
+
+    const extra = { sessionId: 'sess-search', group: '$smart/demo' };
+    const query = 'issues';
+    const limit = 3;
+    for (const options of [
+      undefined,
+      { tags: [] },
+      { servers: ['github'] },
+      {
+        tags: ['repository'],
+        servers: ['github'],
+      },
+    ]) {
+      searchTools.mockClear();
+      const direct = await handlers.handleCallToolRequestImpl(
+        { params: { name: 'search_tools', arguments: { query, limit, ...options } } },
+        extra,
+      );
+      expect(direct.isError).toBeUndefined();
+      const code = `return await tools.search('${query}', ${JSON.stringify({ limit, ...options })});`;
+      const sandbox = await handlers.handleCallToolRequestImpl(
+        { params: { name: 'execute_code', arguments: { code } } },
+        extra,
+      );
+      expect(sandbox.isError).toBeUndefined();
+
+      const expected = [query, limit, extra.sessionId, extra.group];
+      const expectedArgs = options ? [...expected, options] : expected;
+      expect(searchTools.mock.calls).toStrictEqual([expectedArgs, expectedArgs]);
+    }
   });
 
   it('refuses execute_code when disabled and enforces hub built-in, call budget, and read-only rules', async () => {
@@ -646,5 +798,163 @@ describe('Code Mode smart routing & dispatch integration', () => {
         process.env.TOOL_CALL_GUARD_ENABLED = prevGuard;
       }
     }
+  });
+
+  it('rejects null tag/server filters, gates search_tools on non-$smart routes, and skips staging tools when filters are active', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const mockedSearch = jest.mocked(handleSearchToolsRequest);
+
+    const serverInfo = {
+      name: 'demo',
+      status: 'connected',
+      enabled: true,
+      client: {},
+      tools: [
+        {
+          name: 'demo-ping',
+          description: 'Ping',
+          inputSchema: { type: 'object', properties: {} },
+        },
+      ],
+    } as any;
+
+    const handlers = createToolHandlers({
+      getVisibleServerInfos: () => [serverInfo],
+      getVisibleServerByName: (name) => (name === 'demo' ? serverInfo : undefined),
+      getServerByName: (name) => (name === 'demo' ? serverInfo : undefined),
+      getDownstreamServer: () => undefined,
+      getMcpAppsRouteContext: async () => ({ enabled: false }),
+      getFilteredServerInfosForGroup: async () => ({
+        filteredServerInfos: [serverInfo],
+        serverConfigsByName: new Map(),
+      }),
+      findRouteGroup: async () => null,
+      filterToolsByConfig: async (_s, tools) => tools,
+      filterToolsByGroup: async (_g, _s, tools) => tools,
+      resolveDescriptionOverride: (d) => d || '',
+      classifyUnavailableReason: () => 'tool-not-found',
+      beginOnDemandToolCall: () => undefined,
+      ensureServerReady: async () => undefined,
+      acquireClientState: () => ({ id: 'state-1', release: () => undefined }),
+      getOrCreateIsolatedClient: async () => ({ client: {} as any, transport: {} as any }),
+      callToolWithReconnect: async () => ({ content: [] }),
+      withoutHiddenArguments: (_info, _toolName, args) => args,
+      withStagingTools: async (_g, tools) => ({ tools }),
+      dispatchCodeModeToolCall: async () => ({}),
+    });
+
+    // 1. Ordinary (non-$smart) route must not invoke search_tools or describe_tool meta handlers
+    mockedSearch.mockClear();
+    const regularSearch = await handlers.handleCallToolRequestImpl(
+      { params: { name: 'search_tools', arguments: { query: 'ping' } } },
+      { sessionId: 'sess-reg', group: 'demo' },
+    );
+    expect(regularSearch.isError).toBe(true);
+    expect(mockedSearch).not.toHaveBeenCalled();
+
+    const regularDescribe = await handlers.handleCallToolRequestImpl(
+      { params: { name: 'describe_tool', arguments: { toolName: 'mcphub_file_upload' } } },
+      { sessionId: 'sess-reg', group: 'demo' },
+    );
+    expect(regularDescribe.isError).toBe(true);
+    expect(regularDescribe.content[0].text).toContain('Tool not available: describe_tool');
+
+    // 2. Code Mode tools.search rejects invalid options / explicit null and still counts against maxToolCalls budget
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ maxToolCalls: 4 }));
+    const invalidBudgetRes = await handleExecuteCodeRequest(
+      {
+        code: `
+          const errors = [];
+          for (const opts of [
+            { tags: null },
+            { servers: null },
+            { limit: '3' },
+            { tag: 'source' },
+            ['source'],
+          ]) {
+            try {
+              await tools.search('ping', opts);
+            } catch (err) {
+              errors.push(err.message);
+            }
+          }
+          return errors;
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async (_q, _l, opts) =>
+          handleSearchToolsRequest('ping', 10, 's', '$smart', opts),
+        callTool: async () => ({ content: [{ type: 'text', text: '{}' }] }),
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+    const invalidBudgetBody = JSON.parse(invalidBudgetRes.content[0].text);
+    expect(invalidBudgetBody.value).toEqual([
+      expect.stringContaining('options.tags must be an array of strings'),
+      expect.stringContaining('options.servers must be an array of strings'),
+      expect.stringContaining('limit option must be a finite number'),
+      expect.stringContaining('Unknown tools.search option(s): tag'),
+      expect.stringContaining('Exceeded maximum tool calls per run (4)'),
+    ]);
+
+    // 3. With active tags/servers filter, staging tools are not appended to empty results
+    const stagingHandlers = createToolHandlers({
+      getVisibleServerInfos: () => [serverInfo],
+      getVisibleServerByName: (name) => (name === 'demo' ? serverInfo : undefined),
+      getServerByName: (name) => (name === 'demo' ? serverInfo : undefined),
+      getDownstreamServer: () => undefined,
+      getMcpAppsRouteContext: async () => ({ enabled: false }),
+      getFilteredServerInfosForGroup: async () => ({
+        filteredServerInfos: [serverInfo],
+        serverConfigsByName: new Map(),
+      }),
+      findRouteGroup: async () => null,
+      filterToolsByConfig: async (_s, tools) => tools,
+      filterToolsByGroup: async (_g, _s, tools) => tools,
+      resolveDescriptionOverride: (d) => d || '',
+      classifyUnavailableReason: () => 'tool-not-found',
+      beginOnDemandToolCall: () => undefined,
+      ensureServerReady: async () => undefined,
+      acquireClientState: () => ({ id: 'state-1', release: () => undefined }),
+      getOrCreateIsolatedClient: async () => ({ client: {} as any, transport: {} as any }),
+      callToolWithReconnect: async () => ({ content: [] }),
+      withoutHiddenArguments: (_info, _toolName, args) => args,
+      withStagingTools: async (_g, tools) => ({
+        tools: [
+          ...tools,
+          {
+            name: 'mcphub_file_upload',
+            description: 'Upload staged file',
+            inputSchema: { type: 'object' },
+          },
+        ],
+      }),
+      dispatchCodeModeToolCall: async () => ({}),
+    });
+
+    mockedSearch.mockResolvedValue({
+      content: [
+        { type: 'text', text: JSON.stringify({ tools: [], metadata: { totalResults: 0 } }) },
+      ],
+    });
+    const filteredRes = await stagingHandlers.handleCallToolRequestImpl(
+      { params: { name: 'search_tools', arguments: { query: 'anything', tags: ['nonexistent'] } } },
+      { sessionId: 'sess-smart', group: '$smart/demo' },
+    );
+    expect(JSON.parse(filteredRes.content[0].text).tools).toEqual([]);
+
+    const emptyFilterRes = await stagingHandlers.handleCallToolRequestImpl(
+      {
+        params: {
+          name: 'search_tools',
+          arguments: { query: 'anything', tags: [], servers: ['   '] },
+        },
+      },
+      { sessionId: 'sess-smart', group: '$smart/demo' },
+    );
+    expect(JSON.parse(emptyFilterRes.content[0].text).tools.map((t: any) => t.name)).toContain(
+      'mcphub_file_upload',
+    );
   });
 });

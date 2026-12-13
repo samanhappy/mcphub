@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import type { SystemConfig } from '../types/index.js';
 import config from '../config/index.js';
 import { getDefaultInstallBaseUrl, resolveInstallBaseUrl } from './installBaseUrl.js';
+import { ADMIN_MCP_PATH, resolveAdminMcpSettings } from '../services/adminMcp/settings.js';
 
 export const getPublicInstallBaseUrl = (
   req: Request,
@@ -54,6 +55,13 @@ export const getProtectedResourceUrlFromMetadataRequest = (
   const path = req.path.slice('/.well-known/oauth-protected-resource'.length);
   if (prefix && !path.startsWith(`${prefix}/`)) return undefined;
   const transportPath = path.slice(prefix.length);
+  if (transportPath === ADMIN_MCP_PATH) {
+    // The admin MCP endpoint is its own protected resource (ADR 0007 §4),
+    // advertised only while it is served.
+    return resolveAdminMcpSettings(systemConfig).enabled
+      ? `${publicBase.origin}${path}`
+      : undefined;
+  }
   if (
     !/^\/(?:mcp(?:\/.*)?|sse(?:\/.*)?|messages)$/.test(transportPath) &&
     !/^\/[^/]+\/(?:mcp(?:\/.*)?|sse(?:\/.*)?|messages)$/.test(transportPath)

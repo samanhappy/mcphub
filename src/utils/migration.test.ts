@@ -55,6 +55,19 @@ jest.mock('../dao/PasskeyDaoDbImpl.js', () => ({
   })),
 }));
 
+const fileLinksMock = jest.fn<(username: string) => Promise<any[]>>();
+jest.mock('../dao/ExternalIdentityDao.js', () => ({
+  ExternalIdentityDaoImpl: jest.fn().mockImplementation(() => ({ findByUsername: fileLinksMock })),
+}));
+const dbLinkCreateMock = jest.fn<(link: any) => Promise<boolean>>();
+const dbLinkLookupMock = jest.fn<(issuer: string, subjectHash: string) => Promise<any>>();
+jest.mock('../dao/ExternalIdentityDaoDbImpl.js', () => ({
+  ExternalIdentityDaoDbImpl: jest.fn().mockImplementation(() => ({
+    create: dbLinkCreateMock,
+    findByIssuerSubject: dbLinkLookupMock,
+  })),
+}));
+
 const bearerKeyCountMock = jest.fn<() => Promise<number>>();
 const bearerKeyCreateMock =
   jest.fn<
@@ -275,6 +288,7 @@ describe('migrateToDatabase passkeys', () => {
     userRepoCreateMock.mockResolvedValue({});
     dbPasskeyLookupMock.mockImplementation(async (id) => (id === 'already-there' ? {} : null));
     dbPasskeySaveMock.mockResolvedValue(undefined);
+    fileLinksMock.mockResolvedValue([]);
   });
 
   it('copies the passkeys of users it created, once each', async () => {
@@ -311,5 +325,97 @@ describe('migrateToDatabase passkeys', () => {
     const { migrateToDatabase } = await import('./migration.js');
     expect(await migrateToDatabase(false)).toBe(true);
     expect(filePasskeysMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('migrateToDatabase external identity links', () => {
+  const link = (username: string, subjectHash: string) => ({
+    id: `id-${subjectHash}`,
+    issuer: 'https://idp.example.com',
+    subjectHash,
+    username,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  });
+  const aliceLink = link('alice', 'subject-a');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    loadOriginalSettingsMock.mockReturnValue({
+      mcpServers: {},
+      users: [
+        { username: 'alice', password: 'hash-a', isAdmin: false },
+        { username: 'admin', password: 'hash-b', isAdmin: true },
+      ],
+    } as any);
+    userRepoExistsMock.mockImplementation(async (username) => username === 'admin');
+    userRepoCreateMock.mockResolvedValue({});
+    filePasskeysMock.mockResolvedValue([]);
+    fileLinksMock.mockImplementation(async (username) =>
+      username === 'alice' ? [aliceLink] : [link(username, 'other')],
+    );
+    dbLinkCreateMock.mockResolvedValue(true);
+    dbLinkLookupMock.mockResolvedValue(null);
+  });
+  afterAll(() => {
+    loadOriginalSettingsMock.mockReset();
+    loadOriginalSettingsMock.mockImplementation(() => ({ users: [] }));
+  });
+
+  it('copies the links of users it creates, before creating them', async () => {
+    const { migrateToDatabase } = await import('./migration.js');
+    expect(await migrateToDatabase(false)).toBe(true);
+
+    // An account that already existed keeps only its own links
+    expect(fileLinksMock.mock.calls).toEqual([['alice']]);
+    expect(dbLinkCreateMock.mock.calls).toEqual([[aliceLink]]);
+    expect(dbLinkCreateMock.mock.invocationCallOrder[0]).toBeLessThan(
+      userRepoCreateMock.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('fails without creating users when a link cannot be stored, and succeeds on restart', async () => {
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => undefined as any);
+    const { initializeDatabaseMode } = await import('./migration.js');
+
+    // First start: the database has no users and the link insert fails.
+    userRepoCountMock.mockResolvedValue(0);
+    dbLinkCreateMock.mockResolvedValue(false);
+    expect(await initializeDatabaseMode()).toBe(false);
+    expect(userRepoCreateMock).not.toHaveBeenCalled();
+
+    // Restart: still no users, so the migration runs again and now succeeds.
+    dbLinkCreateMock.mockResolvedValue(true);
+    expect(await initializeDatabaseMode()).toBe(true);
+    expect(dbLinkCreateMock).toHaveBeenLastCalledWith(aliceLink);
+    expect(userRepoCreateMock).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it('accepts a link that an interrupted run already stored for the same user', async () => {
+    dbLinkCreateMock.mockResolvedValue(false);
+    dbLinkLookupMock.mockResolvedValue({ ...aliceLink });
+    const { migrateToDatabase } = await import('./migration.js');
+    expect(await migrateToDatabase(false)).toBe(true);
+    expect(dbLinkLookupMock).toHaveBeenCalledWith(aliceLink.issuer, aliceLink.subjectHash);
+    expect(userRepoCreateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails on a link that pins the subject to another user', async () => {
+    dbLinkCreateMock.mockResolvedValue(false);
+    dbLinkLookupMock.mockResolvedValue({ ...aliceLink, username: 'mallory' });
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => undefined as any);
+    const { migrateToDatabase } = await import('./migration.js');
+    expect(await migrateToDatabase(false)).toBe(false);
+    expect(userRepoCreateMock).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('fails without creating users when the file-mode link store cannot be read', async () => {
+    fileLinksMock.mockRejectedValue(new Error('Invalid external identity store'));
+    const error = jest.spyOn(logger, 'error').mockImplementation(() => undefined as any);
+    const { migrateToDatabase } = await import('./migration.js');
+    expect(await migrateToDatabase(false)).toBe(false);
+    expect(userRepoCreateMock).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

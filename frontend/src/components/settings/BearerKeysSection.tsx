@@ -1273,7 +1273,7 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                 <input
                   type="text"
                   className={settingsInputClass}
-                  placeholder="e.g. My API Key"
+                  placeholder={t('settings.bearerKeyNamePlaceholder')}
                   value={newBearerKey.name}
                   onChange={(e) =>
                     setNewBearerKey((prev) => ({ ...prev, name: e.target.value }))

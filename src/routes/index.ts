@@ -9,6 +9,13 @@ import {
 } from '../controllers/passkeyController.js';
 import { handleOAuthRelay } from '../controllers/oauthRelayController.js';
 import { metrics } from '../controllers/metricsController.js';
+import {
+  checkMcpEventDelivery,
+  deleteMcpEventSubscription,
+  getMcpEventsManagement,
+  receiveMcpEventRelay,
+  updateMcpEventsSettings,
+} from '../controllers/mcpEventsController.js';
 import { managePersonalOAuth } from '../controllers/personalOAuthController.js';
 import {
   copyMyCredential,
@@ -19,6 +26,7 @@ import {
   updateUserCredential,
 } from '../controllers/credentialBindingController.js';
 import express from 'express';
+import { maxMcpEventBytes } from '../services/mcpEventWebhook.js';
 import { check } from 'express-validator';
 import config from '../config/index.js';
 import {
@@ -29,6 +37,7 @@ import {
   createServer,
   batchCreateServers,
   previewOpenApiToolStatsHandler,
+  previewGraphQLToolStatsHandler,
   updateServer,
   deleteServer,
   toggleServer,
@@ -161,6 +170,15 @@ import { isReplicaMode } from '../utils/replicaMode.js';
 import { getBetterAuthUser } from '../controllers/betterAuthController.js';
 import { getCapabilities } from '../controllers/capabilityController.js';
 import {
+  getUserGroups,
+  getUserGroup,
+  createUserGroupHandler,
+  updateUserGroupHandler,
+  deleteUserGroupHandler,
+  getUserGroupMembersHandler,
+  updateUserGroupMembersHandler,
+} from '../controllers/userGroupController.js';
+import {
   getOpenAPISpec,
   getScopedOpenAPISpec,
   executeScopedOpenAPITool,
@@ -192,6 +210,7 @@ import {
   updateClientConfiguration,
   deleteClientRegistration,
 } from '../controllers/oauthDynamicRegistrationController.js';
+import { getCimdClientMetadata } from '../controllers/cimdClientMetadataController.js';
 import {
   getBearerKeys,
   getPersonalBearerKeyServerOptions,
@@ -255,6 +274,7 @@ import {
   authenticatedRouteRateLimiter,
   hostedInternalEventRateLimiter,
   mcpConnectionRateLimiter,
+  mcpEventDeliveryRateLimiter,
   passkeyChallengeRateLimiter,
   stagingDownloadRateLimiter,
   templateRateLimiter,
@@ -262,6 +282,13 @@ import {
 
 const router = express.Router();
 const authenticatedRouter = express.Router();
+
+/**
+ * The authenticated management router, for the admin MCP endpoint (ADR 0007)
+ * to dispatch management calls through the same gates, transactions and
+ * audit as the dashboard API.
+ */
+export const getManagementRouter = (): express.Router => authenticatedRouter;
 
 export const initRoutes = async (app: express.Application): Promise<void> => {
   const isTestEnv =
@@ -311,6 +338,13 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/livez', livenessCheck);
   app.get('/readyz', readinessCheck);
   app.get('/metrics', metrics);
+  app.post(`${config.basePath}/events/authorize`, mcpEventDeliveryRateLimiter, checkMcpEventDelivery);
+  app.post(
+    `${config.basePath}/events/relay/:relay`,
+    mcpEventDeliveryRateLimiter,
+    express.raw({ type: 'application/json', inflate: false, limit: maxMcpEventBytes }),
+    receiveMcpEventRelay,
+  );
 
   // Hosted data-plane webhook ingress. HMAC-authenticated by INTERNAL_API_SECRET.
   app.post('/internal/v1/events', hostedInternalEventRateLimiter, receiveHostedInternalEvent);
@@ -354,6 +388,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get('/oauth/register/:clientId', mcpConnectionRateLimiter, getClientConfiguration); // Read client configuration
   app.put('/oauth/register/:clientId', mcpConnectionRateLimiter, updateClientConfiguration); // Update client configuration
   app.delete('/oauth/register/:clientId', mcpConnectionRateLimiter, deleteClientRegistration); // Delete client registration
+
+  // SEP-991 Client ID Metadata Document describing MCPHub as a client of upstream
+  // authorization servers (public: the authorization server fetches it by URL)
+  app.get('/oauth/client-metadata.json', mcpConnectionRateLimiter, getCimdClientMetadata);
 
   authenticatedRouter.use(authenticatedRouteRateLimiter);
   authenticatedRouter.get(
@@ -438,6 +476,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/servers/openapi/tool-stats',
     requireManagementPermission('server.list'),
     previewOpenApiToolStatsHandler,
+  );
+  authenticatedRouter.post(
+    '/servers/graphql/tool-stats',
+    requireManagementPermission('server.list'),
+    previewGraphQLToolStatsHandler,
   );
   authenticatedRouter.put(
     '/servers/:name',
@@ -552,6 +595,13 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     requireManagementPermission('system.config.manage'),
     updateSystemConfig,
   );
+  authenticatedRouter.get('/mcp-events', getMcpEventsManagement);
+  authenticatedRouter.put(
+    '/mcp-events',
+    requireManagementPermission('system.config.manage'),
+    updateMcpEventsSettings,
+  );
+  authenticatedRouter.delete('/mcp-events/subscriptions/:id', deleteMcpEventSubscription);
   authenticatedRouter.post(
     '/cache/clear',
     requireManagementPermission('diagnostics.manage'),
@@ -645,6 +695,35 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/users/:username',
     requireManagementPermission('user.manage'),
     deleteExistingUser,
+  );
+
+  // User group management routes (admin only)
+  authenticatedRouter.get('/user-groups', requireManagementPermission('user.read'), getUserGroups);
+  authenticatedRouter.get('/user-groups/:id', requireManagementPermission('user.read'), getUserGroup);
+  authenticatedRouter.post(
+    '/user-groups',
+    requireManagementPermission('user.manage'),
+    createUserGroupHandler,
+  );
+  authenticatedRouter.put(
+    '/user-groups/:id',
+    requireManagementPermission('user.manage'),
+    updateUserGroupHandler,
+  );
+  authenticatedRouter.delete(
+    '/user-groups/:id',
+    requireManagementPermission('user.manage'),
+    deleteUserGroupHandler,
+  );
+  authenticatedRouter.get(
+    '/user-groups/:id/members',
+    requireManagementPermission('user.read'),
+    getUserGroupMembersHandler,
+  );
+  authenticatedRouter.put(
+    '/user-groups/:id/members',
+    requireManagementPermission('user.manage'),
+    updateUserGroupMembersHandler,
   );
   authenticatedRouter.get(
     '/users-stats',

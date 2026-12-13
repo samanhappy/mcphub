@@ -23,6 +23,7 @@ import {
   type CodeSandboxRunResult,
   type CodeSandboxRunner,
   type CodeSandboxToolCallOptions,
+  type CodeSearchOptions,
 } from './types.js';
 
 export const resolvePackageFileUrl = (specifier: string): string => {
@@ -518,17 +519,10 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
               let value: unknown;
               if (msg.method === 'search') {
                 const query = typeof msg.payload?.query === 'string' ? msg.payload.query : '';
-                const rawOptions = msg.payload?.options;
-                const options =
-                  rawOptions && typeof rawOptions === 'object'
-                    ? {
-                        limit:
-                          typeof (rawOptions as Record<string, unknown>).limit === 'number'
-                            ? ((rawOptions as Record<string, unknown>).limit as number)
-                            : undefined,
-                      }
-                    : undefined;
-                value = await bridge.search(query, options);
+                value = await bridge.search(
+                  query,
+                  msg.payload?.options as CodeSearchOptions | undefined,
+                );
               } else {
                 const toolName =
                   typeof msg.payload?.toolName === 'string' ? msg.payload.toolName : '';

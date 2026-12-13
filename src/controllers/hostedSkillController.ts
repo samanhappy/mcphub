@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import multer from 'multer';
 import { getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
+import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import {
   listSkillSnapshots,
   MAX_SKILL_BYTES,
@@ -14,7 +15,7 @@ import {
   updateGroupSkillLinks,
   updateSkillPublication,
 } from '../services/hostedSkillCatalog.js';
-import { importSkillArchive } from '../services/hostedSkillArchive.js';
+import { importSkillArchive, InvalidSkillArchiveError } from '../services/hostedSkillArchive.js';
 import {
   importRemoteSkill,
   importSkillDirectory,
@@ -98,6 +99,19 @@ export const withSkillsApi =
     } catch (error) {
       if (error instanceof SkillNameConflict) {
         failure(res, 409, error.message);
+        return;
+      }
+      if (error instanceof InvalidSkillArchiveError) {
+        const { t } = req as Request & {
+          t?: (key: string, options: { defaultValue: string }) => string;
+        };
+        res.status(400).json({
+          success: false,
+          code: error.code,
+          message:
+            t?.('api.errors.invalid_skill_archive', { defaultValue: error.message }) ??
+            error.message,
+        });
         return;
       }
       if (error instanceof SkillInputError) {
@@ -206,10 +220,13 @@ export const getHostedSkillShareCandidates = withSkillsApi(async (req, res) => {
     failure(res, 404, 'Skill not found');
     return;
   }
-  const users = await getUserDao().findAll();
+  const [users, userGroups] = await Promise.all([
+    getUserDao().findAll(),
+    listAvailableUserGroupNames(),
+  ]);
   res.json({
     success: true,
-    userGroups: [...new Set(users.flatMap((entry) => entry.userGroups ?? []))].sort(),
+    userGroups,
     data: users
       .map((entry) => entry.username)
       .filter((username) => username !== snapshot.skill.owner)
@@ -245,8 +262,10 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
     );
   snapshot.skill.owner = user?.username?.trim() || 'admin';
   snapshot.skill.visibility = 'private';
-  const skill = saveSkillSnapshot(snapshot);
-  res.status(201).json({ success: true, data: skill });
+  const visibleGroupIds = await getVisibleGroupIds(user);
+  const { skill, replaced } = saveSkillSnapshot(snapshot, (existing) => canMutateSkill(existing, user));
+  if (replaced && skill.enabled) broadcastToolListChanged();
+  res.status(replaced ? 200 : 201).json({ success: true, data: presentSkill(skill, user, visibleGroupIds) });
 });
 
 const isIdList = (value: unknown): value is string[] =>

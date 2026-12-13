@@ -12,10 +12,12 @@ export type SettingsCategoryId =
 export type SettingsSectionId =
   | 'appearance'
   | 'system'
+  | 'mcp-events'
   | 'bearer-keys'
   | 'oauth-server'
   | 'better-auth'
   | 'registration'
+  | 'admin-mcp'
   | 'route-config'
   | 'network-security'
   | 'tool-policies'
@@ -136,6 +138,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     ],
   },
   {
+    id: 'mcp-events',
+    category: 'access',
+    titleKey: 'settings.mcpEvents.title',
+    descriptionKey: 'settings.mcpEvents.description',
+    keywords: ['events', 'webhook', 'subscriptions', '事件', '订阅'],
+  },
+  {
     id: 'oauth-server',
     category: 'access',
     titleKey: 'pages.settings.oauthServer',
@@ -180,6 +189,14 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     descriptionKey: 'settings.allowRegistrationDescription',
     requiredPermissions: [PERMISSIONS.SETTINGS_SYSTEM_CONFIG],
     keywords: ['register', 'signup', 'registration', 'account', '注册'],
+  },
+  {
+    id: 'admin-mcp',
+    category: 'access',
+    titleKey: 'settings.adminMcp.title',
+    descriptionKey: 'settings.adminMcp.description',
+    requiredPermissions: [PERMISSIONS.SETTINGS_SYSTEM_CONFIG],
+    keywords: ['admin', 'mcp', 'agent', 'management', 'endpoint', '管理', '智能体'],
   },
   {
     id: 'route-config',

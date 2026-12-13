@@ -54,6 +54,25 @@ const validateExcludedScope = (
   return false;
 };
 
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+// Reject malformed fields so that, for example, enabled: "false" cannot be stored as a truthy value.
+const validateKeyFields = (
+  { name, enabled }: { name?: unknown; enabled?: unknown },
+  res: Response,
+): boolean => {
+  if (name !== undefined && !isNonEmptyString(name)) {
+    res.status(400).json({ success: false, message: 'Key name is required' });
+    return false;
+  }
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    res.status(400).json({ success: false, message: 'enabled must be a boolean' });
+    return false;
+  }
+  return true;
+};
+
 type AuthenticatedUser = {
   username?: string;
   isAdmin?: boolean;
@@ -237,10 +256,11 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
       excludedServers,
     } = req.body as Partial<BearerKey>;
 
-    if (!name || typeof name !== 'string') {
+    if (!isNonEmptyString(name)) {
       res.status(400).json({ success: false, message: 'Key name is required' });
       return;
     }
+    if (!validateKeyFields({ enabled }, res)) return;
 
     const kind: BearerKeyKind = user.isAdmin ? (requestedKind ?? 'system') : 'user';
     if (!['system', 'user'].includes(kind)) {
@@ -361,6 +381,7 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
 
     const { name, enabled, accessType, allowedGroups, allowedServers, excludedGroups, excludedServers } =
       req.body as Partial<BearerKey>;
+    if (!validateKeyFields({ name, enabled }, res)) return;
     const expiryResult = parseBearerKeyExpiryInput(req.body as Record<string, unknown>);
     if (!expiryResult.ok) {
       res.status(400).json({ success: false, message: expiryResult.message });
@@ -368,7 +389,7 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
     }
 
     const updates: Partial<BearerKey> = {};
-    if (name !== undefined) updates.name = name;
+    if (name !== undefined) updates.name = name.trim();
     if (enabled !== undefined) updates.enabled = enabled;
     if (expiryResult.specified) {
       updates.expiresAt = expiryResult.expiresAt;
@@ -440,6 +461,10 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
     }
 
     const updated = await dao.update(id, updates);
+    if (!updated) {
+      res.status(404).json({ success: false, message: 'Bearer key not found' });
+      return;
+    }
     await recordAuditEvent(req, {
       action: 'key.update',
       targetType: 'bearer_key',
@@ -448,10 +473,10 @@ export const updateBearerKey = async (req: Request, res: Response): Promise<void
       changedFieldAllowlist: BEARER_KEY_AUDIT_FIELDS,
       detail: {
         kind: existing.kind ?? 'system',
-        accessType: updated?.accessType ?? existing.accessType,
+        accessType: updated.accessType ?? existing.accessType,
       },
     });
-    res.json({ success: true, data: sanitizeKey(updated!) } satisfies ApiResponse);
+    res.json({ success: true, data: sanitizeKey(updated) } satisfies ApiResponse);
   } catch (error) {
     logger.error('Failed to update bearer key:', error);
     res.status(500).json({ success: false, message: 'Failed to update bearer key' });

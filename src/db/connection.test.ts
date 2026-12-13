@@ -60,7 +60,10 @@ import {
   checkDatabaseHealth,
   closeDatabase,
   initializeDatabase,
+  readTimeoutEnv,
   reconnectDatabase,
+  registerDatabaseCloseHook,
+  registerDatabaseOpenHook,
   stopHealthCheck,
   updateDataSourceConfig,
 } from './connection.js';
@@ -315,6 +318,81 @@ describe('database connection recovery', () => {
       expect(getDatabaseHealth()).toMatchObject({ healthy: true, reconnecting: false });
     } finally {
       jest.useRealTimers();
+    }
+  });
+
+  it('invokes registered open/close hooks during initializeDatabase/closeDatabase and honors unregistration', async () => {
+    const openHook = jest.fn(async () => undefined);
+    const activeHook = jest.fn(async () => undefined);
+    const removedHook = jest.fn(async () => undefined);
+    const unregisterOpen = registerDatabaseOpenHook(openHook);
+    const unregisterActive = registerDatabaseCloseHook(activeHook);
+    const unregisterRemoved = registerDatabaseCloseHook(removedHook);
+    unregisterRemoved();
+
+    try {
+      await initializeDatabase();
+      expect(openHook).toHaveBeenCalledTimes(1);
+      await closeDatabase();
+      expect(activeHook).toHaveBeenCalledTimes(1);
+      expect(removedHook).not.toHaveBeenCalled();
+
+      await reconnectDatabase();
+      expect(openHook).toHaveBeenCalledTimes(2);
+    } finally {
+      unregisterOpen();
+      unregisterActive();
+    }
+  });
+});
+
+describe('DB timeout configuration', () => {
+  it.each([
+    [undefined, 15000],
+    ['', 15000],
+    ['abc', 15000],
+    ['5s', 15000],
+    ['2.5', 15000],
+    [' 2000 ', 2000],
+    ['0', 0],
+    ['-1', -1],
+  ])('reads DB_DESTROY_TIMEOUT=%p as %p', (value, expected) => {
+    const env = value === undefined ? {} : { DB_DESTROY_TIMEOUT: value };
+    expect(readTimeoutEnv('DB_DESTROY_TIMEOUT', 15000, env)).toBe(expected);
+  });
+
+  it('keeps a stalled destroy bounded by the 15 s default when DB_DESTROY_TIMEOUT is malformed', async () => {
+    const previous = process.env.DB_DESTROY_TIMEOUT;
+    process.env.DB_DESTROY_TIMEOUT = 'abc';
+    jest.resetModules();
+    const connection = await import('./connection.js');
+    jest.useFakeTimers();
+    try {
+      const dataSource = (await connection.updateDataSourceConfig()) as unknown as {
+        isInitialized: boolean;
+        destroy: jest.Mock;
+      };
+      dataSource.isInitialized = true;
+      dataSource.destroy.mockReturnValueOnce(new Promise(() => {}));
+
+      let recovered = false;
+      const recovery = connection.reconnectDatabase().then((source) => {
+        recovered = true;
+        return source;
+      });
+
+      await jest.advanceTimersByTimeAsync(14999);
+      expect(recovered).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(recovered).toBe(true);
+      expect(await recovery).not.toBe(dataSource);
+    } finally {
+      jest.useRealTimers();
+      connection.stopHealthCheck();
+      await connection.closeDatabase();
+      if (previous === undefined) delete process.env.DB_DESTROY_TIMEOUT;
+      else process.env.DB_DESTROY_TIMEOUT = previous;
+      jest.resetModules();
     }
   });
 });

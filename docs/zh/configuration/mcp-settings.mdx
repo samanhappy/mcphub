@@ -137,6 +137,40 @@ MCPHub 按用户保存令牌，在令牌过期时刷新，或在上游返回 401
 }
 ```
 
+### `type: "graphql"`
+
+将一组预先定义的 GraphQL **查询**操作暴露为 MCP 工具（[#1657](https://github.com/samanhappy/mcphub/issues/1657)）。与 `openapi` 不同，运行时不会做任何发现：schema 与每个操作都来自配置，因此整套工具在首次请求前就能完成校验。
+
+| 字段 | 类型 | 必需 | 描述 |
+| ---- | ---- | ---- | ---- |
+| `url` | string | 是 | GraphQL 端点 URL，使用与其他服务器类型相同的出站 URL 校验。 |
+| `graphql.schema` | string | `schema`/`schemaPath` 二选一 | 用于校验操作的内联 schema 文档（SDL）。 |
+| `graphql.schemaPath` | string | `schema`/`schemaPath` 二选一 | schema 文档路径，在 `graphql.root` 内解析。 |
+| `graphql.root` | string | 使用任一 `path` 时必需 | `schemaPath` 与操作路径的目录边界。通过 `..` 或符号链接解析到该目录之外的路径会被拒绝。 |
+| `graphql.operations` | object[] | 是 | 预定义操作。每个条目在 `document`（内联）与 `path`（`graphql.root` 内的文件）中二选一，并可附加 `description`。 |
+| `graphql.security` | object | 否 | 端点认证：`none`、`apiKey`、`http`、`oauth2` 或 `openIdConnect`，结构与 `openapi.security` 相同。 |
+| `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。仅管理员可用。 |
+| `headers` | object | 否 | 应用于出站请求的静态请求头。 |
+
+每个操作必须是具名查询，mutation 与 subscription 会被拒绝。操作名即工具名，`graphql.operations[].description` 可覆盖生成的描述。变量类型、可空性与默认值由操作和 schema 推导：可空变量生成 `anyOf: [T, { "type": "null" }]`，枚举与输入对象会被内联，工具 schema 无需解析 `$ref`，无法用 JSON Schema 表达的输入类型会让服务器失败并提示 `Unsupported input type '<name>'`。自定义标量没有 JSON Schema 表示，因此接受任意值并产生一条警告。递归输入类型无法有限展开，因此其递归成员会变成接受任意值的无约束 schema。
+
+从本地文件读取文档要求服务器归属管理员。仪表盘会对其他用户禁用 **文件路径** 来源，配置与连接两个阶段都会拒绝非管理员服务器的路径。
+
+工具调用会向 `url` 发送 `{ query, variables, operationName }`，并以 JSON 文本返回原始响应体。GraphQL 在响应体中报告应用层错误，有时仍返回 HTTP 200，因此 `errors` 数组非空的响应会带上 `isError: true` 返回，并以 `error` 状态记录日志。于是部分成功（`data` 加 `errors`）会被报告为错误而不是成功，调用方依然能拿到完整响应体。
+
+```json
+{
+  "type": "graphql",
+  "url": "https://api.example.com/graphql",
+  "graphql": {
+    "schema": "type Query { customer(id: ID!): Customer }\ntype Customer { id: ID! name: String }",
+    "operations": [
+      { "document": "query FindCustomer($id: ID!) { customer(id: $id) { id name } }" }
+    ]
+  }
+}
+```
+
 ### 已保存的环境变量与请求头
 
 已保存的 `env` 和 `headers` 值默认隐藏，对管理员同样适用。可在服务器编辑表单中逐项开启 **可显示**，保存并重新打开编辑表单即可查看该值。编辑其他字段会保留已保存的值，删除条目会移除该值。在配置文件中，可通过 `visibleValues` 下的 `env` 和 `headers` 键名数组指定允许显示的条目。
@@ -637,6 +671,27 @@ MCPHub 在启动和重新加载时验证配置：
 }
 ```
 
+## 管理 MCP 端点
+
+`systemConfig.adminMcp` 控制 `/mcp-admin` 上的[管理 MCP 端点](/zh/features/admin-mcp)，让智能体可以通过 MCP 管理此 Hub。可在 **设置 → 访问与认证 → 管理 MCP 端点** 中管理。
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": false,
+      "readOnly": true
+    }
+  }
+}
+```
+
+- `enabled` 默认为 `false`；关闭时该路由返回 `404`。`MCPHUB_ADMIN_MCP` 优先于此设置。
+- `readOnly` 默认为 `true`：只列出并允许调用读取类工具。
+- 该端点上的 `update_system_config` 不能修改 `adminMcp` 本身，也不能修改任何认证、路由或网络设置。
+
+使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署需在升级前执行 `docs/migrations/0019-admin-mcp.sql`。
+
 ## 工具结果压缩
 
 MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文本结果。它适合处理大型日志、diff、搜索输出、JSON 数组或长文本，避免这些内容占用过多模型上下文。
@@ -650,7 +705,9 @@ MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文�
       "enabled": false,
       "minTokens": 2000,
       "maxOutputTokens": 1200,
-      "strategy": "auto"
+      "strategy": "auto",
+      "binaryPayloadMaxTokens": 25000,
+      "excludedServers": []
     }
   }
 }
@@ -662,6 +719,8 @@ MCPHub 可以在工具结果返回 MCP 客户端前，透明压缩较大的文�
 | `minTokens` | number | `2000` | 单个文本块的估算 token 数达到或超过该阈值时才会压缩。 |
 | `maxOutputTokens` | number | `1200` | 每个压缩后文本块的目标 token 预算。 |
 | `strategy` | `"auto" \| "json" \| "log" \| "search" \| "diff" \| "text"` | `"auto"` | 压缩策略。`auto` 会自动识别常见结构化输出。 |
+| `binaryPayloadMaxTokens` | number | `25000` | 主要由编码二进制数据（base64 / base64url，包括折行形式）组成的文本块永远不会被截断。不超过该 token 数时原样传递；超过时整个结果替换为 `isError: true`，提示客户端分块读取。普通输出中较短的编码片段（如 HTML 内联图片）会被替换为 `[mcphub:omitted N base64 chars]`，其余部分照常压缩。该上限为全局设置；可用 `excludedServers` 对单个服务器关闭压缩。 |
+| `excludedServers` | string[] | `[]` | 这些服务器的工具结果永不压缩。 |
 
 压缩只作用于成功的工具响应。带有 `isError: true` 的响应会原样返回，非文本内容块会被保留，每个文本块会独立判断是否需要压缩。MCPHub 压缩结果时会在文本开头加入类似下面的标记：
 

@@ -1,0 +1,120 @@
+---
+title: 'Configure identity federation with Keycloak'
+description: 'Set up outbound token exchange, discover tools, and verify delegated calls.'
+---
+
+This guide uses Keycloak 26.2.5. Prepare MCPHub Enterprise administrator access, a test user in the identity provider, and a protected Streamable HTTP MCP server that verifies JWTs. Use HTTPS addresses that the MCPHub backend can reach.
+
+## 1. Identify the three applications
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant I as Keycloak
+    participant H as MCPHub
+    participant T as protected-tools
+    A->>I: Token A + audience=mcphub
+    I-->>A: Token B (aud=mcphub)
+    A->>H: MCP request + Bearer B
+    H->>I: Token B + audience=protected-tools
+    I-->>H: Token C (aud=protected-tools)
+    H->>T: MCP request + Bearer C
+    T-->>H: tools/list or tools/call result
+```
+
+## 2. Set up Keycloak
+
+![Keycloak lab console with Client authentication and Standard Token Exchange enabled](/images/identity-federation/en/keycloak-token-exchange.png)
+
+1. Create the realm `mcphub-test`. Under **Clients**, create OpenID Connect clients `agent`, `mcphub`, and `protected-tools`.
+2. Under **Capability config** on both `agent` and `mcphub`, turn on **Client authentication** and **Standard token exchange**. Obtain the two separate secrets from **Credentials**.
+3. Under **Client scopes**, configure the scopes below. On each audience mapper set **Included Client Audience** and **Add to access token**. Enable **Include in token scope** on the two business scopes and turn it off on `identity-claims`. Assign both as Optional to `agent` and `mcphub`. Assign `identity-claims` as Default to both clients.
+4. Under each exchanging client's dedicated scope, turn off **Full scope allowed**.
+5. Under **Clients → Client scopes** for both clients, remove inherited Default assignments that add scope strings or audiences. A fresh realm assigns `profile` and `email` by default. Remove those client assignments and any other defaults that add scope strings or audiences, so `identity-claims` is the only shared Default scope used by this example. Keep `mcp:invoke` and `tools:read` as Optional.
+
+| Client Scope | Mapper |
+| --- | --- |
+| `identity-claims` | Subject (`oidc-sub-mapper`) + Username (`preferred_username`) |
+| `mcp:invoke` | Audience → `mcphub` |
+| `tools:read` | Audience → `protected-tools` |
+
+Obtain the initial user access token (Token A) through the Agent application. For authorization code sign-in, enable that grant on the Agent application and register the exact callback URL of the Agent.
+
+## 3. Configure MCPHub
+
+Read discovery and use the returned endpoints. Replace the example hostname with your deployment hostname.
+
+```bash
+curl -fsS 'https://keycloak.example.com/realms/mcphub-test/.well-known/openid-configuration' |
+  jq '{issuer, jwks_uri, token_endpoint}'
+```
+
+Inject the MCPHub client secret into the MCPHub process or container environment, then restart the service.
+
+```bash
+export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
+export MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET='<MCPHub client secret>'
+```
+
+Enable [Forward Auth (JWKS)](/features/authentication). Use the discovered issuer and JWKS URI, audience `mcphub`, username claim `preferred_username`, and signing algorithm `RS256`. The default auto-creation behavior can provision a fresh test identity on its first request.
+
+Open **System → Identity Federation → Identity Providers** and add a provider using the table below. Save and run diagnostics to check secret resolution, Forward Auth alignment, and discovery.
+
+| Field | Value |
+| --- | --- |
+| Protocol | `keycloak_rfc8693` |
+| Issuer / JWKS URI / Token Endpoint | Values returned by discovery |
+| MCPHub Client ID / MCPHub Audience | `mcphub` |
+| Client Auth Method | `client_secret_post` |
+| Secret Ref | `env:MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET` |
+| Allowed Callers (`azp`) | `agent` |
+| Inbound Scopes | `mcp:invoke tools:read` |
+
+Add your Streamable HTTP server under Servers, for example `protected` at `https://tools.example.com/mcp`. Grant the test user access to the server and its tools. Under **Enrolled MCP Servers**, select the new provider and enroll the server by stable ID. Pin the exact server URL, set Target Audience to `protected-tools` and Target Scopes to `tools:read`, and enable exact scope matching.
+
+## 4. Obtain Token B and call a tool
+
+Set TOKEN_ENDPOINT from discovery and supply the Agent secret and user access token in the shell as AGENT_CLIENT_SECRET and TOKEN_A.
+
+```bash
+TOKEN_B=$(
+  curl -fsS "$TOKEN_ENDPOINT" \
+    --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+    --data-urlencode 'client_id=agent' \
+    --data-urlencode "client_secret=$AGENT_CLIENT_SECRET" \
+    --data-urlencode "subject_token=$TOKEN_A" \
+    --data-urlencode 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \
+    --data-urlencode 'audience=mcphub' \
+    --data-urlencode 'scope=mcp:invoke tools:read' |
+    jq -er '.access_token'
+)
+```
+
+In an MCP client, connect to the enrolled server through MCPHub, for example `https://hub.example.com/mcp`, and set `Authorization: Bearer <Token B>`. Run `tools/list`, then `tools/call` on a listed tool. Use a second user with different permissions to verify that catalog and tool access follow the calling identity. Repeat with a wrong-audience token and expect rejection.
+
+The downstream server verifies Token C's signature, issuer, expiry, audience `protected-tools`, and scope `tools:read`, then applies its authorization policy to the user. Check that B and C have the same `sub` and that C’s `scope` claim contains only `tools:read`. Inspect claims locally and keep raw tokens out of logs and screenshots.
+
+| Claim | Token B (inbound to MCPHub) | Token C (outbound to the server) |
+| --- | --- | --- |
+| `aud` | `mcphub` | `protected-tools` |
+| `azp` | `agent` | `mcphub` |
+| `scope` | `mcp:invoke tools:read` | `tools:read` |
+
+## 5. Reproduce the lab and troubleshoot
+
+The run against the real IdP container passed 6 tests and skipped 1 fixture-only tests.
+
+With access to the MCPHub Enterprise source and its dependencies installed, run the script below. It starts a pinned Keycloak Docker image, seeds applications and two users, verifies discovery and tool calls, and removes temporary credentials and the container on exit. The lab uses a loopback-only identity provider.
+
+The script uses disposable test credentials to obtain Token A and verifies both live exchanges and MCP requests. Verify the browser authorization-code flow with your Agent’s own callback configuration.
+
+```bash
+bash scripts/ee/verify-keycloak-federation.sh
+```
+
+- **Discovery fails**. Check HTTPS connectivity from MCPHub and compare the discovered issuer with the signed `iss`.
+- **Forward Auth rejects the call**. Inspect B's single audience, `sub`, `preferred_username`, signature and expiry.
+- **Discovery succeeds but the tool call fails**. Check B's `azp` and scopes, the pinned server URL, and the gateway's structured failure reason.
+- **Keycloak rejects the audience or scope**. Check Standard Token Exchange and the optional audience mappers. B must retain `tools:read` for the second hop.
+
+[Back to identity federation](/features/identity-federation) · [Keycloak documentation](https://www.keycloak.org/securing-apps/token-exchange)

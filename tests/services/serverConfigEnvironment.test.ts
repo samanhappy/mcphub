@@ -61,4 +61,21 @@ describe('server configuration environment boundary', () => {
     });
     expect(env.KEY).toBe('literal-${HUB_SECRET}');
   });
+  it('keeps credential slot declarations literal, including a trailing prefix space', async () => {
+    const credentialTemplate = [
+      {
+        target: 'headers' as const,
+        name: 'Authorization',
+        label: '${HUB_SECRET}',
+        prefix: 'Bearer ',
+      },
+    ];
+    const expanded = await expandServerConfig({
+      owner: 'admin',
+      headers: { 'X-Static': '${HUB_SECRET}' },
+      credentialTemplate,
+    });
+    expect(expanded.credentialTemplate).toEqual(credentialTemplate);
+    expect(expanded.headers?.['X-Static']).toBe('synthetic-hub-secret');
+  });
 });

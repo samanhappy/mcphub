@@ -15,20 +15,27 @@ const hasKey = (tools: NonNullable<ServerConfig['tools']>, key: string): boolean
  * always belongs to its own tool, so the bare fallback is skipped when it is
  * another tool's runtime name: on server `fc` with tools `scrape` and
  * `fc-scrape`, key `fc-scrape` is the runtime name of `scrape`, never the bare
- * name of `fc-scrape`.
+ * name of `fc-scrape`. When `runtimeNames` is empty (full catalog unavailable),
+ * any bare name starting with the server prefix is ambiguous with a sibling's
+ * runtime key and skips the bare fallback as well.
  */
 const toolConfigKeys = (
   serverName: string,
   runtimeName: string,
   runtimeNames: readonly string[],
 ): string[] => {
-  const bareName = runtimeName.slice(`${serverName}${getNameSeparator()}`.length);
-  return runtimeNames.includes(bareName) ? [runtimeName] : [runtimeName, bareName];
+  const prefix = `${serverName}${getNameSeparator()}`;
+  const bareName = runtimeName.slice(prefix.length);
+  return runtimeNames.includes(bareName) ||
+    (runtimeNames.length === 0 && bareName.startsWith(prefix))
+    ? [runtimeName]
+    : [runtimeName, bareName];
 };
 
 /**
  * A tool's config, looked up by its runtime name (a bare name is accepted too
- * when it does not start with the server prefix). `runtimeNames` lists the
+ * when it does not start with the server prefix, or when `runtimeNames` proves
+ * no sibling claims that prefixed key). `runtimeNames` lists the complete
  * runtime names of the server's tools, to keep one tool from reading another's
  * entry; own keys only.
  */

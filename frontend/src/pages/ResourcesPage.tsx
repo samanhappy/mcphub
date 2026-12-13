@@ -250,7 +250,8 @@ const ResourcesPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.resources.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{resources.length}</span> {t('nav.resources').toLowerCase()}
+            <span className="hub-num">{resources.length}</span>{' '}
+            {t('groups.resourcesCountLabel', { count: resources.length })}
           </p>
         </div>
         {isAdmin && (

@@ -259,6 +259,20 @@ describe('truncateToTokenLimit – Gemini branch (mocked API)', () => {
     expect(countTokensMock.mock.calls.length).toBeLessThan(20);
   });
 
+  it('(c) binary search does not split a surrogate pair at the cut', async () => {
+    const maxTokens = 10;
+    // The 10th and 11th UTF-16 code units are the two halves of one emoji.
+    const text = 'a'.repeat(9) + '\u{1F600}' + 'b'.repeat(40);
+    countTokensMock.mockImplementation(({ contents }: { contents: string }) =>
+      Promise.resolve({ totalTokens: contents.length }),
+    );
+
+    const { truncateToTokenLimit: truncate } = await import('../../src/utils/tokenTruncation.js');
+    const result = await truncate(text, maxTokens, 'gemini-embedding-001', 'mock-api-key');
+
+    expect(result).toBe('a'.repeat(9));
+  });
+
   it('(c) falls back to heuristic when no API key is provided', async () => {
     const maxTokens = 10;
     // 60 chars > maxTokens * 2 (20) — bypasses pre-filter
@@ -295,6 +309,21 @@ describe('truncateToTokenLimit – unknown model heuristic fallback', () => {
     const longText = 'a'.repeat(1000);
     const result = await truncateToTokenLimit(longText, maxTokens, 'totally-unknown-model');
     expect(result.length).toBeLessThanOrEqual(maxTokens * 3);
+  });
+
+  it('(e) does not split a surrogate pair at the character limit', async () => {
+    const maxTokens = 10;
+    // 29 ASCII chars, then emoji whose halves straddle the 30-char limit.
+    const text = 'a'.repeat(29) + '\u{1F600}'.repeat(20);
+    const result = await truncateToTokenLimit(text, maxTokens, 'totally-unknown-model');
+    expect(result).toBe('a'.repeat(29));
+  });
+
+  it('(e) keeps a whole surrogate pair that ends exactly at the limit', async () => {
+    const maxTokens = 10;
+    const text = 'a'.repeat(28) + '\u{1F600}' + 'b'.repeat(20);
+    const result = await truncateToTokenLimit(text, maxTokens, 'totally-unknown-model');
+    expect(result).toBe('a'.repeat(28) + '\u{1F600}');
   });
 
   it('(e) short text under heuristic limit is returned unchanged', async () => {
@@ -516,6 +545,33 @@ describe('truncateToTokenLimit – HF pre-filter skips download for short text',
 
     // Pre-filter must not have skipped: the tokenizer was downloaded and used
     expect(fetchMock).toHaveBeenCalled();
+  });
+});
+
+describe('truncateToTokenLimit – HF truncation leaves room for special tokens', () => {
+  it('keeps the result within maxTokens once <s> and </s> are added back', async () => {
+    // Like XLM-RoBERTa (bge-m3), this tokenizer wraps every input with <s> (0)
+    // and </s> (2) unless add_special_tokens is false; one id per character.
+    const encode = (text: string, options?: { add_special_tokens?: boolean }) => {
+      const content = Array.from(text, (ch) => ch.charCodeAt(0));
+      return {
+        ids: new Int32Array(options?.add_special_tokens === false ? content : [0, ...content, 2]),
+      };
+    };
+    mockTokenizerModule({
+      encode,
+      decode: (ids) =>
+        String.fromCharCode(...Array.from(ids, Number).filter((id) => id !== 0 && id !== 2)),
+    });
+    global.fetch = jest.fn(async () => createFetchResponse({})) as typeof global.fetch;
+
+    const { truncateToTokenLimit: truncate } = await import('../../src/utils/tokenTruncation.js');
+    const maxTokens = 6;
+    const result = await truncate('abcdefghij', maxTokens, 'BAAI/bge-m3');
+
+    // The embedding call encodes the result again, special tokens included.
+    expect(encode(result).ids.length).toBeLessThanOrEqual(maxTokens);
+    expect(result).toBe('abcd');
   });
 });
 

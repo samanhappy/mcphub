@@ -42,6 +42,7 @@ The configured segment is reserved for Smart Routing. Startup rejects existing s
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | random (`admin123` in `pnpm dev`) | Password seeded for the bootstrap `admin` user when no users exist yet. If unset, `pnpm dev` uses `admin123`; other starts generate a 24-character random password and print it to the logs. |
+| `MCPHUB_ADMIN_MCP` | unset | `true` or `false` overrides `systemConfig.adminMcp.enabled`, which turns the [admin MCP endpoint](/features/admin-mcp) at `/mcp-admin` on or off. Ignored in hosted mode, where the endpoint is never served. |
 | `JWT_SECRET` | random per-process | Secret used to sign JWTs issued by `/api/auth/login`. See the warning below — this **must** be set explicitly in any non-development deployment. |
 
 <Warning>
@@ -119,6 +120,24 @@ Forward auth trusts a JWT issued to users by an upstream gateway and verifies it
 | `FORWARD_AUTH_EMAIL_CLAIM` | Claim used for the email of newly created users. Defaults to `email`. |
 | `FORWARD_AUTH_AUTO_CREATE` | Create a non-admin local user for a new identity. Defaults to `true`. |
 
+### JWT bearer grant (enterprise-managed authorization)
+
+The JWT bearer grant exchanges identity assertions (ID-JAG) from trusted issuers for access tokens. See [Authentication → Enterprise-managed authorization](/features/authentication) for the behavior. Values resolve in this order: `OAUTH_JWT_BEARER_*` environment variables, then `systemConfig.oauthServer.jwtBearer` from the settings file, then built-in defaults. The dashboard never changes these settings. They are read per request, so no restart is needed. Any invalid value disables the grant and is logged once.
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_JWT_BEARER_ENABLED` | Enable the grant. Defaults to `false`. Requires the OAuth authorization server. |
+| `OAUTH_JWT_BEARER_ISSUERS` | JSON array of trusted issuers, each with `issuer`, `allowedClientIds`, `userMapping` (`{"by":"email","emailDomains":[...]}`) and optional `requiredAmr` and `maxAuthAgeSeconds`. Required when enabled. |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | Resource URLs a token may be bound to, as a comma-separated list or JSON array. An entry ending in `/*` allows every route below it. Defaults to `<public URL>/mcp`. |
+| `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | Access token lifetime in seconds, at most `86400`. Defaults to `3600`. No refresh token is issued. |
+| `OAUTH_JWT_BEARER_ALGORITHMS` | Accepted asymmetric algorithms. Defaults to `ES256,RS256`. `HS*` and `none` are never accepted. |
+
+### Client ID Metadata Documents
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | Accept https URLs as `client_id` and read the client from its metadata document (CIMD). Overrides `systemConfig.oauthServer.clientIdMetadata.enabled`. Defaults to `false`. Clients such as AI assistants use CIMD instead of dynamic registration; it also lets them use the JWT bearer grant when their document lists it. |
+
 ## Storage
 
 MCPHub picks file or database storage at boot:
@@ -144,7 +163,7 @@ useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
 | `DB_HEALTH_CHECK_QUERY_TIMEOUT` | `5000` | Timeout (ms) for the `SELECT 1` health probe. |
 
 <Note>
-  **`DB_POOL_SIZE` is a per-pool limit.** MCPHub opens one pool for TypeORM and, when Better Auth is enabled, a second one for Better Auth, each sized to `DB_POOL_SIZE`. When both are in use, budget roughly **2 × `DB_POOL_SIZE`** PostgreSQL connections per replica (for example `DB_POOL_SIZE=20` → about 40), plus headroom for other clients and ops tooling against the same database.
+  **`DB_POOL_SIZE` is a per-pool limit.** MCPHub opens one pool for TypeORM and, when Better Auth is enabled, a second one for Better Auth, each sized to `DB_POOL_SIZE`. When both are in use, budget roughly **2 × `DB_POOL_SIZE`** PostgreSQL connections per replica (for example `DB_POOL_SIZE=20` → about 40), plus up to `2` additional connections on demand for the dedicated local sign-in audit pool (so `2 × DB_POOL_SIZE + 2` with Better Auth or `DB_POOL_SIZE + 2` without), plus headroom for other clients and ops tooling against the same database.
 
   This is the combined *configured* pool capacity, not a strict process-wide cap. During an automatic reconnection, the old pool is torn down with `DB_DESTROY_TIMEOUT`; if teardown or initialization times out, connections from the retired pool may remain until its in-flight operations settle while the replacement pool is already open.
 </Note>

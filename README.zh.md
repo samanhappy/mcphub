@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | 中文版
+[English](README.md) | [Français](README.fr.md) | 中文版 | [日本語](README.ja.md) | [Русский](README.ru.md)
 
 MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接本地和远程 MCP 服务器，通过稳定端点组织和路由其能力，借助身份认证、限定作用域的凭据和用户级可见性控制访问，并通过集中日志、活动追踪和健康监控统一运行与管理。
 
@@ -22,6 +22,7 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 - **官网**: [mcphub.app](https://www.mcphub.app/zh)
 - **文档**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **演示环境**: [demo.mcphub.app](https://demo.mcphub.app/)
+- **企业版**: [MCPHub 企业版](https://www.mcphub.app/zh/pricing)
 
 ## 🚀 功能亮点
 
@@ -59,7 +60,7 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 ### 前置条件
 
 - **Docker**（推荐）—— 运行 MCPHub 最快的方式，下面的命令都基于它
-- **Node.js** `>=22.0.0` 和 **pnpm** `10.12.4` —— 仅从源码运行或参与本地开发时需要（见[本地开发](#本地开发)）
+- **Node.js** `>=22.0.0` 和 **pnpm** `10.34.9` —— 仅从源码运行或参与本地开发时需要（见[本地开发](#本地开发)）
 
 ### 使用 Docker 启动
 
@@ -176,14 +177,15 @@ pnpm dev
 - **认证**：本地账号使用 JWT + bcrypt，并可选用通行密钥（WebAuthn）；支持 Bearer Key、内置 OAuth 2.0 服务端（`@node-oauth/oauth2-server`），以及可选的 Better Auth（GitHub/Google 一键登录）
 - **协议**：Model Context Protocol SDK
 
-## 🏢 生产支持
+## 🏢 MCPHub 企业版
 
-正在生产环境使用 MCPHub？
+你可以自由部署和使用开源版 MCPHub。如果团队需要细分管理权限或对接企业身份系统，可以了解 MCPHub 企业版。
 
-可以直接与维护者合作，解决生产架构、OAuth/OIDC、身份与访问控制、
-凭据管理、审计、Kubernetes 和高可用准备等问题。
+- **角色与权限管理（RBAC）** — 按团队成员的职责分配管理权限。
+- **企业身份集成** — 通过令牌交换，以用户身份访问下游服务。
+- **商业支持** — 可联系维护者获取技术支持和部署指导，定制开发另行报价。
 
-[讨论 Production Pilot →](https://www.mcphub.app/zh/pricing)
+[了解 MCPHub 企业版 →](https://www.mcphub.app/zh/pricing) · [查看产品路线图 →](https://www.mcphub.app/zh/roadmap)
 
 ## 👥 贡献指南
 

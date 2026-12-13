@@ -19,6 +19,7 @@ import {
 } from './services/mcpService.js';
 import { startReplicaSync, stopReplicaSync } from './services/replicaService.js';
 import {
+  closeLoginAuditPool,
   startAuditRetentionScheduler,
   stopAuditRetentionScheduler,
 } from './services/auditService.js';
@@ -39,6 +40,7 @@ import {
   handleMcpOtherRequest,
   closeModernMcpHandler,
 } from './services/sseService.js';
+import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
 import { findPackageRoot } from './utils/path.js';
@@ -56,6 +58,8 @@ import { closeHttpServer } from './utils/serverShutdown.js';
 import { formatBoundAddress, listenOnAddress, resolveDisplayHost } from './utils/listenAddress.js';
 import { exitAfterBindFailure } from './utils/bindFailureExit.js';
 import { logger } from './utils/logger.js';
+import { closeAdminMcpHandler, handleAdminMcpRequest } from './services/adminMcp/handler.js';
+import { ADMIN_MCP_PATH } from './services/adminMcp/settings.js';
 
 /**
  * Get the directory of the current module
@@ -120,6 +124,11 @@ export class AppServer {
 
       // Initialize default admin user if no users exist
       await initializeDefaultUser();
+      try {
+        await ensureUserGroupsBackfilled();
+      } catch (error) {
+        logger.warn('Could not backfill first-class user groups:', error);
+      }
       await warnMissingToolPolicyReferences();
 
       // Replace raw bearer tokens stored by older versions with their hash
@@ -155,6 +164,17 @@ export class AppServer {
 
       initMiddlewares(this.app);
       await initRoutes(this.app);
+
+      // Admin MCP endpoint (ADR 0007): one path segment, so it never matches
+      // `/:user/mcp/:group` or group routing, and it bypasses the data-plane
+      // middleware. It answers 404 unless enabled.
+      for (const method of ['post', 'get', 'delete'] as const) {
+        this.app[method](
+          `${this.basePath}${ADMIN_MCP_PATH}`,
+          mcpConnectionRateLimiter,
+          handleAdminMcpRequest,
+        );
+      }
 
       // Bring up the file-staging ledger before serving tool calls (#1056,
       // R4b): the process/DB lock must fail at startup, not on the first tool
@@ -375,6 +395,7 @@ export class AppServer {
     try {
       cleanupAllServers();
       await closeModernMcpHandler?.();
+      await closeAdminMcpHandler?.();
       // Every caller of shutdown() calls process.exit() right afterwards. That
       // cancels the asynchronous half of an upstream termination, the tree-kill
       // spawn and the SIGKILL escalation, and leaves the descendants of an
@@ -401,6 +422,7 @@ export class AppServer {
     }
 
     // Close database connection if in database mode
+    await closeLoginAuditPool({ stopQueue: true }).catch(() => undefined);
     const useDatabase =
       process.env.USE_DB !== undefined ? process.env.USE_DB === 'true' : !!process.env.DB_URL;
     if (useDatabase) {

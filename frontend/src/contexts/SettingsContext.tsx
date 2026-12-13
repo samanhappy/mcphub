@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { apiGet, apiPut, apiPost, apiDelete } from '@/utils/fetchInterceptor';
 import {
   mergeSmartRoutingConfigUpdate,
+  type AdminMcpConfig,
   type BetterAuthConfig,
   type ExportedMcpSettingsData,
   type InstallConfig,
@@ -36,6 +37,7 @@ import {
 } from './settingsTypes';
 
 export type {
+  AdminMcpConfig,
   BetterAuthConfig,
   InstallConfig,
   MCPRouterConfig,
@@ -279,6 +281,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       minTokens: 2000,
       maxOutputTokens: 1200,
       strategy: 'auto',
+      binaryPayloadMaxTokens: 25000,
+      excludedServers: [],
     });
 
   const [fileStagingConfig, setFileStagingConfig] = useState<FileStagingConfig>({
@@ -318,6 +322,12 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [allowedCidrs, setAllowedCidrs] = useState<string[]>([]);
   const [toolPolicies, setToolPolicies] = useState<ToolPolicyRule[]>();
   const [storeToolPayload, setStoreToolPayload] = useState<boolean>(true);
+  const [adminMcpConfig, setAdminMcpConfig] = useState<AdminMcpConfig>({
+    enabled: false,
+    readOnly: true,
+    envOverridden: false,
+    hosted: false,
+  });
   const [auditRetentionDays, setAuditRetentionDays] = useState<number>(365);
   const [bearerKeys, setBearerKeys] = useState<BearerKey[]>([]);
 
@@ -445,6 +455,10 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           strategy: ['auto', 'json', 'log', 'search', 'diff', 'text'].includes(strategy)
             ? strategy
             : 'auto',
+          binaryPayloadMaxTokens: compression.binaryPayloadMaxTokens || 25000,
+          excludedServers: Array.isArray(compression.excludedServers)
+            ? compression.excludedServers.filter((name: unknown) => typeof name === 'string')
+            : [],
         });
       }
       if (data.success && data.data?.systemConfig?.fileStaging) {
@@ -528,6 +542,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       }
       if (data.success && data.data?.systemConfig?.activityLog?.storeToolPayload !== undefined) {
         setStoreToolPayload(data.data.systemConfig.activityLog.storeToolPayload);
+      }
+      if (data.success && data.data?.systemConfig?.adminMcp) {
+        const adminMcp = data.data.systemConfig.adminMcp;
+        setAdminMcpConfig({
+          enabled: adminMcp.enabled === true,
+          readOnly: adminMcp.readOnly !== false,
+          envOverridden: adminMcp.envOverridden === true,
+          hosted: adminMcp.hosted === true,
+        });
       }
       const rawRetentionDays = data.data?.systemConfig?.audit?.retentionDays;
       if (
@@ -904,6 +927,18 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     [runSystemConfigUpdate],
   );
 
+  const updateAdminMcpConfig = useCallback(
+    async (value: Partial<Pick<AdminMcpConfig, 'enabled' | 'readOnly'>>) =>
+      runSystemConfigUpdate(
+        'adminMcp',
+        { adminMcp: value },
+        () => setAdminMcpConfig((prev) => ({ ...prev, ...value })),
+        'settings.adminMcp.saveFailed',
+        'Failed to update the admin MCP endpoint settings',
+      ),
+    [runSystemConfigUpdate],
+  );
+
   const updateAuditRetentionDays = useCallback(
     async (value: number) =>
       runSystemConfigUpdate(
@@ -1057,6 +1092,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       allowedCidrs,
       storeToolPayload,
       auditRetentionDays,
+      adminMcpConfig,
       initialLoading,
       error,
     }),
@@ -1080,6 +1116,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       allowedCidrs,
       storeToolPayload,
       auditRetentionDays,
+      adminMcpConfig,
       initialLoading,
       error,
     ],
@@ -1120,6 +1157,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateAdminMcpConfig,
       updateAuditRetentionDays,
       exportMCPSettings,
       refreshBearerKeys,
@@ -1159,6 +1197,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateFakeIpExceptions,
       updateAllowedCidrs,
       updateStoreToolPayload,
+      updateAdminMcpConfig,
       updateAuditRetentionDays,
       exportMCPSettings,
       refreshBearerKeys,

@@ -306,6 +306,7 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                                   ...item,
                                   target: event.target.value as 'headers' | 'url',
                                   allowed: event.target.value === 'url' ? [] : undefined,
+                                  prefix: event.target.value === 'url' ? undefined : item.prefix,
                                 }
                               : item,
                           ),
@@ -355,6 +356,27 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                     }}
                   />
 
+                  {serverType !== 'stdio' && slot.target !== 'url' && (
+                    <input
+                      id={`credential-slot-prefix-${index}`}
+                      maxLength={64}
+                      aria-label={t('credentials.prefix')}
+                      title={t('credentials.prefixHint')}
+                      placeholder={t('credentials.prefix')}
+                      value={slot.prefix || ''}
+                      className={`${FORM_CONTROL_CLASS} !w-24 flex-shrink-0 hub-mono`}
+                      onChange={(event) => {
+                        onFieldMutated();
+                        setFormData((prev) => ({
+                          ...prev,
+                          credentialTemplate: prev.credentialTemplate?.map((item, i) =>
+                            i === index ? { ...item, prefix: event.target.value } : item,
+                          ),
+                        }));
+                      }}
+                    />
+                  )}
+
                   <button
                     type="button"
                     aria-label={t('credentials.removeSlot')}
@@ -372,6 +394,15 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                     <Trash2 size={14} />
                   </button>
                 </div>
+
+                {serverType !== 'stdio' && slot.target !== 'url' && slot.prefix && (
+                  <p className="text-xs text-[var(--hub-ink-3)]">
+                    {t('credentials.prefixPreview')}{' '}
+                    <code className="hub-mono whitespace-pre text-[var(--hub-ink-2)]">
+                      {`${slot.name || '…'}: ${slot.prefix}<${t('credentials.prefixPreviewValue')}>`}
+                    </code>
+                  </p>
+                )}
 
                 {slot.target === 'url' && (
                   <textarea

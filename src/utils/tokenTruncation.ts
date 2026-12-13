@@ -70,9 +70,42 @@ function isBgeM3Model(model: string): boolean {
   return model.toLowerCase().includes('bge-m3');
 }
 
+/**
+ * Returns the first `end` UTF-16 code units of `text`, one fewer when `end` falls
+ * between the two halves of a surrogate pair, so the result never ends with a lone
+ * high surrogate (which is not valid Unicode and is rejected or mangled downstream).
+ */
+export function sliceAtCodePoint(text: string, end: number): string {
+  if (end > 0 && end < text.length) {
+    const high = text.charCodeAt(end - 1);
+    const low = text.charCodeAt(end);
+    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+      return text.slice(0, end - 1);
+    }
+  }
+  return text.slice(0, end);
+}
+
+/**
+ * Returns the last `count` UTF-16 code units of `text`, one fewer when the cut falls
+ * between the two halves of a surrogate pair, so the result never starts with a lone
+ * low surrogate.
+ */
+export function sliceLastAtCodePoint(text: string, count: number): string {
+  const start = Math.max(0, text.length - count);
+  if (start > 0 && start < text.length) {
+    const high = text.charCodeAt(start - 1);
+    const low = text.charCodeAt(start);
+    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+      return text.slice(start + 1);
+    }
+  }
+  return text.slice(start);
+}
+
 export function truncateWithHeuristic(text: string, maxTokens: number): string {
   const maxChars = maxTokens * 3;
-  return text.length <= maxChars ? text : text.substring(0, maxChars);
+  return text.length <= maxChars ? text : sliceAtCodePoint(text, maxChars);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -117,7 +150,7 @@ interface HFTokenizerEncodeResult {
 }
 
 interface HFTokenizer {
-  encode(text: string): HFTokenizerEncodeResult;
+  encode(text: string, options?: { add_special_tokens?: boolean }): HFTokenizerEncodeResult;
   decode(ids: ArrayLike<number | bigint>, options?: { skip_special_tokens?: boolean }): string;
 }
 
@@ -299,13 +332,16 @@ async function truncateWithHFTokenizer(
 
   // Helper: apply token-level truncation using a downloaded tokenizer instance.
   const tokenizeAndTruncate = (tokenizer: HFTokenizer): string => {
-    const encoded = tokenizer.encode(text);
+    // The special tokens the model wraps around every input (<s> and </s> for
+    // bge-m3) count toward its limit, so cut the content ids short by as many.
+    const reserved = tokenizer.encode('').ids.length;
+    const encoded = tokenizer.encode(text, { add_special_tokens: false });
     const rawIds: ArrayLike<number | bigint> = encoded.ids;
     const ids = Array.from(rawIds as ArrayLike<number>).map(Number);
-    if (ids.length <= maxTokens) {
+    if (ids.length + reserved <= maxTokens) {
       return text;
     }
-    const truncatedIds = ids.slice(0, maxTokens);
+    const truncatedIds = ids.slice(0, Math.max(0, maxTokens - reserved));
     return tokenizer.decode(truncatedIds, { skip_special_tokens: true });
   };
 
@@ -407,14 +443,14 @@ async function truncateWithGeminiAPI(
   let hi = text.length;
   while (lo < hi - 1) {
     const mid = Math.floor((lo + hi) / 2);
-    const count = await countTokens(text.slice(0, mid));
+    const count = await countTokens(sliceAtCodePoint(text, mid));
     if (count <= maxTokens) {
       lo = mid;
     } else {
       hi = mid;
     }
   }
-  return text.slice(0, lo);
+  return sliceAtCodePoint(text, lo);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

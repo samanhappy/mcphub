@@ -184,6 +184,23 @@ describe('install command', () => {
     });
   });
 
+  it('--env before the server name is not read as the name', async () => {
+    const { client: source, calls: sourceCalls } = makeClient(() => ({ body: INSTALL_RESPONSE }));
+    const { client: dest, calls: destCalls } = makeClient(() => ({
+      body: { success: true },
+    }));
+    await install.run(
+      ['--env', 'AMAP_MAPS_API_KEY=secret', '--env=DEBUG=1', 'amap-maps', '--to', 'hub'],
+      {},
+      { sourceClient: source, destClient: dest },
+    );
+    expect(sourceCalls[0].url).toBe('http://hub.test/discovery/servers/amap-maps/install');
+    expect(destCalls[0].body).toMatchObject({
+      name: 'amap-maps',
+      config: { env: { AMAP_MAPS_API_KEY: 'secret', DEBUG: '1' } },
+    });
+  });
+
   it('--yes with missing required env throws with actionable message', async () => {
     const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
     await expect(

@@ -166,6 +166,7 @@ jest.mock('../../src/config/index.js', () => ({
 
 import * as mcpService from '../../src/services/mcpService.js';
 import { getDataService } from '../../src/services/services.js';
+import { mcpEventBus } from '../../src/services/mcpEventBus.js';
 
 const ON_DEMAND_CONFIG = {
   name: 'demo',
@@ -257,6 +258,57 @@ describe('startOnDemand lifecycle', () => {
 
     // Clean up the armed timer so jest can exit.
     if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
+  });
+
+  it('keeps an on-demand server running when idleTimeoutMs exceeds the timer range', async () => {
+    // Node runs a timer whose delay is above 2^31 - 1 ms after 1 ms instead.
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs: 30 * 24 * 60 * 60 * 1000 };
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({ config });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+
+    await mcpService.handleCallToolRequest(
+      { params: { name: 'demo::ping', arguments: {} } },
+      { sessionId: 'session-1' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(serverInfo.status).toBe('connected');
+
+    if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
+  });
+
+  it('shuts an on-demand server down only once an idleTimeoutMs beyond the timer range has elapsed', async () => {
+    jest.useFakeTimers();
+    process.env.MCPHUB_REPLICA_MODE = 'false';
+    const idleTimeoutMs = 30 * 24 * 60 * 60 * 1000;
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs };
+    mockFindAll.mockResolvedValue([config]);
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({
+      status: 'connected',
+      client: mockClient,
+      config,
+    });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+    try {
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      );
+      // Past 2^31 - 1 ms (about 24.9 days), Node's largest timer delay.
+      await jest.advanceTimersByTimeAsync(idleTimeoutMs - 1);
+      expect(mockClient.close).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockClient.close).toHaveBeenCalledTimes(1);
+      expect(serverInfo.status).toBe('disconnected');
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('does not treat a reconnected on-demand runtime as ready', async () => {
@@ -901,6 +953,28 @@ describe('startOnDemand lifecycle', () => {
       expect(
         JSON.parse(fs.readFileSync(`${settingsPath}.capabilities.json`, 'utf8'))[0].tools,
       ).toEqual([]);
+    });
+
+    it('does not announce an unchanged tool list after a failed call', async () => {
+      await mcpService.initializeClientsFromSettings(false, 'demo');
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'awake' },
+      );
+      mockListTools.mockClear();
+      mockCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'boom' }], isError: true });
+      const publish = jest.spyOn(mcpEventBus, 'publish');
+      try {
+        const result = await mcpService.handleCallToolRequest(
+          { params: { name: 'demo::ping', arguments: {} } },
+          { sessionId: 'tool-error' },
+        );
+        expect(result.isError).toBe(true);
+        expect(mockListTools).toHaveBeenCalledTimes(1);
+        expect(publish).not.toHaveBeenCalledWith({ kind: 'tools_list_changed' });
+      } finally {
+        publish.mockRestore();
+      }
     });
   });
 

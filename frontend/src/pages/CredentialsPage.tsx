@@ -163,6 +163,11 @@ const CredentialForm = ({
                 <label key={id} className="block space-y-1 text-sm">
                   <span className="font-medium">{slot.label || slot.name}</span>
                   <span className="hub-mono block text-xs text-[var(--hub-ink-3)]">{id}</span>
+                  {slot.prefix && (
+                    <span className="block text-xs text-[var(--hub-ink-3)]">
+                      {t('credentials.prefixApplied', { prefix: slot.prefix.trimEnd() })}
+                    </span>
+                  )}
                   {slot.target === 'url' ? (
                     <select
                       required

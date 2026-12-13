@@ -24,6 +24,8 @@ export const mapAuthViaToAuthMethod = (
       return 'forward_auth';
     case 'skip-auth':
       return 'skip_auth';
+    case 'oauth':
+      return 'oauth_server';
     case 'bearer':
       return bearerKey?.kind === 'user' ? 'bearer_key_user' : 'bearer_key_system';
     default:

@@ -24,6 +24,12 @@ import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientSer
 import { logger } from '../utils/logger.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
+import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
+import {
+  AUTHORIZATION_SERVER_ISSUER_PROPERTY,
+  getJwtBearerGrantType,
+} from './jwtBearerGrantService.js';
 
 const { Request, Response } = OAuth2Server;
 
@@ -186,7 +192,8 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(code.clientId);
+    // CIMD clients are never stored, so resolve them like at consent.
+    const client = await findOAuthClientIncludingCimd(code.clientId);
     if (!client) {
       return false;
     }
@@ -287,7 +294,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -328,7 +335,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -427,10 +434,15 @@ export const initOAuthServer = async (configuration?: SystemConfig | null): Prom
       authorizationCodeLifetime: oauthConfig.authorizationCodeLifetime || 300,
       allowEmptyState: !requireState,
       allowBearerTokensInQueryString: false,
-      // When requireClientSecret is false, allow PKCE without client secret
+      // When requireClientSecret is false, allow PKCE without client secret.
+      // The JWT bearer grant authenticates through the signed assertion, which
+      // is bound to the client_id, so it never requires a client secret.
       requireClientAuthentication: oauthConfig.requireClientSecret
-        ? { authorization_code: true, refresh_token: true }
-        : { authorization_code: false, refresh_token: false },
+        ? { authorization_code: true, refresh_token: true, [JWT_BEARER_GRANT_TYPE]: false }
+        : { authorization_code: false, refresh_token: false, [JWT_BEARER_GRANT_TYPE]: false },
+      // Always registered; the grant refuses requests unless it is enabled in
+      // the settings file or environment, which is read on every request.
+      extendedGrantTypes: { [JWT_BEARER_GRANT_TYPE]: getJwtBearerGrantType() },
     });
 
     logger.log('OAuth authorization server initialized successfully');
@@ -529,6 +541,14 @@ export const handleTokenRequest = async (
 
   const request = new Request(req);
   const response = new Response(res);
+  // Extended grants only see the library request; give the JWT bearer grant the
+  // public issuer it must find in the assertion's audience. Only a configured
+  // public URL counts: a Host-derived issuer would let the caller pick the
+  // audience, so an assertion minted for another authorization server could be
+  // replayed here.
+  const systemConfig = await getSystemConfigDao().get();
+  (request as unknown as Record<string, unknown>)[AUTHORIZATION_SERVER_ISSUER_PROPERTY] =
+    resolveInstallBaseUrl(systemConfig);
 
   return await oauth.token(request, response);
 };

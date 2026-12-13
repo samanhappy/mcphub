@@ -35,8 +35,13 @@
               "features/skills",
               "features/oauth",
               "features/authentication",
+              "features/rbac",
+              "features/identity-federation",
+              "features/identity-federation-keycloak",
+              "features/identity-federation-casdoor",
               "features/monitoring",
-              "features/cli"
+              "features/cli",
+              "features/admin-mcp"
             ]
           },
           {
@@ -87,8 +92,13 @@
               "zh/features/skills",
               "zh/features/oauth",
               "zh/features/authentication",
+              "zh/features/rbac",
+              "zh/features/identity-federation",
+              "zh/features/identity-federation-keycloak",
+              "zh/features/identity-federation-casdoor",
               "zh/features/monitoring",
-              "zh/features/cli"
+              "zh/features/cli",
+              "zh/features/admin-mcp"
             ]
           },
           {
@@ -189,6 +199,10 @@
       {
         "label": "Demo",
         "href": "https://demo.mcphub.app"
+      },
+      {
+        "label": "Enterprise",
+        "href": "https://mcphub.app/pricing"
       }
     ],
     "primary": {

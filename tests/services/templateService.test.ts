@@ -56,6 +56,34 @@ describe('templateService', () => {
     expect(mockCreateGroup).not.toHaveBeenCalled();
   });
 
+  it('fails template groups with an empty or non-string name and trims valid ones', async () => {
+    mockServerDao.findAll.mockResolvedValue([]);
+    mockGroupDao.findByName.mockResolvedValue(null);
+    mockCreateGroup.mockResolvedValue({ id: 'new', name: 'team' });
+
+    const result = await importTemplate(
+      {
+        version: '1.0',
+        name: 'Names',
+        servers: {},
+        groups: [{ name: '' }, { name: '   ' }, { name: 42 }, { name: ' team ', servers: [] }],
+      },
+      'admin',
+    );
+
+    const message = 'Group name must be a non-empty string';
+    expect(result.details).toEqual([
+      { type: 'group', name: '', action: 'failed', message },
+      { type: 'group', name: '   ', action: 'failed', message },
+      { type: 'group', name: '', action: 'failed', message },
+      { type: 'group', name: 'team', action: 'created' },
+    ]);
+    expect(result.groupsCreated).toBe(1);
+    expect(mockCreateGroup).toHaveBeenCalledTimes(1);
+    expect(mockCreateGroup.mock.calls[0][0]).toBe('team');
+    expect(mockGroupDao.findByName).toHaveBeenCalledWith('team');
+  });
+
   describe('exportTemplate', () => {
     it('should export all groups and their servers', async () => {
       mockServerDao.findAll.mockResolvedValue([

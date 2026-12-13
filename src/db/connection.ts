@@ -12,11 +12,26 @@ import { logger } from '../utils/logger.js';
 import { scopedDataSource } from './transactionContext.js';
 
 // Connection pool and retry configuration
+/**
+ * Reads a DB timeout in ms from the environment. An unset, blank or malformed
+ * value (`abc`, or `5s`, which parseInt would read as 5 ms) falls back to the
+ * default, so a typo cannot leave reconnection unbounded. An explicit integer,
+ * including zero or a negative value, is kept as written.
+ */
+export const readTimeoutEnv = (
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv = process.env,
+): number => {
+  const raw = env[name]?.trim();
+  return raw && /^[+-]?\d+$/.test(raw) ? Number(raw) : fallback;
+};
+
 const CONNECTION_CONFIG = {
   // Connection pool settings
   poolSize: parseInt(process.env.DB_POOL_SIZE || '10', 10),
-  poolIdleTimeout: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000', 10), // 30 seconds
-  connectionTimeout: parseInt(process.env.DB_CONNECTION_TIMEOUT || '60000', 10), // 60 seconds
+  poolIdleTimeout: readTimeoutEnv('DB_POOL_IDLE_TIMEOUT', 30000), // 30 seconds
+  connectionTimeout: readTimeoutEnv('DB_CONNECTION_TIMEOUT', 60000), // 60 seconds
 
   // Automatic reconnection settings
   maxConnectionRetries: parseInt(process.env.DB_MAX_CONNECTION_RETRIES || '5', 10),
@@ -24,17 +39,17 @@ const CONNECTION_CONFIG = {
   // Bounds pool teardown during reconnection. pg-pool's end() only completes
   // once every client is returned, so a client stuck in an open transaction
   // (idle in transaction) would otherwise wedge reconnection forever (#1205).
-  destroyTimeout: parseInt(process.env.DB_DESTROY_TIMEOUT || '15000', 10), // 15 seconds
+  destroyTimeout: readTimeoutEnv('DB_DESTROY_TIMEOUT', 15000), // 15 seconds
 
   // Postgres-side safety valves (0 = use PostgreSQL defaults / disabled). Set
   // per-connection via the startup packet so a hung query or a session left in
   // `idle in transaction` cannot hold a pooled connection indefinitely.
-  statementTimeout: parseInt(process.env.DB_STATEMENT_TIMEOUT || '0', 10),
-  idleInTransactionSessionTimeout: parseInt(process.env.DB_IDLE_IN_TRANSACTION_TIMEOUT || '0', 10),
+  statementTimeout: readTimeoutEnv('DB_STATEMENT_TIMEOUT', 0),
+  idleInTransactionSessionTimeout: readTimeoutEnv('DB_IDLE_IN_TRANSACTION_TIMEOUT', 0),
 
   // Health check settings
   healthCheckIntervalMs: parseInt(process.env.DB_HEALTH_CHECK_INTERVAL || '30000', 10), // 30 seconds
-  healthCheckQueryTimeout: parseInt(process.env.DB_HEALTH_CHECK_QUERY_TIMEOUT || '5000', 10), // 5 seconds
+  healthCheckQueryTimeout: readTimeoutEnv('DB_HEALTH_CHECK_QUERY_TIMEOUT', 5000), // 5 seconds
   enableHealthCheck: process.env.DB_ENABLE_HEALTH_CHECK !== 'false',
 };
 
@@ -44,6 +59,32 @@ let isHealthy = false;
 let lastHealthCheckError: Error | null = null;
 let reconnectionInProgress = false;
 let reconnectionPromise: Promise<DataSource> | null = null;
+const databaseCloseHooks = new Set<() => Promise<void> | void>();
+const databaseOpenHooks = new Set<() => Promise<void> | void>();
+
+export const registerDatabaseCloseHook = (hook: () => Promise<void> | void): (() => void) => {
+  databaseCloseHooks.add(hook);
+  return () => {
+    databaseCloseHooks.delete(hook);
+  };
+};
+
+export const registerDatabaseOpenHook = (hook: () => Promise<void> | void): (() => void) => {
+  databaseOpenHooks.add(hook);
+  return () => {
+    databaseOpenHooks.delete(hook);
+  };
+};
+
+const runDatabaseOpenHooks = async (): Promise<void> => {
+  for (const hook of databaseOpenHooks) {
+    try {
+      await hook();
+    } catch (hookError) {
+      logger.warn('Database open hook failed:', hookError);
+    }
+  }
+};
 
 // Helper function to create required PostgreSQL extensions
 const createRequiredExtensions = async (dataSource: DataSource): Promise<void> => {
@@ -198,6 +239,8 @@ export const initializeDatabase = async (): Promise<DataSource> => {
     // Start health check after successful initialization
     isHealthy = true;
     startHealthCheck();
+
+    await runDatabaseOpenHooks();
 
     return result;
   } catch (error) {
@@ -591,6 +634,7 @@ const attemptReconnection = (): Promise<DataSource> => {
           logger.log('[DB Reconnect] Successfully reconnected to database');
           isHealthy = true;
           lastHealthCheckError = null;
+          await runDatabaseOpenHooks();
           return dataSource;
         } catch (error) {
           lastError = error instanceof Error ? error : new Error(String(error));
@@ -650,6 +694,14 @@ const attemptReconnection = (): Promise<DataSource> => {
 export const closeDatabase = async (): Promise<void> => {
   // Stop health checks first
   stopHealthCheck();
+
+  for (const hook of databaseCloseHooks) {
+    try {
+      await hook();
+    } catch (error) {
+      logger.warn('Database close hook failed:', error);
+    }
+  }
 
   if (appDataSource && appDataSource.isInitialized) {
     await appDataSource.destroy();

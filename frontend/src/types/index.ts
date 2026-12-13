@@ -225,6 +225,7 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  prefix?: string;
 }
 
 export interface MyCredentialBinding {
@@ -240,7 +241,7 @@ export interface MyCredentialBinding {
 export interface ServerConfig {
   id?: string;
   credentialTemplate?: CredentialSlot[];
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi';
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   description?: string;
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -350,6 +351,24 @@ export interface ServerConfig {
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to upstream OpenAPI endpoints
     cookieSession?: boolean; // Opt-in: capture upstream Set-Cookie and replay on later calls, isolated per downstream MCP session
   };
+  // GraphQL specific configuration (#1657). Only predefined query operations
+  // are exposed; mutations and subscriptions are rejected.
+  graphql?: {
+    schema?: string; // Inline GraphQL schema document (SDL)
+    schemaPath?: string; // Schema document path, resolved inside `root`
+    root?: string; // Directory boundary for `schemaPath` and operation paths
+    operations?: GraphQLOperationConfig[];
+    security?: OpenAPISecurityConfig;
+    passthroughHeaders?: string[];
+  };
+}
+
+// One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
+// `document` (inline) or `path` (file inside `graphql.root`) must be set.
+export interface GraphQLOperationConfig {
+  document?: string;
+  path?: string;
+  description?: string; // Tool description override; the operation name stays the tool name
 }
 
 // OpenAPI Security Configuration
@@ -465,7 +484,7 @@ export interface ServerFormData {
   command: string;
   arguments: string;
   args?: string[]; // Added explicit args field
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi'; // Added type field with openapi support
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Added type field with openapi support
   env: EnvVar[];
   headers: EnvVar[];
   passthroughHeaders?: string;
@@ -544,6 +563,7 @@ export interface ServerFormData {
     oauth2ClientId?: string;
     oauth2ClientSecret?: string;
     oauth2Token?: string;
+    oauth2ExpiresAt?: number;
     // OpenID Connect fields
     openIdConnectUrl?: string;
     openIdConnectClientId?: string;
@@ -563,6 +583,36 @@ export interface ServerFormData {
     // Passthrough headers
     passthroughHeaders?: string; // Comma-separated list of header names
     cookieSession?: boolean; // Opt-in dynamic cookie session handling
+  };
+  // GraphQL specific fields (#1657)
+  graphql?: {
+    endpoint?: string; // GraphQL endpoint URL
+    schemaInputMode?: 'inline' | 'path';
+    schema?: string; // Inline SDL
+    schemaPath?: string;
+    root?: string;
+    // One entry per predefined operation. `inputMode` selects which of
+    // document/path is sent, so the form can never produce both.
+    operations?: Array<{
+      inputMode?: 'inline' | 'path';
+      document?: string;
+      path?: string;
+      description?: string;
+    }>;
+    securityType?: 'none' | 'apiKey' | 'http' | 'oauth2' | 'openIdConnect';
+    apiKeyName?: string;
+    apiKeyIn?: 'header' | 'query' | 'cookie';
+    apiKeyValue?: string;
+    httpScheme?: 'basic' | 'bearer' | 'digest';
+    httpCredentials?: string;
+    oauth2TokenUrl?: string;
+    oauth2ClientId?: string;
+    oauth2ClientSecret?: string;
+    oauth2Token?: string;
+    oauth2ExpiresAt?: number;
+    openIdConnectUrl?: string;
+    openIdConnectToken?: string;
+    passthroughHeaders?: string; // Comma-separated list of header names
   };
 }
 
@@ -584,6 +634,22 @@ export interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   errors?: string[];
+}
+
+export interface UserGroupSummary {
+  id: string;
+  name: string;
+  description?: string;
+  memberCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
 }
 
 // Bearer authentication key configuration (frontend view model)
@@ -945,6 +1011,14 @@ export interface TemplateServerConfig {
     specSecurity?: OpenAPISecurityConfig; // Spec-download credential (#1079)
     passthroughHeaders?: string[];
   };
+  graphql?: {
+    schema?: string;
+    schemaPath?: string;
+    root?: string;
+    operations?: GraphQLOperationConfig[];
+    security?: OpenAPISecurityConfig;
+    passthroughHeaders?: string[];
+  };
 }
 
 export interface TemplateGroup {
@@ -1027,6 +1101,14 @@ export interface OpenApiToolStats {
   declaredSecurity?: OpenAPIDeclaredSecurity;
 }
 
+// Pre-save GraphQL import preview (#1657)
+export interface GraphQLToolStats {
+  toolCount: number;
+  definitionsBytes: number;
+  estimatedTokens: number;
+  warnings: string[];
+}
+
 export interface Passkey {
   id: string;
   name: string;
@@ -1048,7 +1130,14 @@ export interface OAuthApproval {
 }
 
 // Configuration & access audit trail types (#1530)
-export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth';
+export type AuditActorVia =
+  | 'jwt'
+  | 'bearer'
+  | 'sso'
+  | 'forward-auth'
+  | 'skip-auth'
+  | 'password'
+  | 'oauth';
 
 export type AuditTargetType =
   | 'server'
@@ -1058,7 +1147,7 @@ export type AuditTargetType =
   | 'system_config'
   | 'template';
 
-export type AuditOutcome = 'success' | 'denied' | 'error';
+export type AuditOutcome = 'success' | 'failure';
 
 export type AuditDetailValue = string | number | boolean | string[];
 

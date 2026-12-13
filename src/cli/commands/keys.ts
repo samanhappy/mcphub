@@ -19,6 +19,13 @@ const VALID_ACCESS_TYPES: BearerKeyAccessType[] = [
   'exclude',
 ];
 
+const SCOPE_FLAG_ACCESS_TYPES: Array<[string, BearerKeyAccessType[]]> = [
+  ['--groups', ['groups', 'custom']],
+  ['--servers', ['servers', 'custom']],
+  ['--exclude-groups', ['exclude']],
+  ['--exclude-servers', ['exclude']],
+];
+
 export interface KeysDeps {
   client?: ApiClient;
 }
@@ -85,6 +92,16 @@ async function create(client: ApiClient, args: string[], globals: GlobalFlags): 
     throw new CliUsageError(
       `Invalid --access-type: ${accessType}. Expected one of ${VALID_ACCESS_TYPES.join(', ')}`,
     );
+  }
+  // The scope lists are only sent for the access types that use them. Reject a
+  // list the chosen type would drop, so `keys create --name ci --groups dev`
+  // does not silently create a key with access to every server.
+  for (const [flag, types] of SCOPE_FLAG_ACCESS_TYPES) {
+    if (flags[flag] !== undefined && !types.includes(accessType)) {
+      throw new CliUsageError(
+        `${flag} only applies with --access-type ${types.join(' or ')} (got: ${accessType})`,
+      );
+    }
   }
   const body: Partial<BearerKey> = {
     name,

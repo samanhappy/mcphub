@@ -31,8 +31,8 @@ export const checkAuditAvailable = async (): Promise<boolean> => {
 };
 
 const appendAuditFilterParams = (params: URLSearchParams, filter?: AuditEventFilter): void => {
-  if (filter?.actor?.trim()) {
-    params.set('actor', filter.actor.trim());
+  if (filter?.actor !== undefined && filter.actor.length > 0) {
+    params.set('actor', filter.actor);
   }
   if (filter?.actionPrefix?.trim()) {
     params.set('actionPrefix', filter.actionPrefix.trim());
@@ -40,8 +40,8 @@ const appendAuditFilterParams = (params: URLSearchParams, filter?: AuditEventFil
   if (filter?.targetType) {
     params.set('targetType', filter.targetType);
   }
-  if (filter?.targetId?.trim()) {
-    params.set('targetId', filter.targetId.trim());
+  if (filter?.targetId !== undefined && filter.targetId.length > 0) {
+    params.set('targetId', filter.targetId);
   }
   if (filter?.startDate) {
     params.set('startDate', filter.startDate);

@@ -31,6 +31,20 @@ export const sessionGauge = new Gauge({
   help: 'Current stateful client transport sessions; excludes stateless HTTP requests.',
   registers: [metricsRegistry],
 });
+export type LoginAuditDropOutcome = 'success' | 'failure';
+export type LoginAuditDropReason = 'cap_skip' | 'timeout' | 'queue_overflow' | 'write_error';
+export const loginAuditDropsCounter = new Counter({
+  name: 'mcphub_login_audit_drops_total',
+  help: 'Local password sign-in audit events skipped at concurrency cap, timed out, failed, or dropped due to success queue overflow.',
+  labelNames: ['outcome', 'reason'],
+  registers: [metricsRegistry],
+});
+export const recordLoginAuditDropMetric = (
+  outcome: LoginAuditDropOutcome,
+  reason: LoginAuditDropReason,
+): void => {
+  loginAuditDropsCounter.inc({ outcome, reason });
+};
 const callContext = new AsyncLocalStorage<{ server: string }>();
 
 // Only resolved server names enter labels; arbitrary client input never does.

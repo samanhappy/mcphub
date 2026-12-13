@@ -214,7 +214,7 @@ const ServersPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.servers.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{counts.all}</span> {t('nav.servers').toLowerCase()} ·{' '}
+            <span className="hub-num">{counts.all}</span> {t('common.countServer', { count: counts.all })} ·{' '}
             <span className="hub-num">{counts.online}</span> {t('status.online')} ·{' '}
             {counts.requestScoped > 0 && (
               <>

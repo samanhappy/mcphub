@@ -51,6 +51,8 @@ from `/sse` to `/mcp` does not by itself upgrade the client's protocol revision.
 | List cache hints          | Existing legacy response shape              | Existing legacy response shape    | Remaining upstream TTL, capped at 5 seconds; `private`; otherwise zero |
 | Resource-read cache hints | Existing upstream hints preserved           | Existing upstream hints preserved | Valid remaining upstream TTL, restricted to `private`; otherwise zero  |
 
+For stateful Streamable HTTP, send `DELETE` when finished. MCPHub checks once a minute for sessions idle for at least one hour. The idle period starts when the last response closes, including any open GET stream. Expiration releases session-specific upstream clients. Reinitialize to start a fresh session.
+
 MCP Apps passthrough also depends on the route and visible upstream servers;
 `$smart` routes remain ordinary MCP routes. See [MCP Apps](/features/mcp-apps).
 Upstream Streamable HTTP connections default to automatic protocol negotiation:

@@ -309,7 +309,8 @@ const PromptsPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.prompts.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{prompts.length}</span> {t('nav.prompts').toLowerCase()}
+            <span className="hub-num">{prompts.length}</span>{' '}
+            {t('groups.promptsCountLabel', { count: prompts.length })}
           </p>
         </div>
         {isAdmin && (

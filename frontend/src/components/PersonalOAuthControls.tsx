@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { apiGet, apiPost, apiDelete } from '../utils/fetchInterceptor';
 import { useToast } from '../contexts/ToastContext';
 import { ChevronDown } from 'lucide-react';
+import { subscribeToOAuthCallbacks } from '../utils/oauthCallbackChannel';
 
 export default function PersonalOAuthControls({
   serverName,
@@ -31,9 +32,11 @@ export default function PersonalOAuthControls({
     };
     refresh();
     window.addEventListener('focus', refresh);
+    const unsubscribe = subscribeToOAuthCallbacks(refresh);
     return () => {
       active = false;
       window.removeEventListener('focus', refresh);
+      unsubscribe();
     };
   }, [endpoint]);
   const act = async (disconnect: boolean) => {

@@ -59,6 +59,11 @@ const mockServerDao = {
     mockSettings[name] = { ...mockSettings[name], resources };
     return true;
   }),
+  update: jest.fn(async (name: string, updates: any) => {
+    if (!mockSettings[name]) return null;
+    mockSettings[name] = { ...mockSettings[name], ...updates };
+    return mockSettings[name];
+  }),
   delete: jest.fn(async (name: string) => {
     delete mockSettings[name];
     return true;
@@ -188,7 +193,7 @@ jest.mock('../../src/config/index.js', () => ({
 }));
 jest.mock('../../src/utils/mcpApps.js', () => ({
   MCP_APPS_CAPABILITIES: {},
-  filterModelVisibleTools: jest.fn((_: any, tools: any[]) => tools),
+  filterModelVisibleTools: jest.fn((tools: any[]) => tools),
   hasMcpAppsCapability: jest.fn(() => false),
   isAppOnlyTool: jest.fn(() => false),
   stripMcpAppsMetadata: jest.fn((t: any) => t),
@@ -225,8 +230,11 @@ import {
   updatePromptDescription,
   updateResourceDescription,
   updateToolDescription,
+  updateServer,
   updateToolHiddenParams,
 } from '../../src/controllers/serverController.js';
+import { saveToolsAsVectorEmbeddings } from '../../src/services/vectorSearchService.js';
+import { embeddingSyncScheduler } from '../../src/services/embeddingSyncScheduler.js';
 import {
   getServerByName,
   initializeClientsFromSettings,
@@ -364,6 +372,44 @@ describe('capability config changes do not reconnect other servers', () => {
     expect(getServerByName('alpha')).toBe(alpha);
     expect(getServerByName('beta')).toBe(beta);
     expect(publishedKinds()).toEqual([...kinds].sort());
+  });
+
+  it('updateServer hot-updates server tags without reconnecting and re-embeds the server row', async () => {
+    await embeddingSyncScheduler.waitForIdle();
+    jest.mocked(saveToolsAsVectorEmbeddings).mockClear();
+    const alpha = getServerByName('alpha');
+    const config = { command: 'node', args: ['alpha.js'], tags: ['db', 'prod'] };
+    const res = response();
+
+    await updateServer(request({ name: 'alpha' }, { config }), res);
+    await settle();
+    await embeddingSyncScheduler.waitForIdle();
+
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    expect(mockClientConnect).toHaveBeenCalledTimes(2);
+    expect(getServerByName('alpha')).toBe(alpha);
+    expect(getServerByName('alpha')?.config?.tags).toEqual(['db', 'prod']);
+    expect(publishedKinds()).toEqual([TOOLS]);
+    expect(saveToolsAsVectorEmbeddings).toHaveBeenCalledWith('alpha', [], {
+      partial: true,
+      serverMetadataOnly: true,
+    });
+
+    // Clearing the tags removes them from the runtime config and refreshes the server row too.
+    await updateServer(
+      request({ name: 'alpha' }, { config: { command: 'node', args: ['alpha.js'], tags: [] } }),
+      response(),
+    );
+    await settle();
+    await embeddingSyncScheduler.waitForIdle();
+
+    expect(getServerByName('alpha')?.config).not.toHaveProperty('tags');
+    expect(mockClientConnect).toHaveBeenCalledTimes(2);
+    expect(saveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+    expect(saveToolsAsVectorEmbeddings).toHaveBeenNthCalledWith(2, 'alpha', [], {
+      partial: true,
+      serverMetadataOnly: true,
+    });
   });
 
   it('deleteServer closes only the deleted server and broadcasts the change', async () => {

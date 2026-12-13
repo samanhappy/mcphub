@@ -27,7 +27,8 @@ import { isAppOnlyTool } from '../utils/mcpApps.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { getNameSeparator } from '../config/index.js';
 import { logger } from '../utils/logger.js';
-import { applyHiddenParams, findToolConfig } from '../utils/toolConfig.js';
+import { applyHiddenParams, findToolConfig, type ToolConfig } from '../utils/toolConfig.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { STAGING_TOOL_DEFINITIONS } from './fileStaging/tools.js';
 import { buildCodeModeMetaTools } from './codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from './codeMode/tsSignature.js';
@@ -36,11 +37,17 @@ import { normalizeCodeModeConfig, type ResolvedCodeModeConfig } from './codeMode
 // Reference to serverInfos from mcpService - will be set via init
 let serverInfosRef: ServerInfo[] = [];
 let getServerInfosFn: () => ServerInfo[] = () => serverInfosRef;
-let filterToolsByConfigFn: (serverName: string, tools: Tool[]) => Promise<Tool[]>;
+let filterToolsByConfigFn: (
+  serverName: string,
+  tools: Tool[],
+  preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+) => Promise<Tool[]>;
 let filterToolsByGroupFn: (
   group: string | undefined,
   serverName: string,
   tools: Tool[],
+  serverConfig?: IGroupServerConfig,
+  options?: { skipPolicy?: boolean },
 ) => Promise<Tool[]>;
 
 /**
@@ -48,11 +55,17 @@ let filterToolsByGroupFn: (
  */
 export const initSmartRoutingService = (
   getServerInfos: () => ServerInfo[],
-  filterToolsByConfig: (serverName: string, tools: Tool[]) => Promise<Tool[]>,
+  filterToolsByConfig: (
+    serverName: string,
+    tools: Tool[],
+    preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+  ) => Promise<Tool[]>,
   filterToolsByGroup: (
     group: string | undefined,
     serverName: string,
     tools: Tool[],
+    serverConfig?: IGroupServerConfig,
+    options?: { skipPolicy?: boolean },
   ) => Promise<Tool[]>,
 ) => {
   // Store the getter to avoid stale references while staying ESM-safe
@@ -231,6 +244,124 @@ const describeToolInputSchema = {
   required: ['toolName'],
 };
 
+const searchToolsInputSchema = {
+  type: 'object',
+  properties: {
+    query: {
+      type: 'string',
+      description:
+        'The search query to find relevant tools. Be specific and descriptive about the task you want to accomplish.',
+    },
+    limit: {
+      type: 'integer',
+      description:
+        'Maximum number of results to return. Use higher values (20-30) for broad searches and lower values (5-10) for specific searches.',
+      default: 10,
+    },
+    tags: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'Optional list of tags to filter tools (OR semantics: matches tools whose effective tags include any specified tag, case-insensitive). Omit or pass [] for no tag filter.',
+    },
+    servers: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'Optional list of server names (from Available servers) to restrict the search scope. Combined with tags via AND when both are provided.',
+    },
+  },
+  required: ['query'],
+};
+
+export interface SearchToolsOptions {
+  tags?: string[];
+  servers?: string[];
+}
+
+const getServerTags = (server: ServerInfo, storedConfig?: { tags?: unknown } | null): string[] => {
+  const rawTags = storedConfig != null ? storedConfig.tags : server.config?.tags;
+  return normalizeTagList(rawTags);
+};
+
+const getEffectiveToolTags = (
+  serverTags: readonly string[],
+  toolConfig?: ToolConfig & { tags?: unknown },
+): string[] => {
+  const toolTags = Array.isArray(toolConfig?.tags) ? toolConfig.tags : [];
+  return normalizeTagList([...serverTags, ...toolTags]);
+};
+
+const normalizeServerFilter = (servers: unknown): string[] => {
+  if (servers === undefined) {
+    return [];
+  }
+  if (!Array.isArray(servers) || !servers.every((item) => typeof item === 'string')) {
+    throw new Error('Servers parameter must be an array of strings');
+  }
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of servers) {
+    const trimmed = raw.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      normalized.push(trimmed);
+    }
+  }
+  return normalized;
+};
+
+const normalizeTagFilter = (tags: unknown): string[] => {
+  if (tags === undefined) {
+    return [];
+  }
+  if (!Array.isArray(tags) || !tags.every((item) => typeof item === 'string')) {
+    throw new Error('Tags parameter must be an array of strings');
+  }
+  return normalizeTagList(tags);
+};
+
+const sortTagsForDisplay = (tags: Iterable<string>): string[] =>
+  normalizeTagList(Array.from(tags)).sort((a, b) => a.localeCompare(b, 'en'));
+
+const buildSearchTextResult = (payload: Record<string, unknown>) => ({
+  content: [
+    {
+      type: 'text',
+      text: JSON.stringify(payload),
+    },
+  ],
+});
+
+const buildEmptyFilteredSearchResult = (params: {
+  query: string;
+  threshold: number;
+  progressiveDisclosure: boolean;
+  guideline: string;
+  nextSteps: string;
+  availableTags?: string[];
+  unmatchedTags?: string[];
+  unmatchedServers?: string[];
+}) =>
+  buildSearchTextResult({
+    tools: [],
+    metadata: {
+      query: params.query,
+      threshold: params.threshold,
+      totalResults: 0,
+      progressiveDisclosure: params.progressiveDisclosure,
+      ...(params.unmatchedServers && params.unmatchedServers.length > 0
+        ? { unmatchedServers: params.unmatchedServers }
+        : {}),
+      ...(params.unmatchedTags && params.unmatchedTags.length > 0
+        ? { unmatchedTags: params.unmatchedTags }
+        : {}),
+      ...(params.availableTags !== undefined ? { availableTags: params.availableTags } : {}),
+      guideline: params.guideline,
+      nextSteps: params.nextSteps,
+    },
+  });
+
 /** Sentence telling the model which search_tools hits come without an inputSchema. */
 const describeFullSchemaTopN = (fullSchemaTopN: number): string => {
   if (fullSchemaTopN === 0) {
@@ -257,8 +388,13 @@ export const buildSmartRoutingMetaTools = (
   progressiveDisclosure: boolean,
   fullSchemaTopN?: number,
   codeMode?: ResolvedCodeModeConfig,
+  availableTags?: readonly string[],
 ): any[] => {
   const tools: any[] = [];
+  const availableTagsSection =
+    availableTags && availableTags.length > 0
+      ? `\nAvailable tags: ${availableTags.join(', ')}`
+      : '';
 
   if (progressiveDisclosure) {
     // Progressive disclosure mode: search_tools returns minimal info,
@@ -272,24 +408,8 @@ For optimal results, use specific queries matching your exact needs. Call this t
 
 Workflow: search_tools → describe_tool (for parameter details) → call_tool (to execute)
 
-Available servers: ${serversList}`,
-        inputSchema: {
-          type: 'object',
-          properties: {
-            query: {
-              type: 'string',
-              description:
-                'The search query to find relevant tools. Be specific and descriptive about the task you want to accomplish.',
-            },
-            limit: {
-              type: 'integer',
-              description:
-                'Maximum number of results to return. Use higher values (20-30) for broad searches and lower values (5-10) for specific searches.',
-              default: 10,
-            },
-          },
-          required: ['query'],
-        },
+Available servers: ${serversList}${availableTagsSection}`,
+        inputSchema: searchToolsInputSchema,
         annotations: {
           title: 'Search Tools',
           readOnlyHint: true,
@@ -344,24 +464,8 @@ For optimal results, use specific queries matching your exact needs. Call this t
 
 After finding relevant tools, you MUST use the call_tool to actually execute them. The search_tools only finds tools - it doesn't execute them.${schemaNote}
 
-Available servers: ${serversList}`,
-        inputSchema: {
-          type: 'object',
-          properties: {
-            query: {
-              type: 'string',
-              description:
-                'The search query to find relevant tools. Be specific and descriptive about the task you want to accomplish.',
-            },
-            limit: {
-              type: 'integer',
-              description:
-                'Maximum number of results to return. Use higher values (20-30) for broad searches and lower values (5-10) for specific searches.',
-              default: 10,
-            },
-          },
-          required: ['query'],
-        },
+Available servers: ${serversList}${availableTagsSection}`,
+        inputSchema: searchToolsInputSchema,
         annotations: {
           title: 'Search Tools',
           readOnlyHint: true,
@@ -410,29 +514,29 @@ Available servers: ${serversList}`,
   }
 
   if (codeMode?.enabled) {
-    tools.push(...buildCodeModeMetaTools(codeMode, scopeDescription, serversList));
+    tools.push(...buildCodeModeMetaTools(codeMode, scopeDescription, serversList, availableTags));
   }
 
   return tools;
 };
 
 /**
- * Compute the scope (server list + scope description) for a smart routing group.
- */
-/**
  * The servers Smart Routing covers for a request: visible to the caller, able
  * to serve a tool call (connected, or idle and started on demand, which
- * call_tool wakes), and in the target group when there is one. The
- * search_tools description, the search itself, its no-match message and
- * describe_tool all use this one set, so they cannot disagree about what is
- * available.
+ * call_tool wakes), and in the target group when there is one. `describe_tool`
+ * resolves against this set directly, while `computeSmartRoutingScope` and
+ * `handleSearchToolsRequest` refine it via `resolveVisibleServerInventory` so
+ * servers with zero visible tools are excluded from discovery and filtering.
  */
 const getAvailableServers = async (
   targetGroup: string | undefined,
   allowDirectServer = false,
   routeKind?: AuthorizationRouteKind,
+  existingPolicy?: Awaited<ReturnType<typeof getToolPolicy>>,
 ): Promise<ServerInfo[]> => {
-  const policy = await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined);
+  const policy =
+    existingPolicy ??
+    (await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined));
   const serving = getServerInfos().filter(canServeToolRequests);
   const servers: ServerInfo[] = [];
   for (const server of serving) {
@@ -454,10 +558,187 @@ const getAvailableServers = async (
   return servers.filter((server) => server.name === targetGroup);
 };
 
+type StoredServerConfig = Awaited<ReturnType<ReturnType<typeof getServerDao>['findById']>>;
+
+interface VisibleServerEntry {
+  server: ServerInfo;
+  exposedName: string;
+  storedConfig: StoredServerConfig;
+  serverTags: string[];
+  allServerToolsCount: number;
+  visibleTools: Tool[];
+  hasVisibleScope: boolean;
+  runtimeToolNames: string[];
+  toolEffectiveTagsByName: Map<string, string[]>;
+}
+
+const filterToolsByPolicy = async (
+  policy: Awaited<ReturnType<typeof getToolPolicy>>,
+  serverName: string,
+  tools: Tool[],
+): Promise<Tool[]> => {
+  if (!policy.active || tools.length === 0) {
+    return tools;
+  }
+  return typeof policy.filterToolsAsync === 'function'
+    ? policy.filterToolsAsync(serverName, tools)
+    : policy.filterTools(serverName, tools);
+};
+
+const loadStoredConfigsByName = async (
+  availableServers: ServerInfo[],
+): Promise<Map<string, StoredServerConfig>> => {
+  const byName = new Map<string, StoredServerConfig>();
+  if (availableServers.length === 0) {
+    return byName;
+  }
+  const serverDao = getServerDao();
+  if (typeof serverDao.findAll === 'function') {
+    const allServers = await serverDao.findAll();
+    for (const storedConfig of allServers) {
+      if (storedConfig?.name) {
+        byName.set(storedConfig.name, storedConfig);
+      }
+    }
+    return byName;
+  }
+  await Promise.all(
+    availableServers.map(async (server) => {
+      byName.set(server.name, await serverDao.findById(server.name));
+    }),
+  );
+  return byName;
+};
+
+const resolveVisibleServerInventory = async (
+  targetGroup: string | undefined,
+  policy: Awaited<ReturnType<typeof getToolPolicy>>,
+  serverConfigsByName: Map<string, IGroupServerConfig>,
+  availableServers: ServerInfo[],
+): Promise<{
+  entries: VisibleServerEntry[];
+  availableTags: string[];
+  availableTagSet: Set<string>;
+}> => {
+  const storedConfigsByName = await loadStoredConfigsByName(availableServers);
+  const entries: VisibleServerEntry[] = await Promise.all(
+    availableServers.map(async (server) => {
+      const exposedName = getExposedServerName(server.name, serverConfigsByName.get(server.name));
+      const storedConfig = storedConfigsByName.get(server.name) ?? null;
+      const serverTags = getServerTags(server, storedConfig);
+      const allServerTools = server.tools ?? [];
+      const runtimeToolNames = allServerTools.map((tool) => tool.name);
+      const groupConfig = serverConfigsByName.get(server.name);
+      const groupExcludesAllTools =
+        Array.isArray(groupConfig?.tools) && groupConfig.tools.length === 0;
+      const effectiveToolsConfig = storedConfig?.tools ?? server.config?.tools;
+
+      let visibleTools: Tool[] = [];
+      let hasVisibleScope = !groupExcludesAllTools;
+      if (allServerTools.length > 0 && !groupExcludesAllTools) {
+        const enabled = await filterToolsByConfigFn(
+          server.name,
+          allServerTools.filter((tool) => !isAppOnlyTool(tool)),
+          storedConfig ?? null,
+        );
+        const selected = await filterToolsByGroupFn(targetGroup, server.name, enabled, groupConfig, {
+          skipPolicy: true,
+        });
+        visibleTools = await filterToolsByPolicy(policy, server.name, selected);
+        hasVisibleScope = visibleTools.length > 0;
+      } else if (!groupExcludesAllTools && Array.isArray(groupConfig?.tools)) {
+        // Without discovered upstream tools, still require at least one group-listed tool to survive config, group/hosted, and policy gates.
+        const separator = getNameSeparator();
+        const candidateTools = Array.from(new Set(groupConfig.tools))
+          .map((rawName): Tool | null => {
+            const prefixedName = `${server.name}${separator}${rawName}`;
+            const toolConfig = findToolConfig(
+              effectiveToolsConfig,
+              server.name,
+              prefixedName,
+              runtimeToolNames,
+            );
+            return toolConfig?.enabled !== false
+              ? ({
+                  name: prefixedName,
+                  description: '',
+                  inputSchema: { type: 'object' },
+                } as Tool)
+              : null;
+          })
+          .filter((tool): tool is Tool => tool !== null);
+        if (candidateTools.length === 0) {
+          hasVisibleScope = false;
+        } else {
+          const enabled = await filterToolsByConfigFn(
+            server.name,
+            candidateTools,
+            storedConfig ?? null,
+          );
+          const selected = await filterToolsByGroupFn(
+            targetGroup,
+            server.name,
+            enabled,
+            groupConfig,
+            { skipPolicy: true },
+          );
+          visibleTools = await filterToolsByPolicy(policy, server.name, selected);
+          hasVisibleScope = visibleTools.length > 0;
+        }
+      } else if (policy.active) {
+        // Without runtime tools or an explicit group tool list, tool-level policy cannot build a
+        // SQL allowlist for this idle server; omit it from advertised tags/scope until discoverable.
+        hasVisibleScope = false;
+      }
+
+      const toolEffectiveTagsByName = new Map<string, string[]>();
+      for (const tool of visibleTools) {
+        const toolConfig = findToolConfig(
+          effectiveToolsConfig,
+          server.name,
+          tool.name,
+          runtimeToolNames,
+        );
+        toolEffectiveTagsByName.set(tool.name, getEffectiveToolTags(serverTags, toolConfig));
+      }
+
+      return {
+        server,
+        exposedName,
+        storedConfig,
+        serverTags,
+        allServerToolsCount: allServerTools.length,
+        visibleTools,
+        hasVisibleScope,
+        runtimeToolNames,
+        toolEffectiveTagsByName,
+      };
+    }),
+  );
+
+  const collectedTags: string[] = [];
+  for (const entry of entries) {
+    if (!entry.hasVisibleScope) {
+      continue;
+    }
+    if (entry.visibleTools.length > 0) {
+      for (const tags of entry.toolEffectiveTagsByName.values()) {
+        collectedTags.push(...tags);
+      }
+    } else {
+      collectedTags.push(...entry.serverTags);
+    }
+  }
+
+  const availableTags = sortTagsForDisplay(collectedTags);
+  const availableTagSet = new Set(availableTags.map((tag) => tag.toLowerCase()));
+  return { entries, availableTags, availableTagSet };
+};
+
 const computeSmartRoutingScope = async (
   group: string | undefined,
   smartRoutingConfig: SmartRoutingConfig,
-): Promise<{ scopeDescription: string; serversList: string }> => {
+): Promise<{ scopeDescription: string; serversList: string; availableTags: string[] }> => {
   const serverDescriptionMode = smartRoutingConfig.serverDescriptionMode ?? 'names';
 
   // Extract target group if pattern is $smart/{group}
@@ -466,28 +747,33 @@ const computeSmartRoutingScope = async (
     : undefined;
   const targetGroup = getSmartTargetGroup(group);
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
+  const policy = await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined);
   await validateOriginalToolNames(targetGroup, serverConfigsByName, routeKind);
 
-  const availableServers = await getAvailableServers(targetGroup, false, routeKind);
+  const availableServers = await getAvailableServers(targetGroup, false, routeKind, policy);
+  const { entries, availableTags } = await resolveVisibleServerInventory(
+    targetGroup,
+    policy,
+    serverConfigsByName,
+    availableServers,
+  );
+  const visibleEntries = entries.filter((entry) => entry.hasVisibleScope);
 
   // Create simple server information with only server names or include descriptions when configured
   const serversList =
     serverDescriptionMode === 'full'
-      ? availableServers
-          .map((server) => {
-            const exposedName = getExposedServerName(
-              server.name,
-              serverConfigsByName.get(server.name),
-            );
+      ? visibleEntries
+          .map(({ server, exposedName, serverTags }) => {
             const description = (server.config?.description || server.instructions || '')
               .trim()
               .replace(/\s+/g, ' ');
-            return description ? `- ${exposedName}: ${description}` : `- ${exposedName}`;
+            const tagSuffix = serverTags.length > 0 ? ` [tags: ${serverTags.join(', ')}]` : '';
+            return description
+              ? `- ${exposedName}${tagSuffix}: ${description}`
+              : `- ${exposedName}${tagSuffix}`;
           })
           .join('\n')
-      : availableServers
-          .map((server) => getExposedServerName(server.name, serverConfigsByName.get(server.name)))
-          .join(', ');
+      : visibleEntries.map(({ exposedName }) => exposedName).join(', ');
   const formattedServersList =
     serverDescriptionMode === 'full' && serversList ? `\n${serversList}` : serversList;
 
@@ -495,7 +781,7 @@ const computeSmartRoutingScope = async (
     ? `servers in the "${targetGroup}" group`
     : 'all available servers';
 
-  return { scopeDescription, serversList: formattedServersList };
+  return { scopeDescription, serversList: formattedServersList, availableTags };
 };
 
 /** Meta-tool definitions for a scope, for an explicit PD mode (for cost only). */
@@ -504,7 +790,7 @@ export const getSmartRoutingMetaToolDefinitions = async (
   progressiveDisclosure: boolean,
 ): Promise<any[]> => {
   const smartRoutingConfig = await getSmartRoutingConfig();
-  const { scopeDescription, serversList } = await computeSmartRoutingScope(
+  const { scopeDescription, serversList, availableTags } = await computeSmartRoutingScope(
     group,
     smartRoutingConfig,
   );
@@ -514,7 +800,38 @@ export const getSmartRoutingMetaToolDefinitions = async (
     progressiveDisclosure,
     smartRoutingConfig.fullSchemaTopN,
     normalizeCodeModeConfig(smartRoutingConfig.codeMode),
+    availableTags,
   );
+};
+
+/** Meta-tool definitions for both base and progressive-disclosure modes, sharing one scope compute. */
+export const getSmartRoutingMetaToolDefinitionsPair = async (
+  group: string | undefined,
+): Promise<{ base: any[]; progressiveDisclosure: any[] }> => {
+  const smartRoutingConfig = await getSmartRoutingConfig();
+  const { scopeDescription, serversList, availableTags } = await computeSmartRoutingScope(
+    group,
+    smartRoutingConfig,
+  );
+  const codeMode = normalizeCodeModeConfig(smartRoutingConfig.codeMode);
+  return {
+    base: buildSmartRoutingMetaTools(
+      scopeDescription,
+      serversList,
+      false,
+      smartRoutingConfig.fullSchemaTopN,
+      codeMode,
+      availableTags,
+    ),
+    progressiveDisclosure: buildSmartRoutingMetaTools(
+      scopeDescription,
+      serversList,
+      true,
+      smartRoutingConfig.fullSchemaTopN,
+      codeMode,
+      availableTags,
+    ),
+  };
 };
 
 /**
@@ -527,7 +844,7 @@ export const getSmartRoutingTools = async (
   const smartRoutingConfig = await getSmartRoutingConfig();
   const progressiveDisclosure = smartRoutingConfig.progressiveDisclosure ?? false;
 
-  const { scopeDescription, serversList } = await computeSmartRoutingScope(
+  const { scopeDescription, serversList, availableTags } = await computeSmartRoutingScope(
     group,
     smartRoutingConfig,
   );
@@ -539,6 +856,7 @@ export const getSmartRoutingTools = async (
       progressiveDisclosure,
       smartRoutingConfig.fullSchemaTopN,
       normalizeCodeModeConfig(smartRoutingConfig.codeMode),
+      availableTags,
     ),
   };
 };
@@ -560,6 +878,77 @@ export const getHeuristicSimilarityThreshold = (query: string): number => {
 /** Similarity rounded to two decimals, as reported to the model. */
 const roundScore = (similarity: number): number => Math.round(similarity * 100) / 100;
 
+const executeScopedVectorSearch = async (params: {
+  query: string;
+  limitNum: number;
+  thresholdNum: number;
+  scopedEntries: VisibleServerEntry[];
+  matchedToolsByServer: Map<string, Tool[]>;
+  hasTagFilter: boolean;
+  needsToolLevelTagFilter: boolean;
+  policyActive: boolean;
+}): Promise<Awaited<ReturnType<typeof searchToolsByVector>>> => {
+  const {
+    query,
+    limitNum,
+    thresholdNum,
+    scopedEntries,
+    matchedToolsByServer,
+    hasTagFilter,
+    needsToolLevelTagFilter,
+    policyActive,
+  } = params;
+  if (scopedEntries.length === 0) {
+    return [];
+  }
+  const useAllowedToolIds = policyActive || needsToolLevelTagFilter;
+  if (!useAllowedToolIds) {
+    return searchToolsByVector(
+      query,
+      limitNum,
+      thresholdNum,
+      scopedEntries.map((entry) => entry.server.name),
+    );
+  }
+
+  const toolIdEntries: VisibleServerEntry[] = [];
+  const emptyInventoryServerEntries: VisibleServerEntry[] = [];
+  for (const entry of scopedEntries) {
+    if (!policyActive && entry.visibleTools.length === 0) {
+      // Idle startOnDemand server without cached tools matched by server-level tags.
+      emptyInventoryServerEntries.push(entry);
+    } else {
+      toolIdEntries.push(entry);
+    }
+  }
+
+  const toolIdServerNames = toolIdEntries.map((entry) => entry.server.name);
+  const allowedToolIds: string[] = [];
+  for (const entry of toolIdEntries) {
+    const eligibleTools = hasTagFilter
+      ? (matchedToolsByServer.get(entry.server.name) ?? [])
+      : entry.visibleTools;
+    allowedToolIds.push(...eligibleTools.map((tool) => `${entry.server.name}:${tool.name}`));
+  }
+
+  if (emptyInventoryServerEntries.length === 0) {
+    return allowedToolIds.length > 0
+      ? searchToolsByVector(query, limitNum, thresholdNum, toolIdServerNames, allowedToolIds)
+      : [];
+  }
+
+  const emptyServerNames = emptyInventoryServerEntries.map((entry) => entry.server.name);
+  const [toolScopedHits, emptyInventoryHits] = await Promise.all([
+    allowedToolIds.length > 0
+      ? searchToolsByVector(query, limitNum, thresholdNum, toolIdServerNames, allowedToolIds)
+      : Promise.resolve([]),
+    searchToolsByVector(query, limitNum, thresholdNum, emptyServerNames),
+  ]);
+  return [...toolScopedHits, ...emptyInventoryHits].sort(
+    (a, b) => (b.similarity ?? 0) - (a.similarity ?? 0),
+  );
+};
+
 /**
  * Handle the search_tools request for smart routing
  */
@@ -568,11 +957,22 @@ export const handleSearchToolsRequest = async (
   limit: number,
   sessionId: string,
   requestGroup?: string,
-  annotateTool?: StagedToolAnnotator,
+  optionsOrAnnotateTool?: SearchToolsOptions | StagedToolAnnotator,
+  annotateToolArg?: StagedToolAnnotator,
 ): Promise<any> => {
   if (!query || typeof query !== 'string') {
     throw new Error('Query parameter is required and must be a string');
   }
+
+  const options = typeof optionsOrAnnotateTool === 'function' ? undefined : optionsOrAnnotateTool;
+  const annotateTool =
+    typeof optionsOrAnnotateTool === 'function' ? optionsOrAnnotateTool : annotateToolArg;
+
+  const requestedTags = normalizeTagFilter(options?.tags);
+  const requestedServers = normalizeServerFilter(options?.servers);
+  const hasTagFilter = requestedTags.length > 0;
+  const hasServerFilter = requestedServers.length > 0;
+  const hasExplicitFilter = hasTagFilter || hasServerFilter;
 
   const limitNum = Math.min(Math.max(parseInt(String(limit)) || 10, 1), 100);
 
@@ -597,49 +997,168 @@ export const handleSearchToolsRequest = async (
     group = targetGroup;
   }
   const serverConfigsByName = await getGroupServerConfigMap(targetGroup);
+  const policy = await getToolPolicy(group, undefined, routeKind ? { routeKind } : undefined);
   await validateOriginalToolNames(targetGroup, serverConfigsByName, routeKind);
-  const availableServers = await getAvailableServers(targetGroup, allowDirectServer, routeKind);
-  const servers = availableServers.map((server) => server.name);
+  const availableServers = await getAvailableServers(
+    targetGroup,
+    allowDirectServer,
+    routeKind,
+    policy,
+  );
+  const { entries, availableTags, availableTagSet } = await resolveVisibleServerInventory(
+    targetGroup,
+    policy,
+    serverConfigsByName,
+    availableServers,
+  );
+
   if (targetGroup) {
     logger.log(
-      servers.length > 0
-        ? `Filtering search to servers in group "${targetGroup}": ${servers.join(', ')}`
+      entries.length > 0
+        ? `Filtering search to servers in group "${targetGroup}": ${entries.map((entry) => entry.server.name).join(', ')}`
         : `Group "${targetGroup}" has no servers, search will return no results`,
     );
   }
 
-  const policy = await getToolPolicy(group, undefined, routeKind ? { routeKind } : undefined);
-  let allowedToolIds: string[] | undefined;
-  if (policy.active) {
-    allowedToolIds = [];
-    for (const server of availableServers) {
-      const configured = await filterToolsByConfigFn(
-        server.name,
-        server.tools.filter((tool) => !isAppOnlyTool(tool)),
-      );
-      const selected = await filterToolsByGroupFn(targetGroup, server.name, configured);
-      const allowedTools =
-        typeof policy.filterToolsAsync === 'function'
-          ? await policy.filterToolsAsync(server.name, selected)
-          : policy.filterTools(server.name, selected);
-      allowedToolIds.push(...allowedTools.map((tool) => `${server.name}:${tool.name}`));
+  // Short-circuit strict metadata filtering before embedding/vector SQL.
+  const unmatchedTags = requestedTags.filter((tag) => !availableTagSet.has(tag.toLowerCase()));
+  const requestedTagLowerSet = new Set(requestedTags.map((tag) => tag.toLowerCase()));
+  const visibleEntries = entries.filter((entry) => entry.hasVisibleScope);
+  const exposedVisibleNames = new Set(visibleEntries.map((entry) => entry.exposedName));
+  const unmatchedServers = requestedServers.filter((name) => !exposedVisibleNames.has(name));
+
+  let scopedEntries = visibleEntries;
+  if (hasServerFilter) {
+    const requestedServerSet = new Set(requestedServers);
+    scopedEntries = scopedEntries.filter((entry) => requestedServerSet.has(entry.exposedName));
+
+    if (scopedEntries.length === 0) {
+      const availableServerNames = visibleEntries.map((entry) => entry.exposedName);
+      const guideline =
+        availableServerNames.length > 0
+          ? `No tools found: none of the requested servers (${requestedServers.join(', ')}) are available. Available servers: ${availableServerNames.join(', ')}.${
+              availableTags.length > 0 ? ` Available tags: ${availableTags.join(', ')}.` : ''
+            }`
+          : 'No tools found: no connected server is available to search.';
+      return buildEmptyFilteredSearchResult({
+        query,
+        threshold: thresholdNum,
+        progressiveDisclosure,
+        unmatchedServers,
+        unmatchedTags,
+        availableTags: hasTagFilter || availableTags.length > 0 ? availableTags : undefined,
+        guideline,
+        nextSteps:
+          availableServerNames.length > 0
+            ? 'Retry search_tools using servers from the available list or omit the servers filter.'
+            : 'Tell the user that no tools are currently available.',
+      });
     }
   }
-  const searchResults =
-    servers.length === 0 || allowedToolIds?.length === 0
-      ? []
-      : allowedToolIds
-        ? await searchToolsByVector(query, limitNum, thresholdNum, servers, allowedToolIds)
-        : await searchToolsByVector(query, limitNum, thresholdNum, servers);
+
+  const matchedToolsByServer = new Map<string, Tool[]>();
+  let needsToolLevelTagFilter = false;
+
+  if (hasTagFilter) {
+    const matchedTagCount = requestedTags.length - unmatchedTags.length;
+    if (matchedTagCount === 0) {
+      const guideline =
+        availableTags.length > 0
+          ? `No tools matched the requested tags (${unmatchedTags.join(', ')}). Available tags: ${availableTags.join(', ')}.`
+          : `No tools matched the requested tags (${unmatchedTags.join(', ')}): no tags are configured on the available tools.`;
+      return buildEmptyFilteredSearchResult({
+        query,
+        threshold: thresholdNum,
+        progressiveDisclosure,
+        unmatchedTags,
+        unmatchedServers,
+        availableTags,
+        guideline,
+        nextSteps:
+          availableTags.length > 0
+            ? 'Retry search_tools using tags from availableTags or omit the tags filter.'
+            : 'Retry search_tools without the tags filter.',
+      });
+    }
+
+    const nextScopedEntries: VisibleServerEntry[] = [];
+    for (const entry of scopedEntries) {
+      const serverMatched = entry.serverTags.some((tag) =>
+        requestedTagLowerSet.has(tag.toLowerCase()),
+      );
+      if (entry.visibleTools.length > 0) {
+        const matchingTools = entry.visibleTools.filter((tool) =>
+          (entry.toolEffectiveTagsByName.get(tool.name) ?? []).some((tag) =>
+            requestedTagLowerSet.has(tag.toLowerCase()),
+          ),
+        );
+        if (matchingTools.length === 0) {
+          continue;
+        }
+        matchedToolsByServer.set(entry.server.name, matchingTools);
+        // Narrow via allowedToolIds before SQL LIMIT whenever any raw server tool is ineligible
+        // (disabled, excluded by group, or untagged) or the idle server has no runtime tool list.
+        if (
+          !serverMatched ||
+          entry.allServerToolsCount === 0 ||
+          matchingTools.length < entry.allServerToolsCount
+        ) {
+          needsToolLevelTagFilter = true;
+        }
+        nextScopedEntries.push(entry);
+      } else if (serverMatched) {
+        nextScopedEntries.push(entry);
+      }
+    }
+    scopedEntries = nextScopedEntries;
+
+    if (scopedEntries.length === 0) {
+      const requestedServersDesc = hasServerFilter
+        ? ` within servers (${requestedServers.join(', ')})`
+        : '';
+      return buildEmptyFilteredSearchResult({
+        query,
+        threshold: thresholdNum,
+        progressiveDisclosure,
+        unmatchedTags,
+        unmatchedServers,
+        availableTags,
+        guideline: `No tools matched tags (${requestedTags.join(', ')})${requestedServersDesc}.${
+          availableTags.length > 0 ? ` Available tags: ${availableTags.join(', ')}.` : ''
+        }`,
+        nextSteps: 'Adjust or remove the tags/servers filter and retry search_tools.',
+      });
+    }
+  }
+
+  const scopedServers = scopedEntries.map((entry) => entry.server.name);
+  const searchResults = await executeScopedVectorSearch({
+    query,
+    limitNum,
+    thresholdNum,
+    scopedEntries,
+    matchedToolsByServer,
+    hasTagFilter,
+    needsToolLevelTagFilter,
+    policyActive: policy.active,
+  });
   logger.log(`Search results: ${JSON.stringify(searchResults)}`);
+
+  const entryByServerName = new Map(scopedEntries.map((entry) => [entry.server.name, entry]));
 
   // Find actual tool information from serverInfos by serverName and toolName
   const resolvedTools = await Promise.all(
     searchResults.map(async (result) => {
+      const entry = entryByServerName.get(result.serverName);
+      if (!entry) {
+        return null;
+      }
+      const { server, storedConfig, serverTags, runtimeToolNames, toolEffectiveTagsByName } = entry;
+      const effectiveToolsConfig = storedConfig?.tools ?? server.config?.tools;
+
       // An idle server still has its cached tools; without them the hit
       // falls back to the stored embedding below
-      const server = availableServers.find((serverInfo) => serverInfo.name === result.serverName);
-      if (server && server.tools && server.tools.length > 0) {
+      if (server.tools && server.tools.length > 0) {
         // Find the tool in server.tools
         const actualTool = server.tools.find((tool) => tool.name === result.toolName);
         if (actualTool) {
@@ -648,16 +1167,30 @@ export const handleSearchToolsRequest = async (
           }
 
           // Check if the tool is enabled in configuration
-          const tools = await filterToolsByConfigFn(server.name, [actualTool]);
+          const tools = await filterToolsByConfigFn(
+            server.name,
+            [actualTool],
+            storedConfig ?? null,
+          );
           if (tools.length > 0) {
-            // Apply custom description and hidden parameters from configuration
-            const serverConfig = (await getServerDao().findById(server.name)) ?? server.config;
             const toolConfig = findToolConfig(
-              serverConfig?.tools,
+              effectiveToolsConfig,
               server.name,
               actualTool.name,
-              server.tools.map((tool) => tool.name),
+              runtimeToolNames,
             );
+            const effectiveTags =
+              toolEffectiveTagsByName.get(actualTool.name) ??
+              getEffectiveToolTags(serverTags, toolConfig);
+
+            if (
+              hasTagFilter &&
+              !effectiveTags.some((tag) => requestedTagLowerSet.has(tag.toLowerCase()))
+            ) {
+              return null;
+            }
+
+            const tagsField = effectiveTags.length > 0 ? { tags: effectiveTags } : {};
 
             // Return the actual tool info from serverInfos with custom description
             if (progressiveDisclosure) {
@@ -666,44 +1199,60 @@ export const handleSearchToolsRequest = async (
                 name: actualTool.name,
                 description: toolConfig?.description || actualTool.description,
                 serverName: result.serverName,
+                ...tagsField,
               };
             } else {
               // Standard mode: return the full definition
-              return buildModelFacingTool(
-                applyHiddenParams(actualTool, toolConfig),
-                toolConfig?.description || actualTool.description,
-                result.serverName,
-                toolDefinitionFields,
-              );
+              return {
+                ...buildModelFacingTool(
+                  applyHiddenParams(actualTool, toolConfig),
+                  toolConfig?.description || actualTool.description,
+                  result.serverName,
+                  toolDefinitionFields,
+                ),
+                ...tagsField,
+              };
             }
           }
         }
       }
 
       // Fallback to search result if server or tool not found or disabled
+      const fallbackToolConfig = findToolConfig(
+        effectiveToolsConfig,
+        result.serverName,
+        result.toolName,
+        runtimeToolNames,
+      );
+      const fallbackTags = getEffectiveToolTags(serverTags, fallbackToolConfig);
+      if (
+        hasTagFilter &&
+        !fallbackTags.some((tag) => requestedTagLowerSet.has(tag.toLowerCase()))
+      ) {
+        return null;
+      }
+      const fallbackTagsField = fallbackTags.length > 0 ? { tags: fallbackTags } : {};
+
       if (progressiveDisclosure) {
         return {
           name: result.toolName,
           description: result.description || '',
           serverName: result.serverName,
+          ...fallbackTagsField,
         };
       } else {
-        const serverConfig = server && ((await getServerDao().findById(server.name)) ?? server.config);
-        const toolConfig = findToolConfig(
-          serverConfig?.tools,
-          result.serverName,
-          result.toolName,
-          server?.tools.map((tool) => tool.name),
-        );
-        return applyHiddenParams(
-          {
-            name: result.toolName,
-            description: result.description || '',
-            inputSchema: cleanInputSchema(result.inputSchema || {}),
-            serverName: result.serverName,
-          },
-          toolConfig,
-        );
+        return {
+          ...applyHiddenParams(
+            {
+              name: result.toolName,
+              description: result.description || '',
+              inputSchema: cleanInputSchema(result.inputSchema || {}),
+              serverName: result.serverName,
+            },
+            fallbackToolConfig,
+          ),
+          ...fallbackTagsField,
+        };
       }
     }),
   );
@@ -721,12 +1270,24 @@ export const handleSearchToolsRequest = async (
       if (tool.name) {
         const serverName = tool.serverName;
         if (serverName) {
-          let tools = await filterToolsByConfigFn(serverName, [tool as Tool]);
+          const entry = entryByServerName.get(serverName);
+          let tools = await filterToolsByConfigFn(
+            serverName,
+            [tool as Tool],
+            entry ? (entry.storedConfig ?? null) : undefined,
+          );
           if (tools.length === 0) {
             return false;
           }
 
-          tools = await filterToolsByGroupFn(group, serverName, tools);
+          tools = await filterToolsByGroupFn(
+            group,
+            serverName,
+            tools,
+            serverConfigsByName.get(serverName),
+            { skipPolicy: true },
+          );
+          tools = await filterToolsByPolicy(policy, serverName, tools);
           return tools.length > 0;
         }
       }
@@ -739,6 +1300,7 @@ export const handleSearchToolsRequest = async (
       const projected = projectToolForGroup(tool, serverConfigsByName);
       return annotateTool ? annotateTool(projected, tool.serverName) : projected;
     })
+    .slice(0, limitNum)
     // Past the first fullSchemaTopN hits, keep only what is needed to pick a tool
     .map((tool, index) =>
       fullSchemaTopN === undefined || index < fullSchemaTopN
@@ -747,6 +1309,7 @@ export const handleSearchToolsRequest = async (
             name: tool.name,
             description: tool.description,
             serverName: tool.serverName,
+            ...(Array.isArray(tool.tags) && tool.tags.length > 0 ? { tags: tool.tags } : {}),
             score: tool.score,
           },
     );
@@ -758,17 +1321,34 @@ export const handleSearchToolsRequest = async (
   if (tools.length === 0) {
     // Say what was searched, so the model can conclude the capability is not
     // here instead of retrying the same search with other words
-    const searchedServers = servers.map((serverName) =>
+    const searchedServers = scopedServers.map((serverName) =>
       getExposedServerName(serverName, serverConfigsByName.get(serverName)),
     );
-    guideline =
-      searchedServers.length > 0
-        ? `No tool matched the query with a similarity of at least ${thresholdNum}. Searched servers: ${searchedServers.join(', ')}. If none of them covers the task, it is not available here.`
-        : 'No tools found: no connected server is available to search.';
-    nextSteps =
-      searchedServers.length > 0
-        ? 'Try different keywords for the same task, or tell the user that no available tool covers it.'
-        : 'Tell the user that no tools are currently available.';
+    if (hasExplicitFilter) {
+      const filterDetails = [
+        hasTagFilter ? `Searched tags: ${requestedTags.join(', ')}.` : '',
+        searchedServers.length > 0 ? `Searched servers: ${searchedServers.join(', ')}.` : '',
+        unmatchedTags.length > 0 ? `Unmatched tags: ${unmatchedTags.join(', ')}.` : '',
+        availableTags.length > 0 ? `Available tags: ${availableTags.join(', ')}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      guideline =
+        searchedServers.length > 0
+          ? `No tool matched the query with a similarity of at least ${thresholdNum} within the requested filter. ${filterDetails}`
+          : `No tools found within the requested filter. ${filterDetails}`;
+      nextSteps =
+        'Try different keywords, or adjust/remove the tags or servers filter to broaden your search.';
+    } else {
+      guideline =
+        searchedServers.length > 0
+          ? `No tool matched the query with a similarity of at least ${thresholdNum}. Searched servers: ${searchedServers.join(', ')}. If none of them covers the task, it is not available here.`
+          : 'No tools found: no connected server is available to search.';
+      nextSteps =
+        searchedServers.length > 0
+          ? 'Try different keywords for the same task, or tell the user that no available tool covers it.'
+          : 'Tell the user that no tools are currently available.';
+    }
   } else if (progressiveDisclosure) {
     guideline =
       "Found tools, most relevant first; score is the query-to-tool similarity (0-1). Use describe_tool to get the full parameter schema before calling. If these tools don't match exactly what you need, try another search with more specific keywords.";
@@ -784,6 +1364,10 @@ export const handleSearchToolsRequest = async (
       : 'To use a tool, call call_tool with the toolName and required arguments.';
   }
 
+  if (tools.length > 0 && unmatchedTags.length > 0) {
+    guideline = `${guideline} Unmatched tags ignored: ${unmatchedTags.join(', ')}.`;
+  }
+
   const response = {
     tools,
     metadata: {
@@ -791,19 +1375,15 @@ export const handleSearchToolsRequest = async (
       threshold: thresholdNum,
       totalResults: tools.length,
       progressiveDisclosure,
+      ...(unmatchedTags.length > 0 ? { unmatchedTags } : {}),
+      ...(unmatchedServers.length > 0 ? { unmatchedServers } : {}),
+      ...(hasExplicitFilter && (availableTags.length > 0 || hasTagFilter) ? { availableTags } : {}),
       guideline,
       nextSteps,
     },
   };
 
-  return {
-    content: [
-      {
-        type: 'text',
-        text: JSON.stringify(response),
-      },
-    ],
-  };
+  return buildSearchTextResult(response);
 };
 
 /**

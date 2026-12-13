@@ -22,6 +22,14 @@ const UNIX_DIR = 0o040000;
 
 type ArchiveFile = { path: string; bytes: Buffer };
 
+export class InvalidSkillArchiveError extends SkillInputError {
+  readonly code = 'invalid_skill_archive';
+
+  constructor() {
+    super('Invalid zip archive');
+  }
+}
+
 // adm-zip reads and materializes the whole central directory before it returns any entry, and
 // it walks that directory by the length fields inside each header, not by the size the
 // end-of-central-directory record declares. So this walks the same headers first: the same
@@ -63,14 +71,14 @@ const findEndOfDirectory = (payload: Buffer): number => {
       throw new SkillInputError('Zip64 archives are not supported');
     }
   }
-  if (found < 0) throw new SkillInputError('Invalid zip archive');
+  if (found < 0) throw new InvalidSkillArchiveError();
   return found;
 };
 
 const checkCentralDirectory = (payload: Buffer): void => {
   const end = findEndOfDirectory(payload);
   if (end + EOCD_SIZE + payload.readUInt16LE(end + 20) !== payload.length) {
-    throw new SkillInputError('Invalid zip archive');
+    throw new InvalidSkillArchiveError();
   }
   const entries = payload.readUInt16LE(end + 8);
   const totalEntries = payload.readUInt16LE(end + 10);
@@ -89,7 +97,7 @@ const checkCentralDirectory = (payload: Buffer): void => {
   }
   const limit = directoryOffset + directoryBytes;
   if (entries !== totalEntries || directoryBytes > MAX_ARCHIVE_DIRECTORY_BYTES || limit > end) {
-    throw new SkillInputError('Invalid zip archive');
+    throw new InvalidSkillArchiveError();
   }
   // Once it has the entries, adm-zip adds a temporary record for every parent directory a name
   // implies and no entry declares. Count those the same way, so the records adm-zip will create
@@ -104,7 +112,7 @@ const checkCentralDirectory = (payload: Buffer): void => {
       cursor + CENTRAL_HEADER_SIZE > limit ||
       payload.readUInt32LE(cursor) !== CENTRAL_SIGNATURE
     ) {
-      throw new SkillInputError('Invalid zip archive');
+      throw new InvalidSkillArchiveError();
     }
     const nameLength = payload.readUInt16LE(cursor + 28);
     // File name, extra field and comment lengths.
@@ -114,7 +122,7 @@ const checkCentralDirectory = (payload: Buffer): void => {
       nameLength +
       payload.readUInt16LE(cursor + 30) +
       payload.readUInt16LE(cursor + 32);
-    if (next > limit) throw new SkillInputError('Invalid zip archive');
+    if (next > limit) throw new InvalidSkillArchiveError();
     if (nameLength > MAX_ENTRY_NAME_BYTES) throw new SkillInputError('Invalid Skill file path');
     const nameStart = cursor + CENTRAL_HEADER_SIZE;
     const nameEnd = nameStart + nameLength;
@@ -134,7 +142,7 @@ const checkCentralDirectory = (payload: Buffer): void => {
     }
     cursor = next;
   }
-  if (cursor !== limit) throw new SkillInputError('Invalid zip archive');
+  if (cursor !== limit) throw new InvalidSkillArchiveError();
   let records = entries;
   for (const directory of parentDirectories) {
     if (!declaredDirectories.has(directory)) records += 1;
@@ -149,7 +157,7 @@ const openArchive = (payload: Buffer): AdmZip.IZipEntry[] => {
   try {
     return new AdmZip(payload).getEntries();
   } catch {
-    throw new SkillInputError('Invalid zip archive');
+    throw new InvalidSkillArchiveError();
   }
 };
 
@@ -183,19 +191,20 @@ const normalizeArchivePath = (name: string): { path: string; directory: boolean 
 };
 
 const readEntryBytes = (entry: AdmZip.IZipEntry): Buffer => {
-  if (entry.header.encrypted || (entry.header.method !== 0 && entry.header.method !== 8)) {
-    throw new SkillInputError(
-      entry.header.encrypted ? 'Encrypted zip archives are not supported' : 'Invalid zip archive',
-    );
+  if (entry.header.encrypted) {
+    throw new SkillInputError('Encrypted zip archives are not supported');
+  }
+  if (entry.header.method !== 0 && entry.header.method !== 8) {
+    throw new InvalidSkillArchiveError();
   }
   let bytes: Buffer;
   try {
     // adm-zip caps inflation at the declared size, which was already checked.
     bytes = entry.getData();
   } catch {
-    throw new SkillInputError('Invalid zip archive');
+    throw new InvalidSkillArchiveError();
   }
-  if (bytes.length !== entry.header.size) throw new SkillInputError('Invalid zip archive');
+  if (bytes.length !== entry.header.size) throw new InvalidSkillArchiveError();
   return bytes;
 };
 
@@ -246,7 +255,7 @@ const archiveFiles = (payload: Buffer): { directory: string; files: ArchiveFile[
     if (kind === 'directory' || normalized.directory) continue;
     const size = entry.header.size;
     if (typeof size !== 'number' || !Number.isInteger(size) || size < 0) {
-      throw new SkillInputError('Invalid zip archive');
+      throw new InvalidSkillArchiveError();
     }
     declaredTotal += size;
     if (declaredTotal > MAX_SKILL_BYTES) {

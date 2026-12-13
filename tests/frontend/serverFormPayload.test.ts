@@ -50,6 +50,31 @@ describe('buildServerPayload', () => {
     expect(payload.config.credentialTemplate).toEqual(credentialTemplate);
     expect(payload.config.args).toEqual(['--key={{args.API_KEY}}']);
   });
+  it('sends a header slot prefix and drops empty or inapplicable prefixes', () => {
+    const payload = buildServerPayload({
+      formData: {
+        name: 'remote',
+        url: 'https://example.com/mcp',
+        command: '',
+        arguments: '',
+        env: [],
+        headers: [],
+        credentialTemplate: [
+          { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+          { target: 'headers', name: 'X-Key', prefix: '' },
+          { target: 'url', name: 'region', allowed: ['eu'], prefix: 'stale' },
+        ],
+      },
+      serverType: 'streamable-http',
+      envVars: [],
+      headerVars: [],
+    });
+    expect(JSON.parse(JSON.stringify(payload.config.credentialTemplate))).toEqual([
+      { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+      { target: 'headers', name: 'X-Key' },
+      { target: 'url', name: 'region', allowed: ['eu'] },
+    ]);
+  });
   it('preserves stdio argument boundaries, empty values, and literal shell syntax', () => {
     const args = [
       '-c',

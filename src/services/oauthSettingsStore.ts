@@ -84,6 +84,10 @@ export const persistClientCredentials = async (
   credentials: {
     clientId: string;
     clientSecret?: string;
+    // True only when `clientId` is the metadata document URL MCPHub published for
+    // itself. Always written, so re-registering a server through dynamic client
+    // registration clears a marker left by an earlier CIMD authorization.
+    clientIdIsMetadataDocument?: boolean;
     scopes?: string[];
     authorizationEndpoint?: string;
     tokenEndpoint?: string;
@@ -93,6 +97,11 @@ export const persistClientCredentials = async (
   const updated = await mutateOAuthSettings(serverName, ({ oauth }) => {
     oauth.clientId = credentials.clientId;
     oauth.clientSecret = credentials.clientSecret;
+    if (credentials.clientIdIsMetadataDocument) {
+      oauth.clientIdIsMetadataDocument = true;
+    } else {
+      delete oauth.clientIdIsMetadataDocument;
+    }
 
     // `!== undefined` (not `.length > 0`): an explicitly empty scope list is a meaningful
     // result (the upstream server uses no scopes) and must be persisted, not dropped (#1227).
@@ -163,12 +172,18 @@ export const persistTokens = async (
 export const updatePendingAuthorization = async (
   serverName: string,
   pending: Partial<NonNullable<OAuthConfig['pendingAuthorization']>>,
-  client?: Pick<OAuthConfig, 'clientId' | 'clientSecret' | 'scopes'>,
+  client?: Pick<OAuthConfig, 'clientId' | 'clientSecret' | 'scopes' | 'clientIdIsMetadataDocument'>,
 ): Promise<ServerConfigWithOAuth | undefined> => {
   return mutateOAuthSettings(serverName, ({ oauth }) => {
     if (client) {
       if (client.clientId !== undefined) {
         oauth.clientId = client.clientId;
+        // Written with the client ID, as in persistClientCredentials.
+        if (client.clientIdIsMetadataDocument) {
+          oauth.clientIdIsMetadataDocument = true;
+        } else {
+          delete oauth.clientIdIsMetadataDocument;
+        }
       }
       if (client.clientSecret !== undefined) {
         oauth.clientSecret = client.clientSecret;

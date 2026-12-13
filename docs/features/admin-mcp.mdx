@@ -1,0 +1,96 @@
+---
+title: 'Admin MCP Endpoint'
+description: 'Let an agent manage the hub over MCP at /mcp-admin'
+---
+
+## Overview
+
+The admin MCP endpoint serves MCPHub's management plane over the MCP transport. An agent connected to it can list and change servers, tools, groups, keys and a set of system settings: for example, review a hub's tool inventory and reorganize it into groups.
+
+It is not a data-plane route. It never calls an upstream tool, prompt or resource, and it is separate from `/mcp`, `/mcp/{group}` and smart routing. The design is recorded in [ADR 0007](https://github.com/samanhappy/mcphub/blob/main/docs/adr/0007-admin-mcp-endpoint.md).
+
+<Warning>
+  Connect an agent to this endpoint **on its own**. Do not add it to an agent that is also connected to a regular MCPHub group or to other MCP servers. Their tool results can carry instructions written by a third party, and those instructions would then sit next to tools that can change your hub.
+</Warning>
+
+## Enabling the endpoint
+
+The endpoint is off by default. While it is off, `/mcp-admin` answers `404`.
+
+1. Open **Settings → Access & Auth → Admin MCP endpoint**.
+2. Turn on **Enable admin MCP endpoint**.
+3. Leave **Read-only** on to expose only the list and read tools, or turn it off to allow changes.
+
+The section shows the endpoint URL to give to your MCP client: `https://<your-hub>/<base-path>/mcp-admin`.
+
+The same settings live under `systemConfig.adminMcp`:
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": true,
+      "readOnly": true
+    }
+  }
+}
+```
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `enabled` | `false` | Serve the endpoint. The `MCPHUB_ADMIN_MCP` environment variable (`true`/`false`) overrides it. |
+| `readOnly` | `true` | List and allow only read tools. Write tools are neither listed nor callable. With `READONLY=true`, the endpoint is always read-only. |
+
+The endpoint is never available in hosted mode, and it refuses every request while `routing.skipAuth` is on.
+
+With database storage and `DB_SYNCHRONIZE=false`, apply `docs/migrations/0019-admin-mcp.sql` before upgrading.
+
+## Credentials
+
+Every request must identify a user. The endpoint accepts:
+
+- **MCPHub OAuth access tokens issued for this endpoint.** With the [OAuth authorization server](/features/oauth) enabled, an MCP client that supports OAuth discovers it from the endpoint's `401` response and signs the user in. The consent screen names "MCPHub administration" as the requested access. A token issued for `/mcp` or a group route is refused here, and a token issued here is refused on those routes.
+- **Forward-auth JWTs** and inbound identity strategies that cover the dashboard API (`dashboard_api` surface). A strategy limited to the `mcp` surface does not reach this endpoint.
+- **System bearer keys with all access** (`kind: system`, `accessType: all`), while bearer authentication is enabled.
+
+Scoped system keys, user keys, dashboard session tokens and requests without a credential get `401`.
+
+```json
+{
+  "mcpServers": {
+    "mcphub-admin": {
+      "type": "streamable-http",
+      "url": "https://hub.example.com/mcp-admin",
+      "headers": { "Authorization": "Bearer <system key with all access>" }
+    }
+  }
+}
+```
+
+## Authorization
+
+Each tool is authorized like the matching dashboard action, for the user behind the credential. The endpoint runs every change through the management API itself, with the same permission checks, validation and audit log, so it can never do more than that user could do in the dashboard. A non-admin user sees only the tools their role allows and only the resources they can manage.
+
+Writes are recorded in the audit log with the authentication method and the surface `admin_mcp`.
+
+## Tools
+
+| Area | Read | Write |
+| --- | --- | --- |
+| Servers | `list_servers`, `get_server` | `add_server`, `update_server`, `toggle_server`, `reload_server`, `remove_server` |
+| Tools | `list_tools` | `set_tool_enabled`, `set_tool_description` |
+| Groups | `list_groups`, `get_group` | `create_group`, `update_group`, `delete_group`, `add_server_to_group`, `remove_server_from_group`, `set_group_server_tools` |
+| Keys | `list_keys` | `update_key`, `delete_key` |
+| Settings | `get_system_config`, `get_settings_overview` | `update_system_config` |
+| Diagnostics | `get_system_status`, `get_logs`, `get_context_cost` | none |
+
+## Safety limits
+
+Some changes stay in the dashboard and the REST API because a single injected instruction could turn them into lasting access or code execution:
+
+- **Remote servers only.** `add_server` and `update_server` accept `streamable-http`, `sse` and `openapi` servers. Stdio servers run a command on the host and cannot be created or changed here.
+- **No new credentials.** There is no tool that creates a key. `update_key` can rename a key, disable it, or set an earlier expiry; it cannot re-enable a key, extend its expiry or widen its scope.
+- **Settings allow-list.** `update_system_config` changes only `dashboardName`, `normalizeToolNames`, `nameSeparator`, the tuning fields of `smartRouting` and the `toolResultCompression` settings. A request that touches anything else, such as `routing`, `auth`, `oauthServer`, `install`, provider credentials or `adminMcp`, is refused as a whole.
+- **Confirmation.** `remove_server`, `delete_group`, `delete_key`, `remove_server_from_group`, and `update_group` calls that change visibility or sharing return a preview and change nothing until they are called again with `confirm: true`.
+
+The endpoint never returns secrets: header and environment values are reported by name only, URLs lose their credentials and query values, stdio arguments are counted but not shown, and key values are never returned. `list_tools` returns parameter names and types without their upstream descriptions; pass `include_upstream_description: true` to see a tool's original description. `get_logs` returns only lines written by the hub process.

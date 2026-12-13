@@ -127,6 +127,7 @@ const transportLabel = (t: any, type?: string) => {
   if (type === 'sse') return t('server.typeSse') || 'sse';
   if (type === 'streamable-http') return t('server.typeStreamableHttp') || 'http';
   if (type === 'openapi') return t('server.typeOpenapi') || 'openapi';
+  if (type === 'graphql') return t('server.typeGraphql') || 'graphql';
   return type;
 };
 
@@ -817,7 +818,9 @@ const ServerCard = ({
             ) : (
               <span style={{ color: 'var(--hub-ink-3)', fontSize: 12 }}>—</span>
             )}
-            {!server.requestScoped && server.config?.type !== 'openapi' && (
+            {!server.requestScoped &&
+              server.config?.type !== 'openapi' &&
+              server.config?.type !== 'graphql' && (
               <span className="hub-server-card-protocol" title={t('server.protocolVersion')}>
                 MCP{' '}
                 {enabled && server.status === 'connected' && server.protocolVersion ? (
@@ -933,7 +936,7 @@ const ServerCard = ({
                   e.stopPropagation();
                   setShowMenu((v) => !v);
                 }}
-                aria-label="More"
+                aria-label={t('common.moreActions')}
                 aria-busy={isDuplicating}
               >
                 {isDuplicating ? (

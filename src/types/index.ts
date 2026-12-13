@@ -42,6 +42,37 @@ export interface IUser {
   stagingSalt?: string;
 }
 
+export const MANUAL_USER_GROUP_SOURCE = 'manual';
+
+export interface IUserGroup {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IUserGroupMembership {
+  username: string;
+  userId?: string;
+  groupId: string;
+  source: string;
+  grantedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IUserGroupSummary extends IUserGroup {
+  memberCount: number;
+}
+
+export interface IUserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
+}
+
 export type { SkillsDeliveryMode } from './hostedSkill.js';
 
 // Group interface for server grouping
@@ -282,6 +313,12 @@ export interface ToolResultCompressionConfig {
   minTokens?: number;
   maxOutputTokens?: number;
   strategy?: ToolResultCompressionStrategy;
+  // Text blocks carrying encoded binary data (base64) are never compressed,
+  // because a shortened payload is corrupt. Up to this size they pass through
+  // unchanged; above it the result becomes an error that asks for smaller reads.
+  binaryPayloadMaxTokens?: number;
+  // Server names whose tool results are never compressed.
+  excludedServers?: string[];
 }
 
 export type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
@@ -317,6 +354,7 @@ export interface SystemConfig {
     fakeIpExceptions?: FakeIpException[];
   };
   routing?: {
+    events?: import('./mcpEvents.js').McpEventsSettings;
     enableGlobalRoute?: boolean; // Controls whether the /sse endpoint without group is enabled
     enableGroupNameRoute?: boolean; // Controls whether group routing by name is allowed
     enableBearerAuth?: boolean; // Controls whether MCP endpoints require bearer authentication
@@ -369,6 +407,18 @@ export interface SystemConfig {
     retentionDays?: number;
   };
   fileStaging?: FileStagingSettings;
+  adminMcp?: AdminMcpSettings;
+}
+
+/**
+ * Admin MCP endpoint (`/mcp-admin`, ADR 0007): the management plane over MCP.
+ * Off by default; `readOnly` hides every write tool.
+ */
+export interface AdminMcpSettings {
+  enabled?: boolean; // Serve the endpoint (default: false; MCPHUB_ADMIN_MCP overrides)
+  readOnly?: boolean; // List and allow read tools only (default: true)
+  envOverridden?: boolean; // Response only: MCPHUB_ADMIN_MCP decides `enabled`
+  hosted?: boolean; // Response only: hosted mode never serves the endpoint
 }
 
 export interface UserConfig {
@@ -497,6 +547,62 @@ export interface OAuthServerConfig {
     enabled?: boolean;
     cacheTtlMs?: number; // Metadata document cache TTL in milliseconds (default: 3600000)
   };
+  /**
+   * JWT bearer grant (RFC 7523) for enterprise-managed authorization with
+   * identity assertion grants (ID-JAG). Read only from the settings file or
+   * OAUTH_JWT_BEARER_* environment variables, never from the dashboard API:
+   * a trusted issuer can assert any user in its email domains.
+   */
+  jwtBearer?: JwtBearerConfig;
+}
+
+/** One trusted issuer of identity assertions for the JWT bearer grant. */
+export interface JwtBearerIssuerConfig {
+  /** Exact issuer URL (https), compared including its path. */
+  issuer: string;
+  /** client_id values that may present this issuer's assertions. */
+  allowedClientIds: string[];
+  /**
+   * Explicit trust rule for linking an assertion to an existing local user on
+   * first use. After the first link, the issuer and subject stay bound to it.
+   */
+  userMapping: {
+    by: 'email';
+    /** Lowercase email domains this issuer may assert. */
+    emailDomains: string[];
+    /** Only link users created through single sign-on (default true). */
+    requireSsoUser?: boolean;
+  };
+  /** Any of these `amr` values must be present; empty means no requirement. */
+  requiredAmr?: string[];
+  /** Maximum age of `auth_time` in seconds; unset means not checked. */
+  maxAuthAgeSeconds?: number;
+}
+
+export interface JwtBearerConfig {
+  enabled?: boolean;
+  issuers?: JwtBearerIssuerConfig[];
+  /** Resource URLs tokens may be bound to; an entry ending in `/*` allows every route below it. Empty means `<base>/mcp` only. */
+  allowedResources?: string[];
+  /** Access token lifetime in seconds (default 3600). No refresh token is issued. */
+  accessTokenLifetime?: number;
+  /** Accepted signature algorithms (default ES256, RS256); asymmetric only. */
+  algorithms?: string[];
+}
+
+/**
+ * Link between an external identity (issuer + subject) and a local user,
+ * created on the first JWT bearer exchange. Runtime state like passkeys: kept
+ * out of declarative settings and exports.
+ */
+export interface ExternalIdentityBinding {
+  id: string;
+  issuer: string;
+  /** SHA-256 hex of the assertion subject. */
+  subjectHash: string;
+  username: string;
+  createdAt: string;
+  lastUsedAt?: string | null;
 }
 
 // Bearer authentication key configuration
@@ -524,6 +630,8 @@ export interface BearerKey {
 // Represents the settings for MCP servers
 export interface McpSettings {
   users?: IUser[]; // Array of user credentials and permissions
+  userGroups?: IUserGroup[]; // First-class flat user groups for resource sharing
+  userGroupMemberships?: IUserGroupMembership[]; // User group membership provenance records
   mcpServers: {
     [key: string]: ServerConfig; // Key-value pairs of server names and their configurations
   };
@@ -585,6 +693,8 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  // Headers only: literal text sent before the bound value unless the value already starts with it.
+  prefix?: string;
 }
 
 export interface StoredCredentialBinding {
@@ -624,7 +734,7 @@ export interface ServerConfig {
   id?: string; // Stable policy identity; runtime routing remains name-based.
   credentialTemplate?: CredentialSlot[]; // Metadata only; every slot requires a personal binding.
   staging?: ServerStagingConfig; // Server-level file staging trust (#1056); adapter required, shared is admin-only.
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi'; // Type of server
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Type of server
   description?: string; // Optional server note/description for management UI
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -683,6 +793,11 @@ export interface ServerConfig {
     allowInsecureTokenEndpoint?: boolean;
     // Static client configuration (traditional OAuth flow)
     clientId?: string; // OAuth client ID
+    // Set by MCPHub itself when `clientId` is its own Client ID Metadata Document
+    // URL (SEP-991), never by an operator configuring a client. That URL is derived
+    // from the installation Base URL, so it must be re-derived - not presented - as
+    // soon as the hub would publish a different one, or none at all.
+    clientIdIsMetadataDocument?: boolean;
     clientSecret?: string; // OAuth client secret
     redirectUri?: string; // Preferred redirect URI for authorization requests and registration
     scopes?: string[]; // Required OAuth scopes
@@ -760,6 +875,24 @@ export interface ServerConfig {
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to upstream OpenAPI endpoints
     cookieSession?: boolean; // Capture/replay cookies per legacy session or explicit modern client state
   };
+  // GraphQL specific configuration (#1657). Only predefined query operations
+  // are exposed; mutations and subscriptions are rejected.
+  graphql?: {
+    schema?: string; // Inline GraphQL schema document (SDL)
+    schemaPath?: string; // Schema document path, resolved inside `root`
+    root?: string; // Directory boundary for `schemaPath` and operation paths
+    operations?: GraphQLOperationConfig[]; // Predefined operations exposed as MCP tools
+    security?: OpenAPISecurityConfig; // Security configuration for endpoint calls
+    passthroughHeaders?: string[]; // Header names to pass through from tool call requests to the endpoint
+  };
+}
+
+// One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
+// `document` (inline) or `path` (file inside `graphql.root`) must be set.
+export interface GraphQLOperationConfig {
+  document?: string;
+  path?: string;
+  description?: string; // Tool description override; the operation name stays the tool name
 }
 
 // OpenAPI Security Configuration
@@ -829,6 +962,7 @@ export interface ServerInfo {
   client?: Client; // Client instance for communication (MCP clients)
   transport?: SSEClientTransport | StdioClientTransport | StreamableHTTPClientTransport; // Transport mechanism used
   openApiClient?: any; // OpenAPI client instance for openapi type servers
+  graphqlClient?: any; // GraphQL client instance for graphql type servers (#1657)
   options?: RequestOptions; // Options for requests
   createTime: number; // Timestamp of when the server was created
   enabled?: boolean; // Flag to indicate if the server is enabled
@@ -1184,6 +1318,21 @@ export interface OpenApiToolStats {
   declaredSecurity?: OpenAPIDeclaredSecurity;
 }
 
+/**
+ * Pre-save GraphQL import preview (#1657): what the configured schema and
+ * operations would generate, before anything is persisted.
+ */
+export interface GraphQLToolStats {
+  /** Number of tools the configured operations would generate. */
+  toolCount: number;
+  /** Byte length of the JSON array of generated tool definitions. */
+  definitionsBytes: number;
+  /** cl100k token estimate across all generated tool definitions. */
+  estimatedTokens: number;
+  /** Non-fatal findings, such as custom scalars with no JSON Schema representation. */
+  warnings: string[];
+}
+
 /** One-shot updates to currently discovered tools; patterns are not persisted. */
 export interface BatchToggleToolsRequest {
   enabled: boolean;
@@ -1195,13 +1344,21 @@ export interface BatchToggleToolsResponse {
   enabled: boolean;
 }
 
-export type AuditActorVia = 'jwt' | 'bearer' | 'forward-auth' | 'sso' | 'skip-auth';
+export type AuditActorVia =
+  | 'jwt'
+  | 'bearer'
+  | 'forward-auth'
+  | 'sso'
+  | 'skip-auth'
+  | 'password'
+  | 'oauth';
 
 export type AuditTargetType =
   | 'server'
   | 'group'
   | 'bearer_key'
   | 'user'
+  | 'user_group'
   | 'system_config'
   | 'template';
 

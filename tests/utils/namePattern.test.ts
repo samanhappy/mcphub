@@ -14,6 +14,12 @@ it.each([
   ['ababa', '*ab*z', false],
   ['', '**', true],
   ['', '?', false],
+  ['*b', '*b', true],
+  ['*xb', '*b', true],
+  ['a*c', 'a*c', true],
+  ['a*xc', 'a*c', true],
+  ['a*x', 'a*c', false],
+  ['**', '*?', true],
 ])('matches %s against %s: %s', (name, pattern, expected) => {
   expect(matchesNamePattern(name, pattern)).toBe(expected);
 });

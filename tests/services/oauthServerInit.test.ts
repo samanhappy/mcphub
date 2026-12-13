@@ -1,5 +1,8 @@
 jest.mock('@node-oauth/oauth2-server', () => {
-  return jest.fn().mockImplementation(() => ({}));
+  const OAuth2Server = jest.fn().mockImplementation(() => ({}));
+  // The JWT bearer grant extends the library's base class at server start-up.
+  Object.assign(OAuth2Server, { AbstractGrantType: class {} });
+  return OAuth2Server;
 });
 
 jest.mock('../../src/dao/index.js', () => ({

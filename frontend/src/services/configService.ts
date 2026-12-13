@@ -44,6 +44,8 @@ export interface SystemConfig {
     minTokens?: number;
     maxOutputTokens?: number;
     strategy?: 'auto' | 'json' | 'log' | 'search' | 'diff' | 'text';
+    binaryPayloadMaxTokens?: number;
+    excludedServers?: string[];
   };
   normalizeToolNames?: boolean; // Opt-in OpenAI-compatible downstream tool names (default: false)
   nameSeparator?: string;

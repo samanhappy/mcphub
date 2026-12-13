@@ -44,6 +44,12 @@ export const initMiddlewares = (app: express.Application): void => {
   app.use(async (req, res, next) => {
     // Probes must reach their handlers even when configuration storage is unavailable.
     if (['/health', '/livez', '/readyz'].includes(req.path)) return next();
+    // Relay callbacks need the original bytes for Standard Webhooks signature verification.
+    if (
+      req.method === 'POST' &&
+      req.path.toLowerCase().startsWith(`${config.basePath}/events/relay/`.toLowerCase())
+    )
+      return next();
 
     // Only apply JSON parsing for API and auth routes, not for SSE or message endpoints
     // TODO exclude sse responses by mcp endpoint

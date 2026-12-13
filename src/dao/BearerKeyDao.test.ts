@@ -36,6 +36,34 @@ describe('BearerKeyDaoImpl token hashing', () => {
     expect(maskBearerKey((await dao.findById(created.id))!)).toBe('mcphu...');
   });
 
+  it('treats a stored non-boolean enabled as disabled', async () => {
+    fs.writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        mcpServers: {},
+        bearerKeys: [
+          { id: 'string-false', ...base, enabled: 'false', token: 'mcphub_stringfalse' },
+          { id: 'string-true', ...base, enabled: 'true', token: 'mcphub_stringtrue' },
+          { id: 'one', ...base, enabled: 1, token: 'mcphub_one' },
+          { id: 'missing', name: 'k', kind: 'system', accessType: 'all', token: 'mcphub_missing' },
+          { id: 'on', ...base, enabled: true, token: 'mcphub_on' },
+        ],
+      }),
+    );
+    clearSettingsCache();
+    const dao = new BearerKeyDaoImpl();
+
+    expect((await dao.findEnabled()).map((key) => key.id)).toEqual(['on']);
+    expect((await dao.findById('string-false'))?.enabled).toBe(false);
+    expect((await dao.findAll()).map((key) => key.enabled)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
   it('rewrites excluded server names when a server is renamed', async () => {
     const dao = new BearerKeyDaoImpl();
     await dao.create({
