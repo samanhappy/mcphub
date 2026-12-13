@@ -107,13 +107,12 @@ Two image variants are published under `samanhappy/mcphub`:
 
 See [Docker Setup](https://docs.mcphub.app/configuration/docker-setup) for build options and Docker-in-Docker configuration.
 
+[Self-host on a VPS with Docker Compose and Caddy (Simafri guide)](https://www.simafri.com/en/guides/self-host-mcphub/): a step-by-step walkthrough that sets `ADMIN_PASSWORD`, `JWT_SECRET` and `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` before the first start, serves HTTPS through Caddy, and covers backups and upgrades.
+
 ### One-Click Deploy
 
 <a href="https://repocloud.io/details/MCPHub/"><img src="https://d16t0pc4846x52.cloudfront.net/deploylobe.svg" alt="Deploy on RepoCloud" height="42"></a>
 <a href="https://railway.com/deploy/mcphub"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="42"></a>
-<a href="https://www.simafri.com/en/guides/self-host-mcphub/"><img src="https://www.simafri.com/assets/img/self-host-on-simafri.svg" alt="Self-host on Simafri" height="42"></a>
-
-The Simafri badge leads to a step-by-step guide rather than a one-click deploy: the `samanhappy/mcphub` image with Docker Compose on a managed VPS, `ADMIN_PASSWORD`, `JWT_SECRET` and `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` set before the first start, HTTPS through Caddy, backups and upgrades.
 
 ### Upgrading deployments with personal credentials
 
