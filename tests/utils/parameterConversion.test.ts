@@ -415,4 +415,42 @@ describe('Parameter Conversion Utilities', () => {
       });
     });
   });
+
+  describe('numbers a double would change', () => {
+    const convert = (type: string, value: string) =>
+      convertParametersToTypes({ value }, { properties: { value: { type } } }).value;
+
+    it.each([
+      ['integer', '9007199254740993'],
+      ['number', '9007199254740993'],
+      ['integer', '-1152921504606846976'],
+      ['number', '0.1000000000000000000001'],
+    ])('keeps a %s parameter %s as the string', (type, value) => {
+      expect(convert(type, value)).toBe(value);
+    });
+
+    it.each([
+      ['integer', '+5', 5],
+      ['integer', '1e3', 1000],
+      ['integer', '1.0', 1],
+      ['integer', '007', 7],
+      ['integer', '-42', -42],
+      ['integer', '9007199254740992', 9007199254740992],
+      ['number', '19.99', 19.99],
+      ['number', '.5', 0.5],
+      ['number', '5.', 5],
+      ['number', '1.50', 1.5],
+      ['number', '-2.5e-3', -0.0025],
+    ])('still converts a %s parameter %s', (type, value, expected) => {
+      expect(convert(type, value)).toBe(expected);
+    });
+
+    it('keeps an array item a double would change as the string', () => {
+      const schema = { properties: { ids: { type: 'array', items: { type: 'integer' } } } };
+      expect(convertParametersToTypes({ ids: '9007199254740993,42' }, schema).ids).toEqual([
+        '9007199254740993',
+        42,
+      ]);
+    });
+  });
 });
