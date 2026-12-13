@@ -110,6 +110,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     ...(draft?.serverIds ?? []),
     ...(draft?.relayServerIds ?? []),
     ...(draft?.streamServerIds ?? []),
+    ...(draft?.bridgeServerIds ?? []),
   ]) {
     if (!candidates.has(id)) candidates.set(id, id);
   }
@@ -211,7 +212,9 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                   aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
                   value={
                     draft.bridgeServerIds?.includes(id)
-                      ? 'bridge'
+                      ? draft.streamServerIds?.includes(id)
+                        ? 'bridge'
+                        : 'webhook'
                       : draft.streamServerIds?.includes(id)
                         ? 'push'
                         : 'off'
@@ -222,13 +225,16 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                     const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
                     setDraft({
                       ...draft,
-                      streamServerIds: mode === 'off' ? streams : [...streams, id],
-                      bridgeServerIds: mode === 'bridge' ? [...bridges, id] : bridges,
+                      streamServerIds:
+                        mode === 'push' || mode === 'bridge' ? [...streams, id] : streams,
+                      bridgeServerIds:
+                        mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
                     });
                   }}
                 >
                   <option value="off">{t('settings.mcpEvents.modeOff')}</option>
                   <option value="push">{t('settings.mcpEvents.push')}</option>
+                  <option value="webhook">Webhook</option>
                   <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
                 </select>
               </label>

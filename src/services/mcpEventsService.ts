@@ -83,8 +83,10 @@ const settingsSchema = z
     (value) =>
       !value.enabled ||
       Boolean(
-        (value.serverIds.length || value.relayServerIds.length || value.streamServerIds.length) &&
-          value.bridgeServerIds.every((id) => value.streamServerIds.includes(id)) &&
+        (value.serverIds.length ||
+          value.relayServerIds.length ||
+          value.streamServerIds.length ||
+          value.bridgeServerIds.length) &&
           (value.callbackOrigins.length ||
             !(
               value.serverIds.length ||
@@ -405,10 +407,7 @@ const catalog = async (servers: ServerInfo[], settings: McpEventsSettings) => {
           return events.flatMap((event) => {
             const headers = eventHeaderFields(event.inputSchema);
             const id = server.config!.id!;
-            const stream =
-              settings.streamServerIds?.includes(id) &&
-              client instanceof LegacyMcpClient &&
-              event.delivery.includes('push');
+            const canStream = client instanceof LegacyMcpClient && event.delivery.includes('push');
             const native =
               event.delivery.includes('webhook') &&
               (settings.relayServerIds.includes(id) ||
@@ -417,9 +416,9 @@ const catalog = async (servers: ServerInfo[], settings: McpEventsSettings) => {
                     client.getServerCapabilities()?.extensions ?? {},
                     deliveryExtension,
                   )));
-            const bridge = Boolean(!native && stream && settings.bridgeServerIds?.includes(id));
+            const bridge = Boolean(!native && canStream && settings.bridgeServerIds?.includes(id));
             const delivery = [
-              ...(stream ? ['push'] : []),
+              ...(canStream && settings.streamServerIds?.includes(id) ? ['push'] : []),
               ...(native || bridge ? ['webhook'] : []),
             ];
             return headers && delivery.length
@@ -478,7 +477,8 @@ async function liveServer(
     !definition?.id ||
     definition.id !== runtime.config?.id ||
     (!deliveryMode(settings, definition.id) &&
-      !settings.streamServerIds?.includes(definition.id)) ||
+      !settings.streamServerIds?.includes(definition.id) &&
+      !settings.bridgeServerIds?.includes(definition.id)) ||
     definition.enabled === false ||
     !belongsTo(group, runtime.name) ||
     hasPersonalAuthentication(definition) ||
@@ -617,6 +617,7 @@ export async function registerMcpEventHandlers(
             extensions &&
               Object.prototype.hasOwnProperty.call(extensions, eventsExtension) &&
               (settings.streamServerIds.includes(id) ||
+                settings.bridgeServerIds.includes(id) ||
                 mode === 'relay' ||
                 (mode === 'direct' &&
                   Object.prototype.hasOwnProperty.call(extensions, deliveryExtension))),

@@ -676,7 +676,9 @@ MCPHub can route event subscriptions through a named group on the `2026-07-28` S
 
 Under **Event streams by upstream**, select **Streaming** for a server that advertises the Events extension and lists events with `push` delivery. A client calls `events/list` on the group and opens an `events/stream` request for each subscription. Closing the response cancels that upstream stream. Streaming alone requires no callback URL.
 
-Select **Streaming + Webhook** to also accept `events/subscribe` from Webhook clients. Allow the exact HTTPS callback origins and ensure each receiver can answer a signed verification challenge. MCPHub opens a separate stream for each subscription and signs outgoing Webhooks. No public Hub relay endpoint is required for this conversion. If the event also supports a configured native Webhook mode, that mode takes precedence for Webhook subscribers.
+Select **Webhook** to let clients subscribe via `events/subscribe` while keeping downstream `events/stream` disabled for that upstream. MCPHub still opens a stream to the upstream. Select **Streaming + Webhook** to offer both delivery methods.
+
+For either Webhook option, allow the exact HTTPS callback origins and ensure each receiver can answer a signed verification challenge. MCPHub opens a separate stream for each subscription and signs outgoing Webhooks. No public Hub relay endpoint is required for this conversion. If the event also supports a configured native Webhook mode, that mode takes precedence for Webhook subscribers.
 
 MCPHub keeps subscriptions in memory. It retries an interrupted stream up to five times using the latest processed cursor. A source without replay can lose events during a disconnect. A slow Webhook receiver gets up to four delivery attempts. Exhausting retries or overflowing the 32-frame queue ends that subscription. Deduplicate deliveries by event ID within each subscription and resubscribe after a restart or expiry.
 

@@ -397,8 +397,9 @@ describe('MCPHub direct delivery prototype', () => {
     ) => number | Promise<number>,
     beforeGrant?: (token: string) => Promise<void>,
     beforeCancel?: () => Promise<void>,
-    relay: boolean | 'chatgpt' | 'stream' = false,
+    relay: boolean | 'chatgpt' | 'stream' | 'webhook' = false,
   ) => {
+    const usesStream = relay === 'stream' || relay === 'webhook';
     const receiver = express();
     receiver.post('/callback', express.text({ type: 'application/json' }), async (req, res) => {
       const id = req.get('webhook-id') ?? '';
@@ -435,10 +436,10 @@ describe('MCPHub direct delivery prototype', () => {
             ...config.routing!.events!,
             authorizationUrl: '',
             serverIds: [],
-            relayUrl: relayAddress,
-            relayServerIds: relay === 'stream' ? [] : [serverId],
+            relayUrl: usesStream ? '' : relayAddress,
+            relayServerIds: usesStream ? [] : [serverId],
             streamServerIds: relay === 'stream' ? [serverId] : [],
-            bridgeServerIds: relay === 'stream' ? [serverId] : [],
+            bridgeServerIds: usesStream ? [serverId] : [],
             callbackOrigins: [new URL(relayReceiver).origin, 'https://127.0.0.1'],
             chatgptCallbackOrigins: relay === 'chatgpt' ? [new URL(relayReceiver).origin] : [],
           },
@@ -503,7 +504,7 @@ describe('MCPHub direct delivery prototype', () => {
     const upstreamApp = express();
     upstreamApp.post('/mcp', express.text({ type: 'application/json' }), async (req, res) => {
       const { method, params, id } = JSON.parse(req.body);
-      if (relay === 'stream' && method === 'events/stream') {
+      if (usesStream && method === 'events/stream') {
         if (req.get('mcp-name') !== eventName || req.get('mcp-param-region') !== 'seoul') {
           res.sendStatus(400);
           return;
@@ -557,7 +558,7 @@ describe('MCPHub direct delivery prototype', () => {
           body: req.body,
         }),
       );
-      if (relay === 'stream' && method === 'events/list') {
+      if (usesStream && method === 'events/list') {
         const body = await result.json();
         body.result.events[0].delivery = ['push'];
         res.json(body);
@@ -624,13 +625,38 @@ describe('MCPHub direct delivery prototype', () => {
     const push = { ...defaultMcpEventsSettings, enabled: true, streamServerIds: [serverId] };
     expect(parseMcpEventsSettings(push).success).toBe(true);
     expect(parseMcpEventsSettings({ ...push, bridgeServerIds: [serverId] }).success).toBe(false);
+    const webhook = { ...push, streamServerIds: [], bridgeServerIds: [serverId] };
+    expect(parseMcpEventsSettings(webhook).success).toBe(false);
     expect(
-      parseMcpEventsSettings({
-        ...push,
-        callbackOrigins: ['https://example.org'],
-        bridgeServerIds: ['other'],
-      }).success,
-    ).toBe(false);
+      parseMcpEventsSettings({ ...webhook, callbackOrigins: ['https://example.org'] }).success,
+    ).toBe(true);
+  });
+
+  it('delivers a push-only source by Webhook without exposing downstream streams', async () => {
+    const deliveries: unknown[] = [];
+    const { hubUrl, subscribe, params, streamRequests } = await startPrototype(
+      (event) => {
+        deliveries.push(event);
+        return 204;
+      },
+      undefined,
+      undefined,
+      'webhook',
+    );
+    const list = await rpc(hubUrl, 'events/list', {}, bearer);
+    expect((await list.json()).result.events[0].delivery).toEqual(['webhook']);
+    const denied = await rpc(
+      hubUrl,
+      'events/stream',
+      { name: eventName, arguments: params.arguments },
+      bearer,
+    );
+    expect((await denied.json()).error.code).toBe(-32601);
+    expect(streamRequests).toHaveLength(0);
+    expect(await (await subscribe()).json()).toHaveProperty('result.id');
+    for (let i = 0; i < 50 && !deliveries.length; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(deliveries).toHaveLength(1);
+    expect(streamRequests).toHaveLength(1);
   });
 
   it('resumes from the delivered cursor and stops when the dashboard revokes the stream', async () => {
