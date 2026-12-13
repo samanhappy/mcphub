@@ -1,0 +1,25 @@
+docs/features/group-management.mdx
+  s_48e58493acb889::t_0140dd8f73bcd7 679-681
+frontend/src/components/settings/McpEventsSection.tsx
+  s_48e58493acb889::t_0ceb9b019a620f 113,215-217,228-231,237
+src/services/mcpEventsService.ts
+  s_48e58493acb889::t_1fe4153865e203 86-89,410,419,421,480-481,620
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_48e58493acb889::t_d92e7f639e2992 400,402,439-440,442,507,561,628-629,631-659
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5c35a30bc114b52b092f793132301b715e6e4b24",
+  "prompts": {},
+  "sessions": {
+    "s_48e58493acb889": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26efc-0c96-77f1-81ad-91468e36b287",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
