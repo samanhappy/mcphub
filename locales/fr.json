@@ -63,6 +63,7 @@
     "installCount": "Installations : {{formatted}}",
     "title": "Compétences",
     "import": "Importer une compétence",
+    "replaceHelp": "Importer une Skill portant le même nom qu’une Skill que vous pouvez modifier la remplace immédiatement, y compris le contenu publié. Les fichiers absents de la nouvelle importation sont supprimés. Les paramètres de publication sont conservés.",
     "source": "Source",
     "directory": "Dossier local",
     "archive": "Archive zip",
