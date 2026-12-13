@@ -269,6 +269,7 @@ import {
 import { logger } from '../utils/logger.js';
 import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { stripNullishDeep } from '../utils/connectionRelevantConfig.js';
+import { isOAuthStateExpired } from '../utils/oauthStateTtl.js';
 
 type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -3259,7 +3260,12 @@ export const initializeClientsFromSettings = async (
         serverInfo.recovery = undefined;
         serverInfo.error = null;
         serverInfo.oauth = {
-          authorizationUrl: pendingAuth.authorizationUrl,
+          // An expired link would only fail at the callback after the user has
+          // signed in upstream (#1682). Drop it so the dashboard asks for a
+          // fresh one; the connect below normally replaces it anyway.
+          authorizationUrl: isOAuthStateExpired(pendingAuth.createdAt)
+            ? undefined
+            : pendingAuth.authorizationUrl,
           state: pendingAuth.state,
         };
       }
