@@ -735,7 +735,9 @@
       "disabledServers": "Désactivés",
       "offlineServers": "Hors ligne",
       "connectingServers": "En connexion",
-      "recentServers": "Serveurs récents"
+      "recentServers": "Serveurs récents",
+      "endpoints": "Points de terminaison MCP",
+      "endpointsHint": "Utilisez ces URL dans Claude Desktop, Cursor ou tout autre client MCP"
     },
     "servers": {
       "title": "Gestion des serveurs"
