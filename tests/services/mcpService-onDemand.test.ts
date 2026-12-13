@@ -166,6 +166,7 @@ jest.mock('../../src/config/index.js', () => ({
 
 import * as mcpService from '../../src/services/mcpService.js';
 import { getDataService } from '../../src/services/services.js';
+import { mcpEventBus } from '../../src/services/mcpEventBus.js';
 
 const ON_DEMAND_CONFIG = {
   name: 'demo',
@@ -952,6 +953,28 @@ describe('startOnDemand lifecycle', () => {
       expect(
         JSON.parse(fs.readFileSync(`${settingsPath}.capabilities.json`, 'utf8'))[0].tools,
       ).toEqual([]);
+    });
+
+    it('does not announce an unchanged tool list after a failed call', async () => {
+      await mcpService.initializeClientsFromSettings(false, 'demo');
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'awake' },
+      );
+      mockListTools.mockClear();
+      mockCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'boom' }], isError: true });
+      const publish = jest.spyOn(mcpEventBus, 'publish');
+      try {
+        const result = await mcpService.handleCallToolRequest(
+          { params: { name: 'demo::ping', arguments: {} } },
+          { sessionId: 'tool-error' },
+        );
+        expect(result.isError).toBe(true);
+        expect(mockListTools).toHaveBeenCalledTimes(1);
+        expect(publish).not.toHaveBeenCalledWith({ kind: 'tools_list_changed' });
+      } finally {
+        publish.mockRestore();
+      }
     });
   });
 

@@ -2478,12 +2478,25 @@ const refreshCapabilitiesAfterFailedCall = async (info: ServerInfo): Promise<voi
   const refresh = (async () => {
     try {
       const { tools } = await info.client!.listTools({}, info.options || {});
+      const normalized = tools.map((tool) => normalizeToolForCache(info.name, tool));
       if (hasPersonalAuthentication(info.config)) {
-        info.tools = tools.map((tool) => normalizeToolForCache(info.name, tool));
+        info.tools = normalized;
         recordCapabilitySnapshot(info, tools);
-      } else {
-        updateServerToolsCache(info, tools);
+      } else if (!isDeepStrictEqual(info.tools, normalized)) {
+        updateServerToolsCache(info, tools, { normalizedTools: normalized });
         broadcastToolListChanged();
+      } else {
+        info.tools = preserveListFreshness(tools, normalized);
+        if (needsToolEmbeddingSyncRetry(info)) {
+          trackToolEmbeddingSync(
+            info,
+            syncToolsAsVectorEmbeddings(info.name, info.tools, {
+              reportProgress: false,
+              knownRuntimeToolNames: info.tools.map((tool) => tool.name),
+            }),
+            '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+          );
+        }
       }
       await flushCapabilitySnapshot(info);
     } catch {
