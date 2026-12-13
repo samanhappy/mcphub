@@ -145,6 +145,15 @@ beforeAll(async () => {
           accessType: 'all',
         },
         {
+          id: 'member-all',
+          name: 'member-all',
+          token: 'member-all-key',
+          kind: 'user',
+          owner: 'member',
+          enabled: true,
+          accessType: 'all',
+        },
+        {
           id: 'member',
           name: 'member',
           token: memberToken,
@@ -844,6 +853,8 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
     resources: [resource(uri, manifest), resource(file, attachment)],
   };
   const cache = { ttlMs: 0, cacheScope: 'private' as const };
+  const ordinary = { uri: 'docs://remote/guide', name: 'guide' };
+  let invalidCatalog = false;
   let changed = false;
   const reads: string[] = [];
   const handler = createMcpHandler(async () => {
@@ -862,7 +873,7 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
       ...cache,
     }));
     upstream.setRequestHandler('skills/list', { params: z.object({}).optional() }, async () => ({
-      skills: [skill],
+      skills: invalidCatalog ? [{}] : [skill],
       ...cache,
     }));
     upstream.setRequestHandler(
@@ -875,6 +886,7 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
       { params: z.object({ uri: z.string() }) },
       async () => ({ resources: [{ name: 'guide.bin', uri: file }], ...cache }),
     );
+    upstream.setRequestHandler('resources/list', async () => ({ resources: [ordinary], ...cache }));
     upstream.setRequestHandler('resources/read', async ({ params: { uri: target } }) => {
       reads.push(target);
       return {
@@ -917,7 +929,7 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
         enabled: true,
         visibility: 'public',
         tools: [],
-        resources: [],
+        resources: [ordinary],
         prompts: [],
       },
     ]);
@@ -959,6 +971,33 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
     expect((await call('resources/read', { uri })).body.error).toBeDefined();
     skill.frontmatter.description = 'Updated';
     expect((await result('skills/list')).skills[0].frontmatter.description).toBe('Updated');
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      MCPHUB_REPLICA_MODE: 'true',
+    });
+    try {
+      const member = (method: string, params = {}) => call(method, params, 'member-all-key');
+      expect((await member('skills/list')).body.result.skills).toHaveLength(1);
+      await getServerDao().update('remote', { visibility: 'private' });
+      expect((await member('skills/list')).body.result).toBeUndefined();
+      expect((await member('skills/get', { uri })).body.result).toBeUndefined();
+      expect((await member('resources/directory/read', { uri: root })).body.result).toBeUndefined();
+      await member('resources/read', { uri });
+      expect(reads).toHaveLength(3);
+    } finally {
+      env.restore();
+      await getServerDao().update('remote', { visibility: 'public' });
+    }
+    invalidCatalog = true;
+    expect((await result('resources/read', { uri: ordinary.uri })).contents[0].uri).toBe(
+      ordinary.uri,
+    );
+    expect(
+      (await result('resources/read', { uri: 'skill://mcphub/existing' })).contents[0].text,
+    ).toBe('Existing resource content');
+    await call('resources/read', { uri: file });
+    expect(reads).toEqual([uri, file, uri, ordinary.uri]);
+    invalidCatalog = false;
     const caps = client.getServerCapabilities()!;
     const mock = jest.spyOn(client, 'getServerCapabilities');
     mock.mockReturnValue({ ...caps, extensions: { [extension]: {} } });
@@ -972,7 +1011,7 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
     mock.mockRestore();
     await getServerDao().update('remote', { proxySkills: false });
     await call('skills/list').expect(404);
-    expect(reads).toHaveLength(3);
+    expect(reads).toEqual([uri, file, uri, ordinary.uri]);
   } finally {
     await getGroupDao().update(team, { servers: [] });
     setServerInfosForTest([]);

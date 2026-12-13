@@ -153,7 +153,9 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
     },
     async read(target: string) {
       if (!(await allowed('resource.read', target))) throw unavailable();
-      const entry = await find(target);
+      // A catalog failure grants no access. Only the ordinary resource handler
+      // may still authorize the URI. Never fall back after a manifest matched.
+      const entry = await find(target).catch(() => undefined);
       if (!entry) return;
       const { contents } = await client.readResource({ uri: target }, { cacheMode: 'bypass' });
       const content = contents[0];

@@ -673,7 +673,12 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       clientAdvertisesSkills() &&
       !(await findRouteGroup(group));
     return {
-      upstreamSkills: proxy ? await upstreamSkills(serverInfo, SKILLS_EXTENSION_ID) : undefined,
+      upstreamSkills: proxy
+        ? await withReplicaServerScope(async () => {
+            const visible = getVisibleServerByName(group);
+            return visible && upstreamSkills(visible, SKILLS_EXTENSION_ID);
+          })
+        : undefined,
       name: serverInfo.name,
       version: serverInfo.version || config.mcpHubVersion,
       instructions: joinInstructions(groupInstructions, serverInfo.instructions),
@@ -6228,8 +6233,13 @@ export const createMcpServer = (
     registerUpstreamSkillHandlers(server, source);
     server.setRequestHandler(
       'resources/read',
-      async (request, extra) =>
-        (await source.read(request.params.uri)) ?? handleReadResourceRequest(request, extra),
+      async (request, extra) => {
+        const { uri } = request.params;
+        const builtin = await getBuiltinResourceDao().findByUri(uri);
+        if (builtin && (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra))))
+          return handleReadResourceRequest(request, extra);
+        return (await source.read(uri)) ?? handleReadResourceRequest(request, extra);
+      },
     );
   } else if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
     registerSkillHandlers(server);
