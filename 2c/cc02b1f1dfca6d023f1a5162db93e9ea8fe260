@@ -1,0 +1,26 @@
+tests/integration/hosted-skills.test.ts
+  s_4e3db66c002782::t_14bded51b087ba 148-155,856-857,876,889,932,974-975,977-992,994-995,1000,1014
+  s_4e3db66c002782::t_3a06bc7ceed8a9 147,976,993,996-999
+src/services/upstreamSkills.ts
+  s_4e3db66c002782::t_ccf499ea345b86 156-158
+src/services/mcpService.ts
+  s_4e3db66c002782::t_ab8f2e2128abd7 676-681
+  s_4e3db66c002782::t_ccf499ea345b86 6236-6238,6240-6242
+  s_4e3db66c002782::t_c45e5d584999d4 6239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2ccc02b1f1dfca6d023f1a5162db93e9ea8fe260",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
