@@ -7,6 +7,9 @@ const largeLines = (prefix: string, count: number): string =>
     (_value, index) => `${prefix} line ${index} with repeated payload data`,
   ).join('\n');
 
+// A high surrogate with no low one after it, or a low one with no high one before it.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 describe('toolResultCompressionService', () => {
   afterEach(() => {
     setCachedSystemConfig(null);
@@ -143,6 +146,49 @@ describe('toolResultCompressionService', () => {
 
     expect(result.content?.[0].text).toContain('strategy=json');
     expect(result.content?.[0].text).toContain('omitted_items=');
+  });
+
+  it('does not split a surrogate pair when it shortens a long JSON string', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 2000,
+        strategy: 'json',
+      },
+    });
+
+    // The head cut (180 code units) and the tail cut (80) both fall inside an emoji.
+    const note = `a${'\u{1F600}'.repeat(400)}b`;
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: JSON.stringify({ result: { note } }) }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text).toContain('strategy=json');
+    const shortened = JSON.parse(text.slice(text.indexOf('\n') + 1)).result.note as string;
+    expect(shortened).toContain(' ... ');
+    expect(shortened).not.toMatch(LONE_SURROGATE);
+  });
+
+  it('does not split a surrogate pair when it cuts a long line to the output budget', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 50,
+        strategy: 'text',
+      },
+    });
+
+    // One line, so only the character cut can fit it: the head cut (130 code
+    // units) and the tail cut (50) both fall inside an emoji.
+    const line = `a${'\u{1F600}'.repeat(2000)}b`;
+    const result = await maybeCompressToolResult({ content: [{ type: 'text', text: line }] });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text).toContain('content omitted to fit output budget');
+    expect(text).not.toMatch(LONE_SURROGATE);
   });
 
   it('auto-detects search output', async () => {
