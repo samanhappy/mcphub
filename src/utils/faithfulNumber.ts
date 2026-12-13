@@ -31,8 +31,11 @@ function decimalParts(s: string): { negative: boolean; digits: string; exponent:
   let digits = (whole + fraction).replace(/^0+/, '');
   let exponent = Number(exp) - fraction.length;
   if (!digits) return { negative: false, digits: '0', exponent: 0 };
-  const trailing = digits.length - digits.replace(/0+$/, '').length;
-  digits = digits.slice(0, digits.length - trailing);
-  exponent += trailing;
+  // One walk back from the end: `/0+$/` would rescan the suffix from every zero
+  // of a long internal run. The loop stops at the nonzero first digit.
+  let end = digits.length;
+  while (digits[end - 1] === '0') end--;
+  exponent += digits.length - end;
+  digits = digits.slice(0, end);
   return { negative: sign === '-', digits, exponent };
 }
