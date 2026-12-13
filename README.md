@@ -22,6 +22,7 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 - **Website**: [mcphub.app](https://www.mcphub.app/)
 - **Documentation**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Demo Environment**: [demo.mcphub.app](https://demo.mcphub.app/)
+- **Enterprise**: [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 Features
 
@@ -183,14 +184,15 @@ Local development uses `admin` / `admin123` and stores its writable settings cop
 - **Auth**: JWT + bcrypt for local accounts, with optional passkeys (WebAuthn); bearer keys; built-in OAuth 2.0 server (`@node-oauth/oauth2-server`); optional Better Auth for GitHub/Google login
 - **Protocol**: Model Context Protocol SDK
 
-## 🏢 Production Support
+## 🏢 MCPHub Enterprise
 
-Running MCPHub in production?
+You can freely deploy and use the open-source edition of MCPHub. MCPHub Enterprise adds features for teams that need finer control over administration and integration with corporate identity providers.
 
-Work directly with the maintainer on production architecture, OAuth/OIDC,
-identity and access control, credential management, audit, Kubernetes, and HA readiness.
+- **Role-based access control (RBAC)** — Assign administrative permissions based on team responsibilities.
+- **Identity integration** — Use token exchange to access downstream services on behalf of users.
+- **Commercial support** — Contact the maintainer for technical support, deployment guidance, or a separate quote for custom development.
 
-[Discuss a production pilot →](https://www.mcphub.app/pricing)
+[Explore MCPHub Enterprise →](https://www.mcphub.app/pricing) · [View the product roadmap →](https://www.mcphub.app/roadmap)
 
 ## 👥 Contributing
 

@@ -20,6 +20,7 @@ MCPHub offre une manière unifiée de connecter et de gérer plusieurs serveurs 
 - **Site web** : [mcphub.app](https://www.mcphub.app/)
 - **Documentation** : [docs.mcphub.app](https://docs.mcphub.app/)
 - **Environnement de démo** : [demo.mcphub.app](https://demo.mcphub.app/)
+- **Édition entreprise** : [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 Fonctionnalités
 
@@ -169,6 +170,16 @@ Le développement local utilise `admin` / `admin123` et stocke sa copie de confi
 - **Stockage** : `mcp_settings.json` (par défaut) ; PostgreSQL via TypeORM avec pgvector pour le Smart Routing
 - **Authentification** : JWT + bcrypt pour les comptes locaux, avec clés d'accès (WebAuthn) optionnelles ; bearer keys ; serveur OAuth 2.0 intégré (`@node-oauth/oauth2-server`) ; Better Auth optionnel pour GitHub/Google
 - **Protocole** : Model Context Protocol SDK
+
+## 🏢 MCPHub Enterprise
+
+Vous pouvez déployer et utiliser librement la version open source de MCPHub. MCPHub Enterprise s’adresse aux équipes qui souhaitent affiner les droits d’administration ou intégrer leur fournisseur d’identité.
+
+- **Contrôle d’accès par rôle (RBAC)** — Attribuez les droits d’administration selon les responsabilités de chaque membre.
+- **Fédération d’identités** — Accédez aux services en aval au nom des utilisateurs grâce à l’échange de jetons.
+- **Assistance commerciale** — Contactez le responsable du projet pour une assistance technique, des conseils de déploiement ou un devis distinct pour un développement sur mesure.
+
+[Découvrir MCPHub Enterprise →](https://www.mcphub.app/pricing) · [Consulter la feuille de route →](https://www.mcphub.app/roadmap)
 
 ## 👥 Contribuer
 

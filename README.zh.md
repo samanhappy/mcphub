@@ -22,6 +22,7 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 - **官网**: [mcphub.app](https://www.mcphub.app/zh)
 - **文档**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **演示环境**: [demo.mcphub.app](https://demo.mcphub.app/)
+- **企业版**: [MCPHub 企业版](https://www.mcphub.app/zh/pricing)
 
 ## 🚀 功能亮点
 
@@ -176,14 +177,15 @@ pnpm dev
 - **认证**：本地账号使用 JWT + bcrypt，并可选用通行密钥（WebAuthn）；支持 Bearer Key、内置 OAuth 2.0 服务端（`@node-oauth/oauth2-server`），以及可选的 Better Auth（GitHub/Google 一键登录）
 - **协议**：Model Context Protocol SDK
 
-## 🏢 生产支持
+## 🏢 MCPHub 企业版
 
-正在生产环境使用 MCPHub？
+你可以自由部署和使用开源版 MCPHub。如果团队需要细分管理权限或对接企业身份系统，可以了解 MCPHub 企业版。
 
-可以直接与维护者合作，解决生产架构、OAuth/OIDC、身份与访问控制、
-凭据管理、审计、Kubernetes 和高可用准备等问题。
+- **角色与权限管理（RBAC）** — 按团队成员的职责分配管理权限。
+- **企业身份集成** — 通过令牌交换，以用户身份访问下游服务。
+- **商业支持** — 可联系维护者获取技术支持和部署指导，定制开发另行报价。
 
-[讨论 Production Pilot →](https://www.mcphub.app/zh/pricing)
+[了解 MCPHub 企业版 →](https://www.mcphub.app/zh/pricing) · [查看产品路线图 →](https://www.mcphub.app/zh/roadmap)
 
 ## 👥 贡献指南
 
