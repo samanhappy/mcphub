@@ -86,6 +86,23 @@ export function sliceAtCodePoint(text: string, end: number): string {
   return text.slice(0, end);
 }
 
+/**
+ * Returns the last `count` UTF-16 code units of `text`, one fewer when the cut falls
+ * between the two halves of a surrogate pair, so the result never starts with a lone
+ * low surrogate.
+ */
+export function sliceLastAtCodePoint(text: string, count: number): string {
+  const start = Math.max(0, text.length - count);
+  if (start > 0 && start < text.length) {
+    const high = text.charCodeAt(start - 1);
+    const low = text.charCodeAt(start);
+    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+      return text.slice(start + 1);
+    }
+  }
+  return text.slice(start);
+}
+
 export function truncateWithHeuristic(text: string, maxTokens: number): string {
   const maxChars = maxTokens * 3;
   return text.length <= maxChars ? text : sliceAtCodePoint(text, maxChars);
