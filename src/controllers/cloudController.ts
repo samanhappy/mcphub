@@ -150,8 +150,8 @@ export const getAllCloudTags = async (_: Request, res: Response): Promise<void> 
 // Search cloud market servers
 export const searchCloudServersByQuery = async (req: Request, res: Response): Promise<void> => {
   try {
-    const query = req.query.query as string;
-    if (!query || query.trim() === '') {
+    const { query } = req.query;
+    if (typeof query !== 'string' || query.trim() === '') {
       res.status(400).json({
         success: false,
         message: 'Search query is required',
