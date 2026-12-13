@@ -107,7 +107,7 @@ const Header: React.FC<HeaderProps> = ({ onToggleSidebar }) => {
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-1 shrink-0">
+      <div className="ms-auto flex items-center gap-1 shrink-0">
         <a
           href="https://github.com/samanhappy/mcphub"
           target="_blank"
