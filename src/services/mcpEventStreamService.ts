@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import type { LegacyMcpClient } from '../clients/legacyMcpClient.js';
+import type { ServerInfo } from '../types/index.js';
+import { LegacyMcpClient } from '../clients/legacyMcpClient.js';
 import { maxMcpEventBytes } from './mcpEventWebhook.js';
 
 const cursor = z.string().nullable();
@@ -26,7 +27,7 @@ type Kind = keyof typeof frames;
 type EventFrame = { [K in Kind]: { kind: K; params: z.infer<(typeof frames)[K]> } }[Kind];
 
 export async function runEventStream(
-  client: Pick<LegacyMcpClient, 'openEventStream'>,
+  runtime: Pick<ServerInfo, 'client'>,
   params: Record<string, unknown>,
   headers: Record<string, string>,
   signal: AbortSignal,
@@ -57,8 +58,14 @@ export async function runEventStream(
       connection.abort();
     };
     try {
-      await client
-        .openEventStream({ ...params, cursor: position }, headers, combined, (method, raw) => {
+      // Shared reconnects replace the client on the same authorized runtime.
+      const client = runtime.client;
+      if (!(client instanceof LegacyMcpClient)) throw new Error('Event client unavailable');
+      await client.openEventStream(
+        { ...params, cursor: position },
+        headers,
+        combined,
+        (method, raw) => {
           if (ended || combined.aborted) return;
           const kind = method.slice('notifications/events/'.length) as Kind;
           if (
@@ -96,10 +103,10 @@ export async function runEventStream(
             .finally(() => {
               pending--;
             });
-        })
-        .catch(() => {
-          disconnected = true;
-        });
+        },
+      );
+    } catch {
+      disconnected = true;
     } finally {
       clearTimeout(timer);
       await queue;

@@ -500,7 +500,7 @@ const sameUpstream = (current: ServerRecord, previous: NonNullable<ServerInfo['c
 // A Webhook lease outlives the subscribe request. Publish it only after
 // the upstream confirms the stream, keeping any prior lease until then.
 function bridgeStream(
-  client: LegacyMcpClient,
+  runtime: ServerInfo,
   subscription: Subscription,
   stream: AbortController,
   relay: NonNullable<Subscription['relay']>,
@@ -525,7 +525,7 @@ function bridgeStream(
       !signal.aborted &&
       (activated ? subscriptions : pendingSubscriptions).get(id) === subscription;
     void runEventStream(
-      client,
+      runtime,
       request,
       eventParamHeaders(subscription.headerFields, params.arguments),
       signal,
@@ -744,7 +744,7 @@ export async function registerMcpEventHandlers(
         const _meta = { 'io.modelcontextprotocol/subscriptionId': ctx.mcpReq.id };
         try {
           await runEventStream(
-            entry.server.client,
+            entry.server,
             params,
             eventParamHeaders(entry.headers, params.arguments),
             signal,
@@ -904,7 +904,7 @@ export async function registerMcpEventHandlers(
         if (!relay || !subscription.stream || !(client instanceof LegacyMcpClient))
           throw new Error('Event stream unavailable');
         return await bridgeStream(
-          client,
+          entry.server,
           subscription,
           subscription.stream,
           relay,

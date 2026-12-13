@@ -1,3 +1,4 @@
+import type { ServerInfo } from '../../src/types/index.js';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server as HttpServer } from 'node:http';
@@ -569,35 +570,39 @@ describe('MCPHub direct delivery prototype', () => {
         .type('application/json')
         .send(await result.text());
     });
-    upstreamClient = new LegacyMcpClient(
-      { name: 'events-test', version: '1.0.0' },
-      { versionNegotiation: { mode: 'auto' } },
-    );
-    await upstreamClient.connect(
-      new StreamableHTTPClientTransport(new URL(`${await listen(upstreamApp)}/mcp`), {
-        fetch: withMcpEventNameHeader(fetch),
-      }),
-    );
+    const url = new URL(`${await listen(upstreamApp)}/mcp`);
+    const connect = async () => {
+      const client = new LegacyMcpClient(
+        { name: 'events-test', version: '1.0.0' },
+        { versionNegotiation: { mode: 'auto' } },
+      );
+      await client.connect(
+        new StreamableHTTPClientTransport(url, {
+          fetch: withMcpEventNameHeader(fetch),
+        }),
+      );
+      return client;
+    };
+    upstreamClient = await connect();
     const headers = { Authorization: upstreamAuth };
-    mcpService.setServerInfosForTest([
-      {
-        name: serverName,
-        config: {
-          id: serverId,
-          type: 'streamable-http',
-          url: upstreamAddress,
-          headers,
-          env: { EVENTS_FIXTURE_URL: upstreamAddress, EVENTS_FIXTURE_AUTH: upstreamAuth },
-        },
-        client: upstreamClient,
-        status: 'connected',
-        visibility: 'public',
-        error: null,
-        tools: [],
-        prompts: [],
-        resources: [],
+    const runtime: ServerInfo = {
+      name: serverName,
+      config: {
+        id: serverId,
+        type: 'streamable-http',
+        url: upstreamAddress,
+        headers,
+        env: { EVENTS_FIXTURE_URL: upstreamAddress, EVENTS_FIXTURE_AUTH: upstreamAuth },
       },
-    ]);
+      client: upstreamClient,
+      status: 'connected',
+      visibility: 'public',
+      error: null,
+      tools: [],
+      prompts: [],
+      resources: [],
+    };
+    mcpService.setServerInfosForTest([runtime]);
 
     const params = {
       name: eventName,
@@ -611,6 +616,18 @@ describe('MCPHub direct delivery prototype', () => {
     return {
       streams,
       streamRequests,
+      replaceClient: async () => {
+        const replacement = await connect();
+        const open = jest.spyOn(replacement, 'openEventStream').mockImplementationOnce(() => {
+          throw new Error('Transport temporarily unavailable');
+        });
+        const old = upstreamClient!;
+        runtime.client = replacement;
+        upstreamClient = replacement;
+        streams.values().next().value!.end();
+        await old.close();
+        return open;
+      },
       baseUrl,
       hubUrl,
       params,
@@ -659,9 +676,41 @@ describe('MCPHub direct delivery prototype', () => {
     expect(streamRequests).toHaveLength(1);
   });
 
+  it('resumes downstream streaming on a replacement client with the processed cursor', async () => {
+    const { hubUrl, params, replaceClient, streamRequests } = await startPrototype(
+      () => 204,
+      undefined,
+      undefined,
+      'stream',
+    );
+    const response = await rpc(
+      hubUrl,
+      'events/stream',
+      { name: eventName, arguments: params.arguments },
+      bearer,
+    );
+    const reader = response.body!.getReader();
+    try {
+      let body = '';
+      while (!body.includes('evt_1')) {
+        const part = await reader.read();
+        if (part.done) break;
+        body += new TextDecoder().decode(part.value);
+      }
+      expect(body).toContain('evt_1');
+      const open = await replaceClient();
+      for (let i = 0; i < 125 && streamRequests.length < 2; i++)
+        await new Promise((r) => setTimeout(r, 20));
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(streamRequests[1]).toMatchObject({ cursor: 'c1' });
+    } finally {
+      await reader.cancel();
+    }
+  });
+
   it('resumes from the delivered cursor and stops when the dashboard revokes the stream', async () => {
     const deliveries: unknown[] = [];
-    const { streams, streamRequests, baseUrl, subscribe } = await startPrototype(
+    const { streams, streamRequests, baseUrl, subscribe, replaceClient } = await startPrototype(
       (event) => {
         deliveries.push(event);
         return 204;
@@ -682,9 +731,10 @@ describe('MCPHub direct delivery prototype', () => {
     });
     expect(streamRequests[0]).not.toHaveProperty('delivery');
     for (let i = 0; i < 50 && !deliveries.length; i++) await new Promise((r) => setTimeout(r, 20));
-    streams.values().next().value!.end();
-    for (let i = 0; i < 100 && streamRequests.length < 2; i++)
+    const open = await replaceClient();
+    for (let i = 0; i < 125 && streamRequests.length < 2; i++)
       await new Promise((r) => setTimeout(r, 20));
+    expect(open).toHaveBeenCalledTimes(2);
     expect(streamRequests[1]).toMatchObject({ cursor: 'c1' });
     const response = await fetch(baseUrl + '/management/' + result.id, {
       ...admin,
