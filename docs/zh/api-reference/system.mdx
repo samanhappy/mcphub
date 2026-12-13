@@ -45,11 +45,13 @@ import { Card, Cards } from 'mintlify';
 - **响应**:
   ```json
   {
-    "status": "ok",
-    "timestamp": "2024-11-12T01:30:00.000Z",
-    "uptime": 12345
+    "status": "healthy",
+    "message": "All enabled MCP servers are ready",
+    "servers": { "connected": 3, "disconnected": 0, "total": 3 },
+    "timestamp": "2024-11-12T01:30:00.000Z"
   }
   ```
+- `status` 为 `healthy` 或 `degraded`（HTTP 200），或 `unhealthy`（HTTP 503）；参见[监控](/zh/features/monitoring)。
 
 **请求示例：**
 
