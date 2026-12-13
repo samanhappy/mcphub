@@ -150,7 +150,7 @@ interface HFTokenizerEncodeResult {
 }
 
 interface HFTokenizer {
-  encode(text: string): HFTokenizerEncodeResult;
+  encode(text: string, options?: { add_special_tokens?: boolean }): HFTokenizerEncodeResult;
   decode(ids: ArrayLike<number | bigint>, options?: { skip_special_tokens?: boolean }): string;
 }
 
@@ -332,13 +332,16 @@ async function truncateWithHFTokenizer(
 
   // Helper: apply token-level truncation using a downloaded tokenizer instance.
   const tokenizeAndTruncate = (tokenizer: HFTokenizer): string => {
-    const encoded = tokenizer.encode(text);
+    // The special tokens the model wraps around every input (<s> and </s> for
+    // bge-m3) count toward its limit, so cut the content ids short by as many.
+    const reserved = tokenizer.encode('').ids.length;
+    const encoded = tokenizer.encode(text, { add_special_tokens: false });
     const rawIds: ArrayLike<number | bigint> = encoded.ids;
     const ids = Array.from(rawIds as ArrayLike<number>).map(Number);
-    if (ids.length <= maxTokens) {
+    if (ids.length + reserved <= maxTokens) {
       return text;
     }
-    const truncatedIds = ids.slice(0, maxTokens);
+    const truncatedIds = ids.slice(0, Math.max(0, maxTokens - reserved));
     return tokenizer.decode(truncatedIds, { skip_special_tokens: true });
   };
 

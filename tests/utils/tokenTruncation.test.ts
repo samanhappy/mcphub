@@ -548,6 +548,33 @@ describe('truncateToTokenLimit – HF pre-filter skips download for short text',
   });
 });
 
+describe('truncateToTokenLimit – HF truncation leaves room for special tokens', () => {
+  it('keeps the result within maxTokens once <s> and </s> are added back', async () => {
+    // Like XLM-RoBERTa (bge-m3), this tokenizer wraps every input with <s> (0)
+    // and </s> (2) unless add_special_tokens is false; one id per character.
+    const encode = (text: string, options?: { add_special_tokens?: boolean }) => {
+      const content = Array.from(text, (ch) => ch.charCodeAt(0));
+      return {
+        ids: new Int32Array(options?.add_special_tokens === false ? content : [0, ...content, 2]),
+      };
+    };
+    mockTokenizerModule({
+      encode,
+      decode: (ids) =>
+        String.fromCharCode(...Array.from(ids, Number).filter((id) => id !== 0 && id !== 2)),
+    });
+    global.fetch = jest.fn(async () => createFetchResponse({})) as typeof global.fetch;
+
+    const { truncateToTokenLimit: truncate } = await import('../../src/utils/tokenTruncation.js');
+    const maxTokens = 6;
+    const result = await truncate('abcdefghij', maxTokens, 'BAAI/bge-m3');
+
+    // The embedding call encodes the result again, special tokens included.
+    expect(encode(result).ids.length).toBeLessThanOrEqual(maxTokens);
+    expect(result).toBe('abcd');
+  });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Three-tier fallback: official HF → hf-mirror.com → heuristic
 // ─────────────────────────────────────────────────────────────────────────────
