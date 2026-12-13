@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { CORE_SCHEMA, load } from 'js-yaml';
 import { getSettingsPath } from '../config/index.js';
 import { logger } from '../utils/logger.js';
+import { getDataDir } from '../utils/dataDir.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import {
@@ -218,7 +219,7 @@ export function buildSkillSnapshot(
   };
 }
 
-const storePath = () => resolve(process.cwd(), 'data', 'skills');
+const storePath = () => resolve(getDataDir(), 'skills');
 
 function containedPath(root: string, path: string): string {
   const file = resolve(root, path);

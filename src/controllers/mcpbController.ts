@@ -6,12 +6,15 @@ import AdmZip from 'adm-zip';
 import { ApiResponse } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
+import { getDataDir } from '../utils/dataDir.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
+
+const getMcpbUploadDir = (): string => path.join(getDataDir(), 'uploads', 'mcpb');
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadDir = path.join(process.cwd(), 'data/uploads/mcpb');
+    const uploadDir = getMcpbUploadDir();
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -44,9 +47,6 @@ const upload = multer({
 
 export const uploadMiddleware = upload.single('mcpbFile');
 
-const MCPB_UPLOAD_DIR = path.join('data', 'uploads', 'mcpb');
-
-const getMcpbUploadDir = (): string => path.join(process.cwd(), MCPB_UPLOAD_DIR);
 
 const validateMcpbServerName = (serverName: unknown): string => {
   // Reuse the shared server-name rule (charset + `..`/path-separator safety)
