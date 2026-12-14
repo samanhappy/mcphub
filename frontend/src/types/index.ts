@@ -431,6 +431,9 @@ export interface Server {
     state?: string;
     connected?: boolean;
     clientIdConfigured?: boolean; // A static oauth.clientId is set (dynamic registration suppressed)
+    // Upstream authorization knowledge, tracked separately from connection
+    // status (#1801). `unknown` means "not verified", never a re-auth prompt.
+    authorizationState?: 'authorized' | 'unauthorized' | 'unknown';
   };
 }
 

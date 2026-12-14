@@ -288,6 +288,7 @@ const DashboardPage: React.FC = () => {
                   status={s.status}
                   enabled={s.enabled}
                   requestScoped={s.requestScoped}
+                  authorizationState={s.oauth?.authorizationState}
                 />
               </div>
               <div className="min-w-0">

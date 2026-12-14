@@ -1,4 +1,4 @@
-import type { ServerConfig } from '../types/index.js';
+import type { ServerConfig, UpstreamAuthorizationState } from '../types/index.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { loadServerConfig } from './oauthSettingsStore.js';
@@ -170,12 +170,10 @@ const SHARED_OAUTH_AUTHORIZE_WAIT_TIMEOUT_MS = 15_000;
 
 /**
  * What is known about upstream authorization, kept apart from the transport's
- * connection status (#1801). `authorized` means a protected call has succeeded
- * with the stored credentials; `unknown` covers every inconclusive case (no
- * probe run, network timeout, 5xx) and must never be rendered as a re-auth
- * prompt.
+ * connection status (#1801). Alias of the shared `UpstreamAuthorizationState`
+ * so existing call sites and tests keep their name.
  */
-export type SharedOAuthAuthorizationState = 'authorized' | 'unauthorized' | 'unknown';
+export type SharedOAuthAuthorizationState = UpstreamAuthorizationState;
 
 export type SharedOAuthAuthorizationResult =
   | {

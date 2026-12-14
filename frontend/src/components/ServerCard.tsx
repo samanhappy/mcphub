@@ -782,6 +782,7 @@ const ServerCard = ({
                 startOnDemand={server.config?.startOnDemand === true}
                 requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
+                authorizationState={server.oauth?.authorizationState}
                 className="hub-server-card-status"
               />
             )}

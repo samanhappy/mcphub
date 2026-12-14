@@ -193,6 +193,7 @@ import {
   IGroup,
   IGroupServerConfig,
   IUser,
+  UpstreamAuthorizationState,
   UpstreamResourceTemplate,
   ToolFileStagingConfig,
   SkillsDeliveryMode,
@@ -2138,6 +2139,51 @@ export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthoriza
   return 'unknown';
 };
 
+/**
+ * What a finished tool call proves about upstream authorization (#1801).
+ * `success` means the upstream accepted the request with the stored
+ * credentials; the other variants come from `classifyToolCallAuthorization`.
+ */
+export type ToolCallAuthorizationEvidence =
+  | { outcome: 'success' }
+  | { outcome: Exclude<ToolCallAuthorizationOutcome, 'unknown'> }
+  | { outcome: 'unknown' };
+
+/**
+ * Update the runtime authorization state from real tool-call evidence (#1801).
+ * Only servers with an OAuth configuration carry a state. A successful call
+ * proves the stored credentials are accepted only when credentials exist — an
+ * anonymous public tool succeeding says nothing about authorization. A 401
+ * proves the credentials were rejected. Everything else (bare 403, timeout,
+ * 5xx, aborted call) is inconclusive: the previous state is kept, credentials
+ * are preserved, and no reauthorization is triggered.
+ */
+export const applyToolCallAuthorizationEvidence = (
+  serverInfo: ServerInfo,
+  evidence: ToolCallAuthorizationEvidence,
+): void => {
+  const oauthConfig = serverInfo.config?.oauth;
+  if (!oauthConfig) return;
+
+  const hasStoredCredentials = Boolean(oauthConfig.accessToken || oauthConfig.refreshToken);
+  let nextState: UpstreamAuthorizationState;
+  if (evidence.outcome === 'success') {
+    if (!hasStoredCredentials) return;
+    nextState = 'authorized';
+  } else if (evidence.outcome === 'unauthorized') {
+    nextState = 'unauthorized';
+  } else {
+    // `unknown` and `insufficient_scope` are inconclusive about whether the
+    // stored credentials are accepted: keep the previous state and the stored
+    // credentials. Scope-driven reauthorization belongs to the explicit
+    // authorization flow (#1801), not to a failed call.
+    return;
+  }
+
+  if (serverInfo.oauth?.authorizationState === nextState) return;
+  serverInfo.oauth = { ...serverInfo.oauth, authorizationState: nextState };
+};
+
 export const collectPassthroughHeaders = (
   requestHeaders: Record<string, string | string[] | undefined> | null,
   passthroughHeaderNames?: string[],
@@ -2777,13 +2823,24 @@ const callToolWithReconnect = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
-): Promise<any> =>
-  dispatchStagingCall(
-    serverInfo,
-    toolParams,
-    (params) => callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
-    stagingAskUsername(extra),
-  );
+): Promise<any> => {
+  try {
+    const result = await dispatchStagingCall(
+      serverInfo,
+      toolParams,
+      (params) => callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
+      stagingAskUsername(extra),
+    );
+    // A completed call is real evidence about upstream authorization (#1801).
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    return result;
+  } catch (error) {
+    applyToolCallAuthorizationEvidence(serverInfo, {
+      outcome: classifyToolCallAuthorization(error),
+    });
+    throw error;
+  }
+};
 
 const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig): void => {
   const client = serverInfo.client;
@@ -3841,6 +3898,14 @@ export const getServersInfo = async (
         const oauthConnected = Boolean(
           serverConfig?.oauth?.accessToken || serverConfig?.oauth?.refreshToken,
         );
+        // Authorization knowledge for the dashboard (#1801): runtime evidence
+        // from tool calls wins; a connected shared-OAuth server whose stored
+        // credentials have not been exercised yet reports 'unknown' so the UI
+        // can say "authorization not verified" instead of implying safety.
+        const sharedOAuthConfigured =
+          Boolean(serverConfig?.oauth) && serverConfig?.oauth?.identityMode !== 'personal';
+        const authorizationState =
+          oauth?.authorizationState ?? (oauthConnected && sharedOAuthConfigured ? 'unknown' : undefined);
 
         // Add enabled status and custom description to each tool.
         // toggleTool stores under whatever key the caller passed (prefixed,
@@ -3915,6 +3980,7 @@ export const getServersInfo = async (
                       }
                     : {}),
                   ...(oauthConnected ? { connected: true } : {}),
+                  ...(authorizationState ? { authorizationState } : {}),
                 }
               : undefined,
           config:
