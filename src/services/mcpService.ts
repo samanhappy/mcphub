@@ -4025,8 +4025,7 @@ export const reconnectServer = async (
   logger.log(`Reconnecting server: ${serverName}`);
   if (!stdioRecovery) principalRuntimes.invalidate({ serverName });
 
-  const serverInfo = getServerByName(serverName);
-  if (!serverInfo) {
+  if (!getServerByName(serverName)) {
     throw new Error(`Server not found: ${serverName}`);
   }
 
@@ -4041,32 +4040,43 @@ export const reconnectServer = async (
     });
     return;
   }
-  if (serverConfig?.enabled === false) {
+  // The configuration lookup can overlap an automatic recovery. Retire the
+  // runtime that actually owns the child now, not the one seen before the await.
+  const serverInfo = getServerByName(serverName);
+  if (!serverInfo) return;
+  if (serverInfo.enabled === false || serverConfig?.enabled === false) {
     logger.log(`Skipping reconnect for disabled server: ${serverName}`);
     return;
   }
 
-  // Close existing connection if any
-  if (serverInfo.client) {
-    serverInfo.client.onclose = undefined;
-    try {
-      serverInfo.client.close();
-    } catch (error) {
-      logger.warn('Error closing client for server', { serverName, error });
+  if (isStdioServer(serverInfo.config ?? serverConfig ?? undefined)) {
+    const recovery = serverInfo.recovery;
+    closeServerRuntime(serverInfo);
+    // Keep the backoff history for the replacement, but invalidate callbacks
+    // still owned by the previous recovery attempt.
+    if (recovery) serverInfo.recovery = { ...recovery, nextAttemptAt: undefined };
+  } else {
+    if (serverInfo.client) {
+      serverInfo.client.onclose = undefined;
+      try {
+        serverInfo.client.close();
+      } catch (error) {
+        logger.warn('Error closing client for server', { serverName, error });
+      }
     }
-  }
 
-  if (serverInfo.transport) {
-    try {
-      serverInfo.transport.close();
-    } catch (error) {
-      logger.warn('Error closing transport for server', { serverName, error });
+    if (serverInfo.transport) {
+      try {
+        serverInfo.transport.close();
+      } catch (error) {
+        logger.warn('Error closing transport for server', { serverName, error });
+      }
     }
-  }
 
-  if (serverInfo.keepAliveIntervalId) {
-    clearInterval(serverInfo.keepAliveIntervalId);
-    serverInfo.keepAliveIntervalId = undefined;
+    if (serverInfo.keepAliveIntervalId) {
+      clearInterval(serverInfo.keepAliveIntervalId);
+      serverInfo.keepAliveIntervalId = undefined;
+    }
   }
 
   // The closed handles must not survive the reconnect: `status: 'connected'`
