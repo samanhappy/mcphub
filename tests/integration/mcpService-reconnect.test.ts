@@ -592,6 +592,36 @@ describe('mcpService reconnect config integration', () => {
       expect(jest.getTimerCount()).toBe(0);
     });
 
+    it('does not publish stale visibility when settings change during recovery', async () => {
+      const original = { ...config, visibility: 'public' };
+      const updated = { ...config, visibility: 'private' };
+      mockServerDao.findAll.mockResolvedValue([original] as never);
+      mockServerDao.findById.mockResolvedValue(original as never);
+      const info = await start();
+      const paused = pauseTransport();
+      const discarded = { start: jest.fn(), close: jest.fn() };
+      jest.mocked(getServerEnvironment).mockReturnValueOnce(paused.pending);
+      jest.mocked(StdioClientTransport).mockReturnValueOnce(discarded as never);
+
+      info.client!.onclose!();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(getServerEnvironment).toHaveBeenCalledTimes(2);
+      mcpService.updateServerInfoVisibility(info.name, 'private');
+      mockServerDao.findById.mockResolvedValue(updated as never);
+      paused.release();
+      await jest.advanceTimersByTimeAsync(0);
+
+      expect(mcpService.getServerByName(info.name)?.visibility).toBe('private');
+      expect(discarded.close).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(10000);
+      const recovered = mcpService.getServerByName(info.name);
+      expect(recovered?.status).toBe('connected');
+      expect(recovered?.visibility).toBe('private');
+      expect(recovered?.config?.visibility).toBe('private');
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(2);
+    });
+
     it('backs off and retries when transport construction itself fails', async () => {
       const info = await start();
       jest.mocked(getServerEnvironment).mockRejectedValueOnce(new Error('temporary setup failure'));

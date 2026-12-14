@@ -2762,6 +2762,7 @@ const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig
               info: serverInfo,
               recovery: serverInfo.recovery,
               generation: serverInfo.runtimeGeneration,
+              configAtLookup: serverInfo.config,
             }),
         }
       : {}),
@@ -2784,6 +2785,7 @@ type StdioRecovery = {
   info: ServerInfo;
   recovery: ServerInfo['recovery'];
   generation: ServerInfo['runtimeGeneration'];
+  configAtLookup: ServerInfo['config'];
 };
 
 const stillOwnsStdioRecovery = ({ info, recovery, generation }: StdioRecovery): boolean =>
@@ -3305,9 +3307,10 @@ export const initializeClientsFromSettings = async (
         };
       }
       if (stdioRecovery) {
-        if (!stillOwnsStdioRecovery(stdioRecovery)) {
-          // Construction can finish after disable or shutdown. This transport
-          // was never started, but can still own temporary files.
+        const ownsRecovery = stillOwnsStdioRecovery(stdioRecovery);
+        const configChanged = stdioRecovery.info.config !== stdioRecovery.configAtLookup;
+        if (!ownsRecovery || configChanged) {
+          // This transport never started, but can still own temporary files.
           try {
             await transport.close();
           } catch (error) {
@@ -3315,6 +3318,12 @@ export const initializeClientsFromSettings = async (
               serverName: name,
               error,
             });
+          }
+          // Metadata edits can replace the configuration without replacing
+          // the runtime. Retry from a fresh lookup instead of publishing stale
+          // visibility or sharing settings.
+          if (configChanged && stillOwnsStdioRecovery(stdioRecovery)) {
+            throw new Error('Server configuration changed during stdio recovery');
           }
           return serverInfos;
         }
@@ -3641,12 +3650,20 @@ export const initializeClientsFromSettings = async (
   // A recovery can replace an entry while this pass is setting up another
   // server. Preserve the live entry (or its removal), not the old snapshot.
   const liveByName = new Map(serverInfos.map((info) => [info.name, info]));
+  const originalEntries = new Set(existingServerInfos);
+  const displacedStdio: ServerInfo[] = [];
   serverInfos = nextServerInfos.flatMap((info) => {
-    if (!preservedServerInfos.has(info)) return [info];
     const live = liveByName.get(info.name);
-    return live ? [live] : [];
+    if (preservedServerInfos.has(info)) return live ? [live] : [];
+    // This pass is rebuilding the entry, not preserving it. A recovery that
+    // published in the meantime owns a child that the caller never closed.
+    if (live && live !== info && !originalEntries.has(live) && isStdioServer(live.config)) {
+      displacedStdio.push(live);
+    }
+    return [info];
   });
   entriesPublished = true;
+  for (const info of displacedStdio) closeServerRuntime(info);
 
   // Populate the tool cache for on-demand stdio servers so their tools are
   // visible to agents, then put them back to sleep. Running here (rather than
