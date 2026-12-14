@@ -558,6 +558,40 @@ describe('mcpService reconnect config integration', () => {
       expect(jest.getTimerCount()).toBe(0);
     });
 
+    it('keeps a recovered peer when a targeted reload publishes an older snapshot', async () => {
+      const peer = { ...config, name: 'peer-server' };
+      mockServerDao.findAll.mockResolvedValue([config, peer] as never);
+      mockServerDao.findById.mockResolvedValueOnce(peer as never);
+      for (let i = 0; i < 4; i++) {
+        jest.mocked(Client).mockImplementationOnce(() => ({ ...mockReconnectClient }) as never);
+      }
+      const info = await start();
+      const oldPeer = mcpService.getServerByName(peer.name);
+      const paused = pauseTransport();
+      jest.mocked(getServerEnvironment).mockReturnValueOnce(paused.pending);
+
+      info.client!.onclose!();
+      const reload = mcpService.reconnectServer(peer.name);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(getServerEnvironment).toHaveBeenCalledTimes(3);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(2);
+
+      await jest.advanceTimersByTimeAsync(5000);
+      const recovered = mcpService.getServerByName(info.name);
+      expect(recovered).not.toBe(info);
+      expect(recovered?.status).toBe('connected');
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(3);
+
+      paused.release();
+      await reload;
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mcpService.getServerByName(info.name)).toBe(recovered);
+      expect(mcpService.getServerByName(peer.name)).not.toBe(oldPeer);
+      expect(mcpService.getServerByName(peer.name)?.status).toBe('connected');
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(4);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
     it('backs off and retries when transport construction itself fails', async () => {
       const info = await start();
       jest.mocked(getServerEnvironment).mockRejectedValueOnce(new Error('temporary setup failure'));

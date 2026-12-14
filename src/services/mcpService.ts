@@ -2809,6 +2809,7 @@ export const initializeClientsFromSettings = async (
     options?.declarations ?? (await getServerDao().findAll());
   const existingServerInfos = serverInfos;
   const nextServerInfos: ServerInfo[] = [];
+  const preservedServerInfos = new Set<ServerInfo>();
   const stdioRecovery = options?.stdioRecovery;
   const generation = stdioRecovery ? initGeneration : ++initGeneration;
   const concurrency = resolveStartupConcurrency();
@@ -2849,6 +2850,7 @@ export const initializeClientsFromSettings = async (
       if (options?.preserveExisting) {
         const existing = existingServerInfos.find((info) => info.name === name);
         if (existing) {
+          preservedServerInfos.add(existing);
           nextServerInfos.push(existing);
           continue;
         }
@@ -2988,6 +2990,7 @@ export const initializeClientsFromSettings = async (
             documentationUrl: expandedConf.documentationUrl,
           });
         }
+        preservedServerInfos.add(existingServer);
         nextServerInfos.push(existingServer);
         logger.log(
           hasInflightOAuthAuthorization
@@ -3625,13 +3628,24 @@ export const initializeClientsFromSettings = async (
       logger.log(`Initialized client for server: ${name}`);
     }
   } catch (error) {
-    // Restore previous state if initialization fails to avoid exposing an empty server list
-    if (!stdioRecovery) serverInfos = existingServerInfos;
+    // An unpublished pass must not roll back a concurrent recovery.
+    if (!stdioRecovery) {
+      logger.error('Failed to initialize upstream clients', {
+        error: summarizeErrorForLogging(error),
+      });
+    }
     throw error;
   }
 
   if (stdioRecovery) return serverInfos;
-  serverInfos = nextServerInfos;
+  // A recovery can replace an entry while this pass is setting up another
+  // server. Preserve the live entry (or its removal), not the old snapshot.
+  const liveByName = new Map(serverInfos.map((info) => [info.name, info]));
+  serverInfos = nextServerInfos.flatMap((info) => {
+    if (!preservedServerInfos.has(info)) return [info];
+    const live = liveByName.get(info.name);
+    return live ? [live] : [];
+  });
   entriesPublished = true;
 
   // Populate the tool cache for on-demand stdio servers so their tools are
