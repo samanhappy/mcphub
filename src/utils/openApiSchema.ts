@@ -32,8 +32,21 @@ export function fromOpenApiSchema(schema: unknown): any {
 const DEFINITION_PREFIXES = ['#/$defs/', '#/definitions/'];
 
 function definitionName(ref: string): string | undefined {
-  const prefix = DEFINITION_PREFIXES.find((candidate) => ref.startsWith(candidate));
-  return prefix ? ref.slice(prefix.length) : undefined;
+  if (!ref.startsWith('#')) return undefined;
+
+  let pointer: string;
+  try {
+    pointer = decodeURIComponent(ref);
+  } catch {
+    return undefined;
+  }
+
+  const prefix = DEFINITION_PREFIXES.find((candidate) => pointer.startsWith(candidate));
+  if (!prefix) return undefined;
+  const token = pointer.slice(prefix.length);
+  // Only direct definition references have a single JSON Pointer token after the prefix.
+  if (token.includes('/') || /~(?![01])/.test(token)) return undefined;
+  return token.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
 function isNullSchema(member: unknown): boolean {
