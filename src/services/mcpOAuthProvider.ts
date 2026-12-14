@@ -76,8 +76,8 @@ interface ExplicitAuthorization {
   /**
    * Whether the connection this authorization was started for is still the
    * live one. Checked under the OAuth flow lock before the pending state is
-   * persisted and published, so a flow that a later reconnect superseded
-   * cannot replace that reconnect's authorization.
+   * persisted and again before it is published, so a flow that a later
+   * reconnect superseded cannot replace that reconnect's authorization.
    */
   isCurrent?: () => boolean;
 }
@@ -837,6 +837,14 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
           error,
         });
         throw error;
+      }
+
+      // A reconnect can replace the connection while the write above is in flight.
+      if (this.explicitAuthorization?.isCurrent?.() === false) {
+        logger.log('Skipping OAuth authorization publish for a superseded connection', {
+          serverName: this.serverName,
+        });
+        return;
       }
 
       // Store the authorization URL in ServerInfo for the frontend to access

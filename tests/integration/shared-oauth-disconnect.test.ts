@@ -454,6 +454,13 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
       return () => settles[0]();
     };
 
+    /** Waits for a flow to finish, whether it resolves or rejects. */
+    const settled = (promise: Promise<unknown>) =>
+      promise.then(
+        () => undefined,
+        () => undefined,
+      );
+
     const waitFor = async (predicate: () => boolean, timeoutMs = 2000): Promise<void> => {
       const deadline = Date.now() + timeoutMs;
       while (!predicate()) {
@@ -617,6 +624,7 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
 
     it('keeps the newer authorization when a superseded follow-up finishes discovery after a later reload publishes', async () => {
       addRuntime('slow-late-discovery', tokenlessConfig());
+      const startSpy = jest.spyOn(MCPHubOAuthProvider.prototype, 'startMcpAuthorization');
       const settleFirst = queueSlowReconnect();
       const settleSecond = queueSlowReconnect();
 
@@ -663,13 +671,61 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
       expect(newerState).toBeTruthy();
 
       releaseDiscovery();
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await settled(startSpy.mock.results[0].value);
 
       expect(info.oauth?.state).toBe(newerState);
       expect(info.oauth?.authorizationUrl).toBe(newerUrl);
       const pending = storedServers.get('slow-late-discovery')!.oauth?.pendingAuthorization;
       expect(pending?.state).toBe(newerState);
       expect(pending?.authorizationUrl).toBe(newerUrl);
+      startSpy.mockRestore();
+    });
+
+    it('does not publish onto a newer connection when a reload lands while a superseded follow-up persists', async () => {
+      addRuntime('slow-late-persist', tokenlessConfig());
+      const startSpy = jest.spyOn(MCPHubOAuthProvider.prototype, 'startMcpAuthorization');
+      const settleFirst = queueSlowReconnect();
+      const settleSecond = queueSlowReconnect();
+
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+      const disconnect = disconnectUpstreamOAuth('slow-late-persist', { scope: 'tokens' });
+      await jest.advanceTimersByTimeAsync(WAIT_BUDGET_MS + 500);
+      await disconnect;
+      jest.useRealTimers();
+
+      // Pause the follow-up's write of its pending authorization.
+      let persistReached = false;
+      let releasePersist!: () => void;
+      const persistGate = new Promise<void>((resolve) => {
+        releasePersist = resolve;
+      });
+      const defaultUpdate = mockServerDao.update.getMockImplementation()!;
+      mockServerDao.update.mockImplementation(async (name, patch) => {
+        if (!persistReached && patch.oauth?.pendingAuthorization?.state) {
+          persistReached = true;
+          await persistGate;
+        }
+        return defaultUpdate(name, patch);
+      });
+
+      // The disconnect's connect settles; its follow-up passes the ownership
+      // check and stalls while persisting.
+      await settleFirst();
+      await waitFor(() => persistReached);
+
+      // A reconnect replaces the connection, which connects without needing a new authorization.
+      await reconnectServer('slow-late-persist');
+      await settleSecond();
+      const info = runtimeServers.get('slow-late-persist')!;
+      expect(info.status).toBe('connected');
+
+      releasePersist();
+      await settled(startSpy.mock.results[0].value);
+      mockServerDao.update.mockImplementation(defaultUpdate);
+
+      expect(info.status).toBe('connected');
+      expect(info.oauth).toBeUndefined();
+      startSpy.mockRestore();
     });
   });
 });
