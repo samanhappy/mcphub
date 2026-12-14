@@ -96,7 +96,8 @@ jest.mock('../../src/config/index.js', () => ({
 }));
 
 
-import { classifyToolCallAuthorization } from '../../src/services/mcpService.js';
+import { applyToolCallAuthorizationEvidence, classifyToolCallAuthorization } from '../../src/services/mcpService.js';
+import type { ServerInfo } from '../../src/types/index.js';
 
 describe('classifyToolCallAuthorization', () => {
   it('maps 401 status to unauthorized', () => {
@@ -141,5 +142,80 @@ describe('classifyToolCallAuthorization', () => {
   it('maps timeouts and 5xx to unknown', () => {
     expect(classifyToolCallAuthorization(new Error('timeout exceeded'))).toBe('unknown');
     expect(classifyToolCallAuthorization({ status: 503 })).toBe('unknown');
+  });
+});
+
+const makeServerInfo = (options: {
+  oauthConfig?: Record<string, unknown>;
+  authorizationState?: 'authorized' | 'unauthorized' | 'unknown';
+} = {}): ServerInfo =>
+  ({
+    name: 'test-server',
+    status: 'connected',
+    config: options.oauthConfig ? { oauth: options.oauthConfig } : undefined,
+    oauth: options.authorizationState ? { authorizationState: options.authorizationState } : undefined,
+  }) as unknown as ServerInfo;
+
+describe('applyToolCallAuthorizationEvidence', () => {
+  it('marks a successful call as authorized when stored credentials exist', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+
+  it('keeps the state unchanged when a call succeeds without stored credentials', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { clientId: 'client-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('marks a 401 as unauthorized', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'authorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'unauthorized' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+  });
+
+  it('keeps the previous state and credentials on a bare 403', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'authorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'unknown' });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+
+  it('keeps the previous state on a timeout', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'unknown' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('does not trigger reauthorization on insufficient_scope', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a', refreshToken: 'refresh-a' },
+      authorizationState: 'authorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'insufficient_scope' });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+    expect(serverInfo.config?.oauth?.accessToken).toBe('token-a');
+    expect(serverInfo.config?.oauth?.refreshToken).toBe('refresh-a');
+  });
+
+  it('does nothing when the server has no OAuth configuration', () => {
+    const serverInfo = makeServerInfo();
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth).toBeUndefined();
   });
 });

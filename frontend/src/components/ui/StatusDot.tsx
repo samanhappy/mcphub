@@ -38,12 +38,50 @@ export const StatusDot: React.FC<StatusDotProps> = ({ kind, label, className, on
   </span>
 );
 
+export type AuthorizationState = 'authorized' | 'unauthorized' | 'unknown';
+
+const AUTH_STATE_TO_KIND: Record<AuthorizationState, DotKind> = {
+  authorized: 'ok',
+  unauthorized: 'err',
+  unknown: 'warn',
+};
+
+const AUTH_STATE_TO_KEY: Record<AuthorizationState, string> = {
+  authorized: 'status.authVerified',
+  unauthorized: 'status.authUnauthorized',
+  unknown: 'status.authUnverified',
+};
+
+const AUTH_STATE_TO_MARK: Record<AuthorizationState, string> = {
+  authorized: '✓',
+  unauthorized: '✕',
+  unknown: '?',
+};
+
+interface AuthorizationStateBadgeProps {
+  authorizationState: AuthorizationState;
+}
+
+export const AuthorizationStateBadge: React.FC<AuthorizationStateBadgeProps> = ({ authorizationState }) => {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={cn('hub-status', AUTH_STATE_TO_KIND[authorizationState], 'text-[11px]')}
+      title={t('status.authStateHint')}
+    >
+      <span aria-hidden>{AUTH_STATE_TO_MARK[authorizationState]}</span>
+      <span className="hub-status-label">{t(AUTH_STATE_TO_KEY[authorizationState])}</span>
+    </span>
+  );
+};
+
 interface ServerStatusDotProps {
   status: ServerStatus;
   enabled?: boolean;
   startOnDemand?: boolean;
   requestScoped?: boolean;
   onAuthClick?: (e: React.MouseEvent) => void;
+  authorizationState?: AuthorizationState;
   className?: string;
 }
 
@@ -53,6 +91,7 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   startOnDemand,
   requestScoped,
   onAuthClick,
+  authorizationState,
   className,
 }) => {
   const { t } = useTranslation();
@@ -81,17 +120,19 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   const kind = STATUS_TO_KIND[status] ?? 'muted';
   const isOAuth = status === 'oauth_required';
   return (
-    <StatusDot
-      kind={kind}
-      label={
-        <>
-          {isOAuth && <span aria-hidden>🔐</span>}
-          <span>{t(STATUS_TO_KEY[status] || status)}</span>
-        </>
-      }
-      onClick={isOAuth && onAuthClick ? onAuthClick : undefined}
-      title={isOAuth ? t('status.clickToAuthorize') : undefined}
-      className={className}
-    />
+    <span className={cn('inline-flex flex-col items-start gap-1', className)}>
+      <StatusDot
+        kind={kind}
+        label={
+          <>
+            {isOAuth && <span aria-hidden>🔐</span>}
+            <span>{t(STATUS_TO_KEY[status] || status)}</span>
+          </>
+        }
+        onClick={isOAuth && onAuthClick ? onAuthClick : undefined}
+        title={isOAuth ? t('status.clickToAuthorize') : undefined}
+      />
+      {authorizationState && <AuthorizationStateBadge authorizationState={authorizationState} />}
+    </span>
   );
 };
