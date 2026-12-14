@@ -1156,7 +1156,7 @@
       "trustedServers": "各上游的 Webhook 投递方式",
       "noServers": "暂无可选的上游服务器。",
       "callbackOrigins": "允许的回调来源",
-      "callbackOriginsHelp": "每行填写一个完整的 HTTPS 来源。",
+      "callbackOriginsHelp": "每行一个 HTTPS 来源。单层子域名可使用 https://*.hooks.example.org",
       "chatgptCallbackOrigins": "ChatGPT 回调来源",
       "chatgptCallbackOriginsHelp": "为已允许的 HTTPS 来源启用 ChatGPT 兼容模式，每行一个。",
       "maxLifetime": "订阅最长有效期（秒）",
