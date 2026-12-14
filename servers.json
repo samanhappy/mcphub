@@ -93985,7 +93985,7 @@
   "revenuescout": {
     "name": "revenuescout",
     "display_name": "Revenue Scout",
-    "description": "Official Revenue Scout MCP server for reviewing sales prospects found in public conversations, retrieving source posts, and understanding why a lead fits your product.",
+    "description": "Official Revenue Scout MCP server for reviewing sales prospects found in public conversations, retrieving source posts, and understanding why a lead fits your product. To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://revenuescout.ai/api/mcp, and authorize via OAuth.",
     "repository": {
       "type": "git",
       "url": "https://github.com/akii-technologies/revenue-scout-plugins"
