@@ -305,6 +305,12 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       applyResolvedPackageVersion(serverInfo, expandedConf);
       serverInfo.status = 'connected';
       serverInfo.error = null;
+      // A child that exits on its own puts the server back to sleep, so the next call starts a new one.
+      client.onclose = () => {
+        if (serverInfo.client !== client) return;
+        closeServerRuntime(serverInfo);
+        serverInfo.status = 'disconnected';
+      };
 
       let toolCount = 0;
       let promptCount = 0;
