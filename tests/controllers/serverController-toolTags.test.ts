@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { Request, Response } from 'express';
+import {
+  normalizeTagList,
+  readStoredToolsTags,
+} from '../../src/utils/serverConfigPersistence.js';
+import { findToolConfig } from '../../src/utils/toolConfig.js';
 
 const toolsStore: Record<string, Record<string, any>> = {
   erp: {},
 };
 
 const mockUpdateTools = jest.fn(async (name: string, tools: any) => {
-  toolsStore[name] = tools;
+  toolsStore[name] = JSON.parse(JSON.stringify(tools));
   return true;
 });
 
@@ -16,7 +21,7 @@ const controllerServerDao = {
       ? {
           name,
           owner: 'admin',
-          tools: toolsStore[name],
+          tools: readStoredToolsTags(name, JSON.parse(JSON.stringify(toolsStore[name]))),
         }
       : undefined,
   ),
@@ -181,6 +186,65 @@ describe('updateToolTags controller', () => {
     await updateToolTags(makeReq('erp-erp-query', { tags: [] }), res2);
     expect(toolsStore.erp).toEqual({
       'erp-erp-query': { enabled: true, description: 'Keep me' },
+    });
+  });
+
+  it('keeps an explicit enabled entry when clearing the last tag would expose a disabled bare fallback', async () => {
+    toolsStore.erp = {
+      'erp-query': { enabled: true, tags: ['sales'] },
+      query: { enabled: false, tags: ['legacy'] },
+    };
+
+    const res = mockRes();
+    await updateToolTags(makeReq('erp-query', { tags: [] }), res);
+
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true, data: { tags: [] } }),
+    );
+    expect(toolsStore.erp).toEqual({
+      'erp-query': { enabled: true },
+      query: { enabled: false, tags: ['legacy'] },
+    });
+
+    const runtimeNames = mockLiveServer.tools.map((tool: { name: string }) => tool.name);
+    const reloaded = await controllerServerDao.findById('erp');
+    const reloadedConfig = findToolConfig(reloaded?.tools, 'erp', 'erp-query', runtimeNames);
+    expect(reloadedConfig).toEqual({ enabled: true });
+    expect(reloadedConfig?.enabled).not.toBe(false);
+    expect(normalizeTagList(reloadedConfig?.tags)).toEqual([]);
+
+    const runtimeConfig = findToolConfig(
+      mockLiveServer.config.tools,
+      'erp',
+      'erp-query',
+      runtimeNames,
+    );
+    expect(runtimeConfig).toEqual({ enabled: true });
+    expect(normalizeTagList(runtimeConfig?.tags)).toEqual([]);
+  });
+
+  it('deletes default-only prefixed entry when sibling tool owns the unprefixed name in the full catalog', async () => {
+    toolsStore.erp = {
+      'erp-query': { enabled: false, tags: ['legacy'] },
+      'erp-erp-query': { enabled: true, tags: ['billing'] },
+    };
+
+    const res = mockRes();
+    await updateToolTags(makeReq('erp-erp-query', { tags: [] }), res);
+
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ success: true, data: { tags: [] } }),
+    );
+    expect(toolsStore.erp).toEqual({
+      'erp-query': { enabled: false, tags: ['legacy'] },
+    });
+
+    const runtimeNames = mockLiveServer.tools.map((tool: { name: string }) => tool.name);
+    const reloaded = await controllerServerDao.findById('erp');
+    expect(findToolConfig(reloaded?.tools, 'erp', 'erp-erp-query', runtimeNames)).toBeUndefined();
+    expect(findToolConfig(reloaded?.tools, 'erp', 'erp-query', runtimeNames)).toEqual({
+      enabled: false,
+      tags: ['legacy'],
     });
   });
 

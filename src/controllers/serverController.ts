@@ -187,7 +187,7 @@ import { previewGraphQLToolStats } from '../services/graphqlToolStatsService.js'
 import { logger } from '../utils/logger.js';
 import { isValidJsonBodyLimit } from '../utils/bearerAuth.js';
 import { maskBearerKey } from '../utils/bearerKeyToken.js';
-import { findToolConfigKey, resolveRuntimeToolName } from '../utils/toolConfig.js';
+import { findToolConfig, findToolConfigKey, resolveRuntimeToolName } from '../utils/toolConfig.js';
 
 // Runtime names of a connected server's tools, to resolve which tool a request means
 const liveToolNames = (serverName: string): string[] =>
@@ -2638,15 +2638,23 @@ export const updateToolTags = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    const runtimeNames = liveToolNames(serverName);
     const tools: NonNullable<ServerConfig['tools']> = { ...(server.tools || {}) };
-    const configKey = findToolConfigKey(tools, serverName, toolName, liveToolNames(serverName));
+    const configKey = findToolConfigKey(tools, serverName, toolName, runtimeNames);
     const { tags: _previous, ...toolConfig } = tools[configKey] ?? { enabled: true };
     const nextConfig = normalizeToolConfig(
       configKey,
       normalizedTags ? { ...toolConfig, tags: normalizedTags } : toolConfig,
     );
-    if (nextConfig.enabled !== false && Object.keys(nextConfig).every((key) => key === 'enabled')) {
+    const isDefaultOnly =
+      nextConfig.enabled !== false && Object.keys(nextConfig).every((key) => key === 'enabled');
+    if (isDefaultOnly) {
       delete tools[configKey];
+      const resolvedName = resolveRuntimeToolName(serverName, toolName, runtimeNames) ?? toolName;
+      if (findToolConfig(tools, serverName, resolvedName, runtimeNames) !== undefined) {
+        // Keep an explicit enabled entry so removing tags never unmasks a bare fallback config.
+        tools[configKey] = { enabled: true };
+      }
     } else {
       tools[configKey] = nextConfig;
     }

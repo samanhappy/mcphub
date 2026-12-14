@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tool } from '@/types';
+import { Tool } from '../../types';
 import {
   ChevronDown,
   ChevronRight,
@@ -9,7 +9,7 @@ import {
   Edit,
   Check,
   Copy,
-} from '@/components/icons/LucideIcons';
+} from '../../components/icons/LucideIcons';
 import { X } from 'lucide-react';
 import {
   callTool,
@@ -19,21 +19,21 @@ import {
   updateToolHiddenParams,
   updateToolResultCompression,
   updateToolTags,
-} from '@/services/toolService';
-import { useRuntimeSettings } from '@/hooks/useSettingsData';
-import { useToast } from '@/contexts/ToastContext';
+} from '../../services/toolService';
+import { useRuntimeSettings } from '../../hooks/useSettingsData';
+import { useToast } from '../../contexts/ToastContext';
 import { Switch } from './ToggleGroup';
 import DynamicForm from './DynamicForm';
 import ToolResult from './ToolResult';
 import ResetDescriptionButton from './ResetDescriptionButton';
 import ToolFileStagingEditor from './ToolFileStagingEditor';
-import { formatTokens } from '@/utils/contextCost';
-import { getToolDescriptionInfo } from '@/utils/toolDescription';
-import { nextHiddenParams } from '@/utils/hiddenParams';
-import { isTagCommitKey, normalizeTags, SERVER_TAG_MAX_LENGTH, tagKey } from '@/utils/serverTags';
-import { addToolTag, removeToolTag } from '@/utils/toolTags';
-import type { StagingAdapterValue } from '@/utils/fileStaging';
-import { upstreamToolName } from '@/utils/toolChanges';
+import { formatTokens } from '../../utils/contextCost';
+import { getToolDescriptionInfo } from '../../utils/toolDescription';
+import { nextHiddenParams } from '../../utils/hiddenParams';
+import { isTagCommitKey, normalizeTags, SERVER_TAG_MAX_LENGTH, tagKey } from '../../utils/serverTags';
+import { addToolTag, removeToolTag } from '../../utils/toolTags';
+import type { StagingAdapterValue } from '../../utils/fileStaging';
+import { upstreamToolName } from '../../utils/toolChanges';
 
 interface ToolCardProps {
   server: string;
@@ -630,7 +630,6 @@ const ToolCard = ({
                     className="hub-input flex-1"
                     style={{ height: 28, fontSize: 12 }}
                     value={tagDraft}
-                    maxLength={SERVER_TAG_MAX_LENGTH}
                     disabled={isSavingTags}
                     placeholder={t('tool.tagsPlaceholder')}
                     onChange={handleTagInputChange}
