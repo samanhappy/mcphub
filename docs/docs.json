@@ -29,6 +29,7 @@
               "features/per-user-credentials",
               "features/group-management",
               "features/smart-routing",
+              "features/tag-naming-conventions",
               "features/code-mode",
               "features/file-staging",
               "features/mcp-apps",
