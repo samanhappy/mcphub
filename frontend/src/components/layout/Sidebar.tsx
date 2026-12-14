@@ -182,7 +182,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
               <>
                 <span className="truncate">{label}</span>
                 {badge != null && (
-                  <span className="ml-auto hub-mono hub-num text-[11px] text-[var(--hub-ink-3)]">
+                  <span className="ms-auto hub-mono hub-num text-[11px] text-[var(--hub-ink-3)]">
                     {badge}
                   </span>
                 )}
@@ -208,9 +208,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
         aria-label={t('nav.workspace')}
         className={[
           'flex flex-col h-full shrink-0 transition-[width,translate] duration-200 ease-out',
-          'bg-[var(--hub-bg-2)] border-r border-[var(--hub-line)]',
-          'fixed inset-y-0 left-0 z-40 w-[248px] shadow-xl md:static md:z-auto md:shadow-none',
-          mobileOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full',
+          'bg-[var(--hub-bg-2)] border-e border-[var(--hub-line)]',
+          'fixed inset-y-0 start-0 z-40 w-[248px] shadow-xl md:static md:z-auto md:shadow-none',
+          mobileOpen
+            ? 'max-md:translate-x-0'
+            : 'max-md:-translate-x-full rtl:max-md:translate-x-full',
           collapsed ? 'md:w-14' : 'md:w-[232px]',
         ].join(' ')}
       >

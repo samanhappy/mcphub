@@ -247,8 +247,8 @@ const LoginPage: React.FC = () => {
       className="relative min-h-screen w-full overflow-hidden"
       style={{ background: 'var(--hub-bg)', color: 'var(--hub-ink)' }}
     >
-      {/* Top-right controls */}
-      <div className="absolute top-3 right-4 z-20 flex items-center gap-1">
+      {/* Top-end controls (top-right in LTR, top-left in RTL) */}
+      <div className="absolute top-3 end-4 z-20 flex items-center gap-1">
         <a
           href="https://github.com/samanhappy/mcphub"
           target="_blank"

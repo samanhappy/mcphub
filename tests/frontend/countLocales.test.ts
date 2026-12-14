@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import i18next from 'i18next';
 
-const locales = ['en', 'es', 'fr', 'ru', 'tr', 'vi', 'zh'];
+const locales = ['ar', 'en', 'es', 'fr', 'ru', 'tr', 'vi', 'zh'];
 const countKeys = ['countServer', 'countGroup', 'countUser', 'countTool', 'countEntry'];
 const suffixes = ['one', 'few', 'many', 'other'];
 
@@ -35,6 +35,21 @@ describe('count labels', () => {
 
     expect(i18n.t('common.countUser', { count })).toBe(user);
     expect(i18n.t('common.countGroup', { count })).toBe(group);
+  });
+
+  it.each([
+    [0, 'خادم'],
+    [1, 'خادم'],
+    [2, 'خادمان'],
+    [3, 'خوادم'],
+    [11, 'خادمًا'],
+    [100, 'خادم'],
+  ])('uses the correct Arabic form for %i', async (count, server) => {
+    const ar = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'locales', 'ar.json'), 'utf8'));
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: 'ar', resources: { ar: { translation: ar } } });
+
+    expect(i18n.t('common.countServer', { count })).toBe(server);
   });
 
   it.each(['en', 'ru'])('chooses singular and plural MCP entity labels in %s', async (lng) => {
