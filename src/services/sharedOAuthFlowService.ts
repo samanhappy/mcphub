@@ -168,6 +168,15 @@ export const SHARED_OAUTH_MIN_REMAINING_MS = 5 * 60 * 1000;
  */
 const SHARED_OAUTH_AUTHORIZE_WAIT_TIMEOUT_MS = 15_000;
 
+/**
+ * What is known about upstream authorization, kept apart from the transport's
+ * connection status (#1801). `authorized` means a protected call has succeeded
+ * with the stored credentials; `unknown` covers every inconclusive case (no
+ * probe run, network timeout, 5xx) and must never be rendered as a re-auth
+ * prompt.
+ */
+export type SharedOAuthAuthorizationState = 'authorized' | 'unauthorized' | 'unknown';
+
 export type SharedOAuthAuthorizationResult =
   | {
       status: 'authorization_required';
@@ -176,7 +185,14 @@ export type SharedOAuthAuthorizationResult =
       expiresAt?: number;
       clientIdConfigured?: boolean;
     }
-  | { status: 'connected' }
+  | {
+      status: 'connected';
+      /**
+       * Authorization knowledge for a connected server. `unknown` by default:
+       * a live transport alone proves nothing about upstream authorization.
+       */
+      authorizationState?: SharedOAuthAuthorizationState;
+    }
   /** The server is not waiting for a shared OAuth authorization; nothing was changed. */
   | { status: 'not_required'; serverStatus?: string }
   | { status: 'unavailable'; serverStatus?: string };
@@ -242,9 +258,12 @@ const startSharedOAuthAuthorization = async (
 
   // Only a server that is waiting for authorization is reconnected. Reconnecting
   // a healthy server (or one that does not use shared OAuth) would drop its live
-  // sessions just to report that no authorization is needed.
+  // sessions just to report that no authorization is needed. The transport is
+  // live, but nothing here proves the stored credentials still work upstream,
+  // so the dashboard sees authorizationState: 'unknown' rather than a silent
+  // "no authorization needed" (#1801).
   if (current?.status === 'connected') {
-    return { status: 'connected' };
+    return { status: 'connected', authorizationState: 'unknown' };
   }
   if (current?.status !== 'oauth_required' && !pending?.state) {
     return { status: 'not_required', serverStatus: current?.status };
@@ -278,7 +297,7 @@ const startSharedOAuthAuthorization = async (
   }
 
   if (refreshed?.status === 'connected') {
-    return { status: 'connected' };
+    return { status: 'connected', authorizationState: 'unknown' };
   }
 
   logger.warn('Shared OAuth authorization did not produce a fresh authorization URL', {

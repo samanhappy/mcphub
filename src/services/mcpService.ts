@@ -2107,6 +2107,30 @@ const isRecoverableHttp4xxError = (error: unknown): boolean => {
   return /Error POSTing to endpoint \(HTTP 40[14]/.test(message);
 };
 
+/**
+ * Map a failed protected tool call to what it proves about upstream
+ * authorization (#1801). Only a 401 (or its MCP error-payload form) proves the
+ * stored credentials are not accepted; 403 means the grant exists but lacks a
+ * scope; timeouts and 5xx are inconclusive. Per #1801 discussion, unknown must
+ * never be rendered as a re-auth prompt, so callers keep the stored credentials
+ * and may retry.
+ */
+export type ToolCallAuthorizationOutcome = 'unauthorized' | 'insufficient_scope' | 'unknown';
+
+export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthorizationOutcome => {
+  const statusCode = getHttpErrorStatusCode(error);
+  if (statusCode === 401) return 'unauthorized';
+  if (statusCode === 403) return 'insufficient_scope';
+
+  const message =
+    typeof (error as { message?: unknown })?.message === 'string'
+      ? (error as { message: string }).message
+      : '';
+  if (/Error POSTing to endpoint \(HTTP 401/.test(message)) return 'unauthorized';
+  if (/Error POSTing to endpoint \(HTTP 403/.test(message)) return 'insufficient_scope';
+  return 'unknown';
+};
+
 export const collectPassthroughHeaders = (
   requestHeaders: Record<string, string | string[] | undefined> | null,
   passthroughHeaderNames?: string[],

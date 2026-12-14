@@ -120,6 +120,7 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
 
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
       status: 'connected',
+      authorizationState: 'unknown',
     });
   });
 
@@ -133,6 +134,7 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
 
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
       status: 'connected',
+      authorizationState: 'unknown',
     });
     expect(mockReconnectServer).not.toHaveBeenCalled();
   });
@@ -176,6 +178,31 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     // Once settled, a later request decides afresh (here: reuses the new link).
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual(a);
     expect(mockReconnectServer).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports connected with authorizationState unknown for an already-connected server (#1801)', async () => {
+    mockGetServerByName.mockReturnValue({
+      name: 'remote',
+      status: 'connected',
+      config: {},
+    });
+
+    await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
+      status: 'connected',
+      authorizationState: 'unknown',
+    });
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+  });
+
+  it('reports connected with authorizationState unknown when a reconnect ends connected without a URL (#1801)', async () => {
+    mockGetServerByName
+      .mockReturnValueOnce(oauthRequiredServer('old', NOW - OAUTH_STATE_TTL_MS - 1))
+      .mockReturnValue({ name: 'remote', status: 'connected', config: {} });
+
+    await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
+      status: 'connected',
+      authorizationState: 'unknown',
+    });
   });
 
   it('reports unavailable when the reconnect fails instead of publishing a URL', async () => {
