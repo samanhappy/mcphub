@@ -216,4 +216,17 @@ describe('server log context', () => {
     expect(concurrencyLog).toBeDefined();
     expect(concurrencyLog).not.toHaveProperty('serverName');
   });
+  it('does not attribute other servers to the one whose reconnect started a scoped pass', async () => {
+    mockClientConnect.mockResolvedValue(undefined);
+    await initializeClientsFromSettings(true);
+    await settle();
+    logService.clearLogs();
+
+    // reconnectServer('a') runs a pass scoped to a, which still walks b.
+    await withServerLogContext('a', () => initializeClientsFromSettings(false, 'a'));
+    await settle();
+
+    expect(messagesFor('a')).toContain('Successfully connected client for server: a');
+    expect(messagesFor('a').filter((message) => message.includes("'b'"))).toEqual([]);
+  });
 });

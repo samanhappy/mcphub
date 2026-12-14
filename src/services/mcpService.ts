@@ -2792,8 +2792,15 @@ const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig
   );
 };
 
-// Initialize MCP server clients
-export const initializeClientsFromSettings = async (
+// Initialize MCP server clients. The pass belongs to no server even when a
+// reconnect of one server starts it: it also walks every other server, and the
+// per-server work inside it sets that server's log context itself.
+export const initializeClientsFromSettings = (
+  ...args: Parameters<typeof initializeClientsForPass>
+): ReturnType<typeof initializeClientsForPass> =>
+  withServerLogContext(undefined, () => initializeClientsForPass(...args));
+
+const initializeClientsForPass = async (
   isInit: boolean,
   serverName?: string,
   options?: {
