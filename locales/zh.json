@@ -1148,6 +1148,8 @@
       "modeDirect": "受信上游直投",
       "modeRelay": "通过 MCPHub 转发",
       "title": "MCP Events",
+      "search": "搜索服务器",
+      "configuredOnly": "仅显示已配置",
       "streamServers": "各上游的事件流投递方式",
       "push": "流式投递",
       "description": "管理事件流、Webhook 和事件订阅。",

@@ -1145,6 +1145,8 @@
       "modeDirect": "Güvenilen doğrudan teslimat",
       "modeRelay": "MCPHub üzerinden aktar",
       "title": "MCP Etkinlikleri",
+      "search": "Sunucu ara",
+      "configuredOnly": "Yalnızca yapılandırılanlar",
       "streamServers": "Kaynak sunucuya göre olay akışları",
       "push": "Akış",
       "description": "Olay akışlarını, webhook’ları ve abonelikleri yönetin.",

@@ -1149,6 +1149,8 @@
       "modeDirect": "Trusted direct delivery",
       "modeRelay": "Relay through MCPHub",
       "title": "MCP Events",
+      "search": "Search servers",
+      "configuredOnly": "Configured only",
       "streamServers": "Event streams by upstream",
       "push": "Streaming",
       "description": "Manage event streams, webhooks and subscriptions.",

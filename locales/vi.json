@@ -1146,6 +1146,8 @@
       "modeDirect": "Gửi trực tiếp từ nguồn tin cậy",
       "modeRelay": "Chuyển tiếp qua MCPHub",
       "title": "Sự kiện MCP",
+      "search": "Tìm máy chủ",
+      "configuredOnly": "Chỉ máy chủ đã cấu hình",
       "streamServers": "Luồng sự kiện theo máy chủ",
       "push": "Truyền luồng",
       "description": "Quản lý luồng sự kiện, webhook và đăng ký.",

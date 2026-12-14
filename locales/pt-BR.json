@@ -1570,6 +1570,8 @@
       "modeDirect": "Entrega direta confiável",
       "modeRelay": "Retransmitir pelo MCPHub",
       "title": "Eventos MCP",
+      "search": "Buscar servidores",
+      "configuredOnly": "Somente configurados",
       "streamServers": "Fluxos de eventos por servidor",
       "push": "Transmissão",
       "description": "Gerencie fluxos de eventos, webhooks e assinaturas.",

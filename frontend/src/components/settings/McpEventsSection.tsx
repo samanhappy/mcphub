@@ -34,6 +34,8 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const { showToast } = useToast();
   const [data, setData] = useState<EventsManagement>();
   const [draft, setDraft] = useState<McpEventsSettings>();
+  const [query, setQuery] = useState('');
+  const [configuredOnly, setConfiguredOnly] = useState(false);
   const [origins, setOrigins] = useState('');
   const [chatgptOrigins, setChatgptOrigins] = useState('');
   const [busy, setBusy] = useState(false);
@@ -106,14 +108,22 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const candidates = new Map(
     servers.flatMap(({ config, name }) => (config?.id ? [[config.id, name]] : [])),
   );
-  for (const id of [
+  const configured = new Set([
     ...(draft?.serverIds ?? []),
     ...(draft?.relayServerIds ?? []),
     ...(draft?.streamServerIds ?? []),
     ...(draft?.bridgeServerIds ?? []),
-  ]) {
+  ]);
+  for (const id of configured) {
     if (!candidates.has(id)) candidates.set(id, id);
   }
+
+  const term = query.trim().toLowerCase();
+  const visible = [...candidates].filter(
+    ([id, name]) =>
+      (!configuredOnly || configured.has(id)) &&
+      (name.toLowerCase().includes(term) || id.toLowerCase().includes(term)),
+  );
 
   return (
     <SettingsCard
@@ -161,84 +171,123 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
           )}
           <fieldset
             disabled={busy}
-            className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
+            className="min-w-0 rounded-lg border border-[var(--hub-line)] p-3.5"
           >
-            <legend>{t('settings.mcpEvents.trustedServers')}</legend>
-            {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
-            {[...candidates].map(([id, name]) => (
-              <label key={id} className="flex flex-wrap items-center justify-between gap-2">
-                <span>{name}</span>
-                <select
-                  className="hub-input"
-                  value={
-                    draft.relayServerIds.includes(id)
-                      ? 'relay'
-                      : draft.serverIds.includes(id)
-                        ? 'direct'
-                        : 'off'
-                  }
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      serverIds:
-                        event.target.value === 'direct'
-                          ? [...draft.serverIds, id]
-                          : draft.serverIds.filter((serverId) => serverId !== id),
-                      relayServerIds:
-                        event.target.value === 'relay'
-                          ? [...draft.relayServerIds, id]
-                          : draft.relayServerIds.filter((serverId) => serverId !== id),
-                    })
-                  }
-                >
-                  <option value="off">{t('settings.mcpEvents.modeOff')}</option>
-                  <option value="direct">{t('settings.mcpEvents.modeDirect')}</option>
-                  <option value="relay">{t('settings.mcpEvents.modeRelay')}</option>
-                </select>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                id="events-search"
+                className="hub-input min-w-0 flex-1 basis-44"
+                placeholder={t('settings.mcpEvents.search')}
+                aria-label={t('settings.mcpEvents.search')}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  id="events-configured"
+                  checked={configuredOnly}
+                  onChange={(event) => setConfiguredOnly(event.target.checked)}
+                />
+                {t('settings.mcpEvents.configuredOnly')}
               </label>
-            ))}
-          </fieldset>
-          <fieldset
-            disabled={busy}
-            className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
-          >
-            <legend>{t('settings.mcpEvents.streamServers')}</legend>
-            {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
-            {[...candidates].map(([id, name]) => (
-              <label key={id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="break-all">{name}</span>
-                <select
-                  className="hub-input max-w-full"
-                  aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
-                  value={
-                    draft.bridgeServerIds?.includes(id)
-                      ? draft.streamServerIds?.includes(id)
-                        ? 'bridge'
-                        : 'webhook'
-                      : draft.streamServerIds?.includes(id)
-                        ? 'push'
-                        : 'off'
-                  }
-                  onChange={(event) => {
-                    const mode = event.target.value;
-                    const streams = (draft.streamServerIds ?? []).filter((key) => key !== id);
-                    const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
-                    setDraft({
-                      ...draft,
-                      streamServerIds:
-                        mode === 'push' || mode === 'bridge' ? [...streams, id] : streams,
-                      bridgeServerIds:
-                        mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
-                    });
-                  }}
+              <span role="status" className="text-xs tabular-nums">
+                {visible.length} / {candidates.size}
+              </span>
+            </div>
+            {!visible.length && (
+              <p className="mt-3 text-sm">
+                {candidates.size
+                  ? t('builtinPublication.noResults')
+                  : t('settings.mcpEvents.noServers')}
+              </p>
+            )}
+            <div className="max-h-[min(24rem,50vh)] overflow-y-auto">
+              {visible.length > 0 && (
+                <div className="sticky top-0 hidden grid-cols-[1fr_1.4fr_1.4fr] gap-2 bg-[var(--hub-surface)] py-2 text-xs lg:grid">
+                  <span />
+                  <span>{t('settings.mcpEvents.trustedServers')}</span>
+                  <span>{t('settings.mcpEvents.streamServers')}</span>
+                </div>
+              )}
+              {visible.map(([id, name]) => (
+                <div
+                  key={id}
+                  className="grid min-w-0 items-center gap-2 border-t border-[var(--hub-line)] py-2 lg:grid-cols-[1fr_1.4fr_1.4fr]"
                 >
-                  <option value="off">{t('settings.mcpEvents.modeOff')}</option>
-                  <option value="push">{t('settings.mcpEvents.push')}</option>
-                  <option value="webhook">Webhook</option>
-                  <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
-                </select>
-              </label>
-            ))}
+                  <span className="min-w-0 break-all text-sm font-medium">{name}</span>
+                  <label className="min-w-0">
+                    <span className="text-xs lg:hidden">
+                      {t('settings.mcpEvents.trustedServers')}
+                    </span>
+                    <select
+                      className="hub-input min-w-0 max-w-full"
+                      aria-label={t('settings.mcpEvents.trustedServers') + ' · ' + name}
+                      value={
+                        draft.relayServerIds.includes(id)
+                          ? 'relay'
+                          : draft.serverIds.includes(id)
+                            ? 'direct'
+                            : 'off'
+                      }
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          serverIds:
+                            event.target.value === 'direct'
+                              ? [...draft.serverIds, id]
+                              : draft.serverIds.filter((serverId) => serverId !== id),
+                          relayServerIds:
+                            event.target.value === 'relay'
+                              ? [...draft.relayServerIds, id]
+                              : draft.relayServerIds.filter((serverId) => serverId !== id),
+                        })
+                      }
+                    >
+                      <option value="off">{t('settings.mcpEvents.modeOff')}</option>
+                      <option value="direct">{t('settings.mcpEvents.modeDirect')}</option>
+                      <option value="relay">{t('settings.mcpEvents.modeRelay')}</option>
+                    </select>
+                  </label>
+                  <label className="min-w-0">
+                    <span className="text-xs lg:hidden">
+                      {t('settings.mcpEvents.streamServers')}
+                    </span>
+                    <select
+                      className="hub-input min-w-0 max-w-full"
+                      aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
+                      value={
+                        draft.bridgeServerIds?.includes(id)
+                          ? draft.streamServerIds?.includes(id)
+                            ? 'bridge'
+                            : 'webhook'
+                          : draft.streamServerIds?.includes(id)
+                            ? 'push'
+                            : 'off'
+                      }
+                      onChange={(event) => {
+                        const mode = event.target.value;
+                        const streams = (draft.streamServerIds ?? []).filter((key) => key !== id);
+                        const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
+                        setDraft({
+                          ...draft,
+                          streamServerIds:
+                            mode === 'push' || mode === 'bridge' ? [...streams, id] : streams,
+                          bridgeServerIds:
+                            mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
+                        });
+                      }}
+                    >
+                      <option value="off">{t('settings.mcpEvents.modeOff')}</option>
+                      <option value="push">{t('settings.mcpEvents.push')}</option>
+                      <option value="webhook">Webhook</option>
+                      <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>
           </fieldset>
           <SettingsRow
             label={t('settings.mcpEvents.callbackOrigins')}
