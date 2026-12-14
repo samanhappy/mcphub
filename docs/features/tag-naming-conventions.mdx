@@ -34,6 +34,8 @@ Prefer tags that will match **several tools across servers**. `database` is usef
 
 When a producer distinguishes read from write surface, use the shared action tags `read-only` and `write` (plus `admin` where applicable) rather than inventing per-producer verbs (`readonly`, `ro`, `can-write`). These are the tags downstream filters most often want to combine with a domain tag, e.g. `tags: ["database", "read-only"]`.
 
+Note that `search_tools` matches tags with **OR**: the query above returns every tool carrying `database` (mutations included) *and* unrelated read-only tools that only carry `read-only`. If callers need the intersection — database tools that are read-only — they should check both effective tags on each result instead of relying on the query alone.
+
 ### 5. Server tags for domain, tool tags for specifics
 
 The effective tag set is the union of server-level and tool-level tags. A good split:
@@ -52,7 +54,7 @@ Each tag is at most 64 characters after whitespace normalization, and duplicates
 If your pipeline emits MCP server configs for MCPHub:
 
 - Maintain one shared vocabulary file (or constant list) of domain and action tags; generate tags only from that list.
-- Emit server-level domain tags once per server; emit tool-level action tags only where they differ from the server default.
+- Emit server-level domain tags once per server. Emit server-level action tags only when **every** tool on the server shares that capability; on mixed servers (some read-only, some mutating), leave action tags off the server and emit them per tool — because tags are unioned, a server-level `read-only` plus a tool-level `write` leaves both on the mutation, so a read-only search still returns it.
 - Validate in CI that emitted tags are lowercase/hyphenated and drawn from the vocabulary — this is cheaper than reconciling drift after deployment.
 
 Following this convention is optional: MCPHub runs fine with any tags. It pays off the moment two independently generated server sets need to be filtered with the same `search_tools` query.
