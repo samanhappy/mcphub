@@ -324,6 +324,29 @@ describe('OpenAPI Generator Service', () => {
       });
     });
 
+    it('should resolve each reference within the definition container it names', async () => {
+      const operations = await generateOperations(
+        {
+          modern: { $ref: '#/$defs/orders~1item' },
+          legacy: { $ref: '#/definitions/orders~1item' },
+          missing: { $ref: '#/definitions/new~1only' },
+        },
+        {
+          $defs: {
+            'orders/item': { type: 'array', items: { $ref: '#/definitions/orders~1item' } },
+            'new/only': { type: 'boolean' },
+          },
+          definitions: { 'orders/item': { type: 'integer' } },
+        },
+      );
+
+      expect(bodyProperties(operations)).toEqual({
+        modern: { type: 'array', items: { type: 'integer' } },
+        legacy: { type: 'integer' },
+        missing: { $ref: '#/definitions/new~1only' },
+      });
+    });
+
     it.each(['orders/item', '100%', 'name~2'])(
       'should keep a reference with the nested or malformed token %s unresolved',
       async (suffix) => {

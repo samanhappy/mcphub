@@ -29,24 +29,13 @@ export function fromOpenApiSchema(schema: unknown): any {
   return result;
 }
 
-const DEFINITION_PREFIXES = ['#/$defs/', '#/definitions/'];
-
-function definitionName(ref: string): string | undefined {
+function localPointer(ref: string): string | undefined {
   if (!ref.startsWith('#')) return undefined;
-
-  let pointer: string;
   try {
-    pointer = decodeURIComponent(ref);
+    return decodeURIComponent(ref);
   } catch {
     return undefined;
   }
-
-  const prefix = DEFINITION_PREFIXES.find((candidate) => pointer.startsWith(candidate));
-  if (!prefix) return undefined;
-  const token = pointer.slice(prefix.length);
-  // Only direct definition references have a single JSON Pointer token after the prefix.
-  if (token.includes('/') || /~(?![01])/.test(token)) return undefined;
-  return token.replace(/~1/g, '/').replace(/~0/g, '~');
 }
 
 function isNullSchema(member: unknown): boolean {
@@ -54,10 +43,17 @@ function isNullSchema(member: unknown): boolean {
 }
 
 /**
- * Collect the local definitions of a tool input schema, keyed by name.
+ * Collect the local definitions of a tool input schema, keyed by JSON Pointer.
  */
 export function collectDefinitions(rootSchema: Schema): Record<string, Schema> {
-  return { ...rootSchema.definitions, ...rootSchema.$defs };
+  const definitions: Record<string, Schema> = {};
+  for (const container of ['$defs', 'definitions']) {
+    for (const [name, schema] of Object.entries<Schema>(rootSchema[container] ?? {})) {
+      const token = name.replace(/~/g, '~0').replace(/\//g, '~1');
+      definitions[`#/${container}/${token}`] = schema;
+    }
+  }
+  return definitions;
 }
 
 /**
@@ -85,11 +81,11 @@ export function toOpenApiSchema(
   const node = convertChildren(rest, definitions, resolving);
 
   if (typeof $ref === 'string') {
-    const name = definitionName($ref);
-    if (name !== undefined && Object.prototype.hasOwnProperty.call(definitions, name)) {
-      const target = resolving.includes(name)
+    const pointer = localPointer($ref);
+    if (pointer !== undefined && Object.prototype.hasOwnProperty.call(definitions, pointer)) {
+      const target = resolving.includes(pointer)
         ? {}
-        : toOpenApiSchema(definitions[name], definitions, [...resolving, name]);
+        : toOpenApiSchema(definitions[pointer], definitions, [...resolving, pointer]);
       return normalizeNullability({ ...target, ...node });
     }
     // Not a reference this converter can resolve; keep it as written
