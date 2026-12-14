@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import * as os from 'os';
 import * as process from 'process';
 import { safeStringify } from '../utils/serialization.js';
+import { getServerLogContext } from '../utils/serverLogContext.js';
 
 interface LogEntry {
   timestamp: number;
@@ -10,6 +11,8 @@ interface LogEntry {
   source: string;
   message: string;
   processId?: string;
+  // Upstream server the entry was written for; absent for hub-wide entries.
+  serverName?: string;
 }
 
 export interface EmbeddingSyncProgressPayload {
@@ -76,8 +79,21 @@ const singleLine = (value: string): string =>
 // Maximum number of logs to keep in memory
 const MAX_LOGS = 1000;
 
+// Entries kept per upstream server on top of the shared buffer, so a busy hub
+// cannot push one server's history out. `0` turns the per-server buffers off.
+const DEFAULT_MAX_LOGS_PER_SERVER = 100;
+
+const resolveMaxLogsPerServer = (): number => {
+  const raw = process.env.MCPHUB_SERVER_LOG_LIMIT;
+  if (raw === undefined || raw.trim() === '') return DEFAULT_MAX_LOGS_PER_SERVER;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 0 ? value : DEFAULT_MAX_LOGS_PER_SERVER;
+};
+
 class LogService {
   private logs: LogEntry[] = [];
+  private serverLogs = new Map<string, LogEntry[]>();
+  private maxLogsPerServer = resolveMaxLogsPerServer();
   private logEmitter = new EventEmitter();
   private mainProcessId: string;
   private hostname: string;
@@ -229,12 +245,14 @@ class LogService {
     message: string,
     processId?: string,
   ) {
+    const serverName = getServerLogContext();
     const log: LogEntry = {
       timestamp: Date.now(),
       type,
       source,
       message,
       processId: processId || this.mainProcessId,
+      ...(serverName ? { serverName } : {}),
     };
 
     this.logs.push(log);
@@ -244,14 +262,32 @@ class LogService {
       this.logs.shift();
     }
 
+    if (serverName && this.maxLogsPerServer > 0) {
+      let serverLogs = this.serverLogs.get(serverName);
+      if (!serverLogs) {
+        serverLogs = [];
+        this.serverLogs.set(serverName, serverLogs);
+      }
+      serverLogs.push(log);
+      if (serverLogs.length > this.maxLogsPerServer) {
+        serverLogs.shift();
+      }
+    }
+
     // Emit the log event for SSE subscribers
     this.logEmitter.emit('log', log);
     this.logEmitter.emit('stream-event', { type: 'log', log } satisfies LogStreamEvent);
   }
 
-  // Get all logs
-  public getLogs(): LogEntry[] {
-    return this.logs;
+  // Get all logs, or only those written for one upstream server
+  public getLogs(serverName?: string): LogEntry[] {
+    if (serverName === undefined) {
+      return this.logs;
+    }
+    if (this.maxLogsPerServer === 0) {
+      return this.logs.filter((log) => log.serverName === serverName);
+    }
+    return [...(this.serverLogs.get(serverName) ?? [])];
   }
 
   // Subscribe to log events
@@ -276,6 +312,7 @@ class LogService {
   // Clear all logs
   public clearLogs(): void {
     this.logs = [];
+    this.serverLogs.clear();
     this.logEmitter.emit('clear');
   }
 }

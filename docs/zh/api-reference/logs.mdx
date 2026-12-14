@@ -30,10 +30,12 @@ import { Card, Cards } from 'mintlify';
 
 ### 获取所有日志
 
-检索所有存储的日志。
+检索所有存储的日志，或某个上游服务器的日志。
 
 - **端点**: `/api/logs`
 - **方法**: `GET`
+- **查询参数**:
+  - `server`（可选）：只返回为该上游服务器写入的日志，例如连接、重连、工具调用、`stdio` 的 stderr 输出和向量同步。这些日志来自每个服务器单独保留的最近 `MCPHUB_SERVER_LOG_LIMIT` 条记录（默认 `100`），不会被其他日志量大的服务器挤掉。不带此参数时，行为与之前相同，返回全部日志。`server` 参数重复或为空时返回 `400`。
 - **成功响应**:
   ```json
   {
@@ -45,10 +47,20 @@ import { Card, Cards } from 'mintlify';
         "source": "main",
         "message": "服务器成功启动。",
         "processId": "12345"
+      },
+      {
+        "timestamp": 1698400801000,
+        "type": "info",
+        "source": "main",
+        "message": "Successfully connected client for server: github",
+        "processId": "12345",
+        "serverName": "github"
       }
     ]
   }
   ```
+
+  只有为上游服务器写入的日志才带有 `serverName`。
 
 ---
 
@@ -74,6 +86,8 @@ import { Card, Cards } from 'mintlify';
 
 - **端点**: `/api/logs/stream`
 - **方法**: `GET`
+- **查询参数**:
+  - `server`（可选）：只推送该上游服务器的日志和向量同步进度。此时 `initial` 事件包含该服务器的历史记录，与 `GET /api/logs?server=<名称>` 的返回相同。
 - **响应格式**: 该流发送带有包含 JSON 对象的 `data` 字段的事件。第一个事件的 `type` 为 `initial`，包含所有历史日志。后续事件的 `type` 为 `log`，包含单个新日志条目。
 
 - **事件示例**:
