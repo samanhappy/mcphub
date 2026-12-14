@@ -2110,24 +2110,31 @@ const isRecoverableHttp4xxError = (error: unknown): boolean => {
 /**
  * Map a failed protected tool call to what it proves about upstream
  * authorization (#1801). Only a 401 (or its MCP error-payload form) proves the
- * stored credentials are not accepted; 403 means the grant exists but lacks a
- * scope; timeouts and 5xx are inconclusive. Per #1801 discussion, unknown must
- * never be rendered as a re-auth prompt, so callers keep the stored credentials
- * and may retry.
+ * stored credentials are not accepted; a bare 403 (e.g. a policy denial such
+ * as an IP block) is inconclusive — only an explicit `insufficient_scope`
+ * signal (RFC 6750) proves the grant lacks a scope; timeouts and 5xx are
+ * inconclusive. Per #1801 discussion, unknown must never be rendered as a
+ * re-auth prompt, so callers keep the stored credentials and may retry.
  */
 export type ToolCallAuthorizationOutcome = 'unauthorized' | 'insufficient_scope' | 'unknown';
+
+const hasExplicitInsufficientScopeSignal = (message: string): boolean =>
+  /insufficient[_ -]?scope/i.test(message);
 
 export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthorizationOutcome => {
   const statusCode = getHttpErrorStatusCode(error);
   if (statusCode === 401) return 'unauthorized';
-  if (statusCode === 403) return 'insufficient_scope';
 
   const message =
     typeof (error as { message?: unknown })?.message === 'string'
       ? (error as { message: string }).message
       : '';
+  if (statusCode === 403 || /Error POSTing to endpoint \(HTTP 403/.test(message)) {
+    // A bare 403 can be a policy denial (IP allowlist, rate limit) where
+    // requesting more scopes would not help; require the RFC 6750 signal.
+    return hasExplicitInsufficientScopeSignal(message) ? 'insufficient_scope' : 'unknown';
+  }
   if (/Error POSTing to endpoint \(HTTP 401/.test(message)) return 'unauthorized';
-  if (/Error POSTing to endpoint \(HTTP 403/.test(message)) return 'insufficient_scope';
   return 'unknown';
 };
 
