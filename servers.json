@@ -93981,5 +93981,50 @@
     ],
     "is_official": true,
     "is_archived": false
+  },
+  "revenuescout": {
+    "name": "revenuescout",
+    "display_name": "Revenue Scout",
+    "description": "Official Revenue Scout MCP server for reviewing sales prospects found in public conversations, retrieving source posts, and understanding why a lead fits your product. To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://revenuescout.ai/api/mcp, and authorize via OAuth.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/akii-technologies/revenue-scout-plugins"
+    },
+    "homepage": "https://revenuescout.ai/",
+    "author": {
+      "name": "Akii Technologies",
+      "url": "https://akii.com/"
+    },
+    "license": "<UNKNOWN>",
+    "categories": [
+      "Productivity",
+      "Professional Apps"
+    ],
+    "tags": [
+      "sales",
+      "prospecting",
+      "lead-discovery",
+      "social-listening",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://revenuescout.ai/api/mcp",
+        "description": "Add this endpoint manually as Streamable HTTP in MCPHub and sign in to Revenue Scout via OAuth.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Review sales opportunities",
+        "description": "Find the source post and why an existing lead fits your offering.",
+        "prompt": "Show me a promising lead for my brand. Include the original public post and explain why it fits."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
   }
 }
