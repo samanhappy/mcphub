@@ -3,6 +3,7 @@ import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { getDataDir } from '../../utils/dataDir.js';
 import { StagingError } from './types.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -43,11 +44,11 @@ export const makeRef = (id: string): string => `mcpfile://${id}`;
 
 /** Storage root: under the hub cwd so the trusted SSH server's local-root check applies. */
 export const getStagingRoot = (): string =>
-  path.resolve(process.env.MCPHUB_STAGING_ROOT ?? path.join(process.cwd(), 'data', 'uploads', 'staging'));
+  path.resolve(process.env.MCPHUB_STAGING_ROOT ?? path.join(getDataDir(), 'uploads', 'staging'));
 
 /** Authoritative ledger lives outside the tool-writable staging root. */
 export const getStagingStateDir = (): string =>
-  path.resolve(process.env.MCPHUB_STAGING_STATE_DIR ?? path.join(process.cwd(), 'data', 'staging-state'));
+  path.resolve(process.env.MCPHUB_STAGING_STATE_DIR ?? path.join(getDataDir(), 'staging-state'));
 
 export const principalDir = (root: string, ownerHash: string): string => {
   if (!isValidOwnerHash(ownerHash)) throw new Error('Invalid staging owner');
