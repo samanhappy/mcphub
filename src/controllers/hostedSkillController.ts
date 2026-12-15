@@ -3,15 +3,20 @@ import multer from 'multer';
 import { getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
 import {
+  isSkillVersion,
+  listSkillRevisions,
   listSkillSnapshots,
   MAX_SKILL_BYTES,
   readSkillPreview,
   readSkillSnapshotById,
   removeSkill,
+  restoreSkillRevision,
   saveSkillSnapshot,
   SkillInputError,
   SkillNameConflict,
+  SkillRevisionNotFound,
   skillsAvailable,
+  SkillVersionConflict,
   updateGroupSkillLinks,
   updateSkillPublication,
 } from '../services/hostedSkillCatalog.js';
@@ -26,7 +31,7 @@ import { canMutateGroup } from '../services/groupService.js';
 import { broadcastToolListChanged } from '../services/mcpService.js';
 import { getDataService } from '../services/services.js';
 import { UserContextService } from '../services/userContextService.js';
-import type { HostedSkill } from '../types/hostedSkill.js';
+import type { HostedSkill, SkillRevisionActor } from '../types/hostedSkill.js';
 import type { IUser } from '../types/index.js';
 import { validateGroupAccess } from '../utils/groupAccess.js';
 import { logger } from '../utils/logger.js';
@@ -38,6 +43,30 @@ const getRequestUser = (req: Request): IUser | undefined =>
   ((req as Request & { user?: IUser }).user ??
     UserContextService.getInstance().getCurrentUser() ??
     undefined);
+
+/** Who is making this request, for the revision history. Never includes the bearer token. */
+const getRevisionActor = (req: Request): SkillRevisionActor => {
+  const { user, authVia, bearerKey } = req as Request & {
+    user?: IUser;
+    authVia?: unknown;
+    bearerKey?: { id?: unknown; name?: unknown };
+  };
+  const via = typeof authVia === 'string' && authVia ? authVia : bearerKey ? 'bearer' : 'jwt';
+  return {
+    username: user?.username?.trim() || 'admin',
+    via,
+    ...(via === 'bearer' && typeof bearerKey?.id === 'string' ? { keyId: bearerKey.id } : {}),
+    ...(via === 'bearer' && typeof bearerKey?.name === 'string' ? { keyName: bearerKey.name } : {}),
+  };
+};
+
+/** Optional `expectedVersion` from a JSON or multipart body. */
+const getExpectedVersion = (req: Request): string | undefined => {
+  const value: unknown = req.body?.expectedVersion;
+  if (value === undefined || value === '') return undefined;
+  if (!isSkillVersion(value)) throw new SkillInputError('Invalid expectedVersion');
+  return value;
+};
 
 const canViewSkillForUser = (skill: HostedSkill, user?: IUser): boolean => {
   if (!user) return false;
@@ -101,6 +130,19 @@ export const withSkillsApi =
         failure(res, 409, error.message);
         return;
       }
+      if (error instanceof SkillVersionConflict) {
+        res.status(409).json({
+          success: false,
+          code: 'SKILL_VERSION_CONFLICT',
+          message: error.message,
+          ...(error.currentVersion ? { currentVersion: error.currentVersion } : {}),
+        });
+        return;
+      }
+      if (error instanceof SkillRevisionNotFound) {
+        failure(res, 404, error.message);
+        return;
+      }
       if (error instanceof InvalidSkillArchiveError) {
         const { t } = req as Request & {
           t?: (key: string, options: { defaultValue: string }) => string;
@@ -146,7 +188,13 @@ export const requireSkillImportAllowed: RequestHandler = async (req, res, next) 
 
 const receiveSkillUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: Math.ceil((MAX_SKILL_BYTES * 4) / 3) + 1024 * 1024, files: 1, fields: 0 },
+  limits: {
+    fileSize: Math.ceil((MAX_SKILL_BYTES * 4) / 3) + 1024 * 1024,
+    files: 1,
+    // The only text field is the optional expectedVersion hash.
+    fields: 1,
+    fieldSize: 128,
+  },
 }).fields([
   { name: 'directory', maxCount: 1 },
   { name: 'archive', maxCount: 1 },
@@ -248,6 +296,7 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
     failure(res, 403, 'Skill import is disabled for non-admin users');
     return;
   }
+  const expectedVersion = getExpectedVersion(req);
   const url: unknown = req.body?.url;
   const snapshot = req.file
     ? req.file.fieldname === 'archive'
@@ -263,8 +312,12 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
   snapshot.skill.owner = user?.username?.trim() || 'admin';
   snapshot.skill.visibility = 'private';
   const visibleGroupIds = await getVisibleGroupIds(user);
-  const { skill, replaced } = saveSkillSnapshot(snapshot, (existing) => canMutateSkill(existing, user));
-  if (replaced && skill.enabled) broadcastToolListChanged();
+  const { skill, replaced, revisionCreated } = saveSkillSnapshot(
+    snapshot,
+    (existing) => canMutateSkill(existing, user),
+    { expectedVersion, actor: getRevisionActor(req) },
+  );
+  if (replaced && revisionCreated && skill.enabled) broadcastToolListChanged();
   res.status(replaced ? 200 : 201).json({ success: true, data: presentSkill(skill, user, visibleGroupIds) });
 });
 
@@ -392,4 +445,49 @@ export const deleteHostedSkill = withSkillsApi((req, res) => {
   }
   if (result.wasPublished) broadcastToolListChanged();
   res.json({ success: true });
+});
+
+const findMutableSkill = (req: Request, res: Response) => {
+  const user = getRequestUser(req);
+  const snapshot = readSkillSnapshotById(req.params.id);
+  if (!snapshot || !canViewSkillForUser(snapshot.skill, user)) {
+    failure(res, 404, 'Skill not found');
+    return;
+  }
+  if (!canMutateSkill(snapshot.skill, user)) {
+    failure(res, 403, 'Only the Skill owner or an administrator can manage this Skill');
+    return;
+  }
+  return { user, snapshot };
+};
+
+export const listHostedSkillRevisions = withSkillsApi((req, res) => {
+  if (!findMutableSkill(req, res)) return;
+  const revisions = listSkillRevisions(req.params.id);
+  if (!revisions) {
+    failure(res, 404, 'Skill not found');
+    return;
+  }
+  res.set('Cache-Control', 'private, no-store').json({ success: true, data: revisions });
+});
+
+export const restoreHostedSkillRevision = withSkillsApi(async (req, res) => {
+  const found = findMutableSkill(req, res);
+  if (!found) return;
+  const revision = Number(req.params.revision);
+  if (!/^[1-9][0-9]*$/.test(String(req.params.revision)) || !Number.isSafeInteger(revision)) {
+    failure(res, 404, 'Skill revision not found');
+    return;
+  }
+  const result = restoreSkillRevision(req.params.id, revision, {
+    expectedVersion: getExpectedVersion(req),
+    actor: getRevisionActor(req),
+  });
+  if (!result) {
+    failure(res, 404, 'Skill not found');
+    return;
+  }
+  if (result.revisionCreated && result.skill.enabled) broadcastToolListChanged();
+  const visibleGroupIds = await getVisibleGroupIds(found.user);
+  res.json({ success: true, data: presentSkill(result.skill, found.user, visibleGroupIds) });
 });

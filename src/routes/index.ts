@@ -257,10 +257,12 @@ import {
   discoverHostedSkills,
   getHostedSkillShareCandidates,
   importHostedSkill,
+  listHostedSkillRevisions,
   listHostedSkills,
   previewHostedSkillFile,
   publishHostedSkill,
   requireSkillImportAllowed,
+  restoreHostedSkillRevision,
   updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
@@ -961,6 +963,16 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/skills/:id',
     requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
     deleteHostedSkill,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/revisions',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    listHostedSkillRevisions,
+  );
+  authenticatedRouter.post(
+    '/skills/:id/revisions/:revision/restore',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    restoreHostedSkillRevision,
   );
 
   // MCPB upload routes. Admin-only: the handler replaces the code at the
