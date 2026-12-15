@@ -21,8 +21,9 @@ gh pr edit 123 --attach ./desktop.png --attach ./mobile.png
 gh pr comment 123 --attach ./desktop.png --attach ./mobile.png
 ```
 
-## Public documentation formatting
+## Public documentation
 
+- When adding, updating, renaming, or removing a public documentation page, keep the English version under `docs/` and the Chinese version under `docs/zh/` in sync in the same PR. Update the corresponding navigation entries for both languages in `docs/docs.json` when needed.
 - In Markdown and MDX prose, keep each paragraph on one source line and separate paragraphs with a blank line. Do not manually wrap prose to a fixed column width; let the editor or viewer wrap it visually. Preserve intentional line breaks in lists, tables, code blocks, and MDX components.
 - Match the surrounding formatting and apply the same paragraph convention to both English and Chinese documentation. Avoid reformatting unrelated content.
 

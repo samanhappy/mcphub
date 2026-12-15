@@ -1,0 +1,207 @@
+---
+title: '贡献指南'
+description: '报告问题、提出功能建议、编写测试并提交 MCPHub 拉取请求'
+---
+
+## 快速开始
+
+欢迎参与 MCPHub！你可以从修正文档、复现问题、补充测试或实现新功能开始。在 GitHub 上 Fork 仓库，克隆自己的副本，为本次修改创建独立分支。完成修改并测试后，向上游仓库提交拉取请求（PR）。
+
+## 参与方式
+
+### 报告问题
+
+先搜索[已有问题](https://github.com/samanhappy/mcphub/issues)，避免重复提交。创建问题时，请提供能稳定复现故障的最短步骤。可以按下面的格式整理信息。
+
+```markdown
+## 问题描述
+
+## 复现步骤
+
+1. 打开……
+2. 点击……
+3. 观察……
+
+## 预期行为
+
+## 实际行为
+
+## 环境
+
+- 操作系统及版本
+- Node.js 版本
+- MCPHub 版本
+- 浏览器及版本
+
+## 补充信息
+```
+
+提交前请移除配置、日志和截图中的密钥及个人信息。涉及安全漏洞时请使用下文的私密报告渠道。
+
+### 提出功能建议
+
+先查找相似的请求，再使用功能建议模板说明使用场景、现有方案的局限、预期收益和实现成本。涉及重要架构决策时，先提交 RFC 供社区讨论，取得维护者认可后再实施，并将决策记录在 ADR 中。
+
+### 贡献代码
+
+准备好 Node.js、pnpm 和 Git 后，将命令中的 `YOUR_USERNAME` 换成你的 GitHub 用户名。
+
+```bash
+git clone https://github.com/YOUR_USERNAME/mcphub.git
+cd mcphub
+git remote add upstream https://github.com/samanhappy/mcphub.git
+pnpm install
+cp .env.example .env
+pnpm dev
+```
+
+默认使用文件存储。如需使用本地 PostgreSQL，可在启动 MCPHub 前运行以下命令。
+
+```bash
+docker compose -f docker-compose.db.yml up -d postgres
+```
+
+在根目录的 `.env` 中设置 `DB_URL=postgresql://mcphub:mcphub_password@localhost:5432/mcphub`。默认情况下，MCPHub 启动时会初始化数据库结构。更多说明见[开发入门](/zh/development/getting-started)和[数据库配置](/zh/configuration/database-configuration)。
+
+使用能说明改动目的的分支名，例如 `feature/smart-routing-improvements`、`fix/server-startup-error`、`docs/api-reference-update` 或 `refactor/auth-service-cleanup`。
+
+### 贡献文档
+
+欢迎纠正错别字、改进现有指南、补充缺失页面、编写教程和示例，或翻译文档。新增、修改、重命名或删除公共文档时，请在同一 PR 中同步英文和中文页面，并按需更新 `docs/docs.json` 中的双语导航。
+
+## 开发规范
+
+### 代码风格
+
+项目使用 ESLint 和 Prettier。提交前检查差异，避免把无关文件的格式变化带入 PR。
+
+```bash
+pnpm lint
+pnpm lint --fix
+pnpm format
+pnpm backend:build
+pnpm frontend:typecheck
+```
+
+使用明确的 TypeScript 类型描述参数和返回值，避免不必要的 `any`。使用 `async/await` 处理异步调用，捕获异常时记录必要的上下文，确保调用方能获知失败。
+
+```typescript
+interface MCPServerConfig {
+  name: string;
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}
+```
+
+前端优先使用有明确属性类型的 React 函数组件。把服务器 ID 传给启动和停止回调，根据当前状态显示可用操作。测试中可用稳定的 `data-testid` 定位组件。
+
+```tsx
+interface ServerCardProps {
+  server: MCPServer;
+  onStart: (serverId: string) => void;
+  onStop: (serverId: string) => void;
+}
+```
+
+### 测试要求
+
+为变更选择相应的测试，修复缺陷时应覆盖原有的失败场景。
+
+- **单元测试**：隔离数据库和上游服务等依赖，验证服务的返回值、状态变化及错误处理。
+- **集成测试**：通过 HTTP 请求验证接口的状态码、响应内容和持久化结果，测试后清理数据。
+- **端到端测试**：模拟用户操作。例如从控制台添加一个测试服务器，确认它出现在列表中，再点击启动并验证状态变为 `running`。
+
+运行全部测试或单独运行一个测试文件。
+
+```bash
+pnpm test
+pnpm test tests/services/mcpService-headers.test.ts --runInBand
+```
+
+### 提交信息
+
+遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，使用 `类型(可选范围): 简短描述` 格式。
+
+```bash
+git commit -m "feat(auth): add JWT token refresh functionality"
+git commit -m "fix(db): handle connection timeout gracefully"
+git commit -m "docs(api): add examples for server endpoints"
+git commit -m "test(api): add integration tests for server management"
+```
+
+常用类型包括新增功能 `feat`、修复问题 `fix`、文档 `docs`、格式 `style`、重构 `refactor`、测试 `test`、日常维护 `chore`、性能优化 `perf` 和持续集成 `ci`。
+
+## 提交拉取请求
+
+### 提交前检查
+
+在自己的功能分支上同步上游，补齐测试和文档，再运行检查。
+
+```bash
+git fetch upstream
+git rebase upstream/main
+pnpm lint
+pnpm frontend:typecheck
+pnpm test
+pnpm build
+pnpm docs:validate
+```
+
+修改文档时，`pnpm docs:validate` 会检查双语页面与导航，并编译 MDX。只检查单页语法时，可运行 `pnpm docs:validate docs/zh/development/contributing.mdx`。
+
+### PR 描述模板
+
+```markdown
+## 变更说明
+
+说明解决的问题、采用的方案和相关 Issue。
+
+## 变更类型
+
+- [ ] 缺陷修复
+- [ ] 新功能
+- [ ] 不兼容变更
+- [ ] 文档更新
+
+## 验证
+
+- [ ] 单元测试
+- [ ] 集成测试
+- [ ] 端到端测试（如适用）
+- [ ] 手动验证
+
+## 自查
+
+- [ ] 已检查代码风格、复杂逻辑的注释和新增警告
+- [ ] 已同步相关 API 文档、用户指南及 README
+- [ ] 已补充覆盖本次变更的测试，并确认现有测试通过
+
+## 截图与补充说明
+```
+
+界面变更请附上演示实际效果的截图。创建 PR 时可使用 `gh pr create --attach ./screenshot.png`，已有 PR 可使用 `gh pr edit 123 --attach ./screenshot.png`。参见 [GitHub CLI 附件说明](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli)。
+
+### 代码审查
+
+贡献者应及时回应反馈，对不清楚的建议主动提问。审查者应指出具体位置、影响和可行的改进方案，并肯定已经完成的改进。讨论时尊重不同背景和经验，耐心协作，聚焦技术问题。
+
+## 获取帮助
+
+- 查阅[开发入门](/zh/development/getting-started)、[架构概述](/zh/development/architecture)、[API 参考](/zh/api-reference/introduction)和[配置指南](/zh/configuration/mcp-settings)。
+- 使用 GitHub Issues 报告缺陷或提出需求，使用 GitHub Discussions 讨论一般问题。实时交流可通过仓库 README 中的 Discord 链接加入社区。
+- 构建失败时，检查 Node.js 和 pnpm 版本，重新安装依赖并构建。测试失败时，可以用下面的命令启动调试器，再通过 `chrome://inspect` 连接。
+
+```bash
+node --inspect-brk node_modules/jest/bin/jest.js --runInBand tests/services/mcpService-headers.test.ts
+```
+
+数据库模式下，首次启动且数据库中没有用户时，MCPHub 会尝试从 `mcp_settings.json` 导入数据。也可以手动运行 `pnpm exec tsx src/scripts/migrate-to-database.ts`。重置本地数据库会删除卷中的数据，请先确认目标环境并备份。
+
+## 维护者须知
+
+- **版本发布**：创建发布分支，更新版本和变更日志，提交 PR 供审查。合并后为相应提交创建并推送版本标签。
+- **安全问题**：请勿公开提交漏洞细节。通过私密渠道联系维护者，等待回复并协调修复和披露时间。
+- **贡献认可**：合并的提交会计入 GitHub 贡献者记录。重要贡献也可能在发布说明或社区文章中介绍。
+
+感谢你为 MCPHub 所做的贡献！
