@@ -193,6 +193,43 @@ describe('server log context', () => {
     expect(failures.sort()).toEqual(['a', 'b']);
   });
 
+  it.each([
+    [
+      'an invalid transport URL',
+      { type: 'sse', url: 'not a url' },
+      'Failed to create transport for server',
+    ],
+    ['a GraphQL client', { type: 'graphql', graphql: {} }, 'Failed to initialize GraphQL server'],
+    [
+      'an OpenAPI client',
+      { type: 'openapi', openapi: { schema: { openapi: '3.0.0' } } },
+      'Failed to initialize OpenAPI server',
+    ],
+    [
+      'a missing OpenAPI specification',
+      { type: 'openapi', openapi: {} },
+      "Skipping OpenAPI server 'broken': missing OpenAPI specification URL or schema",
+    ],
+  ])('attributes a startup failure before connect(): %s', async (_label, conf, expected) => {
+    mockServerDao.findAll.mockResolvedValue([{ name: 'broken', enabled: true, ...conf }]);
+    // tests/setup.ts stubs console.error and console.warn, so read the context
+    // at the logger.
+    const failures: Array<[unknown, string | undefined]> = [];
+    const record = (message: unknown) => {
+      failures.push([message, getServerLogContext()]);
+    };
+    const spies = [
+      jest.spyOn(logger, 'error').mockImplementation(record),
+      jest.spyOn(logger, 'warn').mockImplementation(record),
+    ];
+
+    await initializeClientsFromSettings(true);
+    spies.forEach((spy) => spy.mockRestore());
+
+    expect(mockClientConnect).not.toHaveBeenCalled();
+    expect(failures).toEqual([[expected, 'broken']]);
+  });
+
   it('attributes upstream stderr to its server whatever context delivers the chunk', async () => {
     mockClientConnect.mockResolvedValue(undefined);
 

@@ -3074,10 +3074,12 @@ const initializeClientsForPass = async (
           });
           continue;
         } catch (error) {
-          logger.error('Failed to initialize GraphQL server', {
-            serverName: name,
-            error: summarizeErrorForLogging(error),
-          });
+          withServerLogContext(name, () =>
+            logger.error('Failed to initialize GraphQL server', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            }),
+          );
 
           serverInfo.status = 'disconnected';
           serverInfo.error = `Failed to initialize GraphQL server: ${formatErrorForLogging(error)}`;
@@ -3087,8 +3089,10 @@ const initializeClientsForPass = async (
       if (expandedConf.type === 'openapi') {
         // Handle OpenAPI type servers
         if (!expandedConf.openapi?.url && !expandedConf.openapi?.schema) {
-          logger.warn(
-            `Skipping OpenAPI server '${name}': missing OpenAPI specification URL or schema`,
+          withServerLogContext(name, () =>
+            logger.warn(
+              `Skipping OpenAPI server '${name}': missing OpenAPI specification URL or schema`,
+            ),
           );
           nextServerInfos.push({
             name,
@@ -3191,10 +3195,12 @@ const initializeClientsForPass = async (
           });
           continue;
         } catch (error) {
-          logger.error('Failed to initialize OpenAPI server', {
-            serverName: name,
-            error: summarizeErrorForLogging(error),
-          });
+          withServerLogContext(name, () =>
+            logger.error('Failed to initialize OpenAPI server', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            }),
+          );
 
           // Update the already pushed server info with error status
           serverInfo.status = 'disconnected';
@@ -3213,10 +3219,12 @@ const initializeClientsForPass = async (
           // rejected by assertSafeUrl, say) would drop every server from
           // getServersInfo and leave the whole fleet reporting 'connecting'.
           // The OpenAPI branch above already isolates its failures this way.
-          logger.error('Failed to create transport for server', {
-            serverName: name,
-            error: summarizeErrorForLogging(error),
-          });
+          withServerLogContext(name, () =>
+            logger.error('Failed to create transport for server', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            }),
+          );
           nextServerInfos.push({
             name,
             owner: expandedConf.owner,
