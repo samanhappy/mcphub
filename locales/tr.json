@@ -85,6 +85,7 @@
     "closeButton": "Kapat",
     "noServers": "Kullanılabilir MCP sunucusu yok",
     "loading": "Yükleniyor...",
+    "logoutFailed": "Çıkış doğrulanamadı. Lütfen tekrar deneyin.",
     "logout": "Çıkış Yap",
     "profile": "Profil",
     "changePassword": "Şifre Değiştir",
