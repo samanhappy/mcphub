@@ -26,6 +26,23 @@ interface Props {
   onDirtyChange: (section: string, dirty: boolean) => void;
 }
 
+function isHttpsOrigin(origin: string) {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && url.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+function callbackRows(settings?: McpEventsSettings) {
+  if (!settings) return [];
+  return settings.callbackOrigins.map((origin) => ({
+    origin,
+    chatgpt: settings.chatgptCallbackOrigins.includes(origin),
+  }));
+}
+
 const section = 'mcp-events';
 const endpoint = '/mcp-events';
 
@@ -36,16 +53,22 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const [draft, setDraft] = useState<McpEventsSettings>();
   const [query, setQuery] = useState('');
   const [configuredOnly, setConfiguredOnly] = useState(false);
-  const [origins, setOrigins] = useState('');
-  const [chatgptOrigins, setChatgptOrigins] = useState('');
+  const [rows, setRows] = useState(() => callbackRows());
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const dirty = Boolean(
-    draft &&
-      (draft !== data?.settings ||
-        origins !== draft.callbackOrigins.join('\n') ||
-        chatgptOrigins !== draft.chatgptCallbackOrigins.join('\n')),
-  );
+  const savedRows = callbackRows(data?.settings);
+  const dirty =
+    draft !== data?.settings ||
+    rows.length !== savedRows.length ||
+    rows.some(
+      ({ origin, chatgpt }, i) =>
+        origin !== savedRows[i].origin || chatgpt !== savedRows[i].chatgpt,
+    );
+  const origins = rows.map((row) => row.origin.trim());
+  const duplicate = new Set(origins).size !== origins.length;
+  const invalid = origins.map((origin) => !isHttpsOrigin(origin));
+  const updateRow = (index: number, changes: Partial<(typeof rows)[number]>) =>
+    setRows(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)));
 
   const load = useCallback(async () => {
     const response = await apiGet<{ success: boolean; data?: EventsManagement }>(endpoint);
@@ -53,8 +76,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     if (!response.success || !response.data) return;
     setData(response.data);
     setDraft(response.data.settings);
-    setOrigins(response.data.settings?.callbackOrigins.join('\n') ?? '');
-    setChatgptOrigins(response.data.settings?.chatgptCallbackOrigins.join('\n') ?? '');
+    setRows(callbackRows(response.data.settings));
   }, []);
 
   useEffect(() => {
@@ -71,8 +93,8 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     try {
       const response = await apiPut<{ success: boolean; message?: string }>(endpoint, {
         ...draft,
-        callbackOrigins: [...new Set(origins.split(/\s+/).filter(Boolean))],
-        chatgptCallbackOrigins: [...new Set(chatgptOrigins.split(/\s+/).filter(Boolean))],
+        callbackOrigins: origins,
+        chatgptCallbackOrigins: origins.filter((_, i) => rows[i].chatgpt),
       });
       if (!response.success) {
         showToast(response.message ?? t('settings.mcpEvents.saveFailed'), 'error');
@@ -289,34 +311,61 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
               ))}
             </div>
           </fieldset>
-          <SettingsRow
-            label={t('settings.mcpEvents.callbackOrigins')}
-            htmlFor="events-callback-origins"
-            description={t('settings.mcpEvents.callbackOriginsHelp')}
-          >
-            <textarea
-              id="events-callback-origins"
-              rows={3}
-              className="hub-input w-full"
-              value={origins}
-              disabled={busy}
-              onChange={(event) => setOrigins(event.target.value)}
-            />
-          </SettingsRow>
-          <SettingsRow
-            label={t('settings.mcpEvents.chatgptCallbackOrigins')}
-            htmlFor="events-chatgpt-callback-origins"
-            description={t('settings.mcpEvents.chatgptCallbackOriginsHelp')}
-          >
-            <textarea
-              id="events-chatgpt-callback-origins"
-              rows={2}
-              className="hub-input w-full"
-              value={chatgptOrigins}
-              disabled={busy}
-              onChange={(event) => setChatgptOrigins(event.target.value)}
-            />
-          </SettingsRow>
+          <fieldset className="min-w-0 space-y-2" disabled={busy}>
+            <legend className="text-sm font-medium">
+              {t('settings.mcpEvents.callbackOrigins')}
+            </legend>
+            <p id="events-origin-help" className="text-xs text-[var(--hub-ink-3)]">
+              {t('settings.mcpEvents.callbackOriginsHelp')}
+            </p>
+            {rows.map((row, i) => (
+              <div
+                key={i}
+                className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              >
+                <input
+                  className="hub-input col-span-2 min-w-0 w-full sm:col-span-1 aria-invalid:ring-1 aria-invalid:ring-red-500"
+                  aria-invalid={invalid[i] || origins.indexOf(origins[i]) !== i}
+                  aria-describedby="events-origin-help"
+                  aria-label={t('settings.mcpEvents.callbackOrigins') + ' ' + (i + 1)}
+                  type="url"
+                  placeholder="https://hooks.example.org"
+                  value={row.origin}
+                  onChange={(event) => updateRow(i, { origin: event.target.value })}
+                />
+                <select
+                  className="hub-input"
+                  aria-label={t('settings.mcpEvents.compatibility') + ' ' + (i + 1)}
+                  value={row.chatgpt ? 'chatgpt' : 'standard'}
+                  onChange={(event) => updateRow(i, { chatgpt: event.target.value === 'chatgpt' })}
+                >
+                  <option value="standard">{t('settings.mcpEvents.standardMcp')}</option>
+                  <option value="chatgpt">ChatGPT</option>
+                </select>
+                <button
+                  type="button"
+                  className="hub-btn"
+                  aria-label={t('common.remove') + ' ' + (row.origin || i + 1)}
+                  onClick={() => setRows(rows.filter((_, index) => index !== i))}
+                >
+                  {t('common.remove')}
+                </button>
+              </div>
+            ))}
+            {duplicate && (
+              <p role="alert" className="text-sm">
+                {t('settings.mcpEvents.duplicateOrigin')}
+              </p>
+            )}
+            <button
+              type="button"
+              className="hub-btn"
+              disabled={rows.length >= 100}
+              onClick={() => setRows([...rows, { origin: '', chatgpt: false }])}
+            >
+              {t('settings.mcpEvents.addOrigin')}
+            </button>
+          </fieldset>
           <SettingsRow label={t('settings.mcpEvents.maxLifetime')} htmlFor="events-max-lifetime">
             <input
               id="events-max-lifetime"
@@ -335,11 +384,11 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
           <SettingsSaveBar
             dirty={dirty}
             saving={busy}
+            saveDisabled={invalid.some(Boolean) || duplicate}
             onSave={() => void save()}
             onDiscard={() => {
               setDraft(data.settings);
-              setOrigins(data.settings?.callbackOrigins.join('\n') ?? '');
-              setChatgptOrigins(data.settings?.chatgptCallbackOrigins.join('\n') ?? '');
+              setRows(callbackRows(data.settings));
             }}
           />
         </div>
