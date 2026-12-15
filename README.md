@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-English | [Français](README.fr.md) | [中文版](README.zh.md)
+English | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md)
 
 MCPHub provides a unified control point between AI clients and MCP servers. Connect local and remote MCP servers once, organize and route their capabilities through stable endpoints, control access with authentication, scoped credentials, and per-user visibility, and operate everything with centralized logs, activity tracking, and health monitoring.
 
@@ -22,6 +22,7 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 - **Website**: [mcphub.app](https://www.mcphub.app/)
 - **Documentation**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Demo Environment**: [demo.mcphub.app](https://demo.mcphub.app/)
+- **Enterprise**: [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 Features
 
@@ -60,7 +61,7 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 ### Prerequisites
 
 - **Docker** (recommended) — the fastest way to run MCPHub; all commands below use it
-- **Node.js** `>=22.0.0` and **pnpm** `10.12.4` — only needed to run from source or develop locally (see [Local Development](#local-development))
+- **Node.js** `>=22.0.0` and **pnpm** `10.34.9` — only needed to run from source or develop locally (see [Local Development](#local-development))
 
 ### Start with Docker
 
@@ -105,6 +106,8 @@ Two image variants are published under `samanhappy/mcphub`:
 - **`latest-full`** — the extended image. Adds Rust toolchain (Cargo/rustc), Docker Engine, and Playwright browsers (Chrome + Firefox, amd64 only). Use this for Rust-based servers or container-in-container workflows. Larger download.
 
 See [Docker Setup](https://docs.mcphub.app/configuration/docker-setup) for build options and Docker-in-Docker configuration.
+
+[Self-host on a VPS with Docker Compose and Caddy (Simafri guide)](https://www.simafri.com/en/guides/self-host-mcphub/): a step-by-step walkthrough that sets `ADMIN_PASSWORD`, `JWT_SECRET` and `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` before the first start, serves HTTPS through Caddy, and covers backups and upgrades.
 
 ### One-Click Deploy
 
@@ -183,14 +186,15 @@ Local development uses `admin` / `admin123` and stores its writable settings cop
 - **Auth**: JWT + bcrypt for local accounts, with optional passkeys (WebAuthn); bearer keys; built-in OAuth 2.0 server (`@node-oauth/oauth2-server`); optional Better Auth for GitHub/Google login
 - **Protocol**: Model Context Protocol SDK
 
-## 🏢 Production Support
+## 🏢 MCPHub Enterprise
 
-Running MCPHub in production?
+You can freely deploy and use the open-source edition of MCPHub. MCPHub Enterprise adds features for teams that need finer control over administration and integration with corporate identity providers.
 
-Work directly with the maintainer on production architecture, OAuth/OIDC,
-identity and access control, credential management, audit, Kubernetes, and HA readiness.
+- **Role-based access control (RBAC)** — Assign administrative permissions based on team responsibilities.
+- **Identity integration** — Use token exchange to access downstream services on behalf of users.
+- **Commercial support** — Contact the maintainer for technical support, deployment guidance, or a separate quote for custom development.
 
-[Discuss a production pilot →](https://www.mcphub.app/pricing)
+[Explore MCPHub Enterprise →](https://www.mcphub.app/pricing) · [View the product roadmap →](https://www.mcphub.app/roadmap)
 
 ## 👥 Contributing
 

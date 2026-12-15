@@ -1,3 +1,4 @@
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   recordUpstreamList,
   clearUpstreamLists,
@@ -100,6 +101,61 @@ export class LegacyMcpClient extends Client {
     } as T;
   }
 
+  // The SDK's listen() handles core subscriptions only. Keep Events requests
+  // outside the ordinary request timeout and correlate them on the same transport.
+  private readonly eventStreams = new Map<
+    string,
+    {
+      receive: (method: string, params: Record<string, unknown>) => void;
+      finish: (error?: unknown) => void;
+    }
+  >();
+
+  openEventStream(
+    params: Record<string, unknown>,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+    receive: (method: string, params: Record<string, unknown>) => void,
+  ): Promise<void> {
+    const transport = this.transport;
+    if (!transport || this.getProtocolEra() !== 'modern') throw new Error('Events unavailable');
+    signal.throwIfAborted();
+    const id = crypto.randomUUID();
+    return new Promise((resolve, reject) => {
+      const finish = (error?: unknown) => {
+        if (!this.eventStreams.delete(id)) return;
+        signal.removeEventListener('abort', cancel);
+        if (error) reject(error);
+        else resolve();
+      };
+      const cancel = () => {
+        finish();
+        if (this.transport === transport && transport instanceof StdioClientTransport) {
+          void transport
+            .send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } })
+            .catch(() => {});
+        }
+      };
+      this.eventStreams.set(id, { receive, finish });
+      signal.addEventListener('abort', cancel, { once: true });
+      void transport
+        .send(
+          {
+            jsonrpc: '2.0',
+            id,
+            method: 'events/stream',
+            params: { ...params, _meta: { ...this._outboundMetaEnvelope() } },
+          },
+          {
+            headers,
+            requestSignal: signal,
+            onRequestStreamEnd: () => finish(new Error('Event stream disconnected')),
+          },
+        )
+        .catch(finish);
+    });
+  }
+
   private attachCacheHintAdapter(transport: TransportLike): void {
     const hadOwnSend = Object.prototype.hasOwnProperty.call(transport, 'send');
     const previousSend = transport.send;
@@ -126,11 +182,37 @@ export class LegacyMcpClient extends Client {
     };
 
     const wrappedOnMessage: NonNullable<TransportLike['onmessage']> = (message, extra) => {
+      if (
+        'method' in message &&
+        message.method.startsWith('notifications/events/') &&
+        !('id' in message)
+      ) {
+        const meta = message.params?._meta;
+        const id = isPlainObject(meta) && meta['io.modelcontextprotocol/subscriptionId'];
+        if (typeof id === 'string' && this.eventStreams.has(id)) {
+          this.eventStreams.get(id)!.receive(message.method, message.params ?? {});
+          return;
+        }
+      }
+      if (
+        !('method' in message) &&
+        typeof message.id === 'string' &&
+        this.eventStreams.has(message.id)
+      ) {
+        this.eventStreams
+          .get(message.id)!
+          .finish('error' in message ? new Error('Event stream rejected') : undefined);
+        return;
+      }
       previousOnMessage?.(this.applyModernCacheHintDefaults(message), extra);
     };
 
+    const closeEventStreams = () => {
+      for (const stream of this.eventStreams.values()) stream.finish(new Error('Transport closed'));
+    };
     const wrappedOnClose: NonNullable<TransportLike['onclose']> = () => {
       this.pendingCacheableIds.clear();
+      closeEventStreams();
       previousOnClose?.();
     };
 
@@ -139,6 +221,7 @@ export class LegacyMcpClient extends Client {
     transport.onclose = wrappedOnClose;
 
     this.detachCacheHintAdapter = () => {
+      closeEventStreams();
       this.pendingCacheableIds.clear();
       if (transport.send === wrappedSend) {
         if (hadOwnSend) transport.send = previousSend;

@@ -164,8 +164,10 @@ jest.mock('../../src/config/index.js', () => ({
   },
 }));
 
+import { Client } from '@modelcontextprotocol/client';
 import * as mcpService from '../../src/services/mcpService.js';
 import { getDataService } from '../../src/services/services.js';
+import { mcpEventBus } from '../../src/services/mcpEventBus.js';
 
 const ON_DEMAND_CONFIG = {
   name: 'demo',
@@ -308,6 +310,72 @@ describe('startOnDemand lifecycle', () => {
       jest.clearAllTimers();
       jest.useRealTimers();
     }
+  });
+
+  describe('when the child exits on its own', () => {
+    const createClient = () => ({
+      ...mockClient,
+      close: jest.fn(),
+      callTool: jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'pong' }] }),
+      onclose: undefined as (() => void) | undefined,
+    });
+    // What the SDK client does once the child is gone.
+    const exit = (client: ReturnType<typeof createClient>) => {
+      client.callTool.mockRejectedValue(new Error('Not connected'));
+      client.onclose?.();
+    };
+    const call = () =>
+      mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      );
+    let clients: ReturnType<typeof createClient>[];
+    let serverInfo: any;
+
+    beforeEach(() => {
+      clients = [];
+      (Client as unknown as jest.Mock).mockImplementation(() => {
+        clients.push(createClient());
+        return clients[clients.length - 1];
+      });
+      serverInfo = createSleepingServerInfo();
+      mcpService.setServerInfosForTest([serverInfo]);
+    });
+
+    afterEach(() => {
+      mcpService.closeServer('demo');
+      (Client as unknown as jest.Mock).mockImplementation(() => mockClient);
+    });
+
+    it('starts a new child on the next call', async () => {
+      await call();
+      exit(clients[0]);
+
+      const result = await call();
+
+      expect(result.content[0].text).toBe('pong');
+      expect(clients).toHaveLength(2);
+      expect(serverInfo.client).toBe(clients[1]);
+    });
+
+    it('shares one new child between calls and ignores a late close of the old one', async () => {
+      await call();
+      const lateClose = clients[0].onclose;
+      exit(clients[0]);
+
+      const connected = deferred<void>();
+      mockConnect.mockReturnValue(connected.promise);
+      const calls = [call(), call()];
+      await new Promise((resolve) => setImmediate(resolve));
+      connected.resolve();
+      const results = await Promise.all(calls);
+      lateClose?.();
+
+      expect(results.map((result) => result.content[0].text)).toEqual(['pong', 'pong']);
+      expect(clients).toHaveLength(2);
+      expect(clients[1].close).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+    });
   });
 
   it('does not treat a reconnected on-demand runtime as ready', async () => {
@@ -952,6 +1020,28 @@ describe('startOnDemand lifecycle', () => {
       expect(
         JSON.parse(fs.readFileSync(`${settingsPath}.capabilities.json`, 'utf8'))[0].tools,
       ).toEqual([]);
+    });
+
+    it('does not announce an unchanged tool list after a failed call', async () => {
+      await mcpService.initializeClientsFromSettings(false, 'demo');
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'awake' },
+      );
+      mockListTools.mockClear();
+      mockCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'boom' }], isError: true });
+      const publish = jest.spyOn(mcpEventBus, 'publish');
+      try {
+        const result = await mcpService.handleCallToolRequest(
+          { params: { name: 'demo::ping', arguments: {} } },
+          { sessionId: 'tool-error' },
+        );
+        expect(result.isError).toBe(true);
+        expect(mockListTools).toHaveBeenCalledTimes(1);
+        expect(publish).not.toHaveBeenCalledWith({ kind: 'tools_list_changed' });
+      } finally {
+        publish.mockRestore();
+      }
     });
   });
 

@@ -63,6 +63,7 @@
     "installCount": "Installations : {{formatted}}",
     "title": "Compétences",
     "import": "Importer une compétence",
+    "replaceHelp": "Importer une Skill portant le même nom qu’une Skill que vous pouvez modifier la remplace immédiatement, y compris le contenu publié. Les fichiers absents de la nouvelle importation sont supprimés. Les paramètres de publication sont conservés.",
     "source": "Source",
     "directory": "Dossier local",
     "archive": "Archive zip",
@@ -534,7 +535,11 @@
     "oauthRequired": "OAuth requis",
     "clickToAuthorize": "Cliquez pour autoriser avec OAuth",
     "oauthWindowOpened": "Fenêtre d'autorisation OAuth ouverte. Veuillez compléter l'autorisation.",
-    "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth."
+    "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth.",
+    "oauthAuthorizeError": "Impossible d'obtenir un lien d'autorisation OAuth. Réessayez ou rechargez le serveur.",
+    "oauthAlreadyConnected": "Ce serveur est déjà connecté ; aucune autorisation n'est nécessaire.",
+    "oauthPopupBlocked": "Votre navigateur a bloqué la fenêtre OAuth. Autorisez les fenêtres pop-up pour ce site et cliquez de nouveau sur Autoriser.",
+    "oauthAskManager": "Le lien d'autorisation de ce serveur a expiré. Demandez à une personne qui gère le serveur de l'autoriser."
   },
   "errors": {
     "failedToUpdateRoutingConfig": "Échec de la mise à jour de la configuration de routage",
@@ -732,7 +737,9 @@
       "disabledServers": "Désactivés",
       "offlineServers": "Hors ligne",
       "connectingServers": "En connexion",
-      "recentServers": "Serveurs récents"
+      "recentServers": "Serveurs récents",
+      "endpoints": "Points de terminaison MCP",
+      "endpointsHint": "Utilisez ces URL dans Claude Desktop, Cursor ou tout autre client MCP"
     },
     "servers": {
       "title": "Gestion des serveurs"
@@ -1148,7 +1155,9 @@
       "modeDirect": "Livraison directe de confiance",
       "modeRelay": "Relayer via MCPHub",
       "title": "Événements MCP",
-      "description": "Gérez la livraison par webhook et les abonnements aux événements.",
+      "streamServers": "Flux d’événements par serveur",
+      "push": "Flux continu",
+      "description": "Gérez les flux d’événements, les webhooks et les abonnements.",
       "enabled": "Activer les événements MCP",
       "authorizationUrl": "URL de vérification des droits de livraison",
       "trustedServers": "Livraison des webhooks par serveur",
@@ -1847,7 +1856,7 @@
     "serverNotFoundMessage": "Impossible de trouver le serveur associé à cette demande d'autorisation.",
     "sessionExpiredMessage": "La session d'autorisation a peut-être expiré. Veuillez réessayer l'autorisation.",
     "linkExpired": "Lien d'autorisation expiré",
-    "linkExpiredMessage": "Ce lien d'autorisation a expiré. Veuillez reconnecter le serveur puis vous autoriser à nouveau.",
+    "linkExpiredMessage": "Ce lien d'autorisation a expiré. Revenez au tableau de bord et cliquez de nouveau sur Autoriser pour obtenir un nouveau lien.",
     "authorizationSuccessful": "Autorisation réussie",
     "server": "Serveur",
     "status": "État",

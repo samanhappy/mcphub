@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | Français | [中文版](README.zh.md)
+[English](README.md) | Français | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md)
 
 MCPHub offre une manière unifiée de connecter et de gérer plusieurs serveurs MCP, de les organiser en groupes, de contrôler les accès et d'exposer des points de terminaison MCP stables aux clients tels que Claude Code, Cursor, Cherry Studio, OpenWebUI et autres applications compatibles MCP.
 
@@ -20,6 +20,7 @@ MCPHub offre une manière unifiée de connecter et de gérer plusieurs serveurs 
 - **Site web** : [mcphub.app](https://www.mcphub.app/)
 - **Documentation** : [docs.mcphub.app](https://docs.mcphub.app/)
 - **Environnement de démo** : [demo.mcphub.app](https://demo.mcphub.app/)
+- **Édition entreprise** : [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 Fonctionnalités
 
@@ -57,7 +58,7 @@ MCPHub offre une manière unifiée de connecter et de gérer plusieurs serveurs 
 ### Prérequis
 
 - **Docker** (recommandé) — le moyen le plus rapide d'exécuter MCPHub ; toutes les commandes ci-dessous l'utilisent
-- **Node.js** `>=22.0.0` et **pnpm** `10.12.4` — uniquement pour exécuter depuis les sources ou développer localement (voir [Développement local](#développement-local))
+- **Node.js** `>=22.0.0` et **pnpm** `10.34.9` — uniquement pour exécuter depuis les sources ou développer localement (voir [Développement local](#développement-local))
 
 ### Démarrer avec Docker
 
@@ -169,6 +170,16 @@ Le développement local utilise `admin` / `admin123` et stocke sa copie de confi
 - **Stockage** : `mcp_settings.json` (par défaut) ; PostgreSQL via TypeORM avec pgvector pour le Smart Routing
 - **Authentification** : JWT + bcrypt pour les comptes locaux, avec clés d'accès (WebAuthn) optionnelles ; bearer keys ; serveur OAuth 2.0 intégré (`@node-oauth/oauth2-server`) ; Better Auth optionnel pour GitHub/Google
 - **Protocole** : Model Context Protocol SDK
+
+## 🏢 MCPHub Enterprise
+
+Vous pouvez déployer et utiliser librement la version open source de MCPHub. MCPHub Enterprise s’adresse aux équipes qui souhaitent affiner les droits d’administration ou intégrer leur fournisseur d’identité.
+
+- **Contrôle d’accès par rôle (RBAC)** — Attribuez les droits d’administration selon les responsabilités de chaque membre.
+- **Fédération d’identités** — Accédez aux services en aval au nom des utilisateurs grâce à l’échange de jetons.
+- **Assistance commerciale** — Contactez le responsable du projet pour une assistance technique, des conseils de déploiement ou un devis distinct pour un développement sur mesure.
+
+[Découvrir MCPHub Enterprise →](https://www.mcphub.app/pricing) · [Consulter la feuille de route →](https://www.mcphub.app/roadmap)
 
 ## 👥 Contribuer
 

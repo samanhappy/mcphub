@@ -50,7 +50,7 @@ pnpmfileChecksum: sha256-3bo+X3m9acxXSC0vVE085iGfn+vmN/CIgtnT24S01fc=
 
 patchedDependencies:
   '@modelcontextprotocol/client@2.1.0':
-    hash: 079c63400aa7d0a113255c26cee3b9b6239327d2bb468e1930f871a1e31b57be
+    hash: d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a
     path: patches/@modelcontextprotocol__client@2.1.0.patch
 
 importers:
@@ -71,7 +71,7 @@ importers:
         version: 0.32.0
       '@modelcontextprotocol/client':
         specifier: 2.1.0
-        version: 2.1.0(patch_hash=079c63400aa7d0a113255c26cee3b9b6239327d2bb468e1930f871a1e31b57be)
+        version: 2.1.0(patch_hash=d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a)
       '@modelcontextprotocol/node':
         specifier: ^2.1.0
         version: 2.1.0(@modelcontextprotocol/server@2.3.0)(hono@4.13.16)
@@ -6627,7 +6627,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modelcontextprotocol/client@2.1.0(patch_hash=079c63400aa7d0a113255c26cee3b9b6239327d2bb468e1930f871a1e31b57be)':
+  '@modelcontextprotocol/client@2.1.0(patch_hash=d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a)':
     dependencies:
       '@modelcontextprotocol/core': 2.1.0
       cross-spawn: 7.0.6

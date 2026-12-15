@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | 日本語
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | 日本語 | [Русский](README.ru.md)
 
 MCPHub は、AI クライアントと MCP サーバーのあいだに統一されたコントロールポイントを提供します。ローカル／リモートの MCP サーバーを一度つなげば、その機能を安定したエンドポイント経由で整理・ルーティングでき、認証、スコープ付きクレデンシャル、ユーザーごとの表示制御でアクセスを管理し、集約されたログ、アクティビティ追跡、ヘルスモニタリングで全体を運用できます。
 
@@ -22,6 +22,7 @@ Claude Code、Cursor、Cherry Studio、OpenWebUI、その他 MCP 互換アプリ
 - **ウェブサイト**: [mcphub.app](https://www.mcphub.app/)
 - **ドキュメント**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **デモ環境**: [demo.mcphub.app](https://demo.mcphub.app/)
+- **エンタープライズ版**: [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 機能
 
@@ -60,7 +61,7 @@ Claude Code、Cursor、Cherry Studio、OpenWebUI、その他 MCP 互換アプリ
 ### 前提条件
 
 - **Docker**（推奨）— MCPHub を動かす最速の方法。以下のコマンドはすべて Docker を使う
-- **Node.js** `>=22.0.0` と **pnpm** `10.12.4` — ソースから実行する場合、またはローカル開発の場合のみ必要（[ローカル開発](#local-development) を参照）
+- **Node.js** `>=22.0.0` と **pnpm** `10.34.9` — ソースから実行する場合、またはローカル開発の場合のみ必要（[ローカル開発](#local-development) を参照）
 
 ### Docker で始める
 
@@ -183,13 +184,15 @@ pnpm dev
 - **認証**: ローカルアカウント向け JWT + bcrypt、任意でパスキー（WebAuthn）。ベアラーキー。組み込み OAuth 2.0 サーバー（`@node-oauth/oauth2-server`）。GitHub/Google ログイン向けに Better Auth（任意）
 - **プロトコル**: Model Context Protocol SDK
 
-## 🏢 本番サポート
+## 🏢 MCPHub Enterprise
 
-MCPHub を本番で運用していますか？
+オープンソース版の MCPHub は自由にデプロイして利用できます。管理権限を細かく設定したいチームや、社内の認証基盤と連携したいチーム向けに MCPHub Enterprise を提供しています。
 
-本番アーキテクチャ、OAuth/OIDC、アイデンティティとアクセス制御、クレデンシャル管理、監査、Kubernetes、HA 対応について、メンテナーと直接相談できます。
+- **ロールベースのアクセス制御（RBAC）** — メンバーの担当業務に応じて管理権限を割り当てます。
+- **ID 連携** — トークン交換により、ユーザーに代わって下流サービスにアクセスできます。
+- **商用サポート** — 技術サポートや導入についてメンテナーに相談できます。カスタム開発は別途お見積もりします。
 
-[本番パイロットについて相談する →](https://www.mcphub.app/pricing)
+[MCPHub Enterprise の詳細を見る →](https://www.mcphub.app/pricing) · [製品ロードマップを見る →](https://www.mcphub.app/roadmap)
 
 ## 👥 コントリビューション
 

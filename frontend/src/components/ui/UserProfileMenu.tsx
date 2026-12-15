@@ -222,7 +222,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
           aria-label={t('nav.account')}
           onKeyDown={handleMenuKeyDown}
           className={[
-            'absolute bottom-full left-0 mb-1.5 z-50 rounded-lg border border-[var(--hub-line)]',
+            'absolute bottom-full start-0 mb-1.5 z-50 rounded-lg border border-[var(--hub-line)]',
             'bg-[var(--hub-surface)] p-1 shadow-lg',
             collapsed ? 'w-[220px]' : 'w-full min-w-[216px]',
           ].join(' ')}
@@ -268,7 +268,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
             <span className="truncate">{t('about.title')}</span>
             {showNewVersionInfo && (
               <span
-                className="ml-auto block h-2 w-2 shrink-0 rounded-full"
+                className="ms-auto block h-2 w-2 shrink-0 rounded-full"
                 style={{ background: 'var(--hub-err)' }}
               />
             )}

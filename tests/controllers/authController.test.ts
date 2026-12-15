@@ -91,6 +91,21 @@ describe('authController.register', () => {
   beforeEach(() => {
     getBetterAuthRuntimeConfigMock.mockResolvedValue({ disablePasswordLogin: false });
   });
+  it.each(['.', '..', 'a/b', 'a?b', 'a#b', 123])(
+    'rejects invalid registration username %j',
+    async (username) => {
+      createUserMock.mockClear();
+      const req = {
+        body: { username, password: 'secret123' },
+        t: (value: string) => value,
+      } as unknown as Request;
+      const status = jest.fn(() => ({ json: jest.fn() }));
+      await register(req, { status } as unknown as Response);
+      expect(status).toHaveBeenCalledWith(400);
+      expect(createUserMock).not.toHaveBeenCalled();
+    },
+  );
+
   it('forces self-registration to create a non-admin user', async () => {
     createUserMock.mockResolvedValue({
       username: 'alice',

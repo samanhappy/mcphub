@@ -80,7 +80,10 @@ jest.mock('../../src/services/mcpService.js', () => ({
 
 import { disconnectUpstreamOAuth } from '../../src/services/upstreamOAuthDisconnectService.js';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
-import { refreshSharedOAuthAfterReload } from '../../src/services/sharedOAuthFlowService.js';
+import {
+  getOrStartSharedOAuthAuthorization,
+  refreshSharedOAuthAfterReload,
+} from '../../src/services/sharedOAuthFlowService.js';
 
 describe('Shared OAuth disconnect integration (unauthenticated upstream connect)', () => {
   const resourceUrl = 'https://sheets.googleapis.com/mcp';
@@ -312,6 +315,56 @@ describe('Shared OAuth disconnect integration (unauthenticated upstream connect)
 
     const persisted = storedServers.get('reload-sheets')!;
     expect(persisted.oauth?.pendingAuthorization?.state).toBe(info.oauth!.state);
+    expect(persisted.oauth?.pendingAuthorization?.codeVerifier).not.toBe('expired-verifier');
+  });
+
+  it('starts explicit authorization from Authorize when the refresh reconnect connects anonymously (#1682)', async () => {
+    const expiredUrl = `${issuer}/o/oauth2/v2/auth?state=expired-state`;
+    const initialConfig: ServerConfig = {
+      type: 'streamable-http',
+      url: resourceUrl,
+      owner: 'admin',
+      oauth: {
+        clientId: 'google-client-id',
+        clientSecret: 'google-client-secret',
+        pendingAuthorization: {
+          authorizationUrl: expiredUrl,
+          state: 'expired-state',
+          codeVerifier: 'expired-verifier',
+          createdAt: Date.now() - 20 * 60 * 1000,
+        },
+      },
+    };
+    storedServers.set('authorize-sheets', initialConfig);
+    runtimeServers.set('authorize-sheets', {
+      name: 'authorize-sheets',
+      status: 'oauth_required',
+      tools: [],
+      prompts: [],
+      resources: [],
+      createTime: Date.now(),
+      config: structuredClone(initialConfig),
+      oauth: { authorizationUrl: expiredUrl, state: 'expired-state' },
+    });
+
+    // reconnectServer (mocked above) connects without credentials and publishes
+    // no URL, as an upstream that allows an anonymous handshake does.
+    const result = await getOrStartSharedOAuthAuthorization('authorize-sheets');
+
+    const info = runtimeServers.get('authorize-sheets')!;
+    expect(info.status).toBe('oauth_required');
+    expect(info.oauth?.state).toBeDefined();
+    expect(info.oauth?.state).not.toBe('expired-state');
+    expect(result).toMatchObject({
+      status: 'authorization_required',
+      authorizationUrl: info.oauth!.authorizationUrl,
+    });
+    const authUrl = new URL(info.oauth!.authorizationUrl!);
+    expect(authUrl.searchParams.get('state')).toBe(info.oauth!.state);
+
+    const persisted = storedServers.get('authorize-sheets')!;
+    expect(persisted.oauth?.pendingAuthorization?.state).toBe(info.oauth!.state);
+    expect(persisted.oauth?.pendingAuthorization?.codeVerifier).toBeTruthy();
     expect(persisted.oauth?.pendingAuthorization?.codeVerifier).not.toBe('expired-verifier');
   });
 

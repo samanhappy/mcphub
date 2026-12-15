@@ -12,7 +12,9 @@ export const withMcpEventNameHeader =
     const headers = new Headers(init?.headers);
     const method = headers.get('mcp-method');
     if (
-      (method !== 'events/subscribe' && method !== 'events/unsubscribe') ||
+      (method !== 'events/stream' &&
+        method !== 'events/subscribe' &&
+        method !== 'events/unsubscribe') ||
       typeof init?.body !== 'string'
     )
       return fetch(url, init);

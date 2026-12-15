@@ -106,7 +106,12 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const candidates = new Map(
     servers.flatMap(({ config, name }) => (config?.id ? [[config.id, name]] : [])),
   );
-  for (const id of [...(draft?.serverIds ?? []), ...(draft?.relayServerIds ?? [])]) {
+  for (const id of [
+    ...(draft?.serverIds ?? []),
+    ...(draft?.relayServerIds ?? []),
+    ...(draft?.streamServerIds ?? []),
+    ...(draft?.bridgeServerIds ?? []),
+  ]) {
     if (!candidates.has(id)) candidates.set(id, id);
   }
 
@@ -193,6 +198,48 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
               </label>
             ))}
           </fieldset>
+          <fieldset
+            disabled={busy}
+            className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
+          >
+            <legend>{t('settings.mcpEvents.streamServers')}</legend>
+            {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
+            {[...candidates].map(([id, name]) => (
+              <label key={id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="break-all">{name}</span>
+                <select
+                  className="hub-input max-w-full"
+                  aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
+                  value={
+                    draft.bridgeServerIds?.includes(id)
+                      ? draft.streamServerIds?.includes(id)
+                        ? 'bridge'
+                        : 'webhook'
+                      : draft.streamServerIds?.includes(id)
+                        ? 'push'
+                        : 'off'
+                  }
+                  onChange={(event) => {
+                    const mode = event.target.value;
+                    const streams = (draft.streamServerIds ?? []).filter((key) => key !== id);
+                    const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
+                    setDraft({
+                      ...draft,
+                      streamServerIds:
+                        mode === 'push' || mode === 'bridge' ? [...streams, id] : streams,
+                      bridgeServerIds:
+                        mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
+                    });
+                  }}
+                >
+                  <option value="off">{t('settings.mcpEvents.modeOff')}</option>
+                  <option value="push">{t('settings.mcpEvents.push')}</option>
+                  <option value="webhook">Webhook</option>
+                  <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
+                </select>
+              </label>
+            ))}
+          </fieldset>
           <SettingsRow
             label={t('settings.mcpEvents.callbackOrigins')}
             htmlFor="events-callback-origins"
@@ -274,6 +321,22 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
               <div className="min-w-0 break-words text-sm">
                 <p className="font-medium">{subscription.event}</p>
                 <p>
+                  {subscription.delivery && (
+                    <>
+                      {subscription.delivery === 'push' ? t('settings.mcpEvents.push') : 'Webhook'}{' '}
+                      ·{' '}
+                    </>
+                  )}
+                  {subscription.streamStatus && (
+                    <>
+                      {t(
+                        subscription.streamStatus === 'reconnecting'
+                          ? 'server.reconnecting'
+                          : 'status.' + subscription.streamStatus,
+                      )}{' '}
+                      ·{' '}
+                    </>
+                  )}
                   {subscription.group} / {subscription.server} ·{' '}
                   {new Date(subscription.expiresAt).toLocaleString()}
                 </p>
