@@ -1,0 +1,16 @@
+README.md
+  h_18676a549cd52a 11
+README.zh.md
+  h_18676a549cd52a 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fdaf5492e3a65d49c8384d5f63ec142a4e1844cd",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
