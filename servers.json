@@ -94071,5 +94071,49 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "improvado": {
+    "name": "improvado",
+    "display_name": "Improvado MCP",
+    "description": "Official hosted Improvado MCP server for querying advertising, analytics, and CRM data connected to an Improvado workspace. In MCPHub, add the endpoint manually as Streamable HTTP and sign in to Improvado via OAuth.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/tekliner/improvado-mcp"
+    },
+    "homepage": "https://improvado.io/docs-section-topic/improvado-mcp",
+    "author": {
+      "name": "Improvado",
+      "url": "https://improvado.io/"
+    },
+    "license": "<UNKNOWN>",
+    "categories": [
+      "Analytics",
+      "Professional Apps"
+    ],
+    "tags": [
+      "marketing-analytics",
+      "advertising",
+      "crm",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://ai.improvado.io/experimental/agent/api/mcp-customer/v1/invoke/",
+        "description": "Add this endpoint manually as Streamable HTTP in MCPHub and sign in to Improvado via OAuth.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Compare channel performance",
+        "description": "Compare ad spend and conversions using sources connected to the workspace.",
+        "prompt": "Show last month’s spend and conversions by advertising channel. Use only connected data and say which channels are missing."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
   }
 }
