@@ -735,7 +735,9 @@
       "disabledServers": "Devre Dışı",
       "offlineServers": "Çevrimdışı",
       "connectingServers": "Bağlanıyor",
-      "recentServers": "Son Sunucular"
+      "recentServers": "Son Sunucular",
+      "endpoints": "MCP Uç Noktaları",
+      "endpointsHint": "Bu URL'leri Claude Desktop, Cursor veya herhangi bir MCP istemcisinde kullanın"
     },
     "servers": {
       "title": "Sunucu Yönetimi"
@@ -1214,6 +1216,7 @@
     "bearerAuthHeaderNamePlaceholder": "örn. Authorization veya X-MCP-Authorization",
     "bearerKeysSectionTitle": "Anahtarlar",
     "bearerKeysSectionDescription": "Farklı erişim kapsamlarına sahip birden fazla anahtarı yönetin.",
+    "bearerKeyScopeFilter": "Kapsama göre filtrele",
     "noBearerKeys": "Henüz yapılandırılmış herhangi bir anahtar yok.",
     "bearerKeyName": "Ad",
     "bearerKeyNamePlaceholder": "Ör. CI anahtarı",

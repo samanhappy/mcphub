@@ -44,6 +44,7 @@
     "installCount": "Instalações: {{formatted}}",
     "title": "Habilidades",
     "import": "Importar habilidade",
+    "replaceHelp": "Importar uma habilidade com o mesmo nome de outra que você pode editar substitui a existente imediatamente, incluindo o conteúdo publicado. Os arquivos que não estiverem na nova importação serão removidos. As configurações de publicação serão mantidas.",
     "source": "Origem",
     "directory": "Diretório local",
     "githubUrl": "URL do diretório no GitHub",
@@ -519,6 +520,10 @@
     "clickToAuthorize": "Clique para autorizar via OAuth",
     "oauthWindowOpened": "A janela de autorização OAuth está aberta. Conclua a autorização nessa janela.",
     "oauthClientIdHint": "Este servidor tem um ID de cliente OAuth pré-configurado. Se a autorização falhar com \"invalid redirect_uri\", remova o clientId para que o MCPHub possa registrar seu próprio cliente OAuth automaticamente.",
+    "oauthAuthorizeError": "Não foi possível obter um link de autorização OAuth. Tente novamente ou recarregue o servidor.",
+    "oauthAlreadyConnected": "Este servidor já está conectado. Nenhuma autorização é necessária.",
+    "oauthPopupBlocked": "Seu navegador bloqueou a janela do OAuth. Permita pop-ups neste site e tente autorizar novamente.",
+    "oauthAskManager": "O link de autorização deste servidor expirou. Peça a alguém que gerencie o servidor para autorizá-lo.",
     "requestScoped": "Conexão por solicitação"
   },
   "errors": {

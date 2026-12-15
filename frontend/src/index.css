@@ -706,7 +706,7 @@ summary.hub-personal-oauth-trigger::-webkit-details-marker {
   height: 100%;
   display: flex;
   align-items: center;
-  border-right: 1px solid var(--hub-line);
+  border-inline-end: 1px solid var(--hub-line);
   font-size: 11px;
   color: var(--hub-ink-3);
   font-family: var(--hub-mono);
@@ -730,13 +730,13 @@ summary.hub-personal-oauth-trigger::-webkit-details-marker {
   border-radius: 0;
   height: 100%;
   width: 32px;
-  border-left: 1px solid var(--hub-line);
+  border-inline-start: 1px solid var(--hub-line);
   color: var(--hub-ink-3);
   display: inline-grid;
   place-items: center;
   background: transparent;
   border-top: 0;
-  border-right: 0;
+  border-inline-end: 0;
   border-bottom: 0;
   cursor: pointer;
   transition: background 0.15s;
@@ -1738,7 +1738,7 @@ button.hub-btn.primary.is-loading::after {
   color: var(--hub-ink-2);
   font-size: 13px;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
   flex-shrink: 0;
   transition:
@@ -1812,4 +1812,10 @@ button.hub-btn.primary.is-loading::after {
 .hub-server-type-option.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* Letter spacing breaks the joined letters of Arabic script. */
+:lang(ar),
+:lang(ar) * {
+  letter-spacing: 0 !important;
 }

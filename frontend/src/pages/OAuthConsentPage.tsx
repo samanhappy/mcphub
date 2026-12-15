@@ -130,8 +130,8 @@ const OAuthConsentPage: React.FC = () => {
       className="relative min-h-screen w-full overflow-hidden"
       style={{ background: 'var(--hub-bg)', color: 'var(--hub-ink)' }}
     >
-      {/* Top-right controls, matching the login screen */}
-      <div className="absolute top-3 right-4 z-20 flex items-center gap-1">
+      {/* Top-end controls, matching the login screen */}
+      <div className="absolute top-3 end-4 z-20 flex items-center gap-1">
         <ThemeSwitch />
         <LanguageSwitch />
       </div>
