@@ -94075,7 +94075,7 @@
   "improvado": {
     "name": "improvado",
     "display_name": "Improvado MCP",
-    "description": "Official hosted Improvado MCP server for querying advertising, analytics, and CRM data connected to an Improvado workspace. In MCPHub, add the endpoint manually as Streamable HTTP and sign in to Improvado via OAuth.",
+    "description": "Official hosted Improvado MCP server for querying advertising, analytics, and CRM data connected to an Improvado workspace. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, and enter https://report.improvado.io/experimental/agent/api/mcp-customer/v1/invoke/ for a standard account. If you created a free account at ai.improvado.io, replace report.improvado.io with ai.improvado.io. For a white-label workspace, use its own domain instead. Keep the path and sign in to Improvado via OAuth.",
     "repository": {
       "type": "git",
       "url": "https://github.com/tekliner/improvado-mcp"
@@ -94101,7 +94101,7 @@
       "http": {
         "type": "http",
         "url": "https://ai.improvado.io/experimental/agent/api/mcp-customer/v1/invoke/",
-        "description": "Add this endpoint manually as Streamable HTTP in MCPHub and sign in to Improvado via OAuth.",
+        "description": "The URL in this HTTP entry is for free accounts created at ai.improvado.io. For a standard account, replace ai.improvado.io with report.improvado.io. For a white-label workspace, use its own domain. Keep the path, select Streamable HTTP, and sign in via OAuth.",
         "recommended": true
       }
     },
