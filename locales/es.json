@@ -63,7 +63,7 @@
     "installCount": "Instalaciones: {{formatted}}",
     "title": "Habilidades",
     "import": "Importar habilidad",
-    "replaceHelp": "Importar una Skill con el mismo nombre que una que puedes editar la reemplaza de inmediato, incluido el contenido publicado. Se eliminan los archivos que no estén en la nueva importación. Se conserva la configuración de publicación.",
+    "replaceHelp": "Importar una Skill con el mismo nombre que una que puedes editar la reemplaza de inmediato, incluido el contenido publicado. Se eliminan los archivos que no estén en la nueva importación. Se conserva la configuración de publicación. La versión reemplazada se conserva en el historial.",
     "source": "Origen",
     "directory": "Carpeta local",
     "archive": "Archivo zip",
@@ -77,7 +77,28 @@
     "global": "Endpoint global",
     "requestFailed": "La solicitud de habilidad falló.",
     "invalidDirectory": "Selecciona una carpeta con un máximo de 512 archivos y 16 MiB.",
-    "removeConfirm": "¿Eliminar {{name}} y sus archivos?"
+    "removeConfirm": "¿Eliminar {{name}} y sus archivos?",
+    "history": "Historial",
+    "historyTitle": "Historial de revisiones",
+    "historyHelp": "MCPHub conserva las 10 versiones reemplazadas más recientes de esta Skill. Al restaurar una, vuelve a ser la versión actual; la versión que reemplaza permanece en el historial.",
+    "historyEmpty": "Aún no hay revisiones anteriores. Al importar una nueva versión de esta Skill, la actual se conserva aquí.",
+    "revisionLabel": "Revisión {{revision}}",
+    "revisionCurrent": "Actual",
+    "revisionRestoredFrom": "Restaurada desde {{revision}}",
+    "revisionActorKey": "{{username}} · clave {{key}}",
+    "revisionUnknownActor": "Autor desconocido",
+    "revisionRestore": "Restaurar",
+    "revisionRestoreConfirm": "¿Restaurar la revisión {{revision}}? El contenido publicado se actualiza de inmediato.",
+    "revisionRestored": "Revisión restaurada",
+    "revisionConflict": "Esta Skill cambió mientras la estabas viendo. Revisa el historial actualizado e inténtalo de nuevo.",
+    "revisionView": "Ver",
+    "revisionViewing": "Viendo la revisión {{revision}}",
+    "revisionViewingHelp": "Copia de solo lectura de esta revisión. Los archivos marcados abajo difieren de la versión actual.",
+    "revisionBackToCurrent": "Volver a la versión actual",
+    "revisionRestoreThis": "Restaurar esta revisión",
+    "revisionFileChanged": "Modificado",
+    "revisionFileNotCurrent": "No está en la versión actual",
+    "revisionFilesAdded": "Añadidos después de esta revisión: {{files}}"
   },
   "app": {
     "title": "Panel de MCPHub",
@@ -2057,7 +2078,8 @@
       "bearer_key": "Clave Bearer",
       "user": "Usuario",
       "system_config": "Configuración del sistema",
-      "template": "Plantilla"
+      "template": "Plantilla",
+      "skill": "Skill"
     },
     "columns": {
       "timestamp": "Fecha y hora",

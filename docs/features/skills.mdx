@@ -55,7 +55,7 @@ For the TypeScript SDK, create the client with `versionNegotiation: { mode: "aut
 
 Importing a Skill whose name already exists replaces it in place when you own it or are an administrator. The replaced snapshot is kept as a numbered revision, and MCPHub retains the 10 most recent earlier revisions per Skill. An upload with identical content does not create a revision. If a stored file has gone missing or no longer matches its digest, the same upload writes the files again, still without a new revision. Each revision records when it was created and who created it: the username and authentication method, plus the key ID and name for bearer-key requests. The key itself is never stored.
 
-Skill owners and administrators can manage history through the API:
+Skill owners and administrators can open a Skill and choose **History** to see its revisions. **View** opens a read-only copy of a revision, marks the files that differ from the current version, and lets you restore it from there. The same actions are available through the API:
 
 | Request | Result |
 | --- | --- |

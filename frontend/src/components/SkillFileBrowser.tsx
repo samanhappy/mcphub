@@ -7,19 +7,27 @@ import type { ApiResponse } from '@/types';
 import { formatBytes } from '@/utils/contextCost';
 import { apiGet } from '@/utils/fetchInterceptor';
 
+export type SkillFileChange = 'changed' | 'notCurrent';
+
 export default function SkillFileBrowser({
   skill,
   revision,
+  fileEndpoint = `/skills/${skill.id}/file`,
+  changes,
 }: {
-  skill: HostedSkill;
+  skill: Pick<HostedSkill, 'id' | 'files' | 'version'>;
   revision: number;
+  /** Where file previews are read from; a retained revision uses its own endpoint. */
+  fileEndpoint?: string;
+  /** Marks files that differ from another version of the Skill. */
+  changes?: Record<string, SkillFileChange>;
 }) {
   const { t } = useTranslation();
   const [selectedPath, setSelectedPath] = useState('SKILL.md');
   const file =
     skill.files.find(({ path }) => path === selectedPath) ??
     skill.files.find(({ path }) => path === 'SKILL.md')!;
-  const endpoint = `/skills/${skill.id}/file?${new URLSearchParams({ path: file.path })}`;
+  const endpoint = `${fileEndpoint}?${new URLSearchParams({ path: file.path })}`;
   const requestKey = JSON.stringify([endpoint, skill.version, revision]);
   const [result, setResult] = useState<{ key: string; response: ApiResponse<SkillPreview> }>();
   const response = result?.key === requestKey ? result.response : undefined;
@@ -85,8 +93,17 @@ export default function SkillFileBrowser({
                       className="shrink-0 text-[var(--hub-ink-3)]"
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 flex-1 truncate">
-                      {entry.path.slice(folder.length)}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{entry.path.slice(folder.length)}</span>
+                      {changes?.[entry.path] && (
+                        <span className="block truncate text-xs font-normal text-[var(--hub-accent)]">
+                          {t(
+                            changes[entry.path] === 'changed'
+                              ? 'skills.revisionFileChanged'
+                              : 'skills.revisionFileNotCurrent',
+                          )}
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 text-xs font-normal text-[var(--hub-ink-3)]">
                       {formatBytes(entry.size)}

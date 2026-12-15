@@ -63,7 +63,7 @@
     "installCount": "Yüklemeler: {{formatted}}",
     "title": "Beceriler",
     "import": "Beceri içe aktar",
-    "replaceHelp": "Düzenleyebildiğiniz bir Skill ile aynı ada sahip bir Skill içe aktarmak, yayımlanmış içerik dahil onu hemen değiştirir. Yeni içe aktarmada olmayan dosyalar silinir. Yayınlama ayarları korunur.",
+    "replaceHelp": "Düzenleyebildiğiniz bir Skill ile aynı ada sahip bir Skill içe aktarmak, yayımlanmış içerik dahil onu hemen değiştirir. Yeni içe aktarmada olmayan dosyalar silinir. Yayınlama ayarları korunur. Değiştirilen sürüm geçmişte saklanır.",
     "source": "Kaynak",
     "directory": "Yerel klasör",
     "archive": "Zip arşivi",
@@ -77,7 +77,28 @@
     "global": "Genel uç nokta",
     "requestFailed": "Beceri isteği başarısız oldu.",
     "invalidDirectory": "En fazla 512 dosya ve 16 MiB içeren bir klasör seçin.",
-    "removeConfirm": "{{name}} ve dosyaları silinsin mi?"
+    "removeConfirm": "{{name}} ve dosyaları silinsin mi?",
+    "history": "Geçmiş",
+    "historyTitle": "Revizyon geçmişi",
+    "historyHelp": "MCPHub bu Skill’in değiştirilen en son 10 sürümünü saklar. Geri yüklenen sürüm yeniden geçerli sürüm olur; yerini aldığı sürüm geçmişte kalır.",
+    "historyEmpty": "Henüz önceki revizyon yok. Bu Skill’in yeni bir sürümünü içe aktardığınızda geçerli sürüm burada saklanır.",
+    "revisionLabel": "Revizyon {{revision}}",
+    "revisionCurrent": "Geçerli",
+    "revisionRestoredFrom": "{{revision}} sürümünden geri yüklendi",
+    "revisionActorKey": "{{username}} · anahtar {{key}}",
+    "revisionUnknownActor": "Bilinmeyen yazar",
+    "revisionRestore": "Geri yükle",
+    "revisionRestoreConfirm": "Revizyon {{revision}} geri yüklensin mi? Yayımlanan içerik hemen güncellenir.",
+    "revisionRestored": "Revizyon geri yüklendi",
+    "revisionConflict": "Bu Skill siz görüntülerken değişti. Güncellenen geçmişi inceleyip tekrar deneyin.",
+    "revisionView": "Görüntüle",
+    "revisionViewing": "Revizyon {{revision}} görüntüleniyor",
+    "revisionViewingHelp": "Bu revizyonun salt okunur kopyası. Aşağıda işaretlenen dosyalar geçerli sürümden farklıdır.",
+    "revisionBackToCurrent": "Geçerli sürüme dön",
+    "revisionRestoreThis": "Bu revizyonu geri yükle",
+    "revisionFileChanged": "Değişti",
+    "revisionFileNotCurrent": "Geçerli sürümde yok",
+    "revisionFilesAdded": "Bu revizyondan sonra eklenenler: {{files}}"
   },
   "app": {
     "title": "MCPHub Kontrol Paneli",
@@ -2051,7 +2072,8 @@
       "bearer_key": "Bearer Anahtarı",
       "user": "Kullanıcı",
       "system_config": "Sistem Yapılandırması",
-      "template": "Şablon"
+      "template": "Şablon",
+      "skill": "Skill"
     },
     "columns": {
       "timestamp": "Zaman Damgası",
