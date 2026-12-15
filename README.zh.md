@@ -182,7 +182,7 @@ pnpm dev
 
 MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise v1.0.0（Early Access）**现已正式上线，采用 **$499 美元一次性买断的组织级永久商业许可**（限单一法人组织内部自托管使用，不限人数、实例数与工具调用量）。
 
-- **管理面 RBAC 与自定义角色**（[文档](https://docs.mcphub.app/zh/features/rbac)）— 按职责委派服务器管理、用户管理或审计权限，无需授予全部超级管理员权限。
+- **管理面 RBAC 与自定义角色**（[文档](https://docs.mcphub.app/zh/features/rbac)）— 按职责委派 MCP 分组管理、提示词/资源/技能维护或审计日志查看权限，无需授予全部超级管理员权限。
 - **企业身份联邦**（[文档](https://docs.mcphub.app/zh/features/identity-federation)）— 支持 OIDC 群组映射（Microsoft Entra ID 参考集成）与 OAuth 2.0 令牌交换（RFC 8693，已在 Keycloak 26.2+ 与 Casdoor v4.32+ 实测验证；Microsoft Entra ID OBO 处于 Beta 阶段）。
 - **完整企业版源码与私有镜像** — 提供可独立构建的企业版源码、多架构私有 GHCR 镜像（`linux/amd64`、`linux/arm64`，含 SBOM 与 `SHA256SUMS`）及 Docker Compose 部署模板。
 - **维护者直连支持** — 覆盖企业版部署相关技术咨询（合理响应，无 SLA；OEM、嵌入式/对外 SaaS 与定制开发另行协商）。

@@ -191,7 +191,7 @@ Local development uses `admin` / `admin123` and stores its writable settings cop
 
 MCPHub Community Edition stays free and open source under Apache 2.0. **MCPHub Enterprise v1.0.0 (Early Access)** is available now as a **$499 USD one-time perpetual commercial license** for a single organization's internal self-hosted use — with no per-seat, per-instance, or tool-call limits.
 
-- **Management-plane RBAC & custom roles** ([Docs](https://docs.mcphub.app/features/rbac)) — Delegate server management, user administration, or audit access without granting full admin rights.
+- **Management-plane RBAC & custom roles** ([Docs](https://docs.mcphub.app/features/rbac)) — Delegate MCP group management, prompts/resources/skills maintenance, or audit log access without granting full admin rights.
 - **Enterprise Identity Federation** ([Docs](https://docs.mcphub.app/features/identity-federation)) — OIDC Group Mapping (Microsoft Entra ID reference integration) and OAuth 2.0 Token Exchange (RFC 8693, verified on Keycloak 26.2+ and Casdoor v4.32+; Microsoft Entra ID OBO in Beta).
 - **Full source & private multi-arch images** — Buildable Enterprise source code, private `linux/amd64` + `linux/arm64` GHCR images with SBOMs and `SHA256SUMS`, and Docker Compose templates.
 - **Direct maintainer access** — Technical assistance on Enterprise deployments (reasonable availability, no SLA; separate terms for OEM, embedded/SaaS, or custom development).
