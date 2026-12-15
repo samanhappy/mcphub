@@ -1,0 +1,36 @@
+tests/scripts/validate-docs.test.ts
+  s_3bdee0b3fca676::t_187c8cb2d1ab06 1-55
+docs/zh/development.mdx
+  s_3bdee0b3fca676::t_775abddb69e3ac 3,7-11,13-17,21,23-27,29
+docs/docs.json
+  s_3bdee0b3fca676::t_775abddb69e3ac 115-124
+docs/zh/development/embedding-lifecycle.mdx
+  s_3bdee0b3fca676::t_62e1e08b71225a 1-123
+docs/zh/development/architecture.mdx
+  s_3bdee0b3fca676::t_775abddb69e3ac 1-97
+scripts/validate-docs.js
+  s_3bdee0b3fca676::t_1a0123d16926ea 34-35,37-57,71
+  s_3bdee0b3fca676::t_86b88e0add095d 20,36
+  s_3bdee0b3fca676::t_ef2b0d6e5b78dd 3
+  s_3bdee0b3fca676::t_a32e27d3fa75f2 72
+docs/development/contributing.mdx
+  s_3bdee0b3fca676::t_ef2b0d6e5b78dd 131-132
+docs/zh/development/contributing.mdx
+  s_3bdee0b3fca676::t_d123d8d048b906 1-207
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c9d1851ced2ce95e25ff4f8e6ecb4a9a915db2a",
+  "prompts": {},
+  "sessions": {
+    "s_3bdee0b3fca676": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272fa-a195-7543-8dc2-a3ecd6af7aaf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
