@@ -1,0 +1,37 @@
+tests/integration/registration-ownership-lifecycle.test.ts
+  s_c60ce5aa0d4471::t_e711cbd421224e 12-16,20,42-53,64-77
+frontend/src/hooks/useUserData.ts
+  s_c60ce5aa0d4471::t_c5db9b522631fe 1,60-62,74-76
+frontend/src/pages/CredentialsPage.tsx
+  s_c60ce5aa0d4471::t_c79dc2d5f62a03 1,418-419,464-468
+frontend/src/utils/userPath.ts
+  s_c60ce5aa0d4471::t_733e458fa256e8 1-5
+src/controllers/authController.ts
+  s_c60ce5aa0d4471::t_4200e775043c3a 1,205-208
+src/models/User.ts
+  s_c60ce5aa0d4471::t_95e178a222d6e0 1,45
+src/services/userService.ts
+  s_c60ce5aa0d4471::t_83ff42b092df5f 1,35
+src/utils/username.ts
+  s_c60ce5aa0d4471::t_bbbd34f21a1a73 1-13
+tests/controllers/authController.test.ts
+  s_c60ce5aa0d4471::t_73492d8d9f4db3 94-108
+tests/frontend/userPath.test.ts
+  s_c60ce5aa0d4471::t_3d8676d61b55f7 1-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a702dd1cd12e83409d471d62a2a4bd03bd05329c",
+  "prompts": {},
+  "sessions": {
+    "s_c60ce5aa0d4471": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2772d-ce34-7703-8946-a74763077ce2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
