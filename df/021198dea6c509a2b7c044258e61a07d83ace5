@@ -1,0 +1,19 @@
+docs/agents/git-and-contribution.md
+  s_3bdee0b3fca676::t_6468fd77d8a18c 24,26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df021198dea6c509a2b7c044258e61a07d83ace5",
+  "prompts": {},
+  "sessions": {
+    "s_3bdee0b3fca676": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272fa-a195-7543-8dc2-a3ecd6af7aaf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
