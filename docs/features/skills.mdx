@@ -7,7 +7,7 @@ Administrators and authorized users can publish [Agent Skills](https://agentskil
 
 ## Read Skills from an upstream server
 
-Edit a Streamable HTTP server and enable **Runtime & Advanced → Proxy upstream Skills**. The setting is off by default. In JSON, set `proxySkills` to `true` on the server. Use automatic protocol negotiation and a shared connection without personal credentials, per-session isolation or forwarded request headers.
+Skills proxying is on by default for Streamable HTTP servers, including existing servers. To disable it, turn off **Runtime & Advanced → Proxy upstream Skills** or set `proxySkills` to `false` in the server JSON. Use automatic protocol negotiation and a shared connection without personal credentials, per-session isolation or forwarded request headers.
 
 Connect to `/mcp/<server-name>` with a modern client that declares `io.modelcontextprotocol/skills`. The upstream must advertise Skills and Resources. The server route forwards `skills/list` and `skills/get` live, without importing a copy. It exposes `resources/directory/read` only when the upstream declares `directoryRead: true`. Group, global and smart routes keep their existing publication rules.
 

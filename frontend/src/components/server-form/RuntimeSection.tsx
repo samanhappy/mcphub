@@ -251,7 +251,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                   id="proxySkills"
                   size="compact"
                   className="mt-0.5 shrink-0"
-                  checked={formData.proxySkills === true}
+                  checked={formData.proxySkills !== false}
                   onCheckedChange={(proxySkills) => {
                     onFieldMutated();
                     setFormData((prev) => ({ ...prev, proxySkills }));

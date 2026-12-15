@@ -740,7 +740,9 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     ...(staging !== undefined ? { staging } : {}),
     type: normalizedType,
     proxySkills:
-      normalizedType === 'streamable-http' && config.proxySkills === true ? true : undefined,
+      normalizedType === 'streamable-http' && typeof config.proxySkills === 'boolean'
+        ? config.proxySkills
+        : undefined,
     protocolNegotiation: config.protocolNegotiation ?? undefined,
     credentialTemplate: validateCredentialTemplate({ ...config, type: normalizedType }),
     description,

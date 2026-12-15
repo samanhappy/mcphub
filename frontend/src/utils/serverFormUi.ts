@@ -95,7 +95,7 @@ export const getServerFormConfiguredTabs = ({
       (serverType === 'sse' || serverType === 'streamable-http') &&
       Boolean(formData.keepAlive?.enabled);
     const hasLifecycle =
-      (serverType === 'streamable-http' && Boolean(formData.proxySkills)) ||
+      (serverType === 'streamable-http' && formData.proxySkills === false) ||
       Boolean(formData.perSessionClient) ||
       (serverType === 'stdio' && Boolean(formData.startOnDemand));
     runtime = hasCustomOptions || hasKeepAlive || hasLifecycle;

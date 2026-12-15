@@ -9,6 +9,19 @@ import {
 import { logger } from '../../src/utils/logger.js';
 
 describe('normalizeServerConfigForPersistence', () => {
+  it.each([undefined, false, true])(
+    'preserves proxySkills=%s only for Streamable HTTP',
+    (proxySkills) => {
+      const config = { url: 'https://example.com/mcp', proxySkills };
+      expect(
+        normalizeServerConfigForPersistence({ ...config, type: 'streamable-http' }).proxySkills,
+      ).toBe(proxySkills);
+      expect(
+        normalizeServerConfigForPersistence({ ...config, type: 'sse' }).proxySkills,
+      ).toBeUndefined();
+    },
+  );
+
   it('preserves opt-in authorization parameters', () => {
     const authorizationParams = { access_type: 'offline', prompt: 'consent' };
     expect(

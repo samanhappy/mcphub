@@ -667,7 +667,8 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     const [serverInfo] = filteredServerInfos;
     // A group with one visible server is still a group, even if its name matches.
     const proxy =
-      serverInfo.config?.proxySkills === true &&
+      serverInfo.config?.type === 'streamable-http' &&
+      serverInfo.config.proxySkills !== false &&
       group === serverInfo.name &&
       RequestContextService.getInstance().getRequestContext()?.stateless &&
       clientAdvertisesSkills() &&
@@ -1838,7 +1839,9 @@ const createUpstreamMcpClient = (
       versionNegotiation: { mode },
       capabilities: {
         ...MCP_APPS_CAPABILITIES,
-        ...(serverConfig.proxySkills === true && mode === 'auto'
+        ...(serverConfig.type === 'streamable-http' &&
+        serverConfig.proxySkills !== false &&
+        mode === 'auto'
           ? { extensions: { ...MCP_APPS_CAPABILITIES.extensions, [SKILLS_EXTENSION_ID]: {} } }
           : {}),
         ...(elicitation ? { elicitation } : {}),

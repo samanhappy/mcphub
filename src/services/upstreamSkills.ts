@@ -47,7 +47,7 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
   if (
     !client ||
     !config?.id ||
-    config.proxySkills !== true ||
+    config.proxySkills === false ||
     config.type !== 'streamable-http' ||
     info.status !== 'connected' ||
     requiresRequestCredentials(config) ||
@@ -61,7 +61,8 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
   if (!capabilities?.resources || !advertised || typeof advertised !== 'object') return;
   const current = await getServerDao().findById(name);
   if (
-    !current?.proxySkills ||
+    !current ||
+    current.proxySkills === false ||
     current.enabled === false ||
     current.id !== config.id ||
     current.owner !== config.owner ||

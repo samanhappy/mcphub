@@ -7,7 +7,7 @@ description: "在 MCPHub 端点导入和发布包含多个文件的 Agent Skills
 
 ## 读取上游服务器的技能
 
-编辑 Streamable HTTP 服务器，在**运行与高级**中开启**代理上游 Skills**。此选项默认关闭，也可在服务器 JSON 配置中设置 `proxySkills: true`。请使用自动协议协商和共享连接，不启用个人凭据、会话隔离或请求头透传。
+Streamable HTTP 服务器默认开启 Skills 代理，已有服务器也适用。如需关闭，请在**运行与高级**中关闭**代理上游 Skills**，或在服务器 JSON 配置中设置 `"proxySkills": false`。请使用自动协议协商和共享连接，不启用个人凭据、会话隔离或请求头透传。
 
 使用声明了 `io.modelcontextprotocol/skills` 的新版客户端连接到 `/mcp/<服务器名称>`。上游须声明 Skills 和 Resources 能力。该路由实时转发 `skills/list` 和 `skills/get`，无需导入副本。仅当上游声明 `directoryRead: true` 时，才提供 `resources/directory/read`。分组、全局和智能路由沿用原有发布规则。
 

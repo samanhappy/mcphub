@@ -912,7 +912,6 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
     enabled: true,
     type: 'streamable-http',
     url,
-    proxySkills: true,
   });
   try {
     await client.connect(
