@@ -1,0 +1,47 @@
+locales/tr.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+locales/vi.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+tests/frontend/authLogout.test.ts
+  s_d6da8298cfa734::t_892ab78b21d14e 1-18,24-47
+  s_d6da8298cfa734::t_f18d9af79955ef 19-23
+locales/en.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+locales/ar.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+locales/es.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+locales/pt-BR.json
+  s_d6da8298cfa734::t_f18d9af79955ef 75
+frontend/src/components/ui/UserProfileMenu.tsx
+  s_d6da8298cfa734::t_f18d9af79955ef 15,56-57,150,152-161,327
+frontend/src/contexts/AuthContext.tsx
+  s_d6da8298cfa734::t_f18d9af79955ef 1,24,30,37-38,43-45,220-221
+locales/ru.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+locales/zh.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+tests/fixtures/better-auth-oidc.mts
+  s_d6da8298cfa734::t_ba2b926691b367 82-83
+  s_d6da8298cfa734::t_e8f6836550b1a0 130-136
+frontend/src/services/authService.ts
+  s_d6da8298cfa734::t_f18d9af79955ef 9,123-133
+locales/fr.json
+  s_d6da8298cfa734::t_f18d9af79955ef 88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "26a0e80cc180ccef209c87a730cbcc61175d9f8a",
+  "prompts": {},
+  "sessions": {
+    "s_d6da8298cfa734": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2772e-cad8-7351-ad01-7d724dbba39b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

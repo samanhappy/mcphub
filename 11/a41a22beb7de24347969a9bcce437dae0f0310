@@ -1,0 +1,37 @@
+locales/ru.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 741-742
+locales/fr.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1166-1167
+locales/tr.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1160-1161
+locales/zh.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1161-1162
+locales/pt-BR.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1588-1589
+locales/vi.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1159-1160
+locales/es.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1165-1166
+locales/ar.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1184-1185
+locales/en.json
+  s_7b1a8d8422cb11::t_614d760fc7f70d 1162-1163
+frontend/src/components/settings/McpEventsSection.tsx
+  s_7b1a8d8422cb11::t_614d760fc7f70d 321-323,341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "11a41a22beb7de24347969a9bcce437dae0f0310",
+  "prompts": {},
+  "sessions": {
+    "s_7b1a8d8422cb11": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27727-8f16-7151-b103-978a5cc273ac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
