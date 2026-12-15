@@ -318,6 +318,9 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
             <p id="events-origin-help" className="text-xs text-[var(--hub-ink-3)]">
               {t('settings.mcpEvents.callbackOriginsHelp')}
             </p>
+            <p id="events-compatibility-help" className="text-xs text-[var(--hub-ink-3)]">
+              {t('settings.mcpEvents.compatibilityHelp')}
+            </p>
             {rows.map((row, i) => (
               <div
                 key={i}
@@ -335,6 +338,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                 />
                 <select
                   className="hub-input"
+                  aria-describedby="events-compatibility-help"
                   aria-label={t('settings.mcpEvents.compatibility') + ' ' + (i + 1)}
                   value={row.chatgpt ? 'chatgpt' : 'standard'}
                   onChange={(event) => updateRow(i, { chatgpt: event.target.value === 'chatgpt' })}
