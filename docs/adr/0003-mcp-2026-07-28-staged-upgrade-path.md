@@ -11,8 +11,10 @@ The path's shape comes from what the code actually binds to sessions. Most downs
 The original no-elicitation assumption above predates #1336. Initial elicitation
 forwarding now covers legacy tool calls on `perSessionClient` connections only.
 Each connection negotiates its downstream session's modes and serializes tool
-calls to avoid ambiguous parent-call attribution. Shared upstreams and personal
-runtimes continue without elicitation. Bridging legacy suspended operations to
+calls to avoid ambiguous parent-call attribution. Since #1749, shared and personal
+connections that negotiate 2026-07-28 also forward form elicitation: the question
+arrives in the tool call's own result, so it is attributed per call without
+isolation. Legacy shared and personal connections continue without elicitation. Bridging legacy suspended operations to
 modern `input_required` retries remains a separate protocol design; explicit
 state IDs do not enable that bridge. See the
 [HTTP endpoint guide](../api-reference/mcp-http.mdx#elicitation-forwarding).
