@@ -1,0 +1,23 @@
+src/services/mcpEventStreamService.ts
+  s_4e3db66c002782::t_53745201bd9e12 3-4,30,61-68,106-109
+src/services/mcpEventsService.ts
+  s_4e3db66c002782::t_a1db436d25cc2d 503,528,747,907
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_4e3db66c002782::t_6dbe1b622505ab 1,573-586,588-595,597-605,619-630,679-710,713,734-735,737
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd0e73a271b73198ec1bc641f940dfb6c105a9a8",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

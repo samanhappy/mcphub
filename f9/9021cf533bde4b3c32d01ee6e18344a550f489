@@ -1,0 +1,49 @@
+docs/features/group-management.mdx
+  s_4e3db66c002782::t_aa48ff1a40f1f6 671,673-683,690,694
+frontend/src/components/settings/McpEventsSection.tsx
+  s_4e3db66c002782::t_8738a704402919 109-113,200-236,318-333
+locales/en.json
+  s_4e3db66c002782::t_1ef0d135b6f888 1147-1149
+locales/es.json
+  s_4e3db66c002782::t_a7830472a87b61 1150-1152
+locales/fr.json
+  s_4e3db66c002782::t_d1809a7c8bf209 1149-1151
+locales/pt-BR.json
+  s_4e3db66c002782::t_415fc7ae2aa34c 1573-1575
+locales/ru.json
+  s_4e3db66c002782::t_86ff2b4cd7d978 730-732
+locales/tr.json
+  s_4e3db66c002782::t_be636bbfa53077 1143-1145
+locales/vi.json
+  s_4e3db66c002782::t_27008d60ae799d 1144-1146
+locales/zh.json
+  s_4e3db66c002782::t_a0778991743ce5 1146-1148
+src/clients/legacyMcpClient.ts
+  s_4e3db66c002782::t_415dc21a8636bd 1,104-158,185-206,210-212,215,224
+src/services/mcpEventStreamService.ts
+  s_4e3db66c002782::t_880adb96799f9f 1-114
+src/services/mcpEventsService.ts
+  s_4e3db66c002782::t_a0eb7d4d037d87 1-3,23,66-67,86-93,97,105-106,139,165-168,178,183-184,199-202,211-219,225-226,265-268,284-294,300,307,333,391,402,407-427,480-481,500-582,611-613,619-620,647-648,652,679,681-769,780-784,812,818-819,833,844-858,867-873,901-913,964
+src/types/mcpEvents.ts
+  s_4e3db66c002782::t_8bb71c37dbe498 6-7,19-20
+src/utils/mcpEventHeaders.ts
+  s_4e3db66c002782::t_02e93b1cad2a85 15-17
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_4e3db66c002782::t_bd0741b01f1332 18-22,400,439-441,501-502,505-536,560-565,611-612,623-737
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f99021cf533bde4b3c32d01ee6e18344a550f489",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

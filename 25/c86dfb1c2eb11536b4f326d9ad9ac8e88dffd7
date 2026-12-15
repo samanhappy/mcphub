@@ -1,0 +1,14 @@
+tests/integration/personal-key-group-scope.test.ts
+  h_18676a549cd52a 192,195-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "25c86dfb1c2eb11536b4f326d9ad9ac8e88dffd7",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

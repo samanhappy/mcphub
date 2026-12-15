@@ -1,0 +1,30 @@
+README.fr.md
+  s_6beede8387091a::t_1055d4ab7a4906 23,174-183
+README.ja.md
+  s_6beede8387091a::t_0bd22f8d82699b 25,187,189,191-193,195
+README.md
+  s_6beede8387091a::t_7b61d770c9f0a5 25,187,189,191-193,195
+README.zh.md
+  s_6beede8387091a::t_4f5054e210de6a 25,180,182,184-186,188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "54f97472b6643326bc198ae21f447d9ac2e6d83d",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6beede8387091a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26d5f-a796-7cf2-a679-89a5a972b679",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

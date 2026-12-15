@@ -1,0 +1,14 @@
+.github/workflows/ci.yml
+  h_18676a549cd52a 13,47-70,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "35bc0030e9e563505ae97e8cacb317f4e9e3a498",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

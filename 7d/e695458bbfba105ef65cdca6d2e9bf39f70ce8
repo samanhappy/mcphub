@@ -1,0 +1,14 @@
+package.json
+  h_18676a549cd52a 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7de695458bbfba105ef65cdca6d2e9bf39f70ce8",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

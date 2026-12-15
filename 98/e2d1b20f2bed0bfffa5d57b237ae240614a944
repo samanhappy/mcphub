@@ -1,0 +1,20 @@
+docs/migrations/0019-user-groups.sql
+  h_18676a549cd52a 35-36,44-47
+locales/ru.json
+  h_18676a549cd52a 313-327,339-344,1523-1570,2172-2193
+src/services/userGroupService.ts
+  h_18676a549cd52a 7-11,229-242,364-388
+tests/services/userGroupService.test.ts
+  h_18676a549cd52a 2-4,21-24,332-401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "98e2d1b20f2bed0bfffa5d57b237ae240614a944",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

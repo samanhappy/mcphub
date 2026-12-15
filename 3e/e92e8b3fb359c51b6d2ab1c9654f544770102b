@@ -1,0 +1,48 @@
+docs/features/identity-federation.mdx
+  s_6e0668ddb31bf5::t_ec8f5662d0a7c8 29-33
+docs/docs.json
+  s_6e0668ddb31bf5::t_ec8f5662d0a7c8 40-41,96-97
+docs/zh/features/identity-federation.mdx
+  s_6e0668ddb31bf5::t_ec8f5662d0a7c8 29-33
+docs/features/identity-federation-casdoor.mdx
+  s_6e0668ddb31bf5::t_4ed3f2809a34c3 27-28,90-96
+  s_6e0668ddb31bf5::t_228726c5700df7 33-34,103-104
+  s_6e0668ddb31bf5::t_03a6e79638b334 87,99-100
+  s_6e0668ddb31bf5::t_36b3a5ca9b9615 1-26,29-32,35-86,88-89,97-98,101-102,105-115
+docs/features/identity-federation-keycloak.mdx
+  s_6e0668ddb31bf5::t_4ed3f2809a34c3 27-28,95-100
+  s_6e0668ddb31bf5::t_228726c5700df7 108-109
+  s_6e0668ddb31bf5::t_03a6e79638b334 92,103-104
+  s_6e0668ddb31bf5::t_36b3a5ca9b9615 1-26,29-91,93-94,101-102,105-107,110-119
+docs/zh/features/identity-federation-casdoor.mdx
+  s_6e0668ddb31bf5::t_36b3a5ca9b9615 1-26,29-32,35-86,88-89,97-98,101-102,105-115
+  s_6e0668ddb31bf5::t_4ed3f2809a34c3 27-28,90-96
+  s_6e0668ddb31bf5::t_03a6e79638b334 87,99-100
+  s_6e0668ddb31bf5::t_228726c5700df7 33-34,103-104
+docs/zh/features/identity-federation-keycloak.mdx
+  s_6e0668ddb31bf5::t_228726c5700df7 108-109
+  s_6e0668ddb31bf5::t_4ed3f2809a34c3 27-28,95-100
+  s_6e0668ddb31bf5::t_03a6e79638b334 92,103-104
+  s_6e0668ddb31bf5::t_36b3a5ca9b9615 1-26,29-91,93-94,101-102,105-107,110-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ee92e8b3fb359c51b6d2ab1c9654f544770102b",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6e0668ddb31bf5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2658d-8f67-7b92-aefd-47ed4f412b97",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

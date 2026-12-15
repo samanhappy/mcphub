@@ -1,0 +1,22 @@
+src/middlewares/managementResourceResolvers.ts
+  h_18676a549cd52a 39-66,71-81,86,92,98-108,115,151-160,181,186
+src/services/authorization/types.ts
+  h_18676a549cd52a 210-219
+tests/middlewares/managementResourceResolvers.test.ts
+  h_18676a549cd52a 1-181
+tests/routes/managementGates.test.ts
+  h_18676a549cd52a 10-16,19,22-23,25-51,53-55,59,73-76
+tests/services/authorizationEngine.test.ts
+  h_18676a549cd52a 329-388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc6526d79694aaf42a19057654b89964dae7d6b0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,74 @@
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_fa305f37c81485 572-576
+  s_9ef2cecabb9692::t_8cd3813542caaf 44-52,64-69,208-213,222-225,234-239,315-318,354-358,410-412,493,499-501,535-537,567-571,577-592,597-598
+  s_9ef2cecabb9692::t_1f11228a2ac383 17-24,53,57-60,70,77-78,111-117,199-207,214-221,226-233,240,242-251,273-274,279,353,370,404,474-475,491-492,494-498,502-505,514,519-521,534,558-561,563,599,613,615
+  s_9ef2cecabb9692::t_e2366189d6e1f5 241
+  s_9ef2cecabb9692::t_8b7c0aa8fbfe6f 13,524,595
+  s_9ef2cecabb9692::t_63e7024b02232a 359
+  s_9ef2cecabb9692::t_3396b08b6ee496 562
+docs/features/group-management.mdx
+  s_9ef2cecabb9692::t_2f480ebed519de 673,676-678,682
+  s_9ef2cecabb9692::t_76b120fe01727f 675
+locales/zh.json
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 1118
+  s_9ef2cecabb9692::t_865dacdb8f0e74 1113-1116,1121
+src/services/mcpEventWebhook.ts
+  s_9ef2cecabb9692::t_c431e6fca71561 123-125
+  s_9ef2cecabb9692::t_c57f8db10fd69b 1-12,17,25,30-42,57-122,126-147,151-156
+  s_9ef2cecabb9692::t_47f81733d2b47f 49-50,52-55
+  s_9ef2cecabb9692::t_8cd3813542caaf 13-16,18-24,26-29,43-48,51,56,148-150
+src/services/mcpService.ts
+  s_9ef2cecabb9692::t_8b7c0aa8fbfe6f 183,2249-2251
+src/utils/mcpEventHeaders.ts
+  s_9ef2cecabb9692::t_67513f71f8ee25 1-8,23-33,43-46,53-66,71-77
+  s_9ef2cecabb9692::t_8cd3813542caaf 9-22,34-42,47-52,67-70
+locales/es.json
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 1122
+  s_9ef2cecabb9692::t_865dacdb8f0e74 1117-1120,1125
+src/middlewares/index.ts
+  s_9ef2cecabb9692::t_d40cdcca106aa6 47-52
+locales/en.json
+  s_9ef2cecabb9692::t_865dacdb8f0e74 1114-1117,1122
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 1119
+locales/vi.json
+  s_9ef2cecabb9692::t_865dacdb8f0e74 1111-1114,1119
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 1116
+src/types/mcpEvents.ts
+  s_9ef2cecabb9692::t_1f11228a2ac383 5-6
+src/controllers/mcpEventsController.ts
+  s_9ef2cecabb9692::t_d8144bcd2c184b 11,38-58
+  s_9ef2cecabb9692::t_a02e2b996b919f 59-60
+src/routes/index.ts
+  s_9ef2cecabb9692::t_d8144bcd2c184b 16,29,325-330
+locales/tr.json
+  s_9ef2cecabb9692::t_865dacdb8f0e74 1110-1113,1118
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 1115
+frontend/src/components/settings/McpEventsSection.tsx
+  s_9ef2cecabb9692::t_0990a4be87780a 103-105,158-161,182-186
+  s_9ef2cecabb9692::t_8cd3813542caaf 124-150,162-168,172-179
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 177-179
+  s_9ef2cecabb9692::t_e80201a8732521 8,110-113,162-166,188-189,207-214,219-220,227-229,269-271,395-410,419-424,465-473,827-836,838-843,845-855,857-869,871-884,886-895,897-904,906-909
+  s_9ef2cecabb9692::t_aefd837b93d3c8 176,180,187,200,206
+  s_9ef2cecabb9692::t_31ebd1a00bd3c5 16,36,56-57,135,137,140,143,175,185-186,190-192,199,201-203,215-216,222,226,230,234,247,256,262,332-333,370,392-394,411-416,458,463-464,474-476,494-496,520,523
+  s_9ef2cecabb9692::t_3bff8d17e7150d 837,844,856,870,885,896,905
+locales/fr.json
+  s_9ef2cecabb9692::t_dc4e0e204ca47c 1121
+  s_9ef2cecabb9692::t_865dacdb8f0e74 1116-1119,1124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "44b546cc17e97baadd3117911e435d4e7a5e8be2",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

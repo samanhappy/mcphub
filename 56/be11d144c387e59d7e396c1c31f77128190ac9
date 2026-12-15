@@ -1,0 +1,20 @@
+src/controllers/serverController.ts
+  h_18676a549cd52a 77,1640
+src/services/sharedOAuthFlowService.ts
+  h_18676a549cd52a 1-154
+src/services/upstreamOAuthDisconnectService.ts
+  h_18676a549cd52a 7-8,12,142
+tests/integration/shared-oauth-disconnect.test.ts
+  h_18676a549cd52a 83,273-362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "56be11d144c387e59d7e396c1c31f77128190ac9",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

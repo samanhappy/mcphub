@@ -1,0 +1,28 @@
+frontend/src/hooks/useCapabilities.ts
+  h_18676a549cd52a 15,18-19,24,38-55
+frontend/src/services/capabilityService.ts
+  h_18676a549cd52a 6-11,13-14,17-19,22-28,35,38,40,44-47,49-51,54-55,58-67,70-74,77-79
+src/controllers/capabilityController.ts
+  h_18676a549cd52a 25-32
+src/middlewares/managementPermission.ts
+  h_18676a549cd52a 42
+tests/controllers/capabilityController.test.ts
+  h_18676a549cd52a 12,68-88
+tests/frontend/capabilityService.test.ts
+  h_18676a549cd52a 1-76
+tests/frontend/useCapabilities.test.ts
+  h_18676a549cd52a 1-92
+tests/middlewares/managementPermission.test.ts
+  h_18676a549cd52a 12,167-169,178-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd4400e1a448e49242782ba25cacd3985187d2f9",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

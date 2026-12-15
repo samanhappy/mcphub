@@ -1,0 +1,18 @@
+src/services/mcpSkills.ts
+  h_18676a549cd52a 2-5
+src/services/publicationGroup.ts
+  h_18676a549cd52a 29-34,41,45,50-51,53-70,73-74,104,108-109
+tests/services/publicationGroup.test.ts
+  h_18676a549cd52a 112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "80b07f6e895d8003efea770b71b4ed23f8f89f00",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

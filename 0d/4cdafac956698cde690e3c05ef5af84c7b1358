@@ -1,0 +1,19 @@
+docs/migrations/0019-user-groups.sql
+  s_c7b6a3f76903fd::t_42a528e428356b 52-53,60-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d4cdafac956698cde690e3c05ef5af84c7b1358",
+  "prompts": {},
+  "sessions": {
+    "s_c7b6a3f76903fd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268a7-b69e-7ac1-9274-0fe1403929c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

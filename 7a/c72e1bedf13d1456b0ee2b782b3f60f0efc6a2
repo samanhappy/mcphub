@@ -1,0 +1,28 @@
+docs/zh/features/identity-federation-keycloak.mdx
+  s_6e0668ddb31bf5::t_e058b5bd1435fc 32
+  s_6e0668ddb31bf5::t_ac7855ee7fe331 31,33,95
+docs/features/identity-federation-keycloak.mdx
+  s_6e0668ddb31bf5::t_e058b5bd1435fc 32
+  s_6e0668ddb31bf5::t_ac7855ee7fe331 31,33,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7ac72e1bedf13d1456b0ee2b782b3f60f0efc6a2",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6e0668ddb31bf5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2658d-8f67-7b92-aefd-47ed4f412b97",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

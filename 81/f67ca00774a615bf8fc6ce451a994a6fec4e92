@@ -1,0 +1,28 @@
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_4decb52896fd80 1,48-49,121,269-271,323,374,401,405-407,570-572,581,591-593,597-603
+  s_9ef2cecabb9692::t_f9f5e337ccbaf1 153-171,402-404,573-580,582-590,594-596
+  s_9ef2cecabb9692::t_ebc23f0150abe3 604-605
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_076a76c9cf2bfe 16,80,280-281,321-323,363,392,396
+  s_9ef2cecabb9692::t_f9f5e337ccbaf1 328-331
+docs/features/group-management.mdx
+  s_9ef2cecabb9692::t_f9f5e337ccbaf1 683
+tests/frontend/settingsRegistry.test.ts
+  s_9ef2cecabb9692::t_240d9e7711ca12 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81f67ca00774a615bf8fc6ce451a994a6fec4e92",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

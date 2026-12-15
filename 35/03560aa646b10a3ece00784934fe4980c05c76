@@ -1,0 +1,38 @@
+docs/features/authentication.mdx
+  h_18676a549cd52a 137-139
+docs/features/group-management.mdx
+  h_18676a549cd52a 641-646
+docs/features/skills.mdx
+  h_18676a549cd52a 16
+docs/zh/features/authentication.mdx
+  h_18676a549cd52a 304
+docs/zh/features/group-management.mdx
+  h_18676a549cd52a 626-630
+docs/zh/features/skills.mdx
+  h_18676a549cd52a 16
+src/services/mcpSkills.ts
+  h_18676a549cd52a 78-80
+src/services/publicationGroup.ts
+  h_18676a549cd52a 1-2,4,7-8,11-42,50,52-53
+src/utils/groupKeyScope.ts
+  h_18676a549cd52a 1-2,46-68
+tests/integration/group-publication-authorization.test.ts
+  h_18676a549cd52a 1-373
+tests/integration/hosted-skills-ownership.test.ts
+  h_18676a549cd52a 491,513-514,518,521-524,527-530,538-539,541-546,600-601,606
+tests/integration/hosted-skills.test.ts
+  h_18676a549cd52a 312-314,341-342,347-349,536-541
+tests/utils/groupKeyScope.test.ts
+  h_18676a549cd52a 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3503560aa646b10a3ece00784934fe4980c05c76",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

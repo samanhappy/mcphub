@@ -1,0 +1,16 @@
+src/services/oidcSignInReconciler.ts
+  h_18676a549cd52a 30-35,39-41,55-56,61-63,86,88,131-134,141-156,158-163,166,168-169
+tests/services/oidcSignInReconciler.test.ts
+  h_18676a549cd52a 65-78,127-130,136-138,140-142,223-257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d05c1d343dfd2b88726a6ef9481abf33fce1859",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

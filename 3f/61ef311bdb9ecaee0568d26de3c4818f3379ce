@@ -1,0 +1,78 @@
+src/types/index.ts
+  s_9ef2cecabb9692::t_d8ac05d5004820 320
+docs/features/group-management.mdx
+  s_9ef2cecabb9692::t_0c81c459ee0625 670-685
+src/types/mcpEvents.ts
+  s_9ef2cecabb9692::t_c5e3d04ef26dc2 1-15
+locales/zh.json
+  s_9ef2cecabb9692::t_9d88c36e8a5021 1112-1132
+locales/tr.json
+  s_9ef2cecabb9692::t_9d88c36e8a5021 1109-1129
+frontend/src/components/settings/McpEventsSection.tsx
+  s_9ef2cecabb9692::t_0c81c459ee0625 205-231
+  s_9ef2cecabb9692::t_313d562c5843e8 1-204,232-244
+src/routes/index.ts
+  s_9ef2cecabb9692::t_ef04a1dc614e08 567
+  s_9ef2cecabb9692::t_aaabc59591d5bf 12-17,321,572-573
+  s_9ef2cecabb9692::t_b22e721bd8773b 568-571
+src/services/requestContextService.ts
+  s_9ef2cecabb9692::t_d8ac05d5004820 7,23
+locales/fr.json
+  s_9ef2cecabb9692::t_9d88c36e8a5021 1115-1135
+locales/vi.json
+  s_9ef2cecabb9692::t_9d88c36e8a5021 1110-1130
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_dccde93f787778 523
+  s_9ef2cecabb9692::t_114729d4f86cc6 26,28,32,44,246,249,274,525-536,538-540
+  s_9ef2cecabb9692::t_dd2163f3fadfd2 105-112,116,180-182,184,186,188-205,207-216,225,279-280,294-296,298,314,342,378-381,383-385,393-414,416-419,424-427,431-458,462,467-468,470-472
+  s_9ef2cecabb9692::t_3d66917ec278b0 1-7,18,25,29,31,33-41,53-82,221-223,226-241,248,251-256,266-273,281-293,318-321,420,541-542
+  s_9ef2cecabb9692::t_2ec4b7895fc91d 477-485,514-522
+  s_9ef2cecabb9692::t_65f26e921aff1f 11-15,19-24,30,145-148,322-330,386-392,473-476,486-513,524
+  s_9ef2cecabb9692::t_bf68557ed3da96 8,17,27,83-97,103-104,117-135,179,185,187,206,217-220,297,299-300,306-313,315-317,341,343-344,356,377,415,466,469
+  s_9ef2cecabb9692::t_dd2dc2510ef7b4 98-102,136-139,141-144,149-151,153-154,156-163,167-172,174-178,247,265,301-305,345-355
+  s_9ef2cecabb9692::t_0922ba9f0b0205 421-423,428-430,459-461,463-465
+  s_9ef2cecabb9692::t_b492f0d8ce9e08 9-10,16,42-43,45-52,113-115,140,152,155,164-166,173,183,224,242-245,250,257-264,275-278,331-340,357-376,382,537
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_a642b6b259128e 261,265-269
+  s_9ef2cecabb9692::t_57c0fdd76ef935 369-377,380
+  s_9ef2cecabb9692::t_fcfb01922e6c25 66,216-220,348,363-365
+  s_9ef2cecabb9692::t_c5e3d04ef26dc2 1-65,67-69,71-73,75-84,87-91,100-101,103-159,164-169,171-181,183-189,191-203,205-209,211-215,221-260,262,264,271-273,276-280,291-300,302-329,331-334,344-347,349-356,358-362,366-368,381-382,384-394,396-406
+  s_9ef2cecabb9692::t_ef04a1dc614e08 70,92-99,102,330
+  s_9ef2cecabb9692::t_aaabc59591d5bf 74,85-86,270,281-290,335-341,343
+  s_9ef2cecabb9692::t_f57e31aa459ad1 160-163,170,182,190,204,210,263,274-275,301,342,357,378-379,383,395
+src/services/mcpService.ts
+  s_9ef2cecabb9692::t_d8ac05d5004820 141,689-695,697-701
+  s_9ef2cecabb9692::t_31b156d99f5320 696
+src/services/sseService.ts
+  s_9ef2cecabb9692::t_fcfb01922e6c25 1053,1057-1061
+  s_9ef2cecabb9692::t_57c0fdd76ef935 51
+  s_9ef2cecabb9692::t_d8ac05d5004820 60,1004-1005,1007-1052,1054-1056,1062-1066,1467-1470,1472
+  s_9ef2cecabb9692::t_c3eb80bb79457d 1006,1471
+src/controllers/mcpEventsController.ts
+  s_9ef2cecabb9692::t_ef04a1dc614e08 27-28,32,37-41,43,71-72,76
+  s_9ef2cecabb9692::t_94737cd4f57cee 1-26,29-31,33-36,42,44-70,73-75,77-78
+locales/en.json
+  s_9ef2cecabb9692::t_9d88c36e8a5021 1113-1133
+locales/es.json
+  s_9ef2cecabb9692::t_9d88c36e8a5021 1116-1136
+frontend/src/components/settings/settingsRegistry.ts
+  s_9ef2cecabb9692::t_3c98795532fd10 15,139-145
+frontend/src/pages/SettingsPage.tsx
+  s_9ef2cecabb9692::t_b57d3794a4200e 36,394-398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f61ef311bdb9ecaee0568d26de3c4818f3379ce",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

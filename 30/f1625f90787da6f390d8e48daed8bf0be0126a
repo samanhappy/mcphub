@@ -1,0 +1,28 @@
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_9ef2cecabb9692::t_d639ecc505ee47 912-935
+  s_9ef2cecabb9692::t_de8c32279fa91b 221
+  s_9ef2cecabb9692::t_ef9497e10df10e 126,235,279,892-911
+  s_9ef2cecabb9692::t_bac6098542e17b 936
+src/services/mcpEventWebhook.ts
+  s_9ef2cecabb9692::t_8b850c67d582e5 23
+src/services/mcpEventsService.ts
+  s_9ef2cecabb9692::t_541adfe3b7fadb 208-211,213
+  s_9ef2cecabb9692::t_bcbeaf5566cec3 278,613,620
+  s_9ef2cecabb9692::t_48fafe2cfb93a2 614-619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30f1625f90787da6f390d8e48daed8bf0be0126a",
+  "prompts": {},
+  "sessions": {
+    "s_9ef2cecabb9692": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25ea8-3ab0-7121-a0da-183818a7e20f",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

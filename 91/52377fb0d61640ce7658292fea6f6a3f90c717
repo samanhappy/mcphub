@@ -1,0 +1,18 @@
+docs/configuration/mcp-settings.mdx
+  h_18676a549cd52a 248-250
+docs/zh/configuration/mcp-settings.mdx
+  h_18676a549cd52a 236-237
+src/controllers/oauthCallbackController.ts
+  h_18676a549cd52a 976-983
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9152377fb0d61640ce7658292fea6f6a3f90c717",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

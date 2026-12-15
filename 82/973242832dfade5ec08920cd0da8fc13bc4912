@@ -1,0 +1,26 @@
+docs/migrations/0018-server-graphql.sql
+  h_18676a549cd52a 1-3
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 250,303
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 572
+frontend/src/components/server-form/GraphQLAuthFields.tsx
+  h_18676a549cd52a 239-242
+frontend/src/types/index.ts
+  h_18676a549cd52a 565,611
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 203-205,302-307
+tests/frontend/graphqlSource.test.ts
+  h_18676a549cd52a 386-442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82973242832dfade5ec08920cd0da8fc13bc4912",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

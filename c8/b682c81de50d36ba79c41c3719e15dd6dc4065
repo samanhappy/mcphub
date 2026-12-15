@@ -1,0 +1,23 @@
+tests/integration/external-identity-db.test.ts
+  s_5b06133be2675b::t_174fab8f167873 35
+docs/features/authentication.mdx
+  s_5b06133be2675b::t_174fab8f167873 213
+docs/zh/features/authentication.mdx
+  s_5b06133be2675b::t_174fab8f167873 84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c8b682c81de50d36ba79c41c3719e15dd6dc4065",
+  "prompts": {},
+  "sessions": {
+    "s_5b06133be2675b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268ae-7f3e-7ce0-a190-9f8defa1e5c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

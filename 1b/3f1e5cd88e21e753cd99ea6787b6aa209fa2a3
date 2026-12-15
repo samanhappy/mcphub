@@ -1,0 +1,79 @@
+docs/features/skills.mdx
+  s_4e3db66c002782::t_4adcbff13b23d7 8-15
+docs/zh/features/skills.mdx
+  s_4e3db66c002782::t_9a9e610182f0c9 8-15
+frontend/src/components/ServerForm.tsx
+  s_4e3db66c002782::t_154c60a9671b4d 219
+frontend/src/components/server-form/RuntimeSection.tsx
+  s_4e3db66c002782::t_0e6285c892a0d5 241-260
+frontend/src/types/index.ts
+  s_4e3db66c002782::t_00a5c1b92f011c 265,477,965
+frontend/src/utils/jsonImport.ts
+  s_4e3db66c002782::t_deed759549d43e 45,99-105
+frontend/src/utils/serverFormPayload.ts
+  s_4e3db66c002782::t_077f275012cc74 390-391
+frontend/src/utils/serverFormUi.ts
+  s_4e3db66c002782::t_7ca4a985bf4763 98
+locales/en.json
+  s_4e3db66c002782::t_f7b3d666dcf9ec 313-314
+locales/es.json
+  s_4e3db66c002782::t_d0b16bc91cae2d 313-314
+locales/fr.json
+  s_4e3db66c002782::t_c4c48e4ec6b99e 313-314
+locales/pt-BR.json
+  s_4e3db66c002782::t_d77ee7aaae4ae3 496-497
+locales/ru.json
+  s_4e3db66c002782::t_ca2b954f8e1c8d 1344-1345
+locales/tr.json
+  s_4e3db66c002782::t_15a9e3b84aae36 313-314
+locales/vi.json
+  s_4e3db66c002782::t_33ca8840b56d5d 313-314
+locales/zh.json
+  s_4e3db66c002782::t_fd9660486a70c5 313-314
+src/controllers/serverController.ts
+  s_4e3db66c002782::t_d3aa441d24b907 127
+src/dao/ServerDaoDbImpl.ts
+  s_4e3db66c002782::t_322ae824aaf185 131,204,357,408
+src/db/entities/Server.ts
+  s_4e3db66c002782::t_a34f7273989127 117-119
+src/services/mcpService.ts
+  s_4e3db66c002782::t_01d2d2517780c2 85,88-90,621,668-674,676,681-682,1834-1840,6182,6226-6234
+src/services/mcpSkills.ts
+  s_4e3db66c002782::t_588cba502c6d55 13,53-56,118-133
+src/services/templateService.ts
+  s_4e3db66c002782::t_87040e5a96ea6d 320
+src/services/upstreamSkills.ts
+  s_4e3db66c002782::t_955aaa4c875799 1-176
+src/types/index.ts
+  s_4e3db66c002782::t_76fd9ab30b38aa 759
+src/utils/connectionRelevantConfig.ts
+  s_4e3db66c002782::t_e184ae4541951f 56
+src/utils/migration.ts
+  s_4e3db66c002782::t_5b1fab67a5def2 307
+src/utils/serverConfigPersistence.ts
+  s_4e3db66c002782::t_30a02742b93889 742-743
+src/utils/settingsSync.ts
+  s_4e3db66c002782::t_651288082d6027 69
+tests/dao/serverDaoDbImpl.test.ts
+  s_4e3db66c002782::t_f76085b2f4f601 386-406
+tests/frontend/serverFormPayload.test.ts
+  s_4e3db66c002782::t_5f619b7ac77f8e 608-631
+tests/integration/hosted-skills.test.ts
+  s_4e3db66c002782::t_8ff45d98405614 3-7,31-37,68,86,830-983
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1b3f1e5cd88e21e753cd99ea6787b6aa209fa2a3",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

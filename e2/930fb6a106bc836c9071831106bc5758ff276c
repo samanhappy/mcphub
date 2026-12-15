@@ -1,0 +1,34 @@
+src/services/mcpService.ts
+  s_ca78d5f9329802::t_206ec80ac590bb 1663
+tests/utils/mcpProtocol.test.ts
+  s_ca78d5f9329802::t_5d0deae2de83ae 20,22,24,26-31
+  s_ca78d5f9329802::t_4f34e70cb7e2b1 21
+tests/integration/elicitation-forwarding.test.ts
+  s_ca78d5f9329802::t_206ec80ac590bb 154,157-158
+  s_ca78d5f9329802::t_6fb7f6384723b4 131-132
+  s_ca78d5f9329802::t_341a9f0e106524 23-25,43,61,79-117,119-130,159,166,169-190,203,356-388
+src/utils/mcpProtocol.ts
+  s_ca78d5f9329802::t_206ec80ac590bb 13,26-27
+docs/adr/0003-mcp-2026-07-28-staged-upgrade-path.md
+  s_ca78d5f9329802::t_ccaf304fda1f8d 88-90
+docs/api-reference/mcp-http.mdx
+  s_ca78d5f9329802::t_7ecb932d31e5d0 69,102-103,113
+docs/zh/api-reference/mcp-http.mdx
+  s_ca78d5f9329802::t_a73a2de23e5a59 66,89-90,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2930fb6a106bc836c9071831106bc5758ff276c",
+  "prompts": {},
+  "sessions": {
+    "s_ca78d5f9329802": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a246ed-300f-7dc3-9282-c20c1370a75e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

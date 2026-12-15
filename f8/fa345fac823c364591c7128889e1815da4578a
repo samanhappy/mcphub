@@ -1,0 +1,16 @@
+src/services/userGroupService.ts
+  h_18676a549cd52a 596-607,611-617
+tests/services/userGroupService.test.ts
+  h_18676a549cd52a 290-297,300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8fa345fac823c364591c7128889e1815da4578a",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

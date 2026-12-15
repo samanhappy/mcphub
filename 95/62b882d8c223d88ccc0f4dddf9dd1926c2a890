@@ -1,0 +1,44 @@
+docs/features/authentication.mdx
+  h_18676a549cd52a 122,132-137
+docs/zh/features/authentication.mdx
+  h_18676a549cd52a 298-299,304-305
+frontend/src/components/settings/BearerKeysSection.tsx
+  h_18676a549cd52a 530,533-537
+locales/en.json
+  h_18676a549cd52a 1139,1141
+locales/es.json
+  h_18676a549cd52a 1142,1144
+locales/fr.json
+  h_18676a549cd52a 1141,1143
+locales/tr.json
+  h_18676a549cd52a 1134,1136
+locales/vi.json
+  h_18676a549cd52a 1136,1138
+locales/zh.json
+  h_18676a549cd52a 1138,1140
+src/controllers/openApiController.ts
+  h_18676a549cd52a 358-360,387-388,396
+src/services/builtinPublication.ts
+  h_18676a549cd52a 27
+src/services/mcpService.ts
+  h_18676a549cd52a 1240,1259-1274,4438,5625
+src/services/mcpSkills.ts
+  h_18676a549cd52a 41,67
+src/services/requestContextService.ts
+  h_18676a549cd52a 33-34
+src/services/sseService.ts
+  h_18676a549cd52a 17-23,225,335-353,359-360,363-372,388-389,391-399,529,536-546,607-615,718-719,726-729,788-789,802-805,1251,1259-1270,1504
+tests/integration/personal-key-group-scope.test.ts
+  h_18676a549cd52a 20-23,143-151,189-195,356,414-540
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9562b882d8c223d88ccc0f4dddf9dd1926c2a890",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

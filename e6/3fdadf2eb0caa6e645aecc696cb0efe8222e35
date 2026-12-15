@@ -1,0 +1,26 @@
+docs/api-reference/mcp-http.mdx
+  h_18676a549cd52a 92-95
+docs/configuration/mcp-settings.mdx
+  h_18676a549cd52a 244-250
+docs/zh/api-reference/mcp-http.mdx
+  h_18676a549cd52a 81-82
+docs/zh/configuration/mcp-settings.mdx
+  h_18676a549cd52a 234,236-237
+src/controllers/oauthCallbackController.ts
+  h_18676a549cd52a 48,980-986,988-991
+src/services/mcpService.ts
+  h_18676a549cd52a 2465,2473-2489
+tests/integration/upstream-negotiation-fallback.test.ts
+  h_18676a549cd52a 118-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e63fdadf2eb0caa6e645aecc696cb0efe8222e35",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

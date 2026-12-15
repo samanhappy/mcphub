@@ -1,0 +1,19 @@
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_4e3db66c002782::t_bae848d1d0466c 522
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "94f7ebc099b4fbf12cb2b18a642f83df79fc27a1",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+locales/ru.json
+  s_248e43613e3013::t_453b133e76a55e 1458,1982-1986
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bafa98c0e1324705c8e512feb87ffd35498def67",
+  "prompts": {},
+  "sessions": {
+    "s_248e43613e3013": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26897-f9d5-7721-b9b0-6b2c96079aae",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

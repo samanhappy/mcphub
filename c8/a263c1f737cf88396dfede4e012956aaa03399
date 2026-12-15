@@ -1,0 +1,26 @@
+tests/integration/upstream-http-cancellation.test.ts
+  s_094d3bf960839b::t_f03461a243c8f2 9,31-69
+  s_094d3bf960839b::t_6970477e985083 1-8,10-30,70-102
+patches/@modelcontextprotocol__client@2.1.0.patch
+  s_094d3bf960839b::t_da3d336d4ea2ab 52-183,297-428
+pnpm-lock.yaml
+  s_094d3bf960839b::t_bce0a2c466e2d3 53,74,6630
+src/services/mcpService.ts
+  s_094d3bf960839b::t_ead409d7eb4ead 2251-2252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c8a263c1f737cf88396dfede4e012956aaa03399",
+  "prompts": {},
+  "sessions": {
+    "s_094d3bf960839b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26a64-a6cf-7e50-8b4c-6edca4776074",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

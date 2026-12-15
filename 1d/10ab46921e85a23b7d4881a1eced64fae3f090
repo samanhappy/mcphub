@@ -1,0 +1,16 @@
+frontend/src/services/capabilityService.ts
+  h_18676a549cd52a 49
+tests/frontend/protectedRoute.test.ts
+  h_18676a549cd52a 28,41,45-48,51,54-63,68-69,81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d10ab46921e85a23b7d4881a1eced64fae3f090",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

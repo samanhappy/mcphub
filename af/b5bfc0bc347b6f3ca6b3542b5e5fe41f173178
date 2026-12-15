@@ -1,0 +1,20 @@
+src/services/mcpOAuthProvider.ts
+  h_18676a549cd52a 666,858-862
+src/services/oauthSettingsStore.ts
+  h_18676a549cd52a 194
+tests/integration/shared-oauth-disconnect.test.ts
+  h_18676a549cd52a 49-58,82,224-271
+tests/services/upstreamOAuthDisconnectService.test.ts
+  h_18676a549cd52a 289-293,296-313,316,318-320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "afb5bfc0bc347b6f3ca6b3542b5e5fe41f173178",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

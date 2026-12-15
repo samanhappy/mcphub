@@ -1,0 +1,18 @@
+docs/docs.json
+  h_18676a549cd52a 39,93
+docs/features/identity-federation.mdx
+  h_18676a549cd52a 1-72
+docs/zh/features/identity-federation.mdx
+  h_18676a549cd52a 1-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e3c0f58c4c8c72749f5e9b18e43870cf532c10af",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

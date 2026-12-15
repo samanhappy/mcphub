@@ -1,0 +1,19 @@
+locales/ru.json
+  s_9b4bcd19e2d02a::t_057f18a6dd24af 1010-1013
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "414a2fc119cdcc6e4880e4c2c90ae83f58ca83df",
+  "prompts": {},
+  "sessions": {
+    "s_9b4bcd19e2d02a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26a58-d597-7672-b1a0-8a5ed0db7c4a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

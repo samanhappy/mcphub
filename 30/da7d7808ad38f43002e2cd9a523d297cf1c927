@@ -1,0 +1,35 @@
+docs/zh/api-reference/mcp-http.mdx
+  s_ca78d5f9329802::t_d298b2773960a9 89
+docs/api-reference/mcp-http.mdx
+  s_ca78d5f9329802::t_d298b2773960a9 102
+frontend/src/components/server-form/RuntimeSection.tsx
+  s_ca78d5f9329802::t_30f8830e0c8a16 71-74,82,180,239-270,315
+locales/en.json
+  s_ca78d5f9329802::t_8467f2b9d6ccf1 309-312
+locales/es.json
+  s_ca78d5f9329802::t_ae2032a97f0dc2 309-312
+locales/fr.json
+  s_ca78d5f9329802::t_da3e095d0a5181 309-312
+locales/tr.json
+  s_ca78d5f9329802::t_132d234eddf1f0 309-312
+locales/vi.json
+  s_ca78d5f9329802::t_6922acd168293d 309-312
+locales/zh.json
+  s_ca78d5f9329802::t_21eb7bd7f9c6a7 309-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30da7d7808ad38f43002e2cd9a523d297cf1c927",
+  "prompts": {},
+  "sessions": {
+    "s_ca78d5f9329802": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a246ed-300f-7dc3-9282-c20c1370a75e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
