@@ -263,11 +263,13 @@ import {
 import {
   deleteHostedSkill,
   discoverHostedSkills,
+  getHostedSkillRevision,
   getHostedSkillShareCandidates,
   importHostedSkill,
   listHostedSkillRevisions,
   listHostedSkills,
   previewHostedSkillFile,
+  previewHostedSkillRevisionFile,
   publishHostedSkill,
   requireSkillImportAllowed,
   restoreHostedSkillRevision,
@@ -994,6 +996,16 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/skills/:id/revisions',
     requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
     listHostedSkillRevisions,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/revisions/:revision',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    getHostedSkillRevision,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/revisions/:revision/file',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    previewHostedSkillRevisionFile,
   );
   authenticatedRouter.post(
     '/skills/:id/revisions/:revision/restore',

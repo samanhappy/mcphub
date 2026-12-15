@@ -9,9 +9,11 @@ import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
 import {
   deleteHostedSkill,
+  getHostedSkillRevision,
   importHostedSkill,
   listHostedSkillRevisions,
   listHostedSkills,
+  previewHostedSkillRevisionFile,
   publishHostedSkill,
   restoreHostedSkillRevision,
   uploadSkillDirectory,
@@ -46,6 +48,8 @@ app.post('/api/skills', uploadSkillDirectory, importHostedSkill);
 app.put('/api/skills/:id', publishHostedSkill);
 app.delete('/api/skills/:id', deleteHostedSkill);
 app.get('/api/skills/:id/revisions', listHostedSkillRevisions);
+app.get('/api/skills/:id/revisions/:revision', getHostedSkillRevision);
+app.get('/api/skills/:id/revisions/:revision/file', previewHostedSkillRevisionFile);
 app.post('/api/skills/:id/revisions/:revision/restore', restoreHostedSkillRevision);
 
 const manifest = (description: string) =>
@@ -453,4 +457,60 @@ it('deletes the history with the Skill', async () => {
   expect(await revisions(again.id)).toEqual([
     expect.objectContaining({ revision: 1, current: true }),
   ]);
+});
+
+it('previews a retained revision before restoring it', async () => {
+  const v1 = (
+    await upload([
+      ['SKILL.md', manifest('v1')],
+      ['notes.bin', attachment],
+    ]).expect(201)
+  ).body.data;
+  await upload([['SKILL.md', manifest('v2')]]).expect(200);
+  const get = (url: string, user = 'admin') =>
+    request(server).get(`/api/skills/${v1.id}/revisions/${url}`).set('X-Test-User', user);
+
+  const detail = (await get('1').expect(200)).body.data;
+  expect(detail).toMatchObject({
+    revision: 1,
+    version: v1.version,
+    current: false,
+    description: 'v1',
+    files: v1.files,
+  });
+  const text = (await get(`1/file?path=SKILL.md`).expect(200)).body.data;
+  expect(text).toEqual({ kind: 'text', text: manifest('v1').toString('utf8') });
+  expect((await get(`1/file?path=notes.bin`).expect(200)).body.data).toEqual({ kind: 'binary' });
+
+  // Only retained revisions and their own files are readable.
+  await get('2').expect(404);
+  await get('9').expect(404);
+  await get('0').expect(404);
+  await get('2/file?path=SKILL.md').expect(404);
+  await get('1/file?path=missing.md').expect(404);
+  await get('1/file?path=..%2F..%2Fsettings.json').expect(400);
+  await get('1/file').expect(400);
+
+  // Reading never changes the live Skill.
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest('v2'));
+  expect(fs.readdirSync(historyPath(v1.id))).toEqual(['1']);
+});
+
+it('limits revision previews to the Skill owner and administrators', async () => {
+  const created = (await upload([['SKILL.md', manifest('a1')]], { user: 'alice' }).expect(201)).body
+    .data;
+  await upload([['SKILL.md', manifest('a2')]], { user: 'alice' }).expect(200);
+  const get = (url: string, user: string) =>
+    request(server).get(`/api/skills/${created.id}/revisions/${url}`).set('X-Test-User', user);
+  await get('1', 'alice').expect(200);
+  await get('1/file?path=SKILL.md', 'admin').expect(200);
+  await get('1', 'bob').expect(404);
+  await get('1/file?path=SKILL.md', 'bob').expect(404);
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-User', 'alice')
+    .send({ enabled: true, global: false, groupIds: [], visibility: 'public' })
+    .expect(200);
+  await get('1', 'bob').expect(403);
+  await get('1/file?path=SKILL.md', 'bob').expect(403);
 });

@@ -61,6 +61,8 @@ Skill owners and administrators can manage history through the API:
 | --- | --- |
 | `GET /api/skills/:id/revisions` | Lists the live revision first, then retained revisions from newest to oldest. |
 | `POST /api/skills/:id/revisions/:revision/restore` | Writes the retained revision as a new latest revision. The Skill keeps its ID, URIs, and publication settings, and the restored revision records `restoredFrom`. |
+| `GET /api/skills/:id/revisions/:revision` | Returns a retained revision's description and file list. |
+| `GET /api/skills/:id/revisions/:revision/file?path=` | Previews one file of a retained revision, with the same limits as the current Skill's file preview. |
 
 To avoid overwriting a change you have not seen, send the `version` you last read as `expectedVersion`: a multipart field on import, or a JSON body field on restore. If the Skill has changed, MCPHub returns `409` with `code: "SKILL_VERSION_CONFLICT"` and the `currentVersion`. Requests without `expectedVersion` behave as before.
 

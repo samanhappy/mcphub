@@ -61,6 +61,8 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 | --- | --- |
 | `GET /api/skills/:id/revisions` | 先列出当前修订，再按从新到旧列出保留的修订。 |
 | `POST /api/skills/:id/revisions/:revision/restore` | 将保留的修订写入为新的最新修订。技能的 ID、URI 和发布设置保持不变，恢复出的修订会记录 `restoredFrom`。 |
+| `GET /api/skills/:id/revisions/:revision` | 返回保留修订的描述和文件列表。 |
+| `GET /api/skills/:id/revisions/:revision/file?path=` | 预览保留修订中的单个文件，限制与当前技能的文件预览相同。 |
 
 为避免覆盖你尚未看到的修改，可以把最后读取到的 `version` 作为 `expectedVersion` 发送：导入时使用 multipart 字段，恢复时使用 JSON 请求体字段。如果技能已被修改，MCPHub 返回 `409`，并附带 `code: "SKILL_VERSION_CONFLICT"` 和 `currentVersion`。不带 `expectedVersion` 的请求行为不变。
 
