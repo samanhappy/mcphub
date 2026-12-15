@@ -1,3 +1,4 @@
+import { userPath } from '../utils/userPath.js';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { User, ApiResponse, UserFormData, UserUpdateData } from '@/types';
@@ -56,7 +57,9 @@ export const useUserData = () => {
   // Update an existing user
   const updateUser = async (username: string, data: UserUpdateData) => {
     try {
-      const result: ApiResponse<User> = await apiPut(`/users/${username}`, data);
+      const path = userPath(username);
+      if (!path) throw new Error(t('api.errors.validation_failed'));
+      const result: ApiResponse<User> = await apiPut(path, data);
       triggerRefresh();
       return result || null;
     } catch (err) {
@@ -68,7 +71,9 @@ export const useUserData = () => {
   // Delete a user
   const deleteUser = async (username: string) => {
     try {
-      const result = await apiDelete(`/users/${username}`);
+      const path = userPath(username);
+      if (!path) throw new Error(t('api.errors.validation_failed'));
+      const result = await apiDelete(path);
       if (!result?.success) {
         setError(result?.message || t('users.deleteError'));
         return result;
