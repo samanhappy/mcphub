@@ -112,6 +112,16 @@
               "zh/configuration/database-configuration",
               "zh/configuration/replicas"
             ]
+          },
+          {
+            "group": "开发指南",
+            "pages": [
+              "zh/development",
+              "zh/development/getting-started",
+              "zh/development/architecture",
+              "zh/development/embedding-lifecycle",
+              "zh/development/contributing"
+            ]
           }
         ]
       },
