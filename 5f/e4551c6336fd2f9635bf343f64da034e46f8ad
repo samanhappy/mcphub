@@ -1,0 +1,46 @@
+tests/frontend/serverFormPayload.test.ts
+  s_ed8016b8ed2dfb::t_a15dbc45bb10af 630,632
+  s_ed8016b8ed2dfb::t_f725f373cd65a8 608,627-629
+docs/features/skills.mdx
+  s_ed8016b8ed2dfb::t_3f6c8cf8661d60 10
+docs/zh/features/skills.mdx
+  s_ed8016b8ed2dfb::t_2b3ad29434d115 10
+frontend/src/components/ServerForm.tsx
+  s_ed8016b8ed2dfb::t_7b351fd86b6af2 219
+frontend/src/components/server-form/RuntimeSection.tsx
+  s_ed8016b8ed2dfb::t_849f9ba6596416 254
+frontend/src/utils/serverFormPayload.ts
+  s_ed8016b8ed2dfb::t_3e5baf63a5eeed 390
+frontend/src/utils/serverFormUi.ts
+  s_ed8016b8ed2dfb::t_fbde88960c7590 98
+src/services/mcpService.ts
+  s_ed8016b8ed2dfb::t_673c95c6d2d760 670-671,1842-1844
+src/services/templateService.ts
+  s_ed8016b8ed2dfb::t_02bf8a2ae3b310 320
+src/services/upstreamSkills.ts
+  s_ed8016b8ed2dfb::t_48e2ada4b7ab24 50,64-65
+src/utils/serverConfigPersistence.ts
+  s_ed8016b8ed2dfb::t_60e4e7acb7495f 743-745
+tests/dao/serverDaoDbImpl.test.ts
+  s_ed8016b8ed2dfb::t_30e418d66449c0 386,393,396,398,401
+tests/services/templateService.test.ts
+  s_ed8016b8ed2dfb::t_7626ed0ea894c0 264-271
+tests/utils/serverConfigPersistence.test.ts
+  s_ed8016b8ed2dfb::t_b3feda2af30125 12-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5fe4551c6336fd2f9635bf343f64da034e46f8ad",
+  "prompts": {},
+  "sessions": {
+    "s_ed8016b8ed2dfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277de-47ec-7e41-8b00-8989886f2824",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
