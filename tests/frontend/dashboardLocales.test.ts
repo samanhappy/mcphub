@@ -6,7 +6,22 @@ describe('dashboard locale strings', () => {
   const requiredKeys = {
     'pages.dashboard': ['endpoints', 'endpointsHint'],
     settings: ['bearerKeyScopeFilter'],
-    skills: ['replaceHelp'],
+    skills: [
+      'replaceHelp',
+      'history',
+      'historyTitle',
+      'historyHelp',
+      'historyEmpty',
+      'revisionLabel',
+      'revisionCurrent',
+      'revisionRestoredFrom',
+      'revisionActorKey',
+      'revisionUnknownActor',
+      'revisionRestore',
+      'revisionRestoreConfirm',
+      'revisionRestored',
+      'revisionConflict',
+    ],
     status: [
       'oauthAuthorizeError',
       'oauthAlreadyConnected',

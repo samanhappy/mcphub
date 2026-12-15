@@ -6,6 +6,7 @@ import {
   BookOpen,
   Compass,
   FileText,
+  History,
   Plus,
   RefreshCw,
   Search,
@@ -15,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
+import SkillRevisionHistory from '@/components/SkillRevisionHistory';
 import { skillPublicationStatus } from '@/utils/skillPublication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -397,6 +399,8 @@ function SkillManager() {
   const [error, setError] = useState('');
   const [publicationError, setPublicationError] = useState('');
   const publicationDialog = useRef<HTMLDialogElement>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const { showToast } = useToast();
   const [tab, setTab] = useState<(typeof tabs)[number]>('installed');
   const activeTab = visibleTabs.includes(tab) ? tab : 'installed';
   const [installedQuery, setInstalledQuery] = useState('');
@@ -788,6 +792,18 @@ function SkillManager() {
                     {t('skills.managePublication')}
                   </button>
                 )}
+                {canManageSkill(selected) && (
+                  <button
+                    type="button"
+                    className="hub-btn"
+                    aria-haspopup="dialog"
+                    disabled={busy || loading}
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <History size={14} aria-hidden="true" />
+                    {t('skills.history')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="hub-btn"
@@ -853,6 +869,27 @@ function SkillManager() {
                 error={publicationError}
                 onClose={() => publicationDialog.current?.close()}
                 onSave={(publication) => publish(selected.id, publication)}
+              />
+            </dialog>
+          )}
+          {canManageSkill(selected) && historyOpen && (
+            <dialog
+              key={`history-${selected.id}`}
+              ref={(node) => {
+                if (node && !node.open) node.showModal();
+              }}
+              aria-labelledby="skill-history-title"
+              className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
+              onClose={() => setHistoryOpen(false)}
+            >
+              <SkillRevisionHistory
+                skill={selected}
+                onClose={() => setHistoryOpen(false)}
+                onRestored={(skill) => {
+                  replaceSkill(skill);
+                  setRevision((current) => current + 1);
+                  showToast(t('skills.revisionRestored'), 'success');
+                }}
               />
             </dialog>
           )}
