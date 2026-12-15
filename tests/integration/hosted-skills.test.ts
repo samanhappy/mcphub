@@ -599,6 +599,7 @@ it('records the new commit when the same GitHub source is imported again', async
   const revisions = {
     ['a'.repeat(40)]: { root: 'b'.repeat(40), tree: 'c'.repeat(40), bytes: manifest },
     ['d'.repeat(40)]: { root: 'e'.repeat(40), tree: 'f'.repeat(40), bytes: updatedManifest },
+    ['1'.repeat(40)]: { root: '2'.repeat(40), tree: '3'.repeat(40), bytes: updatedManifest },
   };
   let head = 'a'.repeat(40);
   jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
@@ -658,6 +659,15 @@ it('records the new commit when the same GitHub source is imported again', async
     .body.data;
   expect(listed).toHaveLength(1);
   expect(listed[0]).toMatchObject({ ...expected, version: refreshed.version });
+
+  // A new commit with identical content records the commit but creates no revision.
+  head = '1'.repeat(40);
+  const unchanged = (await importUrl().expect(200)).body.data;
+  expected.source = { ...expected.source, commit: '1'.repeat(40) };
+  expect(unchanged).toMatchObject({ ...expected, version: refreshed.version });
+  expect(fs.readdirSync(path.join(directory, 'data', 'skills', '.revisions', created.id))).toEqual([
+    '1',
+  ]);
 
   // A local upload over a remote Skill keeps the remote source and its baseline.
   const uploaded = (

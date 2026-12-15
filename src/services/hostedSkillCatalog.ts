@@ -542,6 +542,10 @@ function readSnapshot(root: string, id: string): Snapshot | undefined {
   }
 }
 
+export function readSkillSnapshotByName(name: string): Snapshot | undefined {
+  return readMetadata(prepareStore(), name);
+}
+
 export function readSkillSnapshotById(id: string): Snapshot | undefined {
   return readSnapshot(prepareStore(), id);
 }

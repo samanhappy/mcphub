@@ -9,6 +9,7 @@ import {
   MAX_SKILL_BYTES,
   readSkillPreview,
   readSkillSnapshotById,
+  readSkillSnapshotByName,
   removeSkill,
   restoreSkillRevision,
   saveSkillSnapshot,
@@ -27,6 +28,7 @@ import {
   searchSkillsCatalog,
   SkillSearchError,
 } from '../services/hostedSkillImport.js';
+import { recordAuditEvent } from '../services/auditService.js';
 import { canMutateGroup } from '../services/groupService.js';
 import { broadcastToolListChanged } from '../services/mcpService.js';
 import { getDataService } from '../services/services.js';
@@ -67,6 +69,38 @@ const getExpectedVersion = (req: Request): string | undefined => {
   if (!isSkillVersion(value)) throw new SkillInputError('Invalid expectedVersion');
   return value;
 };
+
+/**
+ * Skill writes are serialized so the audit event recorded before a filesystem change describes
+ * exactly that change. The catalog only runs on a single instance (`skillsAvailable`).
+ */
+let skillWriteQueue: Promise<unknown> = Promise.resolve();
+const withSkillWriteLock = <T>(work: () => Promise<T>): Promise<T> => {
+  const result = skillWriteQueue.then(work, work);
+  skillWriteQueue = result.catch(() => undefined);
+  return result;
+};
+
+type SkillAuditAction = 'skill.create' | 'skill.replace' | 'skill.restore' | 'skill.delete';
+
+/**
+ * Records the audit event before the filesystem change. In database mode the request runs in the
+ * configuration transaction: when the change then fails, the response is an error and the event
+ * is rolled back; when the audit write fails, the Skill is left unchanged. Without audit logging
+ * this is a no-op.
+ */
+const auditSkillChange = (
+  req: Request,
+  action: SkillAuditAction,
+  skill: Pick<HostedSkill, 'id' | 'name'>,
+  detail: Record<string, unknown> = {},
+) =>
+  recordAuditEvent(req, {
+    action,
+    targetType: 'skill',
+    targetId: skill.id,
+    detail: { skillName: skill.name, ...detail },
+  });
 
 const canViewSkillForUser = (skill: HostedSkill, user?: IUser): boolean => {
   if (!user) return false;
@@ -127,7 +161,9 @@ export const withSkillsApi =
       await handle(req, res);
     } catch (error) {
       if (error instanceof SkillNameConflict) {
-        failure(res, 409, error.message);
+        res
+          .status(409)
+          .json({ success: false, code: 'SKILL_NAME_CONFLICT', message: error.message });
         return;
       }
       if (error instanceof SkillVersionConflict) {
@@ -312,11 +348,21 @@ export const importHostedSkill = withSkillsApi(async (req, res) => {
   snapshot.skill.owner = user?.username?.trim() || 'admin';
   snapshot.skill.visibility = 'private';
   const visibleGroupIds = await getVisibleGroupIds(user);
-  const { skill, replaced, revisionCreated } = saveSkillSnapshot(
-    snapshot,
-    (existing) => canMutateSkill(existing, user),
-    { expectedVersion, actor: getRevisionActor(req) },
-  );
+  const { skill, replaced, revisionCreated } = await withSkillWriteLock(async () => {
+    const existing = readSkillSnapshotByName(snapshot.skill.name)?.skill;
+    // Uploads with identical content change no files and record no event.
+    if (existing?.version !== snapshot.skill.version) {
+      await auditSkillChange(
+        req,
+        existing ? 'skill.replace' : 'skill.create',
+        existing ?? snapshot.skill,
+      );
+    }
+    return saveSkillSnapshot(snapshot, (current) => canMutateSkill(current, user), {
+      expectedVersion,
+      actor: getRevisionActor(req),
+    });
+  });
   if (replaced && revisionCreated && skill.enabled) broadcastToolListChanged();
   res.status(replaced ? 200 : 201).json({ success: true, data: presentSkill(skill, user, visibleGroupIds) });
 });
@@ -427,7 +473,7 @@ export const updateGroupHostedSkills = withSkillsApi(async (req, res) => {
   });
 });
 
-export const deleteHostedSkill = withSkillsApi((req, res) => {
+export const deleteHostedSkill = withSkillsApi(async (req, res) => {
   const user = getRequestUser(req);
   const snapshot = readSkillSnapshotById(req.params.id);
   if (!snapshot || !canViewSkillForUser(snapshot.skill, user)) {
@@ -438,7 +484,10 @@ export const deleteHostedSkill = withSkillsApi((req, res) => {
     failure(res, 403, 'Only the Skill owner or an administrator can delete this Skill');
     return;
   }
-  const result = removeSkill(req.params.id);
+  const result = await withSkillWriteLock(async () => {
+    await auditSkillChange(req, 'skill.delete', snapshot.skill);
+    return removeSkill(req.params.id);
+  });
   if (!result) {
     failure(res, 404, 'Skill not found');
     return;
@@ -479,9 +528,20 @@ export const restoreHostedSkillRevision = withSkillsApi(async (req, res) => {
     failure(res, 404, 'Skill revision not found');
     return;
   }
-  const result = restoreSkillRevision(req.params.id, revision, {
-    expectedVersion: getExpectedVersion(req),
-    actor: getRevisionActor(req),
+  const expectedVersion = getExpectedVersion(req);
+  const result = await withSkillWriteLock(async () => {
+    const live = readSkillSnapshotById(req.params.id)?.skill;
+    const target = listSkillRevisions(req.params.id)?.find(
+      (entry) => entry.revision === revision && !entry.current,
+    );
+    // Restoring content that is already live writes nothing. Unknown revisions fail below.
+    if (live && target && target.version !== live.version) {
+      await auditSkillChange(req, 'skill.restore', live, { restoredFrom: revision });
+    }
+    return restoreSkillRevision(req.params.id, revision, {
+      expectedVersion,
+      actor: getRevisionActor(req),
+    });
   });
   if (!result) {
     failure(res, 404, 'Skill not found');

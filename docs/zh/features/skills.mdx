@@ -56,7 +56,9 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 
 为避免覆盖你尚未看到的修改，可以把最后读取到的 `version` 作为 `expectedVersion` 发送：导入时使用 multipart 字段，恢复时使用 JSON 请求体字段。如果技能已被修改，MCPHub 返回 `409`，并附带 `code: "SKILL_VERSION_CONFLICT"` 和 `currentVersion`。不带 `expectedVersion` 的请求行为不变。
 
-从 GitHub 或 skills.sh 导入的技能还会记录 `source.baseVersion`，即最近一次远程导入时的内容版本。本地上传会保留该值，便于区分本地修改和上游变化。
+启用审计日志时，创建、替换、恢复和删除技能还会记录目标类型为 `skill` 的审计事件：`skill.create`、`skill.replace`、`skill.restore` 和 `skill.delete`。MCPHub 会先写入审计事件，再修改技能文件。如果事件无法保存，技能保持不变，请求返回失败。如果修改被拒绝（例如版本冲突），该事件会被回滚。没有改变内容的上传和恢复不会记录事件。
+
+从 GitHub 或 skills.sh 导入的技能还会记录 `source.baseVersion`，即最近一次远程导入时的内容版本。本地上传会保留该值，便于区分本地修改和上游变化。如果同一来源的刷新拉取到新的 commit 但内容相同，MCPHub 会更新 `commit` 和 `baseVersion`，但不会产生新修订。
 
 ## 存储与兼容性
 

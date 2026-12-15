@@ -56,7 +56,9 @@ Skill owners and administrators can manage history through the API:
 
 To avoid overwriting a change you have not seen, send the `version` you last read as `expectedVersion`: a multipart field on import, or a JSON body field on restore. If the Skill has changed, MCPHub returns `409` with `code: "SKILL_VERSION_CONFLICT"` and the `currentVersion`. Requests without `expectedVersion` behave as before.
 
-A GitHub or skills.sh Skill also records `source.baseVersion`, the content version of its last remote import. A local upload keeps that value, so you can tell local edits from upstream changes.
+When audit logging is enabled, creating, replacing, restoring, and deleting a Skill also record `skill.create`, `skill.replace`, `skill.restore`, and `skill.delete` audit events with target type `skill`. MCPHub writes the event before it changes the Skill's files. If the event cannot be saved, the Skill stays unchanged and the request fails. If the change is refused, for example because of a version conflict, the event is rolled back. Uploads and restores that change no content record no event.
+
+A GitHub or skills.sh Skill also records `source.baseVersion`, the content version of its last remote import. A local upload keeps that value, so you can tell local edits from upstream changes. When a same-source refresh fetches a new commit with identical content, MCPHub updates `commit` and `baseVersion` without creating a revision.
 
 ## Storage and compatibility
 
