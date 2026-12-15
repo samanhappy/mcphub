@@ -1,5 +1,6 @@
 // scripts/validate-docs.js
 //
+// Full runs check English/Chinese page and navigation coverage.
 // Compiles every Mintlify MDX page under docs/ so that syntax errors fail in CI
 // instead of at deploy time. Mintlify re-parses only the paths a commit touches
 // and reports a broken page as "Deployment Failed" after the push; this runs the
@@ -16,7 +17,7 @@ const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 const docsRoot = path.join(projectRoot, 'docs');
 
-const relative = (file) => path.relative(projectRoot, file).split(path.sep).join('/');
+const relative = (file, root = projectRoot) => path.relative(root, file).split(path.sep).join('/');
 
 function collectMdxFiles(dir) {
   const files = [];
@@ -28,6 +29,30 @@ function collectMdxFiles(dir) {
   }
 
   return files;
+}
+
+function validateTranslations(files) {
+  const { navigation } = JSON.parse(fs.readFileSync(path.join(docsRoot, 'docs.json'), 'utf8'));
+  const pages = new Set(files.map((file) => relative(file, docsRoot).replace(/\.mdx$/, '')));
+  const entries = new Set(
+    navigation.tabs.flatMap((tab) => tab.groups.flatMap((group) => group.pages)),
+  );
+  const errors = [];
+  const counterpart = (page) => (page.startsWith('zh/') ? page.slice(3) : `zh/${page}`);
+
+  for (const page of pages) {
+    // Shared MDX snippets are imports, not standalone pages.
+    if (!page.replace(/^zh\//, '').startsWith('snippets/') && !pages.has(counterpart(page))) {
+      errors.push(`Missing translation for ${page}: docs/${counterpart(page)}.mdx`);
+    }
+  }
+  for (const entry of entries) {
+    if (!pages.has(entry)) errors.push(`Broken navigation target: docs/${entry}.mdx`);
+    if (!entries.has(counterpart(entry))) {
+      errors.push(`Missing navigation entry in docs/docs.json: ${counterpart(entry)}`);
+    }
+  }
+  if (errors.length) throw new Error(errors.join('\n'));
 }
 
 async function main() {
@@ -42,6 +67,8 @@ async function main() {
     console.error(`❌ Error: no .mdx files found under ${relative(docsRoot)}.`);
     process.exit(1);
   }
+
+  if (targets.length === 0) validateTranslations(files);
 
   const failures = [];
 
