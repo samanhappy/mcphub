@@ -5,6 +5,7 @@ import { ServerConfig } from '../types/index.js';
 import {
   readStoredMetadataUrl,
   readStoredServerTags,
+  readStoredToolsTags,
   unpackStartOnDemandOptions,
   mirrorStartOnDemandIntoOptions,
 } from '../utils/serverConfigPersistence.js';
@@ -128,6 +129,7 @@ export class ServerDaoDbImpl implements ServerDao {
       openapi: entity.openapi,
       graphql: entity.graphql,
       passthroughHeaders: entity.passthroughHeaders,
+      proxySkills: entity.proxySkills,
       perSessionClient: entity.perSessionClient,
       credentialTemplate: entity.credentialTemplate,
     });
@@ -200,6 +202,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('openapi');
     assignNullable('graphql');
     assignNullable('passthroughHeaders');
+    assignNullable('proxySkills');
     assignNullable('perSessionClient');
     assignNullable('credentialTemplate');
 
@@ -352,6 +355,7 @@ export class ServerDaoDbImpl implements ServerDao {
     graphql?: Record<string, any>;
     passthroughHeaders?: string[];
     protocolNegotiation?: ServerConfig['protocolNegotiation'];
+    proxySkills?: boolean;
     perSessionClient?: boolean;
     credentialTemplate?: ServerConfig['credentialTemplate'];
   }): ServerConfigWithName {
@@ -392,7 +396,7 @@ export class ServerDaoDbImpl implements ServerDao {
       enableKeepAlive: server.enableKeepAlive,
       keepAliveInterval: server.keepAliveInterval,
       protocolNegotiation: server.protocolNegotiation ?? undefined,
-      tools: server.tools,
+      tools: readStoredToolsTags(server.name, server.tools),
       staging: server.staging,
       prompts: server.prompts,
       resources: server.resources,
@@ -402,6 +406,7 @@ export class ServerDaoDbImpl implements ServerDao {
       openapi: server.openapi,
       graphql: server.graphql,
       passthroughHeaders: server.passthroughHeaders,
+      proxySkills: server.proxySkills ?? undefined,
       perSessionClient: server.perSessionClient,
       credentialTemplate: server.credentialTemplate,
       startOnDemand,

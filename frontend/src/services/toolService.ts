@@ -159,6 +159,39 @@ export const updateToolHiddenParams = async (
   }
 };
 
+/**
+ * Update tool-level tags for a specific tool on a server
+ */
+export const updateToolTags = async (
+  serverName: string,
+  toolName: string,
+  tags: string[],
+): Promise<{ success: boolean; error?: string; tags?: string[] }> => {
+  try {
+    const response = await apiPut<any>(
+      `/servers/${encodeURIComponent(serverName)}/tools/${encodeURIComponent(toolName)}/tags`,
+      { tags },
+      {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('mcphub_token')}`,
+        },
+      },
+    );
+
+    return {
+      success: response.success,
+      error: response.success ? undefined : response.message,
+      tags: response.data?.tags,
+    };
+  } catch (error) {
+    console.error('Error updating tool tags', { serverName, toolName, error });
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error occurred',
+    };
+  }
+};
+
 export const updateToolResultCompression = async (
   serverName: string,
   toolName: string,

@@ -1,3 +1,4 @@
+import { isValidLocalUsername } from '../utils/username.js';
 import {
   DASHBOARD_TOKEN_EXPIRY,
   getUserSessionVersion,
@@ -199,6 +200,10 @@ export const register = async (req: Request, res: Response): Promise<void> => {
           message: t('auth.passwordStrengthError'),
           errors: strength.errors,
         });
+      return;
+    }
+    if (!isValidLocalUsername(username)) {
+      res.status(400).json({ success: false, message: t('api.errors.validation_failed') });
       return;
     }
     if (await isRegistrationUsernameReserved(username)) {

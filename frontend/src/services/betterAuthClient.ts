@@ -62,5 +62,3 @@ export const startOidcLogin = async ({
 
   window.location.assign(data.url);
 };
-
-export const authClient = createBetterAuthClient();

@@ -10,6 +10,7 @@ import { RequestContextService } from './requestContextService.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { UserContextService } from './userContextService.js';
 import { getDataService } from './services.js';
+import type { UpstreamSkills } from './upstreamSkills.js';
 import type { HostedSkill } from '../types/hostedSkill.js';
 import {
   describeSkillEntry,
@@ -49,6 +50,10 @@ export function canServeNativeSkills(mode?: SkillsDeliveryMode): boolean {
 
 export function clientCanUseNativeSkills(mode: SkillsDeliveryMode): boolean {
   if (!canServeNativeSkills(mode)) return false;
+  return clientAdvertisesSkills();
+}
+
+export function clientAdvertisesSkills() {
   const clientCapabilities =
     RequestContextService.getInstance().getRequestContext()?.clientCapabilities;
   if (!clientCapabilities || typeof clientCapabilities !== 'object') return false;
@@ -109,6 +114,22 @@ const directoryReadParams = fromJsonSchema<{ uri: string; cursor?: string }>({
   },
   required: ['uri'],
 });
+
+export function registerUpstreamSkillHandlers(server: Server, source: UpstreamSkills) {
+  server.registerCapabilities({
+    extensions: { [SKILLS_EXTENSION_ID]: { directoryRead: source.directoryRead } },
+  });
+  server.setRequestHandler('skills/list', { params: listParams }, ({ cursor }) =>
+    source.list(cursor),
+  );
+  server.setRequestHandler('skills/get', { params: getParams }, ({ uri }) => source.get(uri));
+  if (source.directoryRead)
+    server.setRequestHandler(
+      'resources/directory/read',
+      { params: directoryReadParams },
+      ({ uri, cursor }) => source.readDirectory(uri, cursor),
+    );
+}
 
 export function registerSkillHandlers(server: Server) {
   server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: { directoryRead: true } } });
