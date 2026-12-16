@@ -136,6 +136,7 @@ import {
   handleListToolsRequest,
   initializeClientsFromSettings,
   initUpstreamServers,
+  reconcileReplicaServers,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
 
@@ -921,5 +922,125 @@ describe('mcpService initialize metadata', () => {
         process.env.MCPHUB_REPLICA_MODE = previousReplicaMode;
       }
     }
+  });
+
+  it('exposes tool-own tags on getServersInfo without leaking tags on MCP tools/list', async () => {
+    setServerInfosForTest([
+      {
+        name: 'weather-server',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        visibility: 'public',
+        tools: [
+          {
+            name: 'weather-server::forecast',
+            description: 'Forecast',
+            inputSchema: { type: 'object', properties: {} },
+          },
+          {
+            name: 'weather-server::alerts',
+            description: 'Alerts',
+            inputSchema: { type: 'object', properties: {} },
+          },
+        ],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: {
+          type: 'stdio',
+          command: 'node',
+          args: ['server.js'],
+          tags: ['weather'],
+        },
+      },
+    ]);
+    mockFindAll.mockResolvedValue([
+      {
+        name: 'weather-server',
+        type: 'stdio',
+        command: 'node',
+        args: ['server.js'],
+        enabled: true,
+        visibility: 'public',
+        tags: ['weather'],
+        tools: {
+          'weather-server::forecast': { enabled: true, tags: ['readonly', ' forecast '] },
+        },
+      },
+    ]);
+
+    const dashboardServers = await getServersInfo();
+    const forecastTool = dashboardServers[0].tools.find(
+      (t) => t.name === 'weather-server::forecast',
+    );
+    const alertsTool = dashboardServers[0].tools.find((t) => t.name === 'weather-server::alerts');
+    expect(forecastTool?.tags).toEqual(['readonly', 'forecast']);
+    expect(alertsTool).not.toHaveProperty('tags');
+
+    const mcpList = await handleListToolsRequest({}, { sessionId: 's1' });
+    for (const tool of mcpList.tools) {
+      expect(tool).not.toHaveProperty('tags');
+    }
+  });
+
+  it('preserves startOnDemand tools and avoids replica reconnects when only tool tags change', async () => {
+    const forecastTool = {
+      name: 'lazy-weather::forecast',
+      description: 'Cached forecast',
+      inputSchema: { type: 'object', properties: {} },
+    };
+    const alertsTool = {
+      name: 'lazy-weather::alerts',
+      description: 'Cached alerts',
+      inputSchema: { type: 'object', properties: {} },
+    };
+    const baseConfig = {
+      name: 'lazy-weather',
+      type: 'stdio' as const,
+      command: 'node',
+      args: ['server.js'],
+      enabled: true,
+      startOnDemand: true,
+      tags: ['weather'],
+      tools: {
+        'lazy-weather::forecast': { enabled: true, tags: ['readonly'] },
+      },
+    };
+    setServerInfosForTest([
+      {
+        name: 'lazy-weather',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        client: mockClient as any,
+        tools: [forecastTool, alertsTool],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: { ...baseConfig },
+      },
+    ]);
+
+    // Clearing the last tool tag (removing the tools entry) must not trigger reconnect.
+    mockFindAll.mockResolvedValue([{ ...baseConfig, tools: undefined }]);
+    await initializeClientsFromSettings(false);
+    expect(mockClient.connect).not.toHaveBeenCalled();
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(getServerByName('lazy-weather')?.tools).toHaveLength(2);
+
+    // Replica reconciliation adopting a tool tag edit keeps the live connection intact.
+    await reconcileReplicaServers([
+      {
+        ...baseConfig,
+        tools: {
+          'lazy-weather::forecast': { enabled: true, tags: ['forecast-v2'] },
+        },
+      },
+    ]);
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(getServerByName('lazy-weather')?.config?.tools).toEqual({
+      'lazy-weather::forecast': { enabled: true, tags: ['forecast-v2'] },
+    });
   });
 });

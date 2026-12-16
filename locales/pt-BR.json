@@ -1109,7 +1109,19 @@
     "advancedSettings": "Configurações avançadas",
     "skipResultCompression": "Ignorar compactação do resultado",
     "skipResultCompressionHelp": "Retorna o resultado completo desta ferramenta. Desative para usar a configuração global.",
-    "resultCompressionSaveFailed": "Não foi possível salvar a configuração de compactação do resultado"
+    "resultCompressionSaveFailed": "Não foi possível salvar a configuração de compactação do resultado",
+    "tags": "Tags",
+    "tagsHelp": "Usado pelo Smart Routing ($smart) para filtrar search_tools. As tags do servidor são herdadas automaticamente; adicione tags da ferramenta aqui para segmentar ainda mais o servidor.",
+    "tagsPlaceholder": "Adicione uma tag da ferramenta e pressione Enter",
+    "inheritedFromServer": "Servidor",
+    "inheritedTagTooltip": "Herdada das tags do servidor. Edite as tags do servidor para alterá-la.",
+    "tagAlreadyInherited": "A tag \"{{tag}}\" já é herdada do servidor",
+    "tagTooLong": "As tags devem ter no máximo {{max}} caracteres",
+    "tagsSaveFailed": "Falha ao atualizar as tags da ferramenta",
+    "tagsUpdateSuccess": "Tags da ferramenta atualizadas com sucesso",
+    "removeTag": "Remover a tag {{tag}}",
+    "addTag": "Adicionar",
+    "noTags": "Nenhuma tag"
   },
   "prompt": {
     "run": "Obter",

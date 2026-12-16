@@ -597,4 +597,36 @@ describe('MCP Service — embedding syncs per server', () => {
       reportProgress: false,
     });
   });
+
+  it('attaches normalized tool-own tags during embedding preparation with runtime disambiguation', async () => {
+    setServerInfosForTest([]);
+    mockFindServerById.mockResolvedValue({
+      name: 'fc',
+      tags: ['server-tag'],
+      tools: {
+        'fc::sync': {
+          tags: ['  CustomTag ', 'customtag', 'write'],
+        },
+      },
+    });
+    const serverInfo = {
+      name: 'fc',
+      tools: [],
+      status: 'disconnected',
+      enabled: true,
+    } as unknown as ServerInfo;
+
+    updateServerToolsCache(serverInfo, [
+      {
+        name: 'fc::sync',
+        description: 'Upstream sync',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ]);
+    await flushPromises();
+
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(1);
+    const syncedTools = mockSaveToolsAsVectorEmbeddings.mock.calls[0][1] as Tool[];
+    expect(syncedTools[0].tags).toEqual(['CustomTag', 'write']);
+  });
 });
