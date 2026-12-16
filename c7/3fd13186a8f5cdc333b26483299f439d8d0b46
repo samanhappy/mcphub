@@ -1,0 +1,193 @@
+docs/api-reference/servers.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 21,110,324-340
+  s_4e3db66c002782::t_b221a8f0454af6 341
+docs/features/code-mode.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 59
+src/services/mcpSkills.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 13,53-56,118-132
+  s_4e3db66c002782::t_5b551fed1052a7 133
+package.json
+  s_4e3db66c002782::t_7bf50d4a22051b 105
+tests/frontend/jsonImport.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 217-252
+locales/tr.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1122-1134,1166-1167,1176-1181
+frontend/src/components/settings/McpEventsSection.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 29-45,54-56,59-71,79,96-97,133,138-139,143-149,202,204-221,223-318,320-344,346-350,352-353,355-363,365-377,397,401
+src/services/vectorSearchService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1248-1256,1317,1321,1740-1745,1774-1780,1782,1784,1786
+tests/utils/serverConfigPersistence.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 6,8-9,15-27,936-1001
+  s_4e3db66c002782::t_079944ae288de2 1002
+docs/features/smart-routing.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 548-556
+tests/frontend/toolTags.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-77
+locales/pt-BR.json
+  s_4e3db66c002782::t_7bf50d4a22051b 75,498-499,1112-1124,1594-1595,1604-1609
+frontend/src/components/ServerForm.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 219
+src/services/mcpOAuthProvider.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 76-82,796-802,842-848
+  s_4e3db66c002782::t_db07e672cab297 849
+frontend/src/components/ui/ToolCard.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 3,12-13,21-24,30-36,41,54,71,79,102-105,137-216,431-435,570-647
+  s_4e3db66c002782::t_88e0cded3c975f 648-650
+locales/es.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1127-1139,1171-1172,1181-1186
+src/services/mcpEventsService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 8,49,53-79,105-108,393-396,696-699,843,846,955-956
+docs/features/skills.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 8-15
+tests/integration/mcpService-reconnect.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 2-7,60-62,65-69,165,374-641
+  s_4e3db66c002782::t_1de94d8bc1df6d 642-643
+docs/features/group-management.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 689,698-700
+src/services/keepAliveService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 10,17,26-27,79
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 59,996-1054
+  s_4e3db66c002782::t_2a469345ba0108 1055
+src/utils/migration.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 5,260,309
+frontend/src/components/ui/UserProfileMenu.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 15,56-57,150,152-161,327
+frontend/src/services/authService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 9,123-133
+src/utils/connectionRelevantConfig.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 56
+tests/dao/serverDaoDbImpl.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 386-406
+tests/services/serverConfigEnvironment.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 81-100
+src/types/index.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 759,768,773,1013
+frontend/src/types/index.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 144,266,275,478,966
+tests/integration/shared-oauth-disconnect.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 87,417-729
+  s_4e3db66c002782::t_f5620159d99d42 730
+locales/zh.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1123-1135,1167-1168,1177-1182
+tests/frontend/authLogout.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-47
+tests/services/upstreamOAuthDisconnectService.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 261-263
+tests/frontend/serverFormPayload.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 608-635
+src/utils/settingsSync.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 69
+tests/routes/index.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 44
+frontend/src/utils/toolTags.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-77
+src/services/mcpService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 85,88-90,622,669-676,678-683,688-689,1021,1024-1041,1124,1131,1139-1143,1166-1176,1865-1873,2261,2470,2482-2487,2819,2824-2825,2832-2833,2839-2850,2859-2880,2889,2896-2898,2927-2932,2937,3077,3295-3304,3306-3311,3396-3426,3727-3732,3736-3751,3753,3817-3830,4139-4142,4144,4146,4151-4165,4170-4183,4186-4191,4194-4197,6393,6437-6450
+locales/ar.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1185-1186,1188-1193
+src/services/templateService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 320,334,338-350
+frontend/src/utils/serverFormPayload.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 390
+locales/en.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1124-1136,1168-1169,1178-1183
+src/utils/serverConfigPersistence.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 198-258,645,657-665,812-815
+src/db/entities/Server.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 118-119
+  s_4e3db66c002782::t_8168283754bae2 117
+docs/zh/features/skills.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 8-15
+src/dao/ServerDao.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 9,197
+frontend/src/contexts/AuthContext.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 1,24,30,37-38,43-45,220-221
+src/services/serverConfigEnvironment.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 38-49,51
+locales/uk.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1610-1611,1620-1625
+servers.json
+  s_4e3db66c002782::t_7bf50d4a22051b 94126-94169
+tests/services/templateService.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 264-271,816-859
+tests/services/vectorSearchService.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 88,2864-3019,3063
+frontend/src/components/server-form/RuntimeSection.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 241-260
+docs/zh/features/group-management.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 655,658-660
+  s_4e3db66c002782::t_bf2e33656a1112 656-657
+frontend/src/services/toolService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 162-194
+docs/configuration/mcp-settings.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 90,1047-1049
+  s_4e3db66c002782::t_5abcdfdd79bdce 1050
+locales/vi.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1121-1133,1165-1166,1175-1180
+src/controllers/serverController.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 87,132,191,2612-2694,2697-2698,2700-2702,2706
+  s_4e3db66c002782::t_b6a14612e9a08d 2695-2696,2699,2703-2705,2707-2709
+tests/fixtures/better-auth-oidc.mts
+  s_4e3db66c002782::t_7bf50d4a22051b 82-83,130-136
+tests/integration/hosted-skills.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 3-7,31-37,68,86,147-155,1045-1226
+  s_4e3db66c002782::t_05ecfa04ee4f2a 1227
+locales/fr.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,315-316,1128-1140,1172-1173,1182-1187
+tests/controllers/serverController-toolTags.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-275
+docs/api-reference/smart-routing.mdx
+  s_4e3db66c002782::t_7bf50d4a22051b 22
+locales/ru.json
+  s_4e3db66c002782::t_7bf50d4a22051b 88,701-713,745-746,755-760,1366-1367
+tests/integration/stdioConcurrentReload.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-232
+src/dao/ServerDaoDbImpl.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 8,132,205,358,399,409
+tests/services/mcpService-server-metadata.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 139,926-1045
+src/routes/index.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 56,559-562
+  s_4e3db66c002782::t_ec9177440a633e 563
+frontend/src/components/ServerCard.tsx
+  s_4e3db66c002782::t_7bf50d4a22051b 481-485,1233,1241
+tests/integration/mcp-apps-extensions-capability.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 293
+tests/services/mcpService-description-override-embedding.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 600-631
+src/services/sharedOAuthFlowService.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 86-101,103-108,110-118,136-143,150-154,172-223
+  s_4e3db66c002782::t_d7f7b38163126d 224
+frontend/src/utils/serverFormUi.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 98
+tests/frontend/toolCardTags.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-272
+tests/frontend/ukrainianLocale.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 19-20
+tests/services/smartRoutingService-tags.test.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1132-1138
+src/services/upstreamSkills.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 1-179
+frontend/src/utils/jsonImport.ts
+  s_4e3db66c002782::t_7bf50d4a22051b 45,99-105,215-247
+  s_4e3db66c002782::t_185ea088fb073b 248
+pnpm-lock.yaml
+  s_4e3db66c002782::t_cc5ebe47daa089 210-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c73fd13186a8f5cdc333b26483299f439d8d0b46",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
