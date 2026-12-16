@@ -594,7 +594,8 @@ const revisionInfo = (
 
 /**
  * Replaces the live snapshot of `existing` with `files`. The previous snapshot becomes a retained
- * revision. Identical content writes no revision and only records a refreshed source.
+ * revision. Identical content writes no revision: it only records a refreshed source, and
+ * rewrites the live files when they no longer match their digests.
  */
 function replaceSkillSnapshot(
   root: string,
@@ -622,11 +623,15 @@ function replaceSkillSnapshot(
     version,
   };
   if (version === existing.skill.version) {
-    if (!isDeepStrictEqual(replacement.skill.source, existing.skill.source)) {
-      writeMetadata(containedPath(root, existing.skill.name), {
-        ...existing,
-        skill: replacement.skill,
-      });
+    const live = containedPath(root, existing.skill.name);
+    if (!readSnapshotFiles(live, existing)) {
+      // The stored version matches, but a live file is missing or altered and reads reject it.
+      // Write the validated input again under the same revision; the damaged copy is discarded.
+      replacement.revision = existing.revision;
+      writeSnapshot(root, replacement, true);
+      logger.warn(`Repaired damaged files of Skill ${existing.skill.id} from identical content`);
+    } else if (!isDeepStrictEqual(replacement.skill.source, existing.skill.source)) {
+      writeMetadata(live, { ...existing, skill: replacement.skill });
     }
     return { skill: replacement.skill, replaced: true, revisionCreated: false };
   }

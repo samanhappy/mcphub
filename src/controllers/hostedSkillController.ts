@@ -529,12 +529,15 @@ export const restoreHostedSkillRevision = withSkillsApi(async (req, res) => {
     return;
   }
   const expectedVersion = getExpectedVersion(req);
+  // Everything that can fail after the restore is loaded first: an error past the write would
+  // roll the audit event back while the restored files stay live.
+  const visibleGroupIds = await getVisibleGroupIds(found.user);
   const result = await withSkillWriteLock(async () => {
     const live = readSkillSnapshotById(req.params.id)?.skill;
     const target = listSkillRevisions(req.params.id)?.find(
       (entry) => entry.revision === revision && !entry.current,
     );
-    // Restoring content that is already live writes nothing. Unknown revisions fail below.
+    // Restoring content that is already live records no event. Unknown revisions fail below.
     if (live && target && target.version !== live.version) {
       await auditSkillChange(req, 'skill.restore', live, { restoredFrom: revision });
     }
@@ -548,6 +551,5 @@ export const restoreHostedSkillRevision = withSkillsApi(async (req, res) => {
     return;
   }
   if (result.revisionCreated && result.skill.enabled) broadcastToolListChanged();
-  const visibleGroupIds = await getVisibleGroupIds(found.user);
   res.json({ success: true, data: presentSkill(result.skill, found.user, visibleGroupIds) });
 });

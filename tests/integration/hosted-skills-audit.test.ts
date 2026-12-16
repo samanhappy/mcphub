@@ -118,8 +118,11 @@ const upload = (
     'skill.json',
   );
 };
-const restore = (id: string, revision: number) =>
-  request(app).post(`/api/skills/${id}/revisions/${revision}/restore`).send({});
+const restore = (id: string, revision: number, user = 'admin') =>
+  request(app)
+    .post(`/api/skills/${id}/revisions/${revision}/restore`)
+    .set('X-Test-User', user)
+    .send({});
 
 let directory: string;
 const previousPath = process.env.MCPHUB_SETTING_PATH;
@@ -230,6 +233,31 @@ it('leaves the Skill unchanged when the audit event cannot be written', async ()
   await upload('new').expect(500);
   expect(fs.existsSync(path.join(catalogPath(), 'team-guide'))).toBe(false);
   expect(recordedAudits.map(({ action }) => action)).toEqual(['skill.create', 'skill.replace']);
+});
+
+it('leaves the Skill unchanged when the group lookup of a restore fails', async () => {
+  const v1 = (await upload('v1', { user: 'alice' }).expect(201)).body.data;
+  await upload('v2', { user: 'alice' }).expect(200);
+  recordedAudits.length = 0;
+  // Only a non-admin owner needs the groups they can see for the response.
+  const lookup = jest
+    .spyOn(JsonFileDaoFactory.getInstance().getGroupDao(), 'findAll')
+    .mockRejectedValue(new Error('simulated group lookup failure'));
+
+  await restore(v1.id, 1, 'alice').expect(500);
+  expect(lookup).toHaveBeenCalled();
+  expect(currentRunner.rolledBack).toBe(true);
+  // No restore without its event: the live revision and the history are as before.
+  expect(recordedAudits).toEqual([]);
+  expect(liveManifest()).toEqual(manifest('v2'));
+  expect(fs.readdirSync(path.join(catalogPath(), '.revisions', v1.id))).toEqual(['1']);
+
+  lookup.mockRestore();
+  await restore(v1.id, 1, 'alice').expect(200);
+  expect(liveManifest()).toEqual(manifest('v1'));
+  expect(recordedAudits.map(({ action, actorUsername }) => [action, actorUsername])).toEqual([
+    ['skill.restore', 'alice'],
+  ]);
 });
 
 it('rolls back the audit event when the filesystem change is refused', async () => {

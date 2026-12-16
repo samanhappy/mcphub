@@ -211,6 +211,43 @@ it('adds no revision for an upload with identical content', async () => {
   expect(fs.existsSync(historyPath(v1.id))).toBe(false);
 });
 
+it('repairs damaged live files when identical content is uploaded again', async () => {
+  const files: Array<[string, Buffer]> = [
+    ['SKILL.md', manifest('v1')],
+    ['notes.bin', attachment],
+  ];
+  const v1 = (await upload(files).expect(201)).body.data;
+  await request(server)
+    .put(`/api/skills/${v1.id}`)
+    .send({ enabled: true, global: true, groupIds: [], visibility: 'public' })
+    .expect(200);
+  const uri = v1.files.find((file: { path: string }) => file.path === 'notes.bin').uri;
+  const readAttachment = async () => (await rpc('resources/read', { uri })).body;
+  expect((await readAttachment()).result.contents[0].blob).toBe(attachment.toString('base64'));
+
+  // The metadata stays intact, so the stored version still matches the upload.
+  for (const damage of [
+    () => fs.rmSync(path.join(skillPath(), 'notes.bin')),
+    () => fs.writeFileSync(path.join(skillPath(), 'notes.bin'), Buffer.from('altered')),
+  ]) {
+    damage();
+    expect((await readAttachment()).result).toBeUndefined();
+
+    const again = (await upload(files).expect(200)).body.data;
+    expect(again).toMatchObject({ id: v1.id, version: v1.version, enabled: true, global: true });
+    expect((await readAttachment()).result.contents[0].blob).toBe(attachment.toString('base64'));
+    // The repair is not a new revision and leaves nothing else behind.
+    expect(await revisions(v1.id)).toEqual([
+      expect.objectContaining({
+        revision: 1,
+        current: true,
+        actor: { username: 'admin', via: 'jwt' },
+      }),
+    ]);
+    expect(fs.readdirSync(catalogPath())).toEqual(['team-guide']);
+  }
+});
+
 it(`retains only the latest ${MAX_SKILL_REVISIONS} earlier revisions`, async () => {
   const created = (await upload([['SKILL.md', manifest('r1')]]).expect(201)).body.data;
   const total = MAX_SKILL_REVISIONS + 3;
