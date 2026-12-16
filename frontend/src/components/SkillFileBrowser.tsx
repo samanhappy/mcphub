@@ -6,8 +6,7 @@ import type { HostedSkill, SkillFile, SkillPreview } from '../../../src/types/ho
 import type { ApiResponse } from '@/types';
 import { formatBytes } from '@/utils/contextCost';
 import { apiGet } from '@/utils/fetchInterceptor';
-
-export type SkillFileChange = 'changed' | 'notCurrent';
+import type { SkillFileChange } from '@/utils/skillRevision';
 
 export default function SkillFileBrowser({
   skill,
@@ -20,7 +19,7 @@ export default function SkillFileBrowser({
   /** Where file previews are read from; a retained revision uses its own endpoint. */
   fileEndpoint?: string;
   /** Marks files that differ from another version of the Skill. */
-  changes?: Record<string, SkillFileChange>;
+  changes?: ReadonlyMap<string, SkillFileChange>;
 }) {
   const { t } = useTranslation();
   const [selectedPath, setSelectedPath] = useState('SKILL.md');
@@ -95,10 +94,10 @@ export default function SkillFileBrowser({
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{entry.path.slice(folder.length)}</span>
-                      {changes?.[entry.path] && (
+                      {changes?.has(entry.path) && (
                         <span className="block truncate text-xs font-normal text-[var(--hub-accent)]">
                           {t(
-                            changes[entry.path] === 'changed'
+                            changes.get(entry.path) === 'changed'
                               ? 'skills.revisionFileChanged'
                               : 'skills.revisionFileNotCurrent',
                           )}

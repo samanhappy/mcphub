@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import SkillFileBrowser, { type SkillFileChange } from '@/components/SkillFileBrowser';
+import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
 import SkillRevisionHistory from '@/components/SkillRevisionHistory';
 import { skillPublicationStatus } from '@/utils/skillPublication';
@@ -26,7 +26,12 @@ import { useGroupData } from '@/hooks/useGroupData';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import type { ApiResponse } from '@/types';
 import { apiDelete, apiGet, apiPost, apiPut, apiRequest } from '@/utils/fetchInterceptor';
-import { formatRevisionDate, revisionActorLabel } from '@/utils/skillRevision';
+import {
+  compareRevisionFiles,
+  createLatestRequest,
+  formatRevisionDate,
+  revisionActorLabel,
+} from '@/utils/skillRevision';
 import type {
   HostedSkill,
   SkillPublicationUpdate,
@@ -407,6 +412,9 @@ function SkillManager() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [viewing, setViewing] = useState<RevisionView>();
   const [confirmRestore, setConfirmRestore] = useState(false);
+  // Only the revision asked for last may open; see openRevision.
+  const [viewRequests] = useState(createLatestRequest);
+  useEffect(() => viewRequests.cancel, [id, viewRequests]);
   const { showToast } = useToast();
   const [tab, setTab] = useState<(typeof tabs)[number]>('installed');
   const activeTab = visibleTabs.includes(tab) ? tab : 'installed';
@@ -462,24 +470,31 @@ function SkillManager() {
 
   // A revision view only belongs to the Skill it was opened for.
   const viewed = viewing && viewing.skillId === selected?.id ? viewing : undefined;
-  const viewedChanges: Record<string, SkillFileChange> = {};
-  const currentDigests = new Map(selected?.files.map(({ path, digest }) => [path, digest]));
-  for (const { path, digest } of viewed?.files ?? []) {
-    const current = currentDigests.get(path);
-    if (current === undefined) viewedChanges[path] = 'notCurrent';
-    else if (current !== digest) viewedChanges[path] = 'changed';
-  }
-  const addedSinceViewed = viewed
-    ? (selected?.files ?? [])
-        .map(({ path }) => path)
-        .filter((path) => !viewed.files.some((file) => file.path === path))
-    : [];
+  const { changes: viewedChanges, added: addedSinceViewed } = compareRevisionFiles(
+    viewed?.files ?? [],
+    viewed ? (selected?.files ?? []) : [],
+  );
+
+  const closeHistory = () => {
+    viewRequests.cancel();
+    setHistoryOpen(false);
+  };
+
+  const closeRevision = () => {
+    viewRequests.cancel();
+    setViewing(undefined);
+  };
 
   const openRevision = async (skill: HostedSkill, revisionNumber: number) => {
     setError('');
+    const isLatest = viewRequests.start();
     const response = await apiGet<ApiResponse<Omit<RevisionView, 'skillId'>>>(
       `/skills/${skill.id}/revisions/${revisionNumber}`,
     );
+    // The dialog stays usable while a revision loads. A response that arrives after another
+    // revision was chosen, or after the dialog or the view was closed, must not replace what
+    // is shown now, least of all under an open restore confirmation.
+    if (!isLatest()) return;
     if (response.success && response.data) {
       setViewing({ ...response.data, skillId: skill.id });
       setHistoryOpen(false);
@@ -498,7 +513,7 @@ function SkillManager() {
       );
       if (response.success && response.data) {
         replaceSkill(response.data);
-        setViewing(undefined);
+        closeRevision();
         setRevision((current) => current + 1);
         showToast(t('skills.revisionRestored'), 'success');
       } else if (response.code === 'SKILL_VERSION_CONFLICT') {
@@ -939,7 +954,7 @@ function SkillManager() {
                     type="button"
                     className="hub-btn"
                     disabled={busy}
-                    onClick={() => setViewing(undefined)}
+                    onClick={closeRevision}
                   >
                     {t('skills.revisionBackToCurrent')}
                   </button>
@@ -1007,14 +1022,14 @@ function SkillManager() {
               }}
               aria-labelledby="skill-history-title"
               className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
-              onClose={() => setHistoryOpen(false)}
+              onClose={closeHistory}
             >
               <SkillRevisionHistory
                 skill={selected}
-                onClose={() => setHistoryOpen(false)}
+                onClose={closeHistory}
                 onRestored={(skill) => {
                   replaceSkill(skill);
-                  setViewing(undefined);
+                  closeRevision();
                   setRevision((current) => current + 1);
                   showToast(t('skills.revisionRestored'), 'success');
                 }}
