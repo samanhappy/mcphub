@@ -1598,6 +1598,7 @@
     "selectAtLeastOneGroupOrServer": "Виберіть хоча б одну групу або сервер",
     "selectAtLeastOneExcludedGroupOrServer": "Виберіть хоча б одну групу або сервер для виключення",
     "mcpEvents": {
+      "preserveEventNames": "Зберігати оригінальні назви подій у групах із кількома серверами",
       "relayUrl": "URL ретранслятора webhook",
       "modeOff": "Вимкнено",
       "modeDirect": "Довірена пряма доставка",

@@ -1570,6 +1570,7 @@
     "selectAtLeastOneGroupOrServer": "Selecione pelo menos um grupo ou servidor.",
     "selectAtLeastOneExcludedGroupOrServer": "Selecione pelo menos um grupo ou servidor para excluir.",
     "mcpEvents": {
+      "preserveEventNames": "Preservar nomes originais de eventos em grupos com vários servidores",
       "relayUrl": "URL de retransmissão do webhook",
       "modeOff": "Desativado",
       "modeDirect": "Entrega direta confiável",

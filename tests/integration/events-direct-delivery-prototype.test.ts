@@ -317,6 +317,7 @@ function makeUpstream(
 describe('MCPHub direct delivery prototype', () => {
   const originalPath = process.env.MCPHUB_SETTING_PATH;
   const listeners: HttpServer[] = [];
+  let secondClient: LegacyMcpClient | undefined;
   let upstreamClient: LegacyMcpClient | undefined;
   let upstreamHandler: ReturnType<typeof createMcpHandler> | undefined;
   let directory: string;
@@ -366,6 +367,10 @@ describe('MCPHub direct delivery prototype', () => {
         },
       },
     };
+    settings.mcpServers!.second = {
+      ...settings.mcpServers![serverName],
+      id: 'e39308a1-4189-4dd4-bcdd-2ebcac86d29e',
+    };
     writeFileSync(process.env.MCPHUB_SETTING_PATH, JSON.stringify(settings));
     clearSettingsCache();
     setDaoFactory(new JsonFileDaoFactory());
@@ -375,6 +380,8 @@ describe('MCPHub direct delivery prototype', () => {
     await initOAuthServer({ oauthServer: { enabled: false } });
     clearMcpEventSubscriptions();
     mcpService.setServerInfosForTest([]);
+    await secondClient?.close();
+    secondClient = undefined;
     await upstreamClient?.close();
     upstreamClient = undefined;
     await upstreamHandler?.close();
@@ -614,6 +621,8 @@ describe('MCPHub direct delivery prototype', () => {
       },
     };
     return {
+      runtime,
+      connect,
       streams,
       streamRequests,
       replaceClient: async () => {
@@ -637,6 +646,99 @@ describe('MCPHub direct delivery prototype', () => {
       subscribe: () => rpc(hubUrl, 'events/subscribe', params, bearer),
     };
   };
+
+  it.each([true, false, 'chatgpt', 'stream'] as const)(
+    'routes duplicate events by alias with delivery %s',
+    async (mode) => {
+      const deliveries: unknown[] = [];
+      const { runtime, connect, hubUrl, params, upstream, streamRequests } = await startPrototype(
+        (event) => {
+          deliveries.push(event);
+          return 204;
+        },
+        undefined,
+        undefined,
+        mode,
+      );
+      const other = (await getServerDao().findById('second'))!;
+      await getGroupDao().update(group, {
+        servers: [{ name: serverName, alias: 'first' }, { name: other.name }],
+      });
+      const dao = getSystemConfigDao();
+      const { routing } = await dao.get();
+      const events = {
+        ...routing!.events!,
+        serverIds: mode === false ? [serverId, other.id!] : [],
+        relayServerIds: mode === true || mode === 'chatgpt' ? [serverId, other.id!] : [],
+        streamServerIds: mode === 'stream' ? [serverId, other.id!] : [],
+      };
+      await dao.update({ routing: { ...routing, events } });
+      secondClient = await connect();
+      const otherRequests = jest.spyOn(secondClient, 'request');
+      mcpService.setServerInfosForTest([
+        runtime,
+        {
+          ...runtime,
+          name: other.name,
+          client: secondClient,
+          config: { ...runtime.config!, id: other.id, owner: other.owner },
+        },
+      ]);
+      const list = async () => await (await rpc(hubUrl, 'events/list', {}, bearer)).json();
+      const name = 'first-' + eventName;
+      expect(await list()).toMatchObject({
+        result: { events: [{ name }, { name: 'second-' + eventName }] },
+      });
+      expect(await (await rpc(hubUrl, 'events/subscribe', params, bearer)).json()).toHaveProperty(
+        'error.code',
+        -32602,
+      );
+      expect(
+        await (await rpc(hubUrl, 'events/subscribe', { ...params, name }, bearer)).json(),
+      ).toHaveProperty('result.id');
+      if (mode !== 'stream') expect(await upstream.publish('from-first')).toBe('delivered');
+      else {
+        for (let i = 0; i < 50 && !deliveries.length; i++)
+          await new Promise((r) => setTimeout(r, 20));
+        expect(streamRequests[0]).toMatchObject({ name: eventName });
+        const res = await rpc(
+          hubUrl,
+          'events/stream',
+          { name, arguments: params.arguments },
+          bearer,
+        );
+        const reader = res.body!.getReader();
+        let body = '';
+        while (!body.includes('evt_1')) {
+          const part = await reader.read();
+          if (part.done) break;
+          body += new TextDecoder().decode(part.value);
+        }
+        await reader.cancel();
+        expect(body).toContain(name);
+      }
+      expect(deliveries[0]).toMatchObject({ name: mode === false ? eventName : name });
+      const cancel = await rpc(
+        hubUrl,
+        'events/unsubscribe',
+        {
+          name,
+          arguments: params.arguments,
+          delivery: { mode: 'webhook', url: params.delivery.url },
+        },
+        bearer,
+      );
+      expect(await cancel.json()).toHaveProperty('result');
+      expect(otherRequests.mock.calls.every(([request]) => request.method === 'events/list')).toBe(
+        true,
+      );
+      if (mode !== 'stream') expect(await upstream.publish('late')).toBe('inactive');
+      await dao.update({
+        routing: { ...routing, events: { ...events, preserveEventNames: true } },
+      });
+      expect(await list()).toHaveProperty('error.code', -32603);
+    },
+  );
 
   it('allows push without a callback but requires an allowed origin for bridging', () => {
     const push = { ...defaultMcpEventsSettings, enabled: true, streamServerIds: [serverId] };

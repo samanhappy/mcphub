@@ -1148,6 +1148,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "Conserver les noms d’événements d’origine dans les groupes multiserveurs",
       "relayUrl": "URL de relais des webhooks",
       "modeOff": "Désactivé",
       "modeDirect": "Livraison directe de confiance",

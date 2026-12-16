@@ -1166,6 +1166,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "الاحتفاظ بأسماء الأحداث الأصلية في المجموعات متعددة الخوادم",
       "relayUrl": "عنوان URL لإعادة توجيه Webhook",
       "modeOff": "إيقاف",
       "modeDirect": "تسليم مباشر موثوق",
