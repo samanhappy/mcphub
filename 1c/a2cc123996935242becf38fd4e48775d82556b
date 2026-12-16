@@ -1,0 +1,18 @@
+src/controllers/brandingController.ts
+  h_18676a549cd52a 10,29-30,77-78,125-126,177-178
+src/dao/BrandingAssetDao.ts
+  h_18676a549cd52a 24-32,34-42
+src/utils/brandingImage.ts
+  h_18676a549cd52a 46-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1ca2cc123996935242becf38fd4e48775d82556b",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
