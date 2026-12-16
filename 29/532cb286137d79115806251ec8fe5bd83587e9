@@ -1,0 +1,22 @@
+frontend/src/components/settings/BrandingAssetsControl.tsx
+  h_18676a549cd52a 1,29-33,37-40,64,99,104,135,141,146-147,160,163-167
+src/controllers/brandingController.ts
+  h_18676a549cd52a 6,29-32,35
+src/routes/index.ts
+  h_18676a549cd52a 287,1196-1197
+tests/controllers/brandingController.test.ts
+  h_18676a549cd52a 153-160
+tests/controllers/configController.publicConfig.test.ts
+  h_18676a549cd52a 194-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "29532cb286137d79115806251ec8fe5bd83587e9",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
