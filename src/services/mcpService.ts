@@ -2143,9 +2143,12 @@ export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthoriza
  * What a finished tool call proves about upstream authorization (#1801).
  * `success` means the upstream accepted the request with the stored
  * credentials; the other variants come from `classifyToolCallAuthorization`.
+ * A success may carry `protected: true` when the caller has evidence that the
+ * operation actually required authorization (e.g. the explicit authorization
+ * flow); a plain success can come from an anonymous public tool.
  */
 export type ToolCallAuthorizationEvidence =
-  | { outcome: 'success' }
+  | { outcome: 'success'; protected?: boolean }
   | { outcome: Exclude<ToolCallAuthorizationOutcome, 'unknown'> }
   | { outcome: 'unknown' };
 
@@ -2169,6 +2172,14 @@ export const applyToolCallAuthorizationEvidence = (
   let nextState: UpstreamAuthorizationState;
   if (evidence.outcome === 'success') {
     if (!hasStoredCredentials) return;
+    // A 401 proved the stored credentials were rejected. A plain success can
+    // come from an anonymous public tool on the same server and says nothing
+    // about the current credentials, so it must not clear the rejected state;
+    // only evidence that a protected operation accepted the current
+    // credentials may (#1801).
+    if (serverInfo.oauth?.authorizationState === 'unauthorized' && !evidence.protected) {
+      return;
+    }
     nextState = 'authorized';
   } else if (evidence.outcome === 'unauthorized') {
     nextState = 'unauthorized';
@@ -2831,8 +2842,12 @@ const callToolWithReconnect = async (
       (params) => callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
       stagingAskUsername(extra),
     );
-    // A completed call is real evidence about upstream authorization (#1801).
-    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    // An MCP-level error result (isError: true) can be an access denial
+    // reported by the tool itself; it never proves the stored credentials
+    // were accepted, so it is excluded from the success path (#1801).
+    if (!result?.isError) {
+      applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    }
     return result;
   } catch (error) {
     applyToolCallAuthorizationEvidence(serverInfo, {
