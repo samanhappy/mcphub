@@ -258,7 +258,9 @@ describe('disconnectUpstreamOAuth', () => {
       revoked: { attempted: 0, succeeded: 0, failed: 0 },
     });
     expect(mockExpandServerConfig).toHaveBeenCalledWith(clearedConfig);
-    expect(mockCreateProvider).toHaveBeenCalledWith('google-sheets', clearedConfig, {});
+    expect(mockCreateProvider).toHaveBeenCalledWith('google-sheets', clearedConfig, {
+      isCurrent: expect.any(Function),
+    });
     expect(mockStartMcpAuthorization).toHaveBeenCalledTimes(1);
   });
 

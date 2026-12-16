@@ -383,6 +383,27 @@ test('credential templates survive database create, partial update and explicit 
   expect(mockRepository.update).toHaveBeenLastCalledWith('shared', { credentialTemplate: null });
 });
 
+it('round-trips the Skills proxy flag and clears it when unset', async () => {
+  jest.clearAllMocks();
+  const dao = new ServerDaoDbImpl();
+  const row = {
+    name: 'remote',
+    type: 'streamable-http' as const,
+    enabled: true,
+    proxySkills: false,
+  };
+  mockRepository.create.mockResolvedValue(row);
+  expect((await dao.create(row)).proxySkills).toBe(false);
+  expect(mockRepository.create).toHaveBeenCalledWith(
+    expect.objectContaining({ proxySkills: false }),
+  );
+  mockRepository.findByName.mockResolvedValue(row);
+  expect((await dao.findById('remote'))?.proxySkills).toBe(false);
+  mockRepository.update.mockResolvedValue({ ...row, proxySkills: null });
+  await dao.update('remote', { proxySkills: undefined });
+  expect(mockRepository.update).toHaveBeenCalledWith('remote', { proxySkills: null });
+});
+
 describe('protocolNegotiation database persistence', () => {
   beforeEach(() => jest.clearAllMocks());
   it('round-trips legacy through create, update, read and explicit clearing', async () => {

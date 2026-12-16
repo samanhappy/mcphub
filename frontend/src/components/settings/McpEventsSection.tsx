@@ -26,6 +26,23 @@ interface Props {
   onDirtyChange: (section: string, dirty: boolean) => void;
 }
 
+function isHttpsOrigin(origin: string) {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && url.origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+function callbackRows(settings?: McpEventsSettings) {
+  if (!settings) return [];
+  return settings.callbackOrigins.map((origin) => ({
+    origin,
+    chatgpt: settings.chatgptCallbackOrigins.includes(origin),
+  }));
+}
+
 const section = 'mcp-events';
 const endpoint = '/mcp-events';
 
@@ -34,16 +51,24 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const { showToast } = useToast();
   const [data, setData] = useState<EventsManagement>();
   const [draft, setDraft] = useState<McpEventsSettings>();
-  const [origins, setOrigins] = useState('');
-  const [chatgptOrigins, setChatgptOrigins] = useState('');
+  const [query, setQuery] = useState('');
+  const [configuredOnly, setConfiguredOnly] = useState(false);
+  const [rows, setRows] = useState(() => callbackRows());
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const dirty = Boolean(
-    draft &&
-      (draft !== data?.settings ||
-        origins !== draft.callbackOrigins.join('\n') ||
-        chatgptOrigins !== draft.chatgptCallbackOrigins.join('\n')),
-  );
+  const savedRows = callbackRows(data?.settings);
+  const dirty =
+    draft !== data?.settings ||
+    rows.length !== savedRows.length ||
+    rows.some(
+      ({ origin, chatgpt }, i) =>
+        origin !== savedRows[i].origin || chatgpt !== savedRows[i].chatgpt,
+    );
+  const origins = rows.map((row) => row.origin.trim());
+  const duplicate = new Set(origins).size !== origins.length;
+  const invalid = origins.map((origin) => !isHttpsOrigin(origin));
+  const updateRow = (index: number, changes: Partial<(typeof rows)[number]>) =>
+    setRows(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)));
 
   const load = useCallback(async () => {
     const response = await apiGet<{ success: boolean; data?: EventsManagement }>(endpoint);
@@ -51,8 +76,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     if (!response.success || !response.data) return;
     setData(response.data);
     setDraft(response.data.settings);
-    setOrigins(response.data.settings?.callbackOrigins.join('\n') ?? '');
-    setChatgptOrigins(response.data.settings?.chatgptCallbackOrigins.join('\n') ?? '');
+    setRows(callbackRows(response.data.settings));
   }, []);
 
   useEffect(() => {
@@ -69,8 +93,8 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     try {
       const response = await apiPut<{ success: boolean; message?: string }>(endpoint, {
         ...draft,
-        callbackOrigins: [...new Set(origins.split(/\s+/).filter(Boolean))],
-        chatgptCallbackOrigins: [...new Set(chatgptOrigins.split(/\s+/).filter(Boolean))],
+        callbackOrigins: origins,
+        chatgptCallbackOrigins: origins.filter((_, i) => rows[i].chatgpt),
       });
       if (!response.success) {
         showToast(response.message ?? t('settings.mcpEvents.saveFailed'), 'error');
@@ -106,14 +130,22 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const candidates = new Map(
     servers.flatMap(({ config, name }) => (config?.id ? [[config.id, name]] : [])),
   );
-  for (const id of [
+  const configured = new Set([
     ...(draft?.serverIds ?? []),
     ...(draft?.relayServerIds ?? []),
     ...(draft?.streamServerIds ?? []),
     ...(draft?.bridgeServerIds ?? []),
-  ]) {
+  ]);
+  for (const id of configured) {
     if (!candidates.has(id)) candidates.set(id, id);
   }
+
+  const term = query.trim().toLowerCase();
+  const visible = [...candidates].filter(
+    ([id, name]) =>
+      (!configuredOnly || configured.has(id)) &&
+      (name.toLowerCase().includes(term) || id.toLowerCase().includes(term)),
+  );
 
   return (
     <SettingsCard
@@ -167,113 +199,183 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
           )}
           <fieldset
             disabled={busy}
-            className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
+            className="min-w-0 rounded-lg border border-[var(--hub-line)] p-3.5"
           >
-            <legend>{t('settings.mcpEvents.trustedServers')}</legend>
-            {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
-            {[...candidates].map(([id, name]) => (
-              <label key={id} className="flex flex-wrap items-center justify-between gap-2">
-                <span>{name}</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                id="events-search"
+                className="hub-input min-w-0 flex-1 basis-44"
+                placeholder={t('settings.mcpEvents.search')}
+                aria-label={t('settings.mcpEvents.search')}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  id="events-configured"
+                  checked={configuredOnly}
+                  onChange={(event) => setConfiguredOnly(event.target.checked)}
+                />
+                {t('settings.mcpEvents.configuredOnly')}
+              </label>
+              <span role="status" className="text-xs tabular-nums">
+                {visible.length} / {candidates.size}
+              </span>
+            </div>
+            {!visible.length && (
+              <p className="mt-3 text-sm">
+                {candidates.size
+                  ? t('builtinPublication.noResults')
+                  : t('settings.mcpEvents.noServers')}
+              </p>
+            )}
+            <div className="max-h-[min(24rem,50vh)] overflow-y-auto">
+              {visible.length > 0 && (
+                <div className="sticky top-0 hidden grid-cols-[1fr_1.4fr_1.4fr] gap-2 bg-[var(--hub-surface)] py-2 text-xs lg:grid">
+                  <span />
+                  <span>{t('settings.mcpEvents.trustedServers')}</span>
+                  <span>{t('settings.mcpEvents.streamServers')}</span>
+                </div>
+              )}
+              {visible.map(([id, name]) => (
+                <div
+                  key={id}
+                  className="grid min-w-0 items-center gap-2 border-t border-[var(--hub-line)] py-2 lg:grid-cols-[1fr_1.4fr_1.4fr]"
+                >
+                  <span className="min-w-0 break-all text-sm font-medium">{name}</span>
+                  <label className="min-w-0">
+                    <span className="text-xs lg:hidden">
+                      {t('settings.mcpEvents.trustedServers')}
+                    </span>
+                    <select
+                      className="hub-input min-w-0 max-w-full"
+                      aria-label={t('settings.mcpEvents.trustedServers') + ' · ' + name}
+                      value={
+                        draft.relayServerIds.includes(id)
+                          ? 'relay'
+                          : draft.serverIds.includes(id)
+                            ? 'direct'
+                            : 'off'
+                      }
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          serverIds:
+                            event.target.value === 'direct'
+                              ? [...draft.serverIds, id]
+                              : draft.serverIds.filter((serverId) => serverId !== id),
+                          relayServerIds:
+                            event.target.value === 'relay'
+                              ? [...draft.relayServerIds, id]
+                              : draft.relayServerIds.filter((serverId) => serverId !== id),
+                        })
+                      }
+                    >
+                      <option value="off">{t('settings.mcpEvents.modeOff')}</option>
+                      <option value="direct">{t('settings.mcpEvents.modeDirect')}</option>
+                      <option value="relay">{t('settings.mcpEvents.modeRelay')}</option>
+                    </select>
+                  </label>
+                  <label className="min-w-0">
+                    <span className="text-xs lg:hidden">
+                      {t('settings.mcpEvents.streamServers')}
+                    </span>
+                    <select
+                      className="hub-input min-w-0 max-w-full"
+                      aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
+                      value={
+                        draft.bridgeServerIds?.includes(id)
+                          ? draft.streamServerIds?.includes(id)
+                            ? 'bridge'
+                            : 'webhook'
+                          : draft.streamServerIds?.includes(id)
+                            ? 'push'
+                            : 'off'
+                      }
+                      onChange={(event) => {
+                        const mode = event.target.value;
+                        const streams = (draft.streamServerIds ?? []).filter((key) => key !== id);
+                        const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
+                        setDraft({
+                          ...draft,
+                          streamServerIds:
+                            mode === 'push' || mode === 'bridge' ? [...streams, id] : streams,
+                          bridgeServerIds:
+                            mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
+                        });
+                      }}
+                    >
+                      <option value="off">{t('settings.mcpEvents.modeOff')}</option>
+                      <option value="push">{t('settings.mcpEvents.push')}</option>
+                      <option value="webhook">Webhook</option>
+                      <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="min-w-0 space-y-2" disabled={busy}>
+            <legend className="text-sm font-medium">
+              {t('settings.mcpEvents.callbackOrigins')}
+            </legend>
+            <p id="events-origin-help" className="text-xs text-[var(--hub-ink-3)]">
+              {t('settings.mcpEvents.callbackOriginsHelp')}
+            </p>
+            <p id="events-compatibility-help" className="text-xs text-[var(--hub-ink-3)]">
+              {t('settings.mcpEvents.compatibilityHelp')}
+            </p>
+            {rows.map((row, i) => (
+              <div
+                key={i}
+                className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+              >
+                <input
+                  className="hub-input col-span-2 min-w-0 w-full sm:col-span-1 aria-invalid:ring-1 aria-invalid:ring-red-500"
+                  aria-invalid={invalid[i] || origins.indexOf(origins[i]) !== i}
+                  aria-describedby="events-origin-help"
+                  aria-label={t('settings.mcpEvents.callbackOrigins') + ' ' + (i + 1)}
+                  type="url"
+                  placeholder="https://hooks.example.org"
+                  value={row.origin}
+                  onChange={(event) => updateRow(i, { origin: event.target.value })}
+                />
                 <select
                   className="hub-input"
-                  value={
-                    draft.relayServerIds.includes(id)
-                      ? 'relay'
-                      : draft.serverIds.includes(id)
-                        ? 'direct'
-                        : 'off'
-                  }
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      serverIds:
-                        event.target.value === 'direct'
-                          ? [...draft.serverIds, id]
-                          : draft.serverIds.filter((serverId) => serverId !== id),
-                      relayServerIds:
-                        event.target.value === 'relay'
-                          ? [...draft.relayServerIds, id]
-                          : draft.relayServerIds.filter((serverId) => serverId !== id),
-                    })
-                  }
+                  aria-describedby="events-compatibility-help"
+                  aria-label={t('settings.mcpEvents.compatibility') + ' ' + (i + 1)}
+                  value={row.chatgpt ? 'chatgpt' : 'standard'}
+                  onChange={(event) => updateRow(i, { chatgpt: event.target.value === 'chatgpt' })}
                 >
-                  <option value="off">{t('settings.mcpEvents.modeOff')}</option>
-                  <option value="direct">{t('settings.mcpEvents.modeDirect')}</option>
-                  <option value="relay">{t('settings.mcpEvents.modeRelay')}</option>
+                  <option value="standard">{t('settings.mcpEvents.standardMcp')}</option>
+                  <option value="chatgpt">ChatGPT</option>
                 </select>
-              </label>
-            ))}
-          </fieldset>
-          <fieldset
-            disabled={busy}
-            className="space-y-2 rounded-lg border border-[var(--hub-line)] p-3.5"
-          >
-            <legend>{t('settings.mcpEvents.streamServers')}</legend>
-            {candidates.size === 0 && <p>{t('settings.mcpEvents.noServers')}</p>}
-            {[...candidates].map(([id, name]) => (
-              <label key={id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="break-all">{name}</span>
-                <select
-                  className="hub-input max-w-full"
-                  aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
-                  value={
-                    draft.bridgeServerIds?.includes(id)
-                      ? draft.streamServerIds?.includes(id)
-                        ? 'bridge'
-                        : 'webhook'
-                      : draft.streamServerIds?.includes(id)
-                        ? 'push'
-                        : 'off'
-                  }
-                  onChange={(event) => {
-                    const mode = event.target.value;
-                    const streams = (draft.streamServerIds ?? []).filter((key) => key !== id);
-                    const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
-                    setDraft({
-                      ...draft,
-                      streamServerIds:
-                        mode === 'push' || mode === 'bridge' ? [...streams, id] : streams,
-                      bridgeServerIds:
-                        mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
-                    });
-                  }}
+                <button
+                  type="button"
+                  className="hub-btn"
+                  aria-label={t('common.remove') + ' ' + (row.origin || i + 1)}
+                  onClick={() => setRows(rows.filter((_, index) => index !== i))}
                 >
-                  <option value="off">{t('settings.mcpEvents.modeOff')}</option>
-                  <option value="push">{t('settings.mcpEvents.push')}</option>
-                  <option value="webhook">Webhook</option>
-                  <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
-                </select>
-              </label>
+                  {t('common.remove')}
+                </button>
+              </div>
             ))}
+            {duplicate && (
+              <p role="alert" className="text-sm">
+                {t('settings.mcpEvents.duplicateOrigin')}
+              </p>
+            )}
+            <button
+              type="button"
+              className="hub-btn"
+              disabled={rows.length >= 100}
+              onClick={() => setRows([...rows, { origin: '', chatgpt: false }])}
+            >
+              {t('settings.mcpEvents.addOrigin')}
+            </button>
           </fieldset>
-          <SettingsRow
-            label={t('settings.mcpEvents.callbackOrigins')}
-            htmlFor="events-callback-origins"
-            description={t('settings.mcpEvents.callbackOriginsHelp')}
-          >
-            <textarea
-              id="events-callback-origins"
-              rows={3}
-              className="hub-input w-full"
-              value={origins}
-              disabled={busy}
-              onChange={(event) => setOrigins(event.target.value)}
-            />
-          </SettingsRow>
-          <SettingsRow
-            label={t('settings.mcpEvents.chatgptCallbackOrigins')}
-            htmlFor="events-chatgpt-callback-origins"
-            description={t('settings.mcpEvents.chatgptCallbackOriginsHelp')}
-          >
-            <textarea
-              id="events-chatgpt-callback-origins"
-              rows={2}
-              className="hub-input w-full"
-              value={chatgptOrigins}
-              disabled={busy}
-              onChange={(event) => setChatgptOrigins(event.target.value)}
-            />
-          </SettingsRow>
           <SettingsRow label={t('settings.mcpEvents.maxLifetime')} htmlFor="events-max-lifetime">
             <input
               id="events-max-lifetime"
@@ -292,11 +394,11 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
           <SettingsSaveBar
             dirty={dirty}
             saving={busy}
+            saveDisabled={invalid.some(Boolean) || duplicate}
             onSave={() => void save()}
             onDiscard={() => {
               setDraft(data.settings);
-              setOrigins(data.settings?.callbackOrigins.join('\n') ?? '');
-              setChatgptOrigins(data.settings?.chatgptCallbackOrigins.join('\n') ?? '');
+              setRows(callbackRows(data.settings));
             }}
           />
         </div>

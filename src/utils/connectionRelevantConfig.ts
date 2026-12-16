@@ -53,6 +53,7 @@ export const CONNECTION_RELEVANT_CONFIG_FIELDS = [
   'startOnDemand',
   'idleTimeoutMs',
   'enableKeepAlive',
+  'proxySkills',
   'protocolNegotiation',
   'keepAliveInterval',
   'proxy',

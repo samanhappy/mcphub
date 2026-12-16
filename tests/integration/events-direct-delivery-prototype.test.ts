@@ -56,7 +56,7 @@ const group = 'events-prototype';
 const serverName = 'synthetic-events';
 const serverId = 'e39308a1-4189-4dd4-bcdd-2ebcac86d29d';
 const oauthUser = { username: 'events-subscriber', password: 'fixture-password' };
-const callbackAddress = 'https://receiver.example.test/callback';
+const callbackAddress = 'https://receiver.example.org/callback';
 const authorizationAddress = 'https://hub.example.test/events/authorize';
 const relayAddress = 'https://hub.example.test/events/relay';
 const relayReceiver = 'https://93.184.216.34/callback';
@@ -991,6 +991,66 @@ describe('MCPHub direct delivery prototype', () => {
     expect(await inFlight).toBe('queued');
     expect(await upstream.retry('in-flight')).toBe('revoked');
     expect(attempts).toEqual(['allowed-retry', 'allowed-retry', 'in-flight']);
+  });
+
+  it.each(['*.com', '*.co.uk', '*.github.io', '*.*.example.org', 'a*.example.org', '*.127.0.0.1'])(
+    'rejects unsafe callback rule %s',
+    (host) => {
+      expect(
+        parseMcpEventsSettings({
+          ...defaultMcpEventsSettings,
+          callbackOrigins: ['https://' + host],
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it('only allows ChatGPT rules covered by the callback allowlist', () => {
+    const settings = { ...defaultMcpEventsSettings, callbackOrigins: ['https://*.example.org'] };
+    for (const origin of ['https://*.example.org', 'https://a.example.org']) {
+      expect(
+        parseMcpEventsSettings({ ...settings, chatgptCallbackOrigins: [origin] }).success,
+      ).toBe(true);
+    }
+    for (const origin of [
+      'https://*.other.org',
+      'https://*.a.example.org',
+      'https://a.example.org:8443',
+      'https://*.127.0.0.1',
+    ]) {
+      expect(
+        parseMcpEventsSettings({ ...settings, chatgptCallbackOrigins: [origin] }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('limits wildcard callbacks to one label and revokes access on rule removal', async () => {
+    const { hubUrl, params, subscribe, upstream } = await startPrototype(() => 204);
+    const dao = getSystemConfigDao();
+    const { routing } = await dao.get();
+    const allow = (origin: string) =>
+      dao.update({
+        routing: { ...routing, events: { ...routing!.events!, callbackOrigins: [origin] } },
+      });
+    await allow('https://*.example.org');
+    for (const host of [
+      'example.org',
+      'sub.receiver.example.org',
+      'receiver.example.org:8443',
+      'receiver.example.org.evil.com',
+      '*.example.org',
+    ]) {
+      const response = await rpc(
+        hubUrl,
+        'events/subscribe',
+        { ...params, delivery: { ...params.delivery, url: 'https://' + host + '/callback' } },
+        bearer,
+      );
+      expect((await response.json()).error.code).toBe(-32602);
+    }
+    expect(await (await subscribe()).json()).toHaveProperty('result.id');
+    await allow('https://other.example.org');
+    expect(await upstream.publish('after-rule-change')).toBe('revoked');
   });
 
   it('rejects other callback origins and denies delivery after removal from the group', async () => {

@@ -56,7 +56,7 @@ return failing;
 
 ### Globals Available Inside the Sandbox
 
-- `tools.search(query, { limit? })`: Runs caller-scoped semantic tool search (`search_tools`).
+- `tools.search(query, { limit?, tags?, servers? })`: Runs caller-scoped semantic tool search (`search_tools`), optionally scoped by `tags` (OR) and `servers` (AND).
 - `tools.call(toolName, args?, { timeoutMs? })`: Invokes an authorized tool through MCPHub's `$smart call_tool` path.
   - If the upstream tool returns `isError: true`, `tools.call` throws a JavaScript `Error`.
   - Each call carries its own deadline. `timeoutMs` defaults to whatever is left of the run's wall-clock budget, minus a small reserve, and is never allowed to exceed that budget. An expired call rejects with an `Error` whose `name` is `tool_timeout`, which the script can catch to keep working with the time it has left. In `execute_code_read` the deadline also covers the read-only metadata check, and a call whose deadline passes during that check is never dispatched. An upstream request that was already dispatched is not cancelled; its result is discarded.

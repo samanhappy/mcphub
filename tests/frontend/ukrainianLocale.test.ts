@@ -16,8 +16,9 @@ const flatten = (value: Record<string, unknown>, prefix = ''): Record<string, st
 test('Ukrainian catalog preserves every English key and interpolation variable', () => {
   const english = flatten(readLocale('en'));
   const ukrainian = flatten(readLocale('uk'));
+  const missingKeys = Object.keys(english).filter((key) => ukrainian[key] === undefined);
+  expect(missingKeys).toEqual([]);
   for (const [key, value] of Object.entries(english)) {
-    expect(ukrainian[key]).toBeDefined();
     if (value) expect(ukrainian[key]).toBeTruthy();
     expect((ukrainian[key].match(/{{[^}]+}}|\$\{[^}]+\}/g) || []).sort())
       .toEqual((value.match(/{{[^}]+}}|\$\{[^}]+\}/g) || []).sort());
