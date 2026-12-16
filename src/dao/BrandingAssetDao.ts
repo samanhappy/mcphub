@@ -21,11 +21,25 @@ const BRANDING_KINDS: readonly BrandingAssetKind[] = ['logo', 'favicon'];
 export const getBrandingDir = (): string =>
   path.join(path.dirname(getSettingsPath()), 'branding');
 
-const getDataFilePath = (kind: BrandingAssetKind): string =>
-  path.join(getBrandingDir(), `${kind}.bin`);
+const getDataFilePath = (kind: BrandingAssetKind): string => {
+  if (kind === 'logo') {
+    return path.join(getBrandingDir(), 'logo.bin');
+  }
+  if (kind === 'favicon') {
+    return path.join(getBrandingDir(), 'favicon.bin');
+  }
+  throw new Error('Unsupported branding asset kind');
+};
 
-const getMetaFilePath = (kind: BrandingAssetKind): string =>
-  path.join(getBrandingDir(), `${kind}.meta.json`);
+const getMetaFilePath = (kind: BrandingAssetKind): string => {
+  if (kind === 'logo') {
+    return path.join(getBrandingDir(), 'logo.meta.json');
+  }
+  if (kind === 'favicon') {
+    return path.join(getBrandingDir(), 'favicon.meta.json');
+  }
+  throw new Error('Unsupported branding asset kind');
+};
 
 const atomicWriteFile = (targetPath: string, content: Buffer | string): void => {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });

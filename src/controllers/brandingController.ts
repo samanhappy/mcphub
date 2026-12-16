@@ -6,8 +6,8 @@ import {
   BRANDING_LIMITS,
   BrandingImageValidationError,
   buildBrandingAssetUrl,
-  isBrandingAssetKind,
   MAX_BRANDING_UPLOAD_BYTES,
+  parseBrandingAssetKind,
   validateBrandingImage,
 } from '../utils/brandingImage.js';
 import { logger } from '../utils/logger.js';
@@ -26,8 +26,8 @@ export const brandingUploadMiddleware: RequestHandler = (req, res, next) => {
   receiveBrandingUpload(req, res, (error) => {
     if (error) {
       if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-        const kind = req.params.kind;
-        const limitBytes = isBrandingAssetKind(kind)
+        const kind = parseBrandingAssetKind(req.params.kind);
+        const limitBytes = kind
           ? BRANDING_LIMITS[kind].maxBytes
           : MAX_BRANDING_UPLOAD_BYTES;
         res.status(400).json({
@@ -74,8 +74,8 @@ const sendAssetResponse = (
  * GET /branding/:kind — public unauthenticated branding asset endpoint.
  */
 export const getPublicBrandingAsset = async (req: Request, res: Response): Promise<void> => {
-  const { kind } = req.params;
-  if (!isBrandingAssetKind(kind)) {
+  const kind = parseBrandingAssetKind(req.params.kind);
+  if (!kind) {
     res.status(404).end();
     return;
   }
@@ -122,8 +122,8 @@ export const serveCustomFavicon = async (
  * PUT /api/branding/:kind — upload and validate a custom logo or favicon.
  */
 export const uploadBrandingAsset = async (req: Request, res: Response): Promise<void> => {
-  const { kind } = req.params;
-  if (!isBrandingAssetKind(kind)) {
+  const kind = parseBrandingAssetKind(req.params.kind);
+  if (!kind) {
     res.status(400).json({
       success: false,
       message: 'Branding asset kind must be "logo" or "favicon"',
@@ -174,8 +174,8 @@ export const uploadBrandingAsset = async (req: Request, res: Response): Promise<
  * DELETE /api/branding/:kind — reset a custom logo or favicon back to default.
  */
 export const deleteBrandingAsset = async (req: Request, res: Response): Promise<void> => {
-  const { kind } = req.params;
-  if (!isBrandingAssetKind(kind)) {
+  const kind = parseBrandingAssetKind(req.params.kind);
+  if (!kind) {
     res.status(400).json({
       success: false,
       message: 'Branding asset kind must be "logo" or "favicon"',
