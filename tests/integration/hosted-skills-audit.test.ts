@@ -260,6 +260,26 @@ it('leaves the Skill unchanged when the group lookup of a restore fails', async 
   ]);
 });
 
+it('keeps the delete event when the history cannot be cleaned up', async () => {
+  const v1 = (await upload('v1').expect(201)).body.data;
+  await upload('v2').expect(200);
+  recordedAudits.length = 0;
+  const revisionsRoot = path.join(catalogPath(), '.revisions');
+  const remove = fs.rmSync.bind(fs);
+  // The Skill is already gone when the emptied history directory fails to go.
+  jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
+    if (String(target) === revisionsRoot) throw new Error('simulated cleanup failure');
+    return remove(target, options);
+  });
+
+  await request(app).delete(`/api/skills/${v1.id}`).expect(200);
+  expect(currentRunner.committed).toBe(true);
+  expect(fs.existsSync(path.join(catalogPath(), 'team-guide'))).toBe(false);
+  expect(recordedAudits.map(({ action, targetId }) => [action, targetId])).toEqual([
+    ['skill.delete', v1.id],
+  ]);
+});
+
 it('rolls back the audit event when the filesystem change is refused', async () => {
   const v1 = (await upload('v1').expect(201)).body.data;
   await upload('v2').expect(200);

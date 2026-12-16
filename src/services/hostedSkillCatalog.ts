@@ -411,9 +411,11 @@ function recoverReplacements(root: string) {
     }
     const live = readMetadata(root, name);
     if (!live) continue;
-    // The replacement committed before the backup was archived: archive it now.
+    // The replacement committed before the backup was archived: archive it now. A backup with
+    // the live version is the damaged copy a repair replaced under the same revision number,
+    // and is not a revision of its own.
     const previous = readMetadataAt(backup);
-    if (previous?.skill.id === live.skill.id) {
+    if (previous?.skill.id === live.skill.id && previous.skill.version !== live.skill.version) {
       const revision =
         previous.revision?.revision ?? Math.max(0, ...retainedRevisions(root, live.skill.id)) + 1;
       archiveBackup(root, backup, live.skill.id, revision);
@@ -870,20 +872,21 @@ export function removeSkill(id: string): { wasPublished: boolean } | undefined {
   fs.renameSync(directory, removed);
   removeDiscarded(removed);
   // The history goes with the Skill. The live snapshot is gone either way, so a failure here
-  // only leaves unreachable revisions behind.
-  const history = revisionRoot(root, snapshot.skill.id);
-  if (fileStat(history)) {
-    try {
+  // only leaves unreachable revisions behind. It must not fail the request: the caller has
+  // recorded the deletion, and an error would roll that record back.
+  try {
+    const history = revisionRoot(root, snapshot.skill.id);
+    if (fileStat(history)) {
       const deletedHistory = containedPath(root, `.deleted-${randomUUID()}`);
       fs.renameSync(history, deletedHistory);
       removeDiscarded(deletedHistory);
-    } catch (error) {
-      logger.warn(`Could not remove the revisions of Skill ${snapshot.skill.id}: ${error}`);
     }
-  }
-  const revisionsRoot = containedPath(root, revisionsDirectory);
-  if (fileStat(revisionsRoot)?.isDirectory() && storageEntries(revisionsRoot).length === 0) {
-    fs.rmSync(revisionsRoot, { recursive: true, force: true });
+    const revisionsRoot = containedPath(root, revisionsDirectory);
+    if (fileStat(revisionsRoot)?.isDirectory() && storageEntries(revisionsRoot).length === 0) {
+      fs.rmSync(revisionsRoot, { recursive: true, force: true });
+    }
+  } catch (error) {
+    logger.warn(`Could not remove the revisions of Skill ${snapshot.skill.id}: ${error}`);
   }
   return { wasPublished: publishedTargets(snapshot.skill).length > 0 };
 }

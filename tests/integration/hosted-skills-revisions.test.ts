@@ -401,6 +401,33 @@ it('archives a committed backup that a crash left behind', async () => {
   ]);
 });
 
+it('discards the damaged copy when a crash interrupts a repair', async () => {
+  const files: Array<[string, Buffer]> = [
+    ['SKILL.md', manifest('v1')],
+    ['notes.bin', attachment],
+  ];
+  const v1 = (await upload(files).expect(201)).body.data;
+  fs.rmSync(path.join(skillPath(), 'notes.bin'));
+  const backup = path.join(catalogPath(), '.backup-team-guide');
+  const rename = fs.renameSync.bind(fs);
+  // Simulate a crash after the repaired snapshot went live but before the damaged one was
+  // removed. Both carry revision 1.
+  const spy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (String(oldPath) === backup) throw new Error('crashed');
+    return rename(oldPath, newPath);
+  });
+  await upload(files).expect(200);
+  expect(fs.existsSync(backup)).toBe(true);
+  spy.mockRestore();
+
+  expect(await revisions(v1.id)).toEqual([expect.objectContaining({ revision: 1, current: true })]);
+  expect(fs.readdirSync(catalogPath())).toEqual(['team-guide']);
+  // The next replacement keeps the repaired snapshot as revision 1.
+  await upload([['SKILL.md', manifest('v2')]]).expect(200);
+  expect(fs.readFileSync(path.join(historyPath(v1.id), '1', 'notes.bin'))).toEqual(attachment);
+  expect((await restore(v1.id, 1).expect(200)).body.data.version).toBe(v1.version);
+});
+
 it('numbers revisions after a snapshot written before revisions existed', async () => {
   const v1 = (await upload([['SKILL.md', manifest('v1')]]).expect(201)).body.data;
   const metadata = path.join(skillPath(), '.mcphub.json');
