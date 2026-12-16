@@ -128,6 +128,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'graphql',
   'proxy',
   'credentialTemplate',
+  'proxySkills',
   'protocolNegotiation',
   'enableKeepAlive',
   'keepAliveInterval',

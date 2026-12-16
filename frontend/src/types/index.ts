@@ -262,6 +262,7 @@ export interface ServerConfig {
   visibility?: 'private' | 'group' | 'public';
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms)
@@ -473,6 +474,7 @@ export interface EnvVar {
 
 // Form data types
 export interface ServerFormData {
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy';
   credentialTemplate?: CredentialSlot[];
   name: string;
@@ -960,6 +962,7 @@ export interface TemplateServerConfig {
   headers?: Record<string, string>;
   passthroughHeaders?: string[];
   enabled?: boolean;
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean;
   keepAliveInterval?: number;

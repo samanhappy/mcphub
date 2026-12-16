@@ -387,6 +387,7 @@ export const buildServerPayload = ({
   } else if (serverType === 'sse' || serverType === 'streamable-http') {
     const keepAliveEnabled = formData.keepAlive?.enabled === true;
 
+    config.proxySkills = serverType === 'streamable-http' ? formData.proxySkills : undefined;
     config.protocolNegotiation =
       serverType === 'streamable-http' ? formData.protocolNegotiation : undefined;
     config.url = formData.url.trim();

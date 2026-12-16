@@ -1,3 +1,4 @@
+import { isAddressableUsername } from '../utils/username.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { IUser } from '../types/index.js';
@@ -41,6 +42,7 @@ export const getUsers = async (): Promise<IUser[]> => {
 
 // Create a new user
 export const createUser = async (userData: IUser): Promise<IUser | null> => {
+  if (!isAddressableUsername(userData.username)) return null;
   try {
     const userDao = getUserDao();
     return await userDao.createWithHashedPassword(
