@@ -290,6 +290,7 @@ test('forwards MCP Apps extensions capability upstream so card metadata returns 
   ]);
   expect(capturedModernCaps.at(-1)?.extensions).toEqual({
     [MCP_APPS_EXTENSION_ID]: { mimeTypes: [MCP_APPS_MIME_TYPE] },
+    'io.modelcontextprotocol/skills': {},
   });
   expect(capturedModernCaps.at(-1)?.experimental).toEqual({
     [MCP_APPS_EXTENSION_ID]: { mimeTypes: [MCP_APPS_MIME_TYPE] },

@@ -261,6 +261,14 @@ describe('templateService', () => {
       expect(template.servers.s2).not.toHaveProperty('tags');
     });
 
+    it('exports an explicit Skills proxy opt-out', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        { name: 's1', type: 'streamable-http', url: 'https://example.com/mcp', proxySkills: false },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([{ id: 'g1', name: 'G', servers: ['s1'] }]);
+      expect((await exportTemplate({ name: 'Test' })).servers.s1.proxySkills).toBe(false);
+    });
+
     it('preserves standalone variable references and replaces hidden literal values', async () => {
       mockServerDao.findAll.mockResolvedValue([
         {
