@@ -85,6 +85,7 @@
     "closeButton": "关闭",
     "noServers": "没有可用的 MCP 服务器",
     "loading": "加载中...",
+    "logoutFailed": "无法确认是否已退出登录，请重试。",
     "logout": "退出登录",
     "profile": "个人资料",
     "changePassword": "修改密码",

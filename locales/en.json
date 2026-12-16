@@ -85,6 +85,7 @@
     "closeButton": "Close",
     "noServers": "No MCP servers available",
     "loading": "Loading...",
+    "logoutFailed": "Could not confirm logout. Please try again.",
     "logout": "Logout",
     "profile": "Profile",
     "changePassword": "Change Password",

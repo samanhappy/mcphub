@@ -85,6 +85,7 @@
     "closeButton": "Fermer",
     "noServers": "Aucun serveur MCP disponible",
     "loading": "Chargement...",
+    "logoutFailed": "Déconnexion non confirmée. Veuillez réessayer.",
     "logout": "Déconnexion",
     "profile": "Profil",
     "changePassword": "Changer le mot de passe",

@@ -85,6 +85,7 @@
     "closeButton": "Cerrar",
     "noServers": "No hay servidores MCP disponibles",
     "loading": "Cargando...",
+    "logoutFailed": "No se pudo confirmar el cierre de sesión. Inténtalo de nuevo.",
     "logout": "Cerrar sesión",
     "profile": "Perfil",
     "changePassword": "Cambiar contraseña",

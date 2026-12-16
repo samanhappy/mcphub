@@ -85,6 +85,7 @@
     "closeButton": "Đóng",
     "noServers": "Không có máy chủ MCP nào",
     "loading": "Đang tải...",
+    "logoutFailed": "Không thể xác nhận đăng xuất. Vui lòng thử lại.",
     "logout": "Đăng xuất",
     "profile": "Hồ sơ",
     "changePassword": "Đổi mật khẩu",
