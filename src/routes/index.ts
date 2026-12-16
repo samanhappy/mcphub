@@ -245,6 +245,13 @@ import {
 } from '../controllers/templateController.js';
 import { auth } from '../middlewares/auth.js';
 import { requireAdminMiddleware } from '../utils/requireAdmin.js';
+import {
+  brandingUploadMiddleware,
+  deleteBrandingAsset,
+  getPublicBrandingAsset,
+  serveCustomFavicon,
+  uploadBrandingAsset,
+} from '../controllers/brandingController.js';
 import { requireManagementPermission } from '../middlewares/managementPermission.js';
 import {
   resolveBearerKeyFromParams,
@@ -600,6 +607,18 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/system-config',
     requireManagementPermission('system.config.manage'),
     updateSystemConfig,
+  );
+  // Check management permission before multer reads the upload body into memory.
+  authenticatedRouter.put(
+    '/branding/:kind',
+    requireManagementPermission('system.config.manage'),
+    brandingUploadMiddleware,
+    uploadBrandingAsset,
+  );
+  authenticatedRouter.delete(
+    '/branding/:kind',
+    requireManagementPermission('system.config.manage'),
+    deleteBrandingAsset,
   );
   authenticatedRouter.get('/mcp-events', getMcpEventsManagement);
   authenticatedRouter.put(
@@ -1171,6 +1190,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Public configuration endpoint (no auth required to check skipAuth setting)
   app.get(`${config.basePath}/public-config`, getPublicConfig);
+
+  // Public branding asset endpoints (no auth required so login and consent screens load branding)
+  app.get(`${config.basePath}/branding/:kind`, getPublicBrandingAsset);
+  app.get(`${config.basePath}/favicon.ico`, serveCustomFavicon);
 
   // Public marketplace discovery API (issue #809). Off by default; enable via
   // systemConfig.discovery.enabled. When disabled, all of these return 404 to

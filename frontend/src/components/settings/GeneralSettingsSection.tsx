@@ -19,6 +19,7 @@ import {
   settingsInputClass,
   settingsSelectClass,
 } from './SettingsPrimitives';
+import { BrandingAssetsControl } from './BrandingAssetsControl';
 
 interface GeneralSettingsSectionProps {
   highlightedSection?: string | null;
@@ -286,6 +287,8 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
             onSave={handleSaveSystem}
             onDiscard={draft.discard}
           />
+
+          <BrandingAssetsControl disabled={initialLoading} />
 
           <div className="space-y-3 pt-1">
             <SettingsToggleRow

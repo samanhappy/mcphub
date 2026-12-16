@@ -1,12 +1,16 @@
 import { Request, Response } from 'express';
 
 const getSystemConfigMock = jest.fn();
+const listBrandingMetadataMock = jest.fn();
 const getPermissionsMock = jest.fn();
 const getBetterAuthRuntimeConfigMock = jest.fn();
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
   getSystemConfigDao: jest.fn(() => ({
     get: getSystemConfigMock,
+  })),
+  getBrandingAssetDao: jest.fn(() => ({
+    listMetadata: listBrandingMetadataMock,
   })),
 }));
 
@@ -29,6 +33,7 @@ describe('ConfigController - getPublicConfig', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    listBrandingMetadataMock.mockResolvedValue({});
 
     mockJson = jest.fn();
     mockRequest = {};
@@ -117,6 +122,10 @@ describe('ConfigController - getPublicConfig', () => {
       success: true,
       data: {
         dashboardName: '',
+        branding: {
+          logo: null,
+          favicon: null,
+        },
         skipAuth: true,
         allowRegistration: false,
         permissions: {
