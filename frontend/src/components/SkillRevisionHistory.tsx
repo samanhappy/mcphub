@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { History, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ApiResponse } from '@/types';
 import { apiGet, apiPost } from '@/utils/fetchInterceptor';
-import { formatRevisionDate, revisionActorLabel } from '@/utils/skillRevision';
+import { createLatestRequest, formatRevisionDate, revisionActorLabel } from '@/utils/skillRevision';
 import type { HostedSkill, SkillRevision } from '../../../src/types/hostedSkill';
 
 interface SkillRevisionHistoryProps {
@@ -28,18 +28,20 @@ export default function SkillRevisionHistory({
   const [error, setError] = useState('');
   const [pending, setPending] = useState<number>();
   const [busy, setBusy] = useState(false);
+  const [loads] = useState(createLatestRequest);
 
-  const load = useCallback(async () => {
-    setLoadError('');
-    const response = await apiGet<ApiResponse<SkillRevision[]>>(`/skills/${skill.id}/revisions`);
-    if (response.success && response.data) setRevisions(response.data);
-    else setLoadError(response.message || t('skills.requestFailed'));
-  }, [skill.id, t]);
-
-  // Reload whenever the live content changes, including after a restore or re-import.
+  // Reload whenever the live content changes, including after a restore or re-import. A list
+  // requested for an earlier version is dropped, however late its response arrives.
   useEffect(() => {
-    void load();
-  }, [load, skill.version]);
+    const isLatest = loads.start();
+    setLoadError('');
+    void apiGet<ApiResponse<SkillRevision[]>>(`/skills/${skill.id}/revisions`).then((response) => {
+      if (!isLatest()) return;
+      if (response.success && response.data) setRevisions(response.data);
+      else setLoadError(response.message || t('skills.requestFailed'));
+    });
+    return loads.cancel;
+  }, [loads, skill.id, skill.version, t]);
 
   const restore = async (revision: number) => {
     setBusy(true);

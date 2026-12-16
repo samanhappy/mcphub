@@ -414,7 +414,17 @@ function SkillManager() {
   const [confirmRestore, setConfirmRestore] = useState(false);
   // Only the revision asked for last may open; see openRevision.
   const [viewRequests] = useState(createLatestRequest);
-  useEffect(() => viewRequests.cancel, [id, viewRequests]);
+  // History, a viewed revision, and a restore confirmation belong to one Skill. Leaving it,
+  // for example with the browser's back button, drops them and any revision still loading.
+  useEffect(
+    () => () => {
+      viewRequests.cancel();
+      setHistoryOpen(false);
+      setViewing(undefined);
+      setConfirmRestore(false);
+    },
+    [id, viewRequests],
+  );
   const { showToast } = useToast();
   const [tab, setTab] = useState<(typeof tabs)[number]>('installed');
   const activeTab = visibleTabs.includes(tab) ? tab : 'installed';
