@@ -1160,7 +1160,7 @@
       "trustedServers": "Webhook delivery by upstream",
       "noServers": "No upstream servers available.",
       "callbackOrigins": "Allowed callback origins",
-      "callbackOriginsHelp": "Enter exact HTTPS origins, one per line.",
+      "callbackOriginsHelp": "One HTTPS origin per line. For one subdomain level, use https://*.hooks.example.org",
       "chatgptCallbackOrigins": "ChatGPT callback origins",
       "chatgptCallbackOriginsHelp": "Enable ChatGPT compatibility for these allowed HTTPS origins, one per line.",
       "maxLifetime": "Maximum subscription lifetime (seconds)",

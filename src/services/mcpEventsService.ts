@@ -3,6 +3,7 @@ import { LegacyMcpClient } from '../clients/legacyMcpClient.js';
 import { runEventStream } from './mcpEventStreamService.js';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { ProtocolError, type Server } from '@modelcontextprotocol/server';
+import { parse as parseDomain } from 'tldts';
 import { z } from 'zod';
 import { getGroupDao, getServerDao, getSystemConfigDao, getUserDao } from '../dao/index.js';
 import type { IGroup, IUser, ServerInfo } from '../types/index.js';
@@ -43,11 +44,37 @@ const chatgptMappedIdPrefix = 'evt_mcphub_';
 const maxSubscriptions = 1000;
 const maxCatalogPages = 20;
 
-const httpsUrl = z.url().refine((value) => {
+const httpsUrl = z.url({ abort: true }).refine((value) => {
   const url = new URL(value);
   return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
 }, 'Expected an HTTPS URL without credentials or fragment');
-const origins = z.array(httpsUrl.refine((value) => new URL(value).origin === value)).max(100);
+const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const origins = z
+  .array(
+    httpsUrl.refine((value) => {
+      const url = new URL(value);
+      if (url.origin !== value) return false;
+      if (!url.hostname.includes('*')) return true;
+      if (!url.hostname.startsWith('*.')) return false;
+      const base = url.hostname.slice(2);
+      if (!base.split('.').every((label) => dnsLabel.test(label))) return false;
+      const { domain, isIcann, isPrivate } = parseDomain(base, { allowPrivateDomains: true });
+      return Boolean(domain && (isIcann || isPrivate));
+    }),
+  )
+  .max(100);
+
+function matchesOrigin(rules: string[], origin: string) {
+  const url = new URL(origin);
+  if (url.protocol !== 'https:' || url.hostname.includes('*')) return false;
+  if (rules.includes(origin)) return true;
+  const dot = url.hostname.indexOf('.');
+  return (
+    dot > 0 &&
+    dnsLabel.test(url.hostname.slice(0, dot)) &&
+    rules.includes('https://*' + url.host.slice(dot))
+  );
+}
 
 const settingsSchema = z
   .object({
@@ -72,7 +99,10 @@ const settingsSchema = z
   })
   .refine(
     (value) =>
-      value.chatgptCallbackOrigins.every((origin) => value.callbackOrigins.includes(origin)),
+      value.chatgptCallbackOrigins.every(
+        (origin) =>
+          value.callbackOrigins.includes(origin) || matchesOrigin(value.callbackOrigins, origin),
+      ),
     'ChatGPT callback origins must also be allowed callback origins',
   )
   .refine(
@@ -353,7 +383,10 @@ const fields = {
   name: eventSchema.shape.name,
   arguments: z.record(z.string(), z.json()).optional(),
 };
-const callback = { mode: z.literal('webhook'), url: httpsUrl.max(2048) };
+const callback = {
+  mode: z.literal('webhook'),
+  url: httpsUrl.max(2048).refine((value) => !new URL(value).hostname.includes('*')),
+};
 const subscribeParams = z.object({
   ...fields,
   delivery: z.object({
@@ -633,7 +666,10 @@ export async function registerMcpEventHandlers(
 
   // Unsubscribe remains available to the owner when a previous upstream disappears.
   server.setRequestHandler('events/unsubscribe', { params: unsubscribeParams }, async (params) => {
-    const chatgpt = settings.chatgptCallbackOrigins.includes(new URL(params.delivery.url).origin);
+    const chatgpt = matchesOrigin(
+      settings.chatgptCallbackOrigins,
+      new URL(params.delivery.url).origin,
+    );
     checkHeaders(params.name, [], params.arguments, chatgpt);
     const id = subscriptionId(group.id, principal.id, params);
     const active = subscriptions.get(id);
@@ -770,10 +806,10 @@ export async function registerMcpEventHandlers(
   }
   server.setRequestHandler('events/subscribe', { params: subscribeParams }, async (params) => {
     const callbackOrigin = new URL(params.delivery.url).origin;
-    const chatgpt = settings.chatgptCallbackOrigins.includes(callbackOrigin);
+    const chatgpt = matchesOrigin(settings.chatgptCallbackOrigins, callbackOrigin);
     checkHeaders(params.name, [], params.arguments, chatgpt);
     if (
-      !settings.callbackOrigins.includes(callbackOrigin) ||
+      !matchesOrigin(settings.callbackOrigins, callbackOrigin) ||
       Buffer.from(params.delivery.secret.slice(6), 'base64').length > 64
     ) {
       throw new ProtocolError(-32602, 'Callback origin or signing secret is not allowed');
@@ -872,8 +908,8 @@ export async function registerMcpEventHandlers(
             (mode === 'relay'
               ? current.relayUrl !== settings.relayUrl
               : current.authorizationUrl !== settings.authorizationUrl)) ||
-          !current.callbackOrigins.includes(callbackOrigin) ||
-          current.chatgptCallbackOrigins.includes(callbackOrigin) !== chatgpt ||
+          !matchesOrigin(current.callbackOrigins, callbackOrigin) ||
+          matchesOrigin(current.chatgptCallbackOrigins, callbackOrigin) !== chatgpt ||
           ttlMs > current.maxTtlMs ||
           !liveGroup ||
           currentPrincipal?.id !== principal.id

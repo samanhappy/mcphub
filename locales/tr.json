@@ -1158,7 +1158,7 @@
       "trustedServers": "Kaynak sunucuya göre webhook teslimatı",
       "noServers": "Kullanılabilir kaynak sunucu yok.",
       "callbackOrigins": "İzin verilen geri çağırma kaynakları",
-      "callbackOriginsHelp": "Her satıra bir tam HTTPS kaynağı girin.",
+      "callbackOriginsHelp": "Her satıra bir HTTPS kaynağı girin. Tek alt alan düzeyi için örnek https://*.hooks.example.org",
       "chatgptCallbackOrigins": "ChatGPT geri çağrı kaynakları",
       "chatgptCallbackOriginsHelp": "Bu izinli HTTPS kaynakları için ChatGPT uyumluluğunu etkinleştirin. Her satıra bir kaynak yazın.",
       "maxLifetime": "Azami abonelik süresi (saniye)",

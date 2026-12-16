@@ -1157,7 +1157,7 @@
       "trustedServers": "Cách gửi webhook theo máy chủ",
       "noServers": "Không có máy chủ nguồn khả dụng.",
       "callbackOrigins": "Nguồn URL gọi lại được phép",
-      "callbackOriginsHelp": "Nhập đúng một nguồn HTTPS trên mỗi dòng.",
+      "callbackOriginsHelp": "Mỗi dòng một nguồn HTTPS. Để khớp một cấp tên miền phụ, dùng https://*.hooks.example.org",
       "chatgptCallbackOrigins": "Nguồn callback ChatGPT",
       "chatgptCallbackOriginsHelp": "Bật chế độ tương thích ChatGPT cho các nguồn HTTPS đã được phép, mỗi dòng một nguồn.",
       "maxLifetime": "Thời hạn đăng ký tối đa (giây)",
