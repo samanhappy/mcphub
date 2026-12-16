@@ -3,6 +3,7 @@ import multer from 'multer';
 import config from '../config/index.js';
 import { getBrandingAssetDao } from '../dao/DaoFactory.js';
 import {
+  BRANDING_LIMITS,
   BrandingImageValidationError,
   buildBrandingAssetUrl,
   isBrandingAssetKind,
@@ -25,9 +26,13 @@ export const brandingUploadMiddleware: RequestHandler = (req, res, next) => {
   receiveBrandingUpload(req, res, (error) => {
     if (error) {
       if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+        const kind = req.params.kind;
+        const limitBytes = isBrandingAssetKind(kind)
+          ? BRANDING_LIMITS[kind].maxBytes
+          : MAX_BRANDING_UPLOAD_BYTES;
         res.status(400).json({
           success: false,
-          message: `Image file exceeds the maximum allowed size of ${Math.round(MAX_BRANDING_UPLOAD_BYTES / 1024)} KB`,
+          message: `Image file exceeds the maximum allowed size of ${Math.round(limitBytes / 1024)} KB`,
         });
         return;
       }

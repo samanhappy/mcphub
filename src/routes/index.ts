@@ -284,6 +284,7 @@ import {
   mcpConnectionRateLimiter,
   mcpEventDeliveryRateLimiter,
   passkeyChallengeRateLimiter,
+  spaPageRateLimiter,
   stagingDownloadRateLimiter,
   templateRateLimiter,
 } from '../utils/rateLimit.js';
@@ -1192,8 +1193,8 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   app.get(`${config.basePath}/public-config`, getPublicConfig);
 
   // Public branding asset endpoints (no auth required so login and consent screens load branding)
-  app.get(`${config.basePath}/branding/:kind`, getPublicBrandingAsset);
-  app.get(`${config.basePath}/favicon.ico`, serveCustomFavicon);
+  app.get(`${config.basePath}/branding/:kind`, spaPageRateLimiter, getPublicBrandingAsset);
+  app.get(`${config.basePath}/favicon.ico`, spaPageRateLimiter, serveCustomFavicon);
 
   // Public marketplace discovery API (issue #809). Off by default; enable via
   // systemConfig.discovery.enabled. When disabled, all of these return 404 to

@@ -191,4 +191,22 @@ describe('ConfigController - getPublicConfig', () => {
       }),
     );
   });
+
+  it('falls back to null branding assets when branding metadata lookup throws', async () => {
+    getSystemConfigMock.mockResolvedValue({ dashboardName: 'Fallback Hub' });
+    getBetterAuthRuntimeConfigMock.mockResolvedValue({});
+    listBrandingMetadataMock.mockRejectedValue(new Error('relation "branding_assets" does not exist'));
+
+    await getPublicConfig(mockRequest as Request, mockResponse as Response);
+
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: true,
+        data: expect.objectContaining({
+          dashboardName: 'Fallback Hub',
+          branding: { logo: null, favicon: null },
+        }),
+      }),
+    );
+  });
 });

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Upload } from 'lucide-react';
 import { useBranding } from '@/contexts/BrandingContext';
@@ -26,9 +26,17 @@ export const BrandingAssetsControl: React.FC<BrandingAssetsControlProps> = ({
   const { t } = useTranslation();
   const { showToast } = useToast();
   const { logo, favicon, faviconUrl, defaultFaviconUrl, setBrandingAsset } = useBranding();
-  const [busyKind, setBusyKind] = useState<BrandingAssetKind | null>(null);
+  const [busyByKind, setBusyByKind] = useState<Record<BrandingAssetKind, boolean>>({
+    logo: false,
+    favicon: false,
+  });
+  const [failedFaviconUrl, setFailedFaviconUrl] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const faviconInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setFailedFaviconUrl(null);
+  }, [faviconUrl]);
 
   const handleFileChange = async (
     kind: BrandingAssetKind,
@@ -53,7 +61,7 @@ export const BrandingAssetsControl: React.FC<BrandingAssetsControlProps> = ({
       return;
     }
 
-    setBusyKind(kind);
+    setBusyByKind((prev) => ({ ...prev, [kind]: true }));
     try {
       const result = await uploadBrandingAsset(kind, file);
       if (result.success && result.data) {
@@ -88,12 +96,12 @@ export const BrandingAssetsControl: React.FC<BrandingAssetsControlProps> = ({
         'error',
       );
     } finally {
-      setBusyKind(null);
+      setBusyByKind((prev) => ({ ...prev, [kind]: false }));
     }
   };
 
   const handleReset = async (kind: BrandingAssetKind) => {
-    setBusyKind(kind);
+    setBusyByKind((prev) => ({ ...prev, [kind]: true }));
     try {
       const result = await resetBrandingAsset(kind);
       if (result.success) {
@@ -124,17 +132,19 @@ export const BrandingAssetsControl: React.FC<BrandingAssetsControlProps> = ({
         'error',
       );
     } finally {
-      setBusyKind(null);
+      setBusyByKind((prev) => ({ ...prev, [kind]: false }));
     }
   };
 
   const renderAssetCard = (kind: BrandingAssetKind) => {
     const isCustom = kind === 'logo' ? Boolean(logo) : Boolean(favicon);
-    const isBusy = busyKind === kind;
+    const isBusy = busyByKind[kind];
     const isDisabled = disabled || isBusy;
     const inputRef = kind === 'logo' ? logoInputRef : faviconInputRef;
     const inputId = `branding-${kind}-input`;
     const accept = kind === 'logo' ? 'image/png,.png' : 'image/png,image/x-icon,.png,.ico';
+    const effectiveFaviconPreviewUrl =
+      faviconUrl && failedFaviconUrl !== faviconUrl ? faviconUrl : defaultFaviconUrl;
 
     return (
       <div
@@ -147,9 +157,14 @@ export const BrandingAssetsControl: React.FC<BrandingAssetsControlProps> = ({
               <BrandLogo variant="auth" />
             ) : (
               <img
-                src={faviconUrl || defaultFaviconUrl}
+                src={effectiveFaviconPreviewUrl}
                 alt={t('settings.brandingFaviconLabel')}
                 className="h-7 w-7 object-contain"
+                onError={() => {
+                  if (faviconUrl && failedFaviconUrl !== faviconUrl) {
+                    setFailedFaviconUrl(faviconUrl);
+                  }
+                }}
               />
             )}
           </div>

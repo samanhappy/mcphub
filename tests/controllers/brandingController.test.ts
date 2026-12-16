@@ -150,5 +150,13 @@ describe('brandingController', () => {
       .expect(400);
     expect(svgRes.body.success).toBe(false);
     expect(svgRes.body.message).toMatch(/PNG/);
+
+    const oversizedFavicon = Buffer.alloc(600 * 1024);
+    const oversizedRes = await request(app)
+      .put('/api/branding/favicon')
+      .attach('file', oversizedFavicon, 'favicon.png')
+      .expect(400);
+    expect(oversizedRes.body.success).toBe(false);
+    expect(oversizedRes.body.message).toMatch(/256 KB/);
   });
 });
