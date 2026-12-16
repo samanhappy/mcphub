@@ -23,6 +23,7 @@ const servers = new Map<string, Record<string, unknown>>();
 const groups = new Map<string, Record<string, unknown>>();
 let failGroupSave = false;
 let failDelete = false;
+let failSystemConfigWrite = false;
 let vectorTableExists = true;
 const bindings = new Map<string, Record<string, unknown>>();
 const systemConfigs = new Map<string, Record<string, unknown>>();
@@ -77,6 +78,8 @@ const transaction = jest.fn(async (run: (manager: unknown) => Promise<void>) => 
             }
           },
           update: async (criteria: Record<string, unknown>, patch: Record<string, unknown>) => {
+            if (failSystemConfigWrite && entity === SystemConfig)
+              throw new Error('DB system config write failed');
             // TypeORM rejects empty criteria; a fake that accepts it hides a
             // remap that never writes (the maintainer hit this on PostgreSQL).
             if (Object.keys(criteria).length === 0)
@@ -97,10 +100,17 @@ const transaction = jest.fn(async (run: (manager: unknown) => Promise<void>) => 
               const clash = [...servers.values()].find(
                 (row) => row.name === value.name && row.id !== value.id,
               );
-              if (clash) throw new Error('duplicate key value violates unique constraint "servers_name"');
+              if (clash)
+                throw new Error('duplicate key value violates unique constraint "servers_name"');
             }
             if (entity === Group && failGroupSave) throw new Error('DB write failed');
-            rows.set(value.name as string, { id: value.id ?? `id-${value.name}`, ...value });
+            if (entity === SystemConfig && failSystemConfigWrite)
+              throw new Error('DB system config write failed');
+            // The system_config singleton has no name; it is keyed by its id.
+            rows.set((value.name ?? value.id) as string, {
+              id: value.id ?? `id-${value.name}`,
+              ...value,
+            });
           },
         };
       },
@@ -126,6 +136,13 @@ const seedGroup = jest.fn(async (value: Record<string, unknown>) => {
   groups.set(value.name as string, { id: `id-${value.name}`, ...value });
 });
 const seedUser = jest.fn();
+// The first-boot migration seeds systemConfig through the repository, outside the sync transaction.
+const seedSystemConfig = jest.fn(async (value: Record<string, unknown>) => {
+  systemConfigs.set('default', {
+    ...(systemConfigs.get('default') ?? { id: 'default' }),
+    ...value,
+  });
+});
 jest.mock('../../src/db/connection.js', () => ({
   initializeDatabase: jest.fn(),
   getAppDataSource: () => ({ transaction }),
@@ -162,6 +179,13 @@ jest.mock('../../src/db/repositories/ServerRepository.js', () => ({
     },
   })),
 }));
+jest.mock('../../src/db/repositories/SystemConfigRepository.js', () => ({
+  ...jest.requireActual('../../src/db/repositories/SystemConfigRepository.js'),
+  SystemConfigRepository: jest.fn(() => ({
+    get: async () => systemConfigs.get('default') ?? { id: 'default' },
+    update: seedSystemConfig,
+  })),
+}));
 jest.mock('../../src/db/repositories/GroupRepository.js', () => ({
   GroupRepository: jest.fn(() => ({
     existsByName: async (name: string) => groups.has(name),
@@ -186,7 +210,9 @@ beforeEach(() => {
   groups.clear();
   failGroupSave = false;
   failDelete = false;
+  failSystemConfigWrite = false;
   vectorTableExists = true;
+  systemConfigs.clear();
   bindings.clear();
   embeddings.clear();
   process.env.MCPHUB_SETTINGS_SYNC = 'upsert';
@@ -797,4 +823,163 @@ test('warns when a declaration ID conflicts with the retained database identity'
     }),
   );
   warn.mockRestore();
+});
+
+describe('systemConfig.toolPolicies reconciliation (#1838)', () => {
+  const serverId = '33333333-3333-4333-8333-333333333333';
+  const allowSearch = { id: 'allow-search', effect: 'allow', serverId, tool: 'search' };
+  const denyAll = { id: 'deny-all', effect: 'deny' };
+  const storedConfig = (toolPolicies: unknown[]) =>
+    systemConfigs.set('default', {
+      id: 'default',
+      routing: { skipAuth: true },
+      toolPolicies,
+    });
+
+  test.each(['upsert', 'prune'])(
+    'replaces the stored array as a whole in %s mode',
+    async (mode) => {
+      process.env.MCPHUB_SETTINGS_SYNC = mode;
+      storedConfig([denyAll, { id: 'ui-rule', effect: 'allow', tool: 'other' }]);
+      write({
+        mcpServers: { remote: { ...remote, id: serverId } },
+        systemConfig: { toolPolicies: [allowSearch] },
+      });
+      await syncSettingsToDatabase();
+      expect(systemConfigs.get('default')).toEqual({
+        id: 'default',
+        routing: { skipAuth: true },
+        toolPolicies: [allowSearch],
+      });
+    },
+  );
+
+  test.each(['upsert', 'prune'])(
+    'leaves stored policies untouched when the key is absent in %s mode',
+    async (mode) => {
+      process.env.MCPHUB_SETTINGS_SYNC = mode;
+      storedConfig([denyAll]);
+      write({ mcpServers: { remote }, systemConfig: { routing: { skipAuth: false } } });
+      await syncSettingsToDatabase();
+      expect(systemConfigs.get('default')).toEqual({
+        id: 'default',
+        routing: { skipAuth: true },
+        toolPolicies: [denyAll],
+      });
+    },
+  );
+
+  test('clears all stored policies with an empty array', async () => {
+    storedConfig([denyAll]);
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies: [] } });
+    await syncSettingsToDatabase();
+    expect(systemConfigs.get('default')?.toolPolicies).toEqual([]);
+  });
+
+  test.each([
+    ['null', null, 'must be an array'],
+    ['an object', { id: 'x', effect: 'allow' }, 'invalid systemConfig.toolPolicies'],
+    ['an unknown effect', [{ id: 'x', effect: 'permit' }], 'invalid systemConfig.toolPolicies'],
+    ['a rule without id', [{ effect: 'deny' }], 'invalid systemConfig.toolPolicies'],
+    ['duplicate rule ids', [denyAll, denyAll], 'invalid systemConfig.toolPolicies'],
+  ])('rejects %s before opening the transaction', async (_label, toolPolicies, message) => {
+    storedConfig([denyAll]);
+    servers.set('kept', { id: 'kept', name: 'kept' });
+    process.env.MCPHUB_SETTINGS_SYNC = 'prune';
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies } });
+    await expect(syncSettingsToDatabase()).rejects.toThrow(message);
+    expect(transaction).not.toHaveBeenCalled();
+    expect([...servers.keys()]).toEqual(['kept']);
+    expect(systemConfigs.get('default')?.toolPolicies).toEqual([denyAll]);
+  });
+
+  test('creates a missing system_config row with defaults inside the transaction', async () => {
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies: [denyAll] } });
+    await syncSettingsToDatabase();
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(systemConfigs.get('default')).toMatchObject({
+      id: 'default',
+      nameSeparator: '-',
+      routing: {},
+      toolPolicies: [denyAll],
+    });
+  });
+
+  test('does not write when the declared policies already match', async () => {
+    storedConfig([denyAll]);
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies: [denyAll] } });
+    const log = jest.spyOn(logger, 'log');
+    failSystemConfigWrite = true;
+    await syncSettingsToDatabase();
+    expect(log).toHaveBeenCalledWith(
+      'Settings sync: systemConfig.toolPolicies unchanged (1 rules)',
+    );
+    log.mockRestore();
+  });
+
+  test.each(['upsert', 'prune'])(
+    'rolls back server and group changes when the policy write fails in %s mode',
+    async (mode) => {
+      process.env.MCPHUB_SETTINGS_SYNC = mode;
+      servers.set('old', { id: 'old', name: 'old', settingsSyncManaged: true });
+      storedConfig([denyAll]);
+      write({
+        mcpServers: { remote },
+        groups: [{ name: 'team' }],
+        systemConfig: { toolPolicies: [allowSearch] },
+      });
+      failSystemConfigWrite = true;
+      await expect(syncSettingsToDatabase()).rejects.toThrow('DB system config write failed');
+      expect([...servers.keys()]).toEqual(['old']);
+      expect(groups.size).toBe(0);
+      expect(systemConfigs.get('default')?.toolPolicies).toEqual([denyAll]);
+    },
+  );
+
+  test('rolls back when creating the missing row fails', async () => {
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies: [denyAll] } });
+    failSystemConfigWrite = true;
+    await expect(syncSettingsToDatabase()).rejects.toThrow('DB system config write failed');
+    expect(servers.size).toBe(0);
+    expect(systemConfigs.size).toBe(0);
+  });
+
+  test('declared policies win over references remapped by a legacy id rotation', async () => {
+    servers.set('remote', { id: legacyServerId('remote'), name: 'remote' });
+    storedConfig([{ id: 'stale', effect: 'deny', serverId: legacyServerId('remote') }]);
+    write({
+      mcpServers: { remote: { ...remote, id: serverId } },
+      systemConfig: { toolPolicies: [allowSearch] },
+    });
+    await syncSettingsToDatabase();
+    expect(servers.get('remote')?.id).toBe(serverId);
+    expect(systemConfigs.get('default')?.toolPolicies).toEqual([allowSearch]);
+  });
+
+  test('logs the policy result only when the key is declared', async () => {
+    const log = jest.spyOn(logger, 'log');
+    write({ mcpServers: { remote } });
+    await syncSettingsToDatabase();
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('toolPolicies'));
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies: [denyAll] } });
+    await syncSettingsToDatabase();
+    expect(log).toHaveBeenCalledWith('Settings sync: systemConfig.toolPolicies replaced (1 rules)');
+    log.mockRestore();
+  });
+
+  test('first boot replaces the seeded policies with the declared ones', async () => {
+    write({
+      mcpServers: { remote: { ...remote, id: serverId } },
+      systemConfig: { toolPolicies: [allowSearch] },
+    });
+    await expect(initializeDatabaseMode()).resolves.toBe(true);
+    expect(systemConfigs.get('default')?.toolPolicies).toEqual([allowSearch]);
+  });
+
+  test('first boot fails closed on invalid policies without persisting servers', async () => {
+    write({ mcpServers: { remote }, systemConfig: { toolPolicies: null } });
+    await expect(initializeDatabaseMode()).resolves.toBe(false);
+    expect(servers.size).toBe(0);
+    expect(transaction).not.toHaveBeenCalled();
+  });
 });
