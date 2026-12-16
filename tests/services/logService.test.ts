@@ -157,6 +157,18 @@ describe('logService server attribution', () => {
     expect(logService.getLogs('unknown')).toEqual([]);
   });
 
+  it('drops the histories of servers that are not retained', () => {
+    withServerLogContext('kept', () => console.log('kept line'));
+    withServerLogContext('removed', () => console.log('removed line'));
+
+    logService.retainServerLogs(['kept', 'never-logged']);
+
+    expect(logService.getLogs('kept').map((log) => log.message)).toEqual(['kept line']);
+    expect(logService.getLogs('removed')).toEqual([]);
+    // The shared buffer is history of the hub, not of the server.
+    expect(logService.getLogs().map((log) => log.message)).toContain('removed line');
+  });
+
   it('clears the server histories with the shared buffer', () => {
     withServerLogContext('alpha', () => console.log('connecting'));
 
@@ -224,5 +236,27 @@ describe('logService per-server limit', () => {
     });
 
     expect(logService.getLogs('alpha')).toHaveLength(100);
+  });
+
+  it('caps the entries kept across servers, taking them from the longest histories', async () => {
+    // Thousands of lines: keep them out of the test output.
+    console.log = () => undefined;
+    const { logService, withServerLogContext } = await loadWithLimit('5000');
+    const busy = Array.from({ length: 5 }, (_, index) => `busy-${index}`);
+
+    withServerLogContext('quiet', () => console.log('quiet connected'));
+    for (const name of busy) {
+      withServerLogContext(name, () => {
+        for (let i = 0; i < 5000; i += 1) console.log(`${name} ${i}`);
+      });
+    }
+
+    const counts = busy.map((name) => logService.getLogs(name).length);
+    expect(counts.reduce((sum, count) => sum + count, 1)).toBe(20_000);
+    expect(Math.min(...counts)).toBeGreaterThan(3_000);
+    for (const name of busy) {
+      expect(logService.getLogs(name).at(-1)?.message).toBe(`${name} 4999`);
+    }
+    expect(logService.getLogs('quiet').map((log) => log.message)).toEqual(['quiet connected']);
   });
 });

@@ -35,7 +35,7 @@ Retrieves all stored logs, or the logs of one upstream server.
 - **Endpoint**: `/api/logs`
 - **Method**: `GET`
 - **Query Parameters**:
-  - `server` (optional): Only return entries written for this upstream server, such as its connection attempts, reconnects, tool calls, `stdio` stderr lines and embedding sync. These come from a per-server history of the latest `MCPHUB_SERVER_LOG_LIMIT` entries (default `100`), so a busy server does not push them out. Without it, all logs are returned as before. A repeated or empty `server` parameter returns `400`.
+  - `server` (optional): Only return entries written for this upstream server, such as its connection attempts, reconnects, tool calls, `stdio` stderr lines and embedding sync. These come from a per-server history of the latest `MCPHUB_SERVER_LOG_LIMIT` entries (default `100`), so a busy server does not push them out. The history is dropped when the server is removed. Without it, all logs are returned as before. A repeated or empty `server` parameter returns `400`.
 - **Success Response**:
   ```json
   {

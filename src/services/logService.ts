@@ -83,6 +83,10 @@ const MAX_LOGS = 1000;
 // cannot push one server's history out. `0` turns the per-server buffers off.
 const DEFAULT_MAX_LOGS_PER_SERVER = 100;
 
+// Entries kept across all per-server buffers, however many servers there are
+// and whatever the per-server limit is.
+const MAX_SERVER_LOGS_TOTAL = 20_000;
+
 const resolveMaxLogsPerServer = (): number => {
   const raw = process.env.MCPHUB_SERVER_LOG_LIMIT;
   if (raw === undefined || raw.trim() === '') return DEFAULT_MAX_LOGS_PER_SERVER;
@@ -93,6 +97,7 @@ const resolveMaxLogsPerServer = (): number => {
 class LogService {
   private logs: LogEntry[] = [];
   private serverLogs = new Map<string, LogEntry[]>();
+  private serverLogCount = 0;
   private maxLogsPerServer = resolveMaxLogsPerServer();
   private logEmitter = new EventEmitter();
   private mainProcessId: string;
@@ -263,20 +268,48 @@ class LogService {
     }
 
     if (serverName && this.maxLogsPerServer > 0) {
-      let serverLogs = this.serverLogs.get(serverName);
-      if (!serverLogs) {
-        serverLogs = [];
-        this.serverLogs.set(serverName, serverLogs);
-      }
-      serverLogs.push(log);
-      if (serverLogs.length > this.maxLogsPerServer) {
-        serverLogs.shift();
-      }
+      this.addServerLog(serverName, log);
     }
 
     // Emit the log event for SSE subscribers
     this.logEmitter.emit('log', log);
     this.logEmitter.emit('stream-event', { type: 'log', log } satisfies LogStreamEvent);
+  }
+
+  private addServerLog(serverName: string, log: LogEntry): void {
+    let serverLogs = this.serverLogs.get(serverName);
+    if (!serverLogs) {
+      serverLogs = [];
+      this.serverLogs.set(serverName, serverLogs);
+    }
+    serverLogs.push(log);
+    if (serverLogs.length > this.maxLogsPerServer) {
+      serverLogs.shift();
+      return;
+    }
+
+    this.serverLogCount += 1;
+    if (this.serverLogCount > MAX_SERVER_LOGS_TOTAL) {
+      // Take from the longest history, so quiet servers keep theirs.
+      let [longestName, longest] = [serverName, serverLogs];
+      for (const [name, logs] of this.serverLogs) {
+        if (logs.length > longest.length) [longestName, longest] = [name, logs];
+      }
+      longest.shift();
+      if (longest.length === 0) this.serverLogs.delete(longestName);
+      this.serverLogCount -= 1;
+    }
+  }
+
+  // Drop the per-server logs of every server not listed, such as removed ones.
+  // Their entries in the shared buffer age out as usual.
+  public retainServerLogs(serverNames: Iterable<string>): void {
+    const retained = new Set(serverNames);
+    for (const [name, logs] of this.serverLogs) {
+      if (retained.has(name)) continue;
+      this.serverLogs.delete(name);
+      this.serverLogCount -= logs.length;
+    }
   }
 
   // Get all logs, or only those written for one upstream server
@@ -313,6 +346,7 @@ class LogService {
   public clearLogs(): void {
     this.logs = [];
     this.serverLogs.clear();
+    this.serverLogCount = 0;
     this.logEmitter.emit('clear');
   }
 }

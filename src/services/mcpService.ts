@@ -247,6 +247,7 @@ import {
 } from '../utils/serialization.js';
 import { addStdioErrorContext, observeStdioStderr } from '../utils/stdioDiagnostics.js';
 import { bindServerLogContext, withServerLogContext } from '../utils/serverLogContext.js';
+import logService from './logService.js';
 import {
   MCP_APPS_CAPABILITIES,
   filterModelVisibleTools,
@@ -2890,6 +2891,11 @@ const stillOwnsStdioRecovery = ({ info, recovery, generation }: StdioRecovery): 
   info.status === 'disconnected' &&
   info.enabled !== false;
 
+// Forget the logs of servers that are gone. Going by what is left rather than
+// by the removed name also clears lines a removed server wrote afterwards.
+const retainPublishedServerLogs = (): void =>
+  logService.retainServerLogs(serverInfos.map((info) => info.name));
+
 // Initialize MCP server clients. The pass belongs to no server even when a
 // reconnect of one server starts it: it also walks every other server, and the
 // per-server work inside it sets that server's log context itself.
@@ -3789,6 +3795,7 @@ const initializeClientsForPass = async (
   });
   entriesPublished = true;
   for (const info of displacedStdio) closeServerRuntime(info);
+  retainPublishedServerLogs();
 
   // Populate the tool cache for on-demand stdio servers so their tools are
   // visible to agents, then put them back to sleep. Running here (rather than
@@ -4472,6 +4479,7 @@ export const removeServer = async (
     }
 
     serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+    retainPublishedServerLogs();
   });
   return { success: true, message: 'Server removed successfully' };
 };

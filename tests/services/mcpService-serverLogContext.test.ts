@@ -56,7 +56,15 @@ const mockServerDao = {
   findById: jest.fn(),
   findAll: jest.fn(() => Promise.resolve([] as any[])),
   setEnabled: jest.fn().mockResolvedValue(true),
+  delete: jest.fn().mockResolvedValue(true),
 };
+
+jest.mock('../../src/dao/DaoFactory.js', () => ({
+  ...jest.requireActual('../../src/dao/DaoFactory.js'),
+  getCredentialBindingDao: jest.fn(() => ({
+    delete: jest.fn().mockResolvedValue(undefined),
+  })),
+}));
 
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: jest.fn(() => mockServerDao),
@@ -109,6 +117,7 @@ jest.mock('../../src/services/activityLoggingService.js', () => ({
 import logService from '../../src/services/logService.js';
 import {
   initializeClientsFromSettings,
+  removeServer,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
 import { logger } from '../../src/utils/logger.js';
@@ -265,5 +274,42 @@ describe('server log context', () => {
 
     expect(messagesFor('a')).toContain('Successfully connected client for server: a');
     expect(messagesFor('a').filter((message) => message.includes("'b'"))).toEqual([]);
+  });
+
+  it('keeps retained logs bounded while servers are added and removed', async () => {
+    mockClientConnect.mockResolvedValue(undefined);
+    const [kept] = servers;
+    const names = Array.from({ length: 20 }, (_, index) => `temp-${index}`);
+    const retained = () => names.reduce((sum, name) => sum + logService.getLogs(name).length, 0);
+
+    for (const name of names) {
+      mockServerDao.findAll.mockResolvedValue([kept, { ...kept, name, args: [name] }]);
+      await initializeClientsFromSettings(false, name);
+      await settle();
+      expect(messagesFor(name)).toContain(`Successfully connected client for server: ${name}`);
+
+      await removeServer(name);
+      expect(retained()).toBe(0);
+    }
+
+    expect(messagesFor('a')).toContain('Successfully connected client for server: a');
+  });
+
+  it('drops the logs of a server that a pass no longer finds, and its late lines', async () => {
+    mockClientConnect.mockResolvedValue(undefined);
+    await initializeClientsFromSettings(true);
+    await settle();
+    expect(messagesFor('b')).not.toEqual([]);
+
+    // Removed outside removeServer, for example by another replica.
+    mockServerDao.findAll.mockResolvedValue([servers[0]]);
+    await initializeClientsFromSettings(false);
+    expect(messagesFor('b')).toEqual([]);
+    expect(messagesFor('a')).not.toEqual([]);
+
+    // A child that outlives the removal can still write; the next pass clears it.
+    mockStderrListeners.get('b')?.('exiting\n');
+    await initializeClientsFromSettings(false);
+    expect(messagesFor('b')).toEqual([]);
   });
 });
