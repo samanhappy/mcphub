@@ -41,12 +41,26 @@ function languageVersions(page) {
   return [base, ...TRANSLATION_LOCALES.map((code) => `${code}/${base}`)];
 }
 
+function collectNavigationPages(node, pages = []) {
+  if (!node) return pages;
+  if (typeof node === 'string') {
+    pages.push(node);
+    return pages;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) collectNavigationPages(item, pages);
+    return pages;
+  }
+  for (const key of ['languages', 'versions', 'tabs', 'dropdowns', 'anchors', 'groups', 'pages']) {
+    if (node[key]) collectNavigationPages(node[key], pages);
+  }
+  return pages;
+}
+
 function validateTranslations(files) {
   const { navigation } = JSON.parse(fs.readFileSync(path.join(docsRoot, 'docs.json'), 'utf8'));
   const pages = new Set(files.map((file) => relative(file, docsRoot).replace(/\.mdx$/, '')));
-  const entries = new Set(
-    navigation.tabs.flatMap((tab) => tab.groups.flatMap((group) => group.pages)),
-  );
+  const entries = new Set(collectNavigationPages(navigation));
   // A Set reports each missing file once, however many languages point at it.
   const errors = new Set();
 
