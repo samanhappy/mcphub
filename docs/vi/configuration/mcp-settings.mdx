@@ -1060,7 +1060,7 @@ Snapshot bị thiếu hoặc không tương thích vẫn dùng discovery trực 
 
 ## Chính sách phân quyền công cụ
 
-Người vận hành có thể cấu hình `systemConfig.toolPolicies` ở chế độ tệp hoặc gửi `toolPolicies` tới endpoint `PUT /api/system-config` chỉ dành cho quản trị viên ở cả hai chế độ lưu trữ. Mảng bị bỏ qua hoặc rỗng sẽ giữ nguyên quyền truy cập hiện có. Quản trị viên cũng có thể quản lý quy tắc tại **Cài đặt → Chính sách truy cập công cụ**: thêm, sửa hoặc xóa quy tắc rồi lưu bộ chính sách. Selector để trống khớp mọi giá trị. Lưu một bộ rỗng sẽ gỡ các hạn chế chính sách trong khi vẫn giữ các quyền hiện có.
+Người vận hành có thể cấu hình `systemConfig.toolPolicies` ở chế độ tệp hoặc gửi `toolPolicies` tới endpoint `PUT /api/system-config` chỉ dành cho quản trị viên ở cả hai chế độ lưu trữ. Mảng bị bỏ qua hoặc rỗng sẽ giữ nguyên quyền truy cập hiện có. Quản trị viên cũng có thể quản lý quy tắc tại **Cài đặt → Chính sách truy cập công cụ**: thêm, sửa hoặc xóa quy tắc rồi lưu bộ chính sách. Selector để trống khớp mọi giá trị. Lưu một bộ rỗng sẽ gỡ các hạn chế chính sách trong khi vẫn giữ các quyền hiện có. Ở Database Mode với `MCPHUB_SETTINGS_SYNC`, `systemConfig.toolPolicies` được khai báo sẽ thay thế các quy tắc đã lưu mỗi lần khởi động; xem [chính sách công cụ khai báo](/vi/configuration/database-configuration#chính-sách-công-cụ-khai-báo).
 
 ```json
 {
