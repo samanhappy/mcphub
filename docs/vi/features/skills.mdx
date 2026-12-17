@@ -1,0 +1,60 @@
+---
+title: "Skills qua MCP"
+description: "Nhập và xuất bản Agent Skills nhiều tệp trên các endpoint của MCPHub."
+---
+
+Quản trị viên và người dùng được ủy quyền có thể xuất bản [Agent Skills](https://agentskills.io/specification) từ MCPHub. Client có thể khám phá và đọc Skills thông qua [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) trên MCP 2026-07-28 hoặc thông qua các công cụ MCP tiêu chuẩn trên endpoint của nhóm.
+
+## Đọc Skills từ máy chủ upstream
+
+Chuyển tiếp Skills được bật mặc định cho các máy chủ Streamable HTTP, kể cả máy chủ hiện có. Để tắt, hãy tắt **Vận hành & Nâng cao → Chuyển tiếp Skills từ máy chủ** hoặc đặt `proxySkills` thành `false` trong JSON của máy chủ. Hãy dùng thương lượng giao thức tự động và kết nối dùng chung, không dùng thông tin xác thực cá nhân, cô lập theo phiên hay header request được chuyển tiếp.
+
+Kết nối tới `/mcp/<server-name>` bằng client hiện đại khai báo `io.modelcontextprotocol/skills`. Upstream phải công bố Skills và Resources. Route của máy chủ chuyển tiếp `skills/list` và `skills/get` trực tiếp, không nhập bản sao. Route này chỉ cung cấp `resources/directory/read` khi upstream khai báo `directoryRead: true`. Các route nhóm, toàn cục và smart giữ nguyên quy tắc xuất bản hiện có.
+
+Việc đọc tệp dùng kết nối máy chủ đã được ủy quyền. MCPHub tìm kiếm tối đa 32 trang của danh mục Skills trực tiếp và kiểm tra độ dài byte cùng digest SHA-256 của các tệp trong manifest tĩnh. Skills động không có đảm bảo về digest. Tệp điểm vào của chúng đọc được, còn các tệp hỗ trợ phải truy cập được thông qua cơ chế truy cập tài nguyên thông thường.
+
+## Quyền sở hữu và quyền hiển thị
+
+Mỗi Skill lưu `owner`, `visibility` (`private`, `group` hoặc `public`, mặc định là `private`), `sharedWithUsers` và `sharedWithUserGroups` trong metadata `.mcphub.json` của nó, với cùng ngữ nghĩa như [quyền hiển thị theo từng máy chủ](/vi/features/authentication#quyền-hiển-thị-theo-từng-máy-chủ). Các Skill hiện có không có metadata sở hữu được chuyển thành thuộc sở hữu của `admin` và `private`, đồng thời giữ nguyên cài đặt xuất bản hiện tại.
+
+Quản trị viên có thể bật **Cho phép người dùng nhập Skill** (`systemConfig.install.allowUserSkillImport`, mặc định tắt) tại **Kỹ năng → Cấu hình** hoặc **Cài đặt → Môi trường & Bảo trì → Cài đặt (Installation)**. Khi tắt, việc nhập và khám phá của người dùng không phải quản trị viên trả về `403`, nhưng họ vẫn có thể duyệt các Skill được chia sẻ với mình và quản lý các Skill họ đã sở hữu.
+
+Người dùng không phải quản trị viên có thể sửa và xóa các Skill của chính mình, chỉ xuất bản chúng tới các nhóm mà họ sở hữu, và gắn bất kỳ Skill hiển thị nào vào các nhóm của mình từ **Nhóm**. Đích xuất bản toàn cục vẫn chỉ dành cho quản trị viên. Tên Skill phải duy nhất trong toàn danh mục, và xung đột tên trả về lỗi `409` chung mà không tiết lộ chi tiết về các Skill riêng tư.
+
+Khi phục vụ qua MCP (cả Skills gốc lẫn các công cụ Skills), việc xuất bản tới một nhóm chính là sự cấp quyền: mọi người gọi được ủy quyền cho nhóm đó đều đọc được từng Skill đang bật được xuất bản tới nhóm, bất kể quyền hiển thị riêng của Skill. Quyền hiển thị của Skill vẫn chi phối danh mục trên bảng điều khiển và endpoint toàn cục. Bearer key chỉ đọc được các bản xuất bản của một nhóm khi nó có quyền trên nhóm đó — key `all` và `exclude` có quyền trên mọi nhóm, key `groups` và `custom` chỉ có trên các nhóm mà chúng nêu tên. Key chỉ tới được nhóm vì các máy chủ của nó nằm trong phạm vi thì không có quyền đó.
+
+## Nhập và xuất bản
+
+1. Mở **Kỹ năng** trong bảng điều khiển. **Đã cài đặt** được mở theo mặc định và liệt kê các Skill bạn sở hữu hoặc được chia sẻ với bạn.
+2. Khi bạn là quản trị viên hoặc **Cho phép người dùng nhập Skill** được bật, chọn **Nhập thủ công** để chọn một thư mục cục bộ chứa `SKILL.md`, tải lên tệp `.zip` của một Skill, hoặc nhập URL thư mục GitHub công khai hay URL skills.sh. Mở **Khám phá** để duyệt 20 mục đầu của bảng xếp hạng mọi thời đại trên skills.sh, tìm kiếm trong danh mục hoặc chọn một skill để nhập.
+3. Mở một Skill bạn sở hữu (hoặc bất kỳ Skill nào nếu bạn là quản trị viên), chọn **Quản lý xuất bản**, đặt quyền hiển thị và chia sẻ, chọn các endpoint, rồi nhấp **Xuất bản Skill**. Để đổi đích đến hoặc quyền hiển thị, hãy chỉnh lựa chọn và lưu. **Tạm dừng xuất bản** gỡ Skill xuống và giữ lại các lựa chọn để dùng cho **Tiếp tục xuất bản**. Bỏ chọn toàn bộ sẽ đưa Skill về trạng thái **Chưa xuất bản**. Trình duyệt tệp bắt đầu với `SKILL.md` và xem trước các tệp Markdown, văn bản UTF-8, PNG và JPEG tới 512 KiB.
+4. Mở **Nhóm** để xem các Skill đã liên kết và còn khả dụng bên cạnh từng endpoint. Chọn **Cấu hình khả năng → Kỹ năng** để đặt chế độ phân phối. Chủ sở hữu nhóm và quản trị viên cũng có thể tìm trong các Skill đã cài đặt đang hiển thị và cập nhật lựa chọn cho nhóm đó chỉ với một lần lưu. Quyền hiển thị của nhóm, quyền hiển thị của Skill và xác thực vẫn được áp dụng. Một Skill đã liên kết sẽ khả dụng khi việc xuất bản của nó được bật và nhóm có phục vụ Skills.
+
+| Chế độ | Hành vi |
+| --- | --- |
+| Tương thích tự động (`both`) | Dùng extension gốc khi kết nối hỗ trợ và client khai báo hỗ trợ. Các kết nối khác dùng công cụ MCP. |
+| Chỉ gốc (`native`, mặc định) | Dùng `skills/list`, `skills/get`, `resources/read` và `resources/directory/read` trên MCP 2026-07-28. |
+| Chỉ công cụ MCP (`tools`) | Cung cấp `mcphub_list_skills`, `mcphub_get_skill` và `mcphub_get_skill_file`. |
+| Tắt Skills (`off`) | Ngừng phục vụ Skills cho nhóm này và giữ nguyên các liên kết hiện có. |
+
+Chế độ phân phối cũng áp dụng cho `/mcp/$smart/<group>` và được giữ lại trong các template cấu hình. Đích xuất bản toàn cục dùng extension gốc trên `/mcp` khi định tuyến toàn cục được bật, và trên endpoint Smart Routing không theo nhóm.
+
+Trước khi nâng cấp PostgreSQL với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0012-group-skills-delivery.sql`.
+
+Mở **Kỹ năng → Cấu hình** để chọn phương thức kết nối cho các lần nhập từ xa. Theo mặc định, chúng dùng `HTTPS_PROXY` hoặc `HTTP_PROXY` của máy chủ và tuân theo `NO_PROXY`. Nếu không đặt biến proxy nào, chúng kết nối trực tiếp. Bạn cũng có thể buộc kết nối trực tiếp hoặc nhập URL proxy HTTP(S) tùy chỉnh. Phần khám phá tiếp tục dùng cấu hình mạng mặc định của máy chủ.
+
+Phần khám phá dùng các endpoint danh mục công khai của skills.sh và hỗ trợ Skills từ các repository GitHub công khai. Việc nhập từ skills.sh tìm Skill trong nhánh mặc định của repository và ghim bản nhập vào commit đó. Nếu có nhiều thư mục khớp, hãy nhập URL thư mục GitHub cụ thể như `https://github.com/owner/repo/tree/main/skill-name`. Bạn cũng có thể dùng commit SHA hoặc mã hóa URL các dấu gạch chéo trong tên nhánh hoặc tag.
+
+Tên thư mục phải khớp với `name` trong `SKILL.md` và duy nhất trong danh mục. Việc nhập hỗ trợ tối đa 512 tệp thông thường và 16 MiB nội dung tệp cho mỗi Skill. Các lần nhập từ GitHub phân giải nguồn thành một commit tại thời điểm nhập.
+
+Việc nhập `.zip` tạo cùng snapshot như một thư mục cục bộ. Khi mọi mục đều nằm trong một thư mục cấp cao nhất, thư mục đó được bỏ đi và trở thành tên thư mục của Skill, nên cả `my-skill/SKILL.md` lẫn `SKILL.md` ở gốc đều nhập Skill có tên trong manifest. Liên kết tượng trưng, các mục không phải tệp thông thường, đường dẫn tuyệt đối, đường dẫn thoát khỏi kho lưu trữ, kho lưu trữ có quá nhiều mục và kho lưu trữ giải nén vượt quá 16 MiB đều bị từ chối trước khi Skill được lưu.
+
+Với TypeScript SDK, hãy tạo client với `versionNegotiation: { mode: "auto" }` để nó phát hiện endpoint 2026-07-28.
+
+## Lưu trữ và khả năng tương thích
+
+Mỗi Skill được lưu trong `data/skills/<skill-name>/` tương đối so với thư mục làm việc của MCPHub. Thư mục chứa `SKILL.md` gốc và các tệp đính kèm theo đúng đường dẫn tương đối ban đầu, cùng tệp metadata danh mục dành riêng `.mcphub.json`. Hãy đưa `data/skills/` vào bản sao lưu. Trong Docker, mount `/app/data` để lưu giữ các thư mục này. Danh mục hỗ trợ cả hai backend cài đặt trong các bản triển khai tự lưu trữ một instance.
+
+Ở lần truy cập danh mục đầu tiên, MCPHub di chuyển các snapshot JSON bản xem trước từ `data/skills/` và `<settings-file>.skills/`, giữ nguyên ID và cài đặt xuất bản. Nếu nhiều snapshot trùng tên, thư mục hiện có hoặc snapshot được di chuyển đầu tiên giữ tên đó. MCPHub giữ các snapshot còn lại dưới dạng tệp `.conflict` trong thư mục gốc của chúng để khôi phục thủ công.
+
+Cả manifest lẫn các digest SHA-256 của nó đều mô tả byte gốc của tệp UTF-8 hoặc nhị phân. Nếu một Skill thay đổi giữa lúc lấy manifest và lúc đọc tệp, client có thể làm mới manifest và xác minh tệp mới. Các công cụ, prompt và tài nguyên hiện có vẫn khả dụng qua các phương thức thông thường.

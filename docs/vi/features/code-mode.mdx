@@ -1,0 +1,106 @@
+---
+title: 'Code Mode'
+description: 'Chạy JavaScript do mô hình viết trong sandbox QuickJS WebAssembly để điều phối các công cụ MCPHub được ủy quyền chỉ trong một lượt'
+---
+
+## Tổng quan
+
+**Code Mode** là khả năng tùy chọn của Smart Routing (`$smart` và `$smart/<group>`), cho phép LLM viết một đoạn JavaScript async ngắn để tìm kiếm công cụ, gọi nhiều công cụ upstream trong vòng lặp, lọc hoặc tổng hợp các payload trung gian, và chỉ trả về câu trả lời cuối cùng.
+
+Nhờ giữ các payload trung gian bên trong sandbox thay vì chuyển mọi response thô của upstream trở lại qua cửa sổ ngữ cảnh của mô hình, Code Mode giảm số vòng trao đổi nhiều bước và lượng token tiêu thụ, đồng thời tái sử dụng đúng quy trình phân quyền theo phạm vi của người gọi trong MCPHub.
+
+Code Mode **tắt theo mặc định** và phải được quản trị viên bật rõ ràng.
+
+## Các công cụ được cung cấp
+
+Khi được bật tại **Cài đặt → Định tuyến thông minh (Smart Routing) → Code Mode**, các route `$smart` và `$smart/<group>` cung cấp:
+
+- **`execute_code({ code })`**: Chạy phần thân của một hàm JavaScript async trong worker QuickJS-NG WebAssembly được cô lập và trả về `{ value, logs, toolCalls }`.
+- **`execute_code_read({ code })`** *(bật mặc định khi Code Mode bật; có thể tắt riêng)*: Chạy cùng sandbox nhưng giới hạn `tools.call(...)` chỉ gọi các công cụ có descriptor khai báo `readOnlyHint: true` và không đặt `destructiveHint: true`. Việc kiểm tra theo nguyên tắc từ chối khi không chắc chắn: lệnh gọi mà metadata công cụ không xác định được sẽ bị từ chối thay vì được cho phép.
+
+Các route cũng cho mô hình biết khi nào nên dùng các công cụ này: phần hướng dẫn `initialize` có thêm một gợi ý ngắn rằng nên ưu tiên `execute_code` cho các tác vụ nhiều bước, liên quan nhiều máy chủ hoặc có đầu ra lớn. API và giới hạn của sandbox nằm trong mô tả công cụ. Xem [Initialize Instructions](/vi/features/smart-routing#hướng-dẫn-khởi-tạo-initialize-instructions).
+
+Các meta-tool hiện có của Smart Routing (`search_tools`, `describe_tool`, `call_tool`) vẫn khả dụng. `describe_tool` còn trả về `typescriptSignature` được sinh từ `inputSchema` của từng công cụ để giúp mô hình viết lệnh gọi `tools.call(...)` chính xác.
+
+<Warning>
+  Các chú thích `readOnlyHint` và `destructiveHint` của MCP là **gợi ý mang tính tham khảo do chính máy chủ upstream tự khai báo**. Để có ranh giới bảo mật cứng, hãy cấu hình **Tool Policies** của MCPHub bên cạnh `execute_code_read`.
+</Warning>
+
+## API của sandbox
+
+Script chạy như phần thân của hàm `async () => { ... }`. Hỗ trợ `await` và `return` ở cấp cao nhất:
+
+```javascript
+const hits = await tools.search('github pull requests', { limit: 5 });
+const prs = await tools.call('github-list_pull_requests', {
+  owner: 'samanhappy',
+  repo: 'mcphub',
+  state: 'open',
+});
+
+const failing = [];
+for (const pr of prs) {
+  const status = await tools.call('github-get_commit_status', {
+    owner: 'samanhappy',
+    repo: 'mcphub',
+    ref: pr.head.sha,
+  });
+  if (status.state === 'failure') {
+    failing.push({ number: pr.number, title: pr.title });
+  }
+}
+
+console.log(`Checked ${prs.length} PRs`);
+return failing;
+```
+
+### Các biến toàn cục có trong sandbox
+
+- `tools.search(query, { limit?, tags?, servers? })`: Chạy tìm kiếm ngữ nghĩa công cụ theo phạm vi của người gọi (`search_tools`), có thể giới hạn thêm bằng `tags` (OR) và `servers` (AND).
+- `tools.call(toolName, args?, { timeoutMs? })`: Gọi một công cụ đã được ủy quyền thông qua đường `$smart call_tool` của MCPHub.
+  - Nếu công cụ upstream trả về `isError: true`, `tools.call` sẽ ném một `Error` của JavaScript.
+  - Mỗi lệnh gọi có thời hạn riêng. `timeoutMs` mặc định là phần còn lại của ngân sách thời gian thực (wall-clock) của lượt chạy, trừ đi một khoảng dự phòng nhỏ, và không bao giờ được vượt quá ngân sách đó. Lệnh gọi hết hạn sẽ bị reject với một `Error` có `name` là `tool_timeout`; script có thể bắt lỗi này để tiếp tục làm việc trong thời gian còn lại. Trong `execute_code_read`, thời hạn cũng bao gồm bước kiểm tra metadata chỉ đọc, và lệnh gọi có thời hạn trôi qua trong bước kiểm tra đó sẽ không bao giờ được gửi đi. Request upstream đã được gửi đi sẽ không bị hủy; kết quả của nó bị bỏ đi.
+  - Nếu có `structuredContent`, nó được trả về trực tiếp.
+  - Nếu không, một khối văn bản JSON duy nhất sẽ được phân tích và trả về dưới dạng giá trị JS; văn bản thuần được trả về dưới dạng chuỗi; kết quả hỗn hợp/nhị phân trả về `CallToolResult` thô.
+- `console.log / info / warn / error`: Được ghi lại tối đa `maxLogBytes` và trả về trong `logs` (kèm `truncatedLogs: true` nếu bị cắt).
+
+## Mô hình bảo mật và cô lập
+
+- **QuickJS-NG WebAssembly trong `worker_threads`:** Mã của khách được thực thi bên trong QuickJS-NG biên dịch sang WebAssembly (`quickjs-emscripten`), cô lập khỏi Node.js và chạy ngoài event loop chính.
+- **Không có quyền mặc định nào:** Sandbox không truy cập được `fetch`, socket mạng, hệ thống tệp (`fs`), `process`, biến môi trường, `require`/`import` hay bộ đếm thời gian. Thông tin xác thực không bao giờ đi vào sandbox.
+- **Không thêm bề mặt phân quyền mới:** Mỗi `tools.call()` được chuyển ngược về luồng chính trong request và ngữ cảnh người dùng hiện tại của người gọi, áp dụng quyền hiển thị nhóm, các mục loại trừ của bearer key và phạm vi của key cá nhân, runtime theo người dùng, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, tham số ẩn, File Staging, ghi nhật ký hoạt động, đồng thời từ chối các công cụ tích hợp sẵn của hub (`mcphub_file_*`) và các lệnh gọi meta-tool đệ quy.
+- **Nén kết quả trung gian và kết quả cuối:** Khi bật Tool Result Compression, các payload trung gian của `tools.call()` được giữ nguyên không nén (giới hạn bởi `maxToolResultBytes`) để script phân tích JSON đáng tin cậy, còn đầu ra cuối của `execute_code` được nén một lần trước khi trả về cho mô hình.
+- **Elicitation và Sampling:** Các yêu cầu elicitation từ upstream bị từ chối với `elicitation_unsupported` trong khi script đang chạy.
+
+## Giới hạn và cấu hình
+
+Cấu hình Code Mode tại **Cài đặt → Định tuyến thông minh (Smart Routing)** hoặc qua biến môi trường:
+
+| Cài đặt | Biến môi trường | Mặc định | Phạm vi |
+| --- | --- | --- | --- |
+| Bật Chế độ mã | `SMART_ROUTING_CODE_MODE_ENABLED` | `false` | `true` / `false` |
+| Read-Only Variant | `SMART_ROUTING_CODE_MODE_READ_ONLY_ENABLED` | `true` | `true` / `false` |
+| Thời gian chờ tổng (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `30000` | `500–120000` |
+| Thời gian CPU JS (ms) | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
+| Giới hạn bộ nhớ (MB) | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
+| Số lần gọi công cụ tối đa | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| Kích thước mã tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
+| Kích thước nhật ký tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
+| Kết quả trung gian tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
+| Đầu ra cuối tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `65536` | `1024–1048576` |
+| Số lượt chạy đồng thời tối đa | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `4` | `1–32` |
+
+## Các loại lỗi
+
+Khi thực thi thất bại, `execute_code` trả về `isError: true` cùng payload lỗi có cấu trúc `{ error: { kind, message }, toolCalls }`:
+
+- `disabled` — Code Mode hoặc `execute_code_read` đang tắt, hoặc route không phải `$smart`.
+- `syntax_error` / `runtime_error` — JavaScript không hợp lệ hoặc có ngoại lệ không được bắt.
+- `timeout` / `cpu_timeout` — Vượt thời gian chờ tổng hoặc ngân sách CPU JS (worker bị dừng).
+- `tool_timeout` — Một lệnh `tools.call()` vượt quá thời hạn riêng của nó. Script có thể bắt lỗi này và tiếp tục, nên lỗi chỉ kết thúc lượt chạy khi không có gì xử lý nó.
+- `memory_limit` — Vượt giới hạn heap của QuickJS.
+- `call_budget_exceeded` — Script vượt quá `maxToolCalls`.
+- `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload vượt quá giới hạn byte đã cấu hình.
+- `concurrency_limit` — Có quá nhiều lượt chạy sandbox đồng thời đang hoạt động.
+- `unauthorized` / `readonly_violation` — Người gọi không có quyền truy cập, cố gọi công cụ tích hợp sẵn của hub, hoặc gọi công cụ không chỉ đọc từ `execute_code_read`.
+- `elicitation_unsupported` — Một công cụ upstream yêu cầu elicitation trong khi script đang chạy.

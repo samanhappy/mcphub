@@ -1,6 +1,6 @@
 // scripts/validate-docs.js
 //
-// Full runs check English/Chinese page and navigation coverage.
+// Full runs check that every page and navigation entry exists in English, Chinese, and Vietnamese.
 // Compiles every Mintlify MDX page under docs/ so that syntax errors fail in CI
 // instead of at deploy time. Mintlify re-parses only the paths a commit touches
 // and reports a broken page as "Deployment Failed" after the push; this runs the
@@ -31,28 +31,42 @@ function collectMdxFiles(dir) {
   return files;
 }
 
+// English pages live at the docs root; each translation mirrors them under its locale directory.
+const TRANSLATION_LOCALES = ['zh', 'vi'];
+
+// Returns the English page followed by every translation of the same page.
+function languageVersions(page) {
+  const locale = TRANSLATION_LOCALES.find((code) => page.startsWith(`${code}/`));
+  const base = locale ? page.slice(locale.length + 1) : page;
+  return [base, ...TRANSLATION_LOCALES.map((code) => `${code}/${base}`)];
+}
+
 function validateTranslations(files) {
   const { navigation } = JSON.parse(fs.readFileSync(path.join(docsRoot, 'docs.json'), 'utf8'));
   const pages = new Set(files.map((file) => relative(file, docsRoot).replace(/\.mdx$/, '')));
   const entries = new Set(
     navigation.tabs.flatMap((tab) => tab.groups.flatMap((group) => group.pages)),
   );
-  const errors = [];
-  const counterpart = (page) => (page.startsWith('zh/') ? page.slice(3) : `zh/${page}`);
+  // A Set reports each missing file once, however many languages point at it.
+  const errors = new Set();
 
   for (const page of pages) {
+    const versions = languageVersions(page);
     // Shared MDX snippets are imports, not standalone pages.
-    if (!page.replace(/^zh\//, '').startsWith('snippets/') && !pages.has(counterpart(page))) {
-      errors.push(`Missing translation for ${page}: docs/${counterpart(page)}.mdx`);
+    if (versions[0].startsWith('snippets/')) continue;
+    const source = versions.find((version) => pages.has(version));
+    for (const version of versions) {
+      if (!pages.has(version)) errors.add(`Missing translation for ${source}: docs/${version}.mdx`);
     }
   }
   for (const entry of entries) {
-    if (!pages.has(entry)) errors.push(`Broken navigation target: docs/${entry}.mdx`);
-    if (!entries.has(counterpart(entry))) {
-      errors.push(`Missing navigation entry in docs/docs.json: ${counterpart(entry)}`);
+    if (!pages.has(entry)) errors.add(`Broken navigation target: docs/${entry}.mdx`);
+    for (const version of languageVersions(entry)) {
+      if (!entries.has(version))
+        errors.add(`Missing navigation entry in docs/docs.json: ${version}`);
     }
   }
-  if (errors.length) throw new Error(errors.join('\n'));
+  if (errors.size) throw new Error([...errors].join('\n'));
 }
 
 async function main() {
