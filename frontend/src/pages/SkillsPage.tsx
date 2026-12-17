@@ -9,6 +9,7 @@ import {
   History,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings2,
 } from 'lucide-react';
@@ -960,13 +961,16 @@ function SkillManager() {
                   )}
                 </div>
                 <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+                  {/* Short labels; the accessible name keeps the full text. */}
                   <button
                     type="button"
                     className="hub-btn"
                     disabled={busy}
                     onClick={closeRevision}
+                    aria-label={t('skills.revisionBackToCurrent')}
                   >
-                    {t('skills.revisionBackToCurrent')}
+                    <ArrowLeft size={14} className="rtl:rotate-180" aria-hidden="true" />
+                    {t('skills.revisionCurrent')}
                   </button>
                   {viewed.version !== selected.version && (
                     <button
@@ -974,8 +978,10 @@ function SkillManager() {
                       className="hub-btn primary"
                       disabled={busy}
                       onClick={() => setConfirmRestore(true)}
+                      aria-label={t('skills.revisionRestoreThis')}
                     >
-                      {t('skills.revisionRestoreThis')}
+                      <RotateCcw size={14} aria-hidden="true" />
+                      {t('skills.revisionRestore')}
                     </button>
                   )}
                 </div>
