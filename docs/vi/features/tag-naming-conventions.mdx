@@ -1,0 +1,60 @@
+---
+title: 'Quy ước đặt tên tag'
+description: 'Bộ quy ước tag khuyến nghị cho máy chủ và công cụ MCP, dành cho các nhà sản xuất có máy chủ được sinh tạo hoặc quản lý ở quy mô lớn'
+---
+
+## Tổng quan
+
+Smart Routing của MCPHub hỗ trợ tag hai cấp: máy chủ có thể mang `tags`, mỗi cấu hình công cụ có thể thêm tag riêng, và `search_tools` lọc trên *effective tags* kết hợp (tag máy chủ cộng tag công cụ, ngữ nghĩa OR, không phân biệt hoa thường). Tag là chuỗi tự do — MCPHub chuẩn hóa khoảng trắng, gộp trùng không phân biệt hoa thường và giới hạn mỗi tag 64 ký tự, nhưng không áp đặt bộ từ vựng.
+
+Sự tự do đó là ổn với một ít máy chủ cấu hình thủ công. Khi máy chủ được **sinh tạo hoặc quản lý ở quy mô lớn** (pipeline codegen, danh mục do CI quản lý, triển khai đa nhóm), một quy ước ngầm không còn được chia sẻ: nhà sản xuất này phát ra `db`, người kia `database`, người nữa `DB` — và việc truy xuất theo tag âm thầm phân mảnh.
+
+Trang này là quy ước phía nhà sản xuất, không phải quy tắc thời gian chạy. Nó tồn tại để các máy chủ do những pipeline khác nhau sinh ra vẫn tương thích trơn tru với bộ lọc tag của `search_tools`.
+
+## Quy ước
+
+### 1. Chữ thường, phân tách bằng gạch ngang, ASCII
+
+Phát tag ở dạng chữ thường với gạch ngang giữa các từ: `user-management`, `read-only`, `payment-processing`. Việc khớp không phân biệt hoa thường, nhưng một dạng viết chuẩn duy nhất giữ cho bảng điều khiển, nhật ký và so sánh chéo công cụ dễ đối chiếu. Tránh dấu cách (chúng sống sót qua chuẩn hóa nhưng đọc mơ hồ) và tránh viết tắt theo từng nhà sản xuất (`usr-mgmt`).
+
+### 2. Dùng bộ từ vựng miền nhỏ, không dùng văn xuôi tự do
+
+Tag hoạt động tốt nhất khi là **bộ từ vựng đóng gồm các miền và khả năng**, ví dụ:
+
+- Danh từ miền: `database`, `storage`, `messaging`, `payments`, `search`, `analytics`
+- Từ bổ nghĩa khả năng: `read-only`, `write`, `admin`, `export`
+
+Đừng mã hóa cấu trúc vào tag. Mọi thứ phân cấp (môi trường, nhóm, tầng) là việc của **groups** — `production`, `backend-team` và endpoint định tuyến của chúng thuộc về group, không phải tag. Một tag mà chỉ một máy chủ khớp thường là mô tả chứ không phải tag; hãy đặt nó vào mô tả công cụ.
+
+### 3. Giữ độ chi tiết thô
+
+Ưu tiên tag khớp được với **nhiều công cụ trên nhiều máy chủ**. `database` là hữu ích; `postgres-users-table-crud` thì không. Quy tắc thực hành: nếu một tag sẽ không xuất hiện trên ít nhất hai công cụ từ hai nhà sản xuất khác nhau, nó thuộc về phần mô tả.
+
+### 4. Đánh dấu khả năng hành động một cách tường minh
+
+Khi nhà sản xuất phân biệt diện đọc và diện ghi, hãy dùng các tag hành động chung `read-only` và `write` (cộng thêm `admin` khi áp dụng) thay vì chế tạo động từ riêng (`readonly`, `ro`, `can-write`). Đây là những tag mà bộ lọc phía sau thường muốn kết hợp với tag miền, ví dụ `tags: ["database", "read-only"]`.
+
+Lưu ý rằng `search_tools` khớp tag theo **OR**: bộ lọc cho phép cả các công cụ database (bao gồm cả thao tác ghi) *lẫn* các công cụ read-only không liên quan chỉ mang `read-only`. Kết quả vẫn được xếp hạng và giới hạn bởi `limit` (mặc định 10, tối đa 100), nên người gọi cần giao tử — các công cụ database chỉ đọc — nên kiểm tra cả hai effective tag trên từng kết quả trả về thay vì dựa vào truy vấn một mình.
+
+### 5. Tag máy chủ cho miền, tag công cụ cho chi tiết
+
+Tập effective tag là hợp của tag cấp máy chủ và tag cấp công cụ. Cách chia tốt:
+
+- **Tag máy chủ**: các miền mà máy chủ hoạt động — ổn định giữa các bản phát hành. Ví dụ: `["database", "storage"]`.
+- **Tag công cụ**: khả năng hoặc tính cụ thể theo từng công cụ — `["read-only"]` trên công cụ truy vấn, `["write"]` trên công cụ ghi.
+
+Vì tag công cụ được hợp với tag máy chủ, một công cụ tự động kế thừa miền của máy chủ; đừng lặp lại tag miền của máy chủ trên từng công cụ.
+
+### 6. Giữ trong giới hạn nền tảng
+
+Mỗi tag tối đa 64 ký tự sau khi chuẩn hóa khoảng trắng, và bản trùng được gộp không phân biệt hoa thường (dạng viết xuất hiện trước được giữ). Phát tag đã chuẩn hóa sẵn (quy ước 1) nghĩa là những gì bạn cấu hình chính xác là những gì bộ lọc khớp.
+
+## Dành cho máy chủ sinh tạo
+
+Nếu pipeline của bạn phát ra cấu hình máy chủ MCP cho MCPHub:
+
+- Duy trì một tệp từ vựng chung (hoặc danh sách hằng) gồm các tag miền và hành động; chỉ sinh tag từ danh sách đó.
+- Phát tag miền cấp máy chủ một lần cho mỗi máy chủ. Chỉ phát tag hành động cấp máy chủ khi **mọi** công cụ trên máy chủ chia sẻ khả năng đó; trên máy chủ hỗn hợp (vừa đọc, vừa ghi), để tag hành động khỏi máy chủ và phát theo từng công cụ — vì tag được hợp, một `read-only` cấp máy chủ cộng một `write` cấp công cụ khiến cả hai cùng nằm trên thao tác ghi, nên tìm kiếm read-only vẫn trả về nó.
+- Kiểm chứng trong CI rằng tag phát ra ở dạng chữ thường/phân tách gạch ngang và được lấy từ bộ từ vựng — việc này rẻ hơn việc điều hòa sai lệch sau khi triển khai.
+
+Việc tuân theo quy ước này là tùy chọn: MCPHub chạy tốt với bất kỳ tag nào. Nó phát huy giá trị ngay khi hai tập máy chủ được sinh tạo độc lập cần được lọc bằng cùng một truy vấn `search_tools`.
