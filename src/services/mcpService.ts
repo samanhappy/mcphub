@@ -2144,8 +2144,10 @@ export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthoriza
  * `success` means the upstream accepted the request with the stored
  * credentials; the other variants come from `classifyToolCallAuthorization`.
  * A success may carry `protected: true` when the caller has evidence that the
- * operation actually required authorization (e.g. the explicit authorization
- * flow); a plain success can come from an anonymous public tool.
+ * operation actually required authorization — a completed OAuth token grant
+ * (the authorization server just issued tokens for the stored grant, wired in
+ * by the OAuth provider's `saveTokens`) or the explicit authorization flow; a
+ * plain success can come from an anonymous public tool.
  */
 export type ToolCallAuthorizationEvidence =
   | { outcome: 'success'; protected?: boolean }
