@@ -8,6 +8,7 @@ import {
   listSkillSnapshots,
   MAX_SKILL_BYTES,
   readSkillPreview,
+  readSkillRevision,
   readSkillSnapshotById,
   readSkillSnapshotByName,
   removeSkill,
@@ -552,4 +553,36 @@ export const restoreHostedSkillRevision = withSkillsApi(async (req, res) => {
   }
   if (result.revisionCreated && result.skill.enabled) broadcastToolListChanged();
   res.json({ success: true, data: presentSkill(result.skill, found.user, visibleGroupIds) });
+});
+
+const parseRevision = (value: unknown): number | undefined => {
+  const revision = Number(value);
+  return typeof value === 'string' && /^[1-9][0-9]*$/.test(value) && Number.isSafeInteger(revision)
+    ? revision
+    : undefined;
+};
+
+export const getHostedSkillRevision = withSkillsApi((req, res) => {
+  if (!findMutableSkill(req, res)) return;
+  const revision = parseRevision(req.params.revision);
+  const detail = revision === undefined ? undefined : readSkillRevision(req.params.id, revision);
+  if (!detail) {
+    failure(res, 404, 'Skill revision not found');
+    return;
+  }
+  res.set('Cache-Control', 'private, no-store').json({ success: true, data: detail });
+});
+
+export const previewHostedSkillRevisionFile = withSkillsApi((req, res) => {
+  if (!findMutableSkill(req, res)) return;
+  const { path } = req.query;
+  if (typeof path !== 'string') throw new SkillInputError('Provide a Skill file path');
+  const revision = parseRevision(req.params.revision);
+  const preview =
+    revision === undefined ? undefined : readSkillPreview(req.params.id, path, revision);
+  if (!preview) {
+    failure(res, 404, 'Skill file not found');
+    return;
+  }
+  res.set('Cache-Control', 'private, no-store').json({ success: true, data: preview });
 });

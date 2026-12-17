@@ -305,14 +305,6 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     ],
   },
   {
-    id: 'mcp-router',
-    category: 'environment',
-    titleKey: 'settings.mcpRouterConfig',
-    descriptionKey: 'settings.mcpRouterApiKeyDescription',
-    requiredPermissions: [PERMISSIONS.SETTINGS_INSTALL_CONFIG],
-    keywords: ['mcprouter', 'router', 'api key', 'market', 'cloud'],
-  },
-  {
     id: 'export-config',
     category: 'environment',
     titleKey: 'settings.exportMcpSettings',

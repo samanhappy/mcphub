@@ -24,7 +24,6 @@ describe('navigationRegistry', () => {
     'resource.list': 'allow',
     'skill.list': 'allow',
     'market.read': 'allow',
-    'cloud.read': 'allow',
     'registry.read': 'allow',
     'settings.read': 'allow',
     'activity.read': 'allow',
@@ -117,7 +116,6 @@ describe('navigationRegistry', () => {
       'prompt.list': 'deny',
       'resource.list': 'deny',
       'market.read': 'deny',
-      'cloud.read': 'deny',
       'registry.read': 'deny',
     };
     const sections = getVisibleSidebarSections({
@@ -136,7 +134,7 @@ describe('navigationRegistry', () => {
     // The market page browses three catalogs, so one of them keeps the entry.
     const registryOnly = getVisibleSidebarSections({
       user: ordinaryUser,
-      capabilities: { ...ordinaryCapabilities, 'market.read': 'deny', 'cloud.read': 'deny' },
+      capabilities: { ...ordinaryCapabilities, 'market.read': 'deny' },
     });
     expect(registryOnly[0].items.map((i) => i.id)).toContain('market');
   });

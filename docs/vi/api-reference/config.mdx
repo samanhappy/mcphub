@@ -18,7 +18,7 @@ Cập nhật các phần khác nhau của cấu hình hệ thống. Bạn chỉ 
 
 - **Endpoint**: `/api/system-config`
 - **Method**: `PUT`
-- **Body**: Một đối tượng JSON chứa một hoặc nhiều khóa cấp cao nhất sau: `routing`, `install`, `smartRouting`, `toolResultCompression`, `mcpRouter`.
+- **Body**: Một đối tượng JSON chứa một hoặc nhiều khóa cấp cao nhất sau: `routing`, `install`, `smartRouting`, `toolResultCompression`.
 
 #### Cấu hình định tuyến (`routing`)
 
@@ -61,13 +61,6 @@ Khi được cung cấp, `enabled` phải là boolean và các trường nhà cu
 - `excludedServers` (string[]): Tên các máy chủ có kết quả không bao giờ bị nén. Mặc định: `[]`.
 
 Việc nén chỉ áp dụng cho các response công cụ thành công. Các response `isError: true` và các khối nội dung không phải văn bản được trả về nguyên vẹn. Nhật ký hoạt động ghi lại đầu ra upstream gốc trước khi nén.
-
-#### Cấu hình MCP Router (`mcpRouter`)
-
-- `apiKey` (string): API key cho dịch vụ MCP Router.
-- `referer` (string): Header referer dùng cho các request MCP Router.
-- `title` (string): Tiêu đề hiển thị cho phiên bản này trên MCP Router.
-- `baseUrl` (string): URL gốc của MCP Router API.
 
 - **Request ví dụ**:
   ```json
