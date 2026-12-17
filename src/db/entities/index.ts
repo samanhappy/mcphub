@@ -23,6 +23,7 @@ import BuiltinPrompt from './BuiltinPrompt.js';
 import BuiltinResource from './BuiltinResource.js';
 import { FileStagingRefEntity } from './FileStagingRef.js';
 import { FileStagingTokenEntity } from './FileStagingToken.js';
+import { BrandingAsset } from './BrandingAsset.js';
 
 // Export all entities
 export default [
@@ -51,6 +52,7 @@ export default [
   BuiltinResource,
   FileStagingRefEntity,
   FileStagingTokenEntity,
+  BrandingAsset,
 ];
 
 // Export individual entities for direct use
@@ -80,4 +82,5 @@ export {
   BuiltinResource,
   FileStagingRefEntity,
   FileStagingTokenEntity,
+  BrandingAsset,
 };

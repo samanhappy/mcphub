@@ -23,9 +23,9 @@ gh pr comment 123 --attach ./desktop.png --attach ./mobile.png
 
 ## Public documentation
 
-- When adding, updating, renaming, or removing a public documentation page, keep the English version under `docs/` and the Chinese version under `docs/zh/` in sync in the same PR. Update the corresponding navigation entries for both languages in `docs/docs.json` when needed.
+- When adding, updating, renaming, or removing a public documentation page, keep the English version under `docs/`, the Chinese version under `docs/zh/`, and the Vietnamese version under `docs/vi/` in sync in the same PR. Update the corresponding navigation entries for all three languages in `docs/docs.json` when needed. `pnpm docs:validate` reports any page or navigation entry missing in one of the languages.
 - In Markdown and MDX prose, keep each paragraph on one source line and separate paragraphs with a blank line. Do not manually wrap prose to a fixed column width; let the editor or viewer wrap it visually. Preserve intentional line breaks in lists, tables, code blocks, and MDX components.
-- Match the surrounding formatting and apply the same paragraph convention to both English and Chinese documentation. Avoid reformatting unrelated content.
+- Match the surrounding formatting and apply the same paragraph convention to the English, Chinese, and Vietnamese documentation. Avoid reformatting unrelated content.
 
 ## Issue and PR tracker
 

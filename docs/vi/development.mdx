@@ -1,0 +1,31 @@
+---
+title: 'Phát triển'
+description: 'Phát triển và đóng góp cho MCPHub'
+---
+
+Trang này là mục lục tổng quan. Tài liệu đầy đủ dành cho nhà phát triển nằm trong `docs/development/`.
+
+<CardGroup cols={2}>
+  <Card title="Bắt đầu" icon="rocket" href="/vi/development/getting-started">
+    Clone repo, cài đặt các dependency, chạy các dev server và làm quen với cấu trúc mã nguồn.
+  </Card>
+  <Card title="Kiến trúc" icon="diagram-project" href="/vi/development/architecture">
+    Các thành phần thực tế: `AppServer`, tầng service, lưu trữ bằng tệp so với cơ sở dữ liệu, và các đường đi của request.
+  </Card>
+  <Card title="Vòng đời Embedding" icon="vector-square" href="/vi/development/embedding-lifecycle">
+    Cách các embedding của Smart Routing được tạo, lưu trữ và làm mới.
+  </Card>
+  <Card title="Đóng góp" icon="code-pull-request" href="/vi/development/contributing">
+    Quy ước về code style, commit message và kỳ vọng khi review PR.
+  </Card>
+</CardGroup>
+
+## Tham khảo nhanh
+
+- **Cấu trúc mã nguồn**: `src/server.ts` là entrypoint của tiến trình; các route HTTP nằm trong `src/routes/index.ts`. Xem [Kiến trúc](/vi/development/architecture) để có sơ đồ đầy đủ.
+- **Dev server**: `pnpm dev` chạy backend trên `:3000` và frontend Vite trên `:5173`. Frontend proxy `/api`, `/mcp`, `/sse`, `/oauth`, `/health` tới backend (`frontend/vite.config.ts`).
+- **Kiểm thử**: `pnpm test` chạy bộ test Jest. Các test nằm trong `src/**/*.test.ts` và `tests/`.
+- **Lint / định dạng**: `pnpm lint`, `pnpm format`.
+- **Chế độ lưu trữ**: tệp (mặc định, `mcp_settings.json`) hoặc PostgreSQL — xem [Cấu hình cơ sở dữ liệu](/vi/configuration/database-configuration).
+
+Về triển khai, các dependency và cách cài đặt đầy đủ cho người dùng cuối, xem [Hướng dẫn cài đặt](/vi/installation).

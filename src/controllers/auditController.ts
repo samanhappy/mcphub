@@ -28,6 +28,7 @@ const VALID_TARGET_TYPES = new Set<AuditTargetType>([
   'user',
   'system_config',
   'template',
+  'skill',
 ]);
 
 const parseIsoDate = (raw: unknown): Date | null => {

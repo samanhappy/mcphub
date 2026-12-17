@@ -3,15 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { Server } from '@/types';
 import { useGroupData } from '@/hooks/useGroupData';
 import { apiPut } from '../utils/fetchInterceptor';
+import type { ServerFormTab } from '../utils/serverFormUi';
 import ServerForm from './ServerForm';
 
 interface EditServerFormProps {
   server: Server;
+  initialTab?: ServerFormTab;
   onEdit: () => void;
   onCancel: () => void;
 }
 
-const EditServerForm = ({ server, onEdit, onCancel }: EditServerFormProps) => {
+const EditServerForm = ({ server, initialTab, onEdit, onCancel }: EditServerFormProps) => {
   const { t } = useTranslation();
   const { triggerRefresh: refreshGroups } = useGroupData();
   const [error, setError] = useState<string | null>(null);
@@ -26,9 +28,17 @@ const EditServerForm = ({ server, onEdit, onCancel }: EditServerFormProps) => {
       // Check if name is being changed
       const isRenaming = payload.name && payload.name !== server.name;
 
+      // Explicitly send `staging: null` when clearing a previously-configured
+      // staging declaration so `PUT /servers/:name` clears it instead of
+      // preserving the stored value across a shallow DAO merge.
+      const requestConfig =
+        server.config?.staging && !payload.config.staging
+          ? { ...payload.config, staging: null }
+          : payload.config;
+
       // Build the request body
       const requestBody = {
-        config: payload.config,
+        config: requestConfig,
         ...(isRenaming ? { newName: payload.name } : {}),
       };
 
@@ -74,6 +84,8 @@ const EditServerForm = ({ server, onEdit, onCancel }: EditServerFormProps) => {
         onSubmit={handleSubmit}
         onCancel={onCancel}
         initialData={server}
+        initialTab={initialTab}
+        onStagingSaved={onEdit}
         modalTitle={t('server.editTitle', { serverName: server.name })}
         formError={error}
         onClearFormError={() => setError(null)}

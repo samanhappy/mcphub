@@ -51,9 +51,26 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 
 使用 TypeScript SDK 时，创建客户端时指定 `versionNegotiation: { mode: "auto" }`，以发现 2026-07-28 端点。
 
+## 修订历史
+
+导入已存在的同名技能时，如果你是该技能的所有者或管理员，MCPHub 会原地替换它。被替换的快照会保存为带编号的修订，每项技能保留最近 10 个历史修订。内容完全相同的上传不会产生新修订。如果已保存的文件丢失或与摘要不符，同样的上传会重新写入文件，同样不产生新修订。每个修订记录创建时间和创建者：用户名、认证方式，使用 Bearer 密钥时还包括密钥 ID 和名称。密钥本身不会被保存。
+
+技能所有者和管理员可以通过 API 管理历史：
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /api/skills/:id/revisions` | 先列出当前修订，再按从新到旧列出保留的修订。 |
+| `POST /api/skills/:id/revisions/:revision/restore` | 将保留的修订写入为新的最新修订。技能的 ID、URI 和发布设置保持不变，恢复出的修订会记录 `restoredFrom`。 |
+
+为避免覆盖你尚未看到的修改，可以把最后读取到的 `version` 作为 `expectedVersion` 发送：导入时使用 multipart 字段，恢复时使用 JSON 请求体字段。如果技能已被修改，MCPHub 返回 `409`，并附带 `code: "SKILL_VERSION_CONFLICT"` 和 `currentVersion`。不带 `expectedVersion` 的请求行为不变。
+
+启用审计日志时，创建、替换、恢复和删除技能还会记录目标类型为 `skill` 的审计事件：`skill.create`、`skill.replace`、`skill.restore` 和 `skill.delete`。MCPHub 会先写入审计事件，再修改技能文件。如果事件无法保存，技能保持不变，请求返回失败。如果修改被拒绝（例如版本冲突），该事件会被回滚。没有改变内容的上传和恢复不会记录事件。
+
+从 GitHub 或 skills.sh 导入的技能还会记录 `source.baseVersion`，即最近一次远程导入时的内容版本。本地上传会保留该值，便于区分本地修改和上游变化。如果同一来源的刷新拉取到新的 commit 但内容相同，MCPHub 会更新 `commit` 和 `baseVersion`，但不会产生新修订。
+
 ## 存储与兼容性
 
-每项技能保存在 MCPHub 工作目录下的 `data/skills/<技能名>/`。目录中包含原始的 `SKILL.md`、按原相对路径保存的附件，以及保留给 MCPHub 的元数据文件 `.mcphub.json`。备份时请包含 `data/skills/`。Docker 部署时挂载 `/app/data` 以持久化这些目录。单实例自托管部署支持两种设置后端。
+每项技能保存在 MCPHub 工作目录下的 `data/skills/<技能名>/`。目录中包含原始的 `SKILL.md`、按原相对路径保存的附件，以及保留给 MCPHub 的元数据文件 `.mcphub.json`。保留的修订存放在 `data/skills/.revisions/<技能 ID>/<修订号>/`，删除技能时一并删除。备份时请包含 `data/skills/`。Docker 部署时挂载 `/app/data` 以持久化这些目录。单实例自托管部署支持两种设置后端。
 
 首次访问技能目录时，MCPHub 会迁移 `data/skills/` 和 `<设置文件>.skills/` 中的预览版 JSON 快照，保留 ID 和发布设置。有同名快照时，已有目录或第一个迁移的快照保留该名称，其余快照以 `.conflict` 文件保留在原目录，供手动恢复。
 

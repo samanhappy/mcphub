@@ -54,7 +54,7 @@ const isConfigurationPath = (rawPath: string): boolean => {
   )
     return false;
   return (
-    /^\/(servers|groups|settings|system-config|users|user-groups|credentials|auth\/keys|oauth\/clients|prompts|resources)(\/|$)/.test(
+    /^\/(servers|groups|settings|system-config|users|user-groups|credentials|auth\/keys|oauth\/clients|prompts|resources|skills)(\/|$)/.test(
       path,
     ) || path === '/templates/import'
   );
@@ -89,10 +89,14 @@ const rollbackAllTransactions = async (runner: QueryRunner): Promise<void> => {
   }
 };
 
+// Hosted Skills only run on a single instance; their writes join a transaction only for audit events.
+const isSkillsPath = (rawPath: string): boolean => /^\/skills(\/|$)/i.test(rawPath);
+
 export const replicaConfiguration: RequestHandler = async (req, res, next) => {
   if (!isConfigurationPath(req.path)) return next();
 
   const replica = isReplicaMode();
+  if (replica && isSkillsPath(req.path)) return next();
   const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
   const auditEnabled = typeof isAuditLoggingEnabled === 'function' && isAuditLoggingEnabled();
   const dbReady = typeof isDatabaseInitialized === 'function' ? isDatabaseInitialized() : false;

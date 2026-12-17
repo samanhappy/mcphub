@@ -1258,6 +1258,9 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    const explicitlyClearingStaging =
+      Object.prototype.hasOwnProperty.call(config, 'staging') && config.staging === null;
+
     const normalizedConfig = applyStoredMetadataDocumentMarker(
       normalizeServerConfigForPersistence(
         applyServerValueUpdates(
@@ -1270,6 +1273,18 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       ),
       existingServer,
     );
+
+    if (explicitlyClearingStaging) {
+      // Check against existing tools too when the caller omits `tools` while clearing `staging`.
+      assertStagingConfigConsistent({
+        ...existingServer,
+        ...normalizedConfig,
+        staging: undefined,
+      });
+      // Keep an explicit own-key `staging: undefined` so both DB (`assignNullable`)
+      // and JSON DAO shallow-merge updates clear the stored staging declaration.
+      normalizedConfig.staging = undefined;
+    }
 
     if (
       !normalizedConfig.url &&

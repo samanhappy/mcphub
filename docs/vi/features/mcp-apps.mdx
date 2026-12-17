@@ -1,0 +1,48 @@
+---
+title: 'MCP Apps'
+description: 'Proxy các MCP App tương tác qua các route của MCPHub, kể cả nhóm nhiều máy chủ'
+---
+
+## Tổng quan
+
+MCPHub hỗ trợ [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) dưới dạng proxy trong suốt. Nó chuyển tiếp metadata của công cụ có liên kết giao diện, các công cụ chỉ dành cho app, tài nguyên `ui://` và các thông báo thay đổi danh sách từ upstream. MCPHub không hiển thị giao diện của app trong bảng điều khiển.
+
+Không cần công tắc cấu hình nào trong MCPHub. Hỗ trợ được bật tự động khi host phía downstream công bố extension `io.modelcontextprotocol/ui` với MIME type `text/html;profile=mcp-app`. Các client cũ khai báo điều này trong lúc khởi tạo; các client hiện đại `2026-07-28` khai báo ở mỗi request tại `params._meta["io.modelcontextprotocol/clientCapabilities"]`. Xem [ma trận tương thích giao thức](/vi/api-reference/mcp-http#tương-thích-giao-thức).
+
+## Yêu cầu về định tuyến
+
+MCP Apps passthrough được bật bất cứ khi nào route của request phân giải tới ít nhất một máy chủ MCP upstream đang kết nối:
+
+- `/mcp/{server}`
+- `/mcp/{group}`, dù nhóm chứa một hay nhiều máy chủ MCP hiển thị
+- `/mcp` khi có ít nhất một máy chủ MCP hiển thị với người gọi
+
+Các route `$smart` là ngoại lệ duy nhất và tiếp tục hoạt động như các route MCP thông thường, vì các công cụ của Smart Routing hoàn toàn không được gọi theo tên. Trên route đó MCPHub:
+
+- ẩn các công cụ chỉ dành cho app, chẳng hạn công cụ có `_meta.ui.visibility: ["app"]`
+- loại bỏ các trường `_meta.ui` dành riêng cho Apps và trường cũ `_meta["ui/resourceUri"]`
+- từ chối các lệnh gọi trực tiếp tới công cụ chỉ dành cho app
+- từ chối việc đọc các tài nguyên `ui://` không có trong danh sách
+
+Các route máy chủ trực tiếp và các route nhóm hoặc tổng hợp dùng tên công cụ khác nhau. Xem bên dưới.
+
+## Tên công cụ
+
+Các route máy chủ trực tiếp như `/mcp/weather-station` cung cấp tên công cụ upstream nguyên trạng, chẳng hạn `forecast`, bất kể client có hỗ trợ Apps hay upstream đang ở trạng thái nhàn rỗi hay không. MCPHub chỉ loại bỏ tiền tố của chính nó; các tiền tố có sẵn trong tên công cụ upstream được giữ nguyên.
+
+Các route nhóm và tổng hợp giữ tên đầy đủ (`weather-station::forecast`), kể cả khi chỉ có một thành viên. Bí danh của nhóm và ký tự phân tách tên đã cấu hình vẫn được áp dụng. Các widget Apps trên những route này nên dùng tên đầy đủ lấy từ danh sách công cụ hoặc ngữ cảnh host.
+
+Các tên thô và tên đầy đủ đã công bố trước đây vẫn gọi được khi route phân giải chúng không mơ hồ, tuân theo cùng các hạn chế về quyền hiển thị và truy cập của công cụ. Trên các route trực tiếp, tên thô của upstream được ưu tiên hơn các bí danh đầy đủ cũ bị trùng, kể cả các tên như `call_tool`, `search_tools` và `describe_tool`. Hỗ trợ Apps vẫn kiểm soát metadata của Apps và quyền hiển thị của công cụ chỉ dành cho app.
+
+## Tài nguyên giao diện (UI)
+
+Các máy chủ MCP Apps có thể không đưa các tài nguyên chỉ dành cho giao diện vào `resources/list`. Trên route đủ điều kiện Apps, MCPHub chuyển tiếp các lệnh gọi `resources/read` trực tiếp cho các URI `ui://` không có trong danh sách:
+
+- Trên route một máy chủ, request được gửi thẳng tới máy chủ đó.
+- Trên route nhiều máy chủ, MCPHub không có cách nào biết trước upstream nào sở hữu một URI `ui://` nhất định vì nó không được liệt kê. MCPHub lần lượt thử từng máy chủ đang kết nối trong nhóm và trả về phản hồi thành công đầu tiên.
+
+Các tài nguyên thông thường có trong danh sách vẫn đọc được, nhưng metadata dành riêng cho Apps sẽ bị loại bỏ ở ngoài các route đủ điều kiện Apps.
+
+## Danh sách động
+
+MCPHub đăng ký nhận các thông báo `tools/list_changed`, `resources/list_changed` và `prompts/list_changed` từ upstream. Nó làm mới cache, cập nhật embedding của Smart Routing cho các công cụ mà mô hình nhìn thấy, và thông báo cho các client downstream đang kết nối.

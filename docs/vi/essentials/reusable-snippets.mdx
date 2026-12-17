@@ -1,0 +1,102 @@
+---
+title: Snippet tái sử dụng
+description: Các snippet tùy chỉnh, tái sử dụng để giữ nội dung luôn đồng bộ
+icon: 'recycle'
+---
+
+import SnippetIntro from '/snippets/snippet-intro.mdx';
+
+<SnippetIntro />
+
+## Tạo snippet tùy chỉnh
+
+**Điều kiện tiên quyết**: Bạn phải tạo tệp snippet trong thư mục `snippets`.
+
+<Note>
+  Mọi trang trong thư mục `snippets` đều được xem là snippet và không được hiển thị thành một trang độc lập. Nếu muốn tạo trang độc lập từ snippet, hãy import snippet vào một tệp khác và gọi nó như một component.
+</Note>
+
+### Default export
+
+1. Thêm vào tệp snippet nội dung bạn muốn tái sử dụng ở nhiều nơi. Bạn cũng có thể thêm các biến để điền giá trị qua props khi import snippet.
+
+```mdx snippets/my-snippet.mdx
+Hello world! This is my content I want to reuse across pages. My keyword of the
+day is {word}.
+```
+
+<Warning>
+  Nội dung bạn muốn tái sử dụng phải nằm trong thư mục `snippets` thì việc import mới hoạt động.
+</Warning>
+
+2. Import snippet vào tệp đích.
+
+```mdx destination-file.mdx
+---
+title: My title
+description: My Description
+---
+
+import MySnippet from '/snippets/path/to/my-snippet.mdx';
+
+## Header
+
+Lorem impsum dolor sit amet.
+
+<MySnippet word="bananas" />
+```
+
+### Biến tái sử dụng
+
+1. Export một biến từ tệp snippet:
+
+```mdx snippets/path/to/custom-variables.mdx
+export const myName = 'my name';
+
+export const myObject = { fruit: 'strawberries' };
+```
+
+2. Import snippet từ tệp đích và sử dụng biến:
+
+```mdx destination-file.mdx
+---
+title: My title
+description: My Description
+---
+
+import { myName, myObject } from '/snippets/path/to/custom-variables.mdx';
+
+Hello, my name is {myName} and I like {myObject.fruit}.
+```
+
+### Component tái sử dụng
+
+1. Trong tệp snippet, tạo một component nhận props bằng cách export component dưới dạng arrow function.
+
+```mdx snippets/custom-component.mdx
+export const MyComponent = ({ title }) => (
+  <div>
+    <h1>{title}</h1>
+    <p>... snippet content ...</p>
+  </div>
+);
+```
+
+<Warning>
+  MDX không được biên dịch bên trong thân của arrow function. Hãy ưu tiên cú pháp HTML khi có thể, hoặc dùng default export nếu cần dùng MDX.
+</Warning>
+
+2. Import snippet vào tệp đích và truyền props
+
+```mdx destination-file.mdx
+---
+title: My title
+description: My Description
+---
+
+import { MyComponent } from '/snippets/custom-component.mdx';
+
+Lorem ipsum dolor sit amet.
+
+<MyComponent title={'Custom title'} />
+```

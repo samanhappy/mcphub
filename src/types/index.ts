@@ -346,6 +346,33 @@ export interface FileStagingSettings {
   cleanupIntervalMinutes: number;
 }
 
+export type BrandingAssetKind = 'logo' | 'favicon';
+
+export interface BrandingAssetMetadata {
+  kind: BrandingAssetKind;
+  mimeType: string;
+  sha256: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  updatedAt: string;
+}
+
+export interface BrandingAssetRecord extends BrandingAssetMetadata {
+  data: Buffer;
+}
+
+export interface PublicBrandingAsset {
+  url: string;
+  sha256: string;
+  mimeType: string;
+}
+
+export interface PublicBrandingAssets {
+  logo: PublicBrandingAsset | null;
+  favicon: PublicBrandingAsset | null;
+}
+
 export interface SystemConfig {
   dashboardName?: string;
   toolPolicies?: ToolPolicyRule[];
@@ -1363,7 +1390,8 @@ export type AuditTargetType =
   | 'user'
   | 'user_group'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

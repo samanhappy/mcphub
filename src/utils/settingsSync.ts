@@ -8,9 +8,15 @@ import { getAppDataSource } from '../db/connection.js';
 import { Server } from '../db/entities/Server.js';
 import { CredentialBinding } from '../db/entities/CredentialBinding.js';
 import { Group } from '../db/entities/Group.js';
+import { SystemConfig } from '../db/entities/SystemConfig.js';
+import {
+  createDefaultSystemConfigFields,
+  SYSTEM_CONFIG_ROW_ID,
+} from '../db/repositories/SystemConfigRepository.js';
 import { expandServerConfig } from '../services/serverConfigEnvironment.js';
 import { SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { ServerConfig } from '../types/index.js';
+import type { ToolPolicyRule } from '../types/toolPolicy.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
 import {
@@ -21,6 +27,7 @@ import {
 } from './serverSecretEncryption.js';
 import { logger } from './logger.js';
 import { isLegacyServerId } from './serverIdentity.js';
+import { validateToolPolicies } from './toolPolicy.js';
 
 const deriveFingerprint = promisify(pbkdf2);
 
@@ -143,7 +150,36 @@ const declarationSchema = z.object({
       }),
     )
     .optional(),
+  // Only `toolPolicies` is reconciled; other systemConfig sections stay seed-only.
+  systemConfig: z.object({ toolPolicies: z.unknown().optional() }).passthrough().optional(),
 });
+
+/**
+ * The declared tool policies, or `undefined` when the file does not declare
+ * them (stored policies are then left untouched). Fails closed: `null` and any
+ * invalid value reject the whole sync before the transaction starts; `[]` is a
+ * valid declaration that clears all policies.
+ */
+const declaredToolPolicies = (
+  systemConfig: Record<string, unknown> | undefined,
+): ToolPolicyRule[] | undefined => {
+  if (!systemConfig || !Object.prototype.hasOwnProperty.call(systemConfig, 'toolPolicies'))
+    return undefined;
+  const value = systemConfig.toolPolicies;
+  if (value === null || value === undefined)
+    throw new Error(
+      'Settings sync: systemConfig.toolPolicies must be an array; use [] to clear all policies or omit the key to keep the stored ones',
+    );
+  try {
+    validateToolPolicies(value);
+  } catch (error) {
+    throw new Error(
+      `Settings sync: invalid systemConfig.toolPolicies: ${(error as Error).message}`,
+      { cause: error },
+    );
+  }
+  return value;
+};
 
 // Stable object ordering makes a formatting-only Git change harmless to authorization.
 const canonical = (value: unknown): unknown => {
@@ -195,6 +231,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
   for (const group of declaration.groups ?? []) assertSmartRoutingNameAvailable(group.name);
   const names = declaration.groups?.map((group) => group.name) ?? [];
   if (new Set(names).size !== names.length) throw new Error('Duplicate group names in settings');
+  const toolPolicies = declaredToolPolicies(declaration.systemConfig);
 
   // Normalize before opening a transaction so invalid declarations cannot partially apply.
   const servers = await Promise.all(
@@ -235,6 +272,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
     servers: { created: 0, updated: 0, unchanged: 0, deleted: 0 },
     groups: { created: 0, updated: 0, unchanged: 0, deleted: 0 },
   };
+  let toolPoliciesResult = '';
 
   await getAppDataSource().transaction(async (manager) => {
     const serverRepo = manager.getRepository(Server);
@@ -425,8 +463,29 @@ export async function syncSettingsToDatabase(): Promise<void> {
         }
       }
     }
+    if (toolPolicies !== undefined) {
+      // Last, after any server id rotation has remapped the stored rules: the
+      // declared array replaces them as a whole, in upsert and prune mode alike.
+      const configRepo = manager.getRepository(SystemConfig);
+      const existing = await configRepo.findOne({ where: { id: SYSTEM_CONFIG_ROW_ID } });
+      if (!existing) {
+        await configRepo.save(
+          configRepo.create({ ...createDefaultSystemConfigFields(), toolPolicies }),
+        );
+        toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
+      } else if (isDeepStrictEqual(existing.toolPolicies ?? null, toolPolicies)) {
+        toolPoliciesResult = `unchanged (${toolPolicies.length} rules)`;
+      } else {
+        await configRepo.update({ id: existing.id ?? SYSTEM_CONFIG_ROW_ID }, {
+          toolPolicies,
+        } as never);
+        toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
+      }
+    }
   });
   logger.log(
     `Settings sync completed: servers (${counts.servers.created} created, ${counts.servers.updated} updated, ${counts.servers.unchanged} unchanged, ${counts.servers.deleted} deleted); groups (${counts.groups.created} created, ${counts.groups.updated} updated, ${counts.groups.unchanged} unchanged, ${counts.groups.deleted} deleted)`,
   );
+  if (toolPolicies !== undefined)
+    logger.log(`Settings sync: systemConfig.toolPolicies ${toolPoliciesResult}`);
 }

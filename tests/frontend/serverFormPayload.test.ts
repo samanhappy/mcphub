@@ -724,6 +724,25 @@ test('round-trips stored tools and staging so an edit cannot silently drop them 
   expect(payload.config.staging).toEqual(staging);
 });
 
+test('omits staging when serverType is not stdio', () => {
+  const payload = buildServerPayload({
+    formData: {
+      name: 'remote-http',
+      url: 'https://example.com/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      staging: { adapter: 'ssh', shared: true },
+    },
+    serverType: 'streamable-http',
+    envVars: [],
+    headerVars: [],
+  });
+
+  expect(payload.config.staging).toBeUndefined();
+});
+
 describe('buildServerPayload metadata links (#1495)', () => {
   const formData = {
     name: 'mongo',
