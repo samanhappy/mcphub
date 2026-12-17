@@ -1390,7 +1390,8 @@ export type AuditTargetType =
   | 'user'
   | 'user_group'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 
