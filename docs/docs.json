@@ -126,6 +126,63 @@
         ]
       },
       {
+        "tab": "Tài liệu",
+        "groups": [
+          {
+            "group": "Bắt đầu",
+            "pages": [
+              "vi/index",
+              "vi/quickstart",
+              "vi/installation"
+            ]
+          },
+          {
+            "group": "Tính năng chính",
+            "pages": [
+              "vi/features/server-management",
+              "vi/features/per-user-credentials",
+              "vi/features/group-management",
+              "vi/features/smart-routing",
+              "vi/features/code-mode",
+              "vi/features/file-staging",
+              "vi/features/mcp-apps",
+              "vi/features/skills",
+              "vi/features/oauth",
+              "vi/features/authentication",
+              "vi/features/rbac",
+              "vi/features/identity-federation",
+              "vi/features/identity-federation-keycloak",
+              "vi/features/identity-federation-casdoor",
+              "vi/features/monitoring",
+              "vi/features/cli",
+              "vi/features/admin-mcp"
+            ]
+          },
+          {
+            "group": "Cấu hình",
+            "pages": [
+              "vi/configuration/mcp-settings",
+              "vi/configuration/environment-variables",
+              "vi/configuration/docker-setup",
+              "vi/configuration/credential-key-upgrade",
+              "vi/configuration/nginx",
+              "vi/configuration/database-configuration",
+              "vi/configuration/replicas"
+            ]
+          },
+          {
+            "group": "Phát triển",
+            "pages": [
+              "vi/development",
+              "vi/development/getting-started",
+              "vi/development/architecture",
+              "vi/development/embedding-lifecycle",
+              "vi/development/contributing"
+            ]
+          }
+        ]
+      },
+      {
         "tab": "API",
         "groups": [
           {
@@ -191,6 +248,41 @@
               "zh/api-reference/audit",
               "zh/api-reference/config",
               "zh/api-reference/system"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Tham chiếu API",
+        "groups": [
+          {
+            "group": "Endpoint MCP",
+            "pages": [
+              "vi/api-reference/introduction",
+              "vi/api-reference/mcp-http",
+              "vi/api-reference/mcp-sse",
+              "vi/api-reference/smart-routing"
+            ]
+          },
+          {
+            "group": "Endpoint OpenAPI",
+            "pages": [
+              "vi/api-reference/openapi"
+            ]
+          },
+          {
+            "group": "Endpoint quản trị",
+            "pages": [
+              "vi/api-reference/servers",
+              "vi/api-reference/groups",
+              "vi/api-reference/users",
+              "vi/api-reference/tools",
+              "vi/api-reference/prompts",
+              "vi/api-reference/auth",
+              "vi/api-reference/logs",
+              "vi/api-reference/audit",
+              "vi/api-reference/config",
+              "vi/api-reference/system"
             ]
           }
         ]

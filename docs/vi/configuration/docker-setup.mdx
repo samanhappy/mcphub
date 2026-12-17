@@ -1,0 +1,681 @@
+---
+title: 'Thiết lập Docker'
+description: 'Triển khai MCPHub bằng Docker và Docker Compose'
+---
+
+# Thiết lập Docker
+
+Hướng dẫn này trình bày cách triển khai MCPHub bằng Docker, bao gồm cấu hình cho môi trường phát triển và production.
+
+Nếu cần nhiều bản sao MCPHub dùng chung PostgreSQL, hãy dùng [hướng dẫn triển khai Docker với replica](/vi/configuration/replicas#triển-khai-image-docker-bằng-compose) cùng ví dụ Compose của hướng dẫn đó. Hướng dẫn này tách phần thiết lập schema khỏi các container phục vụ, đồng thời mô tả session affinity và giới hạn của failover.
+
+## Bắt đầu nhanh với Docker
+
+### Dùng image dựng sẵn
+
+Image MCPHub tiêu chuẩn bao gồm Node.js/pnpm, Python, uv/uvx, Git và các công cụ build. Hãy dùng image `latest-full` nếu bạn cần Cargo và toolchain Rust stable cho các máy chủ MCP viết bằng Rust.
+
+```bash
+# Pull image mới nhất
+docker pull samanhappy/mcphub:latest
+
+# Chạy với cấu hình mặc định
+docker run -d \
+  --name mcphub \
+  -p 3000:3000 \
+  -v ./data:/app/data \
+  samanhappy/mcphub:latest
+```
+
+Image mặc định dùng `/app/data/mcp_settings.json`. Hãy mount toàn bộ thư mục data để lưu bền cài đặt, người dùng, các liên kết thông tin xác thực và khóa mã hóa của chúng. Với các máy chủ tùy chỉnh, hãy tạo `data/mcp_settings.json` trước lần khởi chạy đầu tiên, hoặc chỉnh sửa file hiện có sau đó. Ở chế độ detached (`-d`), chạy `docker logs mcphub` để xem mật khẩu admin ban đầu được tạo ra.
+
+Các file mount hiện có tại `/app/mcp_settings.json` được tự động phát hiện và được ưu tiên hơn thư mục data, nên các lệnh Docker cũ vẫn hoạt động. `MCPHUB_SETTING_PATH` được đặt tường minh luôn được ưu tiên hơn cả hai vị trí. Để lưu bền đầy đủ, hãy di chuyển file cài đặt cùng các sidecar `.credentials.json` và `.credentials.key` hiện có vào thư mục data đã mount. Các giá trị `MCPHUB_SETTING_PATH` đặt tường minh vẫn được hỗ trợ.
+
+### Xác minh image phát hành chính thức
+
+Các bản phát hành chính thức theo version tag, được build bằng workflow có bật attestation, bao gồm BuildKit provenance (`mode=max`) và SPDX SBOM cho cả `linux/amd64` và `linux/arm64`. Các image index đa nền tảng tiêu chuẩn và `-full` đều nhận một attestation build provenance do GitHub ký. Các alias `latest` và `latest-full` của chúng trỏ đến cùng các index tương ứng khi được xuất bản.
+
+Việc ký của GitHub và việc tạo SBOM tường minh chỉ áp dụng cho các lần push tag trong `samanhappy/mcphub`, không áp dụng cho các bản build `edge` thủ công hay các fork, vốn giữ nguyên hành vi BuildKit provenance hiện có. Các image được xuất bản trước thay đổi workflow này sẽ không được attestation hồi tố. Hãy dùng phiên bản được xuất bản bằng workflow mới và chờ cả job build lẫn job attestation thành công.
+
+Hãy cài Docker Buildx, `jq` và GitHub CLI bản mới, đồng thời xác thực bằng `gh auth login` và `docker login docker.io` trước khi xác minh. Thay placeholder phiên bản bên dưới (không có tiền tố `v` của Git tag). Hãy resolve từng tag một lần, rồi kiểm tra, xác minh và triển khai digest bất biến đó thay vì tag có thể thay đổi:
+
+```bash
+VERSION='<version-with-attestations>'
+IMAGE='docker.io/samanhappy/mcphub'
+
+for SUFFIX in '' '-full'; do
+  DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION$SUFFIX" \
+    --format '{{json .Manifest}}' | jq -er '.digest') || exit 1
+  REF="$IMAGE@$DIGEST"
+
+  # Index phải chứa các manifest linux/amd64 và linux/arm64.
+  docker buildx imagetools inspect "$REF" || exit 1
+  docker buildx imagetools inspect "$REF" --format '{{json .Provenance}}' \
+    | jq -e '."linux/amd64".SLSA and ."linux/arm64".SLSA' || exit 1
+  docker buildx imagetools inspect "$REF" --format '{{json .SBOM}}' \
+    | jq -e '."linux/amd64".SPDX and ."linux/arm64".SPDX' || exit 1
+
+  gh attestation verify "oci://$REF" --repo samanhappy/mcphub \
+    --signer-workflow samanhappy/mcphub/.github/workflows/build.yml \
+    --source-ref "refs/tags/v$VERSION" || exit 1
+
+  # Dùng đúng tham chiếu đã xác minh này trong docker run hoặc Compose.
+  printf '%s\n' "$REF"
+done
+```
+
+Để xem toàn bộ metadata thay vì chỉ kiểm tra sự hiện diện, hãy chuyển đầu ra `.Provenance` hoặc `.SBOM` qua `jq .`. GitHub CLI mặc định lấy các attestation đã ký từ GitHub; workflow này không push chữ ký lên Docker Hub, vì vậy đừng dùng `--bundle-from-oci`.
+
+Xác minh chữ ký thành công sẽ gắn digest của index với workflow của repository này và source tag được yêu cầu. BuildKit provenance mô tả các đầu vào của quá trình build, còn SBOM liệt kê các gói được phát hiện để quét; chúng là metadata có thể kiểm tra, không phải các SBOM attestation riêng do GitHub ký. Cả provenance lẫn SBOM đều không đảm bảo image không có lỗ hổng, danh sách là đầy đủ, hay các bản build có thể tái lập. Tag vẫn có thể thay đổi, vì vậy hãy giữ lại digest đã xác minh để triển khai.
+
+### Build từ mã nguồn
+
+```bash
+# Clone repository
+git clone https://github.com/your-username/mcphub.git
+cd mcphub
+
+# Build Docker image
+docker build -t mcphub:local .
+
+# Chạy container
+docker run -d \
+  --name mcphub \
+  -p 3000:3000 \
+  -v ./data:/app/data \
+  mcphub:local
+```
+
+### Build với các tính năng mở rộng
+
+Docker image hỗ trợ build argument `INSTALL_EXT` để bao gồm thêm các công cụ. Các image `-full` được xuất bản đều được build với tùy chọn này:
+
+```bash
+# Build với các tính năng mở rộng (gồm Rust/Cargo stable, Docker Engine, Chrome + Firefox cho Playwright)
+docker build --build-arg INSTALL_EXT=true -t mcphub:extended .
+
+# Cách 1: Chạy với Docker-in-Docker tự động (yêu cầu chế độ privileged)
+docker run -d \
+  --name mcphub \
+  --privileged \
+  -p 3000:3000 \
+  -v ./data:/app/data \
+  mcphub:extended
+
+# Cách 2: Chạy với Docker socket được mount (dùng Docker daemon của máy host)
+docker run -d \
+  --name mcphub \
+  -p 3000:3000 \
+  -v ./data:/app/data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  mcphub:extended
+
+# Xác minh Docker khả dụng
+docker exec mcphub docker --version
+docker exec mcphub docker ps
+```
+
+<Note>
+  **Những gì có trong INSTALL_EXT=true:**
+  - **Rust + Cargo stable**: Được cài qua rustup cho các máy chủ MCP viết bằng Rust.
+  - **Docker Engine**: Docker daemon đầy đủ cùng CLI để quản lý container. Daemon tự khởi động khi container chạy ở chế độ privileged.
+  - **Chrome + Firefox cho Playwright** (chỉ amd64): Dành cho các tác vụ tự động hóa trình duyệt
+  
+  Image mở rộng có dung lượng lớn hơn nhưng cung cấp thêm khả năng cho các trường hợp sử dụng nâng cao.
+</Note>
+
+<Warning>
+  **Lưu ý bảo mật khi dùng Docker-in-Docker:**
+  - **Chế độ privileged** (`--privileged`): Bắt buộc để Docker daemon khởi động bên trong container. Chế độ này cấp cho container các quyền nâng cao trên máy host.
+  - **Mount Docker socket** (`/var/run/docker.sock`): Cho phép container truy cập Docker daemon của máy host. Cả hai cách chỉ nên dùng trong môi trường đáng tin cậy.
+  - Với môi trường production, hãy cân nhắc mount Docker socket thay vì chế độ privileged để bảo mật tốt hơn.
+</Warning>
+
+## Thiết lập Docker Compose
+
+### Cấu hình cơ bản
+
+Tạo file `docker-compose.yml`:
+
+```yaml
+version: '3.8'
+
+services:
+  mcphub:
+    image: samanhappy/mcphub:latest
+    # Cho phát triển cục bộ, dùng:
+    # build: .
+    container_name: mcphub
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - TRUST_PROXY=1
+      - JWT_SECRET=${JWT_SECRET:-your-jwt-secret}
+      - DB_URL=postgresql://mcphub:password@postgres:5432/mcphub
+    volumes:
+      - ./servers.json:/app/servers.json:ro
+      - ./data:/app/data
+      # Giữ lại các gói máy chủ stdio đã cài khi container được tạo lại.
+      # Xem "Lưu bền cache gói stdio" bên dưới.
+      - mcphub_npm_cache:/root/.npm
+      - mcphub_uv_cache:/root/.cache/uv
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - mcphub-network
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: mcphub-postgres
+    environment:
+      - POSTGRES_DB=mcphub
+      - POSTGRES_USER=mcphub
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    ports:
+      - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mcphub -d mcphub']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - mcphub-network
+
+volumes:
+  postgres_data:
+  mcphub_npm_cache:
+  mcphub_uv_cache:
+
+networks:
+  mcphub-network:
+    driver: bridge
+```
+
+### Lưu bền cache gói stdio
+
+Các máy chủ `stdio` tải và cài đặt gói của chúng ở lần dùng đầu tiên: `npx` qua các cache của npm, `uvx` và các lệnh dựa trên `uv` khác qua cache của uv. Image không đặt `USER`, nên chạy bằng `root` và các bản cài đặt đó nằm tại:
+
+| Đường dẫn | Chứa |
+| --- | --- |
+| `/root/.npm/_npx` | các gói được cài bởi `npx` |
+| `/root/.npm/_cacache` | các tarball npm đã tải về |
+| `/root/.cache/uv` | cache tải về của uv và các môi trường do `uvx` tạo ra |
+
+Các môi trường tạo bởi `uv tool install` nằm ở `~/.local/share/uv/tools`. Chúng đã được đóng sẵn trong layer của image và không bị ảnh hưởng bởi nội dung này. Nếu bạn chạy image bằng người dùng không phải root, `~` không phải là `/root`: hãy điều chỉnh cả các đường dẫn ở trên lẫn đích mount bên dưới theo thư mục home của người dùng đó.
+
+Mặc định, không đường dẫn nào trong số này là volume, nên chúng nằm trong layer ghi được của container. Layer đó bị loại bỏ mỗi khi container được **tạo lại** — nâng image, `docker compose down && up -d`, hoặc bất kỳ thay đổi nào đối với cấu hình của một service. Lần khởi động tiếp theo sẽ cài lại toàn bộ máy chủ `stdio` từ đầu, song song, trước khi bất kỳ máy chủ nào có thể hoàn tất handshake MCP.
+
+<Warning>
+  `docker restart` giữ lại layer ghi được, nên không làm mất cache. `docker compose down` rồi `up -d` sẽ xóa và tạo lại container, và làm mất cache. Nếu khởi động lại mà vẫn thấy cài lại tất cả, thường là do sự khác biệt này.
+</Warning>
+
+Mount hai đường dẫn này sẽ giữ các bản cài đặt trên máy host:
+
+```yaml
+services:
+  mcphub:
+    volumes:
+      - mcphub_npm_cache:/root/.npm
+      - mcphub_uv_cache:/root/.cache/uv
+
+volumes:
+  mcphub_npm_cache:
+  mcphub_uv_cache:
+```
+
+Named volume tồn tại qua `docker compose down`; chỉ `down -v` mới xóa chúng. Bind mount (`./data/npm-cache:/root/.npm`) cũng dùng được và dễ kiểm tra hoặc xóa thủ công hơn, nhưng nó không được khởi tạo từ image như named volume — nó che mất mọi thứ image đang có tại đường dẫn đó. Trên amd64, image `-full` đóng sẵn bản cài Playwright vào `/root/.npm/_npx`, nên bind mount ở đó sẽ tốn một lần tải lại.
+
+Một vài điều cần biết:
+
+- **Không bắt buộc ghim phiên bản.** Lệnh `npx -y <package>` không ghim phiên bản sẽ dùng lại gói đã cài trong cache thay vì cài lại. npm vẫn xác thực lại metadata của gói với registry ở mỗi lần chạy, nên registry (hoặc proxy của bạn) phải luôn truy cập được — cache loại bỏ chi phí cài đặt, không loại bỏ độ trễ mạng.
+- **Lần khởi động đầu tiên sau khi thêm volume vẫn là khởi động nguội.** Volume ban đầu trống, nên lần chạy đó phải trả toàn bộ chi phí cài đặt một lần; mọi lần tạo lại sau đó đều dùng lại cache.
+- **Hãy dự trù dung lượng.** Khoảng 90 máy chủ `stdio` chiếm chừng 2 GB.
+- **Để khôi phục khi bản cài bị hỏng**, hãy dùng thao tác *Reinstall* của máy chủ — chỉ có cho máy chủ `npx` và `uvx`. Với `uvx`, nó chỉ làm mới đúng gói đó, thông qua cờ `--refresh` ở lần spawn tiếp theo. Với `npx`, nó xóa toàn bộ thư mục dùng chung `/root/.npm/_npx`, nên mọi máy chủ npx đều cài lại ở lần khởi động tiếp theo, không chỉ máy chủ bạn nhắm tới. Volume `_cacache` giúp việc cài lại này nhẹ nhàng.
+
+Điều này quan trọng nhất khi ở quy mô lớn. Trên một bản triển khai có ~95 máy chủ `stdio`, một lần tạo lại nguội chỉ có 19 máy chủ kết nối được và 74 máy chủ thất bại khi kết nối với `MCP error -32001: Request timed out`, vì tất cả máy chủ cùng tranh nhau cài đặt một lúc. Cùng lần khởi động lại đó nhưng có mount cache đã đạt 73 máy chủ kết nối và không có timeout nào — dù lần chạy đó cũng nâng `INIT_TIMEOUT` từ mặc định 300000 lên 900000, nên cần xem xét riêng hai thay đổi này. Dựa trên đường cong kết nối theo từng phút, chúng chia nhau xấp xỉ như sau: cache đóng góp khoảng +45 máy chủ trong ngân sách 300 giây ban đầu, timeout dài hơn khoảng +9. Chi phí chủ yếu là việc cài lại các gói, không phải thời gian chờ.
+
+### Cấu hình production với Nginx
+
+```yaml
+version: '3.8'
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: mcphub-nginx
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+      - nginx_logs:/var/log/nginx
+    depends_on:
+      - mcphub
+    restart: unless-stopped
+    networks:
+      - mcphub-network
+
+  mcphub:
+    image: samanhappy/mcphub:latest
+    container_name: mcphub-app
+    expose:
+      - '3000'
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - TRUST_PROXY=1
+      - JWT_SECRET=${JWT_SECRET}
+      - DB_URL=postgresql://mcphub:${POSTGRES_PASSWORD}@postgres:5432/mcphub
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - REDIS_URL=redis://redis:6379
+    volumes:
+      - ./servers.json:/app/servers.json:ro
+      - ./data:/app/data
+      - mcphub_logs:/app/logs
+      - mcphub_npm_cache:/root/.npm
+      - mcphub_uv_cache:/root/.cache/uv
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - mcphub-network
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3000/health']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: mcphub-postgres
+    environment:
+      - POSTGRES_DB=mcphub
+      - POSTGRES_USER=mcphub
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mcphub -d mcphub']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - mcphub-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: mcphub-redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - mcphub-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  mcphub_logs:
+  mcphub_npm_cache:
+  mcphub_uv_cache:
+  nginx_logs:
+
+networks:
+  mcphub-network:
+    driver: bridge
+```
+
+### Biến môi trường
+
+Tạo file `.env` cho Docker Compose:
+
+```env
+# Ứng dụng
+NODE_ENV=production
+TRUST_PROXY=1
+JWT_SECRET=your-super-secret-jwt-key-change-this
+
+# Cơ sở dữ liệu
+POSTGRES_PASSWORD=your-secure-database-password
+
+# Redis
+REDIS_PASSWORD=your-secure-redis-password
+
+# API bên ngoài
+OPENAI_API_KEY=your-openai-api-key
+
+# Tùy chọn: Cổng tùy chỉnh
+# PORT=3000
+```
+
+## Thiết lập môi trường phát triển
+
+### Docker Compose cho môi trường phát triển
+
+Tạo `docker-compose.dev.yml`:
+
+```yaml
+version: '3.8'
+
+services:
+  mcphub-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: mcphub-dev
+    ports:
+      - '3000:3000'
+      - '5173:5173' # Máy chủ dev frontend
+      - '9229:9229' # Cổng debug
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DB_URL=postgresql://mcphub:password@postgres:5432/mcphub
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/frontend/node_modules
+    depends_on:
+      - postgres
+    command: pnpm dev
+    networks:
+      - mcphub-dev
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: mcphub-postgres-dev
+    environment:
+      - POSTGRES_DB=mcphub
+      - POSTGRES_USER=mcphub
+      - POSTGRES_PASSWORD=password
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    networks:
+      - mcphub-dev
+
+volumes:
+  postgres_dev_data:
+
+networks:
+  mcphub-dev:
+    driver: bridge
+```
+
+### Dockerfile cho môi trường phát triển
+
+Tạo `Dockerfile.dev`:
+
+```dockerfile
+FROM node:22-alpine
+
+# Cài đặt pnpm
+RUN npm install -g pnpm
+
+# Đặt thư mục làm việc
+WORKDIR /app
+
+# Copy các file package
+COPY package.json pnpm-lock.yaml ./
+COPY frontend/package.json ./frontend/
+
+# Cài đặt dependencies
+RUN pnpm install
+
+# Copy mã nguồn
+COPY . .
+
+# Expose các cổng
+EXPOSE 3000 5173 9229
+
+# Khởi động máy chủ phát triển
+CMD ["pnpm", "dev"]
+```
+
+## Chạy ứng dụng
+
+### Chế độ phát triển
+
+```bash
+# Khởi động môi trường phát triển
+docker-compose -f docker-compose.dev.yml up -d
+
+# Xem nhật ký
+docker-compose -f docker-compose.dev.yml logs -f mcphub-dev
+
+# Dừng môi trường phát triển
+docker-compose -f docker-compose.dev.yml down
+```
+
+### Chế độ production
+
+```bash
+# Khởi động môi trường production
+docker-compose up -d
+
+# Xem nhật ký
+docker-compose logs -f mcphub
+
+# Dừng môi trường production
+docker-compose down
+```
+
+## Quản lý cấu hình
+
+### Mount volume cài đặt MCP
+
+Trước lần khởi chạy đầu tiên, hãy tạo `data/mcp_settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--headless"]
+    },
+    "amap": {
+      "command": "npx",
+      "args": ["-y", "@amap/amap-maps-mcp-server"],
+      "env": {
+        "AMAP_MAPS_API_KEY": "your-api-key"
+      }
+    }
+  }
+}
+```
+
+### Quản lý secret
+
+Với môi trường production, hãy dùng Docker secrets:
+
+```yaml
+version: '3.8'
+
+services:
+  mcphub:
+    image: samanhappy/mcphub:latest
+    environment:
+      - JWT_SECRET_FILE=/run/secrets/jwt_secret
+      - DATABASE_PASSWORD_FILE=/run/secrets/db_password
+    secrets:
+      - jwt_secret
+      - db_password
+
+secrets:
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt
+  db_password:
+    file: ./secrets/db_password.txt
+```
+
+## Lưu bền dữ liệu
+
+### Sao lưu cơ sở dữ liệu
+
+Thêm service sao lưu vào `docker-compose.yml` của bạn:
+
+```yaml
+services:
+  backup:
+    image: pgvector/pgvector:pg17
+    container_name: mcphub-backup
+    environment:
+      - PGPASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    command: /bin/sh -c "chmod +x /backup.sh && /backup.sh"
+    depends_on:
+      - postgres
+    profiles:
+      - backup
+    networks:
+      - mcphub-network
+```
+
+Tạo `scripts/backup.sh`:
+
+```bash
+#!/bin/sh
+BACKUP_FILE="/backups/mcphub_$(date +%Y%m%d_%H%M%S).sql"
+pg_dump -h postgres -U mcphub -d mcphub > "$BACKUP_FILE"
+echo "Backup created: $BACKUP_FILE"
+
+# Chỉ giữ các bản sao lưu trong 7 ngày gần nhất
+find /backups -name "mcphub_*.sql" -mtime +7 -delete
+```
+
+Chạy sao lưu:
+
+```bash
+docker-compose --profile backup run --rm backup
+```
+
+## Giám sát và kiểm tra tình trạng
+
+### Endpoint kiểm tra tình trạng
+
+Thêm vào ứng dụng của bạn:
+
+```javascript
+// Trong ứng dụng Express của bạn
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    memory: process.memoryUsage(),
+    version: process.env.npm_package_version,
+  });
+});
+```
+
+### Kiểm tra tình trạng của Docker
+
+```yaml
+services:
+  mcphub:
+    # ... cấu hình khác
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3000/health']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+```
+
+### Giám sát với Watchtower
+
+Thêm cập nhật tự động:
+
+```yaml
+services:
+  watchtower:
+    image: containrrr/watchtower
+    container_name: mcphub-watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - WATCHTOWER_CLEANUP=true
+      - WATCHTOWER_POLL_INTERVAL=3600
+      - WATCHTOWER_INCLUDE_STOPPED=true
+    restart: unless-stopped
+```
+
+## Khắc phục sự cố
+
+### Các sự cố thường gặp
+
+**Container không khởi động được**: Kiểm tra nhật ký bằng `docker-compose logs mcphub`
+
+**Cảnh báo rate-limit về `X-Forwarded-For`**: Đặt `TRUST_PROXY=1` khi MCPHub nằm sau Nginx, Traefik, load balancer hoặc reverse proxy khác. Các phiên bản gần đây cũng mặc định tự động tin cậy một proxy bên trong Docker/Kubernetes, nhưng vẫn nên khai báo tường minh trong các file compose production.
+
+**Lỗi kết nối cơ sở dữ liệu**: Đảm bảo PostgreSQL đang hoạt động tốt và có thể truy cập
+
+**Xung đột cổng**: Kiểm tra xem cổng 3000/5432 đã được sử dụng chưa
+
+**Sự cố mount volume**: Xác minh đường dẫn file và quyền truy cập
+
+### Các lệnh gỡ lỗi
+
+```bash
+# Kiểm tra trạng thái container
+docker-compose ps
+
+# Xem nhật ký
+docker-compose logs -f [service_name]
+
+# Thực thi lệnh trong container
+docker-compose exec mcphub sh
+
+# Kiểm tra kết nối cơ sở dữ liệu
+docker-compose exec postgres psql -U mcphub -d mcphub
+
+# Khởi động lại một service cụ thể
+docker-compose restart mcphub
+
+# Build lại và khởi động lại
+docker-compose up --build -d
+```
+
+### Tối ưu hiệu năng
+
+```yaml
+services:
+  mcphub:
+    # ... cấu hình khác
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+```
+
+Thiết lập Docker này cung cấp môi trường container hóa hoàn chỉnh cho MCPHub với cấu hình cho cả môi trường phát triển lẫn production.

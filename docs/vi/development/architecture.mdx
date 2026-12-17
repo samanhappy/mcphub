@@ -1,0 +1,130 @@
+---
+title: 'Kiến trúc'
+description: 'Cách MCPHub được tổ chức khi chạy'
+---
+
+Trang này mô tả các thành phần thực tế của MCPHub hiện nay. Những gì không được liệt kê ở đây đều chưa được triển khai — không có Redis tích hợp sẵn, không có Prometheus exporter, không có máy chủ WebSocket và không có trình tải plugin.
+
+## Mô hình tiến trình
+
+MCPHub chạy dưới dạng một tiến trình Node.js (Express) duy nhất. Điểm vào là `src/index.ts`, giao việc cho `AppServer` trong [src/server.ts](src/server.ts). `AppServer` chịu trách nhiệm:
+
+1. Khởi tạo i18n (`src/utils/i18n.ts`).
+2. Khởi tạo người dùng quản trị mặc định (`src/models/User.ts:initializeDefaultUser`).
+3. Khởi tạo tùy chọn **OAuth client provider cho upstream MCP** (`src/services/oauthService.ts`) và tùy chọn **máy chủ ủy quyền OAuth của MCPHub** (`src/services/oauthServerService.ts`).
+4. Nối các middleware (`src/middlewares/index.ts`) và các HTTP route (`src/routes/index.ts`).
+5. Khởi chạy / kết nối tất cả máy chủ MCP upstream đang bật thông qua `initUpstreamServers()` trong `src/services/mcpService.ts`.
+6. Gắn các route MCP SSE / streamable-HTTP (`/mcp/:group`, `/sse/:group`, và các biến thể theo người dùng `/:user/mcp/...`, `/:user/sse/...`).
+7. Phục vụ frontend đã build từ `frontend/dist/` (trừ khi `DISABLE_WEB=true`).
+
+Việc tắt được xử lý trong `AppServer.shutdown()`: dừng máy chủ HTTP, đóng toàn bộ MCP client upstream, rồi đóng connection pool của cơ sở dữ liệu nếu Database Mode đang bật.
+
+## Các thư mục cấp cao nhất
+
+| Đường dẫn | Mục đích |
+| ---- | ------- |
+| `src/server.ts` | lớp `AppServer` — vòng đời tiến trình, đăng ký các route MCP. |
+| `src/index.ts` | Điểm vào CLI, tạo và khởi động `AppServer`. |
+| `src/routes/index.ts` / `src/routes/serverRoutes.ts` | Định nghĩa các HTTP route; `serverRoutes.ts` chứa các route PATCH cấu hình máy chủ, được gắn sau router API chính. |
+| `src/middlewares/` | Xác thực (`auth.ts`), ngữ cảnh người dùng (`userContext.ts`), i18n, các middleware chung. |
+| `src/controllers/` | Mỗi tài nguyên một controller (máy chủ, nhóm, người dùng, công cụ, prompt, tài nguyên, nhật ký, hoạt động, OAuth, bearer key, template, Market, cloud, registry, tải lên MCPB, health, cấu hình). |
+| `src/services/` | Các service nghiệp vụ chạy lâu dài — xem bảng bên dưới. |
+| `src/dao/` | Lớp truy cập dữ liệu với backend dạng tệp (mặc định) và backend DB dựa trên TypeORM (`*DaoDbImpl.ts`). Factory trong `src/dao/DaoFactory.ts` chọn bản triển khai. |
+| `src/db/` | TypeORM `DataSource`, entity (`src/db/entities/`), repository, subscriber. Chỉ được tải ở Database Mode. |
+| `src/models/` | Các model nhẹ trong bộ nhớ (ví dụ `User`, `OAuth`) bọc lớp DAO cho tiện dùng. |
+| `src/clients/` | Các lớp bọc MCP client upstream (stdio / SSE / streamable-http / OpenAPI). |
+| `src/types/` | Các kiểu TypeScript dùng chung — hãy bắt đầu từ đây khi tìm schema cấu hình. |
+| `src/utils/` | Các hàm tiện ích: giới hạn tốc độ, JWT, hàm hỗ trợ vector, di chuyển tệp, phân tích bearer token, v.v. |
+| `src/betterAuth.ts` | Tích hợp [Better Auth](https://better-auth.com/) tùy chọn (OAuth GitHub/Google). |
+| `frontend/` | Bảng điều khiển Vite + React. Giao tiếp với API qua `/api`. Khi phát triển, `frontend/vite.config.ts` proxy tới `http://localhost:3000`. |
+
+## Lớp service
+
+Các service trong `src/services/` là lớp nghiệp vụ cốt lõi. Những thành phần đáng chú ý:
+
+| Service | Trách nhiệm |
+| ------- | -------------- |
+| `mcpService.ts` | Vòng đời của tất cả MCP client upstream (kết nối, kết nối lại, cache khả năng, registry công cụ/prompt/tài nguyên). |
+| `fileStaging/` | Hỗ trợ tệp staging tùy chọn cho máy chủ stdio: cwd con theo từng principal, ghi lại `mcpfile://`, output lease, sổ cái tệp/DB, token tải xuống dùng một lần. |
+| `sseService.ts` | Xử lý các HTTP request trên `/sse/*` và `/mcp/*` và proxy chúng tới đúng client upstream / nhóm / smart route. |
+| `smartRoutingService.ts` | Khám phá công cụ dựa trên tìm kiếm vector. Yêu cầu Postgres + pgvector và một embedding endpoint tương thích OpenAI. |
+| `vectorSearchService.ts` | Kho embedding và tìm kiếm tương đồng phục vụ Smart Routing. |
+| `oauthService.ts` | Đóng vai trò **OAuth client** đối với các máy chủ MCP upstream yêu cầu OAuth. |
+| `oauthServerService.ts` | Đóng vai trò **máy chủ ủy quyền OAuth** cho các MCP client phía downstream (dùng `@node-oauth/oauth2-server`). |
+| `betterAuthConfig.ts` + `src/betterAuth.ts` | Lớp đăng nhập mạng xã hội tùy chọn; được gắn tại `${basePath}${betterAuthConfig.basePath}` (mặc định `/api/auth/better`). |
+| `activityLoggingService.ts` | Ghi lại các hoạt động request/response. Lưu vào bảng `mcphub_activity`; chỉ hoạt động ở Database Mode. |
+| `logService.ts` | Bộ đệm nhật ký trong tiến trình, cung cấp dữ liệu cho `/api/logs` và luồng SSE tại `/api/logs/stream`. |
+| `templateService.ts` | Xuất / nhập snapshot `mcp_settings.json` và template nhóm. |
+| `marketService.ts` / `cloudService.ts` / `registry.ts` | Các danh mục chủ yếu để đọc, được hiển thị trên bảng điều khiển. |
+| `keepAliveService.ts` | Ping định kỳ tùy chọn cho các máy chủ upstream `sse`. |
+
+Market mặc định của bảng điều khiển dùng MCPHub Registry công khai thông qua các route `/api/market/catalog` đã xác thực của Hub. Nó yêu cầu từng trang một và đọc các phương thức cài đặt từ mục được chọn. Các chế độ xem MCPM và MCP Registry chính thức vẫn có sẵn dưới dạng tab trong Market. Public Discovery và CLI discovery dùng danh mục cục bộ của instance.
+
+Quá trình khám phá upstream đi theo `nextCursor` cho công cụ, prompt, tài nguyên và resource template trước khi công bố danh sách gộp. Cursor lặp lại, hơn 100 trang bổ sung hoặc một trang bị lỗi sẽ khiến việc khám phá bị từ chối thay vì công bố danh sách bị cắt cụt. Các danh sách gộp nhiều trang không công bố cache TTL.
+
+## Lớp dữ liệu
+
+MCPHub hỗ trợ hai backend lưu trữ. Lựa chọn được quyết định một lần khi khởi động:
+
+```
+useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL set)
+```
+
+### File Mode (mặc định)
+
+Toàn bộ trạng thái lưu trữ nằm trong `mcp_settings.json` (đường dẫn cấu hình được qua `MCPHUB_SETTING_PATH`). Người dùng, máy chủ, nhóm, cấu hình hệ thống và trạng thái OAuth được đọc/ghi qua các bản triển khai tệp `src/dao/*Dao.ts`. Đây là chế độ triển khai đơn giản nhất và phù hợp cho một instance duy nhất.
+
+### Database Mode
+
+Khi được bật, MCPHub dùng TypeORM với PostgreSQL. Schema được định nghĩa bởi các entity trong `src/db/entities/`:
+
+- `User`, `BearerKey`, `OAuthClient`, `OAuthToken`
+- `Server`, `Group`, `SystemConfig`, `UserConfig`
+- `BuiltinPrompt`, `BuiltinResource`
+- `Activity` — ghi nhật ký request/response (chỉ có dữ liệu ở DB mode).
+- `VectorEmbedding` — bảng dùng pgvector, phục vụ Smart Routing.
+- `FileStagingRef`, `FileStagingToken` — sổ cái tệp staging và token tải xuống dùng một lần (chỉ có dữ liệu khi bật File Staging).
+
+Các bản triển khai chạy với `DB_SYNCHRONIZE=false` cần áp dụng `docs/migrations/0006-file-staging.sql` trước khi bật staging.
+
+DAO factory trong `src/dao/DaoFactory.ts` thay bằng các biến thể `*DaoDbImpl.ts` khi Database Mode bật. Script di chuyển chạy một lần `src/scripts/migrate-to-database.ts` sao chép `mcp_settings.json` hiện có vào cơ sở dữ liệu; hàm hỗ trợ trong `src/utils/migration.ts` chạy cùng quy trình đó ở lần khởi động đầu tiên.
+
+Xem [Cấu hình cơ sở dữ liệu](/vi/configuration/database-configuration) để biết chi tiết cài đặt.
+
+## Đường đi của request
+
+Có bốn nhóm HTTP route, được định nghĩa trong `src/routes/index.ts` và `src/routes/serverRoutes.ts` và do `AppServer` gắn vào:
+
+1. **Endpoint công khai** (không xác thực):
+   - `GET /health`
+   - `GET ${basePath}/config`, `GET ${basePath}/public-config`
+   - `GET ${basePath}/staging/download/:token` — tải xuống tệp staging dùng một lần; token chính là quyền truy cập nên route được gắn bên ngoài middleware xác thực `/api`.
+   - `GET|POST ${basePath}/staging/upload/:token` — trang tải lên qua trình duyệt dùng một lần và endpoint của nó; cùng mô hình quyền truy cập, cũng nằm ngoài `/api`.
+   - Tất cả endpoint `/oauth/*` và `/.well-known/oauth-*` (chính luồng OAuth).
+   - `POST /api/auth/login`, `POST /api/auth/register`.
+2. **API quản lý / bảng điều khiển đã xác thực** dưới `${basePath}/api/*`. Việc xác thực được thực thi bởi `src/middlewares/auth.ts`, chấp nhận (theo thứ tự):
+   - JWT forward-auth từ issuer đã cấu hình, được xác minh với JWKS của nó (`src/services/forwardAuthService.ts`, khi `systemConfig.auth.forwardAuth` được bật). Token từ issuer đó mà xác minh thất bại sẽ bị từ chối, không thử các phương thức bên dưới.
+   - Một bearer key cấp hệ thống đã cấu hình (`/api/auth/keys`) có `accessType` là `all`.
+   - Một access token OAuth do máy chủ ủy quyền của MCPHub cấp (khi được bật).
+   - Cookie phiên Better Auth (khi được bật).
+   - JWT `x-auth-token` do `/api/auth/login` cấp, hoặc cùng giá trị đó trong query `?token=`.
+   - Nếu `systemConfig.routing.skipAuth` là `true`, các lệnh gọi API bảng điều khiển không xác thực sẽ nhận một người dùng `guest` giả lập với quyền quản trị viên.
+3. **Route giao thức truyền tải MCP**: `${basePath}/mcp/:group?`, `${basePath}/sse/:group?`, cùng các biến thể theo người dùng `${basePath}/:user/mcp/...` và `${basePath}/:user/sse/...`. Các route này bị giới hạn tốc độ qua `mcpConnectionRateLimiter` và đi qua `sseUserContextMiddleware` trước khi được `sseService.ts` điều phối. JWT forward-auth được kiểm tra trước, với cùng quy tắc không dự phòng như API bảng điều khiển. Phạm vi của key được thực thi bên trong `sseService.ts`; key cấp người dùng hỗ trợ phạm vi không giới hạn, theo nhóm được phép, hoặc theo máy chủ được phép của endpoint dùng chung, và khôi phục ngữ cảnh người dùng trực tiếp của chủ sở hữu để việc lọc quyền hiển thị nhóm/máy chủ cũng được áp dụng.
+
+4. **Route cho OpenAPI client** dưới `${basePath}/openapi`. Các route này dùng chung xác thực bearer và giới hạn tốc độ của MCP. Route được chọn, quyền hiện tại của principal, các mục loại trừ và chính sách công cụ giới hạn cả đặc tả được tạo ra lẫn việc thực thi. Các route OpenAPI cũ dưới `${basePath}/api` vẫn dùng xác thực của bảng điều khiển.
+
+## Khả năng quan sát
+
+Những gì thực sự có sẵn hiện nay:
+
+- `GET /health` — trạng thái tiến trình, cơ sở dữ liệu và kết nối máy chủ MCP.
+- `GET /api/logs`, `DELETE /api/logs`, `GET /api/logs/stream` (Server-Sent Events của bộ đệm nhật ký trong bộ nhớ).
+- `GET /api/activities*` — truy vấn bảng `mcphub_activity`. **Chỉ ở Database Mode.**
+
+Không có Prometheus exporter, không khởi tạo OpenTelemetry SDK và không có distributed tracing tích hợp sẵn. Nếu cần, hãy thu thập từ `/health`/`/api/logs/stream` hoặc bọc tiến trình ở tầng hạ tầng (sidecar, log shipper, v.v.).
+
+## Frontend
+
+Bảng điều khiển là một ứng dụng Vite + React + Tailwind nằm trong `frontend/`. Sau `pnpm build`, nó được xuất ra `frontend/dist/` và backend phục vụ dưới dạng tệp tĩnh tại `${basePath}/`. Khi phát triển (`pnpm dev`), Vite chạy trên `:5173` và proxy `/api`, `/mcp`, `/sse`, `/oauth`, `/health` tới backend trên `:3000` — xem `frontend/vite.config.ts`.
+
+Frontend dùng cùng JWT / Bearer / phiên Better Auth mà API quản lý yêu cầu; nó không có cơ chế xác thực riêng.

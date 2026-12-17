@@ -1,0 +1,79 @@
+---
+title: 'Kiểm soát truy cập theo vai trò (RBAC)'
+description: 'Quyền mặt phẳng quản trị được ủy quyền với vai trò tùy chỉnh, gán một vai trò duy nhất và thu hồi ngay lập tức'
+tag: 'Enterprise'
+---
+
+<Info>
+  Kiểm soát truy cập theo vai trò (RBAC) có trong **MCPHub Enterprise** (`mcphubx`). Community Edition bao gồm các vai trò tích hợp sẵn `Administrator` và `User` cùng đầy đủ các kiểm soát data plane của MCP (Visibility, User Groups, MCP Groups, Scoped Keys và Tool Policy). Xem [mcphub.app/pricing](https://mcphub.app/pricing) để so sánh các phiên bản và biết chi tiết giấy phép.
+</Info>
+
+## Tổng quan
+
+MCPHub Enterprise bổ sung **Kiểm soát truy cập theo vai trò (RBAC)** lên trên mặt phẳng quản trị của Community, giúp tổ chức ủy quyền các quy trình vận hành an toàn — như quản lý nhóm MCP, duy trì prompt/tài nguyên/skill hoặc xem lại nhật ký kiểm toán — mà không cần cấp toàn bộ đặc quyền Administrator.
+
+Các đảm bảo thiết kế cốt lõi:
+
+- **Mỗi người dùng đúng một vai trò**: Mỗi tài khoản giữ một vai trò được gán duy nhất (`ee_rbac_user_roles` dùng `user_id` làm khóa chính). Không có kế thừa vai trò hay việc gộp quyền ngầm.
+- **Hai vai trò tích hợp sẵn được bảo vệ**: `administrator` nắm mọi khả năng quản trị; `user` giữ nguyên bề mặt tự phục vụ của Community. Không thể sửa hay xóa cả hai vai trò tích hợp sẵn này.
+- **Danh mục quyền có thể ủy quyền cố định**: Vai trò tùy chỉnh chỉ có thể chọn quyền từ danh mục do hệ thống định nghĩa gồm các hành động quản trị an toàn. Các thao tác đặc quyền — gán vai trò/đặc quyền, quản trị người dùng/mật khẩu, Tool Policy, Bearer Key cấp hệ thống, cấu hình SSO/xác thực và thông tin xác thực của người dùng khác — vẫn là thao tác Administrator được bảo vệ.
+- **Tự động áp dụng quyền tiên quyết**: Quyền ghi luôn yêu cầu quyền đọc tương ứng (ví dụ, `group.manage` yêu cầu `group.read`).
+- **Thu hồi tức thì**: Quyền được phân giải theo từng request và không có snapshot cache giữa các request, nên việc thu hồi một quyền hoặc gán lại vai trò có hiệu lực ngay từ HTTP request kế tiếp.
+
+## Mặt phẳng quản trị và data plane
+
+RBAC của Enterprise chỉ điều chỉnh **các thao tác ở mặt phẳng quản trị** (giao diện bảng điều khiển và các endpoint quản trị `/api/*`).
+
+**Phân quyền data plane của MCP** — ai được khám phá hoặc gọi công cụ, prompt và tài nguyên MCP qua `/mcp`, `/sse`, `/openapi/*`, các lệnh gọi công cụ trên bảng điều khiển, Smart Routing và Code Mode — vẫn do các kiểm soát của Community quản lý (Visibility của máy chủ, User Groups, MCP Groups, Key Scopes và Tool Policy). Việc gán một vai trò quản trị tùy chỉnh không bao giờ ngầm cấp quyền thực thi công cụ MCP hay truy cập secret.
+
+## Các module quyền có thể ủy quyền
+
+Vai trò tùy chỉnh có thể kết hợp quyền từ chín module quản trị tại **Hệ thống → Roles** (`/rbac`):
+
+| Module | Hành động có thể ủy quyền | Ghi chú |
+| :--- | :--- | :--- |
+| **Servers** | `server.list`, `server.create`, `server.manage`, `server.config.read` | Giới hạn theo chủ sở hữu: vai trò tùy chỉnh chỉ quản lý được máy chủ của chính mình. Việc sửa máy chủ của chủ sở hữu khác vẫn chỉ dành cho Administrator để bảo vệ secret của upstream. |
+| **MCP Groups** | `group.read`, `group.create`, `group.manage`, `group.manage.all` | Hỗ trợ cả quản lý theo chủ sở hữu (`group.manage`) và giữa các chủ sở hữu (`group.manage.all`). |
+| **Built-in Prompts** | `prompt.list`, `prompt.manage` | Quản lý các prompt tích hợp sẵn của hub. |
+| **Built-in Resources** | `resource.list`, `resource.manage` | Quản lý các tài nguyên tích hợp sẵn của hub. |
+| **Skills** | `skill.list`, `skill.create`, `skill.manage`, `skill.manage.all` | Hỗ trợ quản lý skill theo chủ sở hữu và giữa các chủ sở hữu. |
+| **Market & Directory** | `market.read`, `cloud.read`, `registry.read` | Chỉ duyệt danh mục và thư mục ở chế độ chỉ đọc. |
+| **Audit & Cost** | `audit.read`, `cost.read` | Ủy quyền xem nhật ký kiểm toán chỉ đọc và xuất kiểm toán JSONL/CSV (`audit.read`) mà không cấp quyền dọn dẹp mang tính hủy dữ liệu (`audit.manage`). |
+| **Settings** | `settings.read`, `settings.manage` | Chỉ gồm các cài đặt vận hành được xác định rõ là an toàn; xác thực/SSO, độ tin cậy host/mạng và Tool Policy vẫn chỉ dành cho Administrator. |
+| **Templates** | `template.read`, `template.export`, `template.import` | Xuất và nhập các template cấu hình. |
+
+## Quản lý vai trò và việc gán vai trò
+
+### Tạo vai trò tùy chỉnh
+1. Đăng nhập bằng tài khoản **Administrator** và mở **Hệ thống → Roles** (`/rbac`).
+2. Nhấp **Create Role**, nhập slug duy nhất và tên hiển thị, rồi chọn quyền từ danh mục đã nhóm.
+3. Các quyền đọc tiên quyết được tự động chọn khi bạn chọn một quyền ghi.
+
+### Gán vai trò cho người dùng
+RBAC của Enterprise tích hợp trực tiếp với **Hệ thống → Người dùng** (`/users`):
+- Việc tạo hoặc sửa người dùng gửi vai trò enterprise đã chọn trong một giao dịch nguyên tử duy nhất (`POST /api/users` / `PUT /api/users/:username`).
+- Cờ cũ `isAdmin` được suy ra từ vai trò đã gán và không thể ghi đè trực tiếp qua HTTP (`400 is-admin-read-only`).
+- Mỗi lần tạo, cập nhật, xóa và gán vai trò đều được ghi theo giao dịch vào [Audit Trail](/vi/api-reference/audit) (`ee.rbac.*`).
+
+## Triển khai, migration và khôi phục
+
+### Yêu cầu PostgreSQL và kích hoạt khi khởi động
+RBAC của Enterprise yêu cầu **Database Mode với PostgreSQL** (`DB_URL`). Việc kích hoạt chạy tự động khi khởi động sau khi các bước kiểm tra trước xác minh phiên bản schema và có ít nhất một Administrator đang được bật:
+
+- Với các bản triển khai tiêu chuẩn (`DB_SYNCHRONIZE=true`), các bảng `ee_rbac_*` được khởi tạo và người dùng hiện có được ánh xạ một lần từ cờ `isAdmin` cũ.
+- Với các bản triển khai có `DB_SYNCHRONIZE=false` (như các bản sao đang phục vụ), hãy áp dụng migration idempotent `docs/ee/migrations/0001-rbac.sql` trước khi khởi động dịch vụ.
+
+### Bảo vệ Administrator cuối cùng và khôi phục ngoại tuyến
+API áp dụng một khóa cơ sở dữ liệu tuần tự hóa (`ee_rbac_state FOR UPDATE`) từ chối hạ cấp, vô hiệu hóa hoặc xóa tài khoản Administrator đang bật cuối cùng.
+
+Nếu mọi tài khoản Administrator vô tình bị khóa hoặc bị vô hiệu hóa ở cấp cơ sở dữ liệu, hãy khôi phục một Administrator ngoại tuyến bằng CLI khôi phục có trong MCPHub Enterprise:
+
+```bash
+# Xem trước người dùng đích và trạng thái RBAC hiện tại mà không ghi gì
+DB_URL="postgresql://mcphub:<PASSWORD>@<HOST>:5432/mcphub" \
+  node scripts/ee/recover-rbac-administrator.mjs --user-id <USER_UUID> --dry-run
+
+# Khôi phục vai trò Administrator (thêm --enable nếu tài khoản bị vô hiệu hóa)
+DB_URL="postgresql://mcphub:<PASSWORD>@<HOST>:5432/mcphub" \
+  node scripts/ee/recover-rbac-administrator.mjs --user-id <USER_UUID> --enable --yes
+```

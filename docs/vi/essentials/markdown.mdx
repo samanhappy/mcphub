@@ -1,0 +1,88 @@
+---
+title: 'Cú pháp Markdown'
+description: 'Văn bản, tiêu đề và định dạng trong markdown chuẩn'
+icon: 'text-size'
+---
+
+## Tiêu đề
+
+Thường dùng cho tiêu đề của từng mục.
+
+```md
+## Titles
+```
+
+### Tiêu đề phụ
+
+Thường dùng cho tiêu đề của các mục con.
+
+```md
+### Subtitles
+```
+
+<Tip>
+
+Mỗi **tiêu đề** và **tiêu đề phụ** đều tạo một anchor và xuất hiện trong mục lục ở bên phải.
+
+</Tip>
+
+## Định dạng văn bản
+
+Chúng tôi hỗ trợ hầu hết định dạng markdown. Chỉ cần đặt `**`, `_` hoặc `~` quanh văn bản để định dạng.
+
+| Kiểu          | Cách viết         | Kết quả         |
+| ------------- | ----------------- | --------------- |
+| Đậm           | `**bold**`        | **bold**        |
+| Nghiêng       | `_italic_`        | _italic_        |
+| Gạch ngang    | `~strikethrough~` | ~strikethrough~ |
+
+Bạn có thể kết hợp các kiểu này. Ví dụ, viết `**_bold and italic_**` để có chữ **_bold and italic_**.
+
+Bạn cần dùng HTML để viết chỉ số trên và chỉ số dưới. Tức là đặt `<sup>` hoặc `<sub>` quanh văn bản.
+
+| Cỡ chữ      | Cách viết                | Kết quả                |
+| ----------- | ------------------------ | ---------------------- |
+| Chỉ số trên | `<sup>superscript</sup>` | <sup>superscript</sup> |
+| Chỉ số dưới | `<sub>subscript</sub>`   | <sub>subscript</sub>   |
+
+## Liên kết tới các trang
+
+Bạn có thể thêm liên kết bằng cách dùng `[]()` bao quanh văn bản. Ví dụ, viết `[link to google](https://google.com)` để có [link to google](https://google.com).
+
+Liên kết tới các trang trong tài liệu của bạn cần tính từ thư mục gốc (root-relative), nghĩa là bạn phải ghi đầy đủ đường dẫn thư mục. Ví dụ, `[link to text](/writing-content/text)` liên kết tới trang "Text" trong phần components của chúng tôi.
+
+Các liên kết tương đối như `[link to text](../text)` sẽ mở chậm hơn vì chúng tôi không thể tối ưu chúng dễ dàng.
+
+## Trích dẫn
+
+### Một dòng
+
+Để tạo trích dẫn, thêm `>` vào đầu đoạn văn.
+
+> Dorothy followed her through many of the beautiful rooms in her castle.
+
+```md
+> Dorothy followed her through many of the beautiful rooms in her castle.
+```
+
+### Nhiều dòng
+
+> Dorothy followed her through many of the beautiful rooms in her castle.
+>
+> The Witch bade her clean the pots and kettles and sweep the floor and keep the fire fed with wood.
+
+```md
+> Dorothy followed her through many of the beautiful rooms in her castle.
+>
+> The Witch bade her clean the pots and kettles and sweep the floor and keep the fire fed with wood.
+```
+
+### LaTeX
+
+Mintlify hỗ trợ [LaTeX](https://www.latex-project.org) thông qua component Latex.
+
+<Latex>8 x (vk x H1 - H2) = (0,1)</Latex>
+
+```md
+<Latex>8 x (vk x H1 - H2) = (0,1)</Latex>
+```

@@ -1,0 +1,123 @@
+---
+title: 'Giám sát và khả năng quan sát'
+description: 'Những gì MCPHub cung cấp cho kiểm tra tình trạng, nhật ký và theo dõi hoạt động'
+---
+
+MCPHub cung cấp kiểm tra tình trạng, một endpoint metrics Prometheus tùy chọn, nhật ký và theo dõi hoạt động. OpenTelemetry exporter và pipeline cảnh báo không được đi kèm.
+
+## Health endpoint
+
+`GET /health` — công khai, không cần xác thực.
+
+```bash
+curl http://localhost:3000/health
+```
+
+Phản hồi mẫu:
+
+```json
+{
+  "status": "healthy",
+  "message": "All enabled MCP servers are ready",
+  "servers": { "connected": 3, "disconnected": 0, "total": 3 },
+  "timestamp": "2026-05-18T12:34:56.789Z"
+}
+```
+
+`status` là một trong các giá trị:
+
+| Giá trị | Mã HTTP | Ý nghĩa |
+| ----- | --------- | ------- |
+| `healthy` | `200` | Tất cả máy chủ MCP đang bật đều đã kết nối; cơ sở dữ liệu (nếu bật) hoạt động tốt. |
+| `degraded` | `200` | Một số máy chủ MCP đang bật chưa kết nối, nhưng bản thân MCPHub vẫn hoạt động. |
+| `unhealthy` | `503` | Kiểm tra tình trạng cơ sở dữ liệu thất bại (ở Database Mode) hoặc xảy ra lỗi nội bộ. |
+
+Nhờ vậy `/health` phù hợp làm liveness/readiness probe. Xem `src/controllers/healthController.ts`.
+
+## Metrics Prometheus
+
+Đặt `ENABLE_METRICS=true` để bật `GET /metrics` ở gốc, không phụ thuộc vào `BASE_PATH`. Khi tắt (mặc định), endpoint trả về 404. Đặt `METRICS_TOKEN` để yêu cầu `Authorization: Bearer <token>`; đây là thông tin xác thực chuyên dụng cho việc scrape, không phải bearer key của bảng điều khiển hay MCP. Nếu không đặt biến này, endpoint khi đã bật sẽ công khai. Hãy giới hạn truy cập trong mạng giám sát của bạn hoặc cấu hình token, đặc biệt với các bản triển khai đa tenant.
+
+```yaml
+scrape_configs:
+  - job_name: mcphub
+    static_configs:
+      - targets: ['mcphub:3000']
+    authorization:
+      credentials_file: /etc/prometheus/mcphub-token
+```
+
+| Metric | Nhãn | Ý nghĩa |
+| ------ | ------ | ------- |
+| `mcphub_servers_total` | `status`, `type` | Gauge các định nghĩa máy chủ dùng chung đang bật. Bao gồm `oauth_required` và OpenAPI. Không tính các runtime dùng thông tin xác thực cá nhân. Một máy chủ on-demand đang nhàn rỗi có thể ngắt kết nối mà không có nghĩa là lỗi. |
+| `mcphub_tool_calls_total` | `server`, `status` | Số lệnh gọi công cụ của client đã hoàn tất (`success` hoặc `error`), bao gồm các meta-tool của Smart Routing và các lỗi xảy ra trước khi thực thi. |
+| `mcphub_tool_call_duration_seconds` | `server` | Histogram thời lượng của toàn bộ lệnh gọi, bao gồm chuẩn bị thông tin xác thực, kết nối upstream và thử lại. |
+| `mcphub_active_sessions` | không có | Gauge các phiên giao thức truyền tải có trạng thái của client, không tính HTTP không trạng thái và các ID phiên REST giả lập. |
+| `mcphub_login_audit_drops_total` | `outcome`, `reason` | Bộ đếm theo từng lần thử cho kết quả ghi nhật ký kiểm toán đăng nhập cục bộ: `cap_skip`, `timeout`, `write_error` (tăng theo từng lần thử; các lần thử `success` trước `COMMIT` có thể thành công sau khi phát lại hàng đợi, nên tổng các giá trị này không phải số sự kiện bị mất cuối cùng), và `queue_overflow` (các lần bỏ rõ ràng khi hàng đợi thử lại thành công trong bộ nhớ của mỗi tiến trình đã đầy). |
+
+Các lệnh gọi qua MCP, bảng điều khiển và API công cụ OpenAPI dùng chung phần đo lường. Một lệnh gọi của client chỉ được đếm một lần dù có thử lại nội bộ; cả lỗi bị ném lẫn kết quả `isError` đều được tính là thất bại. Các lệnh gọi không xác định được upstream (bao gồm meta-tool search/describe và lỗi chuẩn bị thông tin xác thực) dùng `server="unknown"`. Các bộ đếm này không bao gồm các lần từ chối xác thực HTTP xảy ra trước tool handler. Không có nhãn nhóm, người dùng, phiên, tên công cụ hay lỗi thô. Phân loại lỗi và OTel exporter nằm ngoài phạm vi triển khai ban đầu này.
+
+Metrics hoạt động mà không cần cơ sở dữ liệu hay ghi nhật ký hoạt động. Mỗi tiến trình sở hữu các bộ đếm riêng, được đặt lại khi khởi động lại; hãy scrape từng bản sao riêng biệt. Các gauge máy chủ/phiên được làm mới tại thời điểm scrape mà không kết nối tới upstream. Chuỗi thời gian của các tên máy chủ đã xóa vẫn còn cho đến khi khởi động lại, vì vậy hãy tránh liên tục tạo tên máy chủ mới.
+
+## Nhật ký trong tiến trình
+
+MCPHub giữ một bộ đệm nhật ký cuốn chiếu trong bộ nhớ (`src/services/logService.ts`), cung cấp dữ liệu cho trình xem nhật ký của bảng điều khiển.
+
+| Phương thức & Đường dẫn | Mô tả |
+| ------------- | ----------- |
+| `GET /api/logs` | Trả về các mục nhật ký trong bộ đệm dưới dạng JSON. |
+| `DELETE /api/logs` | Xóa bộ đệm. |
+| `GET /api/logs/stream` | Luồng Server-Sent Events gồm các mục nhật ký mới ngay khi chúng được tạo ra. |
+
+Luồng phát một dòng `data:` cho mỗi sự kiện, bao gồm snapshot ban đầu `{ "type": "initial", "logs": [...] }`. Cả ba endpoint đều yêu cầu quản trị viên đã xác thực (JWT của bảng điều khiển, bearer key có `accessType: all`, token OAuth hoặc phiên Better Auth).
+
+Bộ đệm chỉ nằm trong từng tiến trình. Với các bản triển khai nhiều instance, hãy chuyển `stdout` tới hệ thống tổng hợp nhật ký của bạn thay vì dựa vào endpoint này.
+
+## Nhật ký hoạt động (Database Mode)
+
+Ở chế độ PostgreSQL (xem [Cấu hình cơ sở dữ liệu](/vi/configuration/database-configuration)), MCPHub ghi lại các lệnh gọi công cụ vào bảng `activities`. Quản trị viên có thể đọc toàn bộ hoạt động đã ghi và chạy dọn dẹp. Người dùng đã đăng nhập có thể mở **Hoạt động của tôi** để xem các lệnh gọi mới gắn với tài khoản của mình, kể cả các lệnh gọi thực hiện bằng key cá nhân. Danh sách, thống kê và tùy chọn lọc đều giới hạn trong tài khoản đó. Trang chi tiết bao gồm input và output đã lưu, và trả về 404 với các bản ghi nằm ngoài tài khoản đó. Các bản ghi cũ không có ID tài khoản chỉ hiển thị với quản trị viên. Các quy tắc lưu trữ payload hiện có vẫn được áp dụng.
+
+Trước khi nâng cấp PostgreSQL với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0013-activity-ownership.sql`.
+
+| Phương thức & Đường dẫn | Mô tả |
+| ------------- | ----------- |
+| `GET /api/activities/available` | Trả về `{ available: true }` khi ghi nhật ký hoạt động đang bật (Database Mode). |
+| `GET /api/activities` | Danh sách hoạt động có phân trang. Query: `page`, `limit`, `server`, `tool`, `status` (`success`/`error`), `group`, `keyId`, `keyName`, `startDate`, `endDate`. |
+| `GET /api/activities/stats` | Thống kê tổng hợp với cùng các bộ lọc. |
+| `GET /api/activities/filters` | Các giá trị riêng biệt cho danh sách thả xuống của bộ lọc. |
+| `GET /api/activities/:id` | Bản ghi đầy đủ gồm input của request và output của response. |
+| `DELETE /api/activities/cleanup` | Xóa các hoạt động cũ hơn `daysOld` ngày (số nguyên dương, mặc định `30`). Mọi giá trị khác, hoặc giá trị lùi về trước năm 1, sẽ trả về `400`. |
+
+Ở File Mode, endpoint kiểm tra khả dụng báo `available: false` và bảng điều khiển ẩn trang Hoạt động (Activity).
+
+## Nhật ký kiểm toán cấu hình (chế độ PostgreSQL)
+
+Ở Database Mode dùng PostgreSQL, MCPHub ghi lại các thay đổi cấu hình quản trị và quyền truy cập vào bảng `audit_events`. File Mode không hỗ trợ ghi nhật ký kiểm toán, và `GET /api/audit/available` xác minh cả chế độ PostgreSQL lẫn việc bảng `audit_events` tồn tại (trả về `{ available: false }` kèm cảnh báo vận hành nếu thiếu, nhờ đó các bản triển khai `DB_SYNCHRONIZE=false` chưa migrate vẫn ẩn màn hình Audit mà không chặn đăng nhập).
+
+Mỗi thay đổi cấu hình được bao phủ sẽ chạy cùng với thao tác insert `audit_events` của nó trong một giao dịch cơ sở dữ liệu (cả với PostgreSQL một nút lẫn bản triển khai có replica). Nếu việc ghi dòng kiểm toán thất bại, thay đổi cấu hình bị rollback và các tác động phụ của runtime sau commit (như MCP client kết nối lại hoặc phát thông báo thay đổi danh sách) bị bỏ qua. Các request thay đổi cấu hình bị từ chối hoặc không hợp lệ (`4xx`/`5xx`) không ghi dòng kiểm toán.
+
+- **Các hành động được bao phủ**: Tạo/cập nhật/xóa/bật tắt máy chủ, chỉnh sửa staging, và các thay đổi cấu hình công cụ, prompt, tài nguyên; tạo/cập nhật/xóa nhóm, gán máy chủ vào nhóm và chính sách công cụ theo từng nhóm; nhập template; tạo/cập nhật/đặt lại/xóa bearer key; cấp hoặc thu hồi vai trò quản trị của người dùng; các cập nhật `PUT /api/system-config`; và các lần thử đăng nhập bằng tên người dùng/mật khẩu cục bộ đã được đánh giá qua `POST /api/auth/login` (nỗ lực tối đa, tạo **tối đa một** sự kiện kiểm toán cho mỗi quyết định về thông tin xác thực đã đánh giá — các lần từ chối trước xác thực như lỗi xác thực dữ liệu `400`, giới hạn tốc độ `429` và phản hồi `403` khi tắt đăng nhập bằng mật khẩu nằm ngoài phạm vi này; `auth.login.success` sau khi cấp JWT dùng `user.username` đã được xác minh, còn `auth.login.failure` khi bị từ chối `401` hoặc lỗi tra cứu người dùng dùng `actorUsername: "anonymous"` với `targetId` là tên người dùng của tài khoản khớp hoặc giá trị cố định `"unknown"` cho các lần thử không khớp/lỗi tra cứu, để thông tin xác thực gõ sai không bao giờ được lưu, và `detail.reason` phân biệt các dòng sentinel `"unknown"` với người dùng thật sự có tên `"unknown"`; việc ghi kiểm toán đăng nhập lấy `occurredAt` tại thời điểm quyết định đăng nhập và chạy ngoài giao dịch của request qua một connection pool riêng có giới hạn (tối đa `2` kết nối để các lần ghi kiểm toán bị kẹt không bao giờ làm cạn các pool request nhỏ theo `DB_POOL_SIZE`), trong đó một request đăng nhập đã đánh giá có thể chờ tới hạn `2000ms` với giới hạn `2` lần ghi đồng thời cho mỗi tiến trình mà không bao giờ từ chối hay giữ lại token khi kiểm toán lỗi/hết thời gian: các sự kiện `failure` bị bỏ ngay với bộ đếm theo từng lần thử, còn các sự kiện `success` bị bỏ qua do chạm giới hạn hoặc lỗi/hết thời gian trước khi `COMMIT` được gửi sẽ thử lại qua một hàng đợi trong bộ nhớ có giới hạn của mỗi tiến trình (tối đa `100` mục, `queue_overflow` được đếm khi tràn) — khi `COMMIT` đã được gửi, các kết quả không xác định không bao giờ thử lại).
+- **Chỉ lưu metadata nằm trong danh sách cho phép**: Các bản ghi lưu danh tính người thực hiện (`actorUsername`, `actorVia`, `actorKeyId` cho xác thực bearer), `action`, `targetType`, `targetId`, `ip`, `requestId`, cùng tên trường hoặc số lượng vô hướng nằm trong danh sách cho phép (`changedFields`, `detail`). Nội dung request, secret, mật khẩu, bearer token, biến môi trường, khóa/giá trị header và các bản diff tùy ý không bao giờ được lưu.
+- **Thời gian lưu giữ**: Cấu hình `audit.retentionDays` (`1`–`3650`, mặc định `365`) tại **Cài đặt → Chung & Giao diện → Cài đặt Hệ thống** hoặc qua `PUT /api/system-config`. Việc dọn dẹp theo thời hạn lưu giữ chạy nền, điều phối giữa các bản sao bằng PostgreSQL advisory lock, và quản trị viên cũng có thể kích hoạt dọn dẹp thủ công qua `DELETE /api/audit/cleanup`.
+- **Migration schema thủ công (`DB_SYNCHRONIZE=false`)**: Áp dụng `docs/migrations/0016-audit-events.sql` trước khi nâng cấp.
+
+| Phương thức & Đường dẫn | Mô tả |
+| ------------- | ----------- |
+| `GET /api/audit/available` | Yêu cầu `audit.read` (quản trị viên hoặc được ủy quyền); xác minh Database Mode PostgreSQL và bảng `audit_events` tồn tại. |
+| `GET /api/audit` | Yêu cầu `audit.read` (quản trị viên hoặc được ủy quyền); các sự kiện kiểm toán phân trang theo keyset (`limit`, `cursor`, `actor`, `actionPrefix`, `targetType`, `targetId`, `startDate`, `endDate`). |
+| `GET /api/audit/export` | Yêu cầu `audit.export` (quản trị viên hoặc được ủy quyền); xuất JSONL hoặc CSV có giới hạn (có escape chống chèn công thức bảng tính) với cùng các bộ lọc. |
+| `DELETE /api/audit/cleanup` | Yêu cầu `audit.manage` (quản trị viên hoặc được ủy quyền); xóa các sự kiện kiểm toán cũ hơn ngưỡng đã cấu hình hoặc tham số query `days` tùy chọn (`1`–`3650`), trả về `409` (`skipped: true`) nếu một worker khác đang giữ khóa dọn dẹp. |
+
+Xem [tài liệu tham khảo Audit API](/vi/api-reference/audit) để biết schema của request và response.
+
+## Metrics cấp tiến trình
+
+Bảng điều khiển hiển thị các thống kê kết nối máy chủ cơ bản từ `getServerConnectionStats()` (cũng được nhúng trong `/health`). Để xuất các metrics tiến trình phong phú hơn:
+
+- Dùng bất kỳ APM agent Node.js nào tự động bọc `http`/`express`.
+- Hoặc scrape `/health` và `/api/activities/stats` từ nền tảng giám sát của bạn.
+
+## Xem thêm
+
+- [Cấu hình cơ sở dữ liệu](/vi/configuration/database-configuration) — bật PostgreSQL để mở khóa ghi nhật ký hoạt động.
+- [Xác thực và bảo mật](/vi/features/authentication) — cách API quản lý và xác thực bằng bearer key hoạt động.
