@@ -552,13 +552,20 @@ export function readSkillSnapshotById(id: string): Snapshot | undefined {
   return readSnapshot(prepareStore(), id);
 }
 
-export function readSkillPreview(id: string, path: string): SkillPreview | undefined {
+export function readSkillPreview(
+  id: string,
+  path: string,
+  revision?: number,
+): SkillPreview | undefined {
   validateSkillPath(path);
-  const snapshot = readSnapshot(prepareStore(), id);
+  const root = prepareStore();
+  const retained = revision === undefined ? undefined : readRetainedRevision(root, id, revision);
+  if (revision !== undefined && !retained) return;
+  const snapshot = retained?.snapshot ?? readSnapshot(root, id);
   const file = snapshot?.skill.files.find((entry) => entry.path === path);
   if (!snapshot || !file) return;
   if (file.size > MAX_SKILL_PREVIEW_BYTES) return { kind: 'too-large' };
-  const content = readSkillFile(snapshot, file.uri);
+  const content = readSkillFile(snapshot, file.uri, retained?.directory);
   if (!content) return;
   if ('text' in content) return { kind: 'text', text: content.text };
   if (content.mimeType === 'image/png' || content.mimeType === 'image/jpeg') {
@@ -724,6 +731,36 @@ export function listSkillRevisions(id: string): SkillRevision[] | undefined {
   return revisions;
 }
 
+/** A retained revision of the live Skill `id`, or undefined when there is none. */
+function readRetainedRevision(
+  root: string,
+  id: string,
+  revision: number,
+): { snapshot: Snapshot; directory: string } | undefined {
+  if (!Number.isSafeInteger(revision) || !revisionNumberPattern.test(String(revision))) return;
+  const live = readSnapshot(root, id);
+  if (!live) return;
+  const directory = containedPath(revisionRoot(root, id), String(revision));
+  const snapshot = readMetadataAt(directory);
+  if (snapshot?.skill.id !== id || snapshot.skill.name !== live.skill.name) return;
+  return { snapshot, directory };
+}
+
+/** A retained revision's description and file list, for previewing it before a restore. */
+export function readSkillRevision(
+  id: string,
+  revision: number,
+): (SkillRevision & Pick<HostedSkill, 'description' | 'files'>) | undefined {
+  const retained = readRetainedRevision(prepareStore(), id, revision);
+  if (!retained) return;
+  const { skill } = retained.snapshot;
+  return {
+    ...describeRevision(retained.snapshot, revision, false),
+    description: skill.description,
+    files: skill.files,
+  };
+}
+
 /**
  * Makes a retained revision live again by writing its files as a new revision, so manifests and
  * reads always serve exactly one current snapshot. Publication and source stay as they are.
@@ -737,14 +774,9 @@ export function restoreSkillRevision(
   const live = readSnapshot(root, id);
   if (!live) return;
   checkExpectedVersion(live, options.expectedVersion);
-  if (!Number.isSafeInteger(revision) || !revisionNumberPattern.test(String(revision))) {
-    throw new SkillRevisionNotFound('Skill revision not found');
-  }
-  const directory = containedPath(revisionRoot(root, id), String(revision));
-  const stored = readMetadataAt(directory);
-  if (stored?.skill.id !== id || stored.skill.name !== live.skill.name) {
-    throw new SkillRevisionNotFound('Skill revision not found');
-  }
+  const retained = readRetainedRevision(root, id, revision);
+  if (!retained) throw new SkillRevisionNotFound('Skill revision not found');
+  const { snapshot: stored, directory } = retained;
   const files = readSnapshotFiles(directory, stored);
   if (!files) throw new Error(`Revision ${revision} of Skill ${id} is damaged`);
   const { skill, revisionCreated } = replaceSkillSnapshot(root, live, live.skill.source, files, {
@@ -982,12 +1014,12 @@ export function listSkillDirectory(
   return Array.from(children.values()).sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
 }
 
-export function readSkillFile(snapshot: Snapshot, uri: string) {
+export function readSkillFile(snapshot: Snapshot, uri: string, base?: string) {
   const file = snapshot.skill.files.find((file) => file.uri === uri);
   if (!file) return;
   const { path, size, digest } = file;
   validateSkillPath(path);
-  let directory = containedPath(storePath(), snapshot.skill.name);
+  let directory = base ?? containedPath(storePath(), snapshot.skill.name);
   if (!fileStat(directory)?.isDirectory()) return;
   const parts = path.split('/');
   const filename = parts.pop()!;

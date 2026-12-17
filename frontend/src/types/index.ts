@@ -1155,7 +1155,8 @@ export type AuditTargetType =
   | 'bearer_key'
   | 'user'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

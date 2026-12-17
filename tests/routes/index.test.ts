@@ -245,6 +245,8 @@ jest.mock('../../src/controllers/hostedSkillController.js', () => ({
   deleteHostedSkill: routeHandler,
   listHostedSkillRevisions: routeHandler,
   restoreHostedSkillRevision: routeHandler,
+  getHostedSkillRevision: routeHandler,
+  previewHostedSkillRevisionFile: routeHandler,
 }));
 
 jest.mock('../../src/controllers/templateController.js', () => ({

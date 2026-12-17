@@ -63,7 +63,7 @@
     "installCount": "Lượt cài đặt: {{formatted}}",
     "title": "Kỹ năng",
     "import": "Nhập kỹ năng",
-    "replaceHelp": "Nhập một Skill trùng tên với Skill bạn có thể chỉnh sửa sẽ thay thế nó ngay lập tức, kể cả nội dung đã công bố. Các tệp không có trong lần nhập mới sẽ bị xóa. Cài đặt công bố được giữ nguyên.",
+    "replaceHelp": "Nhập một Skill trùng tên với Skill bạn có thể chỉnh sửa sẽ thay thế nó ngay lập tức, kể cả nội dung đã công bố. Các tệp không có trong lần nhập mới sẽ bị xóa. Cài đặt công bố được giữ nguyên. Phiên bản bị thay thế được giữ trong lịch sử.",
     "source": "Nguồn",
     "directory": "Thư mục cục bộ",
     "archive": "Tệp zip",
@@ -77,7 +77,28 @@
     "global": "Điểm cuối toàn cục",
     "requestFailed": "Yêu cầu kỹ năng thất bại.",
     "invalidDirectory": "Chọn một thư mục có tối đa 512 tệp và 16 MiB.",
-    "removeConfirm": "Xóa {{name}} cùng các tệp của kỹ năng này?"
+    "removeConfirm": "Xóa {{name}} cùng các tệp của kỹ năng này?",
+    "history": "Lịch sử",
+    "historyTitle": "Lịch sử phiên bản",
+    "historyHelp": "MCPHub giữ 10 phiên bản bị thay thế gần nhất của Skill này. Khi khôi phục, phiên bản đó trở lại thành phiên bản hiện tại; phiên bản bị thay thế vẫn nằm trong lịch sử.",
+    "historyEmpty": "Chưa có phiên bản trước nào. Khi nhập phiên bản mới của Skill này, phiên bản hiện tại sẽ được giữ ở đây.",
+    "revisionLabel": "Phiên bản {{revision}}",
+    "revisionCurrent": "Hiện tại",
+    "revisionRestoredFrom": "Khôi phục từ {{revision}}",
+    "revisionActorKey": "{{username}} · khóa {{key}}",
+    "revisionUnknownActor": "Không rõ tác giả",
+    "revisionRestore": "Khôi phục",
+    "revisionRestoreConfirm": "Khôi phục phiên bản {{revision}}? Nội dung đã xuất bản sẽ được cập nhật ngay.",
+    "revisionRestored": "Đã khôi phục phiên bản",
+    "revisionConflict": "Skill này đã thay đổi trong lúc bạn đang xem. Hãy xem lịch sử mới nhất rồi thử lại.",
+    "revisionView": "Xem",
+    "revisionViewing": "Đang xem phiên bản {{revision}}",
+    "revisionViewingHelp": "Bản sao chỉ đọc của phiên bản này. Các tệp được đánh dấu bên dưới khác với phiên bản hiện tại.",
+    "revisionBackToCurrent": "Quay lại phiên bản hiện tại",
+    "revisionRestoreThis": "Khôi phục phiên bản này",
+    "revisionFileChanged": "Đã thay đổi",
+    "revisionFileNotCurrent": "Không có trong phiên bản hiện tại",
+    "revisionFilesAdded": "Được thêm sau phiên bản này: {{files}}"
   },
   "app": {
     "title": "Bảng điều khiển MCPHub",
@@ -2051,7 +2072,8 @@
       "bearer_key": "Khóa Bearer",
       "user": "Người dùng",
       "system_config": "Cấu hình hệ thống",
-      "template": "Mẫu"
+      "template": "Mẫu",
+      "skill": "Skill"
     },
     "columns": {
       "timestamp": "Thời gian",
