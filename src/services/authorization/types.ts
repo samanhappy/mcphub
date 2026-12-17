@@ -94,7 +94,6 @@ export type AuthorizationAction =
   | 'settings.read'
   | 'cost.read'
   | 'market.read'
-  | 'cloud.read'
   | 'registry.read'
   // Governance, security & audit
   | 'policy.read'
@@ -125,8 +124,7 @@ export type AuthorizationAction =
   | 'system.config.read'
   | 'system.config.manage'
   | 'system.config.export'
-  | 'settings.safe.manage'
-  | 'cloud.tool.invoke';
+  | 'settings.safe.manage';
 
 export type AuthorizationResourceType =
   | 'system'

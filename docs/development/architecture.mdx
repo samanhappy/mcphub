@@ -27,7 +27,7 @@ Shutdown is handled in `AppServer.shutdown()`: stop the HTTP server, close all u
 | `src/index.ts` | CLI entrypoint that constructs and starts `AppServer`. |
 | `src/routes/index.ts` / `src/routes/serverRoutes.ts` | HTTP route definitions; `serverRoutes.ts` holds the server-config PATCH routes mounted after the main API router. |
 | `src/middlewares/` | Auth (`auth.ts`), user context (`userContext.ts`), i18n, common middleware. |
-| `src/controllers/` | One controller per resource (servers, groups, users, tools, prompts, resources, logs, activities, OAuth, bearer keys, templates, market, cloud, registry, MCPB upload, health, config). |
+| `src/controllers/` | One controller per resource (servers, groups, users, tools, prompts, resources, logs, activities, OAuth, bearer keys, templates, market, registry, MCPB upload, health, config). |
 | `src/services/` | Long-lived domain services — see the table below. |
 | `src/dao/` | Data access layer with a file backend (default) and a TypeORM-based DB backend (`*DaoDbImpl.ts`). The factory in `src/dao/DaoFactory.ts` selects the implementation. |
 | `src/db/` | TypeORM `DataSource`, entities (`src/db/entities/`), repositories, subscribers. Loaded only in database mode. |
@@ -55,7 +55,7 @@ The services in `src/services/` are the core domain layer. Notable members:
 | `activityLoggingService.ts` | Records request/response activities. Persists to the `mcphub_activity` table; only active in database mode. |
 | `logService.ts` | In-process log buffer that powers `/api/logs` and the SSE stream at `/api/logs/stream`. |
 | `templateService.ts` | Export / import of `mcp_settings.json` snapshots and group templates. |
-| `marketService.ts` / `cloudService.ts` / `registry.ts` | Read-mostly catalogs surfaced by the dashboard. |
+| `marketService.ts` / `registry.ts` | Read-mostly catalogs surfaced by the dashboard. |
 | `keepAliveService.ts` | Optional periodic ping for `sse` upstream servers. |
 
 The dashboard's default Market uses the public MCPHub Registry via the Hub's authenticated `/api/market/catalog` routes. It requests one page at a time and reads installation methods from the selected entry. The MCPM and official MCP Registry views remain available as Market tabs. Public Discovery and CLI discovery use the instance's local catalog.

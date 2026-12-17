@@ -27,7 +27,7 @@ Việc tắt được xử lý trong `AppServer.shutdown()`: dừng máy chủ H
 | `src/index.ts` | Điểm vào CLI, tạo và khởi động `AppServer`. |
 | `src/routes/index.ts` / `src/routes/serverRoutes.ts` | Định nghĩa các HTTP route; `serverRoutes.ts` chứa các route PATCH cấu hình máy chủ, được gắn sau router API chính. |
 | `src/middlewares/` | Xác thực (`auth.ts`), ngữ cảnh người dùng (`userContext.ts`), i18n, các middleware chung. |
-| `src/controllers/` | Mỗi tài nguyên một controller (máy chủ, nhóm, người dùng, công cụ, prompt, tài nguyên, nhật ký, hoạt động, OAuth, bearer key, template, Market, cloud, registry, tải lên MCPB, health, cấu hình). |
+| `src/controllers/` | Mỗi tài nguyên một controller (máy chủ, nhóm, người dùng, công cụ, prompt, tài nguyên, nhật ký, hoạt động, OAuth, bearer key, template, Market, registry, tải lên MCPB, health, cấu hình). |
 | `src/services/` | Các service nghiệp vụ chạy lâu dài — xem bảng bên dưới. |
 | `src/dao/` | Lớp truy cập dữ liệu với backend dạng tệp (mặc định) và backend DB dựa trên TypeORM (`*DaoDbImpl.ts`). Factory trong `src/dao/DaoFactory.ts` chọn bản triển khai. |
 | `src/db/` | TypeORM `DataSource`, entity (`src/db/entities/`), repository, subscriber. Chỉ được tải ở Database Mode. |
@@ -55,7 +55,7 @@ Các service trong `src/services/` là lớp nghiệp vụ cốt lõi. Những t
 | `activityLoggingService.ts` | Ghi lại các hoạt động request/response. Lưu vào bảng `mcphub_activity`; chỉ hoạt động ở Database Mode. |
 | `logService.ts` | Bộ đệm nhật ký trong tiến trình, cung cấp dữ liệu cho `/api/logs` và luồng SSE tại `/api/logs/stream`. |
 | `templateService.ts` | Xuất / nhập snapshot `mcp_settings.json` và template nhóm. |
-| `marketService.ts` / `cloudService.ts` / `registry.ts` | Các danh mục chủ yếu để đọc, được hiển thị trên bảng điều khiển. |
+| `marketService.ts` / `registry.ts` | Các danh mục chủ yếu để đọc, được hiển thị trên bảng điều khiển. |
 | `keepAliveService.ts` | Ping định kỳ tùy chọn cho các máy chủ upstream `sse`. |
 
 Market mặc định của bảng điều khiển dùng MCPHub Registry công khai thông qua các route `/api/market/catalog` đã xác thực của Hub. Nó yêu cầu từng trang một và đọc các phương thức cài đặt từ mục được chọn. Các chế độ xem MCPM và MCP Registry chính thức vẫn có sẵn dưới dạng tab trong Market. Public Discovery và CLI discovery dùng danh mục cục bộ của instance.

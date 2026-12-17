@@ -59,7 +59,7 @@ export const canViewGroups = (user: NavigationUser, capabilities?: CapabilityMap
 export const canViewMarket = (user: NavigationUser, capabilities?: CapabilityMap | null): boolean =>
   Boolean(user) &&
   (Boolean(user?.isAdmin) ||
-    anyCapability(capabilities, ['market.read', 'cloud.read', 'registry.read']));
+    anyCapability(capabilities, ['market.read', 'registry.read']));
 
 export const canViewPrompts = (user: NavigationUser, capabilities?: CapabilityMap | null): boolean =>
   Boolean(user) && (Boolean(user?.isAdmin) || anyCapability(capabilities, ['prompt.list']));
