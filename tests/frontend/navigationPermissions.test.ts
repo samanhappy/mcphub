@@ -113,14 +113,13 @@ describe('navigationPermissions', () => {
       expect(canViewMarket({ isAdmin: false }, null)).toBe(true);
     });
 
-    it('opens the market for any of the three catalogs it browses', () => {
-      for (const action of ['market.read', 'cloud.read', 'registry.read']) {
+    it('opens the market for any of the catalogs it browses', () => {
+      for (const action of ['market.read', 'registry.read']) {
         expect(canViewMarket({ isAdmin: false }, allow([action]))).toBe(true);
       }
       expect(
         canViewMarket({ isAdmin: false }, {
           'market.read': 'deny',
-          'cloud.read': 'deny',
           'registry.read': 'deny',
         } as CapabilityMap),
       ).toBe(false);

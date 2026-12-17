@@ -121,6 +121,27 @@ describe('serverFormUi helpers', () => {
       });
     });
 
+    it('marks runtime configured for a stdio server with a file staging adapter', () => {
+      expect(
+        getServerFormConfiguredTabs({
+          formData: createBaseForm({
+            staging: { adapter: 'ssh' },
+          }),
+          serverType: 'stdio',
+        }),
+      ).toEqual({ connection: false, auth: false, access: false, runtime: true });
+
+      expect(
+        getServerFormConfiguredTabs({
+          formData: createBaseForm({
+            type: 'streamable-http',
+            staging: { adapter: 'ssh' },
+          }),
+          serverType: 'streamable-http',
+        }),
+      ).toEqual({ connection: false, auth: false, access: false, runtime: false });
+    });
+
     it('marks openapi auth configured when security, specSecurity, cookieSession, or passthroughHeaders are set', () => {
       const formData = createBaseForm({
         type: 'openapi',

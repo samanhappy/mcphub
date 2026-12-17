@@ -79,6 +79,8 @@ for (const [basePath, authPath] of [
       basePath: `${basePath}${authPath}`,
       secret: 'oidc-integration-test-secret-at-least-32-characters',
       plugins: hubAuth.options.plugins,
+      // Match database-backed MCPHub sessions instead of the SDK’s stateless cookie cache.
+      session: { cookieCache: { enabled: false } },
     });
     const { startOidcLogin } = await import('../../frontend/src/services/betterAuthClient.ts');
     await startOidcLogin({
@@ -125,6 +127,13 @@ for (const [basePath, authPath] of [
     assert.ok(
       signOut.headers.getSetCookie().some((cookie) => cookie.includes('session_token=; Max-Age=0')),
     );
+    const afterLogout = await auth.handler(
+      new Request(`${origin}${basePath}${authPath}/get-session`, {
+        headers: { cookie: sessionCookies },
+      }),
+    );
+    assert.equal(afterLogout.status, 200);
+    assert.equal(await afterLogout.json(), null);
   } finally {
     globalThis.fetch = nativeFetch;
   }

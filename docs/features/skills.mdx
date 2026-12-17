@@ -5,6 +5,14 @@ description: "Import and publish multi-file Agent Skills on MCPHub endpoints."
 
 Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group endpoint.
 
+## Read Skills from an upstream server
+
+Skills proxying is on by default for Streamable HTTP servers, including existing servers. To disable it, turn off **Runtime & Advanced → Proxy upstream Skills** or set `proxySkills` to `false` in the server JSON. Use automatic protocol negotiation and a shared connection without personal credentials, per-session isolation or forwarded request headers.
+
+Connect to `/mcp/<server-name>` with a modern client that declares `io.modelcontextprotocol/skills`. The upstream must advertise Skills and Resources. The server route forwards `skills/list` and `skills/get` live, without importing a copy. It exposes `resources/directory/read` only when the upstream declares `directoryRead: true`. Group, global and smart routes keep their existing publication rules.
+
+File reads use the authorized server connection. MCPHub searches up to 32 pages of the live Skills catalog and checks the byte length and SHA-256 digest of files in static manifests. Dynamic Skills have no digest guarantee. Their entry file is readable, and supporting files must be available through ordinary resource access.
+
 ## Ownership and visibility
 
 Each Skill stores `owner`, `visibility` (`private`, `group`, or `public`, defaulting to `private`), `sharedWithUsers`, and `sharedWithUserGroups` in its `.mcphub.json` metadata with the same semantics as [per-server visibility](/features/authentication#per-server-visibility). Existing Skills without ownership metadata migrate as `admin`-owned and `private`, preserving their current publication settings.
@@ -43,9 +51,28 @@ A `.zip` import builds the same snapshot as a local folder. When every entry is 
 
 For the TypeScript SDK, create the client with `versionNegotiation: { mode: "auto" }` so it discovers the 2026-07-28 endpoint.
 
+## Revision history
+
+Importing a Skill whose name already exists replaces it in place when you own it or are an administrator. The replaced snapshot is kept as a numbered revision, and MCPHub retains the 10 most recent earlier revisions per Skill. An upload with identical content does not create a revision. If a stored file has gone missing or no longer matches its digest, the same upload writes the files again, still without a new revision. Each revision records when it was created and who created it: the username and authentication method, plus the key ID and name for bearer-key requests. The key itself is never stored.
+
+Skill owners and administrators can open a Skill and choose **History** to see its revisions. **View** opens a read-only copy of a revision, marks the files that differ from the current version, and lets you restore it from there. The same actions are available through the API:
+
+| Request | Result |
+| --- | --- |
+| `GET /api/skills/:id/revisions` | Lists the live revision first, then retained revisions from newest to oldest. |
+| `POST /api/skills/:id/revisions/:revision/restore` | Writes the retained revision as a new latest revision. The Skill keeps its ID, URIs, and publication settings, and the restored revision records `restoredFrom`. |
+| `GET /api/skills/:id/revisions/:revision` | Returns a retained revision's description and file list. |
+| `GET /api/skills/:id/revisions/:revision/file?path=` | Previews one file of a retained revision, with the same limits as the current Skill's file preview. |
+
+To avoid overwriting a change you have not seen, send the `version` you last read as `expectedVersion`: a multipart field on import, or a JSON body field on restore. If the Skill has changed, MCPHub returns `409` with `code: "SKILL_VERSION_CONFLICT"` and the `currentVersion`. Requests without `expectedVersion` behave as before.
+
+When audit logging is enabled, creating, replacing, restoring, and deleting a Skill also record `skill.create`, `skill.replace`, `skill.restore`, and `skill.delete` audit events with target type `skill`. MCPHub writes the event before it changes the Skill's files. If the event cannot be saved, the Skill stays unchanged and the request fails. If the change is refused, for example because of a version conflict, the event is rolled back. Uploads and restores that change no content record no event.
+
+A GitHub or skills.sh Skill also records `source.baseVersion`, the content version of its last remote import. A local upload keeps that value, so you can tell local edits from upstream changes. When a same-source refresh fetches a new commit with identical content, MCPHub updates `commit` and `baseVersion` without creating a revision.
+
 ## Storage and compatibility
 
-Each Skill is stored under `data/skills/<skill-name>/` relative to the MCPHub working directory. The directory contains the original `SKILL.md` and attachments at their original relative paths, plus the reserved `.mcphub.json` catalog metadata file. Include `data/skills/` in backups. In Docker, mount `/app/data` to persist these directories. The catalog supports either settings backend in single-instance self-hosted deployments.
+Each Skill is stored under `data/skills/<skill-name>/` relative to the MCPHub working directory. The directory contains the original `SKILL.md` and attachments at their original relative paths, plus the reserved `.mcphub.json` catalog metadata file. Retained revisions are stored under `data/skills/.revisions/<skill-id>/<revision>/` and are removed when the Skill is deleted. Include `data/skills/` in backups. In Docker, mount `/app/data` to persist these directories. The catalog supports either settings backend in single-instance self-hosted deployments.
 
 On first catalog access, MCPHub migrates preview JSON snapshots from `data/skills/` and `<settings-file>.skills/`, preserving IDs and publication settings. If multiple snapshots share a name, the existing directory or first migrated snapshot keeps the name. MCPHub retains the others as `.conflict` files in their original directory for manual recovery.
 

@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tool } from '@/types';
+import { Tool } from '../../types';
 import {
   ChevronDown,
   ChevronRight,
@@ -9,7 +9,8 @@ import {
   Edit,
   Check,
   Copy,
-} from '@/components/icons/LucideIcons';
+} from '../../components/icons/LucideIcons';
+import { X } from 'lucide-react';
 import {
   callTool,
   ToolCallResult,
@@ -17,35 +18,41 @@ import {
   resetToolDescription,
   updateToolHiddenParams,
   updateToolResultCompression,
-} from '@/services/toolService';
-import { useRuntimeSettings } from '@/hooks/useSettingsData';
-import { useToast } from '@/contexts/ToastContext';
+  updateToolTags,
+} from '../../services/toolService';
+import { useRuntimeSettings } from '../../hooks/useSettingsData';
+import { useToast } from '../../contexts/ToastContext';
 import { Switch } from './ToggleGroup';
 import DynamicForm from './DynamicForm';
 import ToolResult from './ToolResult';
 import ResetDescriptionButton from './ResetDescriptionButton';
 import ToolFileStagingEditor from './ToolFileStagingEditor';
-import { formatTokens } from '@/utils/contextCost';
-import { getToolDescriptionInfo } from '@/utils/toolDescription';
-import { nextHiddenParams } from '@/utils/hiddenParams';
-import type { StagingAdapterValue } from '@/utils/fileStaging';
-import { upstreamToolName } from '@/utils/toolChanges';
+import { formatTokens } from '../../utils/contextCost';
+import { getToolDescriptionInfo } from '../../utils/toolDescription';
+import { nextHiddenParams } from '../../utils/hiddenParams';
+import { isTagCommitKey, normalizeTags, SERVER_TAG_MAX_LENGTH, tagKey } from '../../utils/serverTags';
+import { addToolTag, removeToolTag } from '../../utils/toolTags';
+import type { StagingAdapterValue } from '../../utils/fileStaging';
+import { upstreamToolName } from '../../utils/toolChanges';
 
 interface ToolCardProps {
   server: string;
   tool: Tool;
+  serverTags?: string[];
   /** Discovered since the user last acknowledged this server's tools (#1496). */
   isNew?: boolean;
   readOnly?: boolean;
   isStdioServer?: boolean;
   serverHasStagingAdapter?: boolean;
   serverStagingAdapter?: StagingAdapterValue | undefined;
+  onConfigureServerStaging?: () => void;
   onToggle?: (toolName: string, enabled: boolean) => void;
   onDescriptionUpdate?: (
     toolName: string,
     description: string,
     options?: { restored?: boolean },
   ) => void;
+  onTagsUpdate?: (toolName: string, tags: string[]) => void;
   onFileStagingUpdate?: () => void;
   cost?: number;
 }
@@ -62,13 +69,16 @@ function isEmptyValue(value: any): boolean {
 const ToolCard = ({
   tool,
   server,
+  serverTags = [],
   isNew = false,
   readOnly = false,
   isStdioServer = false,
   serverHasStagingAdapter = false,
   serverStagingAdapter,
+  onConfigureServerStaging,
   onToggle,
   onDescriptionUpdate,
+  onTagsUpdate,
   onFileStagingUpdate,
   cost,
 }: ToolCardProps) => {
@@ -91,6 +101,10 @@ const ToolCard = ({
   const compressionId = useId();
   const [skipCompression, setSkipCompression] = useState(tool.disableResultCompression === true);
   const [isSavingCompression, setIsSavingCompression] = useState(false);
+  const tagInputId = useId();
+  const [toolTags, setToolTags] = useState<string[]>(() => normalizeTags(tool.tags));
+  const [tagDraft, setTagDraft] = useState('');
+  const [isSavingTags, setIsSavingTags] = useState(false);
 
   // Focus the input when editing mode is activated
   useEffect(() => {
@@ -121,6 +135,86 @@ const ToolCard = ({
   useEffect(() => {
     setSkipCompression(tool.disableResultCompression === true);
   }, [server, tool.name, tool.disableResultCompression]);
+
+  useEffect(() => {
+    setToolTags(normalizeTags(tool.tags));
+  }, [server, tool.name, tool.tags]);
+
+  const normalizedServerTags = normalizeTags(serverTags);
+  const serverTagKeys = new Set(normalizedServerTags.map((tag) => tagKey(tag)));
+
+  const persistToolTags = async (nextTags: string[], previousTags: string[]) => {
+    setToolTags(nextTags);
+    setIsSavingTags(true);
+    try {
+      const saveResult = await updateToolTags(server, tool.name, nextTags);
+      if (saveResult.success) {
+        const saved = normalizeTags(saveResult.tags ?? nextTags);
+        setToolTags(saved);
+        onTagsUpdate?.(tool.name, saved);
+      } else {
+        setToolTags(previousTags);
+        showToast(saveResult.error || t('tool.tagsSaveFailed'), 'error');
+      }
+    } catch (error) {
+      console.error('Error updating tool tags', error);
+      setToolTags(previousTags);
+      showToast(t('tool.tagsSaveFailed'), 'error');
+    } finally {
+      setIsSavingTags(false);
+    }
+  };
+
+  const handleAddToolTag = async (rawInput: string) => {
+    if (readOnly || isSavingTags) return;
+    const outcome = addToolTag(toolTags, normalizedServerTags, rawInput);
+    if (outcome.status === 'empty') {
+      setTagDraft('');
+      return;
+    }
+    if (outcome.status === 'too_long') {
+      showToast(t('tool.tagTooLong', { max: SERVER_TAG_MAX_LENGTH }), 'error');
+      return;
+    }
+    if (outcome.status === 'inherited') {
+      showToast(t('tool.tagAlreadyInherited', { tag: outcome.tag }), 'info');
+      setTagDraft('');
+      return;
+    }
+    if (outcome.status === 'duplicate') {
+      setTagDraft('');
+      return;
+    }
+    setTagDraft('');
+    if (outcome.skippedInherited.length > 0) {
+      showToast(t('tool.tagAlreadyInherited', { tag: outcome.skippedInherited[0] }), 'info');
+    }
+    await persistToolTags(outcome.tags, toolTags);
+  };
+
+  const handleRemoveToolTag = async (tagToRemove: string) => {
+    if (readOnly || isSavingTags) return;
+    const nextTags = removeToolTag(toolTags, tagToRemove);
+    await persistToolTags(nextTags, toolTags);
+  };
+
+  const handleTagInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    const isComposing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (isTagCommitKey(event.key, isComposing)) {
+      event.preventDefault();
+      void handleAddToolTag(tagDraft);
+    }
+  };
+
+  const handleTagInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const next = event.target.value;
+    const isComposing = (event.nativeEvent as InputEvent).isComposing === true;
+    if (!isComposing && next.includes(',')) {
+      void handleAddToolTag(next);
+    } else {
+      setTagDraft(next);
+    }
+  };
 
   const handleCompressionChange = async (disabled: boolean) => {
     setIsSavingCompression(true);
@@ -336,6 +430,11 @@ const ToolCard = ({
           {tool.fileStaging?.enabled && (
             <span className="hub-tag accent">{t('tool.fileStagingBadge')}</span>
           )}
+          {toolTags.map((tag) => (
+            <span key={tag} className="hub-tag">
+              {tag}
+            </span>
+          ))}
           <button
             className="hub-icon-btn sm"
             onClick={handleCopyToolName}
@@ -470,6 +569,84 @@ const ToolCard = ({
             </div>
           )}
 
+          {!showRunForm && (!readOnly || normalizedServerTags.length > 0 || toolTags.length > 0) && (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              style={{
+                background: 'var(--hub-bg-2)',
+                borderRadius: 7,
+                padding: '6px 10px',
+                border: '1px solid var(--hub-line)',
+              }}
+            >
+              <label
+                className="hub-sect mr-1 cursor-help"
+                htmlFor={!readOnly ? tagInputId : undefined}
+                title={t('tool.tagsHelp')}
+              >
+                {t('tool.tags')}
+              </label>
+              {normalizedServerTags.map((tag) => (
+                <span
+                  key={`inherited-${tag}`}
+                  className="hub-tag muted inline-flex items-center gap-1"
+                  style={{ borderStyle: 'dashed' }}
+                  title={t('tool.inheritedTagTooltip')}
+                >
+                  <span>{tag}</span>
+                  <span style={{ fontSize: 10, opacity: 0.8 }}>{t('tool.inheritedFromServer')}</span>
+                </span>
+              ))}
+              {toolTags.map((tag) => (
+                <span
+                  key={`own-${tag}`}
+                  className={`hub-tag inline-flex items-center gap-1${serverTagKeys.has(tagKey(tag)) ? ' muted' : ''}`}
+                  title={serverTagKeys.has(tagKey(tag)) ? t('tool.inheritedTagTooltip') : undefined}
+                >
+                  <span>{tag}</span>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveToolTag(tag)}
+                      disabled={isSavingTags}
+                      aria-label={t('tool.removeTag', { tag })}
+                      className="inline-flex items-center hover:opacity-75 disabled:opacity-40"
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </span>
+              ))}
+              {!readOnly && (
+                <div className="flex items-center gap-1.5 flex-1 min-w-[180px] max-w-[280px]">
+                  <input
+                    id={tagInputId}
+                    type="text"
+                    className="hub-input flex-1 min-w-0"
+                    style={{ height: 24, fontSize: 12 }}
+                    value={tagDraft}
+                    disabled={isSavingTags}
+                    placeholder={t('tool.tagsPlaceholder')}
+                    title={t('tool.tagsHelp')}
+                    onChange={handleTagInputChange}
+                    onKeyDown={handleTagInputKeyDown}
+                  />
+                  {tagDraft.trim() && (
+                    <button
+                      type="button"
+                      className="hub-btn sm"
+                      style={{ height: 24, padding: '0 8px' }}
+                      disabled={isSavingTags}
+                      onClick={() => void handleAddToolTag(tagDraft)}
+                    >
+                      {t('tool.addTag')}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {!showRunForm && (
             <details>
               <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
@@ -550,6 +727,7 @@ const ToolCard = ({
                     readOnly={readOnly}
                     serverHasStagingAdapter={serverHasStagingAdapter}
                     serverStagingAdapter={serverStagingAdapter}
+                    onConfigureServerStaging={onConfigureServerStaging}
                     onSaved={onFileStagingUpdate}
                   />
                 )}

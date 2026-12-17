@@ -1,0 +1,416 @@
+---
+title: "Máy chủ"
+description: "Quản lý các máy chủ MCP của bạn."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card title="GET /api/servers" href="#lấy-tất-cả-máy-chủ">Liệt kê tất cả máy chủ MCP và trạng thái của chúng.</Card>
+<Card title="GET /api/servers/:name" href="#lấy-một-máy-chủ">Đọc cấu hình của một máy chủ.</Card>
+<Card title="POST /api/servers" href="#tạo-máy-chủ-mới">Thêm một máy chủ MCP mới.</Card>
+<Card title="POST /api/servers/batch" href="#tạo-hàng-loạt-máy-chủ">Thêm nhiều máy chủ trong một request.</Card>
+<Card title="PUT /api/servers/:name" href="#cập-nhật-máy-chủ">Cập nhật một máy chủ hiện có.</Card>
+<Card title="DELETE /api/servers/:name" href="#xóa-máy-chủ">Xóa một máy chủ.</Card>
+<Card title="POST /api/servers/:name/toggle" href="#bật-hoặc-tắt-máy-chủ">Bật hoặc tắt một máy chủ.</Card>
+<Card title="POST /api/servers/:name/reload" href="#tải-lại-máy-chủ">Kết nối lại đến một máy chủ upstream.</Card>
+<Card title="POST /api/servers/:name/oauth/authorize" href="#bắt-đầu-ủy-quyền-oauth-dùng-chung">Lấy liên kết ủy quyền OAuth dùng chung có thể sử dụng.</Card>
+<Card title="POST /api/servers/:serverName/tools/:toolName/toggle" href="#bật-hoặc-tắt-công-cụ">Bật hoặc tắt một công cụ.</Card>
+<Card title="PUT /api/servers/:serverName/tools/:toolName/description" href="#cập-nhật-mô-tả-công-cụ">Ghi đè mô tả của một công cụ.</Card>
+<Card title="DELETE /api/servers/:serverName/tools/:toolName/description" href="#đặt-lại-mô-tả-công-cụ">Đặt lại mô tả công cụ về giá trị upstream.</Card>
+<Card title="PUT /api/servers/:serverName/tools/:toolName/hidden-params" href="#ẩn-tham-số-công-cụ">Ẩn các tham số đầu vào cấp cao nhất khỏi model.</Card>
+<Card title="PUT /api/servers/:serverName/tools/:toolName/tags" href="#đặt-tag-cho-công-cụ">Đặt các tag Smart Routing ở cấp công cụ.</Card>
+<Card title="Prompt trên máy chủ" href="#prompt">Bật/tắt, mô tả, đặt lại prompt.</Card>
+<Card title="Tài nguyên trên máy chủ" href="#tài-nguyên">Bật/tắt, mô tả, đặt lại tài nguyên.</Card>
+<Card title="GET /api/settings" href="#lấy-cài-đặt">Đọc mọi thứ: máy chủ, nhóm, cấu hình hệ thống.</Card>
+
+---
+
+### Lấy tất cả máy chủ
+
+Lấy danh sách tất cả máy chủ MCP đã cấu hình, gồm trạng thái và các công cụ khả dụng của chúng.
+
+Các máy chủ MCP đang bật và đã kết nối có thêm trường tùy chọn `protocolVersion` chứa phiên bản giao thức MCP được thương lượng của kết nối hiện tại. Trường này bị bỏ qua đối với máy chủ đã ngắt kết nối, bị tắt và máy chủ OpenAPI, hoặc khi không có sẵn. Đây là giá trị riêng, khác với `version` của phần mềm máy chủ.
+
+- **Endpoint**: `/api/servers`
+- **Method**: `GET`
+- **Response**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "name": "example-server",
+        "status": "connected",
+        "tools": [
+          {
+            "name": "tool1",
+            "description": "Description of tool 1"
+          }
+        ],
+        "config": {
+          "type": "stdio",
+          "command": "node",
+          "args": ["server.js"]
+        }
+      }
+    ]
+  }
+  ```
+
+---
+
+### Lấy một máy chủ
+
+Trả về cấu hình của một máy chủ, gồm các công cụ/prompt/tài nguyên upstream khi đã kết nối.
+
+Với người dùng có quyền truy cập cấu hình, `config.env` và `config.headers` chỉ chứa các khóa được liệt kê trong `config.visibleValues.env` và `config.visibleValues.headers`. Response liệt kê tên các khóa còn lại trong `config.hiddenValues`. Người dùng được chia sẻ chỉ có quyền gọi sẽ chỉ nhận metadata của máy chủ.
+
+- **Endpoint**: `GET /api/servers/:name`
+- **Xác thực**: Bắt buộc.
+- Trả về `404` nếu máy chủ chưa được cấu hình.
+
+---
+
+### Tạo máy chủ mới
+
+Thêm một máy chủ MCP mới vào cấu hình.
+
+- **Endpoint**: `/api/servers`
+- **Method**: `POST`
+- **Body**:
+  ```json
+  {
+    "name": "my-new-server",
+    "config": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-u", "my_script.py"],
+      "owner": "admin"
+    }
+  }
+  ```
+  - `name` (string, bắt buộc): Tên duy nhất của máy chủ.
+  - `config` (object, bắt buộc): Đối tượng cấu hình máy chủ.
+    - `type` (string): `stdio`, `sse`, `streamable-http`, `openapi` hoặc `graphql`.
+    - `command` (string): Lệnh cần thực thi cho loại `stdio`.
+    - `args` (array of strings): Các đối số của lệnh.
+    - `url` (string): URL cho các loại `sse`, `streamable-http`, `openapi` hoặc `graphql`.
+    - `openapi` (object): Cấu hình OpenAPI.
+      - `url` (string): URL của OpenAPI schema.
+      - `schema` (object): Chính đối tượng OpenAPI schema.
+    - `graphql` (object): Cấu hình GraphQL. Xem [Cài đặt MCP](/vi/configuration/mcp-settings#type-graphql).
+      - `schema` (string): Tài liệu schema inline (SDL), hoặc dùng `schemaPath` cùng với `root`.
+      - `operations` (array): Các query operation có tên được định nghĩa sẵn, mỗi operation có một `document` hoặc một `path`.
+    - `headers` (object): Các header gửi kèm request cho các loại `sse`, `streamable-http`, `openapi` và `graphql`.
+    - `keepAliveInterval` (number): Khoảng thời gian kiểm tra tình trạng tính bằng mili giây cho các máy chủ từ xa. Mặc định 60000.
+    - `enableKeepAlive` (boolean): Bật/tắt kiểm tra tình trạng định kỳ cho các máy chủ từ xa. Các máy chủ từ xa bị ngắt kết nối luôn tự động thử lại với exponential backoff có giới hạn và jitter.
+    - `enabled` (boolean): Mặc định là `true`. Các máy chủ bị tắt vẫn nằm trong cấu hình nhưng không được kết nối.
+    - `owner` (string): Chủ sở hữu của máy chủ. Mặc định là người dùng hiện tại hoặc `'admin'`.
+    - `passthroughHeaders` (string[]): Tên các header HTTP đầu vào cần được chuyển tiếp đến máy chủ upstream.
+    - `tags` (string[]): Nhãn để tổ chức danh sách máy chủ trên bảng điều khiển và lọc công cụ trong Smart Routing (`$smart`). Chỉ là metadata; xem [Cài đặt MCP](/vi/configuration/mcp-settings).
+    - `repositoryUrl` (string): URL `http(s)` tuyệt đối của kho mã nguồn của máy chủ. Chỉ là metadata; được hiển thị dưới dạng liên kết trên thẻ máy chủ.
+    - `documentationUrl` (string): URL `http(s)` tuyệt đối của tài liệu của máy chủ. Chỉ là metadata; được hiển thị dưới dạng liên kết trên thẻ máy chủ.
+    - `oauth`, `proxy`, `options`, `description`: Các cài đặt nâng cao tùy chọn — xem [Cài đặt MCP](/vi/configuration/mcp-settings).
+
+---
+
+### Tạo hàng loạt máy chủ
+
+Tạo nhiều máy chủ trong một request. Body chứa một **mảng** `servers` gồm các đối tượng `{ name, config }` — cùng cấu trúc mà `POST /api/servers` chấp nhận, chỉ là được gộp theo lô:
+
+- **Endpoint**: `POST /api/servers/batch`
+- **Xác thực**: Bắt buộc.
+- **Body**:
+  ```json
+  {
+    "servers": [
+      { "name": "fetch", "config": { "type": "stdio", "command": "uvx", "args": ["mcp-server-fetch"] } },
+      { "name": "amap", "config": { "type": "sse", "url": "https://mcp.amap.com/sse?key=..." } }
+    ]
+  }
+  ```
+
+Mỗi phần tử được kiểm tra hợp lệ độc lập, và response chứa một bản ghi `{ name, success, message? }` cho từng máy chủ, nên một lô chỉ thành công một phần sẽ không làm hủy toàn bộ request.
+
+---
+
+### Cập nhật máy chủ
+
+Cập nhật cấu hình của một máy chủ MCP hiện có.
+
+- **Endpoint**: `/api/servers/:name`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:name` (string, bắt buộc): Tên của máy chủ cần cập nhật.
+- **Body**:
+  ```json
+  {
+    "config": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["new_server.js"]
+    }
+  }
+  ```
+  - `config` (object, bắt buộc): Đối tượng cấu hình máy chủ đã cập nhật. Xem "Tạo máy chủ mới" để biết chi tiết.
+
+Để chỉnh sửa một cấu hình đã bị che giá trị, hãy gửi `config.removeValues` với một mảng cho mỗi map bạn muốn vá, kể cả mảng rỗng khi giữ nguyên mọi khóa hiện có. Các map `env` và `headers` cung cấp giá trị thay thế. Một chuỗi rỗng đúng nghĩa đặt giá trị rỗng. `config.retainValues` có thể liệt kê các khóa vẫn phải tồn tại. Để chọn hiển thị một giá trị, hãy đưa khóa của nó vào mảng `config.visibleValues` tương ứng. Để bảo vệ khỏi các chỉnh sửa lỗi thời, hãy gửi danh sách hiển thị ban đầu dưới dạng `config.expectedVisibleValues`. Nếu bạn gửi lại một cấu hình đã đọc đến endpoint cập nhật, nó giữ lại các khóa được liệt kê trong `hiddenValues` trừ khi bạn thay thế hoặc xóa chúng một cách tường minh.
+
+---
+
+### Xóa máy chủ
+
+Xóa một máy chủ MCP khỏi cấu hình.
+
+- **Endpoint**: `/api/servers/:name`
+- **Method**: `DELETE`
+- **Tham số**:
+  - `:name` (string, bắt buộc): Tên của máy chủ cần xóa.
+
+---
+
+### Bật hoặc tắt máy chủ
+
+Bật hoặc tắt một máy chủ MCP.
+
+- **Endpoint**: `/api/servers/:name/toggle`
+- **Method**: `POST`
+- **Tham số**:
+  - `:name` (string, bắt buộc): Tên của máy chủ cần bật/tắt.
+- **Body**:
+  ```json
+  {
+    "enabled": true
+  }
+  ```
+  - `enabled` (boolean, bắt buộc): `true` để bật máy chủ, `false` để tắt.
+
+---
+
+### Tải lại máy chủ
+
+Buộc MCPHub ngắt và thiết lập lại kết nối upstream (hoặc spawn lại tiến trình con stdio) cho một máy chủ. Hãy dùng khi một máy chủ upstream đã được cập nhật ngoài luồng hoặc có vẻ bị treo.
+
+- **Endpoint**: `POST /api/servers/:name/reload`
+- **Xác thực**: Bắt buộc.
+
+---
+
+### Bắt đầu ủy quyền OAuth dùng chung
+
+Trả về URL ủy quyền cho một máy chủ dùng OAuth upstream dùng chung. Callback OAuth chỉ chấp nhận một lần ủy quyền trong 10 phút kể từ khi bắt đầu. MCPHub trả về URL đã lưu khi còn ít nhất 5 phút trong khoảng thời gian đó. Nếu không, nó kết nối lại máy chủ để bắt đầu một lần ủy quyền mới, để liên kết mới và kết nối sử dụng nó thuộc cùng một luồng. Nếu upstream chấp nhận việc kết nối lại đó mà không cần thông tin xác thực (một số cho phép handshake ẩn danh nhưng yêu cầu ủy quyền cho các công cụ của chúng), MCPHub bắt đầu ủy quyền một cách tường minh và trả về URL của nó. Các request đến trong lúc việc kết nối lại đang chạy sẽ dùng chung kết quả của nó thay vì bắt đầu một lần khác. Máy chủ đã kết nối, hoặc không đang chờ ủy quyền, sẽ không bao giờ bị kết nối lại. Nút **Authorize** trên bảng điều khiển gọi endpoint này.
+
+- **Endpoint**: `POST /api/servers/:name/oauth/authorize`
+- **Xác thực**: Bắt buộc. Cần quyền `server.manage` đối với máy chủ.
+- **`data` của response**:
+  - `{ "status": "authorization_required", "authorizationUrl": "...", "expiresAt": 1765000000000 }`: hãy mở `authorizationUrl` trước `expiresAt` (epoch tính bằng mili giây).
+  - `{ "status": "connected" }`: máy chủ đã kết nối và không cần ủy quyền.
+- **Lỗi**:
+  - `400`: máy chủ dùng OAuth cá nhân (hãy dùng `/api/servers/:name/oauth/personal`).
+  - `403`: bạn không thể quản lý máy chủ này. `404`: không có máy chủ nào có tên này.
+  - `409`: máy chủ bị tắt, hoặc không đang chờ ủy quyền OAuth (`data.status` là `not_required`).
+  - `502`: việc kết nối lại không tạo ra URL ủy quyền mới. Kết nối upstream thất bại, hoặc không có URL nào xuất hiện trong 15 giây. `data.serverStatus` cho biết trạng thái của máy chủ sau đó.
+
+---
+
+### Trạng thái công cụ hàng loạt
+
+`POST /api/servers/:serverName/tools/toggle` bật hoặc tắt các công cụ hiện đã được khám phá trong một request. Endpoint này yêu cầu xác thực bảng điều khiển và cùng quyền truy cập cấu hình máy chủ như endpoint cho một công cụ.
+
+```json
+{
+  "enabled": false,
+  "tools": ["create_*", "delete_*", "specific_tool"]
+}
+```
+
+- `enabled` là boolean bắt buộc; các request lặp lại sẽ đặt cùng một trạng thái.
+- `tools` chứa 1–100 tên hoặc pattern không rỗng, mỗi mục tối đa 256 ký tự. Pattern là so khớp tên đầy đủ có phân biệt hoa thường: `*` khớp không hoặc nhiều ký tự, `?` khớp một ký tự; mọi ký tự khác được hiểu theo nghĩa đen.
+- Tên chính xác được phân giải theo tên runtime (có tiền tố máy chủ) trước, rồi đến tên upstream gốc. Pattern khớp với cả hai dạng bằng dấu phân tách tên đã cấu hình.
+- Các công cụ khớp được loại trùng lặp và lưu trong một lần cập nhật. Mô tả và tham số ẩn được giữ nguyên. Thay đổi áp dụng cho mọi nhóm và có hiệu lực với việc khám phá và các lệnh gọi sau đó mà không cần kết nối lại.
+- Với các ràng buộc OAuth cá nhân hoặc thông tin xác thực, danh mục thuộc về người gọi đã xác thực; thông tin xác thực của người dùng khác không bao giờ được mượn. Nếu không lấy được danh mục đó, request trả về `409` mà không thay đổi trạng thái công cụ nào.
+- Pattern được mở rộng một lần dựa trên danh mục hiện tại, không được lưu lại làm chính sách cho các công cụ trong tương lai. Danh mục không khả dụng trả về `409`; kết quả khớp rỗng vẫn thành công mà không ghi gì.
+
+Response liệt kê tên runtime của các công cụ khớp:
+
+```json
+{
+  "success": true,
+  "data": {
+    "matchedTools": ["example-create_item", "example-delete_item"],
+    "enabled": false
+  }
+}
+```
+
+Endpoint cho một công cụ hiện có vẫn khả dụng.
+
+---
+
+### Bật hoặc tắt công cụ
+
+Bật hoặc tắt một công cụ cụ thể trên một máy chủ.
+
+- **Endpoint**: `/api/servers/:serverName/tools/:toolName/toggle`
+- **Method**: `POST`
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ.
+  - `:toolName` (string, bắt buộc): Tên của công cụ.
+- **Body**:
+  ```json
+  {
+    "enabled": true
+  }
+  ```
+  - `enabled` (boolean, bắt buộc): `true` để bật công cụ, `false` để tắt.
+
+---
+
+### Cập nhật mô tả công cụ
+
+Cập nhật mô tả của một công cụ cụ thể.
+
+- **Endpoint**: `/api/servers/:serverName/tools/:toolName/description`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ.
+  - `:toolName` (string, bắt buộc): Tên của công cụ.
+- **Body**:
+  ```json
+  {
+    "description": "New tool description"
+  }
+  ```
+  - `description` (string, bắt buộc): Mô tả mới cho công cụ.
+
+---
+
+### Đặt lại mô tả công cụ
+
+Bỏ phần ghi đè được lưu trong MCPHub và quay về mô tả công cụ của upstream.
+
+- **Endpoint**: `DELETE /api/servers/:serverName/tools/:toolName/description`
+- **Xác thực**: Bắt buộc.
+
+---
+
+### Ẩn tham số công cụ
+
+Đặt các tham số đầu vào cấp cao nhất của một công cụ mà model không nhìn thấy. Chúng bị loại khỏi input schema trong `tools/list`, kết quả `search_tools`, `describe_tool`, văn bản embedding của Smart Routing, các đặc tả OpenAPI được tạo và số liệu chi phí ngữ cảnh, đồng thời bị bỏ khỏi các đối số của một lệnh gọi trước khi chuyển tiếp, nên giá trị mặc định của upstream được áp dụng. Hãy dùng cho các tùy chọn mà một bản triển khai không thể dùng, chẳng hạn các tính năng chỉ có trên cloud của backend tự lưu trữ. Bảng điều khiển vẫn hiển thị schema đầy đủ.
+
+- **Endpoint**: `/api/servers/:serverName/tools/:toolName/hidden-params`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ.
+  - `:toolName` (string, bắt buộc): Tên của công cụ, dạng thuần hoặc có tiền tố máy chủ.
+- **Body**:
+  ```json
+  {
+    "hiddenParams": ["profile", "zeroDataRetention"]
+  }
+  ```
+  - `hiddenParams` (string[], bắt buộc): Tên các tham số cấp cao nhất. Mảng rỗng sẽ xóa thiết lập.
+- **Lỗi**: `400` khi một tên không phải là tham số của công cụ hoặc nằm trong `required` của nó. Các kiểm tra này chạy khi máy chủ đã kết nối; nếu không, danh sách được lưu nguyên như đã cho, và một tham số bắt buộc vẫn không bao giờ bị ẩn.
+
+### Đặt tùy chọn không nén kết quả của một công cụ
+
+Quản trị viên và chủ sở hữu máy chủ có thể thay đổi thiết lập này mà không cần kết nối lại máy chủ.
+
+- **Endpoint** `PUT /api/servers/:serverName/tools/:toolName/result-compression`
+- **Tên công cụ** Cung cấp tên dạng thuần hoặc có tiền tố máy chủ.
+- **Body** `{ "disableResultCompression": true }` bỏ qua việc nén cho công cụ này. Dùng `false` để kế thừa thiết lập toàn cục.
+- **Response** `data.disableResultCompression` chứa giá trị boolean đã lưu. Boolean bị thiếu hoặc không hợp lệ trả về `400`.
+
+### Đặt tag cho công cụ
+
+Đặt các tag riêng của một công cụ cụ thể (được kết hợp với `tags` của máy chủ cha trong quá trình lọc `search_tools` của Smart Routing). Cập nhật trạng thái runtime và chỉ embed lại gia tăng công cụ đó mà không cần kết nối lại máy chủ.
+
+- **Endpoint**: `/api/servers/:serverName/tools/:toolName/tags`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ.
+  - `:toolName` (string, bắt buộc): Tên của công cụ, dạng thuần hoặc có tiền tố máy chủ.
+- **Body**:
+  ```json
+  {
+    "tags": ["readonly", "billing"]
+  }
+  ```
+  - `tags` (string[], bắt buộc): Mảng các tag không rỗng (được trim/gộp khoảng trắng, loại trùng lặp không phân biệt hoa thường, tối đa 64 ký tự mỗi tag). Mảng rỗng `[]` xóa các tag riêng của công cụ (các tag cấp máy chủ vẫn được kế thừa).
+- **Response**: `data.tags` chứa mảng tag riêng của công cụ đã chuẩn hóa và lưu. Body không phải mảng, phần tử không phải chuỗi hoặc tag vượt quá 64 ký tự trả về `400`.
+
+---
+
+### Prompt
+
+MCPHub cung cấp cùng bộ ba bật/tắt / mô tả / đặt lại cho các prompt upstream. Cấu trúc body tương tự các endpoint công cụ ở trên.
+
+| Method & Path | Mục đích |
+| ------------- | ------- |
+| `POST /api/servers/:serverName/prompts/:promptName/toggle` | Bật / tắt một prompt. Body: `{ "enabled": true }`. |
+| `PUT /api/servers/:serverName/prompts/:promptName/description` | Ghi đè mô tả prompt. Body: `{ "description": "..." }`. |
+| `DELETE /api/servers/:serverName/prompts/:promptName/description` | Đặt lại mô tả về giá trị upstream. |
+
+---
+
+### Tài nguyên
+
+| Method & Path | Mục đích |
+| ------------- | ------- |
+| `POST /api/servers/:serverName/resources/:resourceUri/toggle` | Bật / tắt một tài nguyên. Body: `{ "enabled": true }`. `:resourceUri` phải được mã hóa URL. |
+| `PUT /api/servers/:serverName/resources/:resourceUri/description` | Ghi đè mô tả tài nguyên. |
+| `DELETE /api/servers/:serverName/resources/:resourceUri/description` | Đặt lại mô tả. |
+
+---
+
+### Cấu hình hệ thống
+
+Cấu hình toàn hệ thống (định tuyến, cài đặt, smart routing, dấu phân tách tên, dựng lại phiên, máy chủ OAuth) được quản lý qua `PUT /api/system-config`. Xem [System Config API](/vi/api-reference/config) để biết schema request đầy đủ và các khóa cấp cao nhất được chấp nhận (`routing`, `install`, `smartRouting`, `nameSeparator`, `enableSessionRebuild`, `oauthServer`).
+
+<Warning>
+  Request body kiểu cũ gồm `openaiApiKey` / `modelName` / `temperature` / `maxTokens` không còn được chấp nhận. Việc chọn model cho smart-routing hiện nằm trong đối tượng lồng `smartRouting` được mô tả tại [System Config API](/vi/api-reference/config).
+</Warning>
+
+---
+
+### Lấy cài đặt
+
+Lấy tất cả cài đặt và cấu hình máy chủ.
+
+- **Endpoint**: `/api/settings`
+- **Method**: `GET`
+- **Response**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "servers": [...],
+      "groups": [...],
+      "systemConfig": {...}
+    }
+  }
+  ```
+
+**Lưu ý**: Để quản lý prompt và tài nguyên tích hợp sẵn (không gắn với máy chủ upstream), xem tài liệu [Prompts API](/vi/api-reference/prompts).
+
+---
+
+## Các endpoint liên quan khác của máy chủ
+
+MCPHub cung cấp nhiều nhóm route khác ngoài CRUD máy chủ thuần túy. Mỗi nhóm nằm trên tài nguyên riêng và được tài liệu hóa riêng hoặc, khi chưa có trang riêng, tuân theo schema được mô tả trực tiếp:
+
+| Nhóm | Method & Path | Ghi chú |
+| ------ | ---------------- | ----- |
+| **Xác thực & người dùng** | `POST /api/auth/login`, `POST /api/auth/register`, `GET /api/auth/user`, `POST /api/auth/change-password`, `/api/users/*`, `/api/users-stats` | Xem [Xác thực](/vi/api-reference/auth) và [Người dùng](/vi/api-reference/users). |
+| **Bearer key** | `GET /api/auth/keys`, `POST /api/auth/keys`, `PUT /api/auth/keys/:id`, `DELETE /api/auth/keys/:id` | Token MCP tĩnh ở cấp hệ thống và cấp người dùng. Chỉ các khóa hệ thống toàn quyền mới có thể xác thực các API bảng điều khiển. Xem [Xác thực](/vi/features/authentication). |
+| **Nhóm** | `/api/groups`, `/api/groups/batch`, `/api/groups/:id/servers*`, `/api/groups/:id/server-configs*` | Xem [Nhóm](/vi/api-reference/groups). |
+| **Template** | `POST /api/templates/export`, `GET /api/templates/export/groups/:id`, `POST /api/templates/import` | Xuất / nhập các snapshot `mcp_settings.json` và template nhóm. Có giới hạn tốc độ. |
+| **Hoạt động** | `GET /api/activities`, `/api/activities/stats`, `/api/activities/filters`, `/api/activities/:id`, `DELETE /api/activities/cleanup`, `GET /api/activities/available` | Chỉ ở chế độ cơ sở dữ liệu — xem [Giám sát](/vi/features/monitoring). |
+| **Nhật ký** | `GET /api/logs`, `DELETE /api/logs`, `GET /api/logs/stream` | Bộ đệm nhật ký trong tiến trình + SSE stream. |
+| **Prompt / tài nguyên tích hợp sẵn** | `/api/prompts`, `/api/resources`, `POST /api/resources/read` | Các prompt và tài nguyên do chính MCPHub cung cấp, không gắn với máy chủ upstream. |
+| **Tải lên MCPB** | `POST /api/mcpb/upload` | Tải lên một bundle MCPB để đăng ký máy chủ mới. |
+| **Market / Registry** | `/api/market/*`, `/api/registry/*` | Các danh mục chỉ đọc hỗ trợ các trang khám phá của bảng điều khiển. |
+| **OAuth client (máy chủ MCPHub)** | `/api/oauth/clients`, `/api/oauth/clients/:clientId/regenerate-secret` | Quản lý các client của máy chủ ủy quyền riêng của MCPHub. Luồng OAuth nằm tại `/oauth/*` và được tài liệu hóa trong [OAuth](/vi/features/oauth). |
+| **Better Auth** | `GET /api/better-auth/user`, cùng handler Better Auth được gắn tại `${BASE_PATH}${betterAuthConfig.basePath}` (mặc định `/api/auth/better`) | Đăng nhập GitHub / Google tùy chọn. |
+| **OpenAPI** | `GET ${BASE_PATH}/openapi/openapi.{json,yaml}`, `GET ${BASE_PATH}/openapi/:name/openapi.{json,yaml}`, `GET ${BASE_PATH}/api/openapi/servers`, `GET ${BASE_PATH}/api/openapi/stats`, cùng các route thực thi công cụ OpenAPI | Xem [OpenAPI](/vi/api-reference/openapi). |
+| **Xuất cài đặt MCP** | `GET /api/mcp-settings/export` | Tải xuống cài đặt hiện tại dưới dạng JSON. |

@@ -29,6 +29,7 @@ import {
   type NavItemMeta,
 } from '@/utils/navigationRegistry';
 import UserProfileMenu from '@/components/ui/UserProfileMenu';
+import BrandLogo from '@/components/ui/BrandLogo';
 import { checkActivityAvailable } from '@/services/activityService';
 import { checkAuditAvailable } from '@/services/auditService';
 
@@ -182,7 +183,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
               <>
                 <span className="truncate">{label}</span>
                 {badge != null && (
-                  <span className="ml-auto hub-mono hub-num text-[11px] text-[var(--hub-ink-3)]">
+                  <span className="ms-auto hub-mono hub-num text-[11px] text-[var(--hub-ink-3)]">
                     {badge}
                   </span>
                 )}
@@ -208,9 +209,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
         aria-label={t('nav.workspace')}
         className={[
           'flex flex-col h-full shrink-0 transition-[width,translate] duration-200 ease-out',
-          'bg-[var(--hub-bg-2)] border-r border-[var(--hub-line)]',
-          'fixed inset-y-0 left-0 z-40 w-[248px] shadow-xl md:static md:z-auto md:shadow-none',
-          mobileOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full',
+          'bg-[var(--hub-bg-2)] border-e border-[var(--hub-line)]',
+          'fixed inset-y-0 start-0 z-40 w-[248px] shadow-xl md:static md:z-auto md:shadow-none',
+          mobileOpen
+            ? 'max-md:translate-x-0'
+            : 'max-md:-translate-x-full rtl:max-md:translate-x-full',
           collapsed ? 'md:w-14' : 'md:w-[232px]',
         ].join(' ')}
       >
@@ -228,15 +231,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, mobileOpen = false, onClos
             aria-label={dashboardTitle}
             className="flex items-center gap-2.5 min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--hub-accent)]"
           >
-            <div
-              className="grid shrink-0 h-7 w-7 place-items-center rounded-md text-white hub-mono text-[12px] font-semibold"
-              style={{
-                background: 'linear-gradient(135deg, var(--hub-accent), oklch(0.62 0.18 285))',
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14)',
-              }}
-            >
-              <span>M</span>
-            </div>
+            <BrandLogo variant="sidebar" />
             {!isCompact && (
               <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
                 <span className="font-semibold tracking-tight text-[var(--hub-ink)] break-words min-w-0 max-w-full">

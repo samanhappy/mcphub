@@ -1,0 +1,271 @@
+---
+title: "Xác thực"
+description: "Quản lý người dùng và xác thực."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card
+  title="POST /api/auth/login"
+  href="#đăng-nhập"
+>
+  Đăng nhập để nhận JWT token.
+</Card>
+
+<Card
+  title="POST /api/auth/register"
+  href="#đăng-ký"
+>
+  Đăng ký người dùng mới.
+</Card>
+
+<Card
+  title="GET /api/auth/user"
+  href="#lấy-người-dùng-hiện-tại"
+>
+  Lấy người dùng đang được xác thực.
+</Card>
+
+<Card
+  title="POST /api/auth/change-password"
+  href="#đổi-mật-khẩu"
+>
+  Đổi mật khẩu của người dùng hiện tại.
+</Card>
+
+<Card
+  title="POST /api/auth/passkey/login"
+  href="#đăng-nhập-bằng-passkey"
+>
+  Đăng nhập bằng passkey.
+</Card>
+
+<Card
+  title="GET /api/auth/passkeys"
+  href="#quản-lý-passkey"
+>
+  Liệt kê, thêm và xóa passkey của người dùng hiện tại.
+</Card>
+
+---
+
+### Đăng nhập
+
+Xác thực một người dùng và trả về JWT token cùng thông tin chi tiết của người dùng.
+
+- **Endpoint**: `/api/auth/login`
+- **Method**: `POST`
+- **Body**:
+  - `username` (string, bắt buộc): Tên đăng nhập của người dùng.
+  - `password` (string, bắt buộc): Mật khẩu của người dùng.
+- **Request ví dụ**:
+  ```json
+  {
+    "username": "admin",
+    "password": "your-admin-password"
+  }
+  ```
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "message": "Login successful",
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "username": "admin",
+      "isAdmin": true,
+      "permissions": { ... }
+    }
+  }
+  ```
+
+- **Đăng nhập bằng mật khẩu bị tắt**: khi `disablePasswordLogin` của Better Auth đang có hiệu lực, endpoint trả về `403` với `{"success": false, "message": "Password login is disabled. Sign in with SSO, or use a bearer key for API access."}`. Xem [Đăng nhập chỉ bằng SSO](/vi/features/authentication#đăng-nhập-chỉ-bằng-sso).
+
+---
+
+### Đăng ký
+
+Đăng ký một người dùng thông thường và trả về JWT token. Yêu cầu `systemConfig.auth.allowRegistration: true` (mặc định: false) và đăng nhập bằng mật khẩu phải được bật; nếu không sẽ trả về HTTP 403.
+
+- **Endpoint**: `/api/auth/register`
+- **Method**: `POST`
+- **Body**:
+  - `username` (string, bắt buộc): Tên đăng nhập mong muốn.
+  - `password` (string, bắt buộc): Mật khẩu mong muốn (ít nhất 8 ký tự, gồm một chữ cái, một chữ số và một ký tự đặc biệt).
+  - Không thể yêu cầu quyền quản trị viên; `isAdmin` bị bỏ qua.
+- **Request ví dụ**:
+  ```json
+  {
+    "username": "newuser",
+    "password": "Password123!"
+  }
+  ```
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "username": "newuser",
+      "isAdmin": false,
+      "permissions": { ... }
+    }
+  }
+  ```
+
+---
+
+### Lấy người dùng hiện tại
+
+Lấy hồ sơ của người dùng đang được xác thực.
+
+- **Endpoint**: `/api/auth/user`
+- **Method**: `GET`
+- **Xác thực**: Yêu cầu Bearer Token.
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "user": {
+      "username": "admin",
+      "isAdmin": true,
+      "permissions": { ... }
+    }
+  }
+  ```
+
+---
+
+### Đổi mật khẩu
+
+Cho phép người dùng đã xác thực đổi mật khẩu của mình.
+
+- **Endpoint**: `/api/auth/change-password`
+- **Method**: `POST`
+- **Xác thực**: Yêu cầu Bearer Token.
+- **Body**:
+  - `currentPassword` (string, bắt buộc): Mật khẩu hiện tại của người dùng.
+  - `newPassword` (string, bắt buộc): Mật khẩu mới mong muốn (phải có ít nhất 6 ký tự).
+- **Request ví dụ**:
+  ```json
+  {
+    "currentPassword": "oldpassword",
+    "newPassword": "newpassword123"
+  }
+  ```
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "message": "Password updated successfully"
+  }
+  ```
+
+---
+
+### Đăng nhập bằng passkey
+
+Đăng nhập bằng passkey (WebAuthn discoverable credential) qua hai bước. Phía trình duyệt là kết quả do `@simplewebauthn/browser` tạo ra: truyền `options` vào `startAuthentication({ optionsJSON: options })` rồi gửi kết quả trả về. Xem [Passkey](/vi/features/authentication#passkey) để biết yêu cầu và hành vi.
+
+Cả hai endpoint đều công khai. Khi [đăng nhập chỉ bằng SSO](/vi/features/authentication#đăng-nhập-chỉ-bằng-sso) đang có hiệu lực, chúng trả về `403`. Relying party được lấy từ header `Origin` của request (hoặc host và giao thức của nó).
+
+**1. Yêu cầu challenge**
+
+- **Endpoint**: `/api/auth/passkey/options`
+- **Method**: `POST`
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "options": {
+      "challenge": "…",
+      "rpId": "hub.example.com",
+      "userVerification": "required",
+      "timeout": 60000
+    },
+    "challengeToken": "eyJhbGciOiJIUzI1NiIs…"
+  }
+  ```
+
+`challengeToken` có hiệu lực trong năm phút và chỉ dùng được một lần.
+
+**2. Xác minh assertion**
+
+- **Endpoint**: `/api/auth/passkey/login`
+- **Method**: `POST`
+- **Body**:
+  - `challengeToken` (string, bắt buộc): Token từ bước 1.
+  - `response` (object, bắt buộc): `AuthenticationResponseJSON` do trình duyệt trả về.
+- **Response thành công**: các trường `token` và `user` giống như [Đăng nhập](#đăng-nhập).
+- **Thất bại**: `401` với `{"success": false, "code": "passkey_login_failed", "message": "Passkey sign-in failed"}` khi passkey không xác định, đã bị xóa, bị thu hồi hoặc không hợp lệ, challenge bị dùng lại hoặc hết hạn, hoặc origin khác. Mọi response lỗi passkey đều có một `code` như vậy.
+
+---
+
+### Quản lý passkey
+
+Các endpoint cho passkey của chính người dùng đang đăng nhập. Chúng yêu cầu phiên bảng điều khiển (JWT hoặc phiên Better Auth) của tài khoản cục bộ; bearer key, danh tính forward-auth và chế độ skip-auth sẽ nhận `403`.
+
+- **Liệt kê**: `GET /api/auth/passkeys`
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": "4f6c1a2e-…",
+        "name": "Work laptop",
+        "rpId": "hub.example.com",
+        "createdAt": "2026-11-17T02:00:00.000Z",
+        "lastUsedAt": "2026-11-17T03:00:00.000Z",
+        "deviceType": "multiDevice",
+        "backedUp": true
+      }
+    ],
+    "registrationAvailable": true
+  }
+  ```
+  Credential ID và public key không bao giờ được trả về. `rpId` là tên host mà passkey hoạt động trên đó. Các passkey bị thu hồi do đổi mật khẩu sẽ không được liệt kê. `registrationAvailable` là `false` khi đăng nhập chỉ bằng SSO đang có hiệu lực.
+
+- **Bắt đầu đăng ký**: `POST /api/auth/passkeys/registration/options`
+  - **Body**: `currentPassword` (string, bắt buộc).
+  - **Response**: `options` cho `startRegistration({ optionsJSON: options })` và một `challengeToken`, như khi đăng nhập bằng passkey.
+  - Mật khẩu sai trả về `400` (không phải `401`, vì `401` sẽ kết thúc phiên bảng điều khiển). Các lần thử thất bại được tính vào giới hạn tốc độ đăng nhập.
+
+- **Hoàn tất đăng ký**: `POST /api/auth/passkeys`
+  - **Body**: `challengeToken` (string, bắt buộc), `response` (`RegistrationResponseJSON`, bắt buộc), `name` (string, tùy chọn, tối đa 64 ký tự).
+  - **Response**: `201` kèm passkey mới trong `data`. `409` nếu credential đã được đăng ký; `400` khi challenge hết hạn, thuộc về người dùng khác hoặc không thể xác minh response.
+
+- **Xóa**: `DELETE /api/auth/passkeys/:id` xóa một passkey của người dùng. Passkey của người dùng khác trả về `404`.
+
+---
+
+### Đăng nhập mạng xã hội (Better Auth)
+
+MCPHub tích hợp [Better Auth](https://www.better-auth.com/) để cung cấp khả năng đăng nhập mạng xã hội liền mạch (GitHub, Google, v.v.).
+
+**Yêu cầu**:
+1.  **Chế độ cơ sở dữ liệu**: Phải cấu hình biến môi trường `DB_URL` (cần PostgreSQL để Better Auth lưu trữ dữ liệu).
+2.  **Cấu hình nhà cung cấp**: Các cài đặt bootstrap của Better Auth chỉ được đọc một lần khi khởi động, nên hãy khởi động lại MCPHub sau khi thay đổi chúng.
+3.  **Biến môi trường**:
+  *   **Toàn cục**: `BETTER_AUTH_ENABLED`, `BETTER_AUTH_URL`, tùy chọn `BETTER_AUTH_BASE_PATH`, tùy chọn `BETTER_AUTH_TRUSTED_ORIGINS`.
+  *   **GitHub**: `BETTER_AUTH_GITHUB_ENABLED`, `GITHUB_CLIENT_ID` và `GITHUB_CLIENT_SECRET`.
+  *   **Google**: `BETTER_AUTH_GOOGLE_ENABLED`, `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`.
+  *   **OIDC cục bộ**: `BETTER_AUTH_OIDC_ENABLED`, tùy chọn `BETTER_AUTH_OIDC_PROVIDER_ID`, `BETTER_AUTH_OIDC_DISCOVERY_URL` (hoặc `OIDC_DISCOVERY_URL` kiểu cũ), tùy chọn `BETTER_AUTH_OIDC_SCOPES`, tùy chọn `BETTER_AUTH_OIDC_PKCE`, tùy chọn `BETTER_AUTH_OIDC_PROMPT`, cùng với `OIDC_CLIENT_ID` và `OIDC_CLIENT_SECRET`.
+
+Các cài đặt Better Auth không phải secret cũng có thể được lưu trong `systemConfig.auth.betterAuth`, nhưng các biến môi trường `BETTER_AUTH_*` có độ ưu tiên cao hơn giá trị cấu hình đã lưu.
+
+**Endpoint**:
+Handler của Better Auth được gắn tại `${BASE_PATH}${betterAuthConfig.basePath}`. `betterAuthConfig.basePath` mặc định là `/api/auth/better`; đặt `BETTER_AUTH_BASE_PATH` để ghi đè khi khởi động, hoặc dùng `systemConfig.auth.betterAuth.basePath` làm phương án dự phòng. `BETTER_AUTH_URL` có độ ưu tiên cao hơn `systemConfig.install.baseUrl` khi MCPHub tạo URL redirect. Nếu bạn cũng đặt `BASE_PATH`, hãy thêm nó vào đầu mọi ví dụ bên dưới. Các endpoint chính gồm:
+
+- **Bắt đầu đăng nhập**:
+  - `GET /api/auth/better/signIn/social?provider=github`
+  - `GET /api/auth/better/signIn/social?provider=google`
+
+- **Quản lý phiên**:
+  - `GET /api/auth/better/session` (Lấy phiên hiện tại)
+  - `POST /api/auth/better/signOut` (Đăng xuất)
+
+Để xem danh sách đầy đủ các endpoint và chi tiết sử dụng, hãy tham khảo [Tài liệu Better Auth API](https://www.better-auth.com/docs).
+
+**Tắt Better Auth**:
+
+Better Auth tự động bị tắt nếu `DB_URL` chưa được cấu hình, nếu `BETTER_AUTH_ENABLED=false`, hoặc nếu không có nhà cung cấp đăng nhập nào thực sự được bật cùng với thông tin xác thực bắt buộc của chúng.

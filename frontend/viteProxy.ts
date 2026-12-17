@@ -5,7 +5,7 @@ export interface DevProxyEntry {
   changeOrigin: boolean;
 }
 
-const DEV_PROXY_ROUTES = ['/api', '/config', '/public-config'] as const;
+const DEV_PROXY_ROUTES = ['/api', '/branding', '/config', '/public-config'] as const;
 
 export const createDevProxyConfig = (
   basePath?: string | null,

@@ -107,6 +107,53 @@ dbSuite('tool policy PostgreSQL persistence', () => {
     ]);
     await expect(getToolPolicy()).rejects.toThrow('toolPolicies must be an array');
   });
+  test('declared toolPolicies create, replace, keep and clear the stored rules (#1838)', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-policy-sync-'));
+    mockSettingsPath = path.join(directory, 'settings.json');
+    const previousMode = process.env.MCPHUB_SETTINGS_SYNC;
+    process.env.MCPHUB_SETTINGS_SYNC = 'upsert';
+    const write = (systemConfig?: Record<string, unknown>) =>
+      fs.writeFileSync(
+        mockSettingsPath,
+        JSON.stringify({
+          mcpServers: { demo: { type: 'streamable-http', url: 'https://example.com/mcp' } },
+          ...(systemConfig ? { systemConfig } : {}),
+        }),
+      );
+    const configRepo = mockSource.getRepository(SystemConfig);
+    try {
+      await mockSource.getRepository(Server).clear();
+      // No system_config row yet: sync creates it with defaults in its transaction.
+      write({ toolPolicies: rules });
+      await syncSettingsToDatabase();
+      expect(await configRepo.count()).toBe(1);
+      expect(await dao.get()).toMatchObject({ nameSeparator: '-', toolPolicies: rules });
+
+      await dao.update({ toolPolicies: [{ id: 'ui-rule', effect: 'allow' as const }] });
+      await syncSettingsToDatabase();
+      expect((await dao.get()).toolPolicies).toEqual(rules);
+
+      await dao.update({ toolPolicies: [{ id: 'ui-rule', effect: 'allow' as const }] });
+      write();
+      await syncSettingsToDatabase();
+      expect((await dao.get()).toolPolicies).toEqual([{ id: 'ui-rule', effect: 'allow' }]);
+
+      write({ toolPolicies: [{ id: 'bad', effect: 'typo' }] });
+      await expect(syncSettingsToDatabase()).rejects.toThrow('invalid systemConfig.toolPolicies');
+      expect((await dao.get()).toolPolicies).toEqual([{ id: 'ui-rule', effect: 'allow' }]);
+
+      write({ toolPolicies: [] });
+      await syncSettingsToDatabase();
+      expect((await dao.get()).toolPolicies).toEqual([]);
+      expect((await getToolPolicy()).authorize('demo', 'read').decision).toBe('allow');
+    } finally {
+      await mockSource.getRepository(Server).clear();
+      fs.rmSync(directory, { recursive: true, force: true });
+      if (previousMode === undefined) delete process.env.MCPHUB_SETTINGS_SYNC;
+      else process.env.MCPHUB_SETTINGS_SYNC = previousMode;
+    }
+  });
+
   test('declarative renames require a pinned ID to preserve deny policies', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-policy-sync-'));
     mockSettingsPath = path.join(directory, 'settings.json');

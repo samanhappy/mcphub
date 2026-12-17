@@ -303,6 +303,63 @@ describe('OpenAPI Generator Service', () => {
       });
     });
 
+    it('should inline escaped definition names in the exported request body', async () => {
+      const operations = await generateOperations(
+        {
+          item: { $ref: '#/$defs/orders~1item' },
+          legacy: { $ref: '#/definitions/price%20~01' },
+        },
+        {
+          $defs: {
+            'orders/item': { type: 'integer' },
+            'orders~1item': { type: 'boolean' },
+          },
+          definitions: { 'price ~1': { type: 'number' } },
+        },
+      );
+
+      expect(bodyProperties(operations)).toEqual({
+        item: { type: 'integer' },
+        legacy: { type: 'number' },
+      });
+    });
+
+    it('should resolve each reference within the definition container it names', async () => {
+      const operations = await generateOperations(
+        {
+          modern: { $ref: '#/$defs/orders~1item' },
+          legacy: { $ref: '#/definitions/orders~1item' },
+          missing: { $ref: '#/definitions/new~1only' },
+        },
+        {
+          $defs: {
+            'orders/item': { type: 'array', items: { $ref: '#/definitions/orders~1item' } },
+            'new/only': { type: 'boolean' },
+          },
+          definitions: { 'orders/item': { type: 'integer' } },
+        },
+      );
+
+      expect(bodyProperties(operations)).toEqual({
+        modern: { type: 'array', items: { type: 'integer' } },
+        legacy: { type: 'integer' },
+        missing: { $ref: '#/definitions/new~1only' },
+      });
+    });
+
+    it.each(['orders/item', '100%', 'name~2'])(
+      'should keep a reference with the nested or malformed token %s unresolved',
+      async (suffix) => {
+        const ref = { $ref: `#/$defs/${suffix}` };
+        const operations = await generateOperations(
+          { item: ref },
+          { $defs: { [suffix]: { type: 'integer' } } },
+        );
+
+        expect(bodyProperties(operations)).toEqual({ item: ref });
+      },
+    );
+
     it('should not leave a recursive definition as an unresolved reference', async () => {
       const operations = await generateOperations(
         { tree: { $ref: '#/$defs/Node' } },

@@ -160,7 +160,7 @@ describe('OpenAPI schema conversion', () => {
           $defs: { A: { type: 'string' } },
           definitions: { B: { type: 'number' } },
         }),
-      ).toEqual({ A: { type: 'string' }, B: { type: 'number' } });
+      ).toEqual({ '#/$defs/A': { type: 'string' }, '#/definitions/B': { type: 'number' } });
     });
 
     it('keeps a reference it cannot resolve', () => {
@@ -174,7 +174,9 @@ describe('OpenAPI schema conversion', () => {
     });
 
     it('accepts the same values after inlining a nullable definition', () => {
-      const definitions = { Limit: { type: ['integer', 'null'], minimum: 1 } };
+      const definitions = collectDefinitions({
+        $defs: { Limit: { type: ['integer', 'null'], minimum: 1 } },
+      });
       const converted = toOpenApiSchema({ $ref: '#/$defs/Limit' }, definitions);
 
       expect(accepts(converted, 5)).toBe(true);

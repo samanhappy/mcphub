@@ -41,6 +41,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   updateToolDescription: routeHandler,
   resetToolDescription: routeHandler,
   updateToolHiddenParams: routeHandler,
+  updateToolTags: routeHandler,
   updateToolResultCompression: routeHandler,
   togglePrompt: routeHandler,
   updatePromptDescription: routeHandler,
@@ -86,18 +87,6 @@ jest.mock('../../src/controllers/marketController.js', () => ({
   searchMarketServersByQuery: routeHandler,
   getMarketServersByCategory: routeHandler,
   getMarketServersByTag: routeHandler,
-}));
-
-jest.mock('../../src/controllers/cloudController.js', () => ({
-  getAllCloudServers: routeHandler,
-  getCloudServer: routeHandler,
-  getAllCloudCategories: routeHandler,
-  getAllCloudTags: routeHandler,
-  searchCloudServersByQuery: routeHandler,
-  getCloudServersByCategory: routeHandler,
-  getCloudServersByTag: routeHandler,
-  getCloudServerToolsList: routeHandler,
-  callCloudTool: routeHandler,
 }));
 
 jest.mock('../../src/controllers/registryController.js', () => ({
@@ -242,6 +231,10 @@ jest.mock('../../src/controllers/hostedSkillController.js', () => ({
   publishHostedSkill: routeHandler,
   updateGroupHostedSkills: routeHandler,
   deleteHostedSkill: routeHandler,
+  listHostedSkillRevisions: routeHandler,
+  restoreHostedSkillRevision: routeHandler,
+  getHostedSkillRevision: routeHandler,
+  previewHostedSkillRevisionFile: routeHandler,
 }));
 
 jest.mock('../../src/controllers/templateController.js', () => ({

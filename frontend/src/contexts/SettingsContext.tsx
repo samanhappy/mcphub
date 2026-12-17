@@ -23,7 +23,6 @@ import {
   type BetterAuthConfig,
   type ExportedMcpSettingsData,
   type InstallConfig,
-  type MCPRouterConfig,
   type OAuthServerConfig,
   type RoutingConfig,
   type RuntimeSettingsContextValue,
@@ -40,7 +39,6 @@ export type {
   AdminMcpConfig,
   BetterAuthConfig,
   InstallConfig,
-  MCPRouterConfig,
   OAuthServerConfig,
   RoutingConfig,
   RuntimeSettingsContextValue,
@@ -298,13 +296,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     cleanupIntervalMinutes: 15,
   });
 
-  const [mcpRouterConfig, setMCPRouterConfig] = useState<MCPRouterConfig>({
-    apiKey: '',
-    referer: 'https://www.mcphub.app',
-    title: 'MCPHub',
-    baseUrl: 'https://api.mcprouter.to/v1',
-  });
-
   const [oauthServerConfig, setOAuthServerConfig] = useState<OAuthServerConfig>(
     getDefaultOAuthServerConfig(),
   );
@@ -474,15 +465,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           uploadTtlSeconds: fileStaging.uploadTtlSeconds || 900,
           maxFilesPerUser: fileStaging.maxFilesPerUser || 100,
           cleanupIntervalMinutes: fileStaging.cleanupIntervalMinutes || 15,
-        });
-      }
-      if (data.success && data.data?.systemConfig?.mcpRouter) {
-        const router = data.data.systemConfig.mcpRouter;
-        setMCPRouterConfig({
-          apiKey: router.apiKey || '',
-          referer: router.referer || 'https://www.mcphub.app',
-          title: router.title || 'MCPHub',
-          baseUrl: router.baseUrl || 'https://api.mcprouter.to/v1',
         });
       }
       if (data.success) {
@@ -759,30 +741,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         () => setFileStagingConfig((prev) => ({ ...prev, ...updates })),
         'errors.failedToUpdateSettings',
         'Failed to update file staging config',
-      ),
-    [runSystemConfigUpdate],
-  );
-
-  const updateMCPRouterConfig = useCallback(
-    async (key: keyof MCPRouterConfig, value: unknown) =>
-      runSystemConfigUpdate(
-        'mcpRouter',
-        { mcpRouter: { [key]: value } },
-        () => setMCPRouterConfig((prev) => ({ ...prev, [key]: value })),
-        'errors.failedToUpdateMCPRouterConfig',
-        'Failed to update MCP Router config',
-      ),
-    [runSystemConfigUpdate],
-  );
-
-  const updateMCPRouterConfigBatch = useCallback(
-    async (updates: Partial<MCPRouterConfig>) =>
-      runSystemConfigUpdate(
-        'mcpRouter',
-        { mcpRouter: updates },
-        () => setMCPRouterConfig((prev) => ({ ...prev, ...updates })),
-        'errors.failedToUpdateMCPRouterConfig',
-        'Failed to update MCP Router config',
       ),
     [runSystemConfigUpdate],
   );
@@ -1079,7 +1037,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       smartRoutingConfig,
       toolResultCompressionConfig,
       fileStagingConfig,
-      mcpRouterConfig,
       oauthServerConfig,
       allowRegistration,
       betterAuthConfig,
@@ -1103,7 +1060,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       smartRoutingConfig,
       toolResultCompressionConfig,
       fileStagingConfig,
-      mcpRouterConfig,
       oauthServerConfig,
       allowRegistration,
       betterAuthConfig,
@@ -1145,8 +1101,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateToolResultCompressionConfig,
       updateToolResultCompressionConfigBatch,
       updateFileStagingConfigBatch,
-      updateMCPRouterConfig,
-      updateMCPRouterConfigBatch,
       updateOAuthServerConfig,
       updateOAuthServerConfigBatch,
       updateAllowRegistration,
@@ -1185,8 +1139,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateToolResultCompressionConfig,
       updateToolResultCompressionConfigBatch,
       updateFileStagingConfigBatch,
-      updateMCPRouterConfig,
-      updateMCPRouterConfigBatch,
       updateOAuthServerConfig,
       updateOAuthServerConfigBatch,
       updateAllowRegistration,

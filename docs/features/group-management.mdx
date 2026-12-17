@@ -672,13 +672,21 @@ Names must be unique across the group's visible tools, including tools from serv
 
 MCPHub can route event subscriptions through a named group on the `2026-07-28` Streamable HTTP protocol. A single self-hosted instance can enable this feature in **Settings → Access → MCP Events**. Use an authenticated MCPHub OAuth or bearer connection. Set the maximum subscription lifetime and choose which upstreams can supply events. Both streaming options default to off.
 
+### Event names in groups
+
+Groups with multiple configured servers prefix each event with its server alias or server name and the configured name separator. For example, two sources publishing `issue.created` can appear as `github-issue.created` and `gitlab-issue.created`. Use the name from `events/list` for streaming, subscription and cancellation. Single-server groups retain the original names.
+
+When upgrading, refresh discovery and resubscribe in multi-server groups. To keep existing names across all groups, enable **Preserve upstream event names in multi-server groups** in the MCP Events settings. Duplicate published names still prevent discovery. Choose distinct aliases and keep published names within 256 characters.
+
+MCPHub sends original names upstream and uses published names in streams and Webhooks it signs. With **Trusted direct delivery**, the upstream signs and sends the callback directly, so its payload retains the original name. Use relay delivery when receivers need qualified names.
+
 ### Event streams
 
 Under **Event streams by upstream**, select **Streaming** for a server that advertises the Events extension and lists events with `push` delivery. A client calls `events/list` on the group and opens an `events/stream` request for each subscription. Closing the response cancels that upstream stream. Streaming alone requires no callback URL.
 
 Select **Webhook** to let clients subscribe via `events/subscribe` while keeping downstream `events/stream` disabled for that upstream. MCPHub still opens a stream to the upstream. Select **Streaming + Webhook** to offer both delivery methods.
 
-For either Webhook option, allow the exact HTTPS callback origins and ensure each receiver can answer a signed verification challenge. MCPHub opens a separate stream for each subscription and signs outgoing Webhooks. No public Hub relay endpoint is required for this conversion. If the event also supports a configured native Webhook mode, that mode takes precedence for Webhook subscribers.
+For either Webhook option, allow the HTTPS callback origins and ensure each receiver can answer a signed verification challenge. MCPHub opens a separate stream for each subscription and signs outgoing Webhooks. No public Hub relay endpoint is required for this conversion. If the event also supports a configured native Webhook mode, that mode takes precedence for Webhook subscribers.
 
 MCPHub keeps subscriptions in memory. It retries an interrupted stream up to five times using the latest processed cursor. A source without replay can lose events during a disconnect. A slow Webhook receiver gets up to four delivery attempts. Exhausting retries or overflowing the 32-frame queue ends that subscription. Deduplicate deliveries by event ID within each subscription and resubscribe after a restart or expiry.
 
@@ -687,7 +695,9 @@ MCPHub keeps subscriptions in memory. It retries an interrupted stream up to fiv
 - **Relay through MCPHub** supports an upstream that advertises the standard `io.modelcontextprotocol/events` extension and offers Webhook delivery. Enter the Hub’s public HTTPS `/events/relay` URL, including the deployment base path. MCPHub registers a callback with the upstream using a separate signing secret for each subscription. The subscriber’s callback must be publicly reachable over HTTPS and answer MCPHub’s signed verification challenge. MCPHub verifies incoming messages, checks the subscriber’s current permissions on every attempt, and signs each forwarded delivery. The Hub acknowledges successful delivery and lets the upstream retry transient failures.
 - **Trusted direct delivery** sends Webhooks from a cooperating upstream to the subscriber. Enter the Hub’s HTTPS `/events/authorize` URL, including the deployment base path. The upstream verifies the callback, signs deliveries, and calls this authorization endpoint for every attempt.
 
-MCPHub uses standard MCP Events request headers and relays Webhooks with a separate message ID by default. For a ChatGPT subscriber, add its exact allowed HTTPS origin to **ChatGPT callback origins**. For those origins, MCPHub accepts requests that omit Events-specific routing headers. Relayed ChatGPT event deliveries use the same ID in the body and `webhook-id` header. MCPHub maps IDs that cannot safely be used in that header to stable ASCII IDs and handles unsupported control notifications locally.
+Enter one HTTPS origin per row in **Allowed callback origins**. Prefer exact origins. If a subscriber assigns a new host at subscription time, `https://*.hooks.example.org` matches `https://a.hooks.example.org` only one level below the base, on the same port. It excludes the base itself and nested subdomains. Public suffix rules such as `https://*.github.io` are rejected. Only use a wildcard if you trust every matching host. Review any previously saved wildcard entries before upgrading.
+
+MCPHub uses standard MCP Events request headers and relays Webhooks with a separate message ID by default. For a ChatGPT subscriber, add its HTTPS origin or wildcard rule once under **Allowed callback origins** and select **ChatGPT** in that row. Leave other receivers on **Standard MCP**. For ChatGPT receivers, MCPHub accepts requests that omit Events-specific routing headers. Relayed ChatGPT event deliveries use the same ID in the body and `webhook-id` header. MCPHub maps IDs that cannot safely be used in that header to stable ASCII IDs and handles unsupported control notifications locally.
 
 Saving these settings, restarting the Hub, or explicitly revoking a subscription invalidates its delivery authorization. Dashboard revocation of a Webhook subscription also blocks automatic renewal through the end of the previous lease while the Hub process remains running. Users can see and revoke their own subscriptions in Settings. Administrators can see and revoke every active subscription.
 

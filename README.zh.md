@@ -8,8 +8,9 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
+[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/zh/pricing)
 
-[English](README.md) | [Français](README.fr.md) | 中文版 | [日本語](README.ja.md) | [Русский](README.ru.md)
+[English](README.md) | [Français](README.fr.md) | 中文版 | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md)
 
 MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接本地和远程 MCP 服务器，通过稳定端点组织和路由其能力，借助身份认证、限定作用域的凭据和用户级可见性控制访问，并通过集中日志、活动追踪和健康监控统一运行与管理。
 
@@ -22,7 +23,7 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 - **官网**: [mcphub.app](https://www.mcphub.app/zh)
 - **文档**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **演示环境**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **企业版**: [MCPHub 企业版](https://www.mcphub.app/zh/pricing)
+- **企业版（Early Access）**: [MCPHub 企业版](https://www.mcphub.app/zh/pricing) — 管理面 RBAC、企业身份联邦（Entra ID、Keycloak、Casdoor）、完整源码与单组织永久商业许可（一次性 $499）
 
 ## 🚀 功能亮点
 
@@ -179,13 +180,14 @@ pnpm dev
 
 ## 🏢 MCPHub 企业版
 
-你可以自由部署和使用开源版 MCPHub。如果团队需要细分管理权限或对接企业身份系统，可以了解 MCPHub 企业版。
+MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise v1.0.0（Early Access）**现已正式上线，采用 **$499 美元一次性买断的组织级永久商业许可**（限单一法人组织内部自托管使用，不限人数、实例数与工具调用量）。
 
-- **角色与权限管理（RBAC）** — 按团队成员的职责分配管理权限。
-- **企业身份集成** — 通过令牌交换，以用户身份访问下游服务。
-- **商业支持** — 可联系维护者获取技术支持和部署指导，定制开发另行报价。
+- **管理面 RBAC 与自定义角色**（[文档](https://docs.mcphub.app/zh/features/rbac)）— 按职责委派 MCP 分组管理、提示词/资源/技能维护或审计日志查看权限，无需授予全部超级管理员权限。
+- **企业身份联邦**（[文档](https://docs.mcphub.app/zh/features/identity-federation)）— 支持 OIDC 群组映射（Microsoft Entra ID 参考集成）与 OAuth 2.0 令牌交换（RFC 8693，已在 Keycloak 26.2+ 与 Casdoor v4.32+ 实测验证；Microsoft Entra ID OBO 处于 Beta 阶段）。
+- **完整企业版源码与私有镜像** — 提供可独立构建的企业版源码、多架构私有 GHCR 镜像（`linux/amd64`、`linux/arm64`，含 SBOM 与 `SHA256SUMS`）及 Docker Compose 部署模板。
+- **维护者直连支持** — 覆盖企业版部署相关技术咨询（合理响应，无 SLA；OEM、嵌入式/对外 SaaS 与定制开发另行协商）。
 
-[了解 MCPHub 企业版 →](https://www.mcphub.app/zh/pricing) · [查看产品路线图 →](https://www.mcphub.app/zh/roadmap)
+[了解并购买 Early Access →](https://www.mcphub.app/zh/pricing) · [查看企业版路线图 →](https://www.mcphub.app/zh/roadmap) · [申请共创伙伴 →](https://www.mcphub.app/zh/pricing/apply) · [发布公告 →](https://github.com/samanhappy/mcphub/discussions/1829)
 
 ## 👥 贡献指南
 

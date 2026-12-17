@@ -13,6 +13,7 @@ import ThemeSwitch from '@/components/ui/ThemeSwitch';
 import LanguageSwitch from '@/components/ui/LanguageSwitch';
 import GitHubIcon from '@/components/icons/GitHubIcon';
 import DefaultPasswordWarningModal from '@/components/ui/DefaultPasswordWarningModal';
+import BrandLogo from '@/components/ui/BrandLogo';
 
 type SocialProvider = 'google' | 'github' | 'oidc';
 type AlternativeSignIn = SocialProvider | 'passkey';
@@ -247,8 +248,8 @@ const LoginPage: React.FC = () => {
       className="relative min-h-screen w-full overflow-hidden"
       style={{ background: 'var(--hub-bg)', color: 'var(--hub-ink)' }}
     >
-      {/* Top-right controls */}
-      <div className="absolute top-3 right-4 z-20 flex items-center gap-1">
+      {/* Top-end controls (top-right in LTR, top-left in RTL) */}
+      <div className="absolute top-3 end-4 z-20 flex items-center gap-1">
         <a
           href="https://github.com/samanhappy/mcphub"
           target="_blank"
@@ -296,19 +297,8 @@ const LoginPage: React.FC = () => {
         <div className="w-full space-y-8">
           {/* Brand */}
           <div className="flex flex-col items-center gap-3">
-            <div
-              className="relative grid place-items-center"
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 10,
-                background: 'var(--hub-ink)',
-                color: 'var(--hub-bg)',
-              }}
-            >
-              <span className="hub-mono font-semibold" style={{ fontSize: 18 }}>
-                M
-              </span>
+            <div className="relative">
+              <BrandLogo variant="auth" />
               <span
                 className="absolute"
                 style={{

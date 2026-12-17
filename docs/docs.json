@@ -10,178 +10,298 @@
   },
   "favicon": "/favicon.ico",
   "navigation": {
-    "tabs": [
+    "languages": [
       {
-        "tab": "User Docs",
-        "groups": [
+        "language": "en",
+        "default": true,
+        "tabs": [
           {
-            "group": "Get Started",
-            "pages": [
-              "index",
-              "quickstart",
-              "installation"
+            "tab": "User Docs",
+            "groups": [
+              {
+                "group": "Get Started",
+                "pages": [
+                  "index",
+                  "quickstart",
+                  "installation"
+                ]
+              },
+              {
+                "group": "Core Features",
+                "pages": [
+                  "features/server-management",
+                  "features/per-user-credentials",
+                  "features/group-management",
+                  "features/smart-routing",
+                  "features/tag-naming-conventions",
+                  "features/code-mode",
+                  "features/file-staging",
+                  "features/mcp-apps",
+                  "features/skills",
+                  "features/oauth",
+                  "features/authentication",
+                  "features/rbac",
+                  "features/identity-federation",
+                  "features/identity-federation-keycloak",
+                  "features/identity-federation-casdoor",
+                  "features/monitoring",
+                  "features/cli",
+                  "features/admin-mcp"
+                ]
+              },
+              {
+                "group": "Configuration",
+                "pages": [
+                  "configuration/mcp-settings",
+                  "configuration/environment-variables",
+                  "configuration/docker-setup",
+                  "configuration/credential-key-upgrade",
+                  "configuration/nginx",
+                  "configuration/database-configuration",
+                  "configuration/replicas"
+                ]
+              },
+              {
+                "group": "Development",
+                "pages": [
+                  "development",
+                  "development/getting-started",
+                  "development/architecture",
+                  "development/embedding-lifecycle",
+                  "development/contributing"
+                ]
+              }
             ]
           },
           {
-            "group": "Core Features",
-            "pages": [
-              "features/server-management",
-              "features/per-user-credentials",
-              "features/group-management",
-              "features/smart-routing",
-              "features/tag-naming-conventions",
-              "features/code-mode",
-              "features/file-staging",
-              "features/mcp-apps",
-              "features/skills",
-              "features/oauth",
-              "features/authentication",
-              "features/rbac",
-              "features/identity-federation",
-              "features/identity-federation-keycloak",
-              "features/identity-federation-casdoor",
-              "features/monitoring",
-              "features/cli",
-              "features/admin-mcp"
-            ]
-          },
-          {
-            "group": "Configuration",
-            "pages": [
-              "configuration/mcp-settings",
-              "configuration/environment-variables",
-              "configuration/docker-setup",
-              "configuration/credential-key-upgrade",
-              "configuration/nginx",
-              "configuration/database-configuration",
-              "configuration/replicas"
-            ]
-          },
-          {
-            "group": "Development",
-            "pages": [
-              "development",
-              "development/getting-started",
-              "development/architecture",
-              "development/embedding-lifecycle",
-              "development/contributing"
+            "tab": "API",
+            "groups": [
+              {
+                "group": "MCP Endpoints",
+                "pages": [
+                  "api-reference/introduction",
+                  "api-reference/mcp-http",
+                  "api-reference/mcp-sse",
+                  "api-reference/smart-routing"
+                ]
+              },
+              {
+                "group": "OpenAPI Endpoints",
+                "pages": [
+                  "api-reference/openapi"
+                ]
+              },
+              {
+                "group": "Management Endpoints",
+                "pages": [
+                  "api-reference/servers",
+                  "api-reference/groups",
+                  "api-reference/users",
+                  "api-reference/tools",
+                  "api-reference/prompts",
+                  "api-reference/auth",
+                  "api-reference/logs",
+                  "api-reference/audit",
+                  "api-reference/config",
+                  "api-reference/system"
+                ]
+              }
             ]
           }
         ]
       },
       {
-        "tab": "用户文档",
-        "groups": [
+        "language": "zh-Hans",
+        "tabs": [
           {
-            "group": "开始使用",
-            "pages": [
-              "zh/index",
-              "zh/quickstart",
-              "zh/installation"
+            "tab": "用户文档",
+            "groups": [
+              {
+                "group": "开始使用",
+                "pages": [
+                  "zh/index",
+                  "zh/quickstart",
+                  "zh/installation"
+                ]
+              },
+              {
+                "group": "核心功能",
+                "pages": [
+                  "zh/features/server-management",
+                  "zh/features/per-user-credentials",
+                  "zh/features/group-management",
+                  "zh/features/smart-routing",
+                  "zh/features/tag-naming-conventions",
+                  "zh/features/code-mode",
+                  "zh/features/file-staging",
+                  "zh/features/mcp-apps",
+                  "zh/features/skills",
+                  "zh/features/oauth",
+                  "zh/features/authentication",
+                  "zh/features/rbac",
+                  "zh/features/identity-federation",
+                  "zh/features/identity-federation-keycloak",
+                  "zh/features/identity-federation-casdoor",
+                  "zh/features/monitoring",
+                  "zh/features/cli",
+                  "zh/features/admin-mcp"
+                ]
+              },
+              {
+                "group": "配置指南",
+                "pages": [
+                  "zh/configuration/mcp-settings",
+                  "zh/configuration/environment-variables",
+                  "zh/configuration/docker-setup",
+                  "zh/configuration/credential-key-upgrade",
+                  "zh/configuration/nginx",
+                  "zh/configuration/database-configuration",
+                  "zh/configuration/replicas"
+                ]
+              },
+              {
+                "group": "开发指南",
+                "pages": [
+                  "zh/development",
+                  "zh/development/getting-started",
+                  "zh/development/architecture",
+                  "zh/development/embedding-lifecycle",
+                  "zh/development/contributing"
+                ]
+              }
             ]
           },
           {
-            "group": "核心功能",
-            "pages": [
-              "zh/features/server-management",
-              "zh/features/per-user-credentials",
-              "zh/features/group-management",
-              "zh/features/smart-routing", "zh/features/tag-naming-conventions",
-              "zh/features/code-mode",
-              "zh/features/file-staging",
-              "zh/features/mcp-apps",
-              "zh/features/skills",
-              "zh/features/oauth",
-              "zh/features/authentication",
-              "zh/features/rbac",
-              "zh/features/identity-federation",
-              "zh/features/identity-federation-keycloak",
-              "zh/features/identity-federation-casdoor",
-              "zh/features/monitoring",
-              "zh/features/cli",
-              "zh/features/admin-mcp"
-            ]
-          },
-          {
-            "group": "配置指南",
-            "pages": [
-              "zh/configuration/mcp-settings",
-              "zh/configuration/environment-variables",
-              "zh/configuration/docker-setup",
-              "zh/configuration/credential-key-upgrade",
-              "zh/configuration/nginx",
-              "zh/configuration/database-configuration",
-              "zh/configuration/replicas"
+            "tab": "接口",
+            "groups": [
+              {
+                "group": "MCP 端点",
+                "pages": [
+                  "zh/api-reference/introduction",
+                  "zh/api-reference/mcp-http",
+                  "zh/api-reference/mcp-sse",
+                  "zh/api-reference/smart-routing"
+                ]
+              },
+              {
+                "group": "OpenAPI 端点",
+                "pages": [
+                  "zh/api-reference/openapi"
+                ]
+              },
+              {
+                "group": "管理端点",
+                "pages": [
+                  "zh/api-reference/servers",
+                  "zh/api-reference/groups",
+                  "zh/api-reference/users",
+                  "zh/api-reference/tools",
+                  "zh/api-reference/prompts",
+                  "zh/api-reference/auth",
+                  "zh/api-reference/logs",
+                  "zh/api-reference/audit",
+                  "zh/api-reference/config",
+                  "zh/api-reference/system"
+                ]
+              }
             ]
           }
         ]
       },
       {
-        "tab": "API",
-        "groups": [
+        "language": "vi",
+        "tabs": [
           {
-            "group": "MCP Endpoints",
-            "pages": [
-              "api-reference/introduction",
-              "api-reference/mcp-http",
-              "api-reference/mcp-sse",
-              "api-reference/smart-routing"
+            "tab": "Tài liệu",
+            "groups": [
+              {
+                "group": "Bắt đầu",
+                "pages": [
+                  "vi/index",
+                  "vi/quickstart",
+                  "vi/installation"
+                ]
+              },
+              {
+                "group": "Tính năng chính",
+                "pages": [
+                  "vi/features/server-management",
+                  "vi/features/per-user-credentials",
+                  "vi/features/group-management",
+                  "vi/features/smart-routing",
+                  "vi/features/tag-naming-conventions",
+                  "vi/features/code-mode",
+                  "vi/features/file-staging",
+                  "vi/features/mcp-apps",
+                  "vi/features/skills",
+                  "vi/features/oauth",
+                  "vi/features/authentication",
+                  "vi/features/rbac",
+                  "vi/features/identity-federation",
+                  "vi/features/identity-federation-keycloak",
+                  "vi/features/identity-federation-casdoor",
+                  "vi/features/monitoring",
+                  "vi/features/cli",
+                  "vi/features/admin-mcp"
+                ]
+              },
+              {
+                "group": "Cấu hình",
+                "pages": [
+                  "vi/configuration/mcp-settings",
+                  "vi/configuration/environment-variables",
+                  "vi/configuration/docker-setup",
+                  "vi/configuration/credential-key-upgrade",
+                  "vi/configuration/nginx",
+                  "vi/configuration/database-configuration",
+                  "vi/configuration/replicas"
+                ]
+              },
+              {
+                "group": "Phát triển",
+                "pages": [
+                  "vi/development",
+                  "vi/development/getting-started",
+                  "vi/development/architecture",
+                  "vi/development/embedding-lifecycle",
+                  "vi/development/contributing"
+                ]
+              }
             ]
           },
           {
-            "group": "OpenAPI Endpoints",
-            "pages": [
-              "api-reference/openapi"
-            ]
-          },
-          {
-            "group": "Management Endpoints",
-            "pages": [
-              "api-reference/servers",
-              "api-reference/groups",
-              "api-reference/users",
-              "api-reference/tools",
-              "api-reference/prompts",
-              "api-reference/auth",
-              "api-reference/logs",
-              "api-reference/audit",
-              "api-reference/config",
-              "api-reference/system"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "接口",
-        "groups": [
-          {
-            "group": "MCP 端点",
-            "pages": [
-              "zh/api-reference/introduction",
-              "zh/api-reference/mcp-http",
-              "zh/api-reference/mcp-sse",
-              "zh/api-reference/smart-routing"
-            ]
-          },
-          {
-            "group": "OpenAPI 端点",
-            "pages": [
-              "zh/api-reference/openapi"
-            ]
-          },
-          {
-            "group": "管理端点",
-            "pages": [
-              "zh/api-reference/servers",
-              "zh/api-reference/groups",
-              "zh/api-reference/users",
-              "zh/api-reference/tools",
-              "zh/api-reference/prompts",
-              "zh/api-reference/auth",
-              "zh/api-reference/logs",
-              "zh/api-reference/audit",
-              "zh/api-reference/config",
-              "zh/api-reference/system"
+            "tab": "Tham chiếu API",
+            "groups": [
+              {
+                "group": "Endpoint MCP",
+                "pages": [
+                  "vi/api-reference/introduction",
+                  "vi/api-reference/mcp-http",
+                  "vi/api-reference/mcp-sse",
+                  "vi/api-reference/smart-routing"
+                ]
+              },
+              {
+                "group": "Endpoint OpenAPI",
+                "pages": [
+                  "vi/api-reference/openapi"
+                ]
+              },
+              {
+                "group": "Endpoint quản trị",
+                "pages": [
+                  "vi/api-reference/servers",
+                  "vi/api-reference/groups",
+                  "vi/api-reference/users",
+                  "vi/api-reference/tools",
+                  "vi/api-reference/prompts",
+                  "vi/api-reference/auth",
+                  "vi/api-reference/logs",
+                  "vi/api-reference/audit",
+                  "vi/api-reference/config",
+                  "vi/api-reference/system"
+                ]
+              }
             ]
           }
         ]

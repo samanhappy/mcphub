@@ -1,3 +1,4 @@
+import { userPath } from '../utils/userPath.js';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -414,7 +415,8 @@ export default function CredentialsPage() {
   const [error, setError] = useState('');
   const admin = Boolean(auth.user?.isAdmin);
   const username = admin ? search.get('user') || '' : '';
-  const baseUrl = username ? `/users/${encodeURIComponent(username)}/credentials` : '/credentials';
+  const target = userPath(username);
+  const baseUrl = target ? target + '/credentials' : '/credentials';
   useEffect(() => {
     if (!admin) return;
     let active = true;
@@ -459,7 +461,11 @@ export default function CredentialsPage() {
           {error && <p role="alert">{error}</p>}
         </div>
       )}
-      <CredentialList key={baseUrl} baseUrl={baseUrl} />
+      {username && !target ? (
+        <p role="alert">{t('api.errors.validation_failed')}</p>
+      ) : (
+        <CredentialList key={baseUrl} baseUrl={baseUrl} />
+      )}
     </div>
   );
 }

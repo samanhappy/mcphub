@@ -317,6 +317,7 @@ function serverConfigToTemplate(config: ServerConfig): {
   if (config.args) templateConfig.args = [...config.args];
   if (config.passthroughHeaders) templateConfig.passthroughHeaders = [...config.passthroughHeaders];
   if (config.enabled !== undefined) templateConfig.enabled = config.enabled;
+  if (typeof config.proxySkills === 'boolean') templateConfig.proxySkills = config.proxySkills;
   if (config.protocolNegotiation !== undefined)
     templateConfig.protocolNegotiation = config.protocolNegotiation;
   if (config.enableKeepAlive !== undefined) templateConfig.enableKeepAlive = config.enableKeepAlive;
@@ -330,17 +331,23 @@ function serverConfigToTemplate(config: ServerConfig): {
     // on export/import (#1056, R46).
     templateConfig.tools = Object.fromEntries(
       Object.entries(config.tools).map(([name, tool]) => {
-        const { fileStaging } = tool;
-        if (!fileStaging) return [name, { ...tool }];
+        const { fileStaging, tags, ...rest } = tool;
         return [
           name,
           {
-            ...tool,
-            fileStaging: {
-              enabled: fileStaging.enabled,
-              ...(fileStaging.inputParams ? { inputParams: [...fileStaging.inputParams] } : {}),
-              ...(fileStaging.outputParams ? { outputParams: [...fileStaging.outputParams] } : {}),
-            },
+            ...rest,
+            ...(tags?.length ? { tags: [...tags] } : {}),
+            ...(fileStaging
+              ? {
+                  fileStaging: {
+                    enabled: fileStaging.enabled,
+                    ...(fileStaging.inputParams ? { inputParams: [...fileStaging.inputParams] } : {}),
+                    ...(fileStaging.outputParams
+                      ? { outputParams: [...fileStaging.outputParams] }
+                      : {}),
+                  },
+                }
+              : {}),
           },
         ];
       }),

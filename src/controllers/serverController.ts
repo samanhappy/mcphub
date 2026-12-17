@@ -84,6 +84,7 @@ import { getServerEnvironment } from '../services/serverConfigEnvironment.js';
 import {
   applyStoredMetadataDocumentMarker,
   normalizeServerConfigForPersistence,
+  normalizeServerTags,
   normalizeToolConfig,
   normalizeTagList,
 } from '../utils/serverConfigPersistence.js';
@@ -128,6 +129,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'graphql',
   'proxy',
   'credentialTemplate',
+  'proxySkills',
   'protocolNegotiation',
   'enableKeepAlive',
   'keepAliveInterval',
@@ -152,7 +154,6 @@ const SYSTEM_CONFIG_AUDIT_FIELDS = new Set([
   'install',
   'smartRouting',
   'toolResultCompression',
-  'mcpRouter',
   'oauth',
   'oauthServer',
   'auth',
@@ -186,7 +187,7 @@ import { previewGraphQLToolStats } from '../services/graphqlToolStatsService.js'
 import { logger } from '../utils/logger.js';
 import { isValidJsonBodyLimit } from '../utils/bearerAuth.js';
 import { maskBearerKey } from '../utils/bearerKeyToken.js';
-import { findToolConfigKey, resolveRuntimeToolName } from '../utils/toolConfig.js';
+import { findToolConfig, findToolConfigKey, resolveRuntimeToolName } from '../utils/toolConfig.js';
 
 // Runtime names of a connected server's tools, to resolve which tool a request means
 const liveToolNames = (serverName: string): string[] =>
@@ -1256,6 +1257,9 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    const explicitlyClearingStaging =
+      Object.prototype.hasOwnProperty.call(config, 'staging') && config.staging === null;
+
     const normalizedConfig = applyStoredMetadataDocumentMarker(
       normalizeServerConfigForPersistence(
         applyServerValueUpdates(
@@ -1268,6 +1272,18 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       ),
       existingServer,
     );
+
+    if (explicitlyClearingStaging) {
+      // Check against existing tools too when the caller omits `tools` while clearing `staging`.
+      assertStagingConfigConsistent({
+        ...existingServer,
+        ...normalizedConfig,
+        staging: undefined,
+      });
+      // Keep an explicit own-key `staging: undefined` so both DB (`assignNullable`)
+      // and JSON DAO shallow-merge updates clear the stored staging declaration.
+      normalizedConfig.staging = undefined;
+    }
 
     if (
       !normalizedConfig.url &&
@@ -2607,6 +2623,104 @@ export const updateToolHiddenParams = async (req: Request, res: Response): Promi
   }
 };
 
+// Update tool-level tags for a specific server tool. An empty list removes tool-own tags.
+export const updateToolTags = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const serverName = decodeURIComponent(req.params.serverName);
+    const toolName = decodeURIComponent(req.params.toolName);
+    const rawTags: unknown = req.body?.tags;
+
+    if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
+      res.status(400).json({
+        success: false,
+        message: 'Server name and tool name are required',
+      });
+      return;
+    }
+
+    if (!Array.isArray(rawTags)) {
+      res.status(400).json({
+        success: false,
+        message: 'tags must be an array of strings',
+      });
+      return;
+    }
+
+    const normalizedTags = normalizeServerTags(rawTags);
+
+    const server = await loadAuthorizedServer(req, res, serverName);
+    if (!server) {
+      return;
+    }
+
+    const runtimeNames = liveToolNames(serverName);
+    const tools: NonNullable<ServerConfig['tools']> = { ...(server.tools || {}) };
+    const configKey = findToolConfigKey(tools, serverName, toolName, runtimeNames);
+    const { tags: _previous, ...toolConfig } = tools[configKey] ?? { enabled: true };
+    const nextConfig = normalizeToolConfig(
+      configKey,
+      normalizedTags ? { ...toolConfig, tags: normalizedTags } : toolConfig,
+    );
+    const isDefaultOnly =
+      nextConfig.enabled !== false && Object.keys(nextConfig).every((key) => key === 'enabled');
+    if (isDefaultOnly) {
+      delete tools[configKey];
+      const resolvedName = resolveRuntimeToolName(serverName, toolName, runtimeNames) ?? toolName;
+      if (findToolConfig(tools, serverName, resolvedName, runtimeNames) !== undefined) {
+        // Keep an explicit enabled entry so removing tags never unmasks a bare fallback config.
+        tools[configKey] = { enabled: true };
+      }
+    } else {
+      tools[configKey] = nextConfig;
+    }
+
+    const result = await getServerDao().updateTools(serverName, tools);
+    if (!result) {
+      res.status(500).json({
+        success: false,
+        message: 'Failed to save settings',
+      });
+      return;
+    }
+
+    await recordAuditEvent(req, {
+      action: 'server.tool.tags.update',
+      targetType: 'server',
+      targetId: serverName,
+      changedFields: ['tools.tags'],
+      detail: { toolName, count: normalizedTags?.length ?? 0 },
+    });
+
+    await runAfterTransactionCommit(() => {
+      const liveServer = getServerByName(serverName);
+      if (liveServer?.config) {
+        liveServer.config = { ...liveServer.config, tools };
+      }
+
+      broadcastToolListChanged();
+      void syncToolEmbedding(serverName, toolName);
+    });
+
+    res.json({
+      success: true,
+      data: { tags: tools[configKey]?.tags ?? [] },
+      message: `Tool ${toolName} tags updated successfully`,
+    });
+  } catch (error) {
+    if (error instanceof ServerConfigValidationError) {
+      res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
+  }
+};
+
 // Reset tool description override for a specific server back to the upstream default
 export const resetToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -2690,7 +2804,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       install,
       smartRouting: requestSmartRouting,
       toolResultCompression,
-      mcpRouter,
       nameSeparator,
       normalizeToolNames,
       dashboardName,
@@ -2894,13 +3007,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof toolResultCompression.binaryPayloadMaxTokens === 'number' ||
         Array.isArray(toolResultCompression.excludedServers));
 
-    const hasMcpRouterUpdate =
-      mcpRouter &&
-      (typeof mcpRouter.apiKey === 'string' ||
-        typeof mcpRouter.referer === 'string' ||
-        typeof mcpRouter.title === 'string' ||
-        typeof mcpRouter.baseUrl === 'string');
-
     if (normalizeToolNames !== undefined && typeof normalizeToolNames !== 'boolean') {
       res.status(400).json({ success: false, message: 'normalizeToolNames must be a boolean' });
       return;
@@ -2989,7 +3095,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       !hasInstallUpdate &&
       !hasSmartRoutingUpdate &&
       !hasToolResultCompressionUpdate &&
-      !hasMcpRouterUpdate &&
       !hasNameSeparatorUpdate &&
       normalizeToolNames === undefined &&
       dashboardName === undefined &&
@@ -3075,12 +3180,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
           excludedServers: [],
         },
-        mcpRouter: {
-          apiKey: '',
-          referer: 'https://www.mcphub.app',
-          title: 'MCPHub',
-          baseUrl: 'https://api.mcprouter.to/v1',
-        },
         oauthServer: cloneDefaultOAuthServerConfig(),
         auth: {
           betterAuth: {},
@@ -3133,15 +3232,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         strategy: 'auto',
         binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
         excludedServers: [],
-      };
-    }
-
-    if (!systemConfig.mcpRouter) {
-      systemConfig.mcpRouter = {
-        apiKey: '',
-        referer: 'https://www.mcphub.app',
-        title: 'MCPHub',
-        baseUrl: 'https://api.mcprouter.to/v1',
       };
     }
 
@@ -3559,21 +3649,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
       // Sync if: first time enabling OR smart routing is enabled and any config changed
       needsSync = (!wasSmartRoutingEnabled && isNowEnabled) || (isNowEnabled && hasConfigChanged);
-    }
-
-    if (mcpRouter) {
-      if (typeof mcpRouter.apiKey === 'string') {
-        systemConfig.mcpRouter.apiKey = mcpRouter.apiKey;
-      }
-      if (typeof mcpRouter.referer === 'string') {
-        systemConfig.mcpRouter.referer = mcpRouter.referer;
-      }
-      if (typeof mcpRouter.title === 'string') {
-        systemConfig.mcpRouter.title = mcpRouter.title;
-      }
-      if (typeof mcpRouter.baseUrl === 'string') {
-        systemConfig.mcpRouter.baseUrl = mcpRouter.baseUrl;
-      }
     }
 
     if (toolResultCompression) {

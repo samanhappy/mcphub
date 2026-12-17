@@ -83,6 +83,8 @@ const SENSITIVE_FIELD_CONTAINERS = new Set([
 ]);
 
 const ALLOWED_DETAIL_KEYS = new Set([
+  'skillName',
+  'restoredFrom',
   'count',
   'targetIds',
   'truncated',

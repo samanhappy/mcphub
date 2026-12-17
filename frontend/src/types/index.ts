@@ -12,12 +12,18 @@ export interface MarketServerAuthor {
   name: string;
 }
 
-export interface MarketServerInstallation {
-  type: string;
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
+export type MarketServerInstallation =
+  | {
+      type: 'http';
+      url: string;
+      headers?: Record<string, string>;
+    }
+  | {
+      type: 'stdio' | 'npm' | 'uvx' | 'docker' | 'cli' | 'python' | 'custom';
+      command: string;
+      args: string[];
+      env?: Record<string, string>;
+    };
 
 export interface MarketServerArgument {
   description: string;
@@ -87,27 +93,6 @@ export interface ChangelogUpdateInfo {
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
 }
 
-// Cloud Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  server_url: string;
-  tools?: CloudServerTool[];
-}
-
-export interface CloudServerTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
 // Hub-wide file staging settings (#1056)
 /**
  * Mirrors `FileStagingSettings` in `src/types/index.ts`. Kept as a local copy
@@ -141,6 +126,7 @@ export interface Tool {
   description: string;
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
+  tags?: string[];
   hiddenParams?: string[];
   disableResultCompression?: boolean;
   fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] };
@@ -262,6 +248,7 @@ export interface ServerConfig {
   visibility?: 'private' | 'group' | 'public';
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms)
@@ -270,7 +257,7 @@ export interface ServerConfig {
   // and shut it down automatically after a period of inactivity (stdio only).
   startOnDemand?: boolean;
   idleTimeoutMs?: number; // Milliseconds of inactivity before shutting down (default: 300_000)
-  tools?: Record<string, { enabled: boolean; description?: string; hiddenParams?: string[]; fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] } }>; // Tool-specific configurations with enable/disable state and custom descriptions
+  tools?: Record<string, { enabled: boolean; description?: string; tags?: string[]; hiddenParams?: string[]; fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] } }>; // Tool-specific configurations with enable/disable state and custom descriptions
   staging?: { shared?: boolean; adapter?: 'ssh' }; // File staging trust (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions
@@ -473,6 +460,7 @@ export interface EnvVar {
 
 // Form data types
 export interface ServerFormData {
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy';
   credentialTemplate?: CredentialSlot[];
   name: string;
@@ -960,6 +948,7 @@ export interface TemplateServerConfig {
   headers?: Record<string, string>;
   passthroughHeaders?: string[];
   enabled?: boolean;
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean;
   keepAliveInterval?: number;
@@ -1145,7 +1134,8 @@ export type AuditTargetType =
   | 'bearer_key'
   | 'user'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

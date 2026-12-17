@@ -68,7 +68,7 @@ import { Card } from 'mintlify';
   - `cursor`（可选，不透明字符串）：上一次响应中返回的 `pagination.nextCursor`。
   - `actor`（可选，字符串）：按 `actorUsername` 精确匹配（查询和导出均保留首尾空格）。
   - `actionPrefix`（可选，字符串）：按 `action` 前缀筛选（会去除首尾空白；如 `auth.`、`server.`、`group.`、`key.`、`config.`）。
-  - `targetType`（可选，枚举）：`server`、`group`、`bearer_key`、`user`、`system_config`、`template` 之一。
+  - `targetType`（可选，枚举）：`server`、`group`、`bearer_key`、`user`、`system_config`、`template`、`skill` 之一。
   - `targetId`（可选，字符串）：按 `targetId` 精确匹配（查询和导出均保留首尾空格）。
   - `startDate`（可选，ISO 8601 时间字符串）：`occurredAt` 起始时间（含）。
   - `endDate`（可选，ISO 8601 时间字符串）：`occurredAt` 结束时间（含）。

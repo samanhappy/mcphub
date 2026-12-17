@@ -207,6 +207,9 @@ importers:
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
+      tldts:
+        specifier: 7.4.10
+        version: 7.4.10
       tough-cookie:
         specifier: ^6.0.2
         version: 6.0.2

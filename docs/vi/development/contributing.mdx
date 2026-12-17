@@ -1,0 +1,605 @@
+---
+title: 'Đóng góp cho MCPHub'
+description: 'Tìm hiểu cách đóng góp cho dự án MCPHub'
+---
+
+## Chào mừng các contributor! 🎉
+
+Cảm ơn bạn đã quan tâm đến việc đóng góp cho MCPHub! Hướng dẫn này giúp bạn bắt đầu đóng góp cho dự án, dù bạn sửa lỗi, thêm tính năng, cải thiện tài liệu hay hỗ trợ kiểm thử.
+
+## Bắt đầu nhanh
+
+1. **Fork repository** trên GitHub
+2. **Clone bản fork** của bạn về máy
+3. **Tạo một nhánh** cho các thay đổi của bạn
+4. **Thực hiện thay đổi** theo các nguyên tắc của chúng tôi
+5. **Kiểm thử kỹ** các thay đổi
+6. **Gửi pull request**
+
+## Các cách đóng góp
+
+### 🐛 Báo cáo lỗi
+
+Hãy giúp chúng tôi cải thiện MCPHub bằng cách báo cáo lỗi:
+
+- **Tìm trong các issue hiện có** trước để tránh trùng lặp
+- **Dùng mẫu báo cáo lỗi** khi tạo issue
+- **Cung cấp thông tin chi tiết**, bao gồm các bước để tái hiện lỗi
+- **Kèm thông tin hệ thống** (hệ điều hành, phiên bản Node.js, v.v.)
+
+```markdown
+## Bug Report Template
+
+**Description**
+A clear description of what the bug is.
+
+**Steps to Reproduce**
+
+1. Go to '...'
+2. Click on '....'
+3. Scroll down to '....'
+4. See error
+
+**Expected Behavior**
+What you expected to happen.
+
+**Actual Behavior**
+What actually happened.
+
+**Environment**
+
+- OS: [e.g. macOS 12.0]
+- Node.js: [e.g. 18.17.0]
+- MCPHub Version: [e.g. 1.2.3]
+- Browser: [e.g. Chrome 91.0]
+
+**Additional Context**
+Any other context about the problem.
+```
+
+### ✨ Đề xuất tính năng
+
+Chúng tôi hoan nghênh các đề xuất tính năng:
+
+- **Kiểm tra các đề xuất tính năng hiện có** để tránh trùng lặp
+- **Dùng mẫu đề xuất tính năng**
+- **Giải thích trường hợp sử dụng** và vì sao tính năng này hữu ích
+- **Cân nhắc độ phức tạp khi triển khai**
+
+### 🔧 Đóng góp mã nguồn
+
+Sẵn sàng viết code? Đây là cách thực hiện:
+
+#### Thiết lập môi trường phát triển
+
+```bash
+# 1. Fork and clone the repository
+git clone https://github.com/YOUR_USERNAME/mcphub.git
+cd mcphub
+
+# 2. Add upstream remote
+git remote add upstream https://github.com/samanhappy/mcphub.git
+
+# 3. Install dependencies
+pnpm install
+
+# 4. Set up environment (MCPHub reads .env in the project root)
+cp .env.example .env
+
+# 5. Optional: use PostgreSQL instead of the default file storage.
+#    Start only the database service, then add to .env:
+#    DB_URL=postgresql://mcphub:mcphub_password@localhost:5432/mcphub
+#    The schema is created when MCPHub starts.
+docker compose -f docker-compose.db.yml up -d postgres
+
+# 6. Start development server
+pnpm run dev
+```
+
+#### Quy ước đặt tên nhánh
+
+Dùng tên nhánh mô tả rõ ràng, kèm tiền tố:
+
+```bash
+# Features
+git checkout -b feature/smart-routing-improvements
+git checkout -b feature/user-authentication
+
+# Bug fixes
+git checkout -b fix/server-startup-error
+git checkout -b fix/memory-leak-in-cache
+
+# Documentation
+git checkout -b docs/api-reference-update
+git checkout -b docs/deployment-guide
+
+# Refactoring
+git checkout -b refactor/auth-service-cleanup
+git checkout -b refactor/database-queries
+```
+
+### 📚 Tài liệu
+
+Hãy giúp cải thiện tài liệu của chúng tôi:
+
+- **Sửa lỗi chính tả và ngữ pháp**
+- **Cải thiện các hướng dẫn hiện có**
+- **Bổ sung tài liệu còn thiếu**
+- **Tạo hướng dẫn và ví dụ**
+- **Dịch tài liệu**
+
+Khi thêm, cập nhật, đổi tên hoặc xóa một trang công khai, hãy giữ các phiên bản tiếng Anh và tiếng Trung đồng bộ trong cùng một PR. Cập nhật cả hai ngôn ngữ trong `docs/docs.json` khi cần. Chạy `pnpm docs:validate` để kiểm tra độ phủ của trang và điều hướng, đồng thời biên dịch MDX. Nếu truyền đường dẫn tệp (ví dụ `pnpm docs:validate docs/development/contributing.mdx`), lệnh chỉ kiểm tra cú pháp của tệp đó.
+
+## Nguyên tắc phát triển
+
+### Code style
+
+Chúng tôi dùng ESLint và Prettier để duy trì chất lượng code:
+
+```bash
+# Check code style
+pnpm run lint
+
+# Fix automatically fixable issues
+pnpm run lint --fix
+
+# Format code
+pnpm run format
+
+# Type check (backend and frontend)
+pnpm run backend:build
+pnpm run frontend:typecheck
+```
+
+#### Thực hành tốt với TypeScript
+
+```typescript
+// ✅ Tốt: Dùng kiểu dữ liệu phù hợp
+interface MCPServerConfig {
+  name: string;
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}
+
+// ✅ Tốt: Dùng async/await
+async function startServer(config: MCPServerConfig): Promise<void> {
+  try {
+    await mcpService.start(config);
+  } catch (error) {
+    logger.error('Failed to start server', { error, config });
+    throw error;
+  }
+}
+
+// ❌ Không tốt: Dùng kiểu any
+function processData(data: any): any {
+  return data.something();
+}
+
+// ❌ Không tốt: Không xử lý lỗi
+async function riskyOperation(): Promise<void> {
+  await dangerousFunction(); // Có thể ném lỗi
+}
+```
+
+#### Nguyên tắc cho React/Frontend
+
+```tsx
+// ✅ Tốt: Functional component với kiểu dữ liệu đầy đủ
+interface ServerCardProps {
+  server: MCPServer;
+  onStart: (serverId: string) => void;
+  onStop: (serverId: string) => void;
+}
+
+const ServerCard: React.FC<ServerCardProps> = ({ server, onStart, onStop }) => {
+  const handleStart = useCallback(() => {
+    onStart(server.id);
+  }, [server.id, onStart]);
+
+  return (
+    <Card data-testid={`server-card-${server.id}`}>
+      <CardHeader>
+        <CardTitle>{server.name}</CardTitle>
+        <Badge variant={server.status === 'running' ? 'success' : 'secondary'}>
+          {server.status}
+        </Badge>
+      </CardHeader>
+      <CardContent>
+        <p>{server.description}</p>
+      </CardContent>
+      <CardActions>
+        {server.status === 'stopped' ? (
+          <Button onClick={handleStart}>Start</Button>
+        ) : (
+          <Button onClick={() => onStop(server.id)}>Stop</Button>
+        )}
+      </CardActions>
+    </Card>
+  );
+};
+```
+
+### Yêu cầu về kiểm thử
+
+Mọi đóng góp đều phải có các test phù hợp:
+
+#### Unit test
+
+```typescript
+// src/services/__tests__/mcpService.test.ts
+import { MCPService } from '../mcpService';
+import { mockLogger, mockDatabase } from '../../__mocks__';
+
+describe('MCPService', () => {
+  let service: MCPService;
+
+  beforeEach(() => {
+    service = new MCPService(mockLogger, mockDatabase);
+  });
+
+  describe('startServer', () => {
+    it('should start a server successfully', async () => {
+      const config = {
+        name: 'test-server',
+        command: 'node',
+        args: ['server.js'],
+      };
+
+      await service.startServer(config);
+
+      expect(service.getServerStatus('test-server')).toBe('running');
+    });
+
+    it('should handle server startup failures', async () => {
+      const invalidConfig = {
+        name: 'invalid-server',
+        command: 'invalid-command',
+        args: [],
+      };
+
+      await expect(service.startServer(invalidConfig)).rejects.toThrow(
+        'Failed to start server: Command not found',
+      );
+    });
+  });
+});
+```
+
+#### Integration test
+
+```typescript
+// src/__tests__/integration/server-api.test.ts
+import request from 'supertest';
+import { app } from '../../app';
+import { setupTestDatabase, teardownTestDatabase } from '../helpers/database';
+
+describe('Server API Integration', () => {
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  describe('POST /api/servers', () => {
+    it('should create a new server', async () => {
+      const serverData = {
+        name: 'test-server',
+        command: 'node',
+        args: ['server.js'],
+        group: 'development',
+      };
+
+      const response = await request(app).post('/api/servers').send(serverData).expect(201);
+
+      expect(response.body).toMatchObject({
+        name: 'test-server',
+        status: 'stopped',
+        group: 'development',
+      });
+    });
+  });
+});
+```
+
+#### Test end-to-end
+
+```typescript
+// tests/e2e/server-management.spec.ts
+import { test, expect } from '@playwright/test';
+
+test.describe('Server Management', () => {
+  test('should create and manage MCP servers', async ({ page }) => {
+    await page.goto('/dashboard');
+
+    // Tạo máy chủ mới
+    await page.click('[data-testid="add-server-button"]');
+    await page.fill('[data-testid="server-name-input"]', 'test-server');
+    await page.fill('[data-testid="server-command-input"]', 'node server.js');
+    await page.click('[data-testid="save-server-button"]');
+
+    // Xác minh máy chủ xuất hiện trong danh sách
+    await expect(page.locator('[data-testid="server-list"]')).toContainText('test-server');
+
+    // Khởi động máy chủ
+    await page.click('[data-testid="start-server-test-server"]');
+
+    // Xác minh máy chủ đang chạy
+    await expect(page.locator('[data-testid="server-status-test-server"]')).toContainText(
+      'running',
+    );
+  });
+});
+```
+
+### Quy ước commit
+
+Chúng tôi tuân theo [Conventional Commits](https://www.conventionalcommits.org/):
+
+```bash
+# Format: <type>[optional scope]: <description>
+
+# Features
+git commit -m "feat(auth): add JWT token refresh functionality"
+git commit -m "feat(ui): implement server status dashboard"
+
+# Bug fixes
+git commit -m "fix(api): resolve memory leak in server manager"
+git commit -m "fix(db): handle connection timeout gracefully"
+
+# Documentation
+git commit -m "docs(api): add examples for server endpoints"
+git commit -m "docs(readme): update installation instructions"
+
+# Refactoring
+git commit -m "refactor(services): extract auth logic into separate module"
+
+# Tests
+git commit -m "test(api): add integration tests for server management"
+
+# Chores
+git commit -m "chore(deps): update dependencies to latest versions"
+```
+
+#### Các loại commit
+
+- **feat**: Tính năng mới
+- **fix**: Sửa lỗi
+- **docs**: Thay đổi tài liệu
+- **style**: Thay đổi code style (định dạng, v.v.)
+- **refactor**: Tái cấu trúc code
+- **test**: Thêm hoặc cập nhật test
+- **chore**: Các tác vụ bảo trì
+- **perf**: Cải thiện hiệu năng
+- **ci**: Thay đổi CI/CD
+
+### Quy trình pull request
+
+#### Trước khi gửi
+
+```bash
+# 1. Sync with upstream
+git fetch upstream
+git checkout main
+git merge upstream/main
+
+# 2. Rebase your feature branch
+git checkout feature/your-feature
+git rebase main
+
+# 3. Run all checks
+pnpm run lint
+pnpm run frontend:typecheck
+pnpm run test
+pnpm run build
+pnpm run docs:validate   # if you changed docs/
+
+# 4. Update documentation if needed
+# 5. Add/update tests for your changes
+```
+
+#### Mẫu pull request
+
+```markdown
+## Description
+
+Brief description of the changes and motivation.
+
+## Type of Change
+
+- [ ] Bug fix (non-breaking change which fixes an issue)
+- [ ] New feature (non-breaking change which adds functionality)
+- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
+- [ ] Documentation update
+
+## Testing
+
+- [ ] Unit tests pass
+- [ ] Integration tests pass
+- [ ] E2E tests pass (if applicable)
+- [ ] Manual testing completed
+
+## Documentation
+
+- [ ] Code is self-documenting
+- [ ] API documentation updated
+- [ ] User documentation updated
+- [ ] README updated (if needed)
+
+## Checklist
+
+- [ ] My code follows the project's style guidelines
+- [ ] I have performed a self-review of my code
+- [ ] I have commented my code, particularly in hard-to-understand areas
+- [ ] I have made corresponding changes to the documentation
+- [ ] My changes generate no new warnings
+- [ ] I have added tests that prove my fix is effective or that my feature works
+- [ ] New and existing unit tests pass locally with my changes
+
+## Screenshots (if applicable)
+
+Add screenshots to help explain your changes.
+
+## Additional Notes
+
+Any additional information that reviewers should know.
+```
+
+Khi mở PR bằng GitHub CLI, hãy đính kèm ảnh chụp màn hình cục bộ bằng `gh pr create --attach ./screenshot.png`. Dùng `gh pr edit 123 --attach ./screenshot.png` để thêm ảnh chụp màn hình vào PR đã có. [Tài liệu về đính kèm tệp của GitHub CLI](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli)
+
+### Quy trình code review
+
+#### Dành cho contributor
+
+- **Kiên nhẫn**: Việc review cần thời gian, và reviewer có thể đặt câu hỏi
+- **Phản hồi kịp thời**: Xử lý các góp ý nhanh chóng và rõ ràng
+- **Cởi mở**: Chấp nhận những lời phê bình và gợi ý mang tính xây dựng
+- **Đặt câu hỏi**: Nếu góp ý chưa rõ, hãy hỏi lại để được làm rõ
+
+#### Dành cho reviewer
+
+- **Mang tính xây dựng**: Đưa ra gợi ý hữu ích, không chỉ phê bình
+- **Cụ thể**: Chỉ ra chính xác vấn đề và đề xuất giải pháp
+- **Đúng hạn**: Review PR trong khoảng thời gian hợp lý
+- **Khích lệ**: Ghi nhận công việc tốt và những cải tiến
+
+## Nguyên tắc cộng đồng
+
+### Quy tắc ứng xử
+
+Chúng tôi cam kết xây dựng một cộng đồng thân thiện và truyền cảm hứng cho tất cả mọi người:
+
+- **Tôn trọng**: Đối xử với mọi người bằng sự tôn trọng và tử tế
+- **Hòa nhập**: Chào đón mọi người ở mọi xuất thân và trình độ
+- **Hợp tác**: Cùng nhau hướng tới các mục tiêu chung
+- **Kiên nhẫn**: Giúp người khác học hỏi và phát triển
+- **Chuyên nghiệp**: Giữ cách giao tiếp chuyên nghiệp
+
+### Kênh liên lạc
+
+- **GitHub Issues**: Báo cáo lỗi và đề xuất tính năng
+- **GitHub Discussions**: Câu hỏi chung và trò chuyện cùng cộng đồng
+- **Discord**: Trò chuyện thời gian thực với cộng đồng (liên kết trong README)
+- **Email**: Các vấn đề bảo mật và việc riêng tư
+
+## Nhận trợ giúp
+
+### Tài liệu
+
+- [Hướng dẫn bắt đầu](./getting-started.mdx)
+- [Tổng quan kiến trúc](./architecture.mdx)
+- [Tham chiếu API](../api-reference/introduction.mdx)
+- [Hướng dẫn cấu hình](../configuration/mcp-settings.mdx)
+
+### Các sự cố thường gặp
+
+**Lỗi build**
+
+```bash
+# Clear and reinstall dependencies
+rm -rf node_modules pnpm-lock.yaml
+pnpm install
+
+# Clear build cache
+rm -rf dist/
+pnpm run build
+```
+
+**Lỗi test**
+
+```bash
+# Run tests with verbose output
+pnpm run test:verbose
+
+# Run specific test file
+pnpm test tests/services/mcpService-headers.test.ts
+
+# Debug tests (then attach a debugger, e.g. chrome://inspect)
+node --inspect-brk node_modules/jest/bin/jest.js --runInBand tests/services/mcpService-headers.test.ts
+```
+
+**Sự cố cơ sở dữ liệu**
+
+Schema được tạo và cập nhật tự động khi MCPHub khởi động ở chế độ cơ sở dữ liệu, nên không có bước migration riêng.
+
+```bash
+# Reset the local database started with docker-compose.db.yml (deletes its data)
+docker compose -f docker-compose.db.yml down -v
+docker compose -f docker-compose.db.yml up -d postgres
+
+# Import users, servers and groups from mcp_settings.json into the database
+# (MCPHub also does this on first start when the database has no users)
+pnpm exec tsx src/scripts/migrate-to-database.ts
+```
+
+### Nhận hỗ trợ
+
+Nếu bạn cần trợ giúp:
+
+1. **Xem tài liệu** trước
+2. **Tìm trong các issue hiện có** trên GitHub
+3. **Hỏi trên GitHub Discussions** với các câu hỏi chung
+4. **Tạo issue** nếu bạn phát hiện lỗi
+5. **Tham gia Discord** của chúng tôi để được hỗ trợ theo thời gian thực
+
+## Ghi nhận
+
+Các contributor sẽ được ghi nhận theo nhiều cách:
+
+- **GitHub contributors**: Các commit đã merge được ghi nhận trên trang contributors của repository
+- **Release notes**: Những đóng góp quan trọng được nhắc đến trong release notes
+- **Huy hiệu GitHub**: Các contributor tích cực nhận được sự ghi nhận đặc biệt
+- **Giới thiệu cộng đồng**: Những đóng góp xuất sắc được giới thiệu trên blog của chúng tôi
+
+## Chủ đề nâng cao
+
+### Nguyên tắc dành cho maintainer
+
+Dành cho các maintainer của dự án:
+
+#### Quy trình phát hành
+
+```bash
+# 1. Create release branch
+git checkout -b release/v1.2.0
+
+# 2. Update version
+npm version 1.2.0 --no-git-tag-version
+
+# 3. Update changelog
+# Edit CHANGELOG.md
+
+# 4. Commit changes
+git add .
+git commit -m "chore(release): prepare v1.2.0"
+
+# 5. Create PR for review
+# 6. After merge, tag release
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+#### Xử lý vấn đề bảo mật
+
+Với các vấn đề bảo mật:
+
+1. **Không** tạo issue công khai
+2. **Gửi email** tới security@mcphub.dev
+3. **Chờ** phản hồi trước khi công bố
+4. **Phối hợp** với các maintainer để sửa lỗi
+
+### Quyết định kiến trúc
+
+Khi thực hiện các thay đổi lớn:
+
+1. **Tạo một issue RFC** (Request for Comments)
+2. **Thảo luận** với cộng đồng
+3. **Nhận phê duyệt** từ các maintainer
+4. **Ghi lại** các quyết định trong ADR (Architecture Decision Records)
+
+## Cảm ơn bạn! 🙏
+
+Cảm ơn bạn đã dành thời gian đóng góp cho MCPHub! Mỗi đóng góp, dù nhỏ đến đâu, đều giúp dự án tốt hơn cho tất cả mọi người. Chúng tôi mong được hợp tác cùng bạn!

@@ -185,49 +185,6 @@ export interface ChangelogUpdateInfo {
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
 }
 
-// Cloud Market Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  tools?: CloudTool[];
-}
-
-export interface CloudTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
-// MCPRouter API Response types
-export interface MCPRouterResponse<T = any> {
-  code: number;
-  message: string;
-  data: T;
-}
-
-export interface MCPRouterListServersResponse {
-  servers: CloudServer[];
-}
-
-export interface MCPRouterListToolsResponse {
-  tools: CloudTool[];
-}
-
-export interface MCPRouterCallToolResponse {
-  content: Array<{
-    type: string;
-    text: string;
-  }>;
-  isError: boolean;
-}
-
 // OAuth Provider Configuration for MCP Authorization Server
 export interface OAuthProviderConfig {
   enabled?: boolean; // Enable/disable OAuth provider
@@ -346,6 +303,33 @@ export interface FileStagingSettings {
   cleanupIntervalMinutes: number;
 }
 
+export type BrandingAssetKind = 'logo' | 'favicon';
+
+export interface BrandingAssetMetadata {
+  kind: BrandingAssetKind;
+  mimeType: string;
+  sha256: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  updatedAt: string;
+}
+
+export interface BrandingAssetRecord extends BrandingAssetMetadata {
+  data: Buffer;
+}
+
+export interface PublicBrandingAsset {
+  url: string;
+  sha256: string;
+  mimeType: string;
+}
+
+export interface PublicBrandingAssets {
+  logo: PublicBrandingAsset | null;
+  favicon: PublicBrandingAsset | null;
+}
+
 export interface SystemConfig {
   dashboardName?: string;
   toolPolicies?: ToolPolicyRule[];
@@ -373,12 +357,6 @@ export interface SystemConfig {
   };
   smartRouting?: SmartRoutingConfig;
   toolResultCompression?: ToolResultCompressionConfig;
-  mcpRouter?: {
-    apiKey?: string; // MCPRouter API key for authentication
-    referer?: string; // Referer header for MCPRouter API requests
-    title?: string; // Title header for MCPRouter API requests
-    baseUrl?: string; // Base URL for MCPRouter API (default: https://api.mcprouter.to/v1)
-  };
   normalizeToolNames?: boolean; // Opt-in OpenAI-compatible downstream tool names (default: false)
   nameSeparator?: string; // Separator used between server name and tool/prompt name (default: '-')
   oauth?: OAuthProviderConfig; // OAuth provider configuration for upstream MCP servers
@@ -756,6 +734,7 @@ export interface ServerConfig {
   visibility?: ServerVisibility;
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[]; // Local MCPHub usernames allowed when visibility is 'group'.
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms for SSE servers)
@@ -764,11 +743,12 @@ export interface ServerConfig {
     {
       enabled: boolean;
       description?: string;
+      tags?: string[];
       hiddenParams?: string[];
       fileStaging?: ToolFileStagingConfig;
       disableResultCompression?: boolean;
     }
-  >; // Tool-specific configurations: enable/disable state, custom description, top-level input parameters hidden from models, optional file staging (#1056)
+  >; // Tool-specific configurations: enable/disable state, custom description, tool-level tags, top-level input parameters hidden from models, optional file staging (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions
   options?: Partial<
@@ -1008,6 +988,7 @@ export interface Tool {
   description: string; // Brief description of the tool
   defaultDescription?: string; // Upstream tool description before any MCPHub override is applied
   hasDescriptionOverride?: boolean; // Whether MCPHub is currently overriding the upstream description
+  tags?: string[]; // Tool-own tags (dashboard/API projection and embedding preparation; never sent on MCP tools/list)
   hiddenParams?: string[]; // Configured top-level input parameters hidden from models (dashboard/API projection)
   disableResultCompression?: boolean; // Dashboard/API projection
   fileStaging?: ToolFileStagingConfig; // Configured staging direction for this tool (#1056)
@@ -1360,7 +1341,8 @@ export type AuditTargetType =
   | 'user'
   | 'user_group'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

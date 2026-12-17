@@ -1,5 +1,41 @@
-import { apiGet, fetchWithInterceptors } from '../utils/fetchInterceptor';
+import { apiDelete, apiGet, apiRequest, fetchWithInterceptors } from '../utils/fetchInterceptor';
 import { getBasePath } from '../utils/runtime';
+
+export type BrandingAssetKind = 'logo' | 'favicon';
+
+export interface PublicBrandingAsset {
+  url: string;
+  sha256: string;
+  mimeType: string;
+}
+
+export interface PublicBrandingAssets {
+  logo: PublicBrandingAsset | null;
+  favicon: PublicBrandingAsset | null;
+}
+
+export interface BrandingAssetUploadResponse {
+  success: boolean;
+  data?: PublicBrandingAsset & {
+    kind: BrandingAssetKind;
+    sizeBytes: number;
+    width?: number;
+    height?: number;
+    updatedAt: string;
+  };
+  message?: string;
+  error?: string;
+}
+
+export interface BrandingAssetDeleteResponse {
+  success: boolean;
+  data?: {
+    kind: BrandingAssetKind;
+    deleted: boolean;
+  };
+  message?: string;
+  error?: string;
+}
 
 export interface SystemConfig {
   dashboardName?: string;
@@ -105,6 +141,7 @@ export interface PublicConfigResponse {
   success: boolean;
   data?: {
     dashboardName?: string;
+    branding?: PublicBrandingAssets;
     skipAuth?: boolean;
     allowRegistration?: boolean;
     permissions?: any;
@@ -126,6 +163,7 @@ export interface SystemConfigResponse {
  */
 export const getPublicConfig = async (): Promise<{
   dashboardName?: string;
+  branding?: PublicBrandingAssets;
   skipAuth: boolean;
   allowRegistration?: boolean;
   permissions?: any;
@@ -144,6 +182,7 @@ export const getPublicConfig = async (): Promise<{
       const data: PublicConfigResponse = await response.json();
       return {
         dashboardName: data.data?.dashboardName,
+        branding: data.data?.branding,
         skipAuth: data.data?.skipAuth === true,
         allowRegistration: data.data?.allowRegistration === true,
         permissions: data.data?.permissions || {},
@@ -157,6 +196,22 @@ export const getPublicConfig = async (): Promise<{
     return { skipAuth: false };
   }
 };
+
+export const uploadBrandingAsset = async (
+  kind: BrandingAssetKind,
+  file: File,
+): Promise<BrandingAssetUploadResponse> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return apiRequest<BrandingAssetUploadResponse>(`/branding/${kind}`, {
+    method: 'PUT',
+    body: formData,
+  });
+};
+
+export const resetBrandingAsset = async (
+  kind: BrandingAssetKind,
+): Promise<BrandingAssetDeleteResponse> => apiDelete<BrandingAssetDeleteResponse>(`/branding/${kind}`);
 
 /**
  * Get system configuration without authentication

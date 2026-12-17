@@ -4,6 +4,7 @@ import { AlertCircle, ExternalLink } from 'lucide-react';
 import { getBasePath } from '../utils/runtime';
 import ThemeSwitch from '@/components/ui/ThemeSwitch';
 import LanguageSwitch from '@/components/ui/LanguageSwitch';
+import BrandLogo from '@/components/ui/BrandLogo';
 import type { OAuthConsentContext, ResourceTarget } from '../types/runtime';
 
 /**
@@ -130,8 +131,8 @@ const OAuthConsentPage: React.FC = () => {
       className="relative min-h-screen w-full overflow-hidden"
       style={{ background: 'var(--hub-bg)', color: 'var(--hub-ink)' }}
     >
-      {/* Top-right controls, matching the login screen */}
-      <div className="absolute top-3 right-4 z-20 flex items-center gap-1">
+      {/* Top-end controls, matching the login screen */}
+      <div className="absolute top-3 end-4 z-20 flex items-center gap-1">
         <ThemeSwitch />
         <LanguageSwitch />
       </div>
@@ -140,20 +141,7 @@ const OAuthConsentPage: React.FC = () => {
         <div className="w-full space-y-6">
           {/* Brand */}
           <div className="flex flex-col items-center gap-3">
-            <div
-              className="relative grid place-items-center"
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 10,
-                background: 'var(--hub-ink)',
-                color: 'var(--hub-bg)',
-              }}
-            >
-              <span className="hub-mono font-semibold" style={{ fontSize: 18 }}>
-                M
-              </span>
-            </div>
+            <BrandLogo variant="auth" />
             <div className="text-center">
               <h1
                 style={{

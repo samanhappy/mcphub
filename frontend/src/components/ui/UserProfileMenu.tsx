@@ -12,6 +12,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
 import AboutDialog from './AboutDialog';
 import SponsorDialog from './SponsorDialog';
 import WeChatDialog from './WeChatDialog';
@@ -52,6 +53,8 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
   const navigate = useNavigate();
   const location = useLocation();
   const { auth, logout } = useAuth();
+  const { showToast } = useToast();
+  const [loggingOut, setLoggingOut] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [showNewVersionInfo, setShowNewVersionInfo] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
@@ -144,11 +147,18 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
     onNavigate?.();
   };
 
-  const handleLogoutClick = () => {
+  const handleLogoutClick = async () => {
     setIsOpen(false);
-    onNavigate?.();
-    logout();
-    navigate('/login');
+    setLoggingOut(true);
+    try {
+      await logout();
+      // ProtectedRoute handles local navigation. Better Auth may redirect to the issuer.
+      onNavigate?.();
+    } catch {
+      showToast(t('app.logoutFailed'), 'error');
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   const handleAboutClick = () => {
@@ -222,7 +232,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
           aria-label={t('nav.account')}
           onKeyDown={handleMenuKeyDown}
           className={[
-            'absolute bottom-full left-0 mb-1.5 z-50 rounded-lg border border-[var(--hub-line)]',
+            'absolute bottom-full start-0 mb-1.5 z-50 rounded-lg border border-[var(--hub-line)]',
             'bg-[var(--hub-surface)] p-1 shadow-lg',
             collapsed ? 'w-[220px]' : 'w-full min-w-[216px]',
           ].join(' ')}
@@ -268,7 +278,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
             <span className="truncate">{t('about.title')}</span>
             {showNewVersionInfo && (
               <span
-                className="ml-auto block h-2 w-2 shrink-0 rounded-full"
+                className="ms-auto block h-2 w-2 shrink-0 rounded-full"
                 style={{ background: 'var(--hub-err)' }}
               />
             )}
@@ -314,6 +324,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
           <button
             type="button"
             role="menuitem"
+            disabled={loggingOut}
             onClick={handleLogoutClick}
             className={
               'flex items-center gap-2.5 w-full rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors ' +

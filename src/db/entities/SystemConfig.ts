@@ -30,9 +30,6 @@ export class SystemConfig {
   @Column({ type: 'simple-json', nullable: true })
   toolResultCompression?: Record<string, any>;
 
-  @Column({ type: 'simple-json', nullable: true })
-  mcpRouter?: Record<string, any>;
-
   @Column({ type: 'boolean', nullable: true })
   normalizeToolNames?: boolean;
 

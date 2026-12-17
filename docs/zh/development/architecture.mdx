@@ -1,0 +1,97 @@
+---
+title: '系统架构'
+description: '了解 MCPHub 的进程生命周期、服务分工、数据存储和请求处理流程'
+---
+
+## 进程模型
+
+MCPHub 在一个 Node.js 进程中运行 Express。入口 `src/index.ts` 将启动工作交给 `src/server.ts` 中的 `AppServer`。
+
+1. 通过 `src/utils/i18n.ts` 初始化国际化资源。
+2. 调用 `src/models/User.ts` 中的 `initializeDefaultUser` 初始化默认管理员。
+3. 按配置初始化访问上游 MCP 服务的 OAuth 客户端和面向下游客户端的 OAuth 授权服务器。
+4. 注册 `src/middlewares/index.ts` 中的中间件和 `src/routes/index.ts` 中的 HTTP 路由。
+5. 调用 `src/services/mcpService.ts` 中的 `initUpstreamServers()`，启动或连接已启用的上游服务器。
+6. 挂载 SSE、Streamable HTTP 及其用户专属路由。
+7. 从 `frontend/dist/` 提供前端静态文件。设置 `DISABLE_WEB=true` 可禁用此功能。
+
+关闭时，`AppServer.shutdown()` 先停止 HTTP 服务，再关闭上游 MCP 客户端，最后在数据库模式下关闭连接池。
+
+## 源码目录
+
+| 路径 | 职责 |
+| --- | --- |
+| `src/routes/` | 定义 HTTP 路由。`serverRoutes.ts` 中修改服务器配置的 PATCH 路由挂载在主 API 路由之后。 |
+| `src/middlewares/` | 身份验证、用户上下文、国际化和通用中间件。 |
+| `src/controllers/` | 按服务器、分组、工具、用户等资源组织请求处理逻辑。 |
+| `src/services/` | 管理长时间运行的服务及业务逻辑。 |
+| `src/dao/` | 通过 `DaoFactory.ts` 选择文件或数据库实现。 |
+| `src/db/` | 数据库模式下的 TypeORM 数据源、实体、仓库和订阅器。 |
+| `src/models/` | 封装数据访问层的轻量模型，如 `User` 和 `OAuth`。 |
+| `src/clients/` | 封装 stdio、SSE、Streamable HTTP 和 OpenAPI 上游客户端。 |
+| `src/types/` | 共享 TypeScript 类型及配置结构。 |
+| `src/utils/` | 限流、JWT、向量处理、文件迁移和令牌解析等辅助函数。 |
+| `src/betterAuth.ts` | 可选的 Better Auth 集成，支持 GitHub 和 Google 登录。 |
+| `frontend/` | 通过 `/api` 访问后端的 Vite 和 React 控制台。 |
+
+## 服务层
+
+以下路径均相对于 `src/services/`。
+
+| 服务 | 职责 |
+| --- | --- |
+| `mcpService.ts` | 管理上游连接、重连、能力缓存和工具、提示词、资源的注册。 |
+| `fileStaging/` | 为 stdio 服务器提供按身份隔离的工作目录、`mcpfile://` 重写、输出租约、暂存记录和一次性下载令牌。 |
+| `sseService.ts` | 将 `/sse/*` 和 `/mcp/*` 请求分派到上游客户端、分组或智能路由。 |
+| `smartRoutingService.ts`、`vectorSearchService.ts` | 通过向量检索发现工具，管理嵌入向量及相似度搜索。参见[嵌入向量的生命周期](/zh/development/embedding-lifecycle)。 |
+| `oauthService.ts` | 作为 OAuth 客户端访问需要授权的上游服务器。 |
+| `oauthServerService.ts` | 通过 `@node-oauth/oauth2-server` 为下游客户端提供 OAuth 授权。 |
+| `betterAuthConfig.ts` | 配合 `src/betterAuth.ts` 配置社交登录，默认路径为 `/api/auth/better`。 |
+| `activityLoggingService.ts` | 在数据库模式下将请求和响应活动写入 `mcphub_activity`。 |
+| `logService.ts` | 维护进程内日志缓冲区，支持查询及 SSE 日志流。 |
+| `templateService.ts` | 导入和导出配置快照及分组模板。 |
+| `marketService.ts`、`registry.ts` | 为控制台提供目录数据。 |
+| `keepAliveService.ts` | 按配置定期向 SSE 上游发送保活请求。 |
+
+控制台市场默认通过需要认证的 `/api/market/catalog` 分页访问公共 MCPHub Registry，并从选中的条目读取安装方式。市场还提供 MCPM 和官方 MCP Registry 标签页。公共发现页面和 CLI 使用实例本地目录。
+
+发现上游工具、提示词、资源和资源模板时，MCPHub 按 `nextCursor` 取完各页后再发布合并列表。游标重复、额外页数超过 100 或任一页加载失败时，整个发现操作失败，避免发布残缺列表。多页合并结果不声明缓存有效期。
+
+## 数据层
+
+启动时，若 `USE_DB=true`，或未设置 `USE_DB` 但已设置 `DB_URL`，MCPHub 使用数据库模式。其他情况下使用文件模式。
+
+### 文件模式
+
+默认通过 `src/dao/*Dao.ts` 将用户、服务器、分组、系统配置和 OAuth 状态读写到 `mcp_settings.json`。可用 `MCPHUB_SETTING_PATH` 指定路径。该模式适合单实例部署。
+
+### 数据库模式
+
+MCPHub 通过 TypeORM 访问 PostgreSQL。`DaoFactory.ts` 选择 `*DaoDbImpl.ts` 实现，实体定义位于 `src/db/entities/`。
+
+- `User`、`BearerKey`、`OAuthClient`、`OAuthToken` 管理身份与授权。
+- `Server`、`Group`、`SystemConfig`、`UserConfig` 保存服务及配置。
+- `BuiltinPrompt`、`BuiltinResource` 保存内置提示词和资源。
+- `Activity` 记录请求与响应，`VectorEmbedding` 通过 pgvector 支持智能路由。
+- `FileStagingRef`、`FileStagingToken` 保存文件暂存记录和一次性下载令牌。若设置了 `DB_SYNCHRONIZE=false`，启用暂存前请应用 `docs/migrations/0006-file-staging.sql`。
+
+可通过 `src/scripts/migrate-to-database.ts` 导入现有配置文件。首次启动时，`src/utils/migration.ts` 也会在满足条件时执行迁移。详见[数据库配置](/zh/configuration/database-configuration)。
+
+## 请求路径
+
+1. **公共端点**包括 `GET /health`、基础路径下的 `/config` 和 `/public-config`、OAuth 流程端点及登录和注册接口。文件暂存的 `GET /staging/download/:token` 和 `GET|POST /staging/upload/:token` 依靠一次性令牌授权，挂载在管理 API 认证中间件之外。
+2. **管理 API** 位于 `${basePath}/api/*`。`src/middlewares/auth.ts` 依次检查转发认证 JWT、访问类型为 `all` 的系统级 Bearer Key、MCPHub 签发的 OAuth 访问令牌、Better Auth 会话 Cookie 和登录接口签发的 JWT（`x-auth-token` 或查询参数 `token`）。启用转发认证后，来自指定签发方的 JWT 若未通过 JWKS 验证，请求会直接被拒绝。启用 `systemConfig.routing.skipAuth` 会让未经认证的管理请求以具有管理员权限的 `guest` 身份运行。
+3. **MCP 传输路由**包括基础路径下的 `/mcp/:group?`、`/sse/:group?` 和带 `/:user` 前缀的对应路由。请求经过 `mcpConnectionRateLimiter` 和 `sseUserContextMiddleware` 后交给 `sseService.ts`。转发认证同样优先且验证失败时不回退。用户密钥可以不限制范围、限制分组或限制共享端点中的服务器。服务会恢复密钥所有者的当前用户上下文，继续执行可见性过滤。
+4. **OpenAPI 客户端路由**位于 `${basePath}/openapi`，复用 MCP 的 Bearer 认证和限流。生成规范和执行操作时均检查所选路由、当前用户权限、排除项和工具策略。`/api` 下的旧版 OpenAPI 路由仍使用管理 API 认证。
+
+## 可观测性
+
+- `GET /health` 返回进程、数据库及 MCP 服务器连接状态。
+- `GET /api/logs` 和 `DELETE /api/logs` 查询及清空日志，`GET /api/logs/stream` 通过 SSE 推送内存日志。
+- `GET /api/activities*` 查询活动记录，仅适用于数据库模式。
+
+如需 Prometheus 指标或分布式追踪，可在基础设施层采集健康状态和日志，或通过边车程序接入观测系统。
+
+## 前端
+
+控制台使用 Vite、React 和 Tailwind，沿用管理 API 的认证机制。`pnpm build` 生成 `frontend/dist/`，由后端在 `${basePath}/` 提供静态文件。开发时，Vite 在端口 5173 上运行，将 API、MCP、SSE、OAuth 和健康检查请求代理到端口 3000。代理配置见 `frontend/vite.config.ts`。

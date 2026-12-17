@@ -43,9 +43,6 @@ jest.mock('../../src/utils/replicaMode.js', () => ({
 }));
 jest.mock('../../src/services/oauthService.js', () => ({ initializeAllOAuthClients: jest.fn() }));
 jest.mock('../../src/services/mcpOAuthProvider.js', () => ({ createOAuthProvider: jest.fn() }));
-jest.mock('../../src/services/cloudService.js', () => ({
-  getCloudService: jest.fn(() => ({ isEnabled: false })),
-}));
 jest.mock('../../src/services/changelogService.js', () => ({
   getChangelogService: jest.fn(() => ({ getChangelog: jest.fn() })),
 }));

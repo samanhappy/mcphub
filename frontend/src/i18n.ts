@@ -29,7 +29,9 @@ function matchDetectedLanguage(preference: string): string {
 }
 
 i18n.on('languageChanged', () => {
-  document.documentElement.lang = i18n.resolvedLanguage ?? fallbackLanguage;
+  const language = i18n.resolvedLanguage ?? fallbackLanguage;
+  document.documentElement.lang = language;
+  document.documentElement.dir = i18n.dir(language);
 });
 
 i18n

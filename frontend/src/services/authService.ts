@@ -6,7 +6,7 @@ import {
 } from '../types';
 import { apiPost, apiGet } from '../utils/fetchInterceptor';
 import { getToken, setToken, removeToken } from '../utils/interceptors';
-import { authClient } from './betterAuthClient';
+import { createBetterAuthClient } from './betterAuthClient';
 
 // Export token management functions
 export { getToken, setToken, removeToken };
@@ -120,10 +120,16 @@ export const changePassword = async (
   }
 };
 
-// Logout user
-export const logout = (): void => {
+export const logout = async (betterAuth?: {
+  enabled?: boolean;
+  basePath?: string;
+}): Promise<void> => {
+  // A missing public config cannot rule out an active session cookie.
+  if (betterAuth?.enabled !== false) {
+    const { data, error } = await createBetterAuthClient(betterAuth?.basePath).signOut();
+    if (error || data?.success !== true) {
+      throw new Error('Better Auth did not confirm sign-out');
+    }
+  }
   removeToken();
-  authClient.signOut().catch((error) => {
-    console.debug('Better Auth sign out failed', { error });
-  });
 };

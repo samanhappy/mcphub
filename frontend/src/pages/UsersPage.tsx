@@ -77,7 +77,7 @@ const UsersPage: React.FC = () => {
               </>
             ) : (
               <>
-                <span className="hub-num">{groupCount}</span> {t('userGroups.countLabel')}
+                <span className="hub-num">{groupCount}</span> {t('userGroups.countLabel', { count: groupCount })}
               </>
             )}
           </p>

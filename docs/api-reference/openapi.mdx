@@ -220,6 +220,8 @@ The generated OpenAPI specification includes:
 - **Complex tools** (objects, arrays, or >10 parameters) → POST endpoints with JSON request body
 - **All tools** include comprehensive response schemas and error handling
 
+For request bodies, the generator inlines references to named schemas in the tool’s `$defs` or `definitions`. For example, `#/$defs/orders~1item` refers to the definition named `orders/item`.
+
 ### Example Generated Operation
 
 ```yaml

@@ -42,6 +42,7 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'visibility',
   'keepAliveInterval',
   'enableKeepAlive',
+  'proxySkills',
   'protocolNegotiation',
   'perSessionClient',
   'tools',
@@ -95,6 +96,13 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       continue;
     }
 
+    if (config.proxySkills !== undefined) {
+      if (typeof config.proxySkills !== 'boolean' || config.type !== 'streamable-http') {
+        issues.push({ name, message: 'proxySkills must be a boolean on a streamable-http server.' });
+        continue;
+      }
+      normalizedConfig.proxySkills = config.proxySkills;
+    }
     if (config.protocolNegotiation !== undefined) {
       if (
         !['auto', 'legacy'].includes(config.protocolNegotiation) ||
@@ -202,6 +210,40 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       if (tags.length > 0) {
         normalizedConfig.tags = tags;
       }
+    }
+
+    if (normalizedConfig.tools && typeof normalizedConfig.tools === 'object') {
+      let toolTagError: string | undefined;
+      const sanitizedTools: NonNullable<ServerConfig['tools']> = {};
+      for (const [toolName, toolConfig] of Object.entries(normalizedConfig.tools)) {
+        if (!toolConfig || typeof toolConfig !== 'object' || Array.isArray(toolConfig)) {
+          sanitizedTools[toolName] = toolConfig;
+          continue;
+        }
+        const rawToolTags: unknown = (toolConfig as { tags?: unknown }).tags;
+        if (rawToolTags === undefined) {
+          sanitizedTools[toolName] = toolConfig;
+          continue;
+        }
+        if (!Array.isArray(rawToolTags) || !rawToolTags.every((tag) => typeof tag === 'string')) {
+          toolTagError = `"tools.${toolName}.tags" must be an array of strings.`;
+          break;
+        }
+        const toolTags = normalizeTags(rawToolTags);
+        const tooLong = toolTags.find((tag) => tag.length > SERVER_TAG_MAX_LENGTH);
+        if (tooLong) {
+          toolTagError = `tool "${toolName}" tag "${tooLong}" is longer than ${SERVER_TAG_MAX_LENGTH} characters.`;
+          break;
+        }
+        const { tags: _ignored, ...restToolConfig } = toolConfig;
+        sanitizedTools[toolName] =
+          toolTags.length > 0 ? { ...restToolConfig, tags: toolTags } : restToolConfig;
+      }
+      if (toolTagError) {
+        issues.push({ name, message: toolTagError });
+        continue;
+      }
+      normalizedConfig.tools = sanitizedTools;
     }
 
     for (const field of ['repositoryUrl', 'documentationUrl'] as const) {

@@ -1,3 +1,4 @@
+import { isValidLocalUsername } from '../utils/username.js';
 import { getExternalIdentityDao, getOAuthApprovalDao, getPasskeyDao } from '../dao/index.js';
 import { getAppDataSource } from '../db/connection.js';
 import { databaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
@@ -31,6 +32,7 @@ const RESERVED_USERNAMES = ['system', 'admin', 'guest', 'root'];
  * Returns the reason string if reserved, or null if allowed.
  */
 export const checkReservedUsername = (username: string): string | null => {
+  if (!isValidLocalUsername(username)) return 'Invalid username';
   const lower = username.toLowerCase();
   if (RESERVED_USERNAMES.includes(lower)) {
     return `Username "${username}" is reserved and cannot be used`;
@@ -220,7 +222,16 @@ export const updateUser = async (
     ) && Boolean(
       (accessUpdate.isAdmin ?? user.isAdmin) || (accessUpdate.allowStdioInstall ?? user.allowStdioInstall),
     );
+    const passwordChanged = Boolean(data.newPassword);
+    const shouldRevokeSessions =
+      passwordChanged || data.disabled === true || data.isAdmin === false;
+
     if (Object.keys(accessUpdate).length === 0) {
+      if (shouldRevokeSessions) {
+        afterCommit(() => {
+          userAccessEvents.emit('sessionRevoked', username);
+        });
+      }
       const currentUser = await userDao.findByUsername(username);
       if (currentUser) {
         options?.onBeforeUpdate?.(beforeSnapshot);
@@ -233,6 +244,11 @@ export const updateUser = async (
     if (hadStdioPermission && !hasStdioPermission) {
       afterCommit(() => {
         userAccessEvents.emit('stdioRevoked', username);
+      });
+    }
+    if (shouldRevokeSessions) {
+      afterCommit(() => {
+        userAccessEvents.emit('sessionRevoked', username);
       });
     }
     if (data.allowStdioInstall !== undefined && data.allowStdioInstall !== Boolean(user.allowStdioInstall)) {
@@ -338,6 +354,7 @@ export const deleteUser = async (
       });
       afterCommit(() => {
         userAccessEvents.emit('stdioRevoked', username);
+        userAccessEvents.emit('sessionRevoked', username);
       });
     }
     return deleted;

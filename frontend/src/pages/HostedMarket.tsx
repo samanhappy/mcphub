@@ -180,9 +180,9 @@ function HostedMarketDetail({ entry }: { entry: string }) {
   const parameters = Object.entries(data.arguments ?? {});
   const tabs = [
     { id: 'overview', label: t('registry.overview'), count: 0 },
-    { id: 'tools', label: t('cloud.tools'), count: data.tools?.length ?? 0 },
+    { id: 'tools', label: t('registry.tools'), count: data.tools?.length ?? 0 },
     ...(parameters.length
-      ? [{ id: 'parameters', label: t('cloud.parameters'), count: parameters.length } as const]
+      ? [{ id: 'parameters', label: t('registry.parameters'), count: parameters.length } as const]
       : []),
   ] as const;
   const methods = Object.entries(installations ?? {}).flatMap(([method, value]) => {
@@ -387,7 +387,7 @@ function HostedMarketDetail({ entry }: { entry: string }) {
             )}
             {tool.inputSchema && (
               <>
-                <h3 className="mt-3 text-sm font-medium">{t('cloud.parameters')}</h3>
+                <h3 className="mt-3 text-sm font-medium">{t('registry.parameters')}</h3>
                 <pre className="hub-mono mt-2 overflow-x-auto text-sm">
                   {JSON.stringify(tool.inputSchema, null, 2)}
                 </pre>

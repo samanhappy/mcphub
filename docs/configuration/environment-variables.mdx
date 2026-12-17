@@ -176,6 +176,7 @@ These variables configure the optional [file staging](/features/file-staging) st
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `MCPHUB_DATA_DIR` | `data` under the working directory | Base directory for writable runtime data: Skills (`skills/`), MCPB uploads (`uploads/mcpb/`) and the staging defaults. Put it on persistent storage. MCPB upload saves `${__dirname}` as absolute paths in each stdio server's `args` and `env` (for example `/app/data/uploads/mcpb/...`), so changing this directory alone can leave existing MCPB servers pointing at a missing entry script. Before switching, move the existing directory to the new location, then either update the saved `args` and `env` paths to the new root or keep the original in-container path available through a mount or symlink. After restarting, verify the servers reconnect. |
 | `MCPHUB_STAGING_ROOT` | `data/uploads/staging` under the working directory | Root for staged content, with one subdirectory per user. Put it on persistent local storage. |
 | `MCPHUB_STAGING_STATE_DIR` | `data/staging-state` under the working directory | File-mode reference ledger (`refs.json`) and the single-writer process lock (used in both storage modes). Database mode keeps refs and tokens in PostgreSQL instead. |
 | `STAGING_DOWNLOAD_RATE_LIMIT_WINDOW_MS` | `60000` | Rate-limit window (ms) for the one-time download route. |
@@ -229,15 +230,6 @@ Smart Routing performs vector search over upstream tools to surface only the few
 
   `Smart Routing → Enabled` and `DB URL` follow the same order but are reflected directly by the UI instead of a warning — the toggle mirrors the env var, and the URL field renders a `${DB_URL}` placeholder.
 </Note>
-
-## MCPRouter (optional upstream catalog)
-
-| Variable | Description |
-| --- | --- |
-| `MCPROUTER_API_KEY` | API key for the MCPRouter cloud catalog. |
-| `MCPROUTER_API_BASE` | Override the API base URL (default `https://api.mcprouter.to/v1`). |
-| `MCPROUTER_REFERER` | Optional `Referer` header sent on MCPRouter requests. |
-| `MCPROUTER_TITLE` | Optional `Title` header sent on MCPRouter requests. |
 
 ## Tool call guard (optional)
 
