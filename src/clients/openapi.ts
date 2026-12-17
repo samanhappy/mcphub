@@ -764,36 +764,33 @@ export class OpenAPIClient {
 
       // Build query parameters
       const queryParams: Record<string, unknown> = {};
-      const serializedArrayQueryParams = new URLSearchParams();
+      const arrayQueryParts: string[] = [];
       const queryParamDefs = tool.parameters?.filter((p) => p.in === 'query') || [];
 
       for (const param of queryParamDefs) {
         const value = args[param.name];
-        if (value !== undefined) {
-          // OpenAPI query parameters default to style=form and explode=true.
-          // Axios serializes arrays as `name[]=value`, which differs from the
-          // OpenAPI default of repeated `name=value` pairs. Keep non-form
-          // styles with Axios so this focused fix does not alter their current
-          // behavior.
-          if (
-            Array.isArray(value) &&
-            (param.style === undefined || param.style === 'form') &&
-            param.explode !== false
-          ) {
-            for (const item of value) {
-              if (item !== undefined) {
-                serializedArrayQueryParams.append(param.name, String(item));
-              }
-            }
-          } else {
-            queryParams[param.name] = value;
-          }
+        if (value === undefined) continue;
+        if (!Array.isArray(value) || (param.style ?? 'form') !== 'form') {
+          queryParams[param.name] = value;
+          continue;
+        }
+
+        const items = value.filter((item) => item !== undefined);
+        if (!items.length) continue;
+        if (param.explode === false) {
+          // Encode each item before joining so only separator commas stay literal.
+          const csv = items.map((item) => encodeURIComponent(String(item))).join(',');
+          arrayQueryParts.push(`${encodeURIComponent(param.name)}=${csv}`);
+        } else {
+          // OpenAPI defaults to repeated names for form-style query arrays.
+          const repeated = new URLSearchParams();
+          for (const item of items) repeated.append(param.name, String(item));
+          arrayQueryParts.push(repeated.toString());
         }
       }
 
-      const serializedArrayQuery = serializedArrayQueryParams.toString();
-      if (serializedArrayQuery) {
-        url += `${url.includes('?') ? '&' : '?'}${serializedArrayQuery}`;
+      if (arrayQueryParts.length) {
+        url += `${url.includes('?') ? '&' : '?'}${arrayQueryParts.join('&')}`;
       }
 
       // Prepare request configuration
