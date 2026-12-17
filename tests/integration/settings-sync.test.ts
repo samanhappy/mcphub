@@ -495,11 +495,13 @@ test('first boot without sync retains the original server and group seed', async
   write({
     mcpServers: { remote: { ...remote, oauth: { accessToken: 'seed-token' } } },
     groups: [{ name: 'team', servers: ['remote'] }],
+    systemConfig: { toolPolicies: [{ id: 'seeded', effect: 'deny' }] },
   });
   await expect(initializeDatabaseMode()).resolves.toBe(true);
   expect(seedServer).toHaveBeenCalledTimes(1);
   expect(seedGroup).toHaveBeenCalledTimes(1);
   expect(servers.get('remote')?.oauth).toEqual({ accessToken: 'seed-token' });
+  expect(systemConfigs.get('default')?.toolPolicies).toEqual([{ id: 'seeded', effect: 'deny' }]);
   expect(transaction).not.toHaveBeenCalled();
 });
 
@@ -976,10 +978,17 @@ describe('systemConfig.toolPolicies reconciliation (#1838)', () => {
     expect(systemConfigs.get('default')?.toolPolicies).toEqual([allowSearch]);
   });
 
-  test('first boot fails closed on invalid policies without persisting servers', async () => {
-    write({ mcpServers: { remote }, systemConfig: { toolPolicies: null } });
-    await expect(initializeDatabaseMode()).resolves.toBe(false);
-    expect(servers.size).toBe(0);
-    expect(transaction).not.toHaveBeenCalled();
-  });
+  test.each([
+    ['null', null],
+    ['an invalid rule array', [{ id: 'bad', effect: 'typo' }]],
+  ])(
+    'first boot fails closed on %s policies without persisting them or servers',
+    async (_, toolPolicies) => {
+      write({ mcpServers: { remote }, systemConfig: { toolPolicies } });
+      await expect(initializeDatabaseMode()).resolves.toBe(false);
+      expect(servers.size).toBe(0);
+      expect(transaction).not.toHaveBeenCalled();
+      expect(systemConfigs.get('default')).not.toHaveProperty('toolPolicies');
+    },
+  );
 });
