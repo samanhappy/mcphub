@@ -402,13 +402,13 @@ describe('modern 2026-07-28 omitted cache hints', () => {
       });
 
       const now = performance.now();
-      const remaining = remainingListTtl(
-        [tools.tools, prompts.prompts, resources.resources, templates.resourceTemplates],
-        now,
-        now,
-      );
-      expect(remaining).toBeGreaterThan(0);
-      expect(remaining).toBeLessThanOrEqual(OMITTED_TTL_FALLBACK_MS);
+      expect(
+        remainingListTtl(
+          [tools.tools, prompts.prompts, resources.resources, templates.resourceTemplates],
+          now,
+          now,
+        ),
+      ).toBe(0);
     } finally {
       await client.close();
       await serverTransport.close();
@@ -448,7 +448,7 @@ describe('modern 2026-07-28 omitted cache hints', () => {
         tools: [{ name: 'tool-1' }],
       });
       expect(second.tools).toEqual(first.tools);
-      expect(remainingListTtl([first.tools], now, now)).toBeGreaterThan(0);
+      expect(remainingListTtl([first.tools], now, now)).toBe(0);
 
       now += OMITTED_TTL_FALLBACK_MS + 1;
       const third = await refreshTools();

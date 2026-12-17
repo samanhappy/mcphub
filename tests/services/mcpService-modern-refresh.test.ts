@@ -238,7 +238,7 @@ describe('modern upstream list refresh change detection (#1716)', () => {
     const clock = jest.spyOn(performance, 'now').mockReturnValue(startedAt);
     const listTools = jest.fn(async () => {
       const tools = [rawTool('ping')];
-      recordListFreshness(tools, OMITTED_TTL_FALLBACK_MS, clock());
+      recordListFreshness(tools, 0, clock());
       recordUpstreamList(info.client!, 'tools', OMITTED_TTL_FALLBACK_MS, startedAt);
       return { tools };
     });
@@ -251,6 +251,7 @@ describe('modern upstream list refresh change detection (#1716)', () => {
       await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
       await flushPromises();
       expect(listTools).toHaveBeenCalledTimes(1);
+      expect(remainingListTtl([info.tools], startedAt, startedAt)).toBe(0);
 
       clock.mockReturnValue(startedAt + OMITTED_TTL_FALLBACK_MS + 1);
       await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });

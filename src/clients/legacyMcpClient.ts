@@ -26,6 +26,12 @@ const MODERN_CACHEABLE_METHODS = new Set([
   'resources/templates/list',
   'resources/read',
 ]);
+const MODERN_LIST_METHODS = new Set([
+  'tools/list',
+  'prompts/list',
+  'resources/list',
+  'resources/templates/list',
+]);
 const MAX_PENDING_CACHEABLE_IDS = 1024;
 
 type TransportLike = NonNullable<Client['transport']>;
@@ -56,6 +62,12 @@ const getCacheableRequestId = (message: unknown): string | number | undefined =>
   return undefined;
 };
 
+const getRequestMethod = (message: unknown): string | undefined => {
+  if (!isPlainObject(message)) return undefined;
+  const { method } = message;
+  return typeof method === 'string' ? method : undefined;
+};
+
 /** Keep v1's output validation and discover all upstream pages while using SDK v2. */
 export class LegacyMcpClient extends Client {
   readonly [upstreamListOwner] = {};
@@ -63,6 +75,7 @@ export class LegacyMcpClient extends Client {
   private readonly listSnapshots = new Map<string, object>();
   private readonly listedTools = new Map<string, Tool>();
   private readonly pendingCacheableIds = new Set<string | number>();
+  private readonly pendingListIds = new Set<string | number>();
   private readonly omittedTtlIds = new Set<string | number>();
   private capturedRequestId?: string | number;
   private detachCacheHintAdapter?: () => void;
@@ -85,6 +98,15 @@ export class LegacyMcpClient extends Client {
     this.pendingCacheableIds.add(id);
   }
 
+  private trackPendingListId(id: string | number): void {
+    this.pendingListIds.delete(id);
+    if (this.pendingListIds.size >= MAX_PENDING_CACHEABLE_IDS) {
+      const oldest = this.pendingListIds.values().next().value;
+      if (oldest !== undefined) this.pendingListIds.delete(oldest);
+    }
+    this.pendingListIds.add(id);
+  }
+
   private recordOmittedTtlId(id: string | number): void {
     this.omittedTtlIds.delete(id);
     if (this.omittedTtlIds.size >= MAX_PENDING_CACHEABLE_IDS) {
@@ -102,6 +124,7 @@ export class LegacyMcpClient extends Client {
     if (!isPlainObject(message)) return message;
     const { id } = message;
     if (typeof id !== 'string' && typeof id !== 'number') return message;
+    const isListResponse = this.pendingListIds.delete(id);
     if (!this.pendingCacheableIds.delete(id)) return message;
     if (this.getProtocolEra() !== 'modern') return message;
 
@@ -111,7 +134,7 @@ export class LegacyMcpClient extends Client {
     const missingTtl = result.ttlMs === undefined;
     const missingScope = result.cacheScope === undefined;
     if (!missingTtl && !missingScope) return message;
-    if (missingTtl) this.recordOmittedTtlId(id);
+    if (missingTtl && isListResponse) this.recordOmittedTtlId(id);
 
     return {
       ...message,
@@ -190,6 +213,10 @@ export class LegacyMcpClient extends Client {
       const trackedId = getCacheableRequestId(message);
       if (trackedId !== undefined) {
         this.trackCacheableRequestId(trackedId);
+        const method = getRequestMethod(message);
+        if (method !== undefined && MODERN_LIST_METHODS.has(method)) {
+          this.trackPendingListId(trackedId);
+        }
         this.capturedRequestId = trackedId;
       }
       try {
@@ -197,6 +224,7 @@ export class LegacyMcpClient extends Client {
         if (trackedId !== undefined) {
           pending.catch(() => {
             this.pendingCacheableIds.delete(trackedId);
+            this.pendingListIds.delete(trackedId);
             this.omittedTtlIds.delete(trackedId);
           });
         }
@@ -204,6 +232,7 @@ export class LegacyMcpClient extends Client {
       } catch (error) {
         if (trackedId !== undefined) {
           this.pendingCacheableIds.delete(trackedId);
+          this.pendingListIds.delete(trackedId);
           this.omittedTtlIds.delete(trackedId);
         }
         throw error;
@@ -241,6 +270,7 @@ export class LegacyMcpClient extends Client {
     };
     const wrappedOnClose: NonNullable<TransportLike['onclose']> = () => {
       this.pendingCacheableIds.clear();
+      this.pendingListIds.clear();
       this.omittedTtlIds.clear();
       this.capturedRequestId = undefined;
       closeEventStreams();
@@ -254,6 +284,7 @@ export class LegacyMcpClient extends Client {
     this.detachCacheHintAdapter = () => {
       closeEventStreams();
       this.pendingCacheableIds.clear();
+      this.pendingListIds.clear();
       this.omittedTtlIds.clear();
       this.capturedRequestId = undefined;
       if (transport.send === wrappedSend) {
@@ -348,13 +379,17 @@ export class LegacyMcpClient extends Client {
       result.ttlMs = undefined;
     }
     if (this.listVersions.get(key) === version) {
-      const ttl = result.nextCursor
-        ? undefined
-        : seen.size === 0 && firstPageOmittedTtl
-          ? OMITTED_TTL_FALLBACK_MS
-          : result.ttlMs;
-      recordListFreshness(items, ttl, startedAt);
-      recordUpstreamList(this, key, ttl, startedAt);
+      const upstreamTtl = result.nextCursor ? undefined : result.ttlMs;
+      const revalidationTtl =
+        result.nextCursor
+          ? undefined
+          : seen.size === 0 && firstPageOmittedTtl
+            ? OMITTED_TTL_FALLBACK_MS
+            : result.ttlMs;
+      // Downstream freshness stays conservative when the upstream omitted cache
+      // hints; the bounded fallback only drives internal upstream revalidation.
+      recordListFreshness(items, upstreamTtl, startedAt);
+      recordUpstreamList(this, key, revalidationTtl, startedAt);
       this.listSnapshots.set(key, items);
     }
     return result;
@@ -364,6 +399,7 @@ export class LegacyMcpClient extends Client {
     this.detachCacheHintAdapter?.();
     this.detachCacheHintAdapter = undefined;
     this.omittedTtlIds.clear();
+    this.pendingListIds.clear();
     this.capturedRequestId = undefined;
     clearUpstreamLists(this);
     for (const snapshot of this.listSnapshots.values()) invalidateListFreshness(snapshot);

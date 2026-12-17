@@ -1,5 +1,6 @@
-// Short bounded reuse for modern upstream lists that omit cache hints entirely.
-// Explicit ttlMs: 0 remains immediately stale.
+// Short bounded internal revalidation window for modern upstream lists that omit
+// cache hints entirely. Never advertised as downstream list freshness; explicit
+// ttlMs: 0 remains immediately stale.
 export const OMITTED_TTL_FALLBACK_MS = 5000;
 
 // Freshness is attached to the snapshot, never a server name or projected response.
