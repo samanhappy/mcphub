@@ -1158,6 +1158,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "Çok sunuculu gruplarda özgün olay adlarını koru",
       "relayUrl": "Webhook aktarma URL’si",
       "modeOff": "Kapalı",
       "modeDirect": "Güvenilen doğrudan teslimat",

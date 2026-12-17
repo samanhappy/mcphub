@@ -1160,6 +1160,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "Preserve upstream event names in multi-server groups",
       "relayUrl": "Webhook relay URL",
       "modeOff": "Off",
       "modeDirect": "Trusted direct delivery",

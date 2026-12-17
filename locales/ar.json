@@ -1075,6 +1075,18 @@
     "headers": "الترويسات"
   },
   "tool": {
+    "tags": "الوسوم",
+    "tagsHelp": "يستخدم التوجيه الذكي ($smart) هذه الوسوم لتحديد نطاق search_tools. تُورث وسوم الخادم تلقائيًا. أضف وسومًا للأداة لتضييق نطاق البحث داخل الخادم.",
+    "tagsPlaceholder": "أضف وسمًا للأداة واضغط على Enter",
+    "inheritedFromServer": "الخادم",
+    "inheritedTagTooltip": "هذا الوسم موروث من الخادم. لتغييره، عدّل وسوم الخادم.",
+    "tagAlreadyInherited": "الوسم \"{{tag}}\" موروث بالفعل من الخادم",
+    "tagTooLong": "يجب ألا يتجاوز طول الوسم {{max}} حرفًا",
+    "tagsSaveFailed": "تعذّر تحديث وسوم الأداة",
+    "tagsUpdateSuccess": "تم تحديث وسوم الأداة بنجاح",
+    "removeTag": "إزالة الوسم {{tag}}",
+    "addTag": "إضافة",
+    "noTags": "لا توجد وسوم",
     "run": "تشغيل",
     "running": "جارٍ التشغيل...",
     "runTool": "تشغيل الأداة",
@@ -1182,6 +1194,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "الاحتفاظ بأسماء الأحداث الأصلية في المجموعات متعددة الخوادم",
       "relayUrl": "عنوان URL لإعادة توجيه Webhook",
       "modeOff": "إيقاف",
       "modeDirect": "تسليم مباشر موثوق",

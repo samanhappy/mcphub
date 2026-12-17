@@ -1157,6 +1157,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "Giữ tên sự kiện gốc trong nhóm có nhiều máy chủ",
       "relayUrl": "URL chuyển tiếp webhook",
       "modeOff": "Tắt",
       "modeDirect": "Gửi trực tiếp từ nguồn tin cậy",

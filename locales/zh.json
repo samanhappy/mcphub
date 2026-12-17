@@ -1159,6 +1159,7 @@
   },
   "settings": {
     "mcpEvents": {
+      "preserveEventNames": "多服务器组保留上游事件原名",
       "relayUrl": "Webhook 转发地址",
       "modeOff": "关闭",
       "modeDirect": "受信上游直投",
