@@ -29,20 +29,20 @@ MCPHub hoạt động với các MCP client như Claude Code, Cursor, Cherry Stu
 
 ### Kết nối một lần, dùng ở mọi nơi
 
-- **Smart Routing (định tuyến thông minh)** ⭐ - Khám phá công cụ bằng AI thông qua tìm kiếm ngữ nghĩa vector ([Tìm hiểu thêm](https://docs.mcphub.app/features/smart-routing))
-- **Code Mode** - Tùy chọn bật thêm cho Smart Routing: mô hình viết một đoạn JavaScript ngắn để tìm và gọi công cụ bên trong sandbox, chỉ trả về kết quả cuối cùng, giúp giảm số lượt gọi qua lại và lượng token ([Tìm hiểu thêm](https://docs.mcphub.app/features/code-mode))
+- **Smart Routing (định tuyến thông minh)** ⭐ - Khám phá công cụ bằng AI thông qua tìm kiếm ngữ nghĩa vector ([Tìm hiểu thêm](https://docs.mcphub.app/vi/features/smart-routing))
+- **Code Mode** - Tùy chọn bật thêm cho Smart Routing: mô hình viết một đoạn JavaScript ngắn để tìm và gọi công cụ bên trong sandbox, chỉ trả về kết quả cuối cùng, giúp giảm số lượt gọi qua lại và lượng token ([Tìm hiểu thêm](https://docs.mcphub.app/vi/features/code-mode))
 - **Cổng MCP hợp nhất** - Cung cấp tất cả máy chủ đã kết nối qua các endpoint MCP ổn định, bao gồm route cho từng nhóm và từng máy chủ
 - **Bí danh máy chủ và định tuyến** - Đặt bí danh và định tuyến client đến tất cả máy chủ, một nhóm cụ thể, một máy chủ riêng lẻ hoặc Smart Routing
 - **Hỗ trợ SSE / Streamable HTTP / stdio** - Kết nối máy chủ MCP cục bộ và từ xa qua các giao thức truyền tải được hỗ trợ
-- **File Staging** - Cho phép công cụ stdio nhận bản sao của tệp do client tải lên, hoặc ghi ra kết quả để hub cung cấp dưới dạng liên kết tải xuống dùng một lần ([Tìm hiểu thêm](docs/features/file-staging.mdx))
-- **Skills qua MCP** - Phát hành hoặc tạm dừng Agent Skills theo từng endpoint. Nhóm có thể dùng extension Skills gốc, công cụ MCP hoặc chế độ tương thích tự động ([Tìm hiểu thêm](docs/features/skills.mdx))
+- **File Staging** - Cho phép công cụ stdio nhận bản sao của tệp do client tải lên, hoặc ghi ra kết quả để hub cung cấp dưới dạng liên kết tải xuống dùng một lần ([Tìm hiểu thêm](docs/vi/features/file-staging.mdx))
+- **Skills qua MCP** - Phát hành hoặc tạm dừng Agent Skills theo từng endpoint. Nhóm có thể dùng extension Skills gốc, công cụ MCP hoặc chế độ tương thích tự động ([Tìm hiểu thêm](docs/vi/features/skills.mdx))
 - **Cấu hình thay nóng** - Thêm, xóa hoặc cập nhật máy chủ mà không gián đoạn dịch vụ
 
 ### Kiểm soát truy cập và thông tin xác thực
 
-- **Thông tin xác thực theo người dùng** ⭐ - Gắn khóa cá nhân vào một máy chủ dùng chung, lưu trữ mã hóa và cô lập runtime stdio cho từng người ([Tìm hiểu thêm](docs/features/per-user-credentials.mdx))
+- **Thông tin xác thực theo người dùng** ⭐ - Gắn khóa cá nhân vào một máy chủ dùng chung, lưu trữ mã hóa và cô lập runtime stdio cho từng người ([Tìm hiểu thêm](docs/vi/features/per-user-credentials.mdx))
 - **Xác thực và kiểm soát truy cập** - Quản lý quyền truy cập bằng OAuth 2.0, bearer key, passkey và tùy chọn hiển thị theo máy chủ hoặc nhóm
-- **Hỗ trợ OAuth 2.0** ⭐ - Hỗ trợ cả chế độ client và server để xác thực an toàn ([Tìm hiểu thêm](https://docs.mcphub.app/features/oauth))
+- **Hỗ trợ OAuth 2.0** ⭐ - Hỗ trợ cả chế độ client và server để xác thực an toàn ([Tìm hiểu thêm](https://docs.mcphub.app/vi/features/oauth))
 - **Đăng nhập mạng xã hội** - Đăng nhập GitHub và Google liền mạch nhờ tích hợp Better Auth (yêu cầu Database Mode)
 - **Quản lý máy chủ và nhóm** - Sắp xếp máy chủ thành nhóm, quản lý quyền hiển thị và kiểm soát việc cung cấp Tool, Prompt và Resource
 
@@ -51,10 +51,10 @@ MCPHub hoạt động với các MCP client như Claude Code, Cursor, Cherry Stu
 - **Nhật ký và khả năng quan sát** - Xem hoạt động gọi công cụ, trạng thái request, độ trễ và nhật ký máy chủ
 - **Kiểm tra tình trạng** - Giám sát tình trạng kết nối và trạng thái máy chủ tại một nơi
 - **Bảng điều khiển web** - Quản lý cấu hình máy chủ và vận hành runtime ngay trên trình duyệt
-- **Proxy MCP Apps** - Chuyển tiếp trong suốt các MCP App tương tác trên route của từng máy chủ ([Tìm hiểu thêm](https://docs.mcphub.app/features/mcp-apps))
+- **Proxy MCP Apps** - Chuyển tiếp trong suốt các MCP App tương tác trên route của từng máy chủ ([Tìm hiểu thêm](https://docs.mcphub.app/vi/features/mcp-apps))
 - **Nén kết quả công cụ** - Tự động thu gọn đầu ra văn bản lớn của công cụ trước khi gửi đến client
-- **Database Mode** - Lưu cấu hình trong PostgreSQL cho môi trường production ([Tìm hiểu thêm](https://docs.mcphub.app/configuration/database-configuration))
-- **Nhiều bản sao (replica)** - Dùng chung cấu hình PostgreSQL với session affinity và ranh giới kết nối lại rõ ràng ([Hướng dẫn triển khai](https://docs.mcphub.app/configuration/replicas))
+- **Database Mode** - Lưu cấu hình trong PostgreSQL cho môi trường production ([Tìm hiểu thêm](https://docs.mcphub.app/vi/configuration/database-configuration))
+- **Nhiều bản sao (replica)** - Dùng chung cấu hình PostgreSQL với session affinity và ranh giới kết nối lại rõ ràng ([Hướng dẫn triển khai](https://docs.mcphub.app/vi/configuration/replicas))
 - **Sẵn sàng cho Docker** - Triển khai ngay với thiết lập container hóa
 
 ## 🔧 Bắt đầu nhanh
@@ -95,7 +95,7 @@ Tạo `data/mcp_settings.json` trước lần khởi chạy đầu tiên:
 }
 ```
 
-📖 Xem [Hướng dẫn cấu hình](https://docs.mcphub.app/configuration/mcp-settings) để biết đầy đủ các tùy chọn, bao gồm OAuth, biến môi trường và nhiều hơn nữa.
+📖 Xem [Hướng dẫn cấu hình](https://docs.mcphub.app/vi/configuration/mcp-settings) để biết đầy đủ các tùy chọn, bao gồm OAuth, biến môi trường và nhiều hơn nữa.
 
 ### Triển khai bằng Docker
 
@@ -106,7 +106,7 @@ Có hai biến thể image được phát hành dưới tên `samanhappy/mcphub`
 - **`latest`** — image mặc định. Bao gồm Node.js/pnpm, Python, uv/uvx, Git và các công cụ build. Đáp ứng hầu hết máy chủ MCP.
 - **`latest-full`** — image mở rộng. Bổ sung bộ công cụ Rust (Cargo/rustc), Docker Engine và trình duyệt Playwright (Chrome + Firefox, chỉ hỗ trợ amd64). Dùng image này cho máy chủ viết bằng Rust hoặc quy trình chạy container trong container. Dung lượng tải xuống lớn hơn.
 
-Xem [Thiết lập Docker](https://docs.mcphub.app/configuration/docker-setup) để biết các tùy chọn build và cấu hình Docker-in-Docker.
+Xem [Thiết lập Docker](https://docs.mcphub.app/vi/configuration/docker-setup) để biết các tùy chọn build và cấu hình Docker-in-Docker.
 
 [Tự lưu trữ trên VPS với Docker Compose và Caddy (hướng dẫn của Simafri)](https://www.simafri.com/en/guides/self-host-mcphub/): hướng dẫn từng bước đặt `ADMIN_PASSWORD`, `JWT_SECRET` và `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` trước lần khởi chạy đầu tiên, phục vụ HTTPS qua Caddy, đồng thời hướng dẫn sao lưu và nâng cấp.
 
@@ -117,7 +117,7 @@ Xem [Thiết lập Docker](https://docs.mcphub.app/configuration/docker-setup) �
 
 ### Nâng cấp bản triển khai có thông tin xác thực cá nhân
 
-Database Mode yêu cầu một `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` cố định hoặc một tệp khóa đã có; hệ thống không còn tự động tạo khóa cục bộ. Trước khi thay thế một container đang chạy, hãy sao lưu khóa gốc của nó và giữ nguyên giá trị đó trong secret của bản triển khai. Chỉ sao lưu cơ sở dữ liệu thì không thể khôi phục thông tin xác thực đã mã hóa nếu mất khóa. Xem [Hướng dẫn nâng cấp và khôi phục khóa thông tin xác thực](docs/configuration/credential-key-upgrade.mdx) cho các bản triển khai đang chạy và cách khôi phục sau khi nâng cấp thất bại.
+Database Mode yêu cầu một `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` cố định hoặc một tệp khóa đã có; hệ thống không còn tự động tạo khóa cục bộ. Trước khi thay thế một container đang chạy, hãy sao lưu khóa gốc của nó và giữ nguyên giá trị đó trong secret của bản triển khai. Chỉ sao lưu cơ sở dữ liệu thì không thể khôi phục thông tin xác thực đã mã hóa nếu mất khóa. Xem [Hướng dẫn nâng cấp và khôi phục khóa thông tin xác thực](docs/vi/configuration/credential-key-upgrade.mdx) cho các bản triển khai đang chạy và cách khôi phục sau khi nâng cấp thất bại.
 
 ### Truy cập bảng điều khiển
 
@@ -148,21 +148,21 @@ http://localhost:3000/mcp/$smart/{group}  # Smart Routing trong một nhóm
 
 > **Lưu ý bảo mật**: Theo mặc định, endpoint MCP yêu cầu xác thực để tránh vô tình bị lộ ra ngoài. Để cho phép truy cập MCP không cần xác thực, hãy tắt **Enable Bearer Authentication** trong mục Keys. **Skip Authentication** chỉ ảnh hưởng đến việc đăng nhập bảng điều khiển. Chỉ dùng trong môi trường tin cậy.
 
-📖 Xem [Tài liệu API](https://docs.mcphub.app/api-reference) để biết chi tiết về các endpoint.
+📖 Xem [Tài liệu API](https://docs.mcphub.app/vi/api-reference) để biết chi tiết về các endpoint.
 
 ## 📚 Tài liệu
 
 | Chủ đề                                                                         | Mô tả                                       |
 | ------------------------------------------------------------------------------ | ------------------------------------------- |
-| [Bắt đầu nhanh](https://docs.mcphub.app/quickstart)                           | Bắt đầu trong 5 phút                        |
-| [Cấu hình](https://docs.mcphub.app/configuration/mcp-settings)                | Tùy chọn cấu hình máy chủ MCP               |
-| [Database Mode](https://docs.mcphub.app/configuration/database-configuration) | Thiết lập PostgreSQL cho production         |
-| [OAuth](https://docs.mcphub.app/features/oauth)                               | Thiết lập OAuth 2.0 client và server        |
-| [Smart Routing](https://docs.mcphub.app/features/smart-routing)               | Khám phá công cụ bằng AI                    |
-| [Code Mode](https://docs.mcphub.app/features/code-mode)                       | Điều phối công cụ trong sandbox JS          |
-| [MCP Apps](https://docs.mcphub.app/features/mcp-apps)                         | Proxy trong suốt cho ứng dụng tương tác     |
-| [Hướng dẫn CLI](https://docs.mcphub.app/features/cli)                         | Quản lý và gọi hub từ terminal              |
-| [Thiết lập Docker](https://docs.mcphub.app/configuration/docker-setup)        | Hướng dẫn triển khai bằng Docker            |
+| [Bắt đầu nhanh](https://docs.mcphub.app/vi/quickstart)                           | Bắt đầu trong 5 phút                        |
+| [Cấu hình](https://docs.mcphub.app/vi/configuration/mcp-settings)                | Tùy chọn cấu hình máy chủ MCP               |
+| [Database Mode](https://docs.mcphub.app/vi/configuration/database-configuration) | Thiết lập PostgreSQL cho production         |
+| [OAuth](https://docs.mcphub.app/vi/features/oauth)                               | Thiết lập OAuth 2.0 client và server        |
+| [Smart Routing](https://docs.mcphub.app/vi/features/smart-routing)               | Khám phá công cụ bằng AI                    |
+| [Code Mode](https://docs.mcphub.app/vi/features/code-mode)                       | Điều phối công cụ trong sandbox JS          |
+| [MCP Apps](https://docs.mcphub.app/vi/features/mcp-apps)                         | Proxy trong suốt cho ứng dụng tương tác     |
+| [Hướng dẫn CLI](https://docs.mcphub.app/vi/features/cli)                         | Quản lý và gọi hub từ terminal              |
+| [Thiết lập Docker](https://docs.mcphub.app/vi/configuration/docker-setup)        | Hướng dẫn triển khai bằng Docker            |
 
 ## Phát triển cục bộ
 
@@ -177,7 +177,7 @@ Môi trường phát triển cục bộ dùng tài khoản `admin` / `admin123` 
 
 > Người dùng Windows cần khởi chạy backend và frontend riêng: `pnpm backend:dev`, `pnpm frontend:dev`
 
-📖 Xem [Hướng dẫn phát triển](https://docs.mcphub.app/development) để biết chi tiết cách thiết lập.
+📖 Xem [Hướng dẫn phát triển](https://docs.mcphub.app/vi/development) để biết chi tiết cách thiết lập.
 
 ## 🔍 Công nghệ sử dụng
 
@@ -191,8 +191,8 @@ Môi trường phát triển cục bộ dùng tài khoản `admin` / `admin123` 
 
 MCPHub Community Edition vẫn miễn phí và mã nguồn mở theo giấy phép Apache 2.0. **MCPHub Enterprise v1.0.0 (Early Access)** hiện đã có với **giấy phép thương mại vĩnh viễn, trả một lần 499 USD** cho việc tự lưu trữ và sử dụng nội bộ của một tổ chức — không giới hạn số người dùng, số instance hay số lượt gọi công cụ.
 
-- **RBAC cho mặt phẳng quản trị và vai trò tùy chỉnh** ([Tài liệu](https://docs.mcphub.app/features/rbac)) — Ủy quyền quản lý nhóm MCP, bảo trì prompt/resource/skill hoặc quyền xem nhật ký kiểm toán mà không cần cấp toàn quyền admin.
-- **Liên kết danh tính doanh nghiệp (Enterprise Identity Federation)** ([Tài liệu](https://docs.mcphub.app/features/identity-federation)) — Ánh xạ nhóm OIDC (tích hợp tham chiếu với Microsoft Entra ID) và OAuth 2.0 Token Exchange (RFC 8693, đã kiểm chứng trên Keycloak 26.2+ và Casdoor v4.32+; Microsoft Entra ID OBO ở giai đoạn Beta).
+- **RBAC cho mặt phẳng quản trị và vai trò tùy chỉnh** ([Tài liệu](https://docs.mcphub.app/vi/features/rbac)) — Ủy quyền quản lý nhóm MCP, bảo trì prompt/resource/skill hoặc quyền xem nhật ký kiểm toán mà không cần cấp toàn quyền admin.
+- **Liên kết danh tính doanh nghiệp (Enterprise Identity Federation)** ([Tài liệu](https://docs.mcphub.app/vi/features/identity-federation)) — Ánh xạ nhóm OIDC (tích hợp tham chiếu với Microsoft Entra ID) và OAuth 2.0 Token Exchange (RFC 8693, đã kiểm chứng trên Keycloak 26.2+ và Casdoor v4.32+; Microsoft Entra ID OBO ở giai đoạn Beta).
 - **Toàn bộ mã nguồn và image đa kiến trúc riêng** — Mã nguồn Enterprise có thể tự build, image GHCR riêng cho `linux/amd64` + `linux/arm64` kèm SBOM và `SHA256SUMS`, cùng các mẫu Docker Compose.
 - **Liên hệ trực tiếp với người duy trì dự án** — Hỗ trợ kỹ thuật cho các bản triển khai Enterprise (trong mức khả dụng hợp lý, không có SLA; điều khoản riêng cho OEM, nhúng/SaaS hoặc phát triển theo yêu cầu).
 
