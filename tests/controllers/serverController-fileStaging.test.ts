@@ -188,6 +188,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
 }));
 
 import {
+  updateServer,
   updateServerStaging,
   updateToolFileStaging,
 } from '../../src/controllers/serverController.js';
@@ -558,5 +559,75 @@ describe('updateServerStaging (PATCH /servers/:name/staging)', () => {
     await updateServerStaging(request({ adapter: '' }), resEmptyString);
     expect(resEmptyString.status).toHaveBeenCalledWith(400);
     expect(controllerServerDao.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateServer (PUT /servers/:name) explicit staging removal', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetServer({
+      staging: { adapter: 'ssh' },
+      tools: {},
+    });
+  });
+
+  it('passes own-key staging: undefined to addOrUpdateServer when config.staging is null', async () => {
+    const { addOrUpdateServer } = await import('../../src/services/mcpService.js');
+    (addOrUpdateServer as jest.Mock).mockResolvedValueOnce({ success: true });
+    const res = mockRes();
+
+    await updateServer(
+      request(
+        {
+          config: {
+            type: 'stdio',
+            command: 'npx',
+            args: ['-y', '@fangjunjie/ssh-mcp-server@1.11.0'],
+            staging: null,
+          },
+        },
+        { username: 'admin', isAdmin: true },
+      ),
+      res,
+    );
+
+    expect(addOrUpdateServer).toHaveBeenCalledTimes(1);
+    const savedConfig = (addOrUpdateServer as jest.Mock).mock.calls[0][1] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.prototype.hasOwnProperty.call(savedConfig, 'staging')).toBe(true);
+    expect(savedConfig.staging).toBeUndefined();
+    expect(responseBody(res)).toMatchObject({ success: true });
+  });
+
+  it('rejects config.staging: null when an existing tool still has fileStaging enabled', async () => {
+    resetServer({
+      staging: { adapter: 'ssh' },
+      tools: {
+        upload: { enabled: true, fileStaging: { enabled: true, inputParams: ['localPath'] } },
+      },
+    });
+    const { addOrUpdateServer } = await import('../../src/services/mcpService.js');
+    const res = mockRes();
+
+    await updateServer(
+      request(
+        {
+          config: {
+            type: 'stdio',
+            command: 'npx',
+            args: ['-y', '@fangjunjie/ssh-mcp-server@1.11.0'],
+            staging: null,
+          },
+        },
+        { username: 'admin', isAdmin: true },
+      ),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(String(responseBody(res).message)).toContain('staging.adapter');
+    expect(addOrUpdateServer).not.toHaveBeenCalled();
   });
 });
