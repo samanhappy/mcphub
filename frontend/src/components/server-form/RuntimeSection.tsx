@@ -1,10 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Info } from 'lucide-react';
-import type { ServerFormData } from '@/types';
+import { AlertCircle, Info } from 'lucide-react';
+import type { ServerConfig, ServerFormData } from '@/types';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
-import { SSH_STAGING_PINNED_SPEC, type StagingAdapterValue } from '@/utils/fileStaging';
+import { useToast } from '@/contexts/ToastContext';
+import { updateServerStaging } from '@/services/toolService';
+import {
+  buildServerStagingPayload,
+  isServerStagingDirty,
+  SSH_STAGING_PINNED_SPEC,
+  type StagingAdapterValue,
+} from '@/utils/fileStaging';
 import type { ServerType } from '../../utils/serverFormUi';
 import { FieldLabel, FORM_CONTROL_CLASS, SectionCard } from './FormPrimitives';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -14,7 +21,10 @@ interface RuntimeSectionProps {
   setFormData: React.Dispatch<React.SetStateAction<ServerFormData>>;
   serverType: ServerType;
   isAdmin: boolean;
-  initialStagingShared?: boolean;
+  canUseStdio?: boolean;
+  serverName?: string;
+  initialStaging?: ServerConfig['staging'];
+  onStagingSaved?: () => void;
   onOptionsChange: (
     field: 'timeout' | 'resetTimeoutOnProgress' | 'maxTotalTimeout' | 'maxBufferSize',
     value: number | boolean | undefined,
@@ -27,19 +37,35 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
   setFormData,
   serverType,
   isAdmin,
-  initialStagingShared = false,
+  canUseStdio = true,
+  serverName,
+  initialStaging,
+  onStagingSaved,
   onOptionsChange,
   onFieldMutated,
 }) => {
   const { t } = useTranslation();
   const { fileStagingConfig } = useRuntimeSettings();
+  const { showToast } = useToast();
+  const [savedStaging, setSavedStaging] = useState<ServerConfig['staging']>(initialStaging);
+  const [isSavingStaging, setIsSavingStaging] = useState(false);
+  const [stagingError, setStagingError] = useState<string | null>(null);
+
+  const initialStagingShared = Boolean(savedStaging?.shared);
   const stagingAdapter: StagingAdapterValue = formData.staging?.adapter ?? '';
   const stagingShared = Boolean(formData.staging?.shared);
   const cannotClearBecauseShared = !isAdmin && initialStagingShared;
   const hasCredentialSlots = Boolean(formData.credentialTemplate?.length);
+  // Owners without allowStdioInstall cannot submit the full STDIO PUT form,
+  // but PATCH /servers/:name/staging permits them to edit their server's adapter.
+  const useStandaloneStagingSave = Boolean(serverName) && !canUseStdio;
+  const stagingDirty = isServerStagingDirty(stagingAdapter, stagingShared, savedStaging, isAdmin);
 
   const handleStagingAdapterChange = (nextAdapter: StagingAdapterValue) => {
-    onFieldMutated();
+    setStagingError(null);
+    if (!useStandaloneStagingSave) {
+      onFieldMutated();
+    }
     setFormData((prev) => {
       if (nextAdapter === '') {
         return { ...prev, staging: undefined };
@@ -53,7 +79,10 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
   };
 
   const handleStagingSharedChange = (checked: boolean) => {
-    onFieldMutated();
+    setStagingError(null);
+    if (!useStandaloneStagingSave) {
+      onFieldMutated();
+    }
     setFormData((prev) => {
       const adapter = prev.staging?.adapter;
       if (!adapter) return prev;
@@ -62,6 +91,33 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
         staging: checked ? { adapter, shared: true } : { adapter },
       };
     });
+  };
+
+  const handleStandaloneStagingReset = () => {
+    setStagingError(null);
+    setFormData((prev) => ({ ...prev, staging: savedStaging }));
+  };
+
+  const handleStandaloneStagingSave = async () => {
+    if (!serverName || !stagingDirty || isSavingStaging) return;
+    const payload = buildServerStagingPayload(stagingAdapter, stagingShared, savedStaging, isAdmin);
+    if (Object.keys(payload).length === 0) return;
+
+    setIsSavingStaging(true);
+    setStagingError(null);
+    try {
+      const result = await updateServerStaging(serverName, payload);
+      if (result.success) {
+        const nextSaved = formData.staging?.adapter ? formData.staging : undefined;
+        setSavedStaging(nextSaved);
+        showToast(t('server.stagingSaveSuccess'), 'success');
+        onStagingSaved?.();
+      } else {
+        setStagingError(result.error || t('server.stagingSaveFailed'));
+      }
+    } finally {
+      setIsSavingStaging(false);
+    }
   };
 
   return (
@@ -398,7 +454,31 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
       </SectionCard>
 
       {serverType === 'stdio' && (
-        <SectionCard title={t('server.stagingTitle')}>
+        <SectionCard
+          title={t('server.stagingTitle')}
+          action={
+            useStandaloneStagingSave ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  className="hub-btn sm"
+                  disabled={!stagingDirty || isSavingStaging}
+                  onClick={handleStandaloneStagingReset}
+                >
+                  {t('common.reset')}
+                </button>
+                <button
+                  type="button"
+                  className="hub-btn primary sm"
+                  disabled={!stagingDirty || isSavingStaging}
+                  onClick={() => void handleStandaloneStagingSave()}
+                >
+                  {isSavingStaging ? t('common.saving') : t('common.save')}
+                </button>
+              </div>
+            ) : undefined
+          }
+        >
           {isAdmin && !fileStagingConfig.enabled && (
             <div
               className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
@@ -425,6 +505,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
               <select
                 id="stagingAdapter"
                 value={stagingAdapter}
+                disabled={isSavingStaging}
                 onChange={(e) => handleStagingAdapterChange(e.target.value as StagingAdapterValue)}
                 className={`${FORM_CONTROL_CLASS} max-w-[240px]`}
                 aria-describedby={stagingAdapter === 'ssh' ? 'stagingSshPinHint' : undefined}
@@ -495,6 +576,21 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
               <p className="text-xs" style={{ color: 'var(--hub-warn)' }}>
                 {t('server.stagingSharedCredentialSlotsHint')}
               </p>
+            )}
+
+            {stagingError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
+                style={{
+                  borderColor: 'var(--hub-err)',
+                  color: 'var(--hub-err)',
+                  background: 'var(--hub-bg-2)',
+                }}
+              >
+                <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
+                <span>{stagingError}</span>
+              </div>
             )}
           </div>
         </SectionCard>

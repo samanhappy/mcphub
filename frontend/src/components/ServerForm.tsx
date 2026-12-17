@@ -74,6 +74,7 @@ interface ServerFormProps {
    */
   shareCandidatesFrom?: string | null;
   initialTab?: ServerFormTab;
+  onStagingSaved?: () => void;
 }
 
 const updateValueRow = (
@@ -98,6 +99,7 @@ const ServerForm = ({
   mode,
   shareCandidatesFrom = null,
   initialTab = 'connection',
+  onStagingSaved,
 }: ServerFormProps) => {
   const { t } = useTranslation();
   const { auth } = useAuth();
@@ -1073,7 +1075,10 @@ const ServerForm = ({
               setFormData={setFormData}
               serverType={serverType}
               isAdmin={isAdmin}
-              initialStagingShared={Boolean(initialData?.config?.staging?.shared)}
+              canUseStdio={canUseStdio}
+              serverName={isEdit ? initialData?.name : undefined}
+              initialStaging={initialData?.config?.staging}
+              onStagingSaved={onStagingSaved}
               onOptionsChange={handleOptionsChange}
               onFieldMutated={handleFieldMutated}
             />

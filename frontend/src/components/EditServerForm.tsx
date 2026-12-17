@@ -85,6 +85,7 @@ const EditServerForm = ({ server, initialTab, onEdit, onCancel }: EditServerForm
         onCancel={onCancel}
         initialData={server}
         initialTab={initialTab}
+        onStagingSaved={onEdit}
         modalTitle={t('server.editTitle', { serverName: server.name })}
         formError={error}
         onClearFormError={() => setError(null)}
