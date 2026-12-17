@@ -9,9 +9,15 @@ export const sanitizeRedirectUri = (input?: string): string | null => {
 
   try {
     const url = new URL(input);
-    url.searchParams.delete('server');
-    const params = url.searchParams.toString();
-    url.search = params ? `?${params}` : '';
+    // Drop only the `server` pairs and keep the rest as written: re-serializing
+    // through URLSearchParams would re-encode them (`/` -> `%2F`, `:` -> `%3A`),
+    // and a redirect_uri has to match the registered one exactly.
+    const kept = url.search
+      .slice(1)
+      .split('&')
+      .filter((pair) => pair === '' || new URLSearchParams(pair).keys().next().value !== 'server');
+    const query = kept.join('&');
+    url.search = query ? `?${query}` : '';
     return url.toString();
   } catch {
     return null;
