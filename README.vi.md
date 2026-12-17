@@ -16,7 +16,7 @@ MCPHub là điểm kiểm soát thống nhất giữa các AI client và máy ch
 
 MCPHub hoạt động với các MCP client như Claude Code, Cursor, Cherry Studio, OpenWebUI và các ứng dụng tương thích MCP khác.
 
-![Xem trước bảng điều khiển](assets/dashboard.png)
+![Xem trước bảng điều khiển](assets/dashboard.vi.png)
 
 ## 🌐 Trang web, bản demo và tài liệu
 
