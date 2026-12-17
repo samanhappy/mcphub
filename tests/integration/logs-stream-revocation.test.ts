@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -217,6 +218,7 @@ describe('GET /api/logs/stream revocation', () => {
     skipAuth = false;
 
     app = express();
+    app.use(rateLimit({ windowMs: 60_000, limit: 1000 }));
     app.use(express.json());
     app.use((req, _res, next) => {
       (req as any).t = (key: string) => key;
