@@ -62,7 +62,7 @@ MCPHub hoạt động với các MCP client như Claude Code, Cursor, Cherry Stu
 ### Yêu cầu
 
 - **Docker** (khuyến nghị) — cách nhanh nhất để chạy MCPHub; mọi lệnh bên dưới đều dùng Docker
-- **Node.js** `>=22.0.0` và **pnpm** `10.34.9` — chỉ cần khi chạy từ mã nguồn hoặc phát triển cục bộ (xem [Phát triển cục bộ](#-phát-triển-cục-bộ))
+- **Node.js** `>=22.0.0` và **pnpm** `10.34.9` — chỉ cần khi chạy từ mã nguồn hoặc phát triển cục bộ (xem [Phát triển cục bộ](#phát-triển-cục-bộ))
 
 ### Khởi chạy bằng Docker
 
@@ -164,7 +164,7 @@ http://localhost:3000/mcp/$smart/{group}  # Smart Routing trong một nhóm
 | [Hướng dẫn CLI](https://docs.mcphub.app/features/cli)                         | Quản lý và gọi hub từ terminal              |
 | [Thiết lập Docker](https://docs.mcphub.app/configuration/docker-setup)        | Hướng dẫn triển khai bằng Docker            |
 
-## 🧑‍💻 Phát triển cục bộ
+## Phát triển cục bộ
 
 ```bash
 git clone https://github.com/samanhappy/mcphub.git
