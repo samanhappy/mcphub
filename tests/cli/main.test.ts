@@ -22,6 +22,7 @@ describe('mcphub CLI dispatcher', () => {
   let baseUrl: string;
   let requests: string[];
   let bodies: unknown[];
+  let response: unknown;
   let homeDir: string;
 
   beforeAll(async () => {
@@ -32,7 +33,11 @@ describe('mcphub CLI dispatcher', () => {
       req.on('end', () => {
         if (raw) bodies.push(JSON.parse(raw));
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ success: true, data: {} }));
+        if (req.method === 'GET' && req.url === '/api/groups') {
+          res.end(JSON.stringify({ success: true, data: [{ id: 'g1', name: 'dev' }] }));
+          return;
+        }
+        res.end(JSON.stringify(response));
       });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -46,6 +51,7 @@ describe('mcphub CLI dispatcher', () => {
   beforeEach(() => {
     requests = [];
     bodies = [];
+    response = { success: true, data: {} };
     homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-cli-main-'));
   });
 
@@ -102,6 +108,65 @@ describe('mcphub CLI dispatcher', () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('mcphub servers <subcommand>');
     expect(result.stderr).toBe('');
+  }, 30000);
+
+  it.each([
+    ['remove', 'DELETE /api/servers/foo'],
+    ['toggle', 'POST /api/servers/foo/toggle'],
+    ['reload', 'POST /api/servers/foo/reload'],
+    ['reinstall', 'POST /api/servers/foo/reinstall'],
+  ])(
+    'prints only the API response for servers %s --json',
+    async (command, request) => {
+      response = { success: true, message: 'Server updated' };
+      const result = await runCli(['servers', command, 'foo', '--json']);
+
+      expect(result.code).toBe(0);
+      expect(requests).toEqual([request]);
+      expect(JSON.parse(result.stdout)).toEqual(response);
+    },
+    30000,
+  );
+
+  it.each([
+    {
+      command: 'remove',
+      request: 'DELETE /api/groups/g1',
+      response: { success: true, message: 'Group deleted successfully' },
+    },
+    {
+      command: 'add-server',
+      request: 'POST /api/groups/g1/servers',
+      response: { success: true, data: { id: 'g1', name: 'dev', servers: ['foo'] } },
+    },
+    {
+      command: 'remove-server',
+      request: 'DELETE /api/groups/g1/servers/foo',
+      response: { success: true, data: { id: 'g1', name: 'dev', servers: [] } },
+    },
+  ])(
+    'prints only the final API response for --json groups $command',
+    async ({ command, request, response: groupResponse }) => {
+      response = groupResponse;
+      const args = command === 'remove' ? ['dev'] : ['dev', 'foo'];
+      const result = await runCli(['--json', 'groups', command, ...args]);
+
+      expect(result.code).toBe(0);
+      expect(requests).toEqual(['GET /api/groups', request]);
+      expect(JSON.parse(result.stdout)).toEqual(response);
+    },
+    30000,
+  );
+
+  it('keeps human-readable confirmations without --json', async () => {
+    response = { success: true, message: 'Reinstall scheduled' };
+    const reinstall = await runCli(['servers', 'reinstall', 'foo']);
+    expect(reinstall.code).toBe(0);
+    expect(reinstall.stdout.trim()).toBe('Reinstall scheduled');
+
+    const remove = await runCli(['groups', 'remove-server', 'dev', 'foo']);
+    expect(remove.code).toBe(0);
+    expect(remove.stdout.trim()).toBe('Removed "foo" from group "dev".');
   }, 30000);
 
   // `--arg` is opaque for `servers add`: its value may be a wrapped CLI's own
