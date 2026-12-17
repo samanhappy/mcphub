@@ -1,0 +1,54 @@
+frontend/src/components/EditServerForm.tsx
+  h_18676a549cd52a 6,11,16,79
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 23,46,57,737-769,1260
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 76,100,175-178,1075-1076
+frontend/src/components/server-form/RuntimeSection.tsx
+  h_18676a549cd52a 2,4,6-7,16-17,29-30,35-65,399-501
+frontend/src/components/ui/ToolCard.tsx
+  h_18676a549cd52a 48,78,574,578,582-619,621,625-626,630,634-644,730
+frontend/src/components/ui/ToolFileStagingEditor.tsx
+  h_18676a549cd52a 26,40,213,220-230
+frontend/src/pages/ServersPage.tsx
+  h_18676a549cd52a 9,69,148,154-157,442,445,448-451
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 371-373,375
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 101-102
+locales/ar.json
+  h_18676a549cd52a 1135,1505
+locales/en.json
+  h_18676a549cd52a 1113,1483
+locales/es.json
+  h_18676a549cd52a 1116,1613
+locales/fr.json
+  h_18676a549cd52a 1117,1614
+locales/pt-BR.json
+  h_18676a549cd52a 1097,1422
+locales/ru.json
+  h_18676a549cd52a 690,1060
+locales/tr.json
+  h_18676a549cd52a 1111,1608
+locales/uk.json
+  h_18676a549cd52a 1119,1445
+locales/vi.json
+  h_18676a549cd52a 1110,1607
+locales/zh.json
+  h_18676a549cd52a 1112,1483
+tests/frontend/serverFormPayload.test.ts
+  h_18676a549cd52a 727-745
+tests/frontend/serverFormUi.test.ts
+  h_18676a549cd52a 124-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "478e863d49e9e45bdc9a161498761aaacddcbba6",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
