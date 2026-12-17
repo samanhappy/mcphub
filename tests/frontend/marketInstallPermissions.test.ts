@@ -82,3 +82,18 @@ test('admins can install local and registry configurations', () => {
   );
   expect(local + registry).not.toContain('server.localExecutionRequiresAdmin');
 });
+
+test('allows remote-only Market installs without local execution permission', () => {
+  const html = renderToStaticMarkup(
+    createElement(MarketServerDetail, {
+      server: {
+        ...localServer,
+        installations: { remote: { type: 'http', url: 'https://example.com/mcp' } },
+      },
+      onBack: jest.fn(),
+      onInstall: jest.fn(),
+    }),
+  );
+  expect(installButtons(html)).toHaveLength(2);
+  expect(installButtons(html).every((button) => !button.includes('disabled'))).toBe(true);
+});
