@@ -94214,5 +94214,711 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "seedtopic": {
+    "name": "seedtopic",
+    "display_name": "SeedTopic MCP",
+    "description": "Official MIT-licensed zero-dependency Python 3.10+ stdio MCP server for SeedTopic (https://seedtopic.com/en/home). Exposes 7 tools (5 read-only + 2 write) for AI agents: account/wallet lookup, compliant catalog discovery, order listing/status & logged-out visibility checks, zero-credit subreddit rule & 3-tier deletion-risk order previews, and idempotent Reddit post/comment/OP-reply order creation & cancellation via /api/client/v1 (https://seedtopic.com/api-docs?lang=en#mcp). Supports offline zero-key --demo mode or live SEEDTOPIC_API_KEY.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/Pocketaigc/seedtopic-mcp"
+    },
+    "homepage": "https://seedtopic.com/api-docs?lang=en#mcp",
+    "author": {
+      "name": "SeedTopic",
+      "url": "https://seedtopic.com/en/home"
+    },
+    "license": "MIT",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ],
+    "tags": [
+      "reddit",
+      "subreddit-rules",
+      "precheck",
+      "marketing",
+      "stdio",
+      "python"
+    ],
+    "arguments": {
+      "SEEDTOPIC_API_KEY": {
+        "description": "SeedTopic Customer REST API key (st_live_...) from your SeedTopic account. Optional when running with --demo offline mode.",
+        "required": false,
+        "example": "st_live_your_api_key"
+      }
+    },
+    "installations": {
+      "uvx": {
+        "type": "uvx",
+        "command": "uvx",
+        "args": [
+          "--from",
+          "git+https://github.com/Pocketaigc/seedtopic-mcp@a87f3dbbe98498595c4ebd1f0215c0f6bf646ee5",
+          "seedtopic-mcp"
+        ],
+        "env": {
+          "SEEDTOPIC_API_KEY": "${SEEDTOPIC_API_KEY}"
+        },
+        "description": "Run the zero-dependency Python 3.10+ stdio MCP server via uvx pinned to v0.2.0 (pass --demo to test all 5 read-only tools offline with zero API key).",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "List catalog and preview a Reddit post for rule & deletion risk",
+        "description": "Call seedtopic_list_catalog to get a valid product_id, then call seedtopic_preview_order with product_id and items ([{target, title, body}]) for a 0-credit subreddit rule and deletion-risk advisory plus exact quote.",
+        "prompt": "Call seedtopic_list_catalog with service_type='post' to find the 48h post product_id, then call seedtopic_preview_order with that product_id and items=[{\"target\": \"SideProject\", \"title\": \"Show: subreddit rule checklist\", \"body\": \"Sharing our 5-point subreddit pre-check workflow.\"}] to check deletion risk and quote."
+      }
+    ],
+    "tools": [
+      {
+        "name": "seedtopic_get_account",
+        "description": "Get SeedTopic account identity, granted API scopes, credit wallet balance (available/frozen/spent in POINT minor units & credits), order groups, and API capabilities/quotas. Calls GET /api/client/v1/me, GET /api/client/v1/wallet, and GET /api/client/v1/capabilities. 查询 SeedTopic 客户账号信息、积分余额、分组与 API 配额能力（只读）。",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "group_id": {
+              "type": "string",
+              "description": "Optional order group ID to populate wallet group_summary."
+            },
+            "include_capabilities": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether to also fetch GET /api/client/v1/capabilities (default true)."
+            }
+          }
+        }
+      },
+      {
+        "name": "seedtopic_list_catalog",
+        "description": "List orderable SeedTopic Reddit post and comment products (including 4 retention tiers 48h/7d/14d/30d for posts, and pool/OP-reply comment products) via GET /api/client/v1/catalog. 查询可下单的合规发帖与评论商品目录及留存档位（只读）。",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "Page number (default 1)."
+            },
+            "page_size": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Items per page (1-100, default 20)."
+            },
+            "search": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Case-insensitive product name keyword."
+            },
+            "service": {
+              "type": "string",
+              "enum": [
+                "post",
+                "comment"
+              ],
+              "description": "Filter by compliant service type: 'post' or 'comment'."
+            }
+          }
+        }
+      },
+      {
+        "name": "seedtopic_list_orders",
+        "description": "List and filter historical SeedTopic orders with pagination via GET /api/client/v1/orders. Supports filtering by order_code, status, item_status, service ('post'/'comment'), group_id, client_reference, and date range (YYYY-MM-DD in Asia/Shanghai time). 分页查询历史订单与状态（只读）。",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "page": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "page_size": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "id": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Order UUID or public order_code."
+            },
+            "order_no": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Order number filter."
+            },
+            "order_code": {
+              "type": "string",
+              "maxLength": 32,
+              "description": "Public order code (e.g. ST-XXXXXXXX)."
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Post title keyword."
+            },
+            "service": {
+              "type": "string",
+              "enum": [
+                "post",
+                "comment"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "deleted_refunded"
+              ],
+              "description": "Order aggregate status."
+            },
+            "item_status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "succeeded",
+                "failed",
+                "cancelled",
+                "deleted_refunded"
+              ],
+              "description": "Match orders having any item in this status."
+            },
+            "group_id": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "client_reference": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Exact match on external client_reference."
+            },
+            "date_type": {
+              "type": "string",
+              "enum": [
+                "created",
+                "published"
+              ],
+              "description": "Date filter field: 'created' or 'published'."
+            },
+            "date_from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Start date YYYY-MM-DD (inclusive, Beijing time)."
+            },
+            "date_to": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "End date YYYY-MM-DD (inclusive, Beijing time)."
+            }
+          }
+        }
+      },
+      {
+        "name": "seedtopic_get_order",
+        "description": "Fetch full details for a single SeedTopic order (delivery items, Reddit permalink, retention warranty status, 24h/48h/72h exposure stages, attention/exception states, and billing) via GET /api/client/v1/orders/{order_id}. Accepts either order UUID or public order_code (ST-XXXXXXXX). 查询单笔订单明细、发布链接 permalink、质保与异常状态（只读）。",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "order_id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "description": "Order UUID or public order_code (e.g. ST-XXXXXXXX)."
+            },
+            "public_id_format": {
+              "type": "boolean",
+              "default": false,
+              "description": "If true, requests public ST-XXXXXXXX identifiers via X-SeedTopic-Order-Id-Format: public."
+            }
+          }
+        }
+      },
+      {
+        "name": "seedtopic_preview_order",
+        "description": "Run a zero-cost pre-submission check via POST /api/client/v1/order-previews BEFORE creating an order. Validates target subreddit rules & flairs, calculates exact credit cost & balance sufficiency, returns required version locks (product_version_id, expected_execution_version, expected_board_versions), and provides a non-blocking 3-tier (low/medium/high) L1 content removal risk assessment. Does NOT charge credits. 下单前免费预检：核验目标 Subreddit 版规、删除风险三档提示与精确积分试算，不扣费（只读）。",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "product_id",
+            "items"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "product_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Product ID from seedtopic_list_catalog (post or comment)."
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "required": [
+                  "target"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "For 'post': target subreddit name (e.g. 'SaaS' or 'r/SaaS'). For 'comment' / OP reply: full Reddit HTTPS post or comment URL."
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Post title (required for 'post', max 300 chars)."
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "Post body text or comment/OP-reply text."
+                  },
+                  "material_ids": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Optional uploaded material IDs (up to 10 for post, 1 for comment)."
+                  },
+                  "flair": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Optional subreddit flair text (for 'post')."
+                  },
+                  "flair_template_id": {
+                    "type": "string",
+                    "description": "Optional subreddit flair template ID (for 'post')."
+                  },
+                  "retention_tier": {
+                    "type": "string",
+                    "enum": [
+                      "48h",
+                      "7d",
+                      "14d",
+                      "30d"
+                    ],
+                    "description": "Retention warranty tier for post ('48h', '7d', '14d', '30d'); comment uses '48h'."
+                  },
+                  "retention_days": {
+                    "type": "integer",
+                    "enum": [
+                      2,
+                      7,
+                      14,
+                      30
+                    ],
+                    "description": "Optional numeric retention days matching retention_tier (2, 7, 14, or 30)."
+                  },
+                  "schedule_mode": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "scheduled"
+                    ],
+                    "description": "'immediate' (default) or 'scheduled'."
+                  },
+                  "scheduled_at": {
+                    "type": "string",
+                    "description": "ISO 8601 timestamp with timezone (at least 10 minutes in the future, up to 30 days)."
+                  },
+                  "scheduled_at_utc": {
+                    "type": "string",
+                    "description": "UTC ISO 8601 timestamp with timezone (alternative to scheduled_at)."
+                  },
+                  "client_timezone": {
+                    "type": "string",
+                    "description": "IANA timezone name (e.g. 'UTC', 'America/New_York', 'Asia/Shanghai')."
+                  },
+                  "reply_as": {
+                    "type": "string",
+                    "enum": [
+                      "pool",
+                      "op"
+                    ],
+                    "description": "Comment account mode: 'pool' (default) or 'op' (original poster follow-up reply)."
+                  },
+                  "parent_author": {
+                    "type": "string",
+                    "description": "Optional parent comment author for manual reply targeting."
+                  },
+                  "parent_body": {
+                    "type": "string",
+                    "description": "Optional parent comment body excerpt for manual reply targeting."
+                  },
+                  "reply_after_seq": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Reply after an earlier item sequence number (1-based) in the same batch."
+                  },
+                  "reply_after_item_id": {
+                    "type": "string",
+                    "description": "Reply after an existing customer order item ID (mutually exclusive with reply_after_seq)."
+                  },
+                  "reply_interval_minutes": {
+                    "type": "integer",
+                    "minimum": 11,
+                    "description": "Custom reply interval in minutes (omit for default 10 minutes; custom >= 11)."
+                  },
+                  "reply_delay_seconds": {
+                    "type": "integer",
+                    "minimum": 600,
+                    "description": "Legacy reply delay in seconds (>= 600); prefer reply_interval_minutes."
+                  }
+                }
+              },
+              "description": "1 to 50 delivery items for this order."
+            },
+            "group_id": {
+              "type": "string",
+              "description": "Optional order group ID (defaults to account's default group)."
+            },
+            "retention_tier": {
+              "type": "string",
+              "enum": [
+                "48h",
+                "7d",
+                "14d",
+                "30d"
+              ],
+              "description": "Order-level retention tier: '48h' (18 credits), '7d' (38), '14d' (68), '30d' (98) for posts; '48h' for comments."
+            },
+            "retention_days": {
+              "type": "integer",
+              "enum": [
+                2,
+                7,
+                14,
+                30
+              ],
+              "description": "Optional numeric retention days matching retention_tier (2, 7, 14, 30)."
+            },
+            "schedule_mode": {
+              "type": "string",
+              "enum": [
+                "immediate",
+                "scheduled"
+              ],
+              "description": "Order-level schedule mode: 'immediate' or 'scheduled'."
+            },
+            "scheduled_at": {
+              "type": "string",
+              "description": "Order-level ISO 8601 scheduled time with timezone."
+            },
+            "scheduled_at_utc": {
+              "type": "string",
+              "description": "Order-level UTC ISO 8601 scheduled time with timezone."
+            },
+            "client_timezone": {
+              "type": "string",
+              "description": "IANA timezone name (e.g. 'UTC', 'America/Los_Angeles')."
+            },
+            "tags": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24
+              },
+              "description": "Up to 5 short tags (1-24 chars each)."
+            }
+          }
+        }
+      },
+      {
+        "name": "seedtopic_create_order",
+        "description": "Create and freeze credits for a compliant Reddit post, comment, or OP follow-up reply (reply_as='op') order via POST /api/client/v1/orders. WRITE OPERATION that freezes customer credits—always run seedtopic_preview_order first to confirm subreddit rules, cost, and expected version locks. Requires a caller-generated idempotency_key (reuse the exact same key when retrying after a timeout). 创建合规发帖/评论/OP原号追评订单（写操作，冻结积分，支持4档留存与定时，强制幂等键防重单）。",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "product_id",
+            "items",
+            "expected_version_id",
+            "idempotency_key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "product_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Product ID from seedtopic_list_catalog (post or comment)."
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "required": [
+                  "target"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "For 'post': target subreddit name (e.g. 'SaaS' or 'r/SaaS'). For 'comment' / OP reply: full Reddit HTTPS post or comment URL."
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Post title (required for 'post', max 300 chars)."
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "Post body text or comment/OP-reply text."
+                  },
+                  "material_ids": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Optional uploaded material IDs (up to 10 for post, 1 for comment)."
+                  },
+                  "flair": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Optional subreddit flair text (for 'post')."
+                  },
+                  "flair_template_id": {
+                    "type": "string",
+                    "description": "Optional subreddit flair template ID (for 'post')."
+                  },
+                  "retention_tier": {
+                    "type": "string",
+                    "enum": [
+                      "48h",
+                      "7d",
+                      "14d",
+                      "30d"
+                    ],
+                    "description": "Retention warranty tier for post ('48h', '7d', '14d', '30d'); comment uses '48h'."
+                  },
+                  "retention_days": {
+                    "type": "integer",
+                    "enum": [
+                      2,
+                      7,
+                      14,
+                      30
+                    ],
+                    "description": "Optional numeric retention days matching retention_tier (2, 7, 14, or 30)."
+                  },
+                  "schedule_mode": {
+                    "type": "string",
+                    "enum": [
+                      "immediate",
+                      "scheduled"
+                    ],
+                    "description": "'immediate' (default) or 'scheduled'."
+                  },
+                  "scheduled_at": {
+                    "type": "string",
+                    "description": "ISO 8601 timestamp with timezone (at least 10 minutes in the future, up to 30 days)."
+                  },
+                  "scheduled_at_utc": {
+                    "type": "string",
+                    "description": "UTC ISO 8601 timestamp with timezone (alternative to scheduled_at)."
+                  },
+                  "client_timezone": {
+                    "type": "string",
+                    "description": "IANA timezone name (e.g. 'UTC', 'America/New_York', 'Asia/Shanghai')."
+                  },
+                  "reply_as": {
+                    "type": "string",
+                    "enum": [
+                      "pool",
+                      "op"
+                    ],
+                    "description": "Comment account mode: 'pool' (default) or 'op' (original poster follow-up reply)."
+                  },
+                  "parent_author": {
+                    "type": "string",
+                    "description": "Optional parent comment author for manual reply targeting."
+                  },
+                  "parent_body": {
+                    "type": "string",
+                    "description": "Optional parent comment body excerpt for manual reply targeting."
+                  },
+                  "reply_after_seq": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Reply after an earlier item sequence number (1-based) in the same batch."
+                  },
+                  "reply_after_item_id": {
+                    "type": "string",
+                    "description": "Reply after an existing customer order item ID (mutually exclusive with reply_after_seq)."
+                  },
+                  "reply_interval_minutes": {
+                    "type": "integer",
+                    "minimum": 11,
+                    "description": "Custom reply interval in minutes (omit for default 10 minutes; custom >= 11)."
+                  },
+                  "reply_delay_seconds": {
+                    "type": "integer",
+                    "minimum": 600,
+                    "description": "Legacy reply delay in seconds (>= 600); prefer reply_interval_minutes."
+                  }
+                }
+              },
+              "description": "1 to 50 delivery items for this order."
+            },
+            "group_id": {
+              "type": "string",
+              "description": "Optional order group ID (defaults to account's default group)."
+            },
+            "retention_tier": {
+              "type": "string",
+              "enum": [
+                "48h",
+                "7d",
+                "14d",
+                "30d"
+              ],
+              "description": "Order-level retention tier: '48h' (18 credits), '7d' (38), '14d' (68), '30d' (98) for posts; '48h' for comments."
+            },
+            "retention_days": {
+              "type": "integer",
+              "enum": [
+                2,
+                7,
+                14,
+                30
+              ],
+              "description": "Optional numeric retention days matching retention_tier (2, 7, 14, 30)."
+            },
+            "schedule_mode": {
+              "type": "string",
+              "enum": [
+                "immediate",
+                "scheduled"
+              ],
+              "description": "Order-level schedule mode: 'immediate' or 'scheduled'."
+            },
+            "scheduled_at": {
+              "type": "string",
+              "description": "Order-level ISO 8601 scheduled time with timezone."
+            },
+            "scheduled_at_utc": {
+              "type": "string",
+              "description": "Order-level UTC ISO 8601 scheduled time with timezone."
+            },
+            "client_timezone": {
+              "type": "string",
+              "description": "IANA timezone name (e.g. 'UTC', 'America/Los_Angeles')."
+            },
+            "tags": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24
+              },
+              "description": "Up to 5 short tags (1-24 chars each)."
+            },
+            "expected_version_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Product version ID returned by seedtopic_preview_order (product_version_id)."
+            },
+            "expected_execution_version": {
+              "type": "integer",
+              "description": "Execution config version returned by seedtopic_preview_order (required for live production products)."
+            },
+            "expected_board_versions": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": "Map of board_id -> board version returned by seedtopic_preview_order."
+            },
+            "client_reference": {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Optional external business reference ID for querying (does NOT replace idempotency_key)."
+            },
+            "idempotency_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "description": "Required unique idempotency key sent in Idempotency-Key header. Reuse identical key on retries."
+            },
+            "public_id_format": {
+              "type": "boolean",
+              "default": false,
+              "description": "If true, requests public ST-XXXXXXXX identifiers in response."
+            }
+          }
+        }
+      },
+      {
+        "name": "seedtopic_cancel_order",
+        "description": "Cancel an unstarted SeedTopic order before dispatch. By default cancels a scheduled order via POST /api/client/v1/orders/{order_id}/cancel (empty body). When order_item_id is also provided, cancels that specific delivery item via POST /api/client/v1/order-items/{order_item_id}/cancel. Requires idempotency_key and orders:cancel API scope. 取消未开始派发的排期订单或指定交付项（写操作，需幂等键）。",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "order_id",
+            "idempotency_key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "order_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "description": "Order UUID or public order_code (ST-XXXXXXXX) to cancel."
+            },
+            "idempotency_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$",
+              "description": "Required unique idempotency key sent in Idempotency-Key header."
+            },
+            "order_item_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]{1,128}$",
+              "description": "Optional specific order item ID; if set, calls POST /api/client/v1/order-items/{order_item_id}/cancel."
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "Cancellation reason (used when order_item_id is provided; default 'Cancelled via SeedTopic MCP')."
+            }
+          }
+        }
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
   }
 }
