@@ -154,7 +154,6 @@ const SYSTEM_CONFIG_AUDIT_FIELDS = new Set([
   'install',
   'smartRouting',
   'toolResultCompression',
-  'mcpRouter',
   'oauth',
   'oauthServer',
   'auth',
@@ -2805,7 +2804,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       install,
       smartRouting: requestSmartRouting,
       toolResultCompression,
-      mcpRouter,
       nameSeparator,
       normalizeToolNames,
       dashboardName,
@@ -3009,13 +3007,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof toolResultCompression.binaryPayloadMaxTokens === 'number' ||
         Array.isArray(toolResultCompression.excludedServers));
 
-    const hasMcpRouterUpdate =
-      mcpRouter &&
-      (typeof mcpRouter.apiKey === 'string' ||
-        typeof mcpRouter.referer === 'string' ||
-        typeof mcpRouter.title === 'string' ||
-        typeof mcpRouter.baseUrl === 'string');
-
     if (normalizeToolNames !== undefined && typeof normalizeToolNames !== 'boolean') {
       res.status(400).json({ success: false, message: 'normalizeToolNames must be a boolean' });
       return;
@@ -3104,7 +3095,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       !hasInstallUpdate &&
       !hasSmartRoutingUpdate &&
       !hasToolResultCompressionUpdate &&
-      !hasMcpRouterUpdate &&
       !hasNameSeparatorUpdate &&
       normalizeToolNames === undefined &&
       dashboardName === undefined &&
@@ -3190,12 +3180,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
           excludedServers: [],
         },
-        mcpRouter: {
-          apiKey: '',
-          referer: 'https://www.mcphub.app',
-          title: 'MCPHub',
-          baseUrl: 'https://api.mcprouter.to/v1',
-        },
         oauthServer: cloneDefaultOAuthServerConfig(),
         auth: {
           betterAuth: {},
@@ -3248,15 +3232,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         strategy: 'auto',
         binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
         excludedServers: [],
-      };
-    }
-
-    if (!systemConfig.mcpRouter) {
-      systemConfig.mcpRouter = {
-        apiKey: '',
-        referer: 'https://www.mcphub.app',
-        title: 'MCPHub',
-        baseUrl: 'https://api.mcprouter.to/v1',
       };
     }
 
@@ -3674,21 +3649,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
       // Sync if: first time enabling OR smart routing is enabled and any config changed
       needsSync = (!wasSmartRoutingEnabled && isNowEnabled) || (isNowEnabled && hasConfigChanged);
-    }
-
-    if (mcpRouter) {
-      if (typeof mcpRouter.apiKey === 'string') {
-        systemConfig.mcpRouter.apiKey = mcpRouter.apiKey;
-      }
-      if (typeof mcpRouter.referer === 'string') {
-        systemConfig.mcpRouter.referer = mcpRouter.referer;
-      }
-      if (typeof mcpRouter.title === 'string') {
-        systemConfig.mcpRouter.title = mcpRouter.title;
-      }
-      if (typeof mcpRouter.baseUrl === 'string') {
-        systemConfig.mcpRouter.baseUrl = mcpRouter.baseUrl;
-      }
     }
 
     if (toolResultCompression) {

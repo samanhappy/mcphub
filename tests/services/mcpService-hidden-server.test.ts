@@ -188,10 +188,6 @@ jest.mock('../../src/clients/openapi.js', () => ({
   OpenAPIClient: jest.fn(),
 }));
 
-jest.mock('../../src/services/cloudService.js', () => ({
-  getCloudService: jest.fn(() => ({ isEnabled: false })),
-}));
-
 jest.mock('../../src/services/changelogService.js', () => ({
   getChangelogService: jest.fn(() => ({ getChangelog: jest.fn() })),
 }));

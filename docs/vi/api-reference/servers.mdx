@@ -365,7 +365,7 @@ MCPHub cung cấp cùng bộ ba bật/tắt / mô tả / đặt lại cho các p
 
 ### Cấu hình hệ thống
 
-Cấu hình toàn hệ thống (định tuyến, cài đặt, smart routing, mcpRouter, dấu phân tách tên, dựng lại phiên, máy chủ OAuth) được quản lý qua `PUT /api/system-config`. Xem [System Config API](/vi/api-reference/config) để biết schema request đầy đủ và các khóa cấp cao nhất được chấp nhận (`routing`, `install`, `smartRouting`, `mcpRouter`, `nameSeparator`, `enableSessionRebuild`, `oauthServer`).
+Cấu hình toàn hệ thống (định tuyến, cài đặt, smart routing, dấu phân tách tên, dựng lại phiên, máy chủ OAuth) được quản lý qua `PUT /api/system-config`. Xem [System Config API](/vi/api-reference/config) để biết schema request đầy đủ và các khóa cấp cao nhất được chấp nhận (`routing`, `install`, `smartRouting`, `nameSeparator`, `enableSessionRebuild`, `oauthServer`).
 
 <Warning>
   Request body kiểu cũ gồm `openaiApiKey` / `modelName` / `temperature` / `maxTokens` không còn được chấp nhận. Việc chọn model cho smart-routing hiện nằm trong đối tượng lồng `smartRouting` được mô tả tại [System Config API](/vi/api-reference/config).
@@ -409,7 +409,7 @@ MCPHub cung cấp nhiều nhóm route khác ngoài CRUD máy chủ thuần túy.
 | **Nhật ký** | `GET /api/logs`, `DELETE /api/logs`, `GET /api/logs/stream` | Bộ đệm nhật ký trong tiến trình + SSE stream. |
 | **Prompt / tài nguyên tích hợp sẵn** | `/api/prompts`, `/api/resources`, `POST /api/resources/read` | Các prompt và tài nguyên do chính MCPHub cung cấp, không gắn với máy chủ upstream. |
 | **Tải lên MCPB** | `POST /api/mcpb/upload` | Tải lên một bundle MCPB để đăng ký máy chủ mới. |
-| **Market / Cloud / Registry** | `/api/market/*`, `/api/cloud/*`, `/api/registry/*` | Các danh mục chỉ đọc hỗ trợ các trang khám phá của bảng điều khiển. |
+| **Market / Registry** | `/api/market/*`, `/api/registry/*` | Các danh mục chỉ đọc hỗ trợ các trang khám phá của bảng điều khiển. |
 | **OAuth client (máy chủ MCPHub)** | `/api/oauth/clients`, `/api/oauth/clients/:clientId/regenerate-secret` | Quản lý các client của máy chủ ủy quyền riêng của MCPHub. Luồng OAuth nằm tại `/oauth/*` và được tài liệu hóa trong [OAuth](/vi/features/oauth). |
 | **Better Auth** | `GET /api/better-auth/user`, cùng handler Better Auth được gắn tại `${BASE_PATH}${betterAuthConfig.basePath}` (mặc định `/api/auth/better`) | Đăng nhập GitHub / Google tùy chọn. |
 | **OpenAPI** | `GET ${BASE_PATH}/openapi/openapi.{json,yaml}`, `GET ${BASE_PATH}/openapi/:name/openapi.{json,yaml}`, `GET ${BASE_PATH}/api/openapi/servers`, `GET ${BASE_PATH}/api/openapi/stats`, cùng các route thực thi công cụ OpenAPI | Xem [OpenAPI](/vi/api-reference/openapi). |

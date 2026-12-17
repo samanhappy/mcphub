@@ -356,7 +356,6 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
         install: settings.systemConfig.install || {},
         smartRouting: settings.systemConfig.smartRouting || {},
         toolResultCompression: settings.systemConfig.toolResultCompression || {},
-        mcpRouter: settings.systemConfig.mcpRouter || {},
         nameSeparator: settings.systemConfig.nameSeparator,
         oauth: settings.systemConfig.oauth || {},
         oauthServer: settings.systemConfig.oauthServer || {},

@@ -19,7 +19,6 @@ export const createDefaultSystemConfigFields = (): Partial<SystemConfig> => ({
   install: {},
   smartRouting: {},
   toolResultCompression: {},
-  mcpRouter: {},
   nameSeparator: '-',
   oauth: {},
   oauthServer: cloneDefaultOAuthServerConfig(),
