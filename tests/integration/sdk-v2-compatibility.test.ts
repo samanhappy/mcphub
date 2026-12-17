@@ -1,8 +1,13 @@
-import { remainingListTtl, preserveListFreshness } from '../../src/utils/listFreshness.js';
+import {
+  OMITTED_TTL_FALLBACK_MS,
+  remainingListTtl,
+  preserveListFreshness,
+} from '../../src/utils/listFreshness.js';
 import { InMemoryTransport, Server } from '@modelcontextprotocol/server';
 import { LegacyMcpClient } from '../../src/clients/legacyMcpClient.js';
 import { LEGACY_PROTOCOL_VERSIONS } from '../../src/utils/mcpProtocol.js';
 import { ResilientJsonSchemaValidator } from '../../src/utils/jsonSchemaValidator.js';
+import { revalidateUpstreamList } from '../../src/services/upstreamListRefresh.js';
 
 describe('SDK v2 with legacy protocol behavior', () => {
   let server: Server;
@@ -397,16 +402,178 @@ describe('modern 2026-07-28 omitted cache hints', () => {
       });
 
       const now = performance.now();
-      expect(
-        remainingListTtl(
-          [tools.tools, prompts.prompts, resources.resources, templates.resourceTemplates],
-          now,
-          now,
-        ),
-      ).toBe(0);
+      const remaining = remainingListTtl(
+        [tools.tools, prompts.prompts, resources.resources, templates.resourceTemplates],
+        now,
+        now,
+      );
+      expect(remaining).toBeGreaterThan(0);
+      expect(remaining).toBeLessThanOrEqual(OMITTED_TTL_FALLBACK_MS);
     } finally {
       await client.close();
       await serverTransport.close();
+    }
+  });
+
+  it('reuses omitted-ttl lists within the fallback window while explicit zero stays stale', async () => {
+    let listCalls = 0;
+    let ttl: number | undefined;
+    const { client, serverTransport } = await connectModernStub((method) => {
+      if (method !== 'tools/list') throw new Error(`Unexpected method: ${method}`);
+      listCalls += 1;
+      return {
+        resultType: 'complete',
+        tools: [{ name: `tool-${listCalls}`, inputSchema: { type: 'object' } }],
+        ...(ttl === undefined ? {} : { ttlMs: ttl }),
+      };
+    });
+
+    let latest: Awaited<ReturnType<LegacyMcpClient['listTools']>> | undefined;
+    const refreshTools = async () => {
+      await revalidateUpstreamList(client, 'tools', async () => {
+        latest = await client.listTools({});
+      });
+      return latest!;
+    };
+    let now = performance.now();
+    const clock = jest.spyOn(performance, 'now').mockImplementation(() => now);
+
+    try {
+      const first = await refreshTools();
+      const second = await refreshTools();
+      expect(listCalls).toBe(1);
+      expect(second).toMatchObject({
+        ttlMs: 0,
+        cacheScope: 'private',
+        tools: [{ name: 'tool-1' }],
+      });
+      expect(second.tools).toEqual(first.tools);
+      expect(remainingListTtl([first.tools], now, now)).toBeGreaterThan(0);
+
+      now += OMITTED_TTL_FALLBACK_MS + 1;
+      const third = await refreshTools();
+      expect(listCalls).toBe(2);
+      expect(third.tools).toEqual([expect.objectContaining({ name: 'tool-2' })]);
+
+      ttl = 0;
+      now += OMITTED_TTL_FALLBACK_MS + 1;
+      const beforeExplicitZero = listCalls;
+      await refreshTools();
+      const stale = await refreshTools();
+      expect(listCalls - beforeExplicitZero).toBe(2);
+      expect(remainingListTtl([stale.tools], now, now)).toBe(0);
+    } finally {
+      clock.mockRestore();
+      await client.close();
+      await serverTransport.close();
+    }
+  });
+
+  it('keeps multi-page omitted-ttl lists immediately stale', async () => {
+    let listCalls = 0;
+    const { client, serverTransport } = await connectModernStub((method, params) => {
+      if (method !== 'tools/list') throw new Error(`Unexpected method: ${method}`);
+      listCalls += 1;
+      if (!params?.cursor) {
+        return {
+          resultType: 'complete',
+          tools: [{ name: 'page-1', inputSchema: { type: 'object' } }],
+          nextCursor: 'page-2',
+        };
+      }
+      return {
+        resultType: 'complete',
+        tools: [{ name: 'page-2', inputSchema: { type: 'object' } }],
+      };
+    });
+
+    try {
+      let latest: Awaited<ReturnType<LegacyMcpClient['listTools']>> | undefined;
+      const refreshTools = async () => {
+        await revalidateUpstreamList(client, 'tools', async () => {
+          latest = await client.listTools({});
+        });
+        return latest!;
+      };
+      const first = await refreshTools();
+      const now = performance.now();
+      expect(remainingListTtl([first.tools], now, now)).toBe(0);
+      await refreshTools();
+      expect(listCalls).toBe(4);
+      expect(latest!.tools).toEqual([
+        expect.objectContaining({ name: 'page-1' }),
+        expect.objectContaining({ name: 'page-2' }),
+      ]);
+    } finally {
+      await client.close();
+      await serverTransport.close();
+    }
+  });
+
+  it('keeps omitted-ttl freshness per client and retries after a failed refresh', async () => {
+    let listCalls = 0;
+    let failNext = false;
+    const responder = (method: string) => {
+      if (method !== 'tools/list') throw new Error(`Unexpected method: ${method}`);
+      listCalls += 1;
+      if (failNext) {
+        failNext = false;
+        return {
+          resultType: 'complete',
+          ttlMs: -1,
+          cacheScope: 'private',
+          tools: [],
+        };
+      }
+      return {
+        resultType: 'complete',
+        tools: [{ name: `tool-${listCalls}`, inputSchema: { type: 'object' } }],
+      };
+    };
+    const first = await connectModernStub(responder);
+    const second = await connectModernStub(responder);
+
+    try {
+      let firstLatest: Awaited<ReturnType<LegacyMcpClient['listTools']>> | undefined;
+      let secondLatest: Awaited<ReturnType<LegacyMcpClient['listTools']>> | undefined;
+      const refreshFirst = async () => {
+        await revalidateUpstreamList(first.client, 'tools', async () => {
+          firstLatest = await first.client.listTools({});
+        });
+        return firstLatest!;
+      };
+      const refreshSecond = async () => {
+        await revalidateUpstreamList(second.client, 'tools', async () => {
+          secondLatest = await second.client.listTools({});
+        });
+        return secondLatest!;
+      };
+      const a1 = await refreshFirst();
+      const a2 = await refreshFirst();
+      expect(listCalls).toBe(1);
+      expect(a2.tools).toEqual(a1.tools);
+
+      const b1 = await refreshSecond();
+      expect(listCalls).toBe(2);
+      expect(b1.tools).toEqual([expect.objectContaining({ name: 'tool-2' })]);
+
+      const clock = jest
+        .spyOn(performance, 'now')
+        .mockReturnValue(performance.now() + OMITTED_TTL_FALLBACK_MS + 1);
+      failNext = true;
+      await expect(refreshFirst()).rejects.toMatchObject({
+        name: 'SdkError',
+        code: 'INVALID_RESULT',
+      });
+      const retried = await refreshFirst();
+      clock.mockRestore();
+      expect(listCalls).toBe(4);
+      expect(retried.tools).toEqual([expect.objectContaining({ name: 'tool-4' })]);
+    } finally {
+      await first.client.close();
+      await second.client.close();
+      await first.serverTransport.close();
+      await second.serverTransport.close();
     }
   });
 

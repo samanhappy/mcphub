@@ -1,3 +1,7 @@
+// Short bounded reuse for modern upstream lists that omit cache hints entirely.
+// Explicit ttlMs: 0 remains immediately stale.
+export const OMITTED_TTL_FALLBACK_MS = 5000;
+
 // Freshness is attached to the snapshot, never a server name or projected response.
 type Freshness = { expiresAt: number; valid: boolean; dependencies?: Freshness[] };
 const expiries = new WeakMap<object, Freshness>();
