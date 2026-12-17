@@ -1,6 +1,6 @@
 # Triage labels
 
-Use four independent dimensions for open issues and PRs: **Type, Area, Priority, Next action**. Labels are a shared queue for maintainers, contributors and agents, not a promise to ship a feature.
+Use four independent dimensions for open issues: **Type, Area, Priority, Next action**. For open PRs, maintain only the **Next action** workflow label (Conventional Commits titles, file diffs, and linked issues already cover Type and Area; Priority on a PR is optional and used only when urgent ordering is needed). Labels are a shared queue for maintainers, contributors and agents, not a promise to ship a feature.
 
 ## Type (one primary label)
 
@@ -54,7 +54,7 @@ An open issue or PR without a workflow label is untriaged. Closed/merged artifac
 
 Investigation, design and implementation are internal agent stages, not separate queue labels. Neither `agent:pending` nor `agent:in-progress` grants implementation authorization. Record the maintainer's explicit task or bounded standing approval in the issue, a linked comment or the authoritative task instructions. Without such approval, agents may investigate and propose but must not implement. See [issue tracker](issue-tracker.md) for the implementation gate and [GitHub coordination](github-coordination.md) for local task tracking and dispatch. Only the coordinator changes workflow labels; workers report proposed handoffs. A waiting label preserves the task's local binding without consuming active run concurrency.
 
-Use the [queue inspection report](github-coordination.md#dispatch-handoff-and-release) to find items awaiting triage, pending items with undecided priority, and conflicting workflow labels. Resolve a conflict from the latest evidence before dispatching the item.
+Use the [queue inspection report](github-coordination.md#dispatch-handoff-and-release) to find items awaiting triage, pending issues with undecided priority, and conflicting workflow labels. Resolve a conflict from the latest evidence before dispatching the item.
 
 ## Maintainer decision gate
 
