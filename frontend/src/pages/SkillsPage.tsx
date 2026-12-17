@@ -959,7 +959,7 @@ function SkillManager() {
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                   <button
                     type="button"
                     className="hub-btn"
