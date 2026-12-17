@@ -908,6 +908,12 @@ export interface OpenAPISecurityConfig {
   };
 }
 
+// What is known about upstream OAuth authorization, kept apart from the
+// transport's connection status (#1801). `unknown` covers every inconclusive
+// case (no probe run, network timeout, bare 403 policy denial) and must never
+// be rendered as a re-auth prompt.
+export type UpstreamAuthorizationState = 'authorized' | 'unauthorized' | 'unknown';
+
 // Information about a server's status and tools
 export interface ServerInfo {
   capabilityCache?: CapabilityCacheStatus;
@@ -975,6 +981,12 @@ export interface ServerInfo {
     state?: string; // OAuth state parameter for CSRF protection
     connected?: boolean; // True when stored upstream OAuth tokens exist
     clientIdConfigured?: boolean; // True when a static oauth.clientId is set (dynamic registration is suppressed).
+    // What is known about upstream authorization, kept apart from the transport's
+    // connection status (#1801). `authorized` means a protected call succeeded with
+    // the stored credentials; `unauthorized` means a protected call was rejected with
+    // 401; `unknown` covers every inconclusive case and must never be rendered as a
+    // re-auth prompt.
+    authorizationState?: UpstreamAuthorizationState;
     // When set, a preconfigured client's redirect-URI allow-list may not include this hub's callback,
     // causing the upstream authorize endpoint to reject with "invalid redirect_uri". Surfaced so the UI
     // can hint the user to remove clientId and let MCPHub self-register (DCR).

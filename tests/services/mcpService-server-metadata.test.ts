@@ -643,6 +643,9 @@ describe('mcpService initialize metadata', () => {
         name: 'notion',
         oauth: {
           connected: true,
+          // Connected with stored credentials but no tool call has verified
+          // them yet (#1801): the state starts as unknown, never a re-auth prompt.
+          authorizationState: 'unknown',
         },
       }),
     ]);

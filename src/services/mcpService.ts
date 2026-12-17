@@ -197,6 +197,7 @@ import {
   IGroup,
   IGroupServerConfig,
   IUser,
+  UpstreamAuthorizationState,
   UpstreamResourceTemplate,
   ToolFileStagingConfig,
   SkillsDeliveryMode,
@@ -2159,6 +2160,95 @@ const isRecoverableHttp4xxError = (error: unknown): boolean => {
   return /Error POSTing to endpoint \(HTTP 40[14]/.test(message);
 };
 
+/**
+ * Map a failed protected tool call to what it proves about upstream
+ * authorization (#1801). Only a 401 (or its MCP error-payload form) proves the
+ * stored credentials are not accepted; a bare 403 (e.g. a policy denial such
+ * as an IP block) is inconclusive — only an explicit `insufficient_scope`
+ * signal (RFC 6750) proves the grant lacks a scope; timeouts and 5xx are
+ * inconclusive. Per #1801 discussion, unknown must never be rendered as a
+ * re-auth prompt, so callers keep the stored credentials and may retry.
+ */
+export type ToolCallAuthorizationOutcome = 'unauthorized' | 'insufficient_scope' | 'unknown';
+
+const hasExplicitInsufficientScopeSignal = (message: string): boolean =>
+  /insufficient[_ -]?scope/i.test(message);
+
+export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthorizationOutcome => {
+  const statusCode = getHttpErrorStatusCode(error);
+  if (statusCode === 401) return 'unauthorized';
+
+  const message =
+    typeof (error as { message?: unknown })?.message === 'string'
+      ? (error as { message: string }).message
+      : '';
+  if (statusCode === 403 || /Error POSTing to endpoint \(HTTP 403/.test(message)) {
+    // A bare 403 can be a policy denial (IP allowlist, rate limit) where
+    // requesting more scopes would not help; require the RFC 6750 signal.
+    return hasExplicitInsufficientScopeSignal(message) ? 'insufficient_scope' : 'unknown';
+  }
+  if (/Error POSTing to endpoint \(HTTP 401/.test(message)) return 'unauthorized';
+  return 'unknown';
+};
+
+/**
+ * What a finished tool call proves about upstream authorization (#1801).
+ * `success` means the upstream accepted the request with the stored
+ * credentials; the other variants come from `classifyToolCallAuthorization`.
+ * A success may carry `protected: true` when the caller has evidence that the
+ * operation actually required authorization — a completed OAuth token grant
+ * (the authorization server just issued tokens for the stored grant, wired in
+ * by the OAuth provider's `saveTokens`) or the explicit authorization flow; a
+ * plain success can come from an anonymous public tool.
+ */
+export type ToolCallAuthorizationEvidence =
+  | { outcome: 'success'; protected?: boolean }
+  | { outcome: Exclude<ToolCallAuthorizationOutcome, 'unknown'> }
+  | { outcome: 'unknown' };
+
+/**
+ * Update the runtime authorization state from real tool-call evidence (#1801).
+ * Only servers with an OAuth configuration carry a state. A successful call
+ * proves the stored credentials are accepted only when credentials exist — an
+ * anonymous public tool succeeding says nothing about authorization. A 401
+ * proves the credentials were rejected. Everything else (bare 403, timeout,
+ * 5xx, aborted call) is inconclusive: the previous state is kept, credentials
+ * are preserved, and no reauthorization is triggered.
+ */
+export const applyToolCallAuthorizationEvidence = (
+  serverInfo: ServerInfo,
+  evidence: ToolCallAuthorizationEvidence,
+): void => {
+  const oauthConfig = serverInfo.config?.oauth;
+  if (!oauthConfig) return;
+
+  const hasStoredCredentials = Boolean(oauthConfig.accessToken || oauthConfig.refreshToken);
+  let nextState: UpstreamAuthorizationState;
+  if (evidence.outcome === 'success') {
+    if (!hasStoredCredentials) return;
+    // A 401 proved the stored credentials were rejected. A plain success can
+    // come from an anonymous public tool on the same server and says nothing
+    // about the current credentials, so it must not clear the rejected state;
+    // only evidence that a protected operation accepted the current
+    // credentials may (#1801).
+    if (serverInfo.oauth?.authorizationState === 'unauthorized' && !evidence.protected) {
+      return;
+    }
+    nextState = 'authorized';
+  } else if (evidence.outcome === 'unauthorized') {
+    nextState = 'unauthorized';
+  } else {
+    // `unknown` and `insufficient_scope` are inconclusive about whether the
+    // stored credentials are accepted: keep the previous state and the stored
+    // credentials. Scope-driven reauthorization belongs to the explicit
+    // authorization flow (#1801), not to a failed call.
+    return;
+  }
+
+  if (serverInfo.oauth?.authorizationState === nextState) return;
+  serverInfo.oauth = { ...serverInfo.oauth, authorizationState: nextState };
+};
+
 export const collectPassthroughHeaders = (
   requestHeaders: Record<string, string | string[] | undefined> | null,
   passthroughHeaderNames?: string[],
@@ -2806,13 +2896,28 @@ const callToolWithReconnect = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
-): Promise<any> =>
-  dispatchStagingCall(
-    serverInfo,
-    toolParams,
-    (params) => callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
-    stagingAskUsername(extra),
-  );
+): Promise<any> => {
+  try {
+    const result = await dispatchStagingCall(
+      serverInfo,
+      toolParams,
+      (params) => callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
+      stagingAskUsername(extra),
+    );
+    // An MCP-level error result (isError: true) can be an access denial
+    // reported by the tool itself; it never proves the stored credentials
+    // were accepted, so it is excluded from the success path (#1801).
+    if (!result?.isError) {
+      applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    }
+    return result;
+  } catch (error) {
+    applyToolCallAuthorizationEvidence(serverInfo, {
+      outcome: classifyToolCallAuthorization(error),
+    });
+    throw error;
+  }
+};
 
 const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig): void => {
   const client = serverInfo.client;
@@ -3998,6 +4103,14 @@ export const getServersInfo = async (
         const oauthConnected = Boolean(
           serverConfig?.oauth?.accessToken || serverConfig?.oauth?.refreshToken,
         );
+        // Authorization knowledge for the dashboard (#1801): runtime evidence
+        // from tool calls wins; a connected shared-OAuth server whose stored
+        // credentials have not been exercised yet reports 'unknown' so the UI
+        // can say "authorization not verified" instead of implying safety.
+        const sharedOAuthConfigured =
+          Boolean(serverConfig?.oauth) && serverConfig?.oauth?.identityMode !== 'personal';
+        const authorizationState =
+          oauth?.authorizationState ?? (oauthConnected && sharedOAuthConfigured ? 'unknown' : undefined);
 
         // Add enabled status and custom description to each tool.
         // toggleTool stores under whatever key the caller passed (prefixed,
@@ -4072,6 +4185,7 @@ export const getServersInfo = async (
                       }
                     : {}),
                   ...(oauthConnected ? { connected: true } : {}),
+                  ...(authorizationState ? { authorizationState } : {}),
                 }
               : undefined,
           config:

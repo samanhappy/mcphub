@@ -35,7 +35,14 @@ const SAFE_SERVER_CONFIG_FIELDS = [
 
 // OAuth session-recovery fields exposed on ServerInfo list entries; only the
 // connected/clientIdConfigured indicators are safe for non-config-readers.
-const SAFE_SERVER_INFO_OAUTH_KEYS = ['connected', 'clientIdConfigured'] as const;
+// `authorizationState` is a plain status enum (#1801): it carries no secret
+// material, so principals who may see the server may also see whether its
+// authorization has been verified.
+const SAFE_SERVER_INFO_OAUTH_KEYS = [
+  'connected',
+  'clientIdConfigured',
+  'authorizationState',
+] as const;
 
 const clone = <T>(value: T): T =>
   typeof structuredClone === 'function'

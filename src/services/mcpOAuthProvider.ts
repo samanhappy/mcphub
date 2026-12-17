@@ -61,8 +61,12 @@ import {
 } from './oauthClientRegistration.js';
 import { loadServerConfig, type ServerConfigWithOAuth } from './oauthSettingsStore.js';
 
-// Import getServerByName to access ServerInfo
-import { getServerByName } from './mcpService.js';
+// Import getServerByName to access ServerInfo, and the shared authorization
+// evidence path to promote the runtime state from a trusted token grant.
+import {
+  applyToolCallAuthorizationEvidence,
+  getServerByName,
+} from './mcpService.js';
 import { logger } from '../utils/logger.js';
 
 type OAuthClientInformationWithAuthMethod = OAuthClientInformation &
@@ -715,7 +719,16 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
 
     const serverInfo = this.personal ? undefined : getServerByName(this.serverName);
     if (serverInfo) {
+      // The flow fields (authorizationUrl/state) are consumed once tokens are
+      // saved; keep clearing them. A completed token grant — an authorization
+      // code exchange or a refresh the authorization server just accepted — is
+      // trusted evidence that the stored grant is valid (#1801): the
+      // authorization server issued tokens for it. Promote the runtime
+      // authorization state to authorized through the shared evidence path so
+      // a 401 recovery is observable on the dashboard; when the server has no
+      // stored credentials yet, the state stays unset as before.
       serverInfo.oauth = undefined;
+      applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
     }
 
     logger.log('Saved OAuth tokens', { serverName: this.serverName });

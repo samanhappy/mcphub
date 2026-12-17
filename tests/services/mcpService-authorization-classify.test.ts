@@ -1,0 +1,304 @@
+/// <reference types="jest" />
+
+const mockCallTool = jest.fn().mockResolvedValue({
+  content: [{ type: 'text', text: 'ok' }],
+  isError: false,
+});
+
+jest.mock('@modelcontextprotocol/client', () => ({
+  ...jest.requireActual('@modelcontextprotocol/client'),
+  Client: jest.fn(),
+  SSEClientTransport: jest.fn(),
+  StreamableHTTPClientTransport: jest.fn(),
+}));
+
+jest.mock('@modelcontextprotocol/client/stdio', () => ({
+  StdioClientTransport: jest.fn(),
+}));
+
+jest.mock('../../src/services/oauthService.js', () => ({
+  initializeAllOAuthClients: jest.fn(),
+}));
+
+jest.mock('../../src/services/mcpOAuthProvider.js', () => ({
+  createOAuthProvider: jest.fn(async () => undefined),
+}));
+
+jest.mock('../../src/services/groupService.js', () => ({
+  getServersInGroup: jest.fn(),
+  getServerConfigInGroup: jest.fn(),
+}));
+
+jest.mock('../../src/services/sseService.js', () => ({
+  getGroup: jest.fn(() => ''),
+}));
+
+jest.mock('../../src/services/vectorSearchService.js', () => ({
+  removeServerToolEmbeddings: jest.fn(),
+  saveToolsAsVectorEmbeddings: jest.fn(),
+}));
+
+jest.mock('../../src/services/services.js', () => ({
+  getDataService: jest.fn(() => ({
+    filterData: (data: unknown) => data,
+  })),
+}));
+
+jest.mock('../../src/services/smartRoutingService.js', () => ({
+  initSmartRoutingService: jest.fn(),
+  getSmartRoutingTools: jest.fn(),
+  handleSearchToolsRequest: jest.fn(),
+  handleDescribeToolRequest: jest.fn(),
+  isSmartRoutingGroup: jest.fn(() => false),
+}));
+
+const mockLogToolCall = jest.fn().mockResolvedValue(undefined);
+jest.mock('../../src/services/activityLoggingService.js', () => ({
+  getActivityLoggingService: jest.fn(() => ({
+    logToolCall: mockLogToolCall,
+  })),
+}));
+
+jest.mock('../../src/services/keepAliveService.js', () => ({
+  setupClientKeepAlive: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../../src/services/proxy.js', () => ({
+  createFetchWithProxy: jest.fn(),
+  getProxyConfigFromEnv: jest.fn(() => undefined),
+}));
+
+jest.mock('../../src/dao/index.js', () => ({
+  getServerDao: jest.fn(() => ({
+    findAll: jest.fn(async () => []),
+    findById: jest.fn(async () => null),
+  })),
+  getSystemConfigDao: jest.fn(() => ({
+    get: jest.fn(async () => ({})),
+  })),
+  getBuiltinPromptDao: jest.fn(() => ({
+    findEnabled: jest.fn(async () => []),
+  })),
+  getBuiltinResourceDao: jest.fn(() => ({
+    findEnabled: jest.fn(async () => []),
+  })),
+}));
+
+jest.mock('../../src/config/index.js', () => ({
+  expandEnvVars: jest.fn((value: string) => value),
+  replaceEnvVars: jest.fn((value: unknown) => value),
+  getNameSeparator: jest.fn(() => '::'),
+  default: {
+    mcpHubName: 'test-hub',
+    mcpHubVersion: '1.0.0',
+    initTimeout: 60000,
+  },
+}));
+
+
+import {
+  applyToolCallAuthorizationEvidence,
+  classifyToolCallAuthorization,
+  handleCallToolRequest,
+  setServerInfosForTest,
+} from '../../src/services/mcpService.js';
+import type { ServerInfo } from '../../src/types/index.js';
+
+describe('classifyToolCallAuthorization', () => {
+  it('maps 401 status to unauthorized', () => {
+    expect(classifyToolCallAuthorization({ status: 401 })).toBe('unauthorized');
+  });
+
+  it('maps a bare 403 policy denial to unknown', () => {
+    expect(classifyToolCallAuthorization({ status: 403, message: 'IP denied' })).toBe('unknown');
+  });
+
+  it('maps a 403 with an explicit insufficient_scope signal to insufficient_scope', () => {
+    expect(
+      classifyToolCallAuthorization({ status: 403, message: 'insufficient_scope' }),
+    ).toBe('insufficient_scope');
+    expect(
+      classifyToolCallAuthorization({ status: 403, message: 'Insufficient Scope' }),
+    ).toBe('insufficient_scope');
+  });
+
+  it('maps an MCP error payload with a bare HTTP 403 to unknown', () => {
+    expect(
+      classifyToolCallAuthorization(
+        new Error('Error POSTing to endpoint (HTTP 403): Forbidden'),
+      ),
+    ).toBe('unknown');
+  });
+
+  it('maps an MCP error payload with HTTP 403 plus insufficient_scope to insufficient_scope', () => {
+    expect(
+      classifyToolCallAuthorization(
+        new Error('Error POSTing to endpoint (HTTP 403): insufficient_scope'),
+      ),
+    ).toBe('insufficient_scope');
+  });
+
+  it('maps an MCP error payload with HTTP 401 to unauthorized', () => {
+    expect(
+      classifyToolCallAuthorization(new Error('Error POSTing to endpoint (HTTP 401)')),
+    ).toBe('unauthorized');
+  });
+
+  it('maps timeouts and 5xx to unknown', () => {
+    expect(classifyToolCallAuthorization(new Error('timeout exceeded'))).toBe('unknown');
+    expect(classifyToolCallAuthorization({ status: 503 })).toBe('unknown');
+  });
+});
+
+const makeServerInfo = (options: {
+  oauthConfig?: Record<string, unknown>;
+  authorizationState?: 'authorized' | 'unauthorized' | 'unknown';
+} = {}): ServerInfo =>
+  ({
+    name: 'test-server',
+    status: 'connected',
+    config: options.oauthConfig ? { oauth: options.oauthConfig } : undefined,
+    oauth: options.authorizationState ? { authorizationState: options.authorizationState } : undefined,
+  }) as unknown as ServerInfo;
+
+describe('applyToolCallAuthorizationEvidence', () => {
+  it('marks a successful call as authorized when stored credentials exist', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+
+  it('keeps the state unchanged when a call succeeds without stored credentials', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { clientId: 'client-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('marks a 401 as unauthorized', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'authorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'unauthorized' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+  });
+
+  it('keeps the previous state and credentials on a bare 403', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'authorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'unknown' });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+
+  it('keeps the previous state on a timeout', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'unknown' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('does not trigger reauthorization on insufficient_scope', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a', refreshToken: 'refresh-a' },
+      authorizationState: 'authorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'insufficient_scope' });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+    expect(serverInfo.config?.oauth?.accessToken).toBe('token-a');
+    expect(serverInfo.config?.oauth?.refreshToken).toBe('refresh-a');
+  });
+
+  it('does nothing when the server has no OAuth configuration', () => {
+    const serverInfo = makeServerInfo();
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth).toBeUndefined();
+  });
+
+  it('keeps unauthorized when a plain success follows a 401 (public tool)', () => {
+    // A public tool can succeed anonymously after the stored credentials were
+    // rejected; its success says nothing about the credentials (#1801).
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unauthorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+  });
+
+  it('restores authorized when a verified protected success follows a 401', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unauthorized',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+});
+
+describe('callToolWithReconnect authorization evidence (through handleCallToolRequest)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const createWrapperServerInfo = (callToolImpl: jest.Mock) =>
+    ({
+      name: 'auth-server',
+      status: 'connected',
+      enabled: true,
+      tools: [{ name: 'auth-server::do_thing' }],
+      client: { callTool: callToolImpl, close: jest.fn() },
+      transport: {},
+      options: {},
+      config: { oauth: { accessToken: 'token-a' } },
+      oauth: { authorizationState: 'unknown' },
+    }) as unknown as ServerInfo;
+
+  const callThroughWrapper = async (serverInfo: ServerInfo) =>
+    handleCallToolRequest(
+      {
+        params: {
+          name: 'call_tool',
+          arguments: { toolName: 'auth-server::do_thing', arguments: {} },
+        },
+      },
+      { sessionId: 'session-1', server: 'auth-server' },
+    );
+
+  it('does not mark authorization verified when the tool reports an MCP error', async () => {
+    // An isError result can be an access denial reported by the tool itself;
+    // it must not turn the badge green (#1801, P1).
+    const callTool = jest.fn().mockResolvedValue({
+      content: [{ type: 'text', text: 'Access denied' }],
+      isError: true,
+    });
+    const serverInfo = createWrapperServerInfo(callTool);
+    setServerInfosForTest([serverInfo]);
+
+    await callThroughWrapper(serverInfo);
+
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('marks authorization verified when the tool call succeeds', async () => {
+    const callTool = jest.fn().mockResolvedValue({
+      content: [{ type: 'text', text: 'ok' }],
+      isError: false,
+    });
+    const serverInfo = createWrapperServerInfo(callTool);
+    setServerInfosForTest([serverInfo]);
+
+    await callThroughWrapper(serverInfo);
+
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+});
