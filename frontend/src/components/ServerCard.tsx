@@ -1,5 +1,4 @@
 import PersonalOAuthControls from './PersonalOAuthControls';
-import ServerStagingEditor from './ServerStagingEditor';
 import { Link } from 'react-router-dom';
 import { useState, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +20,7 @@ import {
   Trash2,
   DownloadCloud,
   LogOut,
+  Package,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -43,6 +43,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { authorizeServerOAuth } from '@/services/serverOAuthService';
 import { canManageServer } from '@/utils/serverPermissions';
 import { getServerTagList } from '@/utils/serverTags';
+import type { ServerFormTab } from '@/utils/serverFormUi';
 import {
   getServerVisibilityDisplay,
   getServerVisibilityOptions,
@@ -53,7 +54,7 @@ interface ServerCardProps {
   server: Server;
   cost?: ServerCost;
   onRemove: (serverName: string) => void;
-  onEdit: (server: Server) => void;
+  onEdit: (server: Server, initialTab?: ServerFormTab) => void;
   onDuplicate?: (server: Server) => void;
   isDuplicating?: boolean;
   onToggle?: (server: Server, enabled: boolean) => Promise<boolean>;
@@ -733,8 +734,39 @@ const ServerCard = ({
                   </div>
                 )}
               </div>
-              {!!server.config?.credentialTemplate?.length && (
-                <Link className="hub-tag text-xs" to={`/credentials?server=${encodeURIComponent(server.name)}`} onClick={(event) => event.stopPropagation()}>{t('credentials.personalBadge')} · {t('credentials.manage')}</Link>
+              {(!!server.config?.credentialTemplate?.length || (isStdioServer && serverHasStagingAdapter)) && (
+                <div className="flex flex-wrap items-center gap-1" style={{ marginTop: 2 }}>
+                  {!!server.config?.credentialTemplate?.length && (
+                    <Link
+                      className="hub-tag text-xs"
+                      to={`/credentials?server=${encodeURIComponent(server.name)}`}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {t('credentials.personalBadge')} · {t('credentials.manage')}
+                    </Link>
+                  )}
+                  {isStdioServer && serverHasStagingAdapter && (
+                    canManage ? (
+                      <button
+                        type="button"
+                        className="hub-tag accent inline-flex items-center gap-1 text-xs cursor-pointer"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onEdit(server, 'runtime');
+                        }}
+                        title={t('server.stagingTitle')}
+                      >
+                        <Package size={11} aria-hidden="true" />
+                        {t('server.stagingTitle')}: {serverStagingAdapter}
+                      </button>
+                    ) : (
+                      <span className="hub-tag accent inline-flex items-center gap-1 text-xs">
+                        <Package size={11} aria-hidden="true" />
+                        {t('server.stagingTitle')}: {serverStagingAdapter}
+                      </span>
+                    )
+                  )}
+                </div>
               )}
               {server.config?.description && (
                 <div
@@ -1178,17 +1210,6 @@ const ServerCard = ({
               </div>
             </div>
 
-            {isStdioServer && canManage && (
-              <details className="mb-2">
-                <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
-                  {t('settings.fileStagingTitle')}
-                </summary>
-                <div className="mt-2">
-                  <ServerStagingEditor server={server} onSaved={onRefresh} />
-                </div>
-              </details>
-            )}
-
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (
               <div className="mt-2 space-y-1">
@@ -1236,6 +1257,7 @@ const ServerCard = ({
                     isStdioServer={isStdioServer}
                     serverHasStagingAdapter={serverHasStagingAdapter}
                     serverStagingAdapter={serverStagingAdapter}
+                    onConfigureServerStaging={canManage ? () => onEdit(server, 'runtime') : undefined}
                     onToggle={handleToolToggle}
                     onDescriptionUpdate={handleToolDescriptionUpdate}
                     onTagsUpdate={handleToolTagsUpdate}

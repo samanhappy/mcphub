@@ -1,6 +1,10 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Info } from 'lucide-react';
 import type { ServerFormData } from '@/types';
+import { useRuntimeSettings } from '@/hooks/useSettingsData';
+import { SSH_STAGING_PINNED_SPEC, type StagingAdapterValue } from '@/utils/fileStaging';
 import type { ServerType } from '../../utils/serverFormUi';
 import { FieldLabel, FORM_CONTROL_CLASS, SectionCard } from './FormPrimitives';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -9,6 +13,8 @@ interface RuntimeSectionProps {
   formData: ServerFormData;
   setFormData: React.Dispatch<React.SetStateAction<ServerFormData>>;
   serverType: ServerType;
+  isAdmin: boolean;
+  initialStagingShared?: boolean;
   onOptionsChange: (
     field: 'timeout' | 'resetTimeoutOnProgress' | 'maxTotalTimeout' | 'maxBufferSize',
     value: number | boolean | undefined,
@@ -20,10 +26,43 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
   formData,
   setFormData,
   serverType,
+  isAdmin,
+  initialStagingShared = false,
   onOptionsChange,
   onFieldMutated,
 }) => {
   const { t } = useTranslation();
+  const { fileStagingConfig } = useRuntimeSettings();
+  const stagingAdapter: StagingAdapterValue = formData.staging?.adapter ?? '';
+  const stagingShared = Boolean(formData.staging?.shared);
+  const cannotClearBecauseShared = !isAdmin && initialStagingShared;
+  const hasCredentialSlots = Boolean(formData.credentialTemplate?.length);
+
+  const handleStagingAdapterChange = (nextAdapter: StagingAdapterValue) => {
+    onFieldMutated();
+    setFormData((prev) => {
+      if (nextAdapter === '') {
+        return { ...prev, staging: undefined };
+      }
+      const nextShared = isAdmin ? Boolean(prev.staging?.shared) : initialStagingShared;
+      return {
+        ...prev,
+        staging: nextShared ? { adapter: nextAdapter, shared: true } : { adapter: nextAdapter },
+      };
+    });
+  };
+
+  const handleStagingSharedChange = (checked: boolean) => {
+    onFieldMutated();
+    setFormData((prev) => {
+      const adapter = prev.staging?.adapter;
+      if (!adapter) return prev;
+      return {
+        ...prev,
+        staging: checked ? { adapter, shared: true } : { adapter },
+      };
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -357,6 +396,109 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
           )}
         </div>
       </SectionCard>
+
+      {serverType === 'stdio' && (
+        <SectionCard title={t('server.stagingTitle')}>
+          {isAdmin && !fileStagingConfig.enabled && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+              style={{
+                background: 'var(--hub-bg-2)',
+                borderColor: 'var(--hub-line)',
+                color: 'var(--hub-ink-2)',
+              }}
+            >
+              <span>{t('server.stagingGlobalDisabledBanner')}</span>
+              <Link
+                to="/settings?category=intelligence&section=file-staging"
+                className="font-medium underline"
+                style={{ color: 'var(--hub-accent)' }}
+              >
+                {t('server.stagingOpenGlobalSettings')}
+              </Link>
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <div>
+              <FieldLabel htmlFor="stagingAdapter">{t('server.stagingAdapterLabel')}</FieldLabel>
+              <select
+                id="stagingAdapter"
+                value={stagingAdapter}
+                onChange={(e) => handleStagingAdapterChange(e.target.value as StagingAdapterValue)}
+                className={`${FORM_CONTROL_CLASS} max-w-[240px]`}
+                aria-describedby={stagingAdapter === 'ssh' ? 'stagingSshPinHint' : undefined}
+              >
+                <option value="" disabled={cannotClearBecauseShared}>
+                  {t('server.stagingAdapterNone')}
+                </option>
+                <option value="ssh">{t('server.stagingAdapterSsh')}</option>
+              </select>
+            </div>
+
+            {isAdmin ? (
+              <div className="flex items-start justify-between gap-4">
+                <label
+                  htmlFor="stagingShared"
+                  className="min-w-0 flex-1"
+                  style={{
+                    cursor: stagingAdapter ? 'pointer' : 'not-allowed',
+                    color: stagingAdapter ? 'var(--hub-ink)' : 'var(--hub-ink-3)',
+                  }}
+                >
+                  <span className="text-[13px] font-medium block">
+                    {t('server.stagingSharedLabel')}
+                  </span>
+                </label>
+                <Switch
+                  id="stagingShared"
+                  size="compact"
+                  className="mt-0.5 shrink-0"
+                  checked={stagingShared}
+                  disabled={!stagingAdapter}
+                  onCheckedChange={handleStagingSharedChange}
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--hub-ink-3)]">
+                {initialStagingShared
+                  ? t('server.stagingSharedReadOnlyHint')
+                  : t('server.stagingSharedAdminOnly')}
+              </p>
+            )}
+
+            {stagingAdapter === 'ssh' && (
+              <div
+                id="stagingSshPinHint"
+                role="note"
+                className="flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
+                style={{
+                  borderColor: 'var(--hub-line)',
+                  color: 'var(--hub-ink-2)',
+                  background: 'var(--hub-bg-2)',
+                }}
+              >
+                <Info
+                  size={14}
+                  className="mt-0.5 flex-shrink-0"
+                  style={{ color: 'var(--hub-ink-3)' }}
+                />
+                <span>
+                  {t('server.stagingSshPinRequirement', {
+                    packageSpec: SSH_STAGING_PINNED_SPEC,
+                  })}
+                </span>
+              </div>
+            )}
+
+            {isAdmin && stagingShared && !hasCredentialSlots && (
+              <p className="text-xs" style={{ color: 'var(--hub-warn)' }}>
+                {t('server.stagingSharedCredentialSlotsHint')}
+              </p>
+            )}
+          </div>
+        </SectionCard>
+      )}
     </div>
   );
 };

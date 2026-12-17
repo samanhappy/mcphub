@@ -3,15 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { Server } from '@/types';
 import { useGroupData } from '@/hooks/useGroupData';
 import { apiPut } from '../utils/fetchInterceptor';
+import type { ServerFormTab } from '../utils/serverFormUi';
 import ServerForm from './ServerForm';
 
 interface EditServerFormProps {
   server: Server;
+  initialTab?: ServerFormTab;
   onEdit: () => void;
   onCancel: () => void;
 }
 
-const EditServerForm = ({ server, onEdit, onCancel }: EditServerFormProps) => {
+const EditServerForm = ({ server, initialTab, onEdit, onCancel }: EditServerFormProps) => {
   const { t } = useTranslation();
   const { triggerRefresh: refreshGroups } = useGroupData();
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +76,7 @@ const EditServerForm = ({ server, onEdit, onCancel }: EditServerFormProps) => {
         onSubmit={handleSubmit}
         onCancel={onCancel}
         initialData={server}
+        initialTab={initialTab}
         modalTitle={t('server.editTitle', { serverName: server.name })}
         formError={error}
         onClearFormError={() => setError(null)}

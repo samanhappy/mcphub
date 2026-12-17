@@ -45,6 +45,7 @@ interface ToolCardProps {
   isStdioServer?: boolean;
   serverHasStagingAdapter?: boolean;
   serverStagingAdapter?: StagingAdapterValue | undefined;
+  onConfigureServerStaging?: () => void;
   onToggle?: (toolName: string, enabled: boolean) => void;
   onDescriptionUpdate?: (
     toolName: string,
@@ -74,6 +75,7 @@ const ToolCard = ({
   isStdioServer = false,
   serverHasStagingAdapter = false,
   serverStagingAdapter,
+  onConfigureServerStaging,
   onToggle,
   onDescriptionUpdate,
   onTagsUpdate,
@@ -569,80 +571,77 @@ const ToolCard = ({
 
           {!showRunForm && (!readOnly || normalizedServerTags.length > 0 || toolTags.length > 0) && (
             <div
+              className="flex flex-wrap items-center gap-1.5"
               style={{
                 background: 'var(--hub-bg-2)',
                 borderRadius: 7,
-                padding: '8px 12px',
+                padding: '6px 10px',
                 border: '1px solid var(--hub-line)',
               }}
             >
-              <div className="flex items-center justify-between gap-2" style={{ marginBottom: 4 }}>
-                <label className="hub-sect" htmlFor={!readOnly ? tagInputId : undefined}>
-                  {t('tool.tags')}
-                </label>
-              </div>
-              <div style={{ fontSize: 11.5, color: 'var(--hub-ink-3)', marginBottom: 6 }}>
-                {t('tool.tagsHelp')}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {normalizedServerTags.map((tag) => (
-                  <span
-                    key={`inherited-${tag}`}
-                    className="hub-tag muted inline-flex items-center gap-1"
-                    style={{ borderStyle: 'dashed' }}
-                    title={t('tool.inheritedTagTooltip')}
-                  >
-                    <span>{tag}</span>
-                    <span style={{ fontSize: 10, opacity: 0.8 }}>{t('tool.inheritedFromServer')}</span>
-                  </span>
-                ))}
-                {toolTags.map((tag) => (
-                  <span
-                    key={`own-${tag}`}
-                    className={`hub-tag inline-flex items-center gap-1${serverTagKeys.has(tagKey(tag)) ? ' muted' : ''}`}
-                    title={serverTagKeys.has(tagKey(tag)) ? t('tool.inheritedTagTooltip') : undefined}
-                  >
-                    <span>{tag}</span>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveToolTag(tag)}
-                        disabled={isSavingTags}
-                        aria-label={t('tool.removeTag', { tag })}
-                        className="inline-flex items-center hover:opacity-75 disabled:opacity-40"
-                      >
-                        <X size={11} />
-                      </button>
-                    )}
-                  </span>
-                ))}
-                {normalizedServerTags.length === 0 && toolTags.length === 0 && (
-                  <span style={{ fontSize: 11.5, color: 'var(--hub-ink-3)' }}>
-                    {t('tool.noTags')}
-                  </span>
-                )}
-              </div>
+              <label
+                className="hub-sect mr-1 cursor-help"
+                htmlFor={!readOnly ? tagInputId : undefined}
+                title={t('tool.tagsHelp')}
+              >
+                {t('tool.tags')}
+              </label>
+              {normalizedServerTags.map((tag) => (
+                <span
+                  key={`inherited-${tag}`}
+                  className="hub-tag muted inline-flex items-center gap-1"
+                  style={{ borderStyle: 'dashed' }}
+                  title={t('tool.inheritedTagTooltip')}
+                >
+                  <span>{tag}</span>
+                  <span style={{ fontSize: 10, opacity: 0.8 }}>{t('tool.inheritedFromServer')}</span>
+                </span>
+              ))}
+              {toolTags.map((tag) => (
+                <span
+                  key={`own-${tag}`}
+                  className={`hub-tag inline-flex items-center gap-1${serverTagKeys.has(tagKey(tag)) ? ' muted' : ''}`}
+                  title={serverTagKeys.has(tagKey(tag)) ? t('tool.inheritedTagTooltip') : undefined}
+                >
+                  <span>{tag}</span>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveToolTag(tag)}
+                      disabled={isSavingTags}
+                      aria-label={t('tool.removeTag', { tag })}
+                      className="inline-flex items-center hover:opacity-75 disabled:opacity-40"
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </span>
+              ))}
               {!readOnly && (
-                <div className="mt-2 flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-1 min-w-[180px] max-w-[280px]">
                   <input
                     id={tagInputId}
                     type="text"
-                    className="hub-input flex-1"
-                    style={{ height: 28, fontSize: 12 }}
+                    className="hub-input flex-1 min-w-0"
+                    style={{ height: 24, fontSize: 12 }}
                     value={tagDraft}
                     disabled={isSavingTags}
                     placeholder={t('tool.tagsPlaceholder')}
+                    title={t('tool.tagsHelp')}
                     onChange={handleTagInputChange}
                     onKeyDown={handleTagInputKeyDown}
                   />
-                  <button
-                    type="button"
-                    className="hub-btn sm"
-                    disabled={isSavingTags || !tagDraft.trim()}
-                    onClick={() => void handleAddToolTag(tagDraft)}
-                  >
-                    {t('tool.addTag')}
-                  </button>
+                  {tagDraft.trim() && (
+                    <button
+                      type="button"
+                      className="hub-btn sm"
+                      style={{ height: 24, padding: '0 8px' }}
+                      disabled={isSavingTags}
+                      onClick={() => void handleAddToolTag(tagDraft)}
+                    >
+                      {t('tool.addTag')}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -728,6 +727,7 @@ const ToolCard = ({
                     readOnly={readOnly}
                     serverHasStagingAdapter={serverHasStagingAdapter}
                     serverStagingAdapter={serverStagingAdapter}
+                    onConfigureServerStaging={onConfigureServerStaging}
                     onSaved={onFileStagingUpdate}
                   />
                 )}

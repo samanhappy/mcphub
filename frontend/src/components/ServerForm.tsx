@@ -73,6 +73,7 @@ interface ServerFormProps {
    * points it at the source server because the copy does not exist yet (#1187).
    */
   shareCandidatesFrom?: string | null;
+  initialTab?: ServerFormTab;
 }
 
 const updateValueRow = (
@@ -96,6 +97,7 @@ const ServerForm = ({
   isSubmitting: externalSubmitting = false,
   mode,
   shareCandidatesFrom = null,
+  initialTab = 'connection',
 }: ServerFormProps) => {
   const { t } = useTranslation();
   const { auth } = useAuth();
@@ -170,7 +172,10 @@ const ServerForm = ({
   };
 
   const [serverType, setServerType] = useState<ServerType>(getInitialServerType());
-  const [activeTab, setActiveTab] = useState<ServerFormTab>('connection');
+  const [activeTab, setActiveTab] = useState<ServerFormTab>(() => {
+    const tabs = getAvailableServerFormTabs(getInitialServerType());
+    return tabs.includes(initialTab) ? initialTab : 'connection';
+  });
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [localSubmitting, setLocalSubmitting] = useState(false);
@@ -1067,6 +1072,8 @@ const ServerForm = ({
               formData={formData}
               setFormData={setFormData}
               serverType={serverType}
+              isAdmin={isAdmin}
+              initialStagingShared={Boolean(initialData?.config?.staging?.shared)}
               onOptionsChange={handleOptionsChange}
               onFieldMutated={handleFieldMutated}
             />
