@@ -119,10 +119,12 @@ describe('mcphub CLI dispatcher', () => {
     'prints only the API response for servers %s --json',
     async (command, request) => {
       response = { success: true, message: 'Server updated' };
-      const result = await runCli(['servers', command, 'foo', '--json']);
+      const args = command === 'toggle' ? ['foo', '--off'] : ['foo'];
+      const result = await runCli(['servers', command, ...args, '--json']);
 
       expect(result.code).toBe(0);
       expect(requests).toEqual([request]);
+      if (command === 'toggle') expect(bodies).toEqual([{ enabled: false }]);
       expect(JSON.parse(result.stdout)).toEqual(response);
     },
     30000,
@@ -137,12 +139,20 @@ describe('mcphub CLI dispatcher', () => {
     {
       command: 'add-server',
       request: 'POST /api/groups/g1/servers',
-      response: { success: true, data: { id: 'g1', name: 'dev', servers: ['foo'] } },
+      response: {
+        success: true,
+        data: { id: 'g1', name: 'dev', servers: ['foo'] },
+        message: 'Server added to group successfully',
+      },
     },
     {
       command: 'remove-server',
       request: 'DELETE /api/groups/g1/servers/foo',
-      response: { success: true, data: { id: 'g1', name: 'dev', servers: [] } },
+      response: {
+        success: true,
+        data: { id: 'g1', name: 'dev', servers: [] },
+        message: 'Server removed from group successfully',
+      },
     },
   ])(
     'prints only the final API response for --json groups $command',
