@@ -14,7 +14,9 @@ import {
   getUserConfigDao,
   getUserDao,
   getBearerKeyDao,
+  getBrandingAssetDao,
 } from '../dao/DaoFactory.js';
+import { buildBrandingAssetUrl } from '../utils/brandingImage.js';
 import { getBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
 import { logger } from '../utils/logger.js';
 
@@ -71,6 +73,33 @@ export const getPublicConfig = async (req: Request, res: Response): Promise<void
     const systemConfig = await getSystemConfigDao().get();
     const skipAuth = systemConfig?.routing?.skipAuth || false;
     const betterAuth = await getBetterAuthRuntimeConfig(systemConfig);
+    let branding: {
+      logo: { url: string; sha256: string; mimeType: string } | null;
+      favicon: { url: string; sha256: string; mimeType: string } | null;
+    } = { logo: null, favicon: null };
+    try {
+      const assets = await getBrandingAssetDao().listMetadata();
+      branding = {
+        logo: assets.logo
+          ? {
+              url: buildBrandingAssetUrl(config.basePath, 'logo', assets.logo.sha256),
+              sha256: assets.logo.sha256,
+              mimeType: assets.logo.mimeType,
+            }
+          : null,
+        favicon: assets.favicon
+          ? {
+              url: buildBrandingAssetUrl(config.basePath, 'favicon', assets.favicon.sha256),
+              sha256: assets.favicon.sha256,
+              mimeType: assets.favicon.mimeType,
+            }
+          : null,
+      };
+    } catch (brandingError) {
+      logger.warn('Failed to load branding asset metadata for public config', {
+        error: brandingError,
+      });
+    }
     let permissions = {};
     if (skipAuth) {
       const user: IUser = {
@@ -89,6 +118,7 @@ export const getPublicConfig = async (req: Request, res: Response): Promise<void
       success: true,
       data: {
         dashboardName: systemConfig?.dashboardName || '',
+        branding,
         skipAuth,
         allowRegistration:
           systemConfig?.auth?.allowRegistration === true &&
