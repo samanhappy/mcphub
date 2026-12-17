@@ -207,12 +207,29 @@ MCPHUB_SETTING_PATH=/etc/mcphub/mcp_settings.json
 - The entire declared entry controls its configuration: omitted optional fields are cleared or reset to defaults. Servers default to enabled and private. Group memberships, aliases, selections, and pinned tools come from the declaration.
 - On adoption, an omitted `owner` clears the existing owner, including a non-admin owner. Declare `owner` explicitly to retain ownership. Omitted `sharedWithUsers` is cleared as well. Review these fields before enabling sync on an existing deployment.
 - In `upsert` mode, entries absent from the file remain untouched. Removing or renaming an entry does not delete the old database entry.
-- In `upsert` mode, only server/group declarations are reconciled. Users, bearer keys, MCPHub OAuth clients/tokens, personal credential bindings, system configuration, and other runtime data remain in the database. The existing first-boot seed migration still applies on an empty user table.
+- By default, only server/group declarations are reconciled. Users, bearer keys, MCPHub OAuth clients/tokens, personal credential bindings, system configuration, and other runtime data remain in the database. The existing first-boot seed migration still applies on an empty user table.
 - Upstream OAuth tokens and pending authorization supplied in the file are ignored by sync. Existing upstream OAuth state (including dynamically registered client credentials) is retained while the connection target and OAuth declaration are unchanged. Changes to either clear the old state and may require authorization again. A nullable internal `settingsSyncHash` column on servers detects declaration changes, including removed OAuth fields and expanded environment values, without storing resolved secrets. Fingerprints use PBKDF2-SHA256 with 600,000 iterations and a random salt per server; the existing salt is reused on subsequent startups.
 - On first adoption for an existing server, OAuth state is retained only if the target matches and every explicitly declared OAuth field matches its stored value. Undeclared discovered OAuth fields are retained until the declaration changes.
 - Environment placeholders remain unexpanded in persisted declarations and use the existing runtime expansion. JSON must be valid; duplicate group names, malformed declarations, missing files, unsupported sync modes, or database errors fail startup. Server/group writes are applied in one transaction.
 
 Leave `MCPHUB_SETTINGS_SYNC` unset to retain the existing one-time seed behavior. This switch applies only in database mode. Sync never writes back to the settings file, including during the initial seed in this mode.
+
+### Declarative upstream CIDR allowlist
+
+Set `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS=true` together with `MCPHUB_SETTINGS_SYNC=upsert` or `prune` to reconcile `systemConfig.network.allowedCidrs` from the settings file at startup. The option is disabled by default; existing deployments retain their behavior.
+
+```json
+{
+  "systemConfig": {
+    "network": { "allowedCidrs": ["10.40.2.10/32"] }
+  }
+}
+```
+
+When the field is omitted, the database value remains unchanged; an empty array clears it. Other network settings are preserved. Invalid CIDRs fail startup before any declaration is written. CIDR changes and server/group sync share a database transaction. A dashboard or API edit remains effective until the next startup sync, when the declared list replaces it. Restart after changing the file.
+
+This list affects upstream requests globally, including redirects. Use the narrowest ranges possible and keep the declaration current when Service IPs change. This feature does not discover Kubernetes Service addresses or update a running process automatically.
+
 
 ### Server IDs and tool policies
 
