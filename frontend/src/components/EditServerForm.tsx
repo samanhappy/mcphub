@@ -28,9 +28,17 @@ const EditServerForm = ({ server, initialTab, onEdit, onCancel }: EditServerForm
       // Check if name is being changed
       const isRenaming = payload.name && payload.name !== server.name;
 
+      // Explicitly send `staging: null` when clearing a previously-configured
+      // staging declaration so `PUT /servers/:name` clears it instead of
+      // preserving the stored value across a shallow DAO merge.
+      const requestConfig =
+        server.config?.staging && !payload.config.staging
+          ? { ...payload.config, staging: null }
+          : payload.config;
+
       // Build the request body
       const requestBody = {
-        config: payload.config,
+        config: requestConfig,
         ...(isRenaming ? { newName: payload.name } : {}),
       };
 
