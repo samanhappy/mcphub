@@ -94268,7 +94268,7 @@
       {
         "title": "List catalog and preview a Reddit post for rule & deletion risk",
         "description": "Call seedtopic_list_catalog to get a valid product_id, then call seedtopic_preview_order with product_id and items ([{target, title, body}]) for a 0-credit subreddit rule and deletion-risk advisory plus exact quote.",
-        "prompt": "Call seedtopic_list_catalog with service_type='post' to find the 48h post product_id, then call seedtopic_preview_order with that product_id and items=[{\"target\": \"SideProject\", \"title\": \"Show: subreddit rule checklist\", \"body\": \"Sharing our 5-point subreddit pre-check workflow.\"}] to check deletion risk and quote."
+        "prompt": "Call seedtopic_list_catalog with service='post' to find the 48h post product_id, then call seedtopic_preview_order with that product_id and items=[{\"target\": \"SideProject\", \"title\": \"Show: subreddit rule checklist\", \"body\": \"Sharing our 5-point subreddit pre-check workflow.\"}] to check deletion risk and quote."
       }
     ],
     "tools": [
