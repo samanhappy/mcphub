@@ -308,6 +308,7 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
       {modalVisible && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <ServerForm
+            mode="create"
             onSubmit={handleSubmit}
             onCancel={toggleModal}
             modalTitle={t('market.installServer', { name: server.display_name })}

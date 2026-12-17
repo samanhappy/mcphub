@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import MarketServerDetail from '../../frontend/src/components/MarketServerDetail';
 import RegistryServerDetail from '../../frontend/src/components/RegistryServerDetail';
@@ -9,7 +9,11 @@ jest.mock('../../frontend/src/contexts/AuthContext', () => ({
   useAuth: () => ({ auth: { user: { isAdmin: mockIsAdmin } } }),
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('../../frontend/src/components/ServerForm', () => () => null);
+const mockServerForm = jest.fn((_props: unknown) => null);
+jest.mock(
+  '../../frontend/src/components/ServerForm',
+  () => (props: unknown) => mockServerForm(props),
+);
 
 const localServer = {
   name: 'example',
@@ -96,4 +100,30 @@ test('allows remote-only Market installs without local execution permission', ()
   );
   expect(installButtons(html)).toHaveLength(2);
   expect(installButtons(html).every((button) => !button.includes('disabled'))).toBe(true);
+});
+
+test('opens prefilled HTTP headers in create mode so unchanged values are submitted', () => {
+  const headers = { 'X-Catalog': 'demo' };
+  const http = { type: 'http', url: 'https://example.com/mcp', headers } as const;
+  // Open the install modal during static rendering.
+  const modal = jest.spyOn(React, 'useState').mockReturnValueOnce([true, jest.fn()]);
+  try {
+    renderToStaticMarkup(
+      createElement(MarketServerDetail, {
+        server: { ...localServer, installations: { http } },
+        onBack: jest.fn(),
+        onInstall: jest.fn(),
+      }),
+    );
+    expect(mockServerForm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'create',
+        initialData: expect.objectContaining({
+          config: { type: 'streamable-http', url: http.url, headers },
+        }),
+      }),
+    );
+  } finally {
+    modal.mockRestore();
+  }
 });
