@@ -1,0 +1,14 @@
+tests/integration/logs-stream-revocation.test.ts
+  h_18676a549cd52a 4,221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7fac0183b55e297f2dc0f2056a78e4b529de58d0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
