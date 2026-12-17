@@ -18,8 +18,14 @@ function validate(pages: string[], entries: string[], ...targets: string[]) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, '# Example');
     }
-    const tabs = entries.map((entry) => ({ groups: [{ pages: [entry] }] }));
-    fs.writeFileSync(path.join(dir, 'docs/docs.json'), JSON.stringify({ navigation: { tabs } }));
+    const languageNodes = entries.map((entry) => ({
+      language: entry.startsWith('zh/') ? 'zh-Hans' : entry.startsWith('vi/') ? 'vi' : 'en',
+      tabs: [{ tab: 'Docs', groups: [{ group: 'General', pages: [entry] }] }],
+    }));
+    fs.writeFileSync(
+      path.join(dir, 'docs/docs.json'),
+      JSON.stringify({ navigation: { languages: languageNodes } }),
+    );
     return spawnSync(process.execPath, ['scripts/validate-docs.js', ...targets], {
       cwd: dir,
       encoding: 'utf8',
