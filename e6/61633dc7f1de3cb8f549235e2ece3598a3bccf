@@ -1,0 +1,40 @@
+frontend/src/components/SkillPublicationForm.tsx
+  h_18676a549cd52a 12,182-186,189,200-204,206,209,217-225,345,347-350,352-356,381,384-389,439-442,451-466,468-473,475
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 21-25,571-580,868-872,875,1034-1038,1051
+frontend/src/utils/skillPublication.ts
+  h_18676a549cd52a 34-65
+locales/ar.json
+  h_18676a549cd52a 40-45
+locales/en.json
+  h_18676a549cd52a 40-45
+locales/es.json
+  h_18676a549cd52a 40-45
+locales/fr.json
+  h_18676a549cd52a 40-45
+locales/pt-BR.json
+  h_18676a549cd52a 21-26
+locales/ru.json
+  h_18676a549cd52a 40-45
+locales/tr.json
+  h_18676a549cd52a 40-45
+locales/uk.json
+  h_18676a549cd52a 40-45
+locales/vi.json
+  h_18676a549cd52a 40-45
+locales/zh.json
+  h_18676a549cd52a 40-45
+tests/frontend/skillPublication.test.ts
+  h_18676a549cd52a 1-5,60-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e661633dc7f1de3cb8f549235e2ece3598a3bccf",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
