@@ -272,6 +272,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                   </label>
                   <input
                     type="password"
+                    autoComplete="new-password"
                     id="newPassword"
                     name="newPassword"
                     value={formData.newPassword}
@@ -296,6 +297,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                     </label>
                     <input
                       type="password"
+                      autoComplete="new-password"
                       id="confirmPassword"
                       name="confirmPassword"
                       value={formData.confirmPassword}

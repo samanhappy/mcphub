@@ -745,6 +745,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           {smartRoutingConfig.dbUrl !== '${DB_URL}' && (
             <SettingsRow htmlFor="sr-db-url" label={t('settings.dbUrl')} required>
               <input
+                autoComplete="off"
                 id="sr-db-url"
                 type="text"
                 value={draft.values.dbUrl}
@@ -823,8 +824,10 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('llmProviderApiKey')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-openai-key"
                   type="password"
+                  autoComplete="new-password"
                   value={draft.values.llmProviderApiKey}
                   onChange={(e) => setField('llmProviderApiKey', e.target.value)}
                   placeholder={t('settings.llmProviderApiKeyPlaceholder')}
@@ -840,6 +843,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('embeddingModel')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-openai-model"
                   type="text"
                   value={draft.values.embeddingModel}
@@ -859,6 +863,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 className="md:col-span-2"
               >
                 <input
+                  autoComplete="off"
                   id="sr-openai-base-url"
                   type="text"
                   value={draft.values.llmProviderBaseUrl}
@@ -881,6 +886,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('googleCloudProject')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-google-cloud-project"
                   value={draft.values.googleCloudProject}
                   onChange={(e) => setField('googleCloudProject', e.target.value)}
@@ -895,6 +901,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('googleCloudLocation')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-google-cloud-location"
                   value={draft.values.googleCloudLocation}
                   onChange={(e) => setField('googleCloudLocation', e.target.value)}
@@ -909,6 +916,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('embeddingModel')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-vertex-model"
                   value={draft.values.embeddingModel}
                   onChange={(e) => setField('embeddingModel', e.target.value)}
@@ -932,6 +940,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('azureOpenaiEndpoint')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-endpoint"
                   type="text"
                   value={draft.values.azureOpenaiEndpoint}
@@ -952,8 +961,10 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('azureOpenaiApiKey')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-key"
                   type="password"
+                  autoComplete="new-password"
                   value={draft.values.azureOpenaiApiKey}
                   onChange={(e) => setField('azureOpenaiApiKey', e.target.value)}
                   placeholder={t('settings.azureOpenaiApiKeyPlaceholder') || '***'}
@@ -968,6 +979,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 required
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-version"
                   type="text"
                   value={draft.values.azureOpenaiApiVersion}
@@ -986,6 +998,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 required
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-deployment"
                   type="text"
                   value={draft.values.azureOpenaiEmbeddingDeployment}
@@ -1007,6 +1020,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 className="md:col-span-2"
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-model"
                   type="text"
                   value={draft.values.azureOpenaiEmbeddingModel}
@@ -1029,6 +1043,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               description={t('settings.embeddingDimensionsDescription')}
             >
               <input
+                autoComplete="off"
                 id="sr-embedding-dimensions"
                 type="number"
                 min="1"
@@ -1067,6 +1082,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               description={t('settings.basePacingDelayMsDescription')}
             >
               <input
+                autoComplete="off"
                 id="sr-base-pacing-delay"
                 type="number"
                 min="0"
@@ -1113,6 +1129,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               description={t('settings.embeddingMaxTokensDescription')}
             >
               <input
+                autoComplete="off"
                 id="sr-max-tokens"
                 type="number"
                 min="1"
@@ -1146,6 +1163,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.embeddingQueryPrefix')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="embeddingQueryPrefix"
                   type="text"
                   value={draft.values.embeddingQueryPrefix}
@@ -1165,6 +1183,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.embeddingDocumentPrefix')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="embeddingDocumentPrefix"
                   type="text"
                   value={draft.values.embeddingDocumentPrefix}
@@ -1191,6 +1210,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.similarityThreshold')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="similarityThreshold"
                   type="number"
                   min="0"
@@ -1218,6 +1238,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.fullSchemaTopN')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="fullSchemaTopN"
                   type="number"
                   min="0"
@@ -1378,6 +1399,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                         {t(labelKey)}
                       </label>
                       <input
+                        autoComplete="off"
                         id={`sr-${formKey}`}
                         type="number"
                         min={range.min}
