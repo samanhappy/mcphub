@@ -9,6 +9,7 @@ import {
   buildSkillPublicationUpdate,
   skillDeliveryLabels,
   skillPublicationStatus,
+  skillPublicationTone,
 } from '@/utils/skillPublication';
 import type {
   HostedSkill,
@@ -178,9 +179,14 @@ export default function SkillPublicationForm({
     }
   };
 
+  const handleClose = () => {
+    setDraft(null);
+    onClose();
+  };
+
   return (
     <form
-      className="min-w-0 space-y-4 text-sm"
+      className="min-w-0 space-y-5 text-sm"
       aria-labelledby="skill-publication-title"
       aria-busy={busy}
       onSubmit={(event) => {
@@ -191,31 +197,32 @@ export default function SkillPublicationForm({
         }
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold" id="skill-publication-title">
-          {t('skills.publication')}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hub-line-2)] pb-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-base font-semibold" id="skill-publication-title">
+            {t('skills.publication')}
+          </h2>
           <span
-            className={`hub-status ${status.available > 0 && skill.enabled ? 'ok' : 'muted'}`}
+            className={`hub-status ${groupsLoading ? 'muted' : skillPublicationTone(status.label)}`}
             role="status"
           >
+            <span className="hub-dot" aria-hidden="true" />
             {groupsLoading
               ? t('app.loading')
               : t(status.label, {
                   count: status.label === 'skills.paused' ? status.configured : status.available,
                 })}
           </span>
-          <button
-            type="button"
-            className="hub-icon-btn"
-            aria-label={t('common.close')}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
         </div>
+        <button
+          type="button"
+          className="hub-icon-btn"
+          aria-label={t('common.close')}
+          disabled={busy}
+          onClick={handleClose}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
       </div>
 
       <fieldset disabled={disabled} className="min-w-0 space-y-3">
@@ -335,11 +342,18 @@ export default function SkillPublicationForm({
         )}
       </fieldset>
 
-      <fieldset disabled={disabled} className="min-w-0">
+      <fieldset disabled={disabled} className="min-w-0 space-y-2">
         <legend className="hub-sect">{t('skills.publishTo')}</legend>
-        <div className="divide-y divide-[var(--hub-line-2)] [&_input]:accent-[var(--hub-ink-2)]">
+        {!status.configured && !scopeDirty && (isAdmin || mutableGroups.length > 0) && (
+          <p className="hub-sub">{t('skills.selectEndpointHint')}</p>
+        )}
+        <div className="divide-y divide-[var(--hub-line-2)] overflow-hidden rounded-lg border border-[var(--hub-line)] [&_input]:accent-[var(--hub-ink-2)]">
           {isAdmin && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+            <label
+              className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--hub-bg-2)] ${
+                scope.global ? 'bg-[var(--hub-bg-2)]/60' : ''
+              }`}
+            >
               <input
                 type="checkbox"
                 name="global"
@@ -364,10 +378,15 @@ export default function SkillPublicationForm({
             </label>
           )}
           {!isAdmin && mutableGroups.length === 0 && (
-            <p className="hub-sub py-2">{t('skills.noMutableGroups')}</p>
+            <p className="hub-sub px-3 py-2.5">{t('skills.noMutableGroups')}</p>
           )}
           {mutableGroups.map((group) => (
-            <label key={group.id} className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+            <label
+              key={group.id}
+              className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--hub-bg-2)] ${
+                currentIds.has(group.id) ? 'bg-[var(--hub-bg-2)]/60' : ''
+              }`}
+            >
               <input
                 type="checkbox"
                 name="group"
@@ -417,7 +436,10 @@ export default function SkillPublicationForm({
         </p>
       )}
       {scopeDirty && (
-        <p className="hub-sub" aria-live="polite">
+        <p
+          className="rounded-lg border border-[var(--hub-line)] bg-[var(--hub-bg-2)] px-3 py-2 text-xs text-[var(--hub-ink-2)]"
+          aria-live="polite"
+        >
           {t('skills.scopeChanges', { added, removed })}{' '}
           {!next.configured
             ? t('skills.unpublishOnSave')
@@ -426,29 +448,31 @@ export default function SkillPublicationForm({
               : t('skills.endpointsOnSave', { count: next.available })}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty && (
-          <button type="button" className="hub-btn" disabled={busy} onClick={() => setDraft(null)}>
-            {t('common.cancel')}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hub-line-2)] pt-3">
+        <div>
+          {!dirty && status.configured > 0 && (
+            <button
+              type="button"
+              className="hub-btn"
+              disabled={disabled || (!skill.enabled && !status.available)}
+              onClick={() => void save(!skill.enabled, savedDraft)}
+            >
+              {t(skill.enabled ? 'skills.pausePublication' : 'skills.resumePublication')}
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="hub-btn" disabled={busy} onClick={handleClose}>
+            {t(dirty ? 'common.cancel' : 'common.close')}
           </button>
-        )}
-        {!dirty && status.configured > 0 && (
-          <button
-            type="button"
-            className="hub-btn"
-            disabled={disabled || (!skill.enabled && !status.available)}
-            onClick={() => void save(!skill.enabled, savedDraft)}
-          >
-            {t(skill.enabled ? 'skills.pausePublication' : 'skills.resumePublication')}
+          <button type="submit" className="hub-btn primary" disabled={disabled || !dirty}>
+            {busy
+              ? t('common.submitting')
+              : !scopeDirty && accessDirty
+                ? t('common.save')
+                : t(status.configured ? 'skills.saveScope' : 'skills.publishSkill')}
           </button>
-        )}
-        <button type="submit" className="hub-btn primary" disabled={disabled || !dirty}>
-          {busy
-            ? t('common.submitting')
-            : !scopeDirty && accessDirty
-              ? t('common.save')
-              : t(status.configured ? 'skills.saveScope' : 'skills.publishSkill')}
-        </button>
+        </div>
       </div>
     </form>
   );

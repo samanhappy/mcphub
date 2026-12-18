@@ -824,7 +824,6 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('llmProviderApiKey')}
               >
                 <input
-                  autoComplete="off"
                   id="sr-openai-key"
                   type="password"
                   autoComplete="new-password"
@@ -961,7 +960,6 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('azureOpenaiApiKey')}
               >
                 <input
-                  autoComplete="off"
                   id="sr-azure-key"
                   type="password"
                   autoComplete="new-password"

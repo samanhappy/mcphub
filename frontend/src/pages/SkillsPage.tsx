@@ -18,7 +18,11 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
 import SkillRevisionHistory from '@/components/SkillRevisionHistory';
-import { skillPublicationStatus } from '@/utils/skillPublication';
+import {
+  skillPublicationFeedbackKey,
+  skillPublicationStatus,
+  skillPublicationTone,
+} from '@/utils/skillPublication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/ToggleGroup';
 import { useAuth } from '@/contexts/AuthContext';
@@ -564,8 +568,16 @@ function SkillManager() {
     if (next === 'discover' && !results && !searchError) void search('');
   };
 
-  const publish = (skillId: string, publication: SkillPublicationUpdate) =>
-    run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill, setPublicationError);
+  const publish = (skill: HostedSkill, publication: SkillPublicationUpdate) =>
+    run(
+      () => apiPut(`/skills/${skill.id}`, publication),
+      (updated) => {
+        replaceSkill(updated);
+        publicationDialog.current?.close();
+        showToast(t(skillPublicationFeedbackKey(skill, updated)), 'success');
+      },
+      setPublicationError,
+    );
 
   const refresh = () => {
     setLoading(true);
@@ -853,9 +865,14 @@ function SkillManager() {
               <h1 className="hub-h1 [overflow-wrap:anywhere]">{selected.name}</h1>
               <div className="flex max-w-full flex-wrap items-center gap-2">
                 <span
-                  className={`hub-status ${publicationStatus.label === 'skills.published' ? 'ok' : 'muted'}`}
+                  className={`hub-status ${
+                    groupsLoading || settingsLoading
+                      ? 'muted'
+                      : skillPublicationTone(publicationStatus.label)
+                  }`}
                   role="status"
                 >
+                  <span className="hub-dot" aria-hidden="true" />
                   {groupsLoading || settingsLoading
                     ? t('app.loading')
                     : t(publicationStatus.label, {
@@ -1014,6 +1031,11 @@ function SkillManager() {
               onCancel={(event) => {
                 if (busy) event.preventDefault();
               }}
+              onClick={(event) => {
+                if (!busy && event.target === event.currentTarget) {
+                  publicationDialog.current?.close();
+                }
+              }}
             >
               <SkillPublicationForm
                 skill={selected}
@@ -1026,7 +1048,7 @@ function SkillManager() {
                 busy={busy || loading}
                 error={publicationError}
                 onClose={() => publicationDialog.current?.close()}
-                onSave={(publication) => publish(selected.id, publication)}
+                onSave={(publication) => publish(selected, publication)}
               />
             </dialog>
           )}
