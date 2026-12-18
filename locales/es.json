@@ -20,7 +20,7 @@
     "noMutableGroups": "Crea un grupo propio para publicar esta Skill en un punto de acceso.",
     "allowUserImport": "Permitir a los usuarios importar Skills",
     "allowUserImportHelp": "Permite a los usuarios no administradores importar Skills desde carpetas locales, archivos zip, GitHub o skills.sh. Cuando está desactivado, los propietarios aún pueden gestionar sus Skills existentes.",
-    "managePublication": "Gestionar publicación",
+    "managePublication": "Publicación",
     "targetAdded": "Se añadirá",
     "targetRemoved": "Se quitará",
     "unpublished": "Sin publicar",

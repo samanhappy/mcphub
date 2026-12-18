@@ -20,7 +20,7 @@
     "noMutableGroups": "Создайте собственную группу, чтобы опубликовать этот Skill через Endpoint.",
     "allowUserImport": "Разрешить пользователям импортировать Skills",
     "allowUserImportHelp": "Разрешить пользователям без прав администратора импортировать Skills из локального каталога, ZIP-архива, GitHub или skills.sh. При отключении владельцы сохранят возможность управлять существующими Skills.",
-    "managePublication": "Управление публикацией",
+    "managePublication": "Публикация",
     "targetAdded": "Будет добавлено",
     "targetRemoved": "Будет удалено",
     "unpublished": "Не опубликовано",

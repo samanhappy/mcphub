@@ -20,7 +20,7 @@
     "noMutableGroups": "创建一个由你拥有的分组后，即可将此技能发布到该端点。",
     "allowUserImport": "允许用户导入技能",
     "allowUserImportHelp": "允许非管理员用户从本地文件夹、Zip 压缩包、GitHub 或 skills.sh 导入技能。关闭后，用户仍可管理自己已有的技能。",
-    "managePublication": "管理发布",
+    "managePublication": "发布",
     "targetAdded": "将新增",
     "targetRemoved": "将移除",
     "unpublished": "未发布",
