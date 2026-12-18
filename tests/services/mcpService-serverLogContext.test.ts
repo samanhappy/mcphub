@@ -6,6 +6,7 @@ const mockSaveToolsAsVectorEmbeddings = jest.fn().mockResolvedValue(undefined);
 const mockClientConnect = jest.fn().mockResolvedValue(undefined);
 const mockClientClose = jest.fn();
 const mockListTools = jest.fn().mockResolvedValue({ tools: [] });
+const mockCallTool = jest.fn();
 // Keyed by the server's first arg, so a test can feed stderr to one server.
 const mockStderrListeners = new Map<string, (data?: Buffer | string) => void>();
 
@@ -16,6 +17,7 @@ jest.mock('@modelcontextprotocol/client', () => ({
     close: mockClientClose,
     getServerCapabilities: jest.fn(() => ({ tools: {} })),
     listTools: mockListTools,
+    callTool: mockCallTool,
   })),
 }));
 
@@ -111,17 +113,23 @@ jest.mock('../../src/services/keepAliveService.js', () => ({
 jest.mock('../../src/services/activityLoggingService.js', () => ({
   getActivityLoggingService: jest.fn(() => ({
     logActivity: jest.fn(),
+    logToolCall: jest.fn().mockResolvedValue(undefined),
   })),
 }));
 
 import logService from '../../src/services/logService.js';
 import {
+  handleCallToolRequest,
   initializeClientsFromSettings,
   removeServer,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
 import { logger } from '../../src/utils/logger.js';
-import { getServerLogContext, withServerLogContext } from '../../src/utils/serverLogContext.js';
+import {
+  getServerLogContext,
+  getToolLogContext,
+  withServerLogContext,
+} from '../../src/utils/serverLogContext.js';
 
 const flush = async () => {
   for (let i = 0; i < 20; i += 1) {
@@ -311,5 +319,135 @@ describe('server log context', () => {
     mockStderrListeners.get('b')?.('exiting\n');
     await initializeClientsFromSettings(false);
     expect(messagesFor('b')).toEqual([]);
+  });
+});
+
+describe('tool log context', () => {
+  const ok = { content: [{ type: 'text', text: 'ok' }] };
+  const tool = (name: string) => ({ name, inputSchema: { type: 'object' } });
+  const call = (name: string) =>
+    handleCallToolRequest({ params: { name, arguments: {} } }, { sessionId: 'session-1' });
+  const context = () => [getServerLogContext(), getToolLogContext()];
+  const stderrTools = () =>
+    logService
+      .getLogs('a')
+      .filter((log) => log.message.startsWith('Upstream server stderr'))
+      .map((log) => log.toolName);
+
+  const connect = async (conf: Record<string, unknown> = servers[0]) => {
+    mockServerDao.findAll.mockResolvedValue([{ name: 'a', enabled: true, ...conf }]);
+    mockServerDao.findById.mockResolvedValue({ name: 'a', enabled: true, ...conf });
+    await initializeClientsFromSettings(true);
+    await settle();
+    logService.clearLogs();
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockStderrListeners.clear();
+    setServerInfosForTest([]);
+    mockClientConnect.mockReset().mockResolvedValue(undefined);
+    mockCallTool.mockReset().mockResolvedValue(ok);
+    mockListTools.mockResolvedValue({ tools: [tool('search'), tool('fetch')] });
+  });
+
+  it.each([
+    ['a direct call', { name: 'a::search', arguments: {} }],
+    ['call_tool', { name: 'call_tool', arguments: { toolName: 'a::search', arguments: {} } }],
+  ])('attributes the lines of %s to its server and upstream tool name', async (_label, params) => {
+    await connect();
+    mockCallTool.mockImplementation(async () => {
+      console.info('during the call');
+      return ok;
+    });
+
+    await handleCallToolRequest({ params }, { sessionId: 'session-1' });
+
+    const logs = logService.getLogs('a');
+    const result = logs.find((log) => /^Tool (call|invocation) result/.test(log.message));
+    expect(result).toMatchObject({ serverName: 'a', toolName: 'search' });
+    expect(logs.find((log) => log.message === 'during the call')).toMatchObject({
+      toolName: 'search',
+    });
+  });
+
+  it('attributes a failed call to its tool', async () => {
+    await connect();
+    mockCallTool.mockRejectedValue(new Error('boom'));
+    // tests/setup.ts stubs console.error, so read the context at the logger.
+    const failures: unknown[] = [];
+    const errorSpy = jest.spyOn(logger, 'error').mockImplementation((message: unknown) => {
+      failures.push([message, ...context()]);
+    });
+
+    try {
+      await call('a::search');
+    } finally {
+      errorSpy.mockRestore();
+    }
+
+    expect(failures).toEqual([['Error handling CallToolRequest', 'a', 'search']]);
+  });
+
+  it('attributes stderr to the tool only while it is the one running', async () => {
+    await connect();
+    const releases: Array<() => void> = [];
+    mockCallTool.mockImplementation(
+      () => new Promise((resolve) => releases.push(() => resolve(ok))),
+    );
+    const stderr = () => mockStderrListeners.get('a')?.('line\n');
+
+    stderr();
+    const search = call('a::search');
+    await settle();
+    stderr();
+    const fetch = call('a::fetch');
+    await settle();
+    stderr();
+    releases[1]();
+    await fetch;
+    stderr();
+    releases[0]();
+    await search;
+    stderr();
+
+    expect(stderrTools()).toEqual([undefined, 'search', undefined, 'search', undefined]);
+  });
+
+  it('stops attributing stderr to a tool whose call failed', async () => {
+    await connect();
+    mockCallTool.mockRejectedValue(new Error('boom'));
+
+    await call('a::search');
+    mockStderrListeners.get('a')?.('line\n');
+
+    expect(stderrTools()).toEqual([undefined]);
+  });
+
+  // The connection outlives the call that opened it, and so do its callbacks.
+  it('keeps the tool off a connection that a call reopens', async () => {
+    await connect({ type: 'sse', url: 'http://93.184.216.34/sse' });
+    const connects: unknown[] = [];
+    mockClientConnect.mockImplementation(async () => {
+      connects.push(context());
+    });
+    mockCallTool.mockRejectedValueOnce(new Error('stream closed')).mockResolvedValue(ok);
+
+    await call('a::search');
+
+    expect(mockCallTool).toHaveBeenCalledTimes(2);
+    expect(connects).toEqual([['a', undefined]]);
+  });
+
+  it('keeps the tool off a per-session connection that a call opens', async () => {
+    await connect({ ...servers[0], perSessionClient: true });
+    const connects: unknown[] = [];
+    mockClientConnect.mockImplementation(async () => {
+      connects.push(context());
+    });
+
+    await call('a::search');
+
+    expect(connects).toEqual([['a', undefined]]);
   });
 });
