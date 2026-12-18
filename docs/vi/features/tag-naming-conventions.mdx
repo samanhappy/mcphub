@@ -34,7 +34,7 @@ Tag hoạt động tốt nhất khi là **bộ từ vựng đóng gồm các mi�
 
 Khi nhà sản xuất phân biệt diện đọc và diện ghi, hãy dùng các tag hành động chung `read-only` và `write` (cộng thêm `admin` khi áp dụng) thay vì chế tạo động từ riêng (`readonly`, `ro`, `can-write`). Đây là những tag mà bộ lọc phía sau thường muốn kết hợp với tag miền, ví dụ `tags: ["database", "read-only"]`.
 
-Lưu ý rằng `search_tools` khớp tag theo **OR**: bộ lọc cho phép cả các công cụ database (bao gồm cả thao tác ghi) *lẫn* các công cụ read-only không liên quan chỉ mang `read-only`. Kết quả vẫn được xếp hạng và giới hạn bởi `limit` (mặc định 10, tối đa 100), nên người gọi cần giao tử — các công cụ database chỉ đọc — nên kiểm tra cả hai effective tag trên từng kết quả trả về thay vì dựa vào truy vấn một mình.
+Lưu ý rằng `search_tools` khớp tag theo **OR**: bộ lọc cho phép cả các công cụ database (bao gồm cả thao tác ghi) *lẫn* các công cụ read-only không liên quan chỉ mang `read-only`. Kết quả vẫn được xếp hạng và giới hạn bởi `limit` (mặc định 10, tối đa 100), nên người gọi cần phần giao — các công cụ database chỉ đọc — nên kiểm tra cả hai effective tag trên từng kết quả trả về thay vì dựa vào truy vấn một mình.
 
 ### 5. Tag máy chủ cho miền, tag công cụ cho chi tiết
 
