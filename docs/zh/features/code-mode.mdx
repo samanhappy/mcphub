@@ -56,12 +56,29 @@ return failing;
 
 ### 沙箱内可用全局对象
 
-- `tools.search(query, { limit? })`：执行当前调用方权限范围内的语义工具搜索（`search_tools`）。
-- `tools.call(toolName, args?)`：通过 MCPHub 现有的 `$smart call_tool` 路径调用已授权工具。
-  - 若上游工具返回 `isError: true`，`tools.call` 会抛出 JavaScript `Error`。
+- `tools.search(query, { limit?, tags?, servers? })`：执行当前调用方权限范围内的语义工具搜索（`search_tools`），可通过 `tags`（OR）和 `servers`（AND）进一步限定范围。
+- `tools.call(toolName, args?, { timeoutMs?, throwOnError? })`：通过 MCPHub 现有的 `$smart call_tool` 路径调用已授权工具。
+  - 若上游工具返回 `isError: true`，或调用分发过程抛出异常，`tools.call` 会以 `name` 为 `tool_error` 的 `Error` 拒绝。
+  - 每次调用都有独立的截止时间。`timeoutMs` 默认为本次运行剩余的总时间预算减去少量预留，且不会超过该预算。超时的调用会以 `name` 为 `tool_timeout` 的 `Error` 拒绝，脚本可捕获该错误并利用剩余时间继续执行。在 `execute_code_read` 中，截止时间同样覆盖只读元数据检查，若在检查期间超时，该调用不会被分发。已分发的上游请求不会被取消，其结果会被丢弃。
+  - 传入 `throwOnError: false` 时，调用会返回结果而不是拒绝，单个失败的调用不会中断整个循环。成功时返回 `{ ok: true, value }`，调用本身失败时返回 `{ ok: false, error: { kind, message } }`，涵盖 `tool_error`、`tool_timeout`、`readonly_violation`、`unauthorized`、`tool_result_too_large` 和 `call_budget_exceeded`。超出调用预算的调用仍不会被分发，只是报告预算已耗尽，脚本可据此停止并返回已有结果。无效参数（空工具名、非对象的 options、未知的 option 键、非布尔值的 `throwOnError` 或无效的 `timeoutMs`）始终会拒绝，因为这属于脚本缺陷而非调用失败。失败的调用仍会以 `ok: false` 记录在 `toolCalls` 中。
   - 若存在 `structuredContent`，直接返回该结构化对象。
   - 若返回单个 JSON 文本块，自动解析为 JS 对象；普通文本返回字符串；混合或二进制内容返回原始 `CallToolResult`。
 - `console.log / info / warn / error`：捕获日志（受 `maxLogBytes` 限制），随结果在 `logs` 中返回（超出时标记 `truncatedLogs: true`）。
+
+如需在个别调用失败后继续循环，可按调用开启该选项：
+
+```javascript
+const results = [];
+for (const number of prNumbers) {
+  const res = await tools.call(
+    'github-get_pull_request',
+    { owner: 'samanhappy', repo: 'mcphub', pull_number: number },
+    { throwOnError: false },
+  );
+  results.push(res.ok ? { number, state: res.value.state } : { number, error: res.error.kind });
+}
+return results;
+```
 
 ## 安全模型与隔离边界
 
@@ -96,6 +113,8 @@ return failing;
 - `disabled`：代码模式或 `execute_code_read` 未启用，或当前路由非 `$smart`。
 - `syntax_error` / `runtime_error`：脚本语法错误或未捕获运行时异常。
 - `timeout` / `cpu_timeout`：超出总超时或 JS CPU 预算（Worker 已强制终止）。
+- `tool_timeout`：单次 `tools.call()` 超出其截止时间。脚本可捕获该错误并继续执行，因此只有在未被处理时才会结束本次运行。
+- `tool_error`：上游工具返回 `isError: true` 或调用分发过程抛出异常。脚本可捕获该错误，或传入 `throwOnError: false` 以 `{ ok: false, error }` 的形式接收。
 - `memory_limit`：超出 QuickJS 堆内存上限。
 - `call_budget_exceeded`：超出 `maxToolCalls` 调用次数上限。
 - `source_too_large` / `tool_result_too_large` / `output_too_large`：脚本源码、中间结果或最终输出超出字节限制。

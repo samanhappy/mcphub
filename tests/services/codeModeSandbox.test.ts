@@ -4,6 +4,7 @@ import {
 } from '../../src/services/codeMode/quickjsWorkerRunner.js';
 import {
   isToolReadOnly,
+  parseToolCallOptions,
   parseToolCallTimeoutMs,
   unwrapToolCallResult,
 } from '../../src/services/codeMode/codeModeService.js';
@@ -140,6 +141,47 @@ describe('QuickJsWorkerSandboxRunner', () => {
       ['pull requests', ['source']],
       ['pull requests', { tag: 'source' }],
     ]);
+  });
+
+  it('forwards raw call options to the bridge so non-object values can be rejected there', async () => {
+    const call = jest.fn(async () => ({}));
+
+    const result = await runner.run({
+      code: `
+        await tools.call('demo-echo', {}, { throwOnError: false });
+        await tools.call('demo-echo', {}, 'bogus');
+        await tools.call('demo-echo', {}, null);
+        await tools.call('demo-echo', {});
+        return 'ok';
+      `,
+      limits: baseLimits,
+      bridge: { ...noopBridge, call },
+    });
+
+    expect(result.value).toBe('ok');
+    expect(call.mock.calls).toEqual([
+      ['demo-echo', {}, { throwOnError: false }],
+      ['demo-echo', {}, 'bogus'],
+      ['demo-echo', {}, null],
+      ['demo-echo', {}, undefined],
+    ]);
+  });
+
+  it('classifies an uncaught tool_error rejection as tool_error', async () => {
+    const bridge: CodeSandboxBridge = {
+      search: async () => [],
+      call: async () => {
+        throw new CodeSandboxError('tool_error', '400 Bad Request');
+      },
+    };
+
+    await expect(
+      runner.run({
+        code: `return await tools.call("demo-fail", {});`,
+        limits: baseLimits,
+        bridge,
+      }),
+    ).rejects.toMatchObject({ kind: 'tool_error', message: '400 Bad Request' });
   });
 
   it('keeps the documented error kind for an uncaught sandbox error', async () => {
@@ -381,6 +423,12 @@ describe('Code Mode helpers', () => {
         content: [{ type: 'text', text: 'permission denied' }],
       }),
     ).toThrow('permission denied');
+    expect(() =>
+      unwrapToolCallResult({
+        isError: true,
+        content: [{ type: 'text', text: 'permission denied' }],
+      }),
+    ).toThrow(expect.objectContaining({ kind: 'tool_error' }));
 
     expect(
       unwrapToolCallResult({
@@ -453,5 +501,28 @@ describe('Code Mode helpers', () => {
     expect(() => parseToolCallTimeoutMs({ timeoutMs: 0 })).toThrow(/positive number/);
     expect(() => parseToolCallTimeoutMs({ timeoutMs: -5 })).toThrow(/positive number/);
     expect(() => parseToolCallTimeoutMs({ timeoutMs: '500' as any })).toThrow(/positive number/);
+  });
+
+  it('validates tools.call options and rejects unknown keys', () => {
+    expect(parseToolCallOptions(undefined)).toEqual({ throwOnError: true });
+    expect(parseToolCallOptions({})).toEqual({ throwOnError: true });
+    expect(parseToolCallOptions({ throwOnError: true })).toEqual({ throwOnError: true });
+    expect(parseToolCallOptions({ throwOnError: false, timeoutMs: 250.7 })).toEqual({
+      timeoutMs: 250,
+      throwOnError: false,
+    });
+    expect(() => parseToolCallOptions({ throwOnError: 'false' })).toThrow(
+      'tools.call option throwOnError must be a boolean',
+    );
+    expect(() => parseToolCallOptions({ throwOnError: 0 })).toThrow(/must be a boolean/);
+    expect(() => parseToolCallOptions({ throwOnEror: false })).toThrow(
+      'Unknown tools.call option(s): throwOnEror',
+    );
+    expect(() => parseToolCallOptions({ timeoutMs: 0, throwOnError: false })).toThrow(
+      /positive number/,
+    );
+    for (const bad of [null, 'x', 5, [false]]) {
+      expect(() => parseToolCallOptions(bad)).toThrow('tools.call options must be an object');
+    }
   });
 });
