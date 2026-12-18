@@ -807,7 +807,11 @@
     "mainProcess": "Processus principal",
     "childProcess": "Processus enfant",
     "main": "Principal",
-    "child": "Enfant"
+    "child": "Enfant",
+    "server": "Serveur",
+    "allServers": "Tous les serveurs",
+    "noServerLogs": "Aucun journal pour {{server}} pour le moment.",
+    "filterByServer": "Afficher uniquement les journaux de {{server}}"
   },
   "groups": {
     "legacyVisibility": "Groupe existant — choisir la visibilité",

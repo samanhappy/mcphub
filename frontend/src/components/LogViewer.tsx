@@ -10,9 +10,20 @@ interface LogViewerProps {
   isLoading?: boolean;
   error?: Error | null;
   onClear?: () => void;
+  // The upstream server the logs are filtered to, if any.
+  serverName?: string;
+  // Called with a server name when its badge on a log entry is clicked.
+  onSelectServer?: (serverName: string) => void;
 }
 
-const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = null, onClear }) => {
+const LogViewer: React.FC<LogViewerProps> = ({
+  logs,
+  isLoading = false,
+  error = null,
+  onClear,
+  serverName,
+  onSelectServer,
+}) => {
   const { t } = useTranslation();
   const logContainerRef = useRef<HTMLDivElement>(null);
   const [autoScroll, setAutoScroll] = useState(true);
@@ -163,7 +174,9 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
           <div className="text-center text-muted-foreground p-8">
             {filter || typeFilter.length < 4 || sourceFilter.length < 2
               ? t('logs.noMatch')
-              : t('logs.noLogs')}
+              : serverName
+                ? t('logs.noServerLogs', { server: serverName })
+                : t('logs.noLogs')}
           </div>
         ) : (
           filteredLogs.map((log, index) => (
@@ -184,6 +197,24 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
                 {log.source === 'main' ? t('logs.main') : t('logs.child')}
                 {log.processId ? ` (${log.processId})` : ''}
               </Badge>
+              {log.serverName &&
+                (onSelectServer && log.serverName !== serverName ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectServer(log.serverName!)}
+                    title={t('logs.filterByServer', { server: log.serverName })}
+                    aria-label={t('logs.filterByServer', { server: log.serverName })}
+                    className="mr-2 align-middle"
+                  >
+                    <Badge variant="outline" className="cursor-pointer">
+                      {log.serverName}
+                    </Badge>
+                  </button>
+                ) : (
+                  <Badge variant="outline" className="mr-2">
+                    {log.serverName}
+                  </Badge>
+                ))}
               <span className="whitespace-pre-wrap">{log.message}</span>
             </div>
           ))

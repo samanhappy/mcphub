@@ -808,7 +808,11 @@
     "mainProcess": "主进程",
     "childProcess": "子进程",
     "main": "主",
-    "child": "子"
+    "child": "子",
+    "server": "服务器",
+    "allServers": "全部服务器",
+    "noServerLogs": "{{server}} 暂无日志。",
+    "filterByServer": "仅显示 {{server}} 的日志"
   },
   "groups": {
     "legacyVisibility": "历史组 — 请设置可见性",
