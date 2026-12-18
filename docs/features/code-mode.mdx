@@ -20,7 +20,7 @@ When enabled under **Settings → Smart Routing → Code Mode**, `$smart` and `$
 
 The routes also tell the model when to use these tools: the `initialize` instructions gain a short hint to prefer `execute_code` for multi-step, cross-server or large-output work. The sandbox API and limits stay in the tool description. See [Initialize Instructions](/features/smart-routing#initialize-instructions).
 
-Existing Smart Routing meta-tools (`search_tools`, `describe_tool`, `call_tool`) remain available. `describe_tool` also returns a generated `typescriptSignature` derived from each tool's `inputSchema` to help models write accurate `tools.call(...)` invocations.
+Existing Smart Routing meta-tools (`search_tools`, `describe_tool`, `call_tool`) remain available. `describe_tool` also returns a generated `typescriptSignature` derived from each tool's `inputSchema` to help models write accurate `tools.call(...)` invocations. Scripts get the same information from `tools.describe(toolName)` inside the sandbox, so Code Mode also works with Progressive Disclosure and `fullSchemaTopN`, where search results can come back without an `inputSchema`.
 
 <Warning>
   MCP `readOnlyHint` and `destructiveHint` annotations are **advisory hints self-declared by upstream servers**. For hard security boundaries, configure MCPHub **Tool Policies** in addition to `execute_code_read`.
@@ -57,6 +57,17 @@ return failing;
 ### Globals Available Inside the Sandbox
 
 - `tools.search(query, { limit?, tags?, servers? })`: Runs caller-scoped semantic tool search (`search_tools`), optionally scoped by `tags` (OR) and `servers` (AND).
+- `tools.describe(toolName)`: Returns `{ name, description, inputSchema, outputSchema?, annotations?, signature }` for one tool, where `signature` is the generated TypeScript call signature. Use it when a `tools.search` result has no `inputSchema` (Progressive Disclosure, or hits past `fullSchemaTopN`).
+  - It runs the route's own `describe_tool`, so it sees exactly what a client calling `describe_tool` would: the same group and `$smart` scope, bearer-key and user scope, Tool Policies, and hidden parameters removed from the schema. `annotations` (sent by default) and `outputSchema` appear when `SMART_ROUTING_TOOL_DEFINITION_FIELDS` (Settings → Smart Routing → Search Results) includes them.
+  - A tool that does not exist, is outside the caller's scope, or is denied by a Tool Policy rejects with an `Error` whose `name` is `unknown_tool`; the three cases are not distinguished. Hub built-ins and meta-tools reject with `unauthorized`.
+  - It only reads metadata: it does not count toward `maxToolCalls`, works the same in `execute_code_read`, and appears in `toolCalls` as `describe_tool`.
+
+  ```javascript
+  const [hit] = (await tools.search('list repository issues', { limit: 1 })).tools;
+  const { inputSchema, signature } = await tools.describe(hit.name);
+  console.log(signature); // await tools.call("github-list_issues", args: { owner: string; repo: string }): Promise<unknown>
+  return await tools.call(hit.name, { owner: 'samanhappy', repo: 'mcphub' });
+  ```
 - `tools.call(toolName, args?, { timeoutMs? })`: Invokes an authorized tool through MCPHub's `$smart call_tool` path.
   - If the upstream tool returns `isError: true`, `tools.call` throws a JavaScript `Error`.
   - Each call carries its own deadline. `timeoutMs` defaults to whatever is left of the run's wall-clock budget, minus a small reserve, and is never allowed to exceed that budget. An expired call rejects with an `Error` whose `name` is `tool_timeout`, which the script can catch to keep working with the time it has left. In `execute_code_read` the deadline also covers the read-only metadata check, and a call whose deadline passes during that check is never dispatched. An upstream request that was already dispatched is not cancelled; its result is discarded.
@@ -68,7 +79,7 @@ return failing;
 
 - **QuickJS-NG WebAssembly in `worker_threads`:** Guest code executes inside QuickJS-NG compiled to WebAssembly (`quickjs-emscripten`), isolated from Node.js and running off the main event loop.
 - **No ambient capabilities:** The sandbox has no access to `fetch`, network sockets, filesystem (`fs`), `process`, environment variables, `require`/`import`, or timers. Credentials never enter the sandbox.
-- **Zero new permission surface:** Every `tools.call()` bridges back to the main thread inside the caller's live request and user context, enforcing group visibility, bearer-key exclusions and personal-key scopes, user-scoped runtimes, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, hidden parameters, file staging, activity logging, and refusal of hub built-ins (`mcphub_file_*`) and recursive meta-tool calls.
+- **Zero new permission surface:** Every `tools.call()` and `tools.describe()` bridges back to the main thread inside the caller's live request and user context, enforcing group visibility, bearer-key exclusions and personal-key scopes, user-scoped runtimes, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, hidden parameters, file staging, activity logging, and refusal of hub built-ins (`mcphub_file_*`) and recursive meta-tool calls.
 - **Intermediate vs. final compression:** When Tool Result Compression is enabled, intermediate `tools.call()` payloads stay uncompressed (bounded by `maxToolResultBytes`) so scripts can reliably parse JSON, while the final `execute_code` output is compressed once before returning to the model.
 - **Elicitation & Sampling:** Upstream elicitation requests are rejected with `elicitation_unsupported` while a script is running.
 
@@ -98,6 +109,7 @@ When execution fails, `execute_code` returns `isError: true` with a structured e
 - `syntax_error` / `runtime_error` — Invalid JavaScript or uncaught exception.
 - `timeout` / `cpu_timeout` — Wall-clock timeout or JS CPU budget exceeded (worker terminated).
 - `tool_timeout` — A single `tools.call()` exceeded its per-call deadline. Scripts can catch this and continue, so it only ends the run when nothing handles it.
+- `unknown_tool` — `tools.describe()` was asked about a tool that does not exist or is not available to the caller. Scripts can catch this and continue.
 - `memory_limit` — QuickJS heap limit exceeded.
 - `call_budget_exceeded` — Script exceeded `maxToolCalls`.
 - `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload exceeded configured byte limits.

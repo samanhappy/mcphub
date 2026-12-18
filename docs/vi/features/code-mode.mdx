@@ -20,7 +20,7 @@ Khi được bật tại **Cài đặt → Định tuyến thông minh (Smart Ro
 
 Các route cũng cho mô hình biết khi nào nên dùng các công cụ này: phần hướng dẫn `initialize` có thêm một gợi ý ngắn rằng nên ưu tiên `execute_code` cho các tác vụ nhiều bước, liên quan nhiều máy chủ hoặc có đầu ra lớn. API và giới hạn của sandbox nằm trong mô tả công cụ. Xem [Initialize Instructions](/vi/features/smart-routing#hướng-dẫn-khởi-tạo-initialize-instructions).
 
-Các meta-tool hiện có của Smart Routing (`search_tools`, `describe_tool`, `call_tool`) vẫn khả dụng. `describe_tool` còn trả về `typescriptSignature` được sinh từ `inputSchema` của từng công cụ để giúp mô hình viết lệnh gọi `tools.call(...)` chính xác.
+Các meta-tool hiện có của Smart Routing (`search_tools`, `describe_tool`, `call_tool`) vẫn khả dụng. `describe_tool` còn trả về `typescriptSignature` được sinh từ `inputSchema` của từng công cụ để giúp mô hình viết lệnh gọi `tools.call(...)` chính xác. Bên trong sandbox, script lấy được cùng thông tin đó qua `tools.describe(toolName)`, nên Code Mode cũng dùng được với Progressive Disclosure và `fullSchemaTopN`, khi kết quả tìm kiếm có thể không kèm `inputSchema`.
 
 <Warning>
   Các chú thích `readOnlyHint` và `destructiveHint` của MCP là **gợi ý mang tính tham khảo do chính máy chủ upstream tự khai báo**. Để có ranh giới bảo mật cứng, hãy cấu hình **Tool Policies** của MCPHub bên cạnh `execute_code_read`.
@@ -57,6 +57,17 @@ return failing;
 ### Các biến toàn cục có trong sandbox
 
 - `tools.search(query, { limit?, tags?, servers? })`: Chạy tìm kiếm ngữ nghĩa công cụ theo phạm vi của người gọi (`search_tools`), có thể giới hạn thêm bằng `tags` (OR) và `servers` (AND).
+- `tools.describe(toolName)`: Trả về `{ name, description, inputSchema, outputSchema?, annotations?, signature }` cho một công cụ, trong đó `signature` là chữ ký gọi TypeScript được sinh tự động. Dùng khi một kết quả của `tools.search` không có `inputSchema` (Progressive Disclosure, hoặc các kết quả nằm sau `fullSchemaTopN`).
+  - Hàm này chạy chính `describe_tool` của route, nên thấy đúng những gì một client gọi `describe_tool` sẽ thấy: cùng phạm vi nhóm và `$smart`, phạm vi bearer key và người dùng, Tool Policies, và các tham số ẩn đã bị loại khỏi schema. `annotations` (gửi mặc định) và `outputSchema` chỉ xuất hiện khi `SMART_ROUTING_TOOL_DEFINITION_FIELDS` (Settings → Smart Routing → Search Results) bao gồm chúng.
+  - Công cụ không tồn tại, nằm ngoài phạm vi của người gọi hoặc bị Tool Policy từ chối sẽ bị reject với một `Error` có `name` là `unknown_tool`; ba trường hợp này không được phân biệt. Công cụ tích hợp sẵn của hub và meta-tool bị reject với `unauthorized`.
+  - Hàm này chỉ đọc metadata: không tính vào `maxToolCalls`, hoạt động giống hệt trong `execute_code_read`, và xuất hiện trong `toolCalls` với tên `describe_tool`.
+
+  ```javascript
+  const [hit] = (await tools.search('list repository issues', { limit: 1 })).tools;
+  const { inputSchema, signature } = await tools.describe(hit.name);
+  console.log(signature); // await tools.call("github-list_issues", args: { owner: string; repo: string }): Promise<unknown>
+  return await tools.call(hit.name, { owner: 'samanhappy', repo: 'mcphub' });
+  ```
 - `tools.call(toolName, args?, { timeoutMs? })`: Gọi một công cụ đã được ủy quyền thông qua đường `$smart call_tool` của MCPHub.
   - Nếu công cụ upstream trả về `isError: true`, `tools.call` sẽ ném một `Error` của JavaScript.
   - Mỗi lệnh gọi có thời hạn riêng. `timeoutMs` mặc định là phần còn lại của ngân sách thời gian thực (wall-clock) của lượt chạy, trừ đi một khoảng dự phòng nhỏ, và không bao giờ được vượt quá ngân sách đó. Lệnh gọi hết hạn sẽ bị reject với một `Error` có `name` là `tool_timeout`; script có thể bắt lỗi này để tiếp tục làm việc trong thời gian còn lại. Trong `execute_code_read`, thời hạn cũng bao gồm bước kiểm tra metadata chỉ đọc, và lệnh gọi có thời hạn trôi qua trong bước kiểm tra đó sẽ không bao giờ được gửi đi. Request upstream đã được gửi đi sẽ không bị hủy; kết quả của nó bị bỏ đi.
@@ -68,7 +79,7 @@ return failing;
 
 - **QuickJS-NG WebAssembly trong `worker_threads`:** Mã của khách được thực thi bên trong QuickJS-NG biên dịch sang WebAssembly (`quickjs-emscripten`), cô lập khỏi Node.js và chạy ngoài event loop chính.
 - **Không có quyền mặc định nào:** Sandbox không truy cập được `fetch`, socket mạng, hệ thống tệp (`fs`), `process`, biến môi trường, `require`/`import` hay bộ đếm thời gian. Thông tin xác thực không bao giờ đi vào sandbox.
-- **Không thêm bề mặt phân quyền mới:** Mỗi `tools.call()` được chuyển ngược về luồng chính trong request và ngữ cảnh người dùng hiện tại của người gọi, áp dụng quyền hiển thị nhóm, các mục loại trừ của bearer key và phạm vi của key cá nhân, runtime theo người dùng, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, tham số ẩn, File Staging, ghi nhật ký hoạt động, đồng thời từ chối các công cụ tích hợp sẵn của hub (`mcphub_file_*`) và các lệnh gọi meta-tool đệ quy.
+- **Không thêm bề mặt phân quyền mới:** Mỗi `tools.call()` và `tools.describe()` được chuyển ngược về luồng chính trong request và ngữ cảnh người dùng hiện tại của người gọi, áp dụng quyền hiển thị nhóm, các mục loại trừ của bearer key và phạm vi của key cá nhân, runtime theo người dùng, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, tham số ẩn, File Staging, ghi nhật ký hoạt động, đồng thời từ chối các công cụ tích hợp sẵn của hub (`mcphub_file_*`) và các lệnh gọi meta-tool đệ quy.
 - **Nén kết quả trung gian và kết quả cuối:** Khi bật Tool Result Compression, các payload trung gian của `tools.call()` được giữ nguyên không nén (giới hạn bởi `maxToolResultBytes`) để script phân tích JSON đáng tin cậy, còn đầu ra cuối của `execute_code` được nén một lần trước khi trả về cho mô hình.
 - **Elicitation và Sampling:** Các yêu cầu elicitation từ upstream bị từ chối với `elicitation_unsupported` trong khi script đang chạy.
 
@@ -98,6 +109,7 @@ Khi thực thi thất bại, `execute_code` trả về `isError: true` cùng pay
 - `syntax_error` / `runtime_error` — JavaScript không hợp lệ hoặc có ngoại lệ không được bắt.
 - `timeout` / `cpu_timeout` — Vượt thời gian chờ tổng hoặc ngân sách CPU JS (worker bị dừng).
 - `tool_timeout` — Một lệnh `tools.call()` vượt quá thời hạn riêng của nó. Script có thể bắt lỗi này và tiếp tục, nên lỗi chỉ kết thúc lượt chạy khi không có gì xử lý nó.
+- `unknown_tool` — `tools.describe()` được hỏi về một công cụ không tồn tại hoặc người gọi không được dùng. Script có thể bắt lỗi này và tiếp tục.
 - `memory_limit` — Vượt giới hạn heap của QuickJS.
 - `call_budget_exceeded` — Script vượt quá `maxToolCalls`.
 - `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload vượt quá giới hạn byte đã cấu hình.
