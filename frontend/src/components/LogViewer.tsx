@@ -9,6 +9,7 @@ interface LogViewerProps {
   logs: LogEntry[];
   isLoading?: boolean;
   error?: Error | null;
+  // Omit to hide the Clear button.
   onClear?: () => void;
   // The upstream server the logs are filtered to, if any.
   serverName?: string;
@@ -145,15 +146,17 @@ const LogViewer: React.FC<LogViewerProps> = ({
               {t('logs.autoScroll')}
             </label>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onClear}
-            className='btn-secondary'
-            disabled={isLoading || logs.length === 0}
-          >
-            {t('logs.clearLogs')}
-          </Button>
+          {onClear && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onClear}
+              className='btn-secondary'
+              disabled={isLoading || logs.length === 0}
+            >
+              {t('logs.clearLogs')}
+            </Button>
+          )}
         </div>
       </div>
 

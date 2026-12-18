@@ -72,7 +72,8 @@ const LogsPage: React.FC = () => {
           logs={logs}
           isLoading={loading}
           error={error}
-          onClear={clearLogs}
+          // DELETE /logs clears every server's history, so it is only offered unfiltered.
+          onClear={selectedServer ? undefined : clearLogs}
           serverName={selectedServer || undefined}
           onSelectServer={selectServer}
         />
