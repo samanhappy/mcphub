@@ -10,9 +10,28 @@ const sensitiveHeaders = new Set([
   'x-api-key',
 ]);
 
-export const isSafePassthroughHeader = (name: string): boolean => {
-  const normalized = name.trim().toLowerCase();
+/**
+ * Parse a passthrough entry. Either a plain header name ("X-Tenant") or a
+ * mapping "Source -> Target" that forwards the Source value under the Target name.
+ */
+export const parsePassthroughHeader = (entry: string): { source: string; target: string } => {
+  const [source, ...rest] = entry.split('->');
+  const target = rest.join('->').trim();
+  const trimmedSource = source.trim();
+  return { source: trimmedSource, target: rest.length > 0 ? target : trimmedSource };
+};
+
+export const isSafePassthroughHeader = (entry: string): boolean => {
+  const { source, target } = parsePassthroughHeader(entry);
   const systemConfig = getCachedSystemConfig();
+  if (
+    !target ||
+    target.toLowerCase() === resolveBearerAuthHeaderName(systemConfig).toLowerCase() ||
+    target.toLowerCase() === resolveForwardAuthTokenHeaderName(systemConfig)?.toLowerCase()
+  ) {
+    return false;
+  }
+  const normalized = source.toLowerCase();
   // Hosted mode always accepts Authorization as a platform credential.
   const allowAuthorization =
     systemConfig?.routing?.allowAuthorizationPassthrough === true && !isHostedModeEnabled();

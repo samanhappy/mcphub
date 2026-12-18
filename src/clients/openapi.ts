@@ -1,4 +1,4 @@
-import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import { isSafePassthroughHeader, parsePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { AxiosHeaders } from 'axios';
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
@@ -857,9 +857,10 @@ export class OpenAPIClient {
 
       // Add passthrough headers based on configuration
       if (passthroughHeaders && this.config.openapi?.passthroughHeaders) {
-        for (const headerName of this.config.openapi.passthroughHeaders) {
-          if (isSafePassthroughHeader(headerName) && passthroughHeaders[headerName]) {
-            allHeaders[headerName] = passthroughHeaders[headerName];
+        for (const entry of this.config.openapi.passthroughHeaders) {
+          const { source, target } = parsePassthroughHeader(entry);
+          if (isSafePassthroughHeader(entry) && passthroughHeaders[source]) {
+            allHeaders[target] = passthroughHeaders[source];
           }
         }
       }

@@ -1,4 +1,7 @@
-import { isSafePassthroughHeader } from '../../src/utils/passthroughHeaders.js';
+import {
+  isSafePassthroughHeader,
+  parsePassthroughHeader,
+} from '../../src/utils/passthroughHeaders.js';
 import { getCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
 import { isHostedModeEnabled } from '../../src/services/hostedMode.js';
 
@@ -72,5 +75,40 @@ describe('forward-auth token header passthrough policy', () => {
     process.env.FORWARD_AUTH_TOKEN_HEADER = 'X-Gateway-Jwt';
     expect(isSafePassthroughHeader('X-Gateway-Jwt')).toBe(false);
     expect(isSafePassthroughHeader('X-Other')).toBe(true);
+  });
+});
+
+describe('passthrough header renaming', () => {
+  beforeEach(() => {
+    jest.mocked(isHostedModeEnabled).mockReturnValue(false);
+    jest.mocked(getCachedSystemConfig).mockReturnValue({
+      routing: { bearerAuthHeaderName: 'X-Hub-Key', allowAuthorizationPassthrough: true },
+    });
+  });
+
+  it('parses plain names and mappings', () => {
+    expect(parsePassthroughHeader('X-Tenant')).toEqual({ source: 'X-Tenant', target: 'X-Tenant' });
+    expect(parsePassthroughHeader('Authorization -> OAI-Sites-Authorization')).toEqual({
+      source: 'Authorization',
+      target: 'OAI-Sites-Authorization',
+    });
+  });
+
+  it('allows a mapping whose source passes the existing policy', () => {
+    expect(isSafePassthroughHeader('Authorization -> OAI-Sites-Authorization')).toBe(true);
+    expect(isSafePassthroughHeader('X-Tenant -> X-Org')).toBe(true);
+  });
+
+  it('applies the sensitive-header policy to the source', () => {
+    expect(isSafePassthroughHeader('Cookie -> X-Session')).toBe(false);
+    jest.mocked(getCachedSystemConfig).mockReturnValue({
+      routing: { bearerAuthHeaderName: 'X-Hub-Key' },
+    });
+    expect(isSafePassthroughHeader('Authorization -> OAI-Sites-Authorization')).toBe(false);
+  });
+
+  it('rejects a target that is the hub auth header or empty', () => {
+    expect(isSafePassthroughHeader('X-Tenant -> X-Hub-Key')).toBe(false);
+    expect(isSafePassthroughHeader('X-Tenant ->')).toBe(false);
   });
 });

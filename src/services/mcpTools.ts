@@ -24,7 +24,7 @@ import {
   resolveNameFromGroup,
 } from '../utils/mcpRouteNames.js';
 import { projectGroupToolName, assertValidGroupToolNames } from '../utils/groupToolNames.js';
-import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import { isSafePassthroughHeader, parsePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { isRequestScopedTarget, requiresRequestCredentials } from './requestScopedRuntime.js';
@@ -1105,8 +1105,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
           if (requestHeaders && targetServerInfo.config?.openapi?.passthroughHeaders) {
             passthroughHeaders = {};
-            for (const headerName of targetServerInfo.config.openapi.passthroughHeaders) {
-              if (!isSafePassthroughHeader(headerName)) continue;
+            for (const entry of targetServerInfo.config.openapi.passthroughHeaders) {
+              if (!isSafePassthroughHeader(entry)) continue;
+              const headerName = parsePassthroughHeader(entry).source;
               // Handle different header name cases (Express normalizes headers to lowercase)
               const headerValue =
                 requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
@@ -1205,8 +1206,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
           if (requestHeaders && targetServerInfo.config?.graphql?.passthroughHeaders) {
             passthroughHeaders = {};
-            for (const headerName of targetServerInfo.config.graphql.passthroughHeaders) {
-              if (!isSafePassthroughHeader(headerName)) continue;
+            for (const entry of targetServerInfo.config.graphql.passthroughHeaders) {
+              if (!isSafePassthroughHeader(entry)) continue;
+              const headerName = parsePassthroughHeader(entry).source;
               const headerValue =
                 requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
               if (headerValue) {
@@ -1463,8 +1465,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
         if (requestHeaders && serverInfo.config?.openapi?.passthroughHeaders) {
           passthroughHeaders = {};
-          for (const headerName of serverInfo.config.openapi.passthroughHeaders) {
-            if (!isSafePassthroughHeader(headerName)) continue;
+          for (const entry of serverInfo.config.openapi.passthroughHeaders) {
+            if (!isSafePassthroughHeader(entry)) continue;
+            const headerName = parsePassthroughHeader(entry).source;
             // Handle different header name cases (Express normalizes headers to lowercase)
             const headerValue =
               requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
@@ -1561,8 +1564,9 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
         if (requestHeaders && serverInfo.config?.graphql?.passthroughHeaders) {
           passthroughHeaders = {};
-          for (const headerName of serverInfo.config.graphql.passthroughHeaders) {
-            if (!isSafePassthroughHeader(headerName)) continue;
+          for (const entry of serverInfo.config.graphql.passthroughHeaders) {
+            if (!isSafePassthroughHeader(entry)) continue;
+            const headerName = parsePassthroughHeader(entry).source;
             const headerValue =
               requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
             if (headerValue) {

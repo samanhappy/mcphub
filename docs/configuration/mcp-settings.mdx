@@ -103,7 +103,7 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 | ----- | ---- | -------- | ----------- |
 | `url` | string | yes | Upstream endpoint URL. |
 | `headers` | object | no | Static headers sent on every request. |
-| `passthroughHeaders` | string[] | no | Inbound HTTP header names to forward from the caller to the upstream server. |
+| `passthroughHeaders` | string[] | no | Inbound HTTP header names to forward from the caller to the upstream server. An entry may be `Source -> Target` to forward the value under a different name, e.g. `Authorization -> OAI-Sites-Authorization`. |
 
 ### `type: "openapi"`
 
@@ -113,7 +113,7 @@ A server entry has the shape `"<server-name>": ServerConfig`. The relevant field
 | `openapi.schema` | object | one of `url`/`schema` | Inline OpenAPI document. |
 | `openapi.specSecurity` | object | no | Authentication for the spec download. Omit to reuse API authentication, or set `{ "type": "none" }` for a public spec. |
 | `headers` | object | no | Static headers applied to outbound calls. A spec download with `specSecurity.type: "none"` skips these headers. |
-| `openapi.passthroughHeaders` | string[] | no | Headers to forward from the caller. |
+| `openapi.passthroughHeaders` | string[] | no | Headers to forward from the caller. Also accepts `Source -> Target` entries. |
 
 The authoritative definition of every field is the `ServerConfig` type in [src/types/index.ts](src/types/index.ts) — consult it if you need behavior not described here.
 
@@ -154,7 +154,7 @@ Exposes a fixed set of predefined GraphQL **query** operations as MCP tools ([#1
 | `graphql.root` | string | with any `path` | Directory boundary for `schemaPath` and operation paths. A path resolving outside it — through `..` or a symlink — is rejected. |
 | `graphql.operations` | object[] | yes | Predefined operations. Each entry sets exactly one of `document` (inline) or `path` (file inside `graphql.root`), plus an optional `description`. |
 | `graphql.security` | object | no | Endpoint authentication: `none`, `apiKey`, `http`, `oauth2`, or `openIdConnect`. Same shape as `openapi.security`. |
-| `graphql.passthroughHeaders` | string[] | no | Headers to forward from the caller. Admin-only. |
+| `graphql.passthroughHeaders` | string[] | no | Headers to forward from the caller. Also accepts `Source -> Target` entries. Admin-only. |
 | `headers` | object | no | Static headers applied to outbound calls. |
 
 Every operation must be a named query; mutations and subscriptions are rejected. The operation name becomes the tool name, and `graphql.operations[].description` overrides the generated description. Variable types, nullability, and defaults are derived from the operation and the schema: a nullable variable becomes `anyOf: [T, { "type": "null" }]`, enums and input objects are inlined so the tool schema needs no `$ref` resolution, and an input type with no JSON Schema representation fails the server with `Unsupported input type '<name>'`. A custom scalar has no JSON Schema representation, so it accepts any value and produces a warning. A recursive input type cannot be expanded finitely, so the recursive member becomes an unconstrained schema that accepts any value.

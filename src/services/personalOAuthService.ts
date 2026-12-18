@@ -10,6 +10,7 @@ import {
 } from './credentialBindingService.js';
 import { authorizationService } from './authorizationService.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
+import { parsePassthroughHeader } from '../utils/passthroughHeaders.js';
 import type { ServerConfig } from '../types/index.js';
 import type { OAuthSettingsContext, ServerConfigWithOAuth } from './oauthSettingsStore.js';
 
@@ -163,7 +164,10 @@ export class PersonalOAuthContext {
       ...config,
       oauth,
       passthroughHeaders: config.passthroughHeaders?.filter(
-        (name) => name.toLowerCase() !== 'authorization',
+        (name) => {
+        const { source, target } = parsePassthroughHeader(name);
+        return source.toLowerCase() !== 'authorization' && target.toLowerCase() !== 'authorization';
+      },
       ),
     };
   }
