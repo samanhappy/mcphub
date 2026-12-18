@@ -84,8 +84,10 @@ describe('per tool call forwarding', () => {
     enableToolCallElicitation(client);
     jest.spyOn(client, 'getProtocolEra').mockReturnValue(era);
     const handler = (client as any)._requestHandlers.get('elicitation/create');
-    const ask = () => handler(question, { mcpReq: { signal: new AbortController().signal } });
-    return { client, ask };
+    const askWith = (params: object) =>
+      handler({ ...question, params }, { mcpReq: { signal: new AbortController().signal } });
+    const ask = () => askWith(question.params);
+    return { client, ask, askWith };
   };
   const context = () => ({
     signal: new AbortController().signal,
@@ -138,6 +140,42 @@ describe('per tool call forwarding', () => {
       server,
     );
     expect.assertions(2);
+  });
+
+  test.each([{ form: {} }, { form: {}, url: {} }])(
+    'refuses a URL question that was never advertised when the session declares %j',
+    async (elicitation) => {
+      const { client, askWith } = perCall('modern');
+      const caller = context();
+      const call = withElicitation(
+        client,
+        caller as any,
+        {},
+        () =>
+          askWith({ mode: 'url', message: 'ok?', url: 'https://example.com', elicitationId: '1' }),
+        downstream(elicitation),
+      );
+      await expect(call).rejects.toMatchObject({
+        code: -32602,
+        message: expect.stringContaining('URL-mode'),
+      });
+      expect(caller.send).not.toHaveBeenCalled();
+    },
+  );
+
+  test('treats a question without a mode as a form', async () => {
+    const { client, askWith } = perCall('modern');
+    const caller = context();
+    const { mode: _mode, ...params } = question.params;
+    const call = withElicitation(
+      client,
+      caller as any,
+      {},
+      () => askWith(params),
+      downstream({ form: {} }),
+    );
+    await expect(call).resolves.toMatchObject({ action: 'accept' });
+    expect(caller.send).toHaveBeenCalledTimes(1);
   });
 
   test('does not pass on the error code a session answers with', async () => {

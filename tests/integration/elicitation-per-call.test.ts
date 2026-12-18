@@ -169,6 +169,22 @@ const startModernUpstream = () => {
           tenant: req.headers['x-tenant'] as string | undefined,
         });
       }
+      const args = body?.method === 'tools/call' ? body.params.arguments : undefined;
+      if (args?.ignoreCapabilities) {
+        // Written by hand: the SDK server refuses to ask for what the client did not declare.
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: {
+              resultType: 'input_required',
+              requestState: '1',
+              inputRequests: { approval: approval(args.mode, args.message) },
+            },
+          }),
+        );
+        return;
+      }
       await handler(req, res, body);
     }),
   );
@@ -599,6 +615,35 @@ test.each([
   expect(text(result)).toContain('do not declare the required capability');
   expect(callCapabilities()).toHaveLength(1);
   expect(callCapabilities()[0].elicitation).toBeUndefined();
+});
+
+test.each([{ form: {} }, { form: {}, url: {} }])(
+  'refuses a URL question from an upstream that ignores capabilities when the session declares %j',
+  async (elicitation) => {
+    const client = await connect(elicitation);
+    const user = hold(client);
+    const result = await ask(client, 'shared', 'open', { mode: 'url', ignoreCapabilities: true });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('does not support URL-mode elicitation');
+    expect(user.asked).toEqual([]);
+  },
+);
+
+test('forwards a form question from that same upstream', async () => {
+  const client = await connect({ form: {} });
+  const user = hold(client);
+  const abort = new AbortController();
+  const call = ask(
+    client,
+    'shared',
+    'raw form',
+    { mode: 'form', ignoreCapabilities: true },
+    abort.signal,
+  );
+  const ended = expect(call).rejects.toThrow();
+  await user.until('raw form'); // It would ask forever, so stop after the first question.
+  abort.abort();
+  await ended;
 });
 
 test('never asks for a mode other than form', async () => {

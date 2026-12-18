@@ -123,6 +123,7 @@ const toolCalls = new AsyncLocalStorage<{ context: CallContext; options: Request
  * had no elicitation support.
  */
 export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
+  // Form only: the SDK rejects a URL question with InvalidParams before the handler below runs.
   client.registerCapabilities({ elicitation: { form: {} } });
   client.canElicit = () => toolCalls.getStore() !== undefined;
   client.setRequestHandler('elicitation/create', async (request, extra) => {
