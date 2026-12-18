@@ -18,7 +18,7 @@ import { Card, Cards } from 'mintlify';
 
 - **端点**: `/api/system-config`
 - **方法**: `PUT`
-- **正文**: 一个 JSON 对象，包含以下一个或多个顶级键：`routing`、`install`、`smartRouting`、`toolResultCompression`、`mcpRouter`。
+- **正文**: 一个 JSON 对象，包含以下一个或多个顶级键：`routing`、`install`、`smartRouting`、`toolResultCompression`。
 
 #### 路由配置 (`routing`)
 
@@ -54,13 +54,6 @@ import { Card, Cards } from 'mintlify';
 - `strategy` (string): 压缩策略。允许值：`auto`、`json`、`log`、`search`、`diff`、`text`。默认值：`auto`。
 
 压缩只作用于成功的工具响应。`isError: true` 的响应和非文本内容块会原样返回。活动日志会在压缩前记录上游原始输出。
-
-#### MCP 路由器配置 (`mcpRouter`)
-
-- `apiKey` (string): MCP 路由器服务的 API 密钥。
-- `referer` (string): 用于 MCP 路由器请求的 referer 头。
-- `title` (string): 在 MCP 路由器上显示的此实例的标题。
-- `baseUrl` (string): MCP 路由器 API 的基础 URL。
 
 - **请求示例**:
   ```json

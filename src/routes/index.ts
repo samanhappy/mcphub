@@ -106,17 +106,6 @@ import {
   getHostedMarketCatalog,
 } from '../controllers/marketController.js';
 import {
-  getAllCloudServers,
-  getCloudServer,
-  getAllCloudCategories,
-  getAllCloudTags,
-  searchCloudServersByQuery,
-  getCloudServersByCategory,
-  getCloudServersByTag,
-  getCloudServerToolsList,
-  callCloudTool,
-} from '../controllers/cloudController.js';
-import {
   getAllRegistryServers,
   getRegistryServerVersions,
   getRegistryServerVersion,
@@ -263,11 +252,13 @@ import {
 import {
   deleteHostedSkill,
   discoverHostedSkills,
+  getHostedSkillRevision,
   getHostedSkillShareCandidates,
   importHostedSkill,
   listHostedSkillRevisions,
   listHostedSkills,
   previewHostedSkillFile,
+  previewHostedSkillRevisionFile,
   publishHostedSkill,
   requireSkillImportAllowed,
   restoreHostedSkillRevision,
@@ -995,6 +986,16 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
     listHostedSkillRevisions,
   );
+  authenticatedRouter.get(
+    '/skills/:id/revisions/:revision',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    getHostedSkillRevision,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/revisions/:revision/file',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    previewHostedSkillRevisionFile,
+  );
   authenticatedRouter.post(
     '/skills/:id/revisions/:revision/restore',
     requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
@@ -1069,53 +1070,6 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/market/tags/:tag',
     requireManagementPermission('market.read'),
     getMarketServersByTag,
-  );
-
-  // Cloud Market routes
-  authenticatedRouter.get(
-    '/cloud/servers',
-    requireManagementPermission('cloud.read'),
-    getAllCloudServers,
-  );
-  authenticatedRouter.get(
-    '/cloud/servers/search',
-    requireManagementPermission('cloud.read'),
-    searchCloudServersByQuery,
-  );
-  authenticatedRouter.get(
-    '/cloud/servers/:name',
-    requireManagementPermission('cloud.read'),
-    getCloudServer,
-  );
-  authenticatedRouter.get(
-    '/cloud/categories',
-    requireManagementPermission('cloud.read'),
-    getAllCloudCategories,
-  );
-  authenticatedRouter.get(
-    '/cloud/categories/:category',
-    requireManagementPermission('cloud.read'),
-    getCloudServersByCategory,
-  );
-  authenticatedRouter.get(
-    '/cloud/tags',
-    requireManagementPermission('cloud.read'),
-    getAllCloudTags,
-  );
-  authenticatedRouter.get(
-    '/cloud/tags/:tag',
-    requireManagementPermission('cloud.read'),
-    getCloudServersByTag,
-  );
-  authenticatedRouter.get(
-    '/cloud/servers/:serverName/tools',
-    requireManagementPermission('cloud.read'),
-    getCloudServerToolsList,
-  );
-  authenticatedRouter.post(
-    '/cloud/servers/:serverName/tools/:toolName/call',
-    requireManagementPermission('cloud.tool.invoke'),
-    callCloudTool,
   );
 
   // Registry routes (proxy to official MCP registry)

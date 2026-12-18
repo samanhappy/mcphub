@@ -5,8 +5,18 @@ import {
   upstreamListOwner,
   type UpstreamList,
 } from '../services/upstreamListRefresh.js';
-import { invalidateListFreshness, recordListFreshness } from '../utils/listFreshness.js';
-import { Client, type ConnectOptions, type Tool } from './mcpSdkClient.js';
+import {
+  invalidateListFreshness,
+  OMITTED_TTL_FALLBACK_MS,
+  recordListFreshness,
+} from '../utils/listFreshness.js';
+import {
+  Client,
+  type ConnectOptions,
+  type RequestOptions,
+  type ResultTypeMap,
+  type Tool,
+} from './mcpSdkClient.js';
 import { LEGACY_PROTOCOL_VERSIONS, isEraNegotiationFailure } from '../utils/mcpProtocol.js';
 
 const CLIENT_CAPABILITIES_META_KEY = 'io.modelcontextprotocol/clientCapabilities';
@@ -17,6 +27,12 @@ const MODERN_CACHEABLE_METHODS = new Set([
   'resources/list',
   'resources/templates/list',
   'resources/read',
+]);
+const MODERN_LIST_METHODS = new Set([
+  'tools/list',
+  'prompts/list',
+  'resources/list',
+  'resources/templates/list',
 ]);
 const MAX_PENDING_CACHEABLE_IDS = 1024;
 
@@ -71,6 +87,12 @@ const stripElicitationCapability = <T>(message: T): T => {
   return meta ? ({ ...message, params: { ...params, _meta: meta } } as T) : message;
 };
 
+const getRequestMethod = (message: unknown): string | undefined => {
+  if (!isPlainObject(message)) return undefined;
+  const { method } = message;
+  return typeof method === 'string' ? method : undefined;
+};
+
 /** Keep v1's output validation and discover all upstream pages while using SDK v2. */
 export class LegacyMcpClient extends Client {
   readonly [upstreamListOwner] = {};
@@ -78,6 +100,9 @@ export class LegacyMcpClient extends Client {
   private readonly listSnapshots = new Map<string, object>();
   private readonly listedTools = new Map<string, Tool>();
   private readonly pendingCacheableIds = new Set<string | number>();
+  private readonly pendingListIds = new Set<string | number>();
+  private readonly omittedTtlIds = new Set<string | number>();
+  private capturedRequestId?: string | number;
   private detachCacheHintAdapter?: () => void;
 
   /**
@@ -105,6 +130,24 @@ export class LegacyMcpClient extends Client {
     this.pendingCacheableIds.add(id);
   }
 
+  private trackPendingListId(id: string | number): void {
+    this.pendingListIds.delete(id);
+    if (this.pendingListIds.size >= MAX_PENDING_CACHEABLE_IDS) {
+      const oldest = this.pendingListIds.values().next().value;
+      if (oldest !== undefined) this.pendingListIds.delete(oldest);
+    }
+    this.pendingListIds.add(id);
+  }
+
+  private recordOmittedTtlId(id: string | number): void {
+    this.omittedTtlIds.delete(id);
+    if (this.omittedTtlIds.size >= MAX_PENDING_CACHEABLE_IDS) {
+      const oldest = this.omittedTtlIds.values().next().value;
+      if (oldest !== undefined) this.omittedTtlIds.delete(oldest);
+    }
+    this.omittedTtlIds.add(id);
+  }
+
   // Some early 2026-07-28 upstreams (e.g. rmcp <3.8 hand-written resource handlers)
   // emit complete cacheable results without SEP-2549 ttlMs/cacheScope hints.
   // Default only omitted fields conservatively to immediately-stale private,
@@ -113,6 +156,7 @@ export class LegacyMcpClient extends Client {
     if (!isPlainObject(message)) return message;
     const { id } = message;
     if (typeof id !== 'string' && typeof id !== 'number') return message;
+    const isListResponse = this.pendingListIds.delete(id);
     if (!this.pendingCacheableIds.delete(id)) return message;
     if (this.getProtocolEra() !== 'modern') return message;
 
@@ -122,6 +166,7 @@ export class LegacyMcpClient extends Client {
     const missingTtl = result.ttlMs === undefined;
     const missingScope = result.cacheScope === undefined;
     if (!missingTtl && !missingScope) return message;
+    if (missingTtl && isListResponse) this.recordOmittedTtlId(id);
 
     return {
       ...message,
@@ -214,17 +259,30 @@ export class LegacyMcpClient extends Client {
 
     const wrappedSend: TransportLike['send'] = (message, sendOptions) => {
       const trackedId = getCacheableRequestId(message);
-      if (trackedId !== undefined) this.trackCacheableRequestId(trackedId);
+      if (trackedId !== undefined) {
+        this.trackCacheableRequestId(trackedId);
+        const method = getRequestMethod(message);
+        if (method !== undefined && MODERN_LIST_METHODS.has(method)) {
+          this.trackPendingListId(trackedId);
+        }
+        this.capturedRequestId = trackedId;
+      }
       try {
         const pending = previousSend.call(transport, message, sendOptions);
         if (trackedId !== undefined) {
           pending.catch(() => {
             this.pendingCacheableIds.delete(trackedId);
+            this.pendingListIds.delete(trackedId);
+            this.omittedTtlIds.delete(trackedId);
           });
         }
         return pending;
       } catch (error) {
-        if (trackedId !== undefined) this.pendingCacheableIds.delete(trackedId);
+        if (trackedId !== undefined) {
+          this.pendingCacheableIds.delete(trackedId);
+          this.pendingListIds.delete(trackedId);
+          this.omittedTtlIds.delete(trackedId);
+        }
         throw error;
       }
     };
@@ -260,6 +318,9 @@ export class LegacyMcpClient extends Client {
     };
     const wrappedOnClose: NonNullable<TransportLike['onclose']> = () => {
       this.pendingCacheableIds.clear();
+      this.pendingListIds.clear();
+      this.omittedTtlIds.clear();
+      this.capturedRequestId = undefined;
       closeEventStreams();
       previousOnClose?.();
     };
@@ -271,6 +332,9 @@ export class LegacyMcpClient extends Client {
     this.detachCacheHintAdapter = () => {
       closeEventStreams();
       this.pendingCacheableIds.clear();
+      this.pendingListIds.clear();
+      this.omittedTtlIds.clear();
+      this.capturedRequestId = undefined;
       if (transport.send === wrappedSend) {
         if (hadOwnSend) transport.send = previousSend;
         else delete (transport as Partial<TransportLike>).send;
@@ -311,9 +375,29 @@ export class LegacyMcpClient extends Client {
     }
   }
 
+  private async requestListPage<
+    M extends 'tools/list' | 'prompts/list' | 'resources/list' | 'resources/templates/list',
+  >(
+    request: { method: M; params?: Record<string, unknown> },
+    options?: RequestOptions,
+  ): Promise<{ result: ResultTypeMap[M]; omittedTtl: boolean }> {
+    this.capturedRequestId = undefined;
+    const pending = this.request(request, options);
+    const requestId = this.capturedRequestId;
+    this.capturedRequestId = undefined;
+    try {
+      const result = await pending;
+      const omittedTtl = requestId !== undefined && this.omittedTtlIds.delete(requestId);
+      return { result, omittedTtl };
+    } catch (error) {
+      if (requestId !== undefined) this.omittedTtlIds.delete(requestId);
+      throw error;
+    }
+  }
+
   private async freshList<T extends { ttlMs?: number; nextCursor?: string }>(
     key: UpstreamList,
-    fetch: (cursor?: string) => Promise<T>,
+    fetch: (cursor?: string) => Promise<{ result: T; omittedTtl: boolean }>,
     snapshot: (result: T) => unknown[],
   ): Promise<T> {
     const version = (this.listVersions.get(key) ?? 0) + 1;
@@ -322,7 +406,8 @@ export class LegacyMcpClient extends Client {
     if (previous) invalidateListFreshness(previous);
     const startedAt = performance.now();
     recordUpstreamList(this, key, undefined, startedAt);
-    const result = await fetch();
+    const firstPage = await fetch();
+    const { result, omittedTtl: firstPageOmittedTtl } = firstPage;
     const items = snapshot(result);
     const seen = new Set<string>();
     let cursor = result.nextCursor;
@@ -333,7 +418,7 @@ export class LegacyMcpClient extends Client {
         );
       }
       seen.add(cursor);
-      const page = await fetch(cursor);
+      const { result: page } = await fetch(cursor);
       items.push(...snapshot(page));
       cursor = page.nextCursor;
     }
@@ -343,9 +428,17 @@ export class LegacyMcpClient extends Client {
       result.ttlMs = undefined;
     }
     if (this.listVersions.get(key) === version) {
-      const ttl = result.nextCursor ? undefined : result.ttlMs;
-      recordListFreshness(items, ttl, startedAt);
-      recordUpstreamList(this, key, ttl, startedAt);
+      const upstreamTtl = result.nextCursor ? undefined : result.ttlMs;
+      const revalidationTtl =
+        result.nextCursor
+          ? undefined
+          : seen.size === 0 && firstPageOmittedTtl
+            ? OMITTED_TTL_FALLBACK_MS
+            : result.ttlMs;
+      // Downstream freshness stays conservative when the upstream omitted cache
+      // hints; the bounded fallback only drives internal upstream revalidation.
+      recordListFreshness(items, upstreamTtl, startedAt);
+      recordUpstreamList(this, key, revalidationTtl, startedAt);
       this.listSnapshots.set(key, items);
     }
     return result;
@@ -354,6 +447,9 @@ export class LegacyMcpClient extends Client {
   override async close(): Promise<void> {
     this.detachCacheHintAdapter?.();
     this.detachCacheHintAdapter = undefined;
+    this.omittedTtlIds.clear();
+    this.pendingListIds.clear();
+    this.capturedRequestId = undefined;
     clearUpstreamLists(this);
     for (const snapshot of this.listSnapshots.values()) invalidateListFreshness(snapshot);
     this.listSnapshots.clear();
@@ -365,7 +461,7 @@ export class LegacyMcpClient extends Client {
     const result = await this.freshList(
       'tools',
       (cursor) =>
-        this.request(
+        this.requestListPage(
           { method: 'tools/list', params: cursor === undefined ? params : { ...params, cursor } },
           options,
         ),
@@ -380,7 +476,7 @@ export class LegacyMcpClient extends Client {
     return this.freshList(
       'prompts',
       (cursor) =>
-        this.request(
+        this.requestListPage(
           { method: 'prompts/list', params: cursor === undefined ? params : { ...params, cursor } },
           options,
         ),
@@ -392,7 +488,7 @@ export class LegacyMcpClient extends Client {
     return this.freshList(
       'resources',
       (cursor) =>
-        this.request(
+        this.requestListPage(
           {
             method: 'resources/list',
             params: cursor === undefined ? params : { ...params, cursor },
@@ -409,7 +505,7 @@ export class LegacyMcpClient extends Client {
     return this.freshList(
       'templates',
       (cursor) =>
-        this.request(
+        this.requestListPage(
           {
             method: 'resources/templates/list',
             params: cursor === undefined ? params : { ...params, cursor },

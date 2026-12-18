@@ -6,6 +6,7 @@ import { Server } from '@/types';
 import ServerCard from '@/components/ServerCard';
 import AddServerForm from '@/components/AddServerForm';
 import EditServerForm from '@/components/EditServerForm';
+import type { ServerFormTab } from '@/utils/serverFormUi';
 import McpbUploadForm from '@/components/McpbUploadForm';
 import JSONImportForm from '@/components/JSONImportForm';
 import Pagination from '@/components/ui/Pagination';
@@ -65,6 +66,7 @@ const ServersPage: React.FC = () => {
   );
 
   const [editingServer, setEditingServer] = useState<Server | null>(null);
+  const [editingInitialTab, setEditingInitialTab] = useState<ServerFormTab | undefined>(undefined);
   const [duplicateServer, setDuplicateServer] = useState<Server | null>(null);
   const [duplicatingServer, setDuplicatingServer] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -143,13 +145,16 @@ const ServersPage: React.FC = () => {
   // sharing one counter would let a click in one flow discard the other's
   // in-flight response.
   const editRequestId = useRef(0); // bumped on every accepted click
-  const handleEditClick = async (server: Server) => {
+  const handleEditClick = async (server: Server, initialTab?: ServerFormTab) => {
     const requestId = ++editRequestId.current;
     const fullServerData = await handleServerEdit(server);
     // Drop a stale response: a newer click superseded this request, so
     // committing it would open the modal for the wrong server.
     if (requestId !== editRequestId.current) return;
-    if (fullServerData) setEditingServer(fullServerData);
+    if (fullServerData) {
+      setEditingInitialTab(initialTab);
+      setEditingServer(fullServerData);
+    }
   };
 
   // Duplicate pre-fills the add form, so it needs the same full stored
@@ -434,11 +439,16 @@ const ServersPage: React.FC = () => {
       {editingServer && (
         <EditServerForm
           server={editingServer}
+          initialTab={editingInitialTab}
           onEdit={() => {
             setEditingServer(null);
+            setEditingInitialTab(undefined);
             triggerRefresh();
           }}
-          onCancel={() => setEditingServer(null)}
+          onCancel={() => {
+            setEditingServer(null);
+            setEditingInitialTab(undefined);
+          }}
         />
       )}
       {showMcpbUpload && (

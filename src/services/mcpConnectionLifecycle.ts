@@ -10,6 +10,7 @@ import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../type
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
+import { bindServerLogContext } from '../utils/serverLogContext.js';
 import { setLongTimeout } from '../utils/longTimeout.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
@@ -246,7 +247,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     let spawnClient: { close?: () => unknown } | undefined;
     let spawnTransport: { close?: () => unknown; pid?: unknown } | undefined;
 
-    const spawnPromise = (async () => {
+    // Bound to the server: the first caller may be running for another one.
+    const spawnPromise = bindServerLogContext(serverInfo.name, async () => {
       // Load the config fresh from the DAO for the expanded transport config and
       // to read the server name. See #1029.
       const rawConfig = await getServerDao().findById(serverInfo.name);

@@ -23,6 +23,7 @@ import { validatePasswordStrength, isDefaultPassword } from '../utils/passwordVa
 import { getPackageVersion } from '../utils/version.js';
 import { logger } from '../utils/logger.js';
 import { getBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
+import { userAccessEvents } from '../services/userAccessEvents.js';
 import {
   extractSafeAuditErrorCode,
   recordLoginAuditEvent,
@@ -314,6 +315,8 @@ export const changePassword = async (req: Request, res: Response): Promise<void>
       res.status(500).json({ success: false, message: 'Failed to update password' });
       return;
     }
+
+    userAccessEvents.emit('sessionRevoked', username);
 
     res.json({ success: true, message: 'Password updated successfully' });
   } catch (error) {

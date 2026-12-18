@@ -19,6 +19,7 @@ MCPHub đọc các biến môi trường sau khi khởi động. Danh sách có 
 | `DEFAULT_REQUEST_TIMEOUT` | `60000` | Timeout request mặc định (ms) cho các request tới máy chủ MCP upstream khi máy chủ không đặt `options.timeout`. |
 | `INIT_TIMEOUT` | `300000` | Timeout khởi tạo (ms) dùng khi khởi động các máy chủ MCP upstream. |
 | `STARTUP_CONNECT_CONCURRENCY` | `0` | Số máy chủ upstream được phép kết nối cùng lúc khi khởi động. `0` (hoặc chưa đặt) kết nối tất cả song song. Với các bản triển khai có nhiều máy chủ `stdio`, giới hạn này giúp chúng không tranh nhau CPU, mạng và đĩa đến mức làm cạn `INIT_TIMEOUT`. Thời gian xếp hàng không tính vào timeout của máy chủ. |
+| `MCPHUB_SERVER_LOG_LIMIT` | `100` | Số mục nhật ký hub giữ cho mỗi máy chủ upstream, ngoài bộ đệm dùng chung 1000 mục, phục vụ `GET /api/logs?server=<name>`. Một máy chủ ghi nhiều nhật ký không thể đẩy các mục của máy chủ khác ra khỏi lịch sử của nó. Tất cả máy chủ cộng lại giữ tối đa 20.000 mục; vượt quá mức đó, các lịch sử dài nhất sẽ bỏ các mục cũ nhất trước. Lịch sử của một máy chủ bị xóa khi máy chủ đó bị xóa. `0` không giữ lịch sử theo máy chủ; khi đó bộ lọc tìm trong bộ đệm dùng chung. |
 | `READONLY` | `false` | Từ chối các request API bảng điều khiển có thay đổi dữ liệu. `GET` và `${basePath}/api/tools/*` vẫn được phép. |
 | `DISABLE_WEB` | `false` | Bỏ qua việc phục vụ bảng điều khiển đi kèm. Các route API và giao thức truyền tải MCP vẫn chạy. |
 | `TRUST_PROXY` | auto | Cài đặt `trust proxy` của Express. Chấp nhận `true`, `false`, số hop (`1`, `2`, …), hoặc các tên như `loopback,linklocal,uniquelocal`. `true` tin cậy một hop (giống `1`), không phải mọi proxy. Mặc định là `1` trong Docker/Kubernetes, ngoài ra là `false`. |
@@ -230,15 +231,6 @@ Smart Routing thực hiện tìm kiếm vector trên các công cụ upstream đ
 
   `Smart Routing → Enabled` và `DB URL` theo cùng thứ tự nhưng được giao diện phản ánh trực tiếp thay vì hiển thị cảnh báo — công tắc phản chiếu biến môi trường, và trường URL hiển thị một placeholder `${DB_URL}`.
 </Note>
-
-## MCPRouter (danh mục upstream, tùy chọn)
-
-| Biến | Mô tả |
-| --- | --- |
-| `MCPROUTER_API_KEY` | API key cho danh mục cloud MCPRouter. |
-| `MCPROUTER_API_BASE` | Ghi đè base URL của API (mặc định `https://api.mcprouter.to/v1`). |
-| `MCPROUTER_REFERER` | Header `Referer` tùy chọn gửi kèm các request MCPRouter. |
-| `MCPROUTER_TITLE` | Header `Title` tùy chọn gửi kèm các request MCPRouter. |
 
 ## Tool call guard (tùy chọn)
 

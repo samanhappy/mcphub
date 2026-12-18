@@ -50,7 +50,7 @@ MCPHub 在一个 Node.js 进程中运行 Express。入口 `src/index.ts` 将启�
 | `activityLoggingService.ts` | 在数据库模式下将请求和响应活动写入 `mcphub_activity`。 |
 | `logService.ts` | 维护进程内日志缓冲区，支持查询及 SSE 日志流。 |
 | `templateService.ts` | 导入和导出配置快照及分组模板。 |
-| `marketService.ts`、`cloudService.ts`、`registry.ts` | 为控制台提供目录数据。 |
+| `marketService.ts`、`registry.ts` | 为控制台提供目录数据。 |
 | `keepAliveService.ts` | 按配置定期向 SSE 上游发送保活请求。 |
 
 控制台市场默认通过需要认证的 `/api/market/catalog` 分页访问公共 MCPHub Registry，并从选中的条目读取安装方式。市场还提供 MCPM 和官方 MCP Registry 标签页。公共发现页面和 CLI 使用实例本地目录。

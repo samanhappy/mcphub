@@ -19,7 +19,7 @@
   <!-- Background (transparent) -->
   
   <!-- Text: MCPHub as one word -->
-  <text x="5" y="46" font-family="Arial, sans-serif" font-size="64" font-weight="bold" dominant-baseline="middle" text-anchor="start">
+  <text x="5" y="63" font-family="Arial, sans-serif" font-size="64" font-weight="bold" text-anchor="start">
     <tspan fill="url(#textGradient)">MCP</tspan><tspan fill="url(#hubGradient)">Hub</tspan>
   </text>
   
