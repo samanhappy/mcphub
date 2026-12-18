@@ -1,5 +1,6 @@
 import type { Tool } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import { withServerLogContext } from '../utils/serverLogContext.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import * as vectorSearchService from './vectorSearchService.js';
 
@@ -879,63 +880,11 @@ export class EmbeddingSyncScheduler {
     try {
       while (this.queue.length > 0) {
         const job = this.queue.shift()!;
-
-        // Skip stale non-cleanup jobs whose generation was superseded while waiting.
-        if (
-          job.type !== 'server-cleanup' &&
-          job.type !== 'tool-removal' &&
-          job.type !== 'index-clear' &&
-          job.generation < this.generation
-        ) {
-          logger.log('[EmbeddingScheduler] superseded', {
-            event: 'superseded',
-            jobId: job.id,
-            type: job.type,
-            ...('serverName' in job ? { serverName: job.serverName } : {}),
-            reason: 'stale-generation',
-            jobGeneration: job.generation,
-            generation: this.generation,
-          });
-          resolveWaiters(job.waiters);
-          continue;
-        }
-
-        this.activeJob = job;
-        const startedAt = Date.now();
-        logger.log('[EmbeddingScheduler] start', {
-          event: 'start',
-          jobId: job.id,
-          type: job.type,
-          ...('serverName' in job ? { serverName: job.serverName } : {}),
-          ...(job.type === 'full-resync' ? { reason: job.reason } : {}),
-          generation: job.generation,
-        });
-
-        try {
-          await this.executeJob(job);
-          logger.log('[EmbeddingScheduler] finish', {
-            event: 'finish',
-            jobId: job.id,
-            type: job.type,
-            ...('serverName' in job ? { serverName: job.serverName } : {}),
-            generation: job.generation,
-            durationMs: Date.now() - startedAt,
-          });
-          resolveWaiters(job.waiters);
-        } catch (error) {
-          logger.warn('[EMBED_SYNC_ERROR] [EmbeddingScheduler] fail', {
-            event: 'fail',
-            jobId: job.id,
-            type: job.type,
-            ...('serverName' in job ? { serverName: job.serverName } : {}),
-            generation: job.generation,
-            durationMs: Date.now() - startedAt,
-            error: summarizeErrorForLogging(error),
-          });
-          rejectWaiters(job.waiters, error);
-        } finally {
-          this.activeJob = null;
-        }
+        // Each job runs for its own server, not for whichever caller happened
+        // to schedule this drain.
+        await withServerLogContext('serverName' in job ? job.serverName : undefined, () =>
+          this.runJob(job),
+        );
       }
     } finally {
       this.draining = false;
@@ -948,6 +897,65 @@ export class EmbeddingSyncScheduler {
           resolve();
         }
       }
+    }
+  }
+
+  private async runJob(job: SchedulerJob): Promise<void> {
+    // Skip stale non-cleanup jobs whose generation was superseded while waiting.
+    if (
+      job.type !== 'server-cleanup' &&
+      job.type !== 'tool-removal' &&
+      job.type !== 'index-clear' &&
+      job.generation < this.generation
+    ) {
+      logger.log('[EmbeddingScheduler] superseded', {
+        event: 'superseded',
+        jobId: job.id,
+        type: job.type,
+        ...('serverName' in job ? { serverName: job.serverName } : {}),
+        reason: 'stale-generation',
+        jobGeneration: job.generation,
+        generation: this.generation,
+      });
+      resolveWaiters(job.waiters);
+      return;
+    }
+
+    this.activeJob = job;
+    const startedAt = Date.now();
+    logger.log('[EmbeddingScheduler] start', {
+      event: 'start',
+      jobId: job.id,
+      type: job.type,
+      ...('serverName' in job ? { serverName: job.serverName } : {}),
+      ...(job.type === 'full-resync' ? { reason: job.reason } : {}),
+      generation: job.generation,
+    });
+
+    try {
+      await this.executeJob(job);
+      logger.log('[EmbeddingScheduler] finish', {
+        event: 'finish',
+        jobId: job.id,
+        type: job.type,
+        ...('serverName' in job ? { serverName: job.serverName } : {}),
+        generation: job.generation,
+        durationMs: Date.now() - startedAt,
+      });
+      resolveWaiters(job.waiters);
+    } catch (error) {
+      logger.warn('[EMBED_SYNC_ERROR] [EmbeddingScheduler] fail', {
+        event: 'fail',
+        jobId: job.id,
+        type: job.type,
+        ...('serverName' in job ? { serverName: job.serverName } : {}),
+        generation: job.generation,
+        durationMs: Date.now() - startedAt,
+        error: summarizeErrorForLogging(error),
+      });
+      rejectWaiters(job.waiters, error);
+    } finally {
+      this.activeJob = null;
     }
   }
 
