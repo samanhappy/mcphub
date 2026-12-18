@@ -1403,6 +1403,8 @@
     "codeModeMaxLogBytes": "Maks. Günlük Boyutu (bayt)",
     "codeModeMaxToolResultBytes": "Maks. Ara Sonuç (bayt)",
     "codeModeMaxOutputBytes": "Maks. Son Çıktı (bayt)",
+    "codeModeMaxToolResultBytesDescription": "Korumalı alana girebilecek tek bir tools.call()/tools.search() sonucunun azami boyutu. Betiğin okuyabileceğini sınırlar, döndürebileceğini değil.",
+    "codeModeMaxOutputBytesDescription": "Bir betiğin modele döndürebileceği azami değer. Daha büyük bir dönüş değeri çalıştırmayı output_too_large hatasıyla başarısız kılar; döndürmeden önce filtreleyin.",
     "codeModeMaxConcurrentRuns": "Maks. Eşzamanlı Çalıştırma",
     "embeddingMaxTokens": "Maks. Embedding Token Sayısı",
     "embeddingMaxTokensDescription": "Embedding oluşturmadan önce metin kesme için maksimum token sayısı. Model varsayılanını otomatik olarak kullanmak için boş bırakın. Özel bir değer her zaman model varsayılanını geçersiz kılar. Yerel LLM sağlayıcıları kullanırken bu değeri manuel olarak ayarlamak, kesme hatalarını önlemek için özellikle yararlıdır.",

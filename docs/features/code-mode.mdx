@@ -80,15 +80,20 @@ Configure Code Mode in **Settings → Smart Routing** or via environment variabl
 | --- | --- | --- | --- |
 | Enable Code Mode | `SMART_ROUTING_CODE_MODE_ENABLED` | `false` | `true` / `false` |
 | Read-Only Variant | `SMART_ROUTING_CODE_MODE_READ_ONLY_ENABLED` | `true` | `true` / `false` |
-| Wall-Clock Timeout (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `30000` | `500–120000` |
+| Wall-Clock Timeout (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `90000` | `500–300000` |
 | JS CPU Timeout (ms) | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | Memory Cap (MB) | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
-| Max Tool Calls | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| Max Tool Calls | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
 | Max Source Size (bytes) | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | Max Log Size (bytes) | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | Max Intermediate Result (bytes) | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
-| Max Final Output (bytes) | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `65536` | `1024–1048576` |
-| Max Concurrent Runs | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `4` | `1–32` |
+| Max Final Output (bytes) | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `16384` | `1024–1048576` |
+| Max Concurrent Runs | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `8` | `1–32` |
+
+- **Max Intermediate Result** bounds what may *enter* the sandbox: each `tools.call()` / `tools.search()` result larger than this fails with `tool_result_too_large`. It does not limit what the script returns.
+- **Max Final Output** bounds what *leaves* the sandbox: a return value larger than this fails the whole run with `output_too_large` rather than being truncated, so filter or summarize before returning.
+- **Wall-Clock Timeout** is only useful up to the request timeout of the client calling MCPHub. Many MCP clients cancel a request after 60 seconds by default; raise the client's timeout before relying on longer runs.
+- Saving the Code Mode settings in the dashboard stores every limit, including ones left at their defaults. Those stored values stay in effect when a later release changes the defaults; to adopt a new default, set that field to it explicitly or through its environment variable, which takes precedence over saved settings.
 
 ## Error Kinds
 

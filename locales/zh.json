@@ -1404,6 +1404,8 @@
     "codeModeMaxLogBytes": "最大日志大小（字节）",
     "codeModeMaxToolResultBytes": "单次中间结果上限（字节）",
     "codeModeMaxOutputBytes": "最终输出上限（字节）",
+    "codeModeMaxToolResultBytesDescription": "单个 tools.call()/tools.search() 结果进入沙箱的大小上限。限制脚本能读取的数据，而不是脚本返回的数据。",
+    "codeModeMaxOutputBytesDescription": "脚本可返回给模型的最大值。返回值超出时本次运行以 output_too_large 失败，请在返回前先过滤。",
     "codeModeMaxConcurrentRuns": "最大并发执行数",
     "embeddingMaxTokens": "最大嵌入 Token 数",
     "embeddingMaxTokensDescription": "生成嵌入前截断文本的最大 Token 数。留空将自动使用模型默认值。设置自定义值将始终覆盖模型默认值。当使用本地 LLM 提供商时，手动设置此值特别有用，可防止截断错误。",

@@ -79,15 +79,20 @@ return failing;
 | --- | --- | --- | --- |
 | 启用代码模式 | `SMART_ROUTING_CODE_MODE_ENABLED` | `false` | `true` / `false` |
 | 启用只读变体 | `SMART_ROUTING_CODE_MODE_READ_ONLY_ENABLED` | `true` | `true` / `false` |
-| 总超时时间（毫秒） | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `30000` | `500–120000` |
+| 总超时时间（毫秒） | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `90000` | `500–300000` |
 | JS CPU 超时（毫秒） | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | 内存上限（MB） | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
-| 单次最大工具调用数 | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| 单次最大工具调用数 | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
 | 最大脚本大小（字节） | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | 最大日志大小（字节） | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | 单次中间结果上限（字节） | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
-| 最终输出上限（字节） | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `65536` | `1024–1048576` |
-| 最大并发执行数 | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `4` | `1–32` |
+| 最终输出上限（字节） | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `16384` | `1024–1048576` |
+| 最大并发执行数 | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `8` | `1–32` |
+
+- **单次中间结果上限**限制的是*进入*沙箱的数据：任一 `tools.call()` / `tools.search()` 结果超过该值即以 `tool_result_too_large` 失败。它不限制脚本的返回值。
+- **最终输出上限**限制的是*离开*沙箱的数据：返回值超过该值时整次运行以 `output_too_large` 失败，而不是被截断，因此请在返回前先过滤或汇总。
+- **总超时时间**的有效上限取决于调用 MCPHub 的客户端的请求超时。许多 MCP 客户端默认在 60 秒后取消请求；依赖更长的运行前，请先调大客户端的超时。
+- 在控制台保存代码模式设置时，会保存所有限制值，包括保持默认值的字段。之后的版本修改默认值时，这些已保存的值仍然生效；如需采用新默认值，请显式将该字段设为新值，或通过其环境变量设置（环境变量优先于已保存的设置）。
 
 ## 错误类型
 

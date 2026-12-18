@@ -1409,6 +1409,8 @@
     "codeModeMaxLogBytes": "Taille max. des logs (octets)",
     "codeModeMaxToolResultBytes": "Résultat intermédiaire max. (octets)",
     "codeModeMaxOutputBytes": "Sortie finale max. (octets)",
+    "codeModeMaxToolResultBytesDescription": "Taille maximale d'un résultat unique de tools.call()/tools.search() autorisé à entrer dans le sandbox. Limite ce qu'un script peut lire, pas ce qu'il renvoie.",
+    "codeModeMaxOutputBytesDescription": "Valeur maximale qu'un script peut renvoyer au modèle. Une valeur plus grande fait échouer l'exécution avec output_too_large : filtrez avant de renvoyer.",
     "codeModeMaxConcurrentRuns": "Exécutions simultanées max.",
     "embeddingMaxTokens": "Tokens max pour les embeddings",
     "embeddingMaxTokensDescription": "Nombre maximum de tokens pour la troncature du texte avant la génération des embeddings. Laissez vide pour utiliser automatiquement la valeur par défaut du modèle. Une valeur personnalisée remplace toujours la valeur par défaut du modèle. La configuration manuelle de cette valeur est particulièrement utile lors de l'utilisation de fournisseurs LLM locaux pour éviter les erreurs de troncature.",

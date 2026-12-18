@@ -68,15 +68,15 @@ export interface SmartRoutingCodeModeConfig {
 export const DEFAULT_SMART_ROUTING_CODE_MODE: SmartRoutingCodeModeConfig = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 30000,
+  timeoutMs: 90000,
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
-  maxToolCalls: 20,
+  maxToolCalls: 50,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
-  maxOutputBytes: 65536,
-  maxConcurrentRuns: 4,
+  maxOutputBytes: 16384,
+  maxConcurrentRuns: 8,
 };
 
 export const mergeSmartRoutingConfigUpdate = (

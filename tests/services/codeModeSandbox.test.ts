@@ -9,8 +9,11 @@ import {
 } from '../../src/services/codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from '../../src/services/codeMode/tsSignature.js';
 import {
+  CODE_MODE_LIMIT_BOUNDS,
   CodeSandboxError,
   DEFAULT_CODE_MODE_CONFIG,
+  normalizeCodeModeConfig,
+  parseCodeModeInteger,
   type CodeSandboxBridge,
 } from '../../src/services/codeMode/types.js';
 
@@ -357,6 +360,38 @@ describe('QuickJsWorkerSandboxRunner', () => {
 
     const res = await firstRun;
     expect(res.value).toEqual({ done: true });
+  });
+});
+
+describe('Code Mode defaults and bounds', () => {
+  it('fills unset limits with the documented defaults', () => {
+    expect(normalizeCodeModeConfig({})).toEqual({
+      enabled: false,
+      readOnlyVariantEnabled: true,
+      timeoutMs: 90_000,
+      cpuTimeoutMs: 5_000,
+      memoryLimitMb: 32,
+      maxToolCalls: 50,
+      maxSourceBytes: 32_768,
+      maxLogBytes: 16_384,
+      maxToolResultBytes: 524_288,
+      maxOutputBytes: 16_384,
+      maxConcurrentRuns: 8,
+    });
+  });
+
+  it('accepts a wall-clock timeout up to 300000ms and rejects anything above it', () => {
+    expect(CODE_MODE_LIMIT_BOUNDS.timeoutMs.max).toBe(300_000);
+    expect(parseCodeModeInteger(300_000, 'timeoutMs')).toBe(300_000);
+    expect(parseCodeModeInteger(300_001, 'timeoutMs')).toBeUndefined();
+  });
+
+  it('keeps every default inside its own bounds', () => {
+    for (const [field, { min, max }] of Object.entries(CODE_MODE_LIMIT_BOUNDS)) {
+      const value = DEFAULT_CODE_MODE_CONFIG[field as keyof typeof CODE_MODE_LIMIT_BOUNDS];
+      expect(value).toBeGreaterThanOrEqual(min);
+      expect(value).toBeLessThanOrEqual(max);
+    }
   });
 });
 
