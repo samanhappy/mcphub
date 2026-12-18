@@ -149,14 +149,14 @@ const isFullSchemaTopN = (value: number) => Number.isInteger(value) && value >= 
 const CODE_MODE_DEFAULTS = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 90000,
+  timeoutMs: 55000,
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
   maxToolCalls: 50,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
-  maxOutputBytes: 16384,
+  maxOutputBytes: 65536,
   maxConcurrentRuns: 8,
 };
 

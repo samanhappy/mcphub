@@ -35,14 +35,14 @@ export type ResolvedCodeModeConfig = Required<SmartRoutingCodeModeConfig>;
 export const DEFAULT_CODE_MODE_CONFIG: ResolvedCodeModeConfig = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 90_000,
+  timeoutMs: 55_000,
   cpuTimeoutMs: 5_000,
   memoryLimitMb: 32,
   maxToolCalls: 50,
   maxSourceBytes: 32_768,
   maxLogBytes: 16_384,
   maxToolResultBytes: 524_288,
-  maxOutputBytes: 16_384,
+  maxOutputBytes: 65_536,
   maxConcurrentRuns: 8,
 };
 
