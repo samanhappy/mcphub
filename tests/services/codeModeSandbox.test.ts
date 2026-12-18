@@ -5,6 +5,7 @@ import {
 import {
   isToolReadOnly,
   parseToolCallTimeoutMs,
+  toCodeSandboxToolDescription,
   unwrapToolCallResult,
 } from '../../src/services/codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from '../../src/services/codeMode/tsSignature.js';
@@ -439,6 +440,40 @@ describe('QuickJsWorkerSandboxRunner', () => {
 });
 
 describe('Code Mode helpers', () => {
+  it('gives every describe failure the same kind and message so a policy denial is not detectable', () => {
+    // The two shapes describe_tool actually produces: withToolPolicy's plain-text denial, and the
+    // JSON not-found answer for missing or out-of-scope tools.
+    const policyDenied = {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: Tool not available: vault-read_secret' }],
+    };
+    const notFound = {
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ error: "Tool 'vault-read_secret' not found or not available" }),
+        },
+      ],
+    };
+    const failureOf = (result: unknown) => {
+      try {
+        toCodeSandboxToolDescription(result, 'vault-read_secret');
+      } catch (error) {
+        return { kind: (error as CodeSandboxError).kind, message: (error as Error).message };
+      }
+      throw new Error('expected toCodeSandboxToolDescription to throw');
+    };
+
+    const expected = {
+      kind: 'unknown_tool',
+      message: "Tool 'vault-read_secret' not found or not available",
+    };
+    expect(failureOf(policyDenied)).toEqual(expected);
+    expect(failureOf(notFound)).toEqual(expected);
+    expect(failureOf(undefined)).toEqual(expected);
+  });
+
   it('evaluates isToolReadOnly with MCP-spec semantics', () => {
     expect(isToolReadOnly({ annotations: { readOnlyHint: true } })).toBe(true);
     expect(isToolReadOnly({ annotations: { readOnlyHint: true, destructiveHint: false } })).toBe(

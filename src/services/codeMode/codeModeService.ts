@@ -158,20 +158,9 @@ export const toCodeSandboxToolDescription = (
   toolName: string,
 ): CodeSandboxToolDescription => {
   if (!isPlainObject(result) || result.isError === true) {
-    const detail = isPlainObject(result) ? resultText(result) : '';
-    let message = detail;
-    try {
-      const parsed = JSON.parse(detail);
-      if (typeof parsed?.error === 'string') {
-        message = parsed.error;
-      }
-    } catch {
-      // Not JSON: a policy denial or wrapper error arrives as plain text.
-    }
-    throw new CodeSandboxError(
-      'unknown_tool',
-      message || `Tool '${toolName}' not found or not available`,
-    );
+    // Always the same text: forwarding the route's own message would still let a script tell
+    // a policy denial (plain-text "Tool not available") from a missing or out-of-scope tool.
+    throw new CodeSandboxError('unknown_tool', `Tool '${toolName}' not found or not available`);
   }
 
   let tool: unknown;

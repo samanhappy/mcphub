@@ -1099,7 +1099,7 @@ describe('Code Mode smart routing & dispatch integration', () => {
                   try {
                     await tools.describe(name);
                   } catch (e) {
-                    rejected[name] = e.name;
+                    rejected[name] = { name: e.name, message: e.message };
                   }
                 }
 
@@ -1137,10 +1137,16 @@ describe('Code Mode smart routing & dispatch integration', () => {
       });
       expect(JSON.stringify(body.value.described)).not.toContain('apiToken');
 
+      // Policy denial, out-of-scope and missing tools must be indistinguishable: same kind and
+      // same message, so a script cannot probe which tools exist behind a policy.
+      const rejectedFor = (name: string) => ({
+        name: 'unknown_tool',
+        message: `Tool '${name}' not found or not available`,
+      });
       expect(body.value.rejected).toEqual({
-        'vault-read_secret': 'unknown_tool',
-        'github-admin_only': 'unknown_tool',
-        'github-nope': 'unknown_tool',
+        'vault-read_secret': rejectedFor('vault-read_secret'),
+        'github-admin_only': rejectedFor('github-admin_only'),
+        'github-nope': rejectedFor('github-nope'),
       });
 
       expect(body.value.args).toEqual({ owner: 'owner-value', repo: 'repo-value' });
