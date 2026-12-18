@@ -24,7 +24,15 @@ const baseLimits = {
   maxConcurrentRuns: 2,
 };
 
+const noopBudget = () => ({
+  calls: { used: 0, limit: 20, remaining: 20 },
+  searches: { used: 0, limit: 10, remaining: 10 },
+  elapsedMs: 0,
+  remainingMs: 10_000,
+});
+
 const noopBridge: CodeSandboxBridge = {
+  budget: noopBudget,
   search: async () => [],
   call: async () => ({}),
 };
@@ -35,6 +43,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('executes async JS, bridges tools.search and tools.call, and captures logs', async () => {
     const seenCalls: Array<{ name: string; args: unknown }> = [];
     const bridge: CodeSandboxBridge = {
+      budget: noopBudget,
       search: async (query, options) => ({
         tools: [{ name: 'github-list_prs', query, limit: options?.limit ?? 10 }],
       }),
@@ -79,6 +88,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('forwards per-call options to the bridge and lets a script catch a rejected call', async () => {
     const seenCalls: Array<{ name: string; args?: unknown; options?: unknown }> = [];
     const bridge: CodeSandboxBridge = {
+      budget: noopBudget,
       search: async () => [],
       call: async (name, args, options) => {
         seenCalls.push({ name, args, options });
@@ -144,6 +154,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
 
   it('keeps the documented error kind for an uncaught sandbox error', async () => {
     const bridge: CodeSandboxBridge = {
+      budget: noopBudget,
       search: async () => [],
       call: async () => ({ ok: true }),
     };
@@ -164,6 +175,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('classifies an uncaught bridge rejection by its kind, not by text in its message', async () => {
     // The tool name lands in the message; "interrupted" must not be read as a CPU interrupt.
     const bridge: CodeSandboxBridge = {
+      budget: noopBudget,
       search: async () => [],
       call: async () => {
         throw new CodeSandboxError(
@@ -220,6 +232,44 @@ describe('QuickJsWorkerSandboxRunner', () => {
     });
   });
 
+  it('bridges tools.budget() to the host and keeps it on the frozen tools object', async () => {
+    let budgetReads = 0;
+    const bridge: CodeSandboxBridge = {
+      search: async () => [],
+      call: async () => ({ ok: true }),
+      budget: () => {
+        budgetReads += 1;
+        return {
+          calls: { used: 3, limit: 20, remaining: 17 },
+          searches: { used: 1, limit: 10, remaining: 9 },
+          elapsedMs: 42,
+          remainingMs: 9_958,
+        };
+      },
+    };
+
+    const result = await runner.run({
+      code: `
+        try { tools.budget = () => "hacked"; } catch {}
+        const snapshot = await tools.budget();
+        return { snapshot, keys: Object.keys(tools).sort() };
+      `,
+      limits: baseLimits,
+      bridge,
+    });
+
+    expect(result.value).toEqual({
+      snapshot: {
+        calls: { used: 3, limit: 20, remaining: 17 },
+        searches: { used: 1, limit: 10, remaining: 9 },
+        elapsedMs: 42,
+        remainingMs: 9_958,
+      },
+      keys: ['budget', 'call', 'search'],
+    });
+    expect(budgetReads).toBe(1);
+  });
+
   it('aborts infinite loops via cpuTimeoutMs without blocking the main event loop', async () => {
     let eventLoopTicks = 0;
     const ticker = setInterval(() => {
@@ -245,6 +295,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
 
   it('enforces wall-clock timeoutMs when an upstream call hangs', async () => {
     const hangingBridge: CodeSandboxBridge = {
+      budget: noopBudget,
       search: async () => new Promise(() => {}),
       call: async () => new Promise(() => {}),
     };
@@ -325,6 +376,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
       signalFirstCall = resolve;
     });
     const blockingBridge: CodeSandboxBridge = {
+      budget: noopBudget,
       search: async () => [],
       call: async () =>
         new Promise((resolve) => {

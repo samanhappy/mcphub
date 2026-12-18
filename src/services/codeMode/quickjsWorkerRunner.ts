@@ -6,7 +6,7 @@
  *   with zero ambient Node/Web APIs (no `fs`, `net`, `process`, `fetch`, `require`, `import`, timers).
  * - Running WASM inside a worker thread keeps synchronous guest CPU loops off MCPHub's main
  *   event loop and allows hard termination via `worker.terminate()` on wall-clock timeout.
- * - Host `tools.search` and `tools.call` calls bridge over a `MessagePort` back to the main thread,
+ * - Host `tools.search`, `tools.call`, and `tools.budget` calls bridge over a `MessagePort` back to the main thread,
  *   where they execute inside the caller's live `AsyncLocalStorage` (`RequestContextService` +
  *   `UserContextService`) and reuse the full MCPHub authorization stack.
  */
@@ -271,7 +271,7 @@ const port = parentPort;
   vm.setProp(vm.global, 'console', consoleObj);
   consoleObj.dispose();
 
-  // Install tools.search and tools.call
+  // Install tools.search, tools.call, and tools.budget
   const sendRpc = (method, payload) => {
     const rpcId = nextRpcId++;
     const deferred = vm.newPromise();
@@ -292,10 +292,15 @@ const port = parentPort;
     const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
     return sendRpc('call', { toolName, args, options });
   });
+  // Budget counters live on the host bridge, so reading them is an RPC like the others;
+  // the bridge answers without touching either budget.
+  const budgetFn = vm.newFunction('budget', () => sendRpc('budget', {}));
   vm.setProp(toolsObj, 'search', searchFn);
   vm.setProp(toolsObj, 'call', callFn);
+  vm.setProp(toolsObj, 'budget', budgetFn);
   searchFn.dispose();
   callFn.dispose();
+  budgetFn.dispose();
   vm.setProp(vm.global, 'tools', toolsObj);
   toolsObj.dispose();
 
@@ -413,7 +418,7 @@ const port = parentPort;
 interface WorkerRpcMessage {
   type: 'rpc';
   rpcId: number;
-  method: 'search' | 'call';
+  method: 'search' | 'call' | 'budget';
   payload: Record<string, unknown>;
 }
 
@@ -517,7 +522,9 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
           void (async () => {
             try {
               let value: unknown;
-              if (msg.method === 'search') {
+              if (msg.method === 'budget') {
+                value = await bridge.budget();
+              } else if (msg.method === 'search') {
                 const query = typeof msg.payload?.query === 'string' ? msg.payload.query : '';
                 value = await bridge.search(
                   query,

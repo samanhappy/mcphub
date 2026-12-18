@@ -1399,6 +1399,7 @@
     "codeModeCpuTimeoutMs": "JS CPU Zaman Aşımı (ms)",
     "codeModeMemoryLimitMb": "Bellek Sınırı (MB)",
     "codeModeMaxToolCalls": "Maks. Araç Çağrısı",
+    "codeModeMaxSearchCalls": "Maks. Araç Araması",
     "codeModeMaxSourceBytes": "Maks. Kaynak Boyutu (bayt)",
     "codeModeMaxLogBytes": "Maks. Günlük Boyutu (bayt)",
     "codeModeMaxToolResultBytes": "Maks. Ara Sonuç (bayt)",

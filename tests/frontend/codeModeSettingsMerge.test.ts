@@ -18,6 +18,7 @@ const baseConfig: SmartRoutingConfig = {
     readOnlyVariantEnabled: true,
     timeoutMs: 45000,
     maxToolCalls: 35,
+    maxSearchCalls: 15,
   },
 };
 
@@ -33,6 +34,7 @@ describe('mergeSmartRoutingConfigUpdate', () => {
       readOnlyVariantEnabled: false,
       timeoutMs: 45000,
       maxToolCalls: 35,
+      maxSearchCalls: 15,
     });
   });
 
@@ -47,6 +49,7 @@ describe('mergeSmartRoutingConfigUpdate', () => {
       readOnlyVariantEnabled: true,
       timeoutMs: 45000,
       maxToolCalls: 35,
+      maxSearchCalls: 15,
     });
   });
 

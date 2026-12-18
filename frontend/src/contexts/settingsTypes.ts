@@ -58,6 +58,7 @@ export interface SmartRoutingCodeModeConfig {
   cpuTimeoutMs: number;
   memoryLimitMb: number;
   maxToolCalls: number;
+  maxSearchCalls: number;
   maxSourceBytes: number;
   maxLogBytes: number;
   maxToolResultBytes: number;
@@ -72,6 +73,7 @@ export const DEFAULT_SMART_ROUTING_CODE_MODE: SmartRoutingCodeModeConfig = {
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
   maxToolCalls: 20,
+  maxSearchCalls: 10,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,

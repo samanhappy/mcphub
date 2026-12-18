@@ -62,6 +62,7 @@ return failing;
   - Each call carries its own deadline. `timeoutMs` defaults to whatever is left of the run's wall-clock budget, minus a small reserve, and is never allowed to exceed that budget. An expired call rejects with an `Error` whose `name` is `tool_timeout`, which the script can catch to keep working with the time it has left. In `execute_code_read` the deadline also covers the read-only metadata check, and a call whose deadline passes during that check is never dispatched. An upstream request that was already dispatched is not cancelled; its result is discarded.
   - If `structuredContent` is present, it is returned directly.
   - Otherwise, a single JSON text block is parsed and returned as a JS value; plain text is returned as a string; mixed/binary results return the raw `CallToolResult`.
+- `tools.budget()`: Returns `{ calls: { used, limit, remaining }, searches: { used, limit, remaining }, elapsedMs, remainingMs }` so a script can check what it has left before a loop and adapt instead of failing partway through. Reading the budget consumes neither counter.
 - `console.log / info / warn / error`: Captured up to `maxLogBytes` and returned in `logs` (with `truncatedLogs: true` if capped).
 
 ## Security Model & Isolation
@@ -84,6 +85,7 @@ Configure Code Mode in **Settings → Smart Routing** or via environment variabl
 | JS CPU Timeout (ms) | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | Memory Cap (MB) | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
 | Max Tool Calls | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| Max Tool Searches | `SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS` | `10` | `1–100` |
 | Max Source Size (bytes) | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | Max Log Size (bytes) | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | Max Intermediate Result (bytes) | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
@@ -99,7 +101,7 @@ When execution fails, `execute_code` returns `isError: true` with a structured e
 - `timeout` / `cpu_timeout` — Wall-clock timeout or JS CPU budget exceeded (worker terminated).
 - `tool_timeout` — A single `tools.call()` exceeded its per-call deadline. Scripts can catch this and continue, so it only ends the run when nothing handles it.
 - `memory_limit` — QuickJS heap limit exceeded.
-- `call_budget_exceeded` — Script exceeded `maxToolCalls`.
+- `call_budget_exceeded` — Script exceeded `maxToolCalls` (`tools.call`) or `maxSearchCalls` (`tools.search`). The two budgets are counted separately, so discovery never uses up calls. The message reports how many were completed, e.g. `Exceeded maximum tool calls per run (20): 20 calls completed`.
 - `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload exceeded configured byte limits.
 - `concurrency_limit` — Too many concurrent sandbox runs active.
 - `unauthorized` / `readonly_violation` — Caller lacks access, attempted to call a hub built-in, or called a non-read-only tool from `execute_code_read`.

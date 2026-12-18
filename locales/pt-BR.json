@@ -1343,6 +1343,7 @@
     "codeModeCpuTimeoutMs": "Tempo máximo de CPU para JavaScript (ms)",
     "codeModeMemoryLimitMb": "Limite de memória (MB)",
     "codeModeMaxToolCalls": "Máximo de chamadas de ferramentas",
+    "codeModeMaxSearchCalls": "Máximo de buscas de ferramentas",
     "codeModeMaxSourceBytes": "Tamanho máximo do código-fonte (bytes)",
     "codeModeMaxLogBytes": "Tamanho máximo do log (bytes)",
     "codeModeMaxToolResultBytes": "Tamanho máximo do resultado intermediário (bytes)",

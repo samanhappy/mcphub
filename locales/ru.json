@@ -977,6 +977,7 @@
     "codeModeCpuTimeoutMs": "Timeout CPU для JS (мс)",
     "codeModeMemoryLimitMb": "Лимит памяти (МБ)",
     "codeModeMaxToolCalls": "Максимум вызовов инструментов",
+    "codeModeMaxSearchCalls": "Максимум поисков инструментов",
     "codeModeMaxSourceBytes": "Максимальный размер исходного кода (байт)",
     "codeModeMaxLogBytes": "Максимальный размер лога (байт)",
     "codeModeMaxToolResultBytes": "Максимальный промежуточный результат (байт)",

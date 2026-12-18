@@ -13,6 +13,7 @@ import { getDefaultCodeSandboxRunner } from './quickjsWorkerRunner.js';
 import {
   CodeSandboxError,
   normalizeCodeModeConfig,
+  type CodeModeBudgetSnapshot,
   type CodeModeExecutionResponse,
   type CodeModeToolCallSummary,
   type CodeSandboxRunner,
@@ -222,7 +223,7 @@ export const buildCodeModeMetaTools = (
       code: {
         type: 'string',
         description:
-          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.call(toolName, args, { timeoutMs })`, `console.log(...)`, and `return value;`.',
+          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.call(toolName, args, { timeoutMs })`, `await tools.budget()`, `console.log(...)`, and `return value;`.',
       },
     },
     required: ['code'],
@@ -236,9 +237,10 @@ export const buildCodeModeMetaTools = (
 Available sandbox API:
 - await tools.search(query, { limit?, tags?, servers? }) — semantic search for tools in your scope
 - await tools.call(toolName, args?, { timeoutMs? }) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent or throws on isError). Each call has its own deadline (default: whatever is left of the run budget); an expired call rejects with an Error whose \`name\` is "tool_timeout", which you can catch to continue.
+- await tools.budget() — returns { calls: { used, limit, remaining }, searches: { used, limit, remaining }, elapsedMs, remainingMs } without consuming either budget; check it before loops so the script can adapt instead of failing mid-way
 - console.log / info / warn / error — captured and returned alongside your return value
 
-Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tool calls. No network, filesystem, or process access.
+Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tools.call and ${config.maxSearchCalls} tools.search per run (counted separately). No network, filesystem, or process access.
 
 Available servers: ${serversList}${tagsLine}`,
       inputSchema: codeSchema,
@@ -340,20 +342,51 @@ export const handleExecuteCodeRequest = async (
   }
 
   const toolCalls: CodeModeToolCallSummary[] = [];
-  let totalCalls = 0;
+  // Discovery and execution draw on separate budgets so searching for the right tool never
+  // eats into the calls a script needs to do its actual work.
+  let usedCalls = 0;
+  let usedSearches = 0;
 
-  const consumeBudget = () => {
-    totalCalls += 1;
-    if (totalCalls > codeMode.maxToolCalls) {
+  const consumeCallBudget = () => {
+    if (usedCalls >= codeMode.maxToolCalls) {
       throw new CodeSandboxError(
         'call_budget_exceeded',
-        `Exceeded maximum tool calls per run (${codeMode.maxToolCalls})`,
+        `Exceeded maximum tool calls per run (${codeMode.maxToolCalls}): ${usedCalls} calls completed`,
       );
     }
+    usedCalls += 1;
+  };
+
+  const consumeSearchBudget = () => {
+    if (usedSearches >= codeMode.maxSearchCalls) {
+      throw new CodeSandboxError(
+        'call_budget_exceeded',
+        `Exceeded maximum tool searches per run (${codeMode.maxSearchCalls}): ${usedSearches} searches completed`,
+      );
+    }
+    usedSearches += 1;
   };
 
   const runner = deps.runner ?? getDefaultCodeSandboxRunner();
   const runStartedAt = Date.now();
+
+  const readBudget = (): CodeModeBudgetSnapshot => {
+    const elapsedMs = Date.now() - runStartedAt;
+    return {
+      calls: {
+        used: usedCalls,
+        limit: codeMode.maxToolCalls,
+        remaining: Math.max(0, codeMode.maxToolCalls - usedCalls),
+      },
+      searches: {
+        used: usedSearches,
+        limit: codeMode.maxSearchCalls,
+        remaining: Math.max(0, codeMode.maxSearchCalls - usedSearches),
+      },
+      elapsedMs,
+      remainingMs: Math.max(0, codeMode.timeoutMs - elapsedMs),
+    };
+  };
 
   try {
     const result = await runner.run({
@@ -369,7 +402,7 @@ export const handleExecuteCodeRequest = async (
       },
       bridge: {
         search: async (query: string, options?: CodeSearchOptions) => {
-          consumeBudget();
+          consumeSearchBudget();
           if (typeof query !== 'string' || query.trim().length === 0) {
             throw new Error('tools.search requires a non-empty query string');
           }
@@ -406,7 +439,7 @@ export const handleExecuteCodeRequest = async (
           args?: Record<string, unknown>,
           options?: CodeSandboxToolCallOptions,
         ) => {
-          consumeBudget();
+          consumeCallBudget();
           if (typeof toolName !== 'string' || toolName.trim().length === 0) {
             throw new Error('tools.call requires a non-empty toolName string');
           }
@@ -486,6 +519,8 @@ export const handleExecuteCodeRequest = async (
             throw error;
           }
         },
+        // Read-only view of the run's budgets; deliberately consumes neither counter.
+        budget: readBudget,
       },
     });
 

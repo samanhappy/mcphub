@@ -1400,6 +1400,7 @@
     "codeModeCpuTimeoutMs": "JS CPU 超时（毫秒）",
     "codeModeMemoryLimitMb": "内存上限（MB）",
     "codeModeMaxToolCalls": "单次最大工具调用数",
+    "codeModeMaxSearchCalls": "单次最大工具搜索数",
     "codeModeMaxSourceBytes": "最大脚本大小（字节）",
     "codeModeMaxLogBytes": "最大日志大小（字节）",
     "codeModeMaxToolResultBytes": "单次中间结果上限（字节）",

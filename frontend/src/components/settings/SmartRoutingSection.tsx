@@ -153,6 +153,7 @@ const CODE_MODE_DEFAULTS = {
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
   maxToolCalls: 20,
+  maxSearchCalls: 10,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
@@ -165,6 +166,7 @@ const CODE_MODE_LIMIT_RANGES = {
   cpuTimeoutMs: { min: 100, max: 30000 },
   memoryLimitMb: { min: 4, max: 256 },
   maxToolCalls: { min: 1, max: 100 },
+  maxSearchCalls: { min: 1, max: 100 },
   maxSourceBytes: { min: 256, max: 262144 },
   maxLogBytes: { min: 256, max: 131072 },
   maxToolResultBytes: { min: 4096, max: 4194304 },
@@ -210,6 +212,7 @@ type SmartRoutingFormValues = {
   codeModeCpuTimeoutMs: string;
   codeModeMemoryLimitMb: string;
   codeModeMaxToolCalls: string;
+  codeModeMaxSearchCalls: string;
   codeModeMaxSourceBytes: string;
   codeModeMaxLogBytes: string;
   codeModeMaxToolResultBytes: string;
@@ -288,6 +291,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ),
       codeModeMaxToolCalls: String(
         smartRoutingConfig.codeMode?.maxToolCalls ?? CODE_MODE_DEFAULTS.maxToolCalls,
+      ),
+      codeModeMaxSearchCalls: String(
+        smartRoutingConfig.codeMode?.maxSearchCalls ?? CODE_MODE_DEFAULTS.maxSearchCalls,
       ),
       codeModeMaxSourceBytes: String(
         smartRoutingConfig.codeMode?.maxSourceBytes ?? CODE_MODE_DEFAULTS.maxSourceBytes,
@@ -386,6 +392,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ['codeModeCpuTimeoutMs', 'cpuTimeoutMs', t('settings.codeModeCpuTimeoutMs')],
       ['codeModeMemoryLimitMb', 'memoryLimitMb', t('settings.codeModeMemoryLimitMb')],
       ['codeModeMaxToolCalls', 'maxToolCalls', t('settings.codeModeMaxToolCalls')],
+      ['codeModeMaxSearchCalls', 'maxSearchCalls', t('settings.codeModeMaxSearchCalls')],
       ['codeModeMaxSourceBytes', 'maxSourceBytes', t('settings.codeModeMaxSourceBytes')],
       ['codeModeMaxLogBytes', 'maxLogBytes', t('settings.codeModeMaxLogBytes')],
       [
@@ -500,6 +507,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ['codeModeCpuTimeoutMs', 'cpuTimeoutMs'],
       ['codeModeMemoryLimitMb', 'memoryLimitMb'],
       ['codeModeMaxToolCalls', 'maxToolCalls'],
+      ['codeModeMaxSearchCalls', 'maxSearchCalls'],
       ['codeModeMaxSourceBytes', 'maxSourceBytes'],
       ['codeModeMaxLogBytes', 'maxLogBytes'],
       ['codeModeMaxToolResultBytes', 'maxToolResultBytes'],
@@ -1353,6 +1361,11 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                     ['codeModeCpuTimeoutMs', 'cpuTimeoutMs', 'settings.codeModeCpuTimeoutMs'],
                     ['codeModeMemoryLimitMb', 'memoryLimitMb', 'settings.codeModeMemoryLimitMb'],
                     ['codeModeMaxToolCalls', 'maxToolCalls', 'settings.codeModeMaxToolCalls'],
+                    [
+                      'codeModeMaxSearchCalls',
+                      'maxSearchCalls',
+                      'settings.codeModeMaxSearchCalls',
+                    ],
                     ['codeModeMaxSourceBytes', 'maxSourceBytes', 'settings.codeModeMaxSourceBytes'],
                     ['codeModeMaxLogBytes', 'maxLogBytes', 'settings.codeModeMaxLogBytes'],
                     [

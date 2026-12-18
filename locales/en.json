@@ -1400,6 +1400,7 @@
     "codeModeCpuTimeoutMs": "JS CPU Timeout (ms)",
     "codeModeMemoryLimitMb": "Memory Cap (MB)",
     "codeModeMaxToolCalls": "Max Tool Calls",
+    "codeModeMaxSearchCalls": "Max Tool Searches",
     "codeModeMaxSourceBytes": "Max Source Size (bytes)",
     "codeModeMaxLogBytes": "Max Log Size (bytes)",
     "codeModeMaxToolResultBytes": "Max Intermediate Result (bytes)",
