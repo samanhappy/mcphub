@@ -662,6 +662,7 @@
     "reset": "Đặt lại"
   },
   "clientConfig": {
+    "marketplace": "Cách khác: hợp nhất vào ~/.claude/settings.json với khóa nhóm và đặt MCPHUB_TOKEN cho MCP.",
     "title": "Sao chép cấu hình MCP",
     "description": "Chọn client của bạn để sao chép cấu hình sẵn sàng dán cho {{name}}.",
     "menuItem": "Sao chép cấu hình MCP",

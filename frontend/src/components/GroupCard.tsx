@@ -357,6 +357,9 @@ const GroupCard = ({
                     setClientConfigTarget({
                       name: group.name,
                       url: clientConfigEndpoint,
+                      marketplace: routingConfig.enableBearerAuth
+                        ? { baseUrl, groupId: group.id, header: routingConfig.bearerAuthHeaderName }
+                        : undefined,
                       headers: { Authorization: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
                     });
                   }}

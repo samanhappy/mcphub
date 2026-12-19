@@ -58,3 +58,19 @@ Mỗi Skill được lưu trong `data/skills/<skill-name>/` tương đối so v�
 Ở lần truy cập danh mục đầu tiên, MCPHub di chuyển các snapshot JSON bản xem trước từ `data/skills/` và `<settings-file>.skills/`, giữ nguyên ID và cài đặt xuất bản. Nếu nhiều snapshot trùng tên, thư mục hiện có hoặc snapshot được di chuyển đầu tiên giữ tên đó. MCPHub giữ các snapshot còn lại dưới dạng tệp `.conflict` trong thư mục gốc của chúng để khôi phục thủ công.
 
 Cả manifest lẫn các digest SHA-256 của nó đều mô tả byte gốc của tệp UTF-8 hoặc nhị phân. Nếu một Skill thay đổi giữa lúc lấy manifest và lúc đọc tệp, client có thể làm mới manifest và xác minh tệp mới. Các công cụ, prompt và tài nguyên hiện có vẫn khả dụng qua các phương thức thông thường.
+
+## Kho plugin Claude Code riêng tư
+
+Trên một máy chủ tự lưu trữ, bật xác thực Bearer và đặt `install.baseUrl` hoặc `INSTALL_BASE_URL` thành URL HTTPS mà Claude Code truy cập được, bao gồm đường dẫn cơ sở. Claude Code không tải ZIP từ địa chỉ loopback.
+
+1. Tạo khóa cá nhân giới hạn cho các nhóm cần dùng. Kho kiểm tra cả phạm vi khóa lẫn quyền xem nhóm hiện tại. Khóa hệ thống chỉ thấy nhóm công khai. Khóa chỉ cấp quyền máy chủ và khóa loại trừ không được hỗ trợ.
+2. Trong nhóm, chọn sao chép cấu hình MCP → Claude Code. Hợp nhất cấu hình kho vào `~/.claude/settings.json` cá nhân và thay giá trị mẫu bằng khóa. Không lưu khóa trong dự án. Danh mục `/plugins/claude/marketplace.json` và ZIP cùng nguồn dùng chung tiêu đề xác thực.
+3. Đặt biến môi trường `MCPHUB_TOKEN` cho MCP, khởi động lại Claude Code và chạy lệnh cài đặt. Thay `GROUP_UUID` bằng ID nhóm. Để cập nhật, chạy hai lệnh cuối rồi khởi động lại.
+
+```sh
+claude plugin install group-GROUP_UUID@mcphub
+claude plugin marketplace update mcphub
+claude plugin update group-GROUP_UUID@mcphub
+```
+
+Plugin kết nối tới MCP của nhóm và chứa các Skill đang bật đã xuất bản cho nhóm cùng tệp đính kèm, trừ khi chế độ là `off`. Kiểm tra bí mật và chỉ dẫn nguy hiểm trước khi xuất bản. Tệp đã tải vẫn còn sau khi thu hồi quyền. Mỗi lần tải ZIP đều kiểm tra lại quyền và SHA-256. Làm mới kho nếu phiên bản cũ trả về 404. Giới hạn là 512 tệp Skill và 16 MiB mỗi nhóm, tổng cộng 256 nhóm, 4096 tệp và 32 MiB. Vượt giới hạn trả về 413.

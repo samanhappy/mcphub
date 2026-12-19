@@ -663,6 +663,7 @@
     "reset": "Sıfırla"
   },
   "clientConfig": {
+    "marketplace": "Alternatif: grup anahtarıyla ~/.claude/settings.json dosyasına ekleyin ve MCP için MCPHUB_TOKEN ayarlayın.",
     "title": "MCP yapılandırmasını kopyala",
     "description": "{{name}} için doğrudan yapıştırılabilir yapılandırmayı kopyalamak üzere istemcinizi seçin.",
     "menuItem": "MCP yapılandırmasını kopyala",

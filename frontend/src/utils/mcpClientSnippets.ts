@@ -106,6 +106,7 @@ export const CLIENT_SNIPPET_PRESETS: readonly ClientSnippetPreset[] = [
 
 export interface ClientSnippetTarget {
   name: string;
+  marketplace?: { baseUrl: string; groupId: string; header: string };
   /** Stored transport type; `sse` is called out so clients do not misdial it as http. */
   type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   /** HTTP targets carry a URL (and usually an Authorization header). */
@@ -119,7 +120,7 @@ export interface ClientSnippetTarget {
 }
 
 export interface ClientSnippetBlock {
-  kind: 'config' | 'command';
+  kind: 'config' | 'command' | 'marketplace' | 'install';
   text: string;
 }
 
@@ -526,5 +527,25 @@ export const buildClientSnippetBlocks = (
     }
   }
 
+  const market = target.marketplace;
+  if (
+    id === 'claude-code' &&
+    market &&
+    /^https:\/\/[^?#@$]+$/.test(market.baseUrl) &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(market.groupId)
+  ) {
+    const source = {
+      source: 'url',
+      url: market.baseUrl + '/plugins/claude/marketplace.json',
+      headers: { [market.header || 'Authorization']: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
+    };
+    blocks.push(
+      {
+        kind: 'marketplace',
+        text: JSON.stringify({ extraKnownMarketplaces: { mcphub: { source } } }, null, 2),
+      },
+      { kind: 'install', text: `claude plugin install group-${market.groupId}@mcphub` },
+    );
+  }
   return blocks;
 };

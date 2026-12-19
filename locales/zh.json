@@ -664,6 +664,7 @@
     "reset": "重置"
   },
   "clientConfig": {
+    "marketplace": "也可将以下配置合并到 ~/.claude/settings.json，填入分组密钥，并为 MCP 设置 MCPHUB_TOKEN。",
     "title": "复制 MCP 配置",
     "description": "选择你的客户端，复制可直接粘贴的 {{name}} 配置。",
     "menuItem": "复制 MCP 配置",

@@ -662,6 +662,7 @@
     "reset": "Restablecer"
   },
   "clientConfig": {
+    "marketplace": "Alternativa: integra en ~/.claude/settings.json una clave de grupo y define MCPHUB_TOKEN para MCP.",
     "title": "Copiar configuración MCP",
     "description": "Elige tu cliente para copiar una configuración de {{name}} lista para pegar.",
     "menuItem": "Copiar config. MCP",

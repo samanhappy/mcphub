@@ -1,0 +1,220 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import AdmZip from 'adm-zip';
+import { claudeMarketplace } from '../../src/controllers/claudeMarketplaceController.js';
+import { marketplaceRoutes, marketplaceBase } from '../../src/services/claudeMarketplace.js';
+import {
+  buildSkillSnapshot,
+  saveSkillSnapshot,
+  updateSkillPublication,
+} from '../../src/services/hostedSkillCatalog.js';
+import {
+  getBearerKeyDao,
+  getGroupDao,
+  getSystemConfigDao,
+  getUserDao,
+} from '../../src/dao/DaoFactory.js';
+import { toStoredToken } from '../../src/utils/bearerKeyToken.js';
+import type { BearerKey, IGroup } from '../../src/types/index.js';
+
+jest.mock('../../src/dao/DaoFactory.js', () => ({
+  getGroupDao: jest.fn(),
+  getBearerKeyDao: jest.fn(),
+  getSystemConfigDao: jest.fn(),
+  getUserDao: jest.fn(),
+}));
+jest.mock('../../src/utils/bearerKeyUsage.js', () => ({ scheduleBearerKeyUsage: jest.fn() }));
+
+const app = express();
+app.get(marketplaceRoutes('/hub'), claudeMarketplace);
+const index = '/hub/plugins/claude/marketplace.json';
+const id = '11111111-1111-4111-8111-111111111111';
+const other = '22222222-2222-4222-8222-222222222222';
+const token = 'secret-fixture-key';
+const group: IGroup = {
+  id,
+  name: 'Team A',
+  visibility: 'private',
+  owner: 'alice',
+  servers: ['upstream-secret'],
+};
+const config = {
+  install: { baseUrl: 'https://hub.example/hub/' },
+  routing: { enableBearerAuth: true },
+};
+let key: BearerKey;
+const get = (url = index) =>
+  request(app)
+    .get(url)
+    .set('Authorization', 'Bearer ' + token)
+    .set('Host', 'ignored.example');
+const original = process.env.MCPHUB_DATA_DIR;
+let dir: string;
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-market-'));
+  process.env.MCPHUB_DATA_DIR = dir;
+  key = {
+    id: 'key',
+    name: 'key',
+    enabled: true,
+    kind: 'user',
+    owner: 'alice',
+    accessType: 'groups',
+    allowedGroups: [id],
+    ...toStoredToken(token),
+  };
+  (getBearerKeyDao as jest.Mock).mockReturnValue({ findEnabled: async () => [key] });
+  (getGroupDao as jest.Mock).mockReturnValue({
+    findAll: async () => [group, { ...group, id: other, name: 'Other', visibility: 'public' }],
+  });
+  (getSystemConfigDao as jest.Mock).mockReturnValue({ get: async () => config });
+  (getUserDao as jest.Mock).mockReturnValue({
+    findByUsername: async (username: string) => ({ username, disabled: username === 'disabled' }),
+  });
+});
+afterEach(() => {
+  if (original === undefined) delete process.env.MCPHUB_DATA_DIR;
+  else process.env.MCPHUB_DATA_DIR = original;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+function publish(name: string, groupId: string, extra: string[] = []) {
+  const snapshot = buildSkillSnapshot(name, { type: 'directory', name }, [
+    {
+      path: 'SKILL.md',
+      bytes: Buffer.from('---\nname: ' + name + '\ndescription: Test\n---\nHello'),
+    },
+    ...extra.map((file) => ({ path: file, bytes: Buffer.from([0, 255]) })),
+  ]);
+  const { skill } = saveSkillSnapshot(snapshot);
+  updateSkillPublication(skill.id, { enabled: true, global: false, groupIds: [groupId] });
+  return skill.id;
+}
+it('checks the grant and active user on every request, including direct archive access', async () => {
+  await request(app).get(index).expect(401);
+  const { body } = await get().expect(200);
+  expect(body.plugins).toHaveLength(1);
+  const url = new URL(body.plugins[0].source.url).pathname;
+  key.allowedGroups = [other];
+  await get(url).expect(404);
+  key.allowedGroups = [id];
+  key.owner = 'bob';
+  expect((await get()).body.plugins).toEqual([]);
+  await get(url).expect(404);
+  key.owner = 'disabled';
+  await get(url).expect(401);
+  key.kind = 'system';
+  await get(url).expect(404);
+  key.accessType = 'servers';
+  key.allowedServers = ['upstream-secret'];
+  await get().expect(403);
+  key.expiresAt = '2000-01-01T00:00:00Z';
+  await get().expect(401);
+});
+it('pins repeatable archives and stops serving the previous snapshot after unpublication', async () => {
+  const skill = publish('greet', id, ['assets/data.bin']);
+  publish('hidden', other);
+  const { body, headers } = await get().expect(200);
+  expect(headers['cache-control']).toContain('no-store');
+  expect((await get()).body).toEqual(body);
+  const [{ source, version, name }] = body.plugins;
+  expect(source.url).toBe(
+    'https://hub.example/hub/plugins/claude/' + id + '/' + source.sha256 + '.zip',
+  );
+  const url = new URL(source.url).pathname;
+  const zip = (await get(url).responseType('blob').expect(200)).body;
+  expect(createHash('sha256').update(zip).digest('hex')).toBe(source.sha256);
+  const archive = new AdmZip(zip);
+  expect(
+    archive
+      .getEntries()
+      .map((e) => e.entryName)
+      .sort(),
+  ).toEqual([
+    '.claude-plugin/plugin.json',
+    '.mcp.json',
+    'skills/greet/SKILL.md',
+    'skills/greet/assets/data.bin',
+  ]);
+  expect(archive.readFile('skills/greet/assets/data.bin')).toEqual(Buffer.from([0, 255]));
+  expect(JSON.parse(archive.readAsText('.claude-plugin/plugin.json'))).toMatchObject({
+    version,
+    name,
+  });
+  expect(JSON.parse(archive.readAsText('.mcp.json'))).toEqual({
+    mcpServers: {
+      [name]: {
+        type: 'http',
+        url: 'https://hub.example/hub/mcp/' + id,
+        headers: { Authorization: 'Bearer ${MCPHUB_TOKEN}' },
+      },
+    },
+  });
+  updateSkillPublication(skill, { enabled: true, global: false, groupIds: [] });
+  await get(url).expect(404);
+  expect((await get()).body.plugins[0].version).not.toBe(version);
+});
+it('respects off delivery', async () => {
+  publish('demo', id);
+  (getGroupDao as jest.Mock).mockReturnValue({
+    findAll: async () => [{ ...group, skillsDelivery: 'off' }],
+  });
+  const url = new URL((await get().expect(200)).body.plugins[0].source.url);
+  const zip = new AdmZip((await get(url.pathname).responseType('blob').expect(200)).body);
+  expect(zip.getEntries()).toHaveLength(2);
+});
+it.each([
+  'http://hub.example',
+  'https://user:pass@hub.example',
+  'https://localhost',
+  'https://127.0.0.1',
+  'https://host/?token=x',
+])('rejects unsafe base %s', (value) => expect(marketplaceBase(value)).toBeUndefined());
+
+it('denies revoked keys, disabled bearer authentication and invalid install origins', async () => {
+  key.enabled = false;
+  await get().expect(401);
+  key.enabled = true;
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({ ...config, routing: { enableBearerAuth: false } }),
+  });
+  await get().expect(401);
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({ install: { baseUrl: 'http://localhost' } }),
+  });
+  await get().expect(503);
+});
+
+it('only publishes public groups for a scoped system key and honors custom headers', async () => {
+  key.kind = 'system';
+  key.allowedGroups = [id, other];
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({ ...config, routing: { bearerAuthHeaderName: 'X-Hub' } }),
+  });
+  await get().expect(401);
+  const { body } = await request(app)
+    .get(index)
+    .set('X-Hub', 'Bearer ' + token)
+    .expect(200);
+  expect(body.plugins.map((entry: { name: string }) => entry.name)).toEqual(['group-' + other]);
+});
+
+it('fails closed if a published file no longer matches its digest', async () => {
+  publish('demo', id);
+  const url = new URL((await get().expect(200)).body.plugins[0].source.url);
+  fs.writeFileSync(path.join(dir, 'skills/demo/SKILL.md'), 'changed');
+  await get(url.pathname).expect(500);
+});
+
+it('limits the total number of files across Skills in a group', async () => {
+  for (const name of ['one', 'two'])
+    publish(
+      name,
+      id,
+      Array.from({ length: 256 }, (_, i) => 'file-' + i),
+    );
+  await get().expect(413);
+});

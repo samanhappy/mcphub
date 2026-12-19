@@ -672,6 +672,7 @@
     "reset": "إعادة التعيين"
   },
   "clientConfig": {
+    "marketplace": "بديل: ادمج الإعدادات في ~/.claude/settings.json بمفتاح المجموعة واضبط MCPHUB_TOKEN لـ MCP.",
     "title": "نسخ تكوين MCP",
     "description": "اختر العميل لنسخ تكوين جاهز للصق لـ {{name}}.",
     "menuItem": "نسخ تكوين MCP",

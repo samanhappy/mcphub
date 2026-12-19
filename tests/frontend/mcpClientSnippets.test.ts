@@ -773,3 +773,20 @@ describe('toClientSnippetTarget', () => {
     expect(target).toEqual({ name: 'x' });
   });
 });
+
+it('offers a private Claude marketplace only for HTTPS groups and uses placeholders', () => {
+  const groupId = '11111111-1111-4111-8111-111111111111';
+  const target = {
+    ...httpTarget,
+    marketplace: { baseUrl: 'https://hub.example/hub', groupId, header: 'X-Hub' },
+  };
+  const blocks = buildClientSnippetBlocks('claude-code', target);
+  expect(JSON.parse(blocks[2].text).extraKnownMarketplaces.mcphub.source).toEqual({
+    source: 'url',
+    url: 'https://hub.example/hub/plugins/claude/marketplace.json',
+    headers: { 'X-Hub': 'Bearer <your-access-token>' },
+  });
+  expect(blocks[3].text).toBe('claude plugin install group-' + groupId + '@mcphub');
+  target.marketplace.baseUrl = 'http://localhost:3000';
+  expect(buildClientSnippetBlocks('claude-code', target)).toHaveLength(2);
+});

@@ -1563,6 +1563,7 @@
     "documentationLink": "Документация"
   },
   "clientConfig": {
+    "marketplace": "Другой вариант: добавьте в ~/.claude/settings.json ключ группы и задайте MCPHUB_TOKEN для MCP.",
     "title": "Скопировать конфигурацию MCP",
     "description": "Выберите клиент, чтобы скопировать готовую конфигурацию для {{name}}.",
     "menuItem": "Скопировать конфигурацию MCP",

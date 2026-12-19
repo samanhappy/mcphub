@@ -170,11 +170,15 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
                 <div key={key}>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[12px]" style={{ color: 'var(--hub-ink-2)' }}>
-                      {t(
-                        block.kind === 'command'
-                          ? 'clientConfig.commandBlock'
-                          : 'clientConfig.configBlock',
-                      )}
+                      {block.kind === 'marketplace'
+                        ? t('clientConfig.marketplace')
+                        : block.kind === 'install'
+                          ? 'claude plugin install'
+                          : t(
+                              block.kind === 'command'
+                                ? 'clientConfig.commandBlock'
+                                : 'clientConfig.configBlock',
+                            )}
                     </span>
                     <button
                       className="hub-btn sm"

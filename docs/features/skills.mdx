@@ -77,3 +77,37 @@ Each Skill is stored under `data/skills/<skill-name>/` relative to the MCPHub wo
 On first catalog access, MCPHub migrates preview JSON snapshots from `data/skills/` and `<settings-file>.skills/`, preserving IDs and publication settings. If multiple snapshots share a name, the existing directory or first migrated snapshot keeps the name. MCPHub retains the others as `.conflict` files in their original directory for manual recovery.
 
 Both the manifest and its SHA-256 digests describe the original UTF-8 or binary file bytes. If a Skill changes between fetching a manifest and reading a file, clients can refresh the manifest and verify the new file. Existing tools, prompts, and resources remain available through their usual methods.
+
+## Private Claude Code marketplace
+
+On a single self-hosted instance, enable Bearer authentication and set **Install base URL** (`install.baseUrl` or `INSTALL_BASE_URL`) to the HTTPS URL reachable by Claude Code, including any base path. Loopback URLs cannot serve Claude Code plugin archives. Use a recent Claude Code release with [authenticated archive support](https://code.claude.com/docs/en/plugins/host-marketplace).
+
+1. Create a personal Bearer key scoped to the desired groups. The catalog requires both key access and current group visibility. System keys see only explicitly public groups. Server-only and exclusion keys cannot use this endpoint.
+2. Open the group's **Copy MCP config → Claude Code** dialog. Merge the marketplace example into your private `~/.claude/settings.json`, replacing the placeholder with your key. Keep it out of project files and source control. The configured header authenticates both the catalog and same-origin archive downloads.
+3. Set `MCPHUB_TOKEN` in Claude Code's environment for runtime MCP requests. Restart Claude Code, then run the generated install command. Skip the separate MCP setup if you install the plugin.
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "mcphub": {
+      "source": {
+        "source": "url",
+        "url": "https://hub.example.com/plugins/claude/marketplace.json",
+        "headers": { "Authorization": "Bearer <group-key>" }
+      }
+    }
+  }
+}
+```
+
+Replace `GROUP_UUID` with the group ID. To apply later changes, refresh the marketplace, update the plugin and restart Claude Code.
+
+```sh
+claude plugin install group-GROUP_UUID@mcphub
+claude plugin marketplace update mcphub
+claude plugin update group-GROUP_UUID@mcphub
+```
+
+Each plugin points to `/mcp/<group-id>` and includes enabled, group-published Skills and their attachments unless delivery is `off`. Review all files for secrets and unsafe instructions before publishing. Remote tool changes follow MCP discovery. Bundled Skills can coexist with remote copies and stay on disk after revocation.
+
+The catalog pins each ZIP by SHA-256. Downloads check access again and return 404 for obsolete snapshots. Refresh the catalog if the content changed. The service returns 413 above 256 groups, 512 Skill files or 16 MiB per group, or 4,096 Skill files or 32 MiB across the catalog. Use a narrower key for a large catalog.
