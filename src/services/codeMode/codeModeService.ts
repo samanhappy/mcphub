@@ -10,6 +10,7 @@ import { getSmartRoutingConfig } from '../../utils/smartRouting.js';
 import { maybeCompressToolResult } from '../toolResultCompressionService.js';
 import { isReservedStagingName } from '../fileStaging/tools.js';
 import { getDefaultCodeSandboxRunner } from './quickjsWorkerRunner.js';
+import { generateToolTypeScriptSignature } from './tsSignature.js';
 import {
   CodeSandboxError,
   normalizeCodeModeConfig,
@@ -18,6 +19,7 @@ import {
   type CodeModeToolCallSummary,
   type CodeSandboxRunner,
   type CodeSandboxToolCallOptions,
+  type CodeSandboxToolDescription,
   type CodeSearchOptions,
   type ResolvedCodeModeConfig,
 } from './types.js';
@@ -135,6 +137,54 @@ export const unwrapToolCallResult = (result: any): unknown => {
   return result;
 };
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const resultText = (result: any): string =>
+  Array.isArray(result?.content)
+    ? result.content
+        .filter((block: any) => block?.type === 'text' && typeof block.text === 'string')
+        .map((block: any) => block.text)
+        .join('\n')
+    : '';
+
+/**
+ * Turn a `describe_tool` result into what `tools.describe()` returns. Every failure the route
+ * reports (a tool that does not exist, is outside the route's scope, or is denied by a tool
+ * policy) becomes `unknown_tool`: `describe_tool` deliberately answers all three the same way,
+ * so the sandbox must not reveal which one applied either.
+ */
+export const toCodeSandboxToolDescription = (
+  result: any,
+  toolName: string,
+): CodeSandboxToolDescription => {
+  if (!isPlainObject(result) || result.isError === true) {
+    // Always the same text: forwarding the route's own message would still let a script tell
+    // a policy denial (plain-text "Tool not available") from a missing or out-of-scope tool.
+    throw new CodeSandboxError('unknown_tool', `Tool '${toolName}' not found or not available`);
+  }
+
+  let tool: unknown;
+  try {
+    tool = JSON.parse(resultText(result))?.tool;
+  } catch {
+    tool = undefined;
+  }
+  if (!isPlainObject(tool) || typeof tool.name !== 'string') {
+    throw new Error(`describe_tool returned no usable description for '${toolName}'`);
+  }
+
+  const inputSchema = isPlainObject(tool.inputSchema) ? tool.inputSchema : { type: 'object' };
+  return {
+    name: tool.name,
+    description: typeof tool.description === 'string' ? tool.description : '',
+    inputSchema,
+    ...(isPlainObject(tool.outputSchema) ? { outputSchema: tool.outputSchema } : {}),
+    ...(isPlainObject(tool.annotations) ? { annotations: tool.annotations } : {}),
+    signature: generateToolTypeScriptSignature(tool.name, inputSchema),
+  };
+};
+
 const assertResultWithinBytes = (value: unknown, maxBytes: number, toolName: string): void => {
   let serialized: string | undefined;
   try {
@@ -227,7 +277,7 @@ export const buildCodeModeMetaTools = (
       code: {
         type: 'string',
         description:
-          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.call(toolName, args, { timeoutMs })`, `tools.checkpoint(value)`, `console.log(...)`, and `return value;`.',
+          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.describe(toolName)`, `await tools.call(toolName, args, { timeoutMs })`, `tools.checkpoint(value)`, `console.log(...)`, and `return value;`.',
       },
     },
     required: ['code'],
@@ -240,6 +290,7 @@ export const buildCodeModeMetaTools = (
 
 Available sandbox API:
 - await tools.search(query, { limit?, tags?, servers? }) — semantic search for tools in your scope
+- await tools.describe(toolName) — { name, description, inputSchema, outputSchema?, annotations?, signature } for one tool in your scope. When a search result has no inputSchema, describe it before calling it. Throws an Error named "unknown_tool" for a tool outside your scope. Does not count toward the tool-call limit.
 - await tools.call(toolName, args?, { timeoutMs? }) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent or throws on isError). Each call has its own deadline (default: whatever is left of the run budget); an expired call rejects with an Error whose \`name\` is "tool_timeout", which you can catch to continue.
 - tools.checkpoint(value) — synchronously save a JSON-serializable partial result; only the latest is kept. If the run then fails (including a timeout), it is returned as \`partial\`. Throws a catchable "output_too_large" error if the value exceeds the output limit, keeping the previous checkpoint.
 - console.log / info / warn / error — captured and returned alongside your return value
@@ -260,7 +311,7 @@ Available servers: ${serversList}${tagsLine}`,
   if (config.readOnlyVariantEnabled) {
     tools.push({
       name: 'execute_code_read',
-      description: `Read-only variant of execute_code for ${scopeDescription}. Runs an async JavaScript function body in the same isolated sandbox, but tools.call() is restricted to tools whose descriptors declare readOnlyHint: true (and not destructiveHint: true). Calls whose tool metadata cannot be resolved are refused.
+      description: `Read-only variant of execute_code for ${scopeDescription}. Runs an async JavaScript function body in the same isolated sandbox with the same tools.search() and tools.describe(), but tools.call() is restricted to tools whose descriptors declare readOnlyHint: true (and not destructiveHint: true). Calls whose tool metadata cannot be resolved are refused.
 
 Same sandbox API as execute_code, including tools.checkpoint(value). ${ERROR_PAYLOAD_NOTE}
 
@@ -286,6 +337,12 @@ export interface ExecuteCodeDependencies {
     options?: Pick<CodeSearchOptions, 'tags' | 'servers'>,
   ) => Promise<any>;
   callTool: (toolName: string, args: Record<string, unknown>) => Promise<any>;
+  /**
+   * Run the route's own `describe_tool` for `toolName`, so `tools.describe()` gets the same
+   * scoping, tool policies, and hidden-parameter removal as a client calling it directly.
+   * Optional only so callers without a describe path fail clearly instead of failing open.
+   */
+  describeTool?: (toolName: string) => Promise<any>;
   resolveToolMetadata: (toolName: string) => Promise<Tool | undefined>;
   group?: string;
   runner?: CodeSandboxRunner;
@@ -404,6 +461,47 @@ export const handleExecuteCodeRequest = async (
           } catch (error) {
             toolCalls.push({
               name: 'search_tools',
+              ok: false,
+              durationMs: Date.now() - startedAt,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          }
+        },
+        describe: async (toolName: string) => {
+          // Metadata only: describing a tool never runs it, so it does not consume the
+          // tool-call budget and is allowed in execute_code_read as well.
+          const startedAt = Date.now();
+          try {
+            if (typeof toolName !== 'string' || toolName.trim().length === 0) {
+              throw new Error('tools.describe requires a non-empty toolName string');
+            }
+            if (isReservedStagingName(toolName) || RESERVED_META_TOOL_NAMES.has(toolName)) {
+              throw new CodeSandboxError(
+                'unauthorized',
+                `Hub built-in tool '${toolName}' cannot be described or called from code mode`,
+              );
+            }
+            if (!deps.describeTool) {
+              throw new CodeSandboxError(
+                'disabled',
+                'tools.describe is not available on this route',
+              );
+            }
+            const description = toCodeSandboxToolDescription(
+              await deps.describeTool(toolName),
+              toolName,
+            );
+            assertResultWithinBytes(description, codeMode.maxToolResultBytes, 'describe_tool');
+            toolCalls.push({
+              name: 'describe_tool',
+              ok: true,
+              durationMs: Date.now() - startedAt,
+            });
+            return description;
+          } catch (error) {
+            toolCalls.push({
+              name: 'describe_tool',
               ok: false,
               durationMs: Date.now() - startedAt,
               error: error instanceof Error ? error.message : String(error),

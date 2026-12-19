@@ -20,7 +20,7 @@ description: '在 QuickJS WebAssembly 沙箱中运行模型编写的 JavaScript�
 
 这些路由还会告诉模型何时使用这些工具：`initialize` 的 instructions 中会加入一段简短提示，建议在多步、跨服务器或大输出的任务中优先使用 `execute_code`。沙箱 API 与限额仍只写在工具描述中。参见[初始化说明](/zh/features/smart-routing#初始化说明)。
 
-原有的智能路由元工具（`search_tools`、`describe_tool`、`call_tool`）保持不变。`describe_tool` 还会根据工具的 `inputSchema` 生成 `typescriptSignature` 字段，帮助模型准确编写 `tools.call(...)` 调用。
+原有的智能路由元工具（`search_tools`、`describe_tool`、`call_tool`）保持不变。`describe_tool` 还会根据工具的 `inputSchema` 生成 `typescriptSignature` 字段，帮助模型准确编写 `tools.call(...)` 调用。脚本在沙箱内可通过 `tools.describe(toolName)` 获取同样的信息，因此代码模式也能与渐进式披露（Progressive Disclosure）和 `fullSchemaTopN` 配合使用，即使搜索结果不包含 `inputSchema`。
 
 <Warning>
   MCP 的 `readOnlyHint` 与 `destructiveHint` 注解由上游服务器自行声明，**仅作为参考提示**。如需严格的权限隔离边界，请配合 MCPHub 的**工具策略（Tool Policies）**使用。
@@ -57,6 +57,17 @@ return failing;
 ### 沙箱内可用全局对象
 
 - `tools.search(query, { limit? })`：执行当前调用方权限范围内的语义工具搜索（`search_tools`）。
+- `tools.describe(toolName)`：返回单个工具的 `{ name, description, inputSchema, outputSchema?, annotations?, signature }`，其中 `signature` 是生成的 TypeScript 调用签名。当 `tools.search` 的结果没有 `inputSchema`（渐进式披露，或排在 `fullSchemaTopN` 之后的结果）时使用。
+  - 它执行的是当前路由自身的 `describe_tool`，因此与客户端直接调用 `describe_tool` 看到的内容完全一致：相同的分组与 `$smart` 范围、Bearer Key 与用户范围、工具策略，且 schema 中已移除隐藏参数。`annotations`（默认返回）和 `outputSchema` 仅在 `SMART_ROUTING_TOOL_DEFINITION_FIELDS`（设置 → 智能路由 → 搜索结果）包含它们时返回。
+  - 工具不存在、超出调用方范围或被工具策略拒绝时，会以 `name` 为 `unknown_tool` 的 `Error` 拒绝，且不区分这三种情况。中心内置工具与元工具以 `unauthorized` 拒绝。
+  - 它只读取元数据：不计入 `maxToolCalls`，在 `execute_code_read` 中行为相同，并在 `toolCalls` 中记录为 `describe_tool`。
+
+  ```javascript
+  const [hit] = (await tools.search('list repository issues', { limit: 1 })).tools;
+  const { inputSchema, signature } = await tools.describe(hit.name);
+  console.log(signature); // await tools.call("github-list_issues", args: { owner: string; repo: string }): Promise<unknown>
+  return await tools.call(hit.name, { owner: 'samanhappy', repo: 'mcphub' });
+  ```
 - `tools.call(toolName, args?)`：通过 MCPHub 现有的 `$smart call_tool` 路径调用已授权工具。
   - 若上游工具返回 `isError: true`，`tools.call` 会抛出 JavaScript `Error`。
   - 若存在 `structuredContent`，直接返回该结构化对象。
@@ -68,7 +79,7 @@ return failing;
 
 - **基于 `worker_threads` 的 QuickJS-NG WebAssembly**：脚本在编译为 WebAssembly 的 QuickJS-NG 引擎中运行，与 Node.js 运行时隔离且不阻塞主事件循环。
 - **无环境能力**：沙箱内无法访问 `fetch`、网络套接字、文件系统（`fs`）、`process`、环境变量、`require`/`import` 或定时器。任何凭据均不会进入沙箱。
-- **不引入新权限面**：每次 `tools.call()` 都通过 `MessagePort` 回到主线程，在当前调用方的实时请求与用户上下文中执行，完整继承分组可见性、Bearer Key 排除与个人 Key 范围、用户作用域运行时、工具策略、`TOOL_CALL_GUARD_ENABLED`、隐藏参数、文件暂存、活动日志，以及对中心内置工具（`mcphub_file_*`）和递归元工具调用的拒绝机制。
+- **不引入新权限面**：每次 `tools.call()` 和 `tools.describe()` 都通过 `MessagePort` 回到主线程，在当前调用方的实时请求与用户上下文中执行，完整继承分组可见性、Bearer Key 排除与个人 Key 范围、用户作用域运行时、工具策略、`TOOL_CALL_GUARD_ENABLED`、隐藏参数、文件暂存、活动日志，以及对中心内置工具（`mcphub_file_*`）和递归元工具调用的拒绝机制。
 - **中间结果与最终结果压缩**：启用工具结果压缩时，中间 `tools.call()` 结果保持未压缩（受 `maxToolResultBytes` 限制）以确保脚本可稳定解析 JSON，最终 `execute_code` 返回结果在发回模型前统一执行一次压缩。
 - **Elicitation 与 Sampling**：脚本运行期间若上游工具发起 elicitation 请求，将以 `elicitation_unsupported` 明确拒绝。
 
@@ -113,6 +124,7 @@ return results;
 - `disabled`：代码模式或 `execute_code_read` 未启用，或当前路由非 `$smart`。
 - `syntax_error` / `runtime_error`：脚本语法错误或未捕获运行时异常。
 - `timeout` / `cpu_timeout`：超出总超时或 JS CPU 预算（Worker 已强制终止）。
+- `unknown_tool`：`tools.describe()` 查询的工具不存在或调用方无权使用。脚本可以捕获该错误并继续执行。
 - `memory_limit`：超出 QuickJS 堆内存上限。
 - `call_budget_exceeded`：超出 `maxToolCalls` 调用次数上限。
 - `source_too_large` / `tool_result_too_large` / `output_too_large`：脚本源码、中间结果或最终输出超出字节限制。
