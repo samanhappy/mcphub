@@ -1184,4 +1184,302 @@ describe('Code Mode smart routing & dispatch integration', () => {
       'mcphub_file_upload',
     );
   });
+  describe('tools.describe', () => {
+    const issuesSchema = {
+      type: 'object',
+      properties: {
+        owner: { type: 'string' },
+        repo: { type: 'string' },
+        apiToken: { type: 'string' },
+      },
+      required: ['owner', 'repo'],
+    };
+
+    const githubServer = {
+      name: 'github',
+      status: 'connected',
+      enabled: true,
+      client: {},
+      tools: [
+        {
+          name: 'github-list_issues',
+          description: 'List repository issues',
+          inputSchema: issuesSchema,
+          annotations: { readOnlyHint: true },
+        },
+        {
+          name: 'github-delete_repo',
+          description: 'Delete a repository',
+          inputSchema: { type: 'object', properties: { repo: { type: 'string' } } },
+          annotations: { destructiveHint: true },
+        },
+        {
+          name: 'github-admin_only',
+          description: 'Outside the route scope',
+          inputSchema: { type: 'object' },
+        },
+      ],
+    } as any;
+    const vaultServer = {
+      name: 'vault',
+      status: 'connected',
+      enabled: true,
+      client: {},
+      tools: [{ name: 'vault-read_secret', description: 'Read a secret', inputSchema: {} }],
+    } as any;
+
+    const buildHandlers = (upstreamCalls: Array<{ name: string; arguments: unknown }>) => {
+      const handlers: ReturnType<typeof createToolHandlers> = createToolHandlers({
+        getVisibleServerInfos: () => [githubServer],
+        getVisibleServerByName: (name) => (name === 'github' ? githubServer : undefined),
+        getServerByName: (name) => (name === 'github' ? githubServer : undefined),
+        getDownstreamServer: () => undefined,
+        getMcpAppsRouteContext: async () => ({ enabled: false }),
+        getFilteredServerInfosForGroup: async () => ({
+          filteredServerInfos: [githubServer],
+          serverConfigsByName: new Map(),
+        }),
+        findRouteGroup: async () => null,
+        filterToolsByConfig: async (_s, tools) => tools,
+        filterToolsByGroup: async (_g, _s, tools) => tools,
+        resolveDescriptionOverride: (d) => d || '',
+        classifyUnavailableReason: () => 'tool-not-found',
+        beginOnDemandToolCall: () => undefined,
+        ensureServerReady: async () => undefined,
+        acquireClientState: () => ({ id: 'state-1', release: () => undefined }),
+        getOrCreateIsolatedClient: async () => ({ client: {} as any, transport: {} as any }),
+        callToolWithReconnect: async (_info, params) => {
+          upstreamCalls.push({ name: params.name, arguments: params.arguments });
+          return {
+            content: [{ type: 'text', text: JSON.stringify([{ number: 7, title: 'Bug' }]) }],
+          } as any;
+        },
+        withoutHiddenArguments: (_info, _toolName, args) => args,
+        withStagingTools: async (_g, tools) => ({ tools: tools.map(({ tool }) => tool) }),
+        dispatchCodeModeToolCall: (req, extra) => handlers.handleCallToolRequestImpl(req, extra),
+      });
+      return handlers;
+    };
+
+    beforeEach(async () => {
+      const actualSmartRouting = jest.requireActual<
+        typeof import('../../src/services/smartRoutingService.js')
+      >('../../src/services/smartRoutingService.js');
+      jest
+        .mocked(handleSearchToolsRequest)
+        .mockImplementation(actualSmartRouting.handleSearchToolsRequest as any);
+      mockSearchToolsByVector.mockResolvedValue([
+        {
+          serverName: 'github',
+          toolName: 'github-list_issues',
+          description: 'List repository issues',
+          inputSchema: issuesSchema,
+          similarity: 0.9,
+          toolSimilarity: 0.9,
+          searchableText: 'github-list_issues',
+        },
+      ]);
+      // `vault` is outside the caller's scope: a tool policy denies the whole server.
+      mockGetToolPolicy.mockResolvedValue({
+        active: true,
+        groupId: undefined,
+        serverId: () => undefined,
+        authorize: (server: string) => ({ decision: server === 'vault' ? 'deny' : 'allow' }),
+        filterTools: (_name: string, tools: any[]) => tools,
+      });
+      // `apiToken` is a hidden parameter, so neither search nor describe may expose it.
+      mockGetServerDao.mockReturnValue({
+        findById: async (name: string) =>
+          name === 'github'
+            ? { tools: { 'github-list_issues': { hiddenParams: ['apiToken'] } } }
+            : undefined,
+      });
+      initSmartRoutingService(
+        () => [githubServer, vaultServer],
+        async (_server, tools) => tools,
+        // Group scope: `github-admin_only` is not part of the route's tool set.
+        async (_group, _server, tools) => tools.filter((t: any) => t.name !== 'github-admin_only'),
+      );
+    });
+
+    it('lets a script search with progressive disclosure, describe, and call with the described args', async () => {
+      // maxToolCalls: 2 covers the search and the call; four describes must not count.
+      mockGetSmartRoutingConfig.mockResolvedValue({
+        ...enabledSmartRoutingConfig({ maxToolCalls: 2 }),
+        progressiveDisclosure: true,
+      });
+      const upstreamCalls: Array<{ name: string; arguments: unknown }> = [];
+      const handlers = buildHandlers(upstreamCalls);
+
+      const response = await handlers.handleCallToolRequestImpl(
+        {
+          params: {
+            name: 'execute_code',
+            arguments: {
+              code: `
+                const found = await tools.search("list issues", { limit: 5 });
+                const hit = found.tools[0];
+                const described = await tools.describe(hit.name);
+
+                const rejected = {};
+                for (const name of ["vault-read_secret", "github-admin_only", "github-nope"]) {
+                  try {
+                    await tools.describe(name);
+                  } catch (e) {
+                    rejected[name] = { name: e.name, message: e.message };
+                  }
+                }
+
+                const args = {};
+                for (const key of described.inputSchema.required) args[key] = key + "-value";
+                const issues = await tools.call(described.name, args);
+                return { hit, described, rejected, args, issues };
+              `,
+            },
+          },
+        },
+        { sessionId: 'sess-describe', group: '$smart' },
+      );
+
+      if (response.isError) {
+        throw new Error(`Unexpected execute_code error: ${response.content[0].text}`);
+      }
+      const body = JSON.parse(response.content[0].text);
+
+      // Progressive disclosure: the search hit carries no schema.
+      expect(body.value.hit.name).toBe('github-list_issues');
+      expect(body.value.hit.inputSchema).toBeUndefined();
+
+      expect(body.value.described).toEqual({
+        name: 'github-list_issues',
+        description: 'List repository issues',
+        inputSchema: {
+          type: 'object',
+          properties: { owner: { type: 'string' }, repo: { type: 'string' } },
+          required: ['owner', 'repo'],
+        },
+        annotations: { readOnlyHint: true },
+        signature:
+          'await tools.call("github-list_issues", args: { owner: string; repo: string }): Promise<unknown>',
+      });
+      expect(JSON.stringify(body.value.described)).not.toContain('apiToken');
+
+      // Policy denial, out-of-scope and missing tools must be indistinguishable: same kind and
+      // same message, so a script cannot probe which tools exist behind a policy.
+      const rejectedFor = (name: string) => ({
+        name: 'unknown_tool',
+        message: `Tool '${name}' not found or not available`,
+      });
+      expect(body.value.rejected).toEqual({
+        'vault-read_secret': rejectedFor('vault-read_secret'),
+        'github-admin_only': rejectedFor('github-admin_only'),
+        'github-nope': rejectedFor('github-nope'),
+      });
+
+      expect(body.value.args).toEqual({ owner: 'owner-value', repo: 'repo-value' });
+      expect(body.value.issues).toEqual([{ number: 7, title: 'Bug' }]);
+      expect(upstreamCalls).toEqual([
+        { name: 'list_issues', arguments: { owner: 'owner-value', repo: 'repo-value' } },
+      ]);
+
+      expect(body.toolCalls.map((c: any) => [c.name, c.ok])).toEqual([
+        ['search_tools', true],
+        ['describe_tool', true],
+        ['describe_tool', false],
+        ['describe_tool', false],
+        ['describe_tool', false],
+        ['github-list_issues', true],
+      ]);
+    });
+
+    it('describes tools in execute_code_read without loosening the read-only call check', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue({
+        ...enabledSmartRoutingConfig(),
+        progressiveDisclosure: true,
+      });
+      const upstreamCalls: Array<{ name: string; arguments: unknown }> = [];
+      const handlers = buildHandlers(upstreamCalls);
+
+      const response = await handlers.handleCallToolRequestImpl(
+        {
+          params: {
+            name: 'execute_code_read',
+            arguments: {
+              code: `
+                const described = await tools.describe("github-delete_repo");
+                let refused = "";
+                try {
+                  await tools.call("github-delete_repo", { repo: "x" });
+                } catch (e) {
+                  refused = e.name;
+                }
+                return { annotations: described.annotations, signature: described.signature, refused };
+              `,
+            },
+          },
+        },
+        { sessionId: 'sess-describe-read', group: '$smart' },
+      );
+
+      if (response.isError) {
+        throw new Error(`Unexpected execute_code_read error: ${response.content[0].text}`);
+      }
+      const body = JSON.parse(response.content[0].text);
+      expect(body.value).toEqual({
+        annotations: { destructiveHint: true },
+        signature:
+          'await tools.call("github-delete_repo", args?: { repo?: string }): Promise<unknown>',
+        refused: 'readonly_violation',
+      });
+      expect(upstreamCalls).toEqual([]);
+    });
+
+    it('reports an uncaught describe failure as unknown_tool and refuses hub built-ins', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+      const handlers = buildHandlers([]);
+
+      const uncaught = await handlers.handleCallToolRequestImpl(
+        {
+          params: {
+            name: 'execute_code',
+            arguments: { code: 'return await tools.describe("vault-read_secret");' },
+          },
+        },
+        { sessionId: 'sess-describe-err', group: '$smart' },
+      );
+      expect(uncaught.isError).toBe(true);
+      const uncaughtBody = JSON.parse(uncaught.content[0].text);
+      expect(uncaughtBody.error.kind).toBe('unknown_tool');
+      expect(uncaughtBody.toolCalls).toEqual([
+        expect.objectContaining({ name: 'describe_tool', ok: false }),
+      ]);
+
+      const describeTool = jest.fn(async () => ({}));
+      const builtin = await handleExecuteCodeRequest(
+        {
+          code: `
+            const out = [];
+            for (const name of ["call_tool", "describe_tool", "mcphub_file_upload", ""]) {
+              try { await tools.describe(name); } catch (e) { out.push(e.name); }
+            }
+            return out;
+          `,
+          readOnly: false,
+        },
+        {
+          searchTools: async () => ({}),
+          callTool: async () => ({}),
+          describeTool,
+          resolveToolMetadata: async () => undefined,
+        },
+      );
+      expect(JSON.parse(builtin.content[0].text).value).toEqual([
+        'unauthorized',
+        'unauthorized',
+        'unauthorized',
+        'runtime_error',
+      ]);
+      expect(describeTool).not.toHaveBeenCalled();
+    });
+  });
 });

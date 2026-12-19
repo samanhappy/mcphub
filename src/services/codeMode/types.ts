@@ -130,6 +130,7 @@ export type CodeSandboxErrorKind =
   | 'output_too_large'
   | 'tool_result_too_large'
   | 'tool_timeout'
+  | 'unknown_tool'
   | 'concurrency_limit'
   | 'unauthorized'
   | 'readonly_violation'
@@ -191,8 +192,22 @@ export interface CodeModeBudgetSnapshot {
   remainingMs: number;
 }
 
+/**
+ * What `tools.describe(toolName)` resolves to: the tool as the route's `describe_tool` shows it
+ * (hidden parameters already removed), plus a TypeScript call signature for `tools.call`.
+ */
+export interface CodeSandboxToolDescription {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
+  annotations?: Record<string, unknown>;
+  signature: string;
+}
+
 export interface CodeSandboxBridge {
   search(query: string, options?: CodeSearchOptions): Promise<unknown>;
+  describe(toolName: string): Promise<CodeSandboxToolDescription>;
   call(
     toolName: string,
     args?: Record<string, unknown>,
