@@ -336,9 +336,8 @@ const UsersPage: React.FC = () => {
                   {!isCurrentUser && (
                     <button
                       onClick={() => setUserToDelete(user.username)}
-                      className="hub-icon-btn sm"
+                      className="hub-icon-btn sm danger"
                       title={t('users.delete')}
-                      style={{ color: 'var(--hub-err)' }}
                     >
                       <Trash2 size={13} />
                     </button>

@@ -104,6 +104,7 @@ import {
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
 import { LegacyMcpClient, type LegacyFallbackTransport } from '../clients/legacyMcpClient.js';
 import {
+  enableToolCallElicitation,
   getElicitationCapabilities,
   installElicitationRelay,
   isElicitationClientClosed,
@@ -1998,6 +1999,7 @@ const createUpstreamMcpClient = (
     },
   );
   if (elicitation && downstream) installElicitationRelay(client, downstream);
+  else if (mode === 'auto') enableToolCallElicitation(client);
   return protectReplicaOAuthClient(client, name, serverConfig);
 };
 
@@ -2596,6 +2598,7 @@ const callToolWithReconnectInner = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
+  downstream?: Server,
 ): Promise<any> => {
   // A lost response does not prove a side effect failed; replica failover never replays it.
   if (isReplicaMode()) maxRetries = 0;
@@ -2614,13 +2617,19 @@ const callToolWithReconnectInner = async (
     arguments: withoutHiddenArguments(serverInfo, toolParams.name, toolParams.arguments),
   };
 
-  if (serverInfo.requestScoped) {
-    return client.callTool(toolParams, options || {});
-  }
-
-  if (hasPersonalAuthentication(serverInfo.config)) {
+  if (serverInfo.requestScoped || hasPersonalAuthentication(serverInfo.config)) {
+    const ownedClient = client;
+    const callOwned = () =>
+      withElicitation(
+        ownedClient,
+        extra?.mcpReq,
+        options || {},
+        (callOptions) => ownedClient.callTool(toolParams, callOptions),
+        downstream,
+      );
+    if (serverInfo.requestScoped) return callOwned();
     try {
-      const result = await client.callTool(toolParams, options || {});
+      const result = await callOwned();
       if (result.isError) await refreshCapabilitiesAfterFailedCall(serverInfo);
       return result;
     } catch (error) {
@@ -2654,6 +2663,7 @@ const callToolWithReconnectInner = async (
           checkAuthError(result);
           return result;
         },
+        downstream,
       );
       if (result.isError) await refreshCapabilitiesAfterFailedCall(serverInfo);
       return result;
@@ -2823,6 +2833,7 @@ const callToolWithReconnect = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
+  downstream?: Server,
 ): Promise<any> =>
   withServerLogContext(
     serverInfo.name,
@@ -2834,7 +2845,15 @@ const callToolWithReconnect = async (
           serverInfo,
           toolParams,
           (params) =>
-            callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
+            callToolWithReconnectInner(
+              serverInfo,
+              params,
+              options,
+              maxRetries,
+              isolated,
+              extra,
+              downstream,
+            ),
           stagingAskUsername(extra),
         );
       } finally {
@@ -5433,6 +5452,7 @@ const createPrincipalRuntime = async (
           jsonSchemaValidator: new ResilientJsonSchemaValidator(),
         },
       );
+      if (negotiationMode === 'auto') enableToolCallElicitation(client);
       info.transport = transport;
       info.client = credential
         ? protectRequestScopedClient(
@@ -5674,6 +5694,8 @@ const withModernLists =
                   jsonSchemaValidator: new ResilientJsonSchemaValidator(),
                 },
               );
+              // Tool calls on this route run on the disposable client too.
+              enableToolCallElicitation(client);
               discoveryInfo = { ...info, client, transport, tools: [], prompts: [], resources: [] };
               if (hasPersonalAuthentication(serverConfig)) {
                 discoveryInfo.client = protectPersonalClient(client, discoveryInfo, serverConfig);

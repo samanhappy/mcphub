@@ -1,0 +1,86 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  GitConflict,
+  InvalidTarget,
+  publishTree,
+  runGitMarketplace,
+  validateTarget,
+} from '../../src/services/plugins/publishers/git.js';
+import { UnsafeUrlError } from '../../src/utils/ssrf.js';
+
+const target = {
+  repository: 'https://github.com/team/plugins.git',
+  branch: 'main',
+  username: 'oauth2',
+  revision: 'test',
+};
+
+it('rejects ambiguous destinations and unsafe refs before invoking Git', async () => {
+  for (const repository of [
+    'file:///tmp/example.git',
+    'http://github.com/team/repo',
+    'https://user:key@example.com/a/b',
+    'https://example.com/a/../b',
+    'https://example.com/a/b?token=secret',
+  ]) {
+    expect(() => validateTarget({ ...target, repository })).toThrow(InvalidTarget);
+  }
+  for (const branch of ['-all', 'main:other', 'a..b', 'main.lock', 'a/.b', 'x//y', 'main\n']) {
+    expect(() => validateTarget({ ...target, branch })).toThrow(InvalidTarget);
+  }
+  await expect(
+    runGitMarketplace({ ...target, repository: 'https://127.0.0.1/team/plugins.git' }, 'fixture'),
+  ).rejects.toThrow(UnsafeUrlError);
+});
+
+it('pushes only a new or unchanged managed branch and removes withdrawn files', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hub-publish-'));
+  const remote = join(root, 'remote.git');
+  const run = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      env: {
+        PATH: process.env.PATH,
+        HOME: root,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_COUNT: '3',
+        GIT_CONFIG_KEY_0: 'remote.origin.url',
+        GIT_CONFIG_VALUE_0: remote,
+        GIT_CONFIG_KEY_1: 'user.name',
+        GIT_CONFIG_VALUE_1: 'test',
+        GIT_CONFIG_KEY_2: 'user.email',
+        GIT_CONFIG_VALUE_2: 'test@example.invalid',
+      },
+    }).trim();
+  const files = new Map([
+    ['.agents/plugins/marketplace.json', Buffer.from('{}')],
+    ['skills/old', Buffer.from('fixture')],
+  ]);
+  const publish = (commit?: string) => {
+    const dir = mkdtempSync(join(root, 'work-'));
+    return publishTree(async (...args) => run(dir, ...args), { ...target, commit }, dir, files);
+  };
+  try {
+    mkdirSync(remote);
+    run(remote, 'init', '--bare', '--template=');
+    const first = await publish();
+    expect(run(remote, 'show', 'main:skills/old')).toBe('fixture');
+    await expect(publish()).rejects.toThrow(GitConflict);
+    expect(await publish(first)).toBe(first);
+    files.delete('skills/old');
+    const second = await publish(first);
+    expect(run(remote, 'rev-parse', 'main^')).toBe(first);
+    expect(run(remote, 'ls-tree', '-r', '--name-only', 'main')).toBe(
+      '.agents/plugins/marketplace.json',
+    );
+    await expect(publish(first)).rejects.toThrow(GitConflict);
+    expect(run(remote, 'rev-parse', 'main')).toBe(second);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});

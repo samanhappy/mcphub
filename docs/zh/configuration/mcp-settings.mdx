@@ -116,6 +116,8 @@ MCPHub 使用几个配置文件：
 如果规范文档公开但 API 需要认证，请在 **认证与安全 → 规范文档下载** 中选择 **无**。下载时会跳过 API 凭据和静态请求头。选择 **沿用 API 认证** 可共用 API 凭据，也可选择其他认证类型为文档单独配置凭据。外部 `$ref` 的获取不带凭据，且下载禁用重定向。若文档引用了需要认证的外部 `$ref`，请使用 `openapi.schema` 内联文档。
 </Note>
 
+对于采用 `form` 样式的查询参数 `color`，MCPHub 默认将 `["red", "blue"]` 发送为 `color=red&color=blue`。如果 OpenAPI 文档为该参数设置了 `explode: false`，MCPHub 会发送 `color=red,blue`。元素内部的逗号会编码为 `%2C`。
+
 #### OpenAPI 个人 OAuth
 
 在 API 提供方注册支持授权码流程的客户端，并登记 MCPHub 回调地址（例如 `https://hub.example.com/oauth/callback`）。在 OpenAPI 服务器表单的认证选项中选择 **个人 OAuth** 并填写客户端信息，也可以通过 JSON 或服务器 API 配置。保存后，每位用户在 **仪表盘 → 服务器** 中为该服务器选择 **连接**。如果提供方要求特定 scope 才会签发刷新令牌，请一并配置，例如 `offline_access`。
@@ -256,8 +258,8 @@ MCP 自身的 `--isolated` 标志不同，后者控制 Playwright 侧的浏览�
 ```
 
 <Tip>
-对持有会话级状态或需要[旧协议工具 elicitation 转发](/zh/api-reference/mcp-http#elicitation-转发)
-的服务器启用 `perSessionClient`。它会让上游连接（以及 stdio 子进程）
+对持有会话级状态，或需要 URL 模式、旧版协议上游的 [elicitation 转发](/zh/api-reference/mcp-http#elicitation-转发)
+的服务器启用 `perSessionClient`。2026-07-28 上游的 form elicitation 不需要它。它会让上游连接（以及 stdio 子进程）
 数量随并发会话数成倍增长，不需要以上功能时请保持关闭。
 </Tip>
 

@@ -1,14 +1,16 @@
+import VisibilityLabel from '@/components/ui/VisibilityLabel';
 import { useAuth } from '@/contexts/AuthContext';
-import { useState, useRef, useEffect, type RefObject } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Edit3,
+  Store,
+  Info,
   Trash2,
   Copy,
   Check,
   Link as LinkIcon,
   FileCode,
-  ChevronDown,
+  Settings2,
   BookOpen,
   MessageSquare,
   FileText,
@@ -16,7 +18,11 @@ import {
 import { Group, Server, IGroupServerConfig, GroupCost } from '@/types';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
-import { ACCESS_TOKEN_PLACEHOLDER, type ClientSnippetTarget } from '@/utils/mcpClientSnippets';
+import {
+  ACCESS_TOKEN_PLACEHOLDER,
+  isMarketplaceGroup,
+  type ClientSnippetTarget,
+} from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
@@ -27,6 +33,7 @@ import { formatTokens, percentSaved } from '@/utils/contextCost';
 
 interface GroupCardProps {
   group: Group;
+  pluginName: string;
   servers: Server[];
   onEdit: (group: Group, section: GroupFormSection) => void;
   onDelete: (groupId: string) => void;
@@ -55,87 +62,9 @@ const getServerDisplayName = (group: Group, serverName: string): string => {
   return config.alias?.trim() || serverName;
 };
 
-function GroupRouteLines({
-  diagram,
-  serverOrder,
-  mcpSourceCounts,
-}: {
-  diagram: RefObject<HTMLDivElement | null>;
-  serverOrder: string;
-  mcpSourceCounts: string;
-}) {
-  const svg = useRef<SVGSVGElement>(null);
-  const [paths, setPaths] = useState({ servers: '', mcp: '' });
-
-  useEffect(() => {
-    const root = diagram.current;
-    const canvas = svg.current;
-    const mcp = root?.querySelector('[data-route-endpoint="mcp"]');
-    const openApi = root?.querySelector('[data-route-endpoint="openapi"]');
-    if (!root || !canvas || !mcp || !openApi) return;
-    const servers = [...root.querySelectorAll('[data-route-source="server"]')];
-    const mcpNodes = [...root.querySelectorAll('[data-route-source="mcp"]')];
-
-    const draw = () => {
-      const { top, width } = canvas.getBoundingClientRect();
-      if (width === 0) return;
-      const center = (node: Element) => {
-        const rect = node.getBoundingClientRect();
-        return rect.top - top + rect.height / 2;
-      };
-      const mcpY = center(mcp);
-      const openApiY = center(openApi);
-      const junctionX = width * 0.55;
-      const serverYs = servers.map(center);
-      const routeYs = [...serverYs, mcpY, openApiY];
-      const mergeX = width - 8;
-      const next = {
-        servers: servers.length
-          ? [
-              ...serverYs.map((y) => `M 0,${y} H ${junctionX}`),
-              `M ${junctionX},${Math.min(...routeYs)} V ${Math.max(...routeYs)}`,
-              `M ${junctionX},${mcpY} H ${width}`,
-              `M ${junctionX},${openApiY} H ${width}`,
-            ].join(' ')
-          : '',
-        mcp: mcpNodes
-          .map((node) => {
-            const y = center(node);
-            return `M 0,${y} H ${junctionX} C ${mergeX},${y} ${junctionX},${mcpY} ${mergeX},${mcpY} H ${width}`;
-          })
-          .join(' '),
-      };
-      setPaths((current) =>
-        current.servers === next.servers && current.mcp === next.mcp ? current : next,
-      );
-    };
-
-    draw();
-    const observer = new ResizeObserver(draw);
-    [root, canvas, mcp, openApi, ...servers, ...mcpNodes].forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, [diagram, serverOrder, mcpSourceCounts]);
-
-  return (
-    <div className="group-route-lines relative self-stretch" aria-hidden="true">
-      <svg
-        ref={svg}
-        className="absolute inset-0 size-full overflow-visible"
-        fill="none"
-        stroke="var(--hub-ink-3)"
-        strokeOpacity="0.65"
-        strokeDasharray="3 3"
-        strokeLinecap="round"
-      >
-        <path d={paths.servers} />
-        <path d={paths.mcp} />
-      </svg>
-    </div>
-  );
-}
-
 const GroupCard = ({
   group,
+  pluginName,
   servers,
   onEdit,
   onDelete,
@@ -160,10 +89,6 @@ const GroupCard = ({
     { kind: 'prompts', count: countGroupBuiltins(prompts), Icon: MessageSquare },
     { kind: 'resources', count: countGroupBuiltins(resources), Icon: FileText },
   ] as const;
-  const mcpSourceCounts = JSON.stringify([
-    availableSkills,
-    ...builtinNodes.map(({ count }) => count),
-  ]);
   const skillNodeStatus =
     skillsDelivery === 'off'
       ? 'groups.skillsDeliveryOff'
@@ -179,8 +104,6 @@ const GroupCard = ({
   const [copied, setCopied] = useState(false);
   const [showCopyDropdown, setShowCopyDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const diagramRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     const handle = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -252,6 +175,15 @@ const GroupCard = ({
 
   const totalVisibleTools = groupServers.reduce((acc, s) => acc + tally(s).visibleTools, 0);
 
+  const costId = useId();
+  const saved = cost?.smartRouting ? percentSaved(cost.direct.exposed, cost.smartRouting.base) : 0;
+  const counts = (
+    <span className="tabular-nums">
+      {groupServers.length} {t('common.countServer', { count: groupServers.length })} ·{' '}
+      {totalVisibleTools} {t('common.countTool', { count: totalVisibleTools })}
+    </span>
+  );
+
   const skillNode = (
     <>
       <span className="group-route-marker text-[var(--hub-ink-3)]">
@@ -270,7 +202,7 @@ const GroupCard = ({
           availableSkills
         )}
       </span>
-      {linksToMcp && <span className="sr-only"> · MCP</span>}
+      {linksToMcp && <span className="group-route-value">MCP</span>}
     </>
   );
 
@@ -284,37 +216,28 @@ const GroupCard = ({
         <div className="flex-1 min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span
+              title={group.id}
               className="wrap-anywhere"
               style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.015em' }}
             >
               {group.name}
             </span>
-            <span
-              className="hub-mono max-w-full"
-              style={{
-                fontSize: 11,
-                color: 'var(--hub-ink-3)',
-                padding: '0 6px',
-                border: '1px solid var(--hub-line)',
-                borderRadius: 4,
-                height: 18,
-                display: 'inline-flex',
-                alignItems: 'center',
-              }}
-              title={group.id}
-            >
-              <span className="truncate">{group.id}</span>
-            </span>
-          </div>
-          <div className="mt-1 text-xs text-[var(--hub-ink-3)]">
-            {group.visibility
-              ? t(
-                  `server.visibility${group.visibility === 'group' ? 'Group' : group.visibility === 'public' ? 'Public' : 'Private'}`,
-                )
-              : t('groups.legacyVisibility')}
+            {group.visibility ? (
+              <VisibilityLabel visibility={group.visibility} />
+            ) : (
+              <span
+                className="text-xs text-[var(--hub-ink-3)]"
+                title={t('groups.legacyVisibilityHint')}
+              >
+                {t('groups.legacyVisibility')}
+              </span>
+            )}
           </div>
           {group.description && (
-            <div style={{ fontSize: 12.5, color: 'var(--hub-ink-3)', marginTop: 2 }}>
+            <div
+              className="wrap-anywhere"
+              style={{ fontSize: 12.5, color: 'var(--hub-ink-3)', marginTop: 2 }}
+            >
               {group.description}
             </div>
           )}
@@ -368,37 +291,24 @@ const GroupCard = ({
             )}
           </div>
           {canManage && (
-            <>
-              <button
-                onClick={(event) => {
-                  event.currentTarget.focus();
-                  onEdit(group, 'general');
-                }}
-                className="hub-icon-btn sm"
-                title={t('groups.edit')}
-              >
-                <Edit3 size={13} />
-              </button>
-              <button
-                onClick={() => setShowDeleteDialog(true)}
-                className="hub-icon-btn sm"
-                title={t('groups.delete')}
-                style={{ color: 'var(--hub-ink-3)' }}
-              >
-                <Trash2 size={13} />
-              </button>
-            </>
+            <button
+              onClick={() => setShowDeleteDialog(true)}
+              className="hub-icon-btn sm danger"
+              title={t('groups.delete')}
+            >
+              <Trash2 size={13} />
+            </button>
           )}
         </div>
       </div>
 
       <div className="group-route flex flex-1">
-        <div ref={diagramRef} className="group-route-diagram grid flex-1 items-center px-4 py-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
+        <div className="group-route-diagram grid flex-1 items-center px-4 py-3">
+          <div className="flex min-w-0 flex-col gap-0.5">
             {groupServers.map((s) => {
               const tn = tally(s);
               return (
-                <div key={s.name} data-route-source="server" className="group-route-node">
+                <div key={s.name} className="group-route-node">
                   <span className="group-route-marker">
                     <span
                       className="inline-block flex-shrink-0"
@@ -424,33 +334,29 @@ const GroupCard = ({
                 </div>
               );
             })}
-            <div data-route-source={linksToMcp ? 'mcp' : undefined} className="group-route-node">
-              {skillNode}
-            </div>
+            {!!skills?.length || skillNodeStatus ? (
+              <div className="group-route-node">{skillNode}</div>
+            ) : null}
+            {!groupServers.length &&
+              !skills?.length &&
+              !skillNodeStatus &&
+              !builtinNodes.some((node) => node.count) && (
+                <span className="text-xs text-[var(--hub-ink-3)]">{t('groups.noServers')}</span>
+              )}
             {builtinNodes.map(
               ({ kind, count, Icon }) =>
-                count !== undefined && (
-                  <div
-                    key={kind}
-                    data-route-source={count > 0 ? 'mcp' : undefined}
-                    className="group-route-node"
-                  >
+                !!count && (
+                  <div key={kind} className="group-route-node">
                     <span className="group-route-marker text-[var(--hub-ink-3)]">
                       <Icon size={12} aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1 wrap-anywhere">{t(`pages.${kind}.title`)}</span>
                     <span className="group-route-value hub-mono">{count}</span>
-                    {count > 0 && <span className="sr-only"> · MCP</span>}
+                    <span className="group-route-value">MCP</span>
                   </div>
                 ),
             )}
           </div>
-
-          <GroupRouteLines
-            diagram={diagramRef}
-            serverOrder={JSON.stringify(groupServers.map(({ name }) => name))}
-            mcpSourceCounts={mcpSourceCounts}
-          />
 
           <div className="min-w-0 divide-y divide-[var(--hub-line)] overflow-hidden rounded-md border border-[var(--hub-line)] bg-[var(--hub-bg-2)]">
             {(
@@ -461,8 +367,7 @@ const GroupCard = ({
             ).map(([type, name, endpoint, copyLabel]) => (
               <div
                 key={type}
-                data-route-endpoint={type}
-                className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-2"
+                className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-1"
               >
                 <span className="hub-mono min-w-0 wrap-anywhere text-xs text-[var(--hub-ink-3)]">
                   /{type}/<b className="text-[var(--hub-ink)]">{name}</b>
@@ -487,89 +392,113 @@ const GroupCard = ({
         className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2"
         style={{
           borderTop: '1px solid var(--hub-line-2)',
-          background: 'var(--hub-bg-2)',
           fontSize: 12,
           color: 'var(--hub-ink-3)',
         }}
       >
         <div>
-          <div className="hub-mono">
-            <span className="inline-block whitespace-nowrap">
-              <span style={{ color: 'var(--hub-ink-2)' }}>{groupServers.length}</span>{' '}
-              {t('common.countServer', { count: groupServers.length })}
-            </span>
-            <span className="inline-block whitespace-nowrap">
-              {' · '}
-              <span style={{ color: 'var(--hub-ink-2)' }}>{totalVisibleTools}</span>{' '}
-              {t('common.countTool', { count: totalVisibleTools })}
-            </span>
-            {availableSkills !== undefined && (
-              <span className="inline-block whitespace-nowrap">
-                {' · '}
-                <span style={{ color: 'var(--hub-ink-2)' }}>{availableSkills}</span>{' '}
-                {t('groups.skillsCountLabel', { count: availableSkills })}
-              </span>
-            )}
-            {builtinNodes.map(({ kind, count }) =>
-              count !== undefined ? (
-                <span key={kind} className="inline-block whitespace-nowrap">
-                  {' · '}
-                  <span style={{ color: 'var(--hub-ink-2)' }}>{count}</span>{' '}
-                  {t(`groups.${kind}CountLabel`, { count })}
-                </span>
-              ) : null,
-            )}
-          </div>
-          {cost && (
-            <div className="hub-mono mt-1" style={{ fontSize: 11.5, color: 'var(--hub-ink-3)' }}>
-              <div title={t('cost.estimate')}>
-                {t('cost.totalFootprint')}: {formatTokens(cost.direct.exposed)}/
-                {formatTokens(cost.direct.gross)}
-              </div>
-              {cost.smartRouting && (
-                <>
-                  <div>
-                    {t('cost.smartRouting')}: {formatTokens(cost.smartRouting.base)} (
-                    {t('cost.saved', {
-                      percent: percentSaved(cost.direct.exposed, cost.smartRouting.base),
+          {cost ? (
+            <>
+              <button
+                type="button"
+                popoverTarget={costId}
+                title={t('cost.totalFootprint')}
+                className="flex items-center gap-1.5 py-1 hover:text-[var(--hub-ink)]"
+              >
+                <Info size={13} aria-hidden="true" />
+                {counts}
+                <span className="sr-only"> · {t('cost.totalFootprint')}</span>
+              </button>
+              <div
+                id={costId}
+                popover="auto"
+                className="hub-card group-cost-popover p-3 text-xs text-[var(--hub-ink-2)] shadow-lg"
+              >
+                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 tabular-nums">
+                  <dt title={t('cost.estimate')}>{t('cost.totalFootprint')}</dt>
+                  <dd className="text-right">
+                    {formatTokens(cost.direct.exposed)}/{formatTokens(cost.direct.gross)}
+                  </dd>
+                  {cost.smartRouting && (
+                    <>
+                      <dt>{t('cost.smartRouting')}</dt>
+                      <dd className="text-right">
+                        {formatTokens(cost.smartRouting.base)}
+                        {saved > 0 && (
+                          <span className="ml-1.5 text-[var(--hub-ok)]">
+                            {t('cost.saved', { percent: saved })}
+                          </span>
+                        )}
+                      </dd>
+                      <dt title={t('cost.smartRoutingPdHint')}>{t('cost.smartRoutingPd')}</dt>
+                      <dd className="text-right">
+                        {formatTokens(cost.smartRouting.progressiveDisclosure)}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+                {cost.connectedCount < cost.totalCount && (
+                  <div className="mt-2 text-[var(--hub-ink-3)]">
+                    {t('cost.connectedOf', {
+                      connected: cost.connectedCount,
+                      total: cost.totalCount,
                     })}
-                    )
                   </div>
-                  <div title={t('cost.smartRoutingPdHint')}>
-                    {t('cost.smartRoutingPd')}:{' '}
-                    {formatTokens(cost.smartRouting.progressiveDisclosure)}
-                  </div>
-                </>
-              )}
-              {cost.connectedCount < cost.totalCount && (
-                <div>
-                  {t('cost.connectedOf', {
-                    connected: cost.connectedCount,
-                    total: cost.totalCount,
-                  })}
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            </>
+          ) : (
+            counts
           )}
         </div>
-        {canManage && (
-          <button
-            className="hub-btn ghost sm ml-auto shrink-0"
-            style={{ color: 'var(--hub-ink-3)' }}
-            onClick={(event) => {
-              event.currentTarget.focus();
-              onEdit(group, 'servers');
-            }}
-          >
-            {t('groups.configure')}
-            <ChevronDown size={11} style={{ transform: 'rotate(-90deg)' }} />
-          </button>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {isMarketplaceGroup(group.id) && (
+            <button
+              type="button"
+              className="hub-btn sm"
+              aria-haspopup="dialog"
+              onClick={() =>
+                setClientConfigTarget({
+                  name: group.name,
+                  marketplace: {
+                    pluginName,
+                    baseUrl,
+                    groupId: group.id,
+                    header: routingConfig.bearerAuthHeaderName,
+                    bearerEnabled: routingConfig.enableBearerAuth,
+                  },
+                })
+              }
+            >
+              <Store size={13} aria-hidden="true" />
+              {t('clientConfig.marketplaceButton')}
+            </button>
+          )}
+          {canManage && (
+            <button
+              className="hub-btn sm"
+              onClick={(event) => {
+                event.currentTarget.focus();
+                onEdit(group, 'servers');
+              }}
+            >
+              <Settings2 size={13} aria-hidden="true" />
+              {t('groups.configure')}
+            </button>
+          )}
+        </div>
       </div>
 
       <CopyClientConfigDialog
         isOpen={clientConfigTarget !== null}
-        target={clientConfigTarget}
+        target={
+          clientConfigTarget?.marketplace
+            ? {
+                ...clientConfigTarget,
+                marketplace: { ...clientConfigTarget.marketplace, pluginName },
+              }
+            : clientConfigTarget
+        }
         onClose={() => setClientConfigTarget(null)}
       />
 

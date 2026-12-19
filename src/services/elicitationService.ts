@@ -1,4 +1,6 @@
-import type { Client } from '../clients/mcpSdkClient.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { LegacyMcpClient } from '../clients/legacyMcpClient.js';
+import { ProtocolError, ProtocolErrorCode, type Client } from '../clients/mcpSdkClient.js';
 import type {
   ClientCapabilities,
   RequestOptions,
@@ -109,13 +111,64 @@ export const installElicitationRelay = (client: Client, downstream: Server): voi
 export const isElicitationClientClosed = (client: Client): boolean =>
   relays.get(client)?.closed ?? false;
 
+// The downstream call an upstream `tools/call` is running for. A 2026-07-28 upstream asks inside
+// that call's own result, so the SDK runs the handler in the same async context. Connections can
+// therefore be shared between sessions without serializing calls or guessing the caller.
+const toolCalls = new AsyncLocalStorage<{ context: CallContext; options: RequestOptions }>();
+
+/**
+ * Forward form elicitation per tool call on a connection that may serve several sessions. Call it
+ * before connecting, on the client itself rather than on a proxy around it. Only connections that
+ * negotiate 2026-07-28 forward; a legacy connection keeps declaring and answering as if the client
+ * had no elicitation support.
+ */
+export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
+  // Form only: the SDK rejects a URL question with InvalidParams before the handler below runs.
+  client.registerCapabilities({ elicitation: { form: {} } });
+  client.canElicit = () => toolCalls.getStore() !== undefined;
+  client.setRequestHandler('elicitation/create', async (request, extra) => {
+    const active = toolCalls.getStore();
+    if (!active || client.getProtocolEra() !== 'modern') {
+      throw new ProtocolError(ProtocolErrorCode.MethodNotFound, 'Method not found');
+    }
+    try {
+      return await active.context.send(
+        { method: 'elicitation/create', params: request.params },
+        {
+          ...active.options,
+          signal: AbortSignal.any([active.context.signal, extra.mcpReq.signal]),
+        },
+      );
+    } catch (error) {
+      // The session chooses its error code. Passed on, a 401, 404 or 5xx would read as an upstream
+      // HTTP failure and reconnect or mark down a connection that other sessions are using.
+      throw new ProtocolError(
+        ProtocolErrorCode.InternalError,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  });
+};
+
+/**
+ * Run an upstream tool call so that the upstream can elicit from the downstream that made it.
+ * `downstream` is the caller's live session; leave it out when the caller cannot be asked.
+ */
 export const withElicitation = <T>(
   client: Client,
   context: CallContext | undefined,
   options: RequestOptions,
   call: (options: RequestOptions) => Promise<T>,
+  downstream?: Server,
 ): Promise<T> => {
   const relay = relays.get(client);
-  if (!relay) return call(options);
-  return relay.run(context, options, call);
+  if (relay) return relay.run(context, options, call);
+  if (!context || !getElicitationCapabilities(downstream)?.form) return call(options);
+  // Read through the client so that a credential or lock proxy around it still answers.
+  const { canElicit } = client as Partial<LegacyMcpClient>;
+  if (!canElicit || client.getProtocolEra() !== 'modern') return call(options);
+  const signal = options.signal
+    ? AbortSignal.any([context.signal, options.signal])
+    : context.signal;
+  return toolCalls.run({ context, options }, () => call({ ...options, signal }));
 };

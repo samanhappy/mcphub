@@ -91,6 +91,8 @@ mcphub groups remove dev
 
 `<group>` chấp nhận UUID hoặc tên dễ đọc; CLI phân giải tên thành id bằng cách liệt kê các nhóm trước.
 
+Với `--json`, các lệnh `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server` và `groups remove-server` in toàn bộ phản hồi API khi thao tác thành công. Ví dụ, `mcphub servers reload fetch --json | jq -r '.message'` in thông báo xác nhận của hub. Các lệnh nhóm không in kết quả tra cứu nhóm ban đầu.
+
 ### `keys`
 
 Quản lý bearer key. Quản trị viên quản lý các khóa cấp hệ thống và cấp người dùng; người dùng thông thường quản lý các khóa cấp người dùng của chính họ. Để giới hạn một khóa cá nhân vào các máy chủ, hãy dùng `--access-type servers --servers calendar,docs` khi tạo nó với tư cách người dùng thông thường và kết nối các client tới endpoint `/mcp` dùng chung.

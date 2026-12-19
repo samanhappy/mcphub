@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FakeIpException } from '../../../src/types/network.js';
 import type { Server } from '@/types';
+import { Select } from './ui/Select';
 
 interface Props {
   value: FakeIpException[];
@@ -50,27 +51,31 @@ export default function FakeIpExceptionsSettings({ value, servers, loading, onSa
             >
               {t('settings.fakeIp.server')}
             </label>
-            <select
+            <Select
               id={`fake-ip-server-${index}`}
-              className="hub-input min-w-0"
+              className="w-full min-w-0"
               value={rule.serverId}
               required
               disabled={loading}
-              onChange={(event) => update(index, { serverId: event.target.value })}
-            >
-              <option value="">{t('settings.fakeIp.selectServer')}</option>
-              {rule.serverId &&
-                !availableServers.some((server) => server.config?.id === rule.serverId) && (
-                  <option value={rule.serverId}>
-                    {t('settings.fakeIp.unavailable', { id: rule.serverId })}
-                  </option>
-                )}
-              {availableServers.map((server) => (
-                <option key={server.config!.id} value={server.config!.id}>
-                  {server.name}
-                </option>
-              ))}
-            </select>
+              mutedWhenEmpty
+              onChange={(nextValue) => update(index, { serverId: nextValue })}
+              options={[
+                { value: '', label: t('settings.fakeIp.selectServer') },
+                ...(rule.serverId &&
+                !availableServers.some((server) => server.config?.id === rule.serverId)
+                  ? [
+                      {
+                        value: rule.serverId,
+                        label: t('settings.fakeIp.unavailable', { id: rule.serverId }),
+                      },
+                    ]
+                  : []),
+                ...availableServers.map((server) => ({
+                  value: server.config!.id!,
+                  label: server.name,
+                })),
+              ]}
+            />
           </div>
           <div className="min-w-0">
             <label

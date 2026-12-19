@@ -1,3 +1,4 @@
+import VisibilityLabel from '@/components/ui/VisibilityLabel';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
@@ -18,7 +19,12 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
 import SkillRevisionHistory from '@/components/SkillRevisionHistory';
-import { skillPublicationStatus } from '@/utils/skillPublication';
+import { Select } from '@/components/ui/Select';
+import {
+  skillPublicationFeedbackKey,
+  skillPublicationStatus,
+  skillPublicationTone,
+} from '@/utils/skillPublication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/ToggleGroup';
 import { useAuth } from '@/contexts/AuthContext';
@@ -38,15 +44,7 @@ import type {
   SkillPublicationUpdate,
   SkillRevision,
   SkillSearchResult,
-  SkillVisibility,
 } from '../../../src/types/hostedSkill';
-
-const visibilityShortKey = (visibility?: SkillVisibility) =>
-  visibility === 'group'
-    ? 'server.visibilityGroupShort'
-    : visibility === 'public'
-      ? 'server.visibilityPublicShort'
-      : 'server.visibilityPrivateShort';
 
 const readBase64 = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -160,6 +158,9 @@ function SkillImportDialog({
         event.preventDefault();
         if (!busy) onClose();
       }}
+      onClick={(event) => {
+        if (!busy && event.target === event.currentTarget) onClose();
+      }}
     >
       <form onSubmit={submit} aria-busy={busy}>
         <h2 id="skill-import-title" className="hub-h1 mb-4!">
@@ -170,21 +171,22 @@ function SkillImportDialog({
           {!catalogUrl && (
             <label className="flex flex-col gap-1">
               <span className="hub-sect">{t('skills.source')}</span>
-              <select
-                className="hub-input"
+              <Select
+                className="w-full"
                 value={source}
-                onChange={(event) => {
-                  setSource(event.target.value as SkillImportSource);
+                onChange={(nextValue) => {
+                  setSource(nextValue as SkillImportSource);
                   setFiles([]);
                   setUrl('');
                   setError('');
                 }}
-              >
-                <option value="directory">{t('skills.directory')}</option>
-                <option value="archive">{t('skills.archive')}</option>
-                <option value="github">GitHub</option>
-                <option value="skills-sh">skills.sh</option>
-              </select>
+                options={[
+                  { value: 'directory', label: t('skills.directory') },
+                  { value: 'archive', label: t('skills.archive') },
+                  { value: 'github', label: 'GitHub' },
+                  { value: 'skills-sh', label: 'skills.sh' },
+                ]}
+              />
             </label>
           )}
           {source === 'directory' ? (
@@ -564,8 +566,16 @@ function SkillManager() {
     if (next === 'discover' && !results && !searchError) void search('');
   };
 
-  const publish = (skillId: string, publication: SkillPublicationUpdate) =>
-    run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill, setPublicationError);
+  const publish = (skill: HostedSkill, publication: SkillPublicationUpdate) =>
+    run(
+      () => apiPut(`/skills/${skill.id}`, publication),
+      (updated) => {
+        replaceSkill(updated);
+        publicationDialog.current?.close();
+        showToast(t(skillPublicationFeedbackKey(skill, updated)), 'success');
+      },
+      setPublicationError,
+    );
 
   const refresh = () => {
     setLoading(true);
@@ -805,13 +815,15 @@ function SkillManager() {
                     </span>
                   </div>
                   <div>
-                    <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{skill.name}</h2>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{skill.name}</h2>
+                      <VisibilityLabel visibility={skill.visibility ?? 'private'} />
+                    </div>
                     <p className="skill-description line-clamp-3">{skill.description}</p>
                   </div>
                   <div className="hub-border-t mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-[var(--hub-ink-2)]">
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                       <span>{t('skills.files', { count: skill.files.length })}</span>
-                      <span className="hub-tag">{t(visibilityShortKey(skill.visibility))}</span>
                       {skill.owner && (
                         <span className="truncate text-[var(--hub-ink-3)]">{skill.owner}</span>
                       )}
@@ -853,9 +865,14 @@ function SkillManager() {
               <h1 className="hub-h1 [overflow-wrap:anywhere]">{selected.name}</h1>
               <div className="flex max-w-full flex-wrap items-center gap-2">
                 <span
-                  className={`hub-status ${publicationStatus.label === 'skills.published' ? 'ok' : 'muted'}`}
+                  className={`hub-status ${
+                    groupsLoading || settingsLoading
+                      ? 'muted'
+                      : skillPublicationTone(publicationStatus.label)
+                  }`}
                   role="status"
                 >
+                  <span className="hub-dot" aria-hidden="true" />
                   {groupsLoading || settingsLoading
                     ? t('app.loading')
                     : t(publicationStatus.label, {
@@ -919,7 +936,7 @@ function SkillManager() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="hub-sect">{t('skills.owner')}</span>
                 <span className="hub-sub">{selected.owner}</span>
-                <span className="hub-tag">{t(visibilityShortKey(selected.visibility))}</span>
+                <VisibilityLabel visibility={selected.visibility ?? 'private'} className="hub-tag" />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="hub-sect">{t('skills.source')}</span>
@@ -1014,6 +1031,11 @@ function SkillManager() {
               onCancel={(event) => {
                 if (busy) event.preventDefault();
               }}
+              onClick={(event) => {
+                if (!busy && event.target === event.currentTarget) {
+                  publicationDialog.current?.close();
+                }
+              }}
             >
               <SkillPublicationForm
                 skill={selected}
@@ -1026,7 +1048,7 @@ function SkillManager() {
                 busy={busy || loading}
                 error={publicationError}
                 onClose={() => publicationDialog.current?.close()}
-                onSave={(publication) => publish(selected.id, publication)}
+                onSave={(publication) => publish(selected, publication)}
               />
             </dialog>
           )}
@@ -1039,6 +1061,9 @@ function SkillManager() {
               aria-labelledby="skill-history-title"
               className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
               onClose={closeHistory}
+              onClick={(event) => {
+                if (!busy && event.target === event.currentTarget) closeHistory();
+              }}
             >
               <SkillRevisionHistory
                 skill={selected}
@@ -1046,6 +1071,7 @@ function SkillManager() {
                 onRestored={(skill) => {
                   replaceSkill(skill);
                   closeRevision();
+                  closeHistory();
                   setRevision((current) => current + 1);
                   showToast(t('skills.revisionRestored'), 'success');
                 }}

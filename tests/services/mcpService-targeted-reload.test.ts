@@ -12,6 +12,8 @@ jest.mock('@modelcontextprotocol/client', () => ({
   Client: jest.fn().mockImplementation(() => ({
     connect: mockClientConnect,
     close: mockClientClose,
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     getServerCapabilities: mockGetServerCapabilities,
     getServerVersion: jest.fn(() => ({ version: '1.0.0' })),
     getInstructions: jest.fn(),

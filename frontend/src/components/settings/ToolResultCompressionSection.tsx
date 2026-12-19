@@ -13,8 +13,8 @@ import {
   SettingsStatusBadge,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
+import { Select } from '@/components/ui/Select';
 
 interface ToolResultCompressionSectionProps {
   highlightedSection?: string | null;
@@ -160,22 +160,23 @@ export const ToolResultCompressionSection: React.FC<ToolResultCompressionSection
           label={t('settings.toolResultCompressionStrategy') || 'Strategy'}
           description={t('settings.toolResultCompressionStrategyDescription')}
         >
-          <select
+          <Select
             id="tool-compression-strategy"
+            className="w-full"
             value={draft.values.strategy}
-            onChange={(e) =>
-              setField('strategy', e.target.value as ToolResultCompressionStrategy)
+            onChange={(nextValue) =>
+              setField('strategy', nextValue as ToolResultCompressionStrategy)
             }
-            className={settingsSelectClass}
             disabled={busy}
-          >
-            <option value="auto">{t('settings.toolResultCompressionAuto')}</option>
-            <option value="json">JSON</option>
-            <option value="log">{t('settings.toolResultCompressionLog')}</option>
-            <option value="search">{t('settings.toolResultCompressionSearch')}</option>
-            <option value="diff">{t('settings.toolResultCompressionDiff')}</option>
-            <option value="text">{t('settings.toolResultCompressionText')}</option>
-          </select>
+            options={[
+              { value: 'auto', label: t('settings.toolResultCompressionAuto') },
+              { value: 'json', label: 'JSON' },
+              { value: 'log', label: t('settings.toolResultCompressionLog') },
+              { value: 'search', label: t('settings.toolResultCompressionSearch') },
+              { value: 'diff', label: t('settings.toolResultCompressionDiff') },
+              { value: 'text', label: t('settings.toolResultCompressionText') },
+            ]}
+          />
         </SettingsRow>
 
         <div className="grid gap-3 md:grid-cols-2">

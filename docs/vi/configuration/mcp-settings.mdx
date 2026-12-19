@@ -121,6 +121,8 @@ Một mục máy chủ có dạng `"<server-name>": ServerConfig`. Các trườn
 Với đặc tả công khai và API được bảo vệ, hãy chọn **Không có** trong **Xác thực & Bảo mật → Tải tài liệu đặc tả**. Cách này bỏ qua thông tin xác thực API và header tĩnh khi tải xuống. Chọn **Dùng xác thực của API** để dùng chung thông tin xác thực của API, hoặc chọn một loại xác thực để đặt thông tin xác thực riêng cho tài liệu. Các `$ref` bên ngoài được tải mà không có thông tin xác thực và việc chuyển hướng bị tắt. Với tài liệu có `$ref` bên ngoài được bảo vệ, hãy dùng `openapi.schema` để nhúng nội tuyến tài liệu.
 </Note>
 
+Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`.
+
 #### OAuth cá nhân cho OpenAPI
 
 Đăng ký một authorization-code client với nhà cung cấp API của bạn và cho phép URL callback của MCPHub (ví dụ `https://hub.example.com/oauth/callback`). Trong biểu mẫu máy chủ OpenAPI, chọn **OAuth cá nhân** tại **Loại bảo mật** và nhập cài đặt client. Bạn cũng có thể cấu hình client bằng JSON hoặc API máy chủ. Sau đó yêu cầu từng người dùng chọn **Kết nối** trên máy chủ đó tại **Bảng điều khiển → Máy chủ**. Hãy yêu cầu mọi scope mà nhà cung cấp của bạn đòi hỏi để cấp refresh token, chẳng hạn `offline_access`.
@@ -264,8 +266,9 @@ Hoặc với Playwright MCP chạy cục bộ dùng cờ `--isolated`:
 ```
 
 <Tip>
-Hãy bật `perSessionClient` cho các máy chủ giữ trạng thái theo phiên hoặc cần
-[chuyển tiếp elicitation của tool-call kiểu cũ](/vi/api-reference/mcp-http#chuyển-tiếp-elicitation).
+Hãy bật `perSessionClient` cho các máy chủ giữ trạng thái theo phiên, hoặc để
+[chuyển tiếp elicitation](/vi/api-reference/mcp-http#chuyển-tiếp-elicitation) ở chế độ URL hay theo giao thức cũ.
+Form elicitation từ upstream 2026-07-28 không cần tùy chọn này.
 Tùy chọn này nhân số kết nối upstream (và tiến trình con stdio) lên theo số
 phiên đồng thời, nên hãy tắt nếu không cần cả hai tính năng.
 </Tip>

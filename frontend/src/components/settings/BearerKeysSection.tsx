@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Switch } from '@/components/ui/ToggleGroup';
 import { MultiSelect } from '@/components/ui/MultiSelect';
+import { Select } from '@/components/ui/Select';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ResetBearerKeyDialog from '@/components/ResetBearerKeyDialog';
 import { useToast } from '@/contexts/ToastContext';
@@ -48,7 +49,6 @@ import {
   SettingsStatusBadge,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
 
 const usePersonalServerOptions = (owner: string | undefined, selection = '') => {
@@ -389,7 +389,7 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
               type="button"
               onClick={() => onRequestDelete(keyData)}
               disabled={busy || saving}
-              className="hub-icon-btn sm text-[var(--hub-err)]"
+              className="hub-icon-btn sm danger"
               title={t('common.delete') || 'Delete'}
               aria-label={t('common.delete') || 'Delete'}
             >
@@ -448,24 +448,30 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
                   <label className="mb-1 block text-xs font-medium text-[var(--hub-ink-2)]">
                     {t('settings.bearerKeyExpiration') || 'Expiration'}
                   </label>
-                  <select
-                    className={settingsSelectClass}
+                  <Select
+                    className="w-full"
                     value={expiryMode}
-                    onChange={(e) => setExpiryMode(e.target.value as EditExpiryMode)}
+                    onChange={(nextValue) => setExpiryMode(nextValue as EditExpiryMode)}
                     disabled={busy || saving}
-                  >
-                    <option value="keep">
-                      {t('settings.bearerKeyExpirationKeep') || 'Keep current'} ({expiryLabel})
-                    </option>
-                    <option value="set">
-                      {t('settings.bearerKeyExpirationSet') || 'Set expiration'}
-                    </option>
-                    {keyData.expiresAt && (
-                      <option value="clear">
-                        {t('settings.bearerKeyExpirationClear') || 'Clear expiration'}
-                      </option>
-                    )}
-                  </select>
+                    options={[
+                      {
+                        value: 'keep',
+                        label: `${t('settings.bearerKeyExpirationKeep') || 'Keep current'} (${expiryLabel})`,
+                      },
+                      {
+                        value: 'set',
+                        label: t('settings.bearerKeyExpirationSet') || 'Set expiration',
+                      },
+                      ...(keyData.expiresAt
+                        ? [
+                            {
+                              value: 'clear',
+                              label: t('settings.bearerKeyExpirationClear') || 'Clear expiration',
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
 
                 {expiryMode === 'set' && (
@@ -490,41 +496,50 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
                   <label className="mb-1 block text-xs font-medium text-[var(--hub-ink-2)]">
                     {t('settings.bearerKeyAccessType') || 'Access scope'}
                   </label>
-                  <select
-                    className={settingsSelectClass}
+                  <Select
+                    className="w-full"
                     value={accessType}
-                    onChange={(e) =>
+                    onChange={(nextValue) =>
                       setAccessType(
-                        e.target.value as 'all' | 'groups' | 'servers' | 'custom' | 'exclude',
+                        nextValue as 'all' | 'groups' | 'servers' | 'custom' | 'exclude',
                       )
                     }
                     disabled={busy || saving}
-                  >
-                    <option value="all">
-                      {t(
-                        isSystemKey
-                          ? 'settings.bearerKeyAccessAll'
-                          : 'settings.bearerKeyAccessUserVisibility',
-                      )}
-                    </option>
-                    <option value="groups">
-                      {t('settings.bearerKeyAccessGroups') || 'Specific Groups'}
-                    </option>
-                    <option value="servers">
-                      {t('settings.bearerKeyAccessServers') || 'Specific Servers'}
-                    </option>
-                    {isSystemKey && (
-                      <>
-                        <option value="custom">
-                          {t('settings.bearerKeyAccessCustom') || 'Custom (Groups & Servers)'}
-                        </option>
-                        <option value="exclude">
-                          {t('settings.bearerKeyAccessExclude') ||
-                            'All except selected groups/servers'}
-                        </option>
-                      </>
-                    )}
-                  </select>
+                    options={[
+                      {
+                        value: 'all',
+                        label: t(
+                          isSystemKey
+                            ? 'settings.bearerKeyAccessAll'
+                            : 'settings.bearerKeyAccessUserVisibility',
+                        ),
+                      },
+                      {
+                        value: 'groups',
+                        label: t('settings.bearerKeyAccessGroups') || 'Specific Groups',
+                      },
+                      {
+                        value: 'servers',
+                        label: t('settings.bearerKeyAccessServers') || 'Specific Servers',
+                      },
+                      ...(isSystemKey
+                        ? [
+                            {
+                              value: 'custom',
+                              label:
+                                t('settings.bearerKeyAccessCustom') ||
+                                'Custom (Groups & Servers)',
+                            },
+                            {
+                              value: 'exclude',
+                              label:
+                                t('settings.bearerKeyAccessExclude') ||
+                                'All except selected groups/servers',
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
 
                 {(!isSystemKey || accessType === 'servers') && (
@@ -1092,20 +1107,15 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                 >
                   {t('settings.bearerKeyScopeFilter') || 'Filter by scope'}
                 </label>
-                <select
+                <Select
                   id="bearer-key-scope-filter"
-                  className="hub-input w-auto min-w-44"
+                  className="min-w-44"
                   value={bearerKeyScopeFilter}
-                  onChange={(e) =>
-                    setBearerKeyScopeFilter(e.target.value as BearerKeyScopeFilterValue)
+                  onChange={(nextValue) =>
+                    setBearerKeyScopeFilter(nextValue as BearerKeyScopeFilterValue)
                   }
-                >
-                  {bearerKeyScopeFilterOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={bearerKeyScopeFilterOptions}
+                />
               </>
             )}
           </div>
@@ -1286,23 +1296,28 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                   <label className="mb-1 block text-xs font-medium text-[var(--hub-ink-2)]">
                     {t('settings.bearerKeyKind') || 'Key type'}
                   </label>
-                  <select
-                    className={settingsSelectClass}
+                  <Select
+                    className="w-full"
                     value={newBearerKey.kind}
-                    onChange={(e) =>
+                    onChange={(nextValue) =>
                       setNewBearerKey((prev) => ({
                         ...prev,
-                        kind: e.target.value as 'system' | 'user',
+                        kind: nextValue as 'system' | 'user',
                         accessType: 'all',
                       }))
                     }
                     disabled={keysBusy}
-                  >
-                    <option value="system">
-                      {t('settings.bearerKeyKindSystem') || 'System-level'}
-                    </option>
-                    <option value="user">{t('settings.bearerKeyKindUser') || 'User-level'}</option>
-                  </select>
+                    options={[
+                      {
+                        value: 'system',
+                        label: t('settings.bearerKeyKindSystem') || 'System-level',
+                      },
+                      {
+                        value: 'user',
+                        label: t('settings.bearerKeyKindUser') || 'User-level',
+                      },
+                    ]}
+                  />
                 </div>
               )}
               {isAdmin && newBearerKey.kind === 'user' && (
@@ -1310,24 +1325,26 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                   <label className="mb-1 block text-xs font-medium text-[var(--hub-ink-2)]">
                     {t('settings.bearerKeyOwner') || 'Owner'}
                   </label>
-                  <select
-                    className={settingsSelectClass}
+                  <Select
+                    className="w-full"
                     value={newBearerKey.owner}
-                    onChange={(e) => {
-                      setNewBearerKey((prev) => ({ ...prev, owner: e.target.value }));
+                    mutedWhenEmpty
+                    onChange={(nextValue) => {
+                      setNewBearerKey((prev) => ({ ...prev, owner: nextValue }));
                       setNewSelectedServers([]);
                     }}
                     disabled={keysBusy}
-                  >
-                    <option value="">
-                      {t('settings.bearerKeySelectOwner') || 'Select user...'}
-                    </option>
-                    {users.map((user) => (
-                      <option key={user.username} value={user.username}>
-                        {user.username}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      {
+                        value: '',
+                        label: t('settings.bearerKeySelectOwner') || 'Select user...',
+                      },
+                      ...users.map((user) => ({
+                        value: user.username,
+                        label: user.username,
+                      })),
+                    ]}
+                  />
                 </div>
               )}
             </div>
@@ -1359,37 +1376,47 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                 >
                   {t('settings.bearerKeyExpiration') || 'Expiration'}
                 </label>
-                <select
+                <Select
                   id="new-bearer-key-expiration"
-                  className={settingsSelectClass}
+                  className="w-full"
                   value={newBearerKey.expiryPreset}
-                  onChange={(e) =>
+                  onChange={(nextValue) =>
                     setNewBearerKey((prev) => ({
                       ...prev,
-                      expiryPreset: e.target.value as CreateExpiryPreset,
+                      expiryPreset: nextValue as CreateExpiryPreset,
                     }))
                   }
                   disabled={keysBusy}
-                >
-                  <option value="none">
-                    {t('settings.bearerKeyExpirationNever') || 'Never expires'}
-                  </option>
-                  <option value="7">
-                    {t('settings.bearerKeyExpirationDaysPreset', { count: 7 }) || '7 days'}
-                  </option>
-                  <option value="30">
-                    {t('settings.bearerKeyExpirationDaysPreset', { count: 30 }) || '30 days'}
-                  </option>
-                  <option value="90">
-                    {t('settings.bearerKeyExpirationDaysPreset', { count: 90 }) || '90 days'}
-                  </option>
-                  <option value="365">
-                    {t('settings.bearerKeyExpirationDaysPreset', { count: 365 }) || '365 days'}
-                  </option>
-                  <option value="custom">
-                    {t('settings.bearerKeyExpirationCustom') || 'Custom (days)'}
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: 'none',
+                      label: t('settings.bearerKeyExpirationNever') || 'Never expires',
+                    },
+                    {
+                      value: '7',
+                      label: t('settings.bearerKeyExpirationDaysPreset', { count: 7 }) || '7 days',
+                    },
+                    {
+                      value: '30',
+                      label:
+                        t('settings.bearerKeyExpirationDaysPreset', { count: 30 }) || '30 days',
+                    },
+                    {
+                      value: '90',
+                      label:
+                        t('settings.bearerKeyExpirationDaysPreset', { count: 90 }) || '90 days',
+                    },
+                    {
+                      value: '365',
+                      label:
+                        t('settings.bearerKeyExpirationDaysPreset', { count: 365 }) || '365 days',
+                    },
+                    {
+                      value: 'custom',
+                      label: t('settings.bearerKeyExpirationCustom') || 'Custom (days)',
+                    },
+                  ]}
+                />
               </div>
 
               {newBearerKey.expiryPreset === 'custom' && (
@@ -1420,13 +1447,13 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                 <label className="mb-1 block text-xs font-medium text-[var(--hub-ink-2)]">
                   {t('settings.bearerKeyAccessType') || 'Access scope'}
                 </label>
-                <select
-                  className={settingsSelectClass}
+                <Select
+                  className="w-full"
                   value={newBearerKey.accessType}
-                  onChange={(e) =>
+                  onChange={(nextValue) =>
                     setNewBearerKey((prev) => ({
                       ...prev,
-                      accessType: e.target.value as
+                      accessType: nextValue as
                         | 'all'
                         | 'groups'
                         | 'servers'
@@ -1435,32 +1462,40 @@ export const BearerKeysSection: React.FC<BearerKeysSectionProps> = ({
                     }))
                   }
                   disabled={keysBusy}
-                >
-                  <option value="all">
-                    {t(
-                      isAdmin && newBearerKey.kind === 'system'
-                        ? 'settings.bearerKeyAccessAll'
-                        : 'settings.bearerKeyAccessUserVisibility',
-                    )}
-                  </option>
-                  <option value="groups">
-                    {t('settings.bearerKeyAccessGroups') || 'Specific Groups'}
-                  </option>
-                  <option value="servers">
-                    {t('settings.bearerKeyAccessServers') || 'Specific Servers'}
-                  </option>
-                  {isAdmin && newBearerKey.kind === 'system' && (
-                    <>
-                      <option value="custom">
-                        {t('settings.bearerKeyAccessCustom') || 'Custom (Groups & Servers)'}
-                      </option>
-                      <option value="exclude">
-                        {t('settings.bearerKeyAccessExclude') ||
-                          'All except selected groups/servers'}
-                      </option>
-                    </>
-                  )}
-                </select>
+                  options={[
+                    {
+                      value: 'all',
+                      label: t(
+                        isAdmin && newBearerKey.kind === 'system'
+                          ? 'settings.bearerKeyAccessAll'
+                          : 'settings.bearerKeyAccessUserVisibility',
+                      ),
+                    },
+                    {
+                      value: 'groups',
+                      label: t('settings.bearerKeyAccessGroups') || 'Specific Groups',
+                    },
+                    {
+                      value: 'servers',
+                      label: t('settings.bearerKeyAccessServers') || 'Specific Servers',
+                    },
+                    ...(isAdmin && newBearerKey.kind === 'system'
+                      ? [
+                          {
+                            value: 'custom',
+                            label:
+                              t('settings.bearerKeyAccessCustom') || 'Custom (Groups & Servers)',
+                          },
+                          {
+                            value: 'exclude',
+                            label:
+                              t('settings.bearerKeyAccessExclude') ||
+                              'All except selected groups/servers',
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               </div>
 
               {(!isAdmin || newBearerKey.kind === 'user') && (

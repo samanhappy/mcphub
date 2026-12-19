@@ -7,6 +7,7 @@ import MarketCategories from '@/components/MarketCategories';
 import MarketServerCard from '@/components/MarketServerCard';
 import ServerForm from '@/components/ServerForm';
 import Pagination from '@/components/ui/Pagination';
+import { Select } from '@/components/ui/Select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -626,16 +627,17 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
           />
           <label className="flex items-center gap-2 whitespace-nowrap">
             {t('server.type')}
-            <select
-              className="hub-input"
+            <Select
               value={transport}
-              onChange={(event) => update('transport', event.target.value)}
-            >
-              <option value="">{t('common.all')}</option>
-              <option value="stdio">STDIO</option>
-              <option value="http">HTTP</option>
-              <option value="sse">SSE</option>
-            </select>
+              onChange={(nextValue) => update('transport', nextValue)}
+              mutedWhenEmpty
+              options={[
+                { value: '', label: t('common.all') },
+                { value: 'stdio', label: 'STDIO' },
+                { value: 'http', label: 'HTTP' },
+                { value: 'sse', label: 'SSE' },
+              ]}
+            />
           </label>
         </div>
         <div className="min-w-0">
@@ -670,17 +672,16 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
                   <label className="col-start-2 row-start-1 flex items-center justify-self-end gap-2 whitespace-nowrap xl:col-start-3">
                     {t('registry.perPage')}
                     <span className="w-[70px]">
-                      <select
-                        className="hub-input"
-                        value={pageSize}
-                        onChange={(event) => update('pageSize', event.target.value)}
-                      >
-                        {MARKET_PAGE_SIZE_OPTIONS.map((size) => (
-                          <option key={size} value={size}>
-                            {size}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        className="w-full"
+                        size="sm"
+                        value={String(pageSize)}
+                        onChange={(nextValue) => update('pageSize', nextValue)}
+                        options={MARKET_PAGE_SIZE_OPTIONS.map((size) => ({
+                          value: String(size),
+                          label: String(size),
+                        }))}
+                      />
                     </span>
                   </label>
                 </div>

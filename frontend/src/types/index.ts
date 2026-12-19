@@ -442,6 +442,7 @@ export interface Group {
   name: string;
   description?: string;
   instructions?: string;
+  pluginName?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: string[] | IGroupServerConfig[]; // Supports both old and new format
 }

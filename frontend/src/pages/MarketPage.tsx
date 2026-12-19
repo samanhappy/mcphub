@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Search, AlertCircle, X, ChevronDown } from 'lucide-react';
+import { Search, AlertCircle, X } from 'lucide-react';
 import {
   MarketServer,
   ServerConfig,
@@ -23,6 +23,7 @@ import MarketServerDetail from '@/components/MarketServerDetail';
 import RegistryServerCard from '@/components/RegistryServerCard';
 import RegistryServerDetail from '@/components/RegistryServerDetail';
 import Pagination from '@/components/ui/Pagination';
+import { Select } from '@/components/ui/Select';
 import CursorPagination from '@/components/ui/CursorPagination';
 import HostedMarket from './HostedMarket';
 import MarketCategories from '@/components/MarketCategories';
@@ -186,8 +187,8 @@ const LegacyMarket: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleChangeItemsPerPage = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const nextPerPage = saveMarketPerPage(parseInt(e.target.value, 10));
+  const handleChangeItemsPerPage = (nextValue: string) => {
+    const nextPerPage = saveMarketPerPage(parseInt(nextValue, 10));
     setSharedServersPerPage(nextPerPage);
     if (isLocalTab) changeLocalServersPerPage(nextPerPage);
     else changeRegistryServersPerPage(nextPerPage);
@@ -357,26 +358,17 @@ const LegacyMarket: React.FC = () => {
                   <label htmlFor="perPage">
                     {isLocalTab ? t('market.perPage') : t('registry.perPage')}:
                   </label>
-                  <div className="relative">
-                    <select
-                      id="perPage"
-                      value={serversPerPage}
-                      onChange={handleChangeItemsPerPage}
-                      className="hub-input pr-7"
-                      style={{ height: 26, width: 70, padding: '0 6px', fontSize: 12 }}
-                    >
-                      {MARKET_PAGE_SIZE_OPTIONS.map((size) => (
-                        <option key={size} value={size}>
-                          {size}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={11}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      style={{ color: 'var(--hub-ink-3)' }}
-                    />
-                  </div>
+                  <Select
+                    id="perPage"
+                    value={String(serversPerPage)}
+                    onChange={handleChangeItemsPerPage}
+                    size="sm"
+                    style={{ width: 70 }}
+                    options={MARKET_PAGE_SIZE_OPTIONS.map((size) => ({
+                      value: String(size),
+                      label: String(size),
+                    }))}
+                  />
                 </div>
               </div>
             </>

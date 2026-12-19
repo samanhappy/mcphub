@@ -1,3 +1,5 @@
+import { requireAdmin } from '../utils/requireAdmin.js';
+import { marketplacePluginName, validPluginName } from '../utils/marketplaceBase.js';
 import { isSkillsDeliveryMode, SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { getSmartRoutingNameError } from '../utils/smartRoutingPath.js';
 import { getGroupDao, getUserDao } from '../dao/index.js';
@@ -12,6 +14,7 @@ const GROUP_AUDIT_FIELDS = new Set([
   'description',
   'instructions',
   'skillsDelivery',
+  'pluginName',
   'servers',
   'visibility',
   'sharedWithUsers',
@@ -472,6 +475,20 @@ export const updateExistingGroup = async (req: Request, res: Response): Promise<
 
     // Allow updating servers along with other fields
     const updateData: Partial<IGroup> = {};
+    const { pluginName } = req.body;
+    if (pluginName !== undefined) {
+      if (!(await requireAdmin(req, res))) return;
+      if (!validPluginName(pluginName)) {
+        res.status(400).json({ success: false, message: 'Invalid plugin name' });
+        return;
+      }
+      const groups = await getGroupDao().findAll();
+      if (groups.some((g) => g.id !== id && marketplacePluginName(g) === pluginName)) {
+        res.status(409).json({ success: false, message: 'Plugin name already in use' });
+        return;
+      }
+      updateData.pluginName = pluginName;
+    }
     if (visibility !== undefined) updateData.visibility = visibility;
     if (sharedWithUserGroups !== undefined)
       updateData.sharedWithUserGroups = [

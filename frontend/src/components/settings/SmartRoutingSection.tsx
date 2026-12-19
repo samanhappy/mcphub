@@ -12,6 +12,7 @@ import {
 import { PermissionChecker } from '@/components/PermissionChecker';
 import SmartRoutingIndexPanel from '@/components/SmartRoutingIndexPanel';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { Select } from '@/components/ui/Select';
 import { EndpointCopy } from '@/components/ui/EndpointCopy';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useToast } from '@/contexts/ToastContext';
@@ -27,7 +28,6 @@ import {
   SettingsStatusBadge,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
 
 function getDefaultTokenLimitForUI(model: string): number {
@@ -149,22 +149,24 @@ const isFullSchemaTopN = (value: number) => Number.isInteger(value) && value >= 
 const CODE_MODE_DEFAULTS = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 30000,
+  timeoutMs: 55000,
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
-  maxToolCalls: 20,
+  maxToolCalls: 50,
+  maxSearchCalls: 10,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
   maxOutputBytes: 65536,
-  maxConcurrentRuns: 4,
+  maxConcurrentRuns: 8,
 };
 
 const CODE_MODE_LIMIT_RANGES = {
-  timeoutMs: { min: 500, max: 120000 },
+  timeoutMs: { min: 500, max: 300000 },
   cpuTimeoutMs: { min: 100, max: 30000 },
   memoryLimitMb: { min: 4, max: 256 },
   maxToolCalls: { min: 1, max: 100 },
+  maxSearchCalls: { min: 1, max: 100 },
   maxSourceBytes: { min: 256, max: 262144 },
   maxLogBytes: { min: 256, max: 131072 },
   maxToolResultBytes: { min: 4096, max: 4194304 },
@@ -173,6 +175,13 @@ const CODE_MODE_LIMIT_RANGES = {
 } as const;
 
 type CodeModeLimitField = keyof typeof CODE_MODE_LIMIT_RANGES;
+
+// Help text for limits whose labels alone are easy to confuse: what may enter the
+// sandbox per intermediate result vs. what a script may return.
+const CODE_MODE_LIMIT_DESCRIPTIONS: Partial<Record<CodeModeLimitField, string>> = {
+  maxToolResultBytes: 'settings.codeModeMaxToolResultBytesDescription',
+  maxOutputBytes: 'settings.codeModeMaxOutputBytesDescription',
+};
 
 const TOOL_DEFINITION_FIELDS = [
   'title',
@@ -210,6 +219,7 @@ type SmartRoutingFormValues = {
   codeModeCpuTimeoutMs: string;
   codeModeMemoryLimitMb: string;
   codeModeMaxToolCalls: string;
+  codeModeMaxSearchCalls: string;
   codeModeMaxSourceBytes: string;
   codeModeMaxLogBytes: string;
   codeModeMaxToolResultBytes: string;
@@ -288,6 +298,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ),
       codeModeMaxToolCalls: String(
         smartRoutingConfig.codeMode?.maxToolCalls ?? CODE_MODE_DEFAULTS.maxToolCalls,
+      ),
+      codeModeMaxSearchCalls: String(
+        smartRoutingConfig.codeMode?.maxSearchCalls ?? CODE_MODE_DEFAULTS.maxSearchCalls,
       ),
       codeModeMaxSourceBytes: String(
         smartRoutingConfig.codeMode?.maxSourceBytes ?? CODE_MODE_DEFAULTS.maxSourceBytes,
@@ -386,6 +399,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ['codeModeCpuTimeoutMs', 'cpuTimeoutMs', t('settings.codeModeCpuTimeoutMs')],
       ['codeModeMemoryLimitMb', 'memoryLimitMb', t('settings.codeModeMemoryLimitMb')],
       ['codeModeMaxToolCalls', 'maxToolCalls', t('settings.codeModeMaxToolCalls')],
+      ['codeModeMaxSearchCalls', 'maxSearchCalls', t('settings.codeModeMaxSearchCalls')],
       ['codeModeMaxSourceBytes', 'maxSourceBytes', t('settings.codeModeMaxSourceBytes')],
       ['codeModeMaxLogBytes', 'maxLogBytes', t('settings.codeModeMaxLogBytes')],
       [
@@ -500,6 +514,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
       ['codeModeCpuTimeoutMs', 'cpuTimeoutMs'],
       ['codeModeMemoryLimitMb', 'memoryLimitMb'],
       ['codeModeMaxToolCalls', 'maxToolCalls'],
+      ['codeModeMaxSearchCalls', 'maxSearchCalls'],
       ['codeModeMaxSourceBytes', 'maxSourceBytes'],
       ['codeModeMaxLogBytes', 'maxLogBytes'],
       ['codeModeMaxToolResultBytes', 'maxToolResultBytes'],
@@ -745,6 +760,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
           {smartRoutingConfig.dbUrl !== '${DB_URL}' && (
             <SettingsRow htmlFor="sr-db-url" label={t('settings.dbUrl')} required>
               <input
+                autoComplete="off"
                 id="sr-db-url"
                 type="text"
                 value={draft.values.dbUrl}
@@ -761,24 +777,26 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               htmlFor="sr-embedding-provider"
               label={t('settings.embeddingProvider') || 'Embedding Provider'}
             >
-              <select
+              <Select
                 id="sr-embedding-provider"
-                className={settingsSelectClass}
+                className="w-full"
                 value={draft.values.embeddingProvider}
-                onChange={(e) =>
+                onChange={(nextValue) =>
                   setField(
                     'embeddingProvider',
-                    e.target.value as 'openai' | 'azure_openai' | 'google_gemini',
+                    nextValue as 'openai' | 'azure_openai' | 'google_gemini',
                   )
                 }
                 disabled={busy}
-              >
-                <option value="openai">OpenAI (or compatible)</option>
-                <option value="azure_openai">Azure OpenAI</option>
-                <option value="google_gemini">
-                  Gemini Enterprise Agent Platform (Google Cloud)
-                </option>
-              </select>
+                options={[
+                  { value: 'openai', label: 'OpenAI (or compatible)' },
+                  { value: 'azure_openai', label: 'Azure OpenAI' },
+                  {
+                    value: 'google_gemini',
+                    label: 'Gemini Enterprise Agent Platform (Google Cloud)',
+                  },
+                ]}
+              />
             </SettingsRow>
 
             {draft.values.embeddingProvider === 'openai' && (
@@ -787,29 +805,41 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 label={t('settings.embeddingProviderPreset') || 'Provider Preset'}
                 description={t('settings.embeddingProviderPresetDescription')}
               >
-                <select
+                <Select
                   id="sr-provider-preset"
+                  className="w-full"
                   value={draft.values.embeddingProviderPreset}
-                  onChange={(e) => handlePresetChange(e.target.value as EmbeddingProviderPresetId)}
-                  className={settingsSelectClass}
+                  onChange={(nextValue) =>
+                    handlePresetChange(nextValue as EmbeddingProviderPresetId)
+                  }
                   disabled={busy}
-                >
-                  <option value="openai">
-                    {t('settings.embeddingProviderPresetOpenai') || 'OpenAI'}
-                  </option>
-                  <option value="openrouter">
-                    {t('settings.embeddingProviderPresetOpenrouter') || 'OpenRouter'}
-                  </option>
-                  <option value="siliconflow">
-                    {t('settings.embeddingProviderPresetSiliconflow') || 'SiliconFlow · free tier'}
-                  </option>
-                  <option value="gemini">
-                    {t('settings.embeddingProviderPresetGemini') || 'Google Gemini · free tier'}
-                  </option>
-                  <option value="custom">
-                    {t('settings.embeddingProviderPresetCustom') || 'Other / OpenAI-compatible'}
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: 'openai',
+                      label: t('settings.embeddingProviderPresetOpenai') || 'OpenAI',
+                    },
+                    {
+                      value: 'openrouter',
+                      label: t('settings.embeddingProviderPresetOpenrouter') || 'OpenRouter',
+                    },
+                    {
+                      value: 'siliconflow',
+                      label:
+                        t('settings.embeddingProviderPresetSiliconflow') ||
+                        'SiliconFlow · free tier',
+                    },
+                    {
+                      value: 'gemini',
+                      label:
+                        t('settings.embeddingProviderPresetGemini') || 'Google Gemini · free tier',
+                    },
+                    {
+                      value: 'custom',
+                      label:
+                        t('settings.embeddingProviderPresetCustom') || 'Other / OpenAI-compatible',
+                    },
+                  ]}
+                />
               </SettingsRow>
             )}
           </div>
@@ -825,6 +855,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 <input
                   id="sr-openai-key"
                   type="password"
+                  autoComplete="new-password"
                   value={draft.values.llmProviderApiKey}
                   onChange={(e) => setField('llmProviderApiKey', e.target.value)}
                   placeholder={t('settings.llmProviderApiKeyPlaceholder')}
@@ -840,6 +871,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('embeddingModel')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-openai-model"
                   type="text"
                   value={draft.values.embeddingModel}
@@ -859,6 +891,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 className="md:col-span-2"
               >
                 <input
+                  autoComplete="off"
                   id="sr-openai-base-url"
                   type="text"
                   value={draft.values.llmProviderBaseUrl}
@@ -881,6 +914,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('googleCloudProject')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-google-cloud-project"
                   value={draft.values.googleCloudProject}
                   onChange={(e) => setField('googleCloudProject', e.target.value)}
@@ -895,6 +929,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('googleCloudLocation')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-google-cloud-location"
                   value={draft.values.googleCloudLocation}
                   onChange={(e) => setField('googleCloudLocation', e.target.value)}
@@ -909,6 +944,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('embeddingModel')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-vertex-model"
                   value={draft.values.embeddingModel}
                   onChange={(e) => setField('embeddingModel', e.target.value)}
@@ -932,6 +968,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 warning={renderEnvOverrideWarning('azureOpenaiEndpoint')}
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-endpoint"
                   type="text"
                   value={draft.values.azureOpenaiEndpoint}
@@ -954,6 +991,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 <input
                   id="sr-azure-key"
                   type="password"
+                  autoComplete="new-password"
                   value={draft.values.azureOpenaiApiKey}
                   onChange={(e) => setField('azureOpenaiApiKey', e.target.value)}
                   placeholder={t('settings.azureOpenaiApiKeyPlaceholder') || '***'}
@@ -968,6 +1006,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 required
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-version"
                   type="text"
                   value={draft.values.azureOpenaiApiVersion}
@@ -986,6 +1025,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 required
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-deployment"
                   type="text"
                   value={draft.values.azureOpenaiEmbeddingDeployment}
@@ -1007,6 +1047,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 className="md:col-span-2"
               >
                 <input
+                  autoComplete="off"
                   id="sr-azure-model"
                   type="text"
                   value={draft.values.azureOpenaiEmbeddingModel}
@@ -1029,6 +1070,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               description={t('settings.embeddingDimensionsDescription')}
             >
               <input
+                autoComplete="off"
                 id="sr-embedding-dimensions"
                 type="number"
                 min="1"
@@ -1067,6 +1109,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               description={t('settings.basePacingDelayMsDescription')}
             >
               <input
+                autoComplete="off"
                 id="sr-base-pacing-delay"
                 type="number"
                 min="0"
@@ -1092,19 +1135,20 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               label={t('settings.embeddingEncodingFormat')}
               description={t('settings.embeddingEncodingFormatDescription')}
             >
-              <select
+              <Select
                 id="sr-encoding-format"
+                className="w-full"
                 value={draft.values.embeddingEncodingFormat}
-                onChange={(e) =>
-                  setField('embeddingEncodingFormat', e.target.value as 'auto' | 'base64' | 'float')
+                onChange={(nextValue) =>
+                  setField('embeddingEncodingFormat', nextValue as 'auto' | 'base64' | 'float')
                 }
-                className={settingsSelectClass}
                 disabled={busy}
-              >
-                <option value="auto">{t('settings.embeddingEncodingFormatAuto') || 'Auto'}</option>
-                <option value="base64">Base64</option>
-                <option value="float">Float</option>
-              </select>
+                options={[
+                  { value: 'auto', label: t('settings.embeddingEncodingFormatAuto') || 'Auto' },
+                  { value: 'base64', label: 'Base64' },
+                  { value: 'float', label: 'Float' },
+                ]}
+              />
             </SettingsRow>
 
             <SettingsRow
@@ -1113,6 +1157,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               description={t('settings.embeddingMaxTokensDescription')}
             >
               <input
+                autoComplete="off"
                 id="sr-max-tokens"
                 type="number"
                 min="1"
@@ -1146,6 +1191,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.embeddingQueryPrefix')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="embeddingQueryPrefix"
                   type="text"
                   value={draft.values.embeddingQueryPrefix}
@@ -1165,6 +1211,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.embeddingDocumentPrefix')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="embeddingDocumentPrefix"
                   type="text"
                   value={draft.values.embeddingDocumentPrefix}
@@ -1191,6 +1238,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.similarityThreshold')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="similarityThreshold"
                   type="number"
                   min="0"
@@ -1218,6 +1266,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   {t('settings.fullSchemaTopN')}
                 </label>
                 <input
+                  autoComplete="off"
                   id="fullSchemaTopN"
                   type="number"
                   min="0"
@@ -1353,6 +1402,11 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                     ['codeModeCpuTimeoutMs', 'cpuTimeoutMs', 'settings.codeModeCpuTimeoutMs'],
                     ['codeModeMemoryLimitMb', 'memoryLimitMb', 'settings.codeModeMemoryLimitMb'],
                     ['codeModeMaxToolCalls', 'maxToolCalls', 'settings.codeModeMaxToolCalls'],
+                    [
+                      'codeModeMaxSearchCalls',
+                      'maxSearchCalls',
+                      'settings.codeModeMaxSearchCalls',
+                    ],
                     ['codeModeMaxSourceBytes', 'maxSourceBytes', 'settings.codeModeMaxSourceBytes'],
                     ['codeModeMaxLogBytes', 'maxLogBytes', 'settings.codeModeMaxLogBytes'],
                     [
@@ -1369,6 +1423,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   ] as const
                 ).map(([formKey, limitField, labelKey]) => {
                   const range = CODE_MODE_LIMIT_RANGES[limitField];
+                  const descriptionKey = CODE_MODE_LIMIT_DESCRIPTIONS[limitField];
                   return (
                     <div key={formKey}>
                       <label
@@ -1378,6 +1433,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                         {t(labelKey)}
                       </label>
                       <input
+                        autoComplete="off"
                         id={`sr-${formKey}`}
                         type="number"
                         min={range.min}
@@ -1388,6 +1444,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                         className={settingsInputClass}
                         disabled={busy}
                       />
+                      {descriptionKey && (
+                        <p className="mt-1 text-xs text-[var(--hub-ink-3)]">{t(descriptionKey)}</p>
+                      )}
                       {fieldErrors[formKey] && (
                         <p role="alert" className="mt-1 text-xs text-[var(--hub-err)]">
                           {fieldErrors[formKey]}

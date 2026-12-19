@@ -1,7 +1,9 @@
+import VisibilityLabel from '@/components/ui/VisibilityLabel';
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import UserGroupSelection from '@/components/UserGroupSelection';
+import { Select } from '@/components/ui/Select';
 import type { Group } from '@/types';
 import { apiGet } from '@/utils/fetchInterceptor';
 import { getSmartRoutingPath } from '@/utils/runtime';
@@ -9,6 +11,7 @@ import {
   buildSkillPublicationUpdate,
   skillDeliveryLabels,
   skillPublicationStatus,
+  skillPublicationTone,
 } from '@/utils/skillPublication';
 import type {
   HostedSkill,
@@ -135,16 +138,9 @@ export default function SkillPublicationForm({
   const dirty = scopeDirty || accessDirty;
   const disabled = busy || groupsLoading || !!groupsError;
 
-  const savedIds = new Set(savedDraft.groupIds);
   const currentIds = new Set(scope.groupIds);
-  const changeLabel = (selected: boolean, saved: boolean) =>
-    selected === saved ? null : t(selected ? 'skills.targetAdded' : 'skills.targetRemoved');
-  const added =
-    scope.groupIds.filter((id) => !savedIds.has(id)).length +
-    Number(isAdmin && scope.global && !savedDraft.global);
-  const removed =
-    savedDraft.groupIds.filter((id) => !currentIds.has(id)).length +
-    Number(isAdmin && !scope.global && savedDraft.global);
+  const willUnpublish = scopeDirty && status.configured > 0 && !next.configured;
+  const keepsPaused = scopeDirty && !skill.enabled && status.configured > 0 && next.configured > 0;
 
   const selectedUsers = new Set(scope.sharedWithUsers);
   const candidates = [...new Set([...shareUsers, ...scope.sharedWithUsers])]
@@ -178,9 +174,14 @@ export default function SkillPublicationForm({
     }
   };
 
+  const handleClose = () => {
+    setDraft(null);
+    onClose();
+  };
+
   return (
     <form
-      className="min-w-0 space-y-4 text-sm"
+      className="min-w-0 space-y-5 text-sm"
       aria-labelledby="skill-publication-title"
       aria-busy={busy}
       onSubmit={(event) => {
@@ -191,31 +192,32 @@ export default function SkillPublicationForm({
         }
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold" id="skill-publication-title">
-          {t('skills.publication')}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hub-line-2)] pb-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-base font-semibold" id="skill-publication-title">
+            {t('skills.publication')}
+          </h2>
           <span
-            className={`hub-status ${status.available > 0 && skill.enabled ? 'ok' : 'muted'}`}
+            className={`hub-status ${groupsLoading ? 'muted' : skillPublicationTone(status.label)}`}
             role="status"
           >
+            <span className="hub-dot" aria-hidden="true" />
             {groupsLoading
               ? t('app.loading')
               : t(status.label, {
                   count: status.label === 'skills.paused' ? status.configured : status.available,
                 })}
           </span>
-          <button
-            type="button"
-            className="hub-icon-btn"
-            aria-label={t('common.close')}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
         </div>
+        <button
+          type="button"
+          className="hub-icon-btn"
+          aria-label={t('common.close')}
+          disabled={busy}
+          onClick={handleClose}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
       </div>
 
       <fieldset disabled={disabled} className="min-w-0 space-y-3">
@@ -224,18 +226,20 @@ export default function SkillPublicationForm({
           <label htmlFor="skill-visibility" className="sr-only">
             {t('server.visibility')}
           </label>
-          <select
+          <Select
             id="skill-visibility"
-            className="hub-input w-full"
+            className="w-full"
             value={scope.visibility}
-            onChange={(event) =>
-              patchDraft({ visibility: event.target.value as SkillVisibility })
+            disabled={disabled}
+            onChange={(nextValue) =>
+              patchDraft({ visibility: nextValue as SkillVisibility })
             }
-          >
-            <option value="private">{t('server.visibilityPrivate')}</option>
-            <option value="group">{t('server.visibilityGroup')}</option>
-            <option value="public">{t('server.visibilityPublic')}</option>
-          </select>
+            options={[
+              { value: 'private', label: t('server.visibilityPrivate') },
+              { value: 'group', label: t('server.visibilityGroup') },
+              { value: 'public', label: t('server.visibilityPublic') },
+            ]}
+          />
           <p className="hub-sub mt-1">{t('skills.visibilityDescription')}</p>
         </div>
 
@@ -335,11 +339,15 @@ export default function SkillPublicationForm({
         )}
       </fieldset>
 
-      <fieldset disabled={disabled} className="min-w-0">
+      <fieldset disabled={disabled} className="min-w-0 space-y-2">
         <legend className="hub-sect">{t('skills.publishTo')}</legend>
-        <div className="divide-y divide-[var(--hub-line-2)] [&_input]:accent-[var(--hub-ink-2)]">
+        <div className="divide-y divide-[var(--hub-line-2)] overflow-hidden rounded-lg border border-[var(--hub-line)] [&_input]:accent-[var(--hub-ink-2)]">
           {isAdmin && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+            <label
+              className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--hub-bg-2)] ${
+                scope.global ? 'bg-[var(--hub-bg-2)]/60' : ''
+              }`}
+            >
               <input
                 type="checkbox"
                 name="global"
@@ -351,11 +359,6 @@ export default function SkillPublicationForm({
                 <code className="hub-sub">
                   {globalRoute ? '/mcp' : `/mcp/${getSmartRoutingPath()}`}
                 </code>
-                {scope.global !== savedDraft.global && (
-                  <span className="hub-sub block">
-                    {changeLabel(scope.global, savedDraft.global)}
-                  </span>
-                )}
               </span>
               <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
                 <span className="hub-tag whitespace-normal!">{t(skillDeliveryLabels.native)}</span>
@@ -364,10 +367,15 @@ export default function SkillPublicationForm({
             </label>
           )}
           {!isAdmin && mutableGroups.length === 0 && (
-            <p className="hub-sub py-2">{t('skills.noMutableGroups')}</p>
+            <p className="hub-sub px-3 py-2.5">{t('skills.noMutableGroups')}</p>
           )}
           {mutableGroups.map((group) => (
-            <label key={group.id} className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+            <label
+              key={group.id}
+              className={`flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--hub-bg-2)] ${
+                currentIds.has(group.id) ? 'bg-[var(--hub-bg-2)]/60' : ''
+              }`}
+            >
               <input
                 type="checkbox"
                 name="group"
@@ -384,22 +392,13 @@ export default function SkillPublicationForm({
               <span className="min-w-0 grow break-words">
                 <span className="block font-medium">{group.name}</span>
                 <code className="hub-sub">/mcp/{group.name}</code>
-                {currentIds.has(group.id) !== savedIds.has(group.id) && (
-                  <span className="hub-sub block">
-                    {changeLabel(currentIds.has(group.id), savedIds.has(group.id))}
-                  </span>
-                )}
               </span>
               <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
                 <span className="hub-tag whitespace-normal!">
                   {t(skillDeliveryLabels[group.skillsDelivery ?? 'native'])}
                 </span>
                 {group.visibility && (
-                  <span className="hub-sub">
-                    {t(
-                      `server.visibility${group.visibility === 'group' ? 'Group' : group.visibility === 'public' ? 'Public' : 'Private'}Short`,
-                    )}
-                  </span>
+                  <VisibilityLabel visibility={group.visibility} className="hub-sub" />
                 )}
               </span>
             </label>
@@ -416,39 +415,45 @@ export default function SkillPublicationForm({
           {error}
         </p>
       )}
-      {scopeDirty && (
-        <p className="hub-sub" aria-live="polite">
-          {t('skills.scopeChanges', { added, removed })}{' '}
-          {!next.configured
-            ? t('skills.unpublishOnSave')
-            : !skill.enabled && status.configured
-              ? t('skills.pauseRetained')
-              : t('skills.endpointsOnSave', { count: next.available })}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty && (
-          <button type="button" className="hub-btn" disabled={busy} onClick={() => setDraft(null)}>
-            {t('common.cancel')}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hub-line-2)] pt-3">
+        <div className="min-w-0">
+          {!dirty && status.configured > 0 && (
+            <button
+              type="button"
+              className="hub-btn"
+              disabled={disabled || (!skill.enabled && !status.available)}
+              onClick={() => void save(!skill.enabled, savedDraft)}
+            >
+              {t(skill.enabled ? 'skills.pausePublication' : 'skills.resumePublication')}
+            </button>
+          )}
+          {!dirty && !status.configured && (isAdmin || mutableGroups.length > 0) && (
+            <span className="hub-sub">{t('skills.selectEndpointHint')}</span>
+          )}
+          {keepsPaused && (
+            <span className="hub-sub" aria-live="polite">
+              {t('skills.pauseRetained')}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="hub-btn" disabled={busy} onClick={handleClose}>
+            {t(dirty ? 'common.cancel' : 'common.close')}
           </button>
-        )}
-        {!dirty && status.configured > 0 && (
           <button
-            type="button"
-            className="hub-btn"
-            disabled={disabled || (!skill.enabled && !status.available)}
-            onClick={() => void save(!skill.enabled, savedDraft)}
+            type="submit"
+            className={`hub-btn ${willUnpublish ? 'danger' : 'primary'}`}
+            disabled={disabled || !dirty}
           >
-            {t(skill.enabled ? 'skills.pausePublication' : 'skills.resumePublication')}
+            {busy
+              ? t('common.submitting')
+              : willUnpublish
+                ? t('skills.unpublish')
+                : status.configured || (!scopeDirty && accessDirty)
+                  ? t('common.save')
+                  : t('skills.publishSkill')}
           </button>
-        )}
-        <button type="submit" className="hub-btn primary" disabled={disabled || !dirty}>
-          {busy
-            ? t('common.submitting')
-            : !scopeDirty && accessDirty
-              ? t('common.save')
-              : t(status.configured ? 'skills.saveScope' : 'skills.publishSkill')}
-        </button>
+        </div>
       </div>
     </form>
   );

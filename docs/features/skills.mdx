@@ -77,3 +77,55 @@ Each Skill is stored under `data/skills/<skill-name>/` relative to the MCPHub wo
 On first catalog access, MCPHub migrates preview JSON snapshots from `data/skills/` and `<settings-file>.skills/`, preserving IDs and publication settings. If multiple snapshots share a name, the existing directory or first migrated snapshot keeps the name. MCPHub retains the others as `.conflict` files in their original directory for manual recovery.
 
 Both the manifest and its SHA-256 digests describe the original UTF-8 or binary file bytes. If a Skill changes between fetching a manifest and reading a file, clients can refresh the manifest and verify the new file. Existing tools, prompts, and resources remain available through their usual methods.
+
+## Private Claude Code marketplace
+
+On a single self-hosted instance, enable Bearer authentication and set **Install base URL** (`install.baseUrl` or `INSTALL_BASE_URL`) to the HTTPS URL reachable by Claude Code, including any base path. Loopback URLs cannot serve Claude Code plugin archives. Use a recent Claude Code release with [authenticated archive support](https://code.claude.com/docs/en/plugins/host-marketplace).
+
+1. Create a personal Bearer key scoped to the desired groups. The catalog requires both key access and current group visibility. System keys see only explicitly public groups. Server-only and exclusion keys cannot use this endpoint.
+2. Open the group's **Marketplace** dialog. Merge the marketplace example into your private `~/.claude/settings.json`, replacing the placeholder with your key. Keep it out of project files and source control. The configured header authenticates both the catalog and same-origin archive downloads.
+3. Set `MCPHUB_TOKEN` in Claude Code's environment for runtime MCP requests. Restart Claude Code, then run the generated install command. Skip the separate MCP setup if you install the plugin.
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "mcphub": {
+      "source": {
+        "source": "url",
+        "url": "https://hub.example.com/plugins/claude/marketplace.json",
+        "headers": { "Authorization": "Bearer <group-key>" }
+      }
+    }
+  }
+}
+```
+
+The group `Dev Tools` produces `dev-tools`. Admins can set a unique plugin name in **Marketplace**. Groups without a usable, unique name need a custom name. Renaming a group preserves its plugin name. With `DB_SYNCHRONIZE=false`, apply `docs/migrations/0021-group-plugin-name.sql` before upgrading. If you installed a legacy `group-…` plugin, uninstall it, refresh the marketplace and install the new name. To apply later changes, refresh the marketplace, update the plugin and restart Claude Code.
+
+```sh
+claude plugin install dev-tools@mcphub
+claude plugin marketplace update mcphub
+claude plugin update dev-tools@mcphub
+```
+
+Each plugin points to `/mcp/<group-id>` and includes enabled, group-published Skills and their attachments unless delivery is `off`. Review all files for secrets and unsafe instructions before publishing. Remote tool changes follow MCP discovery. Bundled Skills can coexist with remote copies and stay on disk after revocation.
+
+The catalog pins each ZIP by SHA-256. Downloads check access again and return 404 for obsolete snapshots. Refresh the catalog if the content changed. The service returns 413 above 256 groups, 512 Skill files or 16 MiB per group, or 4,096 Skill files or 32 MiB across the catalog. Use a narrower key for a large catalog.
+
+## Git marketplace for Claude Code and Codex
+
+With the HTTPS base URL and Bearer authentication configured as above, an administrator can open **Groups → Marketplace → Export Git marketplace (.zip)**. The dashboard endpoint is `GET /api/groups/:id/marketplace.zip`. Each export contains one group, its MCP endpoint and published Skills (unless delivery is off).
+
+1. Review the files and extract into a dedicated private repository, including `.claude-plugin` and `.agents`. Commit and push. Every reader can access the Skills and Git history, even after unpublication.
+2. Set `MCPHUB_TOKEN` to your own group key outside Git before starting the client. With a custom auth header, Codex uses `MCPHUB_AUTH_HEADER` containing the full `Bearer <key>` value instead.
+3. Add the GitHub `owner/repo` or Git URL in the client and install `dev-tools@mcphub-dev-tools`.
+
+For updates, replace the generated directories with a fresh export, commit and push, then refresh the marketplace and update the plugin. Keep the repository’s own `.git` directory intact.
+
+### Publish directly to Git
+
+In **Groups → Marketplace → Git → Configure**, enter the full HTTPS clone URL (without credentials), a new branch, your Git username and a repository-scoped write token. Use a dedicated private repository. MCPHub cannot verify its visibility. Saving tests read access. Choose **Publish** to create the branch or update it. The dialog shows the latest commit. Unchanged exports create no commits.
+
+Use Git with `http.curloptResolve` on the MCPHub host. Redirects and blocked network addresses are rejected. Persist `MCPHUB_DATA_DIR/git-marketplaces` and the credential encryption key (set `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` in database mode). To rotate a token, save the same destination with a new token. **Remove** forgets local credentials and the tracked commit. It leaves Git history intact. After removal or an external change, configure a new branch to resume. Never manually update a managed branch.
+
+Admin API: `GET`, `PUT` and `DELETE` at `/api/groups/:id/marketplace/git`, and `POST` at `/api/groups/:id/marketplace/git/publish`. Send `repository`, `branch`, `username` and `token` on save. Include the latest `revision` in the JSON body for any change to an existing target.
