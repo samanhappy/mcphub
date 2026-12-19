@@ -29,6 +29,10 @@
 - Use the shared [logger](../../src/utils/logger.ts) for application logs at every level. Emit one event per physical line in the terminal and one record per event in the dashboard log stream.
 - Pass a short message and structured fields as separate arguments. [LogService](../../src/services/logService.ts) renders fields as compact JSON and escapes line breaks in text and stack traces. Use the existing redaction and error-summary helpers for sensitive and upstream data.
 
+## Dashboard layout
+
+Design primarily for desktop. On narrow screens, verify that content remains readable without overlap and that users can reach and operate all controls.
+
 ## UI controls: Reuse shared components first
 
 - Before introducing a new control or styling a raw HTML form element, check [frontend/src/components/ui/](../../frontend/src/components/ui/) and reuse the existing shared primitives (`Select`, `MultiSelect`, `Switch`, `Button`, `Badge`, `Pagination`, `ConfirmDialog`, `DeleteDialog`, `Toast`, etc.). Extend an existing shared component when a new variant or prop is genuinely needed instead of duplicating markup or styling locally.

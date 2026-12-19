@@ -10,7 +10,8 @@
 - Unless explicitly requested otherwise, use the English UI for all screenshots.
 
 - Any pull request with visible UI changes must include browser screenshots uploaded to GitHub in the PR body or a PR comment.
-- Show before/after screenshots for changes to existing UI, or the resulting state for new UI. Capture the affected states and viewport sizes, including mobile when responsive behavior changes.
+- Show before/after screenshots for changes to existing UI, or the resulting state for new UI.
+- Capture the affected states and viewport sizes. Include mobile when responsive behavior changes. Provide both desktop and narrow-screen screenshots only when the change affects both layouts.
 - Label viewport sizes and disclose mocked data or simulated states. Verify that the uploaded images render in the PR before considering the task complete.
 
 Use GitHub CLI v2.99.0 or later to upload local screenshots with `--attach`. Repeat the flag for multiple files. If the PR body contains a Markdown image reference to an attached file, `gh` replaces the local reference with the uploaded URL and keeps the image in place. [GitHub CLI attachment documentation](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli)
