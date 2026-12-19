@@ -62,6 +62,7 @@ return failing;
   - Mỗi lệnh gọi có thời hạn riêng. `timeoutMs` mặc định là phần còn lại của ngân sách thời gian thực (wall-clock) của lượt chạy, trừ đi một khoảng dự phòng nhỏ, và không bao giờ được vượt quá ngân sách đó. Lệnh gọi hết hạn sẽ bị reject với một `Error` có `name` là `tool_timeout`; script có thể bắt lỗi này để tiếp tục làm việc trong thời gian còn lại. Trong `execute_code_read`, thời hạn cũng bao gồm bước kiểm tra metadata chỉ đọc, và lệnh gọi có thời hạn trôi qua trong bước kiểm tra đó sẽ không bao giờ được gửi đi. Request upstream đã được gửi đi sẽ không bị hủy; kết quả của nó bị bỏ đi.
   - Nếu có `structuredContent`, nó được trả về trực tiếp.
   - Nếu không, một khối văn bản JSON duy nhất sẽ được phân tích và trả về dưới dạng giá trị JS; văn bản thuần được trả về dưới dạng chuỗi; kết quả hỗn hợp/nhị phân trả về `CallToolResult` thô.
+- `tools.checkpoint(value)`: Lưu đồng bộ một kết quả từng phần có thể tuần tự hóa JSON. Chỉ checkpoint mới nhất được giữ lại. Nếu sau đó lượt chạy thất bại vì bất kỳ lý do gì, kể cả `timeout` wall-clock làm dừng worker, checkpoint được trả về dưới dạng `partial` trong payload lỗi. Lượt chạy thành công chỉ trả về giá trị `return` và không bao giờ kèm `partial`. Giá trị lớn hơn `maxOutputBytes` sẽ ném một `Error` có thể bắt được với `name` là `output_too_large`, và checkpoint trước đó được giữ nguyên. `undefined` được lưu thành `null`.
 - `console.log / info / warn / error`: Được ghi lại tối đa `maxLogBytes` và trả về trong `logs` (kèm `truncatedLogs: true` nếu bị cắt).
 
 ## Mô hình bảo mật và cô lập
@@ -92,7 +93,18 @@ Cấu hình Code Mode tại **Cài đặt → Định tuyến thông minh (Smart
 
 ## Các loại lỗi
 
-Khi thực thi thất bại, `execute_code` trả về `isError: true` cùng payload lỗi có cấu trúc `{ error: { kind, message }, toolCalls }`:
+Khi thực thi thất bại, `execute_code` trả về `isError: true` cùng payload lỗi có cấu trúc `{ error: { kind, message }, toolCalls, partial? }`. `toolCalls` liệt kê từng lệnh `tools.search` / `tools.call` đã kết thúc trước khi thất bại, và vẫn còn sau `timeout` (lệnh gọi còn đang chạy khi lượt chạy bị dừng sẽ không được liệt kê). `partial` là giá trị `tools.checkpoint(value)` mới nhất, bị bỏ qua khi script chưa từng lưu checkpoint:
+
+```javascript
+const results = [];
+for (const id of ids) {
+  results.push(await tools.call('inventory-get_item', { id }));
+  tools.checkpoint({ results }); // vẫn còn nếu sau đó bị timeout
+}
+return results;
+```
+
+Các loại lỗi:
 
 - `disabled` — Code Mode hoặc `execute_code_read` đang tắt, hoặc route không phải `$smart`.
 - `syntax_error` / `runtime_error` — JavaScript không hợp lệ hoặc có ngoại lệ không được bắt.

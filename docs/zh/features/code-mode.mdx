@@ -61,6 +61,7 @@ return failing;
   - 若上游工具返回 `isError: true`，`tools.call` 会抛出 JavaScript `Error`。
   - 若存在 `structuredContent`，直接返回该结构化对象。
   - 若返回单个 JSON 文本块，自动解析为 JS 对象；普通文本返回字符串；混合或二进制内容返回原始 `CallToolResult`。
+- `tools.checkpoint(value)`：同步保存一个可 JSON 序列化的阶段性结果，仅保留最近一次。若运行随后因任何原因失败（包括终止 Worker 的总超时 `timeout`），该值会作为错误结果中的 `partial` 返回。运行成功时只返回 `return` 的值，不包含 `partial`。超过 `maxOutputBytes` 的值会抛出 `name` 为 `output_too_large` 的可捕获 `Error`，并保留上一次的保存值。`undefined` 按 `null` 保存。
 - `console.log / info / warn / error`：捕获日志（受 `maxLogBytes` 限制），随结果在 `logs` 中返回（超出时标记 `truncatedLogs: true`）。
 
 ## 安全模型与隔离边界
@@ -91,7 +92,18 @@ return failing;
 
 ## 错误类型
 
-执行失败时，`execute_code` 返回 `isError: true` 以及结构化错误 `{ error: { kind, message }, toolCalls }`：
+执行失败时，`execute_code` 返回 `isError: true` 以及结构化错误 `{ error: { kind, message }, toolCalls, partial? }`。`toolCalls` 列出失败前已结束的每次 `tools.search` / `tools.call`，超时后同样保留（运行被终止时仍在进行中的调用不会列出）。`partial` 为最近一次 `tools.checkpoint(value)` 保存的值，脚本从未保存时省略：
+
+```javascript
+const results = [];
+for (const id of ids) {
+  results.push(await tools.call('inventory-get_item', { id }));
+  tools.checkpoint({ results }); // 之后即使超时也会保留
+}
+return results;
+```
+
+错误类型：
 
 - `disabled`：代码模式或 `execute_code_read` 未启用，或当前路由非 `$smart`。
 - `syntax_error` / `runtime_error`：脚本语法错误或未捕获运行时异常。
