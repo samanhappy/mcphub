@@ -36,6 +36,13 @@
 - Always pair `Switch` with an accessible name (`id` + `<label htmlFor>`, `aria-labelledby`, or `aria-label`) and `aria-describedby` when descriptive text is present.
 - Reserve `<input type="checkbox">` strictly for multi-select item checklists (users, groups, servers, skills, capabilities, parameters, fields) and explicit opt-in confirmations before destructive or overwriting actions.
 
+## Forms, dialogs, and copy
+
+- Prevent browser credential autofill on non-login secret inputs: set `autoComplete="new-password"` on `type="password"` fields for API keys, tokens, secrets, and new/reset user passwords, and set `autoComplete="off"` on adjacent non-credential text inputs in the same form or settings section so switching tabs or opening modals does not silently trigger false dirty/`Unsaved` states. Reserve `autoComplete="current-password"` strictly for login and current-password verification inputs.
+- Native `<dialog>` elements opened with `.showModal()` render in the browser top-layer above normal-DOM toasts (`ToastContext`). Close the dialog on successful mutation alongside calling `showToast(..., 'success')` so feedback is visible instead of hidden behind the backdrop. Support backdrop-click dismissal (`event.target === event.currentTarget` when not busy) and keep an explicit Close/Cancel button in the footer.
+- Avoid vertical layout shift in centered dialogs: do not insert or remove extra rows or summary banners when toggling checkboxes. Communicate the consequence through the primary button's label and tone (for example, `Publish`, `Save`, or a `danger` `Unpublish`), and place any concise contextual hint in an existing fixed slot such as the footer's left side.
+- Keep action labels concise when the surrounding page or dialog already names the object or domain (for example, `Publishing` instead of `Manage publication`; `Publish`, `Pause`, and `Resume` inside a publication dialog instead of repeating the object name).
+
 ## Settings and feature management
 
 - When adding user-facing configuration, provide matching controls in the existing settings UI, including defaults, validation, permission checks, and translations. Configuration-file or API support alone does not complete a dashboard-managed feature.
