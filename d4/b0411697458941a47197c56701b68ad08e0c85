@@ -1,0 +1,80 @@
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 32-42
+frontend/src/components/AddUserForm.tsx
+  h_18676a549cd52a 5,185,187,189,191-202
+frontend/src/components/CapabilitySelection.tsx
+  h_18676a549cd52a 3,69,72-81
+frontend/src/components/EditUserForm.tsx
+  h_18676a549cd52a 5,149,151,153,155-166
+frontend/src/components/FakeIpExceptionsSettings.tsx
+  h_18676a549cd52a 5,54,56,60-78
+frontend/src/components/GroupSkillsDelivery.tsx
+  h_18676a549cd52a 2,23,27,29-34
+frontend/src/components/GroupVisibilityFields.tsx
+  h_18676a549cd52a 2,91,93,95-96,98-106
+frontend/src/components/ResetBearerKeyDialog.tsx
+  h_18676a549cd52a 6,96,98,100,102-109
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 35,299,302,879,883-884,887-888
+frontend/src/components/SkillPublicationForm.tsx
+  h_18676a549cd52a 5,228,230,232-234,236-241
+frontend/src/components/ToolPolicyPanel.tsx
+  h_18676a549cd52a 11,206-207,209-214
+frontend/src/components/server-form/AccessSection.tsx
+  h_18676a549cd52a 6,69,73,75,79,82-96,280,283-284,290,295-299,301,304-305,313-315,321-327
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 15,73,75,77,80,84-88,131,134,140-141,156-164,220,222,224-225,231,236-241,284,286,288-289,295,300-305,595,597,599,606,612-619,636,638,640,647,651-655,712,714,716,723,727-732,860,862,864,866-867,871-875
+frontend/src/components/server-form/GraphQLAuthFields.tsx
+  h_18676a549cd52a 4,41,44,46,49,54-61,93,95,97,100,103-108,141,143,145,148,151-156
+frontend/src/components/server-form/RuntimeSection.tsx
+  h_18676a549cd52a 18,360,362,365,369-370,373-378,507,511-514,516-524
+frontend/src/components/settings/BearerKeysSection.tsx
+  h_18676a549cd52a 19,451-452,454,456-474,499-500,502,504,508-542,1110,1112,1114-1115,1117-1118,1299-1300,1302,1305,1310-1320,1328-1329,1331-1333,1337-1347,1379,1381,1383,1386,1390-1419,1450-1451,1453,1456,1465-1498
+frontend/src/components/settings/GeneralSettingsSection.tsx
+  h_18676a549cd52a 21,200,202,204-209
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  h_18676a549cd52a 6,271,273,275,277-282
+frontend/src/components/settings/McpEventsSection.tsx
+  h_18676a549cd52a 10,253-254,256,264,268,272,277-282,288-289,291,301,312-318,349,352,354-359
+frontend/src/components/settings/SmartRoutingSection.tsx
+  h_18676a549cd52a 15,772,774,776,779,783-791,800,802,804-806,808-834,1130,1132,1134-1135,1138-1143
+frontend/src/components/settings/ToolResultCompressionSection.tsx
+  h_18676a549cd52a 17,163,165,167-168,171-179
+frontend/src/components/ui/DynamicForm.tsx
+  h_18676a549cd52a 5,311,313-323,423,425,427,430-439,565,567-577
+frontend/src/components/ui/Select.tsx
+  h_18676a549cd52a 1-422
+frontend/src/index.css
+  h_18676a549cd52a 391-523
+frontend/src/pages/ActivityPage.tsx
+  h_18676a549cd52a 22,912,914-916,920-928
+frontend/src/pages/AuditPage.tsx
+  h_18676a549cd52a 14,431,434-443,501,503-511
+frontend/src/pages/CredentialsPage.tsx
+  h_18676a549cd52a 9,174,176,178-187,225-226,229-231,234-245,442-443,445,447,452-459
+frontend/src/pages/HostedMarket.tsx
+  h_18676a549cd52a 10,630,632-640,675-684
+frontend/src/pages/MarketPage.tsx
+  h_18676a549cd52a 4,26,190-191,361-371
+frontend/src/pages/ServersPage.tsx
+  h_18676a549cd52a 13,323,325,327-337,418,420-421,423-431
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 21,181-182,184-185,190-196
+frontend/src/utils/selectHelpers.ts
+  h_18676a549cd52a 1-139
+tests/frontend/fakeIpExceptionsSettings.test.ts
+  h_18676a549cd52a 16-18,22-23,52
+tests/frontend/select.test.ts
+  h_18676a549cd52a 1-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4b0411697458941a47197c56701b68ad08e0c85",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
