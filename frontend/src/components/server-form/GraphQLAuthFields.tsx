@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerFormData } from '@/types';
+import { Select } from '@/components/ui/Select';
 import {
   FieldLabel,
   FORM_CONTROL_CLASS,
@@ -37,26 +38,27 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
       <SectionCard title={t('server.graphql.security')}>
         <div className="space-y-3">
           <div>
-            <select
+            <Select
               id="graphqlSecurityType"
               aria-label={t('server.graphql.security')}
+              className="w-full"
               value={securityType}
-              onChange={(e) => {
+              onChange={(nextValue) => {
                 onFieldMutated();
                 setGraphQL(setFormData, {
-                  securityType: e.target.value as NonNullable<
+                  securityType: nextValue as NonNullable<
                     ServerFormData['graphql']
                   >['securityType'],
                 });
               }}
-              className={FORM_CONTROL_CLASS}
-            >
-              <option value="none">{t('server.openapi.securityNone')}</option>
-              <option value="apiKey">{t('server.openapi.securityApiKey')}</option>
-              <option value="http">{t('server.openapi.securityHttp')}</option>
-              <option value="oauth2">{t('server.openapi.securityOAuth2')}</option>
-              <option value="openIdConnect">{t('server.openapi.securityOpenIdConnect')}</option>
-            </select>
+              options={[
+                { value: 'none', label: t('server.openapi.securityNone') },
+                { value: 'apiKey', label: t('server.openapi.securityApiKey') },
+                { value: 'http', label: t('server.openapi.securityHttp') },
+                { value: 'oauth2', label: t('server.openapi.securityOAuth2') },
+                { value: 'openIdConnect', label: t('server.openapi.securityOpenIdConnect') },
+              ]}
+            />
           </div>
 
           {securityType === 'apiKey' && (
@@ -88,21 +90,22 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                   <FieldLabel htmlFor="graphql-apiKeyIn">
                     {t('server.openapi.apiKeyIn')}
                   </FieldLabel>
-                  <select
+                  <Select
                     id="graphql-apiKeyIn"
+                    className="w-full"
                     value={graphql?.apiKeyIn || 'header'}
-                    onChange={(e) => {
+                    onChange={(nextValue) => {
                       onFieldMutated();
                       setGraphQL(setFormData, {
-                        apiKeyIn: e.target.value as 'header' | 'query' | 'cookie',
+                        apiKeyIn: nextValue as 'header' | 'query' | 'cookie',
                       });
                     }}
-                    className={FORM_CONTROL_CLASS}
-                  >
-                    <option value="header">{t('server.openapi.apiKeyInHeader')}</option>
-                    <option value="query">{t('server.openapi.apiKeyInQuery')}</option>
-                    <option value="cookie">{t('server.openapi.apiKeyInCookie')}</option>
-                  </select>
+                    options={[
+                      { value: 'header', label: t('server.openapi.apiKeyInHeader') },
+                      { value: 'query', label: t('server.openapi.apiKeyInQuery') },
+                      { value: 'cookie', label: t('server.openapi.apiKeyInCookie') },
+                    ]}
+                  />
                 </div>
                 <div>
                   <FieldLabel htmlFor="graphql-apiKeyValue">
@@ -135,21 +138,22 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                   <FieldLabel htmlFor="graphql-httpScheme">
                     {t('server.openapi.httpScheme')}
                   </FieldLabel>
-                  <select
+                  <Select
                     id="graphql-httpScheme"
+                    className="w-full"
                     value={graphql?.httpScheme || 'bearer'}
-                    onChange={(e) => {
+                    onChange={(nextValue) => {
                       onFieldMutated();
                       setGraphQL(setFormData, {
-                        httpScheme: e.target.value as 'basic' | 'bearer' | 'digest',
+                        httpScheme: nextValue as 'basic' | 'bearer' | 'digest',
                       });
                     }}
-                    className={FORM_CONTROL_CLASS}
-                  >
-                    <option value="basic">{t('server.openapi.httpSchemeBasic')}</option>
-                    <option value="bearer">{t('server.openapi.httpSchemeBearer')}</option>
-                    <option value="digest">{t('server.openapi.httpSchemeDigest')}</option>
-                  </select>
+                    options={[
+                      { value: 'basic', label: t('server.openapi.httpSchemeBasic') },
+                      { value: 'bearer', label: t('server.openapi.httpSchemeBearer') },
+                      { value: 'digest', label: t('server.openapi.httpSchemeDigest') },
+                    ]}
+                  />
                 </div>
                 <div>
                   <FieldLabel htmlFor="graphql-httpCredentials">

@@ -10,6 +10,7 @@ import type { ServerFormTab } from '@/utils/serverFormUi';
 import McpbUploadForm from '@/components/McpbUploadForm';
 import JSONImportForm from '@/components/JSONImportForm';
 import Pagination from '@/components/ui/Pagination';
+import { Select } from '@/components/ui/Select';
 import { useServerData } from '@/hooks/useServerData';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { useToolBaselines } from '@/hooks/useNewTools';
@@ -319,25 +320,21 @@ const ServersPage: React.FC = () => {
         </div>
 
         {allTagOptions.length > 0 && (
-          <select
+          <Select
             value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
+            onChange={(nextValue) => setTagFilter(nextValue)}
             aria-label={t('server.tagFilter')}
-            className="hub-card px-2 text-[12px] outline-none"
-            style={{
-              height: 30,
-              maxWidth: 200,
-              background: 'var(--hub-surface)',
-              color: tagFilter ? 'var(--hub-ink)' : 'var(--hub-ink-3)',
-            }}
-          >
-            <option value="">{t('server.allTags')}</option>
-            {tagOptions.map(({ value, label, count }) => (
-              <option key={value} value={value}>
-                {label} ({count})
-              </option>
-            ))}
-          </select>
+            size="sm"
+            mutedWhenEmpty
+            style={{ maxWidth: 200 }}
+            options={[
+              { value: '', label: t('server.allTags') },
+              ...tagOptions.map(({ value, label, count }) => ({
+                value,
+                label: `${label} (${count})`,
+              })),
+            ]}
+          />
         )}
 
         <div
@@ -418,19 +415,20 @@ const ServersPage: React.FC = () => {
             </div>
             <div className="flex-[2] flex items-center justify-end gap-2">
               <label htmlFor="perPage">{t('common.itemsPerPage')}:</label>
-              <select
+              <Select
                 id="perPage"
-                value={serversPerPage}
-                onChange={(e) => setServersPerPage(Number(e.target.value))}
+                value={String(serversPerPage)}
+                onChange={(nextValue) => setServersPerPage(Number(nextValue))}
                 disabled={isLoading}
-                className="hub-input"
-                style={{ height: 26, width: 70, padding: '0 6px', fontSize: 12 }}
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
+                size="sm"
+                style={{ width: 70 }}
+                options={[
+                  { value: '5', label: '5' },
+                  { value: '10', label: '10' },
+                  { value: '20', label: '20' },
+                  { value: '50', label: '50' },
+                ]}
+              />
             </div>
           </div>
         </>

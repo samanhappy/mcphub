@@ -12,6 +12,7 @@ import {
 import { PermissionChecker } from '@/components/PermissionChecker';
 import SmartRoutingIndexPanel from '@/components/SmartRoutingIndexPanel';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { Select } from '@/components/ui/Select';
 import { EndpointCopy } from '@/components/ui/EndpointCopy';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useToast } from '@/contexts/ToastContext';
@@ -27,7 +28,6 @@ import {
   SettingsStatusBadge,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
 
 function getDefaultTokenLimitForUI(model: string): number {
@@ -769,24 +769,26 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               htmlFor="sr-embedding-provider"
               label={t('settings.embeddingProvider') || 'Embedding Provider'}
             >
-              <select
+              <Select
                 id="sr-embedding-provider"
-                className={settingsSelectClass}
+                className="w-full"
                 value={draft.values.embeddingProvider}
-                onChange={(e) =>
+                onChange={(nextValue) =>
                   setField(
                     'embeddingProvider',
-                    e.target.value as 'openai' | 'azure_openai' | 'google_gemini',
+                    nextValue as 'openai' | 'azure_openai' | 'google_gemini',
                   )
                 }
                 disabled={busy}
-              >
-                <option value="openai">OpenAI (or compatible)</option>
-                <option value="azure_openai">Azure OpenAI</option>
-                <option value="google_gemini">
-                  Gemini Enterprise Agent Platform (Google Cloud)
-                </option>
-              </select>
+                options={[
+                  { value: 'openai', label: 'OpenAI (or compatible)' },
+                  { value: 'azure_openai', label: 'Azure OpenAI' },
+                  {
+                    value: 'google_gemini',
+                    label: 'Gemini Enterprise Agent Platform (Google Cloud)',
+                  },
+                ]}
+              />
             </SettingsRow>
 
             {draft.values.embeddingProvider === 'openai' && (
@@ -795,29 +797,41 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                 label={t('settings.embeddingProviderPreset') || 'Provider Preset'}
                 description={t('settings.embeddingProviderPresetDescription')}
               >
-                <select
+                <Select
                   id="sr-provider-preset"
+                  className="w-full"
                   value={draft.values.embeddingProviderPreset}
-                  onChange={(e) => handlePresetChange(e.target.value as EmbeddingProviderPresetId)}
-                  className={settingsSelectClass}
+                  onChange={(nextValue) =>
+                    handlePresetChange(nextValue as EmbeddingProviderPresetId)
+                  }
                   disabled={busy}
-                >
-                  <option value="openai">
-                    {t('settings.embeddingProviderPresetOpenai') || 'OpenAI'}
-                  </option>
-                  <option value="openrouter">
-                    {t('settings.embeddingProviderPresetOpenrouter') || 'OpenRouter'}
-                  </option>
-                  <option value="siliconflow">
-                    {t('settings.embeddingProviderPresetSiliconflow') || 'SiliconFlow · free tier'}
-                  </option>
-                  <option value="gemini">
-                    {t('settings.embeddingProviderPresetGemini') || 'Google Gemini · free tier'}
-                  </option>
-                  <option value="custom">
-                    {t('settings.embeddingProviderPresetCustom') || 'Other / OpenAI-compatible'}
-                  </option>
-                </select>
+                  options={[
+                    {
+                      value: 'openai',
+                      label: t('settings.embeddingProviderPresetOpenai') || 'OpenAI',
+                    },
+                    {
+                      value: 'openrouter',
+                      label: t('settings.embeddingProviderPresetOpenrouter') || 'OpenRouter',
+                    },
+                    {
+                      value: 'siliconflow',
+                      label:
+                        t('settings.embeddingProviderPresetSiliconflow') ||
+                        'SiliconFlow · free tier',
+                    },
+                    {
+                      value: 'gemini',
+                      label:
+                        t('settings.embeddingProviderPresetGemini') || 'Google Gemini · free tier',
+                    },
+                    {
+                      value: 'custom',
+                      label:
+                        t('settings.embeddingProviderPresetCustom') || 'Other / OpenAI-compatible',
+                    },
+                  ]}
+                />
               </SettingsRow>
             )}
           </div>
@@ -1113,19 +1127,20 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
               label={t('settings.embeddingEncodingFormat')}
               description={t('settings.embeddingEncodingFormatDescription')}
             >
-              <select
+              <Select
                 id="sr-encoding-format"
+                className="w-full"
                 value={draft.values.embeddingEncodingFormat}
-                onChange={(e) =>
-                  setField('embeddingEncodingFormat', e.target.value as 'auto' | 'base64' | 'float')
+                onChange={(nextValue) =>
+                  setField('embeddingEncodingFormat', nextValue as 'auto' | 'base64' | 'float')
                 }
-                className={settingsSelectClass}
                 disabled={busy}
-              >
-                <option value="auto">{t('settings.embeddingEncodingFormatAuto') || 'Auto'}</option>
-                <option value="base64">Base64</option>
-                <option value="float">Float</option>
-              </select>
+                options={[
+                  { value: 'auto', label: t('settings.embeddingEncodingFormatAuto') || 'Auto' },
+                  { value: 'base64', label: 'Base64' },
+                  { value: 'float', label: 'Float' },
+                ]}
+              />
             </SettingsRow>
 
             <SettingsRow

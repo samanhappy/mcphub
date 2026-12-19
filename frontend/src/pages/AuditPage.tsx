@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import AppLoading from '@/components/ui/AppLoading';
+import { Select } from '@/components/ui/Select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRuntimeSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -427,19 +428,19 @@ const AuditView: React.FC = () => {
             >
               {t('audit.filters.targetType')}
             </label>
-            <select
+            <Select
               id="audit-filter-target-type"
               value={targetTypeInput}
-              onChange={(e) => setTargetTypeInput(e.target.value as AuditTargetType | '')}
-              className="hub-input"
-            >
-              <option value="">{t('audit.filters.allTargets')}</option>
-              {TARGET_TYPES.map((targetType) => (
-                <option key={targetType} value={targetType}>
-                  {t(`audit.targetTypes.${targetType}`)}
-                </option>
-              ))}
-            </select>
+              onChange={(nextValue) => setTargetTypeInput(nextValue as AuditTargetType | '')}
+              className="w-full"
+              options={[
+                { value: '', label: t('audit.filters.allTargets') },
+                ...TARGET_TYPES.map((targetType) => ({
+                  value: targetType,
+                  label: t(`audit.targetTypes.${targetType}`),
+                })),
+              ]}
+            />
           </div>
 
           <div>
@@ -497,18 +498,17 @@ const AuditView: React.FC = () => {
             <label htmlFor="audit-page-size" className="text-xs text-[var(--hub-ink-2)]">
               {t('audit.filters.pageSize')}
             </label>
-            <select
+            <Select
               id="audit-page-size"
-              value={limit}
-              onChange={(e) => handleLimitChange(Number(e.target.value))}
-              className="hub-input w-24"
-            >
-              {PAGE_SIZE_OPTIONS.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
+              value={String(limit)}
+              onChange={(nextValue) => handleLimitChange(Number(nextValue))}
+              size="sm"
+              className="w-24"
+              options={PAGE_SIZE_OPTIONS.map((size) => ({
+                value: String(size),
+                label: String(size),
+              }))}
+            />
           </div>
 
           <div className="flex items-center gap-2">

@@ -32,6 +32,7 @@ import ResourceCard from '@/components/ui/ResourceCard';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
+import { Select } from '@/components/ui/Select';
 import { toClientSnippetTarget, type ClientSnippetTarget } from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -295,11 +296,10 @@ const ServerCard = ({
     }
   };
 
-  const handleVisibilityChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    e.stopPropagation();
+  const handleVisibilityChange = async (nextValue: string) => {
     if (!canManage || isUpdatingVisibility || !onVisibilityChange) return;
 
-    const nextVisibility = e.target.value as 'private' | 'group' | 'public';
+    const nextVisibility = nextValue as 'private' | 'group' | 'public';
     if (nextVisibility === normalizeServerVisibility(server.visibility ?? server.config?.visibility)) {
       return;
     }
@@ -876,21 +876,16 @@ const ServerCard = ({
                 className="w-full"
                 overlayStyle={{ borderRadius: 6 }}
               >
-                <select
+                <Select
                   value={visibility.value}
                   onChange={handleVisibilityChange}
                   disabled={isUpdatingVisibility}
-                  className="hub-server-card-select w-full rounded-md border px-2 py-1 text-[11.5px] bg-[var(--hub-surface)] text-[var(--hub-ink)]"
-                  style={{ borderColor: 'var(--hub-line-2)' }}
+                  size="sm"
+                  className="w-full"
                   aria-label={t('server.visibility', 'Visibility')}
                   title={visibility.longLabel}
-                >
-                  {visibilityOptions.map((option) => (
-                    <option key={option.value} value={option.value} disabled={option.disabled}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={visibilityOptions}
+                />
               </LoadingControl>
             ) : (
               <span

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy, Download, FileDown, Package, RefreshCw } from 'lucide-react';
 import { PermissionChecker } from '@/components/PermissionChecker';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { Select } from '@/components/ui/Select';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
@@ -15,7 +16,6 @@ import {
   SettingsSaveBar,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
 
 interface InstallMaintenanceSectionProps {
@@ -268,17 +268,18 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
             description={t('skills.proxyHelp')}
           >
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <select
+              <Select
                 id="install-skill-proxy-mode"
-                className={settingsSelectClass}
+                className="w-full"
                 value={installDraft.values.skillProxyMode}
-                onChange={(e) => installDraft.setField('skillProxyMode', e.target.value)}
+                onChange={(nextValue) => installDraft.setField('skillProxyMode', nextValue)}
                 disabled={installBusy}
-              >
-                <option value="server">{t('skills.proxyServer')}</option>
-                <option value="direct">{t('skills.proxyDirect')}</option>
-                <option value="custom">{t('skills.proxyCustom')}</option>
-              </select>
+                options={[
+                  { value: 'server', label: t('skills.proxyServer') },
+                  { value: 'direct', label: t('skills.proxyDirect') },
+                  { value: 'custom', label: t('skills.proxyCustom') },
+                ]}
+              />
               {installDraft.values.skillProxyMode === 'custom' && (
                 <input
                   type="url"

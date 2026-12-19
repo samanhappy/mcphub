@@ -29,6 +29,17 @@
 - Use the shared [logger](../../src/utils/logger.ts) for application logs at every level. Emit one event per physical line in the terminal and one record per event in the dashboard log stream.
 - Pass a short message and structured fields as separate arguments. [LogService](../../src/services/logService.ts) renders fields as compact JSON and escapes line breaks in text and stack traces. Use the existing redaction and error-summary helpers for sensitive and upstream data.
 
+## UI controls: Reuse shared components first
+
+- Before introducing a new control or styling a raw HTML form element, check [frontend/src/components/ui/](../../frontend/src/components/ui/) and reuse the existing shared primitives (`Select`, `MultiSelect`, `Switch`, `Button`, `Badge`, `Pagination`, `ConfirmDialog`, `DeleteDialog`, `Toast`, etc.). Extend an existing shared component when a new variant or prop is genuinely needed instead of duplicating markup or styling locally.
+
+## UI controls: Select
+
+- Use the shared `Select` component ([Select.tsx](../../frontend/src/components/ui/Select.tsx), backed by `.hub-select-*` in [index.css](../../frontend/src/index.css)) for all single-choice dropdowns — including form fields, settings controls, toolbar filters, and page-size pickers. Do not add raw `<select>` elements in dashboard pages or components.
+- Use `size="md"` (default, 32px height, matching `.hub-input`) for form fields and settings rows; use `size="sm"` (28px height) for compact toolbar filters, card inline selectors, and pagination page-size pickers. Pass `className="w-full"` when the select should span its container width, and `mutedWhenEmpty` for "All …" / placeholder empty-value options.
+- Always pair `Select` with an accessible name (`id` + `<label htmlFor>`, `aria-labelledby`, or `aria-label`) and `aria-describedby` when helper text is present.
+- Use `MultiSelect` ([MultiSelect.tsx](../../frontend/src/components/ui/MultiSelect.tsx)) for searchable multi-choice pickers.
+
 ## UI controls: Switch vs. checkbox
 
 - Use the shared `Switch` component ([ToggleGroup.tsx](../../frontend/src/components/ui/ToggleGroup.tsx), backed by `.hub-switch` in [index.css](../../frontend/src/index.css)) for all standalone binary on/off toggles — including feature flags, enable/disable switches, boolean settings, runtime options, and boolean form fields.
