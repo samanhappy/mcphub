@@ -1,0 +1,30 @@
+docs/agents/git-and-contribution.md
+  h_18676a549cd52a 24-30,43
+docs/features/code-mode.mdx
+  h_18676a549cd52a 71-72,74,81-95,147
+docs/vi/features/code-mode.mdx
+  h_18676a549cd52a 71-72,74,81-95,147
+docs/zh/features/code-mode.mdx
+  h_18676a549cd52a 59,71-74,81-95,146-147
+src/services/codeMode/codeModeService.ts
+  h_18676a549cd52a 23,94,111,228-259,314,328,349,491-591,684-685,689-691,694-695,697,699-703
+src/services/codeMode/quickjsWorkerRunner.ts
+  h_18676a549cd52a 147,602-605
+src/services/codeMode/types.ts
+  h_18676a549cd52a 133,174-178,181-185
+tests/services/codeModeIntegration.test.ts
+  h_18676a549cd52a 140-146,839-1097
+tests/services/codeModeSandbox.test.ts
+  h_18676a549cd52a 7,166-207,783-788,866-888
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e35e5df37fe21b89f5c41509484a067c761005f6",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
