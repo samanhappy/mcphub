@@ -55,12 +55,23 @@ import { Card, Cards } from 'mintlify';
         "message": "Successfully connected client for server: github",
         "processId": "12345",
         "serverName": "github"
+      },
+      {
+        "timestamp": 1698400802000,
+        "type": "info",
+        "source": "main",
+        "message": "Upstream server stderr {\"serverName\":\"github\",\"message\":\"rate limit reached\"}",
+        "processId": "12345",
+        "serverName": "github",
+        "toolName": "search_issues"
       }
     ]
   }
   ```
 
   只有为上游服务器写入的日志才带有 `serverName`。
+
+  只有在调用该服务器的工具期间写入的日志才带有 `toolName`，其值为工具在上游的原始名称，不含服务器前缀。`stdio` 服务器的 stderr 不会标明某一行属于哪次调用，因此只有当该连接上仅有这一个工具在运行时，这些日志才带有 `toolName`。
 
 ---
 

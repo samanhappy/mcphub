@@ -10,7 +10,7 @@ import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../type
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
-import { bindServerLogContext } from '../utils/serverLogContext.js';
+import { bindServerLogContext, withServerLogContext } from '../utils/serverLogContext.js';
 import { setLongTimeout } from '../utils/longTimeout.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
@@ -163,16 +163,19 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     }
 
     const idleMs = serverInfo.config.idleTimeoutMs ?? 300_000; // default 5 minutes
-    setLongTimeout(
-      () => {
-        if (serverInfo.status === 'connected') {
-          shutdownOnDemandServer(serverInfo);
-        }
-      },
-      idleMs,
-      (timer) => {
-        serverInfo.idleTimeoutId = timer;
-      },
+    // Scheduled as a call ends, but fires when that call's tool is long done.
+    withServerLogContext(serverInfo.name, () =>
+      setLongTimeout(
+        () => {
+          if (serverInfo.status === 'connected') {
+            shutdownOnDemandServer(serverInfo);
+          }
+        },
+        idleMs,
+        (timer) => {
+          serverInfo.idleTimeoutId = timer;
+        },
+      ),
     );
   };
 
