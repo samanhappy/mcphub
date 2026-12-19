@@ -81,15 +81,20 @@ Cấu hình Code Mode tại **Cài đặt → Định tuyến thông minh (Smart
 | --- | --- | --- | --- |
 | Bật Chế độ mã | `SMART_ROUTING_CODE_MODE_ENABLED` | `false` | `true` / `false` |
 | Read-Only Variant | `SMART_ROUTING_CODE_MODE_READ_ONLY_ENABLED` | `true` | `true` / `false` |
-| Thời gian chờ tổng (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `30000` | `500–120000` |
+| Thời gian chờ tổng (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `55000` | `500–300000` |
 | Thời gian CPU JS (ms) | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | Giới hạn bộ nhớ (MB) | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
-| Số lần gọi công cụ tối đa | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| Số lần gọi công cụ tối đa | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
 | Kích thước mã tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | Kích thước nhật ký tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | Kết quả trung gian tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
 | Đầu ra cuối tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `65536` | `1024–1048576` |
-| Số lượt chạy đồng thời tối đa | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `4` | `1–32` |
+| Số lượt chạy đồng thời tối đa | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `8` | `1–32` |
+
+- **Kết quả trung gian tối đa** giới hạn dữ liệu *đi vào* sandbox: mỗi kết quả `tools.call()` / `tools.search()` lớn hơn giá trị này sẽ thất bại với `tool_result_too_large`. Nó không giới hạn dữ liệu script trả về.
+- **Đầu ra cuối tối đa** giới hạn dữ liệu *rời khỏi* sandbox: giá trị trả về lớn hơn giá trị này làm cả lần chạy thất bại với `output_too_large` thay vì bị cắt bớt, vì vậy hãy lọc hoặc tóm tắt trước khi trả về.
+- **Thời gian chờ tổng** mặc định là 55 giây để lần chạy kết thúc trước thời gian chờ yêu cầu mặc định 60 giây của MCP TypeScript SDK mà nhiều client sử dụng. Code Mode không gửi thông báo tiến độ trong khi chạy, vì vậy tăng giới hạn này lên trên 60 giây chỉ có ích với các client có thời gian chờ yêu cầu dài hơn; hãy tăng thời gian chờ của client trước.
+- Khi lưu cài đặt Code Mode trên dashboard, mọi giới hạn đều được lưu, kể cả các trường đang để giá trị mặc định. Các giá trị đã lưu này vẫn có hiệu lực khi một bản phát hành sau thay đổi giá trị mặc định; để dùng giá trị mặc định mới, hãy đặt rõ ràng trường đó thành giá trị mới hoặc qua biến môi trường tương ứng (biến môi trường được ưu tiên hơn cài đặt đã lưu).
 
 ## Các loại lỗi
 

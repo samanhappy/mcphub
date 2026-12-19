@@ -1411,6 +1411,8 @@
     "codeModeMaxLogBytes": "Max Log Size (bytes)",
     "codeModeMaxToolResultBytes": "Max Intermediate Result (bytes)",
     "codeModeMaxOutputBytes": "Max Final Output (bytes)",
+    "codeModeMaxToolResultBytesDescription": "Largest single tools.call()/tools.search() result allowed to enter the sandbox. Bounds what a script can read, not what it returns.",
+    "codeModeMaxOutputBytesDescription": "Largest value a script may return to the model. A larger return value fails the run with output_too_large, so filter before returning.",
     "codeModeMaxConcurrentRuns": "Max Concurrent Runs",
     "embeddingMaxTokens": "Max Embedding Tokens",
     "embeddingMaxTokensDescription": "Maximum tokens for text truncation before generating embeddings. Leave empty to use the model default automatically. A custom value always overrides the model default. Manually setting this value is especially useful when using local LLM providers to prevent truncation errors.",

@@ -1408,6 +1408,8 @@
     "codeModeMaxLogBytes": "Kích thước nhật ký tối đa (byte)",
     "codeModeMaxToolResultBytes": "Kết quả trung gian tối đa (byte)",
     "codeModeMaxOutputBytes": "Đầu ra cuối tối đa (byte)",
+    "codeModeMaxToolResultBytesDescription": "Kích thước tối đa của một kết quả tools.call()/tools.search() được đưa vào sandbox. Giới hạn dữ liệu script có thể đọc, không phải dữ liệu script trả về.",
+    "codeModeMaxOutputBytesDescription": "Giá trị lớn nhất script được trả về cho mô hình. Giá trị trả về lớn hơn khiến lần chạy thất bại với output_too_large, vì vậy hãy lọc trước khi trả về.",
     "codeModeMaxConcurrentRuns": "Số lượt chạy đồng thời tối đa",
     "embeddingMaxTokens": "Max Token của Embedding",
     "embeddingMaxTokensDescription": "Số lượng token tối đa dùng để cắt xén văn bản trước khi tạo embedding. Để trống để tự động dùng mặc định của mô hình. Giá trị tùy chỉnh luôn ghi đè mặc định của mô hình. Việc thiết lập thủ công giá trị này đặc biệt hữu ích khi sử dụng các nhà cung cấp LLM cục bộ để tránh lỗi vượt quá giới hạn.",

@@ -261,15 +261,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     codeMode: {
       enabled: false,
       readOnlyVariantEnabled: true,
-      timeoutMs: 30000,
+      timeoutMs: 55000,
       cpuTimeoutMs: 5000,
       memoryLimitMb: 32,
-      maxToolCalls: 20,
+      maxToolCalls: 50,
       maxSourceBytes: 32768,
       maxLogBytes: 16384,
       maxToolResultBytes: 524288,
       maxOutputBytes: 65536,
-      maxConcurrentRuns: 4,
+      maxConcurrentRuns: 8,
     },
   });
 
@@ -423,15 +423,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           codeMode: {
             enabled: sr.codeMode?.enabled ?? false,
             readOnlyVariantEnabled: sr.codeMode?.readOnlyVariantEnabled ?? true,
-            timeoutMs: sr.codeMode?.timeoutMs ?? 30000,
+            timeoutMs: sr.codeMode?.timeoutMs ?? 55000,
             cpuTimeoutMs: sr.codeMode?.cpuTimeoutMs ?? 5000,
             memoryLimitMb: sr.codeMode?.memoryLimitMb ?? 32,
-            maxToolCalls: sr.codeMode?.maxToolCalls ?? 20,
+            maxToolCalls: sr.codeMode?.maxToolCalls ?? 50,
             maxSourceBytes: sr.codeMode?.maxSourceBytes ?? 32768,
             maxLogBytes: sr.codeMode?.maxLogBytes ?? 16384,
             maxToolResultBytes: sr.codeMode?.maxToolResultBytes ?? 524288,
             maxOutputBytes: sr.codeMode?.maxOutputBytes ?? 65536,
-            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 4,
+            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 8,
           },
           envOverriddenFields: sr.envOverriddenFields ?? [],
         });

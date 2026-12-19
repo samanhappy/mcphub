@@ -149,19 +149,19 @@ const isFullSchemaTopN = (value: number) => Number.isInteger(value) && value >= 
 const CODE_MODE_DEFAULTS = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 30000,
+  timeoutMs: 55000,
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
-  maxToolCalls: 20,
+  maxToolCalls: 50,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
   maxOutputBytes: 65536,
-  maxConcurrentRuns: 4,
+  maxConcurrentRuns: 8,
 };
 
 const CODE_MODE_LIMIT_RANGES = {
-  timeoutMs: { min: 500, max: 120000 },
+  timeoutMs: { min: 500, max: 300000 },
   cpuTimeoutMs: { min: 100, max: 30000 },
   memoryLimitMb: { min: 4, max: 256 },
   maxToolCalls: { min: 1, max: 100 },
@@ -173,6 +173,13 @@ const CODE_MODE_LIMIT_RANGES = {
 } as const;
 
 type CodeModeLimitField = keyof typeof CODE_MODE_LIMIT_RANGES;
+
+// Help text for limits whose labels alone are easy to confuse: what may enter the
+// sandbox per intermediate result vs. what a script may return.
+const CODE_MODE_LIMIT_DESCRIPTIONS: Partial<Record<CodeModeLimitField, string>> = {
+  maxToolResultBytes: 'settings.codeModeMaxToolResultBytesDescription',
+  maxOutputBytes: 'settings.codeModeMaxOutputBytesDescription',
+};
 
 const TOOL_DEFINITION_FIELDS = [
   'title',
@@ -1388,6 +1395,7 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                   ] as const
                 ).map(([formKey, limitField, labelKey]) => {
                   const range = CODE_MODE_LIMIT_RANGES[limitField];
+                  const descriptionKey = CODE_MODE_LIMIT_DESCRIPTIONS[limitField];
                   return (
                     <div key={formKey}>
                       <label
@@ -1408,6 +1416,9 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
                         className={settingsInputClass}
                         disabled={busy}
                       />
+                      {descriptionKey && (
+                        <p className="mt-1 text-xs text-[var(--hub-ink-3)]">{t(descriptionKey)}</p>
+                      )}
                       {fieldErrors[formKey] && (
                         <p role="alert" className="mt-1 text-xs text-[var(--hub-err)]">
                           {fieldErrors[formKey]}
