@@ -144,6 +144,7 @@ const port = parentPort;
     'output_too_large',
     'tool_result_too_large',
     'tool_timeout',
+    'tool_error',
     'unknown_tool',
     'concurrency_limit',
     'unauthorized',
@@ -598,12 +599,10 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
                   msg.payload?.args && typeof msg.payload.args === 'object'
                     ? (msg.payload.args as Record<string, unknown>)
                     : undefined;
-                // Pass per-call options through unvalidated; the bridge validates them so
-                // a bad value surfaces as a catchable guest error rather than a dropped knob.
-                const options =
-                  msg.payload?.options && typeof msg.payload.options === 'object'
-                    ? (msg.payload.options as CodeSandboxToolCallOptions)
-                    : undefined;
+                // Pass per-call options through raw, like search options; the bridge validates
+                // them so a bad value (including a non-object) surfaces as a catchable guest
+                // error rather than a dropped knob.
+                const options = msg.payload?.options as CodeSandboxToolCallOptions | undefined;
                 value = await bridge.call(toolName, args, options);
               }
               if (!settled) {

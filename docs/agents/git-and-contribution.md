@@ -21,6 +21,13 @@ gh pr edit 123 --attach ./desktop.png --attach ./mobile.png
 gh pr comment 123 --attach ./desktop.png --attach ./mobile.png
 ```
 
+These rules apply to reviewers as well as authors. A review that checks visible UI should publish its before/after screenshots this way. Do not report that `gh` cannot upload images; run `gh pr comment --help` and look for `--attach` before choosing a fallback.
+
+- `gh pr comment` and `gh issue comment` accept `--attach`, including with `--edit-last` to add images to your most recent comment. `gh pr review` does not accept `--attach`, so post review screenshots in a separate PR comment.
+- Place each image next to its caption by referencing the local file in the body, as in `![Before, desktop 1440×900](./before-desktop.png)`, and passing the same path to `--attach`. Attached files that the body does not reference are appended to the end.
+- Without a body reference, set the alt text after `#`, as in `--attach './after-mobile.png#After, mobile 390×844'`.
+- After posting, read the body back with `gh api repos/<owner>/<repo>/issues/comments/<id> --jq .body` and confirm that every local path became a `https://github.com/user-attachments/assets/...` URL.
+
 ## Public documentation
 
 - When adding, updating, renaming, or removing a public documentation page, keep the English version under `docs/`, the Chinese version under `docs/zh/`, and the Vietnamese version under `docs/vi/` in sync in the same PR. Update the corresponding navigation entries for all three languages in `docs/docs.json` when needed. `pnpm docs:validate` reports any page or navigation entry missing in one of the languages.
@@ -33,7 +40,7 @@ GitHub Issues and Pull Requests for `samanhappy/mcphub` are operated with `gh`. 
 
 ## Pull request review
 
-Use the [github-worker skill](../../.agents/skills/github-worker/SKILL.md) for coordinator-assigned review tasks, including standalone external PRs. Record reviewed head/base SHAs, re-review changed heads, and run untrusted contributor code only in an isolated environment without secrets or write-capable credentials. The maintainer retains final merge authority.
+Use the [github-worker skill](../../.agents/skills/github-worker/SKILL.md) for coordinator-assigned review tasks, including standalone external PRs. Record reviewed head/base SHAs, re-review changed heads, and run untrusted contributor code only in an isolated environment without secrets or write-capable credentials. The maintainer retains final merge authority. When a review covers visible UI, attach before/after screenshots as described in [UI screenshots in pull requests](#ui-screenshots-in-pull-requests).
 
 Prefer the `gh` CLI over scraping the GitHub web UI or hand-calling the REST API. For a review, read the structured metadata, per-file patches, and the linked issue with:
 

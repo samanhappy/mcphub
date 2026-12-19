@@ -130,6 +130,7 @@ export type CodeSandboxErrorKind =
   | 'output_too_large'
   | 'tool_result_too_large'
   | 'tool_timeout'
+  | 'tool_error'
   | 'unknown_tool'
   | 'concurrency_limit'
   | 'unauthorized'
@@ -170,7 +171,17 @@ export interface CodeModeToolCallSummary {
 export interface CodeSandboxToolCallOptions {
   /** Per-call deadline in milliseconds. Defaults to the run's remaining wall-clock budget. */
   timeoutMs?: number;
+  /**
+   * When `false`, a failed call resolves to `{ ok: false, error }` instead of rejecting, and a
+   * successful one resolves to `{ ok: true, value }`. Defaults to `true` (reject on failure).
+   */
+  throwOnError?: boolean;
 }
+
+/** What `tools.call(name, args, { throwOnError: false })` resolves to. */
+export type CodeSandboxToolCallOutcome =
+  | { ok: true; value: unknown }
+  | { ok: false; error: { kind: CodeSandboxErrorKind; message: string } };
 
 export interface CodeSearchOptions {
   limit?: number;
