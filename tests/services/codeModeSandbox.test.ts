@@ -6,6 +6,7 @@ import {
   isToolReadOnly,
   parseToolCallOptions,
   parseToolCallTimeoutMs,
+  toCodeSandboxToolDescription,
   unwrapToolCallResult,
 } from '../../src/services/codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from '../../src/services/codeMode/tsSignature.js';
@@ -30,6 +31,12 @@ const baseLimits = {
 
 const noopBridge: CodeSandboxBridge = {
   search: async () => [],
+  describe: async (name) => ({
+    name,
+    description: '',
+    inputSchema: { type: 'object' },
+    signature: `await tools.call(${JSON.stringify(name)}, args?: Record<string, unknown>): Promise<unknown>`,
+  }),
   call: async () => ({}),
 };
 
@@ -39,6 +46,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('executes async JS, bridges tools.search and tools.call, and captures logs', async () => {
     const seenCalls: Array<{ name: string; args: unknown }> = [];
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async (query, options) => ({
         tools: [{ name: 'github-list_prs', query, limit: options?.limit ?? 10 }],
       }),
@@ -83,6 +91,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('forwards per-call options to the bridge and lets a script catch a rejected call', async () => {
     const seenCalls: Array<{ name: string; args?: unknown; options?: unknown }> = [];
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async (name, args, options) => {
         seenCalls.push({ name, args, options });
@@ -172,6 +181,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
 
   it('classifies an uncaught tool_error rejection as tool_error', async () => {
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () => {
         throw new CodeSandboxError('tool_error', '400 Bad Request');
@@ -187,8 +197,70 @@ describe('QuickJsWorkerSandboxRunner', () => {
     ).rejects.toMatchObject({ kind: 'tool_error', message: '400 Bad Request' });
   });
 
+  it('bridges tools.describe, lets a script catch unknown_tool, and keeps its kind when uncaught', async () => {
+    const describe = jest.fn(async (name: string) => {
+      if (name !== 'github-list_issues') {
+        throw new CodeSandboxError('unknown_tool', `Tool '${name}' not found or not available`);
+      }
+      return {
+        name,
+        description: 'List issues',
+        inputSchema: {
+          type: 'object',
+          properties: { repo: { type: 'string' } },
+          required: ['repo'],
+        },
+        signature: generateToolTypeScriptSignature(name, {
+          type: 'object',
+          properties: { repo: { type: 'string' } },
+          required: ['repo'],
+        }),
+      };
+    });
+
+    const result = await runner.run({
+      code: `
+        const described = await tools.describe("github-list_issues");
+        let missing;
+        try {
+          await tools.describe("other-secret");
+        } catch (e) {
+          missing = { name: e.name, message: e.message };
+        }
+        return { described, missing };
+      `,
+      limits: baseLimits,
+      bridge: { ...noopBridge, describe },
+    });
+
+    expect(describe.mock.calls).toEqual([['github-list_issues'], ['other-secret']]);
+    expect(result.value).toEqual({
+      described: {
+        name: 'github-list_issues',
+        description: 'List issues',
+        inputSchema: {
+          type: 'object',
+          properties: { repo: { type: 'string' } },
+          required: ['repo'],
+        },
+        signature:
+          'await tools.call("github-list_issues", args: { repo: string }): Promise<unknown>',
+      },
+      missing: { name: 'unknown_tool', message: "Tool 'other-secret' not found or not available" },
+    });
+
+    await expect(
+      runner.run({
+        code: `return await tools.describe("other-secret");`,
+        limits: baseLimits,
+        bridge: { ...noopBridge, describe },
+      }),
+    ).rejects.toMatchObject({ kind: 'unknown_tool' });
+  });
+
   it('keeps the documented error kind for an uncaught sandbox error', async () => {
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () => ({ ok: true }),
     };
@@ -209,6 +281,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('classifies an uncaught bridge rejection by its kind, not by text in its message', async () => {
     // The tool name lands in the message; "interrupted" must not be read as a CPU interrupt.
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () => {
         throw new CodeSandboxError(
@@ -235,7 +308,12 @@ describe('QuickJsWorkerSandboxRunner', () => {
       code: `
         let mutated = false;
         try { tools.call = () => "hacked"; } catch {}
-        mutated = typeof tools.call !== "function" || tools.call.toString().includes("hacked");
+        try { tools.describe = () => "hacked"; } catch {}
+        mutated =
+          typeof tools.call !== "function" ||
+          tools.call.toString().includes("hacked") ||
+          typeof tools.describe !== "function" ||
+          tools.describe.toString().includes("hacked");
         return {
           hasFetch: typeof fetch !== "undefined",
           hasProcess: typeof process !== "undefined",
@@ -290,6 +368,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
 
   it('enforces wall-clock timeoutMs when an upstream call hangs', async () => {
     const hangingBridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => new Promise(() => {}),
       call: async () => new Promise(() => {}),
     };
@@ -530,6 +609,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
       signalFirstCall = resolve;
     });
     const blockingBridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () =>
         new Promise((resolve) => {
@@ -598,6 +678,40 @@ describe('Code Mode defaults and bounds', () => {
 });
 
 describe('Code Mode helpers', () => {
+  it('gives every describe failure the same kind and message so a policy denial is not detectable', () => {
+    // The two shapes describe_tool actually produces: withToolPolicy's plain-text denial, and the
+    // JSON not-found answer for missing or out-of-scope tools.
+    const policyDenied = {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: Tool not available: vault-read_secret' }],
+    };
+    const notFound = {
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ error: "Tool 'vault-read_secret' not found or not available" }),
+        },
+      ],
+    };
+    const failureOf = (result: unknown) => {
+      try {
+        toCodeSandboxToolDescription(result, 'vault-read_secret');
+      } catch (error) {
+        return { kind: (error as CodeSandboxError).kind, message: (error as Error).message };
+      }
+      throw new Error('expected toCodeSandboxToolDescription to throw');
+    };
+
+    const expected = {
+      kind: 'unknown_tool',
+      message: "Tool 'vault-read_secret' not found or not available",
+    };
+    expect(failureOf(policyDenied)).toEqual(expected);
+    expect(failureOf(notFound)).toEqual(expected);
+    expect(failureOf(undefined)).toEqual(expected);
+  });
+
   it('evaluates isToolReadOnly with MCP-spec semantics', () => {
     expect(isToolReadOnly({ annotations: { readOnlyHint: true } })).toBe(true);
     expect(isToolReadOnly({ annotations: { readOnlyHint: true, destructiveHint: false } })).toBe(

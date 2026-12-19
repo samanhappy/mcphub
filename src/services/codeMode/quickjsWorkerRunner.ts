@@ -6,8 +6,8 @@
  *   with zero ambient Node/Web APIs (no `fs`, `net`, `process`, `fetch`, `require`, `import`, timers).
  * - Running WASM inside a worker thread keeps synchronous guest CPU loops off MCPHub's main
  *   event loop and allows hard termination via `worker.terminate()` on wall-clock timeout.
- * - Host `tools.search` and `tools.call` calls bridge over a `MessagePort` back to the main thread,
- *   where they execute inside the caller's live `AsyncLocalStorage` (`RequestContextService` +
+ * - Host `tools.search`, `tools.describe` and `tools.call` calls bridge over a `MessagePort` back
+ *   to the main thread, where they execute inside the caller's live `AsyncLocalStorage` (`RequestContextService` +
  *   `UserContextService`) and reuse the full MCPHub authorization stack.
  * - `tools.checkpoint(value)` serializes a value synchronously and posts it to the main thread
  *   immediately, so the latest checkpoint survives `worker.terminate()` and is attached to the
@@ -145,6 +145,7 @@ const port = parentPort;
     'tool_result_too_large',
     'tool_timeout',
     'tool_error',
+    'unknown_tool',
     'concurrency_limit',
     'unauthorized',
     'readonly_violation',
@@ -275,7 +276,7 @@ const port = parentPort;
   vm.setProp(vm.global, 'console', consoleObj);
   consoleObj.dispose();
 
-  // Install tools.search and tools.call
+  // Install tools.search, tools.describe and tools.call
   const sendRpc = (method, payload) => {
     const rpcId = nextRpcId++;
     const deferred = vm.newPromise();
@@ -289,6 +290,10 @@ const port = parentPort;
     const query = queryHandle ? vm.dump(queryHandle) : undefined;
     const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
     return sendRpc('search', { query, options });
+  });
+  const describeFn = vm.newFunction('describe', (toolNameHandle) => {
+    const toolName = toolNameHandle ? vm.dump(toolNameHandle) : undefined;
+    return sendRpc('describe', { toolName });
   });
   const callFn = vm.newFunction('call', (toolNameHandle, argsHandle, optionsHandle) => {
     const toolName = toolNameHandle ? vm.dump(toolNameHandle) : undefined;
@@ -325,9 +330,11 @@ const port = parentPort;
     port.postMessage({ type: 'checkpoint', serialized });
   });
   vm.setProp(toolsObj, 'search', searchFn);
+  vm.setProp(toolsObj, 'describe', describeFn);
   vm.setProp(toolsObj, 'call', callFn);
   vm.setProp(toolsObj, 'checkpoint', checkpointFn);
   searchFn.dispose();
+  describeFn.dispose();
   callFn.dispose();
   checkpointFn.dispose();
   vm.setProp(vm.global, 'tools', toolsObj);
@@ -447,7 +454,7 @@ const port = parentPort;
 interface WorkerRpcMessage {
   type: 'rpc';
   rpcId: number;
-  method: 'search' | 'call';
+  method: 'search' | 'describe' | 'call';
   payload: Record<string, unknown>;
 }
 
@@ -575,6 +582,9 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
                   query,
                   msg.payload?.options as CodeSearchOptions | undefined,
                 );
+              } else if (msg.method === 'describe') {
+                // Pass the name through unvalidated; the bridge rejects a non-string catchably.
+                value = await bridge.describe(msg.payload?.toolName as string);
               } else {
                 const toolName =
                   typeof msg.payload?.toolName === 'string' ? msg.payload.toolName : '';

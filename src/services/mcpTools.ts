@@ -919,6 +919,21 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
                 ? requestContextService.runWithFreshAuthorizationMemo(runCall)
                 : runCall();
             },
+            // A nested `describe_tool` through the same dispatch as a client's own, so the
+            // route scope, tool policies (tool.discover) and hidden parameters all apply.
+            describeTool: (toolName) => {
+              const runDescribe = () =>
+                dispatchCodeModeToolCall(
+                  {
+                    ...request,
+                    params: { name: 'describe_tool', arguments: { toolName } },
+                  },
+                  codeModeExtra,
+                );
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runDescribe)
+                : runDescribe();
+            },
             resolveToolMetadata: (toolName) => {
               const runResolve = async () => {
                 if (getGroupLookupName(group)) {
