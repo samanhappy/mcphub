@@ -1,7 +1,9 @@
 import { ServerConfig } from '../../src/types/index.js';
 import {
+  buildRedirectUriFromBase,
   DEFAULT_OAUTH_REDIRECT_URI,
   resolvePreferredRedirectUris,
+  sanitizeRedirectUri,
 } from '../../src/utils/oauthRedirectUri.js';
 
 const callback = 'https://public.example.com/oauth/callback';
@@ -59,5 +61,44 @@ describe('resolvePreferredRedirectUris', () => {
     { name: 'localhost fallback', expected: [DEFAULT_OAUTH_REDIRECT_URI] },
   ])('$name', ({ oauth, base, expected }) => {
     expect(resolvePreferredRedirectUris({ oauth }, base)).toEqual(expected);
+  });
+});
+
+describe('sanitizeRedirectUri', () => {
+  it('rejects non-HTTP(S) schemes', () => {
+    expect(sanitizeRedirectUri('javascript:alert(1)')).toBeNull();
+    expect(sanitizeRedirectUri('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(sanitizeRedirectUri('ftp://example.com/oauth/callback')).toBeNull();
+    expect(sanitizeRedirectUri('file:///etc/passwd')).toBeNull();
+  });
+
+  it('rejects redirect URIs with fragments per RFC 6749 section 3.1.2', () => {
+    expect(sanitizeRedirectUri('https://example.com/oauth/callback#frag')).toBeNull();
+    expect(sanitizeRedirectUri('https://example.com/oauth/callback?next=/home#')).toBeNull();
+  });
+
+  it('trims surrounding whitespace on valid HTTP(S) redirect URIs', () => {
+    expect(sanitizeRedirectUri('  https://example.com/oauth/callback?server=foo&next=/home  ')).toBe(
+      'https://example.com/oauth/callback?next=/home',
+    );
+  });
+});
+
+describe('buildRedirectUriFromBase', () => {
+  it('preserves base subpaths when query strings or fragments are present', () => {
+    expect(buildRedirectUriFromBase('https://hub.example.com/mcphub?foo=bar')).toBe(
+      'https://hub.example.com/mcphub/oauth/callback',
+    );
+    expect(buildRedirectUriFromBase('https://hub.example.com/mcphub#section')).toBe(
+      'https://hub.example.com/mcphub/oauth/callback',
+    );
+    expect(buildRedirectUriFromBase('https://hub.example.com/mcphub/?foo=bar#top')).toBe(
+      'https://hub.example.com/mcphub/oauth/callback',
+    );
+  });
+
+  it('rejects non-HTTP(S) base URLs', () => {
+    expect(buildRedirectUriFromBase('javascript:alert(1)')).toBeNull();
+    expect(buildRedirectUriFromBase('ftp://hub.example.com/mcphub')).toBeNull();
   });
 });
