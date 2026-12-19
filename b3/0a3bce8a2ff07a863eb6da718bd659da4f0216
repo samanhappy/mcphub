@@ -1,0 +1,33 @@
+src/services/plugins/archive.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 1-12
+tests/integration/claude-marketplace.test.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 9-12
+src/routes/index.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 2
+src/controllers/claudeMarketplaceController.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 3-4
+src/services/plugins/distributions/claudeHttp.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 1-54
+src/services/plugins/snapshot.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 1-71
+src/services/plugins/formats/claude.ts
+  s_38423c0315d399::t_7220fb61fe8d0b 1-30
+tests/services/pluginAdapters.test.ts
+  s_38423c0315d399::t_4acf32f0b750ca 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b30a3bce8a2ff07a863eb6da718bd659da4f0216",
+  "prompts": {},
+  "sessions": {
+    "s_38423c0315d399": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28cb0-d0dc-7440-991b-e1b3aa3240aa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
