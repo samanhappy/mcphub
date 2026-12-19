@@ -322,11 +322,10 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({
                     <Edit3 size={13} />
                   </button>
                   <button
-                    className="hub-icon-btn sm"
+                    className="hub-icon-btn sm danger"
                     onClick={() => setGroupToDelete(group)}
                     aria-label={t('common.delete')}
                     title={t('common.delete')}
-                    style={{ color: 'var(--hub-err)' }}
                   >
                     <Trash2 size={13} />
                   </button>
