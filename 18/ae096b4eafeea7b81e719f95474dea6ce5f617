@@ -1,0 +1,18 @@
+frontend/src/components/ui/Select.tsx
+  h_18676a549cd52a 100-124,380
+frontend/src/utils/selectHelpers.ts
+  h_18676a549cd52a 110,121-125,129-133
+tests/frontend/select.test.ts
+  h_18676a549cd52a 102,110-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "18ae096b4eafeea7b81e719f95474dea6ce5f617",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
