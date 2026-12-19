@@ -34,7 +34,9 @@ The required structure lives in exactly one place: `.github/release-notes-templa
    - `## Features`/`## 功能` — user-facing additions (omit if none).
    - `## Fixes`/`## 修复` — bug fixes, reliability, dependency bumps (omit if none).
    - Translate each bullet into Chinese: PR title in Chinese, then `by @<author>` and URL as-is.
-   - Consider visual media using the guidance below before finalizing the draft.
+   - Check the target tag’s documentation and navigation for guides covering each feature or user-facing fix. Link descriptive text inline in both languages to the most specific relevant section on https://docs.mcphub.app (English at the root, Chinese under `/zh/`). Keep links out of References and preserve existing media.
+   - Open each published page, confirm it covers the released behavior, and verify the actual heading ID separately for each language. Skip unrelated, missing, or unverified destinations. If only one translation exists, label the fallback language explicitly.
+   - Follow Visual enhancements below before finalizing the draft. If the user requests image approval, show the finished visual locally and wait for approval before uploading anything or editing the release.
    - Keep `## New Contributors` and `## References` as printed, replacing every `<<FILL: ...>>` marker. Drop any section whose content is empty.
 
 4. **Validate locally before pushing.** Write the finished draft to a throwaway temp file (e.g. `/tmp/release-notes-<tag>.md`, never inside the repo), then:
@@ -43,10 +45,12 @@ The required structure lives in exactly one place: `.github/release-notes-templa
    ```
    On failure: report which section is missing/empty/asymmetric/out-of-order/malformed, fix the draft, re-validate.
 
-5. **Push directly (no confirmation round).**
+5. **Publish once any requested review is complete.**
    ```
    gh release edit <tag> --notes-file /tmp/release-notes-<tag>.md
    ```
+
+   Read back the published body with `gh release view <tag> --json body -q .body` and check it against the validated draft, including documentation links and images.
 
 6. **Clean up.** Delete the temp file.
 
@@ -56,10 +60,14 @@ Keep release notes textual by default. Create release-specific visual media on d
 
 - Prefer screenshots for new or redesigned UI and short recordings for interactive workflows. Routine fixes and dependency updates generally need no media.
 - Do not reuse screenshots or recordings from merged PRs or existing documentation. Instead, run the target release in a suitable test environment, exercise the relevant functionality end to end with realistic, non-sensitive demo data, and capture the actual working UI or workflow. If the feature cannot be verified or captured at sufficient quality, omit the media without blocking the release.
-- Treat the real screenshot as the source of truth. If image-generation or image-editing capabilities are available, prefer screenshot-grounded image generation/editing to produce a polished release-ready visual. Otherwise, refine the real screenshot using available editing tools. Use purposeful cropping, readable annotations or callouts, subtle emphasis, and clean composition to explain what changed, how it works, and why it matters. Preserve the actual UI, labels, values, and behavior; never invent features, fabricate screenshots, or obscure meaningful details. Compare the result with the original capture and fall back to a clean unaltered screenshot if fidelity cannot be ensured.
+- For a headline UI feature, use the strongest real screenshot as the image input to an image generation or editing tool when available. Generate the finished promotional graphic before presenting it for review. Keep the capture as the source of truth and use the clean screenshot if generation is unavailable or loses fidelity.
+- A starting prompt for a 16:9 release graphic: “Place the supplied screenshot intact and front-facing on the right with a subtle shadow. On the left, set MCPHub and the release tag, a short feature headline, one sentence describing the benefit, and up to three verified capabilities with simple icons. Use a high-contrast background, generous spacing, and restrained accents. Preserve all UI text and controls exactly.” Supply the actual copy from verified release changes. Adapt the layout to keep the UI legible.
+- For a headline graphic, generate matching English and Simplified Chinese versions by default. Use the English artwork and original screenshot as references for the Chinese version. Translate the headline, benefit, and icon labels naturally. Keep the layout, colors, icons, release tag, product names, and captured UI consistent. Check Chinese glyphs and line breaks at release-page width.
+- Compare each result side by side with the capture, especially commands, URLs, token placeholders, configuration keys, values, and controls. Check that the promotional copy matches the verified workflow. If details drift, regenerate or use the original capture. When review is requested, show both final images before upload and get approval for any replacements.
 - Apply a high quality bar: clear and legible at release-page width, visually consistent with the product, free of debugging artifacts and distracting clutter, understandable without PR context, and safe for public viewing (no credentials, private data, or internal-only URLs). Add concise explanatory captions only when useful.
-- Place media near the relevant content in an existing section (prefer `Features`, or `Summary` when appropriate). Share the same visual across the bilingual notes rather than duplicating it. Do not add section headings or alter the required bilingual sections, References, or New Contributors.
+- Place media near the relevant content in an existing section (prefer `Features`, or `Summary` when appropriate). Place each localized graphic once below its matching summary (`Summary` or `摘要`), with alt text in that language. If only one visual passes review, embed it once. Do not add section headings or alter the required bilingual sections, References, or New Contributors.
 - Use descriptive Markdown image alt text. For a video hosted as a GitHub user attachment, use its URL on a standalone line; prefer MP4 with H.264 encoding. Do not assume a release asset or external video URL renders as an inline player.
+- For a new release image, upload the final file with `gh release upload <tag> <image.png>` using distinct filenames for each language (e.g. `marketplace-en.png` and `marketplace-zh.png`). Download the public asset URL and compare the bytes with the local file before embedding it.
 - Check that media links are accessible to the intended audience and preview their rendering where possible before publishing. If inline video playback cannot be verified, use a verified link (optionally with a preview image) instead. Omit broken or inaccessible media; do not commit media files to the repository just for the release notes.
 - When polishing an existing release again, retain only valid, release-specific media that meets these requirements and avoid duplicates. Media is optional and must never replace the required textual summaries or feature descriptions.
 
