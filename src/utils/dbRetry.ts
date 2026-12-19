@@ -134,6 +134,27 @@ export function isRetryableDbError(error: unknown): boolean {
   return false;
 }
 
+function resolveMaxRetries(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_OPTIONS.maxRetries;
+  }
+  return Math.max(0, Math.floor(value));
+}
+
+function resolveDelayMs(value: number | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.max(0, value);
+}
+
+function resolveBackoffMultiplier(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return DEFAULT_OPTIONS.backoffMultiplier;
+  }
+  return value;
+}
+
 /**
  * Calculate delay with optional jitter for the next retry attempt
  */
@@ -157,7 +178,7 @@ function calculateDelay(
     return Math.max(0, Math.round(cappedDelay + jitterOffset));
   }
 
-  return Math.round(cappedDelay);
+  return Math.max(0, Math.round(cappedDelay));
 }
 
 /**
@@ -193,10 +214,11 @@ export async function withDbRetry<T>(
     return operation();
   }
 
-  const { maxRetries, initialDelayMs, maxDelayMs, backoffMultiplier, jitter } = {
-    ...DEFAULT_OPTIONS,
-    ...options,
-  };
+  const maxRetries = resolveMaxRetries(options.maxRetries);
+  const initialDelayMs = resolveDelayMs(options.initialDelayMs, DEFAULT_OPTIONS.initialDelayMs);
+  const maxDelayMs = resolveDelayMs(options.maxDelayMs, DEFAULT_OPTIONS.maxDelayMs);
+  const backoffMultiplier = resolveBackoffMultiplier(options.backoffMultiplier);
+  const jitter = options.jitter ?? DEFAULT_OPTIONS.jitter;
 
   const { operationName = 'database operation', onRetry } = options;
 
