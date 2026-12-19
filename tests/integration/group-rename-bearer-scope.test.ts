@@ -117,7 +117,8 @@ it('keeps a group-scoped bearer key on the renamed group, not on a new group reu
 
   expect((await initialize('team-a', token)).status).toBe(200);
 
-  await admin('put', `/api/groups/${groupId}`, { name: 'team-b' }).expect(200);
+  const renamed = await admin('put', `/api/groups/${groupId}`, { name: 'team-b' }).expect(200);
+  expect(renamed.body.data.pluginName).toBe('team-a');
   expect((await initialize('team-b', token)).status).toBe(200);
   expect((await initialize(groupId, token)).status).toBe(200);
 
@@ -261,4 +262,15 @@ it('changes neither the group nor the key scopes when the write fails', async ()
   expect(stored.bearerKeys?.find((k) => k.name === 'rollback-key')?.allowedGroups).toEqual([
     'rollback-a',
   ]);
+});
+
+it('validates custom plugin names and preserves them across group renames', async () => {
+  const group = await admin('post', '/api/groups', { name: '研发' }).expect(201);
+  await admin('post', '/api/groups', { name: 'Dev Tools' }).expect(201);
+  const route = '/api/groups/' + group.body.data.id;
+  await admin('put', route, { pluginName: '../bad' }).expect(400);
+  await admin('put', route, { pluginName: 'dev-tools' }).expect(409);
+  await admin('put', route, { pluginName: 'engineering' }).expect(200);
+  const result = await admin('put', route, { name: 'Dev Team' }).expect(200);
+  expect(result.body.data.pluginName).toBe('engineering');
 });

@@ -17,3 +17,39 @@ export function marketplaceBase(raw?: string) {
     return;
   return url.href.replace(/\/+$/, '');
 }
+
+type MarketplaceGroup = { name: string; pluginName?: string };
+
+export function validPluginName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 48 &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
+    !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(value)
+  );
+}
+
+export function marketplacePluginName(group: MarketplaceGroup) {
+  const name =
+    group.pluginName ??
+    group.name
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-/, '')
+      .slice(0, 48)
+      .replace(/-$/, '');
+  return validPluginName(name) ? name : '';
+}
+
+export function conflictingPluginNames(groups: readonly MarketplaceGroup[]) {
+  const seen = new Set<string>();
+  const conflicts = new Set<string>();
+  for (const group of groups) {
+    const name = marketplacePluginName(group);
+    if (seen.has(name)) conflicts.add(name);
+    seen.add(name);
+  }
+  return conflicts;
+}

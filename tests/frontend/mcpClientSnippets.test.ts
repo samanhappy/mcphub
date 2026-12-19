@@ -783,6 +783,7 @@ it('offers a private Claude marketplace only for HTTPS groups and uses placehold
     marketplace: {
       baseUrl: 'https://hub.example/hub',
       groupId,
+      pluginName: 'dev-tools',
       header: 'X-Hub',
       bearerEnabled: true,
     },
@@ -799,7 +800,8 @@ it('offers a private Claude marketplace only for HTTPS groups and uses placehold
     url: 'https://hub.example/hub/plugins/claude/marketplace.json',
     headers: { 'X-Hub': 'Bearer <your-access-token>' },
   });
-  expect(blocks[1].text).toBe('claude plugin install group-' + groupId + '@mcphub');
+  expect(blocks[1].text).toBe('claude plugin install dev-tools@mcphub');
+  expect(buildMarketplaceBlocks({ ...target.marketplace, pluginName: 'bad; echo' })).toEqual([]);
   target.marketplace.bearerEnabled = false;
   expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
   target.marketplace.bearerEnabled = true;

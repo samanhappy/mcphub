@@ -1,3 +1,4 @@
+import { conflictingPluginNames, marketplacePluginName } from '../utils/marketplaceBase.js';
 import type { Request, Response } from 'express';
 import { getBearerKeyDao, getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
 import { buildMarketplace, marketplaceBase } from '../services/plugins/distributions/claudeHttp.js';
@@ -37,14 +38,19 @@ export async function claudeMarketplace(req: Request, res: Response) {
     const { id, digest } = req.params;
     if (id && !/^[a-f0-9]{64}$/.test(digest)) return res.sendStatus(404);
     // Directory visibility and publication grants are both required. A system key has no user.
-    const groups = (await getGroupDao().findAll()).filter(
+    const visible = (await getGroupDao().findAll()).filter(
       (group) =>
-        (!id || id === group.id) &&
         /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(group.id) &&
         keyHasGroupGrant(key, group) &&
         (user ? getDataService().filterData([group], user).length : group.visibility === 'public'),
     );
-    if (id && !groups.length) return res.sendStatus(404);
+    // A direct download must still have an unambiguous entry in this caller's catalog.
+    const groups = id ? visible.filter((group) => group.id === id) : visible;
+    if (
+      id &&
+      (!groups.length || conflictingPluginNames(visible).has(marketplacePluginName(groups[0])))
+    )
+      return res.sendStatus(404);
     scheduleBearerKeyUsage(key.id);
     const result = buildMarketplace(groups, base, resolveBearerAuthHeaderName(config), digest);
     if (!result) return res.sendStatus(404);

@@ -329,6 +329,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: group.description,
             instructions: group.instructions,
             skillsDelivery: group.skillsDelivery,
+            pluginName: group.pluginName,
             servers: Array.isArray(group.servers) ? group.servers : [],
             owner: group.owner,
             visibility: group.visibility,

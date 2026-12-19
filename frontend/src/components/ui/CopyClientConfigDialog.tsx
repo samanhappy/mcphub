@@ -1,10 +1,13 @@
+import { GitMarketplace } from './GitMarketplace';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePermissionCheck } from '@/components/PermissionChecker';
 import { PERMISSIONS } from '@/constants/permissions';
-import { Check, Copy, X } from 'lucide-react';
+import { fetchWithInterceptors } from '@/utils/fetchInterceptor';
+import { getApiUrl } from '@/utils/runtime';
+import { Check, Copy, Download, X } from 'lucide-react';
 import {
   buildClientSnippetBlocks,
   buildMarketplaceBlocks,
@@ -13,9 +16,66 @@ import {
   type ClientSnippetId,
   type ClientSnippetTarget,
 } from '@/utils/mcpClientSnippets';
-import { marketplaceBase } from '../../../../src/utils/marketplaceBase';
+import { useGroupData } from '@/hooks/useGroupData';
+import {
+  marketplaceBase,
+  validPluginName,
+  marketplacePluginName,
+} from '../../../../src/utils/marketplaceBase';
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
+
+function PluginNameForm({ groupId, name }: { groupId: string; name: string }) {
+  const { t } = useTranslation();
+  const { groups, updateGroup } = useGroupData();
+  const [value, setValue] = useState(name);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const valid =
+    validPluginName(value) &&
+    !groups.some((other) => other.id !== groupId && marketplacePluginName(other) === value);
+  return (
+    <form
+      className="space-y-1 text-[12px]"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!valid || saving || value === name) return;
+        setSaving(true);
+        const result = await updateGroup(groupId, { pluginName: value });
+        setFailed(!result?.success);
+        setSaving(false);
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <label className="flex flex-1 min-w-0 items-center gap-2">
+          <span className="shrink-0">{t('clientConfig.pluginName')}</span>
+          <input
+            className="hub-input min-w-0 flex-1"
+            placeholder="dev-tools"
+            required
+            maxLength={48}
+            value={value}
+            disabled={saving}
+            aria-invalid={!valid}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setFailed(false);
+            }}
+          />
+        </label>
+        <button className="hub-btn sm" type="submit" disabled={!valid || saving || value === name}>
+          {t('common.save')}
+        </button>
+      </div>
+      {(!valid || failed) && (
+        <p role="alert" className="text-red-600">
+          {t(failed ? 'groups.updateError' : 'clientConfig.pluginNameHint')}
+        </p>
+      )}
+      {name && value !== name && <p>{t('clientConfig.pluginRename')}</p>}
+    </form>
+  );
+}
 
 function MarketplaceSetup({ needsUrl, needsAuth }: { needsUrl: boolean; needsAuth: boolean }) {
   const { t } = useTranslation();
@@ -65,6 +125,8 @@ interface CopyClientConfigDialogProps {
 const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDialogProps) => {
   const { t } = useTranslation();
   const { showToast } = useToast();
+  const { auth } = useAuth();
+  const [exporting, setExporting] = useState(false);
   const [activeId, setActiveId] = useState<ClientSnippetId>(DEFAULT_CLIENT_SNIPPET_ID);
   const [copiedBlock, setCopiedBlock] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -117,9 +179,28 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
   }
 
   const market = target.marketplace;
-  const title = market
-    ? `Claude Code · ${t('clientConfig.marketplaceTitle')}`
-    : t('clientConfig.title');
+  const title = market ? t('clientConfig.marketplaceTitle') : t('clientConfig.title');
+  const exportGit = async () => {
+    if (!market || exporting) return;
+    setExporting(true);
+    try {
+      const response = await fetchWithInterceptors(
+        getApiUrl(`/groups/${encodeURIComponent(market.groupId)}/marketplace.zip`),
+      );
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('application/zip'))
+        throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `mcphub-${market.pluginName}.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      showToast(t('clientConfig.gitExportError'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
   const handleCopy = async (key: string, value: string) => {
     const ok = await copyText(value);
     if (!ok) {
@@ -199,7 +280,33 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
         )}
 
         <div className="px-4 pb-4 pt-2 space-y-3 max-h-[60vh] overflow-auto">
-          {market && blocks.length === 0 ? (
+          {market && auth.user?.isAdmin && (
+            <PluginNameForm
+              key={market.groupId + market.pluginName}
+              groupId={market.groupId}
+              name={market.pluginName}
+            />
+          )}
+          {market && !market.pluginName && !auth.user?.isAdmin && (
+            <p>{t('clientConfig.marketplaceAdmin')}</p>
+          )}
+          {market && auth.user?.isAdmin && (
+            <GitMarketplace key={market.groupId} groupId={market.groupId} ready={blocks.length > 0}>
+              <button
+                type="button"
+                className="hub-btn sm"
+                disabled={exporting || !blocks.length}
+                onClick={exportGit}
+              >
+                <Download size={13} aria-hidden="true" />
+                {t('clientConfig.gitExport')}
+              </button>
+            </GitMarketplace>
+          )}
+          {market && blocks.length > 0 && (
+            <h3 className="text-[13px] font-medium">Claude Code · HTTP</h3>
+          )}
+          {market && !market.pluginName ? null : market && blocks.length === 0 ? (
             <MarketplaceSetup
               needsUrl={!marketplaceBase(market.baseUrl)}
               needsAuth={!market.bearerEnabled}
@@ -260,7 +367,7 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
           style={{ borderTop: '1px solid var(--hub-line-2)' }}
         >
           <button className="hub-btn" onClick={onClose}>
-            {t('common.cancel')}
+            {t(market ? 'common.close' : 'common.cancel')}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { conflictingPluginNames, marketplacePluginName } from '../../utils/marketplaceBase.js';
 import type { IGroup } from '../../types/index.js';
 import {
   listSkillSnapshots,
@@ -28,8 +29,10 @@ export function* buildPluginSnapshots(
     : [];
   let remainingBytes = 2 * MAX_SKILL_BYTES;
   let remainingFiles = 4096;
+  const conflicts = conflictingPluginNames(groups);
   for (const group of groups) {
-    const name = 'group-' + group.id;
+    const name = marketplacePluginName(group);
+    if (!name || conflicts.has(name)) continue;
     const description = 'MCPHub group ' + group.name;
     const skills = new Map<string, Buffer>();
     const paths = new Set<string>();
