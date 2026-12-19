@@ -15,6 +15,7 @@ import {
 import type { ServerType } from '../../utils/serverFormUi';
 import { FieldLabel, FORM_CONTROL_CLASS, SectionCard } from './FormPrimitives';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { Select } from '@/components/ui/Select';
 
 interface RuntimeSectionProps {
   formData: ServerFormData;
@@ -356,24 +357,25 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
               <FieldLabel htmlFor="protocolNegotiation">
                 {t('server.protocolNegotiation')}
               </FieldLabel>
-              <select
+              <Select
                 id="protocolNegotiation"
-                className={FORM_CONTROL_CLASS}
+                className="w-full"
                 value={formData.protocolNegotiation ?? ''}
                 aria-describedby="protocolNegotiationDescription"
-                onChange={(event) => {
-                  const value = event.target.value;
+                onChange={(nextValue) => {
                   onFieldMutated();
                   setFormData((prev) => ({
                     ...prev,
-                    protocolNegotiation: value === 'auto' || value === 'legacy' ? value : undefined,
+                    protocolNegotiation:
+                      nextValue === 'auto' || nextValue === 'legacy' ? nextValue : undefined,
                   }));
                 }}
-              >
-                <option value="">{t('common.default')}</option>
-                <option value="auto">{t('server.protocolNegotiationAuto')}</option>
-                <option value="legacy">{t('server.protocolNegotiationLegacy')}</option>
-              </select>
+                options={[
+                  { value: '', label: t('common.default') },
+                  { value: 'auto', label: t('server.protocolNegotiationAuto') },
+                  { value: 'legacy', label: t('server.protocolNegotiationLegacy') },
+                ]}
+              />
               <p
                 id="protocolNegotiationDescription"
                 className="text-xs text-[var(--hub-ink-3)] mt-1"
@@ -502,19 +504,24 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
           <div className="space-y-4">
             <div>
               <FieldLabel htmlFor="stagingAdapter">{t('server.stagingAdapterLabel')}</FieldLabel>
-              <select
+              <Select
                 id="stagingAdapter"
                 value={stagingAdapter}
                 disabled={isSavingStaging}
-                onChange={(e) => handleStagingAdapterChange(e.target.value as StagingAdapterValue)}
-                className={`${FORM_CONTROL_CLASS} max-w-[240px]`}
+                onChange={(nextValue) =>
+                  handleStagingAdapterChange(nextValue as StagingAdapterValue)
+                }
+                className="w-full max-w-[240px]"
                 aria-describedby={stagingAdapter === 'ssh' ? 'stagingSshPinHint' : undefined}
-              >
-                <option value="" disabled={cannotClearBecauseShared}>
-                  {t('server.stagingAdapterNone')}
-                </option>
-                <option value="ssh">{t('server.stagingAdapterSsh')}</option>
-              </select>
+                options={[
+                  {
+                    value: '',
+                    label: t('server.stagingAdapterNone'),
+                    disabled: cannotClearBecauseShared,
+                  },
+                  { value: 'ssh', label: t('server.stagingAdapterSsh') },
+                ]}
+              />
             </div>
 
             {isAdmin ? (

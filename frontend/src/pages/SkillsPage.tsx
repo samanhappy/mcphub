@@ -18,6 +18,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
 import SkillRevisionHistory from '@/components/SkillRevisionHistory';
+import { Select } from '@/components/ui/Select';
 import {
   skillPublicationFeedbackKey,
   skillPublicationStatus,
@@ -177,21 +178,22 @@ function SkillImportDialog({
           {!catalogUrl && (
             <label className="flex flex-col gap-1">
               <span className="hub-sect">{t('skills.source')}</span>
-              <select
-                className="hub-input"
+              <Select
+                className="w-full"
                 value={source}
-                onChange={(event) => {
-                  setSource(event.target.value as SkillImportSource);
+                onChange={(nextValue) => {
+                  setSource(nextValue as SkillImportSource);
                   setFiles([]);
                   setUrl('');
                   setError('');
                 }}
-              >
-                <option value="directory">{t('skills.directory')}</option>
-                <option value="archive">{t('skills.archive')}</option>
-                <option value="github">GitHub</option>
-                <option value="skills-sh">skills.sh</option>
-              </select>
+                options={[
+                  { value: 'directory', label: t('skills.directory') },
+                  { value: 'archive', label: t('skills.archive') },
+                  { value: 'github', label: 'GitHub' },
+                  { value: 'skills-sh', label: 'skills.sh' },
+                ]}
+              />
             </label>
           )}
           {source === 'directory' ? (

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import UserGroupSelection from '@/components/UserGroupSelection';
+import { Select } from '@/components/ui/Select';
 import type { Group } from '@/types';
 import { apiGet } from '@/utils/fetchInterceptor';
 import { getSmartRoutingPath } from '@/utils/runtime';
@@ -224,18 +225,20 @@ export default function SkillPublicationForm({
           <label htmlFor="skill-visibility" className="sr-only">
             {t('server.visibility')}
           </label>
-          <select
+          <Select
             id="skill-visibility"
-            className="hub-input w-full"
+            className="w-full"
             value={scope.visibility}
-            onChange={(event) =>
-              patchDraft({ visibility: event.target.value as SkillVisibility })
+            disabled={disabled}
+            onChange={(nextValue) =>
+              patchDraft({ visibility: nextValue as SkillVisibility })
             }
-          >
-            <option value="private">{t('server.visibilityPrivate')}</option>
-            <option value="group">{t('server.visibilityGroup')}</option>
-            <option value="public">{t('server.visibilityPublic')}</option>
-          </select>
+            options={[
+              { value: 'private', label: t('server.visibilityPrivate') },
+              { value: 'group', label: t('server.visibilityGroup') },
+              { value: 'public', label: t('server.visibilityPublic') },
+            ]}
+          />
           <p className="hub-sub mt-1">{t('skills.visibilityDescription')}</p>
         </div>
 

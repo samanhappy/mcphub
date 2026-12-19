@@ -19,6 +19,7 @@ import {
 } from '@/services/activityService';
 import Pagination from '@/components/ui/Pagination';
 import AppLoading from '@/components/ui/AppLoading';
+import { Select } from '@/components/ui/Select';
 
 // Pagination info type
 interface PaginationInfo {
@@ -908,21 +909,23 @@ const ActivityView: React.FC = () => {
               <label htmlFor="perPage" className="text-sm text-gray-500 dark:text-gray-400">
                 {t('common.itemsPerPage')}:
               </label>
-              <select
+              <Select
                 id="perPage"
-                value={itemsPerPage}
-                onChange={(e) => {
-                  setItemsPerPage(Number(e.target.value));
+                value={String(itemsPerPage)}
+                onChange={(nextValue) => {
+                  setItemsPerPage(Number(nextValue));
                   setCurrentPage(1);
                 }}
                 disabled={isLoading}
-                className="border border-gray-300 dark:border-gray-600 rounded p-1 text-sm dark:bg-gray-700 dark:text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
+                size="sm"
+                className="w-20"
+                options={[
+                  { value: '10', label: '10' },
+                  { value: '20', label: '20' },
+                  { value: '50', label: '50' },
+                  { value: '100', label: '100' },
+                ]}
+              />
             </div>
           </div>
         </>

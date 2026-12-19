@@ -8,6 +8,7 @@ import {
 } from '../../../src/utils/toolPolicy.js';
 import type { BearerKey, Group, Server, User } from '../types';
 import ConfirmDialog from './ui/ConfirmDialog';
+import { Select } from './ui/Select';
 
 interface ToolPolicyPanelProps {
   nameSeparator: string;
@@ -202,14 +203,15 @@ const ToolPolicyPanel: React.FC<ToolPolicyPanelProps> = ({
                       </label>
                       <label className="text-xs font-medium text-[var(--hub-ink-2)] min-w-0">
                         {t('settings.toolPolicies.effect')}
-                        <select
-                          className={inputClass}
+                        <Select
+                          className="mt-1 w-full"
                           value={rule.effect}
-                          onChange={(e) => change(index, 'effect', e.target.value)}
-                        >
-                          <option value="deny">{t('settings.toolPolicies.deny')}</option>
-                          <option value="allow">{t('settings.toolPolicies.allow')}</option>
-                        </select>
+                          onChange={(nextValue) => change(index, 'effect', nextValue)}
+                          options={[
+                            { value: 'deny', label: t('settings.toolPolicies.deny') },
+                            { value: 'allow', label: t('settings.toolPolicies.allow') },
+                          ]}
+                        />
                       </label>
                       {selectors.map((selector) => {
                         const listId = `policy-${index}-${selector}`;
