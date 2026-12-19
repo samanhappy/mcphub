@@ -66,7 +66,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { withKeyedLock, withLockConnection, withReplicaLock } from './replicaLock.js';
 import type { ToolPolicyAudit } from '../types/index.js';
-import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import { isSafePassthroughHeader, parsePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
 import {
   hasPersonalOAuth,
@@ -2177,16 +2177,16 @@ export const collectPassthroughHeaders = (
 
   const passthroughHeaders: Record<string, string> = {};
 
-  for (const headerName of passthroughHeaderNames) {
-    const normalizedHeaderName = headerName.trim();
-    if (!isSafePassthroughHeader(normalizedHeaderName)) {
+  for (const entry of passthroughHeaderNames) {
+    if (!isSafePassthroughHeader(entry)) {
       continue;
     }
+    const { source, target } = parsePassthroughHeader(entry);
 
-    const headerValue = headerValueToString(getHeaderValue(requestHeaders, normalizedHeaderName));
+    const headerValue = headerValueToString(getHeaderValue(requestHeaders, source));
 
     if (headerValue !== undefined) {
-      passthroughHeaders[normalizedHeaderName] = headerValue;
+      passthroughHeaders[target] = headerValue;
     }
   }
 
