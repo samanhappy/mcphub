@@ -1,0 +1,22 @@
+src/clients/__tests__/openapi-binary-response.test.ts
+  h_18676a549cd52a 1-351
+src/clients/openapi.ts
+  h_18676a549cd52a 40,800-802,807,958,999-1002
+src/services/mcpTools.ts
+  h_18676a549cd52a 28-31,1151,1155,1161,1173,1182,1503,1507,1513,1525,1535
+src/utils/openApiResponse.ts
+  h_18676a549cd52a 1-441
+tests/services/mcpService-openapi-binary.test.ts
+  h_18676a549cd52a 1-371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "63f6f8c8908873b000e44f892602b5def83e1944",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
