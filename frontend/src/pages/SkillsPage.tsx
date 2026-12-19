@@ -164,6 +164,9 @@ function SkillImportDialog({
         event.preventDefault();
         if (!busy) onClose();
       }}
+      onClick={(event) => {
+        if (!busy && event.target === event.currentTarget) onClose();
+      }}
     >
       <form onSubmit={submit} aria-busy={busy}>
         <h2 id="skill-import-title" className="hub-h1 mb-4!">
@@ -1061,6 +1064,9 @@ function SkillManager() {
               aria-labelledby="skill-history-title"
               className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
               onClose={closeHistory}
+              onClick={(event) => {
+                if (!busy && event.target === event.currentTarget) closeHistory();
+              }}
             >
               <SkillRevisionHistory
                 skill={selected}
@@ -1068,6 +1074,7 @@ function SkillManager() {
                 onRestored={(skill) => {
                   replaceSkill(skill);
                   closeRevision();
+                  closeHistory();
                   setRevision((current) => current + 1);
                   showToast(t('skills.revisionRestored'), 'success');
                 }}
