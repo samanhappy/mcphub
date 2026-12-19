@@ -117,6 +117,7 @@ jest.mock('../../src/services/activityLoggingService.js', () => ({
   })),
 }));
 
+import { AsyncResource } from 'node:async_hooks';
 import logService from '../../src/services/logService.js';
 import {
   handleCallToolRequest,
@@ -124,6 +125,7 @@ import {
   removeServer,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
 import { logger } from '../../src/utils/logger.js';
 import {
   getServerLogContext,
@@ -449,5 +451,56 @@ describe('tool log context', () => {
     await call('a::search');
 
     expect(connects).toEqual([['a', undefined]]);
+  });
+
+  // Timers started during a call fire long after it, when no tool is running.
+  // Jest's fake timers do not carry the async context, so these avoid them.
+  it('keeps the tool off the idle shutdown of an on-demand server', async () => {
+    await connect({ ...servers[0], startOnDemand: true, idleTimeoutMs: 20 });
+
+    await call('a::search');
+    logService.clearLogs();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const shutdown = logService
+      .getLogs()
+      .filter((log) => /^Closed MCP server client|shut down after idle/.test(log.message));
+    expect(shutdown.map((log) => [log.serverName, log.toolName])).toEqual([
+      ['a', undefined],
+      ['a', undefined],
+    ]);
+  });
+
+  it('keeps the server and tool off the hub-wide sweep that a call starts', async () => {
+    await connect({ ...servers[0], perSessionClient: true });
+    let sweep: (() => void) | undefined;
+    const intervalSpy = jest.spyOn(global, 'setInterval').mockImplementation(((fn: () => void) => {
+      sweep = AsyncResource.bind(fn);
+      return { unref: jest.fn() };
+    }) as any);
+    const now = Date.now();
+    const nowSpy = jest.spyOn(Date, 'now');
+    try {
+      await RequestContextService.getInstance().runWithCustomRequestContext(
+        {
+          headers: { 'x-mcphub-state-id': '65b523af-e4d0-4d99-8e06-461a62a14967' },
+          stateless: true,
+          clientStateScope: 'credential-A',
+        },
+        () => call('a::search'),
+      );
+      nowSpy.mockReturnValue(now + 31 * 60 * 1000);
+      sweep?.();
+    } finally {
+      nowSpy.mockRestore();
+      intervalSpy.mockRestore();
+    }
+
+    const cleanup = logService
+      .getLogs()
+      .find((log) => log.message.startsWith('Cleaned up isolated clients for session'));
+    expect(cleanup).toBeDefined();
+    expect(cleanup).not.toHaveProperty('serverName');
+    expect(cleanup).not.toHaveProperty('toolName');
   });
 });

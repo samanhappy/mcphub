@@ -1515,13 +1515,16 @@ const acquireClientState = (
     clientStates.set(id, state);
   }
   if (!clientStateSweep) {
-    clientStateSweep = setInterval(() => {
-      for (const [key, entry] of clientStates) {
-        if (entry.active === 0 && Date.now() - entry.lastUsed >= CLIENT_STATE_IDLE_MS) {
-          removeClientState(key);
+    // Hub-wide, so it must not keep the context of the call that started it.
+    clientStateSweep = withServerLogContext(undefined, () =>
+      setInterval(() => {
+        for (const [key, entry] of clientStates) {
+          if (entry.active === 0 && Date.now() - entry.lastUsed >= CLIENT_STATE_IDLE_MS) {
+            removeClientState(key);
+          }
         }
-      }
-    }, 60 * 1000);
+      }, 60 * 1000),
+    );
     clientStateSweep.unref();
   }
   if (serverInfo.openApiClient) state.cookieClients.add(serverInfo.openApiClient);
