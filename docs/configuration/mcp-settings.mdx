@@ -121,6 +121,8 @@ The authoritative definition of every field is the `ServerConfig` type in [src/t
 For a public spec and a protected API, select **None** under **Auth & Security → Specification download**. This skips API credentials and static headers during the download. Select **Use API authentication** to share the API credentials, or choose an authentication type to set separate credentials for the document. External `$ref`s are fetched without credentials and redirects are disabled. For a document with protected external `$ref`s, use `openapi.schema` to inline the document.
 </Note>
 
+For a `form`-style query parameter named `color`, MCPHub sends `["red", "blue"]` as `color=red&color=blue` by default. If the OpenAPI document sets `explode: false` on that parameter, MCPHub sends `color=red,blue`. A comma inside an item is encoded as `%2C`.
+
 #### Personal OAuth for OpenAPI
 
 Register an authorization-code client with your API provider and allow the MCPHub callback URL (for example, `https://hub.example.com/oauth/callback`). In the OpenAPI server form, choose **Personal OAuth** under **Security Type** and enter the client settings. You can also configure the client using JSON or the server API. Then have each user select **Connect** on that server in **Dashboard → Servers**. Request any scope your provider requires to issue a refresh token, such as `offline_access`.
