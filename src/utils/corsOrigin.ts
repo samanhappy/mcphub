@@ -14,8 +14,22 @@ const parseAllowedOrigins = (raw: string | undefined): string[] =>
     .filter(Boolean);
 
 const parseOrigin = (origin: string): URL | null => {
+  if (/[\s]/.test(origin) || origin.endsWith('/')) {
+    return null;
+  }
   try {
-    return new URL(origin);
+    const parsed = new URL(origin);
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -27,8 +41,15 @@ const parseOrigin = (origin: string): URL | null => {
  * `https://mcphub.example.com`.
  */
 const normalizeRequestHost = (requestHost: string, protocol: string): string | null => {
+  if (!requestHost || /[\s/@?#\\]/.test(requestHost)) {
+    return null;
+  }
   try {
-    return new URL(`${protocol}//${requestHost}`).host;
+    const parsed = new URL(`${protocol}//${requestHost}`);
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      return null;
+    }
+    return parsed.host;
   } catch {
     return null;
   }
