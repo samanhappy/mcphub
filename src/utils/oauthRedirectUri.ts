@@ -2,13 +2,23 @@ import { ServerConfig } from '../types/index.js';
 
 export const DEFAULT_OAUTH_REDIRECT_URI = 'http://localhost:3000/oauth/callback';
 
+const isHttpProtocol = (protocol: string): boolean => protocol === 'http:' || protocol === 'https:';
+
 export const sanitizeRedirectUri = (input?: string): string | null => {
   if (!input) {
     return null;
   }
 
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.includes('#')) {
+    return null;
+  }
+
   try {
-    const url = new URL(input);
+    const url = new URL(trimmed);
+    if (!isHttpProtocol(url.protocol)) {
+      return null;
+    }
     // Drop only the `server` pairs and keep the rest as written: re-serializing
     // through URLSearchParams would re-encode them (`/` -> `%2F`, `:` -> `%3A`),
     // and a redirect_uri has to match the registered one exactly.
@@ -35,8 +45,16 @@ export const buildRedirectUriFromBase = (baseUrl?: string): string | null => {
   }
 
   try {
-    const normalizedBase = trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
-    const redirect = new URL('oauth/callback', normalizedBase);
+    const base = new URL(trimmed);
+    if (!isHttpProtocol(base.protocol)) {
+      return null;
+    }
+    base.search = '';
+    base.hash = '';
+    if (!base.pathname.endsWith('/')) {
+      base.pathname = `${base.pathname}/`;
+    }
+    const redirect = new URL('oauth/callback', base);
     return sanitizeRedirectUri(redirect.toString());
   } catch {
     return null;
