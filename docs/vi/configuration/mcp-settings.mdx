@@ -264,8 +264,9 @@ Hoặc với Playwright MCP chạy cục bộ dùng cờ `--isolated`:
 ```
 
 <Tip>
-Hãy bật `perSessionClient` cho các máy chủ giữ trạng thái theo phiên hoặc cần
-[chuyển tiếp elicitation của tool-call kiểu cũ](/vi/api-reference/mcp-http#chuyển-tiếp-elicitation).
+Hãy bật `perSessionClient` cho các máy chủ giữ trạng thái theo phiên, hoặc để
+[chuyển tiếp elicitation](/vi/api-reference/mcp-http#chuyển-tiếp-elicitation) ở chế độ URL hay theo giao thức cũ.
+Form elicitation từ upstream 2026-07-28 không cần tùy chọn này.
 Tùy chọn này nhân số kết nối upstream (và tiến trình con stdio) lên theo số
 phiên đồng thời, nên hãy tắt nếu không cần cả hai tính năng.
 </Tip>

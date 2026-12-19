@@ -14,6 +14,8 @@ jest.mock('@modelcontextprotocol/client', () => ({
     const client = {
       connect: jest.fn().mockResolvedValue(undefined),
       close: jest.fn(),
+      registerCapabilities: jest.fn(),
+      setRequestHandler: jest.fn(),
       getServerCapabilities: jest.fn(() => ({ tools: {} })),
       getServerVersion: jest.fn(() => ({ version: '1.0.0' })),
       getInstructions: jest.fn(() => undefined),
