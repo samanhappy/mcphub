@@ -1,0 +1,16 @@
+src/clients/__tests__/openapi-binary-response.test.ts
+  h_18676a549cd52a 4,352-458
+src/utils/openApiResponse.ts
+  h_18676a549cd52a 198,202-205,211-214,221-225,229,247-249,253-262,265-268,327-328,330,337-340,355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "46454a4a8517637e04207c33815eba8e96e89d60",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
