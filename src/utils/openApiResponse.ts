@@ -195,26 +195,38 @@ function toBuffer(data: unknown): Buffer | null {
   return null;
 }
 
-function isBinarySchema(schema: unknown): boolean {
+function isBinarySchema(schema: unknown, seen = new Set<object>()): boolean {
   if (!schema || typeof schema !== 'object') {
     return false;
   }
+  if (seen.has(schema)) {
+    return false;
+  }
+  seen.add(schema);
   const s = schema as Record<string, unknown>;
   if (s.type === 'string' && s.format === 'binary') {
     return true;
   }
   for (const keyword of ['oneOf', 'anyOf', 'allOf'] as const) {
-    if (Array.isArray(s[keyword]) && (s[keyword] as unknown[]).some(isBinarySchema)) {
+    if (
+      Array.isArray(s[keyword]) &&
+      (s[keyword] as unknown[]).some((branch) => isBinarySchema(branch, seen))
+    ) {
       return true;
     }
   }
   return false;
 }
 
+interface DeclaredBinaryMatch {
+  mimeType: string;
+  onlyBinary: boolean;
+}
+
 function findDeclaredBinaryMediaType(
   responses: OpenAPIV3.ResponsesObject | undefined,
   status: number | undefined,
-): string | undefined {
+): DeclaredBinaryMatch | undefined {
   if (!responses) {
     return undefined;
   }
@@ -232,14 +244,27 @@ function findDeclaredBinaryMediaType(
     if (!responseObj || '$ref' in responseObj || !responseObj.content) {
       continue;
     }
+    let binaryMime: string | undefined;
+    let hasTextOrJson = false;
+
     for (const [rawMediaType, mediaTypeObj] of Object.entries(responseObj.content)) {
       const bareType = rawMediaType.split(';')[0].trim().toLowerCase();
       if (isBinarySchema(mediaTypeObj?.schema)) {
-        return bareType && bareType !== '*/*' ? bareType : 'application/octet-stream';
+        binaryMime ??= bareType && bareType !== '*/*' ? bareType : 'application/octet-stream';
+      } else if (
+        bareType &&
+        bareType !== '*/*' &&
+        !isJsonMediaType(bareType) &&
+        !isTextMediaType(bareType)
+      ) {
+        binaryMime ??= bareType;
+      } else if (bareType) {
+        hasTextOrJson = true;
       }
-      if (bareType && bareType !== '*/*' && !isJsonMediaType(bareType) && !isTextMediaType(bareType)) {
-        return bareType;
-      }
+    }
+
+    if (binaryMime) {
+      return { mimeType: binaryMime, onlyBinary: !hasTextOrJson };
     }
   }
 
@@ -299,19 +324,20 @@ export function decodeOpenApiResponse(
   }
 
   // Missing or wildcard Content-Type: check the OpenAPI response declaration first.
-  const declaredBinaryMime = findDeclaredBinaryMediaType(tool.responses, response.status);
-  if (declaredBinaryMime) {
+  const declaredBinary = findDeclaredBinaryMediaType(tool.responses, response.status);
+  if (declaredBinary?.onlyBinary) {
     return createOpenAPIBinaryResponse({
-      mimeType: declaredBinaryMime,
+      mimeType: declaredBinary.mimeType,
       data: buffer,
       filename,
       uri,
     });
   }
 
-  // No binary declaration and no Content-Type: attempt strict UTF-8 decoding
-  // (rejecting NUL bytes and invalid UTF-8 sequences) so binary payloads are
-  // never silently corrupted with U+FFFD.
+  // No exclusive binary declaration and no Content-Type: attempt strict UTF-8
+  // decoding (rejecting NUL bytes and invalid UTF-8 sequences) so binary
+  // payloads are never silently corrupted with U+FFFD while valid UTF-8/JSON
+  // responses still decode normally.
   if (!buffer.includes(0)) {
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
@@ -326,7 +352,7 @@ export function decodeOpenApiResponse(
   }
 
   return createOpenAPIBinaryResponse({
-    mimeType: 'application/octet-stream',
+    mimeType: declaredBinary?.mimeType ?? 'application/octet-stream',
     data: buffer,
     filename,
     uri,

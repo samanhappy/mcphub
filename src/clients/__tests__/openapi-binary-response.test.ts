@@ -1,6 +1,7 @@
 import { OpenAPIClient } from '../openapi.js';
 import type { ServerConfig } from '../../types/index.js';
 import {
+  decodeOpenApiResponse,
   formatOpenApiToolResult,
   isOpenAPIBinaryResponse,
   summarizeOpenApiResultForAudit,
@@ -347,5 +348,112 @@ describe('OpenAPIClient - binary response handling (#1877)', () => {
     await expect(client.callTool('download_sample', {})).rejects.toThrow(
       'API call failed: 500 Internal Server Error [binary response: application/octet-stream, 6 bytes]',
     );
+  });
+
+  test('handles circular oneOf/anyOf/allOf response schemas without overflowing the stack', async () => {
+    const recursiveSchema: Record<string, unknown> = { type: 'object' };
+    recursiveSchema.oneOf = [recursiveSchema, { type: 'string' }];
+
+    const requestMock = jest.fn().mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: Buffer.from(JSON.stringify({ ok: true }), 'utf8'),
+    });
+    const client = createClient(
+      [
+        {
+          name: 'recursive_op',
+          description: 'Recursive response schema',
+          inputSchema: { type: 'object', properties: {}, required: [] },
+          operationId: 'recursive_op',
+          method: 'get',
+          path: '/recursive',
+          responses: {
+            '200': {
+              description: 'Recursive JSON',
+              content: {
+                'application/json': { schema: recursiveSchema },
+              },
+            },
+          },
+        },
+      ],
+      requestMock,
+    );
+
+    await expect(client.callTool('recursive_op', {})).resolves.toEqual({ ok: true });
+  });
+
+  test('preserves JSON/text when Content-Type is omitted on mixed binary+text response specs', async () => {
+    const requestMock = jest.fn().mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: Buffer.from('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', 'utf8'),
+    });
+    const client = createClient(
+      [
+        {
+          name: 'download_attachment',
+          description: 'Download attachment',
+          inputSchema: { type: 'object', properties: {}, required: [] },
+          operationId: 'download_attachment',
+          method: 'get',
+          path: '/attachment',
+          responses: {
+            '200': {
+              description: 'Attachment',
+              content: {
+                'application/pdf': { schema: { type: 'string', format: 'binary' } },
+                'text/calendar': { schema: { type: 'string' } },
+              },
+            },
+          },
+        },
+      ],
+      requestMock,
+    );
+
+    await expect(client.callTool('download_attachment', {})).resolves.toBe(
+      'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n',
+    );
+
+    client.httpClient.request.mockResolvedValueOnce({
+      status: 200,
+      headers: {},
+      data: SAMPLE_BYTES,
+    });
+    const binaryResult = await client.callTool('download_attachment', {});
+    expect(isOpenAPIBinaryResponse(binaryResult)).toBe(true);
+    if (!isOpenAPIBinaryResponse(binaryResult)) return;
+    expect(binaryResult.mimeType).toBe('application/pdf');
+    expect(binaryResult.data).toEqual(SAMPLE_BYTES);
+  });
+
+  test('strips query parameters and fragments from resolvedTarget resource URIs', () => {
+    const result = decodeOpenApiResponse(
+      {
+        status: 200,
+        headers: { 'content-type': 'application/pdf' },
+        data: SAMPLE_BYTES,
+      },
+      { name: 'download_file', path: '/files/download' },
+      new URL('https://api.example.com/v1/files/download?api_key=supersecret#section'),
+    );
+
+    expect(isOpenAPIBinaryResponse(result)).toBe(true);
+    if (!isOpenAPIBinaryResponse(result)) return;
+    expect(result.uri).toBe('https://api.example.com/v1/files/download');
+    expect(formatOpenApiToolResult(result)).toEqual({
+      content: [
+        {
+          type: 'resource',
+          resource: {
+            uri: 'https://api.example.com/v1/files/download',
+            mimeType: 'application/pdf',
+            blob: SAMPLE_BASE64,
+          },
+        },
+      ],
+    });
   });
 });
