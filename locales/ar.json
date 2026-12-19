@@ -1429,6 +1429,7 @@
     "codeModeCpuTimeoutMs": "مهلة وحدة المعالجة المركزية لـ JavaScript (مللي ثانية)",
     "codeModeMemoryLimitMb": "حد الذاكرة (ميجابايت)",
     "codeModeMaxToolCalls": "أقصى عدد لاستدعاءات الأدوات",
+    "codeModeMaxSearchCalls": "أقصى عدد لعمليات البحث عن الأدوات",
     "codeModeMaxSourceBytes": "أقصى حجم للمصدر (بايت)",
     "codeModeMaxLogBytes": "أقصى حجم للسجلات (بايت)",
     "codeModeMaxToolResultBytes": "أقصى حجم للنتيجة الوسيطة (بايت)",

@@ -14,6 +14,7 @@ import { generateToolTypeScriptSignature } from './tsSignature.js';
 import {
   CodeSandboxError,
   normalizeCodeModeConfig,
+  type CodeModeBudgetSnapshot,
   type CodeModeExecutionErrorResponse,
   type CodeModeExecutionResponse,
   type CodeModeToolCallSummary,
@@ -310,7 +311,7 @@ export const buildCodeModeMetaTools = (
       code: {
         type: 'string',
         description:
-          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.describe(toolName)`, `await tools.call(toolName, args, { timeoutMs?, throwOnError? })`, `tools.checkpoint(value)`, `console.log(...)`, and `return value;`.',
+          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.describe(toolName)`, `await tools.call(toolName, args, { timeoutMs?, throwOnError? })`, `await tools.budget()`, `tools.checkpoint(value)`, `console.log(...)`, and `return value;`.',
       },
     },
     required: ['code'],
@@ -325,12 +326,13 @@ Available sandbox API:
 - await tools.search(query, { limit?, tags?, servers? }) — semantic search for tools in your scope
 - await tools.describe(toolName) — { name, description, inputSchema, outputSchema?, annotations?, signature } for one tool in your scope. When a search result has no inputSchema, describe it before calling it. Throws an Error named "unknown_tool" for a tool outside your scope. Does not count toward the tool-call limit.
 - await tools.call(toolName, args?, { timeoutMs?, throwOnError? }) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent; a failure rejects with an Error whose \`name\` is its kind, e.g. "tool_error" for an upstream isError). Each call has its own deadline (default: whatever is left of the run budget); an expired call fails with "tool_timeout". Pass \`throwOnError: false\` to get \`{ ok: true, value }\` or \`{ ok: false, error: { kind, message } }\` instead of a rejection, so one failing call does not end a loop.
+- await tools.budget() — returns { calls: { used, limit, remaining }, searches: { used, limit, remaining }, elapsedMs, remainingMs } without consuming either budget; check it before loops so the script can adapt instead of failing mid-way
 - tools.checkpoint(value) — synchronously save a JSON-serializable partial result; only the latest is kept. If the run then fails (including a timeout), it is returned as \`partial\`. Throws a catchable "output_too_large" error if the value exceeds the output limit, keeping the previous checkpoint.
 - console.log / info / warn / error — captured and returned alongside your return value
 
 ${ERROR_PAYLOAD_NOTE}
 
-Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tool calls. No network, filesystem, or process access.
+Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tools.call and ${config.maxSearchCalls} tools.search per run (counted separately). No network, filesystem, or process access.
 
 Available servers: ${serversList}${tagsLine}`,
       inputSchema: codeSchema,
@@ -440,20 +442,51 @@ export const handleExecuteCodeRequest = async (
   }
 
   const toolCalls: CodeModeToolCallSummary[] = [];
-  let totalCalls = 0;
+  // Discovery and execution draw on separate budgets so searching for the right tool never
+  // eats into the calls a script needs to do its actual work.
+  let usedCalls = 0;
+  let usedSearches = 0;
 
-  const consumeBudget = () => {
-    totalCalls += 1;
-    if (totalCalls > codeMode.maxToolCalls) {
+  const consumeCallBudget = () => {
+    if (usedCalls >= codeMode.maxToolCalls) {
       throw new CodeSandboxError(
         'call_budget_exceeded',
-        `Exceeded maximum tool calls per run (${codeMode.maxToolCalls})`,
+        `Exceeded maximum tool calls per run (${codeMode.maxToolCalls}): ${usedCalls} calls completed`,
       );
     }
+    usedCalls += 1;
+  };
+
+  const consumeSearchBudget = () => {
+    if (usedSearches >= codeMode.maxSearchCalls) {
+      throw new CodeSandboxError(
+        'call_budget_exceeded',
+        `Exceeded maximum tool searches per run (${codeMode.maxSearchCalls}): ${usedSearches} searches completed`,
+      );
+    }
+    usedSearches += 1;
   };
 
   const runner = deps.runner ?? getDefaultCodeSandboxRunner();
   const runStartedAt = Date.now();
+
+  const readBudget = (): CodeModeBudgetSnapshot => {
+    const elapsedMs = Date.now() - runStartedAt;
+    return {
+      calls: {
+        used: usedCalls,
+        limit: codeMode.maxToolCalls,
+        remaining: Math.max(0, codeMode.maxToolCalls - usedCalls),
+      },
+      searches: {
+        used: usedSearches,
+        limit: codeMode.maxSearchCalls,
+        remaining: Math.max(0, codeMode.maxSearchCalls - usedSearches),
+      },
+      elapsedMs,
+      remainingMs: Math.max(0, codeMode.timeoutMs - elapsedMs),
+    };
+  };
 
   /**
    * One `tools.call` dispatch: budget, built-in refusal, per-call deadline, read-only check,
@@ -466,7 +499,7 @@ export const handleExecuteCodeRequest = async (
     args: Record<string, unknown> | undefined,
     requestedTimeoutMs: number | undefined,
   ): Promise<unknown> => {
-    consumeBudget();
+    consumeCallBudget();
     if (isReservedStagingName(toolName) || RESERVED_META_TOOL_NAMES.has(toolName)) {
       throw new CodeSandboxError(
         'unauthorized',
@@ -570,7 +603,7 @@ export const handleExecuteCodeRequest = async (
       },
       bridge: {
         search: async (query: string, options?: CodeSearchOptions) => {
-          consumeBudget();
+          consumeSearchBudget();
           if (typeof query !== 'string' || query.trim().length === 0) {
             throw new Error('tools.search requires a non-empty query string');
           }
@@ -670,6 +703,8 @@ export const handleExecuteCodeRequest = async (
             } satisfies CodeSandboxToolCallOutcome;
           }
         },
+        // Read-only view of the run's budgets; deliberately consumes neither counter.
+        budget: readBudget,
       },
     });
 

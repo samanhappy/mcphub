@@ -1377,6 +1377,7 @@
     "codeModeCpuTimeoutMs": "Час виконання JS на CPU (мс)",
     "codeModeMemoryLimitMb": "Обмеження пам’яті (МБ)",
     "codeModeMaxToolCalls": "Максимум викликів інструментів",
+    "codeModeMaxSearchCalls": "Максимум пошуків інструментів",
     "codeModeMaxSourceBytes": "Максимальний розмір коду (байти)",
     "codeModeMaxLogBytes": "Максимальний розмір журналу (байти)",
     "codeModeMaxToolResultBytes": "Максимальний проміжний результат (байти)",

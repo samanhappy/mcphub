@@ -13,8 +13,10 @@ export interface SmartRoutingCodeModeConfig {
   cpuTimeoutMs?: number;
   /** QuickJS heap memory cap (MB). */
   memoryLimitMb?: number;
-  /** Maximum number of `tools.call` + `tools.search` invocations per run. */
+  /** Maximum number of `tools.call` invocations per run. */
   maxToolCalls?: number;
+  /** Maximum number of `tools.search` invocations per run, counted separately from `maxToolCalls`. */
+  maxSearchCalls?: number;
   /** Maximum script source size (bytes). */
   maxSourceBytes?: number;
   /** Maximum captured console log size (bytes). */
@@ -39,6 +41,7 @@ export const DEFAULT_CODE_MODE_CONFIG: ResolvedCodeModeConfig = {
   cpuTimeoutMs: 5_000,
   memoryLimitMb: 32,
   maxToolCalls: 50,
+  maxSearchCalls: 10,
   maxSourceBytes: 32_768,
   maxLogBytes: 16_384,
   maxToolResultBytes: 524_288,
@@ -51,6 +54,7 @@ export const CODE_MODE_LIMIT_BOUNDS = {
   cpuTimeoutMs: { min: 100, max: 30_000 },
   memoryLimitMb: { min: 4, max: 256 },
   maxToolCalls: { min: 1, max: 100 },
+  maxSearchCalls: { min: 1, max: 100 },
   maxSourceBytes: { min: 256, max: 262_144 },
   maxLogBytes: { min: 256, max: 131_072 },
   maxToolResultBytes: { min: 4_096, max: 4_194_304 },
@@ -96,6 +100,9 @@ export const normalizeCodeModeConfig = (
     DEFAULT_CODE_MODE_CONFIG.memoryLimitMb,
   maxToolCalls:
     parseCodeModeInteger(config?.maxToolCalls, 'maxToolCalls') ?? DEFAULT_CODE_MODE_CONFIG.maxToolCalls,
+  maxSearchCalls:
+    parseCodeModeInteger(config?.maxSearchCalls, 'maxSearchCalls') ??
+    DEFAULT_CODE_MODE_CONFIG.maxSearchCalls,
   maxSourceBytes:
     parseCodeModeInteger(config?.maxSourceBytes, 'maxSourceBytes') ??
     DEFAULT_CODE_MODE_CONFIG.maxSourceBytes,
@@ -182,6 +189,20 @@ export interface CodeSearchOptions {
   servers?: string[];
 }
 
+export interface CodeModeBudgetCounter {
+  used: number;
+  limit: number;
+  remaining: number;
+}
+
+/** Snapshot returned by `tools.budget()`; reading it never consumes either budget. */
+export interface CodeModeBudgetSnapshot {
+  calls: CodeModeBudgetCounter;
+  searches: CodeModeBudgetCounter;
+  elapsedMs: number;
+  remainingMs: number;
+}
+
 /**
  * What `tools.describe(toolName)` resolves to: the tool as the route's `describe_tool` shows it
  * (hidden parameters already removed), plus a TypeScript call signature for `tools.call`.
@@ -203,6 +224,7 @@ export interface CodeSandboxBridge {
     args?: Record<string, unknown>,
     options?: CodeSandboxToolCallOptions,
   ): Promise<unknown>;
+  budget(): CodeModeBudgetSnapshot | Promise<CodeModeBudgetSnapshot>;
 }
 
 export interface CodeSandboxRunRequest {

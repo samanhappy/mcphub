@@ -1412,6 +1412,7 @@
     "codeModeCpuTimeoutMs": "Délai CPU JS (ms)",
     "codeModeMemoryLimitMb": "Limite mémoire (Mo)",
     "codeModeMaxToolCalls": "Appels d'outils max.",
+    "codeModeMaxSearchCalls": "Recherches d'outils max.",
     "codeModeMaxSourceBytes": "Taille max. du script (octets)",
     "codeModeMaxLogBytes": "Taille max. des logs (octets)",
     "codeModeMaxToolResultBytes": "Résultat intermédiaire max. (octets)",

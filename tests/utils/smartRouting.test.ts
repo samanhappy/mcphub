@@ -45,6 +45,8 @@ const SMART_ROUTING_ENV_VARS = [
   'SMART_ROUTING_FULL_SCHEMA_TOP_N',
   'SMART_ROUTING_TOOL_DEFINITION_FIELDS',
   'EMBEDDING_MAX_TOKENS',
+  'SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS',
+  'SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS',
 ];
 
 describe('smartRouting config resolution', () => {
@@ -358,6 +360,7 @@ describe('smartRouting config resolution', () => {
           cpuTimeoutMs: 5000,
           memoryLimitMb: 32,
           maxToolCalls: 50,
+          maxSearchCalls: 10,
           maxSourceBytes: 32768,
           maxLogBytes: 16384,
           maxToolResultBytes: 524288,
@@ -541,6 +544,42 @@ describe('smartRouting config resolution', () => {
         process.env.EMBEDDING_MAX_TOKENS = 'nope';
         const config = await getSmartRoutingConfig();
         expect(config.embeddingMaxTokens).toBeUndefined();
+      });
+    });
+
+    describe('codeMode.maxSearchCalls', () => {
+      it("parses env '25' → 25, independent of maxToolCalls", async () => {
+        process.env.SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS = '25';
+        const config = await getSmartRoutingConfig();
+        expect(config.codeMode.maxSearchCalls).toBe(25);
+        expect(config.codeMode.maxToolCalls).toBe(50);
+        expect(config.envOverriddenFields).toContainEqual({
+          field: 'codeMode.maxSearchCalls',
+          envVar: 'SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS',
+        });
+      });
+
+      it('accepts the 1 and 100 bounds', async () => {
+        process.env.SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS = '1';
+        expect((await getSmartRoutingConfig()).codeMode.maxSearchCalls).toBe(1);
+        process.env.SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS = '100';
+        expect((await getSmartRoutingConfig()).codeMode.maxSearchCalls).toBe(100);
+      });
+
+      it.each(['0', '101', '2.5', 'many'])(
+        "ignores out-of-range or non-integer env '%s' and falls back to settings",
+        async (raw) => {
+          process.env.SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS = raw;
+          mockGet.mockResolvedValue({ smartRouting: { codeMode: { maxSearchCalls: 7 } } });
+          const config = await getSmartRoutingConfig();
+          expect(config.codeMode.maxSearchCalls).toBe(7);
+        },
+      );
+
+      it('falls back to the default of 10 when neither env nor settings is valid', async () => {
+        mockGet.mockResolvedValue({ smartRouting: { codeMode: { maxSearchCalls: 500 } } });
+        const config = await getSmartRoutingConfig();
+        expect(config.codeMode.maxSearchCalls).toBe(10);
       });
     });
 

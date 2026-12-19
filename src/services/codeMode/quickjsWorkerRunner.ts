@@ -6,8 +6,8 @@
  *   with zero ambient Node/Web APIs (no `fs`, `net`, `process`, `fetch`, `require`, `import`, timers).
  * - Running WASM inside a worker thread keeps synchronous guest CPU loops off MCPHub's main
  *   event loop and allows hard termination via `worker.terminate()` on wall-clock timeout.
- * - Host `tools.search`, `tools.describe` and `tools.call` calls bridge over a `MessagePort` back
- *   to the main thread, where they execute inside the caller's live `AsyncLocalStorage` (`RequestContextService` +
+ * - Host `tools.search`, `tools.describe`, `tools.call`, and `tools.budget` calls bridge over a
+ *   `MessagePort` back to the main thread, where they execute inside the caller's live `AsyncLocalStorage` (`RequestContextService` +
  *   `UserContextService`) and reuse the full MCPHub authorization stack.
  * - `tools.checkpoint(value)` serializes a value synchronously and posts it to the main thread
  *   immediately, so the latest checkpoint survives `worker.terminate()` and is attached to the
@@ -276,7 +276,7 @@ const port = parentPort;
   vm.setProp(vm.global, 'console', consoleObj);
   consoleObj.dispose();
 
-  // Install tools.search, tools.describe and tools.call
+  // Install tools.search, tools.describe, tools.call, and tools.budget
   const sendRpc = (method, payload) => {
     const rpcId = nextRpcId++;
     const deferred = vm.newPromise();
@@ -301,6 +301,9 @@ const port = parentPort;
     const options = optionsHandle ? vm.dump(optionsHandle) : undefined;
     return sendRpc('call', { toolName, args, options });
   });
+  // Budget counters live on the host bridge, so reading them is an RPC like the others;
+  // the bridge answers without touching either budget.
+  const budgetFn = vm.newFunction('budget', () => sendRpc('budget', {}));
   // Synchronous: serialize and post now, so the value reaches the main thread even if the
   // worker is later terminated mid-await or interrupted mid-loop. An oversized value throws a
   // catchable output_too_large error and leaves the previous checkpoint in place.
@@ -332,10 +335,12 @@ const port = parentPort;
   vm.setProp(toolsObj, 'search', searchFn);
   vm.setProp(toolsObj, 'describe', describeFn);
   vm.setProp(toolsObj, 'call', callFn);
+  vm.setProp(toolsObj, 'budget', budgetFn);
   vm.setProp(toolsObj, 'checkpoint', checkpointFn);
   searchFn.dispose();
   describeFn.dispose();
   callFn.dispose();
+  budgetFn.dispose();
   checkpointFn.dispose();
   vm.setProp(vm.global, 'tools', toolsObj);
   toolsObj.dispose();
@@ -454,7 +459,7 @@ const port = parentPort;
 interface WorkerRpcMessage {
   type: 'rpc';
   rpcId: number;
-  method: 'search' | 'describe' | 'call';
+  method: 'search' | 'describe' | 'call' | 'budget';
   payload: Record<string, unknown>;
 }
 
@@ -576,7 +581,9 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
           void (async () => {
             try {
               let value: unknown;
-              if (msg.method === 'search') {
+              if (msg.method === 'budget') {
+                value = await bridge.budget();
+              } else if (msg.method === 'search') {
                 const query = typeof msg.payload?.query === 'string' ? msg.payload.query : '';
                 value = await bridge.search(
                   query,

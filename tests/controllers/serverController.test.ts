@@ -1765,6 +1765,33 @@ describe('serverController - updateSystemConfig', () => {
       expect(saved.smartRouting.toolDefinitionFields).toBeUndefined();
     });
 
+    it('persists codeMode.maxSearchCalls independently of maxToolCalls', async () => {
+      mockRequest.body = { smartRouting: { codeMode: { maxSearchCalls: 30 } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      const saved = (mockSystemConfigDao.update as jest.Mock).mock.calls[0][0] as any;
+      expect(saved.smartRouting.codeMode.maxSearchCalls).toBe(30);
+      expect(saved.smartRouting.codeMode.maxToolCalls).toBe(50);
+    });
+
+    it.each([0, 101, 2.5, 'ten'])(
+      'rejects codeMode.maxSearchCalls %j with 400 and saves nothing',
+      async (maxSearchCalls) => {
+        mockRequest.body = { smartRouting: { codeMode: { maxSearchCalls } } };
+
+        await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+        expect(mockResponse.status).toHaveBeenCalledWith(400);
+        expect(mockResponse.json).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: 'smartRouting.codeMode.maxSearchCalls must be an integer between 1 and 100',
+          }),
+        );
+        expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([
       [{ similarityThreshold: 1.2 }, 'similarityThreshold'],
       [{ similarityThreshold: 'high' }, 'similarityThreshold'],

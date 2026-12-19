@@ -74,6 +74,7 @@ return failing;
   - 传入 `throwOnError: false` 时，调用会返回结果而不是拒绝，单个失败的调用不会中断整个循环。成功时返回 `{ ok: true, value }`，调用本身失败时返回 `{ ok: false, error: { kind, message } }`，涵盖 `tool_error`、`tool_timeout`、`readonly_violation`、`unauthorized`、`tool_result_too_large` 和 `call_budget_exceeded`。超出调用预算的调用仍不会被分发，只是报告预算已耗尽，脚本可据此停止并返回已有结果。无效参数（空工具名、非对象的 options、未知的 option 键、非布尔值的 `throwOnError` 或无效的 `timeoutMs`）始终会拒绝，因为这属于脚本缺陷而非调用失败。失败的调用仍会以 `ok: false` 记录在 `toolCalls` 中。
   - 若存在 `structuredContent`，直接返回该结构化对象。
   - 若返回单个 JSON 文本块，自动解析为 JS 对象；普通文本返回字符串；混合或二进制内容返回原始 `CallToolResult`。
+- `tools.budget()`：返回 `{ calls: { used, limit, remaining }, searches: { used, limit, remaining }, elapsedMs, remainingMs }`，脚本可在循环前查看剩余额度并据此调整，避免中途失败。读取预算不会消耗任何一项额度。
 - `tools.checkpoint(value)`：同步保存一个可 JSON 序列化的阶段性结果，仅保留最近一次。若运行随后因任何原因失败（包括终止 Worker 的总超时 `timeout`），该值会作为错误结果中的 `partial` 返回。运行成功时只返回 `return` 的值，不包含 `partial`。超过 `maxOutputBytes` 的值会抛出 `name` 为 `output_too_large` 的可捕获 `Error`，并保留上一次的保存值。`undefined` 按 `null` 保存。
 - `console.log / info / warn / error`：捕获日志（受 `maxLogBytes` 限制），随结果在 `logs` 中返回（超出时标记 `truncatedLogs: true`）。
 
@@ -112,6 +113,7 @@ return results;
 | JS CPU 超时（毫秒） | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | 内存上限（MB） | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
 | 单次最大工具调用数 | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
+| 单次最大工具搜索数 | `SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS` | `10` | `1–100` |
 | 最大脚本大小（字节） | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | 最大日志大小（字节） | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | 单次中间结果上限（字节） | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
@@ -145,7 +147,7 @@ return results;
 - `tool_error`：上游工具返回 `isError: true` 或调用分发过程抛出异常。脚本可捕获该错误，或传入 `throwOnError: false` 以 `{ ok: false, error }` 的形式接收。
 - `unknown_tool`：`tools.describe()` 查询的工具不存在或调用方无权使用。脚本可以捕获该错误并继续执行。
 - `memory_limit`：超出 QuickJS 堆内存上限。
-- `call_budget_exceeded`：超出 `maxToolCalls` 调用次数上限。
+- `call_budget_exceeded`：超出 `maxToolCalls`（`tools.call`）或 `maxSearchCalls`（`tools.search`）上限。两者分别计数，工具发现不会占用调用额度。错误信息会注明已完成的次数，例如 `Exceeded maximum tool calls per run (20): 20 calls completed`。
 - `source_too_large` / `tool_result_too_large` / `output_too_large`：脚本源码、中间结果或最终输出超出字节限制。
 - `concurrency_limit`：并发沙箱执行数达到上限。
 - `unauthorized` / `readonly_violation`：无权调用目标工具、尝试调用中心内置工具，或在 `execute_code_read` 中调用了非只读工具。

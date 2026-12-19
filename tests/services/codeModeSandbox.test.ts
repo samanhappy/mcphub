@@ -29,7 +29,15 @@ const baseLimits = {
   maxConcurrentRuns: 2,
 };
 
+const noopBudget = () => ({
+  calls: { used: 0, limit: 20, remaining: 20 },
+  searches: { used: 0, limit: 10, remaining: 10 },
+  elapsedMs: 0,
+  remainingMs: 10_000,
+});
+
 const noopBridge: CodeSandboxBridge = {
+  budget: noopBudget,
   search: async () => [],
   describe: async (name) => ({
     name,
@@ -343,6 +351,45 @@ describe('QuickJsWorkerSandboxRunner', () => {
     });
   });
 
+  it('bridges tools.budget() to the host and keeps it on the frozen tools object', async () => {
+    let budgetReads = 0;
+    const bridge: CodeSandboxBridge = {
+      ...noopBridge,
+      search: async () => [],
+      call: async () => ({ ok: true }),
+      budget: () => {
+        budgetReads += 1;
+        return {
+          calls: { used: 3, limit: 20, remaining: 17 },
+          searches: { used: 1, limit: 10, remaining: 9 },
+          elapsedMs: 42,
+          remainingMs: 9_958,
+        };
+      },
+    };
+
+    const result = await runner.run({
+      code: `
+        try { tools.budget = () => "hacked"; } catch {}
+        const snapshot = await tools.budget();
+        return { snapshot, keys: Object.keys(tools).sort() };
+      `,
+      limits: baseLimits,
+      bridge,
+    });
+
+    expect(result.value).toEqual({
+      snapshot: {
+        calls: { used: 3, limit: 20, remaining: 17 },
+        searches: { used: 1, limit: 10, remaining: 9 },
+        elapsedMs: 42,
+        remainingMs: 9_958,
+      },
+      keys: ['budget', 'call', 'checkpoint', 'describe', 'search'],
+    });
+    expect(budgetReads).toBe(1);
+  });
+
   it('aborts infinite loops via cpuTimeoutMs without blocking the main event loop', async () => {
     let eventLoopTicks = 0;
     const ticker = setInterval(() => {
@@ -654,6 +701,7 @@ describe('Code Mode defaults and bounds', () => {
       cpuTimeoutMs: 5_000,
       memoryLimitMb: 32,
       maxToolCalls: 50,
+      maxSearchCalls: 10,
       maxSourceBytes: 32_768,
       maxLogBytes: 16_384,
       maxToolResultBytes: 524_288,

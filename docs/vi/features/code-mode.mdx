@@ -74,6 +74,7 @@ return failing;
   - `throwOnError: false` khiến lệnh gọi trả về kết quả thay vì reject, để một lệnh gọi thất bại không kết thúc cả vòng lặp. Lệnh gọi resolve thành `{ ok: true, value }` khi thành công và `{ ok: false, error: { kind, message } }` khi chính lệnh gọi thất bại: `tool_error`, `tool_timeout`, `readonly_violation`, `unauthorized`, `tool_result_too_large` hoặc `call_budget_exceeded`. Lệnh gọi vượt ngân sách vẫn không bao giờ được gửi đi; nó chỉ báo việc hết ngân sách để script có thể dừng và trả về những gì đã có. Đối số không hợp lệ (tên công cụ rỗng, options không phải object, khóa option không xác định, `throwOnError` không phải boolean hoặc `timeoutMs` không hợp lệ) luôn bị reject, vì đó là lỗi của script chứ không phải lỗi của lệnh gọi. Các lệnh gọi thất bại vẫn xuất hiện trong `toolCalls` với `ok: false`.
   - Nếu có `structuredContent`, nó được trả về trực tiếp.
   - Nếu không, một khối văn bản JSON duy nhất sẽ được phân tích và trả về dưới dạng giá trị JS; văn bản thuần được trả về dưới dạng chuỗi; kết quả hỗn hợp/nhị phân trả về `CallToolResult` thô.
+- `tools.budget()`: Trả về `{ calls: { used, limit, remaining }, searches: { used, limit, remaining }, elapsedMs, remainingMs }` để script kiểm tra phần còn lại trước một vòng lặp và tự điều chỉnh thay vì thất bại giữa chừng. Việc đọc ngân sách không tiêu tốn bộ đếm nào.
 - `tools.checkpoint(value)`: Lưu đồng bộ một kết quả từng phần có thể tuần tự hóa JSON. Chỉ checkpoint mới nhất được giữ lại. Nếu sau đó lượt chạy thất bại vì bất kỳ lý do gì, kể cả `timeout` wall-clock làm dừng worker, checkpoint được trả về dưới dạng `partial` trong payload lỗi. Lượt chạy thành công chỉ trả về giá trị `return` và không bao giờ kèm `partial`. Giá trị lớn hơn `maxOutputBytes` sẽ ném một `Error` có thể bắt được với `name` là `output_too_large`, và checkpoint trước đó được giữ nguyên. `undefined` được lưu thành `null`.
 - `console.log / info / warn / error`: Được ghi lại tối đa `maxLogBytes` và trả về trong `logs` (kèm `truncatedLogs: true` nếu bị cắt).
 
@@ -112,6 +113,7 @@ Cấu hình Code Mode tại **Cài đặt → Định tuyến thông minh (Smart
 | Thời gian CPU JS (ms) | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | Giới hạn bộ nhớ (MB) | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
 | Số lần gọi công cụ tối đa | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
+| Số lần tìm kiếm công cụ tối đa | `SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS` | `10` | `1–100` |
 | Kích thước mã tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | Kích thước nhật ký tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | Kết quả trung gian tối đa (byte) | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
@@ -145,7 +147,7 @@ Các loại lỗi:
 - `tool_error` — Một công cụ upstream trả về `isError: true` hoặc việc gửi lệnh gọi ném ngoại lệ. Script có thể bắt lỗi này, hoặc truyền `throwOnError: false` để nhận nó dưới dạng `{ ok: false, error }`.
 - `unknown_tool` — `tools.describe()` được hỏi về một công cụ không tồn tại hoặc người gọi không được dùng. Script có thể bắt lỗi này và tiếp tục.
 - `memory_limit` — Vượt giới hạn heap của QuickJS.
-- `call_budget_exceeded` — Script vượt quá `maxToolCalls`.
+- `call_budget_exceeded` — Script vượt quá `maxToolCalls` (`tools.call`) hoặc `maxSearchCalls` (`tools.search`). Hai ngân sách được đếm riêng, nên việc tìm kiếm công cụ không làm hao hụt số lần gọi. Thông báo cho biết số lần đã hoàn thành, ví dụ `Exceeded maximum tool calls per run (20): 20 calls completed`.
 - `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload vượt quá giới hạn byte đã cấu hình.
 - `concurrency_limit` — Có quá nhiều lượt chạy sandbox đồng thời đang hoạt động.
 - `unauthorized` / `readonly_violation` — Người gọi không có quyền truy cập, cố gọi công cụ tích hợp sẵn của hub, hoặc gọi công cụ không chỉ đọc từ `execute_code_read`.

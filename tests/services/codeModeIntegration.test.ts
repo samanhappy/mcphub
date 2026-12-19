@@ -427,6 +427,156 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(callTool).not.toHaveBeenCalled();
   });
 
+  it('counts tools.search and tools.call against separate budgets, each with its own cap', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(
+      enabledSmartRoutingConfig({ maxToolCalls: 2, maxSearchCalls: 3 }),
+    );
+    const deps = {
+      searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+      callTool: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+      resolveToolMetadata: async () => undefined,
+    };
+
+    // Searches up to their cap leave every call available, and the extra search fails with
+    // its own message that reports how many searches completed.
+    const searchRes = await handleExecuteCodeRequest(
+      {
+        code: `
+          for (let i = 0; i < 3; i++) await tools.search("q" + i);
+          let searchError = "";
+          try {
+            await tools.search("one too many");
+          } catch (e) {
+            searchError = e.name + ":" + e.message;
+          }
+          const a = await tools.call("demo-a", {});
+          const b = await tools.call("demo-b", {});
+          return { searchError, a, b };
+        `,
+        readOnly: false,
+      },
+      deps,
+    );
+    expect(searchRes.isError).toBeFalsy();
+    const searchBody = JSON.parse(searchRes.content[0].text);
+    expect(searchBody.value).toEqual({
+      searchError:
+        'call_budget_exceeded:Exceeded maximum tool searches per run (3): 3 searches completed',
+      a: { ok: true },
+      b: { ok: true },
+    });
+
+    // Calls up to their cap leave every search available, and the extra call fails with its
+    // own message that reports how many calls completed.
+    const callRes = await handleExecuteCodeRequest(
+      {
+        code: `
+          await tools.call("demo-a", {});
+          await tools.call("demo-b", {});
+          let callError = "";
+          try {
+            await tools.call("demo-c", {});
+          } catch (e) {
+            callError = e.name + ":" + e.message;
+          }
+          for (let i = 0; i < 3; i++) await tools.search("q" + i);
+          return { callError };
+        `,
+        readOnly: false,
+      },
+      deps,
+    );
+    expect(callRes.isError).toBeFalsy();
+    const callBody = JSON.parse(callRes.content[0].text);
+    expect(callBody.value.callError).toBe(
+      'call_budget_exceeded:Exceeded maximum tool calls per run (2): 2 calls completed',
+    );
+    expect(callBody.toolCalls.map((c: any) => c.name)).toEqual([
+      'demo-a',
+      'demo-b',
+      'search_tools',
+      'search_tools',
+      'search_tools',
+    ]);
+
+    // Uncaught, an exhausted budget ends the run with the documented kind and the count.
+    const uncaughtRes = await handleExecuteCodeRequest(
+      {
+        code: `
+          for (let i = 0; i < 5; i++) await tools.call("demo-" + i, {});
+          return "unreachable";
+        `,
+        readOnly: false,
+      },
+      deps,
+    );
+    expect(uncaughtRes.isError).toBe(true);
+    const uncaughtBody = JSON.parse(uncaughtRes.content[0].text);
+    expect(uncaughtBody.error).toEqual({
+      kind: 'call_budget_exceeded',
+      message: 'Exceeded maximum tool calls per run (2): 2 calls completed',
+    });
+    expect(uncaughtBody.toolCalls).toHaveLength(2);
+  });
+
+  it('reports budgets through tools.budget() without consuming either budget', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(
+      enabledSmartRoutingConfig({ maxToolCalls: 2, maxSearchCalls: 1, timeoutMs: 10_000 }),
+    );
+
+    const res = await handleExecuteCodeRequest(
+      {
+        code: `
+          const start = await tools.budget();
+          await tools.search("q");
+          await tools.call("demo-a", {});
+          // Reading the budget repeatedly must not spend anything.
+          for (let i = 0; i < 25; i++) await tools.budget();
+          const mid = await tools.budget();
+          await tools.call("demo-b", {});
+          const end = await tools.budget();
+          return { start, mid, end };
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(res.isError).toBeFalsy();
+    const body = JSON.parse(res.content[0].text);
+    const { start, mid, end } = body.value;
+    expect(start.calls).toEqual({ used: 0, limit: 2, remaining: 2 });
+    expect(start.searches).toEqual({ used: 0, limit: 1, remaining: 1 });
+    expect(mid.calls).toEqual({ used: 1, limit: 2, remaining: 1 });
+    expect(mid.searches).toEqual({ used: 1, limit: 1, remaining: 0 });
+    // 25 budget reads later, the second call still fits inside a 2-call budget.
+    expect(end.calls).toEqual({ used: 2, limit: 2, remaining: 0 });
+    expect(end.searches).toEqual({ used: 1, limit: 1, remaining: 0 });
+    for (const snapshot of [start, mid, end]) {
+      expect(snapshot.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(snapshot.elapsedMs + snapshot.remainingMs).toBe(10_000);
+    }
+    expect(end.elapsedMs).toBeGreaterThanOrEqual(start.elapsedMs);
+    // tools.budget() is not a tool call and does not appear in the trace.
+    expect(body.toolCalls.map((c: any) => c.name)).toEqual(['search_tools', 'demo-a', 'demo-b']);
+  });
+
+  it('documents tools.budget() and both budgets in the execute_code description', () => {
+    const [executeCode] = buildCodeModeMetaTools(
+      { ...DEFAULT_CODE_MODE_CONFIG, enabled: true, maxToolCalls: 7, maxSearchCalls: 3 },
+      'all available servers',
+      'demo',
+    );
+    expect(executeCode.description).toContain('await tools.budget()');
+    expect(executeCode.description).toContain(
+      'max 7 tools.call and 3 tools.search per run (counted separately)',
+    );
+  });
+
   it('lets a script catch a per-call timeout and continue within the overall budget', async () => {
     mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 10_000 }));
     const neverSettles = new Promise<never>(() => {});
@@ -1200,8 +1350,10 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(regularDescribe.isError).toBe(true);
     expect(regularDescribe.content[0].text).toContain('Tool not available: describe_tool');
 
-    // 2. Code Mode tools.search rejects invalid options / explicit null and still counts against maxToolCalls budget
-    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ maxToolCalls: 4 }));
+    // 2. Code Mode tools.search rejects invalid options / explicit null and still counts against the maxSearchCalls budget
+    mockGetSmartRoutingConfig.mockResolvedValue(
+      enabledSmartRoutingConfig({ maxToolCalls: 1, maxSearchCalls: 4 }),
+    );
     const invalidBudgetRes = await handleExecuteCodeRequest(
       {
         code: `
@@ -1236,7 +1388,7 @@ describe('Code Mode smart routing & dispatch integration', () => {
       expect.stringContaining('options.servers must be an array of strings'),
       expect.stringContaining('limit option must be a finite number'),
       expect.stringContaining('Unknown tools.search option(s): tag'),
-      expect.stringContaining('Exceeded maximum tool calls per run (4)'),
+      'Exceeded maximum tool searches per run (4): 4 searches completed',
     ]);
 
     // 3. With active tags/servers filter, staging tools are not appended to empty results

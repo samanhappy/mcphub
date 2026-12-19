@@ -1404,6 +1404,7 @@
     "codeModeCpuTimeoutMs": "Thời gian CPU JS (ms)",
     "codeModeMemoryLimitMb": "Giới hạn bộ nhớ (MB)",
     "codeModeMaxToolCalls": "Số lần gọi công cụ tối đa",
+    "codeModeMaxSearchCalls": "Số lần tìm kiếm công cụ tối đa",
     "codeModeMaxSourceBytes": "Kích thước mã tối đa (byte)",
     "codeModeMaxLogBytes": "Kích thước nhật ký tối đa (byte)",
     "codeModeMaxToolResultBytes": "Kết quả trung gian tối đa (byte)",
