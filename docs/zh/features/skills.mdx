@@ -86,12 +86,12 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 2. 打开分组的「插件市场」，把市场示例合并到个人 `~/.claude/settings.json`，将占位符替换为密钥。不要写入项目配置或提交到仓库。同源的市场索引和 ZIP 下载共用认证头。
 3. 为 Claude Code 进程设置环境变量 `MCPHUB_TOKEN`，供运行时访问 MCP。重启客户端，执行页面生成的安装命令。安装插件后无需重复添加同一 MCP 服务。
 
-默认市场索引为 `https://hub.example.com/plugins/claude/marketplace.json`。将下方 `GROUP_UUID` 换成分组 ID。后续更新时执行最后两条命令并重启客户端。
+默认市场索引为 `https://hub.example.com/plugins/claude/marketplace.json`。分组 `Dev Tools` 默认生成插件名 `dev-tools`。管理员可在「插件市场」中修改插件名。无法生成有效名称或名称重复时，需手动指定唯一名称。分组改名保留原插件名。使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0021-group-plugin-name.sql`。已安装旧版 `group-…` 插件的用户需卸载旧插件，刷新市场后按新名称安装。后续更新时执行最后两条命令并重启客户端。
 
 ```sh
-claude plugin install group-GROUP_UUID@mcphub
+claude plugin install dev-tools@mcphub
 claude plugin marketplace update mcphub
-claude plugin update group-GROUP_UUID@mcphub
+claude plugin update dev-tools@mcphub
 ```
 
 插件连接 `/mcp/<group-id>`，并打包已启用且发布到该组的 Skills 及附件。交付模式为 `off` 时只包含 MCP 连接。发布前请检查文件中的敏感信息和不安全指令。远程工具随 MCP 重新发现而更新，本地 Skill 可能与远程副本重复，撤权后已下载文件仍会保留。
@@ -104,7 +104,7 @@ claude plugin update group-GROUP_UUID@mcphub
 
 1. 检查内容后解压到专用私有仓库，保留 `.claude-plugin` 和 `.agents` 等隐藏目录，提交并推送。仓库读者都能读取技能，取消发布后历史版本仍可能保留。
 2. 启动客户端前，在仓库外将环境变量 `MCPHUB_TOKEN` 设为个人分组密钥。使用自定义认证头时，Codex 改用 `MCPHUB_AUTH_HEADER`，值为完整的 `Bearer <密钥>`。
-3. 在客户端添加 GitHub `owner/repo` 或 Git 地址，安装 `group-GROUP_UUID@mcphub-GROUP_UUID`，将两个 `GROUP_UUID` 替换为分组 ID。
+3. 在客户端添加 GitHub `owner/repo` 或 Git 地址，安装 `dev-tools@mcphub-dev-tools`。
 
 更新时以新导出内容替换生成的目录，保留仓库自身的 `.git`，提交并推送后在客户端刷新市场并更新插件。
 

@@ -16,7 +16,7 @@ it('projects only distributable group data and applies the catalog limit before 
   const [snapshot] = buildPluginSnapshots([group], base);
   expect(snapshot).toEqual({
     groupId: group.id,
-    name: 'group-' + group.id,
+    name: 'team-a',
     description: 'MCPHub group Team A',
     mcpEndpoint: base + '/mcp/' + group.id,
     skills: new Map(),
@@ -25,13 +25,27 @@ it('projects only distributable group data and applies the catalog limit before 
   expect(() => oversized.next()).toThrow(MarketplaceLimit);
 });
 
+it('uses readable names and omits ambiguous or invalid plugins without affecting other groups', () => {
+  const groups = [
+    group,
+    { ...group, name: 'TEAM--A' },
+    { ...group, name: '研发' },
+    { ...group, name: 'Dév Tools!' },
+    { ...group, name: '研发', pluginName: 'team' },
+    { ...group, pluginName: '../bad' },
+  ];
+  const snapshots = [...buildPluginSnapshots(groups, base)];
+  expect(snapshots.map(({ name }) => name)).toEqual(['dev-tools', 'team']);
+  expect(snapshots[0].mcpEndpoint).toBe(base + '/mcp/' + group.id);
+});
+
 it('preserves the original Claude version and keeps format files out of shared snapshots', () => {
   const [snapshot] = buildPluginSnapshots([group], base);
   const skills = new Map([
     ['skills/greet/SKILL.md', Buffer.from('---\nname: greet\ndescription: Test\n---\nHello')],
     ['skills/greet/assets/data.bin', Buffer.from([0, 255])],
   ]);
-  const input = { ...snapshot, skills };
+  const input = { ...snapshot, name: 'group-' + group.id, skills };
   const { metadata, files } = buildClaudePlugin(input, 'X-Token');
   expect(metadata.version).toBe('1.0.0-snapshot.h2515d81801b1a893bbaf7953');
   expect(files.size).toBe(4);

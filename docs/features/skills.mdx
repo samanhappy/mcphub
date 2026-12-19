@@ -100,12 +100,12 @@ On a single self-hosted instance, enable Bearer authentication and set **Install
 }
 ```
 
-Replace `GROUP_UUID` with the group ID. To apply later changes, refresh the marketplace, update the plugin and restart Claude Code.
+The group `Dev Tools` produces `dev-tools`. Admins can set a unique plugin name in **Marketplace**. Groups without a usable, unique name need a custom name. Renaming a group preserves its plugin name. With `DB_SYNCHRONIZE=false`, apply `docs/migrations/0021-group-plugin-name.sql` before upgrading. If you installed a legacy `group-…` plugin, uninstall it, refresh the marketplace and install the new name. To apply later changes, refresh the marketplace, update the plugin and restart Claude Code.
 
 ```sh
-claude plugin install group-GROUP_UUID@mcphub
+claude plugin install dev-tools@mcphub
 claude plugin marketplace update mcphub
-claude plugin update group-GROUP_UUID@mcphub
+claude plugin update dev-tools@mcphub
 ```
 
 Each plugin points to `/mcp/<group-id>` and includes enabled, group-published Skills and their attachments unless delivery is `off`. Review all files for secrets and unsafe instructions before publishing. Remote tool changes follow MCP discovery. Bundled Skills can coexist with remote copies and stay on disk after revocation.
@@ -118,7 +118,7 @@ With the HTTPS base URL and Bearer authentication configured as above, an admini
 
 1. Review the files and extract into a dedicated private repository, including `.claude-plugin` and `.agents`. Commit and push. Every reader can access the Skills and Git history, even after unpublication.
 2. Set `MCPHUB_TOKEN` to your own group key outside Git before starting the client. With a custom auth header, Codex uses `MCPHUB_AUTH_HEADER` containing the full `Bearer <key>` value instead.
-3. Add the GitHub `owner/repo` or Git URL in the client and install `group-GROUP_UUID@mcphub-GROUP_UUID`.
+3. Add the GitHub `owner/repo` or Git URL in the client and install `dev-tools@mcphub-dev-tools`.
 
 For updates, replace the generated directories with a fresh export, commit and push, then refresh the marketplace and update the plugin. Keep the repository’s own `.git` directory intact.
 

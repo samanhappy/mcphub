@@ -32,6 +32,7 @@ import { formatTokens, percentSaved } from '@/utils/contextCost';
 
 interface GroupCardProps {
   group: Group;
+  pluginName: string;
   servers: Server[];
   onEdit: (group: Group, section: GroupFormSection) => void;
   onDelete: (groupId: string) => void;
@@ -141,6 +142,7 @@ function GroupRouteLines({
 
 const GroupCard = ({
   group,
+  pluginName,
   servers,
   onEdit,
   onDelete,
@@ -567,6 +569,7 @@ const GroupCard = ({
                 setClientConfigTarget({
                   name: group.name,
                   marketplace: {
+                    pluginName,
                     baseUrl,
                     groupId: group.id,
                     header: routingConfig.bearerAuthHeaderName,
@@ -581,8 +584,7 @@ const GroupCard = ({
           )}
           {canManage && (
             <button
-              className="hub-btn ghost sm shrink-0"
-              style={{ color: 'var(--hub-ink-3)' }}
+              className="hub-btn sm"
               onClick={(event) => {
                 event.currentTarget.focus();
                 onEdit(group, 'servers');
@@ -597,7 +599,14 @@ const GroupCard = ({
 
       <CopyClientConfigDialog
         isOpen={clientConfigTarget !== null}
-        target={clientConfigTarget}
+        target={
+          clientConfigTarget?.marketplace
+            ? {
+                ...clientConfigTarget,
+                marketplace: { ...clientConfigTarget.marketplace, pluginName },
+              }
+            : clientConfigTarget
+        }
         onClose={() => setClientConfigTarget(null)}
       />
 

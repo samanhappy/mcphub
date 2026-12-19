@@ -52,6 +52,7 @@ beforeEach(() => {
   process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = randomBytes(32).toString('base64');
   (getGroupDao as jest.Mock).mockReturnValue({
     findById: async () => ({ id, name: 'Test', skillsDelivery: 'off' }),
+    findAll: async () => [{ id, name: 'Test' }],
   });
   (getSystemConfigDao as jest.Mock).mockReturnValue({
     get: async () => ({ install: { baseUrl: 'https://hub.example' } }),

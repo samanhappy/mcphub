@@ -58,7 +58,7 @@
  * - ZCode MCP docs: https://zcode.z.ai/en/docs/mcp-services
  */
 
-import { marketplaceBase } from '../../../src/utils/marketplaceBase.js';
+import { marketplaceBase, validPluginName } from '../../../src/utils/marketplaceBase.js';
 
 export type ClientSnippetId =
   | 'generic-mcp-servers'
@@ -108,7 +108,13 @@ export const CLIENT_SNIPPET_PRESETS: readonly ClientSnippetPreset[] = [
 
 export interface ClientSnippetTarget {
   name: string;
-  marketplace?: { baseUrl: string; groupId: string; header: string; bearerEnabled: boolean };
+  marketplace?: {
+    pluginName: string;
+    baseUrl: string;
+    groupId: string;
+    header: string;
+    bearerEnabled: boolean;
+  };
   /** Stored transport type; `sse` is called out so clients do not misdial it as http. */
   type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   /** HTTP targets carry a URL (and usually an Authorization header). */
@@ -539,7 +545,13 @@ export function buildMarketplaceBlocks(
   market: NonNullable<ClientSnippetTarget['marketplace']>,
 ): ClientSnippetBlock[] {
   const baseUrl = marketplaceBase(market.baseUrl);
-  if (!isMarketplaceGroup(market.groupId) || !baseUrl || !market.bearerEnabled) return [];
+  if (
+    !validPluginName(market.pluginName) ||
+    !isMarketplaceGroup(market.groupId) ||
+    !baseUrl ||
+    !market.bearerEnabled
+  )
+    return [];
 
   const source = {
     source: 'url',
@@ -551,6 +563,6 @@ export function buildMarketplaceBlocks(
       kind: 'marketplace',
       text: JSON.stringify({ extraKnownMarketplaces: { mcphub: { source } } }, null, 2),
     },
-    { kind: 'install', text: `claude plugin install group-${market.groupId}@mcphub` },
+    { kind: 'install', text: `claude plugin install ${market.pluginName}@mcphub` },
   ];
 }

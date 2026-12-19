@@ -1,3 +1,4 @@
+import { validPluginName } from './marketplaceBase.js';
 import { assertSmartRoutingNameAvailable } from './smartRoutingPath.js';
 import fs from 'node:fs';
 import { pbkdf2, randomBytes, randomUUID } from 'node:crypto';
@@ -127,6 +128,7 @@ const declarationSchema = z.object({
         description: z.string().optional(),
         instructions: z.string().optional(),
         skillsDelivery: z.enum(SKILLS_DELIVERY_MODES).optional(),
+        pluginName: z.string().refine(validPluginName).optional(),
         owner: z.string().optional(),
         visibility: z.enum(['private', 'group', 'public']).optional(),
         sharedWithUserGroups: z.array(z.string()).optional(),
@@ -394,6 +396,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
         description: group.description ?? null,
         instructions: group.instructions ?? null,
         skillsDelivery: group.skillsDelivery ?? null,
+        pluginName: group.pluginName ?? null,
         owner: group.owner ?? null,
         visibility: group.visibility ?? null,
         sharedWithUserGroups: group.sharedWithUserGroups ?? null,

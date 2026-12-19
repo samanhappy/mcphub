@@ -59,11 +59,13 @@ export function GitMarketplace({
     setConfirm(false);
     if (!result.success) {
       setError(
-        result.code === 'conflict'
-          ? 'gitConflict'
-          : result.code === 'invalid'
-            ? 'gitInvalid'
-            : 'gitFailure',
+        result.code === 'pluginName'
+          ? 'pluginNameHint'
+          : result.code === 'conflict'
+            ? 'gitConflict'
+            : result.code === 'invalid'
+              ? 'gitInvalid'
+              : 'gitFailure',
       );
       return;
     }

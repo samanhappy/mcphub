@@ -34,6 +34,7 @@ export function buildMarketplace(
       },
     });
   }
+  if (download) return undefined;
   return {
     name: 'mcphub',
     owner: { name: 'MCPHub' },

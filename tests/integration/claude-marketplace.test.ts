@@ -225,7 +225,7 @@ it('only publishes public groups for a scoped system key and honors custom heade
     .get(index)
     .set('X-Hub', 'Bearer ' + token)
     .expect(200);
-  expect(body.plugins.map((entry: { name: string }) => entry.name)).toEqual(['group-' + other]);
+  expect(body.plugins.map((entry: { name: string }) => entry.name)).toEqual(['other']);
 });
 
 it('fails closed if a published file no longer matches its digest', async () => {
@@ -262,6 +262,18 @@ const downloadGit = (groupId = id) =>
     .set('X-Test-Admin', 'yes')
     .responseType('blob');
 
+it('withdraws ambiguous names from the index, direct downloads and Git exports', async () => {
+  const url = new URL((await get().expect(200)).body.plugins[0].source.url);
+  key.allowedGroups = [id, other];
+  (getGroupDao as jest.Mock).mockReturnValue({
+    findById: async () => group,
+    findAll: async () => [group, { ...group, id: other, name: 'team-a' }],
+  });
+  expect((await get().expect(200)).body.plugins).toEqual([]);
+  await get(url.pathname).expect(404);
+  await downloadGit().expect(409);
+});
+
 it('exports one group to both Git indexes for admins without embedding credentials', async () => {
   publish('greet', id, ['assets/data.bin']);
   publish('other-group-skill', other);
@@ -273,16 +285,16 @@ it('exports one group to both Git indexes for admins without embedding credentia
   const { body, headers } = await downloadGit().expect(200);
   expect(headers['cache-control']).toContain('no-store');
   expect(headers['content-type']).toMatch(/application\/zip/);
-  expect(headers['content-disposition']).toContain(id + '.zip');
+  expect(headers['content-disposition']).toContain('mcphub-team-a.zip');
   expect((await downloadGit()).body.equals(body)).toBe(true);
   const zip = new AdmZip(body);
-  const name = 'group-' + id;
+  const name = 'team-a';
   for (const [client, indexPath] of [
     ['claude', '.claude-plugin'],
     ['codex', '.agents/plugins'],
   ]) {
     const catalog = JSON.parse(zip.readAsText(indexPath + '/marketplace.json'));
-    expect(catalog.name).toBe('mcphub-' + id);
+    expect(catalog.name).toBe('mcphub-team-a');
     expect(catalog.plugins).toHaveLength(1);
     const [{ source }] = catalog.plugins;
     const dir = 'plugins/' + client + '/' + name;
@@ -314,8 +326,10 @@ it('uses an environment variable for the full custom header in Codex', async () 
     get: async () => ({ ...config, routing: { bearerAuthHeaderName: 'X-Hub' } }),
   });
   const zip = new AdmZip((await downloadGit().expect(200)).body);
-  const name = 'group-' + id;
-  const server = JSON.parse(zip.readAsText('plugins/codex/' + name + '/.mcp.json')).mcpServers[name];
+  const name = 'team-a';
+  const server = JSON.parse(zip.readAsText('plugins/codex/' + name + '/.mcp.json')).mcpServers[
+    name
+  ];
   expect(server.env_http_headers).toEqual({ 'X-Hub': 'MCPHUB_AUTH_HEADER' });
   expect(server.bearer_token_env_var).toBeUndefined();
 });

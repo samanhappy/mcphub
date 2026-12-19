@@ -15,7 +15,7 @@ import { buildGitMarketplace, InvalidGitPath } from '../services/plugins/distrib
 import { buildPluginSnapshots, MarketplaceLimit } from '../services/plugins/snapshot.js';
 import { resolveBearerAuthHeaderName } from '../utils/bearerAuth.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
-import { marketplaceBase } from '../utils/marketplaceBase.js';
+import { marketplaceBase, marketplacePluginName } from '../utils/marketplaceBase.js';
 
 type Action = 'export' | 'read' | 'save' | 'publish' | 'delete';
 export const gitMarketplace = (action: Action) => async (req: Request, res: Response) => {
@@ -47,9 +47,16 @@ export const gitMarketplace = (action: Action) => async (req: Request, res: Resp
     const base = marketplaceBase(resolveInstallBaseUrl(config));
     if (!base || config?.routing?.enableBearerAuth === false) return res.sendStatus(503);
     const [snapshot] = buildPluginSnapshots([group], base);
+    if (
+      !snapshot ||
+      (await getGroupDao().findAll()).some(
+        (other) => other.id !== id && marketplacePluginName(other) === snapshot.name,
+      )
+    )
+      return res.status(409).json({ success: false, code: 'pluginName' });
     const files = buildGitMarketplace(snapshot, resolveBearerAuthHeaderName(config));
     if (action === 'publish') return await update(action, files);
-    return res.attachment('mcphub-' + id + '.zip').send(buildPluginArchive(files).zip);
+    return res.attachment('mcphub-' + snapshot.name + '.zip').send(buildPluginArchive(files).zip);
   } catch (error) {
     // Never forward Git stderr or credentials.
     if (error instanceof GitConflict)

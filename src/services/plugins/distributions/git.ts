@@ -20,8 +20,8 @@ export function buildGitMarketplace(snapshot: PluginSnapshot, header: string) {
       throw new InvalidGitPath();
   }
   const files = new Map<string, Buffer>();
-  const { name, groupId } = snapshot;
-  const catalog = 'mcphub-' + groupId;
+  const { name } = snapshot;
+  const catalog = 'mcphub-' + name;
   const claude = buildClaudePlugin(snapshot, header);
   const codex = buildCodexPlugin(snapshot, header);
   for (const [client, plugin] of [

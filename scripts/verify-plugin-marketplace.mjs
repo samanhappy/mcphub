@@ -130,7 +130,8 @@ try {
   const { buildGitMarketplace } = await import('../dist/services/plugins/distributions/git.js');
   const { buildPluginArchive } = await import('../dist/services/plugins/archive.js');
   const groupId = '11111111-1111-4111-8111-111111111111';
-  const groupName = 'group-' + groupId;
+  const { marketplacePluginName } = await import('../dist/utils/marketplaceBase.js');
+  const groupName = marketplacePluginName({ name: 'Dev Tools' });
   const repo = join(root, 'repo');
   const snapshot = {
     groupId,
@@ -157,7 +158,7 @@ try {
     'Export',
   );
   run('git', 'clone', source, repo);
-  const target = groupName + '@mcphub-' + groupId;
+  const target = groupName + '@mcphub-' + groupName;
   for (const client of ['claude', 'codex']) {
     run(client, 'plugin', 'marketplace', 'add', repo);
     run(client, 'plugin', client === 'claude' ? 'install' : 'add', target);

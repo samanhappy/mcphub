@@ -1,3 +1,4 @@
+import { marketplacePluginName } from '../../utils/marketplaceBase.js';
 import { assertSmartRoutingNameAvailable } from '../../utils/smartRoutingPath.js';
 import { Repository } from 'typeorm';
 import { Group } from '../entities/Group.js';
@@ -80,6 +81,7 @@ export class GroupRepository {
 
       const allGroups = await groups.find({ select: { id: true, name: true } });
       assertGroupNameAvailable(allGroups, id, updated.name);
+      updated.pluginName ??= marketplacePluginName({ name: oldName }) || undefined;
       const saved = await groups.save(updated);
       const keys = manager.getRepository(BearerKey);
       const allKeys = await keys.find({
