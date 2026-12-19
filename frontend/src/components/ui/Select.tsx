@@ -97,19 +97,31 @@ export const Select: React.FC<SelectProps> = ({
       setIsOpen(false);
       return;
     }
-    setPosition(
-      computeSelectMenuPosition(
-        {
-          top: rect.top,
-          bottom: rect.bottom,
-          left: rect.left,
-          right: rect.right,
-          width: rect.width,
-          height: rect.height,
-        },
-        window.innerWidth,
-        window.innerHeight,
-      ),
+    const menuEl = menuRef.current;
+    const measuredWidth = menuEl ? Math.max(menuEl.offsetWidth, menuEl.scrollWidth) : undefined;
+    const next = computeSelectMenuPosition(
+      {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        right: rect.right,
+        width: rect.width,
+        height: rect.height,
+      },
+      window.innerWidth,
+      window.innerHeight,
+      measuredWidth,
+    );
+    setPosition((prev) =>
+      prev &&
+      prev.top === next.top &&
+      prev.left === next.left &&
+      prev.minWidth === next.minWidth &&
+      prev.maxWidth === next.maxWidth &&
+      prev.maxHeight === next.maxHeight &&
+      prev.placement === next.placement
+        ? prev
+        : next,
     );
   }, []);
 
@@ -365,6 +377,7 @@ export const Select: React.FC<SelectProps> = ({
           required
           tabIndex={-1}
           aria-hidden="true"
+          onFocus={() => triggerRef.current?.focus()}
           onChange={() => {}}
           className="hub-select-native-proxy"
         />

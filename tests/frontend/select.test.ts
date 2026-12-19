@@ -99,7 +99,7 @@ describe('selectHelpers', () => {
       expect(pos.maxHeight).toBe(240);
     });
 
-    it('clamps horizontal placement within the viewport', () => {
+    it('clamps horizontal placement and maxWidth within the viewport', () => {
       const pos = computeSelectMenuPosition(
         { top: 100, bottom: 132, left: 320, right: 380, width: 60, height: 32 },
         390,
@@ -107,6 +107,16 @@ describe('selectHelpers', () => {
       );
       expect(pos.minWidth).toBe(120);
       expect(pos.left).toBe(390 - 8 - 120);
+      expect(pos.left + pos.maxWidth).toBeLessThanOrEqual(390 - 8);
+
+      const widePos = computeSelectMenuPosition(
+        { top: 100, bottom: 132, left: 320, right: 380, width: 60, height: 32 },
+        390,
+        844,
+        280,
+      );
+      expect(widePos.left).toBe(390 - 8 - 280);
+      expect(widePos.left + widePos.maxWidth).toBeLessThanOrEqual(390 - 8);
     });
   });
 });

@@ -107,6 +107,7 @@ export function computeSelectMenuPosition(
   trigger: TriggerRect,
   viewportWidth: number,
   viewportHeight: number,
+  measuredMenuWidth?: number,
 ): SelectMenuPosition {
   const spaceBelow = Math.max(0, viewportHeight - trigger.bottom - VIEWPORT_MARGIN - MENU_OFFSET);
   const spaceAbove = Math.max(0, trigger.top - VIEWPORT_MARGIN - MENU_OFFSET);
@@ -117,11 +118,19 @@ export function computeSelectMenuPosition(
 
   const maxViewportWidth = Math.max(MIN_MENU_WIDTH, viewportWidth - VIEWPORT_MARGIN * 2);
   const minWidth = Math.min(Math.max(trigger.width, MIN_MENU_WIDTH), maxViewportWidth);
-  const maxWidth = Math.min(Math.max(trigger.width, MAX_MENU_WIDTH), maxViewportWidth);
+  const upperWidth = Math.min(Math.max(trigger.width, MAX_MENU_WIDTH), maxViewportWidth);
+  const effectiveWidth =
+    measuredMenuWidth !== undefined
+      ? Math.min(Math.max(measuredMenuWidth, minWidth), upperWidth)
+      : minWidth;
 
   const clampedLeft = Math.max(
     VIEWPORT_MARGIN,
-    Math.min(trigger.left, viewportWidth - VIEWPORT_MARGIN - minWidth),
+    Math.min(trigger.left, viewportWidth - VIEWPORT_MARGIN - effectiveWidth),
+  );
+  const maxWidth = Math.min(
+    upperWidth,
+    Math.max(minWidth, viewportWidth - VIEWPORT_MARGIN - clampedLeft),
   );
 
   const top = openAbove
