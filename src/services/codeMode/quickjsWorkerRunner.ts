@@ -9,6 +9,9 @@
  * - Host `tools.search`, `tools.call`, and `tools.budget` calls bridge over a `MessagePort` back to the main thread,
  *   where they execute inside the caller's live `AsyncLocalStorage` (`RequestContextService` +
  *   `UserContextService`) and reuse the full MCPHub authorization stack.
+ * - `tools.checkpoint(value)` serializes a value synchronously and posts it to the main thread
+ *   immediately, so the latest checkpoint survives `worker.terminate()` and is attached to the
+ *   run's error as `partial` whatever way the run fails.
  */
 
 import { Worker } from 'node:worker_threads';
@@ -295,12 +298,42 @@ const port = parentPort;
   // Budget counters live on the host bridge, so reading them is an RPC like the others;
   // the bridge answers without touching either budget.
   const budgetFn = vm.newFunction('budget', () => sendRpc('budget', {}));
+  // Synchronous: serialize and post now, so the value reaches the main thread even if the
+  // worker is later terminated mid-await or interrupted mid-loop. An oversized value throws a
+  // catchable output_too_large error and leaves the previous checkpoint in place.
+  const checkpointFn = vm.newFunction('checkpoint', (valueHandle) => {
+    if (settled) return;
+    const value = valueHandle ? vm.dump(valueHandle) : undefined;
+    let serialized;
+    try {
+      serialized = JSON.stringify(value === undefined ? null : value);
+    } catch (err) {
+      return {
+        error: vm.newError({
+          name: 'TypeError',
+          message: 'tools.checkpoint value could not be serialized: ' + (err && err.message ? err.message : String(err)),
+        }),
+      };
+    }
+    if (serialized === undefined) serialized = 'null';
+    if (Buffer.byteLength(serialized, 'utf8') > maxOutputBytes) {
+      return {
+        error: vm.newError({
+          name: 'output_too_large',
+          message: 'tools.checkpoint value exceeded maximum output size (' + maxOutputBytes + ' bytes); the previous checkpoint is kept',
+        }),
+      };
+    }
+    port.postMessage({ type: 'checkpoint', serialized });
+  });
   vm.setProp(toolsObj, 'search', searchFn);
   vm.setProp(toolsObj, 'call', callFn);
   vm.setProp(toolsObj, 'budget', budgetFn);
+  vm.setProp(toolsObj, 'checkpoint', checkpointFn);
   searchFn.dispose();
   callFn.dispose();
   budgetFn.dispose();
+  checkpointFn.dispose();
   vm.setProp(vm.global, 'tools', toolsObj);
   toolsObj.dispose();
 
@@ -437,7 +470,17 @@ interface WorkerErrorMessage {
   truncatedLogs: boolean;
 }
 
-type WorkerMessage = WorkerRpcMessage | WorkerResultMessage | WorkerErrorMessage;
+interface WorkerCheckpointMessage {
+  type: 'checkpoint';
+  /** JSON text of the checkpointed value, already checked against `maxOutputBytes`. */
+  serialized: string;
+}
+
+type WorkerMessage =
+  | WorkerRpcMessage
+  | WorkerResultMessage
+  | WorkerErrorMessage
+  | WorkerCheckpointMessage;
 
 export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
   private activeRuns = 0;
@@ -482,6 +525,8 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
   ): Promise<CodeSandboxRunResult> {
     return new Promise<CodeSandboxRunResult>((resolve, reject) => {
       let settled = false;
+      // Only the latest checkpoint is kept, as JSON text; it is parsed only if the run fails.
+      let latestCheckpoint: string | undefined;
 
       const worker = new Worker(WORKER_SOURCE, {
         eval: true,
@@ -504,19 +549,25 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
         fn();
       };
 
+      // Every failure path goes through here so the checkpoint is attached however the run ends.
+      const fail = (kind: CodeSandboxErrorKind, message: string) => {
+        // The worker produced this text with JSON.stringify, so it always parses.
+        const partial: unknown =
+          latestCheckpoint === undefined ? undefined : JSON.parse(latestCheckpoint);
+        finish(() => reject(new CodeSandboxError(kind, message, { partial })));
+      };
+
       const wallTimer = setTimeout(() => {
-        finish(() =>
-          reject(
-            new CodeSandboxError(
-              'timeout',
-              `Script execution timed out after ${limits.timeoutMs}ms`,
-            ),
-          ),
-        );
+        fail('timeout', `Script execution timed out after ${limits.timeoutMs}ms`);
       }, limits.timeoutMs);
 
       worker.on('message', (msg: WorkerMessage) => {
         if (settled || !msg) return;
+
+        if (msg.type === 'checkpoint') {
+          latestCheckpoint = msg.serialized;
+          return;
+        }
 
         if (msg.type === 'rpc') {
           void (async () => {
@@ -578,31 +629,20 @@ export class QuickJsWorkerSandboxRunner implements CodeSandboxRunner {
         }
 
         if (msg.type === 'error') {
-          finish(() => reject(new CodeSandboxError(msg.kind, msg.message)));
+          fail(msg.kind, msg.message);
         }
       });
 
       worker.on('error', (err) => {
-        finish(() =>
-          reject(
-            new CodeSandboxError(
-              'runtime_error',
-              `Sandbox worker error: ${err instanceof Error ? err.message : String(err)}`,
-            ),
-          ),
+        fail(
+          'runtime_error',
+          `Sandbox worker error: ${err instanceof Error ? err.message : String(err)}`,
         );
       });
 
       worker.on('exit', (exitCode) => {
         if (!settled) {
-          finish(() =>
-            reject(
-              new CodeSandboxError(
-                'runtime_error',
-                `Sandbox worker exited unexpectedly with code ${exitCode}`,
-              ),
-            ),
-          );
+          fail('runtime_error', `Sandbox worker exited unexpectedly with code ${exitCode}`);
         }
       });
     });

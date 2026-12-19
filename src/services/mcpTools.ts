@@ -109,6 +109,7 @@ interface ToolRoutingDependencies {
     retries?: number,
     isolated?: IsolatedClientContext,
     extra?: Pick<ServerContext, 'mcpReq'>,
+    downstream?: Server,
   ): ReturnType<Client['callTool']>;
   withoutHiddenArguments<T>(info: ServerInfo, toolName: string, args: T): T;
   withStagingTools(
@@ -734,6 +735,14 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     let hostedReservation: HostedCreditReservation | null = null;
     let releaseOnDemandToolCall: (() => void) | undefined;
     let clientStateLease: ReturnType<typeof acquireClientState> | undefined;
+    // The session that can be asked questions during this call. Stateless requests have none.
+    const getLiveDownstream = (): Server | undefined =>
+      extra?.mcpReq && !requestContextService.getRequestContext()?.stateless
+        ? getDownstreamServer(sessionId)
+        : undefined;
+    // Code Mode answers no questions, so its calls do not advertise elicitation.
+    const getElicitationTarget = () =>
+      extra?.codeModeSkipCompression ? undefined : getLiveDownstream();
     const getToolStateId = (info: ServerInfo, legacyId: string | undefined): string | undefined => {
       if (!requestContextService.getRequestContext()?.stateless) return legacyId;
       clientStateLease ??= acquireClientState(info, request.params?._meta?.['openai/session']);
@@ -1285,9 +1294,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           const isolated = await getOrCreateIsolatedClient(
             stateId,
             targetServerInfo,
-            extra.mcpReq && !requestContextService.getRequestContext()?.stateless
-              ? getDownstreamServer(sessionId)
-              : undefined,
+            getLiveDownstream(),
           );
           isolatedCtx = {
             sessionId: stateId,
@@ -1320,6 +1327,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           1,
           isolatedCtx,
           extra,
+          getElicitationTarget(),
         );
         await settleHostedIfNeeded({
           success: !result.isError,
@@ -1639,9 +1647,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         const isolated = await getOrCreateIsolatedClient(
           stateId,
           serverInfo,
-          extra.mcpReq && !requestContextService.getRequestContext()?.stateless
-            ? getDownstreamServer(sessionId)
-            : undefined,
+          getLiveDownstream(),
         );
         isolatedCtx = {
           sessionId: stateId,
@@ -1661,6 +1667,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         1,
         isolatedCtx,
         extra,
+        getElicitationTarget(),
       );
       await settleHostedIfNeeded({
         success: !result.isError,

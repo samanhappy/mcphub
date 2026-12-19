@@ -69,13 +69,29 @@ Thương lượng tự động không coi mọi lỗi kết nối là bằng ch�
 
 ## Chuyển tiếp elicitation
 
-Với client cũ, MCPHub chuyển tiếp các request `elicitation/create` dạng form và URL trong các lệnh gọi công cụ khi máy chủ upstream có `perSessionClient: true`. Kết nối cô lập chỉ quảng bá các chế độ mà client downstream của nó đã khai báo; capability `elicitation: {}` rỗng kiểu cũ chỉ có nghĩa là hỗ trợ form. Các phản hồi chấp nhận, từ chối và hủy được trả về upstream nguyên vẹn. Thông báo hoàn tất URL chỉ được gửi đến phiên downstream sở hữu nó. Điều này hoạt động với các lệnh gọi trực tiếp và `call_tool` của Smart Routing.
+MCPHub chuyển tiếp elicitation đến các client cũ trong các lệnh gọi công cụ, gồm cả lệnh gọi trực tiếp và `call_tool` của Smart Routing. Phạm vi có thể chuyển tiếp phụ thuộc vào kết nối upstream:
+
+| Kết nối upstream                                                                | Chế độ được chuyển tiếp | Lệnh gọi đồng thời       |
+| ------------------------------------------------------------------------------- | ----------------------- | ------------------------ |
+| Dùng chung hoặc thông tin xác thực cá nhân/OAuth, đã thương lượng MCP 2026-07-28 | Form                    | Chạy đồng thời           |
+| Cô lập (`perSessionClient: true`)                                               | Form và URL             | Tuần tự trong từng phiên |
+| Dùng chung hoặc thông tin xác thực cá nhân/OAuth, kiểu cũ (gồm cả stdio và SSE)  | Không                   | Chạy đồng thời           |
+
+### Kết nối dùng chung và kết nối cá nhân
+
+Không cần thiết lập gì. Upstream 2026-07-28 đặt câu hỏi ngay trong kết quả của chính lệnh gọi công cụ, nên MCPHub gửi từng câu hỏi đến phiên đã thực hiện lệnh gọi đó, kể cả khi nhiều phiên dùng chung một kết nối upstream. Form elicitation được quảng bá theo từng lệnh gọi công cụ và chỉ khi phiên gọi hỗ trợ nó. Việc khám phá, danh sách, prompt, tài nguyên và handshake cũ không bao giờ quảng bá nó, và một phiên không hỗ trợ form nhận cùng lỗi upstream như trước. Hủy một lệnh gọi chỉ hủy câu hỏi đang chờ của chính lệnh gọi đó.
+
+### Kết nối cô lập
+
+Với `perSessionClient: true`, MCPHub chuyển tiếp các request `elicitation/create` dạng form và URL. Kết nối cô lập chỉ quảng bá các chế độ mà client downstream của nó đã khai báo; capability `elicitation: {}` rỗng kiểu cũ chỉ có nghĩa là hỗ trợ form. Các phản hồi chấp nhận, từ chối và hủy được trả về upstream nguyên vẹn. Thông báo hoàn tất URL chỉ được gửi đến phiên downstream sở hữu nó.
 
 Với máy chủ Streamable HTTP cô lập chấp nhận MCP 2026-07-28, hãy đặt tường minh `protocolNegotiation: "auto"`, hoặc chọn **Tự động** trong **Vận hành & Nâng cao** ở trình chỉnh sửa máy chủ. MCPHub chuyển tiếp `input_required` elicitation của upstream thành `elicitation/create` đến client downstream cũ. SDK thử lại lệnh gọi upstream với phản hồi của client và `requestState` ban đầu. Bỏ trống thiết lập hoặc chọn `"legacy"` để giữ thương lượng kiểu cũ cho các kết nối có bật elicitation.
 
-Các lệnh gọi trên một kết nối upstream có bật elicitation chạy tuần tự trong từng phiên downstream vì các request kiểu cũ không cung cấp định danh lệnh gọi cha có thể mang đi nơi khác. Các phiên khác dùng các kết nối riêng. Việc hủy lệnh gọi, kết thúc phiên hoặc timeout sẽ hủy tương tác đang chờ. Một lỗi request được ném ra sẽ hủy kết nối upstream mà không tự động phát lại lệnh gọi, nên lệnh gọi tiếp theo tạo kết nối mới và mọi trạng thái phiên của upstream phải được dựng lại. Một response công cụ đã hoàn tất có `isError` vẫn được trả về bình thường.
+Các lệnh gọi trên một kết nối cô lập có bật elicitation chạy tuần tự trong từng phiên downstream vì các request kiểu cũ không cung cấp định danh lệnh gọi cha có thể mang đi nơi khác. Các phiên khác dùng các kết nối riêng. Việc hủy lệnh gọi, kết thúc phiên hoặc timeout sẽ hủy tương tác đang chờ. Một lỗi request được ném ra sẽ hủy kết nối upstream mà không tự động phát lại lệnh gọi, nên lệnh gọi tiếp theo tạo kết nối mới và mọi trạng thái phiên của upstream phải được dựng lại. Một response công cụ đã hoàn tất có `isError` vẫn được trả về bình thường.
 
-Việc chuyển tiếp elicitation chỉ giới hạn ở các lệnh gọi công cụ downstream kiểu cũ trên các kết nối upstream cô lập. Các kết nối upstream dùng chung, runtime thông tin xác thực cá nhân/OAuth, các thao tác prompt và tài nguyên, cùng các lệnh gọi downstream hiện đại nằm ngoài phạm vi này. `X-MCPHub-State-Id` chỉ cung cấp việc đối chiếu trạng thái.
+### Giới hạn
+
+Việc chuyển tiếp elicitation chỉ giới hạn ở các lệnh gọi công cụ từ phiên downstream kiểu cũ. Các thao tác prompt và tài nguyên, script Code Mode, cùng các lệnh gọi downstream hiện đại nằm ngoài phạm vi này; điều đó bao gồm thông tin xác thực theo request, vốn chỉ được cấp cho các request hiện đại. `X-MCPHub-State-Id` chỉ cung cấp việc đối chiếu trạng thái.
 
 Form elicitation dùng cho dữ liệu có cấu trúc thông thường. Mật khẩu, API key và access token phải dùng chế độ URL, với dữ liệu nhạy cảm được thu thập trên trang của dịch vụ upstream thay vì trong một form MCP. MCPHub không thêm hộp thoại nhập liệu trên bảng điều khiển; client MCP đã kết nối cung cấp giao diện tương tác.
 

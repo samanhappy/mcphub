@@ -610,6 +610,81 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(Date.now() - startedAt).toBeLessThan(5_000);
   });
 
+  it('returns the latest checkpoint as partial alongside toolCalls when the run times out', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 1_000 }));
+    const neverSettles = new Promise<never>(() => {});
+
+    const res = await handleExecuteCodeRequest(
+      {
+        // The hung call hits its per-call deadline (caught), then the script awaits a promise
+        // that never settles, so the run ends on the wall clock and the worker is terminated.
+        code: `
+          const first = await tools.call("demo-echo", {});
+          tools.checkpoint({ first });
+          await tools.call("demo-hang", {}).catch(() => {});
+          await new Promise(() => {});
+          return "unreachable";
+        `,
+        readOnly: false,
+      },
+      {
+        searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+        callTool: async (name) =>
+          name === 'demo-hang'
+            ? neverSettles
+            : { content: [{ type: 'text', text: '{"ok":true}' }] },
+        resolveToolMetadata: async () => undefined,
+      },
+    );
+
+    expect(res.isError).toBe(true);
+    const body = JSON.parse(res.content[0].text);
+    expect(body.error.kind).toBe('timeout');
+    expect(body.partial).toEqual({ first: { ok: true } });
+    expect(body.toolCalls).toHaveLength(2);
+    expect(body.toolCalls[0]).toMatchObject({ name: 'demo-echo', ok: true });
+    expect(body.toolCalls[1]).toMatchObject({ name: 'demo-hang', ok: false });
+  });
+
+  it('omits partial from error payloads without a checkpoint and from successful results', async () => {
+    mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+    const deps = {
+      searchTools: async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] }),
+      callTool: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+      resolveToolMetadata: async () => undefined,
+    };
+
+    const failed = await handleExecuteCodeRequest(
+      { code: 'throw new Error("boom");', readOnly: false },
+      deps,
+    );
+    expect(failed.isError).toBe(true);
+    expect(JSON.parse(failed.content[0].text)).toEqual({
+      error: { kind: 'runtime_error', message: 'boom' },
+      toolCalls: [],
+    });
+
+    const succeeded = await handleExecuteCodeRequest(
+      { code: 'tools.checkpoint("partial"); return "final";', readOnly: false },
+      deps,
+    );
+    expect(succeeded.isError).toBeFalsy();
+    const body = JSON.parse(succeeded.content[0].text);
+    expect(body.value).toBe('final');
+    expect(body).not.toHaveProperty('partial');
+  });
+
+  it('documents the error payload and tools.checkpoint in both tool descriptions', () => {
+    const { codeMode } = enabledSmartRoutingConfig();
+    const tools = buildCodeModeMetaTools(codeMode, 'all available servers', 'github');
+    expect(tools.map((t) => t.name)).toEqual(['execute_code', 'execute_code_read']);
+    for (const tool of tools) {
+      expect(tool.description).toContain('{ error: { kind, message }, toolCalls, partial? }');
+      expect(tool.description).toContain('tools.checkpoint(value)');
+      expect(tool.inputSchema.properties.code.description).toContain('tools.checkpoint(value)');
+    }
+  });
+
   it('clamps a per-call timeout to the remaining wall-clock budget', async () => {
     mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 2_000 }));
     const neverSettles = new Promise<never>(() => {});

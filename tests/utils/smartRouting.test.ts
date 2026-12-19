@@ -356,16 +356,16 @@ describe('smartRouting config resolution', () => {
         codeMode: {
           enabled: false,
           readOnlyVariantEnabled: true,
-          timeoutMs: 30000,
+          timeoutMs: 55000,
           cpuTimeoutMs: 5000,
           memoryLimitMb: 32,
-          maxToolCalls: 20,
+          maxToolCalls: 50,
           maxSearchCalls: 10,
           maxSourceBytes: 32768,
           maxLogBytes: 16384,
           maxToolResultBytes: 524288,
           maxOutputBytes: 65536,
-          maxConcurrentRuns: 4,
+          maxConcurrentRuns: 8,
         },
         envOverriddenFields: [],
       });
@@ -552,7 +552,7 @@ describe('smartRouting config resolution', () => {
         process.env.SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS = '25';
         const config = await getSmartRoutingConfig();
         expect(config.codeMode.maxSearchCalls).toBe(25);
-        expect(config.codeMode.maxToolCalls).toBe(20);
+        expect(config.codeMode.maxToolCalls).toBe(50);
         expect(config.envOverriddenFields).toContainEqual({
           field: 'codeMode.maxSearchCalls',
           envVar: 'SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS',

@@ -129,6 +129,7 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
                 type="text"
                 id="username"
                 name="username"
+                autoComplete="off"
                 value={formData.username}
                 onChange={handleInputChange}
                 placeholder={t('users.usernamePlaceholder')}
@@ -160,6 +161,7 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
               </label>
               <input
                 type="password"
+                autoComplete="new-password"
                 id="password"
                 name="password"
                 value={formData.password}

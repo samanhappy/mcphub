@@ -30,10 +30,12 @@ import { Card, Cards } from 'mintlify';
 
 ### Get All Logs
 
-Retrieves all stored logs.
+Retrieves all stored logs, or the logs of one upstream server.
 
 - **Endpoint**: `/api/logs`
 - **Method**: `GET`
+- **Query Parameters**:
+  - `server` (optional): Only return entries written for this upstream server, such as its connection attempts, reconnects, tool calls, `stdio` stderr lines and embedding sync. These come from a per-server history of the latest `MCPHUB_SERVER_LOG_LIMIT` entries (default `100`), so a busy server does not push them out. The history is dropped when the server is removed. Without it, all logs are returned as before. A repeated or empty `server` parameter returns `400`.
 - **Success Response**:
   ```json
   {
@@ -45,10 +47,20 @@ Retrieves all stored logs.
         "source": "main",
         "message": "Server started successfully.",
         "processId": "12345"
+      },
+      {
+        "timestamp": 1698400801000,
+        "type": "info",
+        "source": "main",
+        "message": "Successfully connected client for server: github",
+        "processId": "12345",
+        "serverName": "github"
       }
     ]
   }
   ```
+
+  `serverName` is present only on entries written for an upstream server.
 
 ---
 
@@ -74,6 +86,8 @@ Streams logs in real-time using Server-Sent Events (SSE). The connection will re
 
 - **Endpoint**: `/api/logs/stream`
 - **Method**: `GET`
+- **Query Parameters**:
+  - `server` (optional): Only stream entries and embedding sync progress for this upstream server. The `initial` event then carries that server's history, as returned by `GET /api/logs?server=<name>`.
 - **Response Format**: The stream sends events with a `data` field containing a JSON object. The first event has `type: 'initial'` and contains all historical logs. Subsequent events have `type: 'log'` and contain a single new log entry.
 
 - **Example Event**:
