@@ -456,4 +456,43 @@ describe('OpenAPIClient - binary response handling (#1877)', () => {
       ],
     });
   });
+
+  test('stops status-schema lookup at matching 200 declaration instead of falling through to default', async () => {
+    const requestMock = jest.fn().mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: Buffer.from(JSON.stringify({ ok: true }), 'utf8'),
+    });
+    const client = createClient(
+      [
+        {
+          name: 'get_status',
+          description: 'Returns JSON on 200, binary on default',
+          inputSchema: { type: 'object', properties: {}, required: [] },
+          operationId: 'get_status',
+          method: 'get',
+          path: '/status',
+          responses: {
+            '200': {
+              description: 'OK',
+              content: {
+                'application/json': { schema: { type: 'object' } },
+              },
+            },
+            default: {
+              description: 'Fallback binary',
+              content: {
+                'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
+              },
+            },
+          },
+        },
+      ],
+      requestMock,
+    );
+
+    const result = await client.callTool('get_status', {});
+    expect(isOpenAPIBinaryResponse(result)).toBe(false);
+    expect(result).toEqual({ ok: true });
+  });
 });

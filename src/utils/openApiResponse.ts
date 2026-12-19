@@ -241,8 +241,12 @@ function findDeclaredBinaryMediaType(
 
   for (const key of candidateKeys) {
     const responseObj = responses[key];
-    if (!responseObj || '$ref' in responseObj || !responseObj.content) {
+    if (!responseObj || '$ref' in responseObj) {
       continue;
+    }
+    if (!responseObj.content) {
+      // Matched the applicable status declaration, and it declares no content.
+      return undefined;
     }
     let binaryMime: string | undefined;
     let hasTextOrJson = false;
@@ -263,9 +267,9 @@ function findDeclaredBinaryMediaType(
       }
     }
 
-    if (binaryMime) {
-      return { mimeType: binaryMime, onlyBinary: !hasTextOrJson };
-    }
+    // Stop at the first matching status declaration (e.g. `200` takes precedence
+    // over `2XX` and `default`) instead of falling through to `default`.
+    return binaryMime ? { mimeType: binaryMime, onlyBinary: !hasTextOrJson } : undefined;
   }
 
   return undefined;
