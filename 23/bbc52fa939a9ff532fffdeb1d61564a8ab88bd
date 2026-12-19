@@ -1,0 +1,14 @@
+docs/agents/git-and-contribution.md
+  h_18676a549cd52a 24-30,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "23bbc52fa939a9ff532fffdeb1d61564a8ab88bd",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
