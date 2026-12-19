@@ -3,6 +3,8 @@ import { buildPluginArchive } from '../archive.js';
 import { buildClaudePlugin } from '../formats/claude.js';
 import { buildPluginSnapshots } from '../snapshot.js';
 
+// Claude Code limits the total uncompressed content to 50 times the ZIP size.
+const maxCompressionRatio = 50;
 const marketplacePath = '/plugins/claude';
 export const marketplaceRoutes = (prefix: string) => [
   prefix + marketplacePath + '/marketplace.json',
@@ -34,7 +36,7 @@ export function buildMarketplace(
   const plugins = [];
   for (const snapshot of buildPluginSnapshots(groups, base)) {
     const { metadata, files } = buildClaudePlugin(snapshot, header);
-    const { zip, sha256 } = buildPluginArchive(files);
+    const { zip, sha256 } = buildPluginArchive(files, maxCompressionRatio);
     if (download) return download === sha256 ? zip : undefined;
     plugins.push({
       ...metadata,

@@ -21,6 +21,7 @@ import {
   getSystemConfigDao,
   getUserDao,
 } from '../../src/dao/DaoFactory.js';
+import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { toStoredToken } from '../../src/utils/bearerKeyToken.js';
 import type { BearerKey, IGroup } from '../../src/types/index.js';
 
@@ -33,7 +34,7 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 jest.mock('../../src/utils/bearerKeyUsage.js', () => ({ scheduleBearerKeyUsage: jest.fn() }));
 
 const app = express();
-app.get(marketplaceRoutes('/hub'), claudeMarketplace);
+app.get(marketplaceRoutes('/hub'), mcpConnectionRateLimiter, claudeMarketplace);
 const index = '/hub/plugins/claude/marketplace.json';
 const id = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
@@ -160,6 +161,25 @@ it('pins repeatable archives and stops serving the previous snapshot after unpub
   await get(url).expect(404);
   expect((await get()).body.plugins[0].version).not.toBe(version);
 });
+it('keeps highly compressible Skills within the Claude archive ratio limit', async () => {
+  const bytes = Buffer.alloc(1024 * 1024);
+  const { skill } = saveSkillSnapshot(
+    buildSkillSnapshot('fixture', { type: 'directory', name: 'fixture' }, [
+      { path: 'SKILL.md', bytes: Buffer.from('---\nname: fixture\ndescription: Test\n---\nHello') },
+      { path: 'data.bin', bytes },
+    ]),
+  );
+  updateSkillPublication(skill.id, { enabled: true, global: false, groupIds: [id] });
+  const { body } = await get().expect(200);
+  const { source } = body.plugins[0];
+  const zip = (await get(new URL(source.url).pathname).responseType('blob').expect(200)).body;
+  const archive = new AdmZip(zip);
+  const total = archive.getEntries().reduce((sum, entry) => sum + entry.header.size, 0);
+  expect(total).toBeLessThanOrEqual(zip.length * 50);
+  expect(archive.readFile('skills/fixture/data.bin')?.equals(bytes)).toBe(true);
+  expect(createHash('sha256').update(zip).digest('hex')).toBe(source.sha256);
+});
+
 it('respects off delivery', async () => {
   publish('demo', id);
   (getGroupDao as jest.Mock).mockReturnValue({

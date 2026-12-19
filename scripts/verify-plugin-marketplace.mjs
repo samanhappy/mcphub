@@ -122,7 +122,8 @@ try {
   run('codex', 'plugin', 'marketplace', 'add', codexMarket);
   run('codex', 'plugin', 'add', plugin);
   verify(join(root, 'codex/plugins/cache', catalog, name, '1.0.0'));
-  assert.ok(run('codex', 'mcp', 'list').includes(endpoint));
+  const servers = JSON.parse(run('codex', 'mcp', 'list', '--json'));
+  assert.ok(servers.some((server) => server.transport.url === endpoint));
   console.log('Verified Claude Code local install/update and Codex local install/MCP discovery.');
 } finally {
   rmSync(root, { recursive: true, force: true });
