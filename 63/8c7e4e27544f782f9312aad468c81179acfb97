@@ -1,0 +1,19 @@
+.agents/skills/polish-release/SKILL.md
+  s_352a9c5418d032::t_9df8d627abdf62 61-62,64,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "638c7e4e27544f782f9312aad468c81179acfb97",
+  "prompts": {},
+  "sessions": {
+    "s_352a9c5418d032": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28ebd-e3db-7703-8eef-3d348b81aac6",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
