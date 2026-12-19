@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "battle-training": {
+      "type": "streamable-http",
+      "url": "https://api.battle.training/mcp",
+      "headers": {
+        "Accept": "application/json, text/event-stream"
+      },
+      "enabled": true
+    }
+  }
+}
