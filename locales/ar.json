@@ -672,7 +672,11 @@
     "reset": "إعادة التعيين"
   },
   "clientConfig": {
-    "marketplace": "بديل: ادمج الإعدادات في ~/.claude/settings.json بمفتاح المجموعة واضبط MCPHUB_TOKEN لـ MCP.",
+    "marketplaceButton": "سوق الإضافات",
+    "marketplaceTitle": "سوق الإضافات الخاص",
+    "marketplaceUrl": "اضبط عنوان URL الأساسي على عنوان HTTPS يمكن الوصول إليه خارج localhost.",
+    "marketplaceAdmin": "اطلب من المسؤول تحديث هذه الإعدادات.",
+    "marketplace": "ادمج الإعدادات في ~/.claude/settings.json بمفتاح المجموعة واضبط MCPHUB_TOKEN لـ MCP.",
     "title": "نسخ تكوين MCP",
     "description": "اختر العميل لنسخ تكوين جاهز للصق لـ {{name}}.",
     "menuItem": "نسخ تكوين MCP",

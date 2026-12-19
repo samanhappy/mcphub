@@ -58,6 +58,8 @@
  * - ZCode MCP docs: https://zcode.z.ai/en/docs/mcp-services
  */
 
+import { marketplaceBase } from '../../../src/utils/marketplaceBase.js';
+
 export type ClientSnippetId =
   | 'generic-mcp-servers'
   | 'generic-http'
@@ -106,7 +108,7 @@ export const CLIENT_SNIPPET_PRESETS: readonly ClientSnippetPreset[] = [
 
 export interface ClientSnippetTarget {
   name: string;
-  marketplace?: { baseUrl: string; groupId: string; header: string };
+  marketplace?: { baseUrl: string; groupId: string; header: string; bearerEnabled: boolean };
   /** Stored transport type; `sse` is called out so clients do not misdial it as http. */
   type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   /** HTTP targets carry a URL (and usually an Authorization header). */
@@ -118,6 +120,9 @@ export interface ClientSnippetTarget {
   env?: Record<string, string>;
   description?: string;
 }
+
+export const isMarketplaceGroup = (id: string) =>
+  /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
 
 export interface ClientSnippetBlock {
   kind: 'config' | 'command' | 'marketplace' | 'install';
@@ -527,25 +532,25 @@ export const buildClientSnippetBlocks = (
     }
   }
 
-  const market = target.marketplace;
-  if (
-    id === 'claude-code' &&
-    market &&
-    /^https:\/\/[^?#@$]+$/.test(market.baseUrl) &&
-    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(market.groupId)
-  ) {
-    const source = {
-      source: 'url',
-      url: market.baseUrl + '/plugins/claude/marketplace.json',
-      headers: { [market.header || 'Authorization']: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
-    };
-    blocks.push(
-      {
-        kind: 'marketplace',
-        text: JSON.stringify({ extraKnownMarketplaces: { mcphub: { source } } }, null, 2),
-      },
-      { kind: 'install', text: `claude plugin install group-${market.groupId}@mcphub` },
-    );
-  }
   return blocks;
 };
+
+export function buildMarketplaceBlocks(
+  market: NonNullable<ClientSnippetTarget['marketplace']>,
+): ClientSnippetBlock[] {
+  const baseUrl = marketplaceBase(market.baseUrl);
+  if (!isMarketplaceGroup(market.groupId) || !baseUrl || !market.bearerEnabled) return [];
+
+  const source = {
+    source: 'url',
+    url: baseUrl + '/plugins/claude/marketplace.json',
+    headers: { [market.header || 'Authorization']: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
+  };
+  return [
+    {
+      kind: 'marketplace',
+      text: JSON.stringify({ extraKnownMarketplaces: { mcphub: { source } } }, null, 2),
+    },
+    { kind: 'install', text: `claude plugin install group-${market.groupId}@mcphub` },
+  ];
+}

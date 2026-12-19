@@ -2,6 +2,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useState, useRef, useEffect, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Store,
   Edit3,
   Trash2,
   Copy,
@@ -16,7 +17,11 @@ import {
 import { Group, Server, IGroupServerConfig, GroupCost } from '@/types';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
-import { ACCESS_TOKEN_PLACEHOLDER, type ClientSnippetTarget } from '@/utils/mcpClientSnippets';
+import {
+  ACCESS_TOKEN_PLACEHOLDER,
+  isMarketplaceGroup,
+  type ClientSnippetTarget,
+} from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
@@ -357,9 +362,6 @@ const GroupCard = ({
                     setClientConfigTarget({
                       name: group.name,
                       url: clientConfigEndpoint,
-                      marketplace: routingConfig.enableBearerAuth
-                        ? { baseUrl, groupId: group.id, header: routingConfig.bearerAuthHeaderName }
-                        : undefined,
                       headers: { Authorization: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
                     });
                   }}
@@ -555,19 +557,42 @@ const GroupCard = ({
             </div>
           )}
         </div>
-        {canManage && (
-          <button
-            className="hub-btn ghost sm ml-auto shrink-0"
-            style={{ color: 'var(--hub-ink-3)' }}
-            onClick={(event) => {
-              event.currentTarget.focus();
-              onEdit(group, 'servers');
-            }}
-          >
-            {t('groups.configure')}
-            <ChevronDown size={11} style={{ transform: 'rotate(-90deg)' }} />
-          </button>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {isMarketplaceGroup(group.id) && (
+            <button
+              type="button"
+              className="hub-btn sm"
+              aria-haspopup="dialog"
+              onClick={() =>
+                setClientConfigTarget({
+                  name: group.name,
+                  marketplace: {
+                    baseUrl,
+                    groupId: group.id,
+                    header: routingConfig.bearerAuthHeaderName,
+                    bearerEnabled: routingConfig.enableBearerAuth,
+                  },
+                })
+              }
+            >
+              <Store size={13} aria-hidden="true" />
+              {t('clientConfig.marketplaceButton')}
+            </button>
+          )}
+          {canManage && (
+            <button
+              className="hub-btn ghost sm shrink-0"
+              style={{ color: 'var(--hub-ink-3)' }}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                onEdit(group, 'servers');
+              }}
+            >
+              {t('groups.configure')}
+              <ChevronDown size={11} style={{ transform: 'rotate(-90deg)' }} />
+            </button>
+          )}
+        </div>
       </div>
 
       <CopyClientConfigDialog

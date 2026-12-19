@@ -83,7 +83,7 @@ Both the manifest and its SHA-256 digests describe the original UTF-8 or binary 
 On a single self-hosted instance, enable Bearer authentication and set **Install base URL** (`install.baseUrl` or `INSTALL_BASE_URL`) to the HTTPS URL reachable by Claude Code, including any base path. Loopback URLs cannot serve Claude Code plugin archives. Use a recent Claude Code release with [authenticated archive support](https://code.claude.com/docs/en/plugins/host-marketplace).
 
 1. Create a personal Bearer key scoped to the desired groups. The catalog requires both key access and current group visibility. System keys see only explicitly public groups. Server-only and exclusion keys cannot use this endpoint.
-2. Open the group's **Copy MCP config → Claude Code** dialog. Merge the marketplace example into your private `~/.claude/settings.json`, replacing the placeholder with your key. Keep it out of project files and source control. The configured header authenticates both the catalog and same-origin archive downloads.
+2. Open the group's **Marketplace** dialog. Merge the marketplace example into your private `~/.claude/settings.json`, replacing the placeholder with your key. Keep it out of project files and source control. The configured header authenticates both the catalog and same-origin archive downloads.
 3. Set `MCPHUB_TOKEN` in Claude Code's environment for runtime MCP requests. Restart Claude Code, then run the generated install command. Skip the separate MCP setup if you install the plugin.
 
 ```json

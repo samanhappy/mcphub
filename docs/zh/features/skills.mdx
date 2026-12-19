@@ -83,7 +83,7 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 自托管单实例需开启 Bearer 认证，并将安装基址（`install.baseUrl` 或 `INSTALL_BASE_URL`）设为 Claude Code 可访问的 HTTPS 地址，包含部署子路径。Claude Code 不允许从回环地址下载插件。请使用支持[私有压缩包认证](https://code.claude.com/docs/en/plugins/host-marketplace)的版本。
 
 1. 创建仅授权目标分组的个人密钥。市场会同时检查密钥范围和用户当前的分组可见性。系统密钥仅能查看明确公开的分组。仅限服务器的密钥及排除型密钥不可用。
-2. 打开分组的「复制 MCP 配置 → Claude Code」，把市场示例合并到个人 `~/.claude/settings.json`，将占位符替换为密钥。不要写入项目配置或提交到仓库。同源的市场索引和 ZIP 下载共用认证头。
+2. 打开分组的「插件市场」，把市场示例合并到个人 `~/.claude/settings.json`，将占位符替换为密钥。不要写入项目配置或提交到仓库。同源的市场索引和 ZIP 下载共用认证头。
 3. 为 Claude Code 进程设置环境变量 `MCPHUB_TOKEN`，供运行时访问 MCP。重启客户端，执行页面生成的安装命令。安装插件后无需重复添加同一 MCP 服务。
 
 默认市场索引为 `https://hub.example.com/plugins/claude/marketplace.json`。将下方 `GROUP_UUID` 换成分组 ID。后续更新时执行最后两条命令并重启客户端。

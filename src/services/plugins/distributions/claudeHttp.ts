@@ -11,20 +11,7 @@ export const marketplaceRoutes = (prefix: string) => [
   prefix + marketplacePath + '/:id/:digest.zip',
 ];
 
-export function marketplaceBase(raw?: string) {
-  if (!raw || /[?#$]/.test(raw) || !URL.canParse(raw)) return;
-  const url = new URL(raw);
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    /^(?:127\.|169\.254\.|localhost\.?$|\[::1\]$|\[fe[89ab]|metadata\.google\.internal\.?$)/i.test(
-      url.hostname,
-    )
-  )
-    return;
-  return url.href.replace(/\/+$/, '');
-}
+export { marketplaceBase } from '../../../utils/marketplaceBase.js';
 
 // Build the index and the download from the same inputs. Never persist a caller's archive.
 export function buildMarketplace(

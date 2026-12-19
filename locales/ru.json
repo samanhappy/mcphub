@@ -1563,7 +1563,11 @@
     "documentationLink": "Документация"
   },
   "clientConfig": {
-    "marketplace": "Другой вариант: добавьте в ~/.claude/settings.json ключ группы и задайте MCPHUB_TOKEN для MCP.",
+    "marketplaceButton": "Каталог плагинов",
+    "marketplaceTitle": "Частный каталог плагинов",
+    "marketplaceUrl": "Укажите доступный базовый URL с HTTPS вместо localhost.",
+    "marketplaceAdmin": "Попросите администратора изменить эти настройки.",
+    "marketplace": "Добавьте в ~/.claude/settings.json ключ группы и задайте MCPHUB_TOKEN для MCP.",
     "title": "Скопировать конфигурацию MCP",
     "description": "Выберите клиент, чтобы скопировать готовую конфигурацию для {{name}}.",
     "menuItem": "Скопировать конфигурацию MCP",

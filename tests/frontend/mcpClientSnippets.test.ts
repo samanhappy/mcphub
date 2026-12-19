@@ -1,5 +1,7 @@
 import {
   buildClientSnippetBlocks,
+  buildMarketplaceBlocks,
+  isMarketplaceGroup,
   CLIENT_SNIPPET_PRESETS,
   DEFAULT_CLIENT_SNIPPET_ID,
   toClientSnippetTarget,
@@ -778,15 +780,41 @@ it('offers a private Claude marketplace only for HTTPS groups and uses placehold
   const groupId = '11111111-1111-4111-8111-111111111111';
   const target = {
     ...httpTarget,
-    marketplace: { baseUrl: 'https://hub.example/hub', groupId, header: 'X-Hub' },
+    marketplace: {
+      baseUrl: 'https://hub.example/hub',
+      groupId,
+      header: 'X-Hub',
+      bearerEnabled: true,
+    },
   };
-  const blocks = buildClientSnippetBlocks('claude-code', target);
-  expect(JSON.parse(blocks[2].text).extraKnownMarketplaces.mcphub.source).toEqual({
+  expect(buildClientSnippetBlocks('claude-code', httpTarget).map((b) => b.kind)).toEqual([
+    'config',
+    'command',
+  ]);
+  expect(isMarketplaceGroup(groupId)).toBe(true);
+  const blocks = buildMarketplaceBlocks(target.marketplace);
+  expect(blocks.map((b) => b.kind)).toEqual(['marketplace', 'install']);
+  expect(JSON.parse(blocks[0].text).extraKnownMarketplaces.mcphub.source).toEqual({
     source: 'url',
     url: 'https://hub.example/hub/plugins/claude/marketplace.json',
     headers: { 'X-Hub': 'Bearer <your-access-token>' },
   });
-  expect(blocks[3].text).toBe('claude plugin install group-' + groupId + '@mcphub');
-  target.marketplace.baseUrl = 'http://localhost:3000';
-  expect(buildClientSnippetBlocks('claude-code', target)).toHaveLength(2);
+  expect(blocks[1].text).toBe('claude plugin install group-' + groupId + '@mcphub');
+  target.marketplace.bearerEnabled = false;
+  expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
+  target.marketplace.bearerEnabled = true;
+  for (const baseUrl of [
+    'http://localhost:3000',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://[::1]',
+    'invalid',
+  ]) {
+    target.marketplace.baseUrl = baseUrl;
+    expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
+  }
+  target.marketplace.baseUrl = 'https://hub.example';
+  target.marketplace.groupId = 'invalid';
+  expect(isMarketplaceGroup('invalid')).toBe(false);
+  expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
 });

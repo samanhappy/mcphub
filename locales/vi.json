@@ -662,7 +662,11 @@
     "reset": "Đặt lại"
   },
   "clientConfig": {
-    "marketplace": "Cách khác: hợp nhất vào ~/.claude/settings.json với khóa nhóm và đặt MCPHUB_TOKEN cho MCP.",
+    "marketplaceButton": "Kho plugin",
+    "marketplaceTitle": "Kho plugin riêng tư",
+    "marketplaceUrl": "Đặt URL cơ sở thành địa chỉ HTTPS có thể truy cập được ngoài localhost.",
+    "marketplaceAdmin": "Nhờ quản trị viên cập nhật các cài đặt này.",
+    "marketplace": "Hợp nhất vào ~/.claude/settings.json với khóa nhóm và đặt MCPHUB_TOKEN cho MCP.",
     "title": "Sao chép cấu hình MCP",
     "description": "Chọn client của bạn để sao chép cấu hình sẵn sàng dán cho {{name}}.",
     "menuItem": "Sao chép cấu hình MCP",

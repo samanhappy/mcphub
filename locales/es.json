@@ -662,7 +662,11 @@
     "reset": "Restablecer"
   },
   "clientConfig": {
-    "marketplace": "Alternativa: integra en ~/.claude/settings.json una clave de grupo y define MCPHUB_TOKEN para MCP.",
+    "marketplaceButton": "Mercado de plugins",
+    "marketplaceTitle": "Mercado privado de plugins",
+    "marketplaceUrl": "Configura una URL base HTTPS accesible que no sea localhost.",
+    "marketplaceAdmin": "Pide a un administrador que actualice estos ajustes.",
+    "marketplace": "Integra en ~/.claude/settings.json una clave de grupo y define MCPHUB_TOKEN para MCP.",
     "title": "Copiar configuración MCP",
     "description": "Elige tu cliente para copiar una configuración de {{name}} lista para pegar.",
     "menuItem": "Copiar config. MCP",

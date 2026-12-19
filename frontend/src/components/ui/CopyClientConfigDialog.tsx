@@ -1,15 +1,55 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
+import { usePermissionCheck } from '@/components/PermissionChecker';
+import { PERMISSIONS } from '@/constants/permissions';
 import { Check, Copy, X } from 'lucide-react';
 import {
   buildClientSnippetBlocks,
+  buildMarketplaceBlocks,
   CLIENT_SNIPPET_PRESETS,
   DEFAULT_CLIENT_SNIPPET_ID,
   type ClientSnippetId,
   type ClientSnippetTarget,
 } from '@/utils/mcpClientSnippets';
+import { marketplaceBase } from '../../../../src/utils/marketplaceBase';
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
+
+function MarketplaceSetup({ needsUrl, needsAuth }: { needsUrl: boolean; needsAuth: boolean }) {
+  const { t } = useTranslation();
+  const { auth } = useAuth();
+  const canEditUrl = usePermissionCheck(PERMISSIONS.SETTINGS_INSTALL_CONFIG);
+  const canEditAuth = auth.user?.isAdmin === true;
+  return (
+    <section className="rounded-md border border-[var(--hub-line)] p-3 text-[12px] space-y-1.5">
+      {needsUrl && (
+        <p>
+          {t('clientConfig.marketplaceUrl')}{' '}
+          {canEditUrl && (
+            <Link className="underline" to="/settings?category=environment&section=install-config">
+              {t('settings.installConfig')}
+            </Link>
+          )}
+        </p>
+      )}
+      {needsAuth && (
+        <p>
+          {t('settings.enableBearerAuth')}{' '}
+          {canEditAuth && (
+            <Link className="underline" to="/settings?category=access&section=bearer-keys">
+              {t('settings.bearerKeysSectionTitle')}
+            </Link>
+          )}
+        </p>
+      )}
+      {((needsUrl && !canEditUrl) || (needsAuth && !canEditAuth)) && (
+        <p className="text-[var(--hub-ink-3)]">{t('clientConfig.marketplaceAdmin')}</p>
+      )}
+    </section>
+  );
+}
 
 interface CopyClientConfigDialogProps {
   isOpen: boolean;
@@ -62,11 +102,13 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
 
   const blocks = useMemo(
     () =>
-      target
-        ? buildClientSnippetBlocks(activeId, target, {
-            tokenPromptDescription: t('clientConfig.tokenPrompt'),
-          })
-        : [],
+      target?.marketplace
+        ? buildMarketplaceBlocks(target.marketplace)
+        : target
+          ? buildClientSnippetBlocks(activeId, target, {
+              tokenPromptDescription: t('clientConfig.tokenPrompt'),
+            })
+          : [],
     [activeId, target, t],
   );
 
@@ -74,6 +116,10 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
     return null;
   }
 
+  const market = target.marketplace;
+  const title = market
+    ? `Claude Code · ${t('clientConfig.marketplaceTitle')}`
+    : t('clientConfig.title');
   const handleCopy = async (key: string, value: string) => {
     const ok = await copyText(value);
     if (!ok) {
@@ -95,10 +141,10 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="hub-card w-full max-w-2xl"
+        className="hub-card w-full max-w-2xl max-h-full overflow-y-auto"
         role="dialog"
         aria-modal="true"
-        aria-label={t('clientConfig.title')}
+        aria-label={title}
       >
         <div
           className="flex items-start justify-between gap-3 px-4 py-3"
@@ -106,10 +152,10 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
         >
           <div className="min-w-0">
             <div className="text-[14px] font-medium" style={{ color: 'var(--hub-ink)' }}>
-              {t('clientConfig.title')}
+              {title}
             </div>
             <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-3)' }}>
-              {t('clientConfig.description', { name: target.name })}
+              {market ? target.name : t('clientConfig.description', { name: target.name })}
             </div>
           </div>
           <button className="hub-icon-btn sm" onClick={onClose} aria-label={t('app.closeButton')}>
@@ -122,13 +168,9 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
             clickable tabs would only suggest the dialog is broken. The tab strip
             and its per-client hint are therefore hidden and only the explanation
             below is shown. */}
-        {blocks.length > 0 && (
+        {!market && blocks.length > 0 && (
           <div className="px-4 pt-3">
-            <div
-              className="flex flex-wrap gap-1"
-              role="tablist"
-              aria-label={t('clientConfig.title')}
-            >
+            <div className="flex flex-wrap gap-1" role="tablist" aria-label={title}>
               {CLIENT_SNIPPET_PRESETS.map((preset) => {
                 const active = preset.id === activeId;
                 return (
@@ -157,7 +199,12 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
         )}
 
         <div className="px-4 pb-4 pt-2 space-y-3 max-h-[60vh] overflow-auto">
-          {blocks.length === 0 ? (
+          {market && blocks.length === 0 ? (
+            <MarketplaceSetup
+              needsUrl={!marketplaceBase(market.baseUrl)}
+              needsAuth={!market.bearerEnabled}
+            />
+          ) : blocks.length === 0 ? (
             // OpenAPI-backed servers have no client-side transport to copy.
             <p className="text-[12px]" style={{ color: 'var(--hub-ink-3)' }}>
               {t('clientConfig.noTransport')}
@@ -180,11 +227,12 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
                                 : 'clientConfig.configBlock',
                             )}
                     </span>
-                    <button
-                      className="hub-btn sm"
-                      onClick={() => void handleCopy(key, block.text)}
-                    >
-                      {copied ? <Check size={12} className="text-[var(--hub-ok)]" /> : <Copy size={12} />}
+                    <button className="hub-btn sm" onClick={() => void handleCopy(key, block.text)}>
+                      {copied ? (
+                        <Check size={12} className="text-[var(--hub-ok)]" />
+                      ) : (
+                        <Copy size={12} />
+                      )}
                       {copied ? t('clientConfig.copied') : t('common.copy')}
                     </button>
                   </div>

@@ -64,7 +64,7 @@ Cả manifest lẫn các digest SHA-256 của nó đều mô tả byte gốc c�
 Trên một máy chủ tự lưu trữ, bật xác thực Bearer và đặt `install.baseUrl` hoặc `INSTALL_BASE_URL` thành URL HTTPS mà Claude Code truy cập được, bao gồm đường dẫn cơ sở. Claude Code không tải ZIP từ địa chỉ loopback.
 
 1. Tạo khóa cá nhân giới hạn cho các nhóm cần dùng. Kho kiểm tra cả phạm vi khóa lẫn quyền xem nhóm hiện tại. Khóa hệ thống chỉ thấy nhóm công khai. Khóa chỉ cấp quyền máy chủ và khóa loại trừ không được hỗ trợ.
-2. Trong nhóm, chọn sao chép cấu hình MCP → Claude Code. Hợp nhất cấu hình kho vào `~/.claude/settings.json` cá nhân và thay giá trị mẫu bằng khóa. Không lưu khóa trong dự án. Danh mục `/plugins/claude/marketplace.json` và ZIP cùng nguồn dùng chung tiêu đề xác thực.
+2. Trong nhóm, chọn **Kho plugin**. Hợp nhất cấu hình kho vào `~/.claude/settings.json` cá nhân và thay giá trị mẫu bằng khóa. Không lưu khóa trong dự án. Danh mục `/plugins/claude/marketplace.json` và ZIP cùng nguồn dùng chung tiêu đề xác thực.
 3. Đặt biến môi trường `MCPHUB_TOKEN` cho MCP, khởi động lại Claude Code và chạy lệnh cài đặt. Thay `GROUP_UUID` bằng ID nhóm. Để cập nhật, chạy hai lệnh cuối rồi khởi động lại.
 
 ```sh
