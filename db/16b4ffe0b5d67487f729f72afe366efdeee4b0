@@ -1,0 +1,30 @@
+docs/features/code-mode.mdx
+  h_18676a549cd52a 23,60-70,99,146
+docs/vi/features/code-mode.mdx
+  h_18676a549cd52a 23,60-70,99,146
+docs/zh/features/code-mode.mdx
+  h_18676a549cd52a 23,60-70,99,146
+src/services/codeMode/codeModeService.ts
+  h_18676a549cd52a 13,23,141-188,313,326,347,373-378,605-645
+src/services/codeMode/quickjsWorkerRunner.ts
+  h_18676a549cd52a 9-10,148,279,294-297,333,337,457,585-587
+src/services/codeMode/types.ts
+  h_18676a549cd52a 127,185-197,200
+src/services/mcpTools.ts
+  h_18676a549cd52a 922-936
+tests/services/codeModeIntegration.test.ts
+  h_18676a549cd52a 1301-1598
+tests/services/codeModeSandbox.test.ts
+  h_18676a549cd52a 9,34-39,49,94,184,200-260,263,284,311-316,371,612,681-714
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db16b4ffe0b5d67487f729f72afe366efdeee4b0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
