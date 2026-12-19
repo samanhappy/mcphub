@@ -1,5 +1,5 @@
 ---
-name: docker-smoke
+name: verify-mcphub-image
 description: Run a local Docker smoke test of MCPHub edge or another specified MCPHub image. Use for 镜像实测、核心功能冒烟、验证 Docker 发布镜像 or checking startup, auth, MCP routing and restart persistence.
 ---
 
@@ -8,7 +8,7 @@ description: Run a local Docker smoke test of MCPHub edge or another specified M
 From the repository root with Docker and OpenSSL available, run
 
 ```sh
-bash .agents/skills/docker-smoke/scripts/run.sh
+bash .agents/skills/verify-mcphub-image/scripts/run.sh
 ```
 
 Default to pulling samanhappy/mcphub:edge. Pass a full image reference to test another build. For a local-only check use `--local` before the optional image. Keep the requested tag or digest on failure.
