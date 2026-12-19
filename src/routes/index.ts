@@ -1,5 +1,5 @@
 import { claudeMarketplace } from '../controllers/claudeMarketplaceController.js';
-import { marketplaceRoutes } from '../services/claudeMarketplace.js';
+import { marketplaceRoutes } from '../services/plugins/distributions/claudeHttp.js';
 import { listMyOAuthApprovals, revokeMyOAuthApproval } from '../controllers/oauthApprovalController.js';
 import {
   createPasskeyLoginOptions,

@@ -1,10 +1,7 @@
 import type { Request, Response } from 'express';
 import { getBearerKeyDao, getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
-import {
-  buildMarketplace,
-  marketplaceBase,
-  MarketplaceLimit,
-} from '../services/claudeMarketplace.js';
+import { buildMarketplace, marketplaceBase } from '../services/plugins/distributions/claudeHttp.js';
+import { MarketplaceLimit } from '../services/plugins/snapshot.js';
 import { skillsAvailable } from '../services/hostedSkillCatalog.js';
 import { getDataService } from '../services/services.js';
 import { getBearerTokenFromHeaders, resolveBearerAuthHeaderName } from '../utils/bearerAuth.js';

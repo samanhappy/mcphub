@@ -6,7 +6,10 @@ import express from 'express';
 import request from 'supertest';
 import AdmZip from 'adm-zip';
 import { claudeMarketplace } from '../../src/controllers/claudeMarketplaceController.js';
-import { marketplaceRoutes, marketplaceBase } from '../../src/services/claudeMarketplace.js';
+import {
+  marketplaceRoutes,
+  marketplaceBase,
+} from '../../src/services/plugins/distributions/claudeHttp.js';
 import {
   buildSkillSnapshot,
   saveSkillSnapshot,
