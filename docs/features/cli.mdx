@@ -91,6 +91,8 @@ mcphub groups remove dev
 
 `<group>` accepts either the UUID or the human-readable name; the CLI resolves the name to an id by listing groups first.
 
+With `--json`, `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server` and `groups remove-server` print the full API response on success. For example, `mcphub servers reload fetch --json | jq -r '.message'` prints the hub's confirmation. Group commands omit the preliminary group lookup from the output.
+
 ### `keys`
 
 Manage bearer keys. Admins manage system-level and user-level keys; ordinary users manage their own

@@ -18,6 +18,7 @@ import {
   handleAdminMcpRequest,
 } from '../../src/services/adminMcp/handler.js';
 import { ADMIN_MCP_ENV } from '../../src/services/adminMcp/settings.js';
+import { withServerLogContext } from '../../src/utils/serverLogContext.js';
 import type { McpSettings, SystemConfig } from '../../src/types/index.js';
 
 jest.mock('../../src/services/oauthService.js', () => ({ initializeAllOAuthClients: jest.fn() }));
@@ -292,6 +293,32 @@ describe('admin MCP tools', () => {
     expect(result.data).toMatchObject({ name: 'remote', headerNames: ['Authorization'] });
     expect(result.text).not.toContain(SECRET_QUERY);
     expect(result.text).not.toContain(SECRET_HEADER);
+  });
+
+  it('filters get_logs by upstream server and still drops upstream stderr', async () => {
+    withServerLogContext('alpha', () => {
+      console.info('admin-mcp-log-alpha');
+      console.error('Upstream server stderr', 'untrusted alpha stderr');
+    });
+    withServerLogContext('beta', () => {
+      console.info('admin-mcp-log-beta');
+    });
+
+    const client = await connect('all-token');
+    const alphaLogs = await callJson(client, 'get_logs', { server: 'alpha' });
+    expect(alphaLogs.isError).toBe(false);
+    expect(alphaLogs.data.entries).toEqual([
+      expect.objectContaining({
+        level: 'info',
+        serverName: 'alpha',
+        message: expect.stringContaining('admin-mcp-log-alpha'),
+      }),
+    ]);
+    expect(alphaLogs.text).not.toContain('admin-mcp-log-beta');
+    expect(alphaLogs.text).not.toContain('untrusted alpha stderr');
+
+    const emptyServer = await callJson(client, 'get_logs', { server: '' });
+    expect(emptyServer.isError).toBe(true);
   });
 
   it('applies a write through the management API and persists it', async () => {

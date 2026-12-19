@@ -100,6 +100,7 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
   return (
     <div className={`relative ${className}`}>
       <input
+        autoComplete="new-password"
         {...props}
         type={visible ? 'text' : 'password'}
         className={`${inputClassName} pr-9`}

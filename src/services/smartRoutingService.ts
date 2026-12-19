@@ -24,7 +24,7 @@ import {
 import { getGroupDao, getServerDao } from '../dao/index.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { isAppOnlyTool } from '../utils/mcpApps.js';
-import { canServeToolRequests } from '../utils/serverAvailability.js';
+import { canServeToolRequests, shouldAdvertiseServer } from '../utils/serverAvailability.js';
 import { getNameSeparator } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 import { applyHiddenParams, findToolConfig, type ToolConfig } from '../utils/toolConfig.js';
@@ -750,7 +750,11 @@ const computeSmartRoutingScope = async (
   const policy = await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined);
   await validateOriginalToolNames(targetGroup, serverConfigsByName, routeKind);
 
-  const availableServers = await getAvailableServers(targetGroup, false, routeKind, policy);
+  // The roster and tags in the descriptions name only healthy servers; search
+  // and call_tool still cover every available one, so a failing server stays reachable.
+  const availableServers = (
+    await getAvailableServers(targetGroup, false, routeKind, policy)
+  ).filter(shouldAdvertiseServer);
   const { entries, availableTags } = await resolveVisibleServerInventory(
     targetGroup,
     policy,

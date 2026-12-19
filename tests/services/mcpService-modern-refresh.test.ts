@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { recordListFreshness, remainingListTtl } from '../../src/utils/listFreshness.js';
+import {
+  OMITTED_TTL_FALLBACK_MS,
+  recordListFreshness,
+  remainingListTtl,
+} from '../../src/utils/listFreshness.js';
+import { recordUpstreamList } from '../../src/services/upstreamListRefresh.js';
 import type { ServerInfo } from '../../src/types/index.js';
 
 const mockCallTool = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
@@ -223,6 +228,53 @@ describe('modern upstream list refresh change detection (#1716)', () => {
     expect(listTools).toHaveBeenCalledTimes(2);
     expect(mockSaveToolsAsVectorEmbeddings).not.toHaveBeenCalled();
     expect(mockRecordCapabilitySnapshot).not.toHaveBeenCalled();
+  });
+
+  it('reuses a list recorded with the omitted-ttl fallback until the window expires', async () => {
+    const startedAt = 1000;
+    const clock = jest.spyOn(performance, 'now').mockReturnValue(startedAt);
+    const listTools = jest.fn(async () => {
+      const tools = [rawTool('ping')];
+      recordListFreshness(tools, 0, clock());
+      recordUpstreamList(info.client!, 'tools', OMITTED_TTL_FALLBACK_MS, startedAt);
+      return { tools };
+    });
+    const info = makeModernServer({ listTools });
+    mcpService.setServerInfosForTest([info]);
+
+    try {
+      await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+      await flushPromises();
+      await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+      await flushPromises();
+      expect(listTools).toHaveBeenCalledTimes(1);
+      expect(remainingListTtl([info.tools], startedAt, startedAt)).toBe(0);
+
+      clock.mockReturnValue(startedAt + OMITTED_TTL_FALLBACK_MS + 1);
+      await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+      await flushPromises();
+      expect(listTools).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('keeps explicit zero ttl lists stale on every request', async () => {
+    const listTools = jest.fn(async () => {
+      const tools = [rawTool('ping')];
+      const now = performance.now();
+      recordListFreshness(tools, 0, now);
+      recordUpstreamList(info.client!, 'tools', 0, now);
+      return { tools, ttlMs: 0 };
+    });
+    const info = makeModernServer({ listTools });
+    mcpService.setServerInfosForTest([info]);
+
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+    await flushPromises();
+    expect(listTools).toHaveBeenCalledTimes(2);
   });
 
   it('syncs embeddings and records snapshot when a modern tools/list refresh changes tools', async () => {

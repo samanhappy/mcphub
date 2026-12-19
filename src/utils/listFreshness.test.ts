@@ -1,4 +1,8 @@
-import { recordListFreshness, remainingListTtl } from './listFreshness.js';
+import {
+  OMITTED_TTL_FALLBACK_MS,
+  recordListFreshness,
+  remainingListTtl,
+} from './listFreshness.js';
 
 describe('private list freshness budget', () => {
   it('uses original discovery age and the shortest dependency, including empty lists', () => {
@@ -34,5 +38,13 @@ describe('private list freshness budget', () => {
     expect(remainingListTtl([known, []], 0, 0)).toBe(0);
     expect(remainingListTtl([], 0, 0)).toBe(0);
     expect(remainingListTtl([[]], 0, 0)).toBe(0);
+  });
+
+  it('expires the bounded omitted-ttl fallback window exactly at its boundary', () => {
+    const snapshot = {};
+    recordListFreshness(snapshot, OMITTED_TTL_FALLBACK_MS, 100);
+    const lastFresh = 100 + OMITTED_TTL_FALLBACK_MS - 1;
+    expect(remainingListTtl([snapshot], 100, lastFresh)).toBe(1);
+    expect(remainingListTtl([snapshot], 100, lastFresh + 1)).toBe(0);
   });
 });

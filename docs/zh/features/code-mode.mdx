@@ -72,6 +72,7 @@ return failing;
   - 若上游工具返回 `isError: true`，`tools.call` 会抛出 JavaScript `Error`。
   - 若存在 `structuredContent`，直接返回该结构化对象。
   - 若返回单个 JSON 文本块，自动解析为 JS 对象；普通文本返回字符串；混合或二进制内容返回原始 `CallToolResult`。
+- `tools.checkpoint(value)`：同步保存一个可 JSON 序列化的阶段性结果，仅保留最近一次。若运行随后因任何原因失败（包括终止 Worker 的总超时 `timeout`），该值会作为错误结果中的 `partial` 返回。运行成功时只返回 `return` 的值，不包含 `partial`。超过 `maxOutputBytes` 的值会抛出 `name` 为 `output_too_large` 的可捕获 `Error`，并保留上一次的保存值。`undefined` 按 `null` 保存。
 - `console.log / info / warn / error`：捕获日志（受 `maxLogBytes` 限制），随结果在 `logs` 中返回（超出时标记 `truncatedLogs: true`）。
 
 ## 安全模型与隔离边界
@@ -90,19 +91,35 @@ return failing;
 | --- | --- | --- | --- |
 | 启用代码模式 | `SMART_ROUTING_CODE_MODE_ENABLED` | `false` | `true` / `false` |
 | 启用只读变体 | `SMART_ROUTING_CODE_MODE_READ_ONLY_ENABLED` | `true` | `true` / `false` |
-| 总超时时间（毫秒） | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `30000` | `500–120000` |
+| 总超时时间（毫秒） | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `55000` | `500–300000` |
 | JS CPU 超时（毫秒） | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | 内存上限（MB） | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
-| 单次最大工具调用数 | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| 单次最大工具调用数 | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
 | 最大脚本大小（字节） | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | 最大日志大小（字节） | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | 单次中间结果上限（字节） | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
 | 最终输出上限（字节） | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `65536` | `1024–1048576` |
-| 最大并发执行数 | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `4` | `1–32` |
+| 最大并发执行数 | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `8` | `1–32` |
+
+- **单次中间结果上限**限制的是*进入*沙箱的数据：任一 `tools.call()` / `tools.search()` 结果超过该值即以 `tool_result_too_large` 失败。它不限制脚本的返回值。
+- **最终输出上限**限制的是*离开*沙箱的数据：返回值超过该值时整次运行以 `output_too_large` 失败，而不是被截断，因此请在返回前先过滤或汇总。
+- **总超时时间**默认为 55 秒，以便在 MCP TypeScript SDK 默认的 60 秒请求超时（许多客户端沿用该值）之前完成运行。代码模式在运行期间不会发送进度通知，因此将该值调到 60 秒以上只对自身请求超时更长的客户端有效；请先调大客户端的超时。
+- 在控制台保存代码模式设置时，会保存所有限制值，包括保持默认值的字段。之后的版本修改默认值时，这些已保存的值仍然生效；如需采用新默认值，请显式将该字段设为新值，或通过其环境变量设置（环境变量优先于已保存的设置）。
 
 ## 错误类型
 
-执行失败时，`execute_code` 返回 `isError: true` 以及结构化错误 `{ error: { kind, message }, toolCalls }`：
+执行失败时，`execute_code` 返回 `isError: true` 以及结构化错误 `{ error: { kind, message }, toolCalls, partial? }`。`toolCalls` 列出失败前已结束的每次 `tools.search` / `tools.call`，超时后同样保留（运行被终止时仍在进行中的调用不会列出）。`partial` 为最近一次 `tools.checkpoint(value)` 保存的值，脚本从未保存时省略：
+
+```javascript
+const results = [];
+for (const id of ids) {
+  results.push(await tools.call('inventory-get_item', { id }));
+  tools.checkpoint({ results }); // 之后即使超时也会保留
+}
+return results;
+```
+
+错误类型：
 
 - `disabled`：代码模式或 `execute_code_read` 未启用，或当前路由非 `$smart`。
 - `syntax_error` / `runtime_error`：脚本语法错误或未捕获运行时异常。

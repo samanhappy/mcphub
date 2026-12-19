@@ -91,6 +91,8 @@ mcphub groups remove dev
 
 `<group>` 可填 UUID 或人类可读名称，CLI 会先列表再解析成 id。
 
+使用 `--json` 时，`servers remove`、`servers toggle`、`servers reload`、`servers reinstall`、`groups remove`、`groups add-server` 和 `groups remove-server` 会在操作成功后输出完整的 API 响应。例如，`mcphub servers reload fetch --json | jq -r '.message'` 会打印MCPHub 返回的确认消息。分组命令不会输出查找分组时的中间结果。
+
 ### `keys`
 
 管理 bearer 密钥。管理员可管理系统级和用户级密钥；普通用户可管理自己的用户级密钥。
