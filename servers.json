@@ -94346,8 +94346,7 @@
     "arguments": {
       "FAXFORAGENTS_API_KEY": {
         "description": "Your Fax for Agents API key. A test key starts with ffa_test_ and is free.",
-        "required": true,
-        "example": "ffa_test_..."
+        "required": true
       }
     },
     "installations": {
