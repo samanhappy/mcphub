@@ -833,7 +833,11 @@
     "mainProcess": "Ana İşlem",
     "childProcess": "Alt İşlem",
     "main": "Ana",
-    "child": "Alt"
+    "child": "Alt",
+    "server": "Sunucu",
+    "allServers": "Tüm sunucular",
+    "noServerLogs": "{{server}} için henüz günlük yok.",
+    "filterByServer": "Yalnızca {{server}} günlüklerini göster"
   },
   "groups": {
     "legacyVisibility": "Eski grup — görünürlük seçin",

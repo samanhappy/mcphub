@@ -832,7 +832,11 @@
     "mainProcess": "Proceso principal",
     "childProcess": "Proceso hijo",
     "main": "Principal",
-    "child": "Hijo"
+    "child": "Hijo",
+    "server": "Servidor",
+    "allServers": "Todos los servidores",
+    "noServerLogs": "Aún no hay registros para {{server}}.",
+    "filterByServer": "Mostrar solo los registros de {{server}}"
   },
   "groups": {
     "legacyVisibility": "Heredada — elige la visibilidad",

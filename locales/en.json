@@ -832,7 +832,11 @@
     "mainProcess": "Main Process",
     "childProcess": "Child Process",
     "main": "Main",
-    "child": "Child"
+    "child": "Child",
+    "server": "Server",
+    "allServers": "All servers",
+    "noServerLogs": "No logs for {{server}} yet.",
+    "filterByServer": "Show only logs from {{server}}"
   },
   "groups": {
     "legacyVisibility": "Legacy — choose visibility",

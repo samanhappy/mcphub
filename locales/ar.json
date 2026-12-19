@@ -842,7 +842,11 @@
     "mainProcess": "العملية الرئيسية",
     "childProcess": "العملية الفرعية",
     "main": "الرئيسية",
-    "child": "الفرعية"
+    "child": "الفرعية",
+    "server": "الخادم",
+    "allServers": "جميع الخوادم",
+    "noServerLogs": "لا توجد سجلات لـ {{server}} بعد.",
+    "filterByServer": "عرض سجلات {{server}} فقط"
   },
   "groups": {
     "legacyVisibility": "قديم — اختر مستوى الظهور",

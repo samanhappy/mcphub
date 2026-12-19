@@ -832,7 +832,11 @@
     "mainProcess": "Основний процес",
     "childProcess": "Дочірній процес",
     "main": "Основний",
-    "child": "Дочірній"
+    "child": "Дочірній",
+    "server": "Сервер",
+    "allServers": "Усі сервери",
+    "noServerLogs": "Для {{server}} ще немає журналів.",
+    "filterByServer": "Показати лише журнали {{server}}"
   },
   "groups": {
     "legacyVisibility": "Попередній режим — виберіть видимість",

@@ -832,7 +832,11 @@
     "mainProcess": "Tiến trình chính",
     "childProcess": "Tiến trình con",
     "main": "Chính",
-    "child": "Con"
+    "child": "Con",
+    "server": "Máy chủ",
+    "allServers": "Tất cả máy chủ",
+    "noServerLogs": "Chưa có nhật ký nào cho {{server}}.",
+    "filterByServer": "Chỉ hiển thị nhật ký của {{server}}"
   },
   "groups": {
     "legacyVisibility": "Cũ — chọn quyền hiển thị",
