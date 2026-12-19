@@ -208,6 +208,16 @@ describe('install command', () => {
     ).rejects.toThrow(/Missing required env values: AMAP_MAPS_API_KEY/);
   });
 
+  it('reports disabled discovery on the source hub (404 Not found)', async () => {
+    const { client: source } = makeClient(() => ({
+      status: 404,
+      body: { success: false, message: 'Not found' },
+    }));
+    await expect(
+      install.run(['amap-maps', '--to', 'stdout', '--yes'], {}, { sourceClient: source }),
+    ).rejects.toThrow(/Discovery is not enabled/);
+  });
+
   it('surfaces "no <type> installation" 404 from the marketplace', async () => {
     const { client: source } = makeClient(() => ({
       status: 404,

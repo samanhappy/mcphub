@@ -45,6 +45,37 @@ describe('discover command', () => {
     expect(calls[0]).toBe('http://hub.test/discovery/servers/amap-maps');
   });
 
+  it('info reports disabled discovery instead of a missing server (404 Not found)', async () => {
+    const { client } = makeClient(() => ({
+      status: 404,
+      body: { success: false, message: 'Not found' },
+    }));
+    await expect(discover.run(['info', 'amap-maps'], {}, { client })).rejects.toThrow(
+      /Discovery is not enabled/,
+    );
+  });
+
+  it('info reports a server missing from an enabled marketplace', async () => {
+    const { client } = makeClient(() => ({
+      status: 404,
+      body: { success: false, message: 'Server not found' },
+    }));
+    await expect(discover.run(['info', 'nope'], {}, { client })).rejects.toThrow(
+      'Server not found in marketplace: nope',
+    );
+  });
+
+  it.each(['categories', 'tags'])(
+    '%s returns a helpful message when discovery is disabled (404)',
+    async (sub) => {
+      const { client } = makeClient(() => ({
+        status: 404,
+        body: { success: false, message: 'Not found' },
+      }));
+      await expect(discover.run([sub], {}, { client })).rejects.toThrow(/Discovery is not enabled/);
+    },
+  );
+
   it('categories subcommand hits /discovery/categories', async () => {
     const { client, calls } = makeClient(() => ({ body: { success: true, data: ['dev'] } }));
     await discover.run(['categories'], {}, { client });

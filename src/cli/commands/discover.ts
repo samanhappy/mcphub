@@ -54,11 +54,30 @@ function client(globals: GlobalFlags, remote: string | undefined, deps: Discover
   return new ApiClient({ baseUrl });
 }
 
-function notEnabledHint(): string {
+export function notEnabledHint(): string {
   return (
     'Discovery is not enabled on the target hub.\n' +
     'Ask an admin to set `systemConfig.discovery.enabled = true` in mcp_settings.json.'
   );
+}
+
+// While discovery is disabled, discoveryController answers every route with
+// 404 `Not found`. A 404 for an unknown server (`Server not found`) or a
+// missing installation type carries its own message.
+export function isDiscoveryDisabledError(e: unknown): boolean {
+  return e instanceof CliApiError && e.status === 404 && e.message === 'Not found';
+}
+
+// GET a discovery route whose only 404 is "discovery is disabled".
+async function getDiscovery<T>(c: ApiClient, path: string): Promise<T> {
+  try {
+    return await c.get<T>(path);
+  } catch (e) {
+    if (e instanceof CliApiError && e.status === 404) {
+      throw new CliUsageError(notEnabledHint());
+    }
+    throw e;
+  }
 }
 
 async function list(args: string[], globals: GlobalFlags, deps: DiscoverDeps): Promise<void> {
@@ -72,15 +91,10 @@ async function list(args: string[], globals: GlobalFlags, deps: DiscoverDeps): P
   if (flags['--tag']) qs.set('tag', String(flags['--tag']));
   if (flags['--limit']) qs.set('limit', String(flags['--limit']));
   const path = `/discovery/servers${qs.toString() ? `?${qs}` : ''}`;
-  let res: ApiResponse<{ total: number; servers: DiscoveryServer[] }>;
-  try {
-    res = await c.get(path);
-  } catch (e) {
-    if (e instanceof CliApiError && e.status === 404) {
-      throw new CliUsageError(notEnabledHint());
-    }
-    throw e;
-  }
+  const res = await getDiscovery<ApiResponse<{ total: number; servers: DiscoveryServer[] }>>(
+    c,
+    path,
+  );
   const data = res.data ?? { total: 0, servers: [] };
   if (globals.json) {
     printJson(data);
@@ -117,10 +131,9 @@ async function info(args: string[], globals: GlobalFlags, deps: DiscoverDeps): P
     printLine(JSON.stringify(res.data, null, 2));
   } catch (e) {
     if (e instanceof CliApiError && e.status === 404) {
-      // The same 404 covers "discovery disabled" and "server not found" —
-      // discoveryController returns "Not found" for both. Use the response
-      // message to disambiguate when possible.
-      if (typeof e.message === 'string' && /not.*found/i.test(e.message)) {
+      // Both cases answer 404, told apart by the message: `Server not found`
+      // for an unknown name, `Not found` when discovery is disabled.
+      if (e.message === 'Server not found') {
         throw new CliUsageError(`Server not found in marketplace: ${name}`);
       }
       throw new CliUsageError(notEnabledHint());
@@ -132,7 +145,7 @@ async function info(args: string[], globals: GlobalFlags, deps: DiscoverDeps): P
 async function categories(args: string[], globals: GlobalFlags, deps: DiscoverDeps): Promise<void> {
   const { flags } = extractFlags(args, { valued: ['--remote'] });
   const c = client(globals, flags['--remote'] as string | undefined, deps);
-  const res = await c.get<ApiResponse<string[]>>('/discovery/categories');
+  const res = await getDiscovery<ApiResponse<string[]>>(c, '/discovery/categories');
   if (globals.json) {
     printJson(res.data);
     return;
@@ -143,7 +156,7 @@ async function categories(args: string[], globals: GlobalFlags, deps: DiscoverDe
 async function tags(args: string[], globals: GlobalFlags, deps: DiscoverDeps): Promise<void> {
   const { flags } = extractFlags(args, { valued: ['--remote'] });
   const c = client(globals, flags['--remote'] as string | undefined, deps);
-  const res = await c.get<ApiResponse<string[]>>('/discovery/tags');
+  const res = await getDiscovery<ApiResponse<string[]>>(c, '/discovery/tags');
   if (globals.json) {
     printJson(res.data);
     return;
