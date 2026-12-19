@@ -37,6 +37,18 @@ describe('resolvePreferredRedirectUris', () => {
       base: systemBase,
       expected: [callback, `${callback}?other=1`],
     },
+    {
+      name: 'query values kept as written',
+      oauth: { redirectUri: `${callback}?next=/home&scope=a:b` },
+      base: systemBase,
+      expected: [`${callback}?next=/home&scope=a:b`],
+    },
+    {
+      name: 'only the server parameter removed',
+      oauth: { redirectUri: `${callback}?next=/home&server=test` },
+      base: systemBase,
+      expected: [`${callback}?next=/home`],
+    },
     { name: 'system fallback', base: systemBase, expected: [`${systemBase}/oauth/callback`] },
     {
       name: 'invalid explicit callbacks',

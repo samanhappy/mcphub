@@ -1,0 +1,87 @@
+---
+title: 'Điều hướng'
+description: 'Trường navigation trong docs.json xác định các trang xuất hiện trong menu điều hướng'
+icon: 'map'
+---
+
+Menu điều hướng là danh sách các liên kết có trên mọi trang web.
+
+Bạn thường phải cập nhật `docs.json` mỗi khi thêm một trang mới. Các trang không tự động xuất hiện.
+
+## Cú pháp điều hướng
+
+Cú pháp điều hướng của chúng tôi có tính đệ quy, nghĩa là bạn có thể tạo các nhóm điều hướng lồng nhau. Bạn không cần ghi `.mdx` trong tên trang.
+
+<CodeGroup>
+
+```json Regular Navigation
+"navigation": {
+  "tabs": [
+    {
+      "tab": "Docs",
+      "groups": [
+        {
+          "group": "Getting Started",
+          "pages": ["quickstart"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+```json Nested Navigation
+"navigation": {
+  "tabs": [
+    {
+      "tab": "Docs",
+      "groups": [
+        {
+          "group": "Getting Started",
+          "pages": [
+            "quickstart",
+            {
+              "group": "Nested Reference Pages",
+              "pages": ["nested-reference-page"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+</CodeGroup>
+
+## Thư mục
+
+Chỉ cần đặt các tệp MDX vào thư mục và cập nhật đường dẫn trong `docs.json`.
+
+Ví dụ, để có một trang tại `https://yoursite.com/your-folder/your-page`, bạn tạo thư mục tên `your-folder` chứa tệp MDX tên `your-page.mdx`.
+
+<Warning>
+
+Bạn không thể dùng `api` làm tên thư mục trừ khi đặt nó bên trong một thư mục khác. Mintlify dùng Next.js, vốn dành riêng thư mục `api` ở cấp cao nhất cho các lệnh gọi máy chủ nội bộ. Tên thư mục như `api-reference` thì được chấp nhận.
+
+</Warning>
+
+```json Navigation With Folder
+"navigation": {
+  "tabs": [
+    {
+      "tab": "Docs",
+      "groups": [
+        {
+          "group": "Group Name",
+          "pages": ["your-folder/your-page"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Trang ẩn
+
+Các tệp MDX không có trong `docs.json` sẽ không hiện trong thanh bên nhưng vẫn truy cập được qua thanh tìm kiếm và bằng liên kết trực tiếp.

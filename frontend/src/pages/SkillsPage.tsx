@@ -6,8 +6,10 @@ import {
   BookOpen,
   Compass,
   FileText,
+  History,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings2,
 } from 'lucide-react';
@@ -15,7 +17,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
-import { skillPublicationStatus } from '@/utils/skillPublication';
+import SkillRevisionHistory from '@/components/SkillRevisionHistory';
+import {
+  skillPublicationFeedbackKey,
+  skillPublicationStatus,
+  skillPublicationTone,
+} from '@/utils/skillPublication';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/ToggleGroup';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,10 +30,17 @@ import { useToast } from '@/contexts/ToastContext';
 import { useGroupData } from '@/hooks/useGroupData';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import type { ApiResponse } from '@/types';
-import { apiDelete, apiGet, apiPut, apiRequest } from '@/utils/fetchInterceptor';
+import { apiDelete, apiGet, apiPost, apiPut, apiRequest } from '@/utils/fetchInterceptor';
+import {
+  compareRevisionFiles,
+  createLatestRequest,
+  formatRevisionDate,
+  revisionActorLabel,
+} from '@/utils/skillRevision';
 import type {
   HostedSkill,
   SkillPublicationUpdate,
+  SkillRevision,
   SkillSearchResult,
   SkillVisibility,
 } from '../../../src/types/hostedSkill';
@@ -149,6 +163,9 @@ function SkillImportDialog({
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onClose();
+      }}
+      onClick={(event) => {
+        if (!busy && event.target === event.currentTarget) onClose();
       }}
     >
       <form onSubmit={submit} aria-busy={busy}>
@@ -361,6 +378,9 @@ function SkillProxySettings({ hidden }: { hidden: boolean }) {
   );
 }
 
+type RevisionView = SkillRevision &
+  Pick<HostedSkill, 'description' | 'files'> & { skillId: string };
+
 const tabs = ['installed', 'discover', 'configuration'] as const;
 const tabIcons = { installed: BookOpen, discover: Compass, configuration: Settings2 };
 
@@ -397,6 +417,23 @@ function SkillManager() {
   const [error, setError] = useState('');
   const [publicationError, setPublicationError] = useState('');
   const publicationDialog = useRef<HTMLDialogElement>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [viewing, setViewing] = useState<RevisionView>();
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  // Only the revision asked for last may open; see openRevision.
+  const [viewRequests] = useState(createLatestRequest);
+  // History, a viewed revision, and a restore confirmation belong to one Skill. Leaving it,
+  // for example with the browser's back button, drops them and any revision still loading.
+  useEffect(
+    () => () => {
+      viewRequests.cancel();
+      setHistoryOpen(false);
+      setViewing(undefined);
+      setConfirmRestore(false);
+    },
+    [id, viewRequests],
+  );
+  const { showToast } = useToast();
   const [tab, setTab] = useState<(typeof tabs)[number]>('installed');
   const activeTab = visibleTabs.includes(tab) ? tab : 'installed';
   const [installedQuery, setInstalledQuery] = useState('');
@@ -449,6 +486,68 @@ function SkillManager() {
   const replaceSkill = (skill: HostedSkill) =>
     setSkills((current) => current.map((entry) => (entry.id === skill.id ? skill : entry)));
 
+  // A revision view only belongs to the Skill it was opened for.
+  const viewed = viewing && viewing.skillId === selected?.id ? viewing : undefined;
+  const { changes: viewedChanges, added: addedSinceViewed } = compareRevisionFiles(
+    viewed?.files ?? [],
+    viewed ? (selected?.files ?? []) : [],
+  );
+
+  const closeHistory = () => {
+    viewRequests.cancel();
+    setHistoryOpen(false);
+  };
+
+  const closeRevision = () => {
+    viewRequests.cancel();
+    setViewing(undefined);
+  };
+
+  const openRevision = async (skill: HostedSkill, revisionNumber: number) => {
+    setError('');
+    const isLatest = viewRequests.start();
+    const response = await apiGet<ApiResponse<Omit<RevisionView, 'skillId'>>>(
+      `/skills/${skill.id}/revisions/${revisionNumber}`,
+    );
+    // The dialog stays usable while a revision loads. A response that arrives after another
+    // revision was chosen, or after the dialog or the view was closed, must not replace what
+    // is shown now, least of all under an open restore confirmation.
+    if (!isLatest()) return;
+    if (response.success && response.data) {
+      setViewing({ ...response.data, skillId: skill.id });
+      setHistoryOpen(false);
+    } else {
+      showToast(response.message || t('skills.requestFailed'), 'error');
+    }
+  };
+
+  const restoreViewed = async (skill: HostedSkill, view: RevisionView) => {
+    setError('');
+    setBusy(true);
+    try {
+      const response = await apiPost<ApiResponse<HostedSkill> & { code?: string }>(
+        `/skills/${skill.id}/revisions/${view.revision}/restore`,
+        { expectedVersion: skill.version },
+      );
+      if (response.success && response.data) {
+        replaceSkill(response.data);
+        closeRevision();
+        setRevision((current) => current + 1);
+        showToast(t('skills.revisionRestored'), 'success');
+      } else if (response.code === 'SKILL_VERSION_CONFLICT') {
+        // Stay on the revision but load the latest version, so the change marks are
+        // current and a retry is checked against it.
+        setError(t('skills.revisionConflict'));
+        setRevision((current) => current + 1);
+      } else {
+        setError(response.message || t('skills.requestFailed'));
+      }
+    } finally {
+      setBusy(false);
+      setConfirmRestore(false);
+    }
+  };
+
   const search = async (query: string) => {
     if (searching) return;
     setSearching(true);
@@ -472,8 +571,16 @@ function SkillManager() {
     if (next === 'discover' && !results && !searchError) void search('');
   };
 
-  const publish = (skillId: string, publication: SkillPublicationUpdate) =>
-    run(() => apiPut(`/skills/${skillId}`, publication), replaceSkill, setPublicationError);
+  const publish = (skill: HostedSkill, publication: SkillPublicationUpdate) =>
+    run(
+      () => apiPut(`/skills/${skill.id}`, publication),
+      (updated) => {
+        replaceSkill(updated);
+        publicationDialog.current?.close();
+        showToast(t(skillPublicationFeedbackKey(skill, updated)), 'success');
+      },
+      setPublicationError,
+    );
 
   const refresh = () => {
     setLoading(true);
@@ -761,9 +868,14 @@ function SkillManager() {
               <h1 className="hub-h1 [overflow-wrap:anywhere]">{selected.name}</h1>
               <div className="flex max-w-full flex-wrap items-center gap-2">
                 <span
-                  className={`hub-status ${publicationStatus.label === 'skills.published' ? 'ok' : 'muted'}`}
+                  className={`hub-status ${
+                    groupsLoading || settingsLoading
+                      ? 'muted'
+                      : skillPublicationTone(publicationStatus.label)
+                  }`}
                   role="status"
                 >
+                  <span className="hub-dot" aria-hidden="true" />
                   {groupsLoading || settingsLoading
                     ? t('app.loading')
                     : t(publicationStatus.label, {
@@ -786,6 +898,18 @@ function SkillManager() {
                   >
                     <Settings2 size={14} aria-hidden="true" />
                     {t('skills.managePublication')}
+                  </button>
+                )}
+                {canManageSkill(selected) && (
+                  <button
+                    type="button"
+                    className="hub-btn"
+                    aria-haspopup="dialog"
+                    disabled={busy || loading}
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <History size={14} aria-hidden="true" />
+                    {t('skills.history')}
                   </button>
                 )}
                 <button
@@ -830,7 +954,77 @@ function SkillManager() {
               </div>
             </details>
           </header>
-          <SkillFileBrowser key={selected.id} skill={selected} revision={revision} />
+          {viewed ? (
+            <>
+              <div
+                className="hub-card hub-card-pad mb-3 flex flex-wrap items-start justify-between gap-3"
+                role="status"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold">
+                    {t('skills.revisionViewing', { revision: viewed.revision })}
+                  </p>
+                  <p className="hub-sub flex flex-wrap gap-x-2 [overflow-wrap:anywhere]">
+                    {formatRevisionDate(viewed.createdAt, i18n.language) && (
+                      <time dateTime={viewed.createdAt}>
+                        {formatRevisionDate(viewed.createdAt, i18n.language)}
+                      </time>
+                    )}
+                    <span>{revisionActorLabel(t, viewed.actor)}</span>
+                    <code className="hub-tag">{viewed.version.slice(0, 12)}</code>
+                  </p>
+                  <p className="hub-sub">{t('skills.revisionViewingHelp')}</p>
+                  {addedSinceViewed.length > 0 && (
+                    <p className="hub-sub [overflow-wrap:anywhere]">
+                      {t('skills.revisionFilesAdded', { files: addedSinceViewed.join(', ') })}
+                    </p>
+                  )}
+                </div>
+                <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+                  {/* Short labels; the accessible name keeps the full text. */}
+                  <button
+                    type="button"
+                    className="hub-btn"
+                    disabled={busy}
+                    onClick={closeRevision}
+                    aria-label={t('skills.revisionBackToCurrent')}
+                  >
+                    <ArrowLeft size={14} className="rtl:rotate-180" aria-hidden="true" />
+                    {t('skills.revisionCurrent')}
+                  </button>
+                  {viewed.version !== selected.version && (
+                    <button
+                      type="button"
+                      className="hub-btn primary"
+                      disabled={busy}
+                      onClick={() => setConfirmRestore(true)}
+                      aria-label={t('skills.revisionRestoreThis')}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      {t('skills.revisionRestore')}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <SkillFileBrowser
+                key={`files-${selected.id}-revision-${viewed.revision}`}
+                skill={{ id: selected.id, files: viewed.files, version: viewed.version }}
+                revision={revision}
+                fileEndpoint={`/skills/${selected.id}/revisions/${viewed.revision}/file`}
+                changes={viewedChanges}
+              />
+              <ConfirmDialog
+                isOpen={confirmRestore}
+                title={t('skills.revisionRestoreThis')}
+                message={t('skills.revisionRestoreConfirm', { revision: viewed.revision })}
+                onClose={() => setConfirmRestore(false)}
+                confirmDisabled={busy}
+                onConfirm={() => void restoreViewed(selected, viewed)}
+              />
+            </>
+          ) : (
+            <SkillFileBrowser key={`files-${selected.id}`} skill={selected} revision={revision} />
+          )}
           {canManageSkill(selected) && (
             <dialog
               key={selected.id}
@@ -839,6 +1033,11 @@ function SkillManager() {
               className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
               onCancel={(event) => {
                 if (busy) event.preventDefault();
+              }}
+              onClick={(event) => {
+                if (!busy && event.target === event.currentTarget) {
+                  publicationDialog.current?.close();
+                }
               }}
             >
               <SkillPublicationForm
@@ -852,7 +1051,35 @@ function SkillManager() {
                 busy={busy || loading}
                 error={publicationError}
                 onClose={() => publicationDialog.current?.close()}
-                onSave={(publication) => publish(selected.id, publication)}
+                onSave={(publication) => publish(selected, publication)}
+              />
+            </dialog>
+          )}
+          {canManageSkill(selected) && historyOpen && (
+            <dialog
+              key={`history-${selected.id}`}
+              ref={(node) => {
+                if (node && !node.open) node.showModal();
+              }}
+              aria-labelledby="skill-history-title"
+              className="hub-card hub-card-pad fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-auto text-[var(--hub-ink)] shadow-xl backdrop:bg-black/50"
+              onClose={closeHistory}
+              onClick={(event) => {
+                if (!busy && event.target === event.currentTarget) closeHistory();
+              }}
+            >
+              <SkillRevisionHistory
+                skill={selected}
+                onClose={closeHistory}
+                onRestored={(skill) => {
+                  replaceSkill(skill);
+                  closeRevision();
+                  closeHistory();
+                  setRevision((current) => current + 1);
+                  showToast(t('skills.revisionRestored'), 'success');
+                }}
+                onConflict={() => setRevision((current) => current + 1)}
+                onView={(revisionNumber) => void openRevision(selected, revisionNumber)}
               />
             </dialog>
           )}

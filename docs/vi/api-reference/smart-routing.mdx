@@ -1,0 +1,63 @@
+---
+title: "Smart Routing"
+description: "Khám phá công cụ thông minh bằng tìm kiếm ngữ nghĩa vector."
+---
+
+Smart Routing là hệ thống khám phá công cụ thông minh của MCPHub, sử dụng tìm kiếm ngữ nghĩa vector để tự động tìm các công cụ phù hợp nhất cho mỗi tác vụ.
+
+### HTTP Endpoint
+
+- **Endpoint**: `http://localhost:3000/mcp/$smart`
+- **Method**: `POST`
+
+### SSE Endpoint (Không còn khuyến nghị)
+
+- **Endpoint**: `http://localhost:3000/sse/$smart`
+- **Method**: `GET`
+
+### Cách hoạt động
+
+1.  **Lập chỉ mục công cụ**: Tất cả công cụ MCP được tự động chuyển thành vector embedding và lưu trong PostgreSQL với pgvector.
+2.  **Tìm kiếm ngữ nghĩa**: Truy vấn của người dùng được chuyển thành vector và so khớp với embedding của công cụ bằng độ tương đồng cosine.
+3.  **Lọc thông minh**: Ngưỡng động, phạm vi quyền và các bộ lọc metadata `tags` / `servers` tùy chọn giúp trả về kết quả phù hợp, không lẫn nhiễu giữa các lĩnh vực.
+4.  **Thực thi chính xác**: Các công cụ tìm được có thể được thực thi trực tiếp với việc kiểm tra tham số phù hợp.
+
+### Yêu cầu thiết lập
+
+- PostgreSQL với extension pgvector
+- API key của LLM Provider (OpenAI hoặc tương thích)
+- Bật Smart Routing trong cài đặt MCPHub
+
+## API chẩn đoán và bảo trì
+
+Các endpoint quản trị sau nằm trong Dashboard API đã xác thực và yêu cầu phiên bảng điều khiển hợp lệ (JWT) hoặc bearer key toàn quyền ở cấp hệ thống (`Authorization: Bearer mcphub_...`), giống như mọi route `/api/*` khác. Cả hai đều **chỉ dành cho quản trị viên**: danh tính đã xác thực nhưng không phải quản trị viên sẽ nhận `403 Admin privileges required`.
+
+### Trạng thái và hiệu năng chỉ mục
+
+Trả về cấu hình Smart Routing, trạng thái kết nối cơ sở dữ liệu, kích thước vector store (số hàng công cụ/máy chủ, số máy chủ riêng biệt, số chiều), thống kê theo từng model và từng máy chủ, độ mới của đồng bộ và mức độ bao phủ của chỉ mục.
+
+```bash
+curl http://localhost:3000/api/smart-routing/performance \
+  -H "Authorization: Bearer YOUR_JWT_OR_BEARER_KEY"
+```
+
+### Lập chỉ mục lại
+
+Buộc xây dựng lại toàn bộ chỉ mục vector: `vector_embeddings` được xóa trước, sau đó embedding được tạo lại cho mọi máy chủ đang bật. Chạy đồng bộ và trả về bản tóm tắt; tiến trình của từng máy chủ được stream qua các sự kiện SSE `embedding-sync-progress`.
+
+Các máy chủ khai báo mẫu thông tin xác thực cá nhân sẽ không bao giờ được kết nối toàn cục, nên chúng được truy cập thay mặt những người dùng đã gắn thông tin xác thực (chủ sở hữu máy chủ trước tiên) và hợp của các công cụ mà những người dùng đó nhìn thấy sẽ được lập chỉ mục. Máy chủ mà không ai gắn thông tin xác thực sẽ được báo là bị bỏ qua, kèm lý do trong `results` của response.
+
+Mỗi lần chỉ chạy một lượt: lệnh gọi được thực hiện khi một lượt khác đang chạy sẽ bị từ chối với `409 A reindex pass is already running`. Payload của `GET /api/smart-routing/performance` hiển thị cùng trạng thái này dưới dạng `reindexing`, nên bảng điều khiển có thể vô hiệu hóa nút bấm khi một lượt đang chạy.
+
+```bash
+curl -X POST http://localhost:3000/api/smart-routing/reindex \
+  -H "Authorization: Bearer YOUR_JWT_OR_BEARER_KEY"
+```
+
+## Google Cloud Gemini Enterprise Agent Platform với Application Default Credentials
+
+Chọn **Gemini Enterprise Agent Platform (Google Cloud)** làm nhà cung cấp embedding trong cài đặt Smart Routing. Cách này dùng Google Cloud API trước đây có tên Vertex AI, với Application Default Credentials (ADC); không dùng API key của Gemini Developer API. Hãy đặt Google Cloud project, location và model embedding (ví dụ `gemini-embedding-001`), và tùy chọn số chiều đầu ra. Trong GKE, hãy cấu hình Workload Identity Federation và cấp cho workload các quyền prediction cần thiết. Với môi trường phát triển cục bộ, hãy thiết lập ADC bằng Google Cloud CLI. Chỉ cấp Workload Identity thì chưa cấp quyền prediction.
+
+Các biến môi trường tương đương là `SMART_ROUTING_EMBEDDING_PROVIDER=google_gemini`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `EMBEDDING_MODEL` và tùy chọn `EMBEDDING_DIMENSIONS`. SDK và API vẫn giữ tên Vertex AI trong một số định danh kỹ thuật. Location mặc định là `us-central1`. Biến môi trường có độ ưu tiên cao hơn giá trị trong bảng điều khiển.
+
+Mô tả công cụ và máy chủ được embed bằng `RETRIEVAL_DOCUMENT`; truy vấn tìm kiếm dùng `RETRIEVAL_QUERY`. Việc đổi nhà cung cấp, project, location, model hoặc số chiều đầu ra đòi hỏi phải tạo lại chỉ mục. Các chỉ mục từ bản preview trước đó dùng định danh nhà cung cấp Google khác cũng phải được tạo lại. Chỉ nên tìm kiếm chung các embedding tương thích. Văn bản gửi đến model embedding sẽ được truyền đến Google Cloud.

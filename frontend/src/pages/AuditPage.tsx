@@ -33,6 +33,7 @@ const ACTION_PREFIX_SUGGESTIONS = [
   'user.admin.',
   'config.',
   'template.',
+  'skill.',
 ];
 
 const TARGET_TYPES: AuditTargetType[] = [
@@ -42,6 +43,7 @@ const TARGET_TYPES: AuditTargetType[] = [
   'user',
   'system_config',
   'template',
+  'skill',
 ];
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;

@@ -14,6 +14,8 @@ jest.mock('node:dns/promises', () => ({
 const mockReconnectClient = {
   connect: jest.fn().mockResolvedValue(undefined),
   close: jest.fn(),
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   getServerCapabilities: jest.fn(() => ({ tools: {} })),
   listTools: jest.fn().mockResolvedValue({
     tools: [

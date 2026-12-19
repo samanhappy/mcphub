@@ -258,8 +258,8 @@ MCP 自身的 `--isolated` 标志不同，后者控制 Playwright 侧的浏览�
 ```
 
 <Tip>
-对持有会话级状态或需要[旧协议工具 elicitation 转发](/zh/api-reference/mcp-http#elicitation-转发)
-的服务器启用 `perSessionClient`。它会让上游连接（以及 stdio 子进程）
+对持有会话级状态，或需要 URL 模式、旧版协议上游的 [elicitation 转发](/zh/api-reference/mcp-http#elicitation-转发)
+的服务器启用 `perSessionClient`。2026-07-28 上游的 form elicitation 不需要它。它会让上游连接（以及 stdio 子进程）
 数量随并发会话数成倍增长，不需要以上功能时请保持关闭。
 </Tip>
 
@@ -964,7 +964,7 @@ ls -la /path/to/server
 
 ## 工具授权策略
 
-运营方可以在文件模式配置 `systemConfig.toolPolicies`，也可以在任一存储模式通过仅限管理员的 `PUT /api/system-config` 接口提交 `toolPolicies`。未配置或使用空数组时保留既有访问行为。管理员也可以在 **设置 → 工具访问策略** 中新增、编辑或删除规则，然后保存策略集。留空的选择器匹配任意值。保存空策略集会移除策略限制，但既有权限仍然生效。
+运营方可以在文件模式配置 `systemConfig.toolPolicies`，也可以在任一存储模式通过仅限管理员的 `PUT /api/system-config` 接口提交 `toolPolicies`。未配置或使用空数组时保留既有访问行为。管理员也可以在 **设置 → 工具访问策略** 中新增、编辑或删除规则，然后保存策略集。留空的选择器匹配任意值。保存空策略集会移除策略限制，但既有权限仍然生效。数据库模式下启用 `MCPHUB_SETTINGS_SYNC` 时，已声明的 `systemConfig.toolPolicies` 会在每次启动时替换已存规则，详见[声明式工具策略](/zh/configuration/database-configuration#声明式工具策略)。
 
 ```json
 {

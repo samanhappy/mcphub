@@ -20,7 +20,7 @@ When enabled under **Settings → Smart Routing → Code Mode**, `$smart` and `$
 
 The routes also tell the model when to use these tools: the `initialize` instructions gain a short hint to prefer `execute_code` for multi-step, cross-server or large-output work. The sandbox API and limits stay in the tool description. See [Initialize Instructions](/features/smart-routing#initialize-instructions).
 
-Existing Smart Routing meta-tools (`search_tools`, `describe_tool`, `call_tool`) remain available. `describe_tool` also returns a generated `typescriptSignature` derived from each tool's `inputSchema` to help models write accurate `tools.call(...)` invocations.
+Existing Smart Routing meta-tools (`search_tools`, `describe_tool`, `call_tool`) remain available. `describe_tool` also returns a generated `typescriptSignature` derived from each tool's `inputSchema` to help models write accurate `tools.call(...)` invocations. Scripts get the same information from `tools.describe(toolName)` inside the sandbox, so Code Mode also works with Progressive Disclosure and `fullSchemaTopN`, where search results can come back without an `inputSchema`.
 
 <Warning>
   MCP `readOnlyHint` and `destructiveHint` annotations are **advisory hints self-declared by upstream servers**. For hard security boundaries, configure MCPHub **Tool Policies** in addition to `execute_code_read`.
@@ -57,18 +57,30 @@ return failing;
 ### Globals Available Inside the Sandbox
 
 - `tools.search(query, { limit?, tags?, servers? })`: Runs caller-scoped semantic tool search (`search_tools`), optionally scoped by `tags` (OR) and `servers` (AND).
+- `tools.describe(toolName)`: Returns `{ name, description, inputSchema, outputSchema?, annotations?, signature }` for one tool, where `signature` is the generated TypeScript call signature. Use it when a `tools.search` result has no `inputSchema` (Progressive Disclosure, or hits past `fullSchemaTopN`).
+  - It runs the route's own `describe_tool`, so it sees exactly what a client calling `describe_tool` would: the same group and `$smart` scope, bearer-key and user scope, Tool Policies, and hidden parameters removed from the schema. `annotations` (sent by default) and `outputSchema` appear when `SMART_ROUTING_TOOL_DEFINITION_FIELDS` (Settings → Smart Routing → Search Results) includes them.
+  - A tool that does not exist, is outside the caller's scope, or is denied by a Tool Policy rejects with an `Error` whose `name` is `unknown_tool`; the three cases are not distinguished. Hub built-ins and meta-tools reject with `unauthorized`.
+  - It only reads metadata: it does not count toward `maxToolCalls`, works the same in `execute_code_read`, and appears in `toolCalls` as `describe_tool`.
+
+  ```javascript
+  const [hit] = (await tools.search('list repository issues', { limit: 1 })).tools;
+  const { inputSchema, signature } = await tools.describe(hit.name);
+  console.log(signature); // await tools.call("github-list_issues", args: { owner: string; repo: string }): Promise<unknown>
+  return await tools.call(hit.name, { owner: 'samanhappy', repo: 'mcphub' });
+  ```
 - `tools.call(toolName, args?, { timeoutMs? })`: Invokes an authorized tool through MCPHub's `$smart call_tool` path.
   - If the upstream tool returns `isError: true`, `tools.call` throws a JavaScript `Error`.
   - Each call carries its own deadline. `timeoutMs` defaults to whatever is left of the run's wall-clock budget, minus a small reserve, and is never allowed to exceed that budget. An expired call rejects with an `Error` whose `name` is `tool_timeout`, which the script can catch to keep working with the time it has left. In `execute_code_read` the deadline also covers the read-only metadata check, and a call whose deadline passes during that check is never dispatched. An upstream request that was already dispatched is not cancelled; its result is discarded.
   - If `structuredContent` is present, it is returned directly.
   - Otherwise, a single JSON text block is parsed and returned as a JS value; plain text is returned as a string; mixed/binary results return the raw `CallToolResult`.
+- `tools.checkpoint(value)`: Synchronously saves a JSON-serializable partial result. Only the latest checkpoint is kept. If the run then fails for any reason, including a wall-clock `timeout` that terminates the worker, the checkpoint is returned as `partial` in the error payload. A successful run returns its `return` value and never includes `partial`. A value larger than `maxOutputBytes` throws a catchable `Error` whose `name` is `output_too_large`, and the previous checkpoint is kept. `undefined` is saved as `null`.
 - `console.log / info / warn / error`: Captured up to `maxLogBytes` and returned in `logs` (with `truncatedLogs: true` if capped).
 
 ## Security Model & Isolation
 
 - **QuickJS-NG WebAssembly in `worker_threads`:** Guest code executes inside QuickJS-NG compiled to WebAssembly (`quickjs-emscripten`), isolated from Node.js and running off the main event loop.
 - **No ambient capabilities:** The sandbox has no access to `fetch`, network sockets, filesystem (`fs`), `process`, environment variables, `require`/`import`, or timers. Credentials never enter the sandbox.
-- **Zero new permission surface:** Every `tools.call()` bridges back to the main thread inside the caller's live request and user context, enforcing group visibility, bearer-key exclusions and personal-key scopes, user-scoped runtimes, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, hidden parameters, file staging, activity logging, and refusal of hub built-ins (`mcphub_file_*`) and recursive meta-tool calls.
+- **Zero new permission surface:** Every `tools.call()` and `tools.describe()` bridges back to the main thread inside the caller's live request and user context, enforcing group visibility, bearer-key exclusions and personal-key scopes, user-scoped runtimes, Tool Policies, `TOOL_CALL_GUARD_ENABLED`, hidden parameters, file staging, activity logging, and refusal of hub built-ins (`mcphub_file_*`) and recursive meta-tool calls.
 - **Intermediate vs. final compression:** When Tool Result Compression is enabled, intermediate `tools.call()` payloads stay uncompressed (bounded by `maxToolResultBytes`) so scripts can reliably parse JSON, while the final `execute_code` output is compressed once before returning to the model.
 - **Elicitation & Sampling:** Upstream elicitation requests are rejected with `elicitation_unsupported` while a script is running.
 
@@ -80,24 +92,41 @@ Configure Code Mode in **Settings → Smart Routing** or via environment variabl
 | --- | --- | --- | --- |
 | Enable Code Mode | `SMART_ROUTING_CODE_MODE_ENABLED` | `false` | `true` / `false` |
 | Read-Only Variant | `SMART_ROUTING_CODE_MODE_READ_ONLY_ENABLED` | `true` | `true` / `false` |
-| Wall-Clock Timeout (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `30000` | `500–120000` |
+| Wall-Clock Timeout (ms) | `SMART_ROUTING_CODE_MODE_TIMEOUT_MS` | `55000` | `500–300000` |
 | JS CPU Timeout (ms) | `SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS` | `5000` | `100–30000` |
 | Memory Cap (MB) | `SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB` | `32` | `4–256` |
-| Max Tool Calls | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `20` | `1–100` |
+| Max Tool Calls | `SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS` | `50` | `1–100` |
 | Max Source Size (bytes) | `SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES` | `32768` | `256–262144` |
 | Max Log Size (bytes) | `SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES` | `16384` | `256–131072` |
 | Max Intermediate Result (bytes) | `SMART_ROUTING_CODE_MODE_MAX_TOOL_RESULT_BYTES` | `524288` | `4096–4194304` |
 | Max Final Output (bytes) | `SMART_ROUTING_CODE_MODE_MAX_OUTPUT_BYTES` | `65536` | `1024–1048576` |
-| Max Concurrent Runs | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `4` | `1–32` |
+| Max Concurrent Runs | `SMART_ROUTING_CODE_MODE_MAX_CONCURRENT_RUNS` | `8` | `1–32` |
+
+- **Max Intermediate Result** bounds what may *enter* the sandbox: each `tools.call()` / `tools.search()` result larger than this fails with `tool_result_too_large`. It does not limit what the script returns.
+- **Max Final Output** bounds what *leaves* the sandbox: a return value larger than this fails the whole run with `output_too_large` rather than being truncated, so filter or summarize before returning.
+- **Wall-Clock Timeout** defaults to 55 seconds so a run finishes before the 60-second default request timeout of the MCP TypeScript SDK, which many clients use. Code Mode does not send progress notifications during a run, so raising this limit above 60 seconds only helps clients whose own request timeout is longer; raise the client's timeout first.
+- Saving the Code Mode settings in the dashboard stores every limit, including ones left at their defaults. Those stored values stay in effect when a later release changes the defaults; to adopt a new default, set that field to it explicitly or through its environment variable, which takes precedence over saved settings.
 
 ## Error Kinds
 
-When execution fails, `execute_code` returns `isError: true` with a structured error payload `{ error: { kind, message }, toolCalls }`:
+When execution fails, `execute_code` returns `isError: true` with a structured error payload `{ error: { kind, message }, toolCalls, partial? }`. `toolCalls` lists each `tools.search` / `tools.call` that finished before the failure, and survives a `timeout` (a call still in flight when the run is terminated is not listed). `partial` is the latest `tools.checkpoint(value)`, omitted when the script never saved one:
+
+```javascript
+const results = [];
+for (const id of ids) {
+  results.push(await tools.call('inventory-get_item', { id }));
+  tools.checkpoint({ results }); // survives a later timeout
+}
+return results;
+```
+
+Error kinds:
 
 - `disabled` — Code Mode or `execute_code_read` is turned off, or the route is not `$smart`.
 - `syntax_error` / `runtime_error` — Invalid JavaScript or uncaught exception.
 - `timeout` / `cpu_timeout` — Wall-clock timeout or JS CPU budget exceeded (worker terminated).
 - `tool_timeout` — A single `tools.call()` exceeded its per-call deadline. Scripts can catch this and continue, so it only ends the run when nothing handles it.
+- `unknown_tool` — `tools.describe()` was asked about a tool that does not exist or is not available to the caller. Scripts can catch this and continue.
 - `memory_limit` — QuickJS heap limit exceeded.
 - `call_budget_exceeded` — Script exceeded `maxToolCalls`.
 - `source_too_large` / `tool_result_too_large` / `output_too_large` — Payload exceeded configured byte limits.

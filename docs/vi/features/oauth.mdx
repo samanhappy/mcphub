@@ -1,0 +1,318 @@
+# Hỗ trợ OAuth
+
+## Tóm tắt nhanh
+- Bao phủ toàn bộ luồng OAuth 2.0 Authorization Code với PKCE cho các máy chủ MCP upstream.
+- Hỗ trợ tự động khám phá (discovery) từ response `WWW-Authenticate` và metadata RFC 8414.
+- Tự định danh bằng Client ID Metadata Document (SEP-991) khi authorization server hỗ trợ, và bằng đăng ký client động (RFC 7591) ở những nơi khác.
+- Triển khai resource indicator (RFC 8707).
+- Lưu thông tin xác thực client và token vào `mcp_settings.json` để kết nối lại.
+
+## Khi nào MCPHub chuyển sang OAuth
+1. MCPHub gọi một máy chủ MCP yêu cầu ủy quyền và nhận được `401 Unauthorized`.
+2. Response có header `WWW-Authenticate` trỏ tới metadata tài nguyên được bảo vệ (`authorization_server` hoặc `as_uri`).
+3. MCPHub khám phá metadata của authorization server, đăng ký (nếu cần) và mở trình duyệt để người dùng ủy quyền một lần.
+4. Sau khi callback được xử lý, MCPHub kết nối lại với token mới và tiếp tục các request một cách trong suốt.
+
+> MCPHub ghi nhật ký từng giai đoạn (discovery, đăng ký, URL ủy quyền, đổi token) trong chế độ xem chi tiết máy chủ và nhật ký backend.
+
+## Bắt đầu nhanh theo loại máy chủ
+
+### Máy chủ hỗ trợ đăng ký động
+Một số máy chủ cung cấp đầy đủ metadata OAuth và cho phép đăng ký client động. Ví dụ, các máy chủ MCP của Vercel và Linear chỉ cần cấu hình endpoint SSE của chúng:
+
+```json
+{
+  "mcpServers": {
+    "vercel": {
+      "type": "sse",
+      "url": "https://mcp.vercel.com"
+    },
+    "linear": {
+      "type": "sse",
+      "url": "https://mcp.linear.app/mcp"
+    }
+  }
+}
+```
+
+- MCPHub khám phá authorization server, đăng ký client và tự xử lý PKCE.
+- Token được lưu trong `mcp_settings.json`; không cần cấu hình thêm trên bảng điều khiển.
+
+### Máy chủ yêu cầu cấp phát client thủ công
+Một số nhà cung cấp khác không hỗ trợ đăng ký động. Endpoint MCP của GitHub (`https://api.githubcopilot.com/mcp/`) là một ví dụ. Để kết nối:
+
+1. Tạo một OAuth App trong console của nhà cung cấp (với GitHub, vào **Settings → Developer settings → OAuth Apps**).
+2. Đặt URL callback/redirect thành `http://localhost:3000/oauth/callback` (hoặc tên miền bảng điều khiển đã triển khai của bạn). Đảm bảo **Cài đặt → Cài đặt (Installation) → URL Cơ sở (Base URL)** khớp với tên miền này để các request MCP và OAuth callback được phân giải đúng.
+3. Sao chép client ID và client secret được cấp.
+4. Cung cấp thông tin xác thực qua bảng điều khiển MCPHub hoặc bằng cách sửa `mcp_settings.json` như dưới đây.
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "type": "sse",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "oauth": {
+        "clientId": "${GITHUB_OAUTH_APP_ID}",
+        "clientSecret": "${GITHUB_OAUTH_APP_SECRET}",
+        "scopes": ["replace-with-provider-scope"],
+        "resource": "https://api.githubcopilot.com"
+      }
+    }
+  }
+}
+```
+
+- MCPHub bỏ qua đăng ký động và dùng thông tin xác thực bạn cung cấp để hoàn tất việc trao đổi OAuth.
+- Hãy cập nhật bảng điều khiển hoặc tệp cấu hình mỗi khi bạn xoay vòng secret.
+- Thay `scopes` bằng đúng các chuỗi scope mà nhà cung cấp yêu cầu.
+
+## Token endpoint HTTP trong mạng riêng
+
+Kể từ v1.0.42, MCP SDK từ chối các OAuth token endpoint không dùng HTTPS, trừ các host loopback (`localhost`, `127.0.0.1` và `::1`). Điều này ảnh hưởng đến cả việc đổi authorization code lẫn làm mới token; kết nối lại hoặc ủy quyền lại không bỏ qua được kiểm tra này.
+
+Khuyến nghị dùng HTTPS. Quản trị viên có thể cho phép tường minh các token endpoint HTTP cho một upstream trong phần **Cấu hình OAuth** của bảng điều khiển, hoặc trong tệp cấu hình do vận hành viên quản lý:
+
+```json
+{
+  "mcpServers": {
+    "internal-gitlab": {
+      "type": "streamable-http",
+      "url": "http://gitlab.internal.example/api/v4/mcp",
+      "oauth": {
+        "allowInsecureTokenEndpoint": true
+      }
+    }
+  }
+}
+```
+
+Tùy chọn này mặc định là `false`. Khi bật, thông tin xác thực, authorization code và token có thể bị lộ trong lúc truyền; chỉ dùng trên mạng tin cậy. Mỗi request token HTTP dùng ngoại lệ này đều ghi một cảnh báo vào nhật ký. Người dùng không phải quản trị viên không thể bật ngoại lệ qua việc tạo, chỉnh sửa, import hàng loạt hay import template, và không thể chỉnh sửa một máy chủ khi ngoại lệ của nó đang bật. Tắt ngoại lệ cũng chặn các callback và làm mới đang chờ trên các provider hiện có. Ngoại lệ này không tắt bảo vệ SSRF, không ủy quyền cho các upstream khác và không thay đổi các endpoint OAuth riêng của MCPHub dành cho client downstream.
+
+SDK client được ghim ở 2.1.0 cùng một bản vá pnpm thêm hook ngoại lệ theo từng provider. Client đã vá được đóng gói vào bản build backend nên các bản cài đặt npm/npx cũng nhận được nó. Khi nâng cấp, hãy port hoặc thay thế bản vá và chạy `tests/integration/oauth-insecure-token-endpoint.test.ts`.
+
+## Tùy chọn cấu hình
+Với hầu hết máy chủ, bạn có thể dựa vào tự động phát hiện hoặc khai báo tường minh cài đặt OAuth trong `mcp_settings.json`. Chỉ điền các trường bạn cần.
+
+### Tự động phát hiện cơ bản (cấu hình tối thiểu)
+```json
+{
+  "mcpServers": {
+    "secured-sse": {
+      "type": "sse",
+      "url": "https://mcp.example.com/sse",
+      "oauth": {
+        "scopes": ["mcp.tools", "mcp.prompts"],
+        "resource": "https://mcp.example.com"
+      }
+    }
+  }
+}
+```
+- MCPHub sẽ khám phá authorization server từ các header challenge và tự động hướng dẫn người dùng qua quá trình ủy quyền.
+- Token (bao gồm refresh token) được lưu trên đĩa và dùng lại khi khởi động lại.
+
+### Thông tin xác thực client tĩnh (tự mang client)
+```json
+{
+  "oauth": {
+    "clientId": "mcphub-client",
+    "clientSecret": "replace-me-if-required",
+    "authorizationEndpoint": "https://auth.example.com/oauth/authorize",
+    "tokenEndpoint": "https://auth.example.com/oauth/token",
+    "redirectUri": "http://localhost:3000/oauth/callback"
+  }
+}
+```
+- Dùng khi authorization server yêu cầu cấp phát client thủ công.
+- `redirectUri` ghi đè callback được suy ra từ **Cài đặt → Cài đặt (Installation) → URL Cơ sở (Base URL)** cho máy chủ đó.
+- Nếu bỏ qua `redirectUri`, MCPHub dùng `${Base URL}/oauth/callback`, rồi đến `http://localhost:3000/oauth/callback`.
+- Hãy giữ **Cài đặt → Cài đặt (Installation) → URL Cơ sở (Base URL)** khớp với tên miền đã triển khai của bạn để URL callback mặc định đúng.
+
+### Đăng ký client động (RFC 7591)
+```json
+{
+  "oauth": {
+    "dynamicRegistration": {
+      "enabled": true,
+      "issuer": "https://auth.example.com",
+      "metadata": {
+        "client_name": "MCPHub",
+        "redirect_uris": [
+          "http://localhost:3000/oauth/callback",
+          "https://mcphub.example.com/oauth/callback"
+        ],
+        "scope": "mcp.tools mcp.prompts",
+        "grant_types": ["authorization_code", "refresh_token"]
+      },
+      "initialAccessToken": "optional-token-if-required"
+    },
+    "scopes": ["mcp.tools", "mcp.prompts"],
+    "resource": "https://mcp.example.com"
+  }
+}
+```
+- MCPHub khám phá các endpoint qua `issuer`, tự đăng ký và lưu lại `client_id`/`client_secret` được cấp.
+- Nếu có `oauth.redirectUri`, MCPHub dùng nó làm callback URI ưu tiên và đưa nó vào `redirect_uris` được đăng ký động.
+- Chỉ cung cấp `initialAccessToken` khi endpoint đăng ký được bảo vệ.
+
+### Client ID Metadata Documents (SEP-991)
+
+MCP revision 2026-07-28 ngừng khuyến nghị Dynamic Client Registration để chuyển sang Client ID Metadata Documents: thay vì đăng ký, client tự định danh bằng URL HTTPS của một tài liệu mô tả nó. MCPHub công bố tài liệu đó tại `${Base URL}/oauth/client-metadata.json` và đưa URL này làm `client_id` mỗi khi authorization server quảng bá `client_id_metadata_document_supported`. Không có gì cần cấu hình, và các máy chủ vẫn mong đợi đăng ký động thì tiếp tục dùng nó.
+
+Tài liệu được phục vụ mà không cần xác thực, vì authorization server truy cập URL từ máy chủ này sang máy chủ khác khi nhận diện client. Nó mô tả hub và callback của chính hub, không bao giờ mô tả một máy chủ đã cấu hình:
+
+```json
+{
+  "client_id": "https://mcphub.example.com/oauth/client-metadata.json",
+  "client_name": "MCPHub",
+  "redirect_uris": ["https://mcphub.example.com/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}
+```
+
+MCPHub quay lại dùng đăng ký động bất cứ khi nào tài liệu đã công bố không thể mô tả được luồng:
+
+- **Cài đặt → Cài đặt (Installation) → URL Cơ sở (Base URL)** không phải HTTPS, vì authorization server phải tải được tài liệu. Giá trị mặc định `http://localhost:3000` không bao giờ được quảng bá.
+- Máy chủ đặt `oauth.redirectUri` thành một callback khác `${Base URL}/oauth/callback`, vốn không được đăng ký trong tài liệu.
+- Máy chủ có `clientSecret`, hoặc `dynamicRegistration.metadata.token_endpoint_auth_method` của nó yêu cầu shared secret. Một client CIMD luôn là public và chỉ ủy quyền bằng PKCE.
+
+Một `clientId` được cấu hình cho máy chủ vẫn được ưu tiên hơn cả hai đường tự động, kể cả URL tài liệu do vận hành viên tự lưu trữ: MCPHub không bao giờ thay thế một client mà nó không tự tạo ra. URL mà nó tự công bố được suy ra từ Base URL, nên khi Base URL thay đổi — hoặc khi bất kỳ điều kiện nào ở trên không còn đúng — URL đã lưu sẽ bị loại bỏ và client được định danh lại từ bản cài đặt hiện tại, thay vì trỏ authorization server tới một tài liệu mà hub này không còn phục vụ.
+
+## Luồng ủy quyền
+1. **Khởi tạo** – Khi khởi động, MCPHub xử lý mọi mục máy chủ, khám phá metadata và đăng ký client nếu `dynamicRegistration.enabled` là true.
+2. **Người dùng ủy quyền** – Việc bắt đầu kết nối sẽ mở trình duyệt hệ thống tới trang authorize của máy chủ với các tham số PKCE.
+3. **Xử lý callback** – Route tích hợp sẵn (`/oauth/callback`) xác minh `state`, hoàn tất việc đổi token và lưu token qua MCP SDK.
+4. **Vòng đời token** – MCPHub lưu `expires_in` dưới dạng dấu thời gian tuyệt đối `accessTokenExpiresAt`. Trước khi trả một token đã hết hạn cho lớp truyền tải, nó làm mới qua SDK và lưu refresh token đã xoay vòng. Token dùng chung dùng cài đặt máy chủ; token cá nhân vẫn nằm trong liên kết được mã hóa của người dùng. Thời điểm hết hạn được giữ qua việc tạo lại runtime, và các lần làm mới cá nhân đồng thời cho cùng revision liên kết trong một tiến trình MCPHub dùng chung một lần làm mới.
+
+Các token được lưu trước khi có theo dõi hết hạn, hoặc được cấp không có `expires_in`, vẫn dùng cơ chế khôi phục của SDK dựa trên HTTP 401; MCPHub không thể suy ra thời điểm hết hạn của một token opaque. Hãy ủy quyền lại một kết nối cá nhân hiện có để bắt đầu theo dõi hết hạn. Việc thu hồi sớm vẫn có thể xuất hiện dưới dạng lỗi bên trong một response công cụ MCP thành công thay vì HTTP 401. MCPHub trả về lỗi đó mà không tự động phát lại công cụ, vì việc thử lại có thể nhân đôi các tác dụng phụ. Hãy kết nối lại qua bảng điều khiển để được khôi phục được hỗ trợ; không có endpoint làm mới cá nhân riêng.
+
+## Tham số request ủy quyền
+
+Với OAuth MCP HTTP dùng chung hoặc cá nhân và OAuth OpenAPI cá nhân, hãy đặt `oauth.authorizationParams` tùy chọn trong JSON máy chủ hoặc chọn **Loại truy cập** và **Lời nhắc ủy quyền** trong **Xác thực & Bảo mật** trên bảng điều khiển. Các giá trị này được áp dụng ở lần MCPHub bắt đầu ủy quyền tiếp theo.
+
+```json
+{
+  "oauth": {
+    "authorizationParams": {
+      "access_type": "offline",
+      "prompt": "consent"
+    }
+  }
+}
+```
+
+Ví dụ này chọn bật truy cập offline và lời nhắc consent cho Google Workspace. Các giá trị được hỗ trợ là `online` và `offline` cho `access_type`, và `consent`, `login`, `select_account` và `none` cho `prompt`. Để trống các trường này để dùng mặc định của provider và SDK. SDK có thể thêm `prompt=consent` khi yêu cầu scope `offline_access`. Một giá trị tùy chỉnh phải khớp với bất kỳ giá trị nào đã được SDK hoặc authorization endpoint cung cấp.
+
+MCPHub từ chối các khóa khác, bao gồm `scope`, `resource`, `state`, và các tham số cho request có chữ ký, response mode thay thế hoặc token binding. Hãy dùng các cài đặt scope và resource OAuth hiện có khi áp dụng được. Không đưa thông tin xác thực và dữ liệu cá nhân vào URL ủy quyền, vì chúng đi qua trình duyệt và có thể đi qua một authorization relay.
+
+## Mẹo và khắc phục sự cố
+- Xác nhận redirect URI dùng trong quá trình ủy quyền khớp chính xác với một trong các `redirect_uris` đã đăng ký với authorization server.
+- Khi chạy sau HTTPS, hãy mở công khai URL callback hoặc cấu hình reverse proxy tại `/oauth/callback`.
+- Nếu discovery authorization server thất bại với OAuth cá nhân, hãy cấu hình một client đã đăng ký trước và cung cấp `authorizationEndpoint` và `tokenEndpoint`, hoặc cấu hình đầy đủ metadata authorization server bên dưới.
+- Hãy xóa các token cũ khỏi `mcp_settings.json` nếu authorization server thu hồi quyền truy cập — MCPHub sẽ yêu cầu đăng nhập lại ở request tiếp theo.
+- Một authorization server không hỗ trợ cả đăng ký động lẫn Client ID Metadata Documents cần một client được cấp phát thủ công; xem **Thông tin xác thực client tĩnh** ở trên.
+
+## Metadata authorization server tường minh
+
+Với một tài nguyên MCP HTTP riêng mà authorization server của nó phải được truy cập ở một địa chỉ khác, hãy đặt `oauth.authorizationServerMetadata` trong cấu hình JSON của máy chủ. Đây là sự thay thế đầy đủ, tường minh cho discovery authorization server trong luồng OAuth của SDK, cho cả danh tính dùng chung và cá nhân. Nó được ưu tiên hơn metadata authorization server đã khám phá và các trường legacy `authorizationEndpoint` / `tokenEndpoint`; bỏ qua nó thì giữ hành vi discovery hiện có.
+
+```json
+{
+  "type": "streamable-http",
+  "url": "http://mcp-internal:3000/mcp",
+  "oauth": {
+    "identityMode": "personal",
+    "clientId": "${OAUTH_CLIENT_ID}",
+    "clientSecret": "${OAUTH_CLIENT_SECRET}",
+    "redirectUri": "https://hub.example.com/oauth/callback",
+    "scopes": ["User.Read", "offline_access"],
+    "authorizationServerMetadata": {
+      "issuer": "https://auth.example.com/tenant",
+      "authorization_endpoint": "https://auth.example.com/tenant/authorize",
+      "token_endpoint": "https://auth.example.com/tenant/token",
+      "response_types_supported": ["code"],
+      "code_challenge_methods_supported": ["S256"],
+      "token_endpoint_auth_methods_supported": ["client_secret_post"]
+    }
+  }
+}
+```
+
+Hãy dùng issuer và các endpoint thực tế của provider, đăng ký callback URI của MCPHub với provider đó, và chọn scope cùng cách xác thực client khớp với đăng ký ứng dụng. Một client public bỏ qua `clientSecret` và dùng `none`; một client confidential có thể dùng `client_secret_post` hoặc `client_secret_basic` tùy token endpoint của nó hỗ trợ. Với đăng ký động của SDK, hãy cung cấp `registration_endpoint` thay cho client đăng ký trước. Phần ghi đè này có sẵn qua cấu hình JSON/API và được giữ lại khi chỉnh sửa trên bảng điều khiển và khi export/import template; nó không có trình chỉnh sửa biểu mẫu riêng.
+
+Việc khám phá protected-resource của MCP và việc xác thực resource indicator của SDK vẫn chạy với URL MCP. Resource indicator không bị viết lại hay chặn, nên provider phải chấp nhận tham số resource tạo ra và cấp token mà máy chủ MCP upstream chấp nhận. Cài đặt này không làm cho một internal broker có thể truy cập được từ trình duyệt và không đảm bảo việc bỏ qua các phép biến đổi token của nó là tương thích. Với các bản triển khai Microsoft, hãy xác minh issuer của tenant, scope Graph, tham số resource và audience của token cho chế độ upstream đã chọn trước khi dùng trực tiếp các endpoint Microsoft.
+
+Metadata đã chọn được ghi lại cùng PKCE/state đang chờ để khôi phục callback; việc ủy quyền, đổi code và làm mới dùng cùng authority đã cấu hình. Việc xác thực `iss` của callback vẫn được bật, bao gồm yêu cầu bắt buộc có `iss` khi metadata khai báo `authorization_response_iss_parameter_supported: true`. Các token endpoint HTTP vẫn cần ngoại lệ `allowInsecureTokenEndpoint` riêng do quản trị viên kiểm soát. Việc mã hóa, làm mới token cá nhân và cô lập người dùng không đổi; thay đổi metadata sẽ vô hiệu hóa các liên kết cá nhân và yêu cầu kết nối lại.
+
+Cài đặt theo từng máy chủ này độc lập với `systemConfig.oauthServer` downstream của MCPHub và proxy `systemConfig.oauth` toàn cục legacy. Luồng này không yêu cầu cài đặt toàn cục nào trong hai cài đặt đó.
+
+
+## Authorization relay của private broker
+
+Quản trị viên cũng có thể bật tính năng này trong biểu mẫu máy chủ: chọn danh tính OAuth cá nhân, mở rộng **Cấu hình OAuth → Cài đặt nâng cao**, bật **Chuyển tiếp ủy quyền qua MCPHub**, rồi nhập các origin HTTPS được phép và JSON metadata của broker. Tắt công tắc sẽ xóa cấu hình relay; chuyển sang danh tính dùng chung cũng tắt nó.
+
+Với một private OAuth broker có endpoint `/authorize` chuyển hướng ngay lập tức tới một nhà cung cấp danh tính bên ngoài, quản trị viên có thể bật `oauth.authorizationRelay` trên một connector HTTP dùng OAuth cá nhân. Hãy cung cấp metadata broker tường minh và danh sách chính xác các origin HTTPS redirect được phép:
+
+```json
+{
+  "type": "streamable-http",
+  "url": "http://broker.internal:3000/mcp",
+  "oauth": {
+    "identityMode": "personal",
+    "clientId": "${BROKER_CLIENT_ID}",
+    "clientSecret": "${BROKER_CLIENT_SECRET}",
+    "redirectUri": "https://hub.example.com/oauth/callback",
+    "allowInsecureTokenEndpoint": true,
+    "authorizationServerMetadata": {
+      "issuer": "http://broker.internal:3000",
+      "authorization_endpoint": "http://broker.internal:3000/authorize",
+      "token_endpoint": "http://broker.internal:3000/token",
+      "response_types_supported": ["code"],
+      "code_challenge_methods_supported": ["S256"]
+    },
+    "authorizationRelay": {
+      "allowedRedirectOrigins": ["https://login.microsoftonline.com"]
+    }
+  }
+}
+```
+
+Hãy dùng issuer, các endpoint, scope được hỗ trợ và metadata xác thực client thực tế của broker. Cấu hình danh sách cho phép callback của nó cho callback công khai của MCPHub. Ngoại lệ token HTTP chỉ cần cho broker HTTP; khi đó thông tin xác thực đi qua kết nối riêng đó mà không có TLS. Chỉ quản trị viên mới có thể tạo hoặc chỉnh sửa một relay connector. Các khai báo tệp do vận hành viên sở hữu và không có owner cũng được tin cậy; owner đã khai báo phải vẫn là quản trị viên.
+
+Bảng điều khiển trả về một URL `/oauth/relay/<name>?state=…` của MCPHub riêng cho từng connector thay vì URL ủy quyền riêng tư. Nó dùng base path của callback công khai, bao gồm mọi tiền tố cài đặt. MCPHub chuyển tiếp request ủy quyền đã lưu một lần cho mỗi request relay, không kèm cookie trình duyệt hay header ủy quyền, và chỉ trả về một redirect bên ngoài được phép. Việc đổi token và làm mới tiếp tục đi qua broker; cách xử lý issuer, resource, state và PKCE của nó không đổi. Truy cập relay yêu cầu một luồng cá nhân chưa hết hạn, gắn với khai báo connector hiện tại và quyền của người dùng. Ngắt kết nối hoặc hoàn tất một luồng sẽ vô hiệu hóa liên kết relay. Hãy coi liên kết là thông tin xác thực tạm thời và che query của nó khỏi nhật ký truy cập của reverse proxy.
+
+Đây là một relay điểm vào ủy quyền chọn bật, tách biệt với proxy OAuth toàn cục legacy và tích hợp trực tiếp token Microsoft Graph. Nó không proxy HTML, cookie, các redirect nội bộ tương đối, các trang callback của broker hay URL tùy ý. Một broker yêu cầu trình duyệt truy cập lại hostname riêng của nó cần một cách triển khai khác. Authorization endpoint không được chứa query; các response upstream có timeout 10 giây và header bị giới hạn, body của chúng bị bỏ đi, và chỉ các redirect 302/303/307/308 tới các origin HTTPS được liệt kê mới được chấp nhận. Các connector chưa được cấu hình giữ nguyên hành vi hiện có.
+
+Các bài kiểm thử mock bao phủ người dùng độc lập, khôi phục callback, đổi code, làm mới và các request MCP đã xác thực. Khả năng tương thích Microsoft thực tế vẫn chưa được xác minh; hãy kiểm thử đăng ký ứng dụng, chế độ broker, scope và vòng đời làm mới của bạn trước khi dùng ở production.
+
+
+## Ghi nhớ sự chấp thuận của ứng dụng downstream
+
+Authorization server riêng của MCPHub hiển thị màn hình consent ở mỗi lần ủy quyền theo mặc định. Vận hành viên có thể bật **Ghi nhớ sự chấp thuận** và chỉnh **Thời hạn chấp thuận (giây)** trong **Cài đặt → Máy chủ OAuth**. Các cài đặt tương tự có sẵn trong `systemConfig.oauthServer` (cũng được `PUT /api/system-config` chấp nhận dưới dạng đối tượng `oauthServer`):
+
+```json
+{
+  "systemConfig": {
+    "oauthServer": {
+      "alwaysShowApprovalScreen": false,
+      "approvalLifetime": 1209600
+    }
+  }
+}
+```
+
+`approvalLifetime` là thời hạn cố định tính bằng giây kể từ lúc phê duyệt tường minh (mặc định 14 ngày; khoảng chấp nhận 1–31536000). Việc ủy quyền lại và xoay vòng refresh token không kéo dài nó. Khi hết hạn, cần xác nhận ở request ủy quyền tiếp theo; các access token và refresh token hiện có giữ nguyên thời hạn thông thường. Đặt `alwaysShowApprovalScreen` thành `true` sẽ khôi phục việc xác nhận mọi lần mà không thu hồi quyền truy cập hiện có.
+
+Sự chấp thuận gắn với phiên bản thông tin xác thực của người dùng hiện tại, client ID và metadata, redirect URI chính xác và giá trị `resource` chính xác (kể cả khi không có). Chỉ các request có scope hiệu lực là tập con của các scope đã được phê duyệt trước đó mới có thể bỏ qua màn hình này. Scope bị bỏ qua dùng `allowedScopes` đã cấu hình; các thay đổi thêm quyền yêu cầu xác nhận. Client public vẫn cần PKCE S256, và mỗi lần ủy quyền thành công đều cấp một authorization code mới. Các client đăng ký client ID mới khi kết nối lại phải được phê duyệt lại.
+
+Các API quản lý được xác thực bằng bảng điều khiển chỉ hiển thị các phê duyệt của người dùng hiện tại:
+
+- `GET /api/oauth/approvals` trả về `{ "success": true, "data": [...] }`; mỗi mục gồm `id`, `clientId`, `scopes`, `resource`, `redirectUri`, `approvedAt` và `expiresAt`.
+- `DELETE /api/oauth/approvals/:approvalId` thu hồi mọi phê duyệt và token hiện có cho ứng dụng của mục đó và người dùng hiện tại, bao gồm cả các authorization code đang chờ. Mục của người dùng khác trả về 404. Access token OAuth của MCP không thể xác thực các API quản lý này.
+
+Mở menu người dùng ở cuối thanh bên và chọn **Ứng dụng đã cấp quyền** để xem các quyền, tài nguyên, URL callback và ngày chấp thuận của bạn. Chọn **Thu hồi quyền ứng dụng** và xác nhận để xóa mọi ủy quyền, code đang chờ và token của ứng dụng đó cho tài khoản của bạn. Trang này khả dụng với mọi người dùng đã đăng nhập; cài đặt OAuth toàn cục giữ nguyên các kiểm tra quyền cài đặt hiện có. Sự chấp thuận tường minh được ghi lại ngay cả khi bật xác nhận mọi lần, nên các quyền này vẫn có thể bị thu hồi. Bỏ qua xác nhận vẫn là tùy chọn chọn bật.
+
+Ở chế độ tệp, các phê duyệt nằm trong `<settings-path>.approvals.json` với quyền chỉ chủ sở hữu; ở Database Mode, chúng nằm trong `oauth_client_approvals`. Hãy giữ sidecar cùng với các bản sao lưu runtime. Các phê duyệt bị loại khỏi export cấu hình và đối chiếu khai báo. Chuyển từ lưu trữ tệp sang cơ sở dữ liệu cần sự chấp thuận mới; các token gắn với phê duyệt mà thiếu grant của chúng sẽ fail closed. Các bản ghi đã hết hạn vẫn khả dụng để thu hồi các token còn hiệu lực và bị xóa khi người dùng hoặc client bị xóa, hoặc ứng dụng bị thu hồi. Các replica cơ sở dữ liệu đọc grant trực tiếp nên việc thu hồi áp dụng ở lần dùng token tiếp theo của chúng, bao gồm cả các token được lưu đồng thời với việc thu hồi. Hãy chạy `pnpm db:setup` trước khi nâng cấp các replica có `DB_SYNCHRONIZE=false`.

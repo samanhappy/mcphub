@@ -266,8 +266,9 @@ Or with a locally spawned Playwright MCP using its `--isolated` flag:
 ```
 
 <Tip>
-Enable `perSessionClient` for servers that hold per-session state or need
-[legacy tool-call elicitation forwarding](/api-reference/mcp-http#elicitation-forwarding).
+Enable `perSessionClient` for servers that hold per-session state, or for URL-mode
+or legacy-protocol [elicitation forwarding](/api-reference/mcp-http#elicitation-forwarding).
+Form elicitation from 2026-07-28 upstreams does not need it.
 It multiplies upstream connections (and stdio child processes) by the number of
 concurrent sessions, so leave it off when neither feature is needed.
 </Tip>
@@ -1062,7 +1063,7 @@ Missing or incompatible snapshots retain live discovery (startup priming for sha
 
 ## Tool authorization policies
 
-Operators can configure `systemConfig.toolPolicies` in file mode or send `toolPolicies` to the administrator-only `PUT /api/system-config` endpoint in either storage mode. An omitted or empty array preserves existing access. Administrators can also manage rules in **Settings → Tool access policies**: add, edit or delete rules, then save the policy set. Blank selectors match any value. Saving an empty set removes policy restrictions while keeping existing permissions.
+Operators can configure `systemConfig.toolPolicies` in file mode or send `toolPolicies` to the administrator-only `PUT /api/system-config` endpoint in either storage mode. An omitted or empty array preserves existing access. Administrators can also manage rules in **Settings → Tool access policies**: add, edit or delete rules, then save the policy set. Blank selectors match any value. Saving an empty set removes policy restrictions while keeping existing permissions. In database mode with `MCPHUB_SETTINGS_SYNC`, a declared `systemConfig.toolPolicies` replaces the stored rules on every startup; see [declarative tool policies](/configuration/database-configuration#declarative-tool-policies).
 
 ```json
 {

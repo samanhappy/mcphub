@@ -34,7 +34,6 @@ const LegacyMarket: React.FC = () => {
   const { showToast } = useToast();
 
   const [searchParams] = useSearchParams();
-  // The cloud (MCPRouter) tab is hidden; only 'local' and 'registry' remain.
   const currentTab: 'local' | 'registry' =
     searchParams.get('tab') === 'registry' ? 'registry' : 'local';
   const isLocalTab = currentTab === 'local';

@@ -23,6 +23,7 @@ interface ToolFileStagingEditorProps {
   readOnly?: boolean;
   serverHasStagingAdapter?: boolean;
   serverStagingAdapter?: StagingAdapterValue | undefined;
+  onConfigureServerStaging?: () => void;
   onSaved?: () => void;
 }
 
@@ -36,6 +37,7 @@ const ToolFileStagingEditor = ({
   readOnly = false,
   serverHasStagingAdapter = false,
   serverStagingAdapter,
+  onConfigureServerStaging,
   onSaved,
 }: ToolFileStagingEditorProps) => {
   const { t } = useTranslation();
@@ -208,14 +210,24 @@ const ToolFileStagingEditor = ({
 
       {!serverHasStagingAdapter && (
         <div
-          className="mb-2 rounded-md border px-2 py-1 text-[11.5px]"
+          className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border px-2 py-1 text-[11.5px]"
           style={{
             borderColor: 'var(--hub-line)',
             background: 'var(--hub-surface)',
             color: 'var(--hub-warn)',
           }}
         >
-          {t('tool.fileStagingRequiresAdapter')}
+          <span>{t('tool.fileStagingRequiresAdapter')}</span>
+          {onConfigureServerStaging && !readOnly && (
+            <button
+              type="button"
+              className="font-medium underline cursor-pointer"
+              style={{ color: 'var(--hub-accent)' }}
+              onClick={onConfigureServerStaging}
+            >
+              {t('tool.fileStagingConfigureServer')}
+            </button>
+          )}
         </div>
       )}
 

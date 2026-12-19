@@ -348,14 +348,14 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       const systemConfig = {
         dashboardName: settings.systemConfig.dashboardName,
         normalizeToolNames: settings.systemConfig.normalizeToolNames,
-        toolPolicies: settings.systemConfig.toolPolicies,
+        // With settings sync, syncSettingsToDatabase validates and writes toolPolicies
+        ...(seedServersAndGroups ? { toolPolicies: settings.systemConfig.toolPolicies } : {}),
         network: settings.systemConfig.network || {},
         // the legacy bearerAuthKey is migrated to a hashed bearer key below
         routing: { ...settings.systemConfig.routing, bearerAuthKey: '' },
         install: settings.systemConfig.install || {},
         smartRouting: settings.systemConfig.smartRouting || {},
         toolResultCompression: settings.systemConfig.toolResultCompression || {},
-        mcpRouter: settings.systemConfig.mcpRouter || {},
         nameSeparator: settings.systemConfig.nameSeparator,
         oauth: settings.systemConfig.oauth || {},
         oauthServer: settings.systemConfig.oauthServer || {},

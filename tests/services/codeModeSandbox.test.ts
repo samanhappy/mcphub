@@ -5,12 +5,16 @@ import {
 import {
   isToolReadOnly,
   parseToolCallTimeoutMs,
+  toCodeSandboxToolDescription,
   unwrapToolCallResult,
 } from '../../src/services/codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from '../../src/services/codeMode/tsSignature.js';
 import {
+  CODE_MODE_LIMIT_BOUNDS,
   CodeSandboxError,
   DEFAULT_CODE_MODE_CONFIG,
+  normalizeCodeModeConfig,
+  parseCodeModeInteger,
   type CodeSandboxBridge,
 } from '../../src/services/codeMode/types.js';
 
@@ -26,6 +30,12 @@ const baseLimits = {
 
 const noopBridge: CodeSandboxBridge = {
   search: async () => [],
+  describe: async (name) => ({
+    name,
+    description: '',
+    inputSchema: { type: 'object' },
+    signature: `await tools.call(${JSON.stringify(name)}, args?: Record<string, unknown>): Promise<unknown>`,
+  }),
   call: async () => ({}),
 };
 
@@ -35,6 +45,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('executes async JS, bridges tools.search and tools.call, and captures logs', async () => {
     const seenCalls: Array<{ name: string; args: unknown }> = [];
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async (query, options) => ({
         tools: [{ name: 'github-list_prs', query, limit: options?.limit ?? 10 }],
       }),
@@ -79,6 +90,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('forwards per-call options to the bridge and lets a script catch a rejected call', async () => {
     const seenCalls: Array<{ name: string; args?: unknown; options?: unknown }> = [];
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async (name, args, options) => {
         seenCalls.push({ name, args, options });
@@ -142,8 +154,70 @@ describe('QuickJsWorkerSandboxRunner', () => {
     ]);
   });
 
+  it('bridges tools.describe, lets a script catch unknown_tool, and keeps its kind when uncaught', async () => {
+    const describe = jest.fn(async (name: string) => {
+      if (name !== 'github-list_issues') {
+        throw new CodeSandboxError('unknown_tool', `Tool '${name}' not found or not available`);
+      }
+      return {
+        name,
+        description: 'List issues',
+        inputSchema: {
+          type: 'object',
+          properties: { repo: { type: 'string' } },
+          required: ['repo'],
+        },
+        signature: generateToolTypeScriptSignature(name, {
+          type: 'object',
+          properties: { repo: { type: 'string' } },
+          required: ['repo'],
+        }),
+      };
+    });
+
+    const result = await runner.run({
+      code: `
+        const described = await tools.describe("github-list_issues");
+        let missing;
+        try {
+          await tools.describe("other-secret");
+        } catch (e) {
+          missing = { name: e.name, message: e.message };
+        }
+        return { described, missing };
+      `,
+      limits: baseLimits,
+      bridge: { ...noopBridge, describe },
+    });
+
+    expect(describe.mock.calls).toEqual([['github-list_issues'], ['other-secret']]);
+    expect(result.value).toEqual({
+      described: {
+        name: 'github-list_issues',
+        description: 'List issues',
+        inputSchema: {
+          type: 'object',
+          properties: { repo: { type: 'string' } },
+          required: ['repo'],
+        },
+        signature:
+          'await tools.call("github-list_issues", args: { repo: string }): Promise<unknown>',
+      },
+      missing: { name: 'unknown_tool', message: "Tool 'other-secret' not found or not available" },
+    });
+
+    await expect(
+      runner.run({
+        code: `return await tools.describe("other-secret");`,
+        limits: baseLimits,
+        bridge: { ...noopBridge, describe },
+      }),
+    ).rejects.toMatchObject({ kind: 'unknown_tool' });
+  });
+
   it('keeps the documented error kind for an uncaught sandbox error', async () => {
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () => ({ ok: true }),
     };
@@ -164,6 +238,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
   it('classifies an uncaught bridge rejection by its kind, not by text in its message', async () => {
     // The tool name lands in the message; "interrupted" must not be read as a CPU interrupt.
     const bridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () => {
         throw new CodeSandboxError(
@@ -190,7 +265,12 @@ describe('QuickJsWorkerSandboxRunner', () => {
       code: `
         let mutated = false;
         try { tools.call = () => "hacked"; } catch {}
-        mutated = typeof tools.call !== "function" || tools.call.toString().includes("hacked");
+        try { tools.describe = () => "hacked"; } catch {}
+        mutated =
+          typeof tools.call !== "function" ||
+          tools.call.toString().includes("hacked") ||
+          typeof tools.describe !== "function" ||
+          tools.describe.toString().includes("hacked");
         return {
           hasFetch: typeof fetch !== "undefined",
           hasProcess: typeof process !== "undefined",
@@ -245,6 +325,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
 
   it('enforces wall-clock timeoutMs when an upstream call hangs', async () => {
     const hangingBridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => new Promise(() => {}),
       call: async () => new Promise(() => {}),
     };
@@ -318,6 +399,166 @@ describe('QuickJsWorkerSandboxRunner', () => {
     expect(truncated.logs.length).toBeLessThan(50);
   });
 
+  describe('tools.checkpoint', () => {
+    const hangingBridge: CodeSandboxBridge = {
+      search: async () => new Promise(() => {}),
+      call: async () => new Promise(() => {}),
+    };
+
+    const rejectionOf = async (promise: Promise<unknown>): Promise<CodeSandboxError> => {
+      try {
+        await promise;
+      } catch (error) {
+        expect(error).toBeInstanceOf(CodeSandboxError);
+        return error as CodeSandboxError;
+      }
+      throw new Error('Expected the run to reject');
+    };
+
+    it('is a frozen, synchronous member of tools', async () => {
+      const result = await runner.run({
+        code: `
+          let replaced = false;
+          try { tools.checkpoint = () => "hacked"; } catch {}
+          replaced = tools.checkpoint.toString().includes("hacked");
+          return { type: typeof tools.checkpoint, ret: tools.checkpoint({ a: 1 }), replaced };
+        `,
+        limits: baseLimits,
+        bridge: noopBridge,
+      });
+      // No `ret` key: checkpoint returns undefined synchronously, which JSON drops.
+      expect(result.value).toEqual({ type: 'function', replaced: false });
+    });
+
+    it('survives a wall-clock timeout while awaiting a call that never settles', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `
+            tools.checkpoint({ done: ["a", "b"], step: 2 });
+            await tools.call("hanging", {});
+            return "unreachable";
+          `,
+          limits: { ...baseLimits, timeoutMs: 500 },
+          bridge: hangingBridge,
+        }),
+      );
+      expect(error.kind).toBe('timeout');
+      expect(error.partial).toEqual({ done: ['a', 'b'], step: 2 });
+    });
+
+    it('survives a CPU interrupt', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `
+            tools.checkpoint("before-loop");
+            while (true) {}
+          `,
+          limits: { ...baseLimits, cpuTimeoutMs: 250, timeoutMs: 5_000 },
+          bridge: noopBridge,
+        }),
+      );
+      expect(error.kind).toBe('cpu_timeout');
+      expect(error.partial).toBe('before-loop');
+    });
+
+    it('is attached to an uncaught runtime error', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `
+            const rows = await tools.call("rows", {});
+            tools.checkpoint({ rows });
+            throw new Error("parse failed");
+          `,
+          limits: baseLimits,
+          bridge: { ...noopBridge, call: async () => [1, 2, 3] },
+        }),
+      );
+      expect(error.kind).toBe('runtime_error');
+      expect(error.message).toBe('parse failed');
+      expect(error.partial).toEqual({ rows: [1, 2, 3] });
+    });
+
+    it('keeps only the latest checkpoint', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `
+            for (let i = 1; i <= 5; i++) tools.checkpoint({ i });
+            throw new Error("boom");
+          `,
+          limits: baseLimits,
+          bridge: noopBridge,
+        }),
+      );
+      expect(error.partial).toEqual({ i: 5 });
+    });
+
+    it('treats undefined as null so a checkpoint is still reported', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `tools.checkpoint(); throw new Error("boom");`,
+          limits: baseLimits,
+          bridge: noopBridge,
+        }),
+      );
+      expect(error.partial).toBeNull();
+    });
+
+    it('throws a catchable output_too_large for an oversized value and keeps the previous one', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `
+            tools.checkpoint({ small: true });
+            let caught = "";
+            try {
+              tools.checkpoint("x".repeat(2048));
+            } catch (e) {
+              caught = e.name;
+            }
+            if (caught !== "output_too_large") throw new Error("not caught: " + caught);
+            await tools.call("hanging", {});
+          `,
+          limits: { ...baseLimits, maxOutputBytes: 1_024, timeoutMs: 500 },
+          bridge: hangingBridge,
+        }),
+      );
+      expect(error.kind).toBe('timeout');
+      expect(error.partial).toEqual({ small: true });
+    });
+
+    it('reports output_too_large when an oversized checkpoint is not caught', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `tools.checkpoint(1); tools.checkpoint("x".repeat(2048));`,
+          limits: { ...baseLimits, maxOutputBytes: 1_024 },
+          bridge: noopBridge,
+        }),
+      );
+      expect(error.kind).toBe('output_too_large');
+      expect(error.message).toMatch(/tools\.checkpoint.*1024 bytes/);
+      expect(error.partial).toBe(1);
+    });
+
+    it('is not returned when the run succeeds', async () => {
+      const result = await runner.run({
+        code: `tools.checkpoint({ partial: true }); return { final: true };`,
+        limits: baseLimits,
+        bridge: noopBridge,
+      });
+      expect(result).toEqual({ value: { final: true }, logs: [], truncatedLogs: false });
+    });
+
+    it('leaves partial unset on failures without a checkpoint', async () => {
+      const error = await rejectionOf(
+        runner.run({
+          code: `throw new Error("boom");`,
+          limits: baseLimits,
+          bridge: noopBridge,
+        }),
+      );
+      expect(error.partial).toBeUndefined();
+    });
+  });
+
   it('enforces maxConcurrentRuns', async () => {
     let releaseFirst!: () => void;
     let signalFirstCall!: () => void;
@@ -325,6 +566,7 @@ describe('QuickJsWorkerSandboxRunner', () => {
       signalFirstCall = resolve;
     });
     const blockingBridge: CodeSandboxBridge = {
+      ...noopBridge,
       search: async () => [],
       call: async () =>
         new Promise((resolve) => {
@@ -360,7 +602,73 @@ describe('QuickJsWorkerSandboxRunner', () => {
   });
 });
 
+describe('Code Mode defaults and bounds', () => {
+  it('fills unset limits with the documented defaults', () => {
+    expect(normalizeCodeModeConfig({})).toEqual({
+      enabled: false,
+      readOnlyVariantEnabled: true,
+      timeoutMs: 55_000,
+      cpuTimeoutMs: 5_000,
+      memoryLimitMb: 32,
+      maxToolCalls: 50,
+      maxSourceBytes: 32_768,
+      maxLogBytes: 16_384,
+      maxToolResultBytes: 524_288,
+      maxOutputBytes: 65_536,
+      maxConcurrentRuns: 8,
+    });
+  });
+
+  it('accepts a wall-clock timeout up to 300000ms and rejects anything above it', () => {
+    expect(CODE_MODE_LIMIT_BOUNDS.timeoutMs.max).toBe(300_000);
+    expect(parseCodeModeInteger(300_000, 'timeoutMs')).toBe(300_000);
+    expect(parseCodeModeInteger(300_001, 'timeoutMs')).toBeUndefined();
+  });
+
+  it('keeps every default inside its own bounds', () => {
+    for (const [field, { min, max }] of Object.entries(CODE_MODE_LIMIT_BOUNDS)) {
+      const value = DEFAULT_CODE_MODE_CONFIG[field as keyof typeof CODE_MODE_LIMIT_BOUNDS];
+      expect(value).toBeGreaterThanOrEqual(min);
+      expect(value).toBeLessThanOrEqual(max);
+    }
+  });
+});
+
 describe('Code Mode helpers', () => {
+  it('gives every describe failure the same kind and message so a policy denial is not detectable', () => {
+    // The two shapes describe_tool actually produces: withToolPolicy's plain-text denial, and the
+    // JSON not-found answer for missing or out-of-scope tools.
+    const policyDenied = {
+      isError: true,
+      content: [{ type: 'text', text: 'Error: Tool not available: vault-read_secret' }],
+    };
+    const notFound = {
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ error: "Tool 'vault-read_secret' not found or not available" }),
+        },
+      ],
+    };
+    const failureOf = (result: unknown) => {
+      try {
+        toCodeSandboxToolDescription(result, 'vault-read_secret');
+      } catch (error) {
+        return { kind: (error as CodeSandboxError).kind, message: (error as Error).message };
+      }
+      throw new Error('expected toCodeSandboxToolDescription to throw');
+    };
+
+    const expected = {
+      kind: 'unknown_tool',
+      message: "Tool 'vault-read_secret' not found or not available",
+    };
+    expect(failureOf(policyDenied)).toEqual(expected);
+    expect(failureOf(notFound)).toEqual(expected);
+    expect(failureOf(undefined)).toEqual(expected);
+  });
+
   it('evaluates isToolReadOnly with MCP-spec semantics', () => {
     expect(isToolReadOnly({ annotations: { readOnlyHint: true } })).toBe(true);
     expect(isToolReadOnly({ annotations: { readOnlyHint: true, destructiveHint: false } })).toBe(
@@ -444,6 +752,10 @@ describe('Code Mode helpers', () => {
     const err = new CodeSandboxError('readonly_violation', 'blocked');
     expect(err.kind).toBe('readonly_violation');
     expect(err.message).toBe('blocked');
+    expect(err.partial).toBeUndefined();
+
+    const withPartial = new CodeSandboxError('timeout', 'slow', { partial: { step: 3 } });
+    expect(withPartial.partial).toEqual({ step: 3 });
   });
 
   it('validates per-call timeout options', () => {

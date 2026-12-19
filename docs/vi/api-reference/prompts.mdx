@@ -1,0 +1,142 @@
+---
+title: "Prompt"
+description: "Quản lý và thực thi các prompt MCP."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card
+  title="POST /api/mcp/:serverName/prompts/:promptName"
+  href="#lấy-một-prompt"
+>
+  Thực thi một prompt trên một máy chủ MCP.
+</Card>
+
+<Card
+  title="POST /api/servers/:serverName/prompts/:promptName/toggle"
+  href="#bật-hoặc-tắt-một-prompt"
+>
+  Bật hoặc tắt một prompt.
+</Card>
+
+<Card
+  title="PUT /api/servers/:serverName/prompts/:promptName/description"
+  href="#cập-nhật-mô-tả-prompt"
+>
+  Cập nhật mô tả của một prompt.
+</Card>
+
+---
+
+### Lấy một prompt
+
+Thực thi một prompt trên một máy chủ MCP và nhận kết quả.
+
+- **Endpoint**: `/api/mcp/:serverName/prompts/:promptName`
+- **Method**: `POST`
+- **Xác thực**: Bắt buộc
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ MCP.
+  - `:promptName` (string, bắt buộc): Tên của prompt.
+- **Body**:
+  ```json
+  {
+    "arguments": {
+      "arg1": "value1",
+      "arg2": "value2"
+    }
+  }
+  ```
+  - `arguments` (object, tùy chọn): Các đối số truyền cho prompt.
+
+- **Response**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "messages": [
+        {
+          "role": "user",
+          "content": {
+            "type": "text",
+            "text": "Prompt content"
+          }
+        }
+      ]
+    }
+  }
+  ```
+
+**Request ví dụ:**
+
+```bash
+curl -X POST "http://localhost:3000/api/mcp/myserver/prompts/code-review" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -d '{
+    "arguments": {
+      "language": "typescript",
+      "code": "const x = 1;"
+    }
+  }'
+```
+
+---
+
+### Bật hoặc tắt một prompt
+
+Bật hoặc tắt một prompt cụ thể trên một máy chủ.
+
+- **Endpoint**: `/api/servers/:serverName/prompts/:promptName/toggle`
+- **Method**: `POST`
+- **Xác thực**: Bắt buộc
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ.
+  - `:promptName` (string, bắt buộc): Tên của prompt.
+- **Body**:
+  ```json
+  {
+    "enabled": true
+  }
+  ```
+  - `enabled` (boolean, bắt buộc): `true` để bật prompt, `false` để tắt.
+
+**Request ví dụ:**
+
+```bash
+curl -X POST "http://localhost:3000/api/servers/myserver/prompts/code-review/toggle" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -d '{"enabled": false}'
+```
+
+---
+
+### Cập nhật mô tả prompt
+
+Cập nhật mô tả của một prompt cụ thể.
+
+- **Endpoint**: `/api/servers/:serverName/prompts/:promptName/description`
+- **Method**: `PUT`
+- **Xác thực**: Bắt buộc
+- **Tham số**:
+  - `:serverName` (string, bắt buộc): Tên của máy chủ.
+  - `:promptName` (string, bắt buộc): Tên của prompt.
+- **Body**:
+  ```json
+  {
+    "description": "New prompt description"
+  }
+  ```
+  - `description` (string, bắt buộc): Mô tả mới cho prompt.
+
+**Request ví dụ:**
+
+```bash
+curl -X PUT "http://localhost:3000/api/servers/myserver/prompts/code-review/description" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -d '{"description": "Review code for best practices and potential issues"}'
+```
+
+**Lưu ý**: Prompt là các mẫu có thể dùng để tạo các request chuẩn hóa gửi đến máy chủ MCP. Chúng được định nghĩa bởi máy chủ MCP và có thể có các đối số được điền khi prompt được thực thi.

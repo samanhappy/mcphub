@@ -185,49 +185,6 @@ export interface ChangelogUpdateInfo {
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
 }
 
-// Cloud Market Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  tools?: CloudTool[];
-}
-
-export interface CloudTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
-// MCPRouter API Response types
-export interface MCPRouterResponse<T = any> {
-  code: number;
-  message: string;
-  data: T;
-}
-
-export interface MCPRouterListServersResponse {
-  servers: CloudServer[];
-}
-
-export interface MCPRouterListToolsResponse {
-  tools: CloudTool[];
-}
-
-export interface MCPRouterCallToolResponse {
-  content: Array<{
-    type: string;
-    text: string;
-  }>;
-  isError: boolean;
-}
-
 // OAuth Provider Configuration for MCP Authorization Server
 export interface OAuthProviderConfig {
   enabled?: boolean; // Enable/disable OAuth provider
@@ -346,6 +303,33 @@ export interface FileStagingSettings {
   cleanupIntervalMinutes: number;
 }
 
+export type BrandingAssetKind = 'logo' | 'favicon';
+
+export interface BrandingAssetMetadata {
+  kind: BrandingAssetKind;
+  mimeType: string;
+  sha256: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  updatedAt: string;
+}
+
+export interface BrandingAssetRecord extends BrandingAssetMetadata {
+  data: Buffer;
+}
+
+export interface PublicBrandingAsset {
+  url: string;
+  sha256: string;
+  mimeType: string;
+}
+
+export interface PublicBrandingAssets {
+  logo: PublicBrandingAsset | null;
+  favicon: PublicBrandingAsset | null;
+}
+
 export interface SystemConfig {
   dashboardName?: string;
   toolPolicies?: ToolPolicyRule[];
@@ -373,12 +357,6 @@ export interface SystemConfig {
   };
   smartRouting?: SmartRoutingConfig;
   toolResultCompression?: ToolResultCompressionConfig;
-  mcpRouter?: {
-    apiKey?: string; // MCPRouter API key for authentication
-    referer?: string; // Referer header for MCPRouter API requests
-    title?: string; // Title header for MCPRouter API requests
-    baseUrl?: string; // Base URL for MCPRouter API (default: https://api.mcprouter.to/v1)
-  };
   normalizeToolNames?: boolean; // Opt-in OpenAI-compatible downstream tool names (default: false)
   nameSeparator?: string; // Separator used between server name and tool/prompt name (default: '-')
   oauth?: OAuthProviderConfig; // OAuth provider configuration for upstream MCP servers
@@ -1363,7 +1341,8 @@ export type AuditTargetType =
   | 'user'
   | 'user_group'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

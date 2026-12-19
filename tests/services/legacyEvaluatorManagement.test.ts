@@ -133,7 +133,6 @@ describe('legacy evaluator management policy (Community parity)', () => {
       'system.config.manage',
       'credential.manage',
       'key.manage',
-      'cloud.tool.invoke',
       'settings.safe.manage',
     ];
 
@@ -288,7 +287,6 @@ describe('legacy evaluator management policy (Community parity)', () => {
       'settings.read',
       'cost.read',
       'market.read',
-      'cloud.read',
       'registry.read',
     ];
 

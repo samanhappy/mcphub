@@ -16,6 +16,7 @@ import { ActivityDao } from './ActivityDao.js';
 import { AuditDao } from './AuditDao.js';
 import { BuiltinPromptDao, BuiltinPromptDaoImpl } from './BuiltinPromptDao.js';
 import { BuiltinResourceDao, BuiltinResourceDaoImpl } from './BuiltinResourceDao.js';
+import { BrandingAssetDao, BrandingAssetDaoImpl } from './BrandingAssetDao.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -38,6 +39,7 @@ export interface DaoFactory {
   getBearerKeyDao(): BearerKeyDao;
   getBuiltinPromptDao(): BuiltinPromptDao;
   getBuiltinResourceDao(): BuiltinResourceDao;
+  getBrandingAssetDao(): BrandingAssetDao;
   getActivityDao?(): ActivityDao; // Optional - only available in database mode
   getAuditDao?(): AuditDao; // Optional - only available in database mode
 }
@@ -80,6 +82,10 @@ export class JsonFileDaoFactory implements DaoFactory {
 
   getPasskeyDao(): PasskeyDao {
     return new PasskeyDaoImpl();
+  }
+
+  getBrandingAssetDao(): BrandingAssetDao {
+    return new BrandingAssetDaoImpl();
   }
 
   getExternalIdentityDao(): ExternalIdentityDao {
@@ -314,4 +320,8 @@ export function getPasskeyDao(): PasskeyDao {
 
 export function getExternalIdentityDao(): ExternalIdentityDao {
   return getDaoFactory().getExternalIdentityDao();
+}
+
+export function getBrandingAssetDao(): BrandingAssetDao {
+  return getDaoFactory().getBrandingAssetDao();
 }

@@ -172,6 +172,7 @@ import {
   updateSystemConfig,
 } from '../../src/controllers/serverController.js';
 import appConfig from '../../src/config/index.js';
+import { DEFAULT_CODE_MODE_CONFIG } from '../../src/services/codeMode/types.js';
 
 describe('serverController - server share candidates', () => {
   beforeEach(() => {
@@ -1032,6 +1033,35 @@ describe('serverController - updateSystemConfig', () => {
     expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
       expect.objectContaining({ adminMcp: { enabled: true, readOnly: true } }),
     );
+  });
+
+  it('accepts a Code Mode wall-clock timeout up to 300000ms and persists every limit', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: { enabled: false } });
+    mockRequest.body = { smartRouting: { codeMode: { timeoutMs: 300000 } } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    // The saved object is normalized, so untouched limits are stored at the current
+    // defaults and stay pinned there if a later release changes them.
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        smartRouting: expect.objectContaining({
+          codeMode: { ...DEFAULT_CODE_MODE_CONFIG, timeoutMs: 300000 },
+        }),
+      }),
+    );
+  });
+
+  it('rejects a Code Mode wall-clock timeout above 300000ms', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: { enabled: false } });
+    mockRequest.body = { smartRouting: { codeMode: { timeoutMs: 300001 } } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'smartRouting.codeMode.timeoutMs must be an integer between 500 and 300000',
+      }),
+    );
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
   });
 
   it.each([

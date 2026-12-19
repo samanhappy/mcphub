@@ -94167,5 +94167,104 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "testmu-embody": {
+    "name": "testmu-embody",
+    "display_name": "TestMu Embody",
+    "description": "Official hosted MCP server from TestMu AI that leases real machines to AI agents: a macOS VM with Xcode, an iOS Simulator, a Linux (Ubuntu) desktop, an Android emulator, a real Android phone or a real iPhone, plus cloud Chrome over CDP. Agents see the screen, tap, type, run shell commands, install builds and read device logs; each machine is wiped when its lease ends. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://embody-mcp.lambdatest.com/mcp and sign in to TestMu AI via OAuth. Billed per minute in credits; the Free plan includes 500 credits.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/LambdaTest/embody"
+    },
+    "homepage": "https://www.testmuai.com/embody/",
+    "author": {
+      "name": "TestMu AI",
+      "url": "https://www.testmuai.com/"
+    },
+    "license": "Apache-2.0",
+    "categories": [
+      "Dev Tools",
+      "System Tools"
+    ],
+    "tags": [
+      "agent-sandbox",
+      "computer-use",
+      "real-devices",
+      "ios-simulator",
+      "android-emulator",
+      "macos",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://embody-mcp.lambdatest.com/mcp",
+        "description": "Select Streamable HTTP and sign in to TestMu AI via OAuth.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check an app on an Android emulator",
+        "description": "Lease an Android emulator, install a build and check a screen.",
+        "prompt": "Lease an Android emulator, install my APK, open the login screen, take a screenshot, then release the machine."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "alphaosint": {
+    "name": "alphaosint",
+    "display_name": "AlphaOSINT MCP Servers",
+    "description": "Hosted MCP tools on Apify for YouTube transcripts, Google Jobs, Google Flights, Google Scholar and Google AI Overview results, each returned as structured JSON. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and sign in to Apify via OAuth (or send an Authorization: Bearer header with your Apify API token). Unofficial tools that collect public Google and YouTube pages; not Google products. Billed per use on your own Apify account; the free plan's monthly credit covers light use. Apify's endpoint collects tool-call telemetry by default; add telemetry-enabled=false to the URL to opt out.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/johnisanerd/alphaosint-mcp-servers"
+    },
+    "homepage": "https://alphaosint.com/mcp/",
+    "author": {
+      "name": "AlphaOSINT",
+      "url": "https://alphaosint.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Knowledge Base"
+    ],
+    "tags": [
+      "youtube-transcripts",
+      "google-jobs",
+      "google-flights",
+      "google-scholar",
+      "ai-overview",
+      "apify",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.apify.com/?tools=johnvc/YoutubeTranscripts,johnvc/Google-Jobs-Scraper,johnvc/Google-Flights-Data-Scraper-Flight-and-Price-Search,johnvc/google-scholar-api,johnvc/Google-AI-Overview-API",
+        "description": "Select Streamable HTTP and sign in to Apify via OAuth, or add an Authorization: Bearer header with your Apify API token. Remove tools from the tools= list to load fewer.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Summarize a video",
+        "description": "Fetch a YouTube transcript and summarize it.",
+        "prompt": "Get the transcript of this YouTube video and summarize it in five bullet points: <video URL>"
+      },
+      {
+        "title": "Find jobs",
+        "description": "Search Google Jobs for a role and city.",
+        "prompt": "Find data engineer jobs in Austin posted this week and list company, salary if shown, and apply link."
+      }
+    ],
+    "tools": [],
+    "is_official": false,
+    "is_archived": false
   }
 }

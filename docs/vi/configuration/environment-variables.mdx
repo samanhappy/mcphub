@@ -1,0 +1,292 @@
+---
+title: 'Biến môi trường'
+description: 'Cấu hình MCPHub bằng biến môi trường'
+---
+
+MCPHub đọc các biến môi trường sau khi khởi động. Danh sách có thẩm quyền là mọi thứ xuất hiện dưới `process.env.*` trong `src/`; trang này tóm tắt tất cả những gì mã trên `main` hiện đang đọc.
+
+## Ứng dụng cốt lõi
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `PORT` | `3000` | Cổng của máy chủ HTTP. |
+| `MCPHUB_HOST` | chưa đặt (tất cả interface) | Địa chỉ HTTP lắng nghe, ví dụ `127.0.0.1` để chỉ chấp nhận kết nối cục bộ. Nhật ký khởi động hiển thị địa chỉ đã bind. Nếu không bind được địa chỉ, việc khởi động thất bại thay vì quay về tất cả interface. |
+| `MCPHUB_REPLICA_MODE` | `false` | Chọn bật [triển khai nhiều replica](/vi/configuration/replicas). Yêu cầu PostgreSQL, các khóa dùng chung cố định và `DB_SYNCHRONIZE=false`. |
+| `MCPHUB_NODE_ID` | hostname | Danh tính node trong chẩn đoán replica, header response, nhật ký và metric. |
+| `DB_SYNCHRONIZE` | `true` | Đặt `false` trên các replica phục vụ; chạy `pnpm db:setup` riêng với giá trị này là `true`. |
+| `BASE_PATH` | `''` | Tiền tố điểm mount khi MCPHub được phục vụ dưới một sub-path (ví dụ `/mcphub`). |
+| `SMART_ROUTING_PATH` | `$smart` | Phân đoạn đường dẫn của Smart Routing, ví dụ `my_smart` cho `/mcp/my_smart`. Dùng 1–64 ký tự ASCII gồm chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới. Cần khởi động lại. Endpoint legacy `$smart` vẫn khả dụng. Tên máy chủ/nhóm và ID nhóm không được trùng với giá trị này. |
+| `DEFAULT_REQUEST_TIMEOUT` | `60000` | Timeout request mặc định (ms) cho các request tới máy chủ MCP upstream khi máy chủ không đặt `options.timeout`. |
+| `INIT_TIMEOUT` | `300000` | Timeout khởi tạo (ms) dùng khi khởi động các máy chủ MCP upstream. |
+| `STARTUP_CONNECT_CONCURRENCY` | `0` | Số máy chủ upstream được phép kết nối cùng lúc khi khởi động. `0` (hoặc chưa đặt) kết nối tất cả song song. Với các bản triển khai có nhiều máy chủ `stdio`, giới hạn này giúp chúng không tranh nhau CPU, mạng và đĩa đến mức làm cạn `INIT_TIMEOUT`. Thời gian xếp hàng không tính vào timeout của máy chủ. |
+| `MCPHUB_SERVER_LOG_LIMIT` | `100` | Số mục nhật ký hub giữ cho mỗi máy chủ upstream, ngoài bộ đệm dùng chung 1000 mục, phục vụ `GET /api/logs?server=<name>`. Một máy chủ ghi nhiều nhật ký không thể đẩy các mục của máy chủ khác ra khỏi lịch sử của nó. Tất cả máy chủ cộng lại giữ tối đa 20.000 mục; vượt quá mức đó, các lịch sử dài nhất sẽ bỏ các mục cũ nhất trước. Lịch sử của một máy chủ bị xóa khi máy chủ đó bị xóa. `0` không giữ lịch sử theo máy chủ; khi đó bộ lọc tìm trong bộ đệm dùng chung. |
+| `READONLY` | `false` | Từ chối các request API bảng điều khiển có thay đổi dữ liệu. `GET` và `${basePath}/api/tools/*` vẫn được phép. |
+| `DISABLE_WEB` | `false` | Bỏ qua việc phục vụ bảng điều khiển đi kèm. Các route API và giao thức truyền tải MCP vẫn chạy. |
+| `TRUST_PROXY` | auto | Cài đặt `trust proxy` của Express. Chấp nhận `true`, `false`, số hop (`1`, `2`, …), hoặc các tên như `loopback,linklocal,uniquelocal`. `true` tin cậy một hop (giống `1`), không phải mọi proxy. Mặc định là `1` trong Docker/Kubernetes, ngoài ra là `false`. |
+| `ALLOWED_ORIGINS` | chưa đặt | Danh sách các origin trình duyệt bổ sung, phân tách bằng dấu phẩy, được phép gọi MCPHub cross-origin, ví dụ `https://dashboard.example.com,https://admin.example.com`. Mỗi mục phải khớp chính xác với header `Origin` của request (scheme, host và port, không có dấu gạch chéo cuối); không hỗ trợ wildcard. Các origin cùng host luôn được phép. Các request không có header `Origin`, như client MCP và lệnh gọi giữa các máy chủ, không bị ảnh hưởng. |
+| `MCPHUB_SETTING_PATH` | `mcp_settings.json` | Ghi đè đường dẫn tệp cài đặt dùng bởi lưu trữ ở chế độ tệp. |
+| `INSTALL_BASE_URL` | - | URL gốc cài đặt công khai, dùng khi `systemConfig.install.baseUrl` chưa được đặt. Cài đặt trên bảng điều khiển/API vẫn được ưu tiên hơn; biến môi trường này hữu ích cho các bản triển khai Docker/Kubernetes dạng khai báo và các URL OAuth callback. Khi cả hai đều chưa đặt, các URL endpoint hiển thị trên bảng điều khiển theo máy chủ đang chạy: địa chỉ và cổng nó bind khi `MCPHUB_HOST` chỉ định một địa chỉ (ví dụ `http://127.0.0.1:3300`), hoặc địa chỉ mà trình duyệt dùng để mở bảng điều khiển khi nó lắng nghe trên tất cả interface, cộng với `BASE_PATH`. Phía sau reverse proxy, hãy đặt `INSTALL_BASE_URL` thành URL công khai. |
+| `NODE_ENV` | `development` | `development` / `production` / `test`. |
+| `ENABLE_METRICS` | `false` | Bật endpoint Prometheus `/metrics` ở gốc. |
+| `METRICS_TOKEN` | chưa đặt | Bearer token riêng để scrape metric. Nếu không có, endpoint đã bật sẽ công khai; hãy hạn chế truy cập mạng. |
+| `DEBUG` | `false` | Đặt `true` để bật nhật ký khởi động chi tiết cho việc dò đường dẫn frontend. |
+
+
+### URL Smart Routing tùy chỉnh
+
+Ví dụ, với `PORT=6001`, `BASE_PATH=/mcp_manage` và `SMART_ROUTING_PATH=my_smart`, hãy kết nối bằng Streamable HTTP tại `http://localhost:6001/mcp_manage/mcp/my_smart`. Thêm `/<group>` vào cuối để giới hạn Smart Routing trong một nhóm, hoặc thêm `/<user>` trước `/mcp` cho route theo phạm vi người dùng. Cùng alias đó cũng hoạt động dưới `/sse` cho các client legacy.
+
+Phân đoạn đã cấu hình được dành riêng cho Smart Routing. Khi khởi động, các xung đột hiện có với tên máy chủ/nhóm hoặc ID nhóm sẽ bị từ chối, và các thao tác ghi cấu hình từ chối các xung đột mới. Hãy đổi phân đoạn hoặc đổi tên đối tượng xung đột trước. Đổi phân đoạn cần khởi động lại và cập nhật các client đang dùng URL tùy chỉnh trước đó; `$smart` vẫn khả dụng để tương thích, bao gồm cả các lệnh gọi CLI. Cài đặt này không thay đổi xác thực hay quyền.
+
+## Xác thực
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | ngẫu nhiên (`admin123` trong `pnpm dev`) | Mật khẩu được seed cho người dùng bootstrap `admin` khi chưa có người dùng nào. Nếu chưa đặt, `pnpm dev` dùng `admin123`; các cách khởi động khác tạo mật khẩu ngẫu nhiên 24 ký tự và in vào nhật ký. |
+| `MCPHUB_ADMIN_MCP` | chưa đặt | `true` hoặc `false` ghi đè `systemConfig.adminMcp.enabled`, tức bật hoặc tắt [endpoint Admin MCP](/vi/features/admin-mcp) tại `/mcp-admin`. Bị bỏ qua ở chế độ hosted, nơi endpoint không bao giờ được phục vụ. |
+| `JWT_SECRET` | ngẫu nhiên theo từng tiến trình | Secret dùng để ký các JWT do `/api/auth/login` phát hành. Xem cảnh báo bên dưới — biến này **phải** được đặt tường minh trong mọi bản triển khai không phải môi trường phát triển. |
+
+<Warning>
+  **`JWT_SECRET` phải được đặt thành một giá trị cố định, có entropy cao (≥ 32 byte ngẫu nhiên) ở môi trường staging và production.** Nếu để trống, MCPHub tạo một secret ngẫu nhiên mới mỗi lần tiến trình khởi động, nghĩa là: mỗi lần khởi động lại sẽ vô hiệu hóa mọi phiên và bearer token đang tồn tại; các instance mở rộng theo chiều ngang không thể chia sẻ phiên vì mỗi replica ký bằng secret riêng; và việc khởi động lại CI / container âm thầm đăng xuất tất cả mọi người. Hãy tạo một secret bằng `openssl rand -hex 32` và lưu trong trình quản lý secret của bạn. Hãy coi nó như mọi khóa mật mã dùng lâu dài khác — việc xoay vòng đòi hỏi phải vô hiệu hóa các JWT đang tồn tại.
+</Warning>
+
+### Better Auth (đăng nhập mạng xã hội, tùy chọn)
+
+Better Auth được khởi tạo một lần khi tiến trình khởi động trong `src/betterAuth.ts`. Vì vậy, thay đổi bất kỳ cài đặt Better Auth nào vẫn cần khởi động lại.
+
+Với các cài đặt Better Auth không phải secret, MCPHub giải quyết giá trị theo thứ tự sau:
+
+1. Biến môi trường `BETTER_AUTH_*`
+2. `systemConfig.auth.betterAuth` (từ `mcp_settings.json` hoặc cấu hình hệ thống lưu trong cơ sở dữ liệu)
+3. Giá trị mặc định tích hợp sẵn
+
+Thông tin xác thực client của provider vẫn chỉ dùng biến môi trường.
+
+<Note>
+  Hiện tại Better Auth yêu cầu lưu trữ dựa trên PostgreSQL trong MCPHub. Trên thực tế, điều đó nghĩa là phải cấu hình `DB_URL`; chế độ chỉ dùng tệp không hỗ trợ phiên Better Auth.
+</Note>
+
+| Biến | Mô tả |
+| --- | --- |
+| `BETTER_AUTH_ENABLED` | Công tắc chính của Better Auth. Better Auth vẫn tự động bị tắt khi MCPHub không ở Database Mode hoặc khi không có provider nào có đủ thông tin xác thực yêu cầu. |
+| `BETTER_AUTH_URL` | URL gốc công khai dùng để dựng redirect URI của Better Auth. Được ưu tiên hơn `systemConfig.auth.betterAuth.baseUrl` (có thể cấu hình tại Cài đặt → Better Auth) và `systemConfig.install.baseUrl`. Origin của nó cũng được tự động thêm vào danh sách origin tin cậy. |
+| `BETTER_AUTH_BASE_PATH` | Đường dẫn mount của trình xử lý Better Auth. Mặc định là `/api/auth/better`. |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | Các origin bổ sung tùy chọn được phép bắt đầu luồng đăng nhập Better Auth. Chấp nhận danh sách phân tách bằng dấu phẩy, danh sách phân tách bằng khoảng trắng hoặc mảng JSON. Khi bỏ qua, MCPHub vẫn tự động tin cậy các origin từ `BETTER_AUTH_URL` và `systemConfig.install.baseUrl`. |
+| `BETTER_AUTH_DISABLE_PASSWORD_LOGIN` | Tắt đăng nhập bằng tên người dùng/mật khẩu (`POST /api/auth/login` và biểu mẫu đăng nhập) khi có ít nhất một provider SSO được bật (và đã được bật khi khởi động). Ghi đè cài đặt `disablePasswordLogin` đã lưu theo cả hai chiều, nên `false` cũng là công tắc khôi phục khi nhà cung cấp danh tính không khả dụng. Mặc định là `false`. |
+| `BETTER_AUTH_GOOGLE_ENABLED` | Bật hoặc tắt provider Google sau khi đã có thông tin xác thực. Mặc định là `true`. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Thông tin xác thực ứng dụng OAuth của Google. |
+| `BETTER_AUTH_GITHUB_ENABLED` | Bật hoặc tắt provider GitHub sau khi đã có thông tin xác thực. Mặc định là `true`. |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Thông tin xác thực ứng dụng OAuth của GitHub. |
+| `BETTER_AUTH_OIDC_ENABLED` | Bật hoặc tắt provider OIDC chung. Mặc định là `false`. |
+| `BETTER_AUTH_OIDC_PROVIDER_ID` | Định danh provider truyền cho plugin generic OAuth của Better Auth. Mặc định là `oidc`. |
+| `BETTER_AUTH_OIDC_DISCOVERY_URL` | URL discovery của một OIDC issuer cục bộ (ví dụ Keycloak, Authentik hoặc Dex). |
+| `OIDC_DISCOVERY_URL` | Alias legacy của `BETTER_AUTH_OIDC_DISCOVERY_URL`. Biến này vẫn hữu ích cho việc nội suy `${OIDC_DISCOVERY_URL}` bên trong `mcp_settings.json`. |
+| `BETTER_AUTH_OIDC_SCOPES` | Các scope yêu cầu tùy chọn cho provider OIDC cục bộ. Chấp nhận danh sách phân tách bằng dấu phẩy, danh sách phân tách bằng khoảng trắng hoặc mảng JSON. Mặc định là `openid profile email`. |
+| `BETTER_AUTH_OIDC_PKCE` | Bật hoặc tắt PKCE cho provider OIDC cục bộ. Mặc định là `true`. |
+| `BETTER_AUTH_OIDC_PROMPT` | Tham số `prompt` tùy chọn cho provider OIDC cục bộ (`login`, `consent`, `select_account`, v.v.). |
+| `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Thông tin xác thực client cho provider OIDC cục bộ như Keycloak, Authentik hoặc Dex. |
+
+Bạn vẫn có thể lưu các cài đặt Better Auth không phải secret trong `systemConfig.auth.betterAuth`, nhưng các biến `BETTER_AUTH_*` giờ ghi đè các giá trị đó khi khởi động. Một ví dụ OIDC cục bộ chỉ dùng biến môi trường đầy đủ như sau:
+
+```env
+BETTER_AUTH_ENABLED=true
+BETTER_AUTH_URL=https://mcphub.example.com
+BETTER_AUTH_BASE_PATH=/api/auth/better
+BETTER_AUTH_TRUSTED_ORIGINS=https://dashboard.example.com,https://admin.example.com
+
+BETTER_AUTH_OIDC_ENABLED=true
+BETTER_AUTH_OIDC_PROVIDER_ID=local-oidc
+BETTER_AUTH_OIDC_DISCOVERY_URL=https://auth.example.com/.well-known/openid-configuration
+BETTER_AUTH_OIDC_SCOPES=openid,profile,email
+BETTER_AUTH_OIDC_PKCE=true
+BETTER_AUTH_OIDC_PROMPT=login
+OIDC_CLIENT_ID=your-oidc-client-id
+OIDC_CLIENT_SECRET=your-oidc-client-secret
+```
+
+### Forward auth
+
+Forward auth tin cậy một JWT do gateway upstream cấp cho người dùng và xác minh nó với JWKS của nhà cung cấp danh tính. Xem [Xác thực → Forward auth](/vi/features/authentication#forward-auth-danh-tính-gateway-được-xác-minh-bằng-jwks) để biết hành vi. Các giá trị được giải quyết theo thứ tự: biến môi trường `FORWARD_AUTH_*`, rồi `systemConfig.auth.forwardAuth`, rồi giá trị mặc định tích hợp sẵn. Cài đặt được đọc theo từng request nên không cần khởi động lại.
+
+| Biến | Mô tả |
+| --- | --- |
+| `FORWARD_AUTH_ENABLED` | Bật forward auth. Mặc định là `false`. |
+| `FORWARD_AUTH_MODE` | Chế độ xác minh. Chỉ hỗ trợ `jwks`. |
+| `FORWARD_AUTH_JWKS_URI` | Endpoint JWKS của nhà cung cấp danh tính. Phải là `https` (chỉ cho phép `http` thuần với `localhost`). Bắt buộc. |
+| `FORWARD_AUTH_ISSUER` | Claim `iss` mong đợi. Bắt buộc. |
+| `FORWARD_AUTH_AUDIENCE` | (Các) giá trị `aud` được chấp nhận. Chấp nhận danh sách phân tách bằng dấu phẩy hoặc mảng JSON; giá trị có thể chứa khoảng trắng (ví dụ `My API`). Bắt buộc. |
+| `FORWARD_AUTH_ALGORITHMS` | Các thuật toán bất đối xứng được phép. Mặc định là `RS256,ES256`. `HS*` và `none` không bao giờ được chấp nhận. |
+| `FORWARD_AUTH_TOKEN_HEADER` | Header mang JWT, dạng thô hoặc `Bearer <jwt>` (ví dụ `Cf-Access-Jwt-Assertion`). Mặc định là header xác thực bearer. |
+| `FORWARD_AUTH_USERNAME_CLAIM` | Claim dùng làm tên người dùng cho người dùng mới tạo. Mặc định là `preferred_username`. |
+| `FORWARD_AUTH_EMAIL_CLAIM` | Claim dùng làm email cho người dùng mới tạo. Mặc định là `email`. |
+| `FORWARD_AUTH_AUTO_CREATE` | Tạo một người dùng cục bộ không phải quản trị viên cho danh tính mới. Mặc định là `true`. |
+
+### JWT bearer grant (ủy quyền do doanh nghiệp quản lý)
+
+JWT bearer grant đổi các identity assertion (ID-JAG) từ các issuer tin cậy lấy access token. Xem [Xác thực → Ủy quyền do doanh nghiệp quản lý](/vi/features/authentication) để biết hành vi. Các giá trị được giải quyết theo thứ tự: biến môi trường `OAUTH_JWT_BEARER_*`, rồi `systemConfig.oauthServer.jwtBearer` từ tệp cài đặt, rồi giá trị mặc định tích hợp sẵn. Bảng điều khiển không bao giờ thay đổi các cài đặt này. Chúng được đọc theo từng request nên không cần khởi động lại. Bất kỳ giá trị không hợp lệ nào cũng làm grant bị tắt và được ghi nhật ký một lần.
+
+| Biến | Mô tả |
+| --- | --- |
+| `OAUTH_JWT_BEARER_ENABLED` | Bật grant. Mặc định là `false`. Yêu cầu OAuth authorization server. |
+| `OAUTH_JWT_BEARER_ISSUERS` | Mảng JSON các issuer tin cậy, mỗi issuer có `issuer`, `allowedClientIds`, `userMapping` (`{"by":"email","emailDomains":[...]}`) và tùy chọn `requiredAmr` và `maxAuthAgeSeconds`. Bắt buộc khi bật. |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | Các URL tài nguyên mà token có thể được gắn vào, dạng danh sách phân tách bằng dấu phẩy hoặc mảng JSON. Một mục kết thúc bằng `/*` cho phép mọi route bên dưới nó. Mặc định là `<public URL>/mcp`. |
+| `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | Thời hạn access token tính bằng giây, tối đa `86400`. Mặc định là `3600`. Không phát hành refresh token. |
+| `OAUTH_JWT_BEARER_ALGORITHMS` | Các thuật toán bất đối xứng được chấp nhận. Mặc định là `ES256,RS256`. `HS*` và `none` không bao giờ được chấp nhận. |
+
+### Client ID Metadata Documents
+
+| Biến | Mô tả |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | Chấp nhận các URL https làm `client_id` và đọc client từ tài liệu metadata của nó (CIMD). Ghi đè `systemConfig.oauthServer.clientIdMetadata.enabled`. Mặc định là `false`. Các client như trợ lý AI dùng CIMD thay cho đăng ký động; nó cũng cho phép chúng dùng JWT bearer grant khi tài liệu của chúng liệt kê grant này. |
+
+## Lưu trữ
+
+MCPHub chọn lưu trữ bằng tệp hoặc cơ sở dữ liệu khi khởi động:
+
+```
+useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
+```
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `USE_DB` | chưa đặt | Buộc dùng Database Mode (`true`) hoặc chế độ tệp (`false`). |
+| `DB_URL` | chưa đặt | URL kết nối PostgreSQL. Bắt buộc cho Database Mode. |
+| `DB_POOL_SIZE` | `10` | Số kết nối tối đa **cho mỗi pool**. Áp dụng độc lập cho pool TypeORM và pool Better Auth, nên đây không phải giới hạn toàn tiến trình — xem lưu ý bên dưới. |
+| `DB_POOL_IDLE_TIMEOUT` | `30000` | Timeout kết nối pool ở trạng thái nhàn rỗi (ms). |
+| `DB_CONNECTION_TIMEOUT` | `60000` | Timeout kết nối pool và thời hạn (ms) cho mỗi lần thử khởi tạo kết nối lại hoàn chỉnh, bao gồm các truy vấn cơ sở dữ liệu của nó. |
+| `DB_CONNECTION_RETRY_DELAY` | `3000` | Độ trễ cơ sở giữa các lần thử kết nối lại tự động (ms). |
+| `DB_MAX_CONNECTION_RETRIES` | `5` | Số lần thử kết nối lại tự động tối đa. |
+| `DB_DESTROY_TIMEOUT` | `15000` | Timeout (ms) để hủy pool cũ và chờ các lần thử kết nối lại thất bại dọn dẹp xong. Việc dọn dẹp hoàn tất muộn hơn vẫn được cô lập khỏi pool thay thế. |
+| `DB_STATEMENT_TIMEOUT` | `0` | `statement_timeout` theo từng kết nối (ms) gửi tới PostgreSQL; `0` giữ mặc định của PostgreSQL (tắt). |
+| `DB_IDLE_IN_TRANSACTION_TIMEOUT` | `0` | `idle_in_transaction_session_timeout` theo từng kết nối (ms) gửi tới PostgreSQL; `0` giữ mặc định của PostgreSQL (tắt). |
+| `DB_ENABLE_HEALTH_CHECK` | `true` | Chạy định kỳ các health probe cơ sở dữ liệu (được `/health` sử dụng). |
+| `DB_HEALTH_CHECK_INTERVAL` | `30000` | Chu kỳ health probe (ms). |
+| `DB_HEALTH_CHECK_QUERY_TIMEOUT` | `5000` | Timeout (ms) cho health probe `SELECT 1`. |
+
+<Note>
+  **`DB_POOL_SIZE` là giới hạn theo từng pool.** MCPHub mở một pool cho TypeORM và, khi Better Auth được bật, một pool thứ hai cho Better Auth, mỗi pool có kích thước `DB_POOL_SIZE`. Khi cả hai đều được dùng, hãy dự trù khoảng **2 × `DB_POOL_SIZE`** kết nối PostgreSQL cho mỗi replica (ví dụ `DB_POOL_SIZE=20` → khoảng 40), cộng thêm tối đa `2` kết nối bổ sung theo yêu cầu cho pool kiểm toán đăng nhập cục bộ chuyên dụng (tức `2 × DB_POOL_SIZE + 2` khi có Better Auth hoặc `DB_POOL_SIZE + 2` khi không có), cộng thêm dư địa cho các client và công cụ vận hành khác dùng cùng cơ sở dữ liệu.
+
+  Đây là tổng dung lượng pool *đã cấu hình*, không phải giới hạn nghiêm ngặt toàn tiến trình. Trong lúc kết nối lại tự động, pool cũ được hủy với `DB_DESTROY_TIMEOUT`; nếu việc hủy hoặc khởi tạo bị timeout, các kết nối từ pool đã loại bỏ có thể còn tồn tại cho đến khi các thao tác đang chạy của nó kết thúc trong khi pool thay thế đã được mở.
+</Note>
+
+Xem [Cấu hình cơ sở dữ liệu](/vi/configuration/database-configuration) để biết cách thiết lập từ đầu đến cuối.
+
+## File staging
+
+Các biến này cấu hình kho lưu trữ [File Staging](/vi/features/file-staging) tùy chọn và route tải xuống một lần của nó.
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `MCPHUB_DATA_DIR` | `data` trong thư mục làm việc | Thư mục gốc cho dữ liệu runtime có thể ghi: Skills (`skills/`), các tệp tải lên MCPB (`uploads/mcpb/`) và các mặc định của staging. Hãy đặt nó trên bộ nhớ bền vững. Việc tải lên MCPB lưu `${__dirname}` dưới dạng đường dẫn tuyệt đối trong `args` và `env` của từng máy chủ stdio (ví dụ `/app/data/uploads/mcpb/...`), nên chỉ đổi thư mục này có thể khiến các máy chủ MCPB hiện có trỏ tới một tệp entry script không còn tồn tại. Trước khi chuyển, hãy di chuyển thư mục hiện có sang vị trí mới, rồi hoặc cập nhật các đường dẫn `args` và `env` đã lưu theo gốc mới, hoặc giữ đường dẫn gốc trong container khả dụng qua mount hoặc symlink. Sau khi khởi động lại, hãy xác minh các máy chủ kết nối lại được. |
+| `MCPHUB_STAGING_ROOT` | `data/uploads/staging` trong thư mục làm việc | Gốc cho nội dung được staging, mỗi người dùng một thư mục con. Hãy đặt nó trên bộ nhớ cục bộ bền vững. |
+| `MCPHUB_STAGING_STATE_DIR` | `data/staging-state` trong thư mục làm việc | Sổ cái tham chiếu ở chế độ tệp (`refs.json`) và khóa tiến trình một người ghi (dùng ở cả hai chế độ lưu trữ). Database Mode lưu ref và token trong PostgreSQL thay vì tệp. |
+| `STAGING_DOWNLOAD_RATE_LIMIT_WINDOW_MS` | `60000` | Cửa sổ rate limit (ms) cho route tải xuống một lần. |
+| `STAGING_DOWNLOAD_RATE_LIMIT_MAX` | `120` | Số request tải xuống tối đa mỗi cửa sổ. `0`, `off` hoặc `unlimited` tắt bộ giới hạn; chỉ làm vậy khi đã có biện pháp bảo vệ khác phía trước. |
+
+Các đường dẫn được giải quyết khi kho staging được tạo: khi khởi động nếu staging được bật, nếu không thì ở lần dùng đầu tiên. Staging hỗ trợ một tiến trình hub cho mỗi thư mục staging; chế độ replica tắt tính năng này.
+
+## Smart Routing và embedding
+
+Smart Routing thực hiện tìm kiếm vector trên các công cụ upstream để chỉ đưa ra vài công cụ phù hợp nhất cho một truy vấn. Nó yêu cầu Postgres + pgvector và một endpoint embedding.
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `SMART_ROUTING_ENABLED` | `false` | Công tắc chính chuẩn của Smart Routing. `ENABLE_SMART_ROUTING` được chấp nhận như alias legacy; khi cả hai cùng được đặt, biến này được ưu tiên. |
+| `SMART_ROUTING_EMBEDDING_PROVIDER` | `openai` | Provider embedding. Hiện là `openai` hoặc `azure_openai`. |
+| `SMART_ROUTING_EMBEDDING_ENCODING_FORMAT` | mặc định của provider | Ghi đè `encoding_format` truyền cho API embedding. |
+| `SMART_ROUTING_BASE_PACING_DELAY_MS` | `0` | Độ trễ cơ sở (ms) áp dụng giữa các request embedding để tránh rate limit. |
+| `SMART_ROUTING_PROGRESSIVE_DISCLOSURE` | chưa đặt | Khi được đặt, hiển thị metadata công cụ theo kiểu tiết lộ dần (xem tài liệu Smart Routing). |
+| `SMART_ROUTING_SERVER_DESCRIPTION_MODE` | `names` | Điều khiển cách `search_tools` liệt kê các máy chủ khả dụng: `names` chỉ gồm tên máy chủ, `full` kèm mô tả/hướng dẫn của máy chủ khi có. |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Tên model embedding. `OPENAI_API_EMBEDDING_MODEL` được chấp nhận như alias legacy; khi cả hai cùng được đặt, biến này được ưu tiên. |
+| `EMBEDDING_DIMENSIONS` | chưa đặt | Số chiều đầu ra tùy chọn cho các provider hỗ trợ. Khi chưa đặt, dùng mặc định của model từ provider. |
+| `EMBEDDING_DIMENSIONS_API_PASSTHROUGH` | `false` | Khi là `true`, luôn chuyển tiếp `embeddingDimensions` tới provider dưới dạng tham số request `dimensions`. Theo mặc định, MCPHub chỉ chuyển tiếp `dimensions` cho các model đã biết hỗ trợ biểu diễn Matryoshka (MRL) (`text-embedding-3-*`, `gemini-embedding-*`); nhiều model/backend mở (Qwen3-Embedding, BGE, vLLM/sglang) từ chối thẳng tham số này (issue #1131). Chỉ bật cho các model khác có hỗ trợ MRL. |
+| `EMBEDDING_MAX_TOKENS` | theo từng model | Ghi đè giới hạn cắt token trước khi embedding. Hữu ích để khớp với kích thước batch của máy chủ suy luận cục bộ. |
+| `SMART_ROUTING_EMBEDDING_QUERY_PREFIX` | rỗng | Văn bản thêm vào đầu truy vấn `search_tools` trước khi embedding, dành cho các model truy xuất bất đối xứng được huấn luyện với tiền tố tác vụ (ví dụ `task: search result \| query: ` cho EmbeddingGemma). Được dùng nguyên văn, bao gồm cả khoảng trắng ở cuối. |
+| `SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX` | rỗng | Văn bản thêm vào đầu tài liệu công cụ và máy chủ trước khi embedding (ví dụ `title: none \| text: ` cho EmbeddingGemma). Thay đổi giá trị này sẽ embedding lại mọi máy chủ. |
+| `SMART_ROUTING_SIMILARITY_THRESHOLD` | chưa đặt | Độ tương đồng tối thiểu giữa truy vấn và công cụ (0-1) để một kết quả `search_tools` được tính. Khi chưa đặt, giữ heuristic theo độ dài truy vấn (0.2 / 0.3 / 0.4). |
+| `SMART_ROUTING_FULL_SCHEMA_TOP_N` | chưa đặt | Chỉ N kết quả `search_tools` đầu tiên mang định nghĩa đầy đủ; phần còn lại mang tên, mô tả và điểm số, và `describe_tool` được liệt kê để lấy chúng. Khi chưa đặt, trả về mọi kết quả đầy đủ. Bị bỏ qua khi dùng Progressive Disclosure. |
+| `SMART_ROUTING_TOOL_DEFINITION_FIELDS` | `title,annotations` | Các trường công cụ tùy chọn, phân tách bằng dấu phẩy, mà các kết quả `search_tools` đầy đủ và `describe_tool` mang theo bên cạnh name, description và `inputSchema`: `title`, `annotations`, `outputSchema`, `execution`, `icons`, `_meta`. `none` không gửi trường nào trong số đó. |
+
+### OpenAI
+
+| Biến | Mô tả |
+| --- | --- |
+| `OPENAI_API_KEY` | API key. |
+| `OPENAI_API_BASE_URL` | Ghi đè base URL (đặt biến này cho mọi endpoint tương thích OpenAI, ví dụ LocalAI). |
+
+### Azure OpenAI
+
+| Biến | Mô tả |
+| --- | --- |
+| `AZURE_OPENAI_API_KEY` | API key. |
+| `AZURE_OPENAI_ENDPOINT` | Endpoint của resource (ví dụ `https://my-resource.openai.azure.com`). |
+| `AZURE_OPENAI_API_VERSION` | Phiên bản API (ví dụ `2024-02-01`). |
+| `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` | Tên deployment. |
+| `AZURE_OPENAI_EMBEDDING_MODEL` | Model OpenAI gốc mà deployment ánh xạ tới (ví dụ `text-embedding-3-small`). Dùng để chọn tokenizer và giới hạn. |
+
+<Note>
+  **Biến môi trường được ưu tiên hơn bảng điều khiển.** Mọi cài đặt ở trên đều ghi đè trường tương ứng đã lưu trong bảng điều khiển. Thứ tự giải quyết là **biến môi trường → cài đặt bảng điều khiển → giá trị mặc định tích hợp sẵn**, nên một giá trị cũ còn sót trong `.env` sẽ âm thầm che khuất khóa bạn vừa dán vào giao diện — khi đó embedding lỗi xác thực trong khi biểu mẫu vẫn hiển thị khóa mới (issue #642).
+
+  Bảng điều khiển hiện đã báo điều này: các trường bị ảnh hưởng có cảnh báo nêu tên biến môi trường thực sự đang được dùng. Để chuyển sang giá trị của bảng điều khiển, hãy xóa biến khỏi môi trường và khởi động lại.
+
+  `Smart Routing → Enabled` và `DB URL` theo cùng thứ tự nhưng được giao diện phản ánh trực tiếp thay vì hiển thị cảnh báo — công tắc phản chiếu biến môi trường, và trường URL hiển thị một placeholder `${DB_URL}`.
+</Note>
+
+## Tool call guard (tùy chọn)
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `TOOL_CALL_GUARD_ENABLED` | `false` | Khi được đặt chính xác là `true`, các request `tools/call` được kiểm tra trước khi chuyển tiếp. Các lệnh gọi có tham số chứa mẫu command-injection / reverse-shell độ tin cậy cao hoặc các đích metadata instance đám mây (đánh cắp thông tin xác thực) sẽ bị từ chối theo cơ chế fail-closed. Các tham số vô hại không bị ảnh hưởng. Mọi giá trị khác giữ guard ở trạng thái tắt. |
+
+## Kiểm tra cập nhật
+
+Bảng điều khiển kiểm tra các bản phát hành MCPHub mới qua `GET /api/changelog/update-info`. Máy chủ hỏi API changelog của MCPHub trước, dự phòng bằng phiên bản mới nhất từ npm registry, và cache kết quả trong bộ nhớ.
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `DISABLE_UPDATE_CHECK` | `false` | Đặt chính xác là `true` để tắt việc kiểm tra. Không có request ra ngoài nào được thực hiện và bảng điều khiển báo không có bản cập nhật. Hữu ích cho các bản triển khai offline hoặc air-gapped. |
+| `MCPHUB_UPDATE_CHECK_TIMEOUT_MS` | `5000` | Timeout (ms) cho mỗi request kiểm tra cập nhật ra ngoài. Giá trị không dương hoặc không hợp lệ dùng mặc định. |
+| `MCPHUB_UPDATE_CHECK_CACHE_TTL_SECONDS` | `21600` | Thời gian (giây) một kết quả thành công được cache. `0` tắt cache. Giá trị không hợp lệ dùng mặc định. |
+| `MCPHUB_CHANGELOG_API_BASE` | `https://www.mcphub.app/api/v1/changelog` | Base URL của API changelog được hỏi trước. Các liên kết changelog hiển thị trên bảng điều khiển được suy ra từ đây. |
+| `MCPHUB_NPM_LATEST_URL` | `https://registry.npmjs.org/@samanhappy/mcphub/latest` | URL npm registry dùng làm dự phòng, ví dụ một mirror registry riêng. |
+
+## Ví dụ cấu hình
+
+### Phát triển
+
+```env
+NODE_ENV=development
+PORT=3000
+JWT_SECRET=dev-secret-key
+```
+
+### Production với cơ sở dữ liệu + Smart Routing
+
+```env
+NODE_ENV=production
+PORT=3000
+BASE_PATH=
+JWT_SECRET=replace-with-32+-random-bytes
+
+USE_DB=true
+DB_URL=postgresql://mcphub:secret@db:5432/mcphub
+
+SMART_ROUTING_ENABLED=true
+OPENAI_API_KEY=sk-...
+EMBEDDING_MODEL=text-embedding-3-small
+```
+
+## Thứ tự nạp
+
+Khi khởi động, MCPHub đọc một tệp duy nhất là `.env` trong thư mục làm việc. `.env.local` và `.env.{NODE_ENV}` (ví dụ `.env.production`) không được đọc.
+
+Một biến đã được đặt trong môi trường của tiến trình (shell của bạn, Docker `-e` / `env_file`, một manifest Kubernetes) được ưu tiên; `.env` không bao giờ ghi đè nó.
+
+Các giá trị trong `.env` được dùng nguyên văn: các tham chiếu `${VAR}` bên trong `.env` không được mở rộng. Việc mở rộng `${VAR}` có sẵn trong `mcp_settings.json`; xem [Cài đặt MCP](/vi/configuration/mcp-settings).
+
+## Thực hành bảo mật tốt
+
+1. Không bao giờ commit secret — các tệp `.env*` mặc định đã được gitignore; hãy giữ nguyên như vậy.
+2. Luôn đặt `JWT_SECRET` tường minh ở môi trường production.
+3. Xoay vòng bearer key (`/api/auth/keys`) và client secret OAuth định kỳ.
+4. Dùng secret của Docker / Kubernetes cho các bản triển khai container thay vì `-e` thuần.

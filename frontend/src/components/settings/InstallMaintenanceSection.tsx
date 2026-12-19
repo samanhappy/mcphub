@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Cloud, Copy, Download, FileDown, Package, RefreshCw } from 'lucide-react';
+import { Check, Copy, Download, FileDown, Package, RefreshCw } from 'lucide-react';
 import { PermissionChecker } from '@/components/PermissionChecker';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { PERMISSIONS } from '@/constants/permissions';
@@ -33,13 +33,11 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
     installConfig,
     skillImportProxy,
     allowUserSkillImport,
-    mcpRouterConfig,
     initialLoading,
   } = useRuntimeSettings();
   const {
     isSectionSaving,
     updateInstallConfigBatch,
-    updateMCPRouterConfigBatch,
     exportMCPSettings,
   } = useSettingsActions();
 
@@ -63,25 +61,10 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
 
   const installDraft = useSettingsDraft(remoteInstall);
 
-  const remoteRouter = useMemo(
-    () => ({
-      apiKey: mcpRouterConfig.apiKey || '',
-      baseUrl: mcpRouterConfig.baseUrl || 'https://api.mcprouter.to/v1',
-    }),
-    [mcpRouterConfig],
-  );
-
-  const routerDraft = useSettingsDraft(remoteRouter);
-
   useEffect(() => {
     onDirtyChange?.('install-config', installDraft.dirty);
     return () => onDirtyChange?.('install-config', false);
   }, [installDraft.dirty, onDirtyChange]);
-
-  useEffect(() => {
-    onDirtyChange?.('mcp-router', routerDraft.dirty);
-    return () => onDirtyChange?.('mcp-router', false);
-  }, [routerDraft.dirty, onDirtyChange]);
 
   useEffect(() => {
     if (highlightedSection === 'export-config') {
@@ -108,10 +91,8 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
   }, [exportOpen]);
 
   const savingInstall = isSectionSaving('install');
-  const savingRouter = isSectionSaving('mcpRouter');
   const exporting = isSectionSaving('exportConfig');
   const installBusy = initialLoading || savingInstall;
-  const routerBusy = initialLoading || savingRouter;
 
   const handleSaveInstall = async () => {
     const updates: Partial<{
@@ -152,24 +133,6 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
     const ok = await updateInstallConfigBatch(updates);
     if (ok) {
       installDraft.discard();
-    }
-  };
-
-  const handleSaveRouter = async () => {
-    const updates: Partial<{ apiKey: string; baseUrl: string }> = {};
-    if ('apiKey' in routerDraft.dirtyFields) {
-      updates.apiKey = routerDraft.values.apiKey;
-    }
-    if ('baseUrl' in routerDraft.dirtyFields) {
-      updates.baseUrl = routerDraft.values.baseUrl;
-    }
-    if (Object.keys(updates).length === 0) {
-      routerDraft.discard();
-      return;
-    }
-    const ok = await updateMCPRouterConfigBatch(updates);
-    if (ok) {
-      routerDraft.discard();
     }
   };
 
@@ -365,58 +328,6 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
         </SettingsCard>
       </PermissionChecker>
 
-      <PermissionChecker permissions={PERMISSIONS.SETTINGS_INSTALL_CONFIG}>
-        <SettingsCard
-          id="mcp-router"
-          title={t('settings.mcpRouterConfig')}
-          description={t('settings.mcpRouterApiKeyDescription')}
-          icon={<Cloud size={15} />}
-          dirty={routerDraft.dirty}
-          highlighted={highlightedSection === 'mcp-router'}
-        >
-          <div className="grid gap-3 md:grid-cols-2">
-            <SettingsRow
-              htmlFor="mcp-router-api-key"
-              label={t('settings.mcpRouterApiKey')}
-              description={t('settings.mcpRouterApiKeyDescription')}
-            >
-              <input
-                id="mcp-router-api-key"
-                type="password"
-                value={routerDraft.values.apiKey}
-                onChange={(e) => routerDraft.setField('apiKey', e.target.value)}
-                placeholder={t('settings.mcpRouterApiKeyPlaceholder')}
-                className={settingsInputClass}
-                disabled={routerBusy}
-              />
-            </SettingsRow>
-
-            <SettingsRow
-              htmlFor="mcp-router-base-url"
-              label={t('settings.mcpRouterBaseUrl')}
-              description={t('settings.mcpRouterBaseUrlDescription')}
-            >
-              <input
-                id="mcp-router-base-url"
-                type="text"
-                value={routerDraft.values.baseUrl}
-                onChange={(e) => routerDraft.setField('baseUrl', e.target.value)}
-                placeholder={t('settings.mcpRouterBaseUrlPlaceholder')}
-                className={`${settingsInputClass} mono`}
-                disabled={routerBusy}
-              />
-            </SettingsRow>
-          </div>
-
-          <SettingsSaveBar
-            dirty={routerDraft.dirty}
-            saving={savingRouter}
-            disabled={initialLoading}
-            onSave={handleSaveRouter}
-            onDiscard={routerDraft.discard}
-          />
-        </SettingsCard>
-      </PermissionChecker>
 
       <PermissionChecker permissions={PERMISSIONS.SETTINGS_EXPORT_CONFIG}>
         <SettingsCard

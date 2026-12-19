@@ -1,0 +1,247 @@
+---
+title: 'Bắt đầu phát triển'
+description: 'Tìm hiểu cách thiết lập môi trường phát triển cho MCPHub'
+---
+
+# Bắt đầu phát triển
+
+Hướng dẫn này giúp bạn thiết lập môi trường phát triển để đóng góp cho MCPHub.
+
+## Yêu cầu
+
+Trước khi bắt đầu, hãy đảm bảo bạn đã cài đặt:
+
+- **Node.js** (phiên bản 22 trở lên)
+- **pnpm** (trình quản lý gói được khuyến nghị)
+- **Git**
+- **Docker** (tùy chọn, dùng cho phát triển trong container)
+
+## Thiết lập môi trường phát triển
+
+### 1. Clone repository
+
+```bash
+git clone https://github.com/your-username/mcphub.git
+cd mcphub
+```
+
+### 2. Cài đặt dependency
+
+```bash
+pnpm install
+```
+
+### 3. Cấu hình môi trường
+
+Tạo tệp `.env` trong thư mục gốc:
+
+```bash
+cp .env.example .env
+```
+
+Cấu hình các biến môi trường sau:
+
+```env
+# Server Configuration
+PORT=3000
+NODE_ENV=development
+
+# Database Configuration
+DB_URL=postgresql://username:password@localhost:5432/mcphub
+
+# JWT Configuration
+JWT_SECRET=your-secret-key
+
+# OpenAI Configuration (for smart routing)
+OPENAI_API_KEY=your-openai-api-key
+```
+
+### 4. Thiết lập cơ sở dữ liệu
+
+Nếu dùng PostgreSQL, hãy tạo một cơ sở dữ liệu:
+
+```bash
+createdb mcphub
+```
+
+### 5. Cấu hình máy chủ MCP
+
+Tạo hoặc chỉnh sửa `mcp_settings.json`:
+
+```json
+{
+  "mcpServers": {
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"]
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--headless"]
+    }
+  }
+}
+```
+
+## Quy trình phát triển
+
+### Chạy dev server
+
+Khởi động cả backend và frontend ở chế độ phát triển:
+
+```bash
+pnpm dev
+```
+
+Lệnh này sẽ khởi động:
+
+- Backend server tại `http://localhost:3000`
+- Frontend dev server tại `http://localhost:5173`
+
+Môi trường phát triển cục bộ dùng `admin` / `admin123` và ghi các thay đổi lúc chạy vào `data/mcp_settings.dev.json`. Tệp `mcp_settings.json` của repository luôn không chứa thông tin xác thực.
+
+Để phát triển với sub-path, đặt `BASE_PATH=/mcphub` trong tệp `.env` ở thư mục gốc dự án, khởi động lại `pnpm dev`, rồi mở `http://localhost:5173/mcphub/`. Vite server sẽ proxy cấu hình runtime và API của bảng điều khiển qua tiền tố đó.
+
+### Chỉ chạy backend
+
+```bash
+pnpm backend:dev
+```
+
+### Chỉ chạy frontend
+
+```bash
+pnpm frontend:dev
+```
+
+### Build dự án
+
+Build cả backend và frontend:
+
+```bash
+pnpm build
+```
+
+## Cấu trúc dự án
+
+```
+mcphub/
+├── src/                    # Mã nguồn backend
+│   ├── controllers/        # Express controller
+│   ├── routes/            # Các route API
+│   ├── services/          # Logic nghiệp vụ
+│   ├── models/            # Model cơ sở dữ liệu
+│   └── utils/             # Hàm tiện ích
+├── frontend/              # Ứng dụng React frontend
+│   ├── src/
+│   │   ├── components/    # Các component React
+│   │   ├── pages/         # Các component trang
+│   │   ├── services/      # Các service gọi API
+│   │   └── utils/         # Tiện ích frontend
+├── docs/                  # Tài liệu
+├── bin/                   # Các script CLI
+└── scripts/               # Các script build và tiện ích
+```
+
+## Công cụ phát triển
+
+### Lint và định dạng
+
+```bash
+# Run ESLint
+pnpm lint
+
+# Format code with Prettier
+pnpm format
+```
+
+### Kiểm thử
+
+```bash
+# Run tests
+pnpm test
+
+# Run tests in watch mode
+pnpm test --watch
+```
+
+### Gỡ lỗi
+
+Để gỡ lỗi backend bằng Node.js inspector:
+
+```bash
+pnpm backend:debug
+```
+
+Sau đó gắn trình gỡ lỗi của bạn vào `http://localhost:9229`.
+
+## Thực hiện thay đổi
+
+### Phát triển backend
+
+1. **Controller**: Xử lý các HTTP request và response
+2. **Service**: Triển khai logic nghiệp vụ
+3. **Model**: Định nghĩa schema cơ sở dữ liệu
+4. **Route**: Định nghĩa các API endpoint
+
+### Phát triển frontend
+
+1. **Component**: Các component React có thể tái sử dụng
+2. **Page**: Các component dành riêng cho từng route
+3. **Service**: Giao tiếp với API
+4. **Hook**: Các React hook tùy chỉnh
+
+### Thêm máy chủ MCP mới
+
+1. Cập nhật `mcp_settings.json` với cấu hình của máy chủ mới
+2. Kiểm thử việc tích hợp máy chủ
+3. Cập nhật tài liệu nếu cần
+
+## Các tác vụ phát triển thường gặp
+
+### Thêm API endpoint mới
+
+1. Tạo controller trong `src/controllers/`
+2. Định nghĩa route trong `src/routes/`
+3. Thêm middleware cần thiết
+4. Viết test cho endpoint mới
+
+### Thêm tính năng frontend mới
+
+1. Tạo các component trong `frontend/src/components/`
+2. Thêm route nếu cần
+3. Triển khai tích hợp API
+4. Tạo kiểu giao diện bằng Tailwind CSS
+
+### Database migration
+
+Khi chỉnh sửa schema cơ sở dữ liệu:
+
+1. Cập nhật các model trong `src/models/`
+2. Tạo các script migration nếu dùng TypeORM
+3. Kiểm thử migration trên máy cục bộ
+
+## Khắc phục sự cố
+
+### Các sự cố thường gặp
+
+**Xung đột cổng**: Đảm bảo các cổng 3000 và 5173 chưa bị chiếm dụng
+
+**Kết nối cơ sở dữ liệu**: Kiểm tra PostgreSQL đang chạy và thông tin xác thực đúng
+
+**Khởi động máy chủ MCP**: Kiểm tra cấu hình máy chủ trong `mcp_settings.json`
+
+**Sự cố về quyền**: Đảm bảo các máy chủ MCP có đủ quyền cần thiết
+
+### Nhận trợ giúp
+
+- Xem [Hướng dẫn đóng góp](/vi/development/contributing)
+- Xem [Tài liệu kiến trúc](/vi/development/architecture)
+- Mở issue trên GitHub nếu gặp lỗi
+- Tham gia các thảo luận của cộng đồng
+
+## Bước tiếp theo
+
+- Đọc [Tổng quan kiến trúc](/vi/development/architecture)
+- Tìm hiểu về [Nguyên tắc đóng góp](/vi/development/contributing)
+- Khám phá [Các tùy chọn cấu hình](/vi/configuration/environment-variables)

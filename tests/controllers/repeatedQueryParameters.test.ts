@@ -1,20 +1,5 @@
 import type { Request, Response } from 'express';
 
-const mockSearchCloudServers = jest.fn();
-
-jest.mock('../../src/services/cloudService.js', () => ({
-  getCloudServers: jest.fn(),
-  getCloudServerByName: jest.fn(),
-  getCloudServerTools: jest.fn(),
-  callCloudServerTool: jest.fn(),
-  getCloudCategories: jest.fn(),
-  getCloudTags: jest.fn(),
-  searchCloudServers: (...args: unknown[]) => mockSearchCloudServers(...args),
-  filterCloudServersByCategory: jest.fn(),
-  filterCloudServersByTag: jest.fn(),
-}));
-
-import { searchCloudServersByQuery } from '../../src/controllers/cloudController.js';
 import {
   getRegistryServerVersion,
   getRegistryServerVersions,
@@ -37,13 +22,6 @@ describe('repeated query parameters', () => {
   });
 
   afterEach(() => upstream.mockRestore());
-
-  it('answers 400 for a repeated cloud search query instead of 500', async () => {
-    await searchCloudServersByQuery({ query: { query: ['a', 'b'] } } as unknown as Request, res);
-
-    expect(status).toHaveBeenCalledWith(400);
-    expect(mockSearchCloudServers).not.toHaveBeenCalled();
-  });
 
   it.each([
     ['getRegistryServerVersions', getRegistryServerVersions, { serverName: ['a', 'b'] }],

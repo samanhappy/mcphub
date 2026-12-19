@@ -12,12 +12,18 @@ export interface MarketServerAuthor {
   name: string;
 }
 
-export interface MarketServerInstallation {
-  type: string;
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
+export type MarketServerInstallation =
+  | {
+      type: 'http';
+      url: string;
+      headers?: Record<string, string>;
+    }
+  | {
+      type: 'stdio' | 'npm' | 'uvx' | 'docker' | 'cli' | 'python' | 'custom';
+      command: string;
+      args: string[];
+      env?: Record<string, string>;
+    };
 
 export interface MarketServerArgument {
   description: string;
@@ -85,27 +91,6 @@ export interface ChangelogUpdateInfo {
   changelogUrl: string;
   allChangelogUrl: string;
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
-}
-
-// Cloud Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  server_url: string;
-  tools?: CloudServerTool[];
-}
-
-export interface CloudServerTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
 }
 
 // Hub-wide file staging settings (#1056)
@@ -1149,7 +1134,8 @@ export type AuditTargetType =
   | 'bearer_key'
   | 'user'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

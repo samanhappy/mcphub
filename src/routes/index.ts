@@ -106,17 +106,6 @@ import {
   getHostedMarketCatalog,
 } from '../controllers/marketController.js';
 import {
-  getAllCloudServers,
-  getCloudServer,
-  getAllCloudCategories,
-  getAllCloudTags,
-  searchCloudServersByQuery,
-  getCloudServersByCategory,
-  getCloudServersByTag,
-  getCloudServerToolsList,
-  callCloudTool,
-} from '../controllers/cloudController.js';
-import {
   getAllRegistryServers,
   getRegistryServerVersions,
   getRegistryServerVersion,
@@ -245,6 +234,13 @@ import {
 } from '../controllers/templateController.js';
 import { auth } from '../middlewares/auth.js';
 import { requireAdminMiddleware } from '../utils/requireAdmin.js';
+import {
+  brandingUploadMiddleware,
+  deleteBrandingAsset,
+  getPublicBrandingAsset,
+  serveCustomFavicon,
+  uploadBrandingAsset,
+} from '../controllers/brandingController.js';
 import { requireManagementPermission } from '../middlewares/managementPermission.js';
 import {
   resolveBearerKeyFromParams,
@@ -256,12 +252,16 @@ import {
 import {
   deleteHostedSkill,
   discoverHostedSkills,
+  getHostedSkillRevision,
   getHostedSkillShareCandidates,
   importHostedSkill,
+  listHostedSkillRevisions,
   listHostedSkills,
   previewHostedSkillFile,
+  previewHostedSkillRevisionFile,
   publishHostedSkill,
   requireSkillImportAllowed,
+  restoreHostedSkillRevision,
   updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
@@ -277,6 +277,7 @@ import {
   mcpConnectionRateLimiter,
   mcpEventDeliveryRateLimiter,
   passkeyChallengeRateLimiter,
+  spaPageRateLimiter,
   stagingDownloadRateLimiter,
   templateRateLimiter,
 } from '../utils/rateLimit.js';
@@ -600,6 +601,18 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/system-config',
     requireManagementPermission('system.config.manage'),
     updateSystemConfig,
+  );
+  // Check management permission before multer reads the upload body into memory.
+  authenticatedRouter.put(
+    '/branding/:kind',
+    requireManagementPermission('system.config.manage'),
+    brandingUploadMiddleware,
+    uploadBrandingAsset,
+  );
+  authenticatedRouter.delete(
+    '/branding/:kind',
+    requireManagementPermission('system.config.manage'),
+    deleteBrandingAsset,
   );
   authenticatedRouter.get('/mcp-events', getMcpEventsManagement);
   authenticatedRouter.put(
@@ -968,6 +981,26 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
     deleteHostedSkill,
   );
+  authenticatedRouter.get(
+    '/skills/:id/revisions',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    listHostedSkillRevisions,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/revisions/:revision',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    getHostedSkillRevision,
+  );
+  authenticatedRouter.get(
+    '/skills/:id/revisions/:revision/file',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    previewHostedSkillRevisionFile,
+  );
+  authenticatedRouter.post(
+    '/skills/:id/revisions/:revision/restore',
+    requireManagementPermission('skill.manage', { resolveResource: resolveSkillFromParams() }),
+    restoreHostedSkillRevision,
+  );
 
   // MCPB upload routes. Admin-only: the handler replaces the code at the
   // deterministic `data/uploads/mcpb/server-<name>` path that existing stdio
@@ -1037,53 +1070,6 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/market/tags/:tag',
     requireManagementPermission('market.read'),
     getMarketServersByTag,
-  );
-
-  // Cloud Market routes
-  authenticatedRouter.get(
-    '/cloud/servers',
-    requireManagementPermission('cloud.read'),
-    getAllCloudServers,
-  );
-  authenticatedRouter.get(
-    '/cloud/servers/search',
-    requireManagementPermission('cloud.read'),
-    searchCloudServersByQuery,
-  );
-  authenticatedRouter.get(
-    '/cloud/servers/:name',
-    requireManagementPermission('cloud.read'),
-    getCloudServer,
-  );
-  authenticatedRouter.get(
-    '/cloud/categories',
-    requireManagementPermission('cloud.read'),
-    getAllCloudCategories,
-  );
-  authenticatedRouter.get(
-    '/cloud/categories/:category',
-    requireManagementPermission('cloud.read'),
-    getCloudServersByCategory,
-  );
-  authenticatedRouter.get(
-    '/cloud/tags',
-    requireManagementPermission('cloud.read'),
-    getAllCloudTags,
-  );
-  authenticatedRouter.get(
-    '/cloud/tags/:tag',
-    requireManagementPermission('cloud.read'),
-    getCloudServersByTag,
-  );
-  authenticatedRouter.get(
-    '/cloud/servers/:serverName/tools',
-    requireManagementPermission('cloud.read'),
-    getCloudServerToolsList,
-  );
-  authenticatedRouter.post(
-    '/cloud/servers/:serverName/tools/:toolName/call',
-    requireManagementPermission('cloud.tool.invoke'),
-    callCloudTool,
   );
 
   // Registry routes (proxy to official MCP registry)
@@ -1171,6 +1157,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Public configuration endpoint (no auth required to check skipAuth setting)
   app.get(`${config.basePath}/public-config`, getPublicConfig);
+
+  // Public branding asset endpoints (no auth required so login and consent screens load branding)
+  app.get(`${config.basePath}/branding/:kind`, spaPageRateLimiter, getPublicBrandingAsset);
+  app.get(`${config.basePath}/favicon.ico`, spaPageRateLimiter, serveCustomFavicon);
 
   // Public marketplace discovery API (issue #809). Off by default; enable via
   // systemConfig.discovery.enabled. When disabled, all of these return 404 to

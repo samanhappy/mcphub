@@ -23,7 +23,6 @@ import {
   type BetterAuthConfig,
   type ExportedMcpSettingsData,
   type InstallConfig,
-  type MCPRouterConfig,
   type OAuthServerConfig,
   type RoutingConfig,
   type RuntimeSettingsContextValue,
@@ -40,7 +39,6 @@ export type {
   AdminMcpConfig,
   BetterAuthConfig,
   InstallConfig,
-  MCPRouterConfig,
   OAuthServerConfig,
   RoutingConfig,
   RuntimeSettingsContextValue,
@@ -263,15 +261,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     codeMode: {
       enabled: false,
       readOnlyVariantEnabled: true,
-      timeoutMs: 30000,
+      timeoutMs: 55000,
       cpuTimeoutMs: 5000,
       memoryLimitMb: 32,
-      maxToolCalls: 20,
+      maxToolCalls: 50,
       maxSourceBytes: 32768,
       maxLogBytes: 16384,
       maxToolResultBytes: 524288,
       maxOutputBytes: 65536,
-      maxConcurrentRuns: 4,
+      maxConcurrentRuns: 8,
     },
   });
 
@@ -296,13 +294,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     uploadTtlSeconds: 900,
     maxFilesPerUser: 100,
     cleanupIntervalMinutes: 15,
-  });
-
-  const [mcpRouterConfig, setMCPRouterConfig] = useState<MCPRouterConfig>({
-    apiKey: '',
-    referer: 'https://www.mcphub.app',
-    title: 'MCPHub',
-    baseUrl: 'https://api.mcprouter.to/v1',
   });
 
   const [oauthServerConfig, setOAuthServerConfig] = useState<OAuthServerConfig>(
@@ -432,15 +423,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           codeMode: {
             enabled: sr.codeMode?.enabled ?? false,
             readOnlyVariantEnabled: sr.codeMode?.readOnlyVariantEnabled ?? true,
-            timeoutMs: sr.codeMode?.timeoutMs ?? 30000,
+            timeoutMs: sr.codeMode?.timeoutMs ?? 55000,
             cpuTimeoutMs: sr.codeMode?.cpuTimeoutMs ?? 5000,
             memoryLimitMb: sr.codeMode?.memoryLimitMb ?? 32,
-            maxToolCalls: sr.codeMode?.maxToolCalls ?? 20,
+            maxToolCalls: sr.codeMode?.maxToolCalls ?? 50,
             maxSourceBytes: sr.codeMode?.maxSourceBytes ?? 32768,
             maxLogBytes: sr.codeMode?.maxLogBytes ?? 16384,
             maxToolResultBytes: sr.codeMode?.maxToolResultBytes ?? 524288,
             maxOutputBytes: sr.codeMode?.maxOutputBytes ?? 65536,
-            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 4,
+            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 8,
           },
           envOverriddenFields: sr.envOverriddenFields ?? [],
         });
@@ -474,15 +465,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           uploadTtlSeconds: fileStaging.uploadTtlSeconds || 900,
           maxFilesPerUser: fileStaging.maxFilesPerUser || 100,
           cleanupIntervalMinutes: fileStaging.cleanupIntervalMinutes || 15,
-        });
-      }
-      if (data.success && data.data?.systemConfig?.mcpRouter) {
-        const router = data.data.systemConfig.mcpRouter;
-        setMCPRouterConfig({
-          apiKey: router.apiKey || '',
-          referer: router.referer || 'https://www.mcphub.app',
-          title: router.title || 'MCPHub',
-          baseUrl: router.baseUrl || 'https://api.mcprouter.to/v1',
         });
       }
       if (data.success) {
@@ -759,30 +741,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         () => setFileStagingConfig((prev) => ({ ...prev, ...updates })),
         'errors.failedToUpdateSettings',
         'Failed to update file staging config',
-      ),
-    [runSystemConfigUpdate],
-  );
-
-  const updateMCPRouterConfig = useCallback(
-    async (key: keyof MCPRouterConfig, value: unknown) =>
-      runSystemConfigUpdate(
-        'mcpRouter',
-        { mcpRouter: { [key]: value } },
-        () => setMCPRouterConfig((prev) => ({ ...prev, [key]: value })),
-        'errors.failedToUpdateMCPRouterConfig',
-        'Failed to update MCP Router config',
-      ),
-    [runSystemConfigUpdate],
-  );
-
-  const updateMCPRouterConfigBatch = useCallback(
-    async (updates: Partial<MCPRouterConfig>) =>
-      runSystemConfigUpdate(
-        'mcpRouter',
-        { mcpRouter: updates },
-        () => setMCPRouterConfig((prev) => ({ ...prev, ...updates })),
-        'errors.failedToUpdateMCPRouterConfig',
-        'Failed to update MCP Router config',
       ),
     [runSystemConfigUpdate],
   );
@@ -1079,7 +1037,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       smartRoutingConfig,
       toolResultCompressionConfig,
       fileStagingConfig,
-      mcpRouterConfig,
       oauthServerConfig,
       allowRegistration,
       betterAuthConfig,
@@ -1103,7 +1060,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       smartRoutingConfig,
       toolResultCompressionConfig,
       fileStagingConfig,
-      mcpRouterConfig,
       oauthServerConfig,
       allowRegistration,
       betterAuthConfig,
@@ -1145,8 +1101,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateToolResultCompressionConfig,
       updateToolResultCompressionConfigBatch,
       updateFileStagingConfigBatch,
-      updateMCPRouterConfig,
-      updateMCPRouterConfigBatch,
       updateOAuthServerConfig,
       updateOAuthServerConfigBatch,
       updateAllowRegistration,
@@ -1185,8 +1139,6 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       updateToolResultCompressionConfig,
       updateToolResultCompressionConfigBatch,
       updateFileStagingConfigBatch,
-      updateMCPRouterConfig,
-      updateMCPRouterConfigBatch,
       updateOAuthServerConfig,
       updateOAuthServerConfigBatch,
       updateAllowRegistration,

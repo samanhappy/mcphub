@@ -68,7 +68,7 @@ Returns configuration and access audit events ordered from newest to oldest `(oc
   - `cursor` (optional, opaque string): `pagination.nextCursor` returned by a previous response.
   - `actor` (optional, string): Exact `actorUsername` match (preserves leading/trailing whitespace across query and export).
   - `actionPrefix` (optional, string): Prefix filter on `action` (trimmed; e.g. `auth.`, `server.`, `group.`, `key.`, `config.`).
-  - `targetType` (optional, enum): One of `server`, `group`, `bearer_key`, `user`, `system_config`, `template`.
+  - `targetType` (optional, enum): One of `server`, `group`, `bearer_key`, `user`, `system_config`, `template`, `skill`.
   - `targetId` (optional, string): Exact `targetId` match (preserves leading/trailing whitespace across query and export).
   - `startDate` (optional, ISO 8601 date string): Inclusive lower bound for `occurredAt`.
   - `endDate` (optional, ISO 8601 date string): Inclusive upper bound for `occurredAt`.

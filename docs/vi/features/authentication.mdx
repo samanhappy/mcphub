@@ -1,0 +1,350 @@
+---
+title: 'Xác thực & Bảo mật'
+description: 'Cách các client xác thực với MCPHub'
+---
+
+## Tự đăng ký
+
+Quản trị viên có thể bật **Cho phép tự đăng ký** tại **Cài đặt → Bảo mật**. Tùy chọn này mặc định bị tắt. Khi được bật, trang đăng nhập hiển thị **Tạo tài khoản**. Tài khoản mới luôn là người dùng thông thường; việc đăng ký không thể cấp quyền quản trị viên. Các username vẫn còn được tham chiếu bởi quyền sở hữu tài nguyên, danh sách chia sẻ, trạng thái xác thực hoặc cấu hình người dùng thì không thể được chiếm lại thông qua tự đăng ký, ngay cả sau khi tài khoản gốc đã bị xóa. Mật khẩu phải có ít nhất tám ký tự, bao gồm một chữ cái, một chữ số và một ký tự đặc biệt.
+
+Cài đặt này được lưu dưới dạng `systemConfig.auth.allowRegistration` trong `mcp_settings.json` và hoạt động với cả lưu trữ bằng tệp lẫn cơ sở dữ liệu. Cài đặt có hiệu lực mà không cần khởi động lại. Khi đăng nhập bằng mật khẩu bị tắt bởi cấu hình SSO đang có hiệu lực, việc đăng ký cục bộ cũng bị từ chối và mục đăng ký bị ẩn. Các tài khoản hiện có vẫn khả dụng.
+
+## Tổng quan
+
+API của bảng điều khiển hỗ trợ các đường xác thực sau (forward auth nếu đã cấu hình sẽ được đánh giá trước):
+
+1. **Bearer key** — một token tĩnh được tạo từ bảng điều khiển hoặc `/api/auth/keys`.
+2. **Better Auth session cookie** — được cấp bởi đăng nhập GitHub / Google (tùy chọn).
+3. **JWT** — được cấp bởi `POST /api/auth/login`, gửi qua header `x-auth-token` hoặc query `?token=`.
+4. **Khách `skipAuth`** — chỉ khi `systemConfig.routing.skipAuth` là `true`, API của bảng điều khiển coi các lệnh gọi chưa xác thực là một người dùng `guest` admin giả lập.
+
+Mọi bản ghi người dùng được lưu bền vững đều có dạng `{ username, password, isAdmin }`. Không có các vai trò `manager` hay `viewer`; quyền là nhị phân (admin hoặc không). Các tài khoản mạng xã hội đăng nhập qua Better Auth nằm trong một bảng `mcphub_better_auth_*` riêng nhưng được ánh xạ về cùng dạng `username` / `isAdmin` tại thời điểm xử lý request.
+
+### Quyền hiển thị theo từng máy chủ
+
+Mỗi máy chủ có một cài đặt `visibility` (`private` / `group` / `public`) kiểm soát những người dùng không phải admin nào có thể khám phá và gọi máy chủ đó. Admin luôn có quyền truy cập. Cùng một bộ lọc được áp dụng cho danh sách trên bảng điều khiển, các lệnh gọi công cụ và prompt trực tiếp, các route nhóm và định tuyến `$smart`.
+
+- `'private'` (mặc định): chỉ `owner` của máy chủ (và admin) mới thấy được. Các máy chủ được nạp từ `mcp_settings.json` được chuyển vào với `'private'` để giữ nguyên hành vi trước đây là chỉ dành cho admin.
+- `'public'`: mọi người dùng đã xác thực đều có thể thấy và gọi máy chủ. Dùng cho các máy chủ bạn muốn chia sẻ cho tất cả người dùng của cùng một phiên bản MCPHub — bao gồm cả người dùng đăng nhập mạng xã hội do Better Auth tạo.
+- `'group'`: chủ sở hữu, các username được liệt kê trong `sharedWithUsers` và thành viên của các nhóm được liệt kê trong `sharedWithUserGroups` có thể thấy và gọi máy chủ. Việc chia sẻ chỉ cấp quyền truy cập lúc chạy; những người dùng được chọn không thể sửa hay xóa máy chủ.
+
+Quản trị viên gán nhóm người dùng tại **Người dùng → Sửa → Nhóm người dùng**, dùng các tên phân tách bằng dấu phẩy và phân biệt chữ hoa chữ thường. Cùng một tên trên nhiều người dùng xác định một nhóm người dùng; xóa danh sách của một người dùng sẽ gỡ mọi tư cách thành viên. Các nhóm người dùng này độc lập với các nhóm máy chủ (Groups). Chủ sở hữu máy chủ chọn các nhóm người dùng đã có trong phần điều khiển chia sẻ của máy chủ; việc chia sẻ route nhóm cũng cung cấp cùng cách chọn. Ví dụ, một người dùng có `userGroups: ["readers"]` có thể dùng máy chủ có `visibility: "group"` và `sharedWithUserGroups: ["readers"]`. Thay đổi tư cách thành viên có hiệu lực ở request đã xác thực kế tiếp, bao gồm cả các khóa người dùng và phiên OAuth đang có. Chia sẻ một route nhóm không cấp quyền truy cập các máy chủ bên dưới của nó: hãy cấu hình cả hai khi cần. Chia sẻ chỉ cấp quyền sử dụng, không cấp quyền quản lý cấu hình, và các chính sách công cụ có thể hạn chế thêm.
+
+Quyền hiển thị có thể chỉnh sửa theo từng máy chủ từ bảng điều khiển (Biểu mẫu máy chủ → Tùy chọn nâng cao → Hiển thị). Hãy sửa một máy chủ hiện có để chọn các username cục bộ cho chia sẻ `'group'`. Với các bản triển khai mà mọi người dùng đều nên thấy mọi máy chủ (tự lưu trữ cho một người dùng, nhóm nhỏ đáng tin cậy), người vận hành có thể đặt các máy chủ liên quan thành `'public'` từ bảng điều khiển.
+
+### Quyền máy chủ stdio theo từng người dùng
+
+Theo mặc định, chỉ quản trị viên mới có thể tạo, sửa hoặc nhập các máy chủ `stdio` cục bộ. Quản trị viên có thể cấp `allowStdioInstall` cho một tài khoản không phải admin cụ thể từ **Người dùng → Thêm Người dùng / Sửa Người dùng → Cho phép máy chủ stdio** (hoặc qua `POST /api/users` và `PUT /api/users/:username`). Người dùng có `allowStdioInstall` có thể tạo, sửa và nhập các máy chủ `stdio` của chính mình (kể cả từ Market và Registry) trong khi vẫn là người dùng thông thường với quyền hiển thị không phải admin tiêu chuẩn đối với máy chủ, biến môi trường và cài đặt hệ thống của người dùng khác.
+
+<Warning>
+  Các máy chủ `stdio` thực thi các lệnh cục bộ tùy ý với tư cách tiến trình hệ điều hành của MCPHub và có thể đọc các tệp mà tiến trình đó truy cập được. `allowStdioInstall` tách việc quản trị bảng điều khiển và API khỏi việc cài đặt máy chủ cục bộ dành cho các đồng đội đáng tin cậy — đây không phải là sandbox cách ly tenant ở cấp hệ điều hành. Chỉ cấp quyền này cho người dùng đáng tin cậy.
+</Warning>
+
+Các khả năng máy chủ chỉ dành cho admin vẫn bị giới hạn cho quản trị viên ngay cả khi `allowStdioInstall` được bật, bao gồm chuyển tiếp header của caller (`passthroughHeaders`), các ngoại lệ token OAuth qua HTTP (`oauth.allowInsecureTokenEndpoint`), các relay ủy quyền OAuth (`oauth.authorizationRelay`), File Staging dùng chung (`staging.shared`) và tải lên archive `.mcpb` (`/api/mcpb/upload`). Các máy chủ `stdio` của người dùng không phải admin tiếp tục loại trừ các biến `process.env` kế thừa của hub.
+
+Thay đổi quyền có hiệu lực ngay lập tức với các phiên đang hoạt động. Thu hồi `allowStdioInstall` (hoặc gỡ quyền quản trị viên của một người dùng không có `allowStdioInstall`) sẽ ngắt kết nối các máy chủ `stdio` do chính người dùng đó cài đặt và chặn các lần khởi động mới cho đến khi người dùng có lại quyền. Các cấu hình có từ trước khi có tính năng này và các cấu hình được lưu bởi quản trị viên vẫn giữ nguyên điều kiện chạy. Lưu một cấu hình `stdio` với tư cách người dùng không phải admin sẽ khiến cấu hình đó phụ thuộc vào quyền được cấp cho người dùng đó. Trước khi nâng cấp các bản triển khai PostgreSQL có `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0014-user-stdio-permission.sql`.
+
+## Đăng nhập (JWT)
+
+Bảng điều khiển và mọi script không dùng bearer key sẽ dùng luồng JWT:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{ "username": "admin", "password": "your-password" }'
+```
+
+Response bao gồm một JWT. Gửi JWT này trong các request tiếp theo bằng header `x-auth-token`:
+
+```bash
+curl http://localhost:3000/api/servers \
+  -H "x-auth-token: <jwt>"
+```
+
+JWT được ký bằng `JWT_SECRET`. Nếu `JWT_SECRET` chưa được đặt, MCPHub tạo một secret ngẫu nhiên tạm thời khi khởi động; điều này ổn cho môi trường phát triển nhưng có nghĩa là mỗi lần khởi động lại sẽ vô hiệu hóa các token đang lưu hành. **Hãy đặt `JWT_SECRET` một cách tường minh trong môi trường production.**
+
+JWT được cấp hết hạn sau đúng 24 giờ (`DASHBOARD_TOKEN_EXPIRY` trong `src/utils/userSession.ts`); thời hạn này không thể cấu hình qua biến môi trường.
+
+JWT, [passkey](#passkey) và các OAuth grant của MCPHub được gắn với hash mật khẩu hiện tại của người dùng. Xóa người dùng cục bộ hoặc đổi mật khẩu của họ sẽ vô hiệu hóa các thông tin xác thực đó; tạo lại cùng username không khôi phục chúng. Phân quyền bằng JWT đọc trạng thái quản trị viên hiện tại của người dùng. Xóa người dùng cũng xóa các OAuth token, các authorization code đang chờ trên instance xử lý và các mục trong danh sách chia sẻ máy chủ/nhóm.
+
+Nâng cấp từ thông tin xác thực chưa có phiên bản phiên yêu cầu đăng nhập lại và kết nối lại các OAuth client. Các bản triển khai dùng cơ sở dữ liệu sẽ thêm cột `session_version` cho phép null vào `oauth_tokens` thông qua cơ chế đồng bộ schema thông thường khi khởi động. Hãy khởi động lại mọi replica khi nâng cấp.
+
+`POST /api/auth/register` tuân theo chính sách tự đăng ký tùy chọn ở trên và luôn tạo người dùng không phải admin. Dùng API quản lý người dùng của quản trị viên để gán vai trò.
+
+Tài khoản admin đầu tiên được tạo khi khởi động bởi `initializeDefaultUser()`. Nếu chưa có người dùng nào, MCPHub tạo `admin` và dùng `ADMIN_PASSWORD` nếu được đặt. Khi chạy qua `pnpm dev`, nó dùng `admin123`; các cách khởi động khác tạo mật khẩu ngẫu nhiên và in ra nhật ký máy chủ.
+
+## Passkey
+
+Tài khoản cục bộ có thể đăng nhập bằng passkey (WebAuthn) thay cho mật khẩu. Passkey là một thông tin xác thực có thể khám phá, được lưu giữ bởi thiết bị, trình quản lý mật khẩu hoặc khóa bảo mật của người dùng, nên trang đăng nhập không yêu cầu username: chọn **Đăng nhập bằng passkey** và xác nhận bằng vân tay, khuôn mặt, khóa màn hình hoặc mã PIN của thiết bị.
+
+Để thêm passkey, mở menu người dùng → **Passkey** → **Thêm passkey**, nhập tên tùy chọn và mật khẩu hiện tại, rồi làm theo lời nhắc của trình duyệt. Mật khẩu xác nhận chủ phiên trước khi một thông tin xác thực dài hạn được thêm vào. Trang liệt kê từng passkey cùng thời điểm thêm, lần dùng gần nhất và trạng thái đã đồng bộ hay chưa, và cho phép xóa bất kỳ passkey nào sau khi xác nhận. Một tài khoản có thể có tối đa 20 passkey.
+
+- **Secure context:** trình duyệt chỉ cung cấp passkey trên các trang HTTPS hoặc `localhost`, và chỉ cho tên miền, không cho địa chỉ IP. Khi bảng điều khiển được mở qua HTTP thuần hoặc bằng địa chỉ IP (ví dụ `http://192.168.1.10:3000` hoặc địa chỉ Tailscale `100.x.y.z`), trang Passkey sẽ thông báo điều này và trang đăng nhập ẩn nút passkey; máy chủ cũng từ chối bắt đầu quy trình passkey cho một địa chỉ IP. Thay vào đó, hãy mở bảng điều khiển qua một tên miền có chứng chỉ TLS, chẳng hạn một reverse proxy (Caddy, Nginx, Traefik) hoặc `tailscale serve` với tên `*.ts.net`.
+- **Gắn với tên host:** passkey thuộc về tên host mà bảng điều khiển được mở bằng khi nó được tạo (relying-party ID của WebAuthn). MCPHub lấy giá trị này từ `Origin` của trình duyệt, lưu cùng passkey và chỉ chấp nhận passkey dưới host đó. Mở bảng điều khiển dưới một tên host khác cần một passkey riêng tại đó. Phía sau reverse proxy, hãy chuyển tiếp `Origin` gốc (hoặc `Host` và giao thức) tới MCPHub.
+- **Phiên:** đăng nhập bằng passkey cấp cùng JWT 24 giờ như đăng nhập bằng mật khẩu và yêu cầu xác minh người dùng trên authenticator. Mỗi challenge hết hạn sau năm phút và chỉ được chấp nhận một lần; trong [chế độ replica](/vi/configuration/replicas), challenge đã dùng được ghi vào bảng `oauth_state` dùng chung, nên điều này đúng trên mọi replica. Bộ đếm chữ ký từ chối authenticator bị nhân bản nếu nó có báo cáo bộ đếm: bộ đếm đã lưu chỉ tiến lên, kể cả khi các lần đăng nhập chạy đua, trong khi các authenticator luôn báo 0 (hầu hết passkey đã đồng bộ) vẫn hoạt động bình thường. Các challenge được ký bằng `JWT_SECRET`, nên hai request của một lần đăng nhập có thể tới các replica khác nhau.
+- **Chính sách:** passkey là thông tin xác thực của tài khoản cục bộ, nên [đăng nhập chỉ qua SSO](#đăng-nhập-chỉ-bằng-sso) cũng từ chối đăng nhập và đăng ký passkey; các passkey đã lưu hoạt động trở lại khi đăng nhập bằng mật khẩu được bật lại. Bearer key, danh tính forward-auth và chế độ skip-auth không thể đăng ký passkey, và người dùng do SSO tạo tiếp tục đăng nhập qua provider của họ vì không có mật khẩu cục bộ nào được biết.
+- **Vòng đời:** giống JWT và OAuth grant, passkey được gắn với mật khẩu hiện tại của tài khoản. Đổi hoặc đặt lại mật khẩu, hoặc xóa rồi tạo lại người dùng sẽ thu hồi chúng, và người dùng cần thêm lại sau đó. Hãy xóa passkey của thiết bị bị mất từ trang Passkey; sau khi tài khoản bị xâm phạm, hãy đặt lại mật khẩu để thu hồi mọi passkey.
+- **Lưu trữ:** chế độ tệp giữ passkey trong `<settings file>.passkeys.json` với quyền chỉ dành cho chủ sở hữu, nằm ngoài `mcp_settings.json` và các bản xuất cấu hình. Chế độ cơ sở dữ liệu dùng bảng `user_passkeys`; với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0008-passkeys.sql` trước khi nâng cấp. Việc di chuyển từ chế độ tệp sang chế độ cơ sở dữ liệu sao chép passkey cùng với người dùng của chúng.
+- **Giới hạn tốc độ:** việc cấp challenge đăng nhập bị giới hạn bởi `PASSKEY_RATE_LIMIT_MAX` trên mỗi `PASSKEY_RATE_LIMIT_WINDOW_MS` (mặc định 100 mỗi 15 phút). Các lần đăng nhập passkey thất bại và xác nhận mật khẩu thất bại được tính vào bộ giới hạn đăng nhập (`AUTH_RATE_LIMIT_MAX`).
+
+## Bearer key
+
+Quản trị viên và chủ sở hữu các khóa cấp người dùng có thể chọn **Đặt lại khóa Bearer** trong Cài đặt. Sau khi xác nhận, `POST /api/auth/keys/:id/reset` tạo một token mới và trả về một lần duy nhất để xem và sao chép. Token cũ ngừng hoạt động ngay lập tức. ID khóa, tên, loại, chủ sở hữu, trạng thái bật và phạm vi tài nguyên được giữ nguyên. Chỉ hash và tiền tố được lưu; các response danh sách vẫn được che.
+
+Bearer key là các token tĩnh dài hạn được quản lý tại `/api/auth/keys`. Token do backend tạo và chỉ được trả về dạng văn bản thuần một lần duy nhất, trong response khi tạo hoặc đặt lại. Các response danh sách và cập nhật sau đó chứa giá trị đã được che.
+
+| Trường | Mô tả |
+| ------ | ----- |
+| `name` | Nhãn dễ đọc. |
+| `token` | Giá trị bí mật được gửi trong header `Authorization: Bearer ...`. |
+| `kind` | `system` cho các khóa có phạm vi do người vận hành quản lý, hoặc `user` cho các khóa kế thừa quyền hiển thị của chủ sở hữu. |
+| `owner` | Bắt buộc với khóa cấp người dùng. |
+| `accessType` | `all` (bảng điều khiển + MCP cho khóa hệ thống; chỉ MCP cho khóa cá nhân), hoặc một giá trị có phạm vi được áp dụng bên trong `sseService.ts` cho quyền truy cập chỉ MCP. Các giá trị có phạm vi là `groups`, `servers`, `custom` và `exclude` (mọi tài nguyên trừ `excludedGroups` / `excludedServers`). |
+| `enabled` | Các khóa bị tắt bị bỏ qua mà không bị xóa. |
+
+Admin có thể tạo và quản lý mọi khóa. Người dùng thông thường có thể tạo, đổi tên, bật, tắt và xóa các khóa cấp người dùng của chính mình từ trang cài đặt. Khóa cấp người dùng chỉ là thông tin xác thực cho transport MCP: chúng không bao giờ được chấp nhận bởi API bảng điều khiển / quản lý. Khi dùng trên `/mcp`, `/mcp/$smart` hoặc một endpoint nhóm/máy chủ, MCPHub tra cứu bản ghi chủ sở hữu hiện tại và áp dụng quyền hiển thị máy chủ theo thời gian thực của người dùng đó. Các route tùy chọn `/:user/mcp/...` vẫn được hỗ trợ, nhưng username trong URL phải khớp với chủ sở hữu khóa.
+
+Khóa cá nhân hỗ trợ `accessType: 'all'` (mặc định, giữ nguyên quyền của chủ sở hữu), `accessType: 'servers'` hoặc `accessType: 'groups'` với mảng `allowedGroups` không rỗng. Chọn phạm vi khi tạo hoặc sửa khóa trong Cài đặt. Với phạm vi nhóm, API chấp nhận tên hoặc ID của các nhóm hiện có và lưu các ID nhóm. Khóa có phạm vi nhóm chỉ có thể dùng `/mcp/{allowed-group}` và `/mcp/$smart/{allowed-group}` (cùng các route SSE/theo người dùng tương đương). Các route `/mcp` toàn cục, `$smart` toàn cục, route máy chủ trực tiếp và các nhóm khác đều bị từ chối, ngay cả khi máy chủ đích thuộc một nhóm được phép. Điều này giữ nguyên các lựa chọn khả năng của nhóm. Nhiều nhóm được phép được truy cập qua các endpoint riêng của từng nhóm, không có danh mục toàn cục tổng hợp.
+
+Chọn **Máy chủ** trong Cài đặt để cấp cho một khóa cá nhân danh sách cho phép máy chủ riêng. Khóa có thể dùng endpoint Streamable HTTP `/mcp` dùng chung (khi bật định tuyến toàn cục) và các endpoint `/mcp/{server}` theo từng máy chủ; route nhóm và smart routing vẫn bị từ chối. Bạn có thể sửa danh sách cho phép mà không đổi token hay URL của client. Khóa cung cấp công cụ, prompt và tài nguyên từ các máy chủ được chọn mà chủ sở hữu hiện có thể truy cập. Các thành phần tích hợp sẵn của hub nằm ngoài phạm vi này.
+
+Với việc ghi qua API vào `/api/auth/keys`, dùng `accessType: 'servers'` với mảng `allowedServers` không rỗng gồm tên hoặc ID máy chủ mà chủ sở hữu thấy được. Các mục có dạng UUID được coi là ID. API lưu và trả về các ID máy chủ, gán một ID bền vững ở lần gắn đầu tiên cho các máy chủ JSON cũ. Dùng `GET /api/auth/keys/server-options` để liệt kê tên và ID khả dụng. Quản trị viên có thể truyền `?owner=<username>` để liệt kê các máy chủ mà chủ sở hữu được chọn thấy được.
+
+Phạm vi của khóa luôn giao với quyền hiển thị nhóm/máy chủ hiện tại của chủ sở hữu và các lựa chọn khả năng của nhóm; nó không bao giờ cấp thêm quyền. Khóa cá nhân do admin sở hữu vẫn tuân theo phạm vi nhóm của nó. Việc xóa nhóm hoặc một danh sách cho phép được lưu bị rỗng sẽ từ chối truy cập thay vì khôi phục quyền truy cập không hạn chế. Các khóa hiện có không có giới hạn nhóm giữ nguyên hành vi. Các khóa cá nhân được nhận diện vẫn áp dụng danh tính và phạm vi của chúng khi `enableBearerAuth` là `false`; các request ẩn danh vẫn do cài đặt triển khai đó quyết định.
+
+Khóa cấp hệ thống giữ nguyên hành vi khóa có phạm vi ban đầu. Chỉ các khóa cấp hệ thống có `accessType === 'all'` được middleware API bảng điều khiển / quản lý chấp nhận. Các khóa cấp hệ thống bị giới hạn được áp dụng ở tầng transport MCP.
+
+Khóa cấp hệ thống có `accessType: 'servers'` có thể dùng các endpoint `/mcp/{server}` theo từng máy chủ và endpoint `/mcp` dùng chung. Trên `/mcp`, phạm vi request bị giới hạn trong các máy chủ được nêu tên, nên danh sách, smart routing và các lệnh gọi công cụ/prompt/tài nguyên không thể chạm tới bất kỳ thứ gì khác, và các thành phần tích hợp sẵn của hub không được quảng bá ở đó. `$smart` toàn cục vẫn bị từ chối; một route nhóm chỉ khả dụng khi mọi máy chủ trong nhóm đều được nêu tên trên khóa. Các endpoint SSE cũ vẫn yêu cầu một đích route. Việc truy cập một route nhóm theo cách này không cấp nội dung được xuất bản cho nhóm đó — Skills, prompt tích hợp sẵn và tài nguyên tích hợp sẵn vẫn nằm ngoài tầm với trừ khi khóa nêu tên nhóm trong `allowedGroups` (`accessType: 'groups'` hoặc `custom`).
+
+`accessType: 'exclude'` là nghịch đảo của danh sách cho phép: khóa có thể dùng các endpoint `/mcp` và `/mcp/$smart` toàn cục, nhưng các máy chủ được nêu trong `excludedServers` và mọi thành viên của nhóm được nêu trong `excludedGroups` sẽ biến mất khỏi danh sách, smart routing và các lệnh gọi công cụ/prompt/tài nguyên. Một route nhóm mà mọi thành viên đều bị loại trừ sẽ bị từ chối, và một máy chủ thuộc cả nhóm bị loại trừ lẫn nhóm không bị loại trừ vẫn bị loại trừ. Việc loại trừ an toàn khi tên bị lỗi thời: một mục còn sót chỉ từ chối thứ không còn tồn tại. Phạm vi này yêu cầu ít nhất một nhóm hoặc máy chủ bị loại trừ và chỉ dành cho khóa cấp hệ thống.
+
+Tên header có thể tùy chỉnh qua `systemConfig.routing.bearerAuthHeaderName` (mặc định `Authorization`). Trường cũ `systemConfig.routing.bearerAuthKey` chỉ được giữ lại để di chuyển một lần sang kho bearer key.
+
+Để tắt hoàn toàn bearer auth trên các endpoint MCP, đặt `systemConfig.routing.enableBearerAuth` thành `false`.
+
+## Máy chủ ủy quyền OAuth của MCPHub
+
+Khi `systemConfig.oauthServer.enabled` là `true`, MCPHub cung cấp một máy chủ tương thích OAuth 2.0 / OIDC (`@node-oauth/oauth2-server`). Các endpoint:
+
+| Method & Path | Mục đích |
+| ------------- | -------- |
+| `GET /oauth/authorize`, `POST /oauth/authorize` | Authorization endpoint (hỗ trợ PKCE). |
+| `POST /oauth/token` | Token endpoint. |
+| `GET /oauth/userinfo` | Userinfo kiểu OIDC (cũng xác thực access token). |
+| `GET /.well-known/oauth-authorization-server` | Metadata theo RFC 8414. |
+| `GET /.well-known/oauth-protected-resource` | Metadata của tài nguyên được bảo vệ. |
+| `POST /oauth/register`, `GET/PUT/DELETE /oauth/register/:clientId` | Đăng ký client động theo RFC 7591. |
+| `GET/POST/PUT/DELETE /api/oauth/clients[...]` | CRUD client chỉ dành cho admin. |
+
+Các OAuth access token được cấp tại đây xác thực các request transport MCP và `/oauth/userinfo`. Chúng không phải thông tin xác thực API bảng điều khiển và bị từ chối trên `/api/*`; hãy dùng JWT của bảng điều khiển, Better Auth session, forward auth đã cấu hình hoặc bearer key hệ thống có toàn quyền để quản lý.
+
+### Ủy quyền do doanh nghiệp quản lý (JWT bearer / ID-JAG)
+
+Các client hỗ trợ ủy quyền do doanh nghiệp quản lý của MCP có thể đổi một identity assertion đã ký (ID-JAG) tại `POST /oauth/token` bằng grant RFC 7523 `urn:ietf:params:oauth:grant-type:jwt-bearer`, để các thành viên kết nối mà không cần đăng nhập qua trình duyệt. Grant này **mặc định bị tắt**. Khi được bật, metadata của máy chủ ủy quyền liệt kê grant trong `grant_types_supported` và `urn:ietf:params:oauth:grant-profile:id-jag` trong `authorization_grant_profiles_supported`.
+
+Các issuer đáng tin cậy có thể được cấu hình **chỉ** trong tệp cài đặt hoặc qua các biến môi trường `OAUTH_JWT_BEARER_*`, không bao giờ trong bảng điều khiển: một issuer đáng tin cậy có thể xác nhận bất kỳ người dùng nào trong các miền email của nó. Cài đặt được đọc ở mỗi request, nên thay đổi không cần khởi động lại. Ở chế độ cơ sở dữ liệu, tệp cài đặt chỉ được nhập ở lần khởi động đầu tiên, vì vậy hãy dùng các biến môi trường tại đó; `OAUTH_CLIENT_ID_METADATA_ENABLED` bật Client ID Metadata Documents theo cùng cách.
+
+```json
+"oauthServer": {
+  "enabled": true,
+  "clientIdMetadata": { "enabled": true },
+  "jwtBearer": {
+    "enabled": true,
+    "issuers": [
+      {
+        "issuer": "https://idp.example.com/issuers/acme",
+        "allowedClientIds": ["https://client.example.com/oauth/metadata"],
+        "userMapping": { "by": "email", "emailDomains": ["example.com"] },
+        "requiredAmr": ["mfa"]
+      }
+    ]
+  }
+}
+```
+
+| Trường | Ý nghĩa |
+| ------ | ------- |
+| `issuers[].issuer` | URL issuer chính xác (https), so sánh cả phần path. `/.well-known/openid-configuration` của nó phải nêu cùng issuer đó và một `jwks_uri`. |
+| `issuers[].allowedClientIds` | Các giá trị `client_id` được phép trình các assertion của issuer này. Các client đã đăng ký cần có grant trong `grants` của chúng; Client ID Metadata Documents phải liệt kê nó trong `grant_types`. |
+| `issuers[].userMapping` | Quy tắc tin cậy tường minh: `by: "email"` cùng các `emailDomains` mà issuer này có thể xác nhận. `requireSsoUser` (mặc định `true`) chỉ liên kết người dùng được tạo qua đăng nhập một lần (SSO). |
+| `issuers[].requiredAmr` | Bất kỳ giá trị `amr` nào trong số này phải có mặt, ví dụ `mfa`. Rỗng nghĩa là không yêu cầu. |
+| `issuers[].maxAuthAgeSeconds` | Tuổi tối đa của `auth_time`. Không đặt nghĩa là không kiểm tra. |
+| `allowedResources` | Các URL tài nguyên mà một token có thể được gắn vào. Một mục kết thúc bằng `/*`, như `https://mcphub.example.com/mcp/*`, cho phép mọi máy chủ, nhóm và route `$smart` bên dưới nó. Rỗng nghĩa là chỉ `<public URL>/mcp`. Mỗi token vẫn chỉ hoạt động trên đúng route mà nó được cấp. |
+| `accessTokenLifetime` | Thời hạn token tính bằng giây (mặc định `3600`, tối đa `86400`). Không cấp refresh token. |
+| `algorithms` | Các thuật toán chữ ký được chấp nhận (mặc định `ES256`, `RS256`). Chỉ cho phép các thuật toán bất đối xứng. |
+
+Cách một lần đổi được kiểm tra:
+
+- Grant yêu cầu một public URL đã cấu hình (`systemConfig.install.baseUrl` hoặc `INSTALL_BASE_URL`); nếu không có, grant bị từ chối và không được quảng bá, vì một URL lấy từ header `Host` của request sẽ cho phép người gọi chọn audience.
+- Assertion phải đến từ một issuer đã cấu hình, dùng `typ` là `oauth-id-jag+jwt`, nêu public URL của MCPHub trong `aud`, mang `client_id` của bên yêu cầu và bao gồm `sub`, `exp`, `iat` và `jti`. Mỗi `jti` chỉ được chấp nhận một lần. Claim `resource` có thể là một URI hoặc một mảng; với mảng, tham số `resource` chọn một trong các mục của nó. Claim `scope` giới hạn các scope của token được cấp.
+- Token được gắn với một tài nguyên MCP, lấy từ claim `resource` của assertion hoặc tham số `resource`. Khi có cả hai, chúng phải khớp nhau. Token chỉ hoạt động trên tài nguyên đó.
+- Lần đổi đầu tiên liên kết subject của issuer với người dùng hiện có duy nhất có email khớp (không phân biệt hoa thường). Sau đó liên kết được ghim cố định: cùng subject với email khác, hoặc subject khác cho cùng người dùng, đều bị từ chối. Không bao giờ có người dùng nào được tạo.
+- Quản trị viên, người dùng bị vô hiệu hóa và các assertion được cấp trước khi người dùng bị đình chỉ đều bị từ chối. Hãy dùng luồng tương tác cho các tài khoản quản trị viên.
+- Các lỗi tuân theo RFC 6749 và RFC 8707: `invalid_grant` cho assertion không đáng tin cậy hoặc không hợp lệ, `invalid_target` cho tài nguyên không được phép, `access_denied` khi người dùng hoặc phương thức xác thực không đủ điều kiện.
+
+Giới hạn: việc thu hồi một người dùng tại identity provider có hiệu lực ở lần đổi kế tiếp, không áp dụng cho các token đã được cấp. Khi không có [chế độ replica](/vi/configuration/replicas), bảo vệ chống phát lại được giữ theo từng tiến trình. Tính năng này chấp nhận các assertion từ client; nó không lấy assertion cho các máy chủ upstream, đó là phạm vi của [Identity Federation](/vi/features/identity-federation). Thiết kế được ghi lại trong `docs/adr/0007-jwt-bearer-identity-mapping.md`.
+
+## Better Auth (GitHub / Google / local OIDC)
+
+<Warning>
+  **Nâng cấp từ MCPHub v1.1.14 trở về trước:** Better Auth 1.7 dùng `/sign-in/social` cho đăng nhập OIDC generic và đổi callback của provider từ `/oauth2/callback/<providerId>` sang `/callback/<providerId>`. Hãy thêm redirect URI chính xác mới vào identity provider của bạn trước khi nâng cấp: `<public MCPHub URL><Better Auth basePath>/callback/<providerId>`. Với điểm gắn kết mặc định và provider ID mặc định, đó là `https://mcphub.example.com/api/auth/better/callback/oidc`. Hãy bao gồm mọi `BASE_PATH` của bản cài đặt và `BETTER_AUTH_BASE_PATH` tùy chỉnh. Giữ URI cũ được phép trong khi các instance cũ hơn vẫn còn phục vụ. Đây là callback của identity provider, không phải đích đến của bảng điều khiển sau khi đăng nhập.
+</Warning>
+
+Better Auth là tùy chọn và được khởi tạo một lần khi tiến trình khởi động. Điều đó có nghĩa là mọi thay đổi đối với các biến môi trường `BETTER_AUTH_*` hoặc các giá trị `systemConfig.auth.betterAuth` đã lưu vẫn cần khởi động lại.
+
+Các cài đặt Better Auth không bí mật giờ có thể nằm trong biến môi trường hoặc trong `systemConfig.auth.betterAuth` (từ `mcp_settings.json` hoặc cấu hình hệ thống lưu trong cơ sở dữ liệu). Thứ tự ưu tiên là:
+
+1. Các biến môi trường `BETTER_AUTH_*`
+2. `systemConfig.auth.betterAuth`
+3. Giá trị mặc định tích hợp sẵn
+
+Thông tin xác thực của provider vẫn chỉ nằm trong biến môi trường. Các biến bắt buộc (xem `.env.example`):
+
+- `BETTER_AUTH_ENABLED` — công tắc chính của Better Auth.
+- `BETTER_AUTH_URL` — URL gốc công khai của MCPHub (dùng để tạo redirect URI).
+- `BETTER_AUTH_BASE_PATH` — ghi đè tùy chọn điểm gắn kết của handler Better Auth.
+- `BETTER_AUTH_TRUSTED_ORIGINS` — các origin đáng tin cậy bổ sung, tùy chọn (phân tách bằng dấu phẩy, khoảng trắng hoặc mảng JSON).
+- `BETTER_AUTH_DISABLE_PASSWORD_LOGIN` — tắt đăng nhập bằng username/mật khẩu khi một SSO provider được bật (xem [đăng nhập chỉ qua SSO](#đăng-nhập-chỉ-bằng-sso)).
+- `BETTER_AUTH_GOOGLE_ENABLED` — bật / tắt đăng nhập Google khi đã có thông tin xác thực.
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — cho đăng nhập Google.
+- `BETTER_AUTH_GITHUB_ENABLED` — bật / tắt đăng nhập GitHub khi đã có thông tin xác thực.
+- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` — cho đăng nhập GitHub.
+- `BETTER_AUTH_OIDC_ENABLED` — bật / tắt provider OIDC generic.
+- `BETTER_AUTH_OIDC_PROVIDER_ID` — mã định danh provider OIDC (mặc định là `oidc`).
+- `BETTER_AUTH_OIDC_DISCOVERY_URL` — discovery URL cho một issuer cục bộ.
+- `BETTER_AUTH_OIDC_SCOPES` — các scope yêu cầu tùy chọn cho đăng nhập OIDC cục bộ.
+- `BETTER_AUTH_OIDC_PKCE` — công tắc PKCE tùy chọn cho đăng nhập OIDC cục bộ.
+- `BETTER_AUTH_OIDC_PROMPT` — tham số `prompt` tùy chọn cho đăng nhập OIDC cục bộ.
+- `BETTER_AUTH_OIDC_TRUST_EMAIL` — công tắc tùy chọn (mặc định `false`) chỉ chi phối việc liên kết tài khoản provider nội bộ của Better Auth; nó không bao giờ liên kết một Better Auth session với tài khoản MCPHub cục bộ hiện có.
+- `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` — cho provider OIDC cục bộ.
+
+Với một issuer cục bộ (ví dụ Keycloak, Authentik hoặc Dex), bạn có thể cấu hình toàn bộ metadata bằng biến môi trường, hoặc giữ các giá trị không bí mật trong `systemConfig.auth.betterAuth.providers.oidc` với:
+
+- `enabled`
+- `providerId`
+- `discoveryUrl`
+- tùy chọn `scopes`, `pkce` và `prompt`
+
+`discoveryUrl` nên trỏ tới endpoint `/.well-known/openid-configuration` của provider. `OIDC_DISCOVERY_URL` vẫn được hỗ trợ như một bí danh cũ của `BETTER_AUTH_OIDC_DISCOVERY_URL`, và vẫn có thể được tham chiếu từ các tệp cấu hình qua `${OIDC_DISCOVERY_URL}`. Trang đăng nhập hiển thị nút **Tiếp tục với OIDC** generic khi provider này được bật.
+
+Để đưa người dùng trở lại MCPHub sau khi đăng xuất OIDC, hãy đặt **URL chuyển hướng sau khi đăng xuất OIDC** trong Cài đặt → Better Auth hoặc đặt `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`. Bảng điều khiển gợi ý URL đăng nhập dùng URL gốc cài đặt công khai, bao gồm mọi subpath của bản triển khai. Hãy đăng ký URL HTTP(S) tuyệt đối chính xác với issuer, issuer này phải quảng bá một `end_session_endpoint`. Với Casdoor, hãy thêm nó vào Redirect URLs của ứng dụng. Lưu cài đặt và khởi động lại MCPHub để áp dụng. Để trống trường này sẽ giữ nguyên hành vi đăng xuất thông thường của issuer.
+
+Nếu bảng điều khiển chạy phía sau một origin công khai khác, hãy đặt `BETTER_AUTH_TRUSTED_ORIGINS` (hoặc `systemConfig.auth.betterAuth.trustedOrigins`) để cho phép origin đó bắt đầu luồng đăng nhập. Nếu không có trusted origin tường minh nào được cấu hình, MCPHub tự động tin cậy các origin từ `BETTER_AUTH_URL` và `systemConfig.install.baseUrl` khi chúng được đặt.
+
+<Note>
+  Better Auth trong MCPHub hiện yêu cầu lưu trữ dựa trên PostgreSQL (`DB_URL`). Chế độ chỉ dùng tệp không hỗ trợ Better Auth session, bao gồm cả đăng nhập OIDC cục bộ.
+</Note>
+
+Khi được bật, Better Auth được gắn tại `${BASE_PATH}${betterAuthConfig.basePath}` (mặc định `/api/auth/better`). `BETTER_AUTH_BASE_PATH` ghi đè giá trị `betterAuth.basePath` đã lưu khi khởi động. Một Better Auth session cookie hợp lệ được tính là xác thực cho API bảng điều khiển.
+
+MCPHub gắn các Better Auth session với người dùng cục bộ hoàn toàn theo `ssoUserId` của phiên (`user.id` của Better Auth). Các tài khoản hiện có **không bao giờ** được tiếp nhận hay liên kết bằng cách khớp email hoặc username, nên một danh tính SSO không thể chiếm quyền một tài khoản `admin` cục bộ, tài khoản cục bộ thông thường, forward-auth hay SSO khác. Khi tự động tạo được bật (mặc định) và `ssoUserId` chưa được gắn, MCPHub chọn username mới từ `email ?? name ?? id` và tạo một người dùng cục bộ **không phải admin**; nếu username hoặc email đó đã thuộc về tài khoản khác, đăng nhập thất bại theo hướng an toàn và bị từ chối mà không sửa đổi người dùng hiện có. Khi `BETTER_AUTH_DISABLE_AUTO_CREATE` (`systemConfig.auth.betterAuth.disableAutoCreate`) là `true`, mọi danh tính SSO chưa được gắn đều bị từ chối ngay cả khi email hoặc tên của nó khớp với một người dùng cục bộ hiện có. Trạng thái admin chỉ được cấp trên bản ghi người dùng cục bộ đã được gắn (ví dụ bằng cách thăng cấp người dùng SSO được tự động tạo từ bảng điều khiển). `BETTER_AUTH_OIDC_TRUST_EMAIL` chỉ chi phối việc liên kết tài khoản provider nội bộ của Better Auth và không vượt qua cơ chế gắn chỉ theo `ssoUserId` của MCPHub.
+
+### Đăng nhập chỉ bằng SSO
+
+Để chỉ cho phép đăng nhập qua các SSO provider, hãy bật **Tắt đăng nhập bằng mật khẩu** trong Cài đặt → Better Auth, hoặc đặt `systemConfig.auth.betterAuth.disablePasswordLogin: true`. Khi đó trang đăng nhập chỉ hiển thị các nút provider, và `POST /api/auth/login` trả về `403`. Khác với các cài đặt Better Auth khác, cài đặt này có hiệu lực mà không cần khởi động lại.
+
+- **Không bị khóa ngoài:** cài đặt chỉ áp dụng khi có ít nhất một provider thực sự được bật (Better Auth bật, chế độ cơ sở dữ liệu, đã có thông tin xác thực) và đã được bật khi MCPHub khởi động, vì route đăng nhập của provider chỉ được thiết lập khi khởi động. Nếu không, đăng nhập bằng mật khẩu vẫn khả dụng: sau khi bật một provider mới, hãy khởi động lại MCPHub trước khi công tắc có hiệu lực.
+- **Khôi phục:** `BETTER_AUTH_DISABLE_PASSWORD_LOGIN` ghi đè cài đặt đã lưu theo cả hai chiều. Nếu identity provider không khả dụng, hãy đặt nó thành `false` và khởi động lại để đăng nhập lại bằng mật khẩu cục bộ. Hãy giữ một mật khẩu mạnh cho admin cục bộ cho trường hợp này.
+- **Script và CLI** không thể dùng đăng nhập bằng mật khẩu khi nó bị tắt. Hãy dùng bearer key cấp hệ thống với access type `all`, khóa này xác thực API quản lý (`mcphub config set-token <key> --bearer` cho CLI).
+- Các token được cấp bởi những lần đăng nhập bằng mật khẩu trước đó vẫn hợp lệ cho đến khi hết hạn. Đổi mật khẩu cục bộ vẫn hoạt động, nên mật khẩu khôi phục có thể được xoay vòng.
+- [Passkey](#passkey) cũng bị từ chối khi đăng nhập bằng mật khẩu bị tắt, vì chúng đăng nhập vào các tài khoản cục bộ.
+
+## Forward auth (danh tính gateway được xác minh bằng JWKS)
+
+Khi MCPHub chạy phía sau một API gateway hoặc proxy nhận biết danh tính vốn đã xác thực người dùng, forward auth cho phép MCPHub tin cậy JWT của gateway thay vì yêu cầu người dùng đăng nhập lại. MCPHub tự xác minh token dựa trên JWKS của identity provider, nên nó vẫn là ranh giới bảo mật. Forward auth **mặc định bị tắt** và áp dụng cho cả API bảng điều khiển lẫn các route transport MCP (`/mcp/*`, `/sse/*` và các biến thể theo người dùng của chúng).
+
+```json
+"systemConfig": {
+  "auth": {
+    "forwardAuth": {
+      "enabled": true,
+      "mode": "jwks",
+      "jwks": {
+        "uri": "https://idp.example.com/.well-known/jwks.json",
+        "issuer": "https://idp.example.com/",
+        "audience": "mcphub",
+        "algorithms": ["RS256", "ES256"]
+      },
+      "usernameClaim": "preferred_username",
+      "emailClaim": "email",
+      "autoCreate": true
+    }
+  }
+}
+```
+
+JWT được đọc từ header bearer đã cấu hình (mặc định `Authorization: Bearer <jwt>`).
+
+Một số gateway gửi JWT trong một header riêng không có tiền tố `Bearer`; chẳng hạn Cloudflare Access thêm `Cf-Access-Jwt-Assertion` vào mọi request mà nó cho phép đi qua. Hãy đặt `jwks.tokenHeader` thành tên header đó để đọc token từ nó, gửi ở dạng thô hoặc dạng `Bearer <jwt>`. Khi đã đặt token header, forward auth chỉ đọc header đó, trong khi header bearer vẫn hoạt động cho bearer key và OAuth token. MCPHub không bao giờ chuyển tiếp token header tới các máy chủ upstream, ngay cả khi nó được liệt kê trong `passthroughHeaders`. Tên header không hợp lệ sẽ tắt forward auth.
+
+```json
+"forwardAuth": {
+  "enabled": true,
+  "mode": "jwks",
+  "jwks": {
+    "uri": "https://<team>.cloudflareaccess.com/cdn-cgi/access/certs",
+    "issuer": "https://<team>.cloudflareaccess.com",
+    "audience": "<Access application AUD tag>",
+    "tokenHeader": "Cf-Access-Jwt-Assertion"
+  },
+  "usernameClaim": "email",
+  "emailClaim": "email"
+}
+```
+
+**Xác minh**
+
+- Token được xác minh dựa trên `jwks.uri`. Các khóa được cache và tải lại khi một token mang `kid` không xác định, nên việc xoay khóa tại identity provider không cần khởi động lại.
+- `iss`, `aud` và `exp` luôn được kiểm tra; `sub` và `exp` là bắt buộc. Áp dụng dung sai đồng hồ 30 giây.
+- Chỉ chấp nhận các thuật toán bất đối xứng (`RS*`, `PS*`, `ES*`, `EdDSA`; mặc định `RS256` và `ES256`). Liệt kê `HS*` hoặc `none` sẽ tắt forward auth.
+- `jwks.uri` phải dùng `https` (`http` thuần chỉ được phép cho `localhost`). `issuer` và `audience` là bắt buộc. Nếu cấu hình chưa đầy đủ hoặc không hợp lệ, forward auth vẫn bị tắt và MCPHub ghi nhật ký một lỗi.
+
+**Xử lý request**
+
+- Forward auth được kiểm tra trước bearer key, OAuth token, Better Auth session và JWT của bảng điều khiển.
+- Một token không phải JWT, hoặc có `iss` không phải issuer đã cấu hình, sẽ bị bỏ qua và các phương thức khác chạy như bình thường.
+- Một token từ issuer đã cấu hình nhưng không qua được xác minh (sai chữ ký, hết hạn, sai audience, thuật toán không được phép) hoặc không thể ánh xạ tới người dùng sẽ bị từ chối với `401`. MCPHub **không bao giờ chuyển sang** phương thức xác thực khác cho token đó.
+
+**Ánh xạ danh tính**
+
+- Danh tính là cặp (`iss`, `sub`). Nó được lưu trong `ssoUserId` của người dùng dưới không gian tên `forward-auth:`, tách biệt với các danh tính Better Auth. Đăng nhập Better Auth không bao giờ tiếp nhận người dùng forward-auth, và forward auth không bao giờ tiếp nhận người dùng Better Auth.
+- Ở lần đầu thấy, MCPHub tạo một người dùng cục bộ **không phải admin**. Username lấy từ `usernameClaim`, dự phòng là `emailClaim`, rồi đến `sub`.
+- Các tài khoản hiện có **không bao giờ được liên kết** theo username hoặc email. Nếu username hoặc email đã thuộc về tài khoản khác, bao gồm cả `admin`, request bị từ chối với `401`.
+- Sau khi đã gắn, username cục bộ không thay đổi khi người dùng được đổi tên tại identity provider, vì máy chủ, nhóm và khóa tham chiếu tới username.
+- Trạng thái admin luôn lấy từ bản ghi người dùng cục bộ. Các role claim trong JWT bị bỏ qua.
+- Với `autoCreate: false`, chỉ các danh tính đã được gắn với một người dùng cục bộ mới được chấp nhận. Vì các tài khoản hiện có không bao giờ được liên kết, điều này thực tế từ chối mọi danh tính mới.
+
+Các cài đặt forward-auth được đọc ở mỗi request, nên thay đổi không cần khởi động lại. Mỗi trường có thể được ghi đè bằng một biến môi trường; xem [Biến môi trường](/vi/configuration/environment-variables#forward-auth).
+
+## Chế độ chỉ đọc
+
+Đặt `READONLY=true` để ngăn mọi request làm thay đổi dữ liệu thành công. Middleware cho phép:
+
+- Mọi request `GET`.
+- Mọi đường dẫn bắt đầu bằng `${basePath}/api/tools/` (để việc thực thi công cụ OpenAPI vẫn hoạt động).
+
+Các method khác nhận `403`.
+
+## Chế độ skip-auth (chỉ dùng cho phát triển cục bộ)
+
+<Warning>
+  **`skipAuth` vô hiệu hóa hoàn toàn xác thực bảng điều khiển.** Khi `systemConfig.routing.skipAuth = true`, mọi request chưa xác thực tới `${basePath}/api/*` được tự động coi là một người dùng admin giả lập (`{ username: 'guest', isAdmin: true }`). Bất kỳ ai có thể truy cập API — kể cả qua một reverse proxy cấu hình sai, một port-forward bị quên hoặc một IP đám mây công khai — đều có toàn quyền quản trị: họ có thể đọc secret của mọi máy chủ, tạo / xóa người dùng, tạo bearer key và trích xuất toàn bộ `mcp_settings.json`. **Không bao giờ bật tùy chọn này trong staging, production, demo hay bất kỳ bản triển khai nào có thể truy cập từ ngoài `localhost`.** Hãy bind MCPHub vào `127.0.0.1` khi phát triển và kiểm tra kỹ rằng `skipAuth` là `false` trước khi triển khai. Các route transport MCP (`/mcp/*`, `/sse/*`) không bị ảnh hưởng bởi `skipAuth` và vẫn yêu cầu thông tin xác thực riêng của chúng.
+</Warning>
+
+Cờ này tồn tại thuần túy để việc lặp phát triển cục bộ thuận tiện: bạn có thể gọi API bảng điều khiển từ `curl` hoặc một frontend dev server mà không cần dán JWT. Nếu bạn cần truy cập API từ công cụ tự động, hãy ưu tiên một bearer key có phạm vi (`/api/auth/keys`) thay vì `skipAuth`.
+
+## Chính sách mật khẩu
+
+Mật khẩu người dùng cục bộ được kiểm tra bởi `src/utils/passwordValidation.ts` (quy tắc về độ dài và nhóm ký tự). Các lần kiểm tra thất bại trên `POST /api/users` hoặc `PUT /api/users/:username` trả về `400` cùng các kiểm tra không đạt trong `errors`.
+
+## Xem thêm
+
+- [API người dùng](/vi/api-reference/users) — CRUD người dùng cục bộ.
+- [API OAuth](/vi/api-reference/auth) — các endpoint quản lý OAuth client.
+- [Cài đặt MCP](/vi/configuration/mcp-settings) — nơi chứa cấu hình `routing`, `oauth` và `auth.betterAuth`.
+
+### Đình chỉ và kích hoạt lại người dùng
+
+Quản trị viên có thể đình chỉ hoặc kích hoạt lại tài khoản từ trang Người dùng hoặc qua `PUT /api/users/:username` với `{"disabled": true}` hoặc `{"disabled": false}`. Việc cố đình chỉ tài khoản hiện tại hoặc quản trị viên được bật cuối cùng sẽ trả về HTTP 409.
+
+Người dùng bị đình chỉ không thể đăng nhập hoặc dùng các phiên bảng điều khiển hiện có, bearer key cá nhân hay OAuth grant của hub. Kích hoạt lại sẽ khôi phục quyền truy cập qua khóa cá nhân và các OAuth grant còn hiệu lực. Các phiên bảng điều khiển yêu cầu đăng nhập lại, và các authorization code OAuth đang chờ bị loại bỏ. Các máy chủ và nhóm do họ sở hữu vẫn khả dụng cho người dùng khác theo các quyền hiện có của chúng.

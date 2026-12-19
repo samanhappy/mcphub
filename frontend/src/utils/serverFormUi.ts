@@ -98,7 +98,8 @@ export const getServerFormConfiguredTabs = ({
       (serverType === 'streamable-http' && formData.proxySkills === false) ||
       Boolean(formData.perSessionClient) ||
       (serverType === 'stdio' && Boolean(formData.startOnDemand));
-    runtime = hasCustomOptions || hasKeepAlive || hasLifecycle;
+    const hasStaging = serverType === 'stdio' && Boolean(formData.staging?.adapter);
+    runtime = hasCustomOptions || hasKeepAlive || hasLifecycle || hasStaging;
   }
 
   return {
