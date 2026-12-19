@@ -387,7 +387,7 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                   <button
                     type="button"
                     aria-label={t('credentials.removeSlot')}
-                    className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+                    className="hub-icon-btn sm danger flex-shrink-0"
                     onClick={() => {
                       onFieldMutated();
                       setFormData((prev) => ({

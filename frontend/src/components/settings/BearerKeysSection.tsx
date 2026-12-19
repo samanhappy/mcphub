@@ -389,7 +389,7 @@ const BearerKeyRow: React.FC<BearerKeyRowProps> = ({
               type="button"
               onClick={() => onRequestDelete(keyData)}
               disabled={busy || saving}
-              className="hub-icon-btn sm text-[var(--hub-err)]"
+              className="hub-icon-btn sm danger"
               title={t('common.delete') || 'Delete'}
               aria-label={t('common.delete') || 'Delete'}
             >

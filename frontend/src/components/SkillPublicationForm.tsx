@@ -1,3 +1,4 @@
+import VisibilityLabel from '@/components/ui/VisibilityLabel';
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -397,11 +398,7 @@ export default function SkillPublicationForm({
                   {t(skillDeliveryLabels[group.skillsDelivery ?? 'native'])}
                 </span>
                 {group.visibility && (
-                  <span className="hub-sub">
-                    {t(
-                      `server.visibility${group.visibility === 'group' ? 'Group' : group.visibility === 'public' ? 'Public' : 'Private'}Short`,
-                    )}
-                  </span>
+                  <VisibilityLabel visibility={group.visibility} className="hub-sub" />
                 )}
               </span>
             </label>

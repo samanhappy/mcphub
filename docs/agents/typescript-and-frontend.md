@@ -31,10 +31,19 @@
 
 ## Dashboard layout
 
-Design primarily for desktop. On narrow screens, verify that content remains readable without overlap and that users can reach and operate all controls.
+Design primarily for desktop. Verify changes in a browser at desktop, short-window, and phone sizes. Check that content remains readable without overlap and that users can reach and operate all controls.
+
+### Cards and actions
+
+- Show the information users need to identify and compare items. Omit repeated totals and empty categories unless zero conveys a meaningful state, such as no available tools.
+- Use localized short labels beside the item name for visibility and status when space permits. Keep longer explanations accessible without relying on hover alone.
+- In equal-height grids, prefer a popover for brief, read-only details. Forms and long lists can expand inline when users need room to work. Verify that opening a popover leaves neighboring cards in place, stays within the viewport, and supports dismissal with Escape and an outside click.
+- Prefer one entry point when actions open the same management dialog on different tabs. Keep separate shortcuts when they serve distinct tasks or permissions.
+- Match icon size and placement across peer actions. Use a neutral color for icon-only delete buttons at rest and the danger color on hover and keyboard focus. Keep destructive confirmation actions clearly marked.
 
 ## UI controls: Reuse shared components first
 
+- When changing a recurring interaction, check equivalent controls on other pages. Put common behavior in shared components and visual states in shared CSS. Avoid per-page inline overrides and `!important`.
 - Before introducing a new control or styling a raw HTML form element, check [frontend/src/components/ui/](../../frontend/src/components/ui/) and reuse the existing shared primitives (`Select`, `MultiSelect`, `Switch`, `Button`, `Badge`, `Pagination`, `ConfirmDialog`, `DeleteDialog`, `Toast`, etc.). Extend an existing shared component when a new variant or prop is genuinely needed instead of duplicating markup or styling locally.
 
 ## UI controls: Select

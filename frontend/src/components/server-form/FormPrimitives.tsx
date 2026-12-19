@@ -203,7 +203,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
               type="button"
               onClick={() => onRemove(index)}
               aria-label={getRemoveAriaLabel(index + 1)}
-              className="hub-icon-btn sm col-start-3 row-start-2 justify-self-end hover:text-[var(--hub-err)] sm:col-start-5 sm:row-start-1"
+              className="hub-icon-btn sm danger col-start-3 row-start-2 justify-self-end sm:col-start-5 sm:row-start-1"
             >
               <Trash2 size={14} />
             </button>
@@ -261,7 +261,7 @@ export const ArgumentListEditor: React.FC<ArgumentListEditorProps> = ({
               type="button"
               aria-label={getRemoveAriaLabel(index + 1)}
               onClick={() => onRemove(index)}
-              className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+              className="hub-icon-btn sm danger flex-shrink-0"
             >
               <Trash2 size={14} />
             </button>

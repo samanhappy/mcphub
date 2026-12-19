@@ -1,3 +1,4 @@
+import VisibilityLabel from '@/components/ui/VisibilityLabel';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
@@ -43,15 +44,7 @@ import type {
   SkillPublicationUpdate,
   SkillRevision,
   SkillSearchResult,
-  SkillVisibility,
 } from '../../../src/types/hostedSkill';
-
-const visibilityShortKey = (visibility?: SkillVisibility) =>
-  visibility === 'group'
-    ? 'server.visibilityGroupShort'
-    : visibility === 'public'
-      ? 'server.visibilityPublicShort'
-      : 'server.visibilityPrivateShort';
 
 const readBase64 = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -822,13 +815,15 @@ function SkillManager() {
                     </span>
                   </div>
                   <div>
-                    <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{skill.name}</h2>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{skill.name}</h2>
+                      <VisibilityLabel visibility={skill.visibility ?? 'private'} />
+                    </div>
                     <p className="skill-description line-clamp-3">{skill.description}</p>
                   </div>
                   <div className="hub-border-t mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-[var(--hub-ink-2)]">
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
                       <span>{t('skills.files', { count: skill.files.length })}</span>
-                      <span className="hub-tag">{t(visibilityShortKey(skill.visibility))}</span>
                       {skill.owner && (
                         <span className="truncate text-[var(--hub-ink-3)]">{skill.owner}</span>
                       )}
@@ -941,7 +936,7 @@ function SkillManager() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="hub-sect">{t('skills.owner')}</span>
                 <span className="hub-sub">{selected.owner}</span>
-                <span className="hub-tag">{t(visibilityShortKey(selected.visibility))}</span>
+                <VisibilityLabel visibility={selected.visibility ?? 'private'} className="hub-tag" />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="hub-sect">{t('skills.source')}</span>
