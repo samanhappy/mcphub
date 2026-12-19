@@ -34,6 +34,8 @@ The required structure lives in exactly one place: `.github/release-notes-templa
    - `## Features`/`## 功能` — user-facing additions (omit if none).
    - `## Fixes`/`## 修复` — bug fixes, reliability, dependency bumps (omit if none).
    - Translate each bullet into Chinese: PR title in Chinese, then `by @<author>` and URL as-is.
+   - Check the target tag’s documentation and navigation for guides covering each feature or user-facing fix. Link descriptive text inline in both languages to the most specific relevant section on https://docs.mcphub.app (English at the root, Chinese under `/zh/`). Keep links out of References and preserve existing media.
+   - Open each published page, confirm it covers the released behavior, and verify the actual heading ID separately for each language. Skip unrelated, missing, or unverified destinations. If only one translation exists, label the fallback language explicitly.
    - Follow Visual enhancements below before finalizing the draft. If the user requests image approval, show the finished visual locally and wait for approval before uploading anything or editing the release.
    - Keep `## New Contributors` and `## References` as printed, replacing every `<<FILL: ...>>` marker. Drop any section whose content is empty.
 
@@ -47,6 +49,8 @@ The required structure lives in exactly one place: `.github/release-notes-templa
    ```
    gh release edit <tag> --notes-file /tmp/release-notes-<tag>.md
    ```
+
+   Read back the published body with `gh release view <tag> --json body -q .body` and check it against the validated draft, including documentation links and images.
 
 6. **Clean up.** Delete the temp file.
 
@@ -63,7 +67,7 @@ Keep release notes textual by default. Create release-specific visual media on d
 - Apply a high quality bar: clear and legible at release-page width, visually consistent with the product, free of debugging artifacts and distracting clutter, understandable without PR context, and safe for public viewing (no credentials, private data, or internal-only URLs). Add concise explanatory captions only when useful.
 - Place media near the relevant content in an existing section (prefer `Features`, or `Summary` when appropriate). Place each localized graphic once below its matching summary (`Summary` or `摘要`), with alt text in that language. If only one visual passes review, embed it once. Do not add section headings or alter the required bilingual sections, References, or New Contributors.
 - Use descriptive Markdown image alt text. For a video hosted as a GitHub user attachment, use its URL on a standalone line; prefer MP4 with H.264 encoding. Do not assume a release asset or external video URL renders as an inline player.
-- For a new release image, upload the final file with `gh release upload <tag> <image.png>` using distinct filenames for each language (e.g. `marketplace-en.png` and `marketplace-zh.png`). Download the public asset URL and compare the bytes with the local file before embedding it. After publishing, read the body back and verify each image URL, placement, and the notes.
+- For a new release image, upload the final file with `gh release upload <tag> <image.png>` using distinct filenames for each language (e.g. `marketplace-en.png` and `marketplace-zh.png`). Download the public asset URL and compare the bytes with the local file before embedding it.
 - Check that media links are accessible to the intended audience and preview their rendering where possible before publishing. If inline video playback cannot be verified, use a verified link (optionally with a preview image) instead. Omit broken or inaccessible media; do not commit media files to the repository just for the release notes.
 - When polishing an existing release again, retain only valid, release-specific media that meets these requirements and avoid duplicates. Media is optional and must never replace the required textual summaries or feature descriptions.
 
