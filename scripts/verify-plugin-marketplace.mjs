@@ -1,4 +1,4 @@
-// Manual #1881 compatibility probe: node scripts/verify-plugin-marketplace.mjs
+// Manual #1881 compatibility probe: pnpm backend:build && node scripts/verify-plugin-marketplace.mjs
 // Only generated fixtures are extracted. No real group, credentials or MCP calls.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -125,6 +125,58 @@ try {
   const servers = JSON.parse(run('codex', 'mcp', 'list', '--json'));
   assert.ok(servers.some((server) => server.transport.url === endpoint));
   console.log('Verified Claude Code local install/update and Codex local install/MCP discovery.');
+
+  // Verify both clients select their own index in the same exported repository.
+  const { buildGitMarketplace } = await import('../dist/services/plugins/distributions/git.js');
+  const { buildPluginArchive } = await import('../dist/services/plugins/archive.js');
+  const groupId = '11111111-1111-4111-8111-111111111111';
+  const groupName = 'group-' + groupId;
+  const repo = join(root, 'repo');
+  const snapshot = {
+    groupId,
+    name: groupName,
+    description: 'Demo group',
+    mcpEndpoint: endpoint + '/git',
+    skills: new Map([[skill, Buffer.from('---\nname: greeting\ndescription: Hello\n---\nHello')]]),
+  };
+  const files = buildGitMarketplace(snapshot, 'Authorization');
+  const source = join(root, 'source');
+  new AdmZip(buildPluginArchive(files).zip).extractAllTo(source);
+  run('git', 'init', source);
+  run('git', '-C', source, 'add', '.');
+  run(
+    'git',
+    '-C',
+    source,
+    '-c',
+    'user.email=test@example.invalid',
+    '-c',
+    'user.name=Fixture',
+    'commit',
+    '-m',
+    'Export',
+  );
+  run('git', 'clone', source, repo);
+  const target = groupName + '@mcphub-' + groupId;
+  for (const client of ['claude', 'codex']) {
+    run(client, 'plugin', 'marketplace', 'add', repo);
+    run(client, 'plugin', client === 'claude' ? 'install' : 'add', target);
+  }
+  const installed = JSON.parse(
+    readFileSync(join(root, 'claude/plugins/installed_plugins.json'), 'utf8'),
+  );
+  const claudePath = installed.plugins[target][0].installPath;
+  assert.match(readFileSync(join(claudePath, '.mcp.json'), 'utf8'), /MCPHUB_TOKEN/);
+  assert.deepEqual(readFileSync(join(claudePath, skill)), snapshot.skills.get(skill));
+  const gitServers = JSON.parse(run('codex', 'mcp', 'list', '--json'));
+  assert.ok(
+    gitServers.some(
+      (s) =>
+        s.transport.url === snapshot.mcpEndpoint &&
+        s.transport.bearer_token_env_var === 'MCPHUB_TOKEN',
+    ),
+  );
+  console.log('Verified both clients install from a shared Git marketplace export.');
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

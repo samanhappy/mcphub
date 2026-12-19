@@ -74,3 +74,21 @@ claude plugin update group-GROUP_UUID@mcphub
 ```
 
 Plugin kết nối tới MCP của nhóm và chứa các Skill đang bật đã xuất bản cho nhóm cùng tệp đính kèm, trừ khi chế độ là `off`. Kiểm tra bí mật và chỉ dẫn nguy hiểm trước khi xuất bản. Tệp đã tải vẫn còn sau khi thu hồi quyền. Mỗi lần tải ZIP đều kiểm tra lại quyền và SHA-256. Làm mới kho nếu phiên bản cũ trả về 404. Giới hạn là 512 tệp Skill và 16 MiB mỗi nhóm, tổng cộng 256 nhóm, 4096 tệp và 32 MiB. Vượt giới hạn trả về 413.
+
+## Kho plugin Git cho Claude Code và Codex
+
+Sau khi cấu hình URL HTTPS và xác thực Bearer, quản trị viên chọn **Nhóm → Kho plugin → Xuất kho plugin Git (.zip)** hoặc dùng `GET /api/groups/:id/marketplace.zip`. Mỗi bản xuất chứa địa chỉ MCP của một nhóm và các kỹ năng đã xuất bản nếu tính năng phân phối đang bật.
+
+1. Kiểm tra nội dung và giải nén vào kho riêng tư chuyên dụng, gồm cả `.claude-plugin` và `.agents`. Commit và push. Người đọc có thể xem kỹ năng trong lịch sử Git ngay cả sau khi hủy xuất bản.
+2. Đặt `MCPHUB_TOKEN` ngoài Git bằng khóa nhóm của bạn trước khi mở ứng dụng. Với tiêu đề tùy chỉnh, Codex dùng `MCPHUB_AUTH_HEADER` chứa đầy đủ `Bearer <key>`.
+3. Thêm GitHub `owner/repo` hoặc URL Git và cài `group-GROUP_UUID@mcphub-GROUP_UUID` với UUID của nhóm.
+
+Để cập nhật, thay các thư mục đã tạo bằng bản xuất mới, giữ nguyên `.git`, commit và push, rồi làm mới kho và cập nhật plugin trong ứng dụng.
+
+### Xuất bản trực tiếp lên Git
+
+Vào **Nhóm → Kho plugin → Git → Cấu hình**, nhập URL HTTPS đầy đủ không có thông tin đăng nhập, nhánh mới, tên người dùng Git và mã có quyền ghi vào kho. Hãy tự kiểm tra kho là riêng tư. Khi lưu, MCPHub kiểm tra quyền đọc. Chọn **Xuất bản** để tạo hoặc cập nhật nhánh và xem mã commit. Nội dung giống nhau sẽ không tạo commit.
+
+Máy chủ cần Git hỗ trợ `http.curloptResolve`. Không chấp nhận chuyển hướng hoặc địa chỉ bị chặn. Lưu bền vững `MCPHUB_DATA_DIR/git-marketplaces` và khóa mã hóa (đặt `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` trong chế độ cơ sở dữ liệu). Để đổi mã, lưu lại cùng kho và nhánh. Xóa cấu hình chỉ xóa thông tin đăng nhập và commit theo dõi cục bộ. Sau khi xóa hoặc có thay đổi bên ngoài, hãy chọn nhánh mới.
+
+API quản trị: `GET/PUT/DELETE /api/groups/:id/marketplace/git` và `POST /api/groups/:id/marketplace/git/publish`. Khi lưu, gửi `repository`, `branch`, `username`, `token`. Gửi `revision` mới nhất trong JSON khi cập nhật, xuất bản hoặc xóa.

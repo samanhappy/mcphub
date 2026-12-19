@@ -1,3 +1,5 @@
+import { exportGitMarketplace } from '../../src/controllers/gitMarketplaceController.js';
+import { requireAdminMiddleware } from '../../src/utils/requireAdmin.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -73,6 +75,7 @@ beforeEach(() => {
   };
   (getBearerKeyDao as jest.Mock).mockReturnValue({ findEnabled: async () => [key] });
   (getGroupDao as jest.Mock).mockReturnValue({
+    findById: async (value: string) => (value === id ? group : undefined),
     findAll: async () => [group, { ...group, id: other, name: 'Other', visibility: 'public' }],
   });
   (getSystemConfigDao as jest.Mock).mockReturnValue({ get: async () => config });
@@ -240,4 +243,78 @@ it('limits the total number of files across Skills in a group', async () => {
       Array.from({ length: 256 }, (_, i) => 'file-' + i),
     );
   await get().expect(413);
+});
+
+const gitApp = express();
+gitApp.get(
+  '/groups/:id/marketplace.zip',
+  (req, _res, next) => {
+    Object.assign(req, { user: { isAdmin: req.get('X-Test-Admin') === 'yes' } });
+    next();
+  },
+  requireAdminMiddleware,
+  exportGitMarketplace,
+);
+const downloadGit = (groupId = id) =>
+  request(gitApp)
+    .get('/groups/' + groupId + '/marketplace.zip')
+    .set('X-Test-Admin', 'yes')
+    .responseType('blob');
+
+it('exports one group to both Git indexes for admins without embedding credentials', async () => {
+  publish('greet', id, ['assets/data.bin']);
+  publish('other-group-skill', other);
+  await request(gitApp)
+    .get('/groups/' + id + '/marketplace.zip')
+    .expect(403);
+  await downloadGit(other).expect(404);
+  await downloadGit('invalid').expect(404);
+  const { body, headers } = await downloadGit().expect(200);
+  expect(headers['cache-control']).toContain('no-store');
+  expect(headers['content-type']).toMatch(/application\/zip/);
+  expect(headers['content-disposition']).toContain(id + '.zip');
+  expect((await downloadGit()).body.equals(body)).toBe(true);
+  const zip = new AdmZip(body);
+  const name = 'group-' + id;
+  for (const [client, indexPath] of [
+    ['claude', '.claude-plugin'],
+    ['codex', '.agents/plugins'],
+  ]) {
+    const catalog = JSON.parse(zip.readAsText(indexPath + '/marketplace.json'));
+    expect(catalog.name).toBe('mcphub-' + id);
+    expect(catalog.plugins).toHaveLength(1);
+    const [{ source }] = catalog.plugins;
+    const dir = 'plugins/' + client + '/' + name;
+    expect(client === 'claude' ? source : source.path).toBe('./' + dir);
+    expect(zip.readFile(dir + '/skills/greet/assets/data.bin')).toEqual(Buffer.from([0, 255]));
+    const server = JSON.parse(zip.readAsText(dir + '/.mcp.json')).mcpServers[name];
+    expect(server.url).toBe('https://hub.example/hub/mcp/' + id);
+    if (client === 'codex') expect(server.bearer_token_env_var).toBe('MCPHUB_TOKEN');
+    else expect(server.headers.Authorization).toBe('Bearer ${MCPHUB_TOKEN}');
+  }
+  for (const entry of zip.getEntries()) {
+    expect(entry.entryName + entry.getData().toString()).not.toMatch(
+      /other-group-skill|secret-fixture-key|upstream-secret/,
+    );
+  }
+});
+
+it('rejects Git control files and disabled bearer authentication', async () => {
+  publish('greet', id, ['.GiT/config']);
+  await downloadGit().expect(422);
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({ ...config, routing: { enableBearerAuth: false } }),
+  });
+  await downloadGit().expect(503);
+});
+
+it('uses an environment variable for the full custom header in Codex', async () => {
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({ ...config, routing: { bearerAuthHeaderName: 'X-Hub' } }),
+  });
+  const zip = new AdmZip((await downloadGit().expect(200)).body);
+  const name = 'group-' + id;
+  const server = JSON.parse(zip.readAsText('plugins/codex/' + name + '/.mcp.json')).mcpServers[name];
+  expect(server.env_http_headers).toEqual({ 'X-Hub': 'MCPHUB_AUTH_HEADER' });
+  expect(server.bearer_token_env_var).toBeUndefined();
 });

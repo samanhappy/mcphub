@@ -301,7 +301,18 @@ export const deleteGroup = async (id: string): Promise<boolean> => {
       return false;
     }
 
-    return await groupDao.delete(id);
+    const deleted = await groupDao.delete(id);
+    if (deleted) {
+      await runAfterTransactionCommit(async () => {
+        try {
+          const { removeTarget } = await import('./plugins/gitTarget.js');
+          removeTarget(existingGroup.id);
+        } catch {
+          logger.error('Failed to remove Git marketplace settings', { groupId: existingGroup.id });
+        }
+      });
+    }
+    return deleted;
   } catch (error) {
     logger.error(`Failed to delete group ${id}:`, error);
     return false;

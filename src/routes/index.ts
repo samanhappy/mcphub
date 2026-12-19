@@ -1,3 +1,4 @@
+import { exportGitMarketplace, gitMarketplace } from '../controllers/gitMarketplaceController.js';
 import { claudeMarketplace } from '../controllers/claudeMarketplaceController.js';
 import { marketplaceRoutes } from '../services/plugins/distributions/claudeHttp.js';
 import { listMyOAuthApprovals, revokeMyOAuthApproval } from '../controllers/oauthApprovalController.js';
@@ -657,6 +658,18 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Group management routes
   authenticatedRouter.get('/groups', requireManagementPermission('group.read'), getGroups);
+  authenticatedRouter.get(
+    '/groups/:id/marketplace.zip',
+    requireAdminMiddleware,
+    templateRateLimiter,
+    exportGitMarketplace,
+  );
+  const gitTarget = '/groups/:id/marketplace/git';
+  const gitAdmin = [requireAdminMiddleware, templateRateLimiter];
+  authenticatedRouter.get(gitTarget, ...gitAdmin, gitMarketplace('read'));
+  authenticatedRouter.put(gitTarget, ...gitAdmin, gitMarketplace('save'));
+  authenticatedRouter.delete(gitTarget, ...gitAdmin, gitMarketplace('delete'));
+  authenticatedRouter.post(gitTarget + '/publish', ...gitAdmin, gitMarketplace('publish'));
   authenticatedRouter.get('/groups/:id', requireManagementPermission('group.read'), getGroup);
   authenticatedRouter.get(
     '/groups/:id/share-candidates',

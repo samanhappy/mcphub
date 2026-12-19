@@ -97,3 +97,21 @@ claude plugin update group-GROUP_UUID@mcphub
 插件连接 `/mcp/<group-id>`，并打包已启用且发布到该组的 Skills 及附件。交付模式为 `off` 时只包含 MCP 连接。发布前请检查文件中的敏感信息和不安全指令。远程工具随 MCP 重新发现而更新，本地 Skill 可能与远程副本重复，撤权后已下载文件仍会保留。
 
 索引用 SHA-256 固定 ZIP 摘要。每次下载都会重新鉴权，旧快照失效后返回 404，请刷新市场。单组最多 512 个 Skill 文件、16 MiB，整个索引最多 256 个分组、4096 个 Skill 文件、32 MiB。超限返回 413，可缩小密钥授权范围。
+
+## Claude Code 和 Codex 的 Git 插件市场
+
+按上文配置 HTTPS 安装基址并启用 Bearer 认证。管理员可在**分组管理 → 插件市场 → 导出 Git 插件市场 (.zip)** 下载，接口为 `GET /api/groups/:id/marketplace.zip`。每次导出一个分组的 MCP 地址和已发布技能，关闭技能分发时不包含技能。
+
+1. 检查内容后解压到专用私有仓库，保留 `.claude-plugin` 和 `.agents` 等隐藏目录，提交并推送。仓库读者都能读取技能，取消发布后历史版本仍可能保留。
+2. 启动客户端前，在仓库外将环境变量 `MCPHUB_TOKEN` 设为个人分组密钥。使用自定义认证头时，Codex 改用 `MCPHUB_AUTH_HEADER`，值为完整的 `Bearer <密钥>`。
+3. 在客户端添加 GitHub `owner/repo` 或 Git 地址，安装 `group-GROUP_UUID@mcphub-GROUP_UUID`，将两个 `GROUP_UUID` 替换为分组 ID。
+
+更新时以新导出内容替换生成的目录，保留仓库自身的 `.git`，提交并推送后在客户端刷新市场并更新插件。
+
+### 一键发布到 Git
+
+管理员进入**分组管理 → 插件市场 → Git → 配置**，填写不含凭据的完整 HTTPS 克隆地址、新分支、Git 用户名和仅对该仓库有写权限的访问令牌。请自行确认仓库为私有，MCPHub 无法验证仓库可见性。保存时检查读取权限，点击**发布**才会创建或更新分支。页面显示最近的提交，内容相同则跳过提交。
+
+MCPHub 主机需安装支持 `http.curloptResolve` 的 Git。拒绝重定向和受限网络地址。请持久化 `MCPHUB_DATA_DIR/git-marketplaces` 和凭据加密密钥，数据库模式需设置 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`。更换令牌时保持仓库和分支不变并重新保存。**移除**会清除本地凭据和提交记录，保留远端历史。移除或外部改动后，需配置新分支才能继续发布。请勿手动修改托管分支。
+
+管理员接口为 `GET/PUT/DELETE /api/groups/:id/marketplace/git` 和 `POST /api/groups/:id/marketplace/git/publish`。保存时提交 `repository`、`branch`、`username` 和 `token`，修改已有配置、发布和移除时在 JSON 请求体中携带最新的 `revision`。

@@ -1,10 +1,13 @@
+import { GitMarketplace } from './GitMarketplace';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePermissionCheck } from '@/components/PermissionChecker';
 import { PERMISSIONS } from '@/constants/permissions';
-import { Check, Copy, X } from 'lucide-react';
+import { fetchWithInterceptors } from '@/utils/fetchInterceptor';
+import { getApiUrl } from '@/utils/runtime';
+import { Check, Copy, Download, X } from 'lucide-react';
 import {
   buildClientSnippetBlocks,
   buildMarketplaceBlocks,
@@ -65,6 +68,8 @@ interface CopyClientConfigDialogProps {
 const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDialogProps) => {
   const { t } = useTranslation();
   const { showToast } = useToast();
+  const { auth } = useAuth();
+  const [exporting, setExporting] = useState(false);
   const [activeId, setActiveId] = useState<ClientSnippetId>(DEFAULT_CLIENT_SNIPPET_ID);
   const [copiedBlock, setCopiedBlock] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -117,9 +122,28 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
   }
 
   const market = target.marketplace;
-  const title = market
-    ? `Claude Code · ${t('clientConfig.marketplaceTitle')}`
-    : t('clientConfig.title');
+  const title = market ? t('clientConfig.marketplaceTitle') : t('clientConfig.title');
+  const exportGit = async () => {
+    if (!market || exporting) return;
+    setExporting(true);
+    try {
+      const response = await fetchWithInterceptors(
+        getApiUrl(`/groups/${encodeURIComponent(market.groupId)}/marketplace.zip`),
+      );
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('application/zip'))
+        throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `mcphub-${market.groupId}.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      showToast(t('clientConfig.gitExportError'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
   const handleCopy = async (key: string, value: string) => {
     const ok = await copyText(value);
     if (!ok) {
@@ -199,6 +223,22 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
         )}
 
         <div className="px-4 pb-4 pt-2 space-y-3 max-h-[60vh] overflow-auto">
+          {market && auth.user?.isAdmin && (
+            <GitMarketplace key={market.groupId} groupId={market.groupId} ready={blocks.length > 0}>
+              <button
+                type="button"
+                className="hub-btn sm"
+                disabled={exporting || !blocks.length}
+                onClick={exportGit}
+              >
+                <Download size={13} aria-hidden="true" />
+                {t('clientConfig.gitExport')}
+              </button>
+            </GitMarketplace>
+          )}
+          {market && blocks.length > 0 && (
+            <h3 className="text-[13px] font-medium">Claude Code · HTTP</h3>
+          )}
           {market && blocks.length === 0 ? (
             <MarketplaceSetup
               needsUrl={!marketplaceBase(market.baseUrl)}
@@ -260,7 +300,7 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
           style={{ borderTop: '1px solid var(--hub-line-2)' }}
         >
           <button className="hub-btn" onClick={onClose}>
-            {t('common.cancel')}
+            {t(market ? 'common.close' : 'common.cancel')}
           </button>
         </div>
       </div>
