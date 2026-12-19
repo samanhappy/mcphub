@@ -77,3 +77,23 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 首次访问技能目录时，MCPHub 会迁移 `data/skills/` 和 `<设置文件>.skills/` 中的预览版 JSON 快照，保留 ID 和发布设置。有同名快照时，已有目录或第一个迁移的快照保留该名称，其余快照以 `.conflict` 文件保留在原目录，供手动恢复。
 
 文件清单和 SHA-256 摘要对应原始 UTF-8 或二进制字节。如果技能在获取清单后更新，客户端可刷新清单并校验新文件。原有工具、提示词和资源继续通过各自的服务方法访问。
+
+## Claude Code 私有插件市场
+
+自托管单实例需开启 Bearer 认证，并将安装基址（`install.baseUrl` 或 `INSTALL_BASE_URL`）设为 Claude Code 可访问的 HTTPS 地址，包含部署子路径。Claude Code 不允许从回环地址下载插件。请使用支持[私有压缩包认证](https://code.claude.com/docs/en/plugins/host-marketplace)的版本。
+
+1. 创建仅授权目标分组的个人密钥。市场会同时检查密钥范围和用户当前的分组可见性。系统密钥仅能查看明确公开的分组。仅限服务器的密钥及排除型密钥不可用。
+2. 打开分组的「插件市场」，把市场示例合并到个人 `~/.claude/settings.json`，将占位符替换为密钥。不要写入项目配置或提交到仓库。同源的市场索引和 ZIP 下载共用认证头。
+3. 为 Claude Code 进程设置环境变量 `MCPHUB_TOKEN`，供运行时访问 MCP。重启客户端，执行页面生成的安装命令。安装插件后无需重复添加同一 MCP 服务。
+
+默认市场索引为 `https://hub.example.com/plugins/claude/marketplace.json`。将下方 `GROUP_UUID` 换成分组 ID。后续更新时执行最后两条命令并重启客户端。
+
+```sh
+claude plugin install group-GROUP_UUID@mcphub
+claude plugin marketplace update mcphub
+claude plugin update group-GROUP_UUID@mcphub
+```
+
+插件连接 `/mcp/<group-id>`，并打包已启用且发布到该组的 Skills 及附件。交付模式为 `off` 时只包含 MCP 连接。发布前请检查文件中的敏感信息和不安全指令。远程工具随 MCP 重新发现而更新，本地 Skill 可能与远程副本重复，撤权后已下载文件仍会保留。
+
+索引用 SHA-256 固定 ZIP 摘要。每次下载都会重新鉴权，旧快照失效后返回 404，请刷新市场。单组最多 512 个 Skill 文件、16 MiB，整个索引最多 256 个分组、4096 个 Skill 文件、32 MiB。超限返回 413，可缩小密钥授权范围。

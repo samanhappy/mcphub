@@ -1,3 +1,5 @@
+import { claudeMarketplace } from '../controllers/claudeMarketplaceController.js';
+import { marketplaceRoutes } from '../services/plugins/distributions/claudeHttp.js';
 import { listMyOAuthApprovals, revokeMyOAuthApproval } from '../controllers/oauthApprovalController.js';
 import {
   createPasskeyLoginOptions,
@@ -310,6 +312,8 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     app.all(`${betterAuthPath}/*`, toNodeHandler(betterAuth));
     setMountedSsoProviders(registeredSsoProviders);
   }
+
+  app.get(marketplaceRoutes(config.basePath), mcpConnectionRateLimiter, claudeMarketplace);
 
   // One-time staged file download (#1056). The single-use token in the URL is
   // the capability; mounted outside /api so an MCP client can fetch without a
