@@ -108,7 +108,7 @@ MCPHub 使用几个配置文件：
 | `openapi.schema` | object | `url`/`schema` 二选一 | 内联的 OpenAPI 文档。 |
 | `openapi.specSecurity` | object | 否 | 下载规范文档时使用的认证。省略时沿用 API 认证，公开文档可设置为 `{ "type": "none" }`。 |
 | `headers` | object | 否 | 应用于出站请求的静态请求头。设置 `specSecurity.type: "none"` 时，下载规范文档会跳过这些请求头。 |
-| `openapi.passthroughHeaders` | string[] | 否 | 从调用方转发到上游的请求头名称。 |
+| `openapi.passthroughHeaders` | string[] | 否 | 从调用方转发到上游的请求头名称。也支持 `Source -> Target` 条目，以其他名称转发，例如 `Authorization -> OAI-Sites-Authorization`。 |
 
 每个字段的权威定义见 [src/types/index.ts](src/types/index.ts) 中的 `ServerConfig` 类型；如需此处未描述的行为，请查阅该类型。
 
@@ -149,7 +149,7 @@ MCPHub 按用户保存令牌，在令牌过期时刷新，或在上游返回 401
 | `graphql.root` | string | 使用任一 `path` 时必需 | `schemaPath` 与操作路径的目录边界。通过 `..` 或符号链接解析到该目录之外的路径会被拒绝。 |
 | `graphql.operations` | object[] | 是 | 预定义操作。每个条目在 `document`（内联）与 `path`（`graphql.root` 内的文件）中二选一，并可附加 `description`。 |
 | `graphql.security` | object | 否 | 端点认证：`none`、`apiKey`、`http`、`oauth2` 或 `openIdConnect`，结构与 `openapi.security` 相同。 |
-| `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。仅管理员可用。 |
+| `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。也支持 `Source -> Target` 条目，以其他名称转发，例如 `Authorization -> OAI-Sites-Authorization`。仅管理员可用。 |
 | `headers` | object | 否 | 应用于出站请求的静态请求头。 |
 
 每个操作必须是具名查询，mutation 与 subscription 会被拒绝。操作名即工具名，`graphql.operations[].description` 可覆盖生成的描述。变量类型、可空性与默认值由操作和 schema 推导：可空变量生成 `anyOf: [T, { "type": "null" }]`，枚举与输入对象会被内联，工具 schema 无需解析 `$ref`，无法用 JSON Schema 表达的输入类型会让服务器失败并提示 `Unsupported input type '<name>'`。自定义标量没有 JSON Schema 表示，因此接受任意值并产生一条警告。递归输入类型无法有限展开，因此其递归成员会变成接受任意值的无约束 schema。

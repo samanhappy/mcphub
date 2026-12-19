@@ -103,7 +103,7 @@ Một mục máy chủ có dạng `"<server-name>": ServerConfig`. Các trườn
 | ----- | ---- | -------- | ----------- |
 | `url` | string | có | URL endpoint của upstream. |
 | `headers` | object | không | Header tĩnh gửi kèm mọi request. |
-| `passthroughHeaders` | string[] | không | Tên các header HTTP đầu vào cần chuyển tiếp từ bên gọi tới máy chủ upstream. |
+| `passthroughHeaders` | string[] | không | Tên các header HTTP đầu vào cần chuyển tiếp từ bên gọi tới máy chủ upstream. Một mục có thể là `Source -> Target` để chuyển tiếp giá trị dưới tên khác, ví dụ `Authorization -> OAI-Sites-Authorization`. |
 
 ### `type: "openapi"`
 
@@ -113,7 +113,7 @@ Một mục máy chủ có dạng `"<server-name>": ServerConfig`. Các trườn
 | `openapi.schema` | object | một trong `url`/`schema` | Tài liệu OpenAPI nội tuyến. |
 | `openapi.specSecurity` | object | không | Xác thực khi tải đặc tả. Bỏ qua để dùng lại xác thực của API, hoặc đặt `{ "type": "none" }` cho đặc tả công khai. |
 | `headers` | object | không | Header tĩnh áp dụng cho các lệnh gọi đi. Lần tải đặc tả với `specSecurity.type: "none"` bỏ qua các header này. |
-| `openapi.passthroughHeaders` | string[] | không | Các header cần chuyển tiếp từ bên gọi. |
+| `openapi.passthroughHeaders` | string[] | không | Các header cần chuyển tiếp từ bên gọi. Cũng chấp nhận mục `Source -> Target`, ví dụ `Authorization -> OAI-Sites-Authorization`. |
 
 Định nghĩa chuẩn của mọi trường là kiểu `ServerConfig` trong [src/types/index.ts](src/types/index.ts) — hãy tham khảo khi bạn cần hành vi chưa được mô tả ở đây.
 
@@ -154,7 +154,7 @@ Cung cấp một tập cố định các thao tác GraphQL **query** được đ
 | `graphql.root` | string | khi có bất kỳ `path` nào | Ranh giới thư mục cho `schemaPath` và đường dẫn thao tác. Đường dẫn phân giải ra ngoài ranh giới này — qua `..` hoặc symlink — sẽ bị từ chối. |
 | `graphql.operations` | object[] | có | Các thao tác được định nghĩa sẵn. Mỗi mục đặt đúng một trong `document` (nội tuyến) hoặc `path` (tệp bên trong `graphql.root`), cùng `description` tùy chọn. |
 | `graphql.security` | object | không | Xác thực endpoint: `none`, `apiKey`, `http`, `oauth2` hoặc `openIdConnect`. Cùng cấu trúc như `openapi.security`. |
-| `graphql.passthroughHeaders` | string[] | không | Các header cần chuyển tiếp từ bên gọi. Chỉ dành cho quản trị viên. |
+| `graphql.passthroughHeaders` | string[] | không | Các header cần chuyển tiếp từ bên gọi. Cũng chấp nhận mục `Source -> Target`, ví dụ `Authorization -> OAI-Sites-Authorization`. Chỉ dành cho quản trị viên. |
 | `headers` | object | không | Header tĩnh áp dụng cho các lệnh gọi đi. |
 
 Mọi thao tác phải là một query có tên; mutation và subscription bị từ chối. Tên thao tác trở thành tên công cụ, và `graphql.operations[].description` ghi đè mô tả được tạo tự động. Kiểu biến, khả năng null và giá trị mặc định được suy ra từ thao tác và schema: biến nullable trở thành `anyOf: [T, { "type": "null" }]`, enum và input object được nhúng nội tuyến nên schema công cụ không cần phân giải `$ref`, và kiểu đầu vào không có biểu diễn JSON Schema sẽ làm máy chủ lỗi với `Unsupported input type '<name>'`. Custom scalar không có biểu diễn JSON Schema nên chấp nhận mọi giá trị và tạo ra một cảnh báo. Kiểu đầu vào đệ quy không thể mở rộng hữu hạn, nên thành phần đệ quy trở thành schema không ràng buộc, chấp nhận mọi giá trị.
