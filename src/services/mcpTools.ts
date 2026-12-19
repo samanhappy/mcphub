@@ -25,6 +25,10 @@ import {
 } from '../utils/mcpRouteNames.js';
 import { projectGroupToolName, assertValidGroupToolNames } from '../utils/groupToolNames.js';
 import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import {
+  formatOpenApiToolResult,
+  summarizeOpenApiResultForAudit,
+} from '../utils/openApiResponse.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { isRequestScopedTarget, requiresRequestCredentials } from './requestScopedRuntime.js';
@@ -1159,16 +1163,17 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             false,
             stateId,
           );
+          const auditableResult = summarizeOpenApiResultForAudit(result);
           await settleHostedIfNeeded({
             success: true,
             requestContent: finalArgs,
-            responseContent: result,
+            responseContent: auditableResult,
           });
 
           logger.log('OpenAPI tool invocation result', {
             serverName: targetServerInfo.name,
             toolName: cleanToolName,
-            result: summarizeToolResultForLogging(result),
+            result: summarizeToolResultForLogging(auditableResult),
           });
 
           // Log successful activity
@@ -1180,7 +1185,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             duration,
             status: 'success',
             input: finalArgs,
-            output: result,
+            output: auditableResult,
             group,
             username,
             keyId,
@@ -1189,14 +1194,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             hasCredentialTemplate: hasPersonalAuthentication(targetServerInfo.config),
           });
 
-          const wrappedOpenApiResult = {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify(result),
-              },
-            ],
-          };
+          const wrappedOpenApiResult = formatOpenApiToolResult(result);
           if (extra?.codeModeSkipCompression === true) {
             return wrappedOpenApiResult;
           }
@@ -1517,16 +1515,17 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           false,
           stateId,
         );
+        const auditableResult = summarizeOpenApiResultForAudit(result);
         await settleHostedIfNeeded({
           success: true,
           requestContent: finalArgs,
-          responseContent: result,
+          responseContent: auditableResult,
         });
 
         logger.log('OpenAPI tool invocation result', {
           serverName: serverInfo.name,
           toolName: cleanToolName,
-          result: summarizeToolResultForLogging(result),
+          result: summarizeToolResultForLogging(auditableResult),
         });
 
         // Log successful activity
@@ -1538,7 +1537,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           duration,
           status: 'success',
           input: request.params.arguments,
-          output: result,
+          output: auditableResult,
           group,
           username,
           keyId,
@@ -1548,14 +1547,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         });
 
         return await maybeCompressToolResult(
-          {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify(result),
-              },
-            ],
-          },
+          formatOpenApiToolResult(result),
           {
             serverName: serverInfo.name,
             toolName: cleanToolName,
