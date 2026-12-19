@@ -37,6 +37,7 @@ import {
   serializeMultipartBody,
   type RequestBodyContentSelection,
 } from '../utils/openApiRequestBody.js';
+import { decodeOpenApiResponse, formatOpenApiErrorData } from '../utils/openApiResponse.js';
 
 export interface OpenAPIToolInfo {
   name: string;
@@ -796,11 +797,14 @@ export class OpenAPIClient {
         url += `${url.includes('?') ? '&' : '?'}${serializedArrayQuery}`;
       }
 
-      // Prepare request configuration
+      // Prepare request configuration. Always request raw bytes (`arraybuffer`)
+      // so binary HTTP responses (PDF, images, octet-stream, etc.) are never
+      // silently decoded as UTF-8 and corrupted with U+FFFD (#1877).
       const requestConfig: AxiosRequestConfig = {
         method: tool.method as any,
         url,
         params: queryParams,
+        responseType: 'arraybuffer',
       };
 
       // Add request body if applicable. Key off the operation's own spec rather
@@ -951,7 +955,7 @@ export class OpenAPIClient {
         this.captureResponseCookies(response, resolvedTarget.href, sessionId);
       }
 
-      return response.data;
+      return decodeOpenApiResponse(response, tool, resolvedTarget);
     } catch (error) {
       if (axios.isAxiosError(error)) {
         // Capture Set-Cookie from non-2xx responses too. With maxRedirects: 0,
@@ -992,20 +996,10 @@ export class OpenAPIClient {
 
         const status = error.response?.status ?? 'unknown';
         const statusText = error.response?.statusText ?? 'Unknown Error';
-        const responseData = error.response?.data;
-        let responseDetails = '';
-
-        if (responseData !== undefined && responseData !== null && responseData !== '') {
-          if (typeof responseData === 'string') {
-            responseDetails = responseData;
-          } else {
-            try {
-              responseDetails = JSON.stringify(responseData);
-            } catch {
-              responseDetails = String(responseData);
-            }
-          }
-        }
+        let responseDetails = formatOpenApiErrorData(
+          error.response?.data,
+          error.response?.headers,
+        );
 
         responseDetails = sanitizeStringForLogging(responseDetails);
         throw new Error(
