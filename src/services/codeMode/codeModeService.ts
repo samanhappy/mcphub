@@ -13,6 +13,7 @@ import { getDefaultCodeSandboxRunner } from './quickjsWorkerRunner.js';
 import {
   CodeSandboxError,
   normalizeCodeModeConfig,
+  type CodeModeExecutionErrorResponse,
   type CodeModeExecutionResponse,
   type CodeModeToolCallSummary,
   type CodeSandboxRunner,
@@ -238,6 +239,10 @@ const withDeadline = <T>(
   });
 };
 
+/** Model-facing description of the failure payload, shared by both code-mode tools. */
+const ERROR_PAYLOAD_NOTE =
+  'On failure the result is { error: { kind, message }, toolCalls, partial? }: toolCalls lists each finished call, even after a timeout, and partial is the latest tools.checkpoint value (omitted if none). A successful run returns its value and never includes partial.';
+
 export const buildCodeModeMetaTools = (
   config: ResolvedCodeModeConfig,
   scopeDescription: string,
@@ -255,7 +260,7 @@ export const buildCodeModeMetaTools = (
       code: {
         type: 'string',
         description:
-          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.call(toolName, args, { timeoutMs?, throwOnError? })`, `console.log(...)`, and `return value;`.',
+          'Async JavaScript function body. Use `await tools.search(query, { limit?, tags?, servers? })`, `await tools.call(toolName, args, { timeoutMs?, throwOnError? })`, `tools.checkpoint(value)`, `console.log(...)`, and `return value;`.',
       },
     },
     required: ['code'],
@@ -269,7 +274,10 @@ export const buildCodeModeMetaTools = (
 Available sandbox API:
 - await tools.search(query, { limit?, tags?, servers? }) — semantic search for tools in your scope
 - await tools.call(toolName, args?, { timeoutMs?, throwOnError? }) — invoke any authorized tool in your scope (returns unwrapped JSON/structuredContent; a failure rejects with an Error whose \`name\` is its kind, e.g. "tool_error" for an upstream isError). Each call has its own deadline (default: whatever is left of the run budget); an expired call fails with "tool_timeout". Pass \`throwOnError: false\` to get \`{ ok: true, value }\` or \`{ ok: false, error: { kind, message } }\` instead of a rejection, so one failing call does not end a loop.
+- tools.checkpoint(value) — synchronously save a JSON-serializable partial result; only the latest is kept. If the run then fails (including a timeout), it is returned as \`partial\`. Throws a catchable "output_too_large" error if the value exceeds the output limit, keeping the previous checkpoint.
 - console.log / info / warn / error — captured and returned alongside your return value
+
+${ERROR_PAYLOAD_NOTE}
 
 Limits: ${config.timeoutMs}ms timeout, ${config.cpuTimeoutMs}ms JS CPU, ${config.memoryLimitMb}MB memory, max ${config.maxToolCalls} tool calls. No network, filesystem, or process access.
 
@@ -286,6 +294,8 @@ Available servers: ${serversList}${tagsLine}`,
     tools.push({
       name: 'execute_code_read',
       description: `Read-only variant of execute_code for ${scopeDescription}. Runs an async JavaScript function body in the same isolated sandbox, but tools.call() is restricted to tools whose descriptors declare readOnlyHint: true (and not destructiveHint: true). Calls whose tool metadata cannot be resolved are refused. Same sandbox API as execute_code, including tools.call(toolName, args?, { timeoutMs?, throwOnError? }); with throwOnError: false a refused call resolves to { ok: false, error: { kind: "readonly_violation", message } } instead of rejecting.
+
+Same sandbox API as execute_code, including tools.checkpoint(value). ${ERROR_PAYLOAD_NOTE}
 
 Note: read-only annotations are advisory hints declared by upstream servers.
 
@@ -590,15 +600,18 @@ export const handleExecuteCodeRequest = async (
   } catch (error) {
     const kind = error instanceof CodeSandboxError ? error.kind : 'runtime_error';
     const message = error instanceof Error ? error.message : String(error);
+    const partial = error instanceof CodeSandboxError ? error.partial : undefined;
+    const payload: CodeModeExecutionErrorResponse = {
+      error: { kind, message },
+      toolCalls,
+      ...(partial !== undefined ? { partial } : {}),
+    };
     return {
       isError: true,
       content: [
         {
           type: 'text',
-          text: JSON.stringify({
-            error: { kind, message },
-            toolCalls,
-          }),
+          text: JSON.stringify(payload),
         },
       ],
     };

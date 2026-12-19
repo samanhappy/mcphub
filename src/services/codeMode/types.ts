@@ -19,7 +19,10 @@ export interface SmartRoutingCodeModeConfig {
   maxSourceBytes?: number;
   /** Maximum captured console log size (bytes). */
   maxLogBytes?: number;
-  /** Maximum raw byte size of a single intermediate upstream tool result passed into the sandbox. */
+  /**
+   * Maximum raw byte size of a single intermediate upstream tool result allowed to enter the
+   * sandbox. Bounds what scripts can read, not what they return; see `maxOutputBytes`.
+   */
   maxToolResultBytes?: number;
   /** Maximum serialized final return value size (bytes). */
   maxOutputBytes?: number;
@@ -32,19 +35,19 @@ export type ResolvedCodeModeConfig = Required<SmartRoutingCodeModeConfig>;
 export const DEFAULT_CODE_MODE_CONFIG: ResolvedCodeModeConfig = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 30_000,
+  timeoutMs: 55_000,
   cpuTimeoutMs: 5_000,
   memoryLimitMb: 32,
-  maxToolCalls: 20,
+  maxToolCalls: 50,
   maxSourceBytes: 32_768,
   maxLogBytes: 16_384,
   maxToolResultBytes: 524_288,
   maxOutputBytes: 65_536,
-  maxConcurrentRuns: 4,
+  maxConcurrentRuns: 8,
 };
 
 export const CODE_MODE_LIMIT_BOUNDS = {
-  timeoutMs: { min: 500, max: 120_000 },
+  timeoutMs: { min: 500, max: 300_000 },
   cpuTimeoutMs: { min: 100, max: 30_000 },
   memoryLimitMb: { min: 4, max: 256 },
   maxToolCalls: { min: 1, max: 100 },
@@ -127,13 +130,26 @@ export type CodeSandboxErrorKind =
   | 'elicitation_unsupported'
   | 'disabled';
 
+export interface CodeSandboxErrorOptions {
+  /**
+   * Latest value the script saved with `tools.checkpoint(value)` before the run failed.
+   * Always JSON-serializable; `undefined` means the script never checkpointed.
+   */
+  partial?: unknown;
+}
+
 export class CodeSandboxError extends Error {
   public readonly kind: CodeSandboxErrorKind;
+  /** See {@link CodeSandboxErrorOptions.partial}. */
+  public readonly partial?: unknown;
 
-  constructor(kind: CodeSandboxErrorKind, message: string) {
+  constructor(kind: CodeSandboxErrorKind, message: string, options?: CodeSandboxErrorOptions) {
     super(message);
     this.name = 'CodeSandboxError';
     this.kind = kind;
+    if (options?.partial !== undefined) {
+      this.partial = options.partial;
+    }
   }
 }
 
@@ -196,7 +212,19 @@ export interface CodeSandboxRunResult {
 }
 
 export interface CodeSandboxRunner {
+  /**
+   * Resolve with the script's return value, or reject with a {@link CodeSandboxError}. A
+   * rejection carries the script's latest `tools.checkpoint(value)` as `partial`, if any.
+   */
   run(request: CodeSandboxRunRequest): Promise<CodeSandboxRunResult>;
+}
+
+/** Error payload returned (as JSON text with `isError: true`) when a code-mode run fails. */
+export interface CodeModeExecutionErrorResponse {
+  error: { kind: CodeSandboxErrorKind; message: string };
+  toolCalls: CodeModeToolCallSummary[];
+  /** Latest `tools.checkpoint(value)`; omitted when the script never checkpointed. */
+  partial?: unknown;
 }
 
 export interface CodeModeExecutionResponse {
