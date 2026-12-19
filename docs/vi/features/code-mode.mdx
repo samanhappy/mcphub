@@ -68,13 +68,29 @@ return failing;
   console.log(signature); // await tools.call("github-list_issues", args: { owner: string; repo: string }): Promise<unknown>
   return await tools.call(hit.name, { owner: 'samanhappy', repo: 'mcphub' });
   ```
-- `tools.call(toolName, args?, { timeoutMs? })`: Gọi một công cụ đã được ủy quyền thông qua đường `$smart call_tool` của MCPHub.
-  - Nếu công cụ upstream trả về `isError: true`, `tools.call` sẽ ném một `Error` của JavaScript.
+- `tools.call(toolName, args?, { timeoutMs?, throwOnError? })`: Gọi một công cụ đã được ủy quyền thông qua đường `$smart call_tool` của MCPHub.
+  - Nếu công cụ upstream trả về `isError: true`, hoặc việc gửi lệnh gọi ném ngoại lệ, `tools.call` sẽ reject với một `Error` có `name` là `tool_error`.
   - Mỗi lệnh gọi có thời hạn riêng. `timeoutMs` mặc định là phần còn lại của ngân sách thời gian thực (wall-clock) của lượt chạy, trừ đi một khoảng dự phòng nhỏ, và không bao giờ được vượt quá ngân sách đó. Lệnh gọi hết hạn sẽ bị reject với một `Error` có `name` là `tool_timeout`; script có thể bắt lỗi này để tiếp tục làm việc trong thời gian còn lại. Trong `execute_code_read`, thời hạn cũng bao gồm bước kiểm tra metadata chỉ đọc, và lệnh gọi có thời hạn trôi qua trong bước kiểm tra đó sẽ không bao giờ được gửi đi. Request upstream đã được gửi đi sẽ không bị hủy; kết quả của nó bị bỏ đi.
+  - `throwOnError: false` khiến lệnh gọi trả về kết quả thay vì reject, để một lệnh gọi thất bại không kết thúc cả vòng lặp. Lệnh gọi resolve thành `{ ok: true, value }` khi thành công và `{ ok: false, error: { kind, message } }` khi chính lệnh gọi thất bại: `tool_error`, `tool_timeout`, `readonly_violation`, `unauthorized`, `tool_result_too_large` hoặc `call_budget_exceeded`. Lệnh gọi vượt ngân sách vẫn không bao giờ được gửi đi; nó chỉ báo việc hết ngân sách để script có thể dừng và trả về những gì đã có. Đối số không hợp lệ (tên công cụ rỗng, options không phải object, khóa option không xác định, `throwOnError` không phải boolean hoặc `timeoutMs` không hợp lệ) luôn bị reject, vì đó là lỗi của script chứ không phải lỗi của lệnh gọi. Các lệnh gọi thất bại vẫn xuất hiện trong `toolCalls` với `ok: false`.
   - Nếu có `structuredContent`, nó được trả về trực tiếp.
   - Nếu không, một khối văn bản JSON duy nhất sẽ được phân tích và trả về dưới dạng giá trị JS; văn bản thuần được trả về dưới dạng chuỗi; kết quả hỗn hợp/nhị phân trả về `CallToolResult` thô.
 - `tools.checkpoint(value)`: Lưu đồng bộ một kết quả từng phần có thể tuần tự hóa JSON. Chỉ checkpoint mới nhất được giữ lại. Nếu sau đó lượt chạy thất bại vì bất kỳ lý do gì, kể cả `timeout` wall-clock làm dừng worker, checkpoint được trả về dưới dạng `partial` trong payload lỗi. Lượt chạy thành công chỉ trả về giá trị `return` và không bao giờ kèm `partial`. Giá trị lớn hơn `maxOutputBytes` sẽ ném một `Error` có thể bắt được với `name` là `output_too_large`, và checkpoint trước đó được giữ nguyên. `undefined` được lưu thành `null`.
 - `console.log / info / warn / error`: Được ghi lại tối đa `maxLogBytes` và trả về trong `logs` (kèm `truncatedLogs: true` nếu bị cắt).
+
+Để vòng lặp tiếp tục qua từng lỗi riêng lẻ, hãy bật tùy chọn cho từng lệnh gọi:
+
+```javascript
+const results = [];
+for (const number of prNumbers) {
+  const res = await tools.call(
+    'github-get_pull_request',
+    { owner: 'samanhappy', repo: 'mcphub', pull_number: number },
+    { throwOnError: false },
+  );
+  results.push(res.ok ? { number, state: res.value.state } : { number, error: res.error.kind });
+}
+return results;
+```
 
 ## Mô hình bảo mật và cô lập
 
@@ -126,6 +142,7 @@ Các loại lỗi:
 - `syntax_error` / `runtime_error` — JavaScript không hợp lệ hoặc có ngoại lệ không được bắt.
 - `timeout` / `cpu_timeout` — Vượt thời gian chờ tổng hoặc ngân sách CPU JS (worker bị dừng).
 - `tool_timeout` — Một lệnh `tools.call()` vượt quá thời hạn riêng của nó. Script có thể bắt lỗi này và tiếp tục, nên lỗi chỉ kết thúc lượt chạy khi không có gì xử lý nó.
+- `tool_error` — Một công cụ upstream trả về `isError: true` hoặc việc gửi lệnh gọi ném ngoại lệ. Script có thể bắt lỗi này, hoặc truyền `throwOnError: false` để nhận nó dưới dạng `{ ok: false, error }`.
 - `unknown_tool` — `tools.describe()` được hỏi về một công cụ không tồn tại hoặc người gọi không được dùng. Script có thể bắt lỗi này và tiếp tục.
 - `memory_limit` — Vượt giới hạn heap của QuickJS.
 - `call_budget_exceeded` — Script vượt quá `maxToolCalls`.

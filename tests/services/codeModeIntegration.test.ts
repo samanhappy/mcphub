@@ -137,6 +137,13 @@ describe('Code Mode smart routing & dispatch integration', () => {
     ]);
 
     expect(withTags[0].description).toContain(signature);
+    const callSignature = 'tools.call(toolName, args?, { timeoutMs?, throwOnError? })';
+    expect(withTags[0].description).toContain(callSignature);
+    expect(withTags[0].description).toContain('{ ok: false, error: { kind, message } }');
+    expect(withTags[1].description).toContain(callSignature);
+    expect(withTags[0].inputSchema.properties.code.description).toContain(
+      '{ timeoutMs?, throwOnError? }',
+    );
     for (const tool of withTags) {
       expect(tool.inputSchema.properties.code.description).toContain(signature);
       expect(
@@ -677,6 +684,265 @@ describe('Code Mode smart routing & dispatch integration', () => {
     expect(body.error.message).toContain(toolName);
     expect(body.toolCalls).toHaveLength(1);
     expect(body.toolCalls[0]).toMatchObject({ name: toolName, ok: false });
+  });
+
+  describe('tools.call throwOnError option', () => {
+    const noSearch = async () => ({ content: [{ type: 'text', text: '{"tools":[]}' }] });
+    // demo-get echoes its id, except id 2, which the upstream rejects with isError (a 4xx).
+    const flakyCallTool = jest.fn<any>(async (_name: string, args: Record<string, unknown>) =>
+      args.id === 2
+        ? { isError: true, content: [{ type: 'text', text: '400: request too large' }] }
+        : { content: [{ type: 'text', text: JSON.stringify({ id: args.id }) }] },
+    );
+    const loopCode = (options: string) => `
+      const results = [];
+      for (const id of [1, 2, 3]) {
+        results.push(await tools.call("demo-get", { id }${options}));
+      }
+      return results;
+    `;
+
+    beforeEach(() => {
+      flakyCallTool.mockClear();
+    });
+
+    it('settles every call in a loop when the middle call returns isError', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+
+      const res = await handleExecuteCodeRequest(
+        { code: loopCode(', { throwOnError: false }'), readOnly: false },
+        {
+          searchTools: noSearch,
+          callTool: flakyCallTool,
+          resolveToolMetadata: async () => undefined,
+        },
+      );
+
+      expect(res.isError).toBeFalsy();
+      const body = JSON.parse(res.content[0].text);
+      expect(body.value).toEqual([
+        { ok: true, value: { id: 1 } },
+        { ok: false, error: { kind: 'tool_error', message: '400: request too large' } },
+        { ok: true, value: { id: 3 } },
+      ]);
+      expect(flakyCallTool).toHaveBeenCalledTimes(3);
+      expect(body.toolCalls.map((c: any) => [c.name, c.ok])).toEqual([
+        ['demo-get', true],
+        ['demo-get', false],
+        ['demo-get', true],
+      ]);
+      expect(body.toolCalls[1].error).toBe('400: request too large');
+    });
+
+    it('still ends the loop by default, now reporting the upstream isError as tool_error', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+
+      const res = await handleExecuteCodeRequest(
+        { code: loopCode(''), readOnly: false },
+        {
+          searchTools: noSearch,
+          callTool: flakyCallTool,
+          resolveToolMetadata: async () => undefined,
+        },
+      );
+
+      expect(res.isError).toBe(true);
+      const body = JSON.parse(res.content[0].text);
+      expect(body.error).toEqual({ kind: 'tool_error', message: '400: request too large' });
+      expect(flakyCallTool).toHaveBeenCalledTimes(2);
+      expect(body.toolCalls.map((c: any) => c.ok)).toEqual([true, false]);
+    });
+
+    it('resolves a per-call timeout to { ok: false } with kind tool_timeout', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ timeoutMs: 10_000 }));
+      const startedAt = Date.now();
+
+      const res = await handleExecuteCodeRequest(
+        {
+          code: `
+            const hung = await tools.call("demo-hang", {}, { timeoutMs: 150, throwOnError: false });
+            const after = await tools.call("demo-echo", {}, { throwOnError: false });
+            return { hung, after };
+          `,
+          readOnly: false,
+        },
+        {
+          searchTools: noSearch,
+          callTool: async (name) =>
+            name === 'demo-hang'
+              ? new Promise<never>(() => {})
+              : { content: [{ type: 'text', text: '{"ok":true}' }] },
+          resolveToolMetadata: async () => undefined,
+        },
+      );
+
+      expect(res.isError).toBeFalsy();
+      const body = JSON.parse(res.content[0].text);
+      expect(body.value.hung).toEqual({
+        ok: false,
+        error: { kind: 'tool_timeout', message: expect.stringMatching(/demo-hang.*150ms/) },
+      });
+      expect(body.value.after).toEqual({ ok: true, value: { ok: true } });
+      expect(body.toolCalls.map((c: any) => [c.name, c.ok])).toEqual([
+        ['demo-hang', false],
+        ['demo-echo', true],
+      ]);
+      expect(Date.now() - startedAt).toBeLessThan(5_000);
+    });
+
+    it('settles upstream exceptions, oversized results, built-ins and the call budget as outcomes', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(
+        enabledSmartRoutingConfig({ maxToolCalls: 3, maxToolResultBytes: 4_096 }),
+      );
+
+      const res = await handleExecuteCodeRequest(
+        {
+          code: `
+            const opts = { throwOnError: false };
+            return [
+              await tools.call("demo-throws", {}, opts),
+              await tools.call("demo-huge", {}, opts),
+              await tools.call("execute_code", {}, opts),
+              await tools.call("demo-echo", {}, opts),
+            ];
+          `,
+          readOnly: false,
+        },
+        {
+          searchTools: noSearch,
+          callTool: async (name) => {
+            if (name === 'demo-throws') {
+              throw new Error('ECONNRESET');
+            }
+            return {
+              content: [{ type: 'text', text: JSON.stringify({ blob: 'x'.repeat(8_192) }) }],
+            };
+          },
+          resolveToolMetadata: async () => undefined,
+        },
+      );
+
+      expect(res.isError).toBeFalsy();
+      const body = JSON.parse(res.content[0].text);
+      expect(body.value.map((outcome: any) => outcome.ok)).toEqual([false, false, false, false]);
+      expect(body.value.map((outcome: any) => outcome.error.kind)).toEqual([
+        'tool_error',
+        'tool_result_too_large',
+        'unauthorized',
+        'call_budget_exceeded',
+      ]);
+      expect(body.value[0].error.message).toBe('ECONNRESET');
+      expect(body.value[3].error.message).toMatch(/maximum tool calls per run \(3\)/);
+      // Only dispatched calls are traced; built-in refusal and budget exhaustion never dispatch.
+      expect(body.toolCalls.map((c: any) => [c.name, c.ok])).toEqual([
+        ['demo-throws', false],
+        ['demo-huge', false],
+      ]);
+    });
+
+    it('reports an upstream exception as tool_error in throwing mode too', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+
+      const res = await handleExecuteCodeRequest(
+        {
+          code: `
+            try {
+              await tools.call("demo-throws", {});
+              return "answered";
+            } catch (e) {
+              return e.name + ":" + e.message;
+            }
+          `,
+          readOnly: false,
+        },
+        {
+          searchTools: noSearch,
+          callTool: async () => {
+            throw new Error('ECONNRESET');
+          },
+          resolveToolMetadata: async () => undefined,
+        },
+      );
+
+      expect(JSON.parse(res.content[0].text).value).toBe('tool_error:ECONNRESET');
+    });
+
+    it('resolves a read-only refusal to { ok: false } with kind readonly_violation', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig());
+      const callTool = jest.fn<any>(async () => ({ content: [{ type: 'text', text: '{}' }] }));
+
+      const res = await handleExecuteCodeRequest(
+        {
+          code: `return await tools.call("github-delete_repo", {}, { throwOnError: false });`,
+          readOnly: true,
+        },
+        {
+          searchTools: noSearch,
+          callTool,
+          resolveToolMetadata: async (name) =>
+            ({
+              name,
+              description: '',
+              inputSchema: {},
+              annotations: { readOnlyHint: false, destructiveHint: true },
+            }) as any,
+        },
+      );
+
+      const body = JSON.parse(res.content[0].text);
+      expect(body.value).toEqual({
+        ok: false,
+        error: {
+          kind: 'readonly_violation',
+          message: expect.stringContaining('not permitted in execute_code_read'),
+        },
+      });
+      expect(callTool).not.toHaveBeenCalled();
+      expect(body.toolCalls).toEqual([
+        expect.objectContaining({ name: 'github-delete_repo', ok: false }),
+      ]);
+    });
+
+    it('rejects invalid call options even with throwOnError: false, without dispatching or charging the budget', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue(enabledSmartRoutingConfig({ maxToolCalls: 1 }));
+      const callTool = jest.fn<any>(async () => ({ content: [{ type: 'text', text: '{}' }] }));
+
+      const res = await handleExecuteCodeRequest(
+        {
+          code: `
+            const errors = [];
+            for (const opts of [
+              { throwOnError: "false" },
+              { throwOnEror: false },
+              { timeoutMs: -1, throwOnError: false },
+              "throwOnError",
+            ]) {
+              try {
+                await tools.call("demo-echo", {}, opts);
+                errors.push("resolved");
+              } catch (e) {
+                errors.push(e.message);
+              }
+            }
+            errors.push(await tools.call("demo-echo", {}, { throwOnError: false }));
+            return errors;
+          `,
+          readOnly: false,
+        },
+        { searchTools: noSearch, callTool, resolveToolMetadata: async () => undefined },
+      );
+
+      const body = JSON.parse(res.content[0].text);
+      expect(body.value).toEqual([
+        'tools.call option throwOnError must be a boolean',
+        'Unknown tools.call option(s): throwOnEror',
+        'tools.call option timeoutMs must be a positive number of milliseconds',
+        'tools.call options must be an object',
+        { ok: true, value: {} },
+      ]);
+      expect(callTool).toHaveBeenCalledTimes(1);
+      expect(body.toolCalls).toEqual([expect.objectContaining({ name: 'demo-echo', ok: true })]);
+    });
   });
 
   it('reuses call_tool dispatch with toolCallGuard, skips intermediate compression, and rejects elicitation', async () => {
