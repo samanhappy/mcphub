@@ -1,0 +1,27 @@
+.agents/skills/docker-smoke/agents/openai.yaml
+  s_de8f71377b012b::t_f1b57bddd06a7c 1-4
+.agents/skills/docker-smoke/scripts/run.sh
+  s_de8f71377b012b::t_c3d3b579269fd6 1-23
+.agents/skills/docker-smoke/scripts/probe.mjs
+  s_de8f71377b012b::t_afb8e0a4cbd3a2 19-21
+  s_de8f71377b012b::t_c3d3b579269fd6 1-18,22-111
+.agents/skills/docker-smoke/SKILL.md
+  s_de8f71377b012b::t_c3d3b579269fd6 3,6,8-18
+  s_de8f71377b012b::t_f1b57bddd06a7c 1-2,4-5,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1d50ec8ad36f81610a73212dfc362e70a31e0b89",
+  "prompts": {},
+  "sessions": {
+    "s_de8f71377b012b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28eaa-c995-7752-aa11-894a2ab717f2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
