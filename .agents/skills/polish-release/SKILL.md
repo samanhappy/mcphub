@@ -34,6 +34,7 @@ The required structure lives in exactly one place: `.github/release-notes-templa
    - `## Features`/`## 功能` — user-facing additions (omit if none).
    - `## Fixes`/`## 修复` — bug fixes, reliability, dependency bumps (omit if none).
    - Translate each bullet into Chinese: PR title in Chinese, then `by @<author>` and URL as-is.
+   - Consider visual media using the guidance below before finalizing the draft.
    - Keep `## New Contributors` and `## References` as printed, replacing every `<<FILL: ...>>` marker. Drop any section whose content is empty.
 
 4. **Validate locally before pushing.** Write the finished draft to a throwaway temp file (e.g. `/tmp/release-notes-<tag>.md`, never inside the repo), then:
@@ -48,6 +49,18 @@ The required structure lives in exactly one place: `.github/release-notes-templa
    ```
 
 6. **Clean up.** Delete the temp file.
+
+## Visual enhancements
+
+Keep release notes textual by default. Add visual media only when it helps users understand a meaningful user-facing change.
+
+- Prefer a screenshot for new or redesigned UI, and a GIF or short MP4 demo for interactive workflows. Use diagrams for API or architecture changes only when they add clarity. Routine fixes and dependency updates generally need no media.
+- Reuse relevant screenshots or recordings from merged PRs first, then existing official documentation or product media. If suitable media is unavailable, capture the actual feature from the target release when feasible; otherwise omit it without blocking the release. Never fabricate screenshots or demonstrations.
+- Confirm that the media accurately reflects the released functionality and is safe for public viewing (no credentials, private data, or internal-only URLs).
+- Place media near the relevant content in an existing section (prefer `Features`, or `Summary` when appropriate). Share the same visual across the bilingual notes rather than duplicating it. Do not add section headings or alter the required bilingual sections, References, or New Contributors.
+- Use descriptive Markdown image alt text. For a video hosted as a GitHub user attachment, use its URL on a standalone line; prefer MP4 with H.264 encoding. Do not assume a release asset or external video URL renders as an inline player.
+- Check that media links are accessible to the intended audience and preview their rendering where possible before publishing. If inline video playback cannot be verified, use a verified link (optionally with a preview image) instead. Omit broken or inaccessible media; do not commit media files to the repository just for the release notes.
+- When polishing an existing release, preserve valid, relevant media and avoid adding duplicates. Media is optional and must never replace the required textual summaries or feature descriptions.
 
 ## Notes
 
