@@ -104,6 +104,32 @@ describe('Parameter Conversion Utilities', () => {
       expect(result.config).toEqual({ key: 'value', nested: { prop: 123 } });
     });
 
+    it('should leave non-object JSON strings unchanged for object schema parameters', () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          num: { type: 'object' },
+          arr: { type: 'object' },
+          nul: { type: 'object' },
+          bool: { type: 'object' },
+          str: { type: 'object' },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          { num: '123', arr: '[1, 2]', nul: 'null', bool: 'true', str: '"hello"' },
+          schema,
+        ),
+      ).toEqual({
+        num: '123',
+        arr: '[1, 2]',
+        nul: 'null',
+        bool: 'true',
+        str: '"hello"',
+      });
+    });
+
     it.each([
       ['integer', ['0', '-2', '42'], [0, -2, 42]],
       ['number', ['0', '-2.5', '19.99'], [0, -2.5, 19.99]],
