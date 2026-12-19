@@ -46,8 +46,9 @@ token = (await api('auth/login', { username: 'admin', password: process.env.ADMI
 assert.ok(token);
 console.log('Management auth OK');
 
-function echoServer() {
-  require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+async function echoServer() {
+  const { createInterface } = await import('node:readline');
+  createInterface({ input: process.stdin }).on('line', line => {
     const { id, method, params } = JSON.parse(line);
     if (id == null) return;
     let result = {};
