@@ -1,0 +1,19 @@
+docs/agents/typescript-and-frontend.md
+  s_3b5628d8e8f798::t_9fae73eb9687e5 34-42,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "630786db6d6048dd0b9d3c7795e118b214dc5399",
+  "prompts": {},
+  "sessions": {
+    "s_3b5628d8e8f798": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28e7f-ee0e-7a61-b1ef-391d2eeb94b4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
