@@ -52,15 +52,16 @@ The required structure lives in exactly one place: `.github/release-notes-templa
 
 ## Visual enhancements
 
-Keep release notes textual by default. Add visual media only when it helps users understand a meaningful user-facing change.
+Keep release notes textual by default. Create release-specific visual media on demand when it helps users understand a meaningful user-facing change. Optimize for the reader's experience and product presentation quality, not the number of visuals.
 
-- Prefer a screenshot for new or redesigned UI, and a GIF or short MP4 demo for interactive workflows. Use diagrams for API or architecture changes only when they add clarity. Routine fixes and dependency updates generally need no media.
-- Reuse relevant screenshots or recordings from merged PRs first, then existing official documentation or product media. If suitable media is unavailable, capture the actual feature from the target release when feasible; otherwise omit it without blocking the release. Never fabricate screenshots or demonstrations.
-- Confirm that the media accurately reflects the released functionality and is safe for public viewing (no credentials, private data, or internal-only URLs).
+- Prefer screenshots for new or redesigned UI and short recordings for interactive workflows. Routine fixes and dependency updates generally need no media.
+- Do not reuse screenshots or recordings from merged PRs or existing documentation. Instead, run the target release in a suitable test environment, exercise the relevant functionality end to end with realistic, non-sensitive demo data, and capture the actual working UI or workflow. If the feature cannot be verified or captured at sufficient quality, omit the media without blocking the release.
+- Treat the real screenshot as the source of truth. If image-generation or image-editing capabilities are available, prefer screenshot-grounded image generation/editing to produce a polished release-ready visual. Otherwise, refine the real screenshot using available editing tools. Use purposeful cropping, readable annotations or callouts, subtle emphasis, and clean composition to explain what changed, how it works, and why it matters. Preserve the actual UI, labels, values, and behavior; never invent features, fabricate screenshots, or obscure meaningful details. Compare the result with the original capture and fall back to a clean unaltered screenshot if fidelity cannot be ensured.
+- Apply a high quality bar: clear and legible at release-page width, visually consistent with the product, free of debugging artifacts and distracting clutter, understandable without PR context, and safe for public viewing (no credentials, private data, or internal-only URLs). Add concise explanatory captions only when useful.
 - Place media near the relevant content in an existing section (prefer `Features`, or `Summary` when appropriate). Share the same visual across the bilingual notes rather than duplicating it. Do not add section headings or alter the required bilingual sections, References, or New Contributors.
 - Use descriptive Markdown image alt text. For a video hosted as a GitHub user attachment, use its URL on a standalone line; prefer MP4 with H.264 encoding. Do not assume a release asset or external video URL renders as an inline player.
 - Check that media links are accessible to the intended audience and preview their rendering where possible before publishing. If inline video playback cannot be verified, use a verified link (optionally with a preview image) instead. Omit broken or inaccessible media; do not commit media files to the repository just for the release notes.
-- When polishing an existing release, preserve valid, relevant media and avoid adding duplicates. Media is optional and must never replace the required textual summaries or feature descriptions.
+- When polishing an existing release again, retain only valid, release-specific media that meets these requirements and avoid duplicates. Media is optional and must never replace the required textual summaries or feature descriptions.
 
 ## Notes
 
