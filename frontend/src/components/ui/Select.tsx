@@ -174,7 +174,7 @@ export const Select: React.FC<SelectProps> = ({
     };
   }, [isOpen, updatePosition]);
 
-  // Close on outside click.
+  // Close on outside click or Escape (captured before window-level modal/dialog handlers).
   useEffect(() => {
     if (!isOpen) return;
 
@@ -187,8 +187,20 @@ export const Select: React.FC<SelectProps> = ({
       closeMenu(false);
     };
 
+    const handleEscapeCapture = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      closeMenu(true);
+    };
+
     document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleEscapeCapture, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscapeCapture, true);
+    };
   }, [closeMenu, isOpen]);
 
   // Scroll the active option into view when navigating by keyboard.
@@ -278,6 +290,8 @@ export const Select: React.FC<SelectProps> = ({
       case 'Escape': {
         if (!isOpen) return;
         event.preventDefault();
+        event.stopPropagation();
+        event.nativeEvent.stopImmediatePropagation();
         closeMenu(true);
         return;
       }
