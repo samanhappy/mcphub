@@ -23,7 +23,7 @@ import {
   getSystemConfigDao,
   getUserDao,
 } from '../../src/dao/DaoFactory.js';
-import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
+import { mcpConnectionRateLimiter, templateRateLimiter } from '../../src/utils/rateLimit.js';
 import { toStoredToken } from '../../src/utils/bearerKeyToken.js';
 import type { BearerKey, IGroup } from '../../src/types/index.js';
 
@@ -253,6 +253,7 @@ gitApp.get(
     next();
   },
   requireAdminMiddleware,
+  templateRateLimiter,
   exportGitMarketplace,
 );
 const downloadGit = (groupId = id) =>

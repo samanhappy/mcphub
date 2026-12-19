@@ -26,17 +26,20 @@ export const gitMarketplace = (action: Action) => async (req: Request, res: Resp
     const group = await getGroupDao().findById(id);
     if (!group || group.id !== id) return res.sendStatus(404);
     if (!skillsAvailable()) return res.sendStatus(503);
-    if (action === 'read') return res.json({ success: true, data: publicTarget(readTarget(id)) });
+    if (action === 'read')
+      return res.json({ success: true, data: publicTarget(readTarget(group.id)) });
     const update = async (
       op: 'save' | 'delete' | 'publish',
       files?: ReadonlyMap<string, Buffer>,
     ) => {
-      const data = await changeTarget(id, op, req.body ?? {}, files);
-      await recordAuditEvent(req, {
-        action: 'group.marketplace.' + op,
-        targetType: 'group',
-        targetId: id,
-      });
+      // Audit after validation but before writes that the database cannot roll back.
+      const audit = () =>
+        recordAuditEvent(req, {
+          action: 'group.marketplace.' + op,
+          targetType: 'group',
+          targetId: id,
+        });
+      const data = await changeTarget(group.id, op, req.body ?? {}, audit, files);
       return res.json({ success: true, data });
     };
     if (action === 'delete' || action === 'save') return await update(action);

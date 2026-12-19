@@ -1,3 +1,5 @@
+import { recordAuditEvent } from '../../src/services/auditService.js';
+import { templateRateLimiter } from '../../src/utils/rateLimit.js';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,10 +31,10 @@ app.use(
   },
   requireAdminMiddleware,
 );
-app.get('/:id', gitMarketplace('read'));
-app.put('/:id', gitMarketplace('save'));
-app.delete('/:id', gitMarketplace('delete'));
-app.post('/:id/publish', gitMarketplace('publish'));
+app.get('/:id', templateRateLimiter, gitMarketplace('read'));
+app.put('/:id', templateRateLimiter, gitMarketplace('save'));
+app.delete('/:id', templateRateLimiter, gitMarketplace('delete'));
+app.post('/:id/publish', templateRateLimiter, gitMarketplace('publish'));
 const id = '11111111-1111-4111-8111-111111111111';
 const route = '/' + id;
 const token = 'fixture-personal-access-token';
@@ -115,4 +117,38 @@ it('does not expose remote errors or replace settings on failed saves', async ()
   const response = await admin.put(route).send(input).expect(500);
   expect(response.text).not.toContain(token);
   expect((await admin.get(route)).body.data).toBeNull();
+});
+
+it('leaves the target and remote unchanged when auditing fails', async () => {
+  const admin = request.agent(app).set('X-Admin', 'yes');
+  const failAudit = () =>
+    jest.mocked(recordAuditEvent).mockRejectedValueOnce(new Error('audit failed'));
+  failAudit();
+  await admin.put(route).send(input).expect(500);
+  expect((await admin.get(route)).body.data).toBeNull();
+
+  const saved = (await admin.put(route).send(input).expect(200)).body.data;
+  const { revision } = saved;
+  run.mockClear();
+  failAudit();
+  await admin
+    .post(route + '/publish')
+    .send({ revision })
+    .expect(500);
+  expect(run).not.toHaveBeenCalled();
+  failAudit();
+  await admin.delete(route).send({ revision }).expect(500);
+  expect((await admin.get(route)).body.data).toEqual(saved);
+  run.mockResolvedValue('b'.repeat(40));
+  await admin
+    .post(route + '/publish')
+    .send({ revision })
+    .expect(200);
+});
+
+it('rejects path components even when the basename is a valid group UUID', async () => {
+  await request(app)
+    .get('/..%2F' + id)
+    .set('X-Admin', 'yes')
+    .expect(404);
 });

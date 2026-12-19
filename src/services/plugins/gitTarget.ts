@@ -1,7 +1,7 @@
 import { getGroupDao } from '../../dao/DaoFactory.js';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { GitMarketplaceTarget } from '../../types/gitMarketplace.js';
 import { getDataDir } from '../../utils/dataDir.js';
 import { decryptCredentialValues, encryptCredentialValues } from '../credentialBindingService.js';
@@ -12,7 +12,7 @@ export const validGroupId = (id: string) =>
 const directory = () => join(getDataDir(), 'git-marketplaces');
 function file(id: string) {
   if (!validGroupId(id)) throw new InvalidTarget();
-  return join(directory(), id + '.json');
+  return join(directory(), basename(id) + '.json');
 }
 interface SavedTarget extends GitMarketplaceTarget {
   encryptedValues: string;
@@ -57,6 +57,7 @@ export async function changeTarget(
   id: string,
   action: 'save' | 'delete' | 'publish',
   input: Partial<GitMarketplaceTarget> & { token?: string },
+  beforeChange: () => Promise<unknown>,
   files?: ReadonlyMap<string, Buffer>,
 ) {
   if (busy.has(id)) throw new GitConflict();
@@ -65,6 +66,7 @@ export async function changeTarget(
     const current = readTarget(id);
     if (current?.revision !== input.revision) throw new GitConflict();
     if (action === 'delete') {
+      await beforeChange();
       removeTarget(id);
       return null;
     }
@@ -82,6 +84,7 @@ export async function changeTarget(
       if (typeof token !== 'string' || !token || token.length > 4096 || /\s/.test(token))
         throw new InvalidTarget();
       await runGitMarketplace(target, token);
+      await beforeChange();
       const identity = binding(id, target);
       const encryptedValues = await encryptCredentialValues(
         identity.serverName,
@@ -96,6 +99,7 @@ export async function changeTarget(
       encryptedValues: current.encryptedValues,
       updatedAt: '',
     });
+    await beforeChange();
     const commit = await runGitMarketplace(current, token, files);
     if (commit === current.commit) return publicTarget(current);
     return await store(id, { ...current, commit, revision: randomUUID() }, current.revision);
