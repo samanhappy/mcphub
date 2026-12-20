@@ -1,0 +1,26 @@
+src/utils/serverConfigPersistence.ts
+  s_dce779cf5b22af::t_739fb0bee7c5ae 714-730
+  s_dce779cf5b22af::t_af2bfd4a2733f6 731-732
+tests/docker/replicas/smoke.mjs
+  s_dce779cf5b22af::t_739fb0bee7c5ae 275,279
+tests/frontend/serverFormPayload.test.ts
+  s_dce779cf5b22af::t_739fb0bee7c5ae 1-4,9-35
+tests/docker/replicas/refresh-worker.mjs
+  s_dce779cf5b22af::t_739fb0bee7c5ae 1,11-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6921a9856bb67647c3aa6be636210d43e1ca3ded",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
