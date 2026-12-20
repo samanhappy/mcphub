@@ -17,6 +17,8 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
   if (propDef.type === undefined) {
     for (const key of ['anyOf', 'oneOf']) {
       if (!Array.isArray(propDef[key])) continue;
+      // A true schema accepts every value, so coercion could change an already valid input.
+      if (propDef[key].includes(true)) return propDef;
       const members = propDef[key].filter(
         (member: any) => member && typeof member === 'object' && member.type !== 'null',
       );
