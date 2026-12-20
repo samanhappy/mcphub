@@ -138,4 +138,94 @@ describe('withDbRetry', () => {
     expect(result).toBe('ok');
     expect(delays).toEqual([1]);
   });
+
+  it('keeps maxDelayMs: Infinity uncapped', async () => {
+    jest.useFakeTimers();
+    try {
+      let calls = 0;
+      const delays: number[] = [];
+
+      const promise = withDbRetry(
+        async () => {
+          calls++;
+          if (calls < 2) {
+            throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+          }
+          return 'ok';
+        },
+        {
+          maxRetries: 1,
+          initialDelayMs: 60000,
+          maxDelayMs: Infinity,
+          jitter: false,
+          onRetry: (_err, _attempt, delayMs) => {
+            delays.push(delayMs);
+          },
+        },
+      );
+
+      await jest.advanceTimersByTimeAsync(60000);
+      await expect(promise).resolves.toBe('ok');
+      expect(calls).toBe(2);
+      expect(delays).toEqual([60000]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps maxRetries: Infinity retrying past the default retry limit', async () => {
+    let calls = 0;
+
+    const result = await withDbRetry(
+      async () => {
+        calls++;
+        if (calls < 7) {
+          throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+        }
+        return 'ok';
+      },
+      {
+        maxRetries: Infinity,
+        initialDelayMs: 0,
+        jitter: false,
+      },
+    );
+
+    expect(result).toBe('ok');
+    expect(calls).toBe(7);
+  });
+
+  it('falls back to defaults when maxRetries or maxDelayMs is -Infinity', async () => {
+    jest.useFakeTimers();
+    try {
+      let calls = 0;
+      const delays: number[] = [];
+
+      const promise = withDbRetry(
+        async () => {
+          calls++;
+          if (calls < 2) {
+            throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+          }
+          return 'ok';
+        },
+        {
+          maxRetries: -Infinity,
+          initialDelayMs: 60000,
+          maxDelayMs: -Infinity,
+          jitter: false,
+          onRetry: (_err, _attempt, delayMs) => {
+            delays.push(delayMs);
+          },
+        },
+      );
+
+      await jest.advanceTimersByTimeAsync(30000);
+      await expect(promise).resolves.toBe('ok');
+      expect(calls).toBe(2);
+      expect(delays).toEqual([30000]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
