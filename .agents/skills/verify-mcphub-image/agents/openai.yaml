@@ -1,4 +1,4 @@
 interface:
   display_name: "Verify MCPHub Image"
-  short_description: "Verify MCPHub image startup, auth and MCP tool calls"
+  short_description: "Verify MCPHub images, upgrades and rollback"
   default_prompt: "Use $verify-mcphub-image to test the MCPHub edge image locally."
