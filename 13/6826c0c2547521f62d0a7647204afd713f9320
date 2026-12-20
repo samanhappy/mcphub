@@ -1,0 +1,21 @@
+.agents/skills/verify-mcphub-image/SKILL.md
+  s_dce779cf5b22af::t_01fdfac4eed6ec 34
+.agents/skills/verify-mcphub-image/scripts/upgrade.sh
+  s_dce779cf5b22af::t_5e3fe145be296e 17-21,61-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "136826c0c2547521f62d0a7647204afd713f9320",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
