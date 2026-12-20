@@ -1,0 +1,29 @@
+src/services/groupService.ts
+  s_02f6edf574d8ca::t_3bf8b699660fc6 1,153-154,158-161,183,234
+src/services/mcpService.ts
+  s_02f6edf574d8ca::t_ebd9d649c78f88 1,5925
+src/services/sseService.ts
+  s_02f6edf574d8ca::t_b3051f3dad0889 1,343-344,364,372,471-478,984-990
+tests/integration/group-rename-bearer-scope.test.ts
+  s_02f6edf574d8ca::t_845e1028edb7f8 7,166-170,172
+tests/integration/sse-service-real-client.test.ts
+  s_02f6edf574d8ca::t_efa794faaf2485 58,139-156
+tests/services/groupService-authorization.test.ts
+  s_02f6edf574d8ca::t_23dcc66cc29c2b 67-68,78-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fdbb67c8948d3d3350879deefc693ef4eda7cca7",
+  "prompts": {},
+  "sessions": {
+    "s_02f6edf574d8ca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29222-305c-7703-8241-e06fcf8baeb3",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
