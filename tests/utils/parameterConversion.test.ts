@@ -401,6 +401,11 @@ describe('Parameter Conversion Utilities', () => {
       });
     });
 
+    it('preserves strings when anyOf includes an unrestricted schema', () => {
+      const schema = { properties: { code: { anyOf: [{ type: 'integer' }, true] } } };
+      expect(convertParametersToTypes({ code: '007' }, schema).code).toBe('007');
+    });
+
     it('should keep values unchanged when more than one non-null type is allowed', () => {
       const schema = {
         properties: {
