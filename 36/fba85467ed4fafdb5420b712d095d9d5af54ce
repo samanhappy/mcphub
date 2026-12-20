@@ -1,0 +1,26 @@
+locales/ar.json
+  h_18676a549cd52a 677-678,680
+locales/es.json
+  h_18676a549cd52a 667-668,670
+locales/fr.json
+  h_18676a549cd52a 668-669,671
+locales/pt-BR.json
+  h_18676a549cd52a 654-655,657
+locales/tr.json
+  h_18676a549cd52a 668-669,671
+locales/vi.json
+  h_18676a549cd52a 667-668,670
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "36fba85467ed4fafdb5420b712d095d9d5af54ce",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
