@@ -344,6 +344,10 @@ export const addServerToGroup = async (
     // Add server to group if not already in it
     if (!normalizedServers.some((s) => s.name === serverName)) {
       normalizedServers.push({ name: serverName, tools: 'all', prompts: 'all', resources: 'all' });
+      if (hasDuplicateExposedServerName(normalizedServers)) {
+        return null;
+      }
+
       const updatedGroup = await groupDao.update(groupId, { servers: normalizedServers });
 
       if (updatedGroup) {
