@@ -1,0 +1,21 @@
+src/controllers/serverController.ts
+  s_02f6edf574d8ca::t_14d7aea784a00e 1573-1583
+tests/controllers/serverController.test.ts
+  s_02f6edf574d8ca::t_4536dca5acd220 3144-3153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bea491449addf585ca346d2efda582beebeab02e",
+  "prompts": {},
+  "sessions": {
+    "s_02f6edf574d8ca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29222-305c-7703-8241-e06fcf8baeb3",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
