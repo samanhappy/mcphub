@@ -5293,6 +5293,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
   getFilteredServerInfosForGroup: (...args) => getFilteredServerInfosForGroup(...args),
   filterPromptsByGroup: (...args) => filterPromptsByGroup(...args),
   classifyUnavailableReason,
+  beginOnDemandToolCall,
 });
 
 const {
