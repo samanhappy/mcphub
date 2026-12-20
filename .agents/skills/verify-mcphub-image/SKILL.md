@@ -31,7 +31,7 @@ bash .agents/skills/verify-mcphub-image/scripts/upgrade.sh postgres "$OLD_IMAGE"
 Run both modes for a general compatibility request. PostgreSQL requires a local `pgvector/pgvector:pg16` image. The runner uses disposable volumes, an internal Docker network and the repository's replica fixtures. It expects Node-based MCPHub images supporting the fixture APIs, readiness and the MCP 2026-07-28 protocol. A failure during seed means the baseline or harness needs investigation before attributing a regression to the candidate.
 
 - Seed on the old image. Reuse its JWT, API key, group ID and encrypted binding across containers. Check MCP and REST against the isolated OpenAPI upstream.
-- In PostgreSQL mode, run each version's setup once. Run candidate setup while the old node is live, then check the candidate and old peer. Serving nodes keep schema synchronization disabled.
+- In PostgreSQL mode, run each version's setup once. Run candidate setup while the old node is live, then check the candidate and old peer. Each setup container has a 120-second limit. Set `MCPHUB_SETUP_TIMEOUT_SECONDS` to a positive integer up to 99999 for slower hosts. A timeout fails the run and triggers cleanup. Serving nodes keep schema synchronization disabled.
 - Upgrade, change the binding, roll back the application on the same data and re-upgrade. Verify the new binding survives both transitions.
 - Report each mode and stage separately, including cleanup. A failed stage leaves later stages untested. For a failure, compare the same baseline against the unmodified release before assigning cause. Keep logs and secrets private.
 

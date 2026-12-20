@@ -14,6 +14,11 @@ new=$(resolve "$3")
 db=false
 if [[ $1 == postgres ]]; then
   db=true
+  setup_timeout=${MCPHUB_SETUP_TIMEOUT_SECONDS:-120}
+  [[ $setup_timeout =~ ^[1-9][0-9]{0,4}$ ]] || {
+    echo 'MCPHUB_SETUP_TIMEOUT_SECONDS must be an integer from 1 to 99999' >&2
+    exit 2
+  }
   pg=$(resolve pgvector/pgvector:pg16)
 fi
 prefix=mcphub-upgrade-$(openssl rand -hex 8)
@@ -53,7 +58,20 @@ setup() {
   echo "=== setup $1 ==="
   create "${common[@]}" -e DB_SYNCHRONIZE=true -e MCPHUB_REPLICA_MODE=false "$1" node dist/db/setup.js
   start
-  [[ $(docker wait "$id") == 0 ]] || { echo 'Database setup failed' >&2; exit 1; }
+  local state deadline=$((SECONDS + setup_timeout))
+  while true; do
+    state=$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$id")
+    case "$state" in
+      exited:0) return 0 ;;
+      running:*)
+        if (( SECONDS >= deadline )); then break; fi
+        sleep 1
+        ;;
+      *) echo "Database setup failed ($state)" >&2; exit 1 ;;
+    esac
+  done
+  echo "Database setup timed out after ${setup_timeout}s" >&2
+  exit 1
 }
 if $db; then
   create --network-alias postgres -e POSTGRES_PASSWORD "$pg"
