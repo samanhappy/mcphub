@@ -247,7 +247,12 @@ import {
   summarizeErrorForLogging,
 } from '../utils/serialization.js';
 import { addStdioErrorContext, observeStdioStderr } from '../utils/stdioDiagnostics.js';
-import { bindServerLogContext, withServerLogContext } from '../utils/serverLogContext.js';
+import {
+  bindServerLogContext,
+  getRunningTool,
+  trackRunningTool,
+  withServerLogContext,
+} from '../utils/serverLogContext.js';
 import logService from './logService.js';
 import {
   MCP_APPS_CAPABILITIES,
@@ -849,7 +854,8 @@ const getOrCreateIsolatedClient = async (
     return existingLock;
   }
 
-  const createPromise = (async (): Promise<{ client: Client; transport: any }> => {
+  // Attributed to the server alone: the connection outlives the call that opens it.
+  const create = async (): Promise<{ client: Client; transport: any }> => {
     // Re-check after acquiring the lock — another call may have created it
     const sessionClientsAfterLock = sessionIsolatedClients.get(sessionId);
     if (sessionClientsAfterLock) {
@@ -909,7 +915,8 @@ const getOrCreateIsolatedClient = async (
     logger.log(`Created isolated client for session ${sessionId} -> ${serverInfo.name}`);
 
     return { client, transport };
-  })();
+  };
+  const createPromise = withServerLogContext(serverInfo.name, create);
 
   isolatedClientCreationLocks.set(lockKey, createPromise);
   // Release the lock once creation settles. The rejection itself is surfaced to
@@ -1508,13 +1515,16 @@ const acquireClientState = (
     clientStates.set(id, state);
   }
   if (!clientStateSweep) {
-    clientStateSweep = setInterval(() => {
-      for (const [key, entry] of clientStates) {
-        if (entry.active === 0 && Date.now() - entry.lastUsed >= CLIENT_STATE_IDLE_MS) {
-          removeClientState(key);
+    // Hub-wide, so it must not keep the context of the call that started it.
+    clientStateSweep = withServerLogContext(undefined, () =>
+      setInterval(() => {
+        for (const [key, entry] of clientStates) {
+          if (entry.active === 0 && Date.now() - entry.lastUsed >= CLIENT_STATE_IDLE_MS) {
+            removeClientState(key);
+          }
         }
-      }
-    }, 60 * 1000);
+      }, 60 * 1000),
+    );
     clientStateSweep.unref();
   }
   if (serverInfo.openApiClient) state.cookieClients.add(serverInfo.openApiClient);
@@ -2503,18 +2513,20 @@ export const createTransportFromConfig = async (
     if (transport.stderr && hasPersonalAuthentication(conf)) {
       transport.stderr.on('data', () => undefined); // Personal upstream diagnostics can contain raw credentials.
     } else if (transport.stderr) {
-      observeStdioStderr(
-        transport,
-        transport.stderr,
-        bindServerLogContext(name, (message: string) => {
-          logger.log(
-            'Upstream server stderr',
-            JSON.stringify({
-              serverName: name,
-              message,
-            }),
-          );
-        }),
+      const connection = transport;
+      observeStdioStderr(connection, transport.stderr, (message: string) =>
+        withServerLogContext(
+          name,
+          () =>
+            logger.log(
+              'Upstream server stderr',
+              JSON.stringify({
+                serverName: name,
+                message,
+              }),
+            ),
+          getRunningTool(connection),
+        ),
       );
     }
   } else {
@@ -2693,21 +2705,23 @@ const callToolWithReconnectInner = async (
           );
           const newClient = createUpstreamMcpClient(serverInfo.name, () => serverInfo, server);
 
-          // Reconnect with new transport
-          await connectClientWithDiagnostics(
-            newClient,
-            newTransport,
-            resolveUpstreamProtocolMode(server) === 'auto'
-              ? {
-                  ...(serverInfo.options || {}),
-                  legacyFallbackTransport: () =>
-                    createTransportFromConfig(
-                      serverInfo.name,
-                      server,
-                      serverInfo.principalUsername,
-                    ),
-                }
-              : serverInfo.options || {},
+          // Reconnect with new transport, which outlives this tool call
+          await withServerLogContext(serverInfo.name, () =>
+            connectClientWithDiagnostics(
+              newClient,
+              newTransport,
+              resolveUpstreamProtocolMode(server) === 'auto'
+                ? {
+                    ...(serverInfo.options || {}),
+                    legacyFallbackTransport: () =>
+                      createTransportFromConfig(
+                        serverInfo.name,
+                        server,
+                        serverInfo.principalUsername,
+                      ),
+                  }
+                : serverInfo.options || {},
+            ),
           );
           // A legacy retry after a failed probe connects on a fresh transport.
           newTransport = (newClient.transport as any) ?? newTransport;
@@ -2824,22 +2838,32 @@ const callToolWithReconnect = async (
   extra?: Pick<ServerContext, 'mcpReq'>,
   downstream?: Server,
 ): Promise<any> =>
-  withServerLogContext(serverInfo.name, () =>
-    dispatchStagingCall(
-      serverInfo,
-      toolParams,
-      (params) =>
-        callToolWithReconnectInner(
+  withServerLogContext(
+    serverInfo.name,
+    async () => {
+      const connection = isolated?.transport ?? serverInfo.transport;
+      const endTool = connection && trackRunningTool(connection, toolParams.name);
+      try {
+        return await dispatchStagingCall(
           serverInfo,
-          params,
-          options,
-          maxRetries,
-          isolated,
-          extra,
-          downstream,
-        ),
-      stagingAskUsername(extra),
-    ),
+          toolParams,
+          (params) =>
+            callToolWithReconnectInner(
+              serverInfo,
+              params,
+              options,
+              maxRetries,
+              isolated,
+              extra,
+              downstream,
+            ),
+          stagingAskUsername(extra),
+        );
+      } finally {
+        endTool?.();
+      }
+    },
+    toolParams.name,
   );
 
 const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig): void => {

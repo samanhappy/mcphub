@@ -41,6 +41,7 @@ import {
 import { ToolUnavailableError } from '../utils/toolUnavailableError.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
+import { attributeToolCallLogs, withToolCallLogContext } from '../utils/serverLogContext.js';
 import {
   assertToolCallArgumentsSafe,
   isToolCallGuardEnabled,
@@ -1067,6 +1068,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         }
 
         setMetricsServer(targetServerInfo.name);
+        attributeToolCallLogs(
+          targetServerInfo.name,
+          normalizeToolNameForServer(targetServerInfo.name, targetTool.name),
+        );
 
         // If the target is an on-demand server that is not yet running, wake it up now.
         // Concurrent callers are serialised via ensureServerReady's singleton promise.
@@ -1438,6 +1443,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
       assertToolAvailableForRoute(tool, appsRouteContext);
       setMetricsServer(serverInfo.name);
+      attributeToolCallLogs(
+        serverInfo.name,
+        normalizeToolNameForServer(serverInfo.name, tool.name),
+      );
 
       // Wake the on-demand server before invoking the tool. It may be asleep with
       // a cached tool list (visible above) but no live client. Mirrors the
@@ -1796,7 +1805,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
   return {
     handleListToolsRequestImpl,
-    handleCallToolRequestImpl,
+    handleCallToolRequestImpl: (request: any, extra: any) =>
+      withToolCallLogContext(() => handleCallToolRequestImpl(request, extra)),
     resolvePinnedSmartRoutingServers,
   };
 };

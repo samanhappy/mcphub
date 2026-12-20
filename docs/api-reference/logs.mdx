@@ -55,12 +55,23 @@ Retrieves all stored logs, or the logs of one upstream server.
         "message": "Successfully connected client for server: github",
         "processId": "12345",
         "serverName": "github"
+      },
+      {
+        "timestamp": 1698400802000,
+        "type": "info",
+        "source": "main",
+        "message": "Upstream server stderr {\"serverName\":\"github\",\"message\":\"rate limit reached\"}",
+        "processId": "12345",
+        "serverName": "github",
+        "toolName": "search_issues"
       }
     ]
   }
   ```
 
   `serverName` is present only on entries written for an upstream server.
+
+  `toolName` is present only on entries written while a tool of that server is being called, and is the tool's upstream name without the server prefix. A `stdio` server's stderr does not say which call a line belongs to, so those lines carry `toolName` only while that tool is the only one running on the connection.
 
 ---
 
