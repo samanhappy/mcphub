@@ -6,6 +6,17 @@ import { Entity, Column, PrimaryColumn, CreateDateColumn, UpdateDateColumn } fro
  */
 @Entity({ name: 'system_config' })
 export class SystemConfig {
+  // Keep the v1.3.15 column during schema synchronization for rolling upgrades and rollback.
+  @Column({
+    name: 'mcpRouter',
+    type: 'simple-json',
+    nullable: true,
+    select: false,
+    insert: false,
+    update: false,
+  })
+  private legacyMcpRouter?: unknown;
+
   @Column({ type: 'varchar', length: 100, nullable: true })
   dashboardName?: string;
 
