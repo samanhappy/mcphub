@@ -9,6 +9,7 @@ import {
   runGitMarketplace,
   validateTarget,
 } from '../../src/services/plugins/publishers/git.js';
+import { resolveProxyUrlForTarget } from '../../src/services/proxy.js';
 import { UnsafeUrlError } from '../../src/utils/ssrf.js';
 
 const target = {
@@ -34,6 +35,30 @@ it('rejects ambiguous destinations and unsafe refs before invoking Git', async (
   await expect(
     runGitMarketplace({ ...target, repository: 'https://127.0.0.1/team/plugins.git' }, 'fixture'),
   ).rejects.toThrow(UnsafeUrlError);
+  await expect(
+    runGitMarketplace(target, 'fixture', undefined, { proxy: 'file:///tmp/proxy' }),
+  ).rejects.toThrow('Invalid proxy configuration');
+});
+
+it('resolves proxy selection for Git marketplace targets', () => {
+  const url = new URL(target.repository);
+  const env = {
+    HTTPS_PROXY: 'http://proxy.internal:8080',
+    HTTP_PROXY: 'http://http-proxy.internal:8080',
+  };
+  expect(resolveProxyUrlForTarget(url, 'direct', env)).toBeUndefined();
+  expect(resolveProxyUrlForTarget(url, 'server', env)).toBe('http://proxy.internal:8080');
+  expect(resolveProxyUrlForTarget(url, 'server', { ...env, https_proxy: 'http://lower:3128' })).toBe(
+    'http://lower:3128',
+  );
+  expect(resolveProxyUrlForTarget(url, 'server', { HTTP_PROXY: env.HTTP_PROXY })).toBe(
+    'http://http-proxy.internal:8080',
+  );
+  expect(resolveProxyUrlForTarget(url, 'server', { ...env, NO_PROXY: 'github.com' })).toBeUndefined();
+  expect(resolveProxyUrlForTarget(url, 'http://127.0.0.1:7890', env)).toBe('http://127.0.0.1:7890');
+  expect(() => resolveProxyUrlForTarget(url, 'socks5://127.0.0.1:1080', env)).toThrow(
+    'Invalid proxy configuration',
+  );
 });
 
 it('pushes only a new or unchanged managed branch and removes withdrawn files', async () => {

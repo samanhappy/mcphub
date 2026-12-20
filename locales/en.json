@@ -673,6 +673,8 @@
     "gitPublished": "Published.",
     "gitExport": "Export Git marketplace (.zip)",
     "gitExportHint": "Use a dedicated private repository. All readers can access this group’s published Skills and Git history.",
+    "gitProxySettings": "Git marketplace proxy",
+    "gitProxyHelp": "Applies to private Git plugin marketplace operations. The server proxy uses HTTPS_PROXY or HTTP_PROXY and honors NO_PROXY.",
     "gitExportError": "Git export failed. Check the group and Skill file paths.",
     "pluginName": "Plugin name",
     "pluginNameHint": "Choose a unique name using lowercase letters (a–z), digits and single hyphens between words.",

@@ -98,6 +98,7 @@ it('encrypts the token, publishes only the saved target, detects stale revisions
     expect.objectContaining({ repository: input.repository }),
     token,
     expect.any(Map),
+    { proxy: 'server' },
   );
   const files = run.mock.calls.at(-1)![2]!;
   expect(files.has('.agents/plugins/marketplace.json')).toBe(true);

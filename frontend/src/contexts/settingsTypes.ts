@@ -194,6 +194,7 @@ export interface SystemSettings {
     routing?: RoutingConfig;
     install?: InstallConfig & {
       skillImportProxy?: string;
+      gitMarketplaceProxy?: string;
       allowUserSkillImport?: boolean;
     };
     smartRouting?: SmartRoutingConfig;
@@ -248,6 +249,7 @@ export interface RuntimeSettingsContextValue {
   normalizeToolNames: boolean;
   nameSeparator: string;
   skillImportProxy: string;
+  gitMarketplaceProxy: string;
   allowUserSkillImport: boolean;
   enableSessionRebuild: boolean;
   fakeIpExceptions: FakeIpException[];
@@ -278,7 +280,13 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }>,
+    updates: Partial<
+      InstallConfig & {
+        skillImportProxy?: string;
+        gitMarketplaceProxy?: string;
+        allowUserSkillImport?: boolean;
+      }
+    >,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
   updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;

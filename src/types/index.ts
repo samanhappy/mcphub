@@ -351,6 +351,7 @@ export interface SystemConfig {
   };
   install?: {
     skillImportProxy?: string; // direct, server, or an HTTP(S) proxy URL
+    gitMarketplaceProxy?: string; // direct, server, or an HTTP(S) proxy URL
     allowUserSkillImport?: boolean; // Allow non-admin users to import Skills (default: false)
     pythonIndexUrl?: string; // Python package repository URL (UV_DEFAULT_INDEX)
     npmRegistry?: string; // NPM registry URL (npm_config_registry)
