@@ -54,13 +54,13 @@ export function parseResourceTarget(raw: string): ResourceTarget {
   let clean = pathname;
   while (clean.endsWith('/')) clean = clean.slice(0, -1);
 
-  if (!clean || clean === '/mcp') {
-    return { raw, path: clean, kind: 'all' };
-  }
-
   const basePath = normalizeBasePath(process.env.BASE_PATH);
   const routePath =
     basePath && clean.startsWith(`${basePath}/`) ? clean.slice(basePath.length) : clean;
+  if (!routePath || routePath === '/mcp') {
+    return { raw, path: clean, kind: 'all' };
+  }
+
   if (routePath === '/mcp-admin') {
     // The admin MCP endpoint (ADR 0007): the consent screen must make the
     // elevated access explicit, since no dedicated OAuth scope marks it.
