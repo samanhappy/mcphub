@@ -126,7 +126,7 @@ The webhook receives a POST with the request ID and expiry, MCPHub's verified ca
 
 Verify the request signature and sign the response using HMAC-SHA256 (lowercase hex in `X-MCPHub-Approval-Signature`). Prepend `mcphub-approval-request-v1\n` to the exact request body and `mcphub-approval-response-v1\n` to the exact response body, with a single newline in each prefix. Respond within four seconds with JSON shaped like `{"requestId":"<same ID>","decision":"pending"}`. Valid decisions are `pending`, `allow`, and `deny`. For human review, save the decision in the workflow by request ID and respond `pending` until it is ready. The client retries the same call within ten minutes, using the same credential, route, session (if applicable), and arguments. MCPHub consumes the approval before forwarding the call. An unavailable webhook, missing configuration, or invalid response blocks the call.
 
-GitHub Actions publishes an amd64 image to `ghcr.io/mattmusky/mcphub-approvals:sha-<full commit SHA>` for each branch push. The default branch also updates `latest`. Keep the package private and authenticate the Docker host with a credential that has package read access.
+For automated amd64 builds, set the repository Actions variable `MCPHUB_GHCR_PRIVATE_PACKAGE` to the name of an existing private package under `mattmusky` and grant this repository Actions write access in the package settings. GitHub Actions checks the package visibility before each publish. Branch pushes publish `sha-<full commit SHA>`, and the default branch also updates `latest`. Authenticate the Docker host with a credential that has package read access.
 
 ### One-Click Deploy
 

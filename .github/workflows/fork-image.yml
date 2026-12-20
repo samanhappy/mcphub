@@ -13,6 +13,22 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Verify private publish destination
+        id: image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE_NAME: ${{ vars.MCPHUB_GHCR_PRIVATE_PACKAGE }}
+        run: |
+          if [[ ! "$PACKAGE_NAME" =~ ^[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+            echo "::error::Set MCPHUB_GHCR_PRIVATE_PACKAGE to an existing private GHCR package name."
+            exit 1
+          fi
+          if ! visibility="$(gh api "user/packages/container/$PACKAGE_NAME" --jq .visibility)" ||
+            [[ "$visibility" != "private" ]]; then
+            echo "::error::Publishing requires a verified private package with Actions write access."
+            exit 1
+          fi
+          echo "name=ghcr.io/mattmusky/$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -25,7 +41,7 @@ jobs:
       - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         id: meta
         with:
-          images: ghcr.io/mattmusky/mcphub-approvals
+          images: ${{ steps.image.outputs.name }}
           flavor: latest=false
           tags: |
             type=sha,format=long
