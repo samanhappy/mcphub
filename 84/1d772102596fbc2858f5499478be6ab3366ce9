@@ -1,0 +1,20 @@
+tests/integration/personal-credentials.test.ts
+  s_dce779cf5b22af::t_9c2a3d9a155d19 54,488-522
+  s_dce779cf5b22af::t_f0a7271f532a94 523
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "841d772102596fbc2858f5499478be6ab3366ce9",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
