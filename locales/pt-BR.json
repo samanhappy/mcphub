@@ -660,6 +660,8 @@
     "gitPublished": "Publicado.",
     "gitExport": "Exportar marketplace Git (.zip)",
     "gitExportHint": "Use um repositório privado dedicado. Todos os leitores podem ver as habilidades publicadas do grupo e o histórico Git.",
+    "gitProxySettings": "Proxy do marketplace Git",
+    "gitProxyHelp": "Aplica-se às operações do marketplace privado de plugins Git. O proxy do servidor usa HTTPS_PROXY ou HTTP_PROXY e respeita NO_PROXY.",
     "gitExportError": "Falha ao exportar para Git. Verifique o grupo e os caminhos dos arquivos de habilidades.",
     "pluginName": "Nome do plugin",
     "pluginNameHint": "Use um nome exclusivo com minúsculas (a–z), números e um hífen entre palavras.",
