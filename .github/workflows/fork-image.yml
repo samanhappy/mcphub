@@ -25,7 +25,7 @@ jobs:
       - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         id: meta
         with:
-          images: ghcr.io/mattmusky/mcphub
+          images: ghcr.io/mattmusky/mcphub-approvals
           flavor: latest=false
           tags: |
             type=sha,format=long
