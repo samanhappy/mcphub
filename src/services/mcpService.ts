@@ -2203,15 +2203,25 @@ export const collectPassthroughHeaders = (
   return passthroughHeaders;
 };
 
-export const createRequestContextAwareFetch = (
+type DisposableFetchLike = FetchLike & { dispose(): Promise<void> };
+
+export function createRequestContextAwareFetch(
+  baseFetch: DisposableFetchLike,
+  passthroughHeaderNames?: string[],
+): DisposableFetchLike;
+export function createRequestContextAwareFetch(
   baseFetch: FetchLike,
   passthroughHeaderNames?: string[],
-): FetchLike => {
+): FetchLike;
+export function createRequestContextAwareFetch(
+  baseFetch: FetchLike & { dispose?: () => Promise<void> },
+  passthroughHeaderNames?: string[],
+): FetchLike & { dispose?: () => Promise<void> } {
   if (!Array.isArray(passthroughHeaderNames) || passthroughHeaderNames.length === 0) {
     return baseFetch;
   }
 
-  return async (url: string | URL, init?: RequestInit) => {
+  const wrappedFetch: FetchLike = async (url: string | URL, init?: RequestInit) => {
     const requestHeaders = RequestContextService.getInstance().getHeaders();
     const passthroughHeaders = collectPassthroughHeaders(requestHeaders, passthroughHeaderNames);
 
@@ -2237,6 +2247,27 @@ export const createRequestContextAwareFetch = (
       },
     });
   };
+
+  if (typeof baseFetch.dispose === 'function') {
+    const dispose = baseFetch.dispose.bind(baseFetch);
+    return Object.assign(wrappedFetch, { dispose });
+  }
+
+  return wrappedFetch;
+}
+
+const attachFetchDisposal = <T extends { close?: () => Promise<void> }>(
+  transport: T,
+  fetchWithDispose: { dispose?: () => Promise<void> },
+): T => {
+  if (typeof transport.close !== 'function' || typeof fetchWithDispose.dispose !== 'function') {
+    return transport;
+  }
+  const close = transport.close.bind(transport);
+  const dispose = fetchWithDispose.dispose.bind(fetchWithDispose);
+  let closing: Promise<void> | undefined;
+  transport.close = () => (closing ??= Promise.resolve().then(() => close()).finally(() => dispose()));
+  return transport;
 };
 
 // Helper function to create transport based on server configuration
@@ -2318,12 +2349,15 @@ export const createTransportFromConfig = async (
       : {};
     // The patched HTTP transport isolates each signal through body completion.
     const baseFetch = createFetchWithProxy(getProxyConfigFromEnv(env));
-    const requestAwareFetch = createRedirectValidatingFetch(
-      createRequestContextAwareFetch(baseFetch, conf.passthroughHeaders),
-      allowInternal,
-      undefined,
-      undefined,
-      conf.id,
+    const requestAwareFetch = createRequestContextAwareFetch(
+      createRedirectValidatingFetch(
+        baseFetch,
+        allowInternal,
+        undefined,
+        undefined,
+        conf.id,
+      ),
+      conf.passthroughHeaders,
     );
 
     // Create OAuth provider if configured - SDK will handle authentication automatically
@@ -2352,7 +2386,10 @@ export const createTransportFromConfig = async (
       personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch,
     );
 
-    transport = new StreamableHTTPClientTransport(new URL(conf.url || ''), options);
+    transport = attachFetchDisposal(
+      new StreamableHTTPClientTransport(new URL(conf.url || ''), options),
+      requestAwareFetch,
+    );
   } else if (conf.url) {
     // SSE transport
     const options: any = {};
@@ -2362,12 +2399,15 @@ export const createTransportFromConfig = async (
         : replaceEnvVars(conf.headers, env)
       : {};
     const baseFetch = createAbortIsolatingFetch(createFetchWithProxy(getProxyConfigFromEnv(env)));
-    const requestAwareFetch = createRedirectValidatingFetch(
-      createRequestContextAwareFetch(baseFetch, conf.passthroughHeaders),
-      allowInternal,
-      undefined,
-      undefined,
-      conf.id,
+    const requestAwareFetch = createRequestContextAwareFetch(
+      createRedirectValidatingFetch(
+        baseFetch,
+        allowInternal,
+        undefined,
+        undefined,
+        conf.id,
+      ),
+      conf.passthroughHeaders,
     );
 
     // Create OAuth provider if configured - SDK will handle authentication automatically
@@ -2398,7 +2438,7 @@ export const createTransportFromConfig = async (
     options.fetch =
       personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
 
-    transport = new SSEClientTransport(new URL(conf.url), options);
+    transport = attachFetchDisposal(new SSEClientTransport(new URL(conf.url), options), requestAwareFetch);
   } else if (conf.command) {
     if (conf.requiresStdioOwnerGrant === true && !hasStdioOwnerPermission(ownerUser)) {
       throw new Error(
