@@ -1,0 +1,100 @@
+tests/integration/sse-service-real-client.test.ts
+  s_dce779cf5b22af::t_f655d4483fef39 58,139-154
+  s_dce779cf5b22af::t_5c2c52b56bbd2d 155-156
+tests/integration/personal-oauth-request-transaction-db.test.ts
+  s_dce779cf5b22af::t_f655d4483fef39 394
+  s_dce779cf5b22af::t_64aeb0ed198a8a 250
+src/services/sseService.ts
+  s_dce779cf5b22af::t_1889d8bf1c8940 364,372,471-478,984
+  s_dce779cf5b22af::t_f655d4483fef39 985-988,990
+  s_dce779cf5b22af::t_6a90f9ca2b48d7 343-344
+  s_dce779cf5b22af::t_959aafb1cdf0a4 1,989
+tests/integration/personal-credentials.test.ts
+  s_dce779cf5b22af::t_1889d8bf1c8940 1771-1773,1775,2373-2375
+  s_dce779cf5b22af::t_6c1126c4e0cbc9 336
+tests/integration/personal-oauth.test.ts
+  s_dce779cf5b22af::t_1889d8bf1c8940 56-57
+  s_dce779cf5b22af::t_dc4bc9cf9e3001 2,152-189,327,361,408,417,428,441,482,519,528,555,569,732,766,1024,1081,1133-1135,1212
+tests/integration/group-rename-bearer-scope.test.ts
+  s_dce779cf5b22af::t_e0cfac9c57c162 7,166-170,172
+tests/services/groupService-authorization.test.ts
+  s_dce779cf5b22af::t_731776d822ed3b 67-68,78-95
+  s_dce779cf5b22af::t_28b510b314deb2 96
+tests/docker/replicas/smoke.mjs
+  s_dce779cf5b22af::t_f655d4483fef39 275
+  s_dce779cf5b22af::t_1d7f344135b759 231,238-240
+src/controllers/oauthCallbackController.ts
+  s_dce779cf5b22af::t_2aff89fbb296fe 449-454,468
+src/controllers/openApiController.ts
+  s_dce779cf5b22af::t_a5b293e1d5fe93 1,257
+src/controllers/personalOAuthController.ts
+  s_dce779cf5b22af::t_5d80263d9349c1 1-4,12,84-88,96,100,102
+src/controllers/serverController.ts
+  s_dce779cf5b22af::t_626b1a76505818 1573-1583
+src/controllers/toolController.ts
+  s_dce779cf5b22af::t_695d186777c4fb 1,87
+src/services/groupService.ts
+  s_dce779cf5b22af::t_0113d0364baa0f 1,153-154,158-161,183,234
+src/services/mcpOAuthProvider.ts
+  s_dce779cf5b22af::t_85febac66d3e7a 43,458,462-466,471,573,583,603-607,610-611,615,672,692,700-708,719,990
+src/services/mcpService.ts
+  s_dce779cf5b22af::t_7853d5b6cb374c 1,74,4032,5926
+src/services/mcpTools.ts
+  s_dce779cf5b22af::t_dd4aeb3a7490d5 710-711,713
+src/services/oauthClientRegistration.ts
+  s_dce779cf5b22af::t_77d227f9d961e6 553-554,582-586
+src/services/oauthSettingsStore.ts
+  s_dce779cf5b22af::t_5dca0052dbde1d 143,151,231
+src/services/personalOAuthContinuationService.ts
+  s_dce779cf5b22af::t_2869985afa8ceb 56
+src/services/personalOAuthFlowService.ts
+  s_dce779cf5b22af::t_75bcd6a768765f 30,97-101
+src/services/personalOAuthService.ts
+  s_dce779cf5b22af::t_68579d8abf9a85 85,303,311,392,444
+src/services/requestContextService.ts
+  s_dce779cf5b22af::t_ee53a05b39701e 8,321-328
+src/types/index.ts
+  s_dce779cf5b22af::t_bf7f91c8aeedfc 786,830
+src/utils/credentialTemplate.ts
+  s_dce779cf5b22af::t_aa566ad54de027 14,19-23
+src/utils/restToolSession.ts
+  s_dce779cf5b22af::t_1fa101798a5dd5 1-28
+src/utils/routeGroup.ts
+  s_dce779cf5b22af::t_784f197f990306 1-11
+src/utils/serverConfigPersistence.ts
+  s_dce779cf5b22af::t_d7eef4658e08d0 454
+tests/controllers/openApiController.arrayParameters.test.ts
+  s_dce779cf5b22af::t_5469f70922a754 55
+tests/controllers/openApiController.routeNames.test.ts
+  s_dce779cf5b22af::t_57d96676bb2e79 54,68
+tests/controllers/serverController.test.ts
+  s_dce779cf5b22af::t_6ade967ccb8486 3144-3153
+tests/integration/personal-oauth-client-signin.test.ts
+  s_dce779cf5b22af::t_ee898e83a984d3 423
+tests/services/mcpOAuthProvider.test.ts
+  s_dce779cf5b22af::t_066ecc491eec57 406
+tests/services/oauthClientRegistration.test.ts
+  s_dce779cf5b22af::t_60203c0dc9c8bf 42,51-68
+tests/services/requestContextService.test.ts
+  s_dce779cf5b22af::t_6628aece031934 17-26
+tests/utils/credentialArguments.test.ts
+  s_dce779cf5b22af::t_8469a2395a6361 1-11
+tests/utils/restToolSession.test.ts
+  s_dce779cf5b22af::t_c65d4ec0c9c881 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4873bec7dbbd81fc45e1ae1caaeb0bed7a59e971",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
