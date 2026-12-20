@@ -183,6 +183,42 @@ describe('servers command', () => {
     });
   });
 
+  it('add inline stops collecting --arg and --env after -- while preserving -- as a flag value', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'my-srv',
+        '--command',
+        'mycli',
+        '--description',
+        '--',
+        '--arg',
+        '--',
+        '--arg',
+        'keep',
+        '--env',
+        'KEEP=1',
+        '--',
+        '--arg',
+        'ignored',
+        '--env',
+        'IGNORED=2',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body).toMatchObject({
+      name: 'my-srv',
+      config: {
+        command: 'mycli',
+        description: '--',
+        args: ['--', 'keep'],
+      },
+    });
+    expect(calls[0].body.config.env).toEqual({ KEEP: '1' });
+  });
+
   it('remove calls DELETE with URL-encoded name', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await servers.run(['remove', 'my server'], {}, { client });
