@@ -136,9 +136,16 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(buildMultipartParts({ file: urlSafe }, schema)[0].value).toEqual(bytes);
     });
 
-    test('ignores inherited Object.prototype keys when checking schema properties', () => {
-      const parts = buildMultipartParts({ toString: 'plain-text' }, schema);
-      expect(parts).toEqual([{ name: 'toString', value: 'plain-text' }]);
+    test('ignores inherited prototype properties when checking schema properties', () => {
+      const inheritedSchema = {
+        type: 'object',
+        properties: Object.create({
+          file: { type: 'string', format: 'binary' },
+        }),
+      };
+
+      const parts = buildMultipartParts({ file: 'hello' }, inheritedSchema);
+      expect(parts).toEqual([{ name: 'file', value: 'hello' }]);
     });
 
     test('requires an object body', () => {
