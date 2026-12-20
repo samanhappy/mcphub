@@ -114,6 +114,7 @@ See [Docker Setup](https://docs.mcphub.app/configuration/docker-setup) for build
 
 <a href="https://repocloud.io/details/MCPHub/"><img src="https://d16t0pc4846x52.cloudfront.net/deploylobe.svg" alt="Deploy on RepoCloud" height="42"></a>
 <a href="https://railway.com/deploy/mcphub"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="42"></a>
+<a href="https://console.leaflow.net/?prompt=Deploy%20https%3A%2F%2Fgithub.com%2Fsamanhappy%2Fmcphub%20on%20a%20Leaflow%20cloud%20server%20using%20Docker%20Compose%20with%20samanhappy%2Fmcphub%3Alatest%20on%20port%203000%20and%20pgvector%2Fpgvector%3Apg17%20%28PostgreSQL%2017%20with%20pgvector%29.%20Mount%20persistent%20volumes%20for%20%2Fapp%2Fdata%20and%20%2Fvar%2Flib%2Fpostgresql%2Fdata%2C%20generate%20and%20persist%20strong%20DB_PASSWORD%2C%20ADMIN_PASSWORD%2C%20JWT_SECRET%2C%20and%20a%2032-byte%20base64%20MCPHUB_CREDENTIAL_ENCRYPTION_KEY%20%28openssl%20rand%20-base64%2032%29%2C%20set%20DB_URL%20to%20the%20local%20Postgres%20service%20%28keep%20Postgres%20bound%20to%20internal%20network%20only%29%2C%20serve%20HTTPS%20on%20port%20443%20via%20Caddy%20reverse%20proxy%2C%20and%20verify%20both%20the%20web%20dashboard%20and%20%2Fmcp%20endpoint%20are%20reachable%20over%20HTTPS." target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/deploy-en-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/deploy-en-light.svg" /><img alt="Deploy on Leaflow" src="https://leaflow.net/badges/deploy-en-light.svg" height="42" /></picture></a>
 
 ### Upgrading deployments with personal credentials
 
@@ -209,6 +210,16 @@ Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
 
 Chinese users can also support via WeChat Pay — see [中文版](README.zh.md).
+
+### Infrastructure Sponsor
+
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
 
 ## Acknowledgements
 
