@@ -382,15 +382,12 @@ export function formatOpenApiErrorData(responseData: unknown, headers?: unknown)
     if (isExplicitBinary) {
       return `[binary response: ${mimeType}, ${buffer.length} bytes]`;
     }
-    if (!buffer.includes(0)) {
-      try {
-        if (charset) {
-          return new TextDecoder(charset, { fatal: true }).decode(buffer);
-        }
-        return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-      } catch {
-        // Fall through to binary summary
-      }
+    try {
+      const text = new TextDecoder(charset, { fatal: true }).decode(buffer);
+      // UTF-16 text can contain zero bytes without encoding a NUL character.
+      if (!text.includes('\0')) return text;
+    } catch {
+      // Fall through to binary summary
     }
     return `[binary response: ${mimeType || 'application/octet-stream'}, ${buffer.length} bytes]`;
   }
