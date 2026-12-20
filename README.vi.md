@@ -10,7 +10,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 [![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | Tiếng Việt
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | Tiếng Việt | [العربية](README.ar.md)
 
 MCPHub là điểm kiểm soát thống nhất giữa các AI client và máy chủ MCP. Bạn chỉ cần kết nối các máy chủ MCP cục bộ và từ xa một lần, sau đó tổ chức và định tuyến năng lực của chúng qua các endpoint ổn định, kiểm soát truy cập bằng xác thực, thông tin xác thực có phạm vi giới hạn và quyền hiển thị theo từng người dùng, rồi vận hành mọi thứ với nhật ký tập trung, theo dõi hoạt động và giám sát tình trạng.
 
