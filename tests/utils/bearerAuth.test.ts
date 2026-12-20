@@ -2,6 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import {
   DEFAULT_JSON_BODY_LIMIT,
+  getBearerAuthHeaderValue,
   getBearerTokenFromHeaders,
   getForwardAuthTokenFromHeaders,
   isValidJsonBodyLimit,
@@ -31,6 +32,15 @@ describe('getBearerTokenFromHeaders', () => {
       expect(getBearerTokenFromHeaders({ authorization: value })).toBeNull();
     },
   );
+
+  it('ignores inherited Object.prototype properties when reading a custom bearer header', () => {
+    expect(
+      getBearerAuthHeaderValue({}, { routing: { bearerAuthHeaderName: 'constructor' } }),
+    ).toBeUndefined();
+    expect(
+      getBearerTokenFromHeaders({}, { routing: { bearerAuthHeaderName: 'toString' } }),
+    ).toBeNull();
+  });
 });
 
 describe('getForwardAuthTokenFromHeaders', () => {
@@ -74,6 +84,11 @@ describe('getForwardAuthTokenFromHeaders', () => {
       getForwardAuthTokenFromHeaders({ 'x-env-jwt': 'a.b.c' }, withTokenHeader('X-Settings-Jwt')),
     ).toBe('a.b.c');
   });
+
+  it('does not crash when the configured token header matches an Object.prototype property', () => {
+    expect(getForwardAuthTokenFromHeaders({}, withTokenHeader('toString'))).toBeNull();
+    expect(getForwardAuthTokenFromHeaders({}, withTokenHeader('constructor'))).toBeNull();
+  });
 });
 
 describe('parseJsonBodyLimit', () => {
@@ -89,7 +104,7 @@ describe('parseJsonBodyLimit', () => {
     expect(parseJsonBodyLimit(value)).toBe(bytes);
   });
 
-  it.each(['', 'abc', '10 mega', '-5mb', '+5mb', '5\tmb', '1e3', 'mb'])(
+  it.each(['', 'abc', '10 mega', '-5mb', '+5mb', '5\tmb', '1e3', 'mb', `${'9'.repeat(300)}gb`])(
     'returns null for %j',
     (value) => {
       expect(parseJsonBodyLimit(value)).toBeNull();
@@ -127,9 +142,12 @@ describe('parseExpressBodyLimit', () => {
     expect(parseExpressBodyLimit(value)).toBe(bytes);
   });
 
-  it.each(['', 'abc', 'mb'])('returns null for %j', (value) => {
-    expect(parseExpressBodyLimit(value)).toBeNull();
-  });
+  it.each(['', 'abc', 'mb', `${'9'.repeat(300)}gb`, `${'9'.repeat(310)}`])(
+    'returns null for %j',
+    (value) => {
+      expect(parseExpressBodyLimit(value)).toBeNull();
+    },
+  );
 });
 
 describe('resolveJsonBodyLimit', () => {
@@ -175,7 +193,7 @@ describe('resolveJsonBodyLimit', () => {
     expect(res.body).toEqual({ length: content.length });
   });
 
-  it.each(['abc', '10 mega', '-5mb', '0', '100'])(
+  it.each(['abc', '10 mega', '-5mb', '0', '100', `${'9'.repeat(300)}gb`])(
     'falls back to the default for a stored %j and warns',
     (value) => {
       expect(resolveJsonBodyLimit(withLimit(value))).toBe(DEFAULT_JSON_BODY_LIMIT);
