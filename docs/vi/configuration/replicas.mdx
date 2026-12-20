@@ -17,6 +17,8 @@ DB_SYNCHRONIZE=true MCPHUB_REPLICA_MODE=false pnpm db:setup
 
 Lệnh này dùng quy trình khởi tạo và migration cơ sở dữ liệu hiện có, tạo sẵn quản trị viên nếu cần, và cài đặt cơ chế theo dõi revision cấu hình theo giao dịch. Hãy sao lưu cơ sở dữ liệu hiện có trước khi chuẩn bị schema. Chỉ áp dụng `MCPHUB_SETTINGS_SYNC` khai báo trong job này, sau đó bỏ thiết lập biến đó trên các node phục vụ. Không cho phép nhiều job thiết lập chạy cùng lúc.
 
+Khi nâng cấp từ v1.3.15, hãy chạy lệnh trên bằng bản đã sửa lỗi nâng cấp cuốn chiếu trước khi khởi động bản sao mới đầu tiên. Lệnh này thêm `groups.pluginName` và giữ lại `system_config.mcpRouter` cho các bản sao cũ. Nếu v1.4.0 đã xóa cột này, chạy lại lệnh bằng bản đã sửa chỉ tạo lại cột trống. Hãy khôi phục giá trị cũ từ bản sao lưu trước khi nâng cấp nếu cần. Tắt đồng bộ lược đồ trên các nút phục vụ kể cả khi quay lại phiên bản cũ.
+
 Khởi động từng replica phục vụ với tính năng đồng bộ schema bị tắt:
 
 ```sh

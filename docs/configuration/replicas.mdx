@@ -17,6 +17,8 @@ DB_SYNCHRONIZE=true MCPHUB_REPLICA_MODE=false pnpm db:setup
 
 This uses the existing database initialization and migration path, seeds the administrator if necessary, and installs transactional configuration revision tracking. Back up an existing database before schema preparation. Apply declarative `MCPHUB_SETTINGS_SYNC` in this job only, then unset it on serving nodes. Do not allow multiple setup jobs to run together.
 
+When upgrading from v1.3.15, run setup from a build containing the rolling upgrade fix before starting the first new replica. Setup adds `groups.pluginName` and retains `system_config.mcpRouter` for older replicas. If an earlier v1.4.0 setup already dropped that column, rerunning the fixed setup recreates it empty. Recover its previous values from a pre-upgrade backup if needed. Keep schema synchronization disabled on serving nodes, including during rollback.
+
 Start each serving replica with schema synchronization disabled:
 
 ```sh

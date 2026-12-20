@@ -44,6 +44,35 @@ jobs:
       - name: Run frontend type checking
         run: pnpm frontend:typecheck
 
+  rolling-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: mcphub_test
+          POSTGRES_PASSWORD: mcphub_test
+          POSTGRES_DB: mcphub_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h localhost -U mcphub_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Verify rolling upgrades against PostgreSQL
+        env:
+          MCPHUB_TEST_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          test -n "$MCPHUB_TEST_PG_PORT"
+          pnpm test:ci --runInBand --runTestsByPath tests/db/rolling-schema.test.ts
+
   test:
     runs-on: ubuntu-latest
 
