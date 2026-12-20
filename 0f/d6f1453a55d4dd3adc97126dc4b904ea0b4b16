@@ -1,0 +1,33 @@
+src/services/mcpService.ts
+  s_dce779cf5b22af::t_00b7008bbae310 4545-4547
+tests/services/credentialBindingService.test.ts
+  s_dce779cf5b22af::t_00b7008bbae310 826-837
+tests/controllers/serverController.test.ts
+  s_dce779cf5b22af::t_00b7008bbae310 74,79
+  s_dce779cf5b22af::t_96de553d59c885 3145-3161
+  s_dce779cf5b22af::t_e13073ee0c379f 3162
+src/controllers/credentialBindingController.ts
+  s_dce779cf5b22af::t_00b7008bbae310 1,97,100,142-145
+src/dao/CredentialBindingDao.ts
+  s_dce779cf5b22af::t_00b7008bbae310 8-9,82-87,89-93
+  s_dce779cf5b22af::t_96de553d59c885 88
+  s_dce779cf5b22af::t_bd0d0bc6001510 94-95
+src/controllers/serverController.ts
+  s_dce779cf5b22af::t_00b7008bbae310 1,18,1575,1581-1602
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0fd6f1453a55d4dd3adc97126dc4b904ea0b4b16",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
