@@ -47,6 +47,12 @@ import {
   ToolCallBlockedError,
 } from '../middlewares/toolCallGuard.js';
 import { getToolPolicy } from './toolPolicyService.js';
+import { resolveAuthorizationSubject } from './authorization/index.js';
+import {
+  authorizePrivilegedTool,
+  requiresToolApproval,
+  ToolApprovalError,
+} from './privilegedApprovalService.js';
 import { setMetricsServer } from './metricsService.js';
 import { getActivityLoggingService } from './activityLoggingService.js';
 import { RequestContextService } from './requestContextService.js';
@@ -114,6 +120,7 @@ interface ToolRoutingDependencies {
     isolated?: IsolatedClientContext,
     extra?: Pick<ServerContext, 'mcpReq'>,
     downstream?: Server,
+    approve?: (params: Parameters<Client['callTool']>[0]) => Promise<void>,
   ): ReturnType<Client['callTool']>;
   withoutHiddenArguments<T>(info: ServerInfo, toolName: string, args: T): T;
   withStagingTools(
@@ -737,6 +744,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     const sourceIp = requestContextService.getRequestContext()?.remoteAddress || undefined;
     let policyAudit: ToolPolicyAudit | undefined;
     let hostedReservation: HostedCreditReservation | null = null;
+    let approvalRequired = false;
     let releaseOnDemandToolCall: (() => void) | undefined;
     let clientStateLease: ReturnType<typeof acquireClientState> | undefined;
     // The session that can be asked questions during this call. Stateless requests have none.
@@ -785,9 +793,67 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       await settleHostedToolCall(reservation, {
         success: input.success,
         latencyMs: Date.now() - startTime,
-        requestContent: input.requestContent,
-        responseContent: input.responseContent,
+        requestContent: approvalRequired ? undefined : input.requestContent,
+        responseContent: approvalRequired ? undefined : input.responseContent,
       });
+    };
+
+    // The stock policy has already authorized the resolved target. The approval
+    // decision attaches to this invocation and never grants access by itself.
+    const approvalFor = (info: ServerInfo, tool: Tool, toolName: string) => {
+      if (!requiresToolApproval(getServerToolConfig(info, tool)?.tags)) return undefined;
+      approvalRequired = true;
+      return async (args: unknown, dispatchContext?: unknown) => {
+        try {
+          if (containsStagingRef(args)) throw new ToolApprovalError('unavailable');
+          const id = await authorizePrivilegedTool({
+            subject: resolveAuthorizationSubject(),
+            server: info.name,
+            serverId: policyAudit?.serverId,
+            serverConfig: info.config,
+            tool: toolName,
+            route: group,
+            groupId: policyAudit?.groupId,
+            // The SDK supplies the session after MCP transport authorization.
+            sessionId: getLiveDownstream() ? sessionId : undefined,
+            arguments: args,
+            dispatchContext,
+          });
+          if (policyAudit) policyAudit.reason = `approval-allowed:${id}`;
+        } catch (error) {
+          if (policyAudit && error instanceof ToolApprovalError) {
+            policyAudit.decision = 'deny';
+            policyAudit.reason = `approval-${error.status}${error.approvalId ? `:${error.approvalId}` : ''}`;
+          }
+          throw error;
+        }
+      };
+    };
+
+    const preparedHttpArguments = async (
+      info: ServerInfo,
+      tool: Tool,
+      name: string,
+      args: unknown,
+      headers?: Record<string, string>,
+      stateId?: string,
+    ) => {
+      const prepared = withoutHiddenArguments(info, name, args);
+      const approve = approvalFor(info, tool, name);
+      if (approve) await approve(prepared, { headers, stateId });
+      return prepared;
+    };
+
+    const mcpApproval = (info: ServerInfo, tool: Tool, name: string, args: unknown) => {
+      const approve = approvalFor(info, tool, name);
+      if (!approve) return undefined;
+      // Staged paths are allocated during dispatch and aren't stable review inputs.
+      if (containsStagingRef(args)) throw new ToolApprovalError('unavailable');
+      return ({ arguments: finalArgs, _meta }: Parameters<Client['callTool']>[0]) => {
+        // Progress tokens belong to a single request and can change on retry.
+        const { progressToken: _progressToken, ...metadata } = _meta ?? {};
+        return approve(finalArgs ?? {}, metadata);
+      };
     };
 
     try {
@@ -1156,11 +1222,19 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           }
 
           await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName);
+          const prepared = await preparedHttpArguments(
+            targetServerInfo,
+            tool,
+            cleanToolName,
+            finalArgs,
+            passthroughHeaders,
+            stateId,
+          );
           const result = await openApiClient.callTool(
             cleanToolName,
-            withoutHiddenArguments(targetServerInfo, cleanToolName, finalArgs),
+            prepared,
             passthroughHeaders,
-            false,
+            approvalRequired,
             stateId,
           );
           const auditableResult = summarizeOpenApiResultForAudit(result);
@@ -1186,6 +1260,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             status: 'success',
             input: finalArgs,
             output: auditableResult,
+            suppressPayload: approvalRequired,
             group,
             username,
             keyId,
@@ -1242,7 +1317,13 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName);
           const result = await targetServerInfo.graphqlClient.callTool(
             cleanToolName,
-            withoutHiddenArguments(targetServerInfo, cleanToolName, finalArgs),
+            await preparedHttpArguments(
+              targetServerInfo,
+              tool,
+              cleanToolName,
+              finalArgs,
+              passthroughHeaders,
+            ),
             passthroughHeaders,
           );
           await settleHostedIfNeeded({
@@ -1266,6 +1347,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             status: result.hasErrors ? 'error' : 'success',
             input: finalArgs,
             output: result.body,
+            suppressPayload: approvalRequired,
             group,
             username,
             keyId,
@@ -1341,6 +1423,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           isolatedCtx,
           extra,
           getElicitationTarget(),
+          mcpApproval(targetServerInfo, tool, cleanToolName, finalArgs),
         );
         await settleHostedIfNeeded({
           success: !result.isError,
@@ -1374,7 +1457,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             targetServerInfo.requestScoped || isRequestScopedTarget(targetServerInfo.config),
           ),
           // A nested call forwards its inner arguments, which may carry a ref.
-          suppressPayload: containsStagingRef(finalArgs),
+          suppressPayload: approvalRequired || containsStagingRef(finalArgs),
           errorMessage: result.isError ? 'Tool returned error response' : undefined,
         });
 
@@ -1508,11 +1591,19 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         }
 
         await reserveHostedIfNeeded(serverInfo.name, cleanToolName);
+        const prepared = await preparedHttpArguments(
+          serverInfo,
+          tool,
+          cleanToolName,
+          finalArgs,
+          passthroughHeaders,
+          stateId,
+        );
         const result = await openApiClient.callTool(
           cleanToolName,
-          withoutHiddenArguments(serverInfo, cleanToolName, finalArgs),
+          prepared,
           passthroughHeaders,
-          false,
+          approvalRequired,
           stateId,
         );
         const auditableResult = summarizeOpenApiResultForAudit(result);
@@ -1538,6 +1629,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           status: 'success',
           input: request.params.arguments,
           output: auditableResult,
+          suppressPayload: approvalRequired,
           group,
           username,
           keyId,
@@ -1591,7 +1683,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         await reserveHostedIfNeeded(serverInfo.name, cleanToolName);
         const result = await serverInfo.graphqlClient.callTool(
           cleanToolName,
-          withoutHiddenArguments(serverInfo, cleanToolName, finalArgs),
+          await preparedHttpArguments(serverInfo, tool, cleanToolName, finalArgs, passthroughHeaders),
           passthroughHeaders,
         );
         await settleHostedIfNeeded({
@@ -1615,6 +1707,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           status: result.hasErrors ? 'error' : 'success',
           input: request.params.arguments,
           output: result.body,
+          suppressPayload: approvalRequired,
           group,
           username,
           keyId,
@@ -1675,6 +1768,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         isolatedCtx,
         extra,
         getElicitationTarget(),
+        mcpApproval(serverInfo, tool, cleanToolName, request.params.arguments),
       );
       await settleHostedIfNeeded({
         success: !result.isError,
@@ -1709,7 +1803,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         ),
         // A staged call carries refs and staging paths; the ref is a download
         // capability, so it never enters the activity record.
-        suppressPayload: containsStagingRef(request.params.arguments),
+        suppressPayload: approvalRequired || containsStagingRef(request.params.arguments),
         errorMessage: result.isError ? 'Tool returned error response' : undefined,
       });
 
@@ -1767,7 +1861,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         ),
         // An error path can still carry a ref (a staging call that failed after
         // rewriting); the payload rule applies to it as well.
-        suppressPayload: containsStagingRef(request.params.arguments),
+        suppressPayload: approvalRequired || containsStagingRef(request.params.arguments),
         // The reason is an internal diagnostic; the caller-facing message stays
         // identical for hidden and nonexistent targets.
         errorMessage: unavailable
@@ -1777,7 +1871,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
       // For unavailable-target errors, surface exactly the unified message (no
       // error-class name, no reason) so hidden vs nonexistent is indistinguishable.
-      const safeErrorText = unavailable ? unavailable.message : formatErrorForLogging(error);
+      const approval = error instanceof ToolApprovalError ? error : undefined;
+      const safeErrorText = unavailable?.message ?? approval?.message ?? formatErrorForLogging(error);
 
       return {
         content: [
@@ -1787,6 +1882,11 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           },
         ],
         isError: true,
+        ...(approval ? {
+          structuredContent: {
+            approval: { status: approval.status, requestId: approval.approvalId },
+          },
+        } : {}),
       };
     } finally {
       clientStateLease?.release();

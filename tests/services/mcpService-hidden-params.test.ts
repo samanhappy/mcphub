@@ -9,6 +9,14 @@ const mockLogToolCall = jest.fn().mockResolvedValue(undefined);
 const mockCallTool = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
 const mockFindServerById = jest.fn(async (_name: string): Promise<any> => undefined);
 const mockSaveEmbeddings = jest.fn(async (..._args: any[]) => undefined);
+const mockAuthorizePrivilegedTool = jest.fn(
+  async (_invocation: unknown): Promise<string> => 'approval-test',
+);
+
+jest.mock('../../src/services/privilegedApprovalService.js', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../src/services/privilegedApprovalService.js'),
+  authorizePrivilegedTool: (invocation: unknown) => mockAuthorizePrivilegedTool(invocation),
+}));
 
 jest.mock('../../src/dao/index.js', () => ({
   getGroupDao: jest.fn(() => ({
@@ -130,6 +138,7 @@ jest.mock('../../src/services/hostedControlPlaneClient.js', () => ({
 }));
 
 import * as mcpService from '../../src/services/mcpService.js';
+import { ToolApprovalError } from '../../src/services/privilegedApprovalService.js';
 
 // firecrawl-mcp's scrape tool, cut down: `url` is required, the rest are options.
 const scrapeSchema = {
@@ -198,6 +207,32 @@ describe('hidden tool parameters', () => {
     );
 
     expect((mockCallTool.mock.calls[0] as any[])[0]).toEqual({ name: 'scrape', arguments: args });
+    expect(mockAuthorizePrivilegedTool).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['direct', { name: 'firecrawl-scrape', arguments: { url: 'u', profile: 'hidden' } }],
+    ['nested', { name: 'call_tool', arguments: { toolName: 'firecrawl-scrape', arguments: { url: 'u', profile: 'hidden' } } }],
+  ] as const)('gates %s calls on the resolved tool and actual arguments', async (_label, params) => {
+    const tools = { scrape: { enabled: true, hiddenParams: ['profile'], tags: ['privileged'] } };
+    mcpService.setServerInfosForTest([firecrawl(tools)]);
+    mockAuthorizePrivilegedTool.mockRejectedValueOnce(new ToolApprovalError('pending', 'approval-test'));
+    const pending = await mcpService.handleCallToolRequest({ params }, {});
+    expect(pending).toMatchObject({
+      isError: true,
+      structuredContent: { approval: { status: 'pending', requestId: 'approval-test' } },
+    });
+    expect(mockCallTool).not.toHaveBeenCalled();
+    expect(mockAuthorizePrivilegedTool).toHaveBeenCalledWith(expect.objectContaining({
+      server: 'firecrawl',
+      tool: 'scrape',
+      arguments: { url: 'u' },
+    }));
+
+    const allowed = await mcpService.handleCallToolRequest({ params }, {});
+    expect(allowed.isError).not.toBe(true);
+    expect(mockCallTool).toHaveBeenCalledTimes(1);
+    expect(mockCallTool.mock.calls[0][0]).toEqual({ name: 'scrape', arguments: { url: 'u' } });
   });
 
   it('lists the trimmed schema and a bare-name description override in tools/list', async () => {
