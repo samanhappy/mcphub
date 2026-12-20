@@ -1,0 +1,26 @@
+tests/services/mcpService-per-session-client.test.ts
+  s_dce779cf5b22af::t_1958a8f46d0f4d 1,518-545
+  s_dce779cf5b22af::t_73fbb61f686961 546
+src/services/mcpTools.ts
+  s_dce779cf5b22af::t_1958a8f46d0f4d 104,741-745
+src/services/mcpService.ts
+  s_dce779cf5b22af::t_1958a8f46d0f4d 1,1478,1480,1507-1510,1544
+src/utils/restToolSession.ts
+  s_dce779cf5b22af::t_1958a8f46d0f4d 11-12,16,18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1e516331e2606d23400dd69f0b41b565e6147caa",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
