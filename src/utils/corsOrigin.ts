@@ -13,8 +13,10 @@ const parseAllowedOrigins = (raw: string | undefined): string[] =>
     .map((entry) => entry.trim())
     .filter(Boolean);
 
+const STRICT_HTTP_ORIGIN_PATTERN = /^https?:\/\/[^\s/@?#\\]+$/i;
+
 const parseOrigin = (origin: string): URL | null => {
-  if (/[\s]/.test(origin) || origin.endsWith('/')) {
+  if (!STRICT_HTTP_ORIGIN_PATTERN.test(origin) || origin.endsWith(':')) {
     return null;
   }
   try {
@@ -41,7 +43,7 @@ const parseOrigin = (origin: string): URL | null => {
  * `https://mcphub.example.com`.
  */
 const normalizeRequestHost = (requestHost: string, protocol: string): string | null => {
-  if (!requestHost || /[\s/@?#\\]/.test(requestHost)) {
+  if (!requestHost || /[\s/@?#\\]/.test(requestHost) || requestHost.endsWith(':')) {
     return null;
   }
   try {

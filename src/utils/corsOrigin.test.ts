@@ -57,8 +57,13 @@ describe('resolveCorsOrigin', () => {
       'https://evil@mcphub.example.com',
       'https://user:pass@mcphub.example.com',
       'https://mcphub.example.com/path',
+      'https://mcphub.example.com/.',
       'https://mcphub.example.com?query=1',
+      'https://mcphub.example.com?',
       'https://mcphub.example.com#frag',
+      'https://mcphub.example.com#',
+      'https://@mcphub.example.com',
+      'https://mcphub.example.com:',
       'https://mcphub.example.com/',
     ]) {
       expect(resolveCorsOrigin(badOrigin, 'mcphub.example.com', undefined)).toBe(false);
