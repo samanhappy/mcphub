@@ -71,6 +71,8 @@ docker compose -f docker-compose.db.yml up -d postgres
 
 ## 开发规范
 
+修改数据库结构时，请遵循[数据库向后兼容与废弃字段清理规范](https://github.com/samanhappy/mcphub/blob/main/docs/agents/architecture.md#database-compatibility-and-column-retirement)，并在 PR 中说明支持的升级和回滚版本及验证结果。
+
 ### 代码风格
 
 项目使用 ESLint 和 Prettier。提交前检查差异，避免把无关文件的格式变化带入 PR。
