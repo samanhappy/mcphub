@@ -1,7 +1,10 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { PrivilegedApprovalService, requiresToolApproval } from '../../src/services/privilegedApprovalService.js';
+import {
+  PrivilegedApprovalService,
+  requiresToolApproval,
+} from '../../src/services/privilegedApprovalService.js';
 
 const secret = 'test-key-for-privileged-approval-checks';
 const webhook = new URL('https://approvals.example.test/webhook');
@@ -17,13 +20,17 @@ function setup() {
   const requests: Array<{ requestId: string; caller: { keyId: string }; arguments?: unknown }> = [];
   const send = jest.fn<typeof fetch>(async (_url, init) => {
     const raw = String(init?.body);
-    expect(new Headers(init?.headers).get('x-mcphub-approval-signature')).toBe(digest('request', raw));
+    expect(new Headers(init?.headers).get('x-mcphub-approval-signature')).toBe(
+      digest('request', raw),
+    );
     expect(init?.redirect).toBe('error');
     const incoming = JSON.parse(raw);
     requests.push(incoming);
     const body = JSON.stringify({ requestId: wrongId ? 'another' : incoming.requestId, decision });
     return new Response(body, {
-      headers: { 'x-mcphub-approval-signature': signResponse ? digest('response', body) : '0'.repeat(64) },
+      headers: {
+        'x-mcphub-approval-signature': signResponse ? digest('response', body) : '0'.repeat(64),
+      },
     });
   });
   const service = new PrivilegedApprovalService(db, send, () => time);
@@ -38,11 +45,22 @@ function setup() {
     arguments: { id: 7, name: 'approved', accessToken: 'synthetic' },
   };
   return {
-    db, requests, send, invocation,
-    setDecision: (next: typeof decision) => { decision = next; },
-    advance: (ms: number) => { time += ms; },
-    invalidSignature: () => { signResponse = false; },
-    invalidId: () => { wrongId = true; },
+    db,
+    requests,
+    send,
+    invocation,
+    setDecision: (next: typeof decision) => {
+      decision = next;
+    },
+    advance: (ms: number) => {
+      time += ms;
+    },
+    invalidSignature: () => {
+      signResponse = false;
+    },
+    invalidId: () => {
+      wrongId = true;
+    },
     authorize: (call = invocation, includeArguments = false) =>
       service.authorize(call, webhook, secret, includeArguments),
   };
@@ -75,11 +93,21 @@ describe('privileged tool approvals', () => {
   it('isolates callers, sessions, changed arguments, and expired requests', async () => {
     const test = setup();
     try {
-      const otherCaller = { ...test.invocation, subject: { authMethod: 'bearer_key_system' as const, credential: { keyId: 'agent-b' } } };
+      const otherCaller = {
+        ...test.invocation,
+        subject: { authMethod: 'bearer_key_system' as const, credential: { keyId: 'agent-b' } },
+      };
       await expect(test.authorize()).rejects.toMatchObject({ status: 'pending' });
       await expect(test.authorize(otherCaller)).rejects.toMatchObject({ status: 'pending' });
-      await expect(test.authorize({ ...test.invocation, sessionId: 'different' })).rejects.toMatchObject({ status: 'pending' });
-      await expect(test.authorize({ ...test.invocation, arguments: { ...test.invocation.arguments, name: 'different' } })).rejects.toMatchObject({ status: 'pending' });
+      await expect(
+        test.authorize({ ...test.invocation, sessionId: 'different' }),
+      ).rejects.toMatchObject({ status: 'pending' });
+      await expect(
+        test.authorize({
+          ...test.invocation,
+          arguments: { ...test.invocation.arguments, name: 'different' },
+        }),
+      ).rejects.toMatchObject({ status: 'pending' });
       test.advance(10 * 60_000);
       await expect(test.authorize()).rejects.toMatchObject({ status: 'pending' });
       expect(new Set(test.requests.map((r) => r.requestId)).size).toBe(5);
@@ -92,8 +120,14 @@ describe('privileged tool approvals', () => {
     const test = setup();
     try {
       test.setDecision('deny');
-      await expect(test.authorize(test.invocation, true)).rejects.toMatchObject({ status: 'denied' });
-      expect(test.requests[0].arguments).toEqual({ id: 7, name: 'approved', accessToken: '[REDACTED]' });
+      await expect(test.authorize(test.invocation, true)).rejects.toMatchObject({
+        status: 'denied',
+      });
+      expect(test.requests[0].arguments).toEqual({
+        id: 7,
+        name: 'approved',
+        accessToken: '[REDACTED]',
+      });
       test.setDecision('allow');
       await expect(test.authorize()).rejects.toMatchObject({ status: 'denied' });
       expect(test.send).toHaveBeenCalledTimes(1);
@@ -102,15 +136,18 @@ describe('privileged tool approvals', () => {
     }
   });
 
-  it.each(['invalidSignature', 'invalidId'] as const)('rejects %s and withholds values by default', async (failure) => {
-    const test = setup();
-    try {
-      test.setDecision('allow');
-      test[failure]();
-      await expect(test.authorize()).rejects.toThrow('Invalid approval');
-      expect(test.requests[0].arguments).toBeUndefined();
-    } finally {
-      test.db.close();
-    }
-  });
+  it.each(['invalidSignature', 'invalidId'] as const)(
+    'rejects %s and withholds values by default',
+    async (failure) => {
+      const test = setup();
+      try {
+        test.setDecision('allow');
+        test[failure]();
+        await expect(test.authorize()).rejects.toThrow('Invalid approval');
+        expect(test.requests[0].arguments).toBeUndefined();
+      } finally {
+        test.db.close();
+      }
+    },
+  );
 });
