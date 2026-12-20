@@ -1,0 +1,31 @@
+src/controllers/openApiController.ts
+  s_02f6edf574d8ca::t_a3c6c2f1597417 1,257
+src/controllers/toolController.ts
+  s_02f6edf574d8ca::t_771edcf77a9524 1,87
+src/services/mcpTools.ts
+  s_02f6edf574d8ca::t_40d355c4336da6 710-711,713
+src/services/requestContextService.ts
+  s_02f6edf574d8ca::t_e3c6967574ad7c 8,321-328
+tests/controllers/openApiController.arrayParameters.test.ts
+  s_02f6edf574d8ca::t_98a68513ba70d8 55
+tests/controllers/openApiController.routeNames.test.ts
+  s_02f6edf574d8ca::t_3c92aeb87a981c 54,68
+tests/services/requestContextService.test.ts
+  s_02f6edf574d8ca::t_686307bff0e44f 17-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "df3691cc84b9711b9be5e545faa09cf13289f458",
+  "prompts": {},
+  "sessions": {
+    "s_02f6edf574d8ca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29222-305c-7703-8241-e06fcf8baeb3",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
