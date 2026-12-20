@@ -94379,5 +94379,58 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "transcriptfetch": {
+    "name": "transcriptfetch",
+    "display_name": "TranscriptFetch",
+    "description": "Remote MCP server for video transcripts: YouTube, TikTok and Instagram videos with timestamps, plus YouTube video and channel search, channel uploads, channel playlists and playlist videos. When a video has no captions, it transcribes the audio. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and sign in via OAuth, or send an Authorization: Bearer header with an API key from the TranscriptFetch dashboard. Uses credits on your TranscriptFetch account; 1 credit per successful response, failed requests are free, and new accounts get 50 free credits with no card.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/TranscriptFetch/youtube-tiktok-instagram-transcript-mcp"
+    },
+    "homepage": "https://transcriptfetch.com/docs/mcp",
+    "author": {
+      "name": "TranscriptFetch",
+      "url": "https://transcriptfetch.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Knowledge Base"
+    ],
+    "tags": [
+      "youtube",
+      "tiktok",
+      "instagram",
+      "transcripts",
+      "captions",
+      "youtube-search",
+      "playlists",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://transcriptfetch.com/mcp",
+        "description": "Select Streamable HTTP and sign in via OAuth, or add an Authorization: Bearer header with your TranscriptFetch API key.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Summarize a video",
+        "description": "Fetch a video transcript and summarize it.",
+        "prompt": "Get the transcript of this video and summarize it in five bullet points: <video URL>"
+      },
+      {
+        "title": "Research a channel",
+        "description": "List a channel's latest uploads and read them.",
+        "prompt": "List the 5 latest videos from <channel URL> and give me one line on what each one covers, based on the transcripts."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
   }
 }
