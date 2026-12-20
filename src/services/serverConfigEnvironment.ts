@@ -5,7 +5,7 @@ import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.j
 import type { ServerConfig } from '../types/index.js';
 
 /** PATH given to stdio children: the inherited PATH with its references expanded. */
-export const resolveStdioPath = (): string => expandEnvVars(process.env.PATH as string) || '';
+export const resolveStdioPath = (): string => expandEnvVars(process.env.PATH ?? '');
 
 /** Ownerless operator configuration is trusted; missing owners fail closed. */
 export const getServerEnvironment = async (

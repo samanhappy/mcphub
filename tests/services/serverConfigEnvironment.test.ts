@@ -1,6 +1,7 @@
 import {
   getServerEnvironment,
   expandServerConfig,
+  resolveStdioPath,
 } from '../../src/services/serverConfigEnvironment.js';
 
 jest.mock('../../src/dao/index.js', () => ({
@@ -17,6 +18,11 @@ describe('server configuration environment boundary', () => {
   });
   afterAll(() => {
     process.env = original;
+  });
+
+  it('uses an empty stdio search path when PATH is unset', () => {
+    delete process.env.PATH;
+    expect(resolveStdioPath()).toBe('');
   });
 
   it.each(['member', 'deleted-user'])('does not expose process secrets for %s', async (owner) => {
