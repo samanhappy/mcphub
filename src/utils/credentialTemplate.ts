@@ -12,8 +12,14 @@ export const resolveCredentialArguments = (config: ServerConfig, args: string[])
       throw new CredentialBindingError('Invalid args credential reference');
     }
     return arg.replace(argumentSlotPattern, (_reference, name: string) => {
-      const value = argumentCredentialBindings.get(config)?.[name];
-      if (value === undefined) throw new CredentialBindingError('Missing args credential binding');
+      const bindings = argumentCredentialBindings.get(config);
+      const value =
+        bindings && Object.prototype.hasOwnProperty.call(bindings, name)
+          ? bindings[name]
+          : undefined;
+      if (typeof value !== 'string') {
+        throw new CredentialBindingError('Missing args credential binding');
+      }
       return value;
     });
   });
@@ -56,7 +62,7 @@ const validateUrlSlots = (config: ServerConfig, slots: CredentialSlot[]): void =
   if (!hasUrlCredentialSlots(config) && !url.includes('{{url.')) return;
   if (!['sse', 'streamable-http', undefined].includes(config.type))
     throw new CredentialBindingError('URL slots require an SSE or Streamable HTTP server');
-  const parts = /^(https?:\/\/)([^/?#]+)(\/[^?#]*)?([?#].*)?$/.exec(url);
+  const parts = /^(https?:\/\/)([^/?#\\]+)(\/[^?#]*)?([?#].*)?$/.exec(url);
   if (!parts) throw new CredentialBindingError('Invalid URL credential template');
   const checkComponent = (part: string, host: boolean): string => {
     const match = /^\{\{url\.([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(part);
@@ -74,7 +80,10 @@ const validateUrlSlots = (config: ServerConfig, slots: CredentialSlot[]): void =
     referenced.add(slot.name);
     return 'slot';
   };
-  const [, host, port = ''] = /^(.*?)(:\d+)?$/.exec(parts[2])!;
+  const atIndex = parts[2].lastIndexOf('@');
+  const userinfo = atIndex === -1 ? '' : parts[2].slice(0, atIndex + 1);
+  const hostPort = atIndex === -1 ? parts[2] : parts[2].slice(atIndex + 1);
+  const [, host, port = ''] = /^(.*?)(:\d+)?$/.exec(hostPort)!;
   const authority = host
     .split(/\.(?![^{}]*\}\})/)
     .map((part) => checkComponent(part, true))
@@ -83,7 +92,7 @@ const validateUrlSlots = (config: ServerConfig, slots: CredentialSlot[]): void =
     .split('/')
     .map((part) => checkComponent(part, false))
     .join('/');
-  const replaced = parts[1] + authority + port + pathname + (parts[4] || '');
+  const replaced = parts[1] + userinfo + authority + port + pathname + (parts[4] || '');
   if (
     replaced.includes('{{url.') ||
     slots.some((slot) => slot.target === 'url' && !referenced.has(slot.name))
@@ -106,7 +115,8 @@ export const resolveCredentialUrl = (
     const slot = config.credentialTemplate?.find(
       (item) => item.target === 'url' && item.name === name,
     );
-    const value = values[`url.${name}`];
+    const key = `url.${name}`;
+    const value = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
     if (!slot || !isCredentialValueAllowed(slot, value))
       throw new CredentialBindingError('Invalid URL credential binding');
     return value;
