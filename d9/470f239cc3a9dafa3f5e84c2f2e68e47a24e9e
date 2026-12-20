@@ -1,0 +1,16 @@
+locales/ru.json
+  h_18676a549cd52a 1577-1578
+locales/uk.json
+  h_18676a549cd52a 676-677
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d9470f239cc3a9dafa3f5e84c2f2e68e47a24e9e",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
