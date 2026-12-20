@@ -110,6 +110,24 @@ See [Docker Setup](https://docs.mcphub.app/configuration/docker-setup) for build
 
 [Self-host on a VPS with Docker Compose and Caddy (Simafri guide)](https://www.simafri.com/en/guides/self-host-mcphub/): a step-by-step walkthrough that sets `ADMIN_PASSWORD`, `JWT_SECRET` and `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` before the first start, serves HTTPS through Caddy, and covers backups and upgrades.
 
+### Privileged tool approvals (fork)
+
+Use the dashboard's per-tool tags to mark tools `privileged`. Tag management and server configuration are trusted operator actions. Existing server and tool policies apply first. An authenticated call to a tagged tool then needs an approval from the same webhook, regardless of tool or server.
+
+Set these on the MCPHub container and keep `/app/data` on a persistent, writable volume. The approval store uses SQLite on a single MCPHub instance.
+
+| Variable | Purpose |
+| --- | --- |
+| `MCPHUB_APPROVAL_WEBHOOK_URL` | HTTPS URL of the approval workflow |
+| `MCPHUB_APPROVAL_SECRET` | Dedicated shared signing secret of at least 32 bytes |
+| `MCPHUB_APPROVAL_INCLUDE_ARGUMENTS` | Set to `true` to send small argument payloads with recognized secrets masked. By default only the argument names are sent. |
+
+The webhook receives a POST with the request ID and expiry, MCPHub's verified caller identity (including key or actor IDs when available), server, tool, route, group, and an opaque session identifier when the request has a live MCP session. Give each agent its own MCPHub credential if the workflow needs to distinguish them. Tagged calls using staged file references are blocked.
+
+Verify the request signature and sign the response using HMAC-SHA256 (lowercase hex in `X-MCPHub-Approval-Signature`). Prepend `mcphub-approval-request-v1\n` to the exact request body and `mcphub-approval-response-v1\n` to the exact response body, with a single newline in each prefix. Respond within four seconds with JSON shaped like `{"requestId":"<same ID>","decision":"pending"}`. Valid decisions are `pending`, `allow`, and `deny`. For human review, save the decision in the workflow by request ID and respond `pending` until it is ready. The client retries the same call within ten minutes, using the same credential, route, session (if applicable), and arguments. MCPHub consumes the approval before forwarding the call. An unavailable webhook, missing configuration, or invalid response blocks the call.
+
+GitHub Actions publishes public amd64 images to `ghcr.io/mattmusky/mcphub-approvals`. Branch pushes publish `sha-<full commit SHA>`, and the default branch also updates `latest`. The Docker host can pull these images without registry credentials.
+
 ### One-Click Deploy
 
 <a href="https://repocloud.io/details/MCPHub/"><img src="https://d16t0pc4846x52.cloudfront.net/deploylobe.svg" alt="Deploy on RepoCloud" height="42"></a>

@@ -2590,6 +2590,7 @@ const callToolWithReconnectInner = async (
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
   downstream?: Server,
+  approve?: (params: Parameters<Client['callTool']>[0]) => Promise<void>,
 ): Promise<any> => {
   // A lost response does not prove a side effect failed; replica failover never replays it.
   if (isReplicaMode()) maxRetries = 0;
@@ -2607,6 +2608,11 @@ const callToolWithReconnectInner = async (
     ...toolParams,
     arguments: withoutHiddenArguments(serverInfo, toolParams.name, toolParams.arguments),
   };
+  if (approve) {
+    await approve(toolParams);
+    // After consuming an approval, an upstream timeout has an unknown outcome.
+    maxRetries = 0;
+  }
 
   if (serverInfo.requestScoped || hasPersonalAuthentication(serverInfo.config)) {
     const ownedClient = client;
@@ -2823,6 +2829,7 @@ const callToolWithReconnect = async (
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
   downstream?: Server,
+  approve?: (params: Parameters<Client['callTool']>[0]) => Promise<void>,
 ): Promise<any> =>
   withServerLogContext(serverInfo.name, () =>
     dispatchStagingCall(
@@ -2837,6 +2844,7 @@ const callToolWithReconnect = async (
           isolated,
           extra,
           downstream,
+          approve,
         ),
       stagingAskUsername(extra),
     ),
