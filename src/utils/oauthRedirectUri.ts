@@ -4,8 +4,8 @@ export const DEFAULT_OAUTH_REDIRECT_URI = 'http://localhost:3000/oauth/callback'
 
 const isHttpProtocol = (protocol: string): boolean => protocol === 'http:' || protocol === 'https:';
 
-export const sanitizeRedirectUri = (input?: string): string | null => {
-  if (!input) {
+export const sanitizeRedirectUri = (input?: unknown): string | null => {
+  if (typeof input !== 'string') {
     return null;
   }
 
@@ -35,7 +35,7 @@ export const sanitizeRedirectUri = (input?: string): string | null => {
 };
 
 export const buildRedirectUriFromBase = (baseUrl?: string): string | null => {
-  if (!baseUrl) {
+  if (typeof baseUrl !== 'string') {
     return null;
   }
 
@@ -63,10 +63,12 @@ export const buildRedirectUriFromBase = (baseUrl?: string): string | null => {
 
 export const getConfiguredRedirectUris = (serverConfig: ServerConfig): string[] => {
   const explicitRedirectUri = sanitizeRedirectUri(serverConfig.oauth?.redirectUri);
-  const metadataRedirectUris =
-    serverConfig.oauth?.dynamicRegistration?.metadata?.redirect_uris
-      ?.map((uri) => sanitizeRedirectUri(uri))
-      .filter((uri): uri is string => Boolean(uri)) || [];
+  const rawMetadataRedirectUris = serverConfig.oauth?.dynamicRegistration?.metadata?.redirect_uris;
+  const metadataRedirectUris = Array.isArray(rawMetadataRedirectUris)
+    ? rawMetadataRedirectUris
+        .map((uri) => sanitizeRedirectUri(uri))
+        .filter((uri): uri is string => Boolean(uri))
+    : [];
 
   const redirectUris: string[] = [];
 

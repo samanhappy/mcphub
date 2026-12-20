@@ -58,6 +58,35 @@ describe('resolvePreferredRedirectUris', () => {
       base: systemBase,
       expected: [`${systemBase}/oauth/callback`],
     },
+    {
+      name: 'skips non-string metadata entries and preserves valid callbacks',
+      oauth: {
+        redirectUri: callback,
+        dynamicRegistration: {
+          metadata: {
+            redirect_uris: [
+              42 as unknown as string,
+              null as unknown as string,
+              'https://hub.example/oauth/callback',
+            ],
+          },
+        },
+      },
+      base: systemBase,
+      expected: [callback, 'https://hub.example/oauth/callback'],
+    },
+    {
+      name: 'skips non-string metadata entries when no explicit redirectUri is set',
+      oauth: {
+        dynamicRegistration: {
+          metadata: {
+            redirect_uris: [42 as unknown as string, 'https://hub.example/oauth/callback'],
+          },
+        },
+      },
+      base: systemBase,
+      expected: ['https://hub.example/oauth/callback'],
+    },
     { name: 'localhost fallback', expected: [DEFAULT_OAUTH_REDIRECT_URI] },
   ])('$name', ({ oauth, base, expected }) => {
     expect(resolvePreferredRedirectUris({ oauth }, base)).toEqual(expected);
@@ -75,6 +104,11 @@ describe('sanitizeRedirectUri', () => {
   it('rejects redirect URIs with fragments per RFC 6749 section 3.1.2', () => {
     expect(sanitizeRedirectUri('https://example.com/oauth/callback#frag')).toBeNull();
     expect(sanitizeRedirectUri('https://example.com/oauth/callback?next=/home#')).toBeNull();
+  });
+
+  it('returns null for non-string inputs without throwing', () => {
+    expect(sanitizeRedirectUri(42 as unknown as string)).toBeNull();
+    expect(sanitizeRedirectUri({} as unknown as string)).toBeNull();
   });
 
   it('trims surrounding whitespace on valid HTTP(S) redirect URIs', () => {
