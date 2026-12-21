@@ -5,7 +5,7 @@ import { json } from '../formats/metadata.js';
 
 export class InvalidGitPath extends Error {}
 
-export function buildGitMarketplace(snapshot: PluginSnapshot, header: string) {
+export function buildGitMarketplace(snapshot: PluginSnapshot, header: string | undefined) {
   // A Skill attachment must never supply Git metadata or change checkout behavior.
   for (const path of snapshot.skills.keys()) {
     if (
@@ -52,13 +52,18 @@ export function buildGitMarketplace(snapshot: PluginSnapshot, header: string) {
       ],
     }),
   );
+  const authInstructions = !header
+    ? 'Sign in with OAuth when prompted in Codex or use /mcp in Claude Code.'
+    : header.toLowerCase() === 'authorization'
+      ? 'Set MCPHUB_TOKEN to your own group key outside Git before starting Claude Code or Codex.'
+      : 'Set MCPHUB_TOKEN to your group key for Claude Code. For Codex, set MCPHUB_AUTH_HEADER to the full Bearer value.';
   files.set(
     'README.md',
     Buffer.from(`# ${catalog}
 
 Keep this repository private. All readers can access published Skills and Git history.
-Set MCPHUB_TOKEN to your own group key outside Git before starting Claude Code or Codex.
-${header.toLowerCase() === 'authorization' ? '' : 'For Codex with a custom header, set MCPHUB_AUTH_HEADER to the full Bearer value instead.\n'}
+${authInstructions}
+
 Add this repository as a marketplace and install ${name}@${catalog}.
 After the administrator publishes a new version, refresh the marketplace and update the plugin in your client.
 `),

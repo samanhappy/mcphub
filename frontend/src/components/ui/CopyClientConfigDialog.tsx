@@ -325,7 +325,11 @@ const CopyClientConfigDialog = ({ isOpen, onClose, target }: CopyClientConfigDia
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[12px]" style={{ color: 'var(--hub-ink-2)' }}>
                       {block.kind === 'marketplace'
-                        ? t('clientConfig.marketplace')
+                        ? t(
+                            market?.oauth
+                              ? 'clientConfig.marketplaceOAuth'
+                              : 'clientConfig.marketplace',
+                          )
                         : block.kind === 'install'
                           ? 'claude plugin install'
                           : t(

@@ -685,6 +685,7 @@
     "marketplaceUrl": "Укажіть доступну базову URL-адресу з HTTPS замість localhost.",
     "marketplaceAdmin": "Попросіть адміністратора змінити ці налаштування.",
     "marketplace": "Додайте ключ групи до ~/.claude/settings.json і задайте MCPHUB_TOKEN для MCP.",
+    "marketplaceOAuth": "Додайте ключ групи до ~/.claude/settings.json для завантаження. Для входу через OAuth використовуйте /mcp.",
     "title": "Копіювати конфігурацію MCP",
     "description": "Виберіть клієнт, щоб скопіювати готову конфігурацію для {{name}}.",
     "menuItem": "Копіювати конфігурацію MCP",

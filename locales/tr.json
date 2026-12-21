@@ -686,6 +686,7 @@
     "marketplaceUrl": "Temel URL olarak localhost dışında erişilebilir bir HTTPS adresi ayarlayın.",
     "marketplaceAdmin": "Bu ayarları güncellemek için yöneticinize başvurun.",
     "marketplace": "Grup anahtarıyla ~/.claude/settings.json dosyasına ekleyin ve MCP için MCPHUB_TOKEN ayarlayın.",
+    "marketplaceOAuth": "İndirmeler için grup anahtarını ~/.claude/settings.json dosyasına ekleyin. OAuth ile oturum açmak için /mcp kullanın.",
     "title": "MCP yapılandırmasını kopyala",
     "description": "{{name}} için doğrudan yapıştırılabilir yapılandırmayı kopyalamak üzere istemcinizi seçin.",
     "menuItem": "MCP yapılandırmasını kopyala",

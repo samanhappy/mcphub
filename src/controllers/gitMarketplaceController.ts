@@ -5,19 +5,15 @@ import {
   readTarget,
   validGroupId,
 } from '../services/plugins/gitTarget.js';
-import {
-  GitBranchExists,
-  GitConflict,
-  InvalidTarget,
-} from '../services/plugins/publishers/git.js';
+import { GitBranchExists, GitConflict, InvalidTarget } from '../services/plugins/publishers/git.js';
 import { UnsafeUrlError } from '../utils/ssrf.js';
+import { pluginTokenHeader } from '../services/plugins/auth.js';
 import type { Request, Response } from 'express';
 import { getGroupDao, getSystemConfigDao } from '../dao/DaoFactory.js';
 import { skillsAvailable } from '../services/hostedSkillCatalog.js';
 import { buildPluginArchive } from '../services/plugins/archive.js';
 import { buildGitMarketplace, InvalidGitPath } from '../services/plugins/distributions/git.js';
 import { buildPluginSnapshots, MarketplaceLimit } from '../services/plugins/snapshot.js';
-import { resolveBearerAuthHeaderName } from '../utils/bearerAuth.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { marketplaceBase, marketplacePluginName } from '../utils/marketplaceBase.js';
 
@@ -58,7 +54,7 @@ export const gitMarketplace = (action: Action) => async (req: Request, res: Resp
       )
     )
       return res.status(409).json({ success: false, code: 'pluginName' });
-    const files = buildGitMarketplace(snapshot, resolveBearerAuthHeaderName(config));
+    const files = buildGitMarketplace(snapshot, pluginTokenHeader(config));
     if (action === 'publish') return await update(action, files);
     return res.attachment('mcphub-' + snapshot.name + '.zip').send(buildPluginArchive(files).zip);
   } catch (error) {

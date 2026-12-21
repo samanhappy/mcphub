@@ -1,7 +1,7 @@
 import type { PluginSnapshot } from '../snapshot.js';
 import { json, pluginMetadata } from './metadata.js';
 
-export function buildClaudePlugin(snapshot: PluginSnapshot, header: string) {
+export function buildClaudePlugin(snapshot: PluginSnapshot, header: string | undefined) {
   const { name, mcpEndpoint, skills } = snapshot;
   const files = new Map(skills);
   files.set(
@@ -11,7 +11,7 @@ export function buildClaudePlugin(snapshot: PluginSnapshot, header: string) {
         [name]: {
           type: 'http',
           url: mcpEndpoint,
-          headers: { [header]: 'Bearer ${MCPHUB_TOKEN}' },
+          ...(header && { headers: { [header]: 'Bearer ${MCPHUB_TOKEN}' } }),
         },
       },
     }),
