@@ -176,6 +176,77 @@ it('distinguishes branchExists from stale revision conflicts and supports adoptE
   expect(stale.body).toEqual({ success: false, code: 'conflict' });
 });
 
+it('reuses the saved token when the repository URL is unchanged and token is omitted', async () => {
+  const admin = request.agent(app).set('X-Admin', 'yes');
+  const saved = await admin.put(route).send(input).expect(200);
+  const { revision } = saved.body.data;
+
+  await admin
+    .put(route)
+    .send({ ...input, username: 'bot-user', branch: 'plugins', revision, token: '' })
+    .expect(200);
+  expect(run).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      repository: input.repository,
+      branch: 'plugins',
+      username: 'bot-user',
+    }),
+    token,
+    undefined,
+    { proxy: 'server' },
+  );
+
+  const resaved = (await admin.get(route).expect(200)).body.data;
+  await admin
+    .put(route)
+    .send({ ...input, username: 'bot-user', branch: 'plugins', revision: resaved.revision, token: '   ' })
+    .expect(400);
+
+  run.mockResolvedValueOnce('d'.repeat(40));
+  const published = await admin
+    .post(route + '/publish')
+    .send({ revision: resaved.revision })
+    .expect(200);
+  expect(published.body.data.commit).toBe('d'.repeat(40));
+  expect(run).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      repository: input.repository,
+      branch: 'plugins',
+      username: 'bot-user',
+    }),
+    token,
+    expect.any(Map),
+    { proxy: 'server' },
+  );
+});
+
+it('returns specific error codes for missing base URL and disabled bearer auth', async () => {
+  const admin = request.agent(app).set('X-Admin', 'yes');
+  const saved = await admin.put(route).send(input).expect(200);
+  const { revision } = saved.body.data;
+
+  (getSystemConfigDao as jest.Mock).mockReturnValueOnce({
+    get: async () => ({ install: {} }),
+  });
+  const missingUrl = await admin
+    .post(route + '/publish')
+    .send({ revision })
+    .expect(503);
+  expect(missingUrl.body).toEqual({ success: false, code: 'marketplaceUrl' });
+
+  (getSystemConfigDao as jest.Mock).mockReturnValueOnce({
+    get: async () => ({
+      install: { baseUrl: 'https://hub.example' },
+      routing: { enableBearerAuth: false },
+    }),
+  });
+  const authDisabled = await admin
+    .post(route + '/publish')
+    .send({ revision })
+    .expect(503);
+  expect(authDisabled.body).toEqual({ success: false, code: 'bearerAuthDisabled' });
+});
+
 it('rejects path components even when the basename is a valid group UUID', async () => {
   await request(app)
     .get('/..%2F' + id)

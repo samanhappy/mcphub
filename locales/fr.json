@@ -665,7 +665,7 @@
   "clientConfig": {
     "marketplaceButton": "Catalogue de plugins",
     "gitBranch": "Branche",
-    "gitHint": "Utilisez un dépôt HTTPS privé et une nouvelle branche (ou autorisez le remplacement d’une branche existante). La lecture est vérifiée à chaque enregistrement. Saisissez un jeton avec droit d’écriture.",
+    "gitHint": "Utilisez un dépôt HTTPS privé et une nouvelle branche (ou autorisez le remplacement d’une branche existante). La lecture est vérifiée à l’enregistrement. Laissez le jeton vide pour le conserver pour le même dépôt ; saisissez un nouveau jeton d’écriture si vous changez de dépôt.",
     "gitAdoptExisting": "Autoriser le remplacement d’une branche distante existante (crée un nouveau commit sur le HEAD actuel ; les anciens fichiers sont retirés du nouvel arbre et l’historique Git est conservé).",
     "gitForget": "Supprimer les paramètres locaux et le jeton ?",
     "gitBranchExists": "Cette branche existe déjà sur le dépôt distant. Choisissez une nouvelle branche ou cochez « Autoriser le remplacement d’une branche distante existante ».",
@@ -751,7 +751,14 @@
         "label": "WorkBuddy",
         "hint": "WorkBuddy : Plugins > Serveurs MCP > Configurer MCP, ou ~/.workbuddy/mcp.json."
       }
-    }
+    },
+    "gitTokenSaved": "Enregistré — laissez vide pour le conserver",
+    "gitBranchLinked": "Lié au commit {{commit}} de la branche distante. Le remplacement ne s’applique que lors de la connexion à un nouveau dépôt ou une nouvelle branche.",
+    "gitMarketplaceUrl": "Configurez une URL de base HTTPS publique dans Paramètres → Installation (ou INSTALL_BASE_URL) avant de publier.",
+    "gitBearerAuthDisabled": "Activez l’authentification Bearer dans Paramètres → Accès et authentification avant de publier.",
+    "gitInvalidPath": "Une compétence contient un nom de fichier Git réservé (.git, .gitignore, .gitattributes ou .gitmodules).",
+    "gitLimitExceeded": "Les compétences publiées dépassent la limite de taille ou de nombre de fichiers du catalogue.",
+    "gitUnavailable": "La publication du catalogue Git n’est pas disponible dans ce mode serveur."
   },
   "pagination": {
     "rowsPerPage": "Lignes par page",
@@ -1680,7 +1687,8 @@
       "envOverridden": "MCPHUB_ADMIN_MCP détermine si le point de terminaison est activé ; modifiez la variable d'environnement pour le changer.",
       "hosted": "Le point de terminaison MCP d'administration n'est pas disponible en mode hébergé.",
       "saveFailed": "Échec de la mise à jour des paramètres du point de terminaison MCP d'administration"
-    }
+    },
+    "baseUrlInferredHint": "Non enregistré. Enregistrez une URL HTTPS publique explicite (ou définissez INSTALL_BASE_URL) pour OAuth et la publication du catalogue."
   },
   "mcpb": {
     "upload": "Télécharger",
