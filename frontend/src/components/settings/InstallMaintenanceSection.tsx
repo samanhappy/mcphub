@@ -32,6 +32,7 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
   const {
     installConfig,
     skillImportProxy,
+    gitMarketplaceProxy,
     allowUserSkillImport,
     initialLoading,
   } = useRuntimeSettings();
@@ -49,15 +50,18 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
 
   const remoteInstall = useMemo(() => {
     const customProxy = skillImportProxy !== 'direct' && skillImportProxy !== 'server';
+    const customGitProxy = gitMarketplaceProxy !== 'direct' && gitMarketplaceProxy !== 'server';
     return {
       baseUrl: installConfig.baseUrl || '',
       pythonIndexUrl: installConfig.pythonIndexUrl || '',
       npmRegistry: installConfig.npmRegistry || '',
       skillProxyMode: customProxy ? 'custom' : skillImportProxy || 'server',
       skillProxyAddress: customProxy ? skillImportProxy : '',
+      gitProxyMode: customGitProxy ? 'custom' : gitMarketplaceProxy || 'server',
+      gitProxyAddress: customGitProxy ? gitMarketplaceProxy : '',
       allowUserSkillImport,
     };
-  }, [installConfig, skillImportProxy, allowUserSkillImport]);
+  }, [installConfig, skillImportProxy, gitMarketplaceProxy, allowUserSkillImport]);
 
   const installDraft = useSettingsDraft(remoteInstall);
 
@@ -100,6 +104,7 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
       pythonIndexUrl: string;
       npmRegistry: string;
       skillImportProxy: string;
+      gitMarketplaceProxy: string;
       allowUserSkillImport: boolean;
     }> = {};
 
@@ -120,6 +125,15 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
         installDraft.values.skillProxyMode === 'custom'
           ? installDraft.values.skillProxyAddress.trim()
           : installDraft.values.skillProxyMode;
+    }
+    if (
+      'gitProxyMode' in installDraft.dirtyFields ||
+      'gitProxyAddress' in installDraft.dirtyFields
+    ) {
+      updates.gitMarketplaceProxy =
+        installDraft.values.gitProxyMode === 'custom'
+          ? installDraft.values.gitProxyAddress.trim()
+          : installDraft.values.gitProxyMode;
     }
     if ('allowUserSkillImport' in installDraft.dirtyFields) {
       updates.allowUserSkillImport = installDraft.values.allowUserSkillImport;
@@ -285,6 +299,37 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
                   type="url"
                   value={installDraft.values.skillProxyAddress}
                   onChange={(e) => installDraft.setField('skillProxyAddress', e.target.value)}
+                  placeholder="http://127.0.0.1:7890"
+                  className={`${settingsInputClass} mono`}
+                  disabled={installBusy}
+                />
+              )}
+            </div>
+          </SettingsRow>
+
+          <SettingsRow
+            htmlFor="install-git-proxy-mode"
+            label={t('clientConfig.gitProxySettings')}
+            description={t('clientConfig.gitProxyHelp')}
+          >
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <Select
+                id="install-git-proxy-mode"
+                className="w-full"
+                value={installDraft.values.gitProxyMode}
+                onChange={(nextValue) => installDraft.setField('gitProxyMode', nextValue)}
+                disabled={installBusy}
+                options={[
+                  { value: 'server', label: t('skills.proxyServer') },
+                  { value: 'direct', label: t('skills.proxyDirect') },
+                  { value: 'custom', label: t('skills.proxyCustom') },
+                ]}
+              />
+              {installDraft.values.gitProxyMode === 'custom' && (
+                <input
+                  type="url"
+                  value={installDraft.values.gitProxyAddress}
+                  onChange={(e) => installDraft.setField('gitProxyAddress', e.target.value)}
                   placeholder="http://127.0.0.1:7890"
                   className={`${settingsInputClass} mono`}
                   disabled={installBusy}

@@ -5,7 +5,11 @@ import {
   readTarget,
   validGroupId,
 } from '../services/plugins/gitTarget.js';
-import { GitConflict, InvalidTarget } from '../services/plugins/publishers/git.js';
+import {
+  GitBranchExists,
+  GitConflict,
+  InvalidTarget,
+} from '../services/plugins/publishers/git.js';
 import { UnsafeUrlError } from '../utils/ssrf.js';
 import type { Request, Response } from 'express';
 import { getGroupDao, getSystemConfigDao } from '../dao/DaoFactory.js';
@@ -59,6 +63,8 @@ export const gitMarketplace = (action: Action) => async (req: Request, res: Resp
     return res.attachment('mcphub-' + snapshot.name + '.zip').send(buildPluginArchive(files).zip);
   } catch (error) {
     // Never forward Git stderr or credentials.
+    if (error instanceof GitBranchExists)
+      return res.status(409).json({ success: false, code: 'branchExists' });
     if (error instanceof GitConflict)
       return res.status(409).json({ success: false, code: 'conflict' });
     if (error instanceof InvalidTarget || error instanceof UnsafeUrlError)
