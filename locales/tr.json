@@ -674,6 +674,8 @@
     "gitPublished": "Yayımlandı.",
     "gitExport": "Git pazarını dışa aktar (.zip)",
     "gitExportHint": "Özel bir depo kullanın. Tüm okuyucular grubun yayımlanmış becerilerine ve Git geçmişine erişebilir.",
+    "gitProxySettings": "Git pazarı vekil sunucusu",
+    "gitProxyHelp": "Özel Git eklenti pazarı işlemleri için geçerlidir. Sunucu vekili HTTPS_PROXY veya HTTP_PROXY kullanır ve NO_PROXY ayarını dikkate alır.",
     "gitExportError": "Git dışa aktarımı başarısız. Grubu ve beceri dosyası yollarını kontrol edin.",
     "pluginName": "Eklenti adı",
     "pluginNameHint": "Küçük harfler (a–z), rakamlar ve kelimeler arasında tek tire ile benzersiz bir ad seçin.",

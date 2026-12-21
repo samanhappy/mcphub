@@ -673,6 +673,8 @@
     "gitPublished": "Đã xuất bản.",
     "gitExport": "Xuất kho plugin Git (.zip)",
     "gitExportHint": "Dùng kho riêng tư chuyên dụng. Mọi người có quyền đọc đều xem được kỹ năng đã xuất bản của nhóm và lịch sử Git.",
+    "gitProxySettings": "Proxy kho plugin Git",
+    "gitProxyHelp": "Áp dụng cho các thao tác kho plugin Git riêng tư. Proxy máy chủ sử dụng HTTPS_PROXY hoặc HTTP_PROXY và tuân thủ NO_PROXY.",
     "gitExportError": "Xuất Git thất bại. Kiểm tra nhóm và đường dẫn tệp kỹ năng.",
     "pluginName": "Tên plugin",
     "pluginNameHint": "Chọn tên duy nhất gồm chữ thường a–z, số và dấu gạch nối giữa các từ.",

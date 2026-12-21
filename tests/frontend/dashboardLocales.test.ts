@@ -4,6 +4,7 @@ import { shippedLocales } from '../utils/shippedLocales';
 
 describe('dashboard locale strings', () => {
   const requiredKeys = {
+    clientConfig: ['gitProxySettings', 'gitProxyHelp'],
     'pages.dashboard': ['endpoints', 'endpointsHint'],
     settings: ['bearerKeyScopeFilter'],
     skills: [

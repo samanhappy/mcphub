@@ -1,4 +1,4 @@
-import { getGroupDao } from '../../dao/DaoFactory.js';
+import { getGroupDao, getSystemConfigDao } from '../../dao/DaoFactory.js';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { basename, join } from 'node:path';
@@ -83,7 +83,10 @@ export async function changeTarget(
       validateTarget(target);
       if (typeof token !== 'string' || !token || token.length > 4096 || /\s/.test(token))
         throw new InvalidTarget();
-      await runGitMarketplace(target, token);
+      const proxy =
+        (await getSystemConfigDao().get({ failClosed: true })).install?.gitMarketplaceProxy ??
+        'server';
+      await runGitMarketplace(target, token, undefined, { proxy });
       await beforeChange();
       const identity = binding(id, target);
       const encryptedValues = await encryptCredentialValues(
@@ -100,7 +103,10 @@ export async function changeTarget(
       updatedAt: '',
     });
     await beforeChange();
-    const commit = await runGitMarketplace(current, token, files);
+    const proxy =
+      (await getSystemConfigDao().get({ failClosed: true })).install?.gitMarketplaceProxy ??
+      'server';
+    const commit = await runGitMarketplace(current, token, files, { proxy });
     if (commit === current.commit) return publicTarget(current);
     return await store(id, { ...current, commit, revision: randomUUID() }, current.revision);
   } finally {

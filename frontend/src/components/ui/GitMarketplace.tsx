@@ -23,7 +23,8 @@ export function GitMarketplace({
   const path = '/groups/' + encodeURIComponent(groupId) + '/marketplace/git';
   const [target, setTarget] = useState<GitMarketplaceTarget | null>(null);
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -34,7 +35,7 @@ export function GitMarketplace({
       if (!active) return;
       if (result.success) setTarget(result.data);
       else setError('gitFailure');
-      setBusy(false);
+      setLoading(false);
     });
     return () => {
       active = false;
@@ -86,7 +87,7 @@ export function GitMarketplace({
           <button
             type="button"
             className="hub-btn sm"
-            disabled={busy}
+            disabled={loading || busy}
             onClick={() => {
               setEditing(true);
               setNotice('');
@@ -100,7 +101,7 @@ export function GitMarketplace({
           <button
             type="button"
             className="hub-btn sm primary"
-            disabled={busy || !ready}
+            disabled={loading || busy || !ready}
             onClick={() => change('publish')}
           >
             <Upload size={13} />
@@ -167,7 +168,7 @@ export function GitMarketplace({
               <button
                 className="hub-btn sm danger"
                 type="button"
-                disabled={busy}
+                disabled={loading || busy}
                 onClick={() => (confirm ? change('delete') : setConfirm(true))}
               >
                 {confirm ? t('clientConfig.gitForget') : t('common.remove')}
@@ -176,7 +177,7 @@ export function GitMarketplace({
             <button
               type="button"
               className="hub-btn sm ml-auto"
-              disabled={busy}
+              disabled={loading || busy}
               onClick={() => {
                 setEditing(false);
                 setConfirm(false);
@@ -185,7 +186,7 @@ export function GitMarketplace({
             >
               {t('common.cancel')}
             </button>
-            <button type="submit" className="hub-btn sm primary" disabled={busy}>
+            <button type="submit" className="hub-btn sm primary" disabled={loading || busy}>
               {t('common.save')}
             </button>
           </div>
@@ -202,7 +203,7 @@ export function GitMarketplace({
           {children}
         </>
       )}
-      {busy && <p role="status">{t('common.loading')}</p>}
+      {loading && <p role="status">{t('common.loading')}</p>}
       {notice && <p role="status">{t('clientConfig.' + notice)}</p>}
       {error && (
         <p role="alert" className="text-red-600">

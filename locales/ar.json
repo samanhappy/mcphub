@@ -683,6 +683,8 @@
     "gitPublished": "تم النشر.",
     "gitExport": "تصدير سوق Git (.zip)",
     "gitExportHint": "استخدم مستودعًا خاصًا مخصصًا. يمكن لجميع القراء الاطلاع على مهارات المجموعة المنشورة وسجل Git.",
+    "gitProxySettings": "وكيل سوق Git",
+    "gitProxyHelp": "ينطبق على عمليات سوق إضافات Git الخاص. يستخدم وكيل الخادم HTTPS_PROXY أو HTTP_PROXY ويحترم NO_PROXY.",
     "gitExportError": "تعذر تصدير Git. تحقق من المجموعة ومسارات ملفات المهارات.",
     "pluginName": "اسم الإضافة",
     "pluginNameHint": "اختر اسمًا فريدًا بأحرف صغيرة (a–z) وأرقام وشرطة واحدة بين الكلمات.",

@@ -675,6 +675,8 @@
     "gitPublished": "发布成功。",
     "gitExport": "导出 Git 插件市场 (.zip)",
     "gitExportHint": "请使用独立的私有仓库。所有仓库读者都能查看此分组已发布的技能和 Git 历史。",
+    "gitProxySettings": "Git 市场代理",
+    "gitProxyHelp": "适用于私有 Git 插件市场同步与发布。复用服务器代理时使用 HTTPS_PROXY 或 HTTP_PROXY，并遵循 NO_PROXY。",
     "gitExportError": "Git 导出失败，请检查分组和技能文件路径。",
     "pluginName": "插件名称",
     "pluginNameHint": "名称须唯一，请使用小写英文字母、数字，单词间可用单个连字符。",
