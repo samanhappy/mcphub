@@ -58,6 +58,7 @@ import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
 import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
+import { pluginTokenHeader } from '../services/plugins/auth.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import {
   getBearerKeyDao,
@@ -585,6 +586,7 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
               systemConfig: {
                 install: {
                   baseUrl: systemConfigForResponse.install?.baseUrl,
+                  marketplaceOAuth: pluginTokenHeader(systemConfig) === undefined,
                   allowUserSkillImport:
                     systemConfigForResponse.install?.allowUserSkillImport === true,
                 },

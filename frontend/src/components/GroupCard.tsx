@@ -466,10 +466,9 @@ const GroupCard = ({
                     baseUrl,
                     groupId: group.id,
                     header: routingConfig.bearerAuthHeaderName,
-                    oauth: usesMarketplaceOAuth(
-                      routingConfig.bearerAuthHeaderName,
-                      oauthServerConfig,
-                    ),
+                    oauth:
+                      installConfig?.marketplaceOAuth ??
+                      usesMarketplaceOAuth(routingConfig.bearerAuthHeaderName, oauthServerConfig),
                     bearerEnabled: routingConfig.enableBearerAuth,
                   },
                 })

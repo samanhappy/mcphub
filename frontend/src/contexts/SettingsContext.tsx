@@ -385,6 +385,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       if (data.success && data.data?.systemConfig?.install) {
         const install = data.data.systemConfig.install;
         setInstallConfig({
+          marketplaceOAuth: install.marketplaceOAuth,
           pythonIndexUrl: install.pythonIndexUrl || '',
           npmRegistry: install.npmRegistry || '',
           baseUrl: install.baseUrl || 'http://localhost:3000',
@@ -499,7 +500,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
             requireState: oauth.requireState ?? defaultOauthConfig.requireState,
             allowedScopes,
             dynamicRegistration: {
-              enabled: oauth.dynamicRegistration?.enabled ?? defaultDynamic.enabled,
+              enabled: oauth.dynamicRegistration?.enabled ?? false,
               allowedGrantTypes: dynamicAllowedGrantTypes,
               requiresAuthentication:
                 oauth.dynamicRegistration?.requiresAuthentication ??
