@@ -6,8 +6,10 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { GitMarketplaceTarget } from '../../../types/gitMarketplace.js';
 import { assertSafeUrl } from '../../../utils/ssrf.js';
+import { resolveProxyUrlForTarget } from '../../proxy.js';
 
 export class GitConflict extends Error {}
+export class GitBranchExists extends Error {}
 export class InvalidTarget extends Error {}
 
 export function validateTarget({ repository, branch, username }: GitMarketplaceTarget) {
@@ -32,20 +34,38 @@ export function validateTarget({ repository, branch, username }: GitMarketplaceT
 const exec = promisify(execFile);
 export type GitCommand = (...args: string[]) => Promise<string>;
 
-// Only create a new branch or advance the exact commit we last published.
-// Never check out files supplied by the remote.
+export interface PublishTreeOptions {
+  adoptExisting?: boolean;
+}
+
+// Create a new branch, optionally adopt an existing remote branch HEAD, or advance
+// the exact commit we last published. Never check out files supplied by the remote.
 export async function publishTree(
   git: GitCommand,
   target: GitMarketplaceTarget,
   dir: string,
   files?: ReadonlyMap<string, Buffer>,
+  options?: PublishTreeOptions,
 ) {
   const ref = 'refs/heads/' + target.branch;
   const previous = target.commit ?? '';
   await git('init', '--quiet', '--template=');
   const head = await git('ls-remote', '--refs', 'origin', ref);
-  if (head !== (previous ? previous + '\t' + ref : '')) throw new GitConflict();
-  if (!files) return previous;
+  if (!previous) {
+    if (head) {
+      if (!files && options?.adoptExisting) {
+        const suffix = '\t' + ref;
+        const commit = head.endsWith(suffix) ? head.slice(0, -suffix.length) : '';
+        if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new GitConflict();
+        return commit;
+      }
+      throw new GitBranchExists();
+    }
+    if (!files) return '';
+  } else {
+    if (head !== previous + '\t' + ref) throw new GitConflict();
+    if (!files) return previous;
+  }
   for (const [path, bytes] of files) {
     const file = join(dir, path);
     await mkdir(dirname(file), { recursive: true });
@@ -69,21 +89,30 @@ export async function publishTree(
   return commit;
 }
 
+export interface RunGitMarketplaceOptions extends PublishTreeOptions {
+  proxy?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
 export async function runGitMarketplace(
   target: GitMarketplaceTarget,
   token: string,
   files?: ReadonlyMap<string, Buffer>,
+  options?: RunGitMarketplaceOptions,
 ) {
   validateTarget(target);
   const url = new URL(target.repository);
+  const proxyUrl = resolveProxyUrlForTarget(url, options?.proxy ?? 'direct', options?.env ?? process.env);
   let address = url.hostname;
-  await assertSafeUrl(url.href, {
-    lookup: async (host) => {
-      const ips = (await lookup(host, { all: true })).map((r) => r.address);
-      address = ips[0];
-      return ips;
-    },
-  });
+  if (!proxyUrl) {
+    await assertSafeUrl(url.href, {
+      lookup: async (host) => {
+        const ips = (await lookup(host, { all: true })).map((r) => r.address);
+        address = ips[0];
+        return ips;
+      },
+    });
+  }
   const dir = await mkdtemp(join(tmpdir(), 'mcphub-git-'));
   try {
     const env: NodeJS.ProcessEnv = {
@@ -99,20 +128,24 @@ export async function runGitMarketplace(
       (
         await exec('git', args, { cwd: dir, env, timeout: 60000, maxBuffer: 1024 * 1024 })
       ).stdout.trim();
-    if (!(await git('help', '--config')).includes('http.curloptResolve'))
+    if (!proxyUrl && !(await git('help', '--config')).includes('http.curloptResolve'))
       throw new Error('Git must support http.curloptResolve');
     // Keep credentials out of argv, Git config files, and repository URLs.
-    const config = {
+    const config: Record<string, string> = {
       'user.name': 'MCPHub',
       'user.email': 'mcphub@localhost',
       'remote.origin.url': url.href,
       'http.followRedirects': 'false',
-      'http.curloptResolve':
-        url.hostname +
-        ':' +
-        (url.port || '443') +
-        ':' +
-        (address.includes(':') ? '[' + address + ']' : address),
+      ...(proxyUrl
+        ? { 'http.proxy': proxyUrl }
+        : {
+            'http.curloptResolve':
+              url.hostname +
+              ':' +
+              (url.port || '443') +
+              ':' +
+              (address.includes(':') ? '[' + address + ']' : address),
+          }),
       'http.extraHeader':
         'Authorization: Basic ' + Buffer.from(target.username + ':' + token).toString('base64'),
     };
@@ -121,7 +154,7 @@ export async function runGitMarketplace(
       env['GIT_CONFIG_KEY_' + i] = key;
       env['GIT_CONFIG_VALUE_' + i] = value;
     });
-    return await publishTree(git, target, dir, files);
+    return await publishTree(git, target, dir, files, options);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

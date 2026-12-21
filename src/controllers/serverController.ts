@@ -2890,6 +2890,15 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
       return;
     }
+    const rawGitMarketplaceProxy: unknown = install?.gitMarketplaceProxy;
+    const gitMarketplaceProxy: unknown =
+      typeof rawGitMarketplaceProxy === 'string'
+        ? rawGitMarketplaceProxy.trim()
+        : rawGitMarketplaceProxy;
+    if (gitMarketplaceProxy !== undefined && !isSkillImportProxy(gitMarketplaceProxy)) {
+      res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
+      return;
+    }
     const rawOidcLogoutRedirect: unknown = auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl;
     const oidcLogoutRedirect =
       typeof rawOidcLogoutRedirect === 'string' ? rawOidcLogoutRedirect.trim() : undefined;
@@ -2964,6 +2973,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof install.npmRegistry === 'string' ||
         typeof install.baseUrl === 'string' ||
         skillImportProxy !== undefined ||
+        gitMarketplaceProxy !== undefined ||
         typeof allowUserSkillImport === 'boolean');
 
     const hasSmartRoutingUpdate =
@@ -3310,6 +3320,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.install.baseUrl = install.baseUrl;
       }
       if (skillImportProxy !== undefined) systemConfig.install.skillImportProxy = skillImportProxy;
+      if (gitMarketplaceProxy !== undefined) {
+        systemConfig.install.gitMarketplaceProxy = gitMarketplaceProxy;
+      }
       if (typeof allowUserSkillImport === 'boolean') {
         systemConfig.install.allowUserSkillImport = allowUserSkillImport;
       }

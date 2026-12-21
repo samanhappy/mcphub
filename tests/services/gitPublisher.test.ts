@@ -3,12 +3,14 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  GitBranchExists,
   GitConflict,
   InvalidTarget,
   publishTree,
   runGitMarketplace,
   validateTarget,
 } from '../../src/services/plugins/publishers/git.js';
+import { resolveProxyUrlForTarget } from '../../src/services/proxy.js';
 import { UnsafeUrlError } from '../../src/utils/ssrf.js';
 
 const target = {
@@ -34,6 +36,30 @@ it('rejects ambiguous destinations and unsafe refs before invoking Git', async (
   await expect(
     runGitMarketplace({ ...target, repository: 'https://127.0.0.1/team/plugins.git' }, 'fixture'),
   ).rejects.toThrow(UnsafeUrlError);
+  await expect(
+    runGitMarketplace(target, 'fixture', undefined, { proxy: 'file:///tmp/proxy' }),
+  ).rejects.toThrow('Invalid proxy configuration');
+});
+
+it('resolves proxy selection for Git marketplace targets', () => {
+  const url = new URL(target.repository);
+  const env = {
+    HTTPS_PROXY: 'http://proxy.internal:8080',
+    HTTP_PROXY: 'http://http-proxy.internal:8080',
+  };
+  expect(resolveProxyUrlForTarget(url, 'direct', env)).toBeUndefined();
+  expect(resolveProxyUrlForTarget(url, 'server', env)).toBe('http://proxy.internal:8080');
+  expect(resolveProxyUrlForTarget(url, 'server', { ...env, https_proxy: 'http://lower:3128' })).toBe(
+    'http://lower:3128',
+  );
+  expect(resolveProxyUrlForTarget(url, 'server', { HTTP_PROXY: env.HTTP_PROXY })).toBe(
+    'http://http-proxy.internal:8080',
+  );
+  expect(resolveProxyUrlForTarget(url, 'server', { ...env, NO_PROXY: 'github.com' })).toBeUndefined();
+  expect(resolveProxyUrlForTarget(url, 'http://127.0.0.1:7890', env)).toBe('http://127.0.0.1:7890');
+  expect(() => resolveProxyUrlForTarget(url, 'socks5://127.0.0.1:1080', env)).toThrow(
+    'Invalid proxy configuration',
+  );
 });
 
 it('pushes only a new or unchanged managed branch and removes withdrawn files', async () => {
@@ -70,7 +96,7 @@ it('pushes only a new or unchanged managed branch and removes withdrawn files', 
     run(remote, 'init', '--bare', '--template=');
     const first = await publish();
     expect(run(remote, 'show', 'main:skills/old')).toBe('fixture');
-    await expect(publish()).rejects.toThrow(GitConflict);
+    await expect(publish()).rejects.toThrow(GitBranchExists);
     expect(await publish(first)).toBe(first);
     files.delete('skills/old');
     const second = await publish(first);
@@ -80,6 +106,35 @@ it('pushes only a new or unchanged managed branch and removes withdrawn files', 
     );
     await expect(publish(first)).rejects.toThrow(GitConflict);
     expect(run(remote, 'rev-parse', 'main')).toBe(second);
+
+    // Adopting an existing branch records its HEAD commit without rewriting history.
+    const adoptDir = mkdtempSync(join(root, 'work-'));
+    const runAdopt = async (...args: string[]) => run(adoptDir, ...args);
+    await expect(publishTree(runAdopt, target, adoptDir)).rejects.toThrow(GitBranchExists);
+    const adopted = await publishTree(runAdopt, target, adoptDir, undefined, {
+      adoptExisting: true,
+    });
+    expect(adopted).toBe(second);
+    const rejectDir = mkdtempSync(join(root, 'work-'));
+    await expect(
+      publishTree(
+        async (...args) => run(rejectDir, ...args),
+        target,
+        rejectDir,
+        files,
+        { adoptExisting: true },
+      ),
+    ).rejects.toThrow(GitBranchExists);
+    const nextFiles = new Map([['.agents/plugins/marketplace.json', Buffer.from('{"v":2}')]]);
+    const publishDir = mkdtempSync(join(root, 'work-'));
+    const third = await publishTree(
+      async (...args) => run(publishDir, ...args),
+      { ...target, commit: adopted },
+      publishDir,
+      nextFiles,
+    );
+    expect(run(remote, 'rev-parse', 'main^')).toBe(second);
+    expect(run(remote, 'rev-parse', 'main')).toBe(third);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

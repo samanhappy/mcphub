@@ -308,6 +308,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [normalizeToolNames, setNormalizeToolNames] = useState(false);
   const [nameSeparator, setNameSeparator] = useState<string>('-');
   const [skillImportProxy, setSkillImportProxy] = useState('server');
+  const [gitMarketplaceProxy, setGitMarketplaceProxy] = useState('server');
   const [allowUserSkillImport, setAllowUserSkillImport] = useState(false);
   const [enableSessionRebuild, setEnableSessionRebuild] = useState<boolean>(false);
   const [fakeIpExceptions, setFakeIpExceptions] = useState<FakeIpException[]>([]);
@@ -516,6 +517,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setAllowedCidrs(data.data?.systemConfig?.network?.allowedCidrs ?? []);
         setNormalizeToolNames(data.data?.systemConfig?.normalizeToolNames === true);
         setSkillImportProxy(data.data?.systemConfig?.install?.skillImportProxy ?? 'server');
+        setGitMarketplaceProxy(data.data?.systemConfig?.install?.gitMarketplaceProxy ?? 'server');
         setAllowUserSkillImport(data.data?.systemConfig?.install?.allowUserSkillImport === true);
       }
       if (data.success && data.data?.systemConfig?.nameSeparator !== undefined) {
@@ -632,7 +634,11 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const updateInstallConfigBatch = useCallback(
     async (
       updates: Partial<
-        InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }
+        InstallConfig & {
+          skillImportProxy?: string;
+          gitMarketplaceProxy?: string;
+          allowUserSkillImport?: boolean;
+        }
       >,
     ) =>
       runSystemConfigUpdate(
@@ -641,6 +647,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         () => {
           const {
             skillImportProxy: nextProxy,
+            gitMarketplaceProxy: nextGitProxy,
             allowUserSkillImport: nextAllowImport,
             ...installFields
           } = updates;
@@ -649,6 +656,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           }
           if (nextProxy !== undefined) {
             setSkillImportProxy(nextProxy);
+          }
+          if (nextGitProxy !== undefined) {
+            setGitMarketplaceProxy(nextGitProxy);
           }
           if (nextAllowImport !== undefined) {
             setAllowUserSkillImport(nextAllowImport);
@@ -1045,6 +1055,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      gitMarketplaceProxy,
       allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,
@@ -1068,6 +1079,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      gitMarketplaceProxy,
       allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,

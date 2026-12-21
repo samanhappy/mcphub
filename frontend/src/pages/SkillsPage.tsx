@@ -680,7 +680,7 @@ function SkillManager() {
             {t('common.search')}
           </button>
         </form>
-        {searching && (
+        {searching && !results && (
           <p className="hub-sub" role="status">
             {t('app.loading')}
           </p>
