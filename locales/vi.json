@@ -664,8 +664,10 @@
   "clientConfig": {
     "marketplaceButton": "Kho plugin",
     "gitBranch": "Nhánh",
-    "gitHint": "Dùng kho HTTPS riêng tư và nhánh mới. Khi lưu sẽ kiểm tra quyền đọc. Nhập mã có quyền ghi mỗi lần lưu.",
+    "gitHint": "Dùng kho HTTPS riêng tư và nhánh mới (hoặc cho phép thay thế nhánh đã có). Khi lưu sẽ kiểm tra quyền đọc. Nhập mã có quyền ghi mỗi lần lưu.",
+    "gitAdoptExisting": "Cho phép thay thế nhánh từ xa đã tồn tại (tạo commit mới trên HEAD hiện tại; các tệp cũ sẽ bị xóa khỏi cây mới nhưng lịch sử Git được giữ nguyên).",
     "gitForget": "Xóa cấu hình và mã cục bộ?",
+    "gitBranchExists": "Nhánh này đã tồn tại trên kho từ xa. Hãy chọn nhánh mới hoặc đánh dấu «Cho phép thay thế nhánh từ xa đã tồn tại».",
     "gitConflict": "Nhánh hoặc cấu hình đã thay đổi. Mở lại và kiểm tra nhánh.",
     "gitInvalid": "Kiểm tra URL HTTPS, nhánh, tên người dùng và mã.",
     "gitFailure": "Kiểm tra Git, quyền truy cập kho và thông tin đăng nhập.",

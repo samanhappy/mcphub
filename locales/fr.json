@@ -665,8 +665,10 @@
   "clientConfig": {
     "marketplaceButton": "Catalogue de plugins",
     "gitBranch": "Branche",
-    "gitHint": "Utilisez un dépôt HTTPS privé et une nouvelle branche. La lecture est vérifiée à chaque enregistrement. Saisissez un jeton avec droit d’écriture.",
+    "gitHint": "Utilisez un dépôt HTTPS privé et une nouvelle branche (ou autorisez le remplacement d’une branche existante). La lecture est vérifiée à chaque enregistrement. Saisissez un jeton avec droit d’écriture.",
+    "gitAdoptExisting": "Autoriser le remplacement d’une branche distante existante (crée un nouveau commit sur le HEAD actuel ; les anciens fichiers sont retirés du nouvel arbre et l’historique Git est conservé).",
     "gitForget": "Supprimer les paramètres locaux et le jeton ?",
+    "gitBranchExists": "Cette branche existe déjà sur le dépôt distant. Choisissez une nouvelle branche ou cochez « Autoriser le remplacement d’une branche distante existante ».",
     "gitConflict": "Branche ou paramètres modifiés. Rouvrez et vérifiez la branche.",
     "gitInvalid": "Vérifiez l’URL HTTPS, la branche, le nom et le jeton.",
     "gitFailure": "Vérifiez Git, l’accès au dépôt et les identifiants.",

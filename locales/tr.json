@@ -665,8 +665,10 @@
   "clientConfig": {
     "marketplaceButton": "Eklenti pazarı",
     "gitBranch": "Dal",
-    "gitHint": "Özel HTTPS deposu ve yeni dal kullanın. Kayıt sırasında okuma izni denetlenir. Her kayıtta yazma yetkili belirteci girin.",
+    "gitHint": "Özel HTTPS deposu ve yeni dal kullanın (veya mevcut dalı değiştirmeye izin verin). Kayıt sırasında okuma izni denetlenir. Her kayıtta yazma yetkili belirteci girin.",
+    "gitAdoptExisting": "Mevcut uzak dalı değiştirmeye izin ver (geçerli HEAD üzerine yeni bir commit oluşturur; önceki dosyalar yeni ağaçtan kaldırılır, Git geçmişi korunur).",
     "gitForget": "Yerel ayarlar ve belirteç kaldırılsın mı?",
+    "gitBranchExists": "Bu dal uzak depoda zaten var. Yeni bir dal seçin veya «Mevcut uzak dalı değiştirmeye izin ver» seçeneğini işaretleyin.",
     "gitConflict": "Dal veya ayarlar değişti. Yeniden açıp dalı kontrol edin.",
     "gitInvalid": "HTTPS adresini, dalı, kullanıcı adını ve belirteci kontrol edin.",
     "gitFailure": "Git, erişim ve kimlik bilgilerini kontrol edin.",
