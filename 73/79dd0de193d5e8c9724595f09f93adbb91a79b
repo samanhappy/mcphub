@@ -1,0 +1,20 @@
+src/services/hostedSkillCatalog.ts
+  h_18676a549cd52a 236
+tests/integration/hosted-skills-delivery.test.ts
+  h_18676a549cd52a 427-428,430,441,464-468,474,479
+tests/integration/hosted-skills-ownership.test.ts
+  h_18676a549cd52a 343
+tests/integration/hosted-skills.test.ts
+  h_18676a549cd52a 471,990
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7379dd0de193d5e8c9724595f09f93adbb91a79b",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
