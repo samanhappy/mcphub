@@ -1551,6 +1551,26 @@ button.hub-btn.primary.is-loading::after {
   }
 }
 
+@container (max-width: 980px) {
+  .hub-server-card-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .hub-server-card-row > :first-child {
+    flex-basis: 100%;
+  }
+
+  .hub-server-card-status-cell,
+  .hub-server-card-visibility {
+    width: auto;
+  }
+
+  .hub-server-card-row > :last-child {
+    margin-left: auto;
+  }
+}
+
 .hub-server-card-transport-cell {
   flex-direction: column;
   align-items: flex-start;

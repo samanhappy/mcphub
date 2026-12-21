@@ -66,7 +66,7 @@ const UsersPage: React.FC = () => {
 
   return (
     <div>
-      <div className="flex items-end justify-between gap-4 mb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
         <div>
           <h1 className="hub-h1">{t('pages.users.title')}</h1>
           <p className="hub-sub">
@@ -82,7 +82,7 @@ const UsersPage: React.FC = () => {
             )}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             className="hub-btn"
             onClick={() => {

@@ -216,7 +216,7 @@ const ServersPage: React.FC = () => {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-end justify-between gap-4 mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="hub-h1">{t('pages.servers.title')}</h1>
           <p className="hub-sub">
@@ -231,7 +231,7 @@ const ServersPage: React.FC = () => {
             {t('common.inactive') || 'issues'}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="hub-btn" onClick={() => navigate('/market')}>
             <Plus size={13} /> {t('nav.market')}
           </button>
@@ -285,7 +285,7 @@ const ServersPage: React.FC = () => {
       {/* Toolbar */}
       <div className="flex items-center gap-2 mb-4 flex-wrap">
         <div
-          className="hub-card flex items-center"
+          className="hub-card flex flex-wrap items-center"
           style={{ padding: 2, borderRadius: 7, background: 'var(--hub-surface)' }}
         >
           {(
@@ -375,7 +375,7 @@ const ServersPage: React.FC = () => {
         </div>
       ) : (
         <>
-          <div className="flex flex-col">
+          <div className="@container flex flex-col">
             {visibleServers.map((server) => (
               <ServerCard
                 key={server.name}
@@ -395,7 +395,7 @@ const ServersPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex items-center mt-4 text-[12px]" style={{ color: 'var(--hub-ink-3)' }}>
+          <div className="flex flex-col items-center gap-2 mt-4 text-[12px] sm:flex-row" style={{ color: 'var(--hub-ink-3)' }}>
             <div className="flex-[2]">
               {t('common.showing', {
                 start: (clientPagination.page - 1) * clientPagination.limit + 1,
