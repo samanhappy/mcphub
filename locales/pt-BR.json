@@ -651,7 +651,7 @@
   "clientConfig": {
     "marketplaceButton": "Marketplace",
     "gitBranch": "Branch",
-    "gitHint": "Use um repositório HTTPS privado e uma nova branch (ou permita substituir uma branch existente). Ao salvar, a leitura é verificada. Informe um token de escrita a cada vez.",
+    "gitHint": "Use um repositório HTTPS privado e uma nova branch (ou permita substituir uma branch existente). Ao salvar, a leitura é verificada. Deixe o token em branco para mantê-lo no mesmo repositório; informe um novo token de escrita ao trocar de repositório.",
     "gitAdoptExisting": "Permitir substituir uma branch remota existente (cria um novo commit sobre o HEAD atual; os arquivos anteriores são removidos da nova árvore e o histórico do Git é mantido).",
     "gitForget": "Remover configurações locais e token?",
     "gitBranchExists": "Esta branch já existe no remoto. Escolha uma nova branch ou marque «Permitir substituir uma branch remota existente».",
@@ -737,7 +737,14 @@
         "label": "WorkBuddy",
         "hint": "No WorkBuddy, acesse Plugins > MCP Servers > Configure MCP ou use ~/.workbuddy/mcp.json."
       }
-    }
+    },
+    "gitTokenSaved": "Salvo — deixe em branco para manter",
+    "gitBranchLinked": "Vinculado ao commit {{commit}} da branch remota. Substituir uma branch existente só se aplica ao conectar um novo repositório ou branch.",
+    "gitMarketplaceUrl": "Configure uma URL base HTTPS pública em Configurações → Instalação (ou INSTALL_BASE_URL) antes de publicar.",
+    "gitBearerAuthDisabled": "Ative a autenticação Bearer em Configurações → Acesso e autenticação antes de publicar.",
+    "gitInvalidPath": "Uma habilidade contém um nome de arquivo Git reservado (.git, .gitignore, .gitattributes ou .gitmodules).",
+    "gitLimitExceeded": "As habilidades publicadas excedem o limite de tamanho ou de arquivos do marketplace.",
+    "gitUnavailable": "A publicação do marketplace Git não está disponível neste modo do servidor."
   },
   "pagination": {
     "rowsPerPage": "Linhas por página",
@@ -1664,7 +1671,8 @@
       "envOverridden": "MCPHUB_ADMIN_MCP define se o endpoint está ativado; altere a variável de ambiente para mudar isso.",
       "hosted": "O endpoint MCP de administração não está disponível no modo hospedado.",
       "saveFailed": "Falha ao atualizar as configurações do endpoint MCP de administração"
-    }
+    },
+    "baseUrlInferredHint": "Ainda não salvo. Salve uma URL HTTPS pública explícita (ou defina INSTALL_BASE_URL) para OAuth e publicação no marketplace."
   },
   "mcpb": {
     "upload": "Enviar",

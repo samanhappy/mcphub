@@ -49,6 +49,7 @@ export interface InstallConfig {
   pythonIndexUrl: string;
   npmRegistry: string;
   baseUrl: string;
+  baseUrlConfigured?: boolean;
 }
 
 export interface SmartRoutingCodeModeConfig {

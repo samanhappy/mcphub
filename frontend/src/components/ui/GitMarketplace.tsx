@@ -10,6 +10,18 @@ interface Result {
   code?: string;
 }
 
+const ERROR_KEYS: Record<string, string> = {
+  pluginName: 'pluginNameHint',
+  branchExists: 'gitBranchExists',
+  conflict: 'gitConflict',
+  invalid: 'gitInvalid',
+  marketplaceUrl: 'gitMarketplaceUrl',
+  bearerAuthDisabled: 'gitBearerAuthDisabled',
+  invalidGitPath: 'gitInvalidPath',
+  limitExceeded: 'gitLimitExceeded',
+  unavailable: 'gitUnavailable',
+};
+
 export function GitMarketplace({
   groupId,
   ready,
@@ -28,6 +40,12 @@ export function GitMarketplace({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [draftRepository, setDraftRepository] = useState('');
+  const [draftBranch, setDraftBranch] = useState('main');
+  const sameRepository = Boolean(target && draftRepository === target.repository);
+  const branchLinked = Boolean(
+    sameRepository && target?.commit && draftBranch === target.branch,
+  );
 
   useEffect(() => {
     let active = true;
@@ -63,17 +81,7 @@ export function GitMarketplace({
     setBusy(false);
     setConfirm(false);
     if (!result.success) {
-      setError(
-        result.code === 'pluginName'
-          ? 'pluginNameHint'
-          : result.code === 'branchExists'
-            ? 'gitBranchExists'
-            : result.code === 'conflict'
-              ? 'gitConflict'
-              : result.code === 'invalid'
-                ? 'gitInvalid'
-                : 'gitFailure',
-      );
+      setError((result.code && ERROR_KEYS[result.code]) || 'gitFailure');
       return;
     }
     setTarget(result.data);
@@ -95,6 +103,8 @@ export function GitMarketplace({
             className="hub-btn sm"
             disabled={loading || busy}
             onClick={() => {
+              setDraftRepository(target?.repository ?? '');
+              setDraftBranch(target?.branch ?? 'main');
               setEditing(true);
               setNotice('');
               setError('');
@@ -133,7 +143,8 @@ export function GitMarketplace({
               required
               autoComplete="off"
               placeholder="https://github.com/org/plugins.git"
-              defaultValue={target?.repository}
+              value={draftRepository}
+              onChange={(event) => setDraftRepository(event.target.value)}
             />
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -144,7 +155,8 @@ export function GitMarketplace({
                 name="branch"
                 required
                 autoComplete="off"
-                defaultValue={target?.branch ?? 'main'}
+                value={draftBranch}
+                onChange={(event) => setDraftBranch(event.target.value)}
               />
             </label>
             <label>
@@ -164,14 +176,21 @@ export function GitMarketplace({
                 name="token"
                 type="password"
                 autoComplete="new-password"
-                required
+                placeholder={sameRepository ? t('clientConfig.gitTokenSaved') : undefined}
+                required={!sameRepository}
               />
             </label>
           </div>
-          <label className="flex items-start gap-2 text-[var(--hub-ink-2)]">
-            <input type="checkbox" name="adoptExisting" className="mt-0.5" />
-            <span>{t('clientConfig.gitAdoptExisting')}</span>
-          </label>
+          {branchLinked && target?.commit ? (
+            <p className="text-[var(--hub-ink-2)]">
+              {t('clientConfig.gitBranchLinked', { commit: target.commit.slice(0, 8) })}
+            </p>
+          ) : (
+            <label className="flex items-start gap-2 text-[var(--hub-ink-2)]">
+              <input type="checkbox" name="adoptExisting" className="mt-0.5" />
+              <span>{t('clientConfig.gitAdoptExisting')}</span>
+            </label>
+          )}
           <p className="text-[var(--hub-ink-3)]">{t('clientConfig.gitHint')}</p>
           <div className="flex flex-wrap gap-2">
             {target && (

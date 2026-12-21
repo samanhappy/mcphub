@@ -664,7 +664,7 @@
   "clientConfig": {
     "marketplaceButton": "Marketplace",
     "gitBranch": "Branch",
-    "gitHint": "Use a private HTTPS repository and a new branch (or enable replacing an existing branch). Saving checks read access. Enter a write token each time you save.",
+    "gitHint": "Use a private HTTPS repository and a new branch (or enable replacing an existing branch). Saving checks read access. Leave the token blank to keep it for the same repository; enter a new write token when changing repositories.",
     "gitAdoptExisting": "Allow replacing an existing remote branch (creates a new commit on top of its current HEAD; existing files are removed from the new tree, history is preserved).",
     "gitForget": "Remove local settings and token?",
     "gitBranchExists": "This branch already exists on the remote. Choose a new branch or check \"Allow replacing an existing remote branch\".",
@@ -750,7 +750,14 @@
         "label": "WorkBuddy",
         "hint": "WorkBuddy: Plugins > MCP Servers > Configure MCP, or ~/.workbuddy/mcp.json."
       }
-    }
+    },
+    "gitTokenSaved": "Saved — leave blank to keep",
+    "gitBranchLinked": "Linked to remote branch commit {{commit}}. Replacing an existing branch only applies when connecting to a new repository or branch.",
+    "gitMarketplaceUrl": "Configure a public HTTPS Base URL in Settings → Installation (or INSTALL_BASE_URL) before publishing.",
+    "gitBearerAuthDisabled": "Enable Bearer Auth in Settings → Access & Auth before publishing.",
+    "gitInvalidPath": "A Skill contains a reserved Git filename (.git, .gitignore, .gitattributes, or .gitmodules).",
+    "gitLimitExceeded": "Published Skills exceed the marketplace size or file count limit.",
+    "gitUnavailable": "Git marketplace publishing is unavailable in this server mode."
   },
   "pagination": {
     "rowsPerPage": "Rows per page",
@@ -1676,7 +1683,8 @@
       "envOverridden": "MCPHUB_ADMIN_MCP sets whether the endpoint is enabled; change the environment variable to change it.",
       "hosted": "The admin MCP endpoint is not available in hosted mode.",
       "saveFailed": "Failed to update the admin MCP endpoint settings"
-    }
+    },
+    "baseUrlInferredHint": "Not saved yet. Save an explicit public HTTPS URL (or set INSTALL_BASE_URL) for OAuth and marketplace publishing."
   },
   "mcpb": {
     "upload": "Upload",

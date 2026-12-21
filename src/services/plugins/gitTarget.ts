@@ -72,21 +72,32 @@ export async function changeTarget(
     }
     if (action === 'save') {
       const { repository = '', branch = '', username = '', token, adoptExisting } = input;
-      const same = current && repository === current.repository && branch === current.branch;
+      const sameRepository = Boolean(current && repository === current.repository);
+      const same = sameRepository && branch === current!.branch;
       const target = {
         repository,
         branch,
         username,
         revision: randomUUID(),
-        commit: same ? current.commit : undefined,
+        commit: same ? current!.commit : undefined,
       };
       validateTarget(target);
-      if (typeof token !== 'string' || !token || token.length > 4096 || /\s/.test(token))
+      let effectiveToken: string;
+      if ((token === undefined || token === '') && sameRepository && current) {
+        ({ token: effectiveToken } = await decryptCredentialValues({
+          ...binding(id, current),
+          encryptedValues: current.encryptedValues,
+          updatedAt: '',
+        }));
+      } else if (typeof token !== 'string' || !token || token.length > 4096 || /\s/.test(token)) {
         throw new InvalidTarget();
+      } else {
+        effectiveToken = token;
+      }
       const proxy =
         (await getSystemConfigDao().get({ failClosed: true })).install?.gitMarketplaceProxy ??
         'server';
-      const commit = await runGitMarketplace(target, token, undefined, {
+      const commit = await runGitMarketplace(target, effectiveToken, undefined, {
         proxy,
         ...(adoptExisting === true ? { adoptExisting: true } : {}),
       });
@@ -99,7 +110,7 @@ export async function changeTarget(
       const encryptedValues = await encryptCredentialValues(
         identity.serverName,
         identity.username,
-        { token },
+        { token: effectiveToken },
       );
       return await store(id, { ...savedTarget, encryptedValues }, input.revision);
     }

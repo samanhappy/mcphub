@@ -356,6 +356,7 @@ export interface SystemConfig {
     pythonIndexUrl?: string; // Python package repository URL (UV_DEFAULT_INDEX)
     npmRegistry?: string; // NPM registry URL (npm_config_registry)
     baseUrl?: string; // Base URL for group card copy operations
+    baseUrlConfigured?: boolean; // Response only: true when baseUrl comes from settings or INSTALL_BASE_URL
   };
   smartRouting?: SmartRoutingConfig;
   toolResultCompression?: ToolResultCompressionConfig;

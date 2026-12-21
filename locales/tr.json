@@ -665,7 +665,7 @@
   "clientConfig": {
     "marketplaceButton": "Eklenti pazarı",
     "gitBranch": "Dal",
-    "gitHint": "Özel HTTPS deposu ve yeni dal kullanın (veya mevcut dalı değiştirmeye izin verin). Kayıt sırasında okuma izni denetlenir. Her kayıtta yazma yetkili belirteci girin.",
+    "gitHint": "Özel HTTPS deposu ve yeni dal kullanın (veya mevcut dalı değiştirmeye izin verin). Kayıt sırasında okuma izni denetlenir. Aynı depo için belirteci korumak üzere boş bırakın; depo değiştirirken yeni yazma belirteci girin.",
     "gitAdoptExisting": "Mevcut uzak dalı değiştirmeye izin ver (geçerli HEAD üzerine yeni bir commit oluşturur; önceki dosyalar yeni ağaçtan kaldırılır, Git geçmişi korunur).",
     "gitForget": "Yerel ayarlar ve belirteç kaldırılsın mı?",
     "gitBranchExists": "Bu dal uzak depoda zaten var. Yeni bir dal seçin veya «Mevcut uzak dalı değiştirmeye izin ver» seçeneğini işaretleyin.",
@@ -751,7 +751,14 @@
         "label": "WorkBuddy",
         "hint": "WorkBuddy: Eklentiler > MCP Sunucuları > MCP Yapılandır veya ~/.workbuddy/mcp.json."
       }
-    }
+    },
+    "gitTokenSaved": "Kaydedildi — korumak için boş bırakın",
+    "gitBranchLinked": "Uzak daldaki {{commit}} commit’ine bağlı. Mevcut dalı değiştirme yalnızca yeni bir depo veya dala bağlanırken geçerlidir.",
+    "gitMarketplaceUrl": "Yayınlamadan önce Ayarlar → Kurulum bölümünde herkese açık bir HTTPS Temel URL’si yapılandırın (veya INSTALL_BASE_URL ayarlayın).",
+    "gitBearerAuthDisabled": "Yayınlamadan önce Ayarlar → Erişim ve Kimlik Doğrulama bölümünde Bearer kimlik doğrulamasını etkinleştirin.",
+    "gitInvalidPath": "Bir yetenek ayrılmış bir Git dosya adı içeriyor (.git, .gitignore, .gitattributes veya .gitmodules).",
+    "gitLimitExceeded": "Yayınlanan yetenekler pazar yeri boyut veya dosya sayısı sınırını aşıyor.",
+    "gitUnavailable": "Bu sunucu modunda Git pazar yeri yayınlama kullanılamıyor."
   },
   "pagination": {
     "rowsPerPage": "Sayfa başına satır",
@@ -1674,7 +1681,8 @@
       "envOverridden": "Uç noktanın etkin olup olmadığını MCPHUB_ADMIN_MCP belirler; değiştirmek için ortam değişkenini güncelleyin.",
       "hosted": "Yönetici MCP uç noktası barındırılan modda kullanılamaz.",
       "saveFailed": "Yönetici MCP uç noktası ayarları güncellenemedi"
-    }
+    },
+    "baseUrlInferredHint": "Henüz kaydedilmedi. OAuth ve pazar yeri yayınlama için açık bir HTTPS URL kaydedin (veya INSTALL_BASE_URL ayarlayın)."
   },
   "mcpb": {
     "upload": "Yükle",

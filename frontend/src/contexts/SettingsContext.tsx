@@ -388,6 +388,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           pythonIndexUrl: install.pythonIndexUrl || '',
           npmRegistry: install.npmRegistry || '',
           baseUrl: install.baseUrl || 'http://localhost:3000',
+          baseUrlConfigured: install.baseUrlConfigured,
         });
       }
       if (data.success && data.data?.systemConfig?.smartRouting) {
@@ -652,7 +653,13 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
             ...installFields
           } = updates;
           if (Object.keys(installFields).length > 0) {
-            setInstallConfig((prev) => ({ ...prev, ...installFields }));
+            setInstallConfig((prev) => ({
+              ...prev,
+              ...installFields,
+              ...(installFields.baseUrl !== undefined
+                ? { baseUrlConfigured: Boolean(installFields.baseUrl.trim()) }
+                : {}),
+            }));
           }
           if (nextProxy !== undefined) {
             setSkillImportProxy(nextProxy);

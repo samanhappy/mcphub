@@ -233,7 +233,7 @@ export function buildSkillSnapshot(
       owner: owner.trim() || 'admin',
       visibility: 'private',
       source,
-      enabled: false,
+      enabled: true,
       global: false,
       groupIds: [],
       version: sha256(JSON.stringify(metadata.map(({ path, digest }) => [path, digest]))),
