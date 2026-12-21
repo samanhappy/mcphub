@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  GitBranchExists,
   GitConflict,
   InvalidTarget,
   publishTree,
@@ -95,7 +96,7 @@ it('pushes only a new or unchanged managed branch and removes withdrawn files', 
     run(remote, 'init', '--bare', '--template=');
     const first = await publish();
     expect(run(remote, 'show', 'main:skills/old')).toBe('fixture');
-    await expect(publish()).rejects.toThrow(GitConflict);
+    await expect(publish()).rejects.toThrow(GitBranchExists);
     expect(await publish(first)).toBe(first);
     files.delete('skills/old');
     const second = await publish(first);
@@ -105,6 +106,35 @@ it('pushes only a new or unchanged managed branch and removes withdrawn files', 
     );
     await expect(publish(first)).rejects.toThrow(GitConflict);
     expect(run(remote, 'rev-parse', 'main')).toBe(second);
+
+    // Adopting an existing branch records its HEAD commit without rewriting history.
+    const adoptDir = mkdtempSync(join(root, 'work-'));
+    const runAdopt = async (...args: string[]) => run(adoptDir, ...args);
+    await expect(publishTree(runAdopt, target, adoptDir)).rejects.toThrow(GitBranchExists);
+    const adopted = await publishTree(runAdopt, target, adoptDir, undefined, {
+      adoptExisting: true,
+    });
+    expect(adopted).toBe(second);
+    const rejectDir = mkdtempSync(join(root, 'work-'));
+    await expect(
+      publishTree(
+        async (...args) => run(rejectDir, ...args),
+        target,
+        rejectDir,
+        files,
+        { adoptExisting: true },
+      ),
+    ).rejects.toThrow(GitBranchExists);
+    const nextFiles = new Map([['.agents/plugins/marketplace.json', Buffer.from('{"v":2}')]]);
+    const publishDir = mkdtempSync(join(root, 'work-'));
+    const third = await publishTree(
+      async (...args) => run(publishDir, ...args),
+      { ...target, commit: adopted },
+      publishDir,
+      nextFiles,
+    );
+    expect(run(remote, 'rev-parse', 'main^')).toBe(second);
+    expect(run(remote, 'rev-parse', 'main')).toBe(third);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

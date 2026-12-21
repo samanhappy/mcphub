@@ -9,6 +9,7 @@ import { assertSafeUrl } from '../../../utils/ssrf.js';
 import { resolveProxyUrlForTarget } from '../../proxy.js';
 
 export class GitConflict extends Error {}
+export class GitBranchExists extends Error {}
 export class InvalidTarget extends Error {}
 
 export function validateTarget({ repository, branch, username }: GitMarketplaceTarget) {
@@ -33,20 +34,38 @@ export function validateTarget({ repository, branch, username }: GitMarketplaceT
 const exec = promisify(execFile);
 export type GitCommand = (...args: string[]) => Promise<string>;
 
-// Only create a new branch or advance the exact commit we last published.
-// Never check out files supplied by the remote.
+export interface PublishTreeOptions {
+  adoptExisting?: boolean;
+}
+
+// Create a new branch, optionally adopt an existing remote branch HEAD, or advance
+// the exact commit we last published. Never check out files supplied by the remote.
 export async function publishTree(
   git: GitCommand,
   target: GitMarketplaceTarget,
   dir: string,
   files?: ReadonlyMap<string, Buffer>,
+  options?: PublishTreeOptions,
 ) {
   const ref = 'refs/heads/' + target.branch;
   const previous = target.commit ?? '';
   await git('init', '--quiet', '--template=');
   const head = await git('ls-remote', '--refs', 'origin', ref);
-  if (head !== (previous ? previous + '\t' + ref : '')) throw new GitConflict();
-  if (!files) return previous;
+  if (!previous) {
+    if (head) {
+      if (!files && options?.adoptExisting) {
+        const suffix = '\t' + ref;
+        const commit = head.endsWith(suffix) ? head.slice(0, -suffix.length) : '';
+        if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new GitConflict();
+        return commit;
+      }
+      throw new GitBranchExists();
+    }
+    if (!files) return '';
+  } else {
+    if (head !== previous + '\t' + ref) throw new GitConflict();
+    if (!files) return previous;
+  }
   for (const [path, bytes] of files) {
     const file = join(dir, path);
     await mkdir(dirname(file), { recursive: true });
@@ -70,7 +89,7 @@ export async function publishTree(
   return commit;
 }
 
-export interface RunGitMarketplaceOptions {
+export interface RunGitMarketplaceOptions extends PublishTreeOptions {
   proxy?: string;
   env?: NodeJS.ProcessEnv;
 }
@@ -135,7 +154,7 @@ export async function runGitMarketplace(
       env['GIT_CONFIG_KEY_' + i] = key;
       env['GIT_CONFIG_VALUE_' + i] = value;
     });
-    return await publishTree(git, target, dir, files);
+    return await publishTree(git, target, dir, files, options);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

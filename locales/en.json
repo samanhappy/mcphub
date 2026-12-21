@@ -664,8 +664,10 @@
   "clientConfig": {
     "marketplaceButton": "Marketplace",
     "gitBranch": "Branch",
-    "gitHint": "Use a private HTTPS repository and a new branch. Saving checks read access. Enter a write token each time you save.",
+    "gitHint": "Use a private HTTPS repository and a new branch (or enable replacing an existing branch). Saving checks read access. Enter a write token each time you save.",
+    "gitAdoptExisting": "Allow replacing an existing remote branch (creates a new commit on top of its current HEAD; existing files are removed from the new tree, history is preserved).",
     "gitForget": "Remove local settings and token?",
+    "gitBranchExists": "This branch already exists on the remote. Choose a new branch or check \"Allow replacing an existing remote branch\".",
     "gitConflict": "Remote branch or settings changed. Reopen the dialog and check the branch.",
     "gitInvalid": "Check the HTTPS URL, branch, username and token.",
     "gitFailure": "Check Git, repository access and credentials.",

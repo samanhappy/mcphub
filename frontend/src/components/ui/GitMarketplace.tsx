@@ -49,7 +49,11 @@ export function GitMarketplace({
     const revision = target?.revision;
     const result =
       action instanceof FormData
-        ? await apiPut<Result>(path, { ...Object.fromEntries(action), revision })
+        ? await apiPut<Result>(path, {
+            ...Object.fromEntries(action),
+            adoptExisting: action.get('adoptExisting') === 'on',
+            revision,
+          })
         : action === 'publish'
           ? await apiPost<Result>(path + '/publish', { revision })
           : await apiDelete<Result>(path, {
@@ -62,11 +66,13 @@ export function GitMarketplace({
       setError(
         result.code === 'pluginName'
           ? 'pluginNameHint'
-          : result.code === 'conflict'
-            ? 'gitConflict'
-            : result.code === 'invalid'
-              ? 'gitInvalid'
-              : 'gitFailure',
+          : result.code === 'branchExists'
+            ? 'gitBranchExists'
+            : result.code === 'conflict'
+              ? 'gitConflict'
+              : result.code === 'invalid'
+                ? 'gitInvalid'
+                : 'gitFailure',
       );
       return;
     }
@@ -162,6 +168,10 @@ export function GitMarketplace({
               />
             </label>
           </div>
+          <label className="flex items-start gap-2 text-[var(--hub-ink-2)]">
+            <input type="checkbox" name="adoptExisting" className="mt-0.5" />
+            <span>{t('clientConfig.gitAdoptExisting')}</span>
+          </label>
           <p className="text-[var(--hub-ink-3)]">{t('clientConfig.gitHint')}</p>
           <div className="flex flex-wrap gap-2">
             {target && (

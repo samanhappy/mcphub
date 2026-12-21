@@ -8,7 +8,7 @@ import express from 'express';
 import request from 'supertest';
 import { gitMarketplace } from '../../src/controllers/gitMarketplaceController.js';
 import { requireAdminMiddleware } from '../../src/utils/requireAdmin.js';
-import { runGitMarketplace } from '../../src/services/plugins/publishers/git.js';
+import { GitBranchExists, runGitMarketplace } from '../../src/services/plugins/publishers/git.js';
 import { getGroupDao, getSystemConfigDao } from '../../src/dao/DaoFactory.js';
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
@@ -146,6 +146,34 @@ it('leaves the target and remote unchanged when auditing fails', async () => {
     .post(route + '/publish')
     .send({ revision })
     .expect(200);
+});
+
+it('distinguishes branchExists from stale revision conflicts and supports adoptExisting', async () => {
+  const admin = request.agent(app).set('X-Admin', 'yes');
+  run.mockRejectedValueOnce(new GitBranchExists());
+  const conflict = await admin.put(route).send(input).expect(409);
+  expect(conflict.body).toEqual({ success: false, code: 'branchExists' });
+  expect((await admin.get(route)).body.data).toBeNull();
+
+  const existingCommit = 'c'.repeat(40);
+  run.mockResolvedValueOnce(existingCommit);
+  const adopted = await admin
+    .put(route)
+    .send({ ...input, adoptExisting: true })
+    .expect(200);
+  expect(run).toHaveBeenLastCalledWith(
+    expect.objectContaining({ repository: input.repository, branch: input.branch }),
+    token,
+    undefined,
+    { proxy: 'server', adoptExisting: true },
+  );
+  expect(adopted.body.data.commit).toBe(existingCommit);
+
+  const stale = await admin
+    .post(route + '/publish')
+    .send({ revision: 'stale' })
+    .expect(409);
+  expect(stale.body).toEqual({ success: false, code: 'conflict' });
 });
 
 it('rejects path components even when the basename is a valid group UUID', async () => {
