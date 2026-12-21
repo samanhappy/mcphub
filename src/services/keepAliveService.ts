@@ -85,6 +85,7 @@ export const setupClientKeepAlive = async (
   let isChecking = false;
 
   const isHealthCheckCurrent = (activeClient: NonNullable<ServerInfo['client']>): boolean =>
+    serverInfo.keepAliveIntervalId === intervalId &&
     serverInfo.client === activeClient &&
     serverInfo.enabled !== false &&
     serverInfo.status !== 'connecting' &&
@@ -152,9 +153,8 @@ export const setupClientKeepAlive = async (
     }
   };
 
-  serverInfo.keepAliveIntervalId = setInterval(async () => {
-    await checkRemoteHealth();
-  }, interval);
+  const intervalId = setInterval(checkRemoteHealth, interval);
+  serverInfo.keepAliveIntervalId = intervalId;
 
   logger.log('Keep-alive enabled for server', {
     serverName: serverInfo.name,
