@@ -1,0 +1,42 @@
+locales/ar.json
+  s_dce779cf5b22af::t_404780d93135a8 2011,2018
+locales/en.json
+  s_dce779cf5b22af::t_1cc09755f3bed1 1989,1996
+locales/es.json
+  s_dce779cf5b22af::t_af0df0dc0cc452 1992,1999
+locales/fr.json
+  s_dce779cf5b22af::t_430f36e433c0d5 1992,1999
+locales/pt-BR.json
+  s_dce779cf5b22af::t_708ad070bc681f 1978,1985
+locales/ru.json
+  s_dce779cf5b22af::t_08c3196366b8d0 1807,1814
+locales/tr.json
+  s_dce779cf5b22af::t_f60c38832a67e4 1986,1993
+locales/uk.json
+  s_dce779cf5b22af::t_ac83ee409cf5a7 1995,2002
+locales/vi.json
+  s_dce779cf5b22af::t_84c2dece70ec13 1986,1993
+locales/zh.json
+  s_dce779cf5b22af::t_eabd2a80c0bbaa 1988,1995
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8934615ba0535b75f4133105cce88f6fa22eb03",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
