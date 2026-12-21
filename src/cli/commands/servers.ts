@@ -190,6 +190,9 @@ function collectRepeated(argv: string[], flag: string, allValuedFlags: string[])
   const out: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === '--') {
+      break;
+    }
     if (arg === flag) {
       const v = argv[i + 1];
       if (v !== undefined) {
