@@ -1,0 +1,30 @@
+frontend/src/index.css
+  s_b01f54e17f52e5::t_013a81c091126d 1554-1573
+frontend/src/pages/ServersPage.tsx
+  s_b01f54e17f52e5::t_013a81c091126d 219,234,288,378,398
+frontend/src/pages/UsersPage.tsx
+  s_b01f54e17f52e5::t_013a81c091126d 69,85
+frontend/src/components/layout/Content.tsx
+  s_b01f54e17f52e5::t_ddc9b122f1fbe3 9
+  s_b01f54e17f52e5::t_7fd7c5101827f6 10-12
+frontend/src/pages/Dashboard.tsx
+  s_b01f54e17f52e5::t_40f4d79ac5554e 195,204
+  s_b01f54e17f52e5::t_ef7cf4557269ba 41,129,238,240
+  s_b01f54e17f52e5::t_cc3b0593bbb86a 254,268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a6738afddfc1c772825f34a84b669da244df52f",
+  "prompts": {},
+  "sessions": {
+    "s_b01f54e17f52e5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29769-67a4-7f90-84ff-00b873b741e1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
