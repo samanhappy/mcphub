@@ -1,0 +1,69 @@
+src/services/plugins/formats/codex.ts
+  s_e6809da41ceb90::t_7dcc795fc01131 4,8-10
+src/services/plugins/formats/claude.ts
+  s_e6809da41ceb90::t_7dcc795fc01131 4,14
+src/services/plugins/distributions/git.ts
+  s_e6809da41ceb90::t_7dcc795fc01131 8,66
+  s_e6809da41ceb90::t_152ca1747b2c51 55-59,65
+src/services/plugins/distributions/claudeHttp.ts
+  s_e6809da41ceb90::t_7dcc795fc01131 20
+src/utils/marketplaceBase.ts
+  s_e6809da41ceb90::t_7dcc795fc01131 1-4,8-9,11,13-14,16-17
+  s_e6809da41ceb90::t_fe6b77f59c9919 5-7,10,12,15
+docs/features/skills.mdx
+  s_e6809da41ceb90::t_589d03dc5020ff 87,120
+docs/vi/features/skills.mdx
+  s_e6809da41ceb90::t_21809835ab162b 68,83
+docs/zh/features/skills.mdx
+  s_e6809da41ceb90::t_3c6c42c19020f7 87,106
+frontend/src/components/GroupCard.tsx
+  s_e6809da41ceb90::t_d44b59a4dc3fc5 28,100,469-472
+frontend/src/components/ui/CopyClientConfigDialog.tsx
+  s_e6809da41ceb90::t_3791d3a6ad0cf9 328-332
+frontend/src/utils/mcpClientSnippets.ts
+  s_e6809da41ceb90::t_0e5d0eb0d88087 117
+locales/ar.json
+  s_e6809da41ceb90::t_132870e8c1daab 698
+locales/en.json
+  s_e6809da41ceb90::t_e5ca8fee8d43d6 688
+locales/es.json
+  s_e6809da41ceb90::t_bb234969e78d89 688
+locales/fr.json
+  s_e6809da41ceb90::t_ee2e70c1b5348a 689
+locales/pt-BR.json
+  s_e6809da41ceb90::t_c55ec29666929d 675
+locales/ru.json
+  s_e6809da41ceb90::t_ec2f4e6e885916 1589
+locales/tr.json
+  s_e6809da41ceb90::t_cc6707a0fec6db 689
+locales/uk.json
+  s_e6809da41ceb90::t_3f6a1eb7625f07 688
+locales/vi.json
+  s_e6809da41ceb90::t_e82387082f9c0a 688
+locales/zh.json
+  s_e6809da41ceb90::t_5e2a1489b8d3b4 690
+src/controllers/claudeMarketplaceController.ts
+  s_e6809da41ceb90::t_b4acecaf5aef77 2,9,56
+src/controllers/gitMarketplaceController.ts
+  s_e6809da41ceb90::t_50f53179466fb8 8,10,57
+src/services/plugins/auth.ts
+  s_e6809da41ceb90::t_9972b45b106250 1-11
+tests/integration/claude-marketplace.test.ts
+  s_e6809da41ceb90::t_a06dc7b9b46c88 52,222-226,329-373,375-379,386-388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d59afee539342ab037c1b936499feff1e1a9d369",
+  "prompts": {},
+  "sessions": {
+    "s_e6809da41ceb90": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296bb-62ab-7cf0-a0d2-f252e6cbb846",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
