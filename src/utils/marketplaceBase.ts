@@ -1,3 +1,20 @@
+// Generated plugins have no pre-registered client or registration credentials.
+export function usesMarketplaceOAuth(
+  header: string,
+  oauth: {
+    enabled?: boolean;
+    dynamicRegistration?: { enabled?: boolean; requiresAuthentication?: boolean };
+  },
+) {
+  const registration = oauth.dynamicRegistration;
+  return (
+    header.trim().toLowerCase() === 'authorization' &&
+    oauth.enabled === true &&
+    registration?.enabled === true &&
+    !registration.requiresAuthentication
+  );
+}
+
 export function marketplaceBase(raw?: string) {
   if (!raw || /[?#$]/.test(raw)) return;
   let url: URL;

@@ -49,6 +49,7 @@ const group: IGroup = {
   servers: ['upstream-secret'],
 };
 const config = {
+  oauthServer: { enabled: false },
   install: { baseUrl: 'https://hub.example/hub/' },
   routing: { enableBearerAuth: true },
 };
@@ -218,7 +219,11 @@ it('only publishes public groups for a scoped system key and honors custom heade
   key.kind = 'system';
   key.allowedGroups = [id, other];
   (getSystemConfigDao as jest.Mock).mockReturnValue({
-    get: async () => ({ ...config, routing: { bearerAuthHeaderName: 'X-Hub' } }),
+    get: async () => ({
+      ...config,
+      oauthServer: { enabled: true, dynamicRegistration: { enabled: true } },
+      routing: { bearerAuthHeaderName: 'X-Hub' },
+    }),
   });
   await get().expect(401);
   const { body } = await request(app)
@@ -321,15 +326,70 @@ it('rejects Git control files and disabled bearer authentication', async () => {
   await downloadGit().expect(503);
 });
 
-it('uses an environment variable for the full custom header in Codex', async () => {
+it.each([
+  { dynamicRegistration: { enabled: true } },
+  { enabled: true, dynamicRegistration: { enabled: true } },
+])('discovers OAuth for Git and Claude HTTP with config %j', async (oauthServer) => {
+  const previous = (await get().expect(200)).body.plugins[0];
   (getSystemConfigDao as jest.Mock).mockReturnValue({
-    get: async () => ({ ...config, routing: { bearerAuthHeaderName: 'X-Hub' } }),
+    get: async () => ({ ...config, oauthServer }),
+  });
+  const expected = {
+    mcpServers: { 'team-a': { type: 'http', url: 'https://hub.example/hub/mcp/' + id } },
+  };
+  const git = new AdmZip((await downloadGit().expect(200)).body);
+  for (const client of ['codex', 'claude']) {
+    expect(JSON.parse(git.readAsText('plugins/' + client + '/team-a/.mcp.json'))).toEqual(expected);
+  }
+  expect(git.readAsText('README.md')).toContain('OAuth');
+  expect(git.readAsText('README.md')).not.toContain('MCPHUB_TOKEN');
+  expect(
+    JSON.parse(git.readAsText('.agents/plugins/marketplace.json')).plugins[0].policy.authentication,
+  ).toBe('ON_INSTALL');
+  await request(app).get(index).expect(401);
+  const [plugin] = (await get().expect(200)).body.plugins;
+  expect(plugin.version).not.toBe(previous.version);
+  const url = new URL(plugin.source.url).pathname;
+  await request(app).get(url).expect(401);
+  const archive = new AdmZip((await get(url).responseType('blob').expect(200)).body);
+  expect(JSON.parse(archive.readAsText('.mcp.json'))).toEqual(expected);
+});
+
+it.each([
+  undefined,
+  { enabled: true },
+  { enabled: true, dynamicRegistration: {} },
+  { enabled: true, dynamicRegistration: { enabled: false } },
+  { enabled: true, dynamicRegistration: { enabled: true, requiresAuthentication: true } },
+])('keeps token auth when public registration is unavailable: %j', async (oauthServer) => {
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({ ...config, oauthServer }),
+  });
+  const zip = new AdmZip((await downloadGit().expect(200)).body);
+  expect(zip.readAsText('plugins/codex/team-a/.mcp.json')).toContain('MCPHUB_TOKEN');
+  expect(zip.readAsText('plugins/claude/team-a/.mcp.json')).toContain('MCPHUB_TOKEN');
+  const [plugin] = (await get().expect(200)).body.plugins;
+  const url = new URL(plugin.source.url).pathname;
+  const archive = new AdmZip((await get(url).responseType('blob').expect(200)).body);
+  expect(archive.readAsText('.mcp.json')).toContain('MCPHUB_TOKEN');
+});
+
+it('preserves custom headers for both clients even with OAuth enabled', async () => {
+  (getSystemConfigDao as jest.Mock).mockReturnValue({
+    get: async () => ({
+      ...config,
+      oauthServer: { enabled: true, dynamicRegistration: { enabled: true } },
+      routing: { bearerAuthHeaderName: 'X-Hub' },
+    }),
   });
   const zip = new AdmZip((await downloadGit().expect(200)).body);
   const name = 'team-a';
   const server = JSON.parse(zip.readAsText('plugins/codex/' + name + '/.mcp.json')).mcpServers[
     name
   ];
+  expect(
+    JSON.parse(zip.readAsText('plugins/claude/team-a/.mcp.json')).mcpServers[name].headers,
+  ).toEqual({ 'X-Hub': 'Bearer ${MCPHUB_TOKEN}' });
   expect(server.env_http_headers).toEqual({ 'X-Hub': 'MCPHUB_AUTH_HEADER' });
   expect(server.bearer_token_env_var).toBeUndefined();
 });

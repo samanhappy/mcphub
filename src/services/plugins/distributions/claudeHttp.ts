@@ -17,7 +17,7 @@ export { marketplaceBase } from '../../../utils/marketplaceBase.js';
 export function buildMarketplace(
   groups: IGroup[],
   base: string,
-  header: string,
+  header: string | undefined,
   download?: string,
 ) {
   const plugins = [];

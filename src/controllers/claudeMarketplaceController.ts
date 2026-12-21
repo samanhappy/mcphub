@@ -1,11 +1,12 @@
 import { conflictingPluginNames, marketplacePluginName } from '../utils/marketplaceBase.js';
+import { pluginTokenHeader } from '../services/plugins/auth.js';
 import type { Request, Response } from 'express';
 import { getBearerKeyDao, getGroupDao, getSystemConfigDao, getUserDao } from '../dao/DaoFactory.js';
 import { buildMarketplace, marketplaceBase } from '../services/plugins/distributions/claudeHttp.js';
 import { MarketplaceLimit } from '../services/plugins/snapshot.js';
 import { skillsAvailable } from '../services/hostedSkillCatalog.js';
 import { getDataService } from '../services/services.js';
-import { getBearerTokenFromHeaders, resolveBearerAuthHeaderName } from '../utils/bearerAuth.js';
+import { getBearerTokenFromHeaders } from '../utils/bearerAuth.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
@@ -52,7 +53,7 @@ export async function claudeMarketplace(req: Request, res: Response) {
     )
       return res.sendStatus(404);
     scheduleBearerKeyUsage(key.id);
-    const result = buildMarketplace(groups, base, resolveBearerAuthHeaderName(config), digest);
+    const result = buildMarketplace(groups, base, pluginTokenHeader(config), digest);
     if (!result) return res.sendStatus(404);
     if (Buffer.isBuffer(result)) return res.type('application/zip').send(result);
     return res.json(result);

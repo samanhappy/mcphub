@@ -84,7 +84,7 @@ On a single self-hosted instance, enable Bearer authentication and set **Install
 
 1. Create a personal Bearer key scoped to the desired groups. The catalog requires both key access and current group visibility. System keys see only explicitly public groups. Server-only and exclusion keys cannot use this endpoint.
 2. Open the group's **Marketplace** dialog. Merge the marketplace example into your private `~/.claude/settings.json`, replacing the placeholder with your key. Keep it out of project files and source control. The configured header authenticates both the catalog and same-origin archive downloads.
-3. Set `MCPHUB_TOKEN` in Claude Code's environment for runtime MCP requests. Restart Claude Code, then run the generated install command. Skip the separate MCP setup if you install the plugin.
+3. With OAuth Server, public dynamic registration and the standard `Authorization` header, sign in through `/mcp` after installation. Otherwise set `MCPHUB_TOKEN` before starting Claude Code. Restart Claude Code, then run the generated install command. Skip the separate MCP setup if you install the plugin.
 
 ```json
 {
@@ -117,7 +117,7 @@ The catalog pins each ZIP by SHA-256. Downloads check access again and return 40
 With the HTTPS base URL and Bearer authentication configured as above, an administrator can open **Groups → Marketplace → Export Git marketplace (.zip)**. The dashboard endpoint is `GET /api/groups/:id/marketplace.zip`. Each export contains one group, its MCP endpoint and published Skills (unless delivery is off).
 
 1. Review the files and extract into a dedicated private repository, including `.claude-plugin` and `.agents`. Commit and push. Every reader can access the Skills and Git history, even after unpublication.
-2. Set `MCPHUB_TOKEN` to your own group key outside Git before starting the client. With a custom auth header, Codex uses `MCPHUB_AUTH_HEADER` containing the full `Bearer <key>` value instead.
+2. Follow the generated README. If OAuth is available, sign in when prompted in Codex or use `/mcp` in Claude Code. Otherwise set `MCPHUB_TOKEN` to your own group key outside Git before starting the client. With a custom auth header, Codex uses `MCPHUB_AUTH_HEADER` containing the full `Bearer <key>` value instead.
 3. Add the GitHub `owner/repo` or Git URL in the client and install `dev-tools@mcphub-dev-tools`.
 
 For updates, replace the generated directories with a fresh export, commit and push, then refresh the marketplace and update the plugin. Keep the repository’s own `.git` directory intact.

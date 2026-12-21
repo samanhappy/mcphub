@@ -114,6 +114,7 @@ export interface ClientSnippetTarget {
     groupId: string;
     header: string;
     bearerEnabled: boolean;
+    oauth?: boolean;
   };
   /** Stored transport type; `sse` is called out so clients do not misdial it as http. */
   type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';

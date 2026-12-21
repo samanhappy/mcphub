@@ -687,6 +687,7 @@
     "marketplaceUrl": "请将基础 URL 设为客户端可访问的 HTTPS 地址，不能使用本机回环地址。",
     "marketplaceAdmin": "请联系管理员修改相关设置。",
     "marketplace": "将以下配置合并到 ~/.claude/settings.json，填入分组密钥，并为 MCP 设置 MCPHUB_TOKEN。",
+    "marketplaceOAuth": "将配置合并到 ~/.claude/settings.json，填入分组密钥用于下载。连接 MCP 时通过 /mcp 完成 OAuth 授权。",
     "title": "复制 MCP 配置",
     "description": "选择你的客户端，复制可直接粘贴的 {{name}} 配置。",
     "menuItem": "复制 MCP 配置",

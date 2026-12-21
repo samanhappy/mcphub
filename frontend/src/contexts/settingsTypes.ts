@@ -46,6 +46,7 @@ export interface RoutingConfig {
 }
 
 export interface InstallConfig {
+  marketplaceOAuth?: boolean;
   pythonIndexUrl: string;
   npmRegistry: string;
   baseUrl: string;

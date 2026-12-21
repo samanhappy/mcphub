@@ -685,6 +685,7 @@
     "marketplaceUrl": "Set Base URL to a reachable HTTPS address outside localhost.",
     "marketplaceAdmin": "Ask an administrator to update these settings.",
     "marketplace": "Merge into ~/.claude/settings.json with a group key. Set MCPHUB_TOKEN for MCP.",
+    "marketplaceOAuth": "Merge into ~/.claude/settings.json with a group key for downloads. For MCP, sign in via OAuth using /mcp.",
     "title": "Copy MCP configuration",
     "description": "Pick your client to copy a ready-to-paste configuration for {{name}}.",
     "menuItem": "Copy MCP config",

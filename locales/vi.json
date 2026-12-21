@@ -685,6 +685,7 @@
     "marketplaceUrl": "Đặt URL cơ sở thành địa chỉ HTTPS có thể truy cập được ngoài localhost.",
     "marketplaceAdmin": "Nhờ quản trị viên cập nhật các cài đặt này.",
     "marketplace": "Hợp nhất vào ~/.claude/settings.json với khóa nhóm và đặt MCPHUB_TOKEN cho MCP.",
+    "marketplaceOAuth": "Hợp nhất vào ~/.claude/settings.json với khóa nhóm để tải xuống. Dùng /mcp để đăng nhập OAuth cho MCP.",
     "title": "Sao chép cấu hình MCP",
     "description": "Chọn client của bạn để sao chép cấu hình sẵn sàng dán cho {{name}}.",
     "menuItem": "Sao chép cấu hình MCP",

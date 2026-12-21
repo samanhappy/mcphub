@@ -65,7 +65,7 @@ Trên một máy chủ tự lưu trữ, bật xác thực Bearer và đặt `ins
 
 1. Tạo khóa cá nhân giới hạn cho các nhóm cần dùng. Kho kiểm tra cả phạm vi khóa lẫn quyền xem nhóm hiện tại. Khóa hệ thống chỉ thấy nhóm công khai. Khóa chỉ cấp quyền máy chủ và khóa loại trừ không được hỗ trợ.
 2. Trong nhóm, chọn **Kho plugin**. Hợp nhất cấu hình kho vào `~/.claude/settings.json` cá nhân và thay giá trị mẫu bằng khóa. Không lưu khóa trong dự án. Danh mục `/plugins/claude/marketplace.json` và ZIP cùng nguồn dùng chung tiêu đề xác thực.
-3. Đặt biến môi trường `MCPHUB_TOKEN` cho MCP, khởi động lại Claude Code và chạy lệnh cài đặt. Nhóm `Dev Tools` tạo plugin `dev-tools`. Quản trị viên có thể đặt tên riêng trong **Marketplace** khi tên không hợp lệ hoặc bị trùng. Đổi tên nhóm giữ nguyên tên plugin. Với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0021-group-plugin-name.sql` trước khi nâng cấp. Nếu đã cài plugin `group-…`, hãy gỡ plugin cũ, làm mới marketplace và cài lại theo tên mới. Để cập nhật, chạy hai lệnh cuối rồi khởi động lại.
+3. Khi bật OAuth Server, đăng ký động công khai và dùng tiêu đề `Authorization` chuẩn, đăng nhập qua `/mcp` sau khi cài đặt. Nếu không, đặt `MCPHUB_TOKEN` trước khi mở Claude Code. Nhóm `Dev Tools` tạo plugin `dev-tools`. Quản trị viên có thể đặt tên riêng trong **Marketplace** khi tên không hợp lệ hoặc bị trùng. Đổi tên nhóm giữ nguyên tên plugin. Với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0021-group-plugin-name.sql` trước khi nâng cấp. Nếu đã cài plugin `group-…`, hãy gỡ plugin cũ, làm mới marketplace và cài lại theo tên mới. Để cập nhật, chạy hai lệnh cuối rồi khởi động lại.
 
 ```sh
 claude plugin install dev-tools@mcphub
@@ -80,7 +80,7 @@ Plugin kết nối tới MCP của nhóm và chứa các Skill đang bật đã 
 Sau khi cấu hình URL HTTPS và xác thực Bearer, quản trị viên chọn **Nhóm → Kho plugin → Xuất kho plugin Git (.zip)** hoặc dùng `GET /api/groups/:id/marketplace.zip`. Mỗi bản xuất chứa địa chỉ MCP của một nhóm và các kỹ năng đã xuất bản nếu tính năng phân phối đang bật.
 
 1. Kiểm tra nội dung và giải nén vào kho riêng tư chuyên dụng, gồm cả `.claude-plugin` và `.agents`. Commit và push. Người đọc có thể xem kỹ năng trong lịch sử Git ngay cả sau khi hủy xuất bản.
-2. Đặt `MCPHUB_TOKEN` ngoài Git bằng khóa nhóm của bạn trước khi mở ứng dụng. Với tiêu đề tùy chỉnh, Codex dùng `MCPHUB_AUTH_HEADER` chứa đầy đủ `Bearer <key>`.
+2. Nếu README chỉ dẫn dùng OAuth, đăng nhập theo lời nhắc trong Codex hoặc qua `/mcp` trong Claude Code. Nếu không, đặt `MCPHUB_TOKEN` ngoài Git bằng khóa nhóm của bạn trước khi mở ứng dụng. Với tiêu đề tùy chỉnh, Codex dùng `MCPHUB_AUTH_HEADER` chứa đầy đủ `Bearer <key>`.
 3. Thêm GitHub `owner/repo` hoặc URL Git và cài `dev-tools@mcphub-dev-tools`.
 
 Để cập nhật, thay các thư mục đã tạo bằng bản xuất mới, giữ nguyên `.git`, commit và push, rồi làm mới kho và cập nhật plugin trong ứng dụng.

@@ -25,6 +25,7 @@ import {
 } from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
+import { usesMarketplaceOAuth } from '../../../src/utils/marketplaceBase';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import type { BuiltinPublicationItem } from '@/hooks/useBuiltinCatalog';
 import type { GroupFormSection } from './GroupForm';
@@ -96,7 +97,7 @@ const GroupCard = ({
         ? 'groups.allSkillsPaused'
         : undefined;
   const { showToast } = useToast();
-  const { installConfig, nameSeparator, routingConfig } = useRuntimeSettings();
+  const { installConfig, nameSeparator, routingConfig, oauthServerConfig } = useRuntimeSettings();
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -465,6 +466,9 @@ const GroupCard = ({
                     baseUrl: installConfig?.baseUrlConfigured === false ? '' : baseUrl,
                     groupId: group.id,
                     header: routingConfig.bearerAuthHeaderName,
+                    oauth:
+                      installConfig?.marketplaceOAuth ??
+                      usesMarketplaceOAuth(routingConfig.bearerAuthHeaderName, oauthServerConfig),
                     bearerEnabled: routingConfig.enableBearerAuth,
                   },
                 })
