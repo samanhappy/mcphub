@@ -106,6 +106,7 @@ export const removeRegisteredClient = (serverName: string): void => {
 };
 
 const HTTP_TOKEN_CHAR = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]$/;
+const HTTP_TOKEN68_CHAR = /^[A-Za-z0-9\-._~+/]$/;
 
 /**
  * Parse WWW-Authenticate header to extract resource server metadata URL
@@ -130,6 +131,19 @@ export const parseWWWAuthenticateHeader = (header: string): string | null => {
   const readToken = (idx: number): [string, number] => {
     const start = idx;
     while (idx < len && HTTP_TOKEN_CHAR.test(header[idx])) {
+      idx += 1;
+    }
+    return [header.slice(start, idx), idx];
+  };
+  const readToken68 = (idx: number): [string, number] => {
+    const start = idx;
+    while (idx < len && HTTP_TOKEN68_CHAR.test(header[idx])) {
+      idx += 1;
+    }
+    if (idx === start) {
+      return ['', start];
+    }
+    while (idx < len && header[idx] === '=') {
       idx += 1;
     }
     return [header.slice(start, idx), idx];
@@ -189,6 +203,20 @@ export const parseWWWAuthenticateHeader = (header: string): string | null => {
         i += 1;
       }
       continue;
+    }
+
+    // RFC 9110 §11.6.1: a challenge starts with either a single token68 or #auth-param.
+    const [token68, afterToken68] = readToken68(i);
+    if (token68) {
+      const afterToken68Ws = skipWs(afterToken68);
+      if (afterToken68Ws >= len) {
+        i = afterToken68Ws;
+        continue;
+      }
+      if (header[afterToken68Ws] === ',') {
+        i = afterToken68Ws + 1;
+        continue;
+      }
     }
 
     while (i < len) {

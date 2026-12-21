@@ -580,6 +580,22 @@ describe('parseWWWAuthenticateHeader', () => {
         'Basic dXNlcjpwYXNz==, Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
       ),
     ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Negotiate /w==, Bearer resource_metadata="https://mcp.example.com/meta"',
+      ),
+    ).toBe('https://mcp.example.com/meta');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Negotiate a+b/c=, Bearer resource_metadata="https://mcp.example.com/meta"',
+      ),
+    ).toBe('https://mcp.example.com/meta');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer error="invalid_token", Negotiate /w==, Bearer resource_metadata="https://mcp.example.com/meta"',
+      ),
+    ).toBe('https://mcp.example.com/meta');
+    expect(parseWWWAuthenticateHeader('Negotiate /w==')).toBeNull();
   });
 
   it('ignores non-Bearer challenges, suffix-matching parameter names, and text inside other quoted values', () => {
