@@ -2609,6 +2609,17 @@ const callToolWithReconnectInner = async (
     arguments: withoutHiddenArguments(serverInfo, toolParams.name, toolParams.arguments),
   };
   if (approve) {
+    const metadata = toolParams._meta;
+    if (
+      metadata &&
+      typeof metadata.callId === 'string' &&
+      Object.prototype.hasOwnProperty.call(metadata, 'x-codex-turn-metadata')
+    ) {
+      // A Codex call ID belongs to one attempt. Remove it from the actual
+      // invocation so the approval covers exactly the metadata sent upstream.
+      const { callId: _callId, ...upstreamMetadata } = metadata;
+      toolParams._meta = upstreamMetadata;
+    }
     await approve(toolParams);
     // After consuming an approval, an upstream timeout has an unknown outcome.
     maxRetries = 0;

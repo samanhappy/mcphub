@@ -14,6 +14,7 @@ const MAX_REVIEW_BYTES = 16_384;
 const diagnosticKey = randomBytes(32);
 const diagnosticDispatchFields = new Set([
   'baggage',
+  'callId',
   'correlationId',
   'headers',
   'io.modelcontextprotocol/related-task',
@@ -22,6 +23,7 @@ const diagnosticDispatchFields = new Set([
   'stateId',
   'traceparent',
   'tracestate',
+  'x-codex-turn-metadata',
 ]);
 
 export const requiresToolApproval = (tags?: readonly string[]): boolean =>

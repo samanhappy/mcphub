@@ -201,13 +201,18 @@ describe('hidden tool parameters', () => {
   it('forwards arguments untouched without hidden parameters', async () => {
     mcpService.setServerInfosForTest([firecrawl({})]);
     const args = { url: 'https://example.com', profile: { name: 'p' } };
+    const _meta = { callId: 'ungated-codex-call', 'x-codex-turn-metadata': {} };
 
     await mcpService.handleCallToolRequest(
-      { params: { name: 'firecrawl-scrape', arguments: args } },
+      { params: { name: 'firecrawl-scrape', arguments: args, _meta } },
       { sessionId: 'session-1' },
     );
 
-    expect((mockCallTool.mock.calls[0] as any[])[0]).toEqual({ name: 'scrape', arguments: args });
+    expect((mockCallTool.mock.calls[0] as any[])[0]).toEqual({
+      name: 'scrape',
+      arguments: args,
+      _meta,
+    });
     expect(mockAuthorizePrivilegedTool).not.toHaveBeenCalled();
   });
 
@@ -244,6 +249,49 @@ describe('hidden tool parameters', () => {
     expect(allowed.isError).not.toBe(true);
     expect(mockCallTool).toHaveBeenCalledTimes(1);
     expect(mockCallTool.mock.calls[0][0]).toEqual({ name: 'scrape', arguments: { url: 'u' } });
+  });
+
+  it('uses the same approval inputs when a Codex retry has a new call ID', async () => {
+    mcpService.setServerInfosForTest([
+      firecrawl({ scrape: { enabled: true, tags: ['privileged'] } }),
+    ]);
+    const common = {
+      'x-codex-turn-metadata': { thread_id: 'test-thread' },
+      'example.com/target': 'reviewed',
+    };
+    const call = (metadata: Record<string, unknown>) =>
+      mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'firecrawl-scrape',
+            arguments: { url: 'u' },
+            _meta: metadata,
+          },
+        },
+        { sessionId: 'session-1' },
+      );
+
+    mockAuthorizePrivilegedTool.mockRejectedValueOnce(new ToolApprovalError('pending', 'test-id'));
+    const first = { ...common, callId: 'call-one' };
+    await expect(call(first)).resolves.toMatchObject({ isError: true });
+    expect(mockCallTool).not.toHaveBeenCalled();
+    await call({ ...common, callId: 'call-two' });
+    expect(mockAuthorizePrivilegedTool.mock.calls[0]).toEqual(
+      mockAuthorizePrivilegedTool.mock.calls[1],
+    );
+    expect(mockAuthorizePrivilegedTool).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dispatchContext: common }),
+    );
+    expect(mockCallTool.mock.calls[0][0]).toMatchObject({ _meta: common });
+    expect(mockCallTool.mock.calls[0][0]).not.toHaveProperty('_meta.callId');
+    expect(first.callId).toBe('call-one');
+
+    const otherClient = { callId: 'app-call-id', 'example.com/target': 'reviewed' };
+    await call(otherClient);
+    expect(mockAuthorizePrivilegedTool).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dispatchContext: otherClient }),
+    );
+    expect(mockCallTool.mock.calls[1][0]).toMatchObject({ _meta: otherClient });
   });
 
   it('does not retry an approved tool after the upstream transport times out', async () => {
