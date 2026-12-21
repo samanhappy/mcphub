@@ -151,6 +151,12 @@ describe('truncateToTokenLimit – OpenAI branch (gpt-tokenizer)', () => {
     },
   );
 
+  it('counts literal special token markers as ordinary embedding text', async () => {
+    const text = 'Example: <|endoftext|>';
+    expect(await truncateToTokenLimit(text, 32, 'text-embedding-3-small')).toBe(text);
+    expect(await truncateToTokenLimit(text, 3, 'text-embedding-3-small')).toBe('Example: <|');
+  });
+
   it('(d) does not modify a short text in the OpenAI branch', async () => {
     const shortText = 'hello world';
     const result = await truncateToTokenLimit(shortText, 8191, 'text-embedding-3-small');
