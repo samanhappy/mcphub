@@ -463,7 +463,7 @@ const GroupCard = ({
                   name: group.name,
                   marketplace: {
                     pluginName,
-                    baseUrl,
+                    baseUrl: installConfig?.baseUrlConfigured === false ? '' : baseUrl,
                     groupId: group.id,
                     header: routingConfig.bearerAuthHeaderName,
                     oauth:

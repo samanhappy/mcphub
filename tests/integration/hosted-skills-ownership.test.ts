@@ -340,7 +340,7 @@ it('gates non-admin Skill import and discovery behind install.allowUserSkillImpo
     name: 'alice-skill',
     owner: 'alice',
     visibility: 'private',
-    enabled: false,
+    enabled: true,
     global: false,
     groupIds: [],
   });

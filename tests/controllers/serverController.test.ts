@@ -693,6 +693,7 @@ describe('serverController - getAllSettings', () => {
           install: {
             baseUrl: 'https://hub.example.com',
             marketplaceOAuth: false,
+            baseUrlConfigured: true,
             allowUserSkillImport: false,
           },
         },
@@ -763,14 +764,16 @@ describe('serverController - getAllSettings', () => {
       restore('INSTALL_BASE_URL', originalInstallBaseUrl);
     });
 
-    const baseUrlFor = async (req: Partial<Request>): Promise<string | undefined> => {
+    const installFor = async (req: Partial<Request>) => {
       const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
       await getAllSettings(
         { user: { username: 'admin', isAdmin: true }, ...req } as unknown as Request,
         res,
       );
-      return (res.json as jest.Mock).mock.calls[0][0].data.systemConfig.install.baseUrl;
+      return (res.json as jest.Mock).mock.calls[0][0].data.systemConfig.install;
     };
+    const baseUrlFor = async (req: Partial<Request>): Promise<string | undefined> =>
+      (await installFor(req)).baseUrl;
 
     it('uses the origin the client reached', async () => {
       const req: Partial<Request> = {
@@ -779,7 +782,10 @@ describe('serverController - getAllSettings', () => {
           name.toLowerCase() === 'host' ? '192.168.1.10:3300' : undefined,
         ) as unknown as Request['get'],
       };
-      expect(await baseUrlFor(req)).toBe('http://192.168.1.10:3300');
+      expect(await installFor(req)).toEqual({
+        baseUrl: 'http://192.168.1.10:3300',
+        baseUrlConfigured: false,
+      });
     });
 
     it('keeps the scheme of the request and appends BASE_PATH', async () => {
@@ -806,7 +812,10 @@ describe('serverController - getAllSettings', () => {
 
     it('still prefers INSTALL_BASE_URL', async () => {
       process.env.INSTALL_BASE_URL = 'https://hub.example.com';
-      expect(await baseUrlFor({})).toBe('https://hub.example.com');
+      expect(await installFor({})).toEqual({
+        baseUrl: 'https://hub.example.com',
+        baseUrlConfigured: true,
+      });
     });
   });
 

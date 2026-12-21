@@ -664,7 +664,7 @@
   "clientConfig": {
     "marketplaceButton": "Mercado de plugins",
     "gitBranch": "Rama",
-    "gitHint": "Usa un repositorio HTTPS privado y una rama nueva (o permite reemplazar una rama existente). Al guardar se comprueba la lectura. Introduce un token de escritura cada vez.",
+    "gitHint": "Usa un repositorio HTTPS privado y una rama nueva (o permite reemplazar una rama existente). Al guardar se comprueba la lectura. Deja el token en blanco para conservarlo en el mismo repositorio; introduce un nuevo token de escritura al cambiar de repositorio.",
     "gitAdoptExisting": "Permitir reemplazar una rama remota existente (crea un nuevo commit sobre su HEAD actual; los archivos anteriores se eliminan del nuevo árbol y se conserva el historial de Git).",
     "gitForget": "¿Eliminar la configuración local y el token?",
     "gitBranchExists": "Esta rama ya existe en el remoto. Elige una rama nueva o marca «Permitir reemplazar una rama remota existente».",
@@ -751,7 +751,14 @@
         "label": "WorkBuddy",
         "hint": "WorkBuddy: Plugins > Servidores MCP > Configurar MCP, o ~/.workbuddy/mcp.json."
       }
-    }
+    },
+    "gitTokenSaved": "Guardado: déjalo en blanco para conservarlo",
+    "gitBranchLinked": "Vinculado al commit {{commit}} de la rama remota. Reemplazar una rama existente solo aplica al conectar un nuevo repositorio o rama.",
+    "gitMarketplaceUrl": "Configura una URL base HTTPS pública en Ajustes → Instalación (o INSTALL_BASE_URL) antes de publicar.",
+    "gitBearerAuthDisabled": "Activa la autenticación Bearer en Ajustes → Acceso y autenticación antes de publicar.",
+    "gitInvalidPath": "Una habilidad contiene un nombre de archivo Git reservado (.git, .gitignore, .gitattributes o .gitmodules).",
+    "gitLimitExceeded": "Las habilidades publicadas superan el límite de tamaño o número de archivos del mercado.",
+    "gitUnavailable": "La publicación del mercado Git no está disponible en este modo del servidor."
   },
   "pagination": {
     "rowsPerPage": "Filas por página",
@@ -1680,7 +1687,8 @@
       "envOverridden": "MCPHUB_ADMIN_MCP decide si el endpoint está activado; cambia la variable de entorno para modificarlo.",
       "hosted": "El endpoint MCP de administración no está disponible en modo hosted.",
       "saveFailed": "No se pudieron actualizar los ajustes del endpoint MCP de administración"
-    }
+    },
+    "baseUrlInferredHint": "Aún no guardado. Guarda una URL HTTPS pública explícita (o define INSTALL_BASE_URL) para OAuth y la publicación del mercado."
   },
   "mcpb": {
     "upload": "Subir",

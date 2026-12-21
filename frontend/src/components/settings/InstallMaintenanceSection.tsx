@@ -51,8 +51,9 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
   const remoteInstall = useMemo(() => {
     const customProxy = skillImportProxy !== 'direct' && skillImportProxy !== 'server';
     const customGitProxy = gitMarketplaceProxy !== 'direct' && gitMarketplaceProxy !== 'server';
+    const explicitBaseUrl = installConfig.baseUrlConfigured === false ? '' : installConfig.baseUrl || '';
     return {
-      baseUrl: installConfig.baseUrl || '',
+      baseUrl: explicitBaseUrl,
       pythonIndexUrl: installConfig.pythonIndexUrl || '',
       npmRegistry: installConfig.npmRegistry || '',
       skillProxyMode: customProxy ? 'custom' : skillImportProxy || 'server',
@@ -229,14 +230,22 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
           <SettingsRow
             htmlFor="install-base-url"
             label={t('settings.baseUrl')}
-            description={t('settings.baseUrlDescription')}
+            description={
+              installConfig.baseUrlConfigured === false
+                ? t('settings.baseUrlInferredHint')
+                : t('settings.baseUrlDescription')
+            }
           >
             <input
               id="install-base-url"
               type="text"
               value={installDraft.values.baseUrl}
               onChange={(e) => installDraft.setField('baseUrl', e.target.value)}
-              placeholder={t('settings.baseUrlPlaceholder')}
+              placeholder={
+                installConfig.baseUrlConfigured === false && installConfig.baseUrl
+                  ? installConfig.baseUrl
+                  : t('settings.baseUrlPlaceholder')
+              }
               className={`${settingsInputClass} mono`}
               disabled={installBusy}
             />

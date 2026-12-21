@@ -468,7 +468,7 @@ it('imports directories, restricts all reads by publication scope, and removes s
   const created = (await importDirectory(fixtures).expect(201)).body.data;
   expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
   expect(fs.readFileSync(path.join(skillPath(), 'references/guide.txt'))).toEqual(attachment);
-  expect(created).toMatchObject({ enabled: false, global: false, groupIds: [] });
+  expect(created).toMatchObject({ enabled: true, global: false, groupIds: [] });
   const uri = created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri;
   const fileUri = created.files.find(
     (file: { path: string }) => file.path === 'references/guide.txt',
@@ -987,7 +987,7 @@ it.each([
       .expect(201);
     expect(response.body.data).toMatchObject({
       name: 'team-guide',
-      enabled: false,
+      enabled: true,
       source: { type: 'skills-sh', url: 'https://skills.sh/test/repo/team-guide', commit },
     });
     expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);

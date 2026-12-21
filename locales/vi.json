@@ -664,7 +664,7 @@
   "clientConfig": {
     "marketplaceButton": "Kho plugin",
     "gitBranch": "Nhánh",
-    "gitHint": "Dùng kho HTTPS riêng tư và nhánh mới (hoặc cho phép thay thế nhánh đã có). Khi lưu sẽ kiểm tra quyền đọc. Nhập mã có quyền ghi mỗi lần lưu.",
+    "gitHint": "Dùng kho HTTPS riêng tư và nhánh mới (hoặc cho phép thay thế nhánh đã có). Khi lưu sẽ kiểm tra quyền đọc. Để trống mã để giữ nguyên cho cùng một kho; nhập mã ghi mới khi đổi kho.",
     "gitAdoptExisting": "Cho phép thay thế nhánh từ xa đã tồn tại (tạo commit mới trên HEAD hiện tại; các tệp cũ sẽ bị xóa khỏi cây mới nhưng lịch sử Git được giữ nguyên).",
     "gitForget": "Xóa cấu hình và mã cục bộ?",
     "gitBranchExists": "Nhánh này đã tồn tại trên kho từ xa. Hãy chọn nhánh mới hoặc đánh dấu «Cho phép thay thế nhánh từ xa đã tồn tại».",
@@ -751,7 +751,14 @@
         "label": "WorkBuddy",
         "hint": "WorkBuddy: Plugins > MCP Servers > Configure MCP, hoặc ~/.workbuddy/mcp.json."
       }
-    }
+    },
+    "gitTokenSaved": "Đã lưu — để trống để giữ nguyên",
+    "gitBranchLinked": "Đã liên kết với commit {{commit}} của nhánh từ xa. Tùy chọn thay thế nhánh chỉ áp dụng khi kết nối kho hoặc nhánh mới.",
+    "gitMarketplaceUrl": "Hãy cấu hình Base URL HTTPS công khai trong Cài đặt → Cài đặt gói (hoặc INSTALL_BASE_URL) trước khi xuất bản.",
+    "gitBearerAuthDisabled": "Hãy bật xác thực Bearer trong Cài đặt → Truy cập & Xác thực trước khi xuất bản.",
+    "gitInvalidPath": "Một kỹ năng chứa tên tệp Git bị cấm (.git, .gitignore, .gitattributes hoặc .gitmodules).",
+    "gitLimitExceeded": "Các kỹ năng đã xuất bản vượt quá giới hạn dung lượng hoặc số lượng tệp.",
+    "gitUnavailable": "Chế độ máy chủ hiện tại không hỗ trợ xuất bản chợ plugin Git."
   },
   "pagination": {
     "rowsPerPage": "Số hàng mỗi trang",
@@ -1674,7 +1681,8 @@
       "envOverridden": "MCPHUB_ADMIN_MCP quyết định endpoint có được bật hay không; hãy đổi biến môi trường để thay đổi.",
       "hosted": "Endpoint MCP quản trị không khả dụng ở chế độ hosted.",
       "saveFailed": "Không thể cập nhật cài đặt endpoint MCP quản trị"
-    }
+    },
+    "baseUrlInferredHint": "Chưa được lưu. Hãy lưu rõ URL HTTPS công khai (hoặc đặt INSTALL_BASE_URL) cho OAuth và xuất bản chợ plugin."
   },
   "mcpb": {
     "upload": "Tải lên",
