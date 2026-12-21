@@ -5,18 +5,26 @@ import { pbkdf2, randomBytes, randomUUID } from 'node:crypto';
 import { promisify, isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { getSettingsPath } from '../config/index.js';
+import { getUserGroupDao } from '../dao/index.js';
 import { getAppDataSource } from '../db/connection.js';
 import { Server } from '../db/entities/Server.js';
 import { CredentialBinding } from '../db/entities/CredentialBinding.js';
 import { Group } from '../db/entities/Group.js';
 import { SystemConfig } from '../db/entities/SystemConfig.js';
+import { runInDatabaseTransaction } from '../db/transactionContext.js';
 import {
   createDefaultSystemConfigFields,
   SYSTEM_CONFIG_ROW_ID,
 } from '../db/repositories/SystemConfigRepository.js';
 import { expandServerConfig } from '../services/serverConfigEnvironment.js';
+import {
+  ensureUserGroupsBackfilled,
+  MAX_USER_GROUP_DESCRIPTION_LENGTH,
+  MAX_USER_GROUP_NAME_LENGTH,
+  setUserGroupMembersForSource,
+} from '../services/userGroupService.js';
 import { SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
-import { ServerConfig } from '../types/index.js';
+import { ServerConfig, SETTINGS_SYNC_USER_GROUP_SOURCE } from '../types/index.js';
 import type { ToolPolicyRule } from '../types/toolPolicy.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
@@ -152,6 +160,16 @@ const declarationSchema = z.object({
       }),
     )
     .optional(),
+  userGroups: z
+    .array(
+      z.object({
+        name: name.max(MAX_USER_GROUP_NAME_LENGTH),
+        description: z.string().max(MAX_USER_GROUP_DESCRIPTION_LENGTH).optional(),
+        // Omitted members are managed elsewhere; [] revokes every synced membership.
+        members: z.array(name).optional(),
+      }),
+    )
+    .optional(),
   // Only `toolPolicies` is reconciled; other systemConfig sections stay seed-only.
   systemConfig: z.object({ toolPolicies: z.unknown().optional() }).passthrough().optional(),
 });
@@ -218,6 +236,41 @@ export const resolveSyncedServerId = (
   return randomUUID();
 };
 
+/** Runs inside the sync transaction: the DAOs used here must see the ambient query runner. */
+const reconcileUserGroups = async (
+  userGroups: NonNullable<z.infer<typeof declarationSchema>['userGroups']>,
+  counts: { created: number; updated: number; unchanged: number },
+): Promise<void> => {
+  const userGroupDao = getUserGroupDao();
+  const groupIds = new Map<string, string>();
+  for (const { name, description = '' } of userGroups) {
+    const existing = await userGroupDao.findByName(name);
+    const unchanged = existing && (existing.description ?? '') === description;
+    counts[!existing ? 'created' : unchanged ? 'unchanged' : 'updated']++;
+    const group = existing ?? (await userGroupDao.create({ name, description }));
+    if (existing && !unchanged) await userGroupDao.update(existing.id, { description });
+    groupIds.set(name, group.id);
+  }
+  // Startup backfills legacy `users.userGroups` only after sync. Do it before touching
+  // members, or the recomputed projection would drop groups without a membership row.
+  await ensureUserGroupsBackfilled();
+  for (const { name, members } of userGroups) {
+    if (members === undefined) continue;
+    try {
+      await setUserGroupMembersForSource(
+        groupIds.get(name)!,
+        SETTINGS_SYNC_USER_GROUP_SOURCE,
+        members,
+      );
+    } catch (error) {
+      throw new Error(
+        `Settings sync: could not set members of user group ${name}: ${(error as Error).message}`,
+        { cause: error },
+      );
+    }
+  }
+};
+
 /** Startup-only reconciliation. Never use loadOriginalSettings: it can write defaults. */
 export async function syncSettingsToDatabase(): Promise<void> {
   const mode = process.env.MCPHUB_SETTINGS_SYNC;
@@ -233,6 +286,9 @@ export async function syncSettingsToDatabase(): Promise<void> {
   for (const group of declaration.groups ?? []) assertSmartRoutingNameAvailable(group.name);
   const names = declaration.groups?.map((group) => group.name) ?? [];
   if (new Set(names).size !== names.length) throw new Error('Duplicate group names in settings');
+  const { userGroups } = declaration;
+  if (userGroups && new Set(userGroups.map((group) => group.name)).size !== userGroups.length)
+    throw new Error('Duplicate user group names in settings');
   const toolPolicies = declaredToolPolicies(declaration.systemConfig);
 
   // Normalize before opening a transaction so invalid declarations cannot partially apply.
@@ -273,6 +329,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
   const counts = {
     servers: { created: 0, updated: 0, unchanged: 0, deleted: 0 },
     groups: { created: 0, updated: 0, unchanged: 0, deleted: 0 },
+    userGroups: { created: 0, updated: 0, unchanged: 0 },
   };
   let toolPoliciesResult = '';
 
@@ -485,10 +542,20 @@ export async function syncSettingsToDatabase(): Promise<void> {
         toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
       }
     }
+    if (userGroups !== undefined) {
+      if (!manager.queryRunner) throw new Error('Missing settings sync transaction runner');
+      await runInDatabaseTransaction(manager.queryRunner, () =>
+        reconcileUserGroups(userGroups, counts.userGroups),
+      ).result;
+    }
   });
   logger.log(
     `Settings sync completed: servers (${counts.servers.created} created, ${counts.servers.updated} updated, ${counts.servers.unchanged} unchanged, ${counts.servers.deleted} deleted); groups (${counts.groups.created} created, ${counts.groups.updated} updated, ${counts.groups.unchanged} unchanged, ${counts.groups.deleted} deleted)`,
   );
+  if (userGroups !== undefined)
+    logger.log(
+      `Settings sync: user groups (${counts.userGroups.created} created, ${counts.userGroups.updated} updated, ${counts.userGroups.unchanged} unchanged)`,
+    );
   if (toolPolicies !== undefined)
     logger.log(`Settings sync: systemConfig.toolPolicies ${toolPoliciesResult}`);
 }
