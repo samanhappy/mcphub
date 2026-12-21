@@ -1,0 +1,70 @@
+frontend/src/contexts/settingsTypes.ts
+  s_e6809da41ceb90::t_408a3ffa469484 53
+locales/zh.json
+  s_e6809da41ceb90::t_408a3ffa469484 669,756-763,1687-1688
+tests/controllers/serverController.test.ts
+  s_e6809da41ceb90::t_408a3ffa469484 696,767,773,775-776,785-788,815-818
+tests/integration/hosted-skills-ownership.test.ts
+  s_e6809da41ceb90::t_408a3ffa469484 343
+tests/integration/hosted-skills.test.ts
+  s_e6809da41ceb90::t_408a3ffa469484 471,990
+locales/es.json
+  s_e6809da41ceb90::t_408a3ffa469484 667,754-761,1690-1691
+src/controllers/serverController.ts
+  s_e6809da41ceb90::t_408a3ffa469484 172-175,528-529,563-569,602
+  s_e6809da41ceb90::t_c5ba204af483eb 171
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  s_e6809da41ceb90::t_408a3ffa469484 54,56,233-237,244-248
+frontend/src/components/GroupCard.tsx
+  s_e6809da41ceb90::t_408a3ffa469484 466
+locales/en.json
+  s_e6809da41ceb90::t_408a3ffa469484 667,754-761,1687-1688
+locales/pt-BR.json
+  s_e6809da41ceb90::t_408a3ffa469484 654,741-748,1675-1676
+tests/frontend/dashboardLocales.test.ts
+  s_e6809da41ceb90::t_408a3ffa469484 9,11,13-15,18-19,22
+tests/integration/git-marketplace.test.ts
+  s_e6809da41ceb90::t_408a3ffa469484 179-249
+locales/tr.json
+  s_e6809da41ceb90::t_408a3ffa469484 668,755-762,1685-1686
+locales/ar.json
+  s_e6809da41ceb90::t_408a3ffa469484 677,764-771,1709-1710
+locales/ru.json
+  s_e6809da41ceb90::t_408a3ffa469484 1233-1234,1569,1656-1663
+locales/uk.json
+  s_e6809da41ceb90::t_408a3ffa469484 667,754-761,1693-1694
+locales/vi.json
+  s_e6809da41ceb90::t_408a3ffa469484 667,754-761,1684-1685
+frontend/src/components/ui/GitMarketplace.tsx
+  s_e6809da41ceb90::t_408a3ffa469484 13-24,43-48,84,106-107,146-147,158-159,179-180,184-193
+frontend/src/contexts/SettingsContext.tsx
+  s_e6809da41ceb90::t_408a3ffa469484 392,657-663
+src/services/hostedSkillCatalog.ts
+  s_e6809da41ceb90::t_408a3ffa469484 236
+src/types/index.ts
+  s_e6809da41ceb90::t_408a3ffa469484 359
+tests/integration/hosted-skills-delivery.test.ts
+  s_e6809da41ceb90::t_408a3ffa469484 427-428,430,441,464-468,472-479,483
+locales/fr.json
+  s_e6809da41ceb90::t_408a3ffa469484 668,755-762,1691-1692
+src/controllers/gitMarketplaceController.ts
+  s_e6809da41ceb90::t_408a3ffa469484 18,29,49-51,71-85
+src/services/plugins/gitTarget.ts
+  s_e6809da41ceb90::t_408a3ffa469484 75-76,82,85-92,94-96,100,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47354f65a1d0d6bd2d367222febf8b4e4552d013",
+  "prompts": {},
+  "sessions": {
+    "s_e6809da41ceb90": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296bb-62ab-7cf0-a0d2-f252e6cbb846",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
