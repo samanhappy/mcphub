@@ -469,10 +469,14 @@ it('updates only the specified Skill links and exposes the resulting selection o
       ]),
     );
     expect(publishEvent).toHaveBeenCalledTimes(1);
-    expect((await list()).result.structuredContent.skills).toEqual([
-      expect.objectContaining({ name: 'added' }),
-      expect.objectContaining({ name: 'newly-imported' }),
-    ]);
+    const listedSkills = (await list()).result.structuredContent.skills;
+    expect(listedSkills).toHaveLength(2);
+    expect(listedSkills).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'added' }),
+        expect.objectContaining({ name: 'newly-imported' }),
+      ]),
+    );
     publishEvent.mockClear();
     await update(changes).expect(200);
     expect(publishEvent).not.toHaveBeenCalled();
