@@ -361,7 +361,7 @@ export default function SkillPublicationForm({
                 </code>
               </span>
               <span className="flex max-w-[55%] shrink-0 flex-col items-end gap-1 text-right">
-                <span className="hub-tag whitespace-normal!">{t(skillDeliveryLabels.native)}</span>
+                <span className="hub-tag whitespace-normal!">{t(skillDeliveryLabels.both)}</span>
                 {!globalRoute && <span className="hub-sub">{t('skills.globalRouteDisabled')}</span>}
               </span>
             </label>

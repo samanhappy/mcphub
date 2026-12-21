@@ -3,7 +3,7 @@ title: "Skills qua MCP"
 description: "Nhập và xuất bản Agent Skills nhiều tệp trên các endpoint của MCPHub."
 ---
 
-Quản trị viên và người dùng được ủy quyền có thể xuất bản [Agent Skills](https://agentskills.io/specification) từ MCPHub. Client có thể khám phá và đọc Skills thông qua [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) trên MCP 2026-07-28 hoặc thông qua các công cụ MCP tiêu chuẩn trên endpoint của nhóm.
+Quản trị viên và người dùng được ủy quyền có thể xuất bản [Agent Skills](https://agentskills.io/specification) từ MCPHub. Client có thể khám phá và đọc Skills thông qua [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) trên MCP 2026-07-28 hoặc thông qua các công cụ MCP tiêu chuẩn trên endpoint của nhóm hoặc toàn cục.
 
 ## Đọc Skills từ máy chủ upstream
 
@@ -37,7 +37,7 @@ Khi phục vụ qua MCP (cả Skills gốc lẫn các công cụ Skills), việc
 | Chỉ công cụ MCP (`tools`) | Cung cấp `mcphub_list_skills`, `mcphub_get_skill` và `mcphub_get_skill_file`. |
 | Tắt Skills (`off`) | Ngừng phục vụ Skills cho nhóm này và giữ nguyên các liên kết hiện có. |
 
-Chế độ phân phối cũng áp dụng cho `/mcp/$smart/<group>` và được giữ lại trong các template cấu hình. Đích xuất bản toàn cục dùng extension gốc trên `/mcp` khi định tuyến toàn cục được bật, và trên endpoint Smart Routing không theo nhóm.
+Chế độ phân phối cũng áp dụng cho `/mcp/$smart/<group>` và được giữ lại trong các template cấu hình. Đích xuất bản toàn cục dùng tương thích tự động (`both`) trên `/mcp` khi định tuyến toàn cục được bật, và trên endpoint Smart Routing không theo nhóm.
 
 Trước khi nâng cấp PostgreSQL với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0012-group-skills-delivery.sql`.
 

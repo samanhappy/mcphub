@@ -55,6 +55,7 @@ jest.mock('../../src/services/hostedAuthService.js', () => ({
 }));
 jest.mock('../../src/config/index.js', () => ({
   getNameSeparator: () => '::',
+  getSettingsPath: jest.fn(() => `${process.env.TEMP || process.env.TMPDIR || '/tmp'}/mcphub-test-${process.pid}.json`),
   default: { mcpHubName: 'test-hub', mcpHubVersion: '1.0.0' },
 }));
 
