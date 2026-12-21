@@ -424,7 +424,10 @@ it('updates only the specified Skill links and exposes the resulting selection o
   const added = await importNamedSkill('added');
   const removed = await importNamedSkill('removed');
   const paused = await importNamedSkill('paused');
+  const newlyImported = await importNamedSkill('newly-imported');
+  expect(newlyImported).toMatchObject({ enabled: true, global: false, groupIds: [] });
   await publishSkill(added.id, [nativeGroupId]);
+  await publishSkill(paused.id, [], false);
   await request(server)
     .put(`/api/skills/${removed.id}`)
     .set('X-Test-Admin', 'yes')
@@ -435,7 +438,7 @@ it('updates only the specified Skill links and exposes the resulting selection o
       .patch(`/api/groups/${groupId}/skills`)
       .set('X-Test-Admin', admin ? 'yes' : 'no')
       .send(changes);
-  const changes = { add: [added.id, paused.id], remove: [removed.id] };
+  const changes = { add: [added.id, paused.id, newlyImported.id], remove: [removed.id] };
   await update(changes, false).expect(403);
   await update(changes, true, 'unknown').expect(404);
   await update({ ...changes, add: [added.id, removed.id] }).expect(400);
@@ -458,16 +461,22 @@ it('updates only the specified Skill links and exposes the resulting selection o
           groupIds: [nativeGroupId],
         }),
         expect.objectContaining({ id: paused.id, enabled: false, groupIds: [emptyToolsGroupId] }),
+        expect.objectContaining({
+          id: newlyImported.id,
+          enabled: true,
+          groupIds: [emptyToolsGroupId],
+        }),
       ]),
     );
     expect(publishEvent).toHaveBeenCalledTimes(1);
     expect((await list()).result.structuredContent.skills).toEqual([
       expect.objectContaining({ name: 'added' }),
+      expect.objectContaining({ name: 'newly-imported' }),
     ]);
     publishEvent.mockClear();
     await update(changes).expect(200);
     expect(publishEvent).not.toHaveBeenCalled();
-    await update({ add: [], remove: [added.id, paused.id] }).expect(200);
+    await update({ add: [], remove: [added.id, paused.id, newlyImported.id] }).expect(200);
   } finally {
     publishEvent.mockRestore();
   }
