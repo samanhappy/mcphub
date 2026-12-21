@@ -1,0 +1,32 @@
+frontend/src/components/ui/GitMarketplace.tsx
+  h_18676a549cd52a 52-56,69-75,171-174
+locales/en.json
+  h_18676a549cd52a 667-668,670
+locales/ru.json
+  h_18676a549cd52a 1568-1569,1571
+locales/uk.json
+  h_18676a549cd52a 667-668,670
+locales/zh.json
+  h_18676a549cd52a 669-670,672
+src/controllers/gitMarketplaceController.ts
+  h_18676a549cd52a 8-12,66-67
+src/services/plugins/gitTarget.ts
+  h_18676a549cd52a 59,74,89-92,94-98,104
+src/services/plugins/publishers/git.ts
+  h_18676a549cd52a 12,37-42,48,54-68,92,157
+tests/integration/git-marketplace.test.ts
+  h_18676a549cd52a 11,151-178
+tests/services/gitPublisher.test.ts
+  h_18676a549cd52a 6,99,109-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "de7d5c267b463e44526bd5b8cdad497d769baa8c",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
