@@ -94475,5 +94475,56 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "mint": {
+    "name": "mint",
+    "display_name": "Mint",
+    "description": "Official hosted MCP server from Mint (mint.gg). Generate, revise and retrieve textured GLB 3D models, worlds, PBR materials and asset packs from text or reference images; the full endpoint also covers images, audio and video. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://mcp.mint.gg/mcp and sign in to Mint via OAuth. Account checks (who_am_i, get_credits_balance) use zero Credits; generation uses paid Mint Credits.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/mintdotgg/mint-agent-skills"
+    },
+    "homepage": "https://docs.mint.gg/integrations/mcp",
+    "author": {
+      "name": "Mint",
+      "url": "https://mint.gg"
+    },
+    "license": "Proprietary",
+    "categories": [
+      "Media Creation"
+    ],
+    "tags": [
+      "3d",
+      "glb",
+      "3d-models",
+      "text-to-3d",
+      "image-to-3d",
+      "pbr-materials",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.mint.gg/mcp",
+        "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub and sign in to your Mint account via OAuth 2.1 with PKCE. For the 3D-only Modeler tools, use https://mcp.mint.gg/mcp/3d instead.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check the connection at no cost",
+        "description": "Confirm the signed-in account and its Credit balance before any paid work.",
+        "prompt": "Use who_am_i and get_credits_balance to show which Mint account is connected and how many Credits it has. Do not start any generation."
+      },
+      {
+        "title": "Quote, then build a 3D model",
+        "description": "Get the maximum Credit cost first, then generate a GLB after approval.",
+        "prompt": "Make a low-poly treasure chest as a Mint 3D Model. Tell me the maximum Credits for Low quality and wait for my approval before starting."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
   }
 }
