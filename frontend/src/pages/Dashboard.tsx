@@ -38,7 +38,7 @@ const Stat: React.FC<{
         {label}
       </div>
       <div
-        className="hub-num"
+        className="hub-num [overflow-wrap:anywhere]"
         style={{
           fontSize: 26,
           fontWeight: 500,
@@ -126,7 +126,7 @@ const DashboardPage: React.FC = () => {
   const dashboardBusy = showSkeleton || isLoading;
 
   return (
-    <div>
+    <div className="@container">
       {/* Header */}
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
@@ -192,7 +192,7 @@ const DashboardPage: React.FC = () => {
       {/* Stat row */}
       {showSkeleton ? (
         <div
-          className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6"
+          className="grid grid-cols-2 @md:grid-cols-3 @5xl:grid-cols-6 gap-3 mb-6"
           role="status"
           aria-label={t('app.loading')}
         >
@@ -201,7 +201,7 @@ const DashboardPage: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+        <div className="grid grid-cols-2 @md:grid-cols-3 @5xl:grid-cols-6 gap-3 mb-6">
           <Stat
             label={t('pages.dashboard.totalServers')}
             value={serverDataUnavailable ? '—' : stats.total}
@@ -235,9 +235,9 @@ const DashboardPage: React.FC = () => {
 
       {/* Recent servers */}
       {allServers.length > 0 && !showSkeleton && (
-        <div className="hub-card overflow-hidden mb-6">
+        <div className="hub-card overflow-x-auto mb-6">
           <div
-            className="flex items-center justify-between px-4 py-3"
+            className="sticky left-0 flex items-center justify-between px-4 py-3"
             style={{ borderBottom: '1px solid var(--hub-line-2)' }}
           >
             <h3 className="hub-card-title">{t('pages.dashboard.recentServers')}</h3>
@@ -251,7 +251,7 @@ const DashboardPage: React.FC = () => {
             </button>
           </div>
           <div
-            className="hub-row head hub-mono"
+            className="hub-row head hub-mono min-w-min"
             style={{ gridTemplateColumns: recentServerColumns }}
           >
             <div>{t('server.name')}</div>
@@ -265,7 +265,7 @@ const DashboardPage: React.FC = () => {
           {recentServers.map((s) => (
             <div
               key={s.name}
-              className="hub-row hover cursor-pointer"
+              className="hub-row hover cursor-pointer min-w-min"
               style={{ gridTemplateColumns: recentServerColumns }}
               onClick={() => navigate('/servers')}
             >
