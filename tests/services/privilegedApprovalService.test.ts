@@ -5,6 +5,7 @@ import {
   PrivilegedApprovalService,
   requiresToolApproval,
 } from '../../src/services/privilegedApprovalService.js';
+import { logger } from '../../src/utils/logger.js';
 
 const secret = 'test-key-for-privileged-approval-checks';
 const webhook = new URL('https://approvals.example.test/webhook');
@@ -132,6 +133,48 @@ describe('privileged tool approvals', () => {
       await expect(test.authorize()).rejects.toMatchObject({ status: 'denied' });
       expect(test.send).toHaveBeenCalledTimes(1);
     } finally {
+      test.db.close();
+    }
+  });
+
+  it('logs opt-in comparison fingerprints without exposing scope values or changing approval IDs', async () => {
+    const test = setup();
+    const info = jest.spyOn(logger, 'info').mockImplementation(() => undefined);
+    const before = process.env.MCPHUB_APPROVAL_DIAGNOSTICS;
+    const first = {
+      ...test.invocation,
+      dispatchContext: { traceparent: 'test-trace-a', 'private field name': 'private value' },
+    };
+    const second = {
+      ...first,
+      dispatchContext: { ...first.dispatchContext, traceparent: 'test-trace-b' },
+    };
+    try {
+      delete process.env.MCPHUB_APPROVAL_DIAGNOSTICS;
+      await expect(test.authorize(first)).rejects.toMatchObject({ status: 'pending' });
+      expect(info).not.toHaveBeenCalled();
+
+      process.env.MCPHUB_APPROVAL_DIAGNOSTICS = 'true';
+      await expect(test.authorize(first)).rejects.toMatchObject({
+        status: 'pending',
+        approvalId: test.requests[0].requestId,
+      });
+      await expect(test.authorize(second)).rejects.toMatchObject({ status: 'pending' });
+      const [a, b] = info.mock.calls.map(
+        ([, entry]) => entry as { fingerprints: Record<string, string> },
+      );
+      expect(a.fingerprints.serverConfig).toBe(b.fingerprints.serverConfig);
+      expect(a.fingerprints.arguments).toBe(b.fingerprints.arguments);
+      expect(a.fingerprints.dispatchContext).not.toBe(b.fingerprints.dispatchContext);
+      expect(test.requests[2].requestId).not.toBe(test.requests[0].requestId);
+      expect(JSON.stringify(info.mock.calls)).toContain('traceparent');
+      expect(JSON.stringify(info.mock.calls)).not.toMatch(
+        /test-trace|private field name|private value|agent-a|scratch\.example|client-session/,
+      );
+    } finally {
+      if (before === undefined) delete process.env.MCPHUB_APPROVAL_DIAGNOSTICS;
+      else process.env.MCPHUB_APPROVAL_DIAGNOSTICS = before;
+      info.mockRestore();
       test.db.close();
     }
   });

@@ -121,6 +121,7 @@ Set these on the MCPHub container and keep `/app/data` on a persistent, writable
 | `MCPHUB_APPROVAL_WEBHOOK_URL` | HTTPS URL of the approval workflow |
 | `MCPHUB_APPROVAL_SECRET` | Dedicated shared signing secret of at least 32 bytes |
 | `MCPHUB_APPROVAL_INCLUDE_ARGUMENTS` | Set to `true` to send small argument payloads with recognized secrets masked. By default only the argument names are sent. |
+| `MCPHUB_APPROVAL_DIAGNOSTICS` | Set to `true` temporarily to log per-process fingerprints for comparing approval retries. The log includes the approval ID and known metadata field names. It omits raw arguments, configuration, and credential values. |
 
 The webhook receives a POST with the request ID and expiry, MCPHub's verified caller identity (including key or actor IDs when available), server, tool, route, group, and an opaque session identifier when the request has a live MCP session. Give each agent its own MCPHub credential if the workflow needs to distinguish them. Tagged calls using staged file references are blocked.
 

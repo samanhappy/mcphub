@@ -1,16 +1,28 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDataDir } from '../utils/dataDir.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
-import { isSensitiveKey, maskSecretPatterns } from '../utils/logger.js';
+import { isSensitiveKey, logger, maskSecretPatterns } from '../utils/logger.js';
 import type { AuthorizationSubject } from './authorization/types.js';
 
 const APPROVAL_TTL_MS = 10 * 60_000;
 const WEBHOOK_TIMEOUT_MS = 4_000;
 const MAX_RESPONSE_BYTES = 4_096;
 const MAX_REVIEW_BYTES = 16_384;
+const diagnosticKey = randomBytes(32);
+const diagnosticDispatchFields = new Set([
+  'baggage',
+  'correlationId',
+  'headers',
+  'io.modelcontextprotocol/related-task',
+  'openai/session',
+  'requestId',
+  'stateId',
+  'traceparent',
+  'tracestate',
+]);
 
 export const requiresToolApproval = (tags?: readonly string[]): boolean =>
   tags?.some((tag) => tag.trim().toLowerCase() === 'privileged') ?? false;
@@ -62,6 +74,31 @@ const canonicalJson = (value: unknown): string => {
     .sort()
     .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
     .join(',')}}`;
+};
+
+const diagnosticFingerprint = (name: string, value: unknown) =>
+  createHmac('sha256', diagnosticKey)
+    .update(canonicalJson([name, value]))
+    .digest('hex')
+    .slice(0, 24);
+
+const logApprovalScope = (requestId: string, scope: Record<string, unknown>) => {
+  const { dispatchContext } = scope;
+  const dispatchFields =
+    dispatchContext && typeof dispatchContext === 'object' ? Object.entries(dispatchContext) : [];
+  logger.info('Privileged approval scope', {
+    requestId,
+    fingerprints: Object.fromEntries(
+      Object.entries(scope).map(([name, value]) => [name, diagnosticFingerprint(name, value)]),
+    ),
+    dispatchFields: dispatchFields
+      .sort(([left], [right]) => left.localeCompare(right))
+      .slice(0, 32)
+      .map(([name, value]) => ({
+        field: diagnosticDispatchFields.has(name) ? name : diagnosticFingerprint('fieldName', name),
+        fingerprint: diagnosticFingerprint(name, value),
+      })),
+  });
 };
 
 const redactArguments = (value: unknown): unknown => {
@@ -194,24 +231,24 @@ export class PrivilegedApprovalService {
       throw new ToolApprovalError('unavailable');
     }
     const session = sessionId ? sign(secret, 'scope', sessionId) : undefined;
-    const scope = sign(
-      secret,
-      'scope',
-      canonicalJson({
-        url: url.href,
-        caller,
-        server,
-        serverId,
-        serverConfig,
-        tool,
-        route,
-        groupId,
-        session,
-        arguments: invocation.arguments,
-        dispatchContext: invocation.dispatchContext,
-      }),
-    );
-    const approval = this.getApproval(scope);
+    const scope = {
+      url: url.href,
+      caller,
+      server,
+      serverId,
+      serverConfig,
+      tool,
+      route,
+      groupId,
+      session,
+      arguments: invocation.arguments,
+      dispatchContext: invocation.dispatchContext,
+    };
+    const scopeId = sign(secret, 'scope', canonicalJson(scope));
+    const approval = this.getApproval(scopeId);
+    if (process.env.MCPHUB_APPROVAL_DIAGNOSTICS === 'true') {
+      logApprovalScope(approval.id, scope);
+    }
     if (approval.state !== 'pending') throw new ToolApprovalError(approval.state, approval.id);
 
     const reviewArguments = includeArguments ? redactArguments(invocation.arguments) : undefined;
@@ -256,7 +293,7 @@ export class PrivilegedApprovalService {
       WHERE scope = ? AND id = ? AND state = 'pending' AND expiresAt > ?
     `,
       )
-      .run(state, scope, approval.id, this.now());
+      .run(state, scopeId, approval.id, this.now());
     if (!updated.changes) throw new ToolApprovalError('unavailable', approval.id);
     if (state === 'denied') throw new ToolApprovalError('denied', approval.id);
     return approval.id;
