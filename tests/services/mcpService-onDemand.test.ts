@@ -24,6 +24,7 @@ const mockClient = {
   getServerCapabilities: jest.fn(() => ({ tools: {} })),
   listTools: mockListTools,
   listPrompts: jest.fn().mockResolvedValue({ prompts: [] }),
+  getPrompt: jest.fn(),
   listResources: jest.fn().mockResolvedValue({ resources: [] }),
   callTool: mockCallTool,
 };
@@ -596,6 +597,12 @@ describe('startOnDemand lifecycle', () => {
         { sessionId: 'session-1' },
       );
 
+    const getPrompt = () =>
+      mcpService.handleGetPromptRequest(
+        { params: { name: 'demo::greet' } },
+        { sessionId: 'session-1' },
+      );
+
     const startPendingCall = async () => {
       const started = deferred<void>();
       const completion = deferred<typeof result>();
@@ -616,6 +623,7 @@ describe('startOnDemand lifecycle', () => {
         createSleepingServerInfo({
           status: 'connected',
           client: mockClient,
+          prompts: [{ name: 'demo::greet' }],
           config,
         }) as any,
       ]);
@@ -651,6 +659,37 @@ describe('startOnDemand lifecycle', () => {
         active.completion.resolve(result);
         await active.pending;
       }
+      await expectIdleShutdown();
+    });
+
+    it('keeps prompts/get alive past both a previous and an overlapping tool call', async () => {
+      await call();
+      await jest.advanceTimersByTimeAsync(900);
+      const prompt = { messages: [{ role: 'user', content: { type: 'text', text: 'hello' } }] };
+      const completion = deferred<typeof prompt>();
+      mockClient.getPrompt.mockReturnValueOnce(completion.promise);
+      const pending = getPrompt();
+      try {
+        await jest.advanceTimersByTimeAsync(200);
+        expect(mockClient.getPrompt).toHaveBeenCalledTimes(1);
+        expect(mockClient.close).not.toHaveBeenCalled();
+        expect((await call()).isError).toBe(false);
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(mockClient.close).not.toHaveBeenCalled();
+      } finally {
+        completion.resolve(prompt);
+      }
+      expect(await pending).toEqual(prompt);
+      await expectIdleShutdown();
+    });
+
+    it('restarts the full idle period after prompts/get rejects', async () => {
+      await call();
+      await jest.advanceTimersByTimeAsync(900);
+      mockClient.getPrompt.mockRejectedValueOnce(new Error('prompt failed'));
+      const response = await getPrompt();
+      expect(mockClient.getPrompt).toHaveBeenCalledTimes(1);
+      expect(response.isError).toBe(true);
       await expectIdleShutdown();
     });
 
