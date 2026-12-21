@@ -15,7 +15,7 @@ src/services/plugins/gitTarget.ts
 src/services/plugins/publishers/git.ts
   h_18676a549cd52a 12,37-42,48,54-68,92,157
 tests/integration/git-marketplace.test.ts
-  h_18676a549cd52a 11,151-178
+  h_18676a549cd52a 11,151-178,151-167,169-178
 tests/services/gitPublisher.test.ts
   h_18676a549cd52a 6,99,109-137
 ---
