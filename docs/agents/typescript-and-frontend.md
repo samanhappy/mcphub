@@ -51,11 +51,10 @@ Design primarily for desktop. Verify changes in a browser at desktop, short-wind
 
 ### Full-height viewers
 
-- Dedicated full-height viewers — a log stream ([LogsPage](../../frontend/src/pages/LogsPage.tsx) + [LogViewer](../../frontend/src/components/LogViewer.tsx)) or a file reader ([SkillsPage](../../frontend/src/pages/SkillsPage.tsx) + [SkillFileBrowser](../../frontend/src/components/SkillFileBrowser.tsx)) — fill the available viewport and scroll internally. Never cap the scroll region at a hardcoded `calc(100vh - Npx)` or a fixed `vh`; the offset miscalibrates against the real chrome and leaves dead space below the card that grows with viewport height.
-- Content pages (card grids, tables, forms) keep natural document flow. Do not stretch short content to fill the viewport — that only produces empty oversized cards. Reserve viewport-fill for views whose whole purpose is to devote the screen to one scrollable artifact.
-- A `flex-1` / `min-h-full` chain alone does not constrain a scroll region: when an ancestor is content-sized (`height: auto`), intrinsic sizing lets the content win and the card grows past the viewport. Give the page root a definite height (`h-[calc(100dvh-96px)]` = 48px topbar + 24px content top padding + 24px bottom gutter), then `flex-1 min-h-0` down to the scroller. Cancel the shared [Content](../../frontend/src/components/layout/Content.tsx) wrapper's `pb-16` with a negative bottom margin (`-mb-10`) so the card lands one gutter above the viewport edge.
-- Gate the fill behavior at a breakpoint that guarantees the multi-pane layout (`lg` for the two-pane skill reader), and keep natural stacked flow below it. Activating flex fill while the layout is still single-column traps the panes in a height band.
-- Verify by measuring dead space (viewport height − card bottom) at several viewport heights and checking internal scroll, auto-scroll, and expanded sections — not by eye alone.
+- Dedicated full-height viewers (the [log stream](../../frontend/src/pages/LogsPage.tsx), the [skill file reader](../../frontend/src/components/SkillFileBrowser.tsx)) fill the viewport and scroll internally. Never cap the scroll region at a hardcoded `calc(100vh - Npx)` or fixed `vh` — the offset miscalibrates and dead space grows with viewport height. Content pages (grids, tables, forms) keep natural flow; don't stretch short content.
+- A `flex-1` / `min-h-full` chain won't constrain the scroller when an ancestor is content-sized — intrinsic sizing lets content win. Give the page root a definite height (`h-[calc(100dvh-96px)]` = 48px topbar + 24px top padding + 24px gutter), pass `flex-1 min-h-0` to the scroller, and cancel the [Content](../../frontend/src/components/layout/Content.tsx) wrapper's `pb-16` with `-mb-10`.
+- Gate fill at a breakpoint that guarantees the multi-pane layout (`lg` for the skill reader); keep stacked flow below it.
+- Verify by measuring dead space (viewport height − card bottom) at several heights, not by eye.
 
 ## Custom CSS and Tailwind layering
 
