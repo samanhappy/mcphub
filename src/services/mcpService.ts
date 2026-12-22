@@ -4589,7 +4589,9 @@ export const addOrUpdateServer = async (
     }
 
     if (exists) {
-      await getServerDao().update(name, config);
+      if (!(await getServerDao().update(name, config))) {
+        return { success: false, message: 'Server no longer exists' };
+      }
     } else {
       await getServerDao().create({ name, ...config });
     }

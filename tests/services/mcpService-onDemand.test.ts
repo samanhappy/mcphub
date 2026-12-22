@@ -842,7 +842,9 @@ describe('startOnDemand lifecycle', () => {
       );
       mockUpdate.mockImplementation(async (name: string, config: typeof ON_DEMAND_CONFIG) => {
         const index = configs.findIndex((conf) => conf.name === name);
+        if (index < 0) return null;
         configs[index] = { ...config, name };
+        return configs[index];
       });
       mcpService.setServerInfosForTest([]);
       createTransportSpy.mockImplementation(async (name: string) => ({ name }));

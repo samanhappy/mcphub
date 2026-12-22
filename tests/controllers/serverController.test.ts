@@ -71,11 +71,12 @@ const mockSyncServerMetadataEmbedding = jest.fn();
 const mockGetServersInfo = jest.fn();
 const mockGetCurrentUser = jest.fn();
 const mockDisconnectUpstreamOAuth = jest.fn();
+const mockSuspendForUpdate = jest.fn();
 const mockDeleteCredentialBindings = jest.fn();
 const mockCopyCredentialBindings = jest.fn();
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
-  getCredentialBindingDao: jest.fn(() => ({ delete: jest.fn().mockResolvedValue(undefined) })),
+  getCredentialBindingDao: jest.fn(() => ({ suspendForUpdate: mockSuspendForUpdate, delete: jest.fn().mockResolvedValue(undefined) })),
   getServerDao: jest.fn(() => mockServerDao),
   getUserDao: jest.fn(() => mockUserDao),
   getGroupDao: jest.fn(() => mockGroupDao),
@@ -3148,6 +3149,34 @@ describe('serverController - updateServer', () => {
         );
         expect(mockServerDao.rename.mock.invocationCallOrder[0]).toBeLessThan(
           mockDeleteCredentialBindings.mock.invocationCallOrder[0],
+        );
+      });
+
+      it.each([false, true])(
+        'restores file bindings only if a failed save left the original server intact (changed=%s)',
+        async (changed) => {
+          delete mockRequest.body.newName;
+          mockRequest.body.config.url = 'https://other.example.com/mcp';
+          const restore = jest.fn();
+          mockSuspendForUpdate.mockReturnValueOnce(restore);
+          mockAddOrUpdateServer.mockImplementationOnce(async () => {
+            if (changed) mockServerDao.findById.mockResolvedValue({ name: 'test-server', ...mockRequest.body.config });
+            return { success: false, message: 'not saved' };
+          });
+          await updateServer(mockRequest as Request, mockResponse as Response);
+          expect(mockAddOrUpdateServer).toHaveBeenCalled();
+          expect(mockDeleteCredentialBindings).not.toHaveBeenCalled();
+          expect(restore).toHaveBeenCalledTimes(changed ? 0 : 1);
+        },
+      );
+
+      it('invalidates personal bindings before replacing a URL without a rename', async () => {
+        delete mockRequest.body.newName;
+        mockRequest.body.config.url = 'https://other.example.com/mcp';
+        await updateServer(mockRequest as Request, mockResponse as Response);
+        expect(mockDeleteCredentialBindings).toHaveBeenCalledWith({ serverName: 'test-server' });
+        expect(mockDeleteCredentialBindings.mock.invocationCallOrder[0]).toBeLessThan(
+          mockAddOrUpdateServer.mock.invocationCallOrder[0],
         );
       });
 
