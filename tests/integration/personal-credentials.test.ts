@@ -333,6 +333,7 @@ test.each([alice, 'admin'])(
     const { PersonalOAuthContext } = await import('../../src/services/personalOAuthService.js');
     const context = await PersonalOAuthContext.load(name, username, definition!);
     await context.persistTokens(name, {
+      tokenIssuer: baseUrl,
       accessToken: `expired-${username}`,
       refreshToken: `refresh-${username}`,
     });

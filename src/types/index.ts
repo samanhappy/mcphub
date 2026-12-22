@@ -785,6 +785,7 @@ export interface ServerConfig {
     redirectUri?: string; // Preferred redirect URI for authorization requests and registration
     scopes?: string[]; // Required OAuth scopes
     accessToken?: string; // Pre-obtained access token (if available)
+    tokenIssuer?: string;
     accessTokenExpiresAt?: number; // Absolute access token expiry in milliseconds
     refreshToken?: string; // Refresh token for renewing access
 

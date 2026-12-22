@@ -146,6 +146,138 @@ const provider = async (username: string) => {
   return { context, provider: new MCPHubOAuthProvider('gitlab', context.config) };
 };
 
+describe('legacy personal access without refresh', () => {
+  let original: ServerConfigWithName;
+  beforeEach(() => {
+    original = structuredClone(mockDefinition);
+    mockDefinition.oauth!.authorizationEndpoint = 'https://login.example.com/authorize';
+    mockDefinition.oauth!.tokenEndpoint = 'https://login.example.com/token';
+  });
+  afterEach(() => {
+    delete mockDefinition.openapi;
+    Object.assign(mockDefinition, original);
+  });
+
+  async function seed(expiry?: number) {
+    const { context } = await provider('alice');
+    await context.persistTokens('gitlab', {
+      accessToken: 'legacy-access',
+      refreshToken: 'legacy-refresh',
+      accessTokenExpiresAt: expiry,
+    });
+    return provider('alice');
+  }
+
+  test.each(['streamable-http', 'sse', 'openapi'] as const)(
+    'uses only the unexpired access token on the original %s destination',
+    async (type) => {
+      mockDefinition.type = type;
+      if (type === 'openapi') {
+        mockDefinition.url = undefined;
+        mockDefinition.openapi = { url: 'https://api.example.com/schema' };
+      }
+      const expiry = Date.now() + 60000;
+      const alice = await seed(expiry);
+      const tokens = await alice.provider.tokens();
+      expect(tokens?.access_token).toBe('legacy-access');
+      expect(tokens?.refresh_token).toBeUndefined();
+      expect(tokens?.issuer).toBeUndefined();
+      expect((await request(relayApp()).get('/personal')).body.data.connected).toBe(true);
+      expect(await (await provider('bob')).provider.tokens()).toBeUndefined();
+      await alice.provider.saveTokens({ ...tokens!, issuer: 'https://login.example.com' });
+      const restored = await provider('alice');
+      expect(restored.context.version).toBe(alice.context.version);
+      expect(restored.context.config.oauth.tokenIssuer).toBeUndefined();
+      expect(restored.context.config.oauth.accessTokenExpiresAt).toBe(expiry);
+      if (type === 'openapi') {
+        await expect(restored.provider.openApiAccessToken()).resolves.toBe('legacy-access');
+        await expect(restored.provider.openApiAccessToken('legacy-access')).rejects.toThrow();
+      }
+      jest.spyOn(Date, 'now').mockReturnValue(expiry);
+      await expect(restored.provider.tokens()).rejects.toThrow();
+      expect((await request(relayApp()).get('/personal')).body.data.connected).toBe(false);
+      expect(tokenRequests).toHaveLength(0);
+    },
+  );
+
+  test('preserves an encrypted metadata declaration without enabling SDK refresh', async () => {
+    const oauth = mockDefinition.oauth!;
+    delete oauth.authorizationEndpoint;
+    delete oauth.tokenEndpoint;
+    oauth.authorizationServerMetadata = {
+      issuer: 'https://login.example.com',
+      authorization_endpoint: 'https://login.example.com/authorize',
+      token_endpoint: 'https://login.example.com/token',
+      response_types_supported: ['code'],
+    };
+    const alice = await seed(Date.now() + 60000);
+    expect((await alice.provider.tokens())?.access_token).toBe('legacy-access');
+    await expect(auth(alice.provider, { serverUrl: mockDefinition.url!, fetchFn })).rejects.toThrow(
+      'OAuth authorization required',
+    );
+    expect(tokenRequests).toHaveLength(0);
+    expect((await provider('alice')).context.config.oauth.tokenIssuer).toBeUndefined();
+  });
+
+  test('does not extend eligibility to an HTTP resource', async () => {
+    mockDefinition.url = 'http://gitlab.example/mcp';
+    const alice = await seed(Date.now() + 60000);
+    expect(await alice.provider.tokens()).toBeUndefined();
+  });
+
+  test.each([undefined, 0])('rejects missing or expired lifetime (%s)', async (expiry) => {
+    await seed(expiry);
+    expect((await request(relayApp()).get('/personal')).body.data.connected).toBe(false);
+    expect(tokenRequests).toHaveLength(0);
+  });
+
+  test.each(['url', 'clientId', 'tokenEndpoint'] as const)('rejects a changed %s', async (key) => {
+    await seed(Date.now() + 60000);
+    if (key === 'url') mockDefinition.url = 'https://other.example.com/mcp';
+    else mockDefinition.oauth![key] = 'https://other.example.com/new';
+    expect(await (await provider('alice')).provider.tokens()).toBeUndefined();
+    expect(tokenRequests).toHaveLength(0);
+  });
+});
+
+test.each([0, 3600])('requires reauthorization for an unstamped legacy grant (%s)', async (expires_in) => {
+  const alice = await provider('alice');
+  await alice.context.persistTokens('gitlab', {
+    accessToken: 'legacy',
+    refreshToken: 'legacy-refresh',
+    accessTokenExpiresAt: Date.now() + expires_in * 1000,
+  });
+  const restored = await provider('alice');
+  if (expires_in) expect(await restored.provider.tokens()).toBeUndefined();
+  else await expect(restored.provider.tokens()).rejects.toThrow();
+  expect(tokenRequests).toHaveLength(0);
+  expect(restored.context.config.oauth.tokenIssuer).toBeUndefined();
+  const status = await request(relayApp()).get('/personal').expect(200);
+  expect(status.body.data).toMatchObject({ connected: false, status: 'oauth_required' });
+});
+
+test('a different discovered issuer cannot renew a stored grant', async () => {
+  const alice = await provider('alice');
+  await alice.provider.saveTokens({
+    issuer: 'https://previous.example',
+    access_token: 'expired',
+    refresh_token: 'previous-refresh',
+    token_type: 'Bearer',
+    expires_in: 0,
+  });
+  const restored = await provider('alice');
+  await expect(restored.provider.tokens()).rejects.toThrow();
+  expect(tokenRequests).toHaveLength(0);
+});
+
+test('persists the SDK issuer stamp even when tokens are unchanged', async () => {
+  const alice = await provider('alice');
+  const tokens = { access_token: 'access', refresh_token: 'refresh', token_type: 'Bearer' };
+  await alice.provider.saveTokens(tokens);
+  await alice.provider.saveTokens({ ...tokens, issuer });
+  expect(await (await provider('alice')).provider.tokens()).toMatchObject({ issuer });
+});
+
 test('explicit authorization works independently of initialize and isolates the pending flows', async () => {
   jest.mocked(createTransportFromConfig).mockImplementation(
     async (name, config) =>
@@ -283,6 +415,7 @@ test('the endpoint pair can start a replacement while failed discovery preserves
   });
   const alice = await provider('alice');
   await alice.provider.saveTokens({
+    issuer,
     access_token: 'existing-access',
     refresh_token: 'existing-refresh',
     token_type: 'Bearer',
@@ -316,6 +449,7 @@ test('a failed replacement callback preserves the active grant and consumes the 
   mockDefinition.oauth!.tokenEndpoint = `${issuer}/token`;
   const alice = await provider('alice');
   await alice.provider.saveTokens({
+    issuer,
     access_token: 'existing-access',
     refresh_token: 'existing-refresh',
     token_type: 'Bearer',
@@ -362,6 +496,7 @@ test('#1432 persists absolute expiry and saves expiry-only changes', async () =>
   jest.spyOn(Date, 'now').mockReturnValue(now);
   const save = jest.spyOn(a.context, 'persistTokens');
   const tokens = {
+    issuer,
     access_token: 'opaque-alice',
     refresh_token: 'refresh-alice',
     token_type: 'Bearer',
@@ -370,6 +505,7 @@ test('#1432 persists absolute expiry and saves expiry-only changes', async () =>
   await a.provider.saveTokens(tokens);
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.calls[0][1]).toEqual({
+    tokenIssuer: issuer,
     accessToken: 'opaque-alice',
     accessTokenExpiresAt: now + 1000,
     refreshToken: 'refresh-alice',
@@ -380,6 +516,7 @@ test('#1432 persists absolute expiry and saves expiry-only changes', async () =>
   jest.spyOn(Date, 'now').mockReturnValue(now + 1100);
   const restarted = await provider('alice');
   expect(await restarted.provider.tokens()).toEqual({
+    issuer,
     access_token: 'opaque-alice',
     refresh_token: 'refresh-alice',
     token_type: 'Bearer',
@@ -392,6 +529,7 @@ test('#1432 concurrent providers share renewal, persist rotation, and isolate us
   for (const username of ['alice', 'bob']) {
     const a = await provider(username);
     await a.provider.saveTokens({
+      issuer,
       access_token: `old-${username}`,
       refresh_token: `refresh-${username}`,
       token_type: 'Bearer',
@@ -432,6 +570,7 @@ test('#1432 concurrent providers share renewal, persist rotation, and isolate us
 test('#1432 disconnect during renewal rejects late persistence', async () => {
   const a = await provider('alice');
   await a.provider.saveTokens({
+    issuer,
     access_token: 'old',
     refresh_token: 'refresh-alice',
     token_type: 'Bearer',
@@ -468,6 +607,7 @@ test('#1432 disconnect during renewal rejects late persistence', async () => {
 test('#1432 clears stale expiry on replacement and disconnect, preserving an omitted refresh token', async () => {
   const a = await provider('alice');
   await a.provider.saveTokens({
+    issuer,
     access_token: 'old',
     refresh_token: 'refresh-alice',
     token_type: 'Bearer',
@@ -476,6 +616,7 @@ test('#1432 clears stale expiry on replacement and disconnect, preserving an omi
   await a.provider.saveTokens({ access_token: 'replacement', token_type: 'Bearer' });
   const restored = await provider('alice');
   expect(await restored.provider.tokens()).toEqual({
+    issuer,
     access_token: 'replacement',
     refresh_token: 'refresh-alice',
     token_type: 'Bearer',
@@ -502,7 +643,7 @@ test('#1432 an expired token without a refresh grant is never returned', async (
 
 test('#1432 a failed renewal rejects concurrent callers and permits a later retry', async () => {
   const a = await provider('alice');
-  await a.provider.saveTokens({ access_token: 'old', refresh_token: 'refresh-alice', token_type: 'Bearer', expires_in: 0 });
+  await a.provider.saveTokens({ issuer, access_token: 'old', refresh_token: 'refresh-alice', token_type: 'Bearer', expires_in: 0 });
   jest.mocked(createOAuthFetch).mockRejectedValueOnce(new Error('token endpoint unavailable'));
   const results = await Promise.allSettled([a.provider.tokens(), a.provider.tokens()]);
   expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
@@ -516,6 +657,7 @@ test.each([true, false])(
   async (expired) => {
     const a = await provider('alice');
     await a.provider.saveTokens({
+      issuer,
       access_token: 'opaque-alice',
       refresh_token: 'refresh-alice',
       token_type: 'Bearer',
@@ -678,6 +820,7 @@ test('disconnection rejects a late SDK token save and never restores the old bin
 test('coalesces concurrent refresh requests for the same user binding', async () => {
   const a = await provider('alice');
   await a.provider.saveTokens({
+    issuer,
     access_token: 'old',
     refresh_token: 'refresh-alice',
     token_type: 'Bearer',
@@ -711,6 +854,7 @@ test('an active personal OAuth flow survives normalization of the default SSE ty
     delete mockDefinition.type;
     const a = await provider('alice');
     await a.provider.saveTokens({
+      issuer,
       access_token: 'old',
       refresh_token: 'refresh-alice',
       token_type: 'Bearer',
@@ -968,7 +1112,7 @@ test.each(['/oauth/relay/gitlab', '/oauth/relay/gitlab?state=forged', '/oauth/re
 
 test('#1432 invalid_grant clears rejected credentials and prepares authorization', async () => {
   const a = await provider('alice');
-  await a.provider.saveTokens({ access_token: 'expired', refresh_token: 'rejected', token_type: 'Bearer', expires_in: 0 });
+  await a.provider.saveTokens({ issuer, access_token: 'expired', refresh_token: 'rejected', token_type: 'Bearer', expires_in: 0 });
   let refreshes = 0;
   jest.mocked(createOAuthFetch).mockResolvedValue(async (input, init) => {
     if (!String(input).endsWith('/token')) return fetchFn(input, init);
@@ -1164,6 +1308,7 @@ test.each([true, false])(
 
       const seed = await provider('alice');
       await seed.context.persistTokens('gitlab', {
+        tokenIssuer: issuer,
         accessToken: 'expired',
         accessTokenExpiresAt: Date.now() - 1000,
         refreshToken: 'refresh-alice',

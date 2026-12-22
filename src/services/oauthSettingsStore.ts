@@ -140,6 +140,7 @@ export const persistTokens = async (
   serverName: string,
   tokens: {
     accessToken: string;
+    tokenIssuer?: string;
     accessTokenExpiresAt?: number | null;
     refreshToken?: string | null;
     clearPendingAuthorization?: boolean;
@@ -147,6 +148,7 @@ export const persistTokens = async (
 ): Promise<ServerConfigWithOAuth | undefined> => {
   return mutateOAuthSettings(serverName, ({ oauth }) => {
     oauth.accessToken = tokens.accessToken;
+    if (tokens.tokenIssuer !== undefined) oauth.tokenIssuer = tokens.tokenIssuer;
     if (tokens.accessTokenExpiresAt !== undefined) {
       if (tokens.accessTokenExpiresAt === null) delete oauth.accessTokenExpiresAt;
       else oauth.accessTokenExpiresAt = tokens.accessTokenExpiresAt;
@@ -226,6 +228,7 @@ export const clearOAuthData = async (
     if (scope === 'tokens' || scope === 'all') {
       delete oauth.accessToken;
       delete oauth.accessTokenExpiresAt;
+      delete oauth.tokenIssuer;
       delete oauth.refreshToken;
     }
 

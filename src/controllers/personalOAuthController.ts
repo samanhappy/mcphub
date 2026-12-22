@@ -5,6 +5,7 @@ import {
   PersonalOAuthContext,
   PERSONAL_OAUTH_FLOW_TTL_MS,
   hasPersonalOAuth,
+  hasUsablePersonalOAuthGrant,
   findPersonalOAuthFlowRecord,
   disconnectPersonalOAuth,
 } from '../services/personalOAuthService.js';
@@ -84,12 +85,13 @@ export const managePersonalOAuth = async (req: Request, res: Response): Promise<
       authorizationUrl = buildPersonalOAuthAuthorizationUrl(definition.name, context);
     }
 
+    const connected = hasUsablePersonalOAuthGrant(context);
     res.json({
       success: true,
       data: {
-        connected: Boolean(context.config.oauth.accessToken),
+        connected,
         authorizationUrl,
-        status: context.config.oauth.accessToken ? 'connected' : 'oauth_required',
+        status: connected ? 'connected' : 'oauth_required',
       },
     });
   } catch (error) {

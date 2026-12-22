@@ -72,6 +72,7 @@ import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
 import {
   hasPersonalOAuth,
+  hasUsablePersonalOAuthGrant,
   PersonalOAuthContext,
   personalOAuthContexts,
   personalAuthorizationRequired,
@@ -4075,7 +4076,7 @@ export const getServersInfo = async (
         ownOAuth = personal
           ? {
               identityMode: 'personal' as const,
-              connected: Boolean(personal.config.oauth.accessToken),
+              connected: hasUsablePersonalOAuthGrant(personal),
               authorizationUrl: personal.authorizationUrl,
             }
           : undefined;

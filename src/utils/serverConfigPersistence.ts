@@ -711,6 +711,25 @@ export const applyStoredMetadataDocumentMarker = (
     return config;
   }
 
+  // The form does not own issuer metadata. Only the same stored grant on the
+  // same resource and client may retain its issuer across a dashboard edit.
+  delete config.oauth.tokenIssuer;
+  const previous = stored?.oauth;
+  if (
+    previous?.tokenIssuer &&
+    (previous.accessToken || previous.refreshToken) &&
+    config.oauth.accessToken === previous.accessToken &&
+    config.oauth.refreshToken === previous.refreshToken &&
+    config.oauth.clientId === previous.clientId &&
+    config.oauth.resource === previous.resource &&
+    config.oauth.identityMode !== 'personal' &&
+    previous.identityMode !== 'personal' &&
+    config.url === stored?.url &&
+    config.type === (stored?.type ?? 'sse')
+  ) {
+    config.oauth.tokenIssuer = previous.tokenIssuer;
+  }
+
   delete config.oauth.clientIdIsMetadataDocument;
 
   const storedClientId = stored?.oauth?.clientId;
