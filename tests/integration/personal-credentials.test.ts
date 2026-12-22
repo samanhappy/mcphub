@@ -51,6 +51,7 @@ import {
   transports,
 } from '../../src/services/sseService.js';
 import {
+  createTransportFromConfig,
   initializeClientsFromSettings,
   cleanupAllServers,
   getServersInfo,
@@ -484,6 +485,42 @@ test.each([alice, 'admin'])(
     }
   },
 );
+
+test('stdio rejects a positional option before launch but passes fixed option values literally', async () => {
+  const { resolveCredentialBinding, saveCredentialBinding } = await import(
+    '../../src/services/credentialBindingService.js'
+  );
+  const name = 'credential-boundary';
+  const starts = path.join(directory, 'credential-boundary-starts.log');
+  const definition = {
+    type: 'stdio' as const,
+    command: process.execPath,
+    args: [fixture, '{{args.KEY}}'],
+    env: { MCPHUB_TEST_START_LOG: starts },
+    credentialTemplate: [{ target: 'args' as const, name: 'KEY' }],
+  };
+  const value = '--test-value';
+  await saveCredentialBinding(name, alice, definition, { 'args.KEY': value });
+  const positional = await resolveCredentialBinding(name, alice, definition);
+  await expect(createTransportFromConfig(name, positional.config, alice)).rejects.toThrow(
+    'Personal credentials cannot introduce command options',
+  );
+  expect(fs.existsSync(starts)).toBe(false);
+
+  const fixed = await resolveCredentialBinding(name, alice, {
+    ...definition,
+    args: [fixture, '--key={{args.KEY}}'],
+  });
+  const client = new Client({ name: 'credential-boundary', version: '1' });
+  try {
+    await client.connect(await createTransportFromConfig(name, fixed.config, alice));
+    const result = await client.callTool({ name: 'identity', arguments: {} });
+    expect(parseIdentity(result).args).toEqual(['--key=' + value]);
+    expect(fs.readFileSync(starts, 'utf8').trim().split('\n')).toHaveLength(1);
+  } finally {
+    await client.close();
+  }
+});
 
 test('args credentials reach the child literally, isolate users, and redact failures', async () => {
   const name = 'argsShared';

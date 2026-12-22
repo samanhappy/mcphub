@@ -11,7 +11,7 @@ export const resolveCredentialArguments = (config: ServerConfig, args: string[])
     if (arg.replace(argumentSlotPattern, '').includes('{{args.')) {
       throw new CredentialBindingError('Invalid args credential reference');
     }
-    return arg.replace(argumentSlotPattern, (_reference, name: string) => {
+    const resolved = arg.replace(argumentSlotPattern, (_reference, name: string) => {
       const bindings = argumentCredentialBindings.get(config);
       const value =
         bindings && Object.prototype.hasOwnProperty.call(bindings, name)
@@ -22,6 +22,11 @@ export const resolveCredentialArguments = (config: ServerConfig, args: string[])
       }
       return value;
     });
+    // A positional credential must not turn into a command-line option.
+    if (arg.startsWith('{{args.') && resolved.startsWith('-')) {
+      throw new CredentialBindingError('Personal credentials cannot introduce command options');
+    }
+    return resolved;
   });
 
 export const hasCredentialTemplate = (config?: ServerConfig): boolean =>
