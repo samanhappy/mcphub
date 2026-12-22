@@ -94577,5 +94577,53 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "imagineart": {
+    "name": "imagineart",
+    "display_name": "ImagineArt MCP",
+    "description": "Hosted ImagineArt MCP server for generating and editing images and short videos, and making ads, social posts, brand kits, stories and voiceovers. Sign in with your ImagineArt account; generations run server-side in that account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/imagine-art/skills"
+    },
+    "homepage": "https://www.imagine.art/mcp",
+    "author": {
+      "name": "ImagineArt",
+      "email": "support@imagine.art",
+      "url": "https://www.imagine.art"
+    },
+    "license": "MIT",
+    "categories": [
+      "Media Creation",
+      "Productivity"
+    ],
+    "tags": [
+      "image-generation",
+      "video-generation",
+      "media",
+      "design"
+    ],
+    "examples": [
+      {
+        "title": "Generate a hero image",
+        "description": "Create a product hero image from a prompt",
+        "prompt": "Generate a hero image for a landing page about a trail-running shoe, wide composition, morning light."
+      },
+      {
+        "title": "Make a short product clip",
+        "description": "Turn a product shot into a short video",
+        "prompt": "Make a 5-second vertical clip from this product photo for a social post."
+      }
+    ],
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.imagine.art",
+        "description": "Hosted Streamable HTTP. Use an OAuth-capable MCP client and sign in to ImagineArt. Generation uses your account credits.",
+        "recommended": true
+      }
+    },
+    "is_official": true,
+    "is_archived": false
   }
 }
