@@ -279,6 +279,45 @@
   background: var(--hub-surface-hover);
 }
 
+/* Responsive grid tables: columns drop out as the card (container) narrows.
+   Cell visibility uses matching @[Npx]: variants so counts stay in sync. */
+.hub-grid-users {
+  grid-template-columns: minmax(56px, 1fr) 84px 116px;
+}
+@container (min-width: 580px) {
+  .hub-grid-users {
+    grid-template-columns: minmax(120px, 1.3fr) 125px 90px 175px;
+  }
+}
+@container (min-width: 780px) {
+  .hub-grid-users {
+    grid-template-columns: minmax(140px, 1.4fr) minmax(160px, 1.3fr) 125px 90px 175px;
+  }
+}
+.hub-grid-groups {
+  grid-template-columns: minmax(72px, 1fr) 64px 90px;
+}
+@container (min-width: 700px) {
+  .hub-grid-groups {
+    grid-template-columns: minmax(160px, 1.4fr) minmax(180px, 1.6fr) 100px 180px;
+  }
+}
+.hub-grid-recent {
+  grid-template-columns: minmax(96px, 1fr) 104px 56px;
+}
+@container (min-width: 540px) {
+  .hub-grid-recent {
+    grid-template-columns: minmax(160px, 1.9fr) 110px 120px 64px;
+  }
+}
+@container (min-width: 880px) {
+  .hub-grid-recent {
+    grid-template-columns:
+      minmax(220px, 1.9fr) minmax(110px, 0.95fr) minmax(120px, 0.95fr)
+      80px 80px 90px 72px;
+  }
+}
+
 /* Buttons (only used in redesigned screens) */
 .hub-btn {
   display: inline-flex;
@@ -1685,7 +1724,12 @@ button.hub-btn.primary.is-loading::after {
   .group-cost-popover {
     inset: auto;
     position-area: top span-right;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, top, bottom;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline,
+      top,
+      bottom;
     margin: 0.375rem 0;
     max-width: min(24rem, 100% - 1rem);
   }

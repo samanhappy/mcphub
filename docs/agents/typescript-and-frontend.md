@@ -41,6 +41,19 @@ Design primarily for desktop. Verify changes in a browser at desktop, short-wind
 - Prefer one entry point when actions open the same management dialog on different tabs. Keep separate shortcuts when they serve distinct tasks or permissions.
 - Match icon size and placement across peer actions. Use a neutral color for icon-only delete buttons at rest and the danger color on hover and keyboard focus. Keep destructive confirmation actions clearly marked.
 
+### Responsive tables
+
+- Data tables must fit the viewport at every width. Do not wrap them in `overflow-x-auto` with a fixed `min-width`; horizontal scrolling hides row actions and reads as a defect.
+- Keep row actions in a fixed-width column that stays visible at every width, and let clicking the row open the detail view as a fallback. Hide secondary columns progressively instead of scrolling.
+- Two sanctioned patterns: CSS grid rows with `@container` column tiers (the card gets `@container`, rows use a `hub-grid-*` class from [index.css](../../frontend/src/index.css)), or `table-fixed` with `truncate` cells and `title` tooltips. Hidden cells must drop out of layout (`hidden @[Npx]:table-cell` / `flex` / `block`), and the column template at each tier must match the cells visible at that tier.
+- Collapse a text button into an icon button with `aria-label` and `title` on narrow cards rather than dropping the action.
+- Verify by measuring overflow (`scrollWidth` vs `clientWidth`) and checking for clipped controls at desktop, tablet, and phone widths, not by eye alone.
+
+## Custom CSS and Tailwind layering
+
+- Custom classes in [index.css](../../frontend/src/index.css) are unlayered, while Tailwind v4 utilities live in `@layer utilities`. Unlayered rules win the cascade regardless of specificity, so a custom class that sets `display` (such as `.hub-btn` or `.hub-icon-btn`) overrides `hidden` and responsive variants like `@[580px]:hidden` applied to the same element.
+- To show/hide such controls responsively, put the visibility classes on a plain wrapper element — for example a `<span className="hidden @[580px]:inline-flex">` around the text variant and `<span className="@[580px]:hidden">` around the icon variant — never on the styled control itself. Elements without a custom `display` rule hide normally.
+
 ## UI controls: Reuse shared components first
 
 - When changing a recurring interaction, check equivalent controls on other pages. Put common behavior in shared components and visual states in shared CSS. Avoid per-page inline overrides and `!important`.
