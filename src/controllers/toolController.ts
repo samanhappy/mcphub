@@ -1,3 +1,4 @@
+import { restToolSession } from '../utils/restToolSession.js';
 import { Request, Response } from 'express';
 import { ApiResponse, BearerKey } from '../types/index.js';
 import { handleCallToolRequest, getServerByName } from '../services/mcpService.js';
@@ -83,7 +84,7 @@ export const callTool = async (req: Request, res: Response): Promise<void> => {
     };
 
     const extra = {
-      sessionId: req.headers['x-session-id'] || 'api-session',
+      sessionId: restToolSession(req, 'api'),
       server: server || undefined,
       headers: req.headers, // Include request headers for passthrough
     };

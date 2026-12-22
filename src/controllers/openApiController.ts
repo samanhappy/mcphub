@@ -1,3 +1,4 @@
+import { restToolSession } from '../utils/restToolSession.js';
 import { Request, RequestHandler, Response } from 'express';
 import { dump as dumpYaml } from 'js-yaml';
 import { OpenAPIV3 } from 'openapi-types';
@@ -253,7 +254,7 @@ export const executeToolViaOpenAPI = async (req: Request, res: Response): Promis
     };
 
     const extra = {
-      sessionId: (req.headers['x-session-id'] as string) || 'openapi-session',
+      sessionId: restToolSession(req, 'openapi'),
       server: serverName,
       headers: req.headers, // Pass all request headers for potential passthrough
     };

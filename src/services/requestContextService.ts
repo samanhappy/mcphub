@@ -5,11 +5,7 @@ import type { BearerKeyKind } from '../types/index.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
 import type { RequestScopedGrantSet } from './requestScopedRuntime.js';
 import type { McpEventsRequestAuthorization } from './mcpEventsService.js';
-import type {
-  AuthMethod,
-  AuthorizationRouteKind,
-  VerifiedActor,
-} from './authorization/types.js';
+import type { AuthMethod, AuthorizationRouteKind, VerifiedActor } from './authorization/types.js';
 
 /**
  * Request context interface for MCP request handling
@@ -322,6 +318,14 @@ export class RequestContextService {
     const requestContext = this.getRequestContext();
     if (requestContext) {
       requestContext.routeKind = routeKind;
+      // A REST caller cannot resume an MCP transport session via request headers.
+      if (
+        routeKind === 'dashboard_api' ||
+        routeKind === 'openapi_legacy' ||
+        routeKind === 'openapi_scoped'
+      ) {
+        requestContext.sessionId = undefined;
+      }
     }
   }
 
