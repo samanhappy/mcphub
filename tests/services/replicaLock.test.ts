@@ -54,6 +54,46 @@ test('nested acquisition of the same key is reentrant', async () => {
   await expect(outer).resolves.toBe('nested');
 });
 
+test.each([false, true])(
+  'a task from a nested lock queues after outer release (outer throws: %s)',
+  async (throws) => {
+    const resume = deferred<void>();
+    const queued = deferred<void>();
+    const holderStarted = deferred<void>();
+    const finishHolder = deferred<void>();
+    const order: string[] = [];
+    let task: Promise<void> | undefined;
+
+    const outer = withKeyedLock('server-a', async () => {
+      await withKeyedLock('server-b', async () => {
+        task = resume.promise.then(() => {
+          const acquisition = withKeyedLock('server-a', async () => {
+            order.push('task');
+          });
+          queued.resolve();
+          return acquisition;
+        });
+      });
+      if (throws) throw new Error('outer failed');
+    });
+    if (throws) await expect(outer).rejects.toThrow('outer failed');
+    else await outer;
+
+    const holder = withKeyedLock('server-a', async () => {
+      holderStarted.resolve();
+      await finishHolder.promise;
+      order.push('holder-end');
+    });
+    await holderStarted.promise;
+    resume.resolve();
+    await queued.promise;
+    finishHolder.resolve();
+    await Promise.all([holder, task]);
+
+    expect(order).toEqual(['holder-end', 'task']);
+  },
+);
+
 test('a waiter that times out gives its turn up without blocking the queue', async () => {
   const holder = deferred<void>();
   const order: string[] = [];
