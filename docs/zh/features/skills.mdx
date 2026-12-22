@@ -3,7 +3,7 @@ title: "通过 MCP 发布技能"
 description: "在 MCPHub 端点导入和发布包含多个文件的 Agent Skills。"
 ---
 
-管理员和获得授权的用户可以从 MCPHub 发布 [Agent Skills](https://agentskills.io/specification)。客户端可以通过 MCP 2026-07-28 的 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发现和读取技能，也可以通过分组端点的标准 MCP 工具读取。
+管理员和获得授权的用户可以从 MCPHub 发布 [Agent Skills](https://agentskills.io/specification)。客户端可以通过 MCP 2026-07-28 的 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发现和读取技能，也可以通过分组或全局端点的标准 MCP 工具读取。
 
 ## 读取上游服务器的技能
 
@@ -37,7 +37,7 @@ Streamable HTTP 服务器默认开启 Skills 代理，已有服务器也适用�
 | 仅 MCP 工具（`tools`） | 提供 `mcphub_list_skills`、`mcphub_get_skill` 和 `mcphub_get_skill_file`。 |
 | 关闭 Skills（`off`） | 停止在该分组交付技能，保留已有的技能关联。 |
 
-分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用原生扩展，涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。
+分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用自动兼容（`both`），涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。
 
 PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0012-group-skills-delivery.sql`。
 

@@ -800,6 +800,9 @@ describe('startOnDemand lifecycle', () => {
   it('advertises a sleeping on-demand server cached tools via tools/list', async () => {
     const serverInfo = createSleepingServerInfo();
     mcpService.setServerInfosForTest([serverInfo as any]);
+    jest.mocked(getSettingsPath).mockImplementationOnce(() =>
+      path.join(os.tmpdir(), 'mcphub-test-settings.json'),
+    );
 
     const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
 
@@ -818,6 +821,9 @@ describe('startOnDemand lifecycle', () => {
     });
 
     mcpService.setServerInfosForTest([serverInfo as any]);
+    jest.mocked(getSettingsPath).mockImplementationOnce(() =>
+      path.join(os.tmpdir(), 'mcphub-test-settings.json'),
+    );
 
     const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
 

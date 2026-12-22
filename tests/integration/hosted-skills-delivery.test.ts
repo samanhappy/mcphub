@@ -486,6 +486,123 @@ it('updates only the specified Skill links and exposes the resulting selection o
   }
 });
 
+it('exposes globally published Skills as MCP tools on the global routes', async () => {
+  const globalSkill = await importSkill('global-guide', [
+    [
+      'SKILL.md',
+      Buffer.from('---\nname: global-guide\ndescription: Global guide\n---\nGlobal body.\n'),
+    ],
+    ['references/notes.txt', Buffer.from('Global notes.\n')],
+  ]);
+  const groupSkill = await importSkill('group-only', [
+    [
+      'SKILL.md',
+      Buffer.from('---\nname: group-only\ndescription: Group only\n---\nGroup body.\n'),
+    ],
+  ]);
+  await request(server)
+    .put(`/api/skills/${globalSkill.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [] })
+    .expect(200);
+  await publishSkill(groupSkill.id, [nativeGroupId, toolsGroupId], true);
+
+  const skillUri = globalSkill.files.find((f: { path: string }) => f.path === 'SKILL.md').uri;
+  const groupSkillUri = groupSkill.files.find((f: { path: string }) => f.path === 'SKILL.md').uri;
+  for (const endpoint of ['/mcp/$smart', '/mcp']) {
+    const legacy = await legacySession(endpoint);
+    expect(legacy.initBody.result.instructions).toContain(
+      'Skills are available: call mcphub_list_skills',
+    );
+    const tools = await legacy.call('tools/list');
+    expect(tools.result.tools.map((t: any) => t.name)).toEqual(
+      expect.arrayContaining(['mcphub_list_skills', 'mcphub_get_skill', 'mcphub_get_skill_file']),
+    );
+
+    const listCall = await legacy.call('tools/call', {
+      name: 'mcphub_list_skills',
+      arguments: {},
+    });
+    expect(listCall.result.isError).toBeUndefined();
+    const listed = listCall.result.structuredContent;
+    expect(listed.skills).toEqual([
+      expect.objectContaining({ name: 'global-guide', uri: skillUri }),
+    ]);
+
+    const modernTools = await rpcModern('tools/list', {}, endpoint).expect(200);
+    expect(modernTools.body.result.tools.map((t: any) => t.name)).toEqual(
+      expect.arrayContaining(['mcphub_list_skills', 'mcphub_get_skill', 'mcphub_get_skill_file']),
+    );
+
+    const getCall = await legacy.call('tools/call', {
+      name: 'mcphub_get_skill',
+      arguments: { uri: skillUri },
+    });
+    expect(getCall.result.structuredContent.content).toContain('Global body.');
+    const fileCall = await legacy.call('tools/call', {
+      name: 'mcphub_get_skill_file',
+      arguments: { uri: skillUri, path: 'references/notes.txt' },
+    });
+    expect(fileCall.result.structuredContent.content).toBe('Global notes.\n');
+
+    const groupCall = await legacy.call('tools/call', {
+      name: 'mcphub_get_skill',
+      arguments: { name: 'group-only' },
+    });
+    expect(groupCall.result.isError).toBe(true);
+    const groupUriCall = await legacy.call('tools/call', {
+      name: 'mcphub_get_skill',
+      arguments: { uri: groupSkillUri },
+    });
+    expect(groupUriCall.result.isError).toBe(true);
+    const groupFileCall = await legacy.call('tools/call', {
+      name: 'mcphub_get_skill_file',
+      arguments: { uri: groupSkillUri },
+    });
+    expect(groupFileCall.result.isError).toBe(true);
+  }
+
+  const unknownLegacy = await legacySession('/mcp/$smart/nope');
+  const unknownTools = await unknownLegacy.call('tools/list');
+  expect(unknownTools.result.tools.map((t: any) => t.name)).not.toContain('mcphub_list_skills');
+
+  // Native-capable clients keep using the Skills extension without duplicate tools.
+  const nativeCapabilities = { extensions: { 'io.modelcontextprotocol/skills': {} } };
+  for (const endpoint of ['/mcp/$smart', '/mcp']) {
+    const nativeTools = await rpcModern(
+      'tools/list',
+      {},
+      endpoint,
+      nativeCapabilities,
+    ).expect(200);
+    expect(nativeTools.body.result.tools.map((t: any) => t.name)).not.toContain(
+      'mcphub_list_skills',
+    );
+    const nativeList = await rpcModern(
+      'skills/list',
+      {},
+      endpoint,
+      nativeCapabilities,
+    ).expect(200);
+    expect(nativeList.body.result.skills).toEqual([
+      expect.objectContaining({
+        uri: skillUri,
+        frontmatter: expect.objectContaining({ name: 'global-guide' }),
+      }),
+    ]);
+  }
+
+  await publishSkill(globalSkill.id, [], false);
+  const emptyGlobal = await legacySession('/mcp/$smart');
+  expect(emptyGlobal.initBody.result.instructions ?? '').not.toContain(
+    'Skills are available: call mcphub_list_skills',
+  );
+  const emptyGlobalTools = await emptyGlobal.call('tools/list');
+  expect(emptyGlobalTools.result.tools.map((t: any) => t.name)).not.toContain(
+    'mcphub_list_skills',
+  );
+});
+
 it('validates skillsDelivery on group create and update APIs', async () => {
   await request(server)
     .post('/api/groups')
