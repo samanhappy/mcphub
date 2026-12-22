@@ -43,6 +43,7 @@ export interface IUser {
 }
 
 export const MANUAL_USER_GROUP_SOURCE = 'manual';
+export const SETTINGS_SYNC_USER_GROUP_SOURCE = 'settings_sync';
 
 export interface IUserGroup {
   id: string;
