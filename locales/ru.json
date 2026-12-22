@@ -384,7 +384,11 @@
     "mainProcess": "Основной процесс",
     "childProcess": "Дочерний процесс",
     "main": "Основной",
-    "child": "Дочерний"
+    "child": "Дочерний",
+    "server": "Сервер",
+    "allServers": "Все серверы",
+    "noServerLogs": "Для {{server}} пока нет журналов.",
+    "filterByServer": "Показать только журналы {{server}}"
   },
   "groups": {
     "legacyVisibility": "Прежний режим — выберите видимость",

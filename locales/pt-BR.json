@@ -831,7 +831,11 @@
     "mainProcess": "Processo principal",
     "childProcess": "Processo filho",
     "main": "Principal",
-    "child": "Filho"
+    "child": "Filho",
+    "server": "Servidor",
+    "allServers": "Todos os servidores",
+    "noServerLogs": "Ainda não há logs para {{server}}.",
+    "filterByServer": "Mostrar apenas os logs de {{server}}"
   },
   "groups": {
     "legacyVisibility": "Configuração legada — escolha a visibilidade",
