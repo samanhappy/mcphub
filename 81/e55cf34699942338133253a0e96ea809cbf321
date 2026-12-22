@@ -1,0 +1,20 @@
+frontend/src/components/LogViewer.tsx
+  h_18676a549cd52a 151
+frontend/src/components/SkillFileBrowser.tsx
+  h_18676a549cd52a 63,65,71,117,127
+frontend/src/pages/LogsPage.tsx
+  h_18676a549cd52a 11-14,20
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 843,1085
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "81e55cf34699942338133253a0e96ea809cbf321",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
