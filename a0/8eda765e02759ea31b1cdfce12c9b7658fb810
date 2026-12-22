@@ -1,0 +1,14 @@
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 52-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a08eda765e02759ea31b1cdfce12c9b7658fb810",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
