@@ -10,6 +10,9 @@ import {
   getPublicationFilter,
   resolveAccessibleSkillGroup,
 } from './mcpSkills.js';
+import { getGroupLookupName } from '../utils/mcpRouteNames.js';
+import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
+import { logger } from '../utils/logger.js';
 
 export const SKILLS_TOOLS_INSTRUCTION = 'Skills are available: call mcphub_list_skills';
 
@@ -119,14 +122,27 @@ export async function shouldExposeSkillTools(
 ): Promise<boolean> {
   if (!skillsAvailable()) return false;
   const group = await resolveAccessibleSkillGroup(routeGroup);
-  if (!group) return false;
-  const mode = group.skillsDelivery ?? 'native';
-  if (mode === 'native' || mode === 'off') return false;
-  if (mode === 'both' && clientCanUseNativeSkills(mode)) return false;
+  if (group) {
+    const mode = group.skillsDelivery ?? 'native';
+    if (mode === 'native' || mode === 'off') return false;
+    if (mode === 'both' && clientCanUseNativeSkills(mode)) return false;
+  } else if (getGroupLookupName(routeGroup ?? getMcpRequestGroup())) {
+    // A route naming a group or server that did not resolve is not the global route.
+    return false;
+  }
   const allowed = await getPublicationFilter(routeGroup);
-  return listSkillSnapshots(
-    (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
-  ).some(Boolean);
+  const hasPublishedSkills = () =>
+    listSkillSnapshots(
+      (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
+    ).some(Boolean);
+  if (group) return hasPublishedSkills();
+  try {
+    return hasPublishedSkills();
+  } catch (error) {
+    // A host without a readable Skills store has no globally published Skills to expose.
+    logger.debug('Hosted Skills store unavailable for the global route:', error);
+    return false;
+  }
 }
 
 /** Slice a UTF-8 JS string without splitting a UTF-16 surrogate pair. */

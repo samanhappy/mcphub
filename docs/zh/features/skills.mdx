@@ -37,7 +37,7 @@ Streamable HTTP 服务器默认开启 Skills 代理，已有服务器也适用�
 | 仅 MCP 工具（`tools`） | 提供 `mcphub_list_skills`、`mcphub_get_skill` 和 `mcphub_get_skill_file`。 |
 | 关闭 Skills（`off`） | 停止在该分组交付技能，保留已有的技能关联。 |
 
-分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用原生扩展，涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。
+分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用原生扩展，涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。这两个全局路由也会向未声明原生扩展的客户端提供技能工具，范围限于已启用且全局发布的技能。
 
 PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0012-group-skills-delivery.sql`。
 

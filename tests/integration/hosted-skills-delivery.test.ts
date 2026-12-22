@@ -513,3 +513,52 @@ it('validates skillsDelivery on group create and update APIs', async () => {
     .expect(200);
   expect(updated.body.data.skillsDelivery).toBe('tools');
 });
+
+it('exposes globally published skills as MCP tools on the bare smart route', async () => {
+  const globalSkill = await importSkill('global-guide', [
+    [
+      'SKILL.md',
+      Buffer.from(
+        '---\nname: global-guide\ndescription: Global workflow guide\n---\nGlobal steps.\n',
+      ),
+    ],
+  ]);
+  const groupSkill = await importSkill('group-only-skill', [
+    [
+      'SKILL.md',
+      Buffer.from(
+        '---\nname: group-only-skill\ndescription: Group only skill\n---\nGroup steps.\n',
+      ),
+    ],
+  ]);
+  await request(server)
+    .put(`/api/skills/${globalSkill.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [] })
+    .expect(200);
+  await publishSkill(groupSkill.id, [nativeGroupId]);
+
+  const smart = await legacySession('/mcp/$smart');
+  expect(smart.initBody.result.instructions).toContain(
+    'Skills are available: call mcphub_list_skills',
+  );
+  const tools = await smart.call('tools/list');
+  expect(tools.result.tools.map((tool: { name: string }) => tool.name)).toEqual(
+    expect.arrayContaining(['mcphub_list_skills', 'mcphub_get_skill', 'mcphub_get_skill_file']),
+  );
+
+  const listed = await smart.call('tools/call', {
+    name: 'mcphub_list_skills',
+    arguments: {},
+  });
+  expect(listed.result.isError).toBeUndefined();
+  expect(
+    listed.result.structuredContent.skills.map((skill: { name: string }) => skill.name),
+  ).toEqual(['global-guide']);
+
+  const denied = await smart.call('tools/call', {
+    name: 'mcphub_get_skill',
+    arguments: { name: 'group-only-skill' },
+  });
+  expect(denied.result.isError).toBe(true);
+});

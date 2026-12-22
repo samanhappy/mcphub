@@ -37,7 +37,7 @@ When serving over MCP (both native Skills and Skills tools), publication to a gr
 | MCP tools only (`tools`) | Exposes `mcphub_list_skills`, `mcphub_get_skill`, and `mcphub_get_skill_file`. |
 | Skills off (`off`) | Stops serving Skills for this Group and keeps its existing links. |
 
-The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses the native extension on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint.
+The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses the native extension on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint. Those global routes also expose the Skills tools to clients without the native extension, limited to enabled Skills published globally.
 
 Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0012-group-skills-delivery.sql`.
 
