@@ -49,6 +49,13 @@ Design primarily for desktop. Verify changes in a browser at desktop, short-wind
 - Collapse a text button into an icon button with `aria-label` and `title` on narrow cards rather than dropping the action.
 - Verify by measuring overflow (`scrollWidth` vs `clientWidth`) and checking for clipped controls at desktop, tablet, and phone widths, not by eye alone.
 
+### Full-height viewers
+
+- Dedicated full-height viewers (the [log stream](../../frontend/src/pages/LogsPage.tsx), the [skill file reader](../../frontend/src/components/SkillFileBrowser.tsx)) fill the viewport and scroll internally. Never cap the scroll region at a hardcoded `calc(100vh - Npx)` or fixed `vh` — the offset miscalibrates and dead space grows with viewport height. Content pages (grids, tables, forms) keep natural flow; don't stretch short content.
+- A `flex-1` / `min-h-full` chain won't constrain the scroller when an ancestor is content-sized — intrinsic sizing lets content win. Give the page root a definite height (`h-[calc(100dvh-96px)]` = 48px topbar + 24px top padding + 24px gutter), pass `flex-1 min-h-0` to the scroller, and cancel the [Content](../../frontend/src/components/layout/Content.tsx) wrapper's `pb-16` with `-mb-10`.
+- Gate fill at a breakpoint that guarantees the multi-pane layout (`lg` for the skill reader); keep stacked flow below it.
+- Verify by measuring dead space (viewport height − card bottom) at several heights, not by eye.
+
 ## Custom CSS and Tailwind layering
 
 - Custom classes in [index.css](../../frontend/src/index.css) are unlayered, while Tailwind v4 utilities live in `@layer utilities`. Unlayered rules win the cascade regardless of specificity, so a custom class that sets `display` (such as `.hub-btn` or `.hub-icon-btn`) overrides `hidden` and responsive variants like `@[580px]:hidden` applied to the same element.
