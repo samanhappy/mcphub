@@ -840,7 +840,7 @@ function SkillManager() {
   );
 
   const detail = (
-    <>
+    <div className="flex flex-col lg:-mb-10 lg:h-[calc(100dvh-96px)]">
       <Link
         to="/skills"
         className="mb-3 inline-flex items-center gap-2 text-sm text-[var(--hub-ink-3)] hover:text-[var(--hub-ink)]"
@@ -1082,7 +1082,7 @@ function SkillManager() {
           )}
         </>
       )}
-    </>
+    </div>
   );
 
   return (
