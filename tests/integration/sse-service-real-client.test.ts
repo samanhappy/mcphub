@@ -55,7 +55,7 @@ import {
 } from '../../src/services/sseService.js';
 import { MCP_APPS_CAPABILITIES } from '../../src/utils/mcpApps.js';
 import { UserContextService } from '../../src/services/userContextService.js';
-import { getSystemConfigDao, getBearerKeyDao } from '../../src/dao/index.js';
+import { getSystemConfigDao, getBearerKeyDao, getGroupDao } from '../../src/dao/index.js';
 import { bearerKeyMatches } from '../../src/utils/bearerKeyToken.js';
 
 describe('Real Client Transport Integration Tests', () => {
@@ -134,6 +134,24 @@ describe('Real Client Transport Integration Tests', () => {
 
     // Wait a bit to ensure all async operations complete
     await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
+  it('denies ambiguous legacy group and server paths on both transports', async () => {
+    const groups = getGroupDao();
+    const group = await groups.create({
+      name: 'test-server-1', visibility: 'public', owner: 'admin', servers: ['test-server-1'],
+    });
+    try {
+      for (const transport of ['mcp', 'sse']) {
+        const response = await fetch(`${baseURL}/${transport}/test-server-1`, {
+          headers: { Authorization: 'Bearer test-auth-token-123', Accept: 'text/event-stream' },
+        });
+        await response.body?.cancel();
+        expect(response.status).toBe(403);
+      }
+    } finally {
+      await groups.delete(group.id);
+    }
   });
 
   describe('SSE Client Transport Tests', () => {

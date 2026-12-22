@@ -1,3 +1,4 @@
+import { findRouteGroup, isGroupRouteId } from '../utils/routeGroup.js';
 import { Request, Response } from 'express';
 import { createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -27,7 +28,6 @@ import { JWT_SECRET } from '../config/jwt.js';
 import { safeCompare } from '../utils/safeCompare.js';
 import {
   getBearerKeyDao,
-  getGroupDao,
   getOAuthTokenDao,
   getServerDao,
   getSystemConfigDao,
@@ -273,14 +273,6 @@ type BearerAuthResult =
       reason: 'missing' | 'invalid' | 'forbidden' | 'unavailable';
     };
 
-/**
- * Check if a string is a valid UUID v4 format
- */
-const isValidUUID = (str: string): boolean => {
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(str);
-};
-
 const resolveMcpRouteKind = (group?: string): AuthorizationRouteKind | undefined => {
   if (!group) {
     return 'mcp_global';
@@ -338,13 +330,6 @@ const resolveExpectedResourceForRequest = (
   return sessionResourceUri || getPublicResourceUrl(req, systemConfig);
 };
 
-const resolveGroupRouteReference = async (reference: string) => {
-  const groupDao = getGroupDao();
-  const byName = await groupDao.findByName(reference);
-  if (byName || !isValidUUID(reference)) return byName;
-  return groupDao.findById(reference);
-};
-
 const groupRouteReferencesMatch = async (
   requestedGroup?: string,
   sessionGroup?: string,
@@ -355,8 +340,8 @@ const groupRouteReferencesMatch = async (
   if (!normalizedRequestedGroup || !normalizedSessionGroup) return false;
 
   const [requested, session] = await Promise.all([
-    resolveGroupRouteReference(normalizedRequestedGroup),
-    resolveGroupRouteReference(normalizedSessionGroup),
+    findRouteGroup(normalizedRequestedGroup),
+    findRouteGroup(normalizedSessionGroup),
   ]);
   return Boolean(requested && session && requested.id === session.id);
 };
@@ -375,11 +360,8 @@ const resolveExcludedServerNames = async (key: BearerKey): Promise<string[]> => 
   const excludedGroups = key.excludedGroups ?? [];
   if (excludedGroups.length === 0) return [...excluded];
 
-  const groupDao = getGroupDao();
   for (const reference of excludedGroups) {
-    const group =
-      (await groupDao.findByName(reference)) ||
-      (isValidUUID(reference) ? await groupDao.findById(reference) : null);
+    const group = await findBearerScopeGroup(reference);
     for (const name of getGroupServerNames(group?.servers)) {
       excluded.add(name);
     }
@@ -387,10 +369,7 @@ const resolveExcludedServerNames = async (key: BearerKey): Promise<string[]> => 
   return [...excluded];
 };
 
-export const findBearerScopeGroup = async (name: string): Promise<IGroup | null> => {
-  const dao = getGroupDao();
-  return (await dao.findByName(name)) ?? (isValidUUID(name) ? await dao.findById(name) : null);
-};
+export const findBearerScopeGroup = findRouteGroup;
 
 const isSmartRoutingRoute = (groupParam?: string): boolean =>
   groupParam === '$smart' || Boolean(groupParam?.startsWith('$smart/'));
@@ -489,13 +468,14 @@ const isBearerKeyAllowedForRequest = async (
         return true;
       }
 
-      if (key.accessType === 'groups') {
-        // For group-scoped keys, check if the matched group is in allowedGroups
-        const allowedGroups = key.allowedGroups || [];
-        return key.kind === 'user'
-          ? allowedGroups.includes(matchedGroup.id)
-          : allowedGroups.includes(matchedGroup.name) || allowedGroups.includes(matchedGroup.id);
-      }
+      // A UUID scope denotes an ID even when a legacy group uses it as a name.
+      const allowedGroups = key.allowedGroups ?? [];
+      const groupAllowed =
+        allowedGroups.includes(matchedGroup.id) ||
+        (key.kind !== 'user' &&
+          !isGroupRouteId(matchedGroup.name) &&
+          allowedGroups.includes(matchedGroup.name));
+      if (key.accessType === 'groups') return groupAllowed;
 
       if (key.accessType === 'servers') {
         // For server-scoped keys, the group is only accessible when every
@@ -521,12 +501,7 @@ const isBearerKeyAllowedForRequest = async (
 
       if (key.accessType === 'custom') {
         // For custom-scoped keys, check if the group is allowed OR if any server in the group is allowed
-        const allowedGroups = key.allowedGroups || [];
         const allowedServers = key.allowedServers || [];
-
-        // Check if the group itself is allowed
-        const groupAllowed =
-          allowedGroups.includes(matchedGroup.name) || allowedGroups.includes(matchedGroup.id);
         if (groupAllowed) {
           return true;
         }
@@ -1006,9 +981,13 @@ const authorizeGroupRoute = async (
   }
   const key = normalizeBearerScopeParam(req.params.group);
   if (!key) return true;
-  const dao = getGroupDao();
-  const group = (await dao.findByName(key)) || (isValidUUID(key) ? await dao.findById(key) : null);
-  if (group && !canAccessGroupRoute(group)) {
+  const group = await findBearerScopeGroup(key);
+  // Legacy imports can contain both a group and a server at one path. Do not
+  // silently redirect either caller. The group remains addressable by its ID.
+  if (
+    group &&
+    (!canAccessGroupRoute(group) || (group.name === key && (await getServerDao().findById(key))))
+  ) {
     res.status(403).json({ error: 'forbidden', error_description: 'Group access denied' });
     return false;
   }

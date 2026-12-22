@@ -1,3 +1,4 @@
+import { isGroupRouteId } from '../utils/routeGroup.js';
 import { randomUUID } from 'node:crypto';
 import { getGroupNameError, validateGroupAccess } from '../utils/groupAccess.js';
 import { IGroup, IGroupServerConfig } from '../types/index.js';
@@ -149,11 +150,14 @@ export const getGroupByIdOrName = async (key: string): Promise<IGroup | undefine
 
   const groups = await getAllGroups();
   return (
-    groups.find(
-      (group) => group.id === key || (group.name === key && routingConfig.enableGroupNameRoute),
-    ) || undefined
+    groups.find((group) => group.id === key) ??
+    groups.find((group) => routingConfig.enableGroupNameRoute && group.name === key)
   );
 };
+
+// Group names share a route namespace with server names and group UUIDs.
+const conflictsWithRoute = async (name: string): Promise<boolean> =>
+  isGroupRouteId(name) || (await getServerDao().findAll()).some((server) => server.name === name);
 
 // Create a new group
 export const createGroup = async (
@@ -176,7 +180,7 @@ export const createGroup = async (
 
     // Check if group with same name already exists
     const existingGroup = await groupDao.findByName(name);
-    if (existingGroup) {
+    if (existingGroup || (await conflictsWithRoute(name))) {
       return null;
     }
 
@@ -227,7 +231,7 @@ export const updateGroup = async (id: string, data: Partial<IGroup>): Promise<IG
     // Check for name uniqueness if name is being updated
     if (data.name !== undefined && data.name !== existingGroup.name) {
       const groupWithName = await groupDao.findByName(data.name);
-      if (groupWithName) {
+      if (groupWithName || (await conflictsWithRoute(data.name))) {
         return null;
       }
     }

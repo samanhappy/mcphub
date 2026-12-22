@@ -1,3 +1,4 @@
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
 import {
@@ -228,7 +229,6 @@ import { getDataService } from './services.js';
 import {
   getBearerKeyDao,
   getServerDao,
-  getGroupDao,
   getSystemConfigDao,
   getBuiltinPromptDao,
   getBuiltinResourceDao,
@@ -5963,15 +5963,7 @@ const listProjectionInputs = async (group: string | undefined, field: ListField)
   )
     return undefined;
   const lookupGroup = getGroupLookupName(group);
-  const groupDao = getGroupDao();
-  let routeGroup = lookupGroup ? await groupDao.findByName(lookupGroup) : undefined;
-  if (
-    !routeGroup &&
-    lookupGroup &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lookupGroup)
-  ) {
-    routeGroup = await groupDao.findById(lookupGroup);
-  }
+  const routeGroup = lookupGroup ? await findRouteGroup(lookupGroup) : undefined;
   return JSON.stringify([
     await getServerDao().findAll(),
     routeGroup,
@@ -6594,15 +6586,6 @@ export const createMcpServer = (
     server.setRequestHandler('resources/read', handleReadResourceRequest);
   }
   return server;
-};
-
-// The group a route segment names: by name, or by id when it is a UUID.
-const findRouteGroup = async (group: string): Promise<IGroup | null> => {
-  const groupDao = getGroupDao();
-  const foundGroup = await groupDao.findByName(group);
-  if (foundGroup) return foundGroup;
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(group) ? groupDao.findById(group) : null;
 };
 
 export const getFilteredServerInfosForGroup = async (
