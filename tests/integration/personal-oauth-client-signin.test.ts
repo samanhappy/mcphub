@@ -420,6 +420,7 @@ describe('Personal upstream OAuth continuation during client sign-in (#1475)', (
   it('reuses expired access tokens when a refresh token exists, and re-authorizes when no refresh token exists', async () => {
     const ctx = await PersonalOAuthContext.load('ms365', 'alice', servers[0]);
     await ctx.persistTokens('ms365', {
+      tokenIssuer: UPSTREAM_ISSUER,
       accessToken: 'expired-but-refreshable',
       accessTokenExpiresAt: Date.now() - 5_000,
       refreshToken: 'refresh-alice',

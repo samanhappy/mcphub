@@ -101,7 +101,7 @@ interface ToolRoutingDependencies {
   classifyUnavailableReason(name: string): string;
   beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
   ensureServerReady(info: ServerInfo): Promise<void>;
-  acquireClientState(info: ServerInfo, openAiSession?: unknown): { id: string; release(): void };
+  acquireClientState(info: ServerInfo, openAiSession?: unknown, restId?: string): { id: string; release(): void };
   getOrCreateIsolatedClient(
     sessionId: string,
     info: ServerInfo,
@@ -707,21 +707,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     const bearerKeyContext = requestContextService.getBearerKeyContext();
     const sessionId = extra.sessionId || '';
 
-    // For OpenAPI cookie-session isolation, use a real per-caller session id.
-    // Direct API controllers fall back to shared synthetic ids ('api-session' /
-    // 'openapi-session') when x-session-id is absent, which would leak cookies
-    // across callers, so only accept an explicitly-provided session header or a
-    // non-synthetic extra.sessionId. Fail-safe (undefined) otherwise.
-    const isSyntheticSessionFallback = (id: string) =>
-      id === 'api-session' || id === 'openapi-session';
-    const explicitXSessionId = extra?.headers?.['x-session-id'];
-    const cookieSessionId = [
-      requestContextService.getSessionId(),
-      typeof explicitXSessionId === 'string' ? explicitXSessionId : undefined,
-      typeof extra?.sessionId === 'string' ? extra.sessionId : undefined,
-    ].find(
+    // Only transport-assigned or controller-scoped IDs may select a cookie jar.
+    const cookieSessionId = [requestContextService.getSessionId(), sessionId].find(
       (id): id is string =>
-        typeof id === 'string' && id.length > 0 && !isSyntheticSessionFallback(id),
+        typeof id === 'string' && id.length > 0 && id !== 'api-session' && id !== 'openapi-session',
     );
 
     // Extract user and key info from request context (set by SSE/HTTP handlers)
@@ -749,7 +738,11 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     const getElicitationTarget = () =>
       extra?.codeModeSkipCompression ? undefined : getLiveDownstream();
     const getToolStateId = (info: ServerInfo, legacyId: string | undefined): string | undefined => {
-      if (!requestContextService.getRequestContext()?.stateless) return legacyId;
+      if (!requestContextService.getRequestContext()?.stateless) {
+        if (!legacyId?.startsWith('rest-')) return legacyId;
+        clientStateLease ??= acquireClientState(info, undefined, legacyId);
+        return clientStateLease.id;
+      }
       clientStateLease ??= acquireClientState(info, request.params?._meta?.['openai/session']);
       return clientStateLease.id;
     };

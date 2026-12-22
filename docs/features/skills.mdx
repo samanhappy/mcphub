@@ -3,7 +3,7 @@ title: "Skills over MCP"
 description: "Import and publish multi-file Agent Skills on MCPHub endpoints."
 ---
 
-Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group endpoint.
+Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group or global endpoint.
 
 ## Read Skills from an upstream server
 
@@ -37,7 +37,7 @@ When serving over MCP (both native Skills and Skills tools), publication to a gr
 | MCP tools only (`tools`) | Exposes `mcphub_list_skills`, `mcphub_get_skill`, and `mcphub_get_skill_file`. |
 | Skills off (`off`) | Stops serving Skills for this Group and keeps its existing links. |
 
-The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses the native extension on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint. Those global routes also expose the Skills tools to clients without the native extension, limited to enabled Skills published globally.
+The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses automatic compatibility (`both`) on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint.
 
 Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0012-group-skills-delivery.sql`.
 

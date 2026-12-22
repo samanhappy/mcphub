@@ -1,3 +1,4 @@
+import { getCredentialBindingDao } from '../dao/DaoFactory.js';
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
 import { withServerConfigLock } from '../services/serverConfigLock.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
@@ -14,6 +15,7 @@ import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { matchesNamePattern } from '../utils/namePattern.js';
 import { validateAllowedCidrs, validateFakeIpExceptions } from '../utils/ssrf.js';
 import {
+  credentialBindingEvents,
   copyCredentialBindings,
   deleteCredentialBindings,
 } from '../services/credentialBindingService.js';
@@ -1585,7 +1587,35 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const result = await addOrUpdateServer(finalName, normalizedConfig, true); // Allow override for updates
+    const invalidateBindings =
+      !isRenaming &&
+      existingServer.credentialTemplate?.length &&
+      (normalizedConfig.url !== existingServer.url ||
+        normalizedConfig.openapi?.url !== existingServer.openapi?.url ||
+        normalizedConfig.type !== existingServer.type ||
+        !isDeepStrictEqual(normalizedConfig.credentialTemplate, existingServer.credentialTemplate));
+
+    // File mode must hide bindings before publishing a new destination. Restore
+    // only if a failed write actually left the original definition in place.
+    const restore = invalidateBindings
+      ? getCredentialBindingDao().suspendForUpdate?.(name)
+      : undefined;
+    let result;
+    try {
+      if (invalidateBindings && !restore) await deleteCredentialBindings({ serverName: name });
+      result = await addOrUpdateServer(finalName, normalizedConfig, true);
+    } finally {
+      if (restore) {
+        if (
+          !result?.success &&
+          isDeepStrictEqual(await getServerDao().findById(name), existingServer)
+        ) {
+          restore();
+        } else {
+          credentialBindingEvents.emit('invalidate', { serverName: name });
+        }
+      }
+    }
     if (result.success) {
       await recordAuditEvent(req, {
         action: 'server.update',

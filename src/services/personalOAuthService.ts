@@ -82,6 +82,7 @@ export const personalAuthorizationRequired = (name: string) =>
 // Bindings follow a plain rename; the display name does not change the destination.
 const declarationOAuth = (oauth?: OAuth): OAuth => {
   const {
+    tokenIssuer: _issuer,
     accessToken: _,
     accessTokenExpiresAt: _expiry,
     refreshToken: __,
@@ -147,7 +148,44 @@ const normalizeLegacyDeclaration = (stored: string): string | undefined => {
     grantDeclaration(oauth as OAuth | undefined),
   ]);
 };
+// Only an exact encrypted declaration can attest to the historical destination.
+// It cannot establish the issuer of a refresh token, even with fixed endpoints.
+const hasFixedDestination = (config: ServerConfig) => {
+  const oauth = config.oauth;
+  const metadata = oauth?.authorizationServerMetadata;
+  const target = config.type === 'openapi' ? config.openapi?.url : config.url;
+  const https = (value?: string) => {
+    if (!value || !URL.canParse(value)) return false;
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
+  };
+  return (
+    !!oauth?.clientId &&
+    !oauth.clientIdIsMetadataDocument &&
+    https(target) &&
+    (!oauth.resource || https(oauth.resource)) &&
+    (metadata
+      ? https(metadata.issuer) &&
+        https(metadata.authorization_endpoint) &&
+        https(metadata.token_endpoint)
+      : https(oauth.authorizationEndpoint) && https(oauth.tokenEndpoint))
+  );
+};
+
 export class PersonalOAuthContext {
+  private legacyAccess?: { token: string; expiresAt: number };
+
+  canUseLegacyAccess(config: ServerConfig): boolean {
+    const access = this.legacyAccess;
+    return (
+      !!access &&
+      access.token === config.oauth?.accessToken &&
+      access.expiresAt === config.oauth.accessTokenExpiresAt &&
+      access.expiresAt > Date.now() &&
+      fingerprint(config) === this.declaration
+    );
+  }
+
   private revision: string | undefined;
   private declaration: string;
   config: ServerConfigWithOAuth;
@@ -184,6 +222,19 @@ export class PersonalOAuthContext {
       ) {
         const { authorizationParams: _params, ...storedOAuth } = JSON.parse(values.oauth) as OAuth;
         context.config.oauth = { ...context.config.oauth, ...storedOAuth };
+        const { accessToken, accessTokenExpiresAt, refreshToken, tokenIssuer } = storedOAuth;
+        if (
+          accessToken &&
+          refreshToken &&
+          !tokenIssuer &&
+          typeof accessTokenExpiresAt === 'number' &&
+          Number.isFinite(accessTokenExpiresAt) &&
+          accessTokenExpiresAt > Date.now() &&
+          values.oauthDeclaration === context.declaration &&
+          hasFixedDestination(expanded)
+        ) {
+          context.legacyAccess = { token: accessToken, expiresAt: accessTokenExpiresAt };
+        }
       }
       context.revision = binding.encryptedValues;
     }
@@ -227,7 +278,15 @@ export class PersonalOAuthContext {
       return response.clone();
     };
   }
+  // A browser-bound URL is returned only by the initiating POST. Status
+  // reads cannot prove possession of the cookie scoped to the callback path.
   get authorizationUrl(): string | undefined {
+    const pending = this.config.oauth.pendingAuthorization;
+    if (pending?.browserNonceHash || pending?.clientContinuation) return undefined;
+    return this.pendingAuthorizationUrl;
+  }
+
+  get pendingAuthorizationUrl(): string | undefined {
     const pending = this.config.oauth.pendingAuthorization;
     return pending?.state &&
       pending.createdAt &&
@@ -299,6 +358,7 @@ export class PersonalOAuthContext {
     _name: string,
     tokens: {
       accessToken: string;
+      tokenIssuer?: string;
       accessTokenExpiresAt?: number | null;
       refreshToken?: string | null;
       clearPendingAuthorization?: boolean;
@@ -306,6 +366,7 @@ export class PersonalOAuthContext {
   ) {
     const saved = await this.mutate(({ oauth }) => {
       oauth.accessToken = tokens.accessToken;
+      if (tokens.tokenIssuer !== undefined) oauth.tokenIssuer = tokens.tokenIssuer;
       if (tokens.accessTokenExpiresAt !== undefined) {
         if (tokens.accessTokenExpiresAt === null) delete oauth.accessTokenExpiresAt;
         else oauth.accessTokenExpiresAt = tokens.accessTokenExpiresAt;
@@ -386,6 +447,7 @@ export class PersonalOAuthContext {
       if (scope === 'all' || scope === 'tokens') {
         delete oauth.accessToken;
         delete oauth.accessTokenExpiresAt;
+        delete oauth.tokenIssuer;
         delete oauth.refreshToken;
       }
       if (scope === 'all' || scope === 'client') {
@@ -438,6 +500,7 @@ export class PersonalOAuthContext {
 export const hasUsablePersonalOAuthGrant = (context: PersonalOAuthContext): boolean => {
   const oauth = context.config.oauth;
   if (!oauth?.accessToken) return false;
+  if (oauth.refreshToken && !oauth.tokenIssuer) return context.canUseLegacyAccess(context.config);
   if (oauth.accessTokenExpiresAt === undefined || oauth.accessTokenExpiresAt > Date.now()) {
     return true;
   }

@@ -40,7 +40,7 @@ import type {
   OAuthClientInformation,
   OAuthClientInformationFull,
   OAuthClientMetadata,
-  OAuthTokens,
+  StoredOAuthTokens,
 } from '@modelcontextprotocol/client';
 import type { PendingPersonalOAuthContinuation, ServerConfig } from '../types/index.js';
 import { getSystemConfigDao } from '../dao/index.js';
@@ -455,18 +455,20 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
   /**
    * Get stored OAuth tokens
    */
-  private storedTokens(): OAuthTokens | undefined {
+  private storedTokens(): StoredOAuthTokens | undefined {
     // Use cached config only (tokens are updated via saveTokens which updates cache)
     const serverConfig = this.serverConfig;
 
-    if (!serverConfig?.oauth?.accessToken) {
-      return undefined;
-    }
+    // Never let discovery backfill a legacy grant's missing issuer from current metadata.
+    if (!serverConfig?.oauth?.accessToken) return undefined;
+    const unbound = !!serverConfig.oauth.refreshToken && !serverConfig.oauth.tokenIssuer;
+    if (unbound && !this.personal?.canUseLegacyAccess(serverConfig)) return undefined;
 
     return {
+      ...(serverConfig.oauth.tokenIssuer ? { issuer: serverConfig.oauth.tokenIssuer } : {}),
       access_token: serverConfig.oauth.accessToken,
       token_type: 'Bearer',
-      refresh_token: serverConfig.oauth.refreshToken,
+      refresh_token: unbound ? undefined : serverConfig.oauth.refreshToken,
       ...(serverConfig.oauth.accessTokenExpiresAt !== undefined
         ? {
             expires_in: Math.max(
@@ -565,7 +567,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     );
   }
 
-  tokens(): Promise<OAuthTokens | undefined> {
+  tokens(): Promise<StoredOAuthTokens | undefined> {
     return this.explicitAuthorization ? Promise.resolve(undefined) : this.getTokens();
   }
 
@@ -575,7 +577,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     return token;
   }
 
-  private async getTokens(rejectedAccessToken?: string): Promise<OAuthTokens | undefined> {
+  private async getTokens(rejectedAccessToken?: string): Promise<StoredOAuthTokens | undefined> {
     if (isReplicaMode()) {
       const latest = await this.settings.loadServerConfig(this.serverName);
       if (!latest) return undefined;
@@ -595,12 +597,19 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     }
     if (!this.renewal) {
       const renew = async () => {
+        const oauth = this.serverConfig.oauth;
+        if (!oauth?.tokenIssuer || !oauth.refreshToken) {
+          if (this.personal) throw personalAuthorizationRequired(this.serverName);
+          throw new Error('Missing OAuth issuer or refresh token; reconnect');
+        }
         if (this.serverConfig.type === 'openapi') {
           const parameters = this.openApiOAuthParameters();
+          if (oauth.tokenIssuer !== parameters.metadata.issuer)
+            throw personalAuthorizationRequired(this.serverName);
           await this.saveTokens(
             await refreshAuthorization(parameters.metadata.issuer, {
               ...parameters,
-              refreshToken: oauth.refreshToken!,
+              refreshToken: oauth.refreshToken,
               allowInsecureTokenEndpoint: this.allowInsecureTokenEndpoint.bind(this),
               fetchFn: await createOAuthFetch(this.serverConfig, { rejectRedirects: true }),
             }),
@@ -657,7 +666,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
    * Save OAuth tokens
    * Called by SDK after successful token exchange or refresh
    */
-  async saveTokens(tokens: OAuthTokens): Promise<void> {
+  async saveTokens(tokens: StoredOAuthTokens): Promise<void> {
     if (this.serverConfig.type === 'openapi' && tokens.token_type.toLowerCase() !== 'bearer')
       throw new Error('OpenAPI personal OAuth requires a Bearer access token');
     if (
@@ -667,6 +676,18 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       throw new Error('Invalid OAuth token expiry');
     const currentOAuth = this.serverConfig.oauth;
     const accessTokenChanged = currentOAuth?.accessToken !== tokens.access_token;
+    // SDK discovery can stamp an existing access-only token before redirect.
+    // This is not a new grant. Keep the discovery state needed by the callback.
+    if (
+      (this._discoveryState || currentOAuth?.refreshToken) &&
+      !this.exchangingAuthorizationCode &&
+      !accessTokenChanged &&
+      !currentOAuth?.tokenIssuer &&
+      tokens.issuer &&
+      tokens.refresh_token === undefined
+    ) {
+      return;
+    }
     const accessTokenExpiresAt =
       tokens.expires_in !== undefined
         ? Date.now() + tokens.expires_in * 1000
@@ -677,7 +698,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       accessTokenExpiresAt !== undefined &&
       currentOAuth?.accessTokenExpiresAt !== (accessTokenExpiresAt ?? undefined);
     const pending = currentOAuth?.pendingAuthorization;
-    const replacingGrant = Boolean(this.personal && this.exchangingAuthorizationCode);
+    const replacingGrant = this.exchangingAuthorizationCode;
     const refreshTokenProvided = tokens.refresh_token !== undefined || replacingGrant;
     const refreshTokenChanged =
       refreshTokenProvided && currentOAuth?.refreshToken !== tokens.refresh_token;
@@ -685,7 +706,15 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
       pending && (!this.personal || !pending.state || replacingGrant || !currentOAuth?.accessToken),
     );
 
-    if (!accessTokenChanged && !refreshTokenChanged && !expiryChanged && !clearPending) {
+    const tokenIssuer = tokens.issuer ?? (clearPending ? pending?.issuer : undefined);
+    const issuerChanged = tokenIssuer !== undefined && currentOAuth?.tokenIssuer !== tokenIssuer;
+    if (
+      !issuerChanged &&
+      !accessTokenChanged &&
+      !refreshTokenChanged &&
+      !expiryChanged &&
+      !clearPending
+    ) {
       return;
     }
 
@@ -696,6 +725,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     });
 
     const updatedConfig = await this.settings.persistTokens(this.serverName, {
+      ...(tokenIssuer ? { tokenIssuer } : {}),
       accessToken: tokens.access_token,
       accessTokenExpiresAt,
       refreshToken: refreshTokenProvided ? (tokens.refresh_token ?? null) : undefined,
@@ -966,9 +996,7 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
 
       if (storedVerifier) {
         if (storedConfig) {
-          this.serverConfig = this.personal
-            ? storedConfig
-            : await expandServerConfig(storedConfig);
+          this.serverConfig = this.personal ? storedConfig : await expandServerConfig(storedConfig);
         }
         this._codeVerifier = storedVerifier;
         this.exchangingAuthorizationCode = true;

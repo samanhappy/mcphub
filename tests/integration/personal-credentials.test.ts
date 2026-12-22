@@ -51,6 +51,7 @@ import {
   transports,
 } from '../../src/services/sseService.js';
 import {
+  createTransportFromConfig,
   initializeClientsFromSettings,
   cleanupAllServers,
   getServersInfo,
@@ -333,6 +334,7 @@ test.each([alice, 'admin'])(
     const { PersonalOAuthContext } = await import('../../src/services/personalOAuthService.js');
     const context = await PersonalOAuthContext.load(name, username, definition!);
     await context.persistTokens(name, {
+      tokenIssuer: baseUrl,
       accessToken: `expired-${username}`,
       refreshToken: `refresh-${username}`,
     });
@@ -483,6 +485,42 @@ test.each([alice, 'admin'])(
     }
   },
 );
+
+test('stdio rejects a positional option before launch but passes fixed option values literally', async () => {
+  const { resolveCredentialBinding, saveCredentialBinding } = await import(
+    '../../src/services/credentialBindingService.js'
+  );
+  const name = 'credential-boundary';
+  const starts = path.join(directory, 'credential-boundary-starts.log');
+  const definition = {
+    type: 'stdio' as const,
+    command: process.execPath,
+    args: [fixture, '{{args.KEY}}'],
+    env: { MCPHUB_TEST_START_LOG: starts },
+    credentialTemplate: [{ target: 'args' as const, name: 'KEY' }],
+  };
+  const value = '--test-value';
+  await saveCredentialBinding(name, alice, definition, { 'args.KEY': value });
+  const positional = await resolveCredentialBinding(name, alice, definition);
+  await expect(createTransportFromConfig(name, positional.config, alice)).rejects.toThrow(
+    'Personal credentials cannot introduce command options',
+  );
+  expect(fs.existsSync(starts)).toBe(false);
+
+  const fixed = await resolveCredentialBinding(name, alice, {
+    ...definition,
+    args: [fixture, '--key={{args.KEY}}'],
+  });
+  const client = new Client({ name: 'credential-boundary', version: '1' });
+  try {
+    await client.connect(await createTransportFromConfig(name, fixed.config, alice));
+    const result = await client.callTool({ name: 'identity', arguments: {} });
+    expect(parseIdentity(result).args).toEqual(['--key=' + value]);
+    expect(fs.readFileSync(starts, 'utf8').trim().split('\n')).toHaveLength(1);
+  } finally {
+    await client.close();
+  }
+});
 
 test('args credentials reach the child literally, isolate users, and redact failures', async () => {
   const name = 'argsShared';
@@ -1767,9 +1805,11 @@ test('dashboard personal OAuth uses DCR and PKCE, consumes callbacks once, and h
   const a = await PersonalOAuthContext.load('oauthDcr', alice, definition);
   const verifier = a.config.oauth.pendingAuthorization?.codeVerifier;
   const state = authorization.searchParams.get('state')!;
-  expect((await request(app).get('/oauth/callback').query({ code: 'alice-code', state, iss: 'https://wrong.example' })).status).toBe(400);
+  const cookie = start.headers['set-cookie'][0].split(';')[0];
+  expect((await request(app).get('/oauth/callback').query({ code: 'alice-code', state, iss: baseUrl })).status).toBe(400);
+  expect((await request(app).get('/oauth/callback').set('Cookie', cookie).query({ code: 'alice-code', state, iss: 'https://wrong.example' })).status).toBe(400);
   expect(exchanged).toHaveLength(0);
-  expect((await request(app).get('/oauth/callback').query({ code: 'alice-code', state, iss: baseUrl, username: bob })).status).toBe(200);
+  expect((await request(app).get('/oauth/callback').set('Cookie', cookie).query({ code: 'alice-code', state, iss: baseUrl, username: bob })).status).toBe(200);
   expect(exchanged[0].code_verifier).toBe(verifier);
   expect((await PersonalOAuthContext.load('oauthDcr', alice, definition)).config.oauth.accessToken).toBe('token-alice-code');
   expect((await PersonalOAuthContext.load('oauthDcr', bob, definition)).config.oauth.accessToken).toBeUndefined();
@@ -2367,7 +2407,9 @@ test('consumer OAuth reports missing personal authorization and recovers after s
   const consent = await fetch(start.body.data.authorizationUrl, { redirect: 'manual' });
   expect(consent.status).toBe(302);
   await consent.body?.cancel();
-  const callback = await fetch(consent.headers.get('location')!);
+  const callback = await fetch(consent.headers.get('location')!, {
+    headers: { Cookie: start.headers['set-cookie'][0].split(';')[0] },
+  });
   expect(callback.status).toBe(200);
   await callback.text();
   expect(upstreamExchanges).toBe(1);

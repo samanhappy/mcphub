@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
-import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import { JsonFileDaoFactory, setDaoFactory, getGroupDao } from '../../src/dao/DaoFactory.js';
 import { createNewGroup, updateExistingGroup } from '../../src/controllers/groupController.js';
 import { createBearerKey } from '../../src/controllers/bearerKeyController.js';
 import { auth } from '../../src/middlewares/auth.js';
@@ -163,9 +163,13 @@ it('leaves a key scoped by group ID alone when another group named after that ID
     allowedGroups: [groupAId],
   }).expect(201);
   const token: string = key.body.data.token;
-  const groupB = await admin('post', '/api/groups', { name: groupAId }).expect(201);
+  await admin('post', '/api/groups', { name: groupAId }).expect(400);
+  // Existing installations can still contain a collision from before validation.
+  const groupB = await getGroupDao().create({ name: groupAId, owner: 'admin', servers: [] });
+  expect((await initialize(groupAId, token)).status).toBe(200);
+  expect((await initialize(groupB.id, token)).status).toBe(401);
 
-  await admin('put', `/api/groups/${groupB.body.data.id}`, { name: 'id-scope-b' }).expect(200);
+  await admin('put', `/api/groups/${groupB.id}`, { name: 'id-scope-b' }).expect(200);
   expect((await initialize('id-scope-a', token)).status).toBe(200);
   expect((await initialize('id-scope-b', token)).status).toBe(401);
 });

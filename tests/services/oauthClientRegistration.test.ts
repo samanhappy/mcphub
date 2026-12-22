@@ -40,6 +40,7 @@ import {
   initializeOAuthForServer,
   parseWWWAuthenticateHeader,
   registerClient,
+  refreshAccessToken,
   removeRegisteredClient,
 } from '../../src/services/oauthClientRegistration.js';
 import { UnsafeUrlError } from '../../src/utils/ssrf.js';
@@ -47,6 +48,24 @@ import * as client from 'openid-client';
 import type { ServerConfig } from '../../src/types/index.js';
 import { auth } from '@modelcontextprotocol/client';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
+
+test.each([undefined, 'https://previous.example'])(
+  'rejects a shared refresh without a matching stored issuer (%s)',
+  async (tokenIssuer) => {
+    const config = {
+      serverMetadata: () => ({ issuer: 'https://current.example' }),
+    } as client.Configuration;
+    await expect(
+      refreshAccessToken(
+        'shared',
+        { oauth: { tokenIssuer, refreshToken: 'refresh' } },
+        { config, clientId: 'client', metadata: {} },
+        'refresh',
+      ),
+    ).rejects.toThrow('issuer');
+    expect(client.refreshTokenGrant).not.toHaveBeenCalled();
+  },
+);
 
 describe('registerClient redirect URI handling', () => {
   const originalEnv = process.env;

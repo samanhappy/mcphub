@@ -1,3 +1,4 @@
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
 import {
@@ -11,6 +12,7 @@ import {
 } from './requestScopedRuntime.js';
 import { isInDatabaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
 import { createToolHandlers, findToolOnServer } from './mcpTools.js';
+import { temporaryRestPrefix } from '../utils/restToolSession.js';
 import { createPromptHandlers, normalizePromptForList } from './mcpPrompts.js';
 import {
   getExposedServerName,
@@ -70,6 +72,7 @@ import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
 import {
   hasPersonalOAuth,
+  hasUsablePersonalOAuthGrant,
   PersonalOAuthContext,
   personalOAuthContexts,
   personalAuthorizationRequired,
@@ -228,7 +231,6 @@ import { getDataService } from './services.js';
 import {
   getBearerKeyDao,
   getServerDao,
-  getGroupDao,
   getSystemConfigDao,
   getBuiltinPromptDao,
   getBuiltinResourceDao,
@@ -1474,7 +1476,9 @@ const removeClientState = (id: string): void => {
 const acquireClientState = (
   serverInfo: ServerInfo,
   openAiSession?: unknown,
+  restId?: string,
 ): { id: string; release: () => void } => {
+  if (restId) return retainClientState(serverInfo, restId);
   const contextService = RequestContextService.getInstance();
   const scope = contextService.getRequestContext()?.clientStateScope;
   const explicitHandle = contextService.getHeader('x-mcphub-state-id');
@@ -1501,7 +1505,10 @@ const acquireClientState = (
     );
   }
 
-  const id = `client-state:${scope}:${handle}`;
+  return retainClientState(serverInfo, `client-state:${scope}:${handle}`);
+};
+
+const retainClientState = (serverInfo: ServerInfo, id: string) => {
   let state = clientStates.get(id);
   if (state && state.active === 0 && Date.now() - state.lastUsed >= CLIENT_STATE_IDLE_MS) {
     removeClientState(id);
@@ -1535,6 +1542,7 @@ const acquireClientState = (
     release: () => {
       entry.active--;
       entry.lastUsed = Date.now();
+      if (entry.active === 0 && id.startsWith(temporaryRestPrefix)) removeClientState(id);
     },
   };
 };
@@ -4068,7 +4076,7 @@ export const getServersInfo = async (
         ownOAuth = personal
           ? {
               identityMode: 'personal' as const,
-              connected: Boolean(personal.config.oauth.accessToken),
+              connected: hasUsablePersonalOAuthGrant(personal),
               authorizationUrl: personal.authorizationUrl,
             }
           : undefined;
@@ -4582,7 +4590,9 @@ export const addOrUpdateServer = async (
     }
 
     if (exists) {
-      await getServerDao().update(name, config);
+      if (!(await getServerDao().update(name, config))) {
+        return { success: false, message: 'Server no longer exists' };
+      }
     } else {
       await getServerDao().create({ name, ...config });
     }
@@ -5963,15 +5973,7 @@ const listProjectionInputs = async (group: string | undefined, field: ListField)
   )
     return undefined;
   const lookupGroup = getGroupLookupName(group);
-  const groupDao = getGroupDao();
-  let routeGroup = lookupGroup ? await groupDao.findByName(lookupGroup) : undefined;
-  if (
-    !routeGroup &&
-    lookupGroup &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lookupGroup)
-  ) {
-    routeGroup = await groupDao.findById(lookupGroup);
-  }
+  const routeGroup = lookupGroup ? await findRouteGroup(lookupGroup) : undefined;
   return JSON.stringify([
     await getServerDao().findAll(),
     routeGroup,
@@ -6594,15 +6596,6 @@ export const createMcpServer = (
     server.setRequestHandler('resources/read', handleReadResourceRequest);
   }
   return server;
-};
-
-// The group a route segment names: by name, or by id when it is a UUID.
-const findRouteGroup = async (group: string): Promise<IGroup | null> => {
-  const groupDao = getGroupDao();
-  const foundGroup = await groupDao.findByName(group);
-  if (foundGroup) return foundGroup;
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(group) ? groupDao.findById(group) : null;
 };
 
 export const getFilteredServerInfosForGroup = async (

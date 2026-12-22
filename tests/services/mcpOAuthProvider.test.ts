@@ -403,7 +403,7 @@ test('replica renewal rechecks shared expiry after acquiring the credential lock
     .mockImplementation(async (_scope, action) => action());
   const config = {
     url: 'https://example.com/mcp',
-    oauth: { accessToken: 'old', refreshToken: 'refresh', accessTokenExpiresAt: 0 },
+    oauth: { tokenIssuer: 'https://example.com', accessToken: 'old', refreshToken: 'refresh', accessTokenExpiresAt: 0 },
   };
   jest
     .mocked(loadServerConfig)

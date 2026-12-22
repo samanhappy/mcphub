@@ -1,7 +1,38 @@
+import {
+  applyStoredMetadataDocumentMarker,
+  normalizeServerConfigForPersistence,
+} from '../../src/utils/serverConfigPersistence.js';
 import type { ServerFormData } from '../../frontend/src/types';
 import { buildServerPayload } from '../../frontend/src/utils/serverFormPayload';
 
 describe('buildServerPayload', () => {
+  it('preserves a shared grant issuer on edit through trusted stored state alone', () => {
+    const oauth = {
+      clientId: 'client', accessToken: 'access', refreshToken: 'refresh',
+      tokenIssuer: 'https://issuer.example',
+    };
+    const stored = { type: 'streamable-http' as const, url: 'https://example.com/mcp', oauth };
+    const { config } = buildServerPayload({
+      formData: {
+        name: 'remote', url: stored.url, command: '', arguments: '', env: [], headers: [],
+        description: 'updated', oauth: { ...oauth, identityMode: 'shared', scopes: '' },
+      },
+      serverType: stored.type, envVars: [], headerVars: [],
+    });
+    expect(config.oauth).not.toHaveProperty('tokenIssuer');
+    const input = { ...config, oauth: { ...config.oauth, tokenIssuer: 'https://untrusted.example' } };
+    const normalized = normalizeServerConfigForPersistence(input);
+    expect(normalized.oauth).not.toHaveProperty('tokenIssuer');
+    expect(applyStoredMetadataDocumentMarker(normalized, stored).oauth?.tokenIssuer)
+      .toBe(oauth.tokenIssuer);
+    for (const change of [{ refreshToken: 'new' }, { accessToken: 'new' }, { clientId: 'new' }]) {
+      const edited = { ...input, oauth: { ...input.oauth, ...change } };
+      expect(applyStoredMetadataDocumentMarker(edited, stored).oauth).not.toHaveProperty('tokenIssuer');
+    }
+    expect(applyStoredMetadataDocumentMarker({ ...input, url: 'https://new.example' }, stored).oauth)
+      .not.toHaveProperty('tokenIssuer');
+  });
+
   it('sends keep, replace and remove metadata without echoing saved values', () => {
     const { config } = buildServerPayload({
       formData: {

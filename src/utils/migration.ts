@@ -191,6 +191,13 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       for (const group of settings.userGroups) {
         const name = typeof group.name === 'string' ? group.name.trim() : '';
         if (!name) continue;
+        // Startup sync creates declared groups in its own transaction. Seed only those that
+        // exported membership rows point at by ID, so a failed sync leaves none behind.
+        if (
+          !seedServersAndGroups &&
+          !settings.userGroupMemberships?.some((membership) => membership.groupId === group.id)
+        )
+          continue;
         const existingByName = await userGroupRepo.findByName(name);
         if (existingByName) {
           migratedGroupIdByOldId.set(group.id, existingByName.id);

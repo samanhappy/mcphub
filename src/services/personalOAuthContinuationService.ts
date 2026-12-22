@@ -53,7 +53,7 @@ const readContinuationCookies = (req: Request): Array<{ name: string; value: str
  */
 export const findMatchingBrowserNonceCookie = (
   req: Request,
-  continuation: PendingPersonalOAuthContinuation,
+  continuation: Pick<PendingPersonalOAuthContinuation, 'browserNonceHash'>,
 ): string | undefined => {
   if (!continuation.browserNonceHash) {
     return undefined;

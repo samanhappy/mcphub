@@ -195,7 +195,7 @@ Bảng điều khiển web hoạt động hoàn toàn như trước, nhưng gi�
 
 ## Máy chủ và nhóm khai báo (GitOps)
 
-Đặt `MCPHUB_SETTINGS_SYNC=upsert` ở Database Mode để đối chiếu `mcpServers`, `groups` và `systemConfig.toolPolicies` từ `mcp_settings.json` mỗi lần khởi động. `MCPHUB_SETTING_PATH` có thể trỏ tới một ConfigMap mount chỉ đọc. Cập nhật tệp và khởi động lại MCPHub để áp dụng thay đổi; không có file watcher hay trình xử lý SIGHUP.
+Đặt `MCPHUB_SETTINGS_SYNC=upsert` ở Database Mode để đối chiếu `mcpServers`, `groups`, `userGroups` và `systemConfig.toolPolicies` từ `mcp_settings.json` mỗi lần khởi động. `MCPHUB_SETTING_PATH` có thể trỏ tới một ConfigMap mount chỉ đọc. Cập nhật tệp và khởi động lại MCPHub để áp dụng thay đổi; không có file watcher hay trình xử lý SIGHUP.
 
 ```bash
 USE_DB=true
@@ -207,7 +207,7 @@ MCPHUB_SETTING_PATH=/etc/mcphub/mcp_settings.json
 - Toàn bộ mục khai báo quyết định cấu hình của nó: các trường tùy chọn bị bỏ qua sẽ bị xóa hoặc đặt lại về mặc định. Máy chủ mặc định là bật và riêng tư. Thành viên nhóm, bí danh (alias), các lựa chọn và công cụ được ghim đều lấy từ khai báo.
 - Khi tiếp nhận (adoption), trường `owner` bị bỏ qua sẽ xóa chủ sở hữu hiện có, kể cả chủ sở hữu không phải quản trị viên. Hãy khai báo `owner` tường minh để giữ quyền sở hữu. `sharedWithUsers` bị bỏ qua cũng bị xóa. Hãy xem lại các trường này trước khi bật đồng bộ trên một bản triển khai hiện có.
 - Ở chế độ `upsert`, các mục không có trong tệp được giữ nguyên. Xóa hoặc đổi tên một mục không xóa mục cũ trong cơ sở dữ liệu.
-- Ở chế độ `upsert`, chỉ các khai báo máy chủ/nhóm và `systemConfig.toolPolicies` (nếu được khai báo) được đối chiếu. Người dùng, bearer key, OAuth client/token của MCPHub, liên kết thông tin xác thực cá nhân, toàn bộ cấu hình hệ thống còn lại và các dữ liệu runtime khác vẫn nằm trong cơ sở dữ liệu. Migration seed lần khởi động đầu hiện có vẫn áp dụng khi bảng người dùng trống.
+- Ở chế độ `upsert`, chỉ các khai báo máy chủ/nhóm, `userGroups` và `systemConfig.toolPolicies` (nếu được khai báo) được đối chiếu. Người dùng, bearer key, OAuth client/token của MCPHub, liên kết thông tin xác thực cá nhân, toàn bộ cấu hình hệ thống còn lại và các dữ liệu runtime khác vẫn nằm trong cơ sở dữ liệu. Migration seed lần khởi động đầu hiện có vẫn áp dụng khi bảng người dùng trống.
 - Token OAuth upstream và việc ủy quyền đang chờ được cung cấp trong tệp sẽ bị đồng bộ bỏ qua. Trạng thái OAuth upstream hiện có (bao gồm thông tin xác thực client được đăng ký động) được giữ nguyên chừng nào đích kết nối và khai báo OAuth không đổi. Thay đổi một trong hai sẽ xóa trạng thái cũ và có thể phải ủy quyền lại. Một cột nội bộ `settingsSyncHash` có thể null trên bảng máy chủ phát hiện các thay đổi khai báo, bao gồm các trường OAuth bị xóa và các giá trị biến môi trường đã mở rộng, mà không lưu các secret đã được giải quyết. Fingerprint dùng PBKDF2-SHA256 với 600.000 vòng lặp và một salt ngẫu nhiên cho mỗi máy chủ; salt hiện có được dùng lại ở các lần khởi động sau.
 - Ở lần tiếp nhận đầu tiên đối với một máy chủ hiện có, trạng thái OAuth chỉ được giữ nếu đích khớp và mọi trường OAuth được khai báo tường minh đều khớp với giá trị đã lưu. Các trường OAuth được phát hiện nhưng không khai báo được giữ cho đến khi khai báo thay đổi.
 - Các placeholder biến môi trường vẫn không được mở rộng trong các khai báo được lưu trữ và dùng cơ chế mở rộng runtime hiện có. JSON phải hợp lệ; tên nhóm trùng lặp, khai báo sai định dạng, thiếu tệp, chế độ đồng bộ không được hỗ trợ hoặc lỗi cơ sở dữ liệu đều làm việc khởi động thất bại. Các thao tác ghi máy chủ/nhóm được áp dụng trong một giao dịch.
@@ -244,6 +244,28 @@ Cả hai chế độ đồng bộ đều đối chiếu `systemConfig.toolPolici
 
 <Warning>
 Trước khi nâng cấp một bản triển khai đang chạy với `MCPHUB_SETTINGS_SYNC`, hãy kiểm tra `systemConfig.toolPolicies` trong tệp cài đặt. Các phiên bản cũ chỉ dùng khóa này cho seed ở lần khởi động đầu, nên giá trị có thể đã lỗi thời; sau khi nâng cấp, nó sẽ ghi đè các chính sách được lưu trong cơ sở dữ liệu mỗi lần khởi động. Hãy cập nhật khóa theo các quy tắc mong muốn hoặc xóa nó trước khi nâng cấp.
+</Warning>
+
+### Nhóm người dùng khai báo
+
+Cả hai chế độ đồng bộ đều đối chiếu `userGroups` khi khóa này có trong tệp cài đặt. Nhóm người dùng được khớp theo tên.
+
+```json
+{
+  "userGroups": [
+    { "name": "platform", "description": "Platform team", "members": ["alice", "bob"] }
+  ]
+}
+```
+
+- `members` chỉ thay thế các tư cách thành viên do đồng bộ cài đặt cấp trước đó. Thành viên được thêm qua bảng điều khiển hoặc nhà cung cấp danh tính bên ngoài được giữ nguyên, nên một người dùng vẫn có thể ở lại nhóm sau khi bị xóa khỏi tệp.
+- Bỏ qua `members` để chỉ quản lý bản thân nhóm và giữ nguyên mọi tư cách thành viên. `description` bị bỏ qua sẽ bị xóa.
+- Mọi thành viên phải là người dùng đã tồn tại. Tên người dùng không xác định sẽ rollback toàn bộ lần đồng bộ và làm việc khởi động thất bại, vì vậy đừng liệt kê người dùng OIDC chưa từng đăng nhập.
+- Tên nhóm không hợp lệ hoặc trùng lặp và giá trị `null` làm việc khởi động thất bại trước khi bất kỳ dữ liệu nào được ghi.
+- Nhóm người dùng không bao giờ bị prune, kể cả ở chế độ `prune`. Bỏ khóa này, xóa một mục hoặc khai báo `"userGroups": []` đều giữ nguyên các nhóm đã lưu và thành viên của chúng.
+
+<Warning>
+Xóa hoặc đổi tên một mục nhóm người dùng không thu hồi quyền truy cập. Để thu hồi các tư cách thành viên do đồng bộ cấp, hãy giữ mục đó với `"members": []` rồi khởi động lại, hoặc xóa nhóm trong bảng điều khiển.
 </Warning>
 
 ### Dọn dẹp các mục được quản lý (pruning)

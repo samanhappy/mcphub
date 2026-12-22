@@ -43,6 +43,7 @@ export interface IUser {
 }
 
 export const MANUAL_USER_GROUP_SOURCE = 'manual';
+export const SETTINGS_SYNC_USER_GROUP_SOURCE = 'settings_sync';
 
 export interface IUserGroup {
   id: string;
@@ -785,6 +786,7 @@ export interface ServerConfig {
     redirectUri?: string; // Preferred redirect URI for authorization requests and registration
     scopes?: string[]; // Required OAuth scopes
     accessToken?: string; // Pre-obtained access token (if available)
+    tokenIssuer?: string;
     accessTokenExpiresAt?: number; // Absolute access token expiry in milliseconds
     refreshToken?: string; // Refresh token for renewing access
 
@@ -828,6 +830,7 @@ export interface ServerConfig {
     revocationEndpoint?: string;
     // Pending OAuth session metadata for PKCE/state recovery between restarts
     pendingAuthorization?: {
+      browserNonceHash?: string;
       authorizationUrl?: string;
       issuer?: string;
       issRequired?: boolean;

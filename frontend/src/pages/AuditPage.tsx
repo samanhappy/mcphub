@@ -261,7 +261,10 @@ const AuditView: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to export audit events:', err);
-      showToast(err instanceof Error && err.message ? err.message : t('audit.exportError'), 'error');
+      showToast(
+        err instanceof Error && err.message ? err.message : t('audit.exportError'),
+        'error',
+      );
     } finally {
       setExportingFormat(null);
     }
@@ -527,21 +530,27 @@ const AuditView: React.FC = () => {
         {isLoading && events.length === 0 ? (
           <div className="p-10 text-center text-sm text-[var(--hub-ink-3)]">{t('app.loading')}</div>
         ) : events.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[var(--hub-ink-3)]">
-            {t('audit.empty')}
-          </div>
+          <div className="p-10 text-center text-sm text-[var(--hub-ink-3)]">{t('audit.empty')}</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className="@container">
+            <table className="w-full table-fixed text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--hub-line)] bg-[var(--hub-bg-2)] text-xs uppercase tracking-wider text-[var(--hub-ink-3)]">
-                  <th className="px-4 py-2.5 font-medium">{t('audit.columns.timestamp')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('audit.columns.actor')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('audit.columns.action')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('audit.columns.target')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('audit.columns.changedFields')}</th>
-                  <th className="px-4 py-2.5 text-right font-medium">
-                    {t('audit.columns.details')}
+                  <th className="w-[104px] @[640px]:w-[128px] px-3 py-2.5 font-medium">
+                    {t('audit.columns.timestamp')}
+                  </th>
+                  <th className="px-3 py-2.5 font-medium">{t('audit.columns.actor')}</th>
+                  <th className="w-[110px] @[640px]:w-[150px] px-3 py-2.5 font-medium">
+                    {t('audit.columns.action')}
+                  </th>
+                  <th className="hidden @[760px]:table-cell px-3 py-2.5 font-medium">
+                    {t('audit.columns.target')}
+                  </th>
+                  <th className="hidden @[1000px]:table-cell w-[190px] px-3 py-2.5 font-medium">
+                    {t('audit.columns.changedFields')}
+                  </th>
+                  <th className="w-[52px] px-3 py-2.5 font-medium">
+                    <span className="sr-only">{t('audit.columns.details')}</span>
                   </th>
                 </tr>
               </thead>
@@ -550,63 +559,86 @@ const AuditView: React.FC = () => {
                   const fields = event.changedFields ?? [];
                   const visibleFields = fields.slice(0, 3);
                   const hiddenCount = Math.max(0, fields.length - visibleFields.length);
+                  const occurred = new Date(event.occurredAt);
+                  const validTime = !Number.isNaN(occurred.getTime());
 
                   return (
                     <tr
                       key={event.id}
-                      className="transition-colors hover:bg-[var(--hub-surface-hover)]"
+                      className="cursor-pointer transition-colors hover:bg-[var(--hub-surface-hover)]"
+                      onClick={() => setSelectedEvent(event)}
                     >
-                      <td className="whitespace-nowrap px-4 py-2.5 text-xs text-[var(--hub-ink-2)] hub-num">
-                        {formatTimestamp(event.occurredAt)}
+                      <td
+                        className="px-3 py-2.5 text-xs text-[var(--hub-ink-2)] hub-num"
+                        title={formatTimestamp(event.occurredAt)}
+                      >
+                        {validTime ? (
+                          <>
+                            <div>{occurred.toLocaleTimeString()}</div>
+                            <div className="text-[11px] text-[var(--hub-ink-3)]">
+                              {occurred.toLocaleDateString()}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="break-all">{event.occurredAt}</span>
+                        )}
                       </td>
-                      <td className="max-w-xs px-4 py-2.5">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <span className="min-w-0 break-all font-medium text-[var(--hub-ink)]">
+                      <td className="px-3 py-2.5">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="min-w-0 truncate font-medium text-[var(--hub-ink)]">
                             {event.actorUsername}
                           </span>
-                          <span className="hub-tag text-[11px]">{event.actorVia}</span>
+                          <span className="hub-tag shrink-0 text-[11px]">{event.actorVia}</span>
                         </div>
                         {event.actorKeyId && (
-                          <div className="mt-0.5 break-all text-[11px] text-[var(--hub-ink-3)] hub-mono">
+                          <div
+                            className="mt-0.5 truncate text-[11px] text-[var(--hub-ink-3)] hub-mono"
+                            title={`key:${event.actorKeyId}`}
+                          >
                             key:{event.actorKeyId}
                           </div>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="hub-tag hub-mono text-xs">{event.action}</span>
+                      <td className="px-3 py-2.5">
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="hub-tag hub-mono max-w-full text-xs">
+                            <span className="truncate">{event.action}</span>
+                          </span>
                           {event.outcome !== 'success' && (
                             <span
-                              className="hub-tag hub-mono text-[11px]"
+                              className="hub-tag hub-mono max-w-full text-[11px]"
                               style={{
                                 borderColor: 'oklch(0.85 0.1 25)',
                                 background: 'oklch(0.97 0.03 25)',
                                 color: 'oklch(0.4 0.18 25)',
                               }}
                             >
-                              {event.outcome}
+                              <span className="truncate">{event.outcome}</span>
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="max-w-xs px-4 py-2.5">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <td className="hidden @[760px]:table-cell px-3 py-2.5">
+                        <div className="flex min-w-0 items-center gap-1.5">
                           <span className="shrink-0 text-xs text-[var(--hub-ink-3)]">
                             {event.targetType}
                           </span>
-                          <span className="min-w-0 break-all hub-mono text-xs text-[var(--hub-ink)]">
+                          <span
+                            className="min-w-0 truncate hub-mono text-xs text-[var(--hub-ink)]"
+                            title={event.targetId}
+                          >
                             {event.targetId}
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5">
+                      <td className="hidden @[1000px]:table-cell px-3 py-2.5">
                         {fields.length === 0 ? (
                           <span className="text-xs text-[var(--hub-ink-3)]">-</span>
                         ) : (
                           <div className="flex flex-wrap gap-1">
                             {visibleFields.map((field) => (
                               <span key={field} className="hub-tag hub-mono text-[11px]">
-                                {field}
+                                <span className="truncate">{field}</span>
                               </span>
                             ))}
                             {hiddenCount > 0 && (
@@ -615,14 +647,18 @@ const AuditView: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => setSelectedEvent(event)}
-                          className="hub-btn inline-flex items-center gap-1 text-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedEvent(event);
+                          }}
+                          className="hub-icon-btn sm"
+                          aria-label={t('audit.viewDetails')}
+                          title={t('audit.viewDetails')}
                         >
                           <Eye size={13} aria-hidden="true" />
-                          {t('audit.viewDetails')}
                         </button>
                       </td>
                     </tr>

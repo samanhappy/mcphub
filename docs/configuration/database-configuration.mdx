@@ -195,7 +195,7 @@ The web dashboard works exactly the same way, but now stores changes in the data
 
 ## Declarative servers and groups (GitOps)
 
-Set `MCPHUB_SETTINGS_SYNC=upsert` in database mode to reconcile `mcpServers`, `groups` and `systemConfig.toolPolicies` from `mcp_settings.json` on every startup. `MCPHUB_SETTING_PATH` can point to a read-only ConfigMap mount. Update the file and restart MCPHub to apply changes; there is no file watcher or SIGHUP handler.
+Set `MCPHUB_SETTINGS_SYNC=upsert` in database mode to reconcile `mcpServers`, `groups`, `userGroups` and `systemConfig.toolPolicies` from `mcp_settings.json` on every startup. `MCPHUB_SETTING_PATH` can point to a read-only ConfigMap mount. Update the file and restart MCPHub to apply changes; there is no file watcher or SIGHUP handler.
 
 ```bash
 USE_DB=true
@@ -207,7 +207,7 @@ MCPHUB_SETTING_PATH=/etc/mcphub/mcp_settings.json
 - The entire declared entry controls its configuration: omitted optional fields are cleared or reset to defaults. Servers default to enabled and private. Group memberships, aliases, selections, and pinned tools come from the declaration.
 - On adoption, an omitted `owner` clears the existing owner, including a non-admin owner. Declare `owner` explicitly to retain ownership. Omitted `sharedWithUsers` is cleared as well. Review these fields before enabling sync on an existing deployment.
 - In `upsert` mode, entries absent from the file remain untouched. Removing or renaming an entry does not delete the old database entry.
-- In `upsert` mode, only server/group declarations and a declared `systemConfig.toolPolicies` are reconciled. Users, bearer keys, MCPHub OAuth clients/tokens, personal credential bindings, all other system configuration, and other runtime data remain in the database. The existing first-boot seed migration still applies on an empty user table.
+- In `upsert` mode, only server/group declarations, declared `userGroups` and a declared `systemConfig.toolPolicies` are reconciled. Users, bearer keys, MCPHub OAuth clients/tokens, personal credential bindings, all other system configuration, and other runtime data remain in the database. The existing first-boot seed migration still applies on an empty user table.
 - Upstream OAuth tokens and pending authorization supplied in the file are ignored by sync. Existing upstream OAuth state (including dynamically registered client credentials) is retained while the connection target and OAuth declaration are unchanged. Changes to either clear the old state and may require authorization again. A nullable internal `settingsSyncHash` column on servers detects declaration changes, including removed OAuth fields and expanded environment values, without storing resolved secrets. Fingerprints use PBKDF2-SHA256 with 600,000 iterations and a random salt per server; the existing salt is reused on subsequent startups.
 - On first adoption for an existing server, OAuth state is retained only if the target matches and every explicitly declared OAuth field matches its stored value. Undeclared discovered OAuth fields are retained until the declaration changes.
 - Environment placeholders remain unexpanded in persisted declarations and use the existing runtime expansion. JSON must be valid; duplicate group names, malformed declarations, missing files, unsupported sync modes, or database errors fail startup. Server/group writes are applied in one transaction.
@@ -244,6 +244,28 @@ Both sync modes reconcile `systemConfig.toolPolicies` when the key is present in
 
 <Warning>
 Before upgrading a deployment that already runs with `MCPHUB_SETTINGS_SYNC`, check its settings file for `systemConfig.toolPolicies`. Older versions used that key only for the first-boot seed, so it may be stale; after the upgrade it overwrites the policies stored in the database on every startup. Update the key to the intended rules or remove it before upgrading.
+</Warning>
+
+### Declarative user groups
+
+Both sync modes reconcile `userGroups` when the key is present in the settings file. User groups match by name.
+
+```json
+{
+  "userGroups": [
+    { "name": "platform", "description": "Platform team", "members": ["alice", "bob"] }
+  ]
+}
+```
+
+- `members` replaces only the memberships that settings sync granted earlier. Members added in the dashboard or by an external identity provider are kept, so a user can stay in a group after being removed from the file.
+- Omit `members` to manage only the group itself and leave all its memberships untouched. An omitted `description` is cleared.
+- Every member must already exist as a user. An unknown username rolls back the whole sync and fails startup, so do not list OIDC users who have not signed in yet.
+- Invalid or duplicate group names and `null` fail startup before anything is written.
+- User groups are never pruned, in `prune` mode either. Omitting the key, removing an entry or declaring `"userGroups": []` leaves stored groups and their memberships in place.
+
+<Warning>
+Removing or renaming a user group entry does not revoke access. To revoke synced memberships, keep the entry with `"members": []` and restart, or delete the group in the dashboard.
 </Warning>
 
 ### Pruning managed entries

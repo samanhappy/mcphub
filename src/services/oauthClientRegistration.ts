@@ -721,7 +721,8 @@ export const exchangeCodeForToken = async (
 
     await persistTokens(serverName, {
       accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token ?? undefined,
+      tokenIssuer: clientInfo.config.serverMetadata().issuer,
+      refreshToken: tokens.refresh_token ?? null,
       accessTokenExpiresAt:
         tokens.expires_in === undefined ? null : Date.now() + tokens.expires_in * 1000,
     });
@@ -748,6 +749,11 @@ const refreshAccessTokenUnlocked = async (
 ): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> => {
   try {
     logger.log('Refreshing OAuth access token', { serverName });
+
+    const issuer = clientInfo.config.serverMetadata().issuer;
+    if (!serverConfig.oauth?.tokenIssuer || serverConfig.oauth.tokenIssuer !== issuer) {
+      throw new Error('OAuth issuer unavailable or changed; reauthorize');
+    }
 
     // Prepare refresh token parameters
     const params: Record<string, string> = {};
