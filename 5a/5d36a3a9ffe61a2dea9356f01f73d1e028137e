@@ -1,0 +1,24 @@
+frontend/src/components/UserGroupsPanel.tsx
+  h_18676a549cd52a 3,256-285,287-288,290-297,300-301,304-306,308,310-326,328-329
+frontend/src/components/settings/BearerKeysSection.tsx
+  h_18676a549cd52a 235-237,321-323,331-334,337-340,343,346-348,353-355,361-363,369,374-377,380,545,860-861,1165-1166,1171,1177,1190,1218,1239,1245,1303,1469
+frontend/src/index.css
+  h_18676a549cd52a 282-320,1727-1732
+frontend/src/pages/AuditPage.tsx
+  h_18676a549cd52a 264-267,533,535-536,539-553,562-563,568-569,571-584,586-588,591,594-597,602-606,609,616,621-622,626-629,634,641,650,653-659
+frontend/src/pages/Dashboard.tsx
+  h_18676a549cd52a 236,238,251,254,256-258,263,287,300,306,312
+frontend/src/pages/UsersPage.tsx
+  h_18676a549cd52a 20-21,61-71,93-94,118,172,174,176-179,182-188,190-194,196-209,211-212,214-262,265-356,358-366,368-377,379-394
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5a5d36a3a9ffe61a2dea9356f01f73d1e028137e",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
