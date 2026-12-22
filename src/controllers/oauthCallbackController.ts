@@ -446,6 +446,12 @@ const handlePersonalOAuthCallback = async (
       if (!pending.createdAt || Date.now() - pending.createdAt >= PERSONAL_OAUTH_FLOW_TTL_MS) {
         return 'not_found';
       }
+      const cookie =
+        pending.browserNonceHash &&
+        findMatchingBrowserNonceCookie(req, {
+          browserNonceHash: pending.browserNonceHash,
+        });
+      if (!cookie) return 'error';
       await context.assertCurrent();
       const issResult = validateAuthorizationIss({
         iss: issParam,
@@ -459,6 +465,7 @@ const handlePersonalOAuthCallback = async (
       await context.mutate(({ oauth }) => {
         delete oauth.pendingAuthorization!.state;
       });
+      clearBrowserNonceCookie(req, res, cookie);
       await finishPersonalOAuthExchange(context, codeParam, issParam);
       return 'dashboard_success';
     }

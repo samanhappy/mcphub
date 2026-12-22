@@ -829,6 +829,7 @@ export interface ServerConfig {
     revocationEndpoint?: string;
     // Pending OAuth session metadata for PKCE/state recovery between restarts
     pendingAuthorization?: {
+      browserNonceHash?: string;
       authorizationUrl?: string;
       issuer?: string;
       issRequired?: boolean;

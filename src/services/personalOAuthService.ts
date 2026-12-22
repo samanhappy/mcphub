@@ -278,7 +278,15 @@ export class PersonalOAuthContext {
       return response.clone();
     };
   }
+  // A browser-bound URL is returned only by the initiating POST. Status
+  // reads cannot prove possession of the cookie scoped to the callback path.
   get authorizationUrl(): string | undefined {
+    const pending = this.config.oauth.pendingAuthorization;
+    if (pending?.browserNonceHash || pending?.clientContinuation) return undefined;
+    return this.pendingAuthorizationUrl;
+  }
+
+  get pendingAuthorizationUrl(): string | undefined {
     const pending = this.config.oauth.pendingAuthorization;
     return pending?.state &&
       pending.createdAt &&

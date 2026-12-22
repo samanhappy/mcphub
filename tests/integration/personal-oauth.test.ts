@@ -1,4 +1,5 @@
 import express from 'express';
+import { handleOAuthCallback } from '../../src/controllers/oauthCallbackController.js';
 import {
   authenticatedRouteRateLimiter,
   mcpConnectionRateLimiter,
@@ -18,7 +19,7 @@ import { auth, StreamableHTTPClientTransport } from '@modelcontextprotocol/clien
 import { OpenAPIClient } from '../../src/clients/openapi.js';
 import { LegacyMcpClient } from '../../src/clients/legacyMcpClient.js';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
-import { startPersonalOAuthFlow } from '../../src/services/personalOAuthFlowService.js';
+import { buildPersonalOAuthAuthorizationUrl, startPersonalOAuthFlow } from '../../src/services/personalOAuthFlowService.js';
 import { createOAuthFetch } from '../../src/services/oauthClientRegistration.js';
 import {
   PersonalOAuthContext,
@@ -52,6 +53,8 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 }));
 jest.mock('../../src/services/mcpService.js', () => ({
   getServerByName: jest.fn(),
+  getServerByOAuthState: jest.fn(),
+  getServerByPendingOAuthState: jest.fn(),
   createTransportFromConfig: jest.fn(),
 }));
 jest.mock('openid-client', () => ({}));
@@ -938,6 +941,23 @@ const relayApp = () => {
   });
   return app;
 };
+test('status never replays another browser’s pending link and a fresh POST can restart', async () => {
+  const app = relayApp();
+  app.post('/personal', authenticatedRouteRateLimiter, (req, res) => {
+    Object.assign(req, { user: { username: 'alice' }, params: { name: 'gitlab' } });
+    return managePersonalOAuth(req, res);
+  });
+  const first = await request(app).post('/personal').expect(200);
+  expect(first.body.data.authorizationUrl).toBeTruthy();
+  const status = await request(app).get('/personal').expect(200);
+  expect(status.body.data.authorizationUrl).toBeUndefined();
+  expect((await provider('alice')).context.authorizationUrl).toBeUndefined();
+  const next = await request(app).post('/personal').expect(200);
+  expect(next.body.data.authorizationUrl).toBeTruthy();
+  expect(next.body.data.authorizationUrl).not.toBe(first.body.data.authorizationUrl);
+  expect(next.headers['set-cookie']).not.toEqual(first.headers['set-cookie']);
+});
+
 const startRelay = async (username = 'alice') => {
   mockDefinition.oauth!.redirectUri = 'https://hub.example/base/oauth/callback';
   mockDefinition.oauth!.authorizationRelay = {
@@ -988,7 +1008,8 @@ test('relay supports two users, recovery, callback consumption, broker exchange,
       }),
   );
   const api = await request(relayApp()).get('/personal').expect(200);
-  const publicUrl = new URL(api.body.data.authorizationUrl);
+  expect(api.body.data.authorizationUrl).toBeUndefined();
+  const publicUrl = new URL(buildPersonalOAuthAuthorizationUrl('gitlab', alice.context)!);
   expect(publicUrl.origin + publicUrl.pathname).toBe('https://hub.example/base/oauth/relay/gitlab');
   expect(publicUrl.searchParams.get('state')).toBe(
     alice.context.config.oauth.pendingAuthorization!.state,
@@ -1169,17 +1190,7 @@ test('OpenAPI personal OAuth exchanges PKCE codes and uses isolated, rotated tok
     Object.assign(req, { user: { username: req.header('x-test-user') } });
     return managePersonalOAuth(req, res);
   });
-  app.get('/oauth/callback', mcpConnectionRateLimiter, async (req, res) => {
-    try {
-      const completed = await completePersonalOAuth(
-        String(req.query.state),
-        String(req.query.code),
-      );
-      res.sendStatus(completed ? 200 : 400);
-    } catch {
-      res.sendStatus(500);
-    }
-  });
+  app.get('/oauth/callback', mcpConnectionRateLimiter, handleOAuthCallback);
   app.get('/me', (req, res) => {
     const authorization = req.header('authorization');
     if (authorization === 'Bearer initial-bob') return res.sendStatus(401);
@@ -1231,7 +1242,9 @@ test('OpenAPI personal OAuth exchanges PKCE codes and uses isolated, rotated tok
       url.searchParams.set('user', username);
       const authorized = await http.get(url.pathname + url.search).expect(302);
       const callback = new URL(authorized.headers.location);
-      await http.get(callback.pathname + callback.search).expect(200);
+      const cookie = started.headers['set-cookie'][0].split(';')[0];
+      await http.get(callback.pathname + callback.search).expect(400);
+      await http.get(callback.pathname + callback.search).set('Cookie', cookie).expect(200);
       await http.get(callback.pathname + callback.search).expect(400);
 
       const auth = await provider(username);
