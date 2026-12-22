@@ -55,7 +55,7 @@ Design primarily for desktop. Verify changes in a browser at desktop, short-wind
 - Content pages (card grids, tables, forms) keep natural document flow. Do not stretch short content to fill the viewport — that only produces empty oversized cards. Reserve viewport-fill for views whose whole purpose is to devote the screen to one scrollable artifact.
 - A `flex-1` / `min-h-full` chain alone does not constrain a scroll region: when an ancestor is content-sized (`height: auto`), intrinsic sizing lets the content win and the card grows past the viewport. Give the page root a definite height (`h-[calc(100dvh-96px)]` = 48px topbar + 24px content top padding + 24px bottom gutter), then `flex-1 min-h-0` down to the scroller. Cancel the shared [Content](../../frontend/src/components/layout/Content.tsx) wrapper's `pb-16` with a negative bottom margin (`-mb-10`) so the card lands one gutter above the viewport edge.
 - Gate the fill behavior at a breakpoint that guarantees the multi-pane layout (`lg` for the two-pane skill reader), and keep natural stacked flow below it. Activating flex fill while the layout is still single-column traps the panes in a height band.
-- Verify by measuring dead space (viewport height − card bottom) at several viewport heights and checking internal scroll, auto-scroll, and expanded sections — not by eye alone. See PR #1944.
+- Verify by measuring dead space (viewport height − card bottom) at several viewport heights and checking internal scroll, auto-scroll, and expanded sections — not by eye alone.
 
 ## Custom CSS and Tailwind layering
 
