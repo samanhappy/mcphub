@@ -94733,5 +94733,66 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "claude-mem": {
+    "name": "claude-mem",
+    "display_name": "Claude-Mem",
+    "description": "Local-first persistent memory for AI coding agents. Captures session observations in SQLite with FTS5 hybrid search and recalls project decisions across sessions. Run locally over stdio with npx -y claude-mem@17.18.1 mcp (zero API keys) or connect to the hosted OAuth 2.1 Streamable HTTP server at https://cmem.ai/api/mcp.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/thedotmack/claude-mem"
+    },
+    "homepage": "https://github.com/thedotmack/claude-mem",
+    "author": {
+      "name": "Alex Newman",
+      "url": "https://github.com/thedotmack"
+    },
+    "license": "Apache-2.0",
+    "categories": [
+      "Knowledge Base",
+      "MCP Tools"
+    ],
+    "tags": [
+      "memory",
+      "persistent-memory",
+      "sqlite",
+      "fts5",
+      "oauth",
+      "claude-mem"
+    ],
+    "arguments": {},
+    "installations": {
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "claude-mem@17.18.1",
+          "mcp"
+        ],
+        "description": "Run locally over stdio with npx (zero cloud account or API key required).",
+        "recommended": true
+      },
+      "http": {
+        "type": "http",
+        "url": "https://cmem.ai/api/mcp",
+        "description": "Hosted Streamable HTTP server with OAuth 2.1 PKCE and dynamic client registration (no static API key required)."
+      }
+    },
+    "examples": [
+      {
+        "title": "Search prior project decisions",
+        "description": "Recall earlier architectural decisions and context from past sessions.",
+        "prompt": "Use Claude-Mem to search past observations for why we chose SQLite WAL mode."
+      },
+      {
+        "title": "Save an observation for future sessions",
+        "description": "Persist a project decision or debugging note to cross-session memory.",
+        "prompt": "Save a Claude-Mem observation noting that the MCP gateway runs on port 3000 with OAuth PKCE enabled."
+      }
+    ],
+    "tools": [],
+    "is_official": false,
+    "is_archived": false
   }
 }
