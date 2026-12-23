@@ -587,7 +587,7 @@ export class OpenAPIClient {
         // operations visibly in the description instead (#1078).
         if (declaredRequestBody && !requestBodySelection) {
           const declaredTypes = Object.keys(declaredRequestBody.content ?? {}).join(', ');
-          description += ` [Unsupported request body content type(s): ${declaredTypes} — only application/json, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.]`;
+          description += ` [Unsupported request body content type(s): ${declaredTypes} — only application/json, +json types, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.]`;
         }
 
         const tool: OpenAPIToolInfo = {
@@ -817,13 +817,14 @@ export class OpenAPIClient {
         if (!selection) {
           const declaredTypes = Object.keys(tool.requestBody.content ?? {}).join(', ');
           throw new Error(
-            `Tool '${toolName}' declares a request body with unsupported content type(s): ${declaredTypes}. Only application/json, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.`,
+            `Tool '${toolName}' declares a request body with unsupported content type(s): ${declaredTypes}. Only application/json, +json types, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.`,
           );
         }
 
         switch (selection.contentType) {
           case 'application/json':
             requestConfig.data = args.body;
+            requestBodyContentType = selection.jsonContentType;
             break;
           case 'application/x-www-form-urlencoded':
             requestConfig.data = encodeFormUrlEncoded(args.body);
@@ -865,8 +866,8 @@ export class OpenAPIClient {
         }
       }
 
-      // Form and multipart bodies override the client-wide JSON Content-Type
-      // default for this request only (#1078).
+      // Form, multipart and +json bodies override the client-wide JSON
+      // Content-Type default for this request only (#1078).
       if (requestBodyContentType) {
         allHeaders['Content-Type'] = requestBodyContentType;
       }

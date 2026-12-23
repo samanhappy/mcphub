@@ -40,6 +40,30 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(selection?.contentType).toBe('application/json');
     });
 
+    test('accepts +json types only when no other supported type is declared', () => {
+      const requestBody = {
+        content: {
+          'application/json-patch+json': { schema: { type: 'array' } },
+          'application/Merge-Patch+json; charset=utf-8': { schema: { type: 'object' } },
+          'multipart/form-data': { schema: { type: 'object' } },
+        },
+      } as OpenAPIV3.RequestBodyObject;
+
+      expect(selectRequestBodyContent(requestBody)?.contentType).toBe('multipart/form-data');
+
+      delete requestBody.content['multipart/form-data'];
+      expect(selectRequestBodyContent(requestBody)).toEqual({
+        contentType: 'application/json',
+        jsonContentType: 'application/Merge-Patch+json; charset=utf-8',
+        mediaType: { schema: { type: 'object' } },
+      });
+
+      delete requestBody.content['application/Merge-Patch+json; charset=utf-8'];
+      expect(selectRequestBodyContent(requestBody)?.jsonContentType).toBe(
+        'application/json-patch+json',
+      );
+    });
+
     test('returns null when nothing is supported', () => {
       expect(selectRequestBodyContent(undefined)).toBeNull();
       expect(selectRequestBodyContent({} as OpenAPIV3.RequestBodyObject)).toBeNull();
