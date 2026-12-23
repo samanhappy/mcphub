@@ -1,3 +1,8 @@
+import {
+  cancelPendingForms,
+  StatelessForm,
+  withStatelessForm,
+} from './statelessElicitationService.js';
 import { findRouteGroup } from '../utils/routeGroup.js';
 import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
@@ -107,6 +112,7 @@ import {
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
 import { LegacyMcpClient, type LegacyFallbackTransport } from '../clients/legacyMcpClient.js';
 import {
+  type ElicitationTarget,
   enableToolCallElicitation,
   getElicitationCapabilities,
   installElicitationRelay,
@@ -838,7 +844,7 @@ const setSessionIsolatedClient = (
 const getOrCreateIsolatedClient = async (
   sessionId: string,
   serverInfo: ServerInfo,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<{ client: Client; transport: any }> => {
   // Quick check without lock — already exists
   const sessionClients = sessionIsolatedClients.get(sessionId);
@@ -892,8 +898,10 @@ const getOrCreateIsolatedClient = async (
         client,
         transport,
         serverInfo.options || {},
-        resolveUpstreamProtocolMode(serverConfig, Boolean(getElicitationCapabilities(downstream))) ===
-          'auto'
+        resolveUpstreamProtocolMode(
+          serverConfig,
+          !(downstream instanceof StatelessForm) && Boolean(getElicitationCapabilities(downstream)),
+        ) === 'auto'
           ? () => createTransportFromConfig(serverInfo.name, serverConfig)
           : undefined,
       );
@@ -1477,6 +1485,7 @@ const acquireClientState = (
   serverInfo: ServerInfo,
   openAiSession?: unknown,
   restId?: string,
+  form = false,
 ): { id: string; release: () => void } => {
   if (restId) return retainClientState(serverInfo, restId);
   const contextService = RequestContextService.getInstance();
@@ -1505,7 +1514,9 @@ const acquireClientState = (
     );
   }
 
-  return retainClientState(serverInfo, `client-state:${scope}:${handle}`);
+  // Legacy initialize fixes capabilities for the lifetime of an isolated connection.
+  // Never lend a form-capable connection to a caller without that capability.
+  return retainClientState(serverInfo, `client-state:${scope}:${handle}${form ? ':form' : ''}`);
 };
 
 const retainClientState = (serverInfo: ServerInfo, id: string) => {
@@ -1871,11 +1882,14 @@ const createUpstreamMcpClient = (
   name: string,
   getServerInfo: () => ServerInfo | undefined,
   serverConfig: ServerConfig,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Client => {
   const elicitation = getElicitationCapabilities(downstream);
   // SDK auto-fulfillment dispatches input_required to the same relay handler.
-  const mode = resolveUpstreamProtocolMode(serverConfig, Boolean(elicitation));
+  const mode = resolveUpstreamProtocolMode(
+    serverConfig,
+    !(downstream instanceof StatelessForm) && Boolean(elicitation),
+  );
   const client = new LegacyMcpClient(
     {
       name: `mcp-client-${name}`,
@@ -2093,6 +2107,7 @@ export const connected = (): boolean => {
 
 // Global cleanup function to close all connections
 export const cleanupAllServers = (): void => {
+  cancelPendingForms();
   stopPackageUpdateSweep();
   if (clientStateSweep) clearInterval(clientStateSweep);
   clientStateSweep = undefined;
@@ -2649,7 +2664,7 @@ const callToolWithReconnectInner = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<any> => {
   // A lost response does not prove a side effect failed; replica failover never replays it.
   if (isReplicaMode()) maxRetries = 0;
@@ -2726,7 +2741,12 @@ const callToolWithReconnectInner = async (
       }
       // A cancelled queued call never reached the upstream. In particular, do
       // not let the generic SSE retry replace its healthy isolated connection.
-      if (extra?.mcpReq?.signal.aborted) throw error;
+      if (
+        extra?.mcpReq?.signal.aborted ||
+        (downstream instanceof StatelessForm && downstream.started)
+      ) {
+        throw error;
+      }
       const isHttp40xError = isRecoverableHttp4xxError(error);
       // Only retry for StreamableHTTPClientTransport and SSE transports
       const isStreamableHttp = transport instanceof StreamableHTTPClientTransport;
@@ -2884,7 +2904,7 @@ const callToolWithReconnect = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<any> =>
   withServerLogContext(
     serverInfo.name,
@@ -6389,7 +6409,16 @@ const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?:
     ),
   );
 };
-export const handleCallToolRequest = async (request: any, extra: any, policyGroupId?: string) => {
+export const handleCallToolRequest = async (
+  request: any,
+  extra: any,
+  policyGroupId?: string,
+): Promise<any> =>
+  withStatelessForm(request.params, extra?.mcpReq, withReplicaServerScope, (form) =>
+    dispatchToolRequest(request, form ? { ...extra, form } : extra, policyGroupId),
+  );
+
+const dispatchToolRequest = async (request: any, extra: any, policyGroupId?: string) => {
   if (
     isReservedStagingName(request?.params?.name) ||
     isReservedStagingName(request?.params?.arguments?.toolName) ||
