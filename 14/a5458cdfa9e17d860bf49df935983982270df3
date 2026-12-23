@@ -1,0 +1,24 @@
+tests/integration/replica-config.test.ts
+  s_56541469ae243d::t_68268a36793ab3 253-272,284,294,296
+  s_56541469ae243d::t_af8240dae843dc 277-283,285-293,295
+src/dao/ServerDaoDbImpl.ts
+  s_56541469ae243d::t_4fabeeeaf36e4c 89-94
+src/services/oauthSettingsStore.ts
+  s_56541469ae243d::t_4fabeeeaf36e4c 1-2,41-44,64,67-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "14a5458cdfa9e17d860bf49df935983982270df3",
+  "prompts": {},
+  "sessions": {
+    "s_56541469ae243d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a095-d052-78c2-bdf2-04c6c9d07cc2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
