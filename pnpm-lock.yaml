@@ -26,7 +26,7 @@ overrides:
   flatted@3.3.3: 3.4.2
   glob@10.4.5: 10.5.0
   handlebars: '>=4.7.10'
-  hono: 4.13.16
+  hono: 4.13.26
   ajv@6.12.6: 6.14.0
   ajv@8.17.1: 8.18.0
   baseline-browser-mapping: 2.11.9
@@ -74,7 +74,7 @@ importers:
         version: 2.1.0(patch_hash=d7856b7c17718a0f9421dbebfc3227d64e75db60a8c09f521313e6e7593b922a)
       '@modelcontextprotocol/node':
         specifier: ^2.1.0
-        version: 2.1.0(@modelcontextprotocol/server@2.3.0)(hono@4.13.16)
+        version: 2.1.0(@modelcontextprotocol/server@2.3.0)(hono@4.13.26)
       '@modelcontextprotocol/server':
         specifier: ^2.1.0
         version: 2.3.0
@@ -148,8 +148,8 @@ importers:
         specifier: ^16.15.0
         version: 16.15.0
       hono:
-        specifier: 4.13.16
-        version: 4.13.16
+        specifier: 4.13.26
+        version: 4.13.26
       i18next:
         specifier: ^25.5.0
         version: 25.6.0(typescript@5.9.3)
@@ -1064,7 +1064,7 @@ packages:
     resolution: {integrity: sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ==}
     engines: {node: '>=18.14.1'}
     peerDependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@huggingface/tokenizers@0.2.0':
     resolution: {integrity: sha512-LidMHe1FpcSYH4vcSjXooda34pC0M8m1gmDOv7SQi6Iv+ib1zX7J3sHBCC9/3FPCkn2k1b55FneVqMRxrr99pg==}
@@ -1275,7 +1275,7 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.1.0
-      hono: 4.13.16
+      hono: 4.13.26
     peerDependenciesMeta:
       hono:
         optional: true
@@ -3576,8 +3576,8 @@ packages:
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
 
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   html-escaper@2.0.2:
@@ -6276,9 +6276,9 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/node-server@1.19.17(hono@4.13.16)':
+  '@hono/node-server@1.19.17(hono@4.13.26)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@huggingface/tokenizers@0.2.0': {}
 
@@ -6640,16 +6640,16 @@ snapshots:
     dependencies:
       zod: 4.6.6
 
-  '@modelcontextprotocol/node@2.1.0(@modelcontextprotocol/server@2.3.0)(hono@4.13.16)':
+  '@modelcontextprotocol/node@2.1.0(@modelcontextprotocol/server@2.3.0)(hono@4.13.26)':
     dependencies:
-      '@hono/node-server': 1.19.17(hono@4.13.16)
+      '@hono/node-server': 1.19.17(hono@4.13.26)
       '@modelcontextprotocol/server': 2.3.0
     optionalDependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@modelcontextprotocol/sdk@1.29.0(zod@4.6.6)':
     dependencies:
-      '@hono/node-server': 1.19.17(hono@4.13.16)
+      '@hono/node-server': 1.19.17(hono@4.13.26)
       ajv: 8.18.0
       ajv-formats: 3.0.1(ajv@8.18.0)
       content-type: 1.0.5
@@ -6659,7 +6659,7 @@ snapshots:
       eventsource-parser: 3.0.6
       express: 5.2.1
       express-rate-limit: 8.7.5(express@5.2.1)
-      hono: 4.13.16
+      hono: 4.13.26
       jose: 6.2.4
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -9014,7 +9014,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
 
-  hono@4.13.16: {}
+  hono@4.13.26: {}
 
   html-escaper@2.0.2: {}
 
