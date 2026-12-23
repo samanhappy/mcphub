@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import {
   findSkillSnapshot,
   listSkillSnapshots,
@@ -129,9 +130,17 @@ export async function shouldExposeSkillTools(
   if (mode === 'native' || mode === 'off') return false;
   if (mode === 'both' && clientCanUseNativeSkills(mode)) return false;
   const allowed = await getPublicationFilter(routeGroup);
-  return listSkillSnapshots(
-    (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
-  ).some(Boolean);
+  try {
+    return listSkillSnapshots(
+      (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
+    ).some(Boolean);
+  } catch (error) {
+    // A local store permission error must not prevent unrelated global tools from loading.
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    if (group || (code !== 'EACCES' && code !== 'EPERM')) throw error;
+    logger.debug('Cannot read global Skills store:', error);
+    return false;
+  }
 }
 
 /** Slice a UTF-8 JS string without splitting a UTF-16 surrogate pair. */
