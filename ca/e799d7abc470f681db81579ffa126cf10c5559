@@ -1,0 +1,62 @@
+frontend/src/components/settings/McpEventsSection.tsx
+  s_6eac5d48739737::t_55c93fa0534a4c 10,22,52-120,206,231-235,397
+docs/vi/features/group-management.mdx
+  s_6eac5d48739737::t_805ba999f1d6ce 637-640
+  s_6eac5d48739737::t_207ccd65cc9476 662
+docs/zh/features/group-management.mdx
+  s_6eac5d48739737::t_805ba999f1d6ce 646-649
+locales/en.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1195-1198
+locales/tr.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1193-1196
+docs/features/group-management.mdx
+  s_6eac5d48739737::t_805ba999f1d6ce 673-676
+  s_6eac5d48739737::t_207ccd65cc9476 706
+locales/ar.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1217-1220
+locales/fr.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1199-1202
+locales/zh.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1194-1197
+locales/es.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1198-1201
+src/types/mcpEvents.ts
+  s_6eac5d48739737::t_171365bac69afd 3
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_6eac5d48739737::t_55c93fa0534a4c 731-755,763,769-812
+  s_6eac5d48739737::t_805ba999f1d6ce 703-730,756-762,764-768
+  s_6eac5d48739737::t_de496c0dcc0646 17,489
+  s_6eac5d48739737::t_38c2b15bcb9015 813
+locales/vi.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1192-1195
+locales/ru.json
+  s_6eac5d48739737::t_55c93fa0534a4c 741-744
+locales/pt-BR.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1629-1632
+src/controllers/mcpEventsController.ts
+  s_6eac5d48739737::t_171365bac69afd 6-8,63,83-84,121
+  s_6eac5d48739737::t_55c93fa0534a4c 69-82,95,119-120,122
+locales/uk.json
+  s_6eac5d48739737::t_55c93fa0534a4c 1657-1660
+src/services/mcpEventsService.ts
+  s_6eac5d48739737::t_55c93fa0534a4c 1,85-87,230-231,236-242,244-250,253,255-257,262-264,487-498,501,504-519,522-527,532-561,565-566,574-578,791-793,865,877,1033
+  s_6eac5d48739737::t_805ba999f1d6ce 243
+  s_6eac5d48739737::t_0c99034a66a4b4 486
+  s_6eac5d48739737::t_171365bac69afd 178-179,232-235,251-252,254,258-261,265-266,270,499-500,502-503,520-521,572-573,992-993
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cae799d7abc470f681db81579ffa126cf10c5559",
+  "prompts": {},
+  "sessions": {
+    "s_6eac5d48739737": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a11b-12e4-73b1-b26e-1d13fd714e2b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
