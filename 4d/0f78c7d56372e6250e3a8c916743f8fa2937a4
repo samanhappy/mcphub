@@ -1,0 +1,32 @@
+tests/integration/settings-sync.test.ts
+  s_56541469ae243d::t_bfa6a4c313b472 2,235-236,1199-1236,1238-1246,1248-1261
+  s_56541469ae243d::t_dabeff0889a0c4 1237,1247
+src/dao/ServerDao.ts
+  s_56541469ae243d::t_43f027a634e105 13-14,193,233
+src/dao/ServerDaoDbImpl.ts
+  s_56541469ae243d::t_fb04cdc521914f 13-14,129,202,248-252,410
+src/utils/migration.ts
+  s_56541469ae243d::t_114494edc5658e 8-9,314
+src/utils/serverSecretEncryption.ts
+  s_56541469ae243d::t_5d1028ee98b33a 1,9,163-209
+src/utils/settingsSync.ts
+  s_56541469ae243d::t_e2aae454250f52 32-34,318,359,361,368,403-408,426
+tests/utils/serverSecretEncryption.test.ts
+  s_56541469ae243d::t_5e48d1044139ec 135,144-145,152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4d0f78c7d56372e6250e3a8c916743f8fa2937a4",
+  "prompts": {},
+  "sessions": {
+    "s_56541469ae243d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a095-d052-78c2-bdf2-04c6c9d07cc2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
