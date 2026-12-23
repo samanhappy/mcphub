@@ -129,16 +129,16 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const savedRows = callbackRows(data?.settings);
-  const dirty =
-    draft !== data?.settings ||
+  const callbacksChanged =
     rows.length !== savedRows.length ||
     rows.some(
       ({ origin, chatgpt }, i) =>
         origin !== savedRows[i].origin || chatgpt !== savedRows[i].chatgpt,
     );
+  const dirty = draft !== data?.settings || callbacksChanged;
   const origins = rows.map((row) => row.origin.trim());
   const duplicate = new Set(origins).size !== origins.length;
-  const invalid = origins.map((origin) => !isHttpsOrigin(origin));
+  const invalid = origins.map((origin) => callbacksChanged && !isHttpsOrigin(origin));
   const updateRow = (index: number, changes: Partial<(typeof rows)[number]>) =>
     setRows(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)));
 
@@ -165,8 +165,11 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     try {
       const response = await apiPut<{ success: boolean; message?: string }>(endpoint, {
         ...draft,
-        callbackOrigins: origins,
-        chatgptCallbackOrigins: origins.filter((_, i) => rows[i].chatgpt),
+        // A wildcard may cover individual ChatGPT origins that have no separate row.
+        ...(callbacksChanged && {
+          callbackOrigins: origins,
+          chatgptCallbackOrigins: origins.filter((_, i) => rows[i].chatgpt),
+        }),
       });
       if (!response.success) {
         showToast(response.message ?? t('settings.mcpEvents.saveFailed'), 'error');
@@ -477,7 +480,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
           <SettingsSaveBar
             dirty={dirty}
             saving={busy}
-            saveDisabled={invalid.some(Boolean) || duplicate}
+            saveDisabled={callbacksChanged && (invalid.some(Boolean) || duplicate)}
             onSave={() => void save()}
             onDiscard={() => {
               setDraft(data.settings);
