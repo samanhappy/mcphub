@@ -24,7 +24,7 @@ import {
 } from '../../src/services/replicaService.js';
 import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
 import { withReplicaLock } from '../../src/services/replicaLock.js';
-import { mutateOAuthSettings } from '../../src/services/oauthSettingsStore.js';
+import { clearOAuthData, mutateOAuthSettings } from '../../src/services/oauthSettingsStore.js';
 
 let mockSource: DataSource;
 jest.mock('../../src/db/connection.js', () => ({
@@ -268,6 +268,18 @@ dbSuite('replica configuration revisions', () => {
       if (previous === undefined) delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
       else process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = previous;
     }
+  });
+
+  test('clearing discovery without a verifier preserves the original replica snapshot', async () => {
+    const name = 'replica-test';
+    await source.getRepository(Server).insert({
+      name,
+      oauth: { pendingAuthorization: { state: 'pending', issuer: 'https://example.com' } },
+    });
+    await clearOAuthData(name, 'discovery');
+    expect((await new ServerDaoDbImpl().findById(name))?.oauth?.pendingAuthorization).toEqual({
+      state: 'pending',
+    });
   });
 
   test('a concurrent OAuth write cannot replace a newer credential revision', async () => {

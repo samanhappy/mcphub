@@ -89,7 +89,7 @@ export class ServerDaoDbImpl implements ServerDao {
   // Replica CAS must compare the original ciphertext from the same read as the grant.
   async findWithOAuthSnapshot(name: string) {
     const row = await this.repository.findByName(name);
-    return row ? { server: this.mapToServerConfig(row), storedOAuth: row.oauth } : null;
+    return row ? { server: this.mapToServerConfig(row), storedOAuth: structuredClone(row.oauth) } : null;
   }
 
   async create(entity: ServerConfigWithName): Promise<ServerConfigWithName> {
