@@ -163,7 +163,7 @@ export const decryptServerSecretRecord = (
 
 type ServerOAuth = ServerConfig['oauth'];
 
-function mapOAuthSecrets(
+export function mapOAuthSecrets(
   oauth: ServerOAuth,
   transform: typeof encryptServerSecretValue,
 ): ServerOAuth {
