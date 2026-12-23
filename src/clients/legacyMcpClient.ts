@@ -13,6 +13,7 @@ import {
 import {
   Client,
   type ConnectOptions,
+  type McpSubscription,
   type RequestOptions,
   type ResultTypeMap,
   type Tool,
@@ -93,6 +94,12 @@ const getRequestMethod = (message: unknown): string | undefined => {
   return typeof method === 'string' ? method : undefined;
 };
 
+const getSubscriptionsListenId = (message: unknown): string | undefined => {
+  if (!isPlainObject(message)) return undefined;
+  const { id, method } = message;
+  return method === 'subscriptions/listen' && typeof id === 'string' ? id : undefined;
+};
+
 /** Keep v1's output validation and discover all upstream pages while using SDK v2. */
 export class LegacyMcpClient extends Client {
   readonly [upstreamListOwner] = {};
@@ -103,6 +110,7 @@ export class LegacyMcpClient extends Client {
   private readonly pendingListIds = new Set<string | number>();
   private readonly omittedTtlIds = new Set<string | number>();
   private capturedRequestId?: string | number;
+  private capturedListenId?: string;
   private detachCacheHintAdapter?: () => void;
 
   /**
@@ -188,6 +196,18 @@ export class LegacyMcpClient extends Client {
     }
   >();
 
+  async listenResource(
+    uri: string,
+    options?: RequestOptions,
+  ): Promise<{ subscription: McpSubscription; subscriptionId?: string }> {
+    this.capturedListenId = undefined;
+    const pending = this.listen({ resourceSubscriptions: [uri] }, options);
+    const subscriptionId = this.capturedListenId;
+    this.capturedListenId = undefined;
+    const subscription = await pending;
+    return { subscription, subscriptionId };
+  }
+
   openEventStream(
     params: Record<string, unknown>,
     headers: Record<string, string>,
@@ -258,6 +278,10 @@ export class LegacyMcpClient extends Client {
     const previousOnClose = transport.onclose;
 
     const wrappedSend: TransportLike['send'] = (message, sendOptions) => {
+      const listenId = getSubscriptionsListenId(message);
+      if (listenId !== undefined) {
+        this.capturedListenId = listenId;
+      }
       const trackedId = getCacheableRequestId(message);
       if (trackedId !== undefined) {
         this.trackCacheableRequestId(trackedId);
@@ -321,6 +345,7 @@ export class LegacyMcpClient extends Client {
       this.pendingListIds.clear();
       this.omittedTtlIds.clear();
       this.capturedRequestId = undefined;
+      this.capturedListenId = undefined;
       closeEventStreams();
       previousOnClose?.();
     };
@@ -335,6 +360,7 @@ export class LegacyMcpClient extends Client {
       this.pendingListIds.clear();
       this.omittedTtlIds.clear();
       this.capturedRequestId = undefined;
+      this.capturedListenId = undefined;
       if (transport.send === wrappedSend) {
         if (hadOwnSend) transport.send = previousSend;
         else delete (transport as Partial<TransportLike>).send;
@@ -450,6 +476,7 @@ export class LegacyMcpClient extends Client {
     this.omittedTtlIds.clear();
     this.pendingListIds.clear();
     this.capturedRequestId = undefined;
+    this.capturedListenId = undefined;
     clearUpstreamLists(this);
     for (const snapshot of this.listSnapshots.values()) invalidateListFreshness(snapshot);
     this.listSnapshots.clear();

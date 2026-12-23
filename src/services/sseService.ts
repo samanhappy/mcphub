@@ -10,17 +10,22 @@ import {
 } from '@modelcontextprotocol/node';
 import { SSEServerTransport } from '@modelcontextprotocol/server-legacy/sse';
 import {
+  SERVER_INFO_META_KEY,
+  SUBSCRIPTION_ID_META_KEY,
   Transport,
   createMcpHandler,
   isInitializeRequest,
   isLegacyRequest,
 } from '@modelcontextprotocol/server';
+import { z } from 'zod';
 import {
   deleteMcpServer,
   getMcpServer,
+  subscribeResourceForClient,
   withKeyAllowedServers,
   withPersonalKeyServers,
 } from './mcpService.js';
+import type { ResourceSubscriptionHandle } from './mcpResourceSubscriptions.js';
 import { listVisiblePersonalKeyServers } from './personalKeyServerScope.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import config from '../config/index.js';
@@ -34,7 +39,7 @@ import {
   getUserDao,
 } from '../dao/index.js';
 import { UserContextService } from './userContextService.js';
-import { RequestContextService } from './requestContextService.js';
+import { RequestContextService, type RequestContext } from './requestContextService.js';
 import { IUser, IGroup, BearerKey, BearerKeyKind } from '../types/index.js';
 import type { SystemConfig } from '../types/index.js';
 import { isOAuthServerEnabled } from './oauthServerService.js';
@@ -115,6 +120,311 @@ type RehydratableWebStandardTransport = {
 const sessionCreationLocks: { [sessionId: string]: Promise<NodeStreamableHTTPServerTransport> } =
   {};
 
+const MAX_MODERN_RESOURCE_SUBSCRIPTIONS = 1024;
+const MODERN_SSE_KEEP_ALIVE_MS = 15_000;
+
+const modernSubscriptionFilterSchema = z.object({
+  toolsListChanged: z.boolean().optional(),
+  promptsListChanged: z.boolean().optional(),
+  resourcesListChanged: z.boolean().optional(),
+  resourceSubscriptions: z.array(z.string()).optional(),
+});
+
+interface ActiveModernResourceStream {
+  scopeKey: string;
+  subscriptionId: string | number;
+  teardown: (graceful: boolean) => void;
+}
+
+const activeModernResourceStreams = new Set<ActiveModernResourceStream>();
+const activeModernResourceStreamsByKey = new Map<string, Set<ActiveModernResourceStream>>();
+
+const getModernStreamKey = (scopeKey: string, subscriptionId: string | number): string =>
+  `${scopeKey}\0${String(subscriptionId)}`;
+
+const cancelModernResourceSubscription = (
+  scopeKey: string,
+  requestId: unknown,
+): void => {
+  if (typeof requestId !== 'string' && typeof requestId !== 'number') return;
+  const streams = activeModernResourceStreamsByKey.get(getModernStreamKey(scopeKey, requestId));
+  // Multiple independent stateless clients sharing the same bearer key can reuse
+  // the same JSON-RPC listen id (e.g. "listen:0"). Only cancel by id when unambiguous;
+  // HTTP stream abort always tears down the exact originating client stream.
+  if (streams && streams.size === 1) {
+    const [only] = streams;
+    only.teardown(false);
+  }
+};
+
+const serveModernResourceSubscription = async (
+  message: { id: string | number; method: string; params?: { notifications?: unknown } },
+  signal: AbortSignal,
+): Promise<globalThis.Response | undefined> => {
+  const parsed = modernSubscriptionFilterSchema.safeParse(message.params?.notifications);
+  if (!parsed.success) {
+    // Let the SDK handler return the standard -32602 error response.
+    return undefined;
+  }
+  const filter = parsed.data;
+  if (!filter.resourceSubscriptions || filter.resourceSubscriptions.length === 0) {
+    return undefined;
+  }
+
+  const subscriptionId = message.id;
+  if (activeModernResourceStreams.size >= MAX_MODERN_RESOURCE_SUBSCRIPTIONS) {
+    return globalThis.Response.json(
+      {
+        jsonrpc: '2.0',
+        error: { code: -32603, message: 'Subscription limit reached' },
+        id: subscriptionId,
+      },
+      { status: 200 },
+    );
+  }
+
+  const requestContext = RequestContextService.getInstance().getRequestContext();
+  const group = requestContext?.group;
+  const scopeKey = `${requestContext?.clientStateScope ?? ''}\0${group ?? ''}`;
+  const server = await getMcpServer(undefined, group);
+  const capabilities = server.getCapabilities();
+  const serverInfo = {
+    name: (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
+      ?.name ?? config.mcpHubName,
+    version:
+      (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
+        ?.version ?? config.mcpHubVersion,
+  };
+  await server.close().catch(() => undefined);
+
+  const honoredListChanged = {
+    ...(filter.toolsListChanged === true && capabilities?.tools?.listChanged === true
+      ? { toolsListChanged: true }
+      : {}),
+    ...(filter.promptsListChanged === true && capabilities?.prompts?.listChanged === true
+      ? { promptsListChanged: true }
+      : {}),
+    ...(filter.resourcesListChanged === true && capabilities?.resources?.listChanged === true
+      ? { resourcesListChanged: true }
+      : {}),
+  };
+  const hasListChanged = Object.keys(honoredListChanged).length > 0;
+
+  const encoder = new TextEncoder();
+  const uniqueUris = [...new Set(filter.resourceSubscriptions)];
+  const activeHandles = new Map<string, ResourceSubscriptionHandle>();
+  const pendingFrames: string[] = [];
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let ackSent = false;
+  let closed = false;
+  let unsubscribeBus: (() => void) | undefined;
+  let keepAliveTimer: NodeJS.Timeout | undefined;
+  let abortCleanup: (() => void) | undefined;
+  let streamEntry: ActiveModernResourceStream | undefined;
+
+  const formatNotificationFrame = (method: string, params?: Record<string, unknown>): string =>
+    `event: message\ndata: ${JSON.stringify({
+      jsonrpc: '2.0',
+      method,
+      params: {
+        ...params,
+        _meta: {
+          ...(params?._meta && typeof params._meta === 'object' ? params._meta : {}),
+          [SUBSCRIPTION_ID_META_KEY]: subscriptionId,
+        },
+      },
+    })}\n\n`;
+
+  const writeFrame = (frame: string): void => {
+    if (closed || !controller) return;
+    try {
+      controller.enqueue(encoder.encode(frame));
+    } catch (error) {
+      logger.warn('[MCP 2026] Failed to enqueue subscription SSE frame:', error);
+    }
+  };
+
+  const teardown = (graceful: boolean): void => {
+    if (closed) return;
+    if (graceful && ackSent) {
+      writeFrame(
+        `event: message\ndata: ${JSON.stringify({
+          jsonrpc: '2.0',
+          id: subscriptionId,
+          result: {
+            resultType: 'complete',
+            _meta: {
+              [SUBSCRIPTION_ID_META_KEY]: subscriptionId,
+              [SERVER_INFO_META_KEY]: serverInfo,
+            },
+          },
+        })}\n\n`,
+      );
+    }
+    closed = true;
+    try {
+      unsubscribeBus?.();
+    } catch {
+      // Ignore bus cleanup errors on teardown.
+    }
+    unsubscribeBus = undefined;
+    if (keepAliveTimer !== undefined) {
+      clearInterval(keepAliveTimer);
+      keepAliveTimer = undefined;
+    }
+    abortCleanup?.();
+    abortCleanup = undefined;
+    if (streamEntry) {
+      activeModernResourceStreams.delete(streamEntry);
+      const key = getModernStreamKey(streamEntry.scopeKey, streamEntry.subscriptionId);
+      const bucket = activeModernResourceStreamsByKey.get(key);
+      if (bucket) {
+        bucket.delete(streamEntry);
+        if (bucket.size === 0) {
+          activeModernResourceStreamsByKey.delete(key);
+        }
+      }
+      streamEntry = undefined;
+    }
+    const handles = [...activeHandles.values()];
+    activeHandles.clear();
+    for (const handle of handles) {
+      void handle.unsubscribe().catch(() => undefined);
+    }
+    try {
+      controller?.close();
+    } catch {
+      // Stream may already be closed by the client.
+    }
+  };
+
+  const streamKey = getModernStreamKey(scopeKey, subscriptionId);
+  streamEntry = { scopeKey, subscriptionId, teardown };
+  activeModernResourceStreams.add(streamEntry);
+  let bucket = activeModernResourceStreamsByKey.get(streamKey);
+  if (!bucket) {
+    bucket = new Set();
+    activeModernResourceStreamsByKey.set(streamKey, bucket);
+  }
+  bucket.add(streamEntry);
+
+  if (signal.aborted) {
+    teardown(false);
+    return new globalThis.Response(null, { status: 499 });
+  }
+  const onAbort = () => teardown(false);
+  signal.addEventListener('abort', onAbort, { once: true });
+  abortCleanup = () => signal.removeEventListener('abort', onAbort);
+
+  const honoredUris: string[] = [];
+  if (capabilities?.resources?.subscribe === true) {
+    for (const uri of uniqueUris) {
+      if (closed || signal.aborted) break;
+      try {
+        const handle = await subscribeResourceForClient({
+          uri,
+          extra: {
+            group: group ?? '',
+            requestInfo: requestContext,
+          },
+          sessionId: `modern:${randomUUID()}`,
+          protocol: 'modern',
+          downstreamSubscriptionId: subscriptionId,
+          signal,
+          deliver: (event) => {
+            if (closed) return;
+            const frame = formatNotificationFrame('notifications/resources/updated', {
+              uri: event.downstreamUri,
+              ...(event.meta ? { _meta: event.meta } : {}),
+            });
+            if (!ackSent) {
+              pendingFrames.push(frame);
+            } else {
+              writeFrame(frame);
+            }
+          },
+          onRevoked: () => {
+            activeHandles.delete(uri);
+            if (!hasListChanged && activeHandles.size === 0) {
+              teardown(true);
+            }
+          },
+        });
+        if (closed || signal.aborted) {
+          await handle.unsubscribe().catch(() => undefined);
+          break;
+        }
+        activeHandles.set(uri, handle);
+        honoredUris.push(uri);
+      } catch {
+        // Unauthorized, missing, or unsupported URIs are omitted from the ack per spec.
+      }
+    }
+  }
+
+  if (closed || signal.aborted) {
+    teardown(false);
+    return new globalThis.Response(null, { status: 499 });
+  }
+
+  const honored: Record<string, unknown> = {
+    ...honoredListChanged,
+    ...(honoredUris.length > 0 ? { resourceSubscriptions: honoredUris } : {}),
+  };
+
+  const readable = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
+      writeFrame(
+        formatNotificationFrame('notifications/subscriptions/acknowledged', {
+          notifications: honored,
+        }),
+      );
+      ackSent = true;
+      for (const frame of pendingFrames.splice(0)) {
+        writeFrame(frame);
+      }
+      if (Object.keys(honored).length === 0) {
+        teardown(true);
+        return;
+      }
+      if (hasListChanged) {
+        unsubscribeBus = mcpEventBus.subscribe((event) => {
+          if (closed) return;
+          if (event.kind === 'tools_list_changed' && honoredListChanged.toolsListChanged) {
+            writeFrame(formatNotificationFrame('notifications/tools/list_changed'));
+          } else if (
+            event.kind === 'prompts_list_changed' &&
+            honoredListChanged.promptsListChanged
+          ) {
+            writeFrame(formatNotificationFrame('notifications/prompts/list_changed'));
+          } else if (
+            event.kind === 'resources_list_changed' &&
+            honoredListChanged.resourcesListChanged
+          ) {
+            writeFrame(formatNotificationFrame('notifications/resources/list_changed'));
+          }
+        });
+      }
+      keepAliveTimer = setInterval(() => writeFrame(': keepalive\n\n'), MODERN_SSE_KEEP_ALIVE_MS);
+      keepAliveTimer.unref?.();
+    },
+    cancel() {
+      teardown(false);
+    },
+  });
+
+  return new globalThis.Response(readable, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+};
+
 let modernMcpHandler: ReturnType<typeof createMcpHandler> | undefined;
 let modernMcpNodeHandler: ReturnType<typeof toNodeHandler> | undefined;
 
@@ -140,6 +450,28 @@ const getModernMcpNodeHandler = (): ReturnType<typeof toNodeHandler> => {
   modernMcpNodeHandler = toNodeHandler(
     {
       fetch: async (request, options) => {
+        const body = options?.parsedBody as
+          | {
+              id?: string | number;
+              method?: string;
+              params?: { requestId?: unknown; notifications?: unknown };
+            }
+          | undefined;
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          if (body.method === 'notifications/cancelled') {
+            const requestContext = RequestContextService.getInstance().getRequestContext();
+            const scopeKey = `${requestContext?.clientStateScope ?? ''}\0${requestContext?.group ?? ''}`;
+            cancelModernResourceSubscription(scopeKey, body.params?.requestId);
+          } else if (body.method === 'subscriptions/listen' && body.id !== undefined) {
+            const response = await serveModernResourceSubscription(
+              { id: body.id, method: body.method, params: body.params },
+              request.signal,
+            );
+            if (response) {
+              return response;
+            }
+          }
+        }
         const response = await fetch(request, options);
         const events = RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
         return events?.headerMismatch && response.status === 200
@@ -158,6 +490,9 @@ const getModernMcpNodeHandler = (): ReturnType<typeof toNodeHandler> => {
 };
 
 export const closeModernMcpHandler = async (): Promise<void> => {
+  for (const stream of [...activeModernResourceStreams]) {
+    stream.teardown(true);
+  }
   if (modernMcpHandler) {
     await modernMcpHandler.close();
   }
@@ -1054,6 +1389,55 @@ const eventsPrincipal = (
   };
 };
 
+function createSubscriptionAuthRecheck(
+  req: Request,
+  owner: SessionOwner,
+  systemConfig: SystemConfig | null,
+  options: { stateless: boolean; allowLegacySseSessionResource?: boolean },
+): NonNullable<RequestContext['subscriptionAuthRecheck']> {
+  const authHeaderName = resolveBearerAuthHeaderName(systemConfig).toLowerCase();
+  const retainedHeaders: Record<string, string | string[] | undefined> = {
+    host: req.headers.host,
+  };
+  if (req.headers[authHeaderName] !== undefined) {
+    retainedHeaders[authHeaderName] = req.headers[authHeaderName];
+  }
+  if (authHeaderName !== 'authorization' && req.headers.authorization !== undefined) {
+    retainedHeaders.authorization = req.headers.authorization;
+  }
+  const forwardAuthHeader = systemConfig?.auth?.forwardAuth?.jwks?.tokenHeader?.toLowerCase();
+  if (forwardAuthHeader && req.headers[forwardAuthHeader] !== undefined) {
+    retainedHeaders[forwardAuthHeader] = req.headers[forwardAuthHeader];
+  }
+  const authRequest = {
+    headers: retainedHeaders,
+    params: { ...req.params },
+    query:
+      options.allowLegacySseSessionResource && req.query.sessionId
+        ? { sessionId: req.query.sessionId }
+        : {},
+    protocol: req.protocol,
+    originalUrl: req.originalUrl.split('?')[0],
+  } as unknown as Request;
+
+  return async () => {
+    const result = await validateBearerAuth(authRequest, undefined, {
+      stateless: options.stateless,
+      allowPersonalServerScope: true,
+      allowServerScopedGlobalRoute: true,
+      allowLegacySseSessionResource: options.allowLegacySseSessionResource,
+    });
+    if (!result.valid) {
+      return { valid: false };
+    }
+    const freshOwner = buildSessionOwner(result.user?.username, result);
+    if (!sessionOwnerMatches(owner, freshOwner)) {
+      return { valid: false };
+    }
+    return result;
+  };
+}
+
 function createEventsAuthorization(
   req: Request,
   headers: Headers,
@@ -1300,6 +1684,15 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
     requestContextService.setAuthMethod(bearerAuthResult.authMethod);
     requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
+    const sseRequestContext = requestContextService.getRequestContext();
+    if (sseRequestContext) {
+      sseRequestContext.subscriptionAuthRecheck = createSubscriptionAuthRecheck(
+        req,
+        currentOwner,
+        await getSystemConfigDao().get(),
+        { stateless: false, allowLegacySseSessionResource: true },
+      );
+    }
 
     await (transport as SSEServerTransport).handlePostMessage(req, res);
   });
@@ -1500,6 +1893,12 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
 
       const context = requestContextService.getRequestContext()!;
       context.stateless = true;
+      context.subscriptionAuthRecheck = createSubscriptionAuthRecheck(
+        req,
+        currentOwner,
+        systemConfig,
+        { stateless: true },
+      );
       if (systemConfig)
         context.eventsAuthorization = createEventsAuthorization(
           req,
@@ -1664,6 +2063,15 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setAuthMethod(bearerAuthResult.authMethod);
     requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
+    const legacyHttpRequestContext = requestContextService.getRequestContext();
+    if (legacyHttpRequestContext) {
+      legacyHttpRequestContext.subscriptionAuthRecheck = createSubscriptionAuthRecheck(
+        req,
+        currentOwner,
+        systemConfig,
+        { stateless: false },
+      );
+    }
 
     try {
       trackHttpResponse(transport, res);

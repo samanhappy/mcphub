@@ -542,5 +542,152 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
     handleListResourcesRequestImpl,
     handleListResourceTemplatesRequestImpl,
     handleReadResourceRequestImpl,
+    resolveResourceSubscriptionTargetImpl: async (
+      uri: string,
+      extra: any,
+    ): Promise<
+      | {
+          status: 'ok';
+          serverInfo: ServerInfo;
+          downstreamUri: string;
+          upstreamUri: string;
+        }
+      | { status: 'unsupported' }
+      | { status: 'not_found' }
+    > => {
+      const sessionId = extra.sessionId || '';
+      const group = getMcpRequestGroup(extra);
+      const lookupGroup = getGroupLookupName(group);
+      const appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
+      const policy = await getContentPolicy(group);
+
+      // Built-in resources are static and do not support upstream subscriptions.
+      const builtinResource = await getBuiltinResourceDao().findByUri(uri);
+      if (builtinResource && (await isPublishedBuiltin(builtinResource, group, extra?.server))) {
+        if (!(await policy.authorize('resource.read', { id: builtinResource.id, name: uri }))) {
+          return { status: 'not_found' };
+        }
+        return { status: 'unsupported' };
+      }
+
+      const { filteredServerInfos, serverConfigsByName } =
+        await getFilteredServerInfosForGroup(lookupGroup);
+
+      const readableServers = await policy.filter('resource.read', filteredServerInfos, (info) => ({
+        serverName: info.name,
+        name: uri,
+      }));
+
+      const canSubscribeOnServer = (info: ServerInfo): boolean => {
+        if (info.enabled === false) return false;
+        if (info.client) {
+          if (isHubSelfConnection(info.client)) return false;
+          return info.client.getServerCapabilities?.()?.resources?.subscribe === true;
+        }
+        return info.config?.startOnDemand === true && info.supportsResourceSubscribe === true;
+      };
+
+      let firstUnsupported = false;
+      for (const serverInfo of readableServers) {
+        if (serverInfo.enabled === false) continue;
+        const idleOnDemand =
+          serverInfo.config?.startOnDemand === true &&
+          serverInfo.status === 'disconnected' &&
+          !serverInfo.client;
+        if (serverInfo.status !== 'connected' && !idleOnDemand) {
+          continue;
+        }
+        const serverConfig = await getServerDao().findById(serverInfo.name);
+        let enabledResources = serverInfo.resources;
+        if (serverConfig?.resources) {
+          enabledResources = enabledResources.filter(
+            (resource) => serverConfig.resources?.[resource.uri]?.enabled !== false,
+          );
+        }
+        enabledResources = await filterResourcesByGroup(
+          lookupGroup,
+          serverInfo.name,
+          enabledResources,
+          serverConfigsByName.get(serverInfo.name),
+        );
+        if (enabledResources.some((resource) => resource.uri === uri)) {
+          if (canSubscribeOnServer(serverInfo)) {
+            return {
+              status: 'ok',
+              serverInfo,
+              downstreamUri: uri,
+              upstreamUri: uri,
+            };
+          }
+          firstUnsupported = true;
+        }
+      }
+
+      if (appsRouteContext.enabled && uri.startsWith('ui://')) {
+        const candidates = appsRouteContext.serverInfo
+          ? [appsRouteContext.serverInfo]
+          : (appsRouteContext.serverInfos ?? []);
+        for (const candidate of candidates) {
+          if (candidate.enabled === false) continue;
+          const idleOnDemand =
+            candidate.config?.startOnDemand === true &&
+            candidate.status === 'disconnected' &&
+            !candidate.client;
+          if (candidate.status !== 'connected' && !idleOnDemand) {
+            continue;
+          }
+          if (!(await policy.authorize('resource.read', { serverName: candidate.name, name: uri })))
+            continue;
+          const config = await getServerDao().findById(candidate.name);
+          if (config?.resources?.[uri]?.enabled === false) continue;
+          const allowed = await filterResourcesByGroup(
+            lookupGroup,
+            candidate.name,
+            [{ uri }],
+            serverConfigsByName.get(candidate.name),
+          );
+          if (allowed.length === 0) continue;
+          if (canSubscribeOnServer(candidate)) {
+            return {
+              status: 'ok',
+              serverInfo: candidate,
+              downstreamUri: uri,
+              upstreamUri: uri,
+            };
+          }
+          firstUnsupported = true;
+        }
+      }
+
+      for (const serverInfo of readableServers) {
+        if (serverInfo.enabled === false) continue;
+        const idleOnDemand =
+          serverInfo.config?.startOnDemand === true &&
+          serverInfo.status === 'disconnected' &&
+          !serverInfo.client;
+        if (serverInfo.status !== 'connected' && !idleOnDemand) {
+          continue;
+        }
+        const templates = await getReadableResourceTemplates(
+          serverInfo,
+          uri,
+          lookupGroup,
+          serverConfigsByName.get(serverInfo.name),
+        );
+        if (templates.some((template) => uriMatchesResourceTemplate(template.uriTemplate, uri))) {
+          if (canSubscribeOnServer(serverInfo)) {
+            return {
+              status: 'ok',
+              serverInfo,
+              downstreamUri: uri,
+              upstreamUri: uri,
+            };
+          }
+          firstUnsupported = true;
+        }
+      }
+
+      return firstUnsupported ? { status: 'unsupported' } : { status: 'not_found' };
+    },
   };
 };

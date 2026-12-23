@@ -945,6 +945,7 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
   client?: Client; // Client instance for communication (MCP clients)
   transport?: SSEClientTransport | StdioClientTransport | StreamableHTTPClientTransport; // Transport mechanism used
   openApiClient?: any; // OpenAPI client instance for openapi type servers

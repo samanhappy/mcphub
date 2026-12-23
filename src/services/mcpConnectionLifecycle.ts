@@ -44,6 +44,7 @@ interface OnDemandLifecycleDependencies {
     options?: RequestOptions,
   ): Promise<UpstreamResourceTemplate[] | undefined>;
   broadcastToolListChanged(): void;
+  onServerConnected?(info: ServerInfo): void;
 }
 
 // stdio servers are the only ones that benefit from deferred spawning; HTTP/SSE
@@ -121,6 +122,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged,
+    onServerConnected,
   } = dependencies;
 
   // ---------------------------------------------------------------------------
@@ -321,11 +323,13 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       let promptCount = 0;
       let resourceCount = 0;
       const capabilities = client.getServerCapabilities?.();
+      serverInfo.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
       if (isHubSelfConnection(client)) {
         serverInfo.tools = [];
         serverInfo.prompts = [];
         serverInfo.resources = [];
         serverInfo.resourceTemplates = [];
+        serverInfo.supportsResourceSubscribe = false;
         setupServerKeepAlive(serverInfo, expandedConf);
         logger.warn(
           `Ignoring capabilities from self-connection '${name}' to prevent a recursive list loop`,
@@ -377,6 +381,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
 
       // No-op for stdio transports; only SSE/streamable-http opt in via enableKeepAlive.
       setupServerKeepAlive(serverInfo, expandedConf);
+      onServerConnected?.(serverInfo);
 
       logger.log(
         `[${name}] On-demand server ready in ${Date.now() - spawnStart}ms` +
