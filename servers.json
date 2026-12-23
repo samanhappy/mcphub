@@ -94840,7 +94840,7 @@
         "command": "npx",
         "args": [
           "-y",
-          "github:xozxro/dropify-mcp"
+          "github:xozxro/dropify-mcp#v0.2.2"
         ],
         "env": {
           "DROPIFY_TOKEN": "${DROPIFY_TOKEN}"
