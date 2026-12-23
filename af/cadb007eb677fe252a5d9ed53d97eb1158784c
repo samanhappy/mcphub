@@ -1,0 +1,38 @@
+bin/cli-routing.js
+  s_56541469ae243d::t_89e467137c9359 8
+src/cli/help.ts
+  s_56541469ae243d::t_89e467137c9359 10,39-44
+tests/cli/commands/encrypt-secrets.test.ts
+  s_56541469ae243d::t_04f4e27350a078 1,6-10,14-21,38-49,68-99,101-145
+  s_56541469ae243d::t_09285bc5e10850 2-5,11-13,22-37,50-67,100,146
+src/cli/main.ts
+  s_56541469ae243d::t_89e467137c9359 15
+src/utils/serverSecretEncryption.ts
+  s_56541469ae243d::t_89e467137c9359 166
+src/cli/commands/encrypt-secrets.ts
+  s_56541469ae243d::t_04f4e27350a078 19-20,92-94,96,110-123,125-126,128-129,132-133,136-138,141-144
+  s_56541469ae243d::t_89e467137c9359 1-18,21-91,100-109,124,127,130-131,134-135,139-140,145
+  s_56541469ae243d::t_906f76a3ff7a8a 95,97-99
+docs/features/cli.mdx
+  s_56541469ae243d::t_577492952bea47 18-28
+docs/vi/features/cli.mdx
+  s_56541469ae243d::t_e44fc8298b4867 18-28
+docs/zh/features/cli.mdx
+  s_56541469ae243d::t_59c273048d3e0c 18-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "afcadb007eb677fe252a5d9ed53d97eb1158784c",
+  "prompts": {},
+  "sessions": {
+    "s_56541469ae243d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a095-d052-78c2-bdf2-04c6c9d07cc2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
