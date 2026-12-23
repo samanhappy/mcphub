@@ -10,6 +10,8 @@ import {
   mirrorStartOnDemandIntoOptions,
 } from '../utils/serverConfigPersistence.js';
 import {
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
 } from '../utils/serverSecretEncryption.js';
@@ -124,7 +126,7 @@ export class ServerDaoDbImpl implements ServerDao {
       prompts: entity.prompts,
       resources: entity.resources,
       options,
-      oauth: entity.oauth,
+      oauth: encryptServerOAuth(entity.oauth),
       proxy: entity.proxy,
       openapi: entity.openapi,
       graphql: entity.graphql,
@@ -197,7 +199,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('staging');
     assignNullable('prompts');
     assignNullable('resources');
-    assignNullable('oauth');
+    if (hasOwn('oauth')) updateData.oauth = encryptServerOAuth(entity.oauth) ?? null;
     assignNullable('proxy');
     assignNullable('openapi');
     assignNullable('graphql');
@@ -243,7 +245,11 @@ export class ServerDaoDbImpl implements ServerDao {
           authorizationFields.some((key) => {
             if (!hasOwn(key)) return false;
             const currentValue =
-              key === 'env' ? (decryptServerSecretRecord('env', current.env) ?? null) : (current[key] ?? null);
+              key === 'env'
+                ? (decryptServerSecretRecord('env', current.env) ?? null)
+                : key === 'oauth'
+                  ? (decryptServerOAuth(current.oauth) ?? null)
+                  : (current[key] ?? null);
             return !isDeepStrictEqual(currentValue, entity[key] ?? null);
           })
         ) {
@@ -401,7 +407,7 @@ export class ServerDaoDbImpl implements ServerDao {
       prompts: server.prompts,
       resources: server.resources,
       options,
-      oauth: server.oauth,
+      oauth: decryptServerOAuth(server.oauth),
       proxy: server.proxy,
       openapi: server.openapi,
       graphql: server.graphql,

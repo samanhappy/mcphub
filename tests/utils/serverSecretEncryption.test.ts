@@ -132,6 +132,7 @@ describe('serverSecretEncryption (AES-256-GCM at rest)', () => {
       name: 'billing-mcp',
       type: 'streamable-http',
       url: 'https://billing.example.com/mcp',
+      oauth: { clientSecret: 'synthetic-secret' },
       env: { STRIPE_KEY: 'sk_test_synthetic' },
       headers: { Authorization: 'Bearer synthetic-tok' },
       enabled: true,
@@ -140,12 +141,15 @@ describe('serverSecretEncryption (AES-256-GCM at rest)', () => {
     expect(created.headers).toEqual({ Authorization: 'Bearer synthetic-tok' });
 
     const persistedAfterCreate = storedRows.get('billing-mcp');
+    expect(created.oauth?.clientSecret).toBe('synthetic-secret');
+    expect(isEncryptedServerSecret(persistedAfterCreate.oauth.clientSecret)).toBe(true);
     expect(isEncryptedServerSecret(persistedAfterCreate.env.STRIPE_KEY)).toBe(true);
     expect(isEncryptedServerSecret(persistedAfterCreate.headers.Authorization)).toBe(true);
     expect(persistedAfterCreate.env.STRIPE_KEY).not.toContain('sk_test_synthetic');
 
     // 2. Update with identical env must NOT invalidate settingsSyncHash
     await dao.update('billing-mcp', {
+      oauth: { clientSecret: 'synthetic-secret' },
       env: { STRIPE_KEY: 'sk_test_synthetic' },
     });
     expect(storedRows.get('billing-mcp').settingsSyncHash).toBe('hash-1');
