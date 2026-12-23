@@ -140,6 +140,6 @@ export async function run(args: string[], globals: GlobalFlags): Promise<void> {
   if (globals.json) printJson({ dryRun, ...counts });
   else
     printLine(
-      `${dryRun ? 'Would encrypt' : 'Encrypted'} ${counts.values} values across ${counts.servers} servers.`,
+      `${dryRun ? 'Would encrypt' : 'Encrypted'} ${counts.values} value${counts.values === 1 ? '' : 's'} across ${counts.servers} server${counts.servers === 1 ? '' : 's'}.`,
     );
 }
