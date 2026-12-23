@@ -94578,6 +94578,112 @@
     "is_official": true,
     "is_archived": false
   },
+  "magic-hour": {
+    "name": "magic-hour",
+    "display_name": "Magic Hour",
+    "description": "Remote MCP server (Streamable HTTP) for creating and editing videos, images and voiceovers: text to video, image to video, face swap, lip sync, video translation, image generation and editing, and text to speech. Needs a Magic Hour API key; each creation uses credits from your account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/magichourhq/skills"
+    },
+    "homepage": "https://magichour.ai/mcp",
+    "author": {
+      "name": "Magic Hour",
+      "url": "https://magichour.ai"
+    },
+    "license": "MIT",
+    "categories": [
+      "Media Creation"
+    ],
+    "tags": [
+      "video",
+      "image",
+      "audio",
+      "lip-sync",
+      "text-to-speech"
+    ],
+    "arguments": {
+      "MAGIC_HOUR_API_KEY": {
+        "description": "API key from https://magichour.ai/developer",
+        "required": true,
+        "example": "mhk_..."
+      }
+    },
+    "installations": {
+      "http-api-key": {
+        "type": "http",
+        "url": "https://mcp.magichour.ai/?profile=core",
+        "headers": {
+          "Authorization": "Bearer ${MAGIC_HOUR_API_KEY}"
+        },
+        "description": "Open Dashboard > Add Server, choose Streamable HTTP, enter https://mcp.magichour.ai/?profile=core and add the header Authorization: Bearer YOUR_MAGIC_HOUR_API_KEY.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check the connection",
+        "description": "Read account details without using credits.",
+        "prompt": "Use Magic Hour to show my account details."
+      },
+      {
+        "title": "Animate a photo",
+        "description": "Turn a still image into a short video.",
+        "prompt": "Use Magic Hour to turn this photo into a 5 second video with a slow camera push-in, then give me the download link."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "imagineart": {
+    "name": "imagineart",
+    "display_name": "ImagineArt MCP",
+    "description": "Hosted ImagineArt MCP server for generating and editing images and short videos, and making ads, social posts, brand kits, stories and voiceovers. Sign in with your ImagineArt account; generations run server-side in that account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/imagine-art/skills"
+    },
+    "homepage": "https://www.imagine.art/mcp",
+    "author": {
+      "name": "ImagineArt",
+      "email": "support@imagine.art",
+      "url": "https://www.imagine.art"
+    },
+    "license": "MIT",
+    "categories": [
+      "Media Creation",
+      "Productivity"
+    ],
+    "tags": [
+      "image-generation",
+      "video-generation",
+      "media",
+      "design"
+    ],
+    "examples": [
+      {
+        "title": "Generate a hero image",
+        "description": "Create a product hero image from a prompt",
+        "prompt": "Generate a hero image for a landing page about a trail-running shoe, wide composition, morning light."
+      },
+      {
+        "title": "Make a short product clip",
+        "description": "Turn a product shot into a short video",
+        "prompt": "Make a 5-second vertical clip from this product photo for a social post."
+      }
+    ],
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.imagine.art",
+        "description": "Hosted Streamable HTTP. Use an OAuth-capable MCP client and sign in to ImagineArt. Generation uses your account credits.",
+        "recommended": true
+      }
+    },
+    "is_official": true,
+    "is_archived": false
+  },
   "claude-mem": {
     "name": "claude-mem",
     "display_name": "Claude-Mem",
@@ -94588,8 +94694,8 @@
     },
     "homepage": "https://github.com/thedotmack/claude-mem",
     "author": {
-      "name": "ajsai47",
-      "url": "https://github.com/ajsai47"
+      "name": "Alex Newman",
+      "url": "https://github.com/thedotmack"
     },
     "license": "Apache-2.0",
     "categories": [
