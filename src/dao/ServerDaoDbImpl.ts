@@ -86,6 +86,12 @@ export class ServerDaoDbImpl implements ServerDao {
     return server ? this.mapToServerConfig(server) : null;
   }
 
+  // Replica CAS must compare the original ciphertext from the same read as the grant.
+  async findWithOAuthSnapshot(name: string) {
+    const row = await this.repository.findByName(name);
+    return row ? { server: this.mapToServerConfig(row), storedOAuth: row.oauth } : null;
+  }
+
   async create(entity: ServerConfigWithName): Promise<ServerConfigWithName> {
     // Mirror startOnDemand/idleTimeoutMs into `options` here (rather than only
     // relying on callers to have already run normalizeServerConfigForPersistence)
