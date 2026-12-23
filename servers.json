@@ -94578,6 +94578,64 @@
     "is_official": true,
     "is_archived": false
   },
+  "magic-hour": {
+    "name": "magic-hour",
+    "display_name": "Magic Hour",
+    "description": "Remote MCP server (Streamable HTTP) for creating and editing videos, images and voiceovers: text to video, image to video, face swap, lip sync, video translation, image generation and editing, and text to speech. Needs a Magic Hour API key; each creation uses credits from your account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/magichourhq/skills"
+    },
+    "homepage": "https://magichour.ai/mcp",
+    "author": {
+      "name": "Magic Hour",
+      "url": "https://magichour.ai"
+    },
+    "license": "MIT",
+    "categories": [
+      "Media Creation"
+    ],
+    "tags": [
+      "video",
+      "image",
+      "audio",
+      "lip-sync",
+      "text-to-speech"
+    ],
+    "arguments": {
+      "MAGIC_HOUR_API_KEY": {
+        "description": "API key from https://magichour.ai/developer",
+        "required": true,
+        "example": "mhk_..."
+      }
+    },
+    "installations": {
+      "http-api-key": {
+        "type": "http",
+        "url": "https://mcp.magichour.ai/?profile=core",
+        "headers": {
+          "Authorization": "Bearer ${MAGIC_HOUR_API_KEY}"
+        },
+        "description": "Open Dashboard > Add Server, choose Streamable HTTP, enter https://mcp.magichour.ai/?profile=core and add the header Authorization: Bearer YOUR_MAGIC_HOUR_API_KEY.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check the connection",
+        "description": "Read account details without using credits.",
+        "prompt": "Use Magic Hour to show my account details."
+      },
+      {
+        "title": "Animate a photo",
+        "description": "Turn a still image into a short video.",
+        "prompt": "Use Magic Hour to turn this photo into a 5 second video with a slow camera push-in, then give me the download link."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
   "imagineart": {
     "name": "imagineart",
     "display_name": "ImagineArt MCP",
