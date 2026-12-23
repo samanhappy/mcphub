@@ -603,6 +603,20 @@ it('exposes globally published Skills as MCP tools on the global routes', async 
   );
 });
 
+it('keeps global MCP sessions usable when the Skills store is unreadable', async () => {
+  const catalog = await import('../../src/services/hostedSkillCatalog.js');
+  const list = jest.spyOn(catalog, 'listSkillSnapshots').mockImplementation(() => {
+    throw Object.assign(new Error('Skills directory is unreadable'), { code: 'EACCES' });
+  });
+  const session = await legacySession('/mcp/$smart');
+  expect(session.initBody.result.instructions ?? '').not.toContain('mcphub_list_skills');
+  const response = await session.call('tools/list');
+  expect(response.result.tools.map((tool: { name: string }) => tool.name)).not.toContain(
+    'mcphub_list_skills',
+  );
+  expect(list).toHaveBeenCalled();
+});
+
 it('validates skillsDelivery on group create and update APIs', async () => {
   await request(server)
     .post('/api/groups')
