@@ -213,6 +213,33 @@ describe('toolResultCompressionService', () => {
     expect(result.content?.[0].text).toContain('strategy=search');
   });
 
+  it('counts and announces the matches of files left out of search output', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 5000,
+        strategy: 'search',
+      },
+    });
+
+    // 30 files with 10 matches each: 20 files are kept, with 6 matches each.
+    const searchOutput = Array.from({ length: 300 }, (_value, index) => {
+      const file = Math.floor(index / 10);
+      return `src/file${file}.ts:${index + 1}:const value${index} = ${index};`;
+    }).join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: searchOutput }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text.match(/^src\/file\d+\.ts:/gm)).toHaveLength(120);
+    expect(text).toContain('omitted_matches=180');
+    expect(text).toContain('[... 4 more matches in src/file0.ts]');
+    expect(text.endsWith('\n[... 100 more matches in 10 more files]')).toBe(true);
+  });
+
   it('keeps file names that contain -<digits>- intact when compressing search output', async () => {
     setCachedSystemConfig({
       toolResultCompression: {
