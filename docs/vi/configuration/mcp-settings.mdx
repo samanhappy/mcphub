@@ -303,9 +303,7 @@ Trường tùy chọn này nhận `"auto"` hoặc `"legacy"`. `"auto"` yêu cầ
 Cấu hình tùy chọn nâng cao này qua JSON cài đặt, nhập JSON hoặc API máy chủ;
 chỉnh sửa và nhân bản bằng biểu mẫu trong bảng điều khiển vẫn giữ nguyên nó. Tùy chọn được hỗ trợ ở cả
 lưu trữ tệp lẫn cơ sở dữ liệu, template và đồng bộ cài đặt khai báo. Chỉnh sửa nó
-sẽ kết nối lại máy chủ. Kết nối dùng chung, cách ly và cá nhân dùng cùng một
-chính sách, ngoại trừ các kết nối cách ly chuyển tiếp elicitation kiểu cũ vẫn ở kiểu cũ
-cho đến khi có cầu nối `input_required` hiện đại.
+sẽ kết nối lại máy chủ. Kết nối dùng chung, cách ly và cá nhân áp dụng cùng chính sách. Kết nối cách ly chuyển tiếp elicitation cho client cũ mặc định dùng giao thức cũ. Đặt `"auto"` để dò upstream mới trên các kết nối này.
 
 Các upstream hiện đại không có luồng server-push. Danh sách được xác thực lại ở các
 request liên quan sau khi TTL của upstream hết hạn, với các lần làm mới đồng thời được gộp lại.

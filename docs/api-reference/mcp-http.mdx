@@ -72,7 +72,7 @@ server. Stdio and legacy SSE upstreams continue using legacy negotiation.
 | Lists                                   | On-demand revalidation at the original upstream TTL expiry; concurrent refreshes coalesce | Existing list-changed notifications                |
 | Missing/zero TTL or partial list        | Revalidate on the next relevant request                                                   | Existing discovery behavior                        |
 | Health checks (opt-in)                  | Network `server/discover`, including servers without tools                                | `ping`, with existing method-availability fallback |
-| Elicitation-enabled isolated connection | Uses legacy by default, or probes when explicitly set to `auto`                           | Existing forwarding support                        |
+| Isolated relay to a legacy client | Uses legacy by default, or probes when explicitly set to `auto`                           | Existing forwarding support                        |
 
 List revalidation also runs before tool calls, prompt retrieval and resource
 reads so newly added or removed entries affect routing. Resource templates are
@@ -99,7 +99,7 @@ fail the connection rather than trigger fallback. See the
 
 ## Elicitation forwarding
 
-MCPHub forwards elicitation to legacy clients during tool calls, both direct calls and Smart Routing's `call_tool`. What it can forward depends on the upstream connection:
+MCPHub forwards elicitation during direct tool calls and Smart Routing's `call_tool`. Legacy clients can use the modes below. Stateless clients can use form mode only.
 
 | Upstream connection                                                   | Forwarded modes | Concurrent calls          |
 | --------------------------------------------------------------------- | --------------- | ------------------------- |
@@ -119,7 +119,7 @@ client; the legacy empty `elicitation: {}` capability means form support only.
 Accept, decline and cancel responses are returned to the upstream unchanged.
 URL completion notifications are sent only to the owning downstream session.
 
-For an isolated Streamable HTTP server that accepts MCP 2026-07-28, set `protocolNegotiation: "auto"` explicitly, or select **Auto** under **Runtime & Advanced** in the server editor. MCPHub relays the upstream's `input_required` elicitation as `elicitation/create` to the legacy downstream client. The SDK retries the upstream call with the client's response and the original `requestState`. Omit the setting or choose `"legacy"` to keep legacy negotiation for elicitation-enabled connections.
+For a legacy downstream session and an isolated Streamable HTTP server that accepts MCP 2026-07-28, set `protocolNegotiation: "auto"` explicitly, or select **Auto** under **Runtime & Advanced** in the server editor. MCPHub relays the upstream's `input_required` elicitation as `elicitation/create` to the legacy downstream client. The SDK retries the upstream call with the client's response and the original `requestState`. Omit the setting or choose `"legacy"` to keep legacy negotiation for elicitation-enabled connections.
 
 Calls on an elicitation-enabled isolated connection run sequentially within
 each downstream session because legacy requests do not provide a portable
@@ -130,9 +130,17 @@ the call, so the next call creates a fresh connection and any upstream session
 state must be rebuilt. A completed tool response with `isError` is still returned
 normally.
 
+### Stateless clients (2026-07-28)
+
+Use authenticated bearer access and declare `elicitation.form` in each request's client capabilities. Isolated upstreams also require a stable `X-MCPHub-State-Id` (UUID v4) or `_meta["openai/session"]`. Keep the same capabilities and state handle across calls. Isolated connections with and without form support are separate.
+
+When a tool returns `input_required`, show the form to the user. Retry the same `tools/call` with the same credentials, route, tool and arguments. Echo the opaque `requestState` and send the answer under the corresponding key in `inputResponses`. MCPHub checks access again and consumes the handle once. A legacy upstream stays suspended until it receives the answer. For a modern upstream, MCPHub's SDK continues the upstream protocol with the upstream's own state.
+
+Run a single MCPHub process or route all rounds to the same process. Forms are kept in memory for up to 60 seconds per question, subject to shorter upstream timeouts. Each process allows 256 pending forms, with up to 16 per credential, user and route combination. Restarting loses pending forms. If a reply fails or expires, check the operation's status before starting a new call.
+
 ### Limits
 
-Elicitation forwarding is limited to tool calls from legacy downstream sessions. Prompt and resource operations, Code Mode scripts and modern downstream calls are outside this scope; this includes request-scoped credentials, which are only granted to modern requests. `X-MCPHub-State-Id` provides state correlation only.
+Prompt and resource operations, Code Mode scripts and request-scoped credentials do not support elicitation forwarding. Stateless clients cannot use URL mode. `X-MCPHub-State-Id` provides state correlation only.
 
 Form elicitation is for ordinary structured input. Passwords, API keys and
 access tokens must use URL mode, with sensitive input collected on the upstream
