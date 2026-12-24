@@ -271,6 +271,7 @@ export interface ServerConfig {
   proxy?: ProxychainsConfig;
   // OAuth authentication for upstream MCP servers
   oauth?: {
+    enabled?: boolean; // Set false to disable OAuth discovery and send only configured headers
     identityMode?: 'shared' | 'personal';
     allowInsecureTokenEndpoint?: boolean; // Admin-only HTTP token endpoint exception
     clientId?: string; // OAuth client ID
@@ -506,6 +507,7 @@ export interface ServerFormData {
   startOnDemand?: boolean;
   idleTimeoutMs?: number;
   oauth?: {
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     clientId?: string;
     allowInsecureTokenEndpoint?: boolean;
@@ -959,6 +961,7 @@ export interface TemplateServerConfig {
   options?: ServerConfig['options'];
   proxy?: ProxychainsConfig;
   oauth?: {
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     clientId?: string;
     allowInsecureTokenEndpoint?: boolean;

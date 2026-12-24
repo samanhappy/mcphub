@@ -418,6 +418,8 @@
     "oauth": {
       "sectionTitle": "Cấu hình OAuth",
       "sectionDescription": "Cấu hình thông tin client cho các máy chủ được bảo vệ bằng OAuth (tùy chọn).",
+      "enabled": "Bật OAuth",
+      "enabledHelp": "Tự động phát hiện và xử lý OAuth khi nhận phản hồi 401. Tắt tùy chọn này đối với máy chủ xác thực bằng header tĩnh như x-api-key.",
       "allowInsecureTokenEndpoint": "Cho phép các endpoint token HTTP OAuth",
       "allowInsecureTokenEndpointHelp": "Chỉ dành cho quản trị viên. Bị tắt theo mặc định. Gửi thông tin xác thực và token mà không qua TLS cho upstream này. Chỉ bật trên mạng đáng tin cậy; khuyến cáo dùng HTTPS. Khi đã bật, chỉ quản trị viên mới có thể sửa đổi toàn bộ cấu hình máy chủ này; chủ sở hữu không phải admin không thể sửa nó.",
       "clientId": "Client ID",

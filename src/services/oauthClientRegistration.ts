@@ -870,7 +870,11 @@ export const initializeOAuthForServer = async (
   autoDetectedScopes?: string[],
 ): Promise<RegisteredClientInfo | null> => {
   // Explicit metadata is consumed by the SDK provider, including registration.
-  if (!serverConfig.oauth || serverConfig.oauth.authorizationServerMetadata) {
+  if (
+    !serverConfig.oauth ||
+    serverConfig.oauth.enabled === false ||
+    serverConfig.oauth.authorizationServerMetadata
+  ) {
     return null;
   }
 

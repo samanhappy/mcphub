@@ -394,6 +394,8 @@
     "oauth": {
       "sectionTitle": "Configuração do OAuth",
       "sectionDescription": "Configure as credenciais do cliente para servidores protegidos por OAuth (opcional).",
+      "enabled": "Ativar OAuth",
+      "enabledHelp": "Descobre e gerencia OAuth automaticamente em respostas 401. Desative para servidores autenticados com cabeçalhos estáticos, como x-api-key.",
       "allowInsecureTokenEndpoint": "Permitir endpoints HTTP de token OAuth",
       "allowInsecureTokenEndpointHelp": "Somente para administradores. Desativado por padrão. Envia credenciais e tokens a este servidor de origem sem TLS. Ative apenas em uma rede confiável. Recomenda-se usar HTTPS. Depois da ativação, somente administradores poderão editar a configuração deste servidor, mesmo que o proprietário seja outro usuário.",
       "clientId": "ID do cliente",

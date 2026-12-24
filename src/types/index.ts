@@ -772,6 +772,10 @@ export interface ServerConfig {
   proxy?: ProxychainsConfig;
   // OAuth authentication for upstream MCP servers
   oauth?: {
+    // Explicit per-server OAuth toggle. Default (omitted or true) allows
+    // automatic 401-driven OAuth discovery; set false to disable OAuth and
+    // send only configured headers (e.g., x-api-key).
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     // Admin-only, default false: permit HTTP token exchange/refresh for this upstream.
     allowInsecureTokenEndpoint?: boolean;

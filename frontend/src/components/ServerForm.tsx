@@ -148,6 +148,7 @@ const ServerForm = ({
     const oauth = data?.config?.oauth;
 
     return {
+      ...(oauth?.enabled === false && { enabled: false }),
       identityMode: oauth?.identityMode || 'shared',
       clientId: oauth?.clientId || '',
       ...(oauth?.allowInsecureTokenEndpoint !== undefined && {
@@ -827,15 +828,16 @@ const ServerForm = ({
 
     try {
       const payload = buildServerPayload({
-        formData: normalizedFormData.oauth?.authorizationRelay
-          ? {
-              ...normalizedFormData,
-              oauth: {
-                ...normalizedFormData.oauth,
-                ...parseOAuthRelayForm(relayOrigins, relayMetadata),
-              },
-            }
-          : normalizedFormData,
+        formData:
+          normalizedFormData.oauth?.enabled !== false && normalizedFormData.oauth?.authorizationRelay
+            ? {
+                ...normalizedFormData,
+                oauth: {
+                  ...normalizedFormData.oauth,
+                  ...parseOAuthRelayForm(relayOrigins, relayMetadata),
+                },
+              }
+            : normalizedFormData,
         serverType,
         envVars,
         headerVars,

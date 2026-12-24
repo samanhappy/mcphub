@@ -71,9 +71,14 @@ const buildOptions = (options?: ServerFormData['options']) => {
 
 const buildOAuthConfig = (
   oauth?: ServerFormData['oauth'],
+  allowDisable = true,
 ): Partial<NonNullable<ServerConfig['oauth']>> => {
   if (!oauth) {
     return {};
+  }
+
+  if (allowDisable && oauth.enabled === false) {
+    return { enabled: false };
   }
 
   const nextOAuth: Partial<NonNullable<ServerConfig['oauth']>> = {};
@@ -383,7 +388,7 @@ export const buildServerPayload = ({
     config.headers = headers;
     config.openapi = buildOpenApiConfig(formData);
     if (formData.oauth?.identityMode === 'personal')
-      config.oauth = buildOAuthConfig(formData.oauth);
+      config.oauth = buildOAuthConfig(formData.oauth, false);
   } else if (serverType === 'sse' || serverType === 'streamable-http') {
     const keepAliveEnabled = formData.keepAlive?.enabled === true;
 

@@ -418,6 +418,8 @@
     "oauth": {
       "sectionTitle": "Configuración de OAuth",
       "sectionDescription": "Configura las credenciales de cliente para servidores protegidos con OAuth (opcional).",
+      "enabled": "Habilitar OAuth",
+      "enabledHelp": "Descubre y gestiona OAuth automáticamente ante respuestas 401. Desactívalo para servidores que se autentican con encabezados estáticos como x-api-key.",
       "allowInsecureTokenEndpoint": "Permitir endpoints de token OAuth por HTTP",
       "allowInsecureTokenEndpointHelp": "Solo administradores. Deshabilitado por defecto. Envía credenciales y tokens sin TLS a este servidor ascendente. Habilítalo solo en una red de confianza; se recomienda HTTPS. Una vez habilitado, solo los administradores pueden editar toda la configuración de este servidor; un propietario no administrador no puede editarla.",
       "clientId": "ID de cliente",

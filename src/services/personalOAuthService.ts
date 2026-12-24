@@ -16,7 +16,7 @@ import type { OAuthSettingsContext, ServerConfigWithOAuth } from './oauthSetting
 type OAuth = NonNullable<ServerConfig['oauth']>;
 export const PERSONAL_OAUTH_FLOW_TTL_MS = 600_000;
 export const hasPersonalOAuth = (config?: ServerConfig): boolean =>
-  config?.oauth?.identityMode === 'personal';
+  config?.oauth?.enabled !== false && config?.oauth?.identityMode === 'personal';
 export const personalOAuthContexts = new WeakMap<ServerConfig, PersonalOAuthContext>();
 const queues = new Map<string, Promise<unknown>>();
 const renewals = new Map<string, Promise<PersonalOAuthContext>>();

@@ -2,6 +2,7 @@ import type { ServerConfig } from '../../src/types/index.js';
 import {
   argumentCredentialBindings,
   CredentialBindingError,
+  hasPersonalAuthentication,
   resolveCredentialArguments,
   resolveCredentialUrl,
   validateCredentialTemplate,
@@ -70,6 +71,28 @@ describe('credentialTemplate', () => {
       };
 
       expect(() => validateCredentialTemplate(config)).toThrow(CredentialBindingError);
+    });
+  });
+
+  describe('hasPersonalAuthentication', () => {
+    it('returns false when oauth.enabled is false even if identityMode is personal (#1971)', () => {
+      expect(
+        hasPersonalAuthentication({
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          oauth: { enabled: false, identityMode: 'personal' },
+        }),
+      ).toBe(false);
+    });
+
+    it('returns true for enabled personal OAuth', () => {
+      expect(
+        hasPersonalAuthentication({
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          oauth: { identityMode: 'personal' },
+        }),
+      ).toBe(true);
     });
   });
 });
