@@ -60,6 +60,7 @@ import {
   checkDatabaseHealth,
   closeDatabase,
   initializeDatabase,
+  readPositiveIntEnv,
   readTimeoutEnv,
   reconnectDatabase,
   registerDatabaseCloseHook,
@@ -343,6 +344,33 @@ describe('database connection recovery', () => {
       unregisterOpen();
       unregisterActive();
     }
+  });
+});
+
+describe('DB positive integer configuration', () => {
+  it.each([
+    [undefined, 10],
+    ['', 10],
+    ['abc', 10],
+    ['10abc', 10],
+    ['5s', 10],
+    ['2.5', 10],
+    ['0', 10],
+    ['-1', 10],
+    [' 20 ', 20],
+    ['20', 20],
+  ])('reads DB_POOL_SIZE=%p as %p', (value, expected) => {
+    const env = value === undefined ? {} : { DB_POOL_SIZE: value };
+    expect(readPositiveIntEnv('DB_POOL_SIZE', 10, env)).toBe(expected);
+  });
+
+  it('keeps DB_MAX_CONNECTION_RETRIES=0 and rejects a malformed retry count', () => {
+    expect(
+      readPositiveIntEnv('DB_MAX_CONNECTION_RETRIES', 5, { DB_MAX_CONNECTION_RETRIES: '0' }, 0),
+    ).toBe(0);
+    expect(
+      readPositiveIntEnv('DB_MAX_CONNECTION_RETRIES', 5, { DB_MAX_CONNECTION_RETRIES: 'nope' }, 0),
+    ).toBe(5);
   });
 });
 
