@@ -1,0 +1,18 @@
+frontend/src/pages/LoginPage.tsx
+  h_18676a549cd52a 86-92
+src/services/oauthServerService.ts
+  h_18676a549cd52a 28,551,553
+tests/integration/oauth-jwt-bearer.test.ts
+  h_18676a549cd52a 602-627
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "46078c8572a8db7bcf1acc56bee001d495e708e6",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
