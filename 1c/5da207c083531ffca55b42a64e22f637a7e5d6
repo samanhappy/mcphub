@@ -1,0 +1,83 @@
+tests/services/mcpOAuthProvider.test.ts
+  h_18676a549cd52a 230-252
+locales/pt-BR.json
+  h_18676a549cd52a 397-398
+src/services/personalOAuthService.ts
+  h_18676a549cd52a 19
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 862-865,873-890,892,898-907,909-912,914-917,919-921,923,925-932,934-947,951,953-974,976,978,982-1008,1010,1012-1015,1019-1068,1071-1072
+  h_18676a549cd52a 146-150
+locales/ar.json
+  h_18676a549cd52a 421-422
+locales/fr.json
+  h_18676a549cd52a 421-422
+locales/es.json
+  h_18676a549cd52a 421-422
+tests/utils/serverConfigPersistence.test.ts
+  h_18676a549cd52a 1018-1044
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 151
+  h_18676a549cd52a 831-840
+locales/zh.json
+  h_18676a549cd52a 421-422
+frontend/src/types/index.ts
+  h_18676a549cd52a 274,510,964
+tests/frontend/serverFormPayload.test.ts
+  h_18676a549cd52a 626-657,679-680
+  h_18676a549cd52a 658-678
+tests/integration/oauth-disabled-static-header.test.ts
+  h_18676a549cd52a 1-130
+locales/en.json
+  h_18676a549cd52a 421-422
+src/utils/credentialTemplate.ts
+  h_18676a549cd52a 207
+  h_18676a549cd52a 36-37
+src/services/oauthService.ts
+  h_18676a549cd52a 147-151,243-244
+src/services/templateService.ts
+  h_18676a549cd52a 130
+locales/uk.json
+  h_18676a549cd52a 421-422
+locales/ru.json
+  h_18676a549cd52a 1469-1470
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 401-409,496-498
+  h_18676a549cd52a 930-931
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 69
+  h_18676a549cd52a 269
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 80-83
+  h_18676a549cd52a 74,391
+src/types/index.ts
+  h_18676a549cd52a 775-778
+src/services/mcpOAuthProvider.ts
+  h_18676a549cd52a 1162-1164
+locales/vi.json
+  h_18676a549cd52a 421-422
+src/services/oauthClientRegistration.ts
+  h_18676a549cd52a 873-877
+locales/tr.json
+  h_18676a549cd52a 421-422
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 813-815
+src/services/mcpService.ts
+  h_18676a549cd52a 5364-5365
+src/services/serverConfigPresenter.ts
+  h_18676a549cd52a 52-53
+src/services/sharedOAuthFlowService.ts
+  h_18676a549cd52a 17
+tests/utils/credentialTemplate.test.ts
+  h_18676a549cd52a 5,76-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1c5da207c083531ffca55b42a64e22f637a7e5d6",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
