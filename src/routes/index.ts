@@ -361,44 +361,77 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     getHostedInternalRuntimeCatalog,
   );
 
-  // OAuth callback endpoint (no auth required, public callback URL)
-  app.get('/oauth/relay/:name', mcpConnectionRateLimiter, handleOAuthRelay);
-  app.get('/oauth/callback', mcpConnectionRateLimiter, handleOAuthCallback);
+  const withBasePathAliases = (route: string): string | string[] =>
+    config.basePath ? [`${config.basePath}${route}`, route] : route;
+
+  // OAuth callback & relay endpoints (no auth required, public callback URL)
+  app.get(withBasePathAliases('/oauth/relay/:name'), mcpConnectionRateLimiter, handleOAuthRelay);
+  app.get(withBasePathAliases('/oauth/callback'), mcpConnectionRateLimiter, handleOAuthCallback);
 
   // OAuth Authorization Server endpoints (no auth required for OAuth flow)
-  app.get('/oauth/authorize', mcpConnectionRateLimiter, getAuthorize);
+  app.get(withBasePathAliases('/oauth/authorize'), mcpConnectionRateLimiter, getAuthorize);
   app.post(
-    '/oauth/authorize',
+    withBasePathAliases('/oauth/authorize'),
     express.urlencoded({ extended: true }),
     mcpConnectionRateLimiter,
     postAuthorize,
   );
   app.post(
-    '/oauth/token',
+    withBasePathAliases('/oauth/token'),
     express.urlencoded({ extended: true }),
     mcpConnectionRateLimiter,
     postToken,
   ); // Public endpoint for token exchange
-  app.get('/oauth/userinfo', mcpConnectionRateLimiter, getUserInfo); // Validates OAuth token
-  app.get('/.well-known/oauth-authorization-server', mcpConnectionRateLimiter, getMetadata); // Public metadata endpoint
+  app.get(withBasePathAliases('/oauth/userinfo'), mcpConnectionRateLimiter, getUserInfo); // Validates OAuth token
   app.get(
     [
+      ...(config.basePath ? [`${config.basePath}/.well-known/oauth-authorization-server`] : []),
+      '/.well-known/oauth-authorization-server',
+      '/.well-known/oauth-authorization-server/:issuerPath(*)',
+    ],
+    mcpConnectionRateLimiter,
+    getMetadata,
+  ); // Public metadata endpoint (base-path, root compatibility alias, and RFC 8414 path-aware discovery)
+  app.get(
+    [
+      ...(config.basePath
+        ? [
+            `${config.basePath}/.well-known/oauth-protected-resource`,
+            `${config.basePath}/.well-known/oauth-protected-resource/:resourcePath(*)`,
+          ]
+        : []),
       '/.well-known/oauth-protected-resource',
       '/.well-known/oauth-protected-resource/:resourcePath(*)',
     ],
     mcpConnectionRateLimiter,
     getProtectedResourceMetadata,
-  ); // Public protected resource metadata
+  ); // Public protected resource metadata (base-path and RFC 9728 path-aware discovery)
 
   // RFC 7591 Dynamic Client Registration endpoints (public for registration)
-  app.post('/oauth/register', mcpConnectionRateLimiter, registerClient); // Register new OAuth client
-  app.get('/oauth/register/:clientId', mcpConnectionRateLimiter, getClientConfiguration); // Read client configuration
-  app.put('/oauth/register/:clientId', mcpConnectionRateLimiter, updateClientConfiguration); // Update client configuration
-  app.delete('/oauth/register/:clientId', mcpConnectionRateLimiter, deleteClientRegistration); // Delete client registration
+  app.post(withBasePathAliases('/oauth/register'), mcpConnectionRateLimiter, registerClient); // Register new OAuth client
+  app.get(
+    withBasePathAliases('/oauth/register/:clientId'),
+    mcpConnectionRateLimiter,
+    getClientConfiguration,
+  ); // Read client configuration
+  app.put(
+    withBasePathAliases('/oauth/register/:clientId'),
+    mcpConnectionRateLimiter,
+    updateClientConfiguration,
+  ); // Update client configuration
+  app.delete(
+    withBasePathAliases('/oauth/register/:clientId'),
+    mcpConnectionRateLimiter,
+    deleteClientRegistration,
+  ); // Delete client registration
 
   // SEP-991 Client ID Metadata Document describing MCPHub as a client of upstream
   // authorization servers (public: the authorization server fetches it by URL)
-  app.get('/oauth/client-metadata.json', mcpConnectionRateLimiter, getCimdClientMetadata);
+  app.get(
+    withBasePathAliases('/oauth/client-metadata.json'),
+    mcpConnectionRateLimiter,
+    getCimdClientMetadata,
+  );
 
   authenticatedRouter.use(authenticatedRouteRateLimiter);
   authenticatedRouter.get(

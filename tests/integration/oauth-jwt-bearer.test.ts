@@ -599,4 +599,30 @@ describe('JWT bearer grant (ID-JAG)', () => {
     const response = await exchange(await assertion());
     expect(response.body.error).toBe('unsupported_grant_type');
   });
+
+  it('normalizes trailing slashes on INSTALL_BASE_URL so JWT audience matches the advertised issuer', async () => {
+    const prevInstallBaseUrl = process.env.INSTALL_BASE_URL;
+    process.env.INSTALL_BASE_URL = `${HUB}/mcphub/`;
+    try {
+      const metadata = await request(app)
+        .get('/.well-known/oauth-authorization-server')
+        .expect(200);
+      expect(metadata.body.issuer).toBe(`${HUB}/mcphub`);
+
+      const response = await exchange(
+        await assertion({
+          claims: {
+            aud: [metadata.body.issuer],
+            resource: `${HUB}/mcphub/mcp`,
+          },
+        }),
+        { resource: `${HUB}/mcphub/mcp` },
+      );
+      expect(response.status).toBe(200);
+      expect(response.body.access_token).toBeTruthy();
+    } finally {
+      if (prevInstallBaseUrl === undefined) delete process.env.INSTALL_BASE_URL;
+      else process.env.INSTALL_BASE_URL = prevInstallBaseUrl;
+    }
+  });
 });

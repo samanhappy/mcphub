@@ -22,6 +22,7 @@ jest.mock('../../src/services/betterAuthSession.js', () => ({
   resolveBetterAuthUser: jest.fn(),
 }));
 
+import config from '../../src/config/index.js';
 import {
   getMetadata,
   getProtectedResourceMetadata,
@@ -247,6 +248,65 @@ describe('oauthServerController metadata endpoints', () => {
         token_endpoint_auth_methods_supported: ['none'],
       }),
     );
+  });
+
+  it('includes BASE_PATH in metadata when INSTALL_BASE_URL is not configured', async () => {
+    const previousBasePath = config.basePath;
+    config.basePath = '/mcphub';
+    try {
+      getSystemConfigMock.mockResolvedValue({
+        oauthServer: {
+          enabled: true,
+          dynamicRegistration: { enabled: true },
+        },
+      });
+
+      await getMetadata(mockRequest as Request, mockResponse as Response);
+
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          issuer: 'https://localhost:3000/mcphub',
+          authorization_endpoint: 'https://localhost:3000/mcphub/oauth/authorize',
+          token_endpoint: 'https://localhost:3000/mcphub/oauth/token',
+          userinfo_endpoint: 'https://localhost:3000/mcphub/oauth/userinfo',
+          registration_endpoint: 'https://localhost:3000/mcphub/oauth/register',
+        }),
+      );
+    } finally {
+      config.basePath = previousBasePath;
+    }
+  });
+
+  it('validates RFC 8414 issuerPath suffix and strips trailing slashes from INSTALL_BASE_URL', async () => {
+    process.env.INSTALL_BASE_URL = 'https://example.com/mcphub/';
+    getSystemConfigMock.mockResolvedValue({
+      oauthServer: { enabled: true, dynamicRegistration: { enabled: true } },
+    });
+
+    await getMetadata(
+      { ...mockRequest, params: { issuerPath: 'mcphub' } } as unknown as Request,
+      mockResponse as Response,
+    );
+
+    expect(mockStatus).not.toHaveBeenCalled();
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        issuer: 'https://example.com/mcphub',
+        authorization_endpoint: 'https://example.com/mcphub/oauth/authorize',
+        token_endpoint: 'https://example.com/mcphub/oauth/token',
+        registration_endpoint: 'https://example.com/mcphub/oauth/register',
+      }),
+    );
+
+    mockJson.mockClear();
+    mockStatus.mockClear();
+
+    await getMetadata(
+      { ...mockRequest, params: { issuerPath: 'other' } } as unknown as Request,
+      mockResponse as Response,
+    );
+
+    expect(mockStatus).toHaveBeenCalledWith(404);
   });
 
   afterAll(() => {
