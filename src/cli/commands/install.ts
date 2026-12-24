@@ -86,7 +86,12 @@ export async function run(
     if (isDiscoveryDisabledError(e)) {
       throw new CliUsageError(notEnabledHint());
     }
-    if (e instanceof CliApiError && e.status === 404) {
+    if (
+      e instanceof CliApiError &&
+      e.status === 404 &&
+      e.body !== null &&
+      typeof e.body === 'object'
+    ) {
       // Surface the server's message verbatim so the "no 'docker' installation
       // method" hint reaches the user. discoveryController returns it in body.message.
       throw new CliUsageError(e.message);

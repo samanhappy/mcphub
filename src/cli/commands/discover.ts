@@ -62,10 +62,31 @@ export function notEnabledHint(): string {
 }
 
 // While discovery is disabled, discoveryController answers every route with
-// 404 `Not found`. A 404 for an unknown server (`Server not found`) or a
-// missing installation type carries its own message.
+// JSON `{ success: false, message: "Not found" }`. A proxy or a mistyped URL
+// can also 404, including with the plain text "Not found", so match the
+// controller body rather than the status or message alone.
 export function isDiscoveryDisabledError(e: unknown): boolean {
-  return e instanceof CliApiError && e.status === 404 && e.message === 'Not found';
+  if (!(e instanceof CliApiError) || e.status !== 404) {
+    return false;
+  }
+  const body = e.body;
+  if (!body || typeof body !== 'object') {
+    return false;
+  }
+  const payload = body as { success?: unknown; message?: unknown };
+  return payload.success === false && payload.message === 'Not found';
+}
+
+function isDiscoveryJsonNotFound(e: unknown, message: string): boolean {
+  if (!(e instanceof CliApiError) || e.status !== 404) {
+    return false;
+  }
+  const body = e.body;
+  if (!body || typeof body !== 'object') {
+    return false;
+  }
+  const payload = body as { success?: unknown; message?: unknown };
+  return payload.success === false && payload.message === message;
 }
 
 // GET a discovery route whose only 404 is "discovery is disabled".
@@ -73,7 +94,7 @@ async function getDiscovery<T>(c: ApiClient, path: string): Promise<T> {
   try {
     return await c.get<T>(path);
   } catch (e) {
-    if (e instanceof CliApiError && e.status === 404) {
+    if (isDiscoveryDisabledError(e)) {
       throw new CliUsageError(notEnabledHint());
     }
     throw e;
@@ -130,12 +151,10 @@ async function info(args: string[], globals: GlobalFlags, deps: DiscoverDeps): P
     }
     printLine(JSON.stringify(res.data, null, 2));
   } catch (e) {
-    if (e instanceof CliApiError && e.status === 404) {
-      // Both cases answer 404, told apart by the message: `Server not found`
-      // for an unknown name, `Not found` when discovery is disabled.
-      if (e.message === 'Server not found') {
-        throw new CliUsageError(`Server not found in marketplace: ${name}`);
-      }
+    if (isDiscoveryJsonNotFound(e, 'Server not found')) {
+      throw new CliUsageError(`Server not found in marketplace: ${name}`);
+    }
+    if (isDiscoveryDisabledError(e)) {
       throw new CliUsageError(notEnabledHint());
     }
     throw e;
