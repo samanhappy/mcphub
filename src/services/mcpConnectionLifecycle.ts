@@ -206,7 +206,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     client: { close?: () => unknown } | undefined,
     transport: { close?: () => unknown; pid?: unknown } | undefined,
   ): void => {
-    const pid = typeof transport?.pid === 'number' ? transport.pid : null;
+    // Closing a wrapper can orphan its children before tree termination runs.
+    const { pid, captured } = captureStdioTreeSafely(name, () => transport?.pid);
     try {
       client?.close?.();
     } catch {
@@ -217,7 +218,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     } catch {
       logger.warn('Error closing superseded transport');
     }
-    if (pid) killStdioProcessTree(name, pid);
+    if (pid) killStdioProcessTree(name, pid, captured);
   };
 
   /**

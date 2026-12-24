@@ -305,17 +305,15 @@ export function decodeOpenApiResponse(
   );
   const uri = buildResourceUri(tool, resolvedTarget);
 
-  if (isJsonMediaType(mimeType)) {
+  // JSON is often served as text (raw.githubusercontent.com sends `text/plain`).
+  // Axios parsed it whatever the header said, until `arraybuffer` turned that off.
+  if (isJsonMediaType(mimeType) || isTextMediaType(mimeType)) {
     const text = decodeBufferToText(buffer, charset);
     try {
       return JSON.parse(text);
     } catch {
       return text;
     }
-  }
-
-  if (isTextMediaType(mimeType)) {
-    return decodeBufferToText(buffer, charset);
   }
 
   if (mimeType && mimeType !== '*/*') {

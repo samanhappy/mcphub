@@ -15,6 +15,17 @@ mcphub                            # legacy: khởi động máy chủ (không đ
 
 CLI được phát hành cùng gói npm với máy chủ — không cần cài thêm gì.
 
+## Mã hóa thông tin xác thực hiện có
+
+Nâng cấp mọi phiên bản đọc dữ liệu, dừng các tiến trình ghi và sao lưu dữ liệu. Đặt `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` giống máy chủ (32 byte ngẫu nhiên mã hóa Base64). Chọn tệp cấu hình thông thường hoặc PostgreSQL qua `DB_URL`. Không cần đăng nhập.
+
+```bash
+mcphub encrypt-secrets --file ./mcp_settings.json --dry-run
+mcphub encrypt-secrets --database --dry-run --json
+```
+
+Chế độ xem trước xác minh dữ liệu đã mã hóa và đếm giá trị chưa mã hóa trong `env`, `headers` và các trường bí mật OAuth của máy chủ. Bỏ `--dry-run` để thay tệp nguyên tử hoặc cập nhật trong một giao dịch. Dữ liệu đã mã hóa được giữ nguyên. Chạy lại sẽ cho kết quả bằng không. Hãy lưu giữ khóa.
+
 ## Đăng nhập
 
 ```bash

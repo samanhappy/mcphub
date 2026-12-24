@@ -12,6 +12,7 @@ interface CommandModule {
 }
 
 const SUBCOMMAND_LOADERS: Record<string, () => Promise<CommandModule>> = {
+  'encrypt-secrets': () => import('./commands/encrypt-secrets.js'),
   login: () => import('./commands/login.js'),
   logout: () => import('./commands/login.js'),
   config: () => import('./commands/config.js'),

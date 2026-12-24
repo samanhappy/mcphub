@@ -14,6 +14,7 @@ import {
   checkMcpEventDelivery,
   deleteMcpEventSubscription,
   getMcpEventsManagement,
+  updateMcpEventsSettings,
   receiveMcpEventRelay,
 } from '../../src/controllers/mcpEventsController.js';
 import {
@@ -485,6 +486,7 @@ describe('MCPHub direct delivery prototype', () => {
         isAdmin: req.get('x-test-admin') === 'true',
       });
     });
+    hub.put('/management', updateMcpEventsSettings);
     hub.get('/management', getMcpEventsManagement);
     hub.delete('/management/:id', deleteMcpEventSubscription);
     const baseUrl = await listen(hub);
@@ -697,6 +699,117 @@ describe('MCPHub direct delivery prototype', () => {
     ]);
     return { ...fixture, second, otherRequests, deliveries, dao, routing, events };
   };
+
+  it('reports failed direct cancellation only to admins and denies further delivery', async () => {
+    const { baseUrl, subscribe, upstream } = await startPrototype(
+      () => 204,
+      undefined,
+      async () => {
+        throw new Error('offline');
+      },
+    );
+    const url = baseUrl + '/management';
+    const admin = { headers: { 'x-test-admin': 'true', 'content-type': 'application/json' } };
+    const discovery = url + '?server=' + serverName + '&serverId=' + serverId;
+    expect((await fetch(discovery)).status).toBe(403);
+    expect(await (await fetch(discovery, admin)).json()).toMatchObject({
+      data: { names: [eventName] },
+    });
+    expect(await (await subscribe()).json()).toHaveProperty('result.id');
+    const { settings } = (await (await fetch(url, admin)).json()).data;
+    const updated = await fetch(url, {
+      ...admin,
+      method: 'PUT',
+      body: JSON.stringify({ ...settings, disabledEvents: [{ serverId, name: eventName }] }),
+    });
+    expect(await updated.json()).toMatchObject({ success: true });
+    expect((await (await fetch(url, admin)).json()).data.cancellationFailures).toBe(1);
+    expect((await (await fetch(url)).json()).data.cancellationFailures).toBeUndefined();
+    expect(await upstream.publish('blocked')).toBe('revoked');
+  });
+
+  it.each([false, true, 'stream'] as const)(
+    'disables only the selected upstream event (%s)',
+    async (mode) => {
+      const { baseUrl, hubUrl, params, upstream, second, events, streams } = await startPair(mode);
+      const admin = { headers: { 'x-test-admin': 'true', 'content-type': 'application/json' } };
+      const manage = async () => (await (await fetch(baseUrl + '/management', admin)).json()).data;
+      const save = async (
+        disabledEvents: { serverId: string; name: string }[],
+        preserveEventNames = false,
+      ) => {
+        const response = await fetch(baseUrl + '/management', {
+          ...admin,
+          method: 'PUT',
+          body: JSON.stringify({ ...events, disabledEvents, preserveEventNames }),
+        });
+        expect(await response.json()).toMatchObject({ success: true });
+      };
+      const name = 'first-' + eventName;
+      const subscribe = async (published = name) =>
+        (await rpc(hubUrl, 'events/subscribe', { ...params, name: published }, bearer)).json();
+      const list = async () => (await rpc(hubUrl, 'events/list', {}, bearer)).json();
+      expect(await subscribe()).toHaveProperty('result.id');
+      if (mode !== 'stream')
+        expect(await subscribe('second-' + eventName)).toHaveProperty('result.id');
+      const disabled = [{ serverId, name: eventName }];
+      const push =
+        mode === 'stream'
+          ? (
+              await rpc(hubUrl, 'events/stream', { name, arguments: params.arguments }, bearer)
+            ).body!.getReader()
+          : undefined;
+      if (push) expect((await push.read()).done).toBe(false);
+      await save(disabled);
+      if (push)
+        while (!(await push.read()).done) {
+          /* drain buffered frames */
+        }
+
+      expect((await manage()).settings.disabledEvents).toEqual(disabled);
+      expect((await manage()).subscriptions).toHaveLength(mode === 'stream' ? 0 : 1);
+      expect((await list()).result.events.map((e: { name: string }) => e.name)).toEqual([
+        'second-' + eventName,
+      ]);
+      expect(await subscribe()).toHaveProperty('error.code', -32602);
+      if (mode === 'stream') {
+        expect(
+          await (
+            await rpc(hubUrl, 'events/stream', { name, arguments: params.arguments }, bearer)
+          ).json(),
+        ).toHaveProperty('error.code', -32602);
+        for (let i = 0; i < 50 && streams.size; i++) await new Promise((r) => setTimeout(r, 20));
+        expect(streams.size).toBe(0);
+      } else {
+        expect(await upstream.publish('late')).toBe(mode ? 'revoked' : 'inactive');
+        expect(await second.upstream.publish('still-live')).toBe('delivered');
+      }
+      expect(
+        await (
+          await rpc(
+            hubUrl,
+            'events/unsubscribe',
+            {
+              name,
+              arguments: params.arguments,
+              delivery: { mode: 'webhook', url: params.delivery.url },
+            },
+            bearer,
+          )
+        ).json(),
+      ).toHaveProperty('result');
+      await getGroupDao().update(group, {
+        servers: [{ name: serverName, alias: 'changed' }, 'second'],
+      });
+      expect(await subscribe('changed-' + eventName)).toHaveProperty('error.code', -32602);
+      await save(disabled, true);
+      expect(await list()).toHaveProperty('error.code', -32603);
+      expect(await subscribe(eventName)).toHaveProperty('error.code', -32603);
+      await save([]);
+      expect((await manage()).subscriptions).toHaveLength(0);
+      expect(await subscribe('changed-' + eventName)).toHaveProperty('result.id');
+    },
+  );
 
   it('keeps the second relay active after cancelling the first with identical event IDs', async () => {
     const { hubUrl, params, upstream, second, deliveries } = await startPair(true);

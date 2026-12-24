@@ -316,6 +316,26 @@ describe('setupClientKeepAlive', () => {
     expect(ping).not.toHaveBeenCalled();
   });
 
+  it('does not ping back to back when keepAliveInterval is negative', async () => {
+    // Node runs a timer whose delay is negative after 1 ms instead.
+    const ping = jest.fn().mockResolvedValue({});
+    const serverInfo = makeServerInfo(
+      new SSEClientTransport(new URL('https://example.com/sse')),
+      ping,
+    );
+
+    await setupClientKeepAlive(serverInfo, {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: -1,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    clearClientKeepAlive(serverInfo);
+
+    expect(ping).not.toHaveBeenCalled();
+  });
+
   it('does not schedule checks when remote keep-alive is explicitly disabled', async () => {
     jest.useFakeTimers();
     const serverInfo = makeServerInfo(

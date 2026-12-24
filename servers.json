@@ -94795,6 +94795,269 @@
     "is_official": false,
     "is_archived": false
   },
+  "dropify": {
+    "name": "dropify",
+    "display_name": "Dropify",
+    "description": "Restocks, new drops, price changes and stock at official artist and brand merch stores. Read-only tools. The hosted server needs a Dropify token; the local package also has 3 tools that work without one.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/xozxro/dropify-mcp"
+    },
+    "homepage": "https://dropify.cloud/?ref=mcp",
+    "author": {
+      "name": "xozxro",
+      "url": "https://github.com/xozxro"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services"
+    ],
+    "tags": [
+      "merch",
+      "restock-alerts",
+      "ecommerce",
+      "product-data",
+      "music"
+    ],
+    "arguments": {
+      "DROPIFY_TOKEN": {
+        "description": "Dropify token, comes with All Access. https://app.dropify.cloud/developers",
+        "required": false,
+        "example": "dfy_your_token"
+      }
+    },
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://production.dropify.cloud/api/v1/mcp",
+        "headers": {
+          "Authorization": "Bearer ${DROPIFY_TOKEN}"
+        },
+        "description": "Hosted streamable HTTP server; needs a Dropify token."
+      },
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "github:xozxro/dropify-mcp#v0.2.2"
+        ],
+        "env": {
+          "DROPIFY_TOKEN": "${DROPIFY_TOKEN}"
+        },
+        "recommended": true,
+        "description": "Local stdio server; 3 tools work without a token."
+      }
+    },
+    "examples": [
+      {
+        "title": "What restocked",
+        "description": "Check an artist's store",
+        "prompt": "What restocked in Taylor Swift merch this week?"
+      }
+    ],
+    "tools": [
+      {
+        "name": "my_access",
+        "description": "Returns this token's plan and the artists it covers. A null artist list means every artist and store. Call it first to learn what you can read.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_artists",
+        "description": "Lists the artists and brands this token reads, ordered by popularity, then name. Each has an id, slug, category, image, Dropify page and store count. Use it to find an artist's id or slug before you filter other tools.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Part of an artist or brand name, in any case."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "description": "How many to return, 1 to 100. Default 20."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many to skip, for paging."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_stores",
+        "description": "Lists the stores this token reads, with name, store URL, region, currency and artist. Pass an artist to get only that artist's stores. Regions are US, UK, EU, CA, AU, JP and KR. Use it to find a store id.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "description": "How many to return, 1 to 100. Default 20."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many to skip, for paging."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_products",
+        "description": "Lists products, newest first, with name, price, currency, stock, image and store link. Filter by artist, store or stock. Pass nextCursor back as cursor for the next page. Use search_products when you have words to match.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "store": {
+              "type": "string",
+              "description": "A store id from list_stores."
+            },
+            "in_stock": {
+              "type": "boolean",
+              "description": "True for in-stock products only, false for sold-out only."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "How many to return, 1 to 50. Default 10."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "The nextCursor value from the page before."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "get_product",
+        "description": "Returns one product by id. Each variant, such as a size, has its own price, stock and quantity. Use it after a list or search when you need stock by size. Quantity is null unless the store's count is known.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "A product id from list_products, search_products or recent_changes."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "search_products",
+        "description": "Searches products by word and returns the same fields as list_products. Use it when someone names an item, like a hoodie or a vinyl. Narrow it with artist, store or in_stock. A search across every store ranks by best match. Within an artist or store, results list newest first.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Words to match, 2 to 100 characters."
+            },
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "store": {
+              "type": "string",
+              "description": "A store id from list_stores."
+            },
+            "in_stock": {
+              "type": "boolean",
+              "description": "True for in-stock products only, false for sold-out only."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "How many to return, 1 to 50. Default 10."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 200,
+              "description": "How many to skip, 0 to 200."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "recent_changes",
+        "description": "Returns the change feed, newest first. It covers restocks, new drops, price drops and rises, sell-outs and stock changes. Each change has its product, store, artist and time. Price and quantity come with their previous values. It returns the last 30 days unless you pass since. Use it for what restocked, dropped or changed price.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "store": {
+              "type": "string",
+              "description": "A store id from list_stores."
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "new",
+                "restock",
+                "price_drop",
+                "price_increase",
+                "stock_up",
+                "stock_down",
+                "sold_out"
+              ],
+              "description": "One of new, restock, price_drop, price_increase, sold_out, stock_up or stock_down."
+            },
+            "since": {
+              "type": "string",
+              "description": "Only changes after this ISO-8601 time, like 2026-11-14T00:00:00Z. Default 30 days ago."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "How many to return, 1 to 50. Default 10."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "The nextCursor value from the page before."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
   "questionpunk": {
     "name": "questionpunk",
     "display_name": "QuestionPunk",

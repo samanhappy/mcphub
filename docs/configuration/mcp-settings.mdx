@@ -304,8 +304,9 @@ Configure this advanced option through settings JSON, JSON import or the server
 API; dashboard form edits and duplication preserve it. It is supported in both
 file and database storage, templates and declarative settings sync. Editing it
 reconnects the server. Shared, isolated and personal connections use the same
-policy, except isolated connections forwarding legacy elicitation remain legacy
-until a modern `input_required` bridge is available.
+policy, except that isolated connections forwarding elicitation to legacy
+clients default to legacy negotiation. Set `"auto"` to probe modern upstreams
+on those connections too.
 
 Modern upstreams have no server-push stream. Lists are revalidated on relevant
 requests after their upstream TTL expires, with concurrent refreshes coalesced.

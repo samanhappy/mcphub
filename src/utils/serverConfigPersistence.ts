@@ -17,6 +17,13 @@ import { STAGING_TOOL_PREFIX } from '../services/fileStaging/tools.js';
 import { ServerConfig, GraphQLOperationConfig } from '../types/index.js';
 import { logger } from './logger.js';
 
+const DEFAULT_KEEP_ALIVE_INTERVAL_MS = 60000;
+
+const positiveKeepAliveInterval = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : DEFAULT_KEEP_ALIVE_INTERVAL_MS;
+
 const trimToUndefined = (value?: string): string | undefined => {
   if (typeof value !== 'string') {
     return undefined;
@@ -941,7 +948,9 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.passthroughHeaders = passthroughHeaders;
     normalized.oauth = oauth;
     normalized.enableKeepAlive = keepAliveEnabled;
-    normalized.keepAliveInterval = keepAliveEnabled ? config.keepAliveInterval || 60000 : undefined;
+    normalized.keepAliveInterval = keepAliveEnabled
+      ? positiveKeepAliveInterval(config.keepAliveInterval)
+      : undefined;
     normalized.openapi = undefined;
     return normalized;
   }

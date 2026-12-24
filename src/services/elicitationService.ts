@@ -1,21 +1,40 @@
+import { StatelessForm } from './statelessElicitationService.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { LegacyMcpClient } from '../clients/legacyMcpClient.js';
 import { ProtocolError, ProtocolErrorCode, type Client } from '../clients/mcpSdkClient.js';
 import type {
   ClientCapabilities,
+  ElicitRequest,
   RequestOptions,
   Server,
   ServerContext,
 } from '@modelcontextprotocol/server';
 
+export type ElicitationTarget = Server | StatelessForm;
 type ElicitationCapabilities = NonNullable<ClientCapabilities['elicitation']>;
-type CallContext = Pick<ServerContext['mcpReq'], 'send' | 'signal'>;
+type CallContext = Pick<ServerContext['mcpReq'], 'send' | 'signal'> | StatelessForm;
+type ActiveCall = { context: CallContext; options: RequestOptions };
+
+const forward = (
+  active: ActiveCall,
+  params: ElicitRequest['params'],
+  ...signals: AbortSignal[]
+) => {
+  const { context, options } = active;
+  const signal = AbortSignal.any([context.signal, ...signals]);
+  if (context instanceof StatelessForm) {
+    if (params.mode === 'url') throw new Error('Only form elicitation is supported');
+    return context.ask(params, signal);
+  }
+  return context.send({ method: 'elicitation/create', params }, { ...options, signal });
+};
 
 const relays = new WeakMap<Client, ElicitationRelay>();
 
 export const getElicitationCapabilities = (
-  server?: Server,
+  server?: ElicitationTarget,
 ): ElicitationCapabilities | undefined => {
+  if (server instanceof StatelessForm) return { form: {} };
   const capability = server?.getClientCapabilities()?.elicitation;
   if (!capability) return undefined;
   // An empty legacy capability means form support, not both modes.
@@ -30,11 +49,14 @@ export const getElicitationCapabilities = (
 // session's isolated connection instead of guessing which concurrent call owns it.
 class ElicitationRelay {
   private tail: Promise<unknown> = Promise.resolve();
-  private active?: { context: CallContext; options: RequestOptions };
+  private active?: ActiveCall;
   private readonly lifetime = new AbortController();
 
-  constructor(client: Client, downstream: Server) {
-    const capabilities = getElicitationCapabilities(downstream);
+  constructor(
+    client: Client,
+    capabilities: ElicitationCapabilities | undefined,
+    downstream?: Server,
+  ) {
     const onclose = client.onclose;
     client.onclose = () => {
       this.lifetime.abort();
@@ -47,22 +69,13 @@ class ElicitationRelay {
         throw new Error('Client does not support this elicitation mode');
       }
       try {
-        return await active.context.send(
-          { method: 'elicitation/create', params: request.params },
-          {
-            ...active.options,
-            signal: AbortSignal.any([
-              active.context.signal,
-              extra.mcpReq.signal,
-              this.lifetime.signal,
-            ]),
-          },
-        );
+        return await forward(active, request.params, extra.mcpReq.signal, this.lifetime.signal);
       } catch (error) {
         this.lifetime.abort();
         throw error;
       }
     });
+    if (!downstream) return;
     client.setNotificationHandler('notifications/elicitation/complete', (notification) =>
       downstream.notification(notification),
     );
@@ -104,8 +117,15 @@ class ElicitationRelay {
   }
 }
 
-export const installElicitationRelay = (client: Client, downstream: Server): void => {
-  relays.set(client, new ElicitationRelay(client, downstream));
+export const installElicitationRelay = (client: Client, downstream: ElicitationTarget): void => {
+  relays.set(
+    client,
+    new ElicitationRelay(
+      client,
+      getElicitationCapabilities(downstream),
+      downstream instanceof StatelessForm ? undefined : downstream,
+    ),
+  );
 };
 
 export const isElicitationClientClosed = (client: Client): boolean =>
@@ -114,7 +134,7 @@ export const isElicitationClientClosed = (client: Client): boolean =>
 // The downstream call an upstream `tools/call` is running for. A 2026-07-28 upstream asks inside
 // that call's own result, so the SDK runs the handler in the same async context. Connections can
 // therefore be shared between sessions without serializing calls or guessing the caller.
-const toolCalls = new AsyncLocalStorage<{ context: CallContext; options: RequestOptions }>();
+const toolCalls = new AsyncLocalStorage<ActiveCall>();
 
 /**
  * Forward form elicitation per tool call on a connection that may serve several sessions. Call it
@@ -132,13 +152,7 @@ export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
       throw new ProtocolError(ProtocolErrorCode.MethodNotFound, 'Method not found');
     }
     try {
-      return await active.context.send(
-        { method: 'elicitation/create', params: request.params },
-        {
-          ...active.options,
-          signal: AbortSignal.any([active.context.signal, extra.mcpReq.signal]),
-        },
-      );
+      return await forward(active, request.params, extra.mcpReq.signal);
     } catch (error) {
       // The session chooses its error code. Passed on, a 401, 404 or 5xx would read as an upstream
       // HTTP failure and reconnect or mark down a connection that other sessions are using.
@@ -152,15 +166,18 @@ export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
 
 /**
  * Run an upstream tool call so that the upstream can elicit from the downstream that made it.
- * `downstream` is the caller's live session; leave it out when the caller cannot be asked.
+ * `downstream` is the caller's live session or stateless form bridge; leave it out when the caller cannot be asked.
  */
 export const withElicitation = <T>(
   client: Client,
   context: CallContext | undefined,
   options: RequestOptions,
   call: (options: RequestOptions) => Promise<T>,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<T> => {
+  if (context && downstream instanceof StatelessForm) {
+    context = downstream;
+  }
   const relay = relays.get(client);
   if (relay) return relay.run(context, options, call);
   if (!context || !getElicitationCapabilities(downstream)?.form) return call(options);
