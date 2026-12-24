@@ -80,8 +80,17 @@ export const setupClientKeepAlive = async (
   const enabled = serverConfig.enableKeepAlive === true;
   if (!enabled) return;
 
-  // Default interval: 60 seconds. A longer delay than MAX_TIMEOUT_MS would fire every 1 ms.
-  const interval = Math.min(serverConfig.keepAliveInterval || 60000, MAX_TIMEOUT_MS);
+  // Default interval: 60 seconds. Node runs a delay above MAX_TIMEOUT_MS, or a
+  // negative delay, after 1 ms instead, so keep the timer inside that range.
+  const configuredInterval = serverConfig.keepAliveInterval;
+  const interval = Math.min(
+    typeof configuredInterval === 'number' &&
+      Number.isFinite(configuredInterval) &&
+      configuredInterval > 0
+      ? configuredInterval
+      : 60000,
+    MAX_TIMEOUT_MS,
+  );
   let isChecking = false;
 
   const isHealthCheckCurrent = (activeClient: NonNullable<ServerInfo['client']>): boolean =>

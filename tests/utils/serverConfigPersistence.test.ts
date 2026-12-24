@@ -93,6 +93,22 @@ describe('normalizeServerConfigForPersistence', () => {
     });
   });
 
+  it('falls back to the default keep-alive interval when the stored value is not positive', () => {
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: -1,
+    });
+
+    expect(normalized).toMatchObject({
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: 60000,
+    });
+  });
+
   it('clears empty remote collections while preserving explicit field presence for DB/JSON persistence', () => {
     const normalized = normalizeServerConfigForPersistence({
       type: 'sse',
