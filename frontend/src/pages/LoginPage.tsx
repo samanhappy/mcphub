@@ -82,7 +82,13 @@ const LoginPage: React.FC = () => {
 
   const buildRedirectTarget = useCallback(() => {
     if (!returnUrl) return '/';
-    if (!returnUrl.startsWith('/oauth/authorize')) return returnUrl;
+    const basePath = getBasePath();
+    const authorizePaths = basePath ? ['/oauth/authorize', `${basePath}/oauth/authorize`] : ['/oauth/authorize'];
+    const isOAuthAuthorizeReturn = authorizePaths.some(
+      (path) =>
+        returnUrl === path || returnUrl.startsWith(`${path}?`) || returnUrl.startsWith(`${path}#`),
+    );
+    if (!isOAuthAuthorizeReturn) return returnUrl;
     const token = getToken();
     if (!token) return returnUrl;
     try {

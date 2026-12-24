@@ -14,7 +14,12 @@ export const getPublicInstallBaseUrl = (
     req.headers?.host ||
     (typeof req.get === 'function' ? req.get('host') : undefined) ||
     (req.headers?.[':authority'] as string | undefined);
-  return resolveInstallBaseUrl(systemConfig, host ? `${protocol}://${host}` : undefined);
+  const basePath = (config.basePath || '').replace(/\/+$/, '');
+  const resolved = resolveInstallBaseUrl(
+    systemConfig,
+    host ? `${protocol}://${host}${basePath}` : undefined,
+  );
+  return resolved ? resolved.replace(/\/+$/, '') : undefined;
 };
 
 export const getPublicResourceUrl = (req: Request, systemConfig?: SystemConfig | null): string => {
@@ -41,6 +46,8 @@ export const getResourceMetadataUrl = (resource: string): string => {
   return `${url.origin}/.well-known/oauth-protected-resource${url.pathname}${url.search}`;
 };
 
+const PROTECTED_RESOURCE_WELL_KNOWN_PREFIX = '/.well-known/oauth-protected-resource';
+
 export const getProtectedResourceUrlFromMetadataRequest = (
   req: Request,
   systemConfig?: SystemConfig | null,
@@ -48,18 +55,35 @@ export const getProtectedResourceUrlFromMetadataRequest = (
   const baseUrl = getPublicInstallBaseUrl(req, systemConfig);
   if (!baseUrl || !req.params?.resourcePath) return baseUrl;
   const publicBase = new URL(baseUrl);
-  const prefix =
-    systemConfig?.install?.baseUrl?.trim() || process.env.INSTALL_BASE_URL?.trim()
-      ? publicBase.pathname.replace(/\/+$/, '')
-      : (config.basePath || '').replace(/\/+$/, '');
-  const path = req.path.slice('/.well-known/oauth-protected-resource'.length);
-  if (prefix && !path.startsWith(`${prefix}/`)) return undefined;
-  const transportPath = path.slice(prefix.length);
+  const prefix = publicBase.pathname.replace(/\/+$/, '');
+  const basePath = (config.basePath || '').replace(/\/+$/, '');
+  const basePathPrefix = basePath ? `${basePath}${PROTECTED_RESOURCE_WELL_KNOWN_PREFIX}` : '';
+
+  let rawPath: string;
+  let mountedUnderBasePath = false;
+  if (basePathPrefix && req.path.startsWith(basePathPrefix)) {
+    rawPath = req.path.slice(basePathPrefix.length);
+    mountedUnderBasePath = true;
+  } else if (req.path.startsWith(PROTECTED_RESOURCE_WELL_KNOWN_PREFIX)) {
+    rawPath = req.path.slice(PROTECTED_RESOURCE_WELL_KNOWN_PREFIX.length);
+  } else {
+    return undefined;
+  }
+
+  let effectivePath: string;
+  if (mountedUnderBasePath) {
+    effectivePath = prefix && !rawPath.startsWith(`${prefix}/`) ? `${prefix}${rawPath}` : rawPath;
+  } else {
+    if (prefix && !rawPath.startsWith(`${prefix}/`)) return undefined;
+    effectivePath = rawPath;
+  }
+
+  const transportPath = effectivePath.slice(prefix.length);
   if (transportPath === ADMIN_MCP_PATH) {
     // The admin MCP endpoint is its own protected resource (ADR 0007 §4),
     // advertised only while it is served.
     return resolveAdminMcpSettings(systemConfig).enabled
-      ? `${publicBase.origin}${path}`
+      ? `${publicBase.origin}${effectivePath}`
       : undefined;
   }
   if (
@@ -67,5 +91,5 @@ export const getProtectedResourceUrlFromMetadataRequest = (
     !/^\/[^/]+\/(?:mcp(?:\/.*)?|sse(?:\/.*)?|messages)$/.test(transportPath)
   )
     return undefined;
-  return `${publicBase.origin}${path}`;
+  return `${publicBase.origin}${effectivePath}`;
 };

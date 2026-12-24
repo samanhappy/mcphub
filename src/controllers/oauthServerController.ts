@@ -288,7 +288,7 @@ const generateAuthorizeHtml = (
               .join('')}
           </div>
           <div class="buttons">
-            <form method="POST" action="/oauth/authorize">
+            <form method="POST" action="${escapeHtml(`${config.basePath}/oauth/authorize`)}">
               ${options.formFields}
               <input type="hidden" name="allow" value="true" />
               <button type="submit" class="approve">
@@ -296,7 +296,7 @@ const generateAuthorizeHtml = (
                 <span class="button-sub">${escapeHtml(options.approveButtonLabel)}</span>
               </button>
             </form>
-            <form method="POST" action="/oauth/authorize">
+            <form method="POST" action="${escapeHtml(`${config.basePath}/oauth/authorize`)}">
               ${options.formFields}
               <input type="hidden" name="allow" value="false" />
               <button type="submit" class="deny">
@@ -1176,6 +1176,20 @@ export const getMetadata = async (req: Request, res: Response): Promise<void> =>
     }
 
     const baseUrl = getPublicInstallBaseUrl(req, systemConfig);
+    if (!baseUrl) {
+      res.status(500).json({ error: 'server_error' });
+      return;
+    }
+
+    if (req.params?.issuerPath !== undefined) {
+      const expectedIssuerPath = new URL(baseUrl).pathname.replace(/\/+$/, '');
+      const requestedIssuerPath = `/${req.params.issuerPath}`.replace(/\/+$/, '');
+      if (!expectedIssuerPath || requestedIssuerPath !== expectedIssuerPath) {
+        res.status(404).json({ error: 'OAuth authorization server metadata not found' });
+        return;
+      }
+    }
+
     const allowedScopes = oauthConfig.allowedScopes || ['read', 'write'];
 
     const metadata: any = {

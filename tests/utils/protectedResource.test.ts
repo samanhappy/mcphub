@@ -1,5 +1,10 @@
 import type { Request } from 'express';
-import { getPublicResourceUrl, getResourceMetadataUrl } from '../../src/utils/protectedResource.js';
+import {
+  getProtectedResourceUrlFromMetadataRequest,
+  getPublicInstallBaseUrl,
+  getPublicResourceUrl,
+  getResourceMetadataUrl,
+} from '../../src/utils/protectedResource.js';
 
 jest.mock('../../src/config/index.js', () => ({
   __esModule: true,
@@ -55,4 +60,70 @@ it('falls back to the instance base URL instead of throwing when no host resolve
   } as Request;
   expect(() => getPublicResourceUrl(hostless)).not.toThrow();
   expect(getPublicResourceUrl(hostless)).toMatch(/^http:\/\//);
+});
+
+it('includes BASE_PATH in getPublicInstallBaseUrl when no public URL is configured and strips trailing slashes', () => {
+  delete process.env.INSTALL_BASE_URL;
+  expect(getPublicInstallBaseUrl(req)).toBe('http://localhost:3000/internal');
+
+  process.env.INSTALL_BASE_URL = 'https://env.example/external/';
+  expect(getPublicInstallBaseUrl(req)).toBe('https://env.example/external');
+});
+
+describe('getProtectedResourceUrlFromMetadataRequest', () => {
+  it('resolves RFC 9728 path-inserted protected resource metadata URLs with BASE_PATH', () => {
+    delete process.env.INSTALL_BASE_URL;
+    const metadataReq = {
+      path: '/.well-known/oauth-protected-resource/internal/mcp',
+      params: { resourcePath: 'internal/mcp' },
+      protocol: 'https',
+      headers: { host: 'example.com' },
+    } as unknown as Request;
+
+    expect(getProtectedResourceUrlFromMetadataRequest(metadataReq)).toBe(
+      'https://example.com/internal/mcp',
+    );
+  });
+
+  it('resolves base-path-mounted protected resource metadata URLs without duplicating the prefix', () => {
+    process.env.INSTALL_BASE_URL = 'https://example.com/internal';
+    const relativeReq = {
+      path: '/internal/.well-known/oauth-protected-resource/mcp',
+      params: { resourcePath: 'mcp' },
+      protocol: 'https',
+      headers: { host: 'example.com' },
+    } as unknown as Request;
+    const fullReq = {
+      path: '/internal/.well-known/oauth-protected-resource/internal/mcp',
+      params: { resourcePath: 'internal/mcp' },
+      protocol: 'https',
+      headers: { host: 'example.com' },
+    } as unknown as Request;
+
+    expect(getProtectedResourceUrlFromMetadataRequest(relativeReq)).toBe(
+      'https://example.com/internal/mcp',
+    );
+    expect(getProtectedResourceUrlFromMetadataRequest(fullReq)).toBe(
+      'https://example.com/internal/mcp',
+    );
+  });
+
+  it('rejects root well-known paths missing the required prefix and invalid transport paths', () => {
+    process.env.INSTALL_BASE_URL = 'https://example.com/internal';
+    const missingPrefixReq = {
+      path: '/.well-known/oauth-protected-resource/mcp',
+      params: { resourcePath: 'mcp' },
+      protocol: 'https',
+      headers: { host: 'example.com' },
+    } as unknown as Request;
+    const invalidPathReq = {
+      path: '/internal/.well-known/oauth-protected-resource/not-a-transport',
+      params: { resourcePath: 'not-a-transport' },
+      protocol: 'https',
+      headers: { host: 'example.com' },
+    } as unknown as Request;
+
+    expect(getProtectedResourceUrlFromMetadataRequest(missingPrefixReq)).toBeUndefined();
+    expect(getProtectedResourceUrlFromMetadataRequest(invalidPathReq)).toBeUndefined();
+  });
 });
