@@ -400,10 +400,7 @@ export async function getSmartRoutingConfig(
       { EMBEDDING_MAX_TOKENS: process.env.EMBEDDING_MAX_TOKENS },
       smartRoutingSettings.embeddingMaxTokens,
       undefined,
-      (value: unknown) => {
-        const parsed = parseInt(String(value), 10);
-        return Number.isNaN(parsed) || parsed <= 0 ? undefined : parsed;
-      },
+      parseEmbeddingMaxTokens,
     ),
 
     // Task prefixes for asymmetric embedding models. Kept verbatim (no trim):
@@ -620,6 +617,15 @@ export function parseSimilarityThreshold(value: unknown): number | undefined {
 export function parseFullSchemaTopN(value: unknown): number | undefined {
   const parsed = toSettingNumber(value);
   return parsed !== undefined && Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+/**
+ * Parses the optional embedding token limit. Anything that is not a positive
+ * integer yields undefined, i.e. "use the per-model default".
+ */
+export function parseEmbeddingMaxTokens(value: unknown): number | undefined {
+  const parsed = toSettingNumber(value);
+  return parsed !== undefined && Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /**

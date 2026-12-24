@@ -178,6 +178,7 @@ import {
 import {
   getSmartRoutingConfig,
   parseBooleanEnvVar,
+  parseEmbeddingMaxTokens,
   parseFullSchemaTopN,
   parseSimilarityThreshold,
   parseToolDefinitionFields,
@@ -3564,14 +3565,19 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.smartRouting.embeddingDocumentPrefix = smartRouting.embeddingDocumentPrefix;
       }
 
-      if (
-        typeof smartRouting.embeddingMaxTokens === 'number' &&
-        !isNaN(smartRouting.embeddingMaxTokens)
-      ) {
-        systemConfig.smartRouting.embeddingMaxTokens = smartRouting.embeddingMaxTokens;
-      } else if (smartRouting.embeddingMaxTokens === null) {
+      if (smartRouting.embeddingMaxTokens === null) {
         // null explicitly clears the override, restoring the per-model default
         systemConfig.smartRouting.embeddingMaxTokens = undefined;
+      } else if (smartRouting.embeddingMaxTokens !== undefined) {
+        const maxTokens = parseEmbeddingMaxTokens(smartRouting.embeddingMaxTokens);
+        if (maxTokens === undefined) {
+          res.status(400).json({
+            success: false,
+            message: 'smartRouting.embeddingMaxTokens must be a positive integer',
+          });
+          return;
+        }
+        systemConfig.smartRouting.embeddingMaxTokens = maxTokens;
       }
 
       // Search-time settings: null clears them back to the default, and none of
