@@ -1,5 +1,6 @@
 import { maybeCompressToolResult } from '../../src/services/toolResultCompressionService.js';
 import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
+import { countTokens } from '../../src/utils/tokenCost.js';
 
 const largeLines = (prefix: string, count: number): string =>
   Array.from(
@@ -189,6 +190,27 @@ describe('toolResultCompressionService', () => {
     const text = result.content?.[0].text ?? '';
     expect(text).toContain('content omitted to fit output budget');
     expect(text).not.toMatch(LONE_SURROGATE);
+  });
+
+  it.each([
+    ['Chinese text', '工具返回的结果包含大量中文内容，需要压缩后再交给模型。'.repeat(200)],
+    ['numbers', Array.from({ length: 2000 }, (_value, index) => (index * 7919) % 10007).join(',')],
+  ])('keeps a long line of %s within the output budget', async (_name, line) => {
+    const maxOutputTokens = 300;
+    setCachedSystemConfig({
+      toolResultCompression: { enabled: true, minTokens: 1, maxOutputTokens, strategy: 'text' },
+    });
+
+    const result = await maybeCompressToolResult({ content: [{ type: 'text', text: line }] });
+
+    const [marker, ...body] = (result.content?.[0].text ?? '').split('\n');
+    expect(marker).toContain('strategy=text');
+    expect(body).toContain('[... content omitted to fit output budget]');
+    expect(await countTokens(body.join('\n'))).toBeLessThanOrEqual(maxOutputTokens);
+    // The start and the end of the line are both still there.
+    expect(line.startsWith(body[0])).toBe(true);
+    expect(line.endsWith(body[body.length - 1])).toBe(true);
+    expect(body[0].length).toBeGreaterThan(100);
   });
 
   it('auto-detects search output', async () => {

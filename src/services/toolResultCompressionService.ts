@@ -565,10 +565,17 @@ const fitToTokenBudget = async (text: string, maxOutputTokens: number): Promise<
     if (headCount === 5 && tailCount === 5) break;
   }
 
-  const maxChars = maxOutputTokens * 4;
-  const start = sliceAtCodePoint(text, Math.floor(maxChars * 0.65));
-  const end = sliceLastAtCodePoint(text, Math.floor(maxChars * 0.25));
-  return `${start}\n[... content omitted to fit output budget]\n${end}`;
+  // Four characters per token holds for English prose; Chinese, Japanese, digits or minified code
+  // need more tokens for the same length, so shrink the cut until the result really fits.
+  let maxChars = maxOutputTokens * 4;
+  for (;;) {
+    const start = sliceAtCodePoint(text, Math.floor(maxChars * 0.65));
+    const end = sliceLastAtCodePoint(text, Math.floor(maxChars * 0.25));
+    const candidate = `${start}\n[... content omitted to fit output budget]\n${end}`;
+    const tokens = await countTokens(candidate);
+    if (tokens <= maxOutputTokens || maxChars < 1) return candidate;
+    maxChars = Math.floor(maxChars * Math.min(0.9, maxOutputTokens / tokens));
+  }
 };
 
 type BlockOutcome = { text: string; refuse?: boolean };
