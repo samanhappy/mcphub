@@ -473,13 +473,19 @@ const compressSearch = (text: string): TextCompressionResult => {
 const compressDiff = (text: string): TextCompressionResult => {
   const lines = text.split(/\r?\n/);
   const keep = new Set<number>();
+  // Columns that hold the +/- markers: one, or one per parent in a combined diff (`@@@ ... @@@`).
+  let markerColumns = 1;
 
   lines.forEach((line, index) => {
+    const hunkHeader = /^(@@+) /.exec(line);
+    if (hunkHeader) markerColumns = hunkHeader[1].length - 1;
+    // Only the marker columns decide: the changed text can itself start with + or -, such as the
+    // added list item `+- name: app` or the removed SQL comment `--- note`.
     if (
       /^(diff --git|diff --combined |diff --cc |index |--- |\+\+\+ |@@|Binary files|new file mode|deleted file mode)/.test(
         line,
       ) ||
-      /^[+-](?![+-])/.test(line)
+      /[+-]/.test(line.slice(0, markerColumns))
     ) {
       for (let i = Math.max(0, index - 2); i <= Math.min(lines.length - 1, index + 2); i += 1) {
         keep.add(i);
