@@ -1,0 +1,28 @@
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 85
+frontend/src/components/AddUserForm.tsx
+  h_18676a549cd52a 151
+frontend/src/components/EditUserForm.tsx
+  h_18676a549cd52a 237,253
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 952
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 4,14-15,200,361,468,506,530,697,798,1044
+frontend/src/components/server-form/FormPrimitives.tsx
+  h_18676a549cd52a 1,15,95,105,170
+frontend/src/components/server-form/GraphQLAuthFields.tsx
+  h_18676a549cd52a 3-4,80,198,215,274,310
+tests/frontend/nonLoginAutofill.test.ts
+  h_18676a549cd52a 1-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b26ab84e4dcf8cded7c1db4deb19945ffc689150",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
