@@ -1,0 +1,61 @@
+tests/integration/settings-sync.test.ts
+  s_56541469ae243d::t_bfa6a4c313b472 2,235-236,1199-1236,1238-1246,1248-1261
+  s_56541469ae243d::t_dabeff0889a0c4 1237,1247
+src/dao/ServerDao.ts
+  s_56541469ae243d::t_43f027a634e105 13-14,193,233
+src/dao/ServerDaoDbImpl.ts
+  s_56541469ae243d::t_fb04cdc521914f 13-14,135,208,254-258,416
+  s_56541469ae243d::t_4fabeeeaf36e4c 89-91,93-94
+  s_56541469ae243d::t_6d6ab375f2dc66 92
+src/utils/migration.ts
+  s_56541469ae243d::t_114494edc5658e 8-9,314
+src/utils/serverSecretEncryption.ts
+  s_56541469ae243d::t_5d1028ee98b33a 1,9,163-165,167-209
+  s_56541469ae243d::t_89e467137c9359 166
+src/utils/settingsSync.ts
+  s_56541469ae243d::t_e2aae454250f52 32-34,318,359,361,368,403-408,426
+tests/utils/serverSecretEncryption.test.ts
+  s_56541469ae243d::t_5e48d1044139ec 135,144-145,152
+tests/integration/replica-config.test.ts
+  s_56541469ae243d::t_68268a36793ab3 253-272,296,306,308
+  s_56541469ae243d::t_af8240dae843dc 289-295,297-305,307
+  s_56541469ae243d::t_d6cf612fb29236 27,273-282
+  s_56541469ae243d::t_00b29cf4ffcb65 283-284
+src/services/oauthSettingsStore.ts
+  s_56541469ae243d::t_4fabeeeaf36e4c 1-2,41-44,64,67-68
+bin/cli-routing.js
+  s_56541469ae243d::t_89e467137c9359 8
+src/cli/help.ts
+  s_56541469ae243d::t_89e467137c9359 10,39-44
+tests/cli/commands/encrypt-secrets.test.ts
+  s_56541469ae243d::t_04f4e27350a078 1,6-10,14-21,38-49,68-99,101-145
+  s_56541469ae243d::t_09285bc5e10850 2-5,11-13,22-37,50-67,100,146
+src/cli/main.ts
+  s_56541469ae243d::t_89e467137c9359 15
+src/cli/commands/encrypt-secrets.ts
+  s_56541469ae243d::t_04f4e27350a078 19-20,92-94,96,110-123,125-126,128-129,132-133,136-138,141-144
+  s_56541469ae243d::t_89e467137c9359 1-18,21-91,100-109,124,127,130-131,134-135,139-140,145
+  s_56541469ae243d::t_906f76a3ff7a8a 95,97-99
+docs/features/cli.mdx
+  s_56541469ae243d::t_577492952bea47 18-28
+docs/vi/features/cli.mdx
+  s_56541469ae243d::t_e44fc8298b4867 18-28
+docs/zh/features/cli.mdx
+  s_56541469ae243d::t_59c273048d3e0c 18-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db175a66b65aa99ddabc1d9233e80f9198b46d62",
+  "prompts": {},
+  "sessions": {
+    "s_56541469ae243d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a095-d052-78c2-bdf2-04c6c9d07cc2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
