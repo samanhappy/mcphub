@@ -1,3 +1,4 @@
+import { run as encryptSecrets } from '../../src/cli/commands/encrypt-secrets.js';
 import { loadOriginalSettings } from '../../src/config/index.js';
 import { ServerDaoImpl } from '../../src/dao/ServerDao.js';
 import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
@@ -1201,8 +1202,9 @@ test('encrypts shared OAuth on sync and rotation without losing the grant on res
   const previous = process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
   process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   try {
-    const oauth = { clientId: 'app', clientSecret: 'secret' };
-    write({ mcpServers: { remote: { ...remote, oauth } } });
+    const oauth = { clientId: 'app', clientSecret: '${SYNC_CLIENT_SECRET}' };
+    const env = { SYNC_CLIENT_SECRET: 'secret' };
+    write({ mcpServers: { remote: { ...remote, env, oauth } } });
     await syncSettingsToDatabase();
     expect((servers.get('remote')!.oauth as Server['oauth'])?.clientSecret).toMatch(/^enc:v1:/);
     await persistTokens('remote', { accessToken: 'first', refreshToken: 'refresh' });
@@ -1210,6 +1212,7 @@ test('encrypts shared OAuth on sync and rotation without losing the grant on res
     const stored = servers.get('remote')!.oauth as NonNullable<Server['oauth']>;
     expect(stored.accessToken).toMatch(/^enc:v1:/);
     expect(stored.refreshToken).toMatch(/^enc:v1:/);
+    await encryptSecrets(['--file', settingsPath], {});
     await syncSettingsToDatabase();
     expect(servers.get('remote')!.oauth).toEqual(stored);
     expect((await new ServerDaoDbImpl().findById('remote'))?.oauth).toEqual({

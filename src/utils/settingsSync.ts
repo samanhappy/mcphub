@@ -316,7 +316,11 @@ export async function syncSettingsToDatabase(): Promise<void> {
         delete oauth.pendingAuthorization;
       }
       config.oauth = decryptServerOAuth(oauth);
-      const expanded = await expandServerConfig(config);
+      // Encrypting the declaration file must not change the OAuth fingerprint.
+      const expanded = await expandServerConfig({
+        ...config,
+        env: decryptServerSecretRecord('env', config.env),
+      });
       const signature = JSON.stringify(
         canonical({
           type: expanded.type,

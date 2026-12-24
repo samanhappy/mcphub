@@ -7,6 +7,7 @@ Usage:
   mcphub <command> [options]       run a CLI command
 
 Commands:
+  encrypt-secrets                  encrypt stored server secrets locally (offline)
   login                            interactively log in to a mcphub instance
   logout                           clear the cached token for the active profile
   config                           manage local profiles and credentials
@@ -35,6 +36,12 @@ Environment:
 `;
 
 const COMMAND_HELP: Record<string, string> = {
+  'encrypt-secrets': `mcphub encrypt-secrets (--file <path> | --database) [--dry-run] [--json]
+
+Encrypt plaintext server env, headers and OAuth secrets using MCPHUB_CREDENTIAL_ENCRYPTION_KEY.
+Stop writers and back up the store first. Use --file for mcp_settings.json or --database
+for PostgreSQL via DB_URL. --dry-run verifies existing ciphertext and reports counts only.`,
+
   login: `mcphub login [--url <url>] [--username <name>] [--password <pwd>]
 
 Log in to a mcphub instance and cache a JWT in the active profile.
