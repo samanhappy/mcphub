@@ -1,3 +1,4 @@
+import type { ServerConfig } from '../types/index.js';
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
 export const SERVER_SECRET_ENVELOPE_PREFIX = 'enc:v1:';
@@ -5,7 +6,7 @@ const SERVER_SECRET_HKDF_INFO = Buffer.from('mcphub:server-config-secrets:v1', '
 const IV_LENGTH_BYTES = 12;
 const AUTH_TAG_LENGTH_BYTES = 16;
 
-export type ServerSecretField = 'env' | 'headers';
+export type ServerSecretField = 'env' | 'headers' | 'oauth';
 
 export class ServerSecretEncryptionError extends Error {
   constructor(message: string) {
@@ -159,3 +160,50 @@ export const decryptServerSecretRecord = (
   }
   return result;
 };
+
+type ServerOAuth = ServerConfig['oauth'];
+
+function mapOAuthSecrets(
+  oauth: ServerOAuth,
+  transform: typeof encryptServerSecretValue,
+): ServerOAuth {
+  if (!oauth) return oauth;
+  const result = { ...oauth };
+  for (const key of ['accessToken', 'refreshToken', 'clientSecret'] as const) {
+    const value = oauth[key];
+    if (typeof value === 'string') result[key] = transform('oauth', key, value);
+  }
+  const pending = oauth.pendingAuthorization;
+  if (typeof pending?.codeVerifier === 'string') {
+    result.pendingAuthorization = {
+      ...pending,
+      codeVerifier: transform('oauth', 'pendingAuthorization.codeVerifier', pending.codeVerifier),
+    };
+  }
+  const registration = oauth.dynamicRegistration;
+  if (typeof registration?.initialAccessToken === 'string') {
+    result.dynamicRegistration = {
+      ...registration,
+      initialAccessToken: transform(
+        'oauth',
+        'dynamicRegistration.initialAccessToken',
+        registration.initialAccessToken,
+      ),
+    };
+  }
+  return result;
+}
+
+export const encryptServerOAuth = (oauth: ServerOAuth) =>
+  mapOAuthSecrets(oauth, encryptServerSecretValue);
+export const decryptServerOAuth = (oauth: ServerOAuth) =>
+  mapOAuthSecrets(oauth, decryptServerSecretValue);
+
+export function hasPlaintextOAuthSecrets(oauth: ServerOAuth): boolean {
+  let found = false;
+  mapOAuthSecrets(oauth, (_field, _path, value) => {
+    found ||= !isEncryptedServerSecret(value);
+    return value;
+  });
+  return found;
+}
