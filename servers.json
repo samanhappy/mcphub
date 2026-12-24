@@ -95108,5 +95108,363 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "publora": {
+    "name": "publora",
+    "display_name": "Publora",
+    "description": "Social media scheduling for AI agents across LinkedIn, X, Instagram, Threads, TikTok, YouTube, Facebook, Bluesky, Mastodon and Telegram. Your agent drafts, schedules and publishes posts with media, and reads post and profile stats.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/publora/mcp-server"
+    },
+    "homepage": "https://publora.com",
+    "author": {
+      "name": "Publora",
+      "url": "https://publora.com"
+    },
+    "license": "MIT",
+    "categories": [
+      "Productivity",
+      "Analytics"
+    ],
+    "tags": [
+      "social media",
+      "scheduling",
+      "marketing",
+      "content",
+      "analytics",
+      "linkedin",
+      "oauth",
+      "remote"
+    ],
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.publora.com/mcp",
+        "recommended": true,
+        "description": "Hosted Streamable HTTP endpoint. Sign in to Publora with an OAuth-capable MCP client, or send an API key as Authorization: Bearer sk_... from clients that cannot open a browser. Setup guide: https://docs.publora.com/mcp/client-setup. A free Starter plan is available."
+      }
+    },
+    "examples": [
+      {
+        "title": "Draft a post for each network",
+        "description": "Write a version of one announcement for every connected account and save them as drafts",
+        "prompt": "Write a post about our new feature for each of my connected accounts and save them as drafts."
+      },
+      {
+        "title": "Schedule a week of posts",
+        "description": "Schedule approved drafts at agreed times",
+        "prompt": "Schedule the LinkedIn and Threads drafts for Tuesday and Thursday at 9am my time."
+      },
+      {
+        "title": "Check what worked",
+        "description": "Read engagement for recent published posts",
+        "prompt": "Which of my LinkedIn posts from the last two weeks got the most reactions and comments?"
+      }
+    ],
+    "tools": [
+      {
+        "name": "account_context",
+        "description": "Read the current personal API actor's plan, available features, publishing quotas and schedule horizon before a batch of posts or after a quota/feature error."
+      },
+      {
+        "name": "company_list_contexts",
+        "description": "Start here for Agency work. List accessible companies/workspaces with current capabilities and Account commandVersion."
+      },
+      {
+        "name": "company_get_workspace_context",
+        "description": "Read one Agency Workspace's current role capabilities and commandVersion before acting."
+      },
+      {
+        "name": "company_get_platforms",
+        "description": "Read supported Company publishing formats and base platform rules."
+      },
+      {
+        "name": "company_get_ownership",
+        "description": "Read the current Account ownership-transfer state, eligible members and commandVersion."
+      },
+      {
+        "name": "company_create_workspace",
+        "description": "Create an Agency client Workspace. Use the Account commandVersion from company_list_contexts and a reason."
+      },
+      {
+        "name": "company_rename_workspace",
+        "description": "Rename an Agency Workspace using its current Workspace commandVersion."
+      },
+      {
+        "name": "company_archive_workspace",
+        "description": "Archive an Agency Workspace and move unstarted scheduled posts to drafts."
+      },
+      {
+        "name": "company_list_team",
+        "description": "Read Account members, invitations and available actions as Owner/Admin."
+      },
+      {
+        "name": "company_list_workspace_members",
+        "description": "Read members and eligible existing-member candidates for one Agency Workspace."
+      },
+      {
+        "name": "company_invite_member",
+        "description": "Send an Agency team invitation with explicit client workspace grants."
+      },
+      {
+        "name": "company_accept_invitation",
+        "description": "Accept the authenticated user's own emailed Company invitation."
+      },
+      {
+        "name": "company_resend_invitation",
+        "description": "Resend a selected Agency team invitation by email and invalidate its previous token."
+      },
+      {
+        "name": "company_revoke_invitation",
+        "description": "Revoke a selected pending Agency team invitation so its token can no longer be accepted."
+      },
+      {
+        "name": "company_set_workspace_grant",
+        "description": "Change ONE member's workspace role; roleSlug null removes that grant."
+      },
+      {
+        "name": "company_offboard_member",
+        "description": "Remove a member's Company access using their current membership version."
+      },
+      {
+        "name": "company_transfer_ownership",
+        "description": "Transfer Account ownership to an eligible existing member. Owner only: first read company_get_ownership and obtain explicit confirmation."
+      },
+      {
+        "name": "company_list_channels",
+        "description": "List one Workspace's connected channels as data.items, possibly empty."
+      },
+      {
+        "name": "company_get_connection_link",
+        "description": "Read the Workspace's existing private client connection link."
+      },
+      {
+        "name": "company_get_tiktok_creator_info",
+        "description": "Read current TikTok creator options for a Workspace connection before selecting privacy and interaction settings."
+      },
+      {
+        "name": "company_list_linkedin_page_posts",
+        "description": "List published posts authored by a connected LinkedIn Company Page in ONE Workspace."
+      },
+      {
+        "name": "company_get_linkedin_page_posts_batch",
+        "description": "Read up to 50 known published posts from one LinkedIn Company Page on the Standard app."
+      },
+      {
+        "name": "company_list_linkedin_page_post_comments",
+        "description": "List top-level comments on one published LinkedIn Company Page post."
+      },
+      {
+        "name": "company_list_linkedin_page_post_reactions",
+        "description": "List reactions on one published LinkedIn Company Page post. Use its connection ID from company_list_channels and the canonical share or ugcPost postedId from company_list_linkedin_page_posts."
+      },
+      {
+        "name": "company_linkedin_person_lookup",
+        "description": "Find a person by LinkedIn profile link and get a ready mention for a LinkedIn post."
+      },
+      {
+        "name": "company_generate_connection_link",
+        "description": "Generate or reuse a private Workspace link for connecting client channels."
+      },
+      {
+        "name": "company_rotate_connection_link",
+        "description": "Replace a Workspace's private channel connection link, invalidating the previous URL."
+      },
+      {
+        "name": "company_revoke_connection_link",
+        "description": "Revoke the Workspace's client channel connection link. The old URL will stop authorizing connections."
+      },
+      {
+        "name": "company_disconnect_channel",
+        "description": "Disconnect a selected social channel from the Workspace. Confirm the exact channel from company_list_channels; this can revoke provider access and affects future publishing."
+      },
+      {
+        "name": "company_list_posts",
+        "description": "Read posts in ONE Agency Workspace, optionally filtered by publishing status, approvalStatus or channelKey."
+      },
+      {
+        "name": "company_get_post_summary",
+        "description": "Read post status totals in one Agency Workspace, optionally for a channelKey from company_list_channels."
+      },
+      {
+        "name": "company_get_calendar",
+        "description": "Read the Agency Workspace calendar within a UTC date range. Optionally filter publishing/approval status and channelKey; follow nextCursor with unchanged filters."
+      },
+      {
+        "name": "company_get_post",
+        "description": "Read full Agency post detail and publishing deferrals. Includes firstComment and per-target firstCommentResult (pending|posted|failed|skipped); inspect outcomeUnknown before any manual comment."
+      },
+      {
+        "name": "company_list_post_media",
+        "description": "Read saved media and readiness for one Agency post. Use Company media IDs only; a successful upload alone does not prove completion."
+      },
+      {
+        "name": "company_get_post_approval",
+        "description": "Read the post's current client review details and notification status within manager permissions."
+      },
+      {
+        "name": "company_request_post_approval",
+        "description": "Request a new client review round as Manager. Save all draft edits and finish media uploads first."
+      },
+      {
+        "name": "company_cancel_post_approval",
+        "description": "Remove the client approval requirement and revoke its review link."
+      },
+      {
+        "name": "company_retry_approval_notification",
+        "description": "Retry the client-decision notification to the requesting manager."
+      },
+      {
+        "name": "company_create_post",
+        "description": "Create an Agency draft without scheduling or publishing. Personal create_post is not interchangeable."
+      },
+      {
+        "name": "company_update_post",
+        "description": "Update an existing Agency draft. Save edits before media, client review or scheduling; changed text, channels or publishing settings (including TikTok autoAddMusic) invalidates client approval."
+      },
+      {
+        "name": "company_schedule_post",
+        "description": "Schedule an Agency post after draft approval and an agreed time."
+      },
+      {
+        "name": "company_reschedule_post",
+        "description": "Change the publishing time of a scheduled Agency post to the user's agreed UTC instant."
+      },
+      {
+        "name": "company_unschedule_post",
+        "description": "Cancel an Agency post's schedule and return it to draft when its current state permits."
+      },
+      {
+        "name": "company_delete_post",
+        "description": "Delete an Agency draft or eligible failed post. This is not a tool for deleting published posts from social networks."
+      },
+      {
+        "name": "company_recover_post",
+        "description": "Create a separate draft WITH media from confirmed failed Agency post targets."
+      },
+      {
+        "name": "company_reserve_media",
+        "description": "Reserve an upload for an existing Agency draft. PUT exact bytes to uploadUrl using ALL uploadHeaders, no API key, then call company_complete_media."
+      },
+      {
+        "name": "company_complete_media",
+        "description": "Complete a reserved Agency upload after the HTTP PUT. A pending result means retry complete, not reserve."
+      },
+      {
+        "name": "company_delete_media",
+        "description": "Detach a selected attachment from an Agency draft. Storage cleanup is delayed."
+      },
+      {
+        "name": "company_list_webhooks",
+        "description": "List one Workspace's signed publication, approval and connection webhook subscriptions."
+      },
+      {
+        "name": "company_create_webhook",
+        "description": "Create a Workspace subscription for post.published, post.failed, approval.decided or connection.changed."
+      },
+      {
+        "name": "company_update_webhook",
+        "description": "Change a Workspace webhook's name, approved receiver URL, publication, approval or connection events, or active state."
+      },
+      {
+        "name": "company_delete_webhook",
+        "description": "Delete a Workspace webhook subscription and stop future notifications through it."
+      },
+      {
+        "name": "company_regenerate_webhook_secret",
+        "description": "Replace the Workspace webhook's signing secret, invalidating the previous secret."
+      },
+      {
+        "name": "company_list_audit_log",
+        "description": "Read existing Company administrative audit events within your permissions."
+      },
+      {
+        "name": "list_connections",
+        "description": "List connected social accounts and copy each platformId verbatim for personal posts."
+      },
+      {
+        "name": "create_post",
+        "description": "Create a draft, schedule a post, or publish now with publishNow=true using server time."
+      },
+      {
+        "name": "get_post",
+        "description": "Get post group details, media inventory and platform-specific posts."
+      },
+      {
+        "name": "update_post",
+        "description": "Edit an existing draft/scheduled post without deleting it. You may change its base content, target platforms, status, scheduled time, per-platform settings, and/or APPEND media from public https URLs via mediaUrls."
+      },
+      {
+        "name": "delete_post",
+        "description": "Delete an unpublished post group and its platform-specific records and media."
+      },
+      {
+        "name": "attach_media",
+        "description": "Attach one image or video from ChatGPT to an existing personal post."
+      },
+      {
+        "name": "get_upload_url",
+        "description": "Get a presigned S3 URL to upload a LOCAL media file (image/video) for a post."
+      },
+      {
+        "name": "complete_media",
+        "description": "Finalize an uploaded media file after HTTP PUT to uploadUrl; Publora probes the bytes and marks it ready."
+      },
+      {
+        "name": "delete_media",
+        "description": "Remove one media file from a post group — e.g. a duplicate or never-uploaded slot that blocks scheduling with MEDIA_COUNT_EXCEEDED or media-not-ready errors."
+      },
+      {
+        "name": "prune_media_reference",
+        "description": "Repair MEDIA_REFERENCE_MISSING by removing a stale/dangling media reference from an owned post group, even when the MediaFile row is absent or inaccessible."
+      },
+      {
+        "name": "post_stats",
+        "description": "Engagement counters for published Instagram, Threads, YouTube, Mastodon, Bluesky or LinkedIn posts."
+      },
+      {
+        "name": "profile_stats",
+        "description": "Profile counters of a connected Instagram, Threads, YouTube, Mastodon, Bluesky or LinkedIn account."
+      },
+      {
+        "name": "list_posts",
+        "description": "List scheduled/published posts with filtering by status, platform, date range"
+      },
+      {
+        "name": "linkedin_create_reaction",
+        "description": "React to a LinkedIn post (like, praise, etc.). Publora has separate daily budgets for comment and reaction attempts, resetting at 00:00 UTC."
+      },
+      {
+        "name": "linkedin_delete_reaction",
+        "description": "Remove your reaction from a LinkedIn post"
+      },
+      {
+        "name": "linkedin_create_comment",
+        "description": "Post a comment on a LinkedIn post, optionally with one image or animated GIF."
+      },
+      {
+        "name": "linkedin_delete_comment",
+        "description": "Delete a comment from a LinkedIn post"
+      },
+      {
+        "name": "linkedin_create_reshare",
+        "description": "Reshare (repost) an existing LinkedIn post to your feed, optionally with commentary"
+      },
+      {
+        "name": "linkedin_list_mentionables",
+        "description": "List LinkedIn people captured from engagement (comments/reactions) on your connected company pages."
+      },
+      {
+        "name": "linkedin_company_lookup",
+        "description": "Resolve a LinkedIn company page link or its slug to the organization URN, name, logo, and a mention token @{urn:li:organization:ID|Name} for LinkedIn-only posts or linkedin_create_comment."
+      },
+      {
+        "name": "linkedin_person_lookup",
+        "description": "Resolve a public LinkedIn profile link (linkedin.com/in/<name>) to a mention token @{urn:li:person:ID|Name} through the account's own LinkedIn Page."
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
   }
 }
