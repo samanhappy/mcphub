@@ -1,0 +1,130 @@
+bin/cli-routing.js
+  h_18676a549cd52a 8
+docs/adr/0003-mcp-2026-07-28-staged-upgrade-path.md
+  h_18676a549cd52a 12,17-19
+docs/api-reference/mcp-http.mdx
+  h_18676a549cd52a 75,102,122,133-140,143
+docs/configuration/mcp-settings.mdx
+  h_18676a549cd52a 307-309
+docs/features/cli.mdx
+  h_18676a549cd52a 18-28
+docs/features/group-management.mdx
+  h_18676a549cd52a 673-676,706
+docs/vi/api-reference/mcp-http.mdx
+  h_18676a549cd52a 62,72,88,92-99,102
+docs/vi/configuration/mcp-settings.mdx
+  h_18676a549cd52a 306
+docs/vi/features/cli.mdx
+  h_18676a549cd52a 18-28
+docs/vi/features/group-management.mdx
+  h_18676a549cd52a 637-640,662
+docs/zh/api-reference/mcp-http.mdx
+  h_18676a549cd52a 70,89,108,115-122,125
+docs/zh/configuration/mcp-settings.mdx
+  h_18676a549cd52a 292
+docs/zh/features/cli.mdx
+  h_18676a549cd52a 18-28
+docs/zh/features/group-management.mdx
+  h_18676a549cd52a 646-649
+frontend/src/components/settings/McpEventsSection.tsx
+  h_18676a549cd52a 10,22,52-120,132,138,141,168-172,209,234-238,400,483
+locales/ar.json
+  h_18676a549cd52a 1217-1220
+locales/en.json
+  h_18676a549cd52a 1195-1198
+locales/es.json
+  h_18676a549cd52a 1198-1201
+locales/fr.json
+  h_18676a549cd52a 1199-1202
+locales/pt-BR.json
+  h_18676a549cd52a 1629-1632
+locales/ru.json
+  h_18676a549cd52a 741-744
+locales/tr.json
+  h_18676a549cd52a 1193-1196
+locales/uk.json
+  h_18676a549cd52a 1657-1660
+locales/vi.json
+  h_18676a549cd52a 1192-1195
+locales/zh.json
+  h_18676a549cd52a 1194-1197
+servers.json
+  h_18676a549cd52a 94798-95060
+src/cli/commands/encrypt-secrets.ts
+  h_18676a549cd52a 1-145
+src/cli/help.ts
+  h_18676a549cd52a 10,39-44
+src/cli/main.ts
+  h_18676a549cd52a 15
+src/clients/__tests__/openapi-binary-response.test.ts
+  h_18676a549cd52a 432-448
+src/controllers/mcpEventsController.ts
+  h_18676a549cd52a 6-8,63,69-84,95,119-122
+src/dao/ServerDao.ts
+  h_18676a549cd52a 13-14,193,233
+src/dao/ServerDaoDbImpl.ts
+  h_18676a549cd52a 13-14,89-94,135,208,254-258,416
+src/services/elicitationService.ts
+  h_18676a549cd52a 1,7,13,15-30,35,37,52,55-59,72,78,120-128,137,155,169,176,178-180
+src/services/keepAliveService.ts
+  h_18676a549cd52a 83-93
+src/services/mcpConnectionLifecycle.ts
+  h_18676a549cd52a 209-210,221
+src/services/mcpEventsService.ts
+  h_18676a549cd52a 1,85-87,178-179,230-266,270,486-527,532-561,565-566,572-578,791-793,865,877,992-993,1033
+src/services/mcpService.ts
+  h_18676a549cd52a 1-5,115,847,901-904,1488,1517-1519,1885,1889-1892,2110,2667,2744-2749,2907,6412-6421
+src/services/mcpTools.ts
+  h_18676a549cd52a 1-2,106-111,115,124,739-741,748,755-760,764,783-816,1356,1378,1707,1719
+src/services/oauthSettingsStore.ts
+  h_18676a549cd52a 1-2,41-44,64,67-68
+src/services/statelessElicitationService.ts
+  h_18676a549cd52a 1-219
+src/types/mcpEvents.ts
+  h_18676a549cd52a 3
+src/utils/__tests__/abortIsolatingFetch.test.ts
+  h_18676a549cd52a 43-63
+src/utils/abortIsolatingFetch.ts
+  h_18676a549cd52a 26-30
+src/utils/migration.ts
+  h_18676a549cd52a 8-9,314
+src/utils/openApiResponse.ts
+  h_18676a549cd52a 308-310
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 20-26,951-953
+src/utils/serverSecretEncryption.ts
+  h_18676a549cd52a 1,9,163-209
+src/utils/settingsSync.ts
+  h_18676a549cd52a 32-34,318-323,363,365,372,407-412,430
+tests/cli/commands/encrypt-secrets.test.ts
+  h_18676a549cd52a 1-146
+tests/integration/elicitation-forwarding.test.ts
+  h_18676a549cd52a 134-142,398-420,536-622
+tests/integration/elicitation-per-call.test.ts
+  h_18676a549cd52a 658,669-677
+tests/integration/events-direct-delivery-prototype.test.ts
+  h_18676a549cd52a 17,489,703-813
+tests/integration/replica-config.test.ts
+  h_18676a549cd52a 27,253-284,289-308
+tests/integration/settings-sync.test.ts
+  h_18676a549cd52a 1,3,236-237,1200-1264
+tests/services/keepAliveService.test.ts
+  h_18676a549cd52a 319-338
+tests/services/mcpService-onDemand.test.ts
+  h_18676a549cd52a 119-123,173,405-449,495-500,855-857,876-878,1289-1294,1308-1313
+tests/utils/serverConfigPersistence.test.ts
+  h_18676a549cd52a 96-111
+tests/utils/serverSecretEncryption.test.ts
+  h_18676a549cd52a 135,144-145,152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47157c93e63ad96b8a68eb603a42789e46a1208a",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
