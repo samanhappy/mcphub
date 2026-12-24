@@ -125,6 +125,7 @@ const startSharedAuthorizationIfUnauthorized = async (
     latestConfig.enabled === false ||
     !latestConfig.url ||
     latestConfig.type === 'openapi' ||
+    latestConfig.oauth?.enabled === false ||
     hasPersonalOAuth(latestConfig) ||
     latestConfig.oauth?.accessToken ||
     latestConfig.oauth?.refreshToken ||

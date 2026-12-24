@@ -15,9 +15,12 @@ jest.mock('../../src/services/serverConfigEnvironment.js', () => ({
 }));
 
 import {
+  ensureSharedOAuthAuthorizationAfterReconnect,
   getOrStartSharedOAuthAuthorization,
   SHARED_OAUTH_MIN_REMAINING_MS,
 } from '../../src/services/sharedOAuthFlowService.js';
+import { loadServerConfig } from '../../src/services/oauthSettingsStore.js';
+import { expandServerConfig } from '../../src/services/serverConfigEnvironment.js';
 import { OAUTH_STATE_TTL_MS } from '../../src/utils/oauthStateTtl.js';
 
 const NOW = 1_800_000_000_000;
@@ -187,5 +190,26 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
       status: 'unavailable',
       serverStatus: 'disconnected',
     });
+  });
+
+  it('skips explicit OAuth discovery after reconnect when oauth.enabled is false (#1971)', async () => {
+    mockGetServerByName.mockReturnValue({
+      name: 'tdarr',
+      status: 'connected',
+      client: {},
+      runtimeGeneration: 1,
+      config: { oauth: { enabled: false } },
+    });
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'http://tdarr.example.com:8265/api/v2/mcp',
+      headers: { 'x-api-key': 'secret' },
+      oauth: { enabled: false },
+    });
+
+    await ensureSharedOAuthAuthorizationAfterReconnect('tdarr');
+
+    expect(loadServerConfig).toHaveBeenCalledWith('tdarr');
+    expect(expandServerConfig).not.toHaveBeenCalled();
   });
 });
