@@ -1015,4 +1015,31 @@ describe('tool-level tags persistence and tolerant reads', () => {
 
     expect(readStoredToolsTags('erp', null)).toBeUndefined();
   });
+
+  it('persists oauth.enabled=false while omitting default enabled=true and shared label (#1971)', () => {
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'http://tdarr.example.com:8265/api/v2/mcp',
+        headers: { 'x-api-key': 'secret' },
+        oauth: { enabled: false, identityMode: 'shared' },
+      }).oauth,
+    ).toEqual({ enabled: false });
+
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { enabled: true },
+      }).oauth,
+    ).toBeUndefined();
+
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { enabled: 'no' as any },
+      }),
+    ).toThrow('oauth.enabled must be a boolean');
+  });
 });

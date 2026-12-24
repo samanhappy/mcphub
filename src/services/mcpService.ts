@@ -5361,7 +5361,8 @@ const protectReplicaOAuthClient = <T extends object>(
   name: string,
   definition: ServerConfig,
 ): T => {
-  if (!isReplicaMode() || !definition.url || !definition.oauth) return client;
+  if (!isReplicaMode() || !definition.url || !definition.oauth || definition.oauth.enabled === false)
+    return client;
   return new Proxy(client, {
     get(target, property) {
       const value = Reflect.get(target, property);

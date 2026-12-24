@@ -623,6 +623,61 @@ it.each([undefined, false, true])('round-trips HTTP OAuth exception=%s from the 
   expect(payload.config.oauth?.allowInsecureTokenEndpoint).toBe(value);
 });
 
+it('emits oauth.enabled=false and omits other OAuth fields when OAuth is disabled (#1971)', () => {
+  const disabledPayload = buildServerPayload({
+    formData: {
+      name: 'tdarr',
+      url: 'http://tdarr.example.com:8265/api/v2/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      oauth: { enabled: false, identityMode: 'shared', clientId: 'stale' },
+    },
+    serverType: 'streamable-http',
+    envVars: [],
+    headerVars: [{ key: 'x-api-key', value: 'secret' }],
+  });
+  expect(disabledPayload.config.oauth).toEqual({ enabled: false });
+
+  const defaultPayload = buildServerPayload({
+    formData: {
+      name: 'notion',
+      url: 'https://mcp.notion.com/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      oauth: { identityMode: 'shared' },
+    },
+    serverType: 'streamable-http',
+    envVars: [],
+    headerVars: [],
+  });
+  expect(defaultPayload.config.oauth?.enabled).toBeUndefined();
+
+  const openApiPayload = buildServerPayload({
+    formData: {
+      name: 'petstore',
+      url: '',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      openapi: { url: 'https://api.example.com/openapi.json', version: '3.1.0' },
+      oauth: { enabled: false, identityMode: 'personal', clientId: 'openapi-client' },
+    },
+    serverType: 'openapi',
+    envVars: [],
+    headerVars: [],
+  });
+  expect(openApiPayload.config.oauth).toMatchObject({
+    identityMode: 'personal',
+    clientId: 'openapi-client',
+  });
+  expect(openApiPayload.config.oauth?.enabled).toBeUndefined();
+});
+
 test('preserves personal OAuth mode in an HTTP server form payload', () => {
   const result = buildServerPayload({
     formData: { name: 'gitlab', url: 'https://gitlab.example/mcp', command: '', arguments: '', args: [], env: [], headers: [], oauth: { identityMode: 'personal', clientId: 'client', scopes: 'mcp' } },

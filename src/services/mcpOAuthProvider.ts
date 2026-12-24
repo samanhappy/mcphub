@@ -1159,6 +1159,9 @@ const createOAuthProviderUnlocked = async (
   serverConfig: ServerConfig,
 ): Promise<OAuthClientProvider | undefined> => {
   const oauth = serverConfig.oauth;
+  if (oauth?.enabled === false) {
+    return undefined;
+  }
   if (hasPersonalOAuth(serverConfig) && !personalOAuthContexts.has(serverConfig))
     throw personalAuthorizationRequired(serverName);
 

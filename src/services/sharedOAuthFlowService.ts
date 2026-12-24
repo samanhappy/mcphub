@@ -14,7 +14,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 export const hasExplicitSharedOAuthConfig = (config: ServerConfig): boolean => {
   const oauth = config.oauth;
-  if (!oauth || hasPersonalOAuth(config)) {
+  if (!oauth || oauth.enabled === false || hasPersonalOAuth(config)) {
     return false;
   }
 
