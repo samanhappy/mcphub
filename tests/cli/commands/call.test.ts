@@ -28,7 +28,41 @@ function makeClient(response: unknown) {
   return { client: new ApiClient({ baseUrl: 'http://hub.test', token: 't', fetchImpl }), calls };
 }
 
+async function callOutput(result: unknown, json = false) {
+  const { client } = makeClient({ jsonrpc: '2.0', id: 1, result });
+  const stdout = jest.spyOn(process.stdout, 'write').mockReturnValue(true);
+  try {
+    await call.run(['stock'], { json }, { client });
+    return stdout.mock.calls.map(([chunk]) => chunk).join('');
+  } finally {
+    stdout.mockRestore();
+  }
+}
+
 describe('call command', () => {
+  it('prints structured content when the tool returns no content blocks', async () => {
+    const structuredContent = { available: 3, locations: ['A', 'B'] };
+    const output = await callOutput({ content: [], structuredContent });
+    expect(JSON.parse(output)).toEqual(structuredContent);
+  });
+
+  it('does not repeat structured content alongside a text summary', async () => {
+    const output = await callOutput({
+      content: [{ type: 'text', text: '3 available' }],
+      structuredContent: { available: 3 },
+    });
+    expect(output).toBe('3 available\n');
+  });
+
+  it('keeps an empty tool result silent', async () => {
+    expect(await callOutput({ content: [] })).toBe('');
+  });
+
+  it('preserves the complete JSON-RPC response with --json', async () => {
+    const result = { content: [], structuredContent: { available: 3 } };
+    expect(JSON.parse(await callOutput(result, true))).toEqual({ jsonrpc: '2.0', id: 1, result });
+  });
+
   it('defaults to /mcp/$smart and builds tools/call JSON-RPC body', async () => {
     const { client, calls } = makeClient({
       jsonrpc: '2.0',
