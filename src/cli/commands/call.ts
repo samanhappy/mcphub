@@ -76,6 +76,10 @@ export async function run(
   };
 
   const response = await client.mcpCall<JsonRpcResponse<ToolCallResult>>(group, body);
+  // A failed call still arrives in a successful HTTP response, so scripts only see it here.
+  if (response.error || response.result?.isError) {
+    process.exitCode = 1;
+  }
   if (globals.json) {
     printJson(response);
     return;

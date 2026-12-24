@@ -29,6 +29,28 @@ function makeClient(response: unknown) {
 }
 
 describe('call command', () => {
+  // The command reports a failed call through process.exitCode; keep it from Jest's own.
+  const originalExitCode = process.exitCode;
+  beforeEach(() => {
+    process.exitCode = undefined;
+  });
+  afterEach(() => {
+    process.exitCode = originalExitCode;
+  });
+
+  const failed = { content: [{ type: 'text', text: 'boom' }], isError: true };
+  it.each([
+    ['a failed tool', { result: failed }, {}, 1],
+    ['a failed tool with --json', { result: failed }, { json: true }, 1],
+    ['an MCP error with --json', { error: { code: -32602, message: 'x' } }, { json: true }, 1],
+    ['a successful tool', { result: { ...failed, isError: false } }, {}, undefined],
+    ['a successful tool with --json', { result: { content: [] } }, { json: true }, undefined],
+  ])('sets the exit code after %s', async (_label, response, globals, exitCode) => {
+    const { client } = makeClient({ jsonrpc: '2.0', id: 1, ...response });
+    await call.run(['echo'], globals, { client });
+    expect(process.exitCode).toBe(exitCode);
+  });
+
   it('defaults to /mcp/$smart and builds tools/call JSON-RPC body', async () => {
     const { client, calls } = makeClient({
       jsonrpc: '2.0',
