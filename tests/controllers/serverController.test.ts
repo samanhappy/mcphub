@@ -174,6 +174,8 @@ import {
 } from '../../src/controllers/serverController.js';
 import appConfig from '../../src/config/index.js';
 import { DEFAULT_CODE_MODE_CONFIG } from '../../src/services/codeMode/types.js';
+import { projectSystemConfig } from '../../src/services/adminMcp/projections.js';
+import { embeddingSyncScheduler } from '../../src/services/embeddingSyncScheduler.js';
 
 describe('serverController - server share candidates', () => {
   beforeEach(() => {
@@ -900,6 +902,37 @@ describe('serverController - getAllSettings', () => {
       const payload = (res.json as jest.Mock).mock.calls[0][0];
       expect(payload.data.systemConfig.smartRouting.enabled).toBe(true);
     });
+  });
+
+  it('returns the hybrid search default, stored value and response-only env override', async () => {
+    const originalEnv = process.env;
+    process.env = { ...originalEnv };
+    delete process.env.SMART_ROUTING_HYBRID_SEARCH_ENABLED;
+    const read = async () => {
+      const req = { user: { username: 'admin', isAdmin: true } } as unknown as Request;
+      const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+      await getAllSettings(req, res as unknown as Response);
+      return res.json.mock.calls[0][0].data.systemConfig;
+    };
+    try {
+      expect((await read()).smartRouting.hybridSearchEnabled).toBe(false);
+      const stored = { smartRouting: { hybridSearchEnabled: true } };
+      mockSystemConfigDao.get.mockResolvedValue(stored);
+      expect((await read()).smartRouting.hybridSearchEnabled).toBe(true);
+      process.env.SMART_ROUTING_HYBRID_SEARCH_ENABLED = 'false';
+      const config = await read();
+      expect(config.smartRouting.hybridSearchEnabled).toBe(false);
+      expect(config.smartRouting.envOverriddenFields).toContainEqual({
+        field: 'hybridSearchEnabled',
+        envVar: 'SMART_ROUTING_HYBRID_SEARCH_ENABLED',
+      });
+      expect(stored.smartRouting.hybridSearchEnabled).toBe(true);
+      expect(projectSystemConfig(config)).toMatchObject({
+        smartRouting: { hybridSearchEnabled: false },
+      });
+    } finally {
+      process.env = originalEnv;
+    }
   });
 
   describe('smart routing env override reporting (issue #642)', () => {
@@ -1727,6 +1760,48 @@ describe('serverController - updateSystemConfig', () => {
         },
       });
     });
+
+    it.each([true, false])(
+      'saves hybridSearchEnabled=%s without re-indexing or reconnecting',
+      async (enabled) => {
+        mockRequest.body = { smartRouting: { hybridSearchEnabled: enabled } };
+        const resync = jest.spyOn(embeddingSyncScheduler, 'requestFullResync');
+        try {
+          await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+          expect(resync).not.toHaveBeenCalled();
+        } finally {
+          resync.mockRestore();
+        }
+        expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+        expect(mockSystemConfigDao.update.mock.calls[0][0].smartRouting).toMatchObject({
+          enabled: true,
+          hybridSearchEnabled: enabled,
+          similarityThreshold: 0.5,
+          fullSchemaTopN: 2,
+          embeddingModel: 'embeddinggemma',
+        });
+        expect(mockSyncAllServerToolsEmbeddings).not.toHaveBeenCalled();
+        expect(mockSyncToolEmbedding).not.toHaveBeenCalled();
+        expect(mockSyncServerMetadataEmbedding).not.toHaveBeenCalled();
+        expect(mockReconnectServer).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['true', 1, null])(
+      'rejects hybridSearchEnabled=%p before merging changes',
+      async (value) => {
+        const stored = await mockSystemConfigDao.get();
+        mockRequest.body = { smartRouting: { hybridSearchEnabled: value, fullSchemaTopN: 5 } };
+        await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+        expect(mockStatus).toHaveBeenCalledWith(400);
+        expect(mockJson).toHaveBeenCalledWith({
+          success: false,
+          message: 'smartRouting.hybridSearchEnabled must be a boolean',
+        });
+        expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+        expect(stored.smartRouting.fullSchemaTopN).toBe(2);
+      },
+    );
 
     it('persists the threshold and top-N without re-syncing embeddings', async () => {
       mockRequest.body = { smartRouting: { similarityThreshold: 0.35, fullSchemaTopN: 0 } };

@@ -1435,6 +1435,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "Divulgación progresiva",
     "progressiveDisclosureDescription": "Cuando está habilitada, search_tools solo devuelve nombres y descripciones de herramientas. Usa describe_tool para obtener el esquema de parámetros completo, reduciendo el uso de tokens.",
+    "hybridSearch": "Búsqueda híbrida",
+    "hybridSearchDescription": "Combina las coincidencias de palabras clave con la similitud semántica para ordenar los resultados de búsqueda de herramientas.",
     "codeModeTitle": "Modo de código (ejecución JS en sandbox)",
     "codeModeDescription": "Permite que los modelos en rutas $smart y $smart/<group> ejecuten scripts JavaScript cortos en un worker QuickJS WebAssembly aislado que llama a herramientas autorizadas.",
     "codeModeEnable": "Habilitar modo de código",

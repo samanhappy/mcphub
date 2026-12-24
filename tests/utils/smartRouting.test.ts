@@ -38,6 +38,7 @@ const SMART_ROUTING_ENV_VARS = [
   'AZURE_OPENAI_EMBEDDING_DEPLOYMENT',
   'AZURE_OPENAI_EMBEDDING_MODEL',
   'SMART_ROUTING_PROGRESSIVE_DISCLOSURE',
+  'SMART_ROUTING_HYBRID_SEARCH_ENABLED',
   'SMART_ROUTING_SERVER_DESCRIPTION_MODE',
   'SMART_ROUTING_EMBEDDING_QUERY_PREFIX',
   'SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX',
@@ -144,6 +145,18 @@ describe('smartRouting config resolution', () => {
       mockGet.mockResolvedValue({ smartRouting: { progressiveDisclosure: true } });
       const config = await getSmartRoutingConfig();
       expect(config.progressiveDisclosure).toBe(true);
+    });
+
+    it('loads hybrid search from settings and reports an overriding environment variable', async () => {
+      mockGet.mockResolvedValue({ smartRouting: { hybridSearchEnabled: true } });
+      expect((await getSmartRoutingConfig()).hybridSearchEnabled).toBe(true);
+      process.env.SMART_ROUTING_HYBRID_SEARCH_ENABLED = 'false';
+      const config = await getSmartRoutingConfig();
+      expect(config.hybridSearchEnabled).toBe(false);
+      expect(config.envOverriddenFields).toContainEqual({
+        field: 'hybridSearchEnabled',
+        envVar: 'SMART_ROUTING_HYBRID_SEARCH_ENABLED',
+      });
     });
 
     it('reads progressiveDisclosure truthy from env', async () => {
@@ -346,6 +359,7 @@ describe('smartRouting config resolution', () => {
         azureOpenaiEmbeddingDeployment: '',
         azureOpenaiEmbeddingModel: '',
         progressiveDisclosure: false,
+        hybridSearchEnabled: false,
         serverDescriptionMode: 'names',
         embeddingMaxTokens: undefined,
         embeddingQueryPrefix: '',

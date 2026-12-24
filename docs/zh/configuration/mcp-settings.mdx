@@ -672,6 +672,22 @@ MCPHub 在启动和重新加载时验证配置：
 }
 ```
 
+## 智能路由的混合搜索
+
+`systemConfig.smartRouting.hybridSearchEnabled` 是布尔值，默认为 `false`。设为 `true` 可开启[混合搜索](/zh/features/smart-routing)。环境变量 `SMART_ROUTING_HYBRID_SEARCH_ENABLED` 的优先级高于已保存的配置。
+
+```json
+{
+  "systemConfig": {
+    "smartRouting": {
+      "hybridSearchEnabled": true
+    }
+  }
+}
+```
+
+启用智能路由后，混合搜索在进程内使用 BM25 和倒数排名融合（RRF）对向量候选重新排序，无需额外调用大语言模型或嵌入模型，返回格式保持不变。将生效值改回 `false` 即可恢复纯向量搜索。切换模式无需重新生成工具嵌入。
+
 ## 管理 MCP 端点
 
 `systemConfig.adminMcp` 控制 `/mcp-admin` 上的[管理 MCP 端点](/zh/features/admin-mcp)，让智能体可以通过 MCP 管理此 Hub。可在 **设置 → 访问与认证 → 管理 MCP 端点** 中管理。

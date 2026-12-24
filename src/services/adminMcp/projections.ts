@@ -220,6 +220,8 @@ export const projectSystemConfig = (config: Json | undefined) => {
       embeddingModel: stringOrUndefined(smart.embeddingModel),
       progressiveDisclosure:
         typeof smart.progressiveDisclosure === 'boolean' ? smart.progressiveDisclosure : undefined,
+      hybridSearchEnabled:
+        typeof smart.hybridSearchEnabled === 'boolean' ? smart.hybridSearchEnabled : undefined,
       serverDescriptionMode: stringOrUndefined(smart.serverDescriptionMode),
       similarityThreshold:
         typeof smart.similarityThreshold === 'number' ? smart.similarityThreshold : undefined,

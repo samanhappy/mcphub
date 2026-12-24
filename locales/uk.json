@@ -1399,6 +1399,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "Поступове розкриття",
     "progressiveDisclosureDescription": "Коли ввімкнено, search_tools повертає лише назви та описи інструментів. Використовуйте describe_tool, щоб отримати повну схему параметрів і зменшити використання токенів.",
+    "hybridSearch": "Гібридний пошук",
+    "hybridSearchDescription": "Під час ранжування результатів пошуку інструментів враховуються збіги за ключовими словами та змістова подібність.",
     "codeModeTitle": "Режим коду (ізольоване виконання JS)",
     "codeModeDescription": "Дозволити моделям на маршрутах $smart і $smart/<group> виконувати короткі скрипти JavaScript в ізольованому worker QuickJS WebAssembly, який викликає дозволені інструменти хаба.",
     "codeModeEnable": "Увімкнути режим коду",

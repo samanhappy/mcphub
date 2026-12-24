@@ -1,0 +1,409 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "separator": "-",
+  "servers": [
+    {
+      "id": "inventory",
+      "description": "库存与盘点，含 SKU 对账指引。Warehouse stock and reconciliation.",
+      "tags": [
+        "warehouse",
+        "仓储"
+      ]
+    },
+    {
+      "id": "billing",
+      "description": "发票对账与财务归档。Invoices and reconciliation.",
+      "tags": [
+        "finance",
+        "财务"
+      ]
+    },
+    {
+      "id": "delivery",
+      "description": "构建任务与流水线日志。Continuous delivery and builds.",
+      "tags": [
+        "devops",
+        "构建"
+      ]
+    },
+    {
+      "id": "store",
+      "description": "门店目录、进店人次和访客画像。Locations and footfall.",
+      "tags": [
+        "retail",
+        "门店"
+      ]
+    },
+    {
+      "id": "support",
+      "description": "客户支持、服务工单与故障手册。Customer help desk.",
+      "tags": [
+        "support",
+        "客服"
+      ]
+    },
+    {
+      "id": "library",
+      "description": "团队文件目录与原文读取、归档。Team document library.",
+      "tags": [
+        "files",
+        "文件"
+      ]
+    },
+    {
+      "id": "planning",
+      "description": "项目进展和项目资料。Project milestones and documentation.",
+      "tags": [
+        "planning",
+        "项目"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "id": "inventory/search_documents",
+      "server": "inventory",
+      "name": "search_documents",
+      "description": "搜索 SKU 对账手册与库存差异处理流程。Search stock reconciliation guides and variance policies.",
+      "tags": [
+        "对账手册",
+        "SKU",
+        "read"
+      ],
+      "parameters": [
+        "query"
+      ]
+    },
+    {
+      "id": "inventory/getSkuBalance",
+      "server": "inventory",
+      "name": "getSkuBalance",
+      "description": "查询某仓库某货号的可用库存和锁定数量。Look up available and reserved units for a SKU.",
+      "tags": [
+        "库存余额",
+        "可用库存",
+        "read"
+      ],
+      "parameters": [
+        "skuId",
+        "warehouseId"
+      ]
+    },
+    {
+      "id": "inventory/start_stocktake",
+      "server": "inventory",
+      "name": "start_stocktake",
+      "description": "为指定库区发起库存盘点任务。Start a stocktake for a warehouse zone.",
+      "tags": [
+        "库存盘点",
+        "write"
+      ],
+      "parameters": [
+        "zoneId"
+      ]
+    },
+    {
+      "id": "billing/search_documents",
+      "server": "billing",
+      "name": "search_documents",
+      "description": "搜索发票对账规则、开票操作说明与财务手册。Search invoice reconciliation policies and billing guides.",
+      "tags": [
+        "发票对账",
+        "开票规则",
+        "read"
+      ],
+      "parameters": [
+        "query"
+      ]
+    },
+    {
+      "id": "billing/getInvoiceStatus",
+      "server": "billing",
+      "name": "getInvoiceStatus",
+      "description": "按票号查询单张发票的开具、作废和支付状态。Look up one invoice and its payment state.",
+      "tags": [
+        "发票状态",
+        "read"
+      ],
+      "parameters": [
+        "invoiceNo"
+      ]
+    },
+    {
+      "id": "billing/export_invoices",
+      "server": "billing",
+      "name": "export_invoices",
+      "description": "按账期导出发票清单为 CSV。Export invoices for a billing period.",
+      "tags": [
+        "发票导出",
+        "CSV",
+        "export"
+      ],
+      "parameters": [
+        "period"
+      ]
+    },
+    {
+      "id": "delivery/getBuildStatus",
+      "server": "delivery",
+      "name": "getBuildStatus",
+      "description": "按构建编号查询流水线执行进度与成败。Check the status of a CI build.",
+      "tags": [
+        "构建状态",
+        "CI",
+        "read"
+      ],
+      "parameters": [
+        "buildId"
+      ]
+    },
+    {
+      "id": "delivery/search_logs",
+      "server": "delivery",
+      "name": "search_logs",
+      "description": "按报错关键字查找构建日志行。Search build logs for matching lines.",
+      "tags": [
+        "构建日志",
+        "日志检索",
+        "read"
+      ],
+      "parameters": [
+        "buildId",
+        "pattern"
+      ]
+    },
+    {
+      "id": "delivery/rerun_build",
+      "server": "delivery",
+      "name": "rerun_build",
+      "description": "重新执行失败的构建任务。Retry a failed CI build.",
+      "tags": [
+        "重跑构建",
+        "write"
+      ],
+      "parameters": [
+        "buildId"
+      ]
+    },
+    {
+      "id": "store/search_locations",
+      "server": "store",
+      "name": "search_locations",
+      "description": "根据门店名称和城市检索门店编码及地址。Find a store code or address by name and city.",
+      "tags": [
+        "门店编码",
+        "地址",
+        "read"
+      ],
+      "parameters": [
+        "storeName",
+        "city"
+      ]
+    },
+    {
+      "id": "store/getTrafficProfile",
+      "server": "store",
+      "name": "getTrafficProfile",
+      "description": "按门店与日期查询到访顾客的年龄段分布。Get visitor demographics by location and date.",
+      "tags": [
+        "客流画像",
+        "访客年龄",
+        "read"
+      ],
+      "parameters": [
+        "storeCode",
+        "date"
+      ]
+    },
+    {
+      "id": "store/getVisitorCount",
+      "server": "store",
+      "name": "getVisitorCount",
+      "description": "查询某门店指定日期按小时汇总的进店总人数。Hourly visitor counts at a store.",
+      "tags": [
+        "进店人次",
+        "客流量",
+        "read"
+      ],
+      "parameters": [
+        "storeCode",
+        "date"
+      ]
+    },
+    {
+      "id": "support/search_documents",
+      "server": "support",
+      "name": "search_documents",
+      "description": "搜索故障排查指南、客服应答手册和退换货 FAQ。Find customer troubleshooting guides and return policies.",
+      "tags": [
+        "客服手册",
+        "FAQ",
+        "read"
+      ],
+      "parameters": [
+        "query"
+      ]
+    },
+    {
+      "id": "support/getTicketStatus",
+      "server": "support",
+      "name": "getTicketStatus",
+      "description": "根据工单号查看受理情况、负责人和处理进度。Check a help desk ticket and assignee.",
+      "tags": [
+        "工单状态",
+        "read"
+      ],
+      "parameters": [
+        "ticketId"
+      ]
+    },
+    {
+      "id": "support/create_ticket",
+      "server": "support",
+      "name": "create_ticket",
+      "description": "创建新的售后服务工单。Open a customer support ticket.",
+      "tags": [
+        "新建工单",
+        "write"
+      ],
+      "parameters": [
+        "subject",
+        "message"
+      ]
+    },
+    {
+      "id": "library/list_documents",
+      "server": "library",
+      "name": "list_documents",
+      "description": "按文件夹列举文件名称和编号，不返回正文。List document names and IDs in a folder.",
+      "tags": [
+        "文件列表",
+        "read"
+      ],
+      "parameters": [
+        "folderId"
+      ]
+    },
+    {
+      "id": "library/read_document",
+      "server": "library",
+      "name": "read_document",
+      "description": "按文件编号读取完整正文。Read the full text of a document by ID.",
+      "tags": [
+        "原文",
+        "全文",
+        "read"
+      ],
+      "parameters": [
+        "documentId"
+      ]
+    },
+    {
+      "id": "library/upload_document",
+      "server": "library",
+      "name": "upload_document",
+      "description": "将文件上传并保存到指定文件夹。Upload a document into a library folder.",
+      "tags": [
+        "上传文件",
+        "write"
+      ],
+      "parameters": [
+        "folderId",
+        "fileId"
+      ]
+    },
+    {
+      "id": "planning/getProjectStatus",
+      "server": "planning",
+      "name": "getProjectStatus",
+      "description": "按项目代号查询完成比例、当前里程碑与延期风险。Check project progress, milestones and risks.",
+      "tags": [
+        "项目进度",
+        "read"
+      ],
+      "parameters": [
+        "projectCode"
+      ]
+    },
+    {
+      "id": "planning/search_documents",
+      "server": "planning",
+      "name": "search_documents",
+      "description": "搜索项目立项书、评审材料和会议纪要。Search project charters, reviews and minutes.",
+      "tags": [
+        "项目资料",
+        "会议纪要",
+        "read"
+      ],
+      "parameters": [
+        "query"
+      ]
+    },
+    {
+      "id": "billing/export_archive",
+      "server": "billing",
+      "name": "export_archive",
+      "description": "仅用于测试禁用项。Archive fixture CANARY_DISABLED.",
+      "tags": [
+        "CANARY_DISABLED"
+      ],
+      "parameters": [],
+      "enabled": false
+    },
+    {
+      "id": "support/render_widget",
+      "server": "support",
+      "name": "render_widget",
+      "description": "应用专用组件 CANARY_APP_ONLY。",
+      "tags": [
+        "CANARY_APP_ONLY"
+      ],
+      "parameters": [],
+      "appOnly": true
+    }
+  ],
+  "groups": {
+    "stock": [
+      {
+        "server": "inventory",
+        "alias": "warehouse-public",
+        "tools": [
+          "getSkuBalance",
+          "search_documents"
+        ]
+      }
+    ],
+    "service": [
+      {
+        "server": "support",
+        "tools": [
+          "search_documents",
+          "getTicketStatus"
+        ]
+      },
+      {
+        "server": "library",
+        "tools": [
+          "list_documents",
+          "read_document"
+        ]
+      }
+    ],
+    "none": [
+      {
+        "server": "billing",
+        "tools": []
+      }
+    ],
+    "plain": [
+      {
+        "server": "billing",
+        "tools": [
+          "getInvoiceStatus"
+        ],
+        "preserveToolNames": true
+      }
+    ]
+  }
+}

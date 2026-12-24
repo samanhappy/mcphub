@@ -83,12 +83,19 @@ export const DEFAULT_SMART_ROUTING_CODE_MODE: SmartRoutingCodeModeConfig = {
   maxConcurrentRuns: 8,
 };
 
+export const isHybridSearchOverridden = (config: SmartRoutingConfig): boolean =>
+  config.envOverriddenFields?.some(({ field }) => field === 'hybridSearchEnabled') ?? false;
+
 export const mergeSmartRoutingConfigUpdate = (
   prev: SmartRoutingConfig,
   updates: Partial<SmartRoutingConfig>,
 ): SmartRoutingConfig => ({
   ...prev,
   ...updates,
+  // Saving a shadowed preference does not change the effective switch state.
+  ...(isHybridSearchOverridden(prev)
+    ? { hybridSearchEnabled: prev.hybridSearchEnabled }
+    : {}),
   ...(updates.codeMode
     ? {
         codeMode: {
@@ -118,6 +125,7 @@ export interface SmartRoutingConfig {
   azureOpenaiEmbeddingDeployment?: string;
   azureOpenaiEmbeddingModel?: string;
   progressiveDisclosure: boolean;
+  hybridSearchEnabled: boolean;
   embeddingMaxTokens?: number | null;
   embeddingQueryPrefix?: string;
   embeddingDocumentPrefix?: string;

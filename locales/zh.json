@@ -1432,6 +1432,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "渐进式披露",
     "progressiveDisclosureDescription": "开启后，search_tools 只返回工具名称和描述，通过 describe_tool 获取完整参数定义，可减少 Token 消耗",
+    "hybridSearch": "混合搜索",
+    "hybridSearchDescription": "结合关键词匹配和语义相似度，对工具搜索结果进行排序",
     "codeModeTitle": "代码模式（沙箱 JS 执行）",
     "codeModeDescription": "允许 $smart 和 $smart/<group> 路由上的模型在隔离的 QuickJS WebAssembly Worker 中运行短 JavaScript 脚本并调用已授权的中心工具。",
     "codeModeEnable": "启用代码模式",

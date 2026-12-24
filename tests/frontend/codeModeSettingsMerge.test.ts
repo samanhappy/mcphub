@@ -1,5 +1,6 @@
 import {
   DEFAULT_SMART_ROUTING_CODE_MODE,
+  isHybridSearchOverridden,
   mergeSmartRoutingConfigUpdate,
   type SmartRoutingConfig,
 } from '../../frontend/src/contexts/settingsTypes.js';
@@ -13,6 +14,7 @@ const baseConfig: SmartRoutingConfig = {
   llmProviderApiKey: 'sk-test',
   embeddingModel: 'text-embedding-3-small',
   progressiveDisclosure: false,
+  hybridSearchEnabled: false,
   codeMode: {
     ...DEFAULT_SMART_ROUTING_CODE_MODE,
     enabled: true,
@@ -30,6 +32,37 @@ describe('DEFAULT_SMART_ROUTING_CODE_MODE', () => {
 });
 
 describe('mergeSmartRoutingConfigUpdate', () => {
+  it('keeps the effective hybrid search value when the saved value is shadowed', () => {
+    const config = {
+      ...baseConfig,
+      envOverriddenFields: [
+        { field: 'hybridSearchEnabled', envVar: 'SMART_ROUTING_HYBRID_SEARCH_ENABLED' },
+      ],
+    };
+    expect(isHybridSearchOverridden(config)).toBe(true);
+    expect(mergeSmartRoutingConfigUpdate(config, { hybridSearchEnabled: true })).toEqual(config);
+  });
+
+  it('keeps hybrid search editable when only a different field is overridden', () => {
+    const config = {
+      ...baseConfig,
+      envOverriddenFields: [{ field: 'embeddingModel', envVar: 'EMBEDDING_MODEL' }],
+    };
+    expect(isHybridSearchOverridden(config)).toBe(false);
+    expect(mergeSmartRoutingConfigUpdate(config, { hybridSearchEnabled: true })).toEqual({
+      ...config,
+      hybridSearchEnabled: true,
+    });
+  });
+
+  it('preserves hybrid search and code mode across independent toggles', () => {
+    const updated = mergeSmartRoutingConfigUpdate(baseConfig, { hybridSearchEnabled: true });
+    expect(updated).toEqual({ ...baseConfig, hybridSearchEnabled: true });
+    expect(
+      mergeSmartRoutingConfigUpdate(updated, { progressiveDisclosure: true }).hybridSearchEnabled,
+    ).toBe(true);
+  });
+
   it('preserves enabled and custom limits when toggling readOnlyVariantEnabled with a partial codeMode object', () => {
     const updated = mergeSmartRoutingConfigUpdate(baseConfig, {
       codeMode: { readOnlyVariantEnabled: false } as SmartRoutingConfig['codeMode'],

@@ -25,7 +25,7 @@ When a query is made:
 - User queries are converted to vector embeddings
 - Similarity search finds matching tools using cosine similarity
 - Dynamic thresholds filter out irrelevant results
-- Results are ranked by relevance score
+- Results are ranked by relevance, with optional keyword reranking when Hybrid Search is enabled
 
 ### 3. Intelligent Filtering
 
@@ -555,6 +555,14 @@ Progressive Disclosure is an optimization feature that reduces token usage when 
     - **OR semantics for `tags`, AND with `servers`**: Passing `tags: ["sales", "finance"]` matches any visible tool whose effective tags contain at least one requested tag (case-insensitive, whitespace-normalized; `[]` is treated as unfiltered). Passing `servers` narrows to those server names (supporting `$smart/{group}` exposed aliases); when both are supplied, they intersect.
     - **Zero-leakage discovery & strict scoping**: When visible tags exist, `search_tools` (and `execute_code`) appends `Available tags: ...` to its description and `SMART_ROUTING_SERVER_DESCRIPTION_MODE=full` annotates servers with `[tags: ...]`. Both tag discovery and filtering run after RBAC, group membership, disabled-tool filtering, and `toolPolicy`. Unmatched tags or servers return empty results with `unmatchedTags` / `unmatchedServers` and `availableTags` guidance instead of silently falling back across domains.
     - **Incremental embeddings without reconnects**: Server tags are included in the server embedding row and tool-own tags are included in that tool's embedding text (`partial` single-tool update), without reconnecting upstream servers or re-embedding unaffected tools.
+  </Accordion>
+
+  <Accordion title="Hybrid Search">
+    Enable **Hybrid Search** in the Smart Routing settings or set `smartRouting.hybridSearchEnabled` to `true` under `systemConfig`. The default is `false`. The environment variable `SMART_ROUTING_HYBRID_SEARCH_ENABLED` overrides the saved setting.
+
+    For queries such as an exact tool name or a product code, MCPHub scores keyword matches with BM25 over the caller's visible tool catalog. It uses reciprocal rank fusion (RRF) to rerank only vector candidates that pass the similarity threshold, and promotes a unique full visible tool name match ahead of ordinary RRF candidates. For a requested limit of 10, each vector search considers up to 30 candidates. If keyword matching fails or finds no matching candidate, MCPHub restores the original vector window and order.
+
+    Reranking runs in process and makes no extra LLM or embedding calls. The response format of `search_tools` and Code Mode's `tools.search` stays the same. The `score` field still reports the tool's cosine similarity. To restore vector-only search, turn the switch off or set the overriding environment variable to `false`. Neither change requires re-embedding tools.
   </Accordion>
 
   <Accordion title="Search Results: Scores, Threshold and Schema Budget">
