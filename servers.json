@@ -95108,5 +95108,81 @@
     "tools": [],
     "is_official": true,
     "is_archived": false
+  },
+  "feedmcp": {
+    "name": "feedmcp",
+    "display_name": "FeedMCP",
+    "description": "Remote MCP server for reading public social media data: search posts, read comments, look up creators and check trending lists on Xiaohongshu, Douyin, WeChat Official Accounts, Weibo, Bilibili, Zhihu, Kuaishou, TikTok, YouTube, X, Instagram, Reddit and more (21 platforms). In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and add an Authorization: Bearer header with an API key from the FeedMCP console. Finding endpoints and checking prices is free; each data call is billed to your FeedMCP balance, failed calls are not, and new accounts get $0.10 of trial credit with no card.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/FeedMCP/feedmcp"
+    },
+    "homepage": "https://feedmcp.com/docs/mcp/",
+    "author": {
+      "name": "FeedMCP",
+      "url": "https://feedmcp.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Analytics"
+    ],
+    "tags": [
+      "social-media",
+      "xiaohongshu",
+      "douyin",
+      "wechat",
+      "weibo",
+      "bilibili",
+      "tiktok",
+      "youtube",
+      "comments",
+      "trends"
+    ],
+    "arguments": {
+      "FEEDMCP_API_KEY": {
+        "description": "API key from the FeedMCP console, sent in the Authorization: Bearer header",
+        "required": true,
+        "example": "fmk_live_..."
+      }
+    },
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://api.feedmcp.com/mcp",
+        "description": "Hosted Streamable HTTP server; needs a FeedMCP API key.",
+        "recommended": true,
+        "headers": {
+          "Authorization": "Bearer ${FEEDMCP_API_KEY}"
+        }
+      },
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@feedmcp/mcp"
+        ],
+        "env": {
+          "FEEDMCP_API_KEY": "${FEEDMCP_API_KEY}"
+        },
+        "description": "Local stdio server with the same four tools."
+      }
+    },
+    "examples": [
+      {
+        "title": "Read what people complain about",
+        "description": "Search a platform for a product and group the comments by theme.",
+        "prompt": "Find the top 5 Xiaohongshu posts about camping tents, read their comments and list the five most common complaints."
+      },
+      {
+        "title": "Compare trending lists",
+        "description": "Read several trending lists and find topics they share.",
+        "prompt": "Get today's trending lists from Weibo, Zhihu and Bilibili and show me the topics that appear on more than one."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
   }
 }
