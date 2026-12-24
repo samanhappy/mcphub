@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import type { SystemConfig } from '../types/index.js';
 import config from '../config/index.js';
 import { getDefaultInstallBaseUrl, resolveInstallBaseUrl } from './installBaseUrl.js';
+import { stripTrailingSlashes } from './basePath.js';
 import { ADMIN_MCP_PATH, resolveAdminMcpSettings } from '../services/adminMcp/settings.js';
 
 export const getPublicInstallBaseUrl = (
@@ -14,12 +15,12 @@ export const getPublicInstallBaseUrl = (
     req.headers?.host ||
     (typeof req.get === 'function' ? req.get('host') : undefined) ||
     (req.headers?.[':authority'] as string | undefined);
-  const basePath = (config.basePath || '').replace(/\/+$/, '');
+  const basePath = stripTrailingSlashes(config.basePath || '');
   const resolved = resolveInstallBaseUrl(
     systemConfig,
     host ? `${protocol}://${host}${basePath}` : undefined,
   );
-  return resolved ? resolved.replace(/\/+$/, '') : undefined;
+  return resolved ? stripTrailingSlashes(resolved) : undefined;
 };
 
 export const getPublicResourceUrl = (req: Request, systemConfig?: SystemConfig | null): string => {
@@ -29,14 +30,14 @@ export const getPublicResourceUrl = (req: Request, systemConfig?: SystemConfig |
   // the instance default; a bound token then fails closed on a mismatch.
   const baseUrl = getPublicInstallBaseUrl(req, systemConfig) ?? getDefaultInstallBaseUrl();
   const path = (req.originalUrl || req.path || '/').split('?')[0];
-  const basePath = (config.basePath || '').replace(/\/+$/, '');
+  const basePath = stripTrailingSlashes(config.basePath || '');
   const resourcePath =
     basePath && path.startsWith(`${basePath}/`) ? path.slice(basePath.length) : path;
   const publicBase = new URL(baseUrl);
   // Without a configured public URL, the request already contains the deployment prefix.
   const prefix =
     systemConfig?.install?.baseUrl?.trim() || process.env.INSTALL_BASE_URL?.trim()
-      ? publicBase.pathname.replace(/\/+$/, '')
+      ? stripTrailingSlashes(publicBase.pathname)
       : basePath;
   return `${publicBase.origin}${prefix}${resourcePath}`;
 };
@@ -55,8 +56,8 @@ export const getProtectedResourceUrlFromMetadataRequest = (
   const baseUrl = getPublicInstallBaseUrl(req, systemConfig);
   if (!baseUrl || !req.params?.resourcePath) return baseUrl;
   const publicBase = new URL(baseUrl);
-  const prefix = publicBase.pathname.replace(/\/+$/, '');
-  const basePath = (config.basePath || '').replace(/\/+$/, '');
+  const prefix = stripTrailingSlashes(publicBase.pathname);
+  const basePath = stripTrailingSlashes(config.basePath || '');
   const basePathPrefix = basePath ? `${basePath}${PROTECTED_RESOURCE_WELL_KNOWN_PREFIX}` : '';
 
   let rawPath: string;

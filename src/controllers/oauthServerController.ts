@@ -30,6 +30,7 @@ import {
   resolveJwtBearerConfig,
 } from '../services/jwtBearerConfig.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { stripTrailingSlashes } from '../utils/basePath.js';
 import config from '../config/index.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
 import {
@@ -1182,8 +1183,8 @@ export const getMetadata = async (req: Request, res: Response): Promise<void> =>
     }
 
     if (req.params?.issuerPath !== undefined) {
-      const expectedIssuerPath = new URL(baseUrl).pathname.replace(/\/+$/, '');
-      const requestedIssuerPath = `/${req.params.issuerPath}`.replace(/\/+$/, '');
+      const expectedIssuerPath = stripTrailingSlashes(new URL(baseUrl).pathname);
+      const requestedIssuerPath = stripTrailingSlashes(`/${req.params.issuerPath}`);
       if (!expectedIssuerPath || requestedIssuerPath !== expectedIssuerPath) {
         res.status(404).json({ error: 'OAuth authorization server metadata not found' });
         return;
