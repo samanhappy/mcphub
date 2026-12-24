@@ -29,6 +29,28 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
   return propDef;
 }
 
+/** True when the original schema explicitly accepts JSON null. */
+function schemaAllowsNull(propDef: Record<string, any>): boolean {
+  if (propDef.nullable === true) {
+    return true;
+  }
+  if (Array.isArray(propDef.type) && propDef.type.includes('null')) {
+    return true;
+  }
+  for (const key of ['anyOf', 'oneOf']) {
+    if (
+      Array.isArray(propDef[key]) &&
+      propDef[key].some(
+        (member: unknown) =>
+          !!member && typeof member === 'object' && (member as { type?: unknown }).type === 'null',
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Convert parameters to their proper types based on the tool's input schema
  * This ensures that form-submitted string values are converted to the correct types
@@ -130,10 +152,15 @@ export function convertParametersToTypes(
           if (typeof value === 'string') {
             try {
               const parsed = JSON.parse(value);
-              convertedParams[key] =
-                parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-                  ? parsed
-                  : value;
+              if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                convertedParams[key] = parsed;
+              } else if (parsed === null && schemaAllowsNull(propDef)) {
+                // Nullable object schemas accept JSON null. Keep the string
+                // "null" only when the schema is a strict object.
+                convertedParams[key] = null;
+              } else {
+                convertedParams[key] = value;
+              }
             } catch {
               // If parsing fails, keep as is
               convertedParams[key] = value;

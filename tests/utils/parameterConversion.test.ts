@@ -130,6 +130,25 @@ describe('Parameter Conversion Utilities', () => {
       });
     });
 
+    it('should keep parsed null when the object schema explicitly allows null', () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          typed: { type: ['object', 'null'] },
+          any: { anyOf: [{ type: 'object' }, { type: 'null' }] },
+          one: { oneOf: [{ type: 'null' }, { type: 'object' }] },
+        },
+      };
+
+      expect(convertParametersToTypes({ typed: 'null', any: 'null', one: 'null' }, schema)).toEqual(
+        {
+          typed: null,
+          any: null,
+          one: null,
+        },
+      );
+    });
+
     it.each([
       ['integer', ['0', '-2', '42'], [0, -2, 42]],
       ['number', ['0', '-2.5', '19.99'], [0, -2.5, 19.99]],
