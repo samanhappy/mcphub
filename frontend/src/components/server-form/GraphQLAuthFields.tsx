@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ServerFormData } from '@/types';
-import { Select } from '@/components/ui/Select';
+import type { ServerFormData } from '../../types';
+import { Select } from '../ui/Select';
 import {
   FieldLabel,
   FORM_CONTROL_CLASS,
@@ -77,6 +77,7 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                   <input
                     id="graphql-apiKeyName"
                     type="text"
+                    autoComplete="off"
                     value={graphql?.apiKeyName || ''}
                     onChange={(e) => {
                       onFieldMutated();
@@ -194,6 +195,7 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                   <input
                     id="graphql-oauth2TokenUrl"
                     type="url"
+                    autoComplete="off"
                     value={graphql?.oauth2TokenUrl || ''}
                     onChange={(e) => {
                       onFieldMutated();
@@ -210,6 +212,7 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                   <input
                     id="graphql-oauth2ClientId"
                     type="text"
+                    autoComplete="off"
                     value={graphql?.oauth2ClientId || ''}
                     onChange={(e) => {
                       onFieldMutated();
@@ -268,6 +271,7 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
                   <input
                     id="graphql-openIdConnectUrl"
                     type="url"
+                    autoComplete="off"
                     value={graphql?.openIdConnectUrl || ''}
                     onChange={(e) => {
                       onFieldMutated();
@@ -303,6 +307,7 @@ export const GraphQLAuthFields: React.FC<GraphQLAuthFieldsProps> = ({
             id="graphql-passthroughHeaders"
             aria-label={t('server.openapi.passthroughHeaders')}
             type="text"
+            autoComplete="off"
             value={graphql?.passthroughHeaders || ''}
             onChange={(e) => {
               onFieldMutated();

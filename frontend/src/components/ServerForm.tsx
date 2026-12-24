@@ -949,6 +949,7 @@ const ServerForm = ({
       <form
         id={formId}
         noValidate
+        autoComplete="off"
         onSubmit={handleSubmit}
         className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden"
       >
