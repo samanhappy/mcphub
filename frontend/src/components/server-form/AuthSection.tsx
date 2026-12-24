@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sparkles } from 'lucide-react';
-import type { ServerFormData } from '@/types';
+import type { ServerFormData } from '../../types';
 import type { OpenApiSecurityNotice } from '../../utils/openApiSecurityPrefill';
 import type { ServerType } from '../../utils/serverFormUi';
 import {
@@ -11,8 +11,8 @@ import {
   PasswordInput,
   SectionCard,
 } from './FormPrimitives';
-import { Switch } from '@/components/ui/ToggleGroup';
-import { Select } from '@/components/ui/Select';
+import { Switch } from '../ui/ToggleGroup';
+import { Select } from '../ui/Select';
 import { GraphQLAuthFields } from './GraphQLAuthFields';
 
 interface AuthSectionProps {
@@ -197,6 +197,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                     <input
                       id="openapi-apiKeyName"
                       type="text"
+                      autoComplete="off"
                       value={formData.openapi?.apiKeyName || ''}
                       onChange={(e) => {
                         onFieldMutated();
@@ -357,6 +358,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                     <input
                       id="openapi-openIdConnectUrl"
                       type="url"
+                      autoComplete="off"
                       value={formData.openapi?.openIdConnectUrl || ''}
                       onChange={(e) => {
                         onFieldMutated();
@@ -463,6 +465,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                           <input
                             id={inputId}
                             type={type}
+                            autoComplete="off"
                             value={value}
                             required={'required' in options}
                             aria-required={'required' in options ? 'true' : undefined}
@@ -500,6 +503,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                     <input
                       id="openapi-oauth2TokenUrl"
                       type="url"
+                      autoComplete="off"
                       value={formData.openapi?.oauth2TokenUrl || ''}
                       onChange={(e) => {
                         onFieldMutated();
@@ -523,6 +527,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                     <input
                       id="openapi-oauth2ClientId"
                       type="text"
+                      autoComplete="off"
                       value={formData.openapi?.oauth2ClientId || ''}
                       onChange={(e) => {
                         onFieldMutated();
@@ -689,6 +694,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                       <input
                         id="openapi-specApiKeyName"
                         type="text"
+                        autoComplete="off"
                         value={formData.openapi?.specApiKeyName || ''}
                         onChange={(e) => {
                           onFieldMutated();
@@ -789,6 +795,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                 id="openapi-passthroughHeaders"
                 aria-label={t('server.openapi.passthroughHeaders')}
                 type="text"
+                autoComplete="off"
                 value={formData.openapi?.passthroughHeaders || ''}
                 onChange={(e) => {
                   onFieldMutated();
@@ -903,7 +910,6 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
                 onFieldMutated();
                 onOAuthChange('clientSecret', e.target.value);
               }}
-              autoComplete="off"
             />
           </div>
         </div>
@@ -1035,6 +1041,7 @@ export const AuthSection: React.FC<AuthSectionProps> = ({
               id="server-passthroughHeaders"
               aria-label={t('server.openapi.passthroughHeaders')}
               type="text"
+              autoComplete="off"
               value={formData.passthroughHeaders || ''}
               onChange={(e) => {
                 onFieldMutated();

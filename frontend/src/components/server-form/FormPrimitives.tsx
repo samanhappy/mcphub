@@ -1,4 +1,4 @@
-import { Switch } from '@/components/ui/ToggleGroup';
+import { Switch } from '../ui/ToggleGroup';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -12,7 +12,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { EnvVar } from '@/types';
+import type { EnvVar } from '../../types';
 import type { ServerType } from '../../utils/serverFormUi';
 
 export const FORM_CONTROL_CLASS =
@@ -92,6 +92,7 @@ interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputEle
 export const PasswordInput: React.FC<PasswordInputProps> = ({
   inputClassName = FORM_CONTROL_CLASS,
   className = '',
+  autoComplete = 'new-password',
   ...props
 }) => {
   const { t } = useTranslation();
@@ -100,8 +101,8 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
   return (
     <div className={`relative ${className}`}>
       <input
-        autoComplete="new-password"
         {...props}
+        autoComplete={autoComplete}
         type={visible ? 'text' : 'password'}
         className={`${inputClassName} pr-9`}
       />
@@ -166,6 +167,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
           >
             <input
               type="text"
+              autoComplete="off"
               value={item.key}
               readOnly={item.retain && item.hidden}
               onChange={(e) => onChange(index, 'key', e.target.value)}
