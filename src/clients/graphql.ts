@@ -11,7 +11,9 @@ import {
 } from '../utils/httpSecurity.js';
 import { buildOperationTool, GraphQLOperationError } from '../utils/graphqlTools.js';
 import { readGraphQLDocument } from '../utils/graphqlSources.js';
+import { formatOpenApiErrorData } from '../utils/openApiResponse.js';
 import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import { sanitizeStringForLogging } from '../utils/serialization.js';
 import { assertSafeUrl, ssrfConnectionOptions } from '../utils/ssrf.js';
 
 export interface GraphQLToolInfo {
@@ -192,13 +194,24 @@ export class GraphQLClient {
     }
 
     const response = await this.httpClient.request(requestConfig);
-    if (response.status < 200 || response.status >= 300) {
-      throw new Error(`GraphQL request failed: ${response.status} ${response.statusText ?? ''}`.trim());
-    }
-
     const body = response.data;
     const errors = (body as { errors?: unknown } | null)?.errors;
-    return { body, hasErrors: Array.isArray(errors) && errors.length > 0 };
+    const hasErrors = Array.isArray(errors) && errors.length > 0;
+    if (response.status < 200 || response.status >= 300) {
+      // GraphQL over HTTP answers validation and variable errors with a 4xx
+      // whose body is a regular GraphQL response; surface its `errors` so the
+      // caller can see what was wrong with the request.
+      if (hasErrors) {
+        return { body, hasErrors };
+      }
+      const details = sanitizeStringForLogging(formatOpenApiErrorData(body, response.headers));
+      throw new Error(
+        `GraphQL request failed: ${response.status} ${response.statusText ?? ''}`.trim() +
+          (details ? ` ${details}` : ''),
+      );
+    }
+
+    return { body, hasErrors };
   }
 
   private getOAuth2Config(): OAuth2SecurityConfig | undefined {

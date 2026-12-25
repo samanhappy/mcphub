@@ -296,6 +296,35 @@ describe('GraphQLClient - execution', () => {
     );
   });
 
+  it('returns GraphQL errors sent with a 4xx status', async () => {
+    const client = new GraphQLClient(buildConfig());
+    await client.initialize();
+    const body = {
+      errors: [
+        {
+          message: 'Variable "$id" got invalid value 1; ID cannot represent value: 1',
+          extensions: { code: 'BAD_USER_INPUT' },
+        },
+      ],
+    };
+    stubHttpClient(client, body, 400);
+
+    const result = await client.callTool('FindCustomer', { id: '1' });
+
+    expect(result.hasErrors).toBe(true);
+    expect(result.body).toEqual(body);
+  });
+
+  it('includes the response body when a non-2xx status carries no GraphQL errors', async () => {
+    const client = new GraphQLClient(buildConfig());
+    await client.initialize();
+    stubHttpClient(client, { message: 'nope' }, 400);
+
+    await expect(client.callTool('FindCustomer', { id: '1' })).rejects.toThrow(
+      'GraphQL request failed: 400 Bad Request {"message":"nope"}',
+    );
+  });
+
   it('rejects an unknown tool name', async () => {
     const client = new GraphQLClient(buildConfig());
     await client.initialize();
