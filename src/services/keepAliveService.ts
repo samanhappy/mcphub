@@ -3,6 +3,7 @@ import { ServerInfo, ServerConfig } from '../types/index.js';
 import { formatErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { MAX_TIMEOUT_MS } from '../utils/longTimeout.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 
 export interface KeepAliveOptions {
   enabled?: boolean;
@@ -146,6 +147,16 @@ export const setupClientKeepAlive = async (
       serverInfo.error = null;
     } catch (error) {
       if (!isHealthCheckCurrent(activeClient)) {
+        return;
+      }
+
+      if (isOAuthReauthorizationError(error)) {
+        logger.log('Keep-alive detected OAuth re-authorization requirement', {
+          serverName: serverInfo.name,
+        });
+        serverInfo.status = 'oauth_required';
+        serverInfo.error = null;
+        clearClientKeepAlive(serverInfo);
         return;
       }
 
