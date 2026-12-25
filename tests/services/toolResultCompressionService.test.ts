@@ -494,4 +494,78 @@ describe('toolResultCompressionService', () => {
     expect(result.content?.[0].text).toContain('\n-\n');
     expect(result.content?.[0].text).toContain('\n+\n');
   });
+
+  it('keeps changed diff lines whose own text starts with + or -', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 600,
+        strategy: 'diff',
+      },
+    });
+
+    const changed = [
+      '---verbose',
+      '-- old item',
+      ...Array.from({ length: 10 }, (_value, index) => `+- new item ${index}`),
+      '+++counter;',
+    ];
+    const diffOutput = [
+      'diff --git a/README.md b/README.md',
+      'index 1111111..2222222 100644',
+      '--- a/README.md',
+      '+++ b/README.md',
+      '@@ -1,162 +1,171 @@',
+      ...Array.from({ length: 40 }, (_value, index) => ` context before ${index}`),
+      ...changed,
+      ...Array.from({ length: 120 }, (_value, index) => ` context after ${index}`),
+    ].join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: diffOutput }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text).toContain('strategy=diff');
+    expect(text).toContain(changed.join('\n'));
+  });
+
+  it('keeps every changed line of a combined diff', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 600,
+        strategy: 'auto',
+      },
+    });
+
+    const context = (name: string) =>
+      Array.from({ length: 40 }, (_value, index) => `  context ${name} ${index}`);
+    const diffOutput = [
+      'diff --cc src/a.ts',
+      'index 1111111,2222222..3333333',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@@ -1,121 -1,121 +1,122 @@@',
+      ...context('one'),
+      '++const merged = true;',
+      ...context('two'),
+      ' +const fromFirstParent = true;',
+      ...context('three'),
+      '- const fromSecondParent = true;',
+      ...context('four'),
+    ].join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: diffOutput }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text).toContain('strategy=diff');
+    expect(text).toContain('\n++const merged = true;\n');
+    expect(text).toContain('\n +const fromFirstParent = true;\n');
+    expect(text).toContain('\n- const fromSecondParent = true;\n');
+  });
 });
