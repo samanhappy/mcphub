@@ -375,16 +375,41 @@ describe('install command', () => {
       });
     });
 
-    it('leaves them to a hub, which fills them from the env of the server', async () => {
-      const { warnings, entry } = await installServer(given);
+    it('fills them in the env for a hub, which fills the arguments itself', async () => {
+      const url = 'https://' + reference('api-token') + '.test/' + reference('api-token');
+      const { warnings, entry } = await installServer(given, {
+        args: [...args, reference('TOKEN')],
+        env: { ...env, URL: url },
+      });
+      expect(entry.env).toEqual({
+        API_KEY: 'k$&',
+        TOKEN: 't',
+        MODE: 'stdio',
+        URL: 'https://t.test/t',
+        'api-token': 't',
+        DIR: '/d',
+      });
+      expect(entry.args).toEqual([...args, reference('TOKEN')]);
       expect(warnings).toBe('');
-      expect(entry.args).toEqual(args);
-      expect(entry.env).toEqual({ ...env, API_KEY: 'k$&', 'api-token': 't', DIR: '/d' });
     });
 
-    it('names an argument that a hub leaves empty: its env value is a reference too', async () => {
-      const { warnings } = await installServer(given, { args: [reference('TOKEN')], env });
-      expect(warnings).toContain('Placeholders without a value: TOKEN. ');
+    it('names an argument that a hub leaves empty: its env value has no value either', async () => {
+      const { warnings, entry } = await installServer(['--env', 'API_KEY=k', '--env', 'DIR=/d'], {
+        args: [reference('TOKEN')],
+        env,
+      });
+      expect(warnings).toContain('Placeholders without a value: api-token, TOKEN. ');
+      expect(entry.env.TOKEN).toBe(env.TOKEN);
+    });
+
+    it('hands a hub the reference that --env gives, under both names', async () => {
+      const { warnings, entry } = await installServer(
+        ['--env', `api-token=${reference('HUB_KEY')}`, '--env', 'DIR=/d', '--env', 'API_KEY=k'],
+        { env },
+      );
+      expect(warnings).toBe('');
+      expect(entry.env.TOKEN).toBe(reference('HUB_KEY'));
+      expect(entry.env['api-token']).toBe(reference('HUB_KEY'));
     });
 
     it.each([
