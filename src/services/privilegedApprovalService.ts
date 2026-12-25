@@ -7,7 +7,7 @@ import { isReplicaMode } from '../utils/replicaMode.js';
 import { isSensitiveKey, logger, maskSecretPatterns } from '../utils/logger.js';
 import type { AuthorizationSubject } from './authorization/types.js';
 
-const APPROVAL_TTL_MS = 10 * 60_000;
+const APPROVAL_TTL_MS = 72 * 3600_000;
 const WEBHOOK_TIMEOUT_MS = 4_000;
 const MAX_RESPONSE_BYTES = 4_096;
 const MAX_REVIEW_BYTES = 16_384;
@@ -27,16 +27,27 @@ const diagnosticDispatchFields = new Set([
 ]);
 
 export const requiresToolApproval = (tags?: readonly string[]): boolean =>
-  tags?.some((tag) => tag.trim().toLowerCase() === 'privileged') ?? false;
+  approvalMode(tags) !== undefined;
 
-type ApprovalDecision = 'pending' | 'allow' | 'deny';
+export const approvalMode = (tags?: readonly string[]) => {
+  const normalized = tags?.map((tag) => tag.trim().toLowerCase());
+  if (normalized?.includes('privileged')) return 'exact';
+  if (normalized?.includes('privileged_tool')) return 'tool';
+  return undefined;
+};
+
+type ApprovalDecision = 'pending' | 'allow' | 'deny' | 'expired' | 'unregistered';
+type Answer = { decision: ApprovalDecision; until?: number; requestId: string };
+type StatusQuery = { subject: AuthorizationSubject; receipt: string };
 type StoredApproval = {
   id: string;
   expiresAt: number;
   state: 'pending' | 'denied' | 'consumed';
 };
 
-interface ApprovalInvocation {
+export interface ApprovalInvocation {
+  mode?: 'exact' | 'tool';
+  reason?: string;
   subject: AuthorizationSubject;
   server: string;
   serverId?: string;
@@ -51,17 +62,27 @@ interface ApprovalInvocation {
 
 export class ToolApprovalError extends Error {
   constructor(
-    public readonly status: 'pending' | 'denied' | 'consumed' | 'unavailable',
+    public readonly status:
+      | 'pending'
+      | 'denied'
+      | 'consumed'
+      | 'unavailable'
+      | 'expired'
+      | 'unregistered',
     public readonly approvalId?: string,
   ) {
     super(
       status === 'pending'
         ? `Approval pending (${approvalId}). Retry the same tool call after approval.`
-        : status === 'denied'
-          ? 'Tool approval was denied.'
-          : status === 'consumed'
-            ? 'This approval was already used. Check the upstream result before retrying.'
-            : 'Tool approval is unavailable. The call was blocked.',
+        : status === 'unregistered'
+          ? 'A dedicated bearer key must be registered for approvals.'
+          : status === 'expired'
+            ? 'Approval expired. Request access again.'
+            : status === 'denied'
+              ? 'Tool approval was denied.'
+              : status === 'consumed'
+                ? 'This approval was already used. Check the upstream result before retrying.'
+                : 'Tool approval is unavailable. The call was blocked.',
     );
     this.name = 'ToolApprovalError';
   }
@@ -129,7 +150,8 @@ const readDecision = async (
   response: Response,
   secret: string,
   id: string,
-): Promise<ApprovalDecision> => {
+  nonce: string,
+): Promise<Answer> => {
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     throw new Error('Invalid approval HTTP response');
@@ -161,10 +183,14 @@ const readDecision = async (
     throw new Error('Invalid approval signature');
   }
   const result = JSON.parse(body.toString('utf8'));
-  if (result?.requestId !== id || !['pending', 'allow', 'deny'].includes(result?.decision)) {
+  if (
+    result?.requestId !== id ||
+    result.nonce !== nonce ||
+    !['pending', 'allow', 'deny', 'expired', 'unregistered'].includes(result?.decision)
+  ) {
     throw new Error('Invalid approval decision');
   }
-  return result.decision;
+  return result;
 };
 
 export class PrivilegedApprovalService {
@@ -210,70 +236,25 @@ export class PrivilegedApprovalService {
     }
   }
 
-  async authorize(
-    invocation: ApprovalInvocation,
+  private async query(
     url: URL,
     secret: string,
-    includeArguments: boolean,
-  ) {
-    const { subject, server, serverId, serverConfig, tool, route, groupId, sessionId } = invocation;
-    const caller = {
-      authMethod: subject.authMethod,
-      userId: subject.principal?.userId ?? subject.principal?.username,
-      username: subject.principal?.username,
-      groups: subject.principal?.userGroups,
-      keyId: subject.credential?.keyId,
-      actor: subject.actor,
-      delegatedForUserId: subject.delegatedForUserId,
-    };
-    if (
-      ['anonymous', 'skip_auth'].includes(caller.authMethod) ||
-      !(caller.userId || caller.keyId || caller.actor?.id)
-    ) {
-      throw new ToolApprovalError('unavailable');
-    }
-    const session = sessionId ? sign(secret, 'scope', sessionId) : undefined;
-    const scope = {
-      url: url.href,
-      caller,
-      server,
-      serverId,
-      serverConfig,
-      tool,
-      route,
-      groupId,
-      session,
-      arguments: invocation.arguments,
-      dispatchContext: invocation.dispatchContext,
-    };
-    const scopeId = sign(secret, 'scope', canonicalJson(scope));
-    const approval = this.getApproval(scopeId);
-    if (process.env.MCPHUB_APPROVAL_DIAGNOSTICS === 'true') {
-      logApprovalScope(approval.id, scope);
-    }
-    if (approval.state !== 'pending') throw new ToolApprovalError(approval.state, approval.id);
-
-    const reviewArguments = includeArguments ? redactArguments(invocation.arguments) : undefined;
+    subject: AuthorizationSubject,
+    requestId: string,
+    fields: Record<string, unknown>,
+  ): Promise<Answer> {
+    const keyId = subject.credential?.keyId;
+    if (!keyId || subject.authMethod !== 'bearer_key_system')
+      throw new ToolApprovalError('unregistered');
+    const nonce = randomUUID();
     const body = JSON.stringify({
-      version: 1,
-      requestId: approval.id,
-      expiresAt: new Date(approval.expiresAt).toISOString(),
+      version: 2,
+      keyId,
+      requestId,
+      nonce,
       sentAt: new Date(this.now()).toISOString(),
-      caller,
-      server,
-      serverId,
-      tool,
-      route,
-      groupId,
-      session,
-      argumentNames: Object.keys(invocation.arguments ?? {}),
-      arguments:
-        reviewArguments !== undefined &&
-        Buffer.byteLength(JSON.stringify(reviewArguments)) <= MAX_REVIEW_BYTES
-          ? reviewArguments
-          : undefined,
+      ...fields,
     });
-
     const response = await this.send(url, {
       method: 'POST',
       redirect: 'error',
@@ -284,21 +265,146 @@ export class PrivilegedApprovalService {
       },
       body,
     });
-    const decision = await readDecision(response, secret, approval.id);
-    if (decision === 'pending') throw new ToolApprovalError('pending', approval.id);
+    const result = await readDecision(response, secret, requestId, nonce);
+    const until = result.until;
+    if (result.decision === 'unregistered') throw new ToolApprovalError('unregistered');
+    if (
+      result.decision === 'allow' &&
+      (typeof until !== 'number' ||
+        !Number.isSafeInteger(until) ||
+        until <= this.now() ||
+        until > this.now() + 24 * 3600_000)
+    )
+      throw new ToolApprovalError('unavailable');
+    return { requestId, decision: result.decision, until: result.until };
+  }
 
-    const state = decision === 'allow' ? 'consumed' : 'denied';
-    const updated = this.db
-      .prepare(
-        `
-      UPDATE tool_approvals SET state = ?
-      WHERE scope = ? AND id = ? AND state = 'pending' AND expiresAt > ?
-    `,
-      )
-      .run(state, scopeId, approval.id, this.now());
-    if (!updated.changes) throw new ToolApprovalError('unavailable', approval.id);
-    if (state === 'denied') throw new ToolApprovalError('denied', approval.id);
-    return approval.id;
+  async status(input: StatusQuery, url: URL, secret: string) {
+    if (!/^[0-9a-f-]{36}$/.test(input.receipt)) throw new ToolApprovalError('unavailable');
+    const answer = await this.query(url, secret, input.subject, input.receipt, {
+      operation: 'status',
+    });
+    if (
+      answer.decision === 'allow' &&
+      this.db
+        .prepare("SELECT 1 FROM tool_approvals WHERE id=? AND state='consumed'")
+        .get(input.receipt)
+    ) {
+      return { requestId: input.receipt, decision: 'consumed' };
+    }
+    return answer;
+  }
+
+  async review(
+    invocation: ApprovalInvocation,
+    url: URL,
+    secret: string,
+    includeArguments: boolean,
+    operation: 'plan' | 'invoke',
+    retry = true,
+  ): Promise<Answer> {
+    const {
+      subject,
+      server,
+      serverId,
+      serverConfig,
+      tool,
+      route,
+      groupId,
+      mode = 'exact',
+    } = invocation;
+    const args = invocation.arguments ?? {};
+    // Bind the resolved target and principal. Transport metadata and session IDs
+    // are ephemeral. Forwarded HTTP credentials must never share an approval.
+    const dispatchContext = Object.fromEntries(
+      Object.entries(invocation.dispatchContext ?? {}).filter(
+        ([name, value]) =>
+          value !== undefined &&
+          ![
+            'traceparent',
+            'tracestate',
+            'x-codex-turn-metadata',
+            'openai/session',
+            'stateId',
+          ].includes(name),
+      ),
+    );
+    const scope = {
+      url: url.href,
+      subject,
+      server,
+      serverId,
+      serverConfig,
+      tool,
+      route,
+      groupId,
+      mode,
+      dispatchContext,
+      arguments: mode === 'exact' ? args : undefined,
+    };
+    const scopeId = sign(secret, 'scope', canonicalJson(scope));
+    if (operation === 'plan')
+      this.db
+        .prepare(
+          "UPDATE tool_approvals SET scope='spent:' || id WHERE scope=? AND state='consumed'",
+        )
+        .run(scopeId);
+    const approval = this.getApproval(scopeId);
+    if (process.env.MCPHUB_APPROVAL_DIAGNOSTICS === 'true')
+      logApprovalScope(approval.id, { ...scope, dispatchContext: invocation.dispatchContext });
+    if (approval.state !== 'pending') throw new ToolApprovalError(approval.state, approval.id);
+    const preview =
+      mode === 'exact' && (includeArguments || !Object.keys(args).length)
+        ? redactArguments(args)
+        : undefined;
+    if (mode === 'exact' && preview !== undefined && canonicalJson(preview) !== canonicalJson(args))
+      throw new ToolApprovalError('unavailable');
+    const answer = await this.query(url, secret, subject, approval.id, {
+      operation,
+      scope: scopeId,
+      mode,
+      server,
+      route,
+      tool,
+      reason: invocation.reason ? maskSecretPatterns(invocation.reason).slice(0, 240) : undefined,
+      arguments:
+        preview !== undefined && Buffer.byteLength(JSON.stringify(preview)) <= MAX_REVIEW_BYTES
+          ? preview
+          : undefined,
+    });
+    if (answer.decision === 'expired') {
+      this.db
+        .prepare("DELETE FROM tool_approvals WHERE scope=? AND id=? AND state='pending'")
+        .run(scopeId, approval.id);
+      if (operation === 'plan' && retry)
+        return this.review(invocation, url, secret, includeArguments, 'plan', false);
+    }
+    if (operation === 'invoke' && answer.decision === 'allow') {
+      const statement =
+        mode === 'exact'
+          ? "UPDATE tool_approvals SET state='consumed'"
+          : "UPDATE tool_approvals SET state='pending'";
+      const result = this.db
+        .prepare(statement + " WHERE scope=? AND id=? AND state='pending' AND expiresAt>?")
+        .run(scopeId, approval.id, this.now());
+      if (!result.changes) throw new ToolApprovalError('unavailable');
+    }
+    return answer;
+  }
+
+  async authorize(
+    invocation: ApprovalInvocation,
+    url: URL,
+    secret: string,
+    includeArguments: boolean,
+  ): Promise<string> {
+    const answer = await this.review(invocation, url, secret, includeArguments, 'invoke');
+    if (answer.decision !== 'allow')
+      throw new ToolApprovalError(
+        answer.decision === 'deny' ? 'denied' : answer.decision,
+        answer.requestId,
+      );
+    return answer.requestId;
   }
 }
 
@@ -318,7 +424,14 @@ const openApprovalService = async () => {
   }
 };
 
-export const authorizePrivilegedTool = async (invocation: ApprovalInvocation): Promise<string> => {
+const withApprovalService = async <T>(
+  run: (
+    service: PrivilegedApprovalService,
+    url: URL,
+    secret: string,
+    include: boolean,
+  ) => Promise<T>,
+): Promise<T> => {
   try {
     const secret = process.env.MCPHUB_APPROVAL_SECRET;
     const url = new URL(process.env.MCPHUB_APPROVAL_WEBHOOK_URL ?? '');
@@ -337,11 +450,23 @@ export const authorizePrivilegedTool = async (invocation: ApprovalInvocation): P
       service = undefined;
       throw error;
     });
-    return await (
-      await service
-    ).authorize(invocation, url, secret, process.env.MCPHUB_APPROVAL_INCLUDE_ARGUMENTS === 'true');
+    return await run(
+      await service,
+      url,
+      secret,
+      process.env.MCPHUB_APPROVAL_INCLUDE_ARGUMENTS === 'true',
+    );
   } catch (error) {
     if (error instanceof ToolApprovalError) throw error;
     throw new ToolApprovalError('unavailable');
   }
 };
+
+export const authorizePrivilegedTool = (input: ApprovalInvocation) =>
+  withApprovalService((svc, url, secret, include) => svc.authorize(input, url, secret, include));
+export const planApproval = (input: ApprovalInvocation) =>
+  withApprovalService((svc, url, secret, include) =>
+    svc.review(input, url, secret, include, 'plan'),
+  );
+export const approvalStatus = (input: StatusQuery) =>
+  withApprovalService((svc, url, secret) => svc.status(input, url, secret));

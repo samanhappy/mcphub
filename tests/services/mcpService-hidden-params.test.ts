@@ -10,12 +10,14 @@ const mockLogToolCall = jest.fn().mockResolvedValue(undefined);
 const mockCallTool = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
 const mockFindServerById = jest.fn(async (_name: string): Promise<any> => undefined);
 const mockSaveEmbeddings = jest.fn(async (..._args: any[]) => undefined);
+const mockPlan = jest.fn(async (_input: unknown) => ({ decision: 'pending', requestId: 'sample' }));
 const mockAuthorizePrivilegedTool = jest.fn(
   async (_invocation: unknown): Promise<string> => 'approval-test',
 );
 
 jest.mock('../../src/services/privilegedApprovalService.js', () => ({
   ...jest.requireActual<Record<string, unknown>>('../../src/services/privilegedApprovalService.js'),
+  planApproval: (input: unknown) => mockPlan(input),
   authorizePrivilegedTool: (invocation: unknown) => mockAuthorizePrivilegedTool(invocation),
 }));
 
@@ -176,6 +178,49 @@ describe('hidden tool parameters', () => {
     mockFindServerById.mockResolvedValue(undefined);
   });
 
+  it('resolves pre-requests without dispatching, hiding configured parameters and refusing unknown targets', async () => {
+    const previous = process.env.MCPHUB_APPROVAL_WEBHOOK_URL;
+    process.env.MCPHUB_APPROVAL_WEBHOOK_URL = 'https://example.test';
+    try {
+      mcpService.setServerInfosForTest([
+        firecrawl({ scrape: { enabled: true, tags: ['privileged'], hiddenParams: ['profile'] } }),
+      ]);
+      const listed = await mcpService.handleListToolsRequest({}, {});
+      expect(listed.tools.map((t) => t.name)).toEqual(
+        expect.arrayContaining(['mcphub_request_access', 'mcphub_request_status']),
+      );
+      const result = await mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'mcphub_request_access',
+            arguments: {
+              reason: 'Check site',
+              items: [
+                { tool: 'firecrawl-scrape', arguments: { url: 'u', profile: 'x' } },
+                { tool: 'missing' },
+              ],
+            },
+          },
+        },
+        {},
+      );
+      expect(JSON.stringify(result)).toContain('pending');
+      expect(JSON.stringify(result)).toContain('unavailable');
+      expect(mockPlan).toHaveBeenCalledTimes(1);
+      expect(mockPlan).toHaveBeenCalledWith(
+        expect.objectContaining({
+          server: 'firecrawl',
+          tool: 'scrape',
+          mode: 'exact',
+          arguments: { url: 'u' },
+        }),
+      );
+      expect(mockCallTool).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.MCPHUB_APPROVAL_WEBHOOK_URL;
+      else process.env.MCPHUB_APPROVAL_WEBHOOK_URL = previous;
+    }
+  });
   it('drops hidden arguments before the upstream call, never a required one', async () => {
     // `url` is listed too: required parameters are never hidden
     const tools = { scrape: { enabled: true, hiddenParams: ['alexandria', 'profile', 'url'] } };

@@ -50,7 +50,9 @@ import { getToolPolicy } from './toolPolicyService.js';
 import { resolveAuthorizationSubject } from './authorization/index.js';
 import {
   authorizePrivilegedTool,
-  requiresToolApproval,
+  approvalMode,
+  planApproval,
+  approvalStatus,
   ToolApprovalError,
 } from './privilegedApprovalService.js';
 import { setMetricsServer } from './metricsService.js';
@@ -560,7 +562,54 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     );
   };
 
+  const approvalTools: Tool[] = [
+    {
+      name: 'mcphub_request_access',
+      description:
+        'Pre-request privileged tools on this route without executing them. Use listed tool names, exact arguments and a brief job description. Requests batch across routes for your dedicated key. Check mcphub_request_status before calling.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          reason: { type: 'string', minLength: 1, maxLength: 240 },
+          items: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 20,
+            items: {
+              type: 'object',
+              properties: { tool: { type: 'string' }, arguments: { type: 'object' } },
+              required: ['tool'],
+            },
+          },
+        },
+        required: ['items', 'reason'],
+      },
+    },
+    {
+      name: 'mcphub_request_status',
+      description:
+        'Check approval receipt IDs for this dedicated key. Does not execute or consume approvals.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          requestIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20 },
+        },
+        required: ['requestIds'],
+      },
+    },
+  ];
+  const batchEnabled = () => Boolean(process.env.MCPHUB_APPROVAL_WEBHOOK_URL);
+  const managementName = (name: string) => approvalTools.some((t) => t.name === name);
   const handleListToolsRequestImpl = async (_: any, extra: any) => {
+    const result = await listRouteTools(_, extra);
+    if (!batchEnabled()) return result;
+    return {
+      ...result,
+      tools: [...result.tools.filter((t) => !managementName(t.name)), ...approvalTools],
+    };
+  };
+
+  const listRouteTools = async (_: any, extra: any) => {
     const sessionId = extra.sessionId || '';
     const group = getMcpRequestGroup(extra);
     logger.log(`Handling ListToolsRequest for group: ${group}`);
@@ -801,12 +850,14 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     // The stock policy has already authorized the resolved target. The approval
     // decision attaches to this invocation and never grants access by itself.
     const approvalFor = (info: ServerInfo, tool: Tool, toolName: string) => {
-      if (!requiresToolApproval(getServerToolConfig(info, tool)?.tags)) return undefined;
+      const mode = approvalMode(getServerToolConfig(info, tool)?.tags);
+      if (!mode) return undefined;
       approvalRequired = true;
       return async (args: unknown, dispatchContext?: unknown) => {
         try {
           if (containsStagingRef(args)) throw new ToolApprovalError('unavailable');
           const id = await authorizePrivilegedTool({
+            mode,
             subject: resolveAuthorizationSubject(),
             server: info.name,
             serverId: policyAudit?.serverId,
@@ -859,6 +910,98 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     try {
       appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
 
+      const lookupGroup = getGroupLookupName(group);
+      // Explicit routes share name resolution and group filtering regardless of
+      // Apps support; keep legacy raw aggregate calls compatible.
+      const singleServerAppsRoute = !getGroupLookupName(group) && !!appsRouteContext.serverInfo;
+      const resolveRegularTool = async (name: string = request.params.name) => {
+        const resolvedGroupTool =
+          !singleServerAppsRoute && lookupGroup
+            ? await resolveToolInGroup(group, name, appsRouteContext)
+            : undefined;
+        const resolvedServerInfo = singleServerAppsRoute
+          ? appsRouteContext.serverInfo
+          : (resolvedGroupTool?.serverInfo ?? (lookupGroup ? undefined : getServerByTool(name)));
+        const resolvedRouteToolName = resolvedGroupTool?.toolName ?? name;
+        const resolvedTool =
+          resolvedGroupTool?.tool ??
+          (resolvedServerInfo
+            ? findToolOnServer(resolvedServerInfo, resolvedRouteToolName, singleServerAppsRoute)
+            : undefined);
+        return {
+          serverInfo: resolvedServerInfo,
+          routeToolName: resolvedRouteToolName,
+          tool: resolvedTool,
+        };
+      };
+
+      if (batchEnabled() && managementName(request.params.name)) {
+        approvalRequired = true;
+        const status = request.params.name === 'mcphub_request_status';
+        const input = request.params.arguments;
+        const items = status ? input?.requestIds : input?.items;
+        if (
+          !Array.isArray(items) ||
+          !items.length ||
+          items.length > 20 ||
+          (!status &&
+            (typeof input.reason !== 'string' || !input.reason.trim() || input.reason.length > 240))
+        )
+          throw new Error('Expected 1–20 items and a job reason for new requests');
+        const subject = resolveAuthorizationSubject();
+        const results = [];
+        for (const item of items) {
+          try {
+            if (status) {
+              if (typeof item !== 'string') throw new Error('Invalid receipt');
+              results.push(await approvalStatus({ subject, receipt: item }));
+              continue;
+            }
+            const args = item?.arguments ?? {};
+            if (
+              typeof item?.tool !== 'string' ||
+              managementName(item.tool) ||
+              typeof args !== 'object' ||
+              Array.isArray(args) ||
+              containsStagingRef(args)
+            )
+              throw new Error('Invalid plan');
+            const { serverInfo: info, tool } = await resolveRegularTool(item.tool);
+            if (!info || !tool) throw new Error('Unavailable');
+            assertToolAvailableForRoute(tool, appsRouteContext);
+            const name = normalizeToolNameForServer(info.name, tool.name);
+            const policy = await getToolPolicy(group, extra?.policyGroupId);
+            const decision =
+              typeof policy.authorizeAsync === 'function'
+                ? await policy.authorizeAsync(info.name, name, false, 'tool.invoke')
+                : policy.authorize(info.name, name);
+            if (decision.decision === 'deny') throw new Error('Unavailable');
+            const mode = approvalMode(getServerToolConfig(info, tool)?.tags);
+            if (!mode) {
+              results.push({ tool: item.tool, decision: 'not_required' });
+              continue;
+            }
+            const response = await planApproval({
+              subject,
+              mode,
+              reason: input.reason,
+              server: info.name,
+              serverConfig: info.config,
+              serverId: policy.serverId(info.name),
+              tool: name,
+              route: group,
+              groupId: policy.groupId,
+              arguments: withoutHiddenArguments(info, name, args),
+            });
+            results.push({ tool: item.tool, mode, ...response });
+          } catch (error) {
+            results.push({
+              decision: error instanceof ToolApprovalError ? error.status : 'unavailable',
+            });
+          }
+        }
+        return { content: [{ type: 'text' as const, text: JSON.stringify(results) }] };
+      }
       const lookupRoute = getGroupLookupName(group);
       // Direct routes own their listed raw names, even when a tool is disabled.
       const upstreamOwnsMetaName =
@@ -1474,32 +1617,6 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
 
       // Regular tool handling
-      const lookupGroup = getGroupLookupName(group);
-      // Explicit routes share name resolution and group filtering regardless of
-      // Apps support; keep legacy raw aggregate calls compatible.
-      const singleServerAppsRoute = !getGroupLookupName(group) && !!appsRouteContext.serverInfo;
-      const resolveRegularTool = async () => {
-        const resolvedGroupTool =
-          !singleServerAppsRoute && lookupGroup
-            ? await resolveToolInGroup(group, request.params.name, appsRouteContext)
-            : undefined;
-        const resolvedServerInfo = singleServerAppsRoute
-          ? appsRouteContext.serverInfo
-          : (resolvedGroupTool?.serverInfo ??
-            (lookupGroup ? undefined : getServerByTool(request.params.name)));
-        const resolvedRouteToolName = resolvedGroupTool?.toolName ?? request.params.name;
-        const resolvedTool =
-          resolvedGroupTool?.tool ??
-          (resolvedServerInfo
-            ? findToolOnServer(resolvedServerInfo, resolvedRouteToolName, singleServerAppsRoute)
-            : undefined);
-        return {
-          serverInfo: resolvedServerInfo,
-          routeToolName: resolvedRouteToolName,
-          tool: resolvedTool,
-        };
-      };
-
       let { serverInfo, routeToolName, tool } = await resolveRegularTool();
       if (!serverInfo || !tool) {
         const candidate = await findOnDemandDiscoveryCandidate({
