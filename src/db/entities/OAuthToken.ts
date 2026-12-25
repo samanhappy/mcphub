@@ -16,16 +16,26 @@ export class OAuthToken {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // Legacy plaintext column: emptied once the token has been hashed at startup
   @Index()
-  @Column({ name: 'access_token', type: 'varchar', length: 512, unique: true })
-  accessToken: string;
+  @Column({ name: 'access_token', type: 'varchar', length: 512, nullable: true, unique: true })
+  accessToken?: string | null;
+
+  @Index()
+  @Column({ name: 'access_token_hash', type: 'varchar', length: 64, nullable: true, unique: true })
+  accessTokenHash?: string | null;
 
   @Column({ name: 'access_token_expires_at', type: 'timestamp' })
   accessTokenExpiresAt: Date;
 
+  // Legacy plaintext column: emptied once the token has been hashed at startup
   @Index()
   @Column({ name: 'refresh_token', type: 'varchar', length: 512, nullable: true, unique: true })
-  refreshToken?: string;
+  refreshToken?: string | null;
+
+  @Index()
+  @Column({ name: 'refresh_token_hash', type: 'varchar', length: 64, nullable: true, unique: true })
+  refreshTokenHash?: string | null;
 
   @Column({ name: 'refresh_token_expires_at', type: 'timestamp', nullable: true })
   refreshTokenExpiresAt?: Date;

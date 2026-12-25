@@ -417,7 +417,8 @@ export interface UserConfig {
 // OAuth Client for MCPHub's own authorization server
 export interface IOAuthClient {
   clientId: string; // OAuth client ID
-  clientSecret?: string; // OAuth client secret (optional for public clients with PKCE)
+  clientSecret?: string; // Plaintext OAuth client secret (only on creation/legacy unmigrated records)
+  clientSecretHash?: string; // SHA-256 hex digest of clientSecret stored at rest
   name: string; // Human-readable client name
   redirectUris: string[]; // Allowed redirect URIs
   grants: string[]; // Allowed grant types (e.g., ['authorization_code', 'refresh_token'])
@@ -499,9 +500,11 @@ export interface IOAuthAuthorizationCode {
 
 // OAuth Token (for MCPHub's authorization server)
 export interface IOAuthToken {
-  accessToken: string; // Access token
+  accessToken?: string; // Plaintext access token (only on issuance/legacy unmigrated records)
+  accessTokenHash?: string; // SHA-256 hex digest of accessToken stored at rest
   accessTokenExpiresAt: Date; // Access token expiration
-  refreshToken?: string; // Refresh token (optional)
+  refreshToken?: string; // Plaintext refresh token (only on issuance/legacy unmigrated records)
+  refreshTokenHash?: string; // SHA-256 hex digest of refreshToken stored at rest
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID

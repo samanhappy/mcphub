@@ -4,7 +4,13 @@ import {
   smartRoutingPathMiddleware,
   assertSmartRoutingNameAvailable,
 } from './utils/smartRoutingPath.js';
-import { getBearerKeyDao, getGroupDao, getServerDao } from './dao/DaoFactory.js';
+import {
+  getBearerKeyDao,
+  getGroupDao,
+  getOAuthClientDao,
+  getOAuthTokenDao,
+  getServerDao,
+} from './dao/DaoFactory.js';
 import cors, { type CorsOptions } from 'cors';
 import config, { isWebDisabled } from './config/index.js';
 import path from 'path';
@@ -138,6 +144,22 @@ export class AppServer {
       } catch (error) {
         // e.g. read-only settings file: unmigrated keys keep working until it is writable
         logger.warn('Could not hash legacy bearer keys:', error);
+      }
+
+      // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash
+      try {
+        const hashedClients = await getOAuthClientDao().hashLegacySecrets();
+        if (hashedClients > 0) logger.log(`Hashed ${hashedClients} legacy OAuth client secret(s)`);
+      } catch (error) {
+        // e.g. read-only settings file: unmigrated secrets keep working until it is writable
+        logger.warn('Could not hash legacy OAuth client secrets:', error);
+      }
+      try {
+        const hashedTokens = await getOAuthTokenDao().hashLegacyTokens();
+        if (hashedTokens > 0) logger.log(`Hashed ${hashedTokens} legacy OAuth token(s)`);
+      } catch (error) {
+        // e.g. read-only settings file: unmigrated tokens keep working until it is writable
+        logger.warn('Could not hash legacy OAuth tokens:', error);
       }
 
       // Initialize OAuth provider if configured (for proxying upstream MCP OAuth)

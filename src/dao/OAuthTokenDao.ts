@@ -1,6 +1,13 @@
 import { IOAuthToken } from '../types/index.js';
 import { BaseDao } from './base/BaseDao.js';
 import { JsonFileBaseDao } from './base/JsonFileBaseDao.js';
+import {
+  hashOAuthCredential,
+  oauthAccessTokenMatches,
+  oauthRefreshTokenMatches,
+  resolveAccessTokenHash,
+  resolveRefreshTokenHash,
+} from '../utils/oauthCredentialHash.js';
 
 /**
  * OAuth Token DAO interface with OAuth token-specific operations
@@ -37,9 +44,20 @@ export interface OAuthTokenDao extends BaseDao<IOAuthToken, string> {
   revokeUserTokens(username: string): Promise<number>;
 
   /**
+   * Revoke all tokens for a specific user and client
+   */
+  revokeUserClientTokens(username: string, clientId: string): Promise<number>;
+
+  /**
    * Revoke all tokens for a client
    */
   revokeClientTokens(clientId: string): Promise<number>;
+
+  /**
+   * Replace any raw tokens still stored with their SHA-256 hashes.
+   * Returns the number of tokens migrated.
+   */
+  hashLegacyTokens(): Promise<number>;
 
   /**
    * Clean up expired tokens
@@ -80,7 +98,7 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
   }
 
   protected getEntityId(token: IOAuthToken): string {
-    return token.accessToken;
+    return token.accessTokenHash || token.accessToken || '';
   }
 
   protected createEntity(_data: Omit<IOAuthToken, 'accessToken'>): IOAuthToken {
@@ -88,11 +106,21 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
   }
 
   protected updateEntity(existing: IOAuthToken, updates: Partial<IOAuthToken>): IOAuthToken {
-    return {
+    const {
+      accessToken: _rawAccess,
+      accessTokenHash: _accessHash,
+      refreshToken,
+      ...rest
+    } = updates;
+    const updated: IOAuthToken = {
       ...existing,
-      ...updates,
-      accessToken: existing.accessToken, // accessToken should not be updated
+      ...rest,
     };
+    if (refreshToken) {
+      updated.refreshTokenHash = hashOAuthCredential(refreshToken);
+      delete updated.refreshToken;
+    }
+    return updated;
   }
 
   async findAll(): Promise<IOAuthToken[]> {
@@ -105,12 +133,12 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
   async findByAccessToken(accessToken: string): Promise<IOAuthToken | null> {
     const tokens = await this.getAll();
-    return tokens.find((token) => token.accessToken === accessToken) || null;
+    return tokens.find((token) => oauthAccessTokenMatches(token, accessToken)) || null;
   }
 
   async findByRefreshToken(refreshToken: string): Promise<IOAuthToken | null> {
     const tokens = await this.getAll();
-    return tokens.find((token) => token.refreshToken === refreshToken) || null;
+    return tokens.find((token) => oauthRefreshTokenMatches(token, refreshToken)) || null;
   }
 
   async findByClientId(clientId: string): Promise<IOAuthToken[]> {
@@ -125,33 +153,45 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
   async create(data: IOAuthToken): Promise<IOAuthToken> {
     const tokens = await this.getAll();
+    const { accessToken, refreshToken, ...rest } = data;
+    const accessTokenHash = resolveAccessTokenHash(data);
+    const refreshTokenHash = resolveRefreshTokenHash(data);
 
     // Remove any existing tokens with the same access token or refresh token
-    const filteredTokens = tokens.filter(
-      (t) => t.accessToken !== data.accessToken && t.refreshToken !== data.refreshToken,
-    );
+    const filteredTokens = tokens.filter((t) => {
+      const existingAccessHash = resolveAccessTokenHash(t);
+      const existingRefreshHash = resolveRefreshTokenHash(t);
+      if (accessTokenHash && existingAccessHash === accessTokenHash) return false;
+      if (refreshTokenHash && existingRefreshHash === refreshTokenHash) return false;
+      return true;
+    });
 
-    const newToken: IOAuthToken = {
-      ...data,
+    const storedToken: IOAuthToken = {
+      ...rest,
+      ...(accessTokenHash ? { accessTokenHash } : {}),
+      ...(refreshTokenHash ? { refreshTokenHash } : {}),
     };
 
-    filteredTokens.push(newToken);
+    filteredTokens.push(storedToken);
     await this.saveAll(filteredTokens);
 
-    return newToken;
+    // Return plaintext values once to the caller so issuance responses work.
+    return {
+      ...storedToken,
+      ...(accessToken ? { accessToken } : {}),
+      ...(refreshToken ? { refreshToken } : {}),
+    };
   }
 
   async update(accessToken: string, updates: Partial<IOAuthToken>): Promise<IOAuthToken | null> {
     const tokens = await this.getAll();
-    const index = tokens.findIndex((token) => token.accessToken === accessToken);
+    const index = tokens.findIndex((token) => oauthAccessTokenMatches(token, accessToken));
 
     if (index === -1) {
       return null;
     }
 
-    // Don't allow accessToken changes
-    const { accessToken: _, ...allowedUpdates } = updates;
-    const updatedToken = this.updateEntity(tokens[index], allowedUpdates);
+    const updatedToken = this.updateEntity(tokens[index], updates);
     tokens[index] = updatedToken;
 
     await this.saveAll(tokens);
@@ -160,7 +200,7 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
   async delete(accessToken: string): Promise<boolean> {
     const tokens = await this.getAll();
-    const index = tokens.findIndex((token) => token.accessToken === accessToken);
+    const index = tokens.findIndex((token) => oauthAccessTokenMatches(token, accessToken));
     if (index === -1) {
       return false;
     }
@@ -182,15 +222,23 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
   async revokeToken(token: string): Promise<boolean> {
     const tokens = await this.getAll();
-    const tokenData = tokens.find((t) => t.accessToken === token || t.refreshToken === token);
+    const index = tokens.findIndex(
+      (t) => oauthAccessTokenMatches(t, token) || oauthRefreshTokenMatches(t, token),
+    );
 
-    if (!tokenData) {
+    if (index === -1) {
       return false;
     }
 
-    const filteredTokens = tokens.filter(
-      (t) => t.accessToken !== tokenData.accessToken && t.refreshToken !== tokenData.refreshToken,
-    );
+    const target = tokens[index];
+    const targetAccessHash = resolveAccessTokenHash(target);
+    const targetRefreshHash = resolveRefreshTokenHash(target);
+    const filteredTokens = tokens.filter((t, i) => {
+      if (i === index) return false;
+      if (targetAccessHash && resolveAccessTokenHash(t) === targetAccessHash) return false;
+      if (targetRefreshHash && resolveRefreshTokenHash(t) === targetRefreshHash) return false;
+      return true;
+    });
 
     await this.saveAll(filteredTokens);
     return true;
@@ -205,6 +253,18 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
     return userTokens.length;
   }
 
+  async revokeUserClientTokens(username: string, clientId: string): Promise<number> {
+    const tokens = await this.getAll();
+    const remainingTokens = tokens.filter(
+      (token) => token.username !== username || token.clientId !== clientId,
+    );
+    const deletedCount = tokens.length - remainingTokens.length;
+    if (deletedCount > 0) {
+      await this.saveAll(remainingTokens);
+    }
+    return deletedCount;
+  }
+
   async revokeClientTokens(clientId: string): Promise<number> {
     const tokens = await this.getAll();
     const clientTokens = tokens.filter((token) => token.clientId === clientId);
@@ -212,6 +272,29 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
     await this.saveAll(remainingTokens);
     return clientTokens.length;
+  }
+
+  async hashLegacyTokens(): Promise<number> {
+    const tokens = await this.getAll();
+    let count = 0;
+    for (const token of tokens) {
+      if (token.accessToken || token.refreshToken) {
+        if (token.accessToken) {
+          token.accessTokenHash = token.accessTokenHash ?? hashOAuthCredential(token.accessToken);
+          delete token.accessToken;
+        }
+        if (token.refreshToken) {
+          token.refreshTokenHash =
+            token.refreshTokenHash ?? hashOAuthCredential(token.refreshToken);
+          delete token.refreshToken;
+        }
+        count++;
+      }
+    }
+    if (count > 0) {
+      await this.saveAll(tokens);
+    }
+    return count;
   }
 
   async cleanupExpired(): Promise<number> {
@@ -224,7 +307,11 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
         return true;
       }
       // Or if refresh token exists and is still valid
-      if (token.refreshToken && token.refreshTokenExpiresAt && token.refreshTokenExpiresAt > now) {
+      if (
+        (token.refreshTokenHash || token.refreshToken) &&
+        token.refreshTokenExpiresAt &&
+        token.refreshTokenExpiresAt > now
+      ) {
         return true;
       }
       return false;

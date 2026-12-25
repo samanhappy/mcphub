@@ -18,8 +18,12 @@ export class OAuthClient {
   @Column({ name: 'client_id', type: 'varchar', length: 255, unique: true })
   clientId: string;
 
+  // Legacy plaintext column: emptied once the secret has been hashed at startup
   @Column({ name: 'client_secret', type: 'varchar', length: 255, nullable: true })
-  clientSecret?: string;
+  clientSecret?: string | null;
+
+  @Column({ name: 'client_secret_hash', type: 'varchar', length: 64, nullable: true })
+  clientSecretHash?: string | null;
 
   @Column({ type: 'varchar', length: 255 })
   name: string;
