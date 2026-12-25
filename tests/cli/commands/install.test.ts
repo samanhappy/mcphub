@@ -310,6 +310,132 @@ describe('install command', () => {
     });
   });
 
+  describe('placeholders of a server with a command', () => {
+    const reference = (name: string) => '${' + name + '}';
+    const env = { API_KEY: reference('API_KEY'), TOKEN: reference('api-token'), MODE: 'stdio' };
+    const args = ['--dir=' + reference('DIR') + ':' + reference('DIR'), reference('API_KEY'), '$X'];
+    const toFile = ['--to', 'file', '--out', '/tmp/c.json'];
+    const given = ['--env', 'API_KEY=k$&', '--env', 'api-token=t', '--env', 'DIR=/d'];
+
+    const installServer = async (
+      more: string[],
+      snippet: Record<string, unknown> = { args, env },
+      line = jest.fn(),
+    ) => {
+      const declared = { DIR: { required: true }, API_KEY: { required: true, example: 'abc' } };
+      const { client: sourceClient } = makeClient(() => ({
+        body: {
+          success: true,
+          data: {
+            name: 'srv',
+            installationType: 'npm',
+            availableTypes: ['npm'],
+            mcpServers: { srv: { command: 'npx', ...snippet } },
+            arguments: snippet.env ? declared : {},
+          },
+        },
+      }));
+      const { client: destClient, calls } = makeClient(() => ({ body: { success: true } }));
+      const writeFileSync = jest.fn();
+      const fakeFs = { existsSync: () => false, writeFileSync, renameSync: jest.fn() } as any;
+      const stderr = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
+      const stdout = jest.spyOn(process.stdout, 'write').mockReturnValue(true);
+      try {
+        await install.run(
+          ['srv', ...more],
+          {},
+          { sourceClient, destClient, fs: fakeFs, prompts: { line } },
+        );
+        const written = more.includes('--dry-run')
+          ? stdout.mock.calls.join('')
+          : writeFileSync.mock.calls[0]?.[1];
+        return {
+          warnings: stderr.mock.calls.join(''),
+          entry: written ? JSON.parse(written).mcpServers.srv : calls[0].body.config,
+        };
+      } finally {
+        stderr.mockRestore();
+        stdout.mockRestore();
+      }
+    };
+
+    it.each([
+      ['file', toFile],
+      ['dry run', ['--dry-run']],
+    ])('--env fills them in the arguments and the env (%s)', async (_label, more) => {
+      const { warnings, entry } = await installServer([...more, ...given], {
+        args: [...args, reference('TOKEN')],
+        env,
+      });
+      expect(warnings).toBe('');
+      expect(entry).toEqual({
+        command: 'npx',
+        args: ['--dir=/d:/d', 'k$&', '$X', 't'],
+        env: { API_KEY: 'k$&', TOKEN: 't', MODE: 'stdio', 'api-token': 't', DIR: '/d' },
+      });
+    });
+
+    it('leaves them to a hub, which fills them from the env of the server', async () => {
+      const { warnings, entry } = await installServer(given);
+      expect(warnings).toBe('');
+      expect(entry.args).toEqual(args);
+      expect(entry.env).toEqual({ ...env, API_KEY: 'k$&', 'api-token': 't', DIR: '/d' });
+    });
+
+    it('names an argument that a hub leaves empty: its env value is a reference too', async () => {
+      const { warnings } = await installServer(given, { args: [reference('TOKEN')], env });
+      expect(warnings).toContain('Placeholders without a value: TOKEN. ');
+    });
+
+    it.each([
+      ['hub', []],
+      ['file', toFile],
+      ['dry run', ['--dry-run']],
+    ])('keeps and names the ones without a value (%s)', async (_label, more) => {
+      const { warnings, entry } = await installServer(more, { args: ['-y', ...args] });
+      expect(warnings).toContain('Placeholders without a value: DIR, API_KEY. ');
+      expect(entry.args).toEqual(['-y', ...args]);
+    });
+
+    it('names them after the questions, and an empty value is no value', async () => {
+      const line = jest.fn().mockResolvedValue('/d' + reference('MODE'));
+      const { warnings, entry } = await installServer(
+        [...toFile, '--env', 'api-token='],
+        { args, env },
+        line,
+      );
+      expect(line).toHaveBeenCalledTimes(1);
+      expect(warnings).toContain('Placeholders without a value: API_KEY, api-token. ');
+      expect(entry.args[0]).toBe('--dir=/d${MODE}:/d${MODE}');
+    });
+
+    it.each(['API_KEY', 'HUB_KEY'])('keeps a reference to %s that --env gives', async (name) => {
+      const { warnings, entry } = await installServer(
+        [...toFile, '--env', `API_KEY=${reference(name)}`],
+        { args: [reference('API_KEY')], env: { DIR: '/d', API_KEY: env.API_KEY } },
+      );
+      expect(warnings).toBe('');
+      expect(entry.args).toEqual([reference(name)]);
+      expect(entry.env.API_KEY).toBe(reference(name));
+    });
+
+    it('names the values that refer to another reference', async () => {
+      const chain = { FIRST: reference('SECOND'), SECOND: reference('SECOND') + '/x' };
+      const { warnings, entry } = await installServer(
+        [...toFile, '--env', 'DIR=/d', '--env', 'API_KEY=k'],
+        { env: chain },
+      );
+      expect(warnings).toContain('Placeholders without a value: SECOND. ');
+      expect(entry.env).toEqual({ ...chain, DIR: '/d', API_KEY: 'k' });
+    });
+
+    it('passes on arguments that are not strings', async () => {
+      const { warnings, entry } = await installServer(toFile, { args: ['--port', 8080] });
+      expect(warnings).toBe('');
+      expect(entry.args).toEqual(['--port', 8080]);
+    });
+  });
+
   it('--yes with missing required env throws with actionable message', async () => {
     const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
     await expect(
