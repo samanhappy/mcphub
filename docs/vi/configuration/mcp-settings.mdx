@@ -121,7 +121,7 @@ Một mục máy chủ có dạng `"<server-name>": ServerConfig`. Các trườn
 Với đặc tả công khai và API được bảo vệ, hãy chọn **Không có** trong **Xác thực & Bảo mật → Tải tài liệu đặc tả**. Cách này bỏ qua thông tin xác thực API và header tĩnh khi tải xuống. Chọn **Dùng xác thực của API** để dùng chung thông tin xác thực của API, hoặc chọn một loại xác thực để đặt thông tin xác thực riêng cho tài liệu. Các `$ref` bên ngoài được tải mà không có thông tin xác thực và việc chuyển hướng bị tắt. Với tài liệu có `$ref` bên ngoài được bảo vệ, hãy dùng `openapi.schema` để nhúng nội tuyến tài liệu.
 </Note>
 
-Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`.
+Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`. Mảng theo kiểu `pipeDelimited` hoặc `spaceDelimited` cũng được nối thành một giá trị, trừ khi `explode` là `true`: `color=red%7Cblue` hoặc `color=red%20blue`.
 
 #### OAuth cá nhân cho OpenAPI
 

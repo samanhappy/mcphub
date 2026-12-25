@@ -44,6 +44,8 @@ const LegacyMarket: React.FC = () => {
   const {
     servers: localServers,
     allServers: allLocalServers,
+    totalCatalogCount: localTotalCatalogCount,
+    categoryCounts: localCategoryCounts,
     categories: localCategories,
     loading: localLoading,
     error: localError,
@@ -285,10 +287,14 @@ const LegacyMarket: React.FC = () => {
       <div className={isLocalTab ? 'grid gap-5 lg:grid-cols-[180px_minmax(0,1fr)]' : ''}>
         {isLocalTab && (
           <MarketCategories
-            categories={categories.map((name) => ({ slug: name, name }))}
+            categories={categories.map((name) => ({
+              slug: name,
+              name,
+              count: localCategoryCounts[name],
+            }))}
             selected={selectedCategory}
             onSelect={filterLocalByCategory}
-            total={allLocalServers.length}
+            total={localTotalCatalogCount}
           />
         )}
         <div className="min-w-0">

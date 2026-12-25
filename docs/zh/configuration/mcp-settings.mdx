@@ -116,7 +116,7 @@ MCPHub 使用几个配置文件：
 如果规范文档公开但 API 需要认证，请在 **认证与安全 → 规范文档下载** 中选择 **无**。下载时会跳过 API 凭据和静态请求头。选择 **沿用 API 认证** 可共用 API 凭据，也可选择其他认证类型为文档单独配置凭据。外部 `$ref` 的获取不带凭据，且下载禁用重定向。若文档引用了需要认证的外部 `$ref`，请使用 `openapi.schema` 内联文档。
 </Note>
 
-对于采用 `form` 样式的查询参数 `color`，MCPHub 默认将 `["red", "blue"]` 发送为 `color=red&color=blue`。如果 OpenAPI 文档为该参数设置了 `explode: false`，MCPHub 会发送 `color=red,blue`。元素内部的逗号会编码为 `%2C`。
+对于采用 `form` 样式的查询参数 `color`，MCPHub 默认将 `["red", "blue"]` 发送为 `color=red&color=blue`。如果 OpenAPI 文档为该参数设置了 `explode: false`，MCPHub 会发送 `color=red,blue`。元素内部的逗号会编码为 `%2C`。对于采用 `pipeDelimited` 或 `spaceDelimited` 样式的数组，除非 `explode` 为 `true`，否则同样会合并为一个值：`color=red%7Cblue` 或 `color=red%20blue`。
 
 #### OpenAPI 个人 OAuth
 

@@ -13,6 +13,8 @@ export const useMarketData = (externalServersPerPage?: number) => {
   const { t } = useTranslation();
   const [servers, setServers] = useState<MarketServer[]>([]);
   const [allServers, setAllServers] = useState<MarketServer[]>([]);
+  const [totalCatalogCount, setTotalCatalogCount] = useState<number | undefined>(undefined);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [categories, setCategories] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -61,6 +63,16 @@ export const useMarketData = (externalServersPerPage?: number) => {
 
       if (data && data.success && Array.isArray(data.data)) {
         setAllServers(data.data);
+        setTotalCatalogCount(data.data.length);
+        const counts: Record<string, number> = {};
+        for (const server of data.data) {
+          if (Array.isArray(server.categories)) {
+            for (const category of new Set(server.categories)) {
+              counts[category] = (counts[category] || 0) + 1;
+            }
+          }
+        }
+        setCategoryCounts(counts);
         setCurrentPage(1);
         // Apply pagination to the fetched data
         applyPagination(data.data, 1);
@@ -354,6 +366,8 @@ export const useMarketData = (externalServersPerPage?: number) => {
   return {
     servers,
     allServers,
+    totalCatalogCount,
+    categoryCounts,
     categories,
     tags,
     selectedCategory,
