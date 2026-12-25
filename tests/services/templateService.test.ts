@@ -56,6 +56,80 @@ describe('templateService', () => {
     expect(mockCreateGroup).not.toHaveBeenCalled();
   });
 
+  it('round-trips group instructions and how a group exposes its servers', async () => {
+    const servers = [
+      {
+        name: 'server1',
+        alias: 'docs',
+        tools: ['search', 'fetch'],
+        prompts: 'all',
+        resources: 'all',
+        pinnedTools: ['search'],
+      },
+      {
+        name: 'server2',
+        preserveToolNames: true,
+        tools: 'all',
+        prompts: 'all',
+        resources: 'all',
+      },
+    ];
+    mockServerDao.findAll.mockResolvedValue([
+      { name: 'server1', command: 'npx', args: ['-y', 'one'] },
+      { name: 'server2', command: 'npx', args: ['-y', 'two'] },
+    ]);
+    mockGroupDao.findAll.mockResolvedValue([
+      { id: 'g1', name: 'Team', instructions: 'Search before you fetch.', servers },
+    ]);
+    mockGroupDao.findByName.mockResolvedValue(null);
+    mockCreateGroup.mockResolvedValue({ id: 'new', name: 'Team' });
+
+    const template = await exportTemplate({ name: 'Exposure' });
+    expect(template.groups).toEqual([
+      { name: 'Team', instructions: 'Search before you fetch.', servers },
+    ]);
+
+    mockServerDao.findAll.mockResolvedValue([]);
+    const result = await importTemplate(JSON.parse(JSON.stringify(template)), 'admin');
+    expect(result.groupsCreated).toBe(1);
+    expect(mockCreateGroup).toHaveBeenCalledWith('Team', undefined, servers, 'admin', {
+      instructions: 'Search before you fetch.',
+    });
+  });
+
+  it('omits unset group instructions and server exposure settings from templates', async () => {
+    mockServerDao.findAll.mockResolvedValue([{ name: 'server1', command: 'npx' }]);
+    mockGroupDao.findAll.mockResolvedValue([
+      {
+        id: 'g1',
+        name: 'Team',
+        instructions: '',
+        servers: [{ name: 'server1', alias: '', preserveToolNames: false, pinnedTools: [] }],
+      },
+    ]);
+
+    const [group] = (await exportTemplate({ name: 'Defaults' })).groups;
+    expect(Object.keys(group)).not.toContain('instructions');
+    expect(Object.keys(group.servers[0])).toEqual(['name', 'tools', 'prompts', 'resources']);
+  });
+
+  it('rejects templates with non-string group instructions', async () => {
+    mockServerDao.findAll.mockResolvedValue([]);
+    mockGroupDao.findByName.mockResolvedValue(null);
+
+    const result = await importTemplate(
+      {
+        version: '1.0',
+        name: 'Instructions',
+        servers: {},
+        groups: [{ name: 'Team', servers: [], instructions: { text: 'no' } }],
+      },
+      'admin',
+    );
+    expect(result.success).toBe(false);
+    expect(mockCreateGroup).not.toHaveBeenCalled();
+  });
+
   it('fails template groups with an empty or non-string name and trims valid ones', async () => {
     mockServerDao.findAll.mockResolvedValue([]);
     mockGroupDao.findByName.mockResolvedValue(null);
