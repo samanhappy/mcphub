@@ -814,6 +814,104 @@ describe('templateService', () => {
       expect(imported.staging).toEqual({ adapter: 'ssh' });
     });
 
+    it('keeps per-user credential slots on template export and import', async () => {
+      const servers = [
+        {
+          name: 'args-slot',
+          type: 'stdio',
+          command: 'npx',
+          args: ['-y', 'example-mcp', '--token', '{{args.token}}'],
+          credentialTemplate: [{ target: 'args', name: 'token', label: 'Example token' }],
+        },
+        {
+          name: 'url-slot',
+          type: 'streamable-http',
+          url: 'https://{{url.region}}.example.com/mcp',
+          credentialTemplate: [
+            { target: 'url', name: 'region', allowed: ['eu', 'us'] },
+            { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+          ],
+        },
+        { name: 'no-slots', command: 'npx', credentialTemplate: [] },
+      ];
+      mockServerDao.findAll.mockResolvedValue(servers);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'Group', servers: servers.map(({ name }) => ({ name, tools: 'all' })) },
+      ]);
+
+      const template = await exportTemplate({ name: 'Test' });
+
+      expect(template.servers['args-slot'].credentialTemplate).toEqual(
+        servers[0].credentialTemplate,
+      );
+      expect(template.servers['url-slot'].credentialTemplate).toEqual(
+        servers[1].credentialTemplate,
+      );
+      expect(template.servers['no-slots']).not.toHaveProperty('credentialTemplate');
+
+      mockServerDao.findAll.mockResolvedValue([]);
+      mockGroupDao.findByName.mockResolvedValue(null);
+      mockAddServer.mockResolvedValue({ success: true });
+      mockCreateGroup.mockResolvedValue({ id: 'new', name: 'Group' });
+
+      const result = await importTemplate(template, 'admin');
+
+      expect(result.serversCreated).toBe(3);
+      expect(mockAddServer).toHaveBeenCalledWith(
+        'args-slot',
+        expect.objectContaining({ credentialTemplate: servers[0].credentialTemplate }),
+      );
+      expect(mockAddServer).toHaveBeenCalledWith(
+        'url-slot',
+        expect.objectContaining({ credentialTemplate: servers[1].credentialTemplate }),
+      );
+    });
+
+    it('keeps session, on-demand and OAuth revocation settings in exported templates', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        {
+          name: 'stdio-server',
+          command: 'npx',
+          perSessionClient: true,
+          startOnDemand: true,
+          idleTimeoutMs: 60000,
+        },
+        {
+          name: 'openapi-server',
+          type: 'openapi',
+          openapi: { url: 'https://api.example.com/openapi.json', cookieSession: true },
+        },
+        {
+          name: 'oauth-server',
+          url: 'https://mcp.example.com/mcp',
+          oauth: {
+            clientId: 'client',
+            redirectUri: 'https://hub.example.com/oauth/callback',
+            revocationEndpoint: 'https://auth.example.com/revoke',
+          },
+        },
+        { name: 'plain', command: 'node' },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'Group', servers: ['stdio-server', 'openapi-server', 'oauth-server', 'plain'] },
+      ]);
+
+      const { servers } = await exportTemplate({ name: 'Test' });
+
+      expect(servers['stdio-server']).toMatchObject({
+        perSessionClient: true,
+        startOnDemand: true,
+        idleTimeoutMs: 60000,
+      });
+      expect(servers['openapi-server'].openapi).toMatchObject({ cookieSession: true });
+      // The redirect URI is the address of the exporting hub, so it stays behind.
+      expect(servers['oauth-server'].oauth).toEqual({
+        clientId: 'client',
+        revocationEndpoint: 'https://auth.example.com/revoke',
+      });
+      expect(servers['plain']).toEqual({ command: 'node' });
+    });
+
     it('preserves per-tool tags on template export and import', async () => {
       mockServerDao.findAll.mockResolvedValue([
         {

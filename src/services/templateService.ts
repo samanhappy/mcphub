@@ -144,6 +144,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   if (oauth.resource) sanitized.resource = oauth.resource;
   if (oauth.authorizationEndpoint) sanitized.authorizationEndpoint = oauth.authorizationEndpoint;
   if (oauth.tokenEndpoint) sanitized.tokenEndpoint = oauth.tokenEndpoint;
+  if (oauth.revocationEndpoint) sanitized.revocationEndpoint = oauth.revocationEndpoint;
 
   if (oauth.clientSecret) {
     const { sanitizedValue, placeholder } = sanitizeSecretValue(
@@ -325,6 +326,14 @@ function serverConfigToTemplate(config: ServerConfig): {
   if (config.keepAliveInterval !== undefined) {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
   }
+  if (config.perSessionClient) templateConfig.perSessionClient = true;
+  if (config.startOnDemand) templateConfig.startOnDemand = true;
+  if (config.idleTimeoutMs) templateConfig.idleTimeoutMs = config.idleTimeoutMs;
+  // Slots hold names and labels, never credentials. Without them, importing fails when the
+  // arguments or URL refer to a slot, and other servers stop asking users for their values.
+  if (config.credentialTemplate?.length) {
+    templateConfig.credentialTemplate = structuredClone(config.credentialTemplate);
+  }
 
   if (config.tools) {
     // `fileStaging` names parameters for the staging seam; it does not grant
@@ -383,6 +392,7 @@ function serverConfigToTemplate(config: ServerConfig): {
     if (config.openapi.passthroughHeaders) {
       templateConfig.openapi.passthroughHeaders = [...config.openapi.passthroughHeaders];
     }
+    if (config.openapi.cookieSession) templateConfig.openapi.cookieSession = true;
     if (config.openapi.security) {
       const { sanitized, placeholders } = stripOpenApiSecuritySecrets(config.openapi.security);
       templateConfig.openapi.security = sanitized;
