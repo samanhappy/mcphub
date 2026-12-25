@@ -1218,10 +1218,14 @@ export const handleSearchToolsRequest = async (
               };
             }
           }
+        } else {
+          // The index can keep rows of tools the server no longer has (a per-user
+          // sync never prunes them); describe_tool and call_tool reject those names
+          return null;
         }
       }
 
-      // Fallback to search result if server or tool not found or disabled
+      // Fallback to search result if the server has no tool list or the tool is disabled
       const fallbackToolConfig = findToolConfig(
         effectiveToolsConfig,
         result.serverName,

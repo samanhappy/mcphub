@@ -186,6 +186,46 @@ describe('smartRoutingService search_tools results', () => {
     });
   });
 
+  describe('stale index rows', () => {
+    const useChatTools = (tools: unknown[]) =>
+      initSmartRoutingService(
+        () => [{ name: 'chat', status: 'connected', enabled: true, tools }] as any,
+        jest.fn(async (_serverName, candidates) => candidates),
+        jest.fn(async (_group, _serverName, candidates) => candidates),
+      );
+
+    beforeEach(() => {
+      mockSearchToolsByVector.mockResolvedValue([
+        hit('chat::old_name', 0.9, 0.9),
+        hit('chat::list_messages', 0.62, 0.64),
+      ]);
+    });
+
+    it.each([false, true])(
+      'drops a hit missing from the loaded tool list (progressive disclosure: %s)',
+      async (progressiveDisclosure) => {
+        mockGetSmartRoutingConfig.mockResolvedValue({ progressiveDisclosure });
+        useChatTools(chatTools);
+
+        const payload = await search();
+
+        expect(payload.tools.map((tool: any) => tool.name)).toEqual(['chat::list_messages']);
+        expect(payload.metadata.totalResults).toBe(1);
+      },
+    );
+
+    it('keeps the stored hits while the server has no tool list', async () => {
+      useChatTools([]);
+
+      const payload = await search();
+
+      expect(payload.tools.map((tool: any) => tool.name)).toEqual([
+        'chat::old_name',
+        'chat::list_messages',
+      ]);
+    });
+  });
+
   describe('similarity threshold', () => {
     it('keeps the query heuristic when no threshold is configured', async () => {
       await search('fetch');
