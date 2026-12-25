@@ -971,26 +971,41 @@ const broadcastListChanged = (
   });
 };
 
-const canRouteOwnerAccessMember = (routeInfo: ServerInfo, memberInfo: ServerInfo): boolean => {
-  const owner = routeInfo.owner;
-  if (!owner || owner === 'admin') {
-    return true;
+const resolveRouteOwnerPrincipal = async (
+  owner?: string,
+): Promise<import('./authorizationService.js').RequestPrincipal | null> => {
+  if (!owner) {
+    return null;
   }
-  if (memberInfo.owner === owner || memberInfo.visibility === 'public') {
-    return true;
+  const user = await getUserDao().findByUsername(owner);
+  if (user) {
+    return user as import('./authorizationService.js').RequestPrincipal;
   }
-  if (memberInfo.visibility === 'group' && memberInfo.sharedWithUsers?.includes(owner)) {
-    return true;
-  }
-  return false;
+  // Unknown/deleted owner: fail closed as a non-admin principal with no group memberships.
+  return { username: owner, isAdmin: false, userGroups: [] };
 };
 
-const revalidateAllRouteServers = (): void => {
+const evaluateRouteServerForOwner = async (
+  routeInfo: ServerInfo,
+  inventory: ServerInfo[],
+  extraCheck?: (member: ServerInfo) => boolean,
+): Promise<import('../types/index.js').RouteValidationStatus> => {
+  const ownerPrincipal = await resolveRouteOwnerPrincipal(routeInfo.owner);
+  return evaluateRouteServer(routeInfo, inventory, new Date(), (member) => {
+    if (ownerPrincipal && !authorizationService.can('server.discover', member, ownerPrincipal)) {
+      return false;
+    }
+    if (extraCheck && !extraCheck(member)) {
+      return false;
+    }
+    return true;
+  });
+};
+
+const revalidateAllRouteServers = async (): Promise<void> => {
   for (const info of serverInfos) {
     if (isRouteServerInfo(info) && info.enabled !== false) {
-      evaluateRouteServer(info, serverInfos, new Date(), (member) =>
-        canRouteOwnerAccessMember(info, member),
-      );
+      await evaluateRouteServerForOwner(info, serverInfos);
     }
   }
 };
@@ -1004,8 +1019,9 @@ export const recheckRouteServer = async (
     return null;
   }
 
+  const ownerPrincipal = await resolveRouteOwnerPrincipal(routeInfo.owner);
   const isMemberPermitted = (member: ServerInfo): boolean => {
-    if (!canRouteOwnerAccessMember(routeInfo, member)) {
+    if (ownerPrincipal && !authorizationService.can('server.discover', member, ownerPrincipal)) {
       return false;
     }
     if (principal && !authorizationService.can('server.discover', member, principal)) {
@@ -1056,7 +1072,9 @@ export const recheckRouteServer = async (
 };
 
 export const broadcastToolListChanged = (): void => {
-  revalidateAllRouteServers();
+  void revalidateAllRouteServers().catch((error) => {
+    logger.warn('Failed to revalidate route servers:', summarizeErrorForLogging(error));
+  });
   broadcastListChanged('tool', (server) => server.sendToolListChanged());
 };
 
@@ -4020,7 +4038,7 @@ const initializeClientsForPass = async (
   entriesPublished = true;
   for (const info of displacedStdio) closeServerRuntime(info);
   retainPublishedServerLogs();
-  revalidateAllRouteServers();
+  await revalidateAllRouteServers();
 
   // Populate the tool cache for on-demand stdio servers so their tools are
   // visible to agents, then put them back to sleep. Running here (rather than
@@ -4237,7 +4255,7 @@ export const getServersInfo = async (
     }),
   );
 
-  revalidateAllRouteServers();
+  await revalidateAllRouteServers();
   const infos = presentedInfos
     .filter((info) => requestedServerNames.has(info.name)) // Only include requested servers
     .map(
@@ -5454,9 +5472,7 @@ const { handleListToolsRequestImpl, handleCallToolRequestImpl, resolvePinnedSmar
     dispatchCodeModeToolCall: (request, extra) =>
       handleOriginalToolCallRequest(request, extra, extra?.policyGroupId),
     refreshRouteServer: (routeInfo: ServerInfo) =>
-      evaluateRouteServer(routeInfo, serverInfos, new Date(), (member) =>
-        canRouteOwnerAccessMember(routeInfo, member),
-      ),
+      evaluateRouteServerForOwner(routeInfo, getRequestServers(serverInfos)),
   });
 
 const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromptHandlers({
@@ -5888,7 +5904,9 @@ const withModernLists =
         .sort((a, b) => b.prefix.length - a.prefix.length);
       if (targets.length) selected = [targets[0].info];
     }
-    const scoped = createRequestServerProjection(serverInfos);
+    const scoped = createRequestServerProjection(
+      getRequestServers(serverInfos).map((info) => (isRouteServerInfo(info) ? { ...info } : info)),
+    );
     const requestClients: Client[] = [];
     try {
       await Promise.all(
@@ -6027,11 +6045,44 @@ const withPrincipalServers =
     // A call to a known target must not spawn or keep unrelated personal children alive.
     const selected =
       target && (operation === 'tool' || operation === 'prompt') ? [target] : candidates;
-    const templated = selected.filter((info) => requiresRequestCredentials(info.config));
+    const expandedSelected = [...selected];
+    const selectedNames = new Set(expandedSelected.map((info) => info.name));
+    const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
+    for (const info of selected) {
+      if (!isRouteServerInfo(info) || !info.config?.route) continue;
+      const route = info.config.route;
+      const memberNames = new Set<string>();
+      if (route.primary) memberNames.add(route.primary);
+      if (operation === 'tool') {
+        const rawHeader =
+          extra?.headers?.['x-mcp-route'] ??
+          extra?.headers?.['X-MCP-Route'] ??
+          RequestContextService.getInstance().getHeader('x-mcp-route');
+        const routeKey =
+          (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader)?.trim() || route.defaultRoute;
+        const matchedServer = routeKey ? route.members[routeKey] : undefined;
+        if (matchedServer) memberNames.add(matchedServer);
+      } else {
+        for (const memberName of Object.values(route.members)) {
+          memberNames.add(memberName);
+        }
+      }
+      for (const memberName of memberNames) {
+        if (selectedNames.has(memberName)) continue;
+        const memberInfo = visibleByName.get(memberName);
+        if (memberInfo) {
+          selectedNames.add(memberName);
+          expandedSelected.push(memberInfo);
+        }
+      }
+    }
+    const templated = expandedSelected.filter((info) => requiresRequestCredentials(info.config));
     if (!templated.length) return handler(request, extra);
     const user = UserContextService.getInstance().getCurrentUser() as RequestPrincipal | null;
     const releases: Array<() => void | Promise<void>> = [];
-    const scoped = createRequestServerProjection(serverInfos);
+    const scoped = createRequestServerProjection(
+      getRequestServers(serverInfos).map((info) => (isRouteServerInfo(info) ? { ...info } : info)),
+    );
     const failures = new Map<string, Error>();
     try {
       await Promise.all(
@@ -6408,6 +6459,25 @@ const withToolPolicy = async (
       content: [{ type: 'text', text: `Error: Tool not available: ${requested}` }],
       isError: true,
     };
+  }
+  if (lookup) {
+    const eligibleNames = new Set(eligible.map((info) => info.name));
+    const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
+    for (const info of [...eligible]) {
+      if (!isRouteServerInfo(info) || !info.config?.route) continue;
+      const memberNames = new Set<string>(Object.values(info.config.route.members));
+      if (info.config.route.primary) memberNames.add(info.config.route.primary);
+      for (const memberName of memberNames) {
+        if (eligibleNames.has(memberName)) continue;
+        const memberInfo = visibleByName.get(memberName);
+        if (!memberInfo) continue;
+        const memberDecision = await evaluatePolicy(memberInfo.name, undefined, true, toolAction);
+        if (memberDecision.decision !== 'deny') {
+          eligibleNames.add(memberName);
+          eligible.push(memberInfo);
+        }
+      }
+    }
   }
   return withRequestServers(eligible, () => handler(request, extra));
 };

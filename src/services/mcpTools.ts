@@ -135,7 +135,7 @@ interface ToolRoutingDependencies {
     extra: unknown,
   ): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }>;
   dispatchCodeModeToolCall(request: any, extra: any): Promise<any>;
-  refreshRouteServer?: (routeInfo: ServerInfo) => unknown;
+  refreshRouteServer?: (routeInfo: ServerInfo) => Promise<unknown> | unknown;
 }
 
 const summarizeToolRequestForLogging = (params: any): Record<string, unknown> => ({
@@ -462,7 +462,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     // whenever any included route server's primary is unavailable or inaccessible (#1961).
     for (const serverInfo of filteredServerInfos) {
       if (isRouteServerInfo(serverInfo)) {
-        refreshRouteServer?.(serverInfo);
+        await refreshRouteServer?.(serverInfo);
         const primaryName =
           serverInfo.routeStatus?.primary || serverInfo.config?.route?.primary || 'unknown';
         if (serverInfo.routeStatus?.status !== 'ok') {
@@ -1137,7 +1137,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             );
             for (const candidateRoute of filteredServerInfos) {
               if (isRouteServerInfo(candidateRoute)) {
-                refreshRouteServer?.(candidateRoute);
+                await refreshRouteServer?.(candidateRoute);
                 if (candidateRoute.routeStatus?.status !== 'ok') {
                   const primaryName =
                     candidateRoute.routeStatus?.primary ||
@@ -1167,7 +1167,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         }
 
         if (isRouteServerInfo(targetServerInfo)) {
-          refreshRouteServer?.(targetServerInfo);
+          await refreshRouteServer?.(targetServerInfo);
           const enabledOnRoute = await filterToolsByConfig(targetServerInfo.name, [targetTool]);
           if (enabledOnRoute.length === 0) {
             throw new ToolUnavailableError(
@@ -1634,7 +1634,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           const { filteredServerInfos } = await getFilteredServerInfosForGroup(lookupGroup);
           for (const candidateRoute of filteredServerInfos) {
             if (isRouteServerInfo(candidateRoute)) {
-              refreshRouteServer?.(candidateRoute);
+              await refreshRouteServer?.(candidateRoute);
               if (candidateRoute.routeStatus?.status !== 'ok') {
                 const primaryName =
                   candidateRoute.routeStatus?.primary ||
@@ -1664,7 +1664,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
 
       if (isRouteServerInfo(serverInfo)) {
-        refreshRouteServer?.(serverInfo);
+        await refreshRouteServer?.(serverInfo);
         const enabledOnRoute = await filterToolsByConfig(serverInfo.name, [tool]);
         if (enabledOnRoute.length === 0) {
           throw new ToolUnavailableError(`Tool not available: ${tool.name}`, 'tool-disabled');
