@@ -1,0 +1,26 @@
+src/controllers/serverController.ts
+  h_18676a549cd52a 788-792,1084-1088,1376-1380,1859,1871-1874,1905
+src/services/mcpService.ts
+  h_18676a549cd52a 239,974-987,991-993,1000,1007-1016,1026-1032,1053,5456-5459
+src/services/mcpTools.ts
+  h_18676a549cd52a 462,466-467,474-478,1171-1215,1236-1241,1247,1257,1668-1706,1727-1732,1738,1748
+src/services/routeServerService.ts
+  h_18676a549cd52a 169,199-200,235-244,279-288
+src/utils/settingsSync.ts
+  h_18676a549cd52a 321-335
+tests/services/mcpTools-route.test.ts
+  h_18676a549cd52a 3-13,298-329
+tests/services/routeServerService.test.ts
+  h_18676a549cd52a 254-285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2159de28b377511d4155b7531fdd8b0f8b429251",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
