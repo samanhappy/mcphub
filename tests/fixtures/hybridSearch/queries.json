@@ -1,0 +1,980 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "ranking": [
+    {
+      "id": "R001",
+      "split": "dev",
+      "kind": "exact",
+      "query": "inventory-search_documents",
+      "expected": [
+        "inventory/search_documents"
+      ]
+    },
+    {
+      "id": "R002",
+      "split": "dev",
+      "kind": "zh",
+      "query": "库存台账和实物对不上，在哪查 SKU 核对流程？",
+      "expected": [
+        "inventory/search_documents"
+      ]
+    },
+    {
+      "id": "R003",
+      "split": "dev",
+      "kind": "en",
+      "query": "Find the stock reconciliation policy for missing items",
+      "expected": [
+        "inventory/search_documents"
+      ]
+    },
+    {
+      "id": "R004",
+      "split": "check",
+      "kind": "phrase",
+      "query": "给我看仓库的对账手册",
+      "expected": [
+        "inventory/search_documents"
+      ]
+    },
+    {
+      "id": "R005",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "库房盘亏时应该按哪份作业指引处理？",
+      "expected": [
+        "inventory/search_documents"
+      ]
+    },
+    {
+      "id": "R006",
+      "split": "dev",
+      "kind": "exact",
+      "query": "inventory-getSkuBalance",
+      "expected": [
+        "inventory/getSkuBalance"
+      ]
+    },
+    {
+      "id": "R007",
+      "split": "dev",
+      "kind": "zh",
+      "query": "查一下货号 BX-028 在北仓的可用库存",
+      "expected": [
+        "inventory/getSkuBalance"
+      ]
+    },
+    {
+      "id": "R008",
+      "split": "check",
+      "kind": "en",
+      "query": "How many units of this SKU are reserved at the warehouse?",
+      "expected": [
+        "inventory/getSkuBalance"
+      ]
+    },
+    {
+      "id": "R009",
+      "split": "check",
+      "kind": "phrase",
+      "query": "查 skuId 的库存余额，仓是 warehouse-2",
+      "expected": [
+        "inventory/getSkuBalance"
+      ]
+    },
+    {
+      "id": "R010",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "这款货扣掉预留的部分还能发多少？",
+      "expected": [
+        "inventory/getSkuBalance"
+      ]
+    },
+    {
+      "id": "R011",
+      "split": "dev",
+      "kind": "exact",
+      "query": "inventory-start_stocktake",
+      "expected": [
+        "inventory/start_stocktake"
+      ]
+    },
+    {
+      "id": "R012",
+      "split": "check",
+      "kind": "zh",
+      "query": "给 A 区发起一次库存盘点",
+      "expected": [
+        "inventory/start_stocktake"
+      ]
+    },
+    {
+      "id": "R013",
+      "split": "check",
+      "kind": "en",
+      "query": "Start a warehouse count for zone D",
+      "expected": [
+        "inventory/start_stocktake"
+      ]
+    },
+    {
+      "id": "R014",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "现在执行库存盘点",
+      "expected": [
+        "inventory/start_stocktake"
+      ]
+    },
+    {
+      "id": "R015",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "帮我建一项清点货架实物的任务",
+      "expected": [
+        "inventory/start_stocktake"
+      ]
+    },
+    {
+      "id": "R016",
+      "split": "check",
+      "kind": "exact",
+      "query": "billing-search_documents",
+      "expected": [
+        "billing/search_documents"
+      ]
+    },
+    {
+      "id": "R017",
+      "split": "check",
+      "kind": "zh",
+      "query": "从财务手册里找发票对账的规则",
+      "expected": [
+        "billing/search_documents"
+      ]
+    },
+    {
+      "id": "R018",
+      "split": "dev",
+      "kind": "en",
+      "query": "Search the invoice reconciliation guide",
+      "expected": [
+        "billing/search_documents"
+      ]
+    },
+    {
+      "id": "R019",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "查开票规则的相关文档",
+      "expected": [
+        "billing/search_documents"
+      ]
+    },
+    {
+      "id": "R020",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "哪份制度讲了票据和账目该怎么核对？",
+      "expected": [
+        "billing/search_documents"
+      ]
+    },
+    {
+      "id": "R021",
+      "split": "check",
+      "kind": "exact",
+      "query": "billing-getInvoiceStatus",
+      "expected": [
+        "billing/getInvoiceStatus"
+      ]
+    },
+    {
+      "id": "R022",
+      "split": "dev",
+      "kind": "zh",
+      "query": "查票号 FP-8821 的支付状态",
+      "expected": [
+        "billing/getInvoiceStatus"
+      ]
+    },
+    {
+      "id": "R023",
+      "split": "dev",
+      "kind": "en",
+      "query": "Is invoice 427 void or still outstanding?",
+      "expected": [
+        "billing/getInvoiceStatus"
+      ]
+    },
+    {
+      "id": "R024",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "核实这张票的发票状态",
+      "expected": [
+        "billing/getInvoiceStatus"
+      ]
+    },
+    {
+      "id": "R025",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "客户上个月那张票的款到账了没？",
+      "expected": [
+        "billing/getInvoiceStatus"
+      ]
+    },
+    {
+      "id": "R026",
+      "split": "dev",
+      "kind": "exact",
+      "query": "billing-export_invoices",
+      "expected": [
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "R027",
+      "split": "dev",
+      "kind": "zh",
+      "query": "把四月份的发票清单导成 CSV",
+      "expected": [
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "R028",
+      "split": "dev",
+      "kind": "en",
+      "query": "Export invoices for the last billing period",
+      "expected": [
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "R029",
+      "split": "check",
+      "kind": "phrase",
+      "query": "发票导出，账期 2026-09",
+      "expected": [
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "R030",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "要给会计一份上个月所有票据的表格文件",
+      "expected": [
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "R031",
+      "split": "dev",
+      "kind": "exact",
+      "query": "delivery-getBuildStatus",
+      "expected": [
+        "delivery/getBuildStatus"
+      ]
+    },
+    {
+      "id": "R032",
+      "split": "dev",
+      "kind": "zh",
+      "query": "查一下第 612 次构建是不是成功了",
+      "expected": [
+        "delivery/getBuildStatus"
+      ]
+    },
+    {
+      "id": "R033",
+      "split": "check",
+      "kind": "en",
+      "query": "Did my CI run finish successfully?",
+      "expected": [
+        "delivery/getBuildStatus"
+      ]
+    },
+    {
+      "id": "R034",
+      "split": "check",
+      "kind": "phrase",
+      "query": "查询 buildId 对应的构建状态",
+      "expected": [
+        "delivery/getBuildStatus"
+      ]
+    },
+    {
+      "id": "R035",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "刚推的那次流水线还在跑吗？",
+      "expected": [
+        "delivery/getBuildStatus"
+      ]
+    },
+    {
+      "id": "R036",
+      "split": "dev",
+      "kind": "exact",
+      "query": "delivery-search_logs",
+      "expected": [
+        "delivery/search_logs"
+      ]
+    },
+    {
+      "id": "R037",
+      "split": "check",
+      "kind": "zh",
+      "query": "在构建日志里找含 timeout 的行",
+      "expected": [
+        "delivery/search_logs"
+      ]
+    },
+    {
+      "id": "R038",
+      "split": "check",
+      "kind": "en",
+      "query": "Find the CI log lines containing a compiler warning",
+      "expected": [
+        "delivery/search_logs"
+      ]
+    },
+    {
+      "id": "R039",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "查流水线的构建日志，关键字 E101",
+      "expected": [
+        "delivery/search_logs"
+      ]
+    },
+    {
+      "id": "R040",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "帮我从这次编译输出中捞出报错的几行",
+      "expected": [
+        "delivery/search_logs"
+      ]
+    },
+    {
+      "id": "R041",
+      "split": "check",
+      "kind": "exact",
+      "query": "delivery-rerun_build",
+      "expected": [
+        "delivery/rerun_build"
+      ]
+    },
+    {
+      "id": "R042",
+      "split": "check",
+      "kind": "zh",
+      "query": "把昨晚失败的流水线构建重跑一次",
+      "expected": [
+        "delivery/rerun_build"
+      ]
+    },
+    {
+      "id": "R043",
+      "split": "dev",
+      "kind": "en",
+      "query": "Retry the failed build from last night",
+      "expected": [
+        "delivery/rerun_build"
+      ]
+    },
+    {
+      "id": "R044",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "重跑构建，编号 42",
+      "expected": [
+        "delivery/rerun_build"
+      ]
+    },
+    {
+      "id": "R045",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "上一次编译挂了，按原配置再执行一回",
+      "expected": [
+        "delivery/rerun_build"
+      ]
+    },
+    {
+      "id": "R046",
+      "split": "check",
+      "kind": "exact",
+      "query": "store-search_locations",
+      "expected": [
+        "store/search_locations"
+      ]
+    },
+    {
+      "id": "R047",
+      "split": "dev",
+      "kind": "zh",
+      "query": "用城市和门店名称查一下门店编码",
+      "expected": [
+        "store/search_locations"
+      ]
+    },
+    {
+      "id": "R048",
+      "split": "dev",
+      "kind": "en",
+      "query": "Find the address of the Riverside branch in Oak City",
+      "expected": [
+        "store/search_locations"
+      ]
+    },
+    {
+      "id": "R049",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "从店名反查门店编码",
+      "expected": [
+        "store/search_locations"
+      ]
+    },
+    {
+      "id": "R050",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "我只知道分店招牌和所在城市，怎么拿到它的编号？",
+      "expected": [
+        "store/search_locations"
+      ]
+    },
+    {
+      "id": "R051",
+      "split": "dev",
+      "kind": "exact",
+      "query": "store-getTrafficProfile",
+      "expected": [
+        "store/getTrafficProfile"
+      ]
+    },
+    {
+      "id": "R052",
+      "split": "dev",
+      "kind": "zh",
+      "query": "看一下 A 店昨天来访顾客的年龄段分布",
+      "expected": [
+        "store/getTrafficProfile"
+      ]
+    },
+    {
+      "id": "R053",
+      "split": "dev",
+      "kind": "en",
+      "query": "Show the demographics of people visiting this location",
+      "expected": [
+        "store/getTrafficProfile"
+      ]
+    },
+    {
+      "id": "R054",
+      "split": "check",
+      "kind": "phrase",
+      "query": "门店 A 的客流画像",
+      "expected": [
+        "store/getTrafficProfile"
+      ]
+    },
+    {
+      "id": "R055",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "今天进店的顾客以年轻人居多吗？",
+      "expected": [
+        "store/getTrafficProfile"
+      ]
+    },
+    {
+      "id": "R056",
+      "split": "dev",
+      "kind": "exact",
+      "query": "store-getVisitorCount",
+      "expected": [
+        "store/getVisitorCount"
+      ]
+    },
+    {
+      "id": "R057",
+      "split": "dev",
+      "kind": "zh",
+      "query": "昨天各小时进店的人数有多少？",
+      "expected": [
+        "store/getVisitorCount"
+      ]
+    },
+    {
+      "id": "R058",
+      "split": "check",
+      "kind": "en",
+      "query": "Give me hourly visitor counts for this store",
+      "expected": [
+        "store/getVisitorCount"
+      ]
+    },
+    {
+      "id": "R059",
+      "split": "check",
+      "kind": "phrase",
+      "query": "按小时看进店人次",
+      "expected": [
+        "store/getVisitorCount"
+      ]
+    },
+    {
+      "id": "R060",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "午饭那一阵有多少人跨进这家店的大门？",
+      "expected": [
+        "store/getVisitorCount"
+      ]
+    },
+    {
+      "id": "R061",
+      "split": "dev",
+      "kind": "exact",
+      "query": "support-search_documents",
+      "expected": [
+        "support/search_documents"
+      ]
+    },
+    {
+      "id": "R062",
+      "split": "check",
+      "kind": "zh",
+      "query": "请找一下客服手册中的退换货 FAQ",
+      "expected": [
+        "support/search_documents"
+      ]
+    },
+    {
+      "id": "R063",
+      "split": "check",
+      "kind": "en",
+      "query": "Search customer troubleshooting and returns guides",
+      "expected": [
+        "support/search_documents"
+      ]
+    },
+    {
+      "id": "R064",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "查客服手册的退货条款",
+      "expected": [
+        "support/search_documents"
+      ]
+    },
+    {
+      "id": "R065",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "顾客说买错了，有哪份售后指引能告诉我怎么答复？",
+      "expected": [
+        "support/search_documents"
+      ]
+    },
+    {
+      "id": "R066",
+      "split": "check",
+      "kind": "exact",
+      "query": "support-getTicketStatus",
+      "expected": [
+        "support/getTicketStatus"
+      ]
+    },
+    {
+      "id": "R067",
+      "split": "check",
+      "kind": "zh",
+      "query": "工单 T-099 现在由谁负责，进度如何？",
+      "expected": [
+        "support/getTicketStatus"
+      ]
+    },
+    {
+      "id": "R068",
+      "split": "dev",
+      "kind": "en",
+      "query": "Who is handling this help desk ticket?",
+      "expected": [
+        "support/getTicketStatus"
+      ]
+    },
+    {
+      "id": "R069",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "查工单状态，ticketId 为 51",
+      "expected": [
+        "support/getTicketStatus"
+      ]
+    },
+    {
+      "id": "R070",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "上周报修的那件事有人接手了吗？",
+      "expected": [
+        "support/getTicketStatus"
+      ]
+    },
+    {
+      "id": "R071",
+      "split": "check",
+      "kind": "exact",
+      "query": "support-create_ticket",
+      "expected": [
+        "support/create_ticket"
+      ]
+    },
+    {
+      "id": "R072",
+      "split": "dev",
+      "kind": "zh",
+      "query": "为客户新建一张售后服务工单",
+      "expected": [
+        "support/create_ticket"
+      ]
+    },
+    {
+      "id": "R073",
+      "split": "dev",
+      "kind": "en",
+      "query": "Open a customer support ticket about a broken product",
+      "expected": [
+        "support/create_ticket"
+      ]
+    },
+    {
+      "id": "R074",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "新建工单，主题是发货异常",
+      "expected": [
+        "support/create_ticket"
+      ]
+    },
+    {
+      "id": "R075",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "客户的故障还没登记，帮我给售后报个修",
+      "expected": [
+        "support/create_ticket"
+      ]
+    },
+    {
+      "id": "R076",
+      "split": "dev",
+      "kind": "exact",
+      "query": "library-list_documents",
+      "expected": [
+        "library/list_documents"
+      ]
+    },
+    {
+      "id": "R077",
+      "split": "dev",
+      "kind": "zh",
+      "query": "列出指定文件夹里的文件名和编号",
+      "expected": [
+        "library/list_documents"
+      ]
+    },
+    {
+      "id": "R078",
+      "split": "dev",
+      "kind": "en",
+      "query": "List the document IDs inside this folder",
+      "expected": [
+        "library/list_documents"
+      ]
+    },
+    {
+      "id": "R079",
+      "split": "check",
+      "kind": "phrase",
+      "query": "显示文件列表",
+      "expected": [
+        "library/list_documents"
+      ]
+    },
+    {
+      "id": "R080",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "这个资料夹里放了哪些东西？只要目录。",
+      "expected": [
+        "library/list_documents"
+      ]
+    },
+    {
+      "id": "R081",
+      "split": "dev",
+      "kind": "exact",
+      "query": "library-read_document",
+      "expected": [
+        "library/read_document"
+      ]
+    },
+    {
+      "id": "R082",
+      "split": "dev",
+      "kind": "zh",
+      "query": "按文件编号读取文档的完整正文",
+      "expected": [
+        "library/read_document"
+      ]
+    },
+    {
+      "id": "R083",
+      "split": "check",
+      "kind": "en",
+      "query": "Read the whole document with ID D-610",
+      "expected": [
+        "library/read_document"
+      ]
+    },
+    {
+      "id": "R084",
+      "split": "check",
+      "kind": "phrase",
+      "query": "读取文档原文",
+      "expected": [
+        "library/read_document"
+      ]
+    },
+    {
+      "id": "R085",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "我拿到了资料编号，把全文调出来看看",
+      "expected": [
+        "library/read_document"
+      ]
+    },
+    {
+      "id": "R086",
+      "split": "dev",
+      "kind": "exact",
+      "query": "library-upload_document",
+      "expected": [
+        "library/upload_document"
+      ]
+    },
+    {
+      "id": "R087",
+      "split": "check",
+      "kind": "zh",
+      "query": "把这份 PDF 上传到指定资料夹",
+      "expected": [
+        "library/upload_document"
+      ]
+    },
+    {
+      "id": "R088",
+      "split": "check",
+      "kind": "en",
+      "query": "Upload a document to the shared folder",
+      "expected": [
+        "library/upload_document"
+      ]
+    },
+    {
+      "id": "R089",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "向文件夹上传文件",
+      "expected": [
+        "library/upload_document"
+      ]
+    },
+    {
+      "id": "R090",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "把手头的报告存一份进团队资料库",
+      "expected": [
+        "library/upload_document"
+      ]
+    },
+    {
+      "id": "R091",
+      "split": "check",
+      "kind": "exact",
+      "query": "planning-getProjectStatus",
+      "expected": [
+        "planning/getProjectStatus"
+      ]
+    },
+    {
+      "id": "R092",
+      "split": "check",
+      "kind": "zh",
+      "query": "查项目 P-600 的当前里程碑和延期风险",
+      "expected": [
+        "planning/getProjectStatus"
+      ]
+    },
+    {
+      "id": "R093",
+      "split": "dev",
+      "kind": "en",
+      "query": "What percentage of the project is complete?",
+      "expected": [
+        "planning/getProjectStatus"
+      ]
+    },
+    {
+      "id": "R094",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "本季度的项目进度",
+      "expected": [
+        "planning/getProjectStatus"
+      ]
+    },
+    {
+      "id": "R095",
+      "split": "dev",
+      "kind": "paraphrase",
+      "query": "这个计划做到哪了，有没有赶不上交付日期的风险？",
+      "expected": [
+        "planning/getProjectStatus"
+      ]
+    },
+    {
+      "id": "R096",
+      "split": "check",
+      "kind": "exact",
+      "query": "planning-search_documents",
+      "expected": [
+        "planning/search_documents"
+      ]
+    },
+    {
+      "id": "R097",
+      "split": "dev",
+      "kind": "zh",
+      "query": "找项目立项书和评审会议纪要",
+      "expected": [
+        "planning/search_documents"
+      ]
+    },
+    {
+      "id": "R098",
+      "split": "dev",
+      "kind": "en",
+      "query": "Search for the project charter and meeting minutes",
+      "expected": [
+        "planning/search_documents"
+      ]
+    },
+    {
+      "id": "R099",
+      "split": "dev",
+      "kind": "phrase",
+      "query": "检索项目资料里的会议纪要",
+      "expected": [
+        "planning/search_documents"
+      ]
+    },
+    {
+      "id": "R100",
+      "split": "check",
+      "kind": "paraphrase",
+      "query": "上次讨论立项的记录存在哪份材料里？",
+      "expected": [
+        "planning/search_documents"
+      ]
+    }
+  ],
+  "noMatch": [
+    {
+      "id": "N01",
+      "split": "dev",
+      "query": "查询下周东京的天气预报",
+      "expected": []
+    },
+    {
+      "id": "N02",
+      "split": "dev",
+      "query": "帮我预订一间海景酒店",
+      "expected": []
+    },
+    {
+      "id": "N03",
+      "split": "dev",
+      "query": "计算圆周率小数点后第 60 位",
+      "expected": []
+    },
+    {
+      "id": "N04",
+      "split": "dev",
+      "query": "读取心率传感器实时值",
+      "expected": []
+    },
+    {
+      "id": "N05",
+      "split": "dev",
+      "query": "What is the current lunar phase?",
+      "expected": []
+    },
+    {
+      "id": "N06",
+      "split": "dev",
+      "query": "Generate a watercolor image of a valley",
+      "expected": []
+    },
+    {
+      "id": "N07",
+      "split": "check",
+      "query": "Translate this poem to Spanish",
+      "expected": []
+    },
+    {
+      "id": "N08",
+      "split": "check",
+      "query": "修改员工的工资卡信息",
+      "expected": []
+    },
+    {
+      "id": "N09",
+      "split": "check",
+      "query": "拍一张电脑屏幕截图",
+      "expected": []
+    },
+    {
+      "id": "N10",
+      "split": "check",
+      "query": "查询某航班起降时刻",
+      "expected": []
+    },
+    {
+      "id": "N11",
+      "split": "check",
+      "query": "请拨打我的个人电话",
+      "expected": []
+    },
+    {
+      "id": "N12",
+      "split": "check",
+      "query": "Search for a jazz radio station",
+      "expected": []
+    }
+  ]
+}

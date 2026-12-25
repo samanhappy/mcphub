@@ -1429,6 +1429,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "Tiết lộ lũy tiến (Progressive Disclosure)",
     "progressiveDisclosureDescription": "Khi được bật, search_tools chỉ trả về tên và mô tả công cụ. Sử dụng describe_tool để lấy schema tham số đầy đủ, giúp giảm lượng token tiêu thụ.",
+    "hybridSearch": "Tìm kiếm kết hợp",
+    "hybridSearchDescription": "Kết hợp mức độ khớp từ khóa với độ tương đồng về ngữ nghĩa để xếp hạng kết quả tìm kiếm công cụ.",
     "codeModeTitle": "Chế độ mã (Thực thi JS trong sandbox)",
     "codeModeDescription": "Cho phép mô hình trên các tuyến $smart và $smart/<group> chạy các đoạn JavaScript ngắn trong worker QuickJS WebAssembly cô lập để gọi các công cụ được phép.",
     "codeModeEnable": "Bật Chế độ mã",

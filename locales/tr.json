@@ -1431,6 +1431,8 @@
     "smartRoutingConfigUpdated": "Akıllı yönlendirme yapılandırması başarıyla güncellendi",
     "progressiveDisclosure": "Aşamalı Açıklama",
     "progressiveDisclosureDescription": "Etkinleştirildiğinde, search_tools yalnızca araç adlarını ve açıklamalarını döndürür. Tam parametre şemasını almak için describe_tool kullanın; bu da token kullanımını azaltır.",
+    "hybridSearch": "Hibrit Arama",
+    "hybridSearchDescription": "Araç arama sonuçlarını sıralarken anahtar kelime eşleşmelerini ve anlamsal benzerliği birlikte kullanır.",
     "codeModeTitle": "Kod Modu (Korumalı JS Çalıştırma)",
     "codeModeDescription": "$smart ve $smart/<group> rotalarındaki modellerin, yetkili hub araçlarını çağıran kısa JavaScript betiklerini yalıtılmış bir QuickJS WebAssembly worker içinde çalıştırmasına izin verir.",
     "codeModeEnable": "Kod Modunu Etkinleştir",

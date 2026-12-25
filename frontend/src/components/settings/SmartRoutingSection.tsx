@@ -19,7 +19,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import { getSmartRoutingPath } from '@/utils/runtime';
-import type { SmartRoutingConfig } from '@/contexts/settingsTypes';
+import { isHybridSearchOverridden, type SmartRoutingConfig } from '@/contexts/settingsTypes';
 import {
   SettingsAlert,
   SettingsCard,
@@ -1333,6 +1333,19 @@ export const SmartRoutingSection: React.FC<SmartRoutingSectionProps> = ({
             disabled={busy || !smartRoutingConfig.enabled}
             onCheckedChange={(checked) =>
               void updateSmartRoutingConfig('progressiveDisclosure', checked)
+            }
+          />
+          <SettingsToggleRow
+            id="sr-hybrid-search"
+            label={t('settings.hybridSearch')}
+            description={t('settings.hybridSearchDescription')}
+            hint={renderEnvOverrideWarning('hybridSearchEnabled')}
+            checked={smartRoutingConfig.hybridSearchEnabled}
+            disabled={
+              busy || !smartRoutingConfig.enabled || isHybridSearchOverridden(smartRoutingConfig)
+            }
+            onCheckedChange={(checked) =>
+              void updateSmartRoutingConfig('hybridSearchEnabled', checked)
             }
           />
 

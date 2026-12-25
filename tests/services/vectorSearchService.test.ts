@@ -93,6 +93,7 @@ import {
   removeToolEmbeddings,
   saveToolsAsVectorEmbeddings,
   searchToolsByVector,
+  searchToolsByVectorDetailed,
   syncAllServerToolsEmbeddings,
 } from '../../src/services/vectorSearchService.js';
 import { QueryEmbeddingCache } from '../../src/services/queryEmbeddingCache.js';
@@ -185,6 +186,125 @@ describe('vectorSearchService', () => {
         }
         return [];
       }),
+    });
+  });
+
+  describe('searchToolsByVectorDetailed', () => {
+    const tool = (serverName: string, similarity: number) => ({
+      embedding: { metadata: { serverName, toolName: 'read' }, text_content: 'read' },
+      similarity,
+    });
+    const server = { embedding: { content_id: 'chat' }, similarity: 1 };
+
+    it('keeps SQL ranks across scope filtering, server blending and ties', async () => {
+      const searchSimilarWithStatus = jest
+        .fn()
+        .mockResolvedValueOnce({
+          status: 'ok',
+          results: [tool('hidden', 1), tool('a', 0.8), tool('b', 0.8), tool('chat', 0.78)],
+        })
+        .mockResolvedValueOnce({ status: 'ok', results: [server] });
+      mockGetRepositoryFactory.mockReturnValueOnce(() => ({
+        ...mockVectorRepository,
+        searchSimilarWithStatus,
+      }));
+      const result = await searchToolsByVectorDetailed('read', 4, 0.7, ['a', 'b', 'chat']);
+      expect(result.status).toBe('ok');
+      expect(result.results.map((hit) => hit.sqlRank)).toEqual([3, 1, 2]);
+      expect(result.results[0].similarity).toBeCloseTo(0.824);
+      expect(result.results[0].toolSimilarity).toBe(0.78);
+    });
+
+    it('does not blend degraded tool rows and keeps the legacy blend and shape', async () => {
+      const results = [tool('chat', 0.5)];
+      const searchSimilarWithStatus = jest
+        .fn()
+        .mockResolvedValueOnce({ status: 'degraded', results })
+        .mockResolvedValueOnce({ status: 'ok', results: [server] });
+      const repository = { ...mockVectorRepository, searchSimilarWithStatus };
+      mockGetRepositoryFactory
+        .mockReturnValueOnce(() => repository)
+        .mockReturnValueOnce(() => repository);
+      expect(await searchToolsByVectorDetailed('read')).toMatchObject({
+        status: 'degraded',
+        results: [{ similarity: 0.5, toolSimilarity: 0.5, sqlRank: 0 }],
+      });
+      mockVectorRepository.searchSimilar
+        .mockResolvedValueOnce(results)
+        .mockResolvedValueOnce([server]);
+      const [legacy] = await searchToolsByVector('read');
+      expect(legacy.similarity).toBeCloseTo(0.6);
+      expect(legacy).not.toHaveProperty('sqlRank');
+    });
+
+    it('ignores degraded server boosts and propagates tool search errors', async () => {
+      const searchSimilarWithStatus = jest
+        .fn()
+        .mockResolvedValueOnce({ status: 'ok', results: [tool('chat', 0.8)] })
+        .mockResolvedValueOnce({ status: 'degraded', results: [{ ...server, similarity: 0.5 }] })
+        .mockResolvedValueOnce({ status: 'error', results: [] })
+        .mockResolvedValueOnce({ status: 'ok', results: [server] });
+      const repository = { ...mockVectorRepository, searchSimilarWithStatus };
+      mockGetRepositoryFactory
+        .mockReturnValueOnce(() => repository)
+        .mockReturnValueOnce(() => repository);
+      expect(await searchToolsByVectorDetailed('read')).toMatchObject({
+        status: 'ok',
+        results: [{ similarity: 0.8, toolSimilarity: 0.8 }],
+      });
+      expect(await searchToolsByVectorDetailed('read')).toEqual({ status: 'error', results: [] });
+    });
+
+    it('supports repositories with only searchSimilar', async () => {
+      mockVectorRepository.searchSimilar
+        .mockResolvedValueOnce([tool('chat', 0.5)])
+        .mockResolvedValueOnce([]);
+      expect(await searchToolsByVectorDetailed('read')).toMatchObject({
+        status: 'ok',
+        results: [{ similarity: 0.5, sqlRank: 0 }],
+      });
+    });
+
+    it('short-circuits empty scopes and reports embedding failures', async () => {
+      expect(await searchToolsByVectorDetailed('read', 1, 0, ['chat'], [])).toEqual({
+        status: 'ok',
+        results: [],
+      });
+      expect(mockGetRepositoryFactory).not.toHaveBeenCalled();
+      mockGetSmartRoutingConfig.mockResolvedValueOnce({
+        embeddingProvider: 'google_gemini',
+        googleCloudProject: 'test',
+        googleCloudLocation: 'us-central1',
+        embeddingModel: 'gemini-embedding-001',
+      });
+      mockGoogleCloudEmbedding.mockRejectedValueOnce(new Error('embedding failed'));
+      expect(await searchToolsByVectorDetailed('read')).toEqual({ status: 'error', results: [] });
+      expect(mockGoogleCloudEmbedding).toHaveBeenCalled();
+      expect(mockVectorRepository.searchSimilar).not.toHaveBeenCalled();
+    });
+
+    it('passes a non-empty tool whitelist to the tool query and omits it from the server query', async () => {
+      const searchSimilarWithStatus = jest
+        .fn()
+        .mockResolvedValueOnce({ status: 'ok', results: [tool('chat', 0.8)] })
+        .mockResolvedValueOnce({ status: 'ok', results: [server] });
+      mockGetRepositoryFactory.mockReturnValueOnce(() => ({
+        ...mockVectorRepository,
+        searchSimilarWithStatus,
+      }));
+      await searchToolsByVectorDetailed('read', 4, 0.7, ['chat'], ['chat:read']);
+      expect(searchSimilarWithStatus).toHaveBeenNthCalledWith(
+        1,
+        expect.any(Array),
+        4,
+        0.7,
+        ['tool'],
+        ['chat'],
+        ['chat:read'],
+        'text-embedding-3-small',
+      );
+      expect(searchSimilarWithStatus.mock.calls[1][3]).toEqual(['server']);
+      expect(searchSimilarWithStatus.mock.calls[1][5]).toBeUndefined();
     });
   });
 

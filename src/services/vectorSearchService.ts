@@ -1,5 +1,8 @@
 import { getRepositoryFactory } from '../db/index.js';
-import { VectorEmbeddingRepository } from '../db/repositories/index.js';
+import type {
+  VectorEmbeddingRepository,
+  VectorSearchStatus,
+} from '../db/repositories/VectorEmbeddingRepository.js';
 import { Tool } from '../types/index.js';
 import {
   getAppDataSource,
@@ -1893,6 +1896,20 @@ const saveToolsAsVectorEmbeddingsInternal = async (
   }
 };
 
+export type VectorToolSearchHit = {
+  serverName: string;
+  toolName: string;
+  description: string;
+  inputSchema: any;
+  /** Ranking score: tool similarity blended with its server's similarity. */
+  similarity: number;
+  /** Raw query-to-tool cosine similarity, the value the threshold is applied to. */
+  toolSimilarity: number;
+  searchableText: string;
+};
+
+export type DetailedVectorToolSearchHit = VectorToolSearchHit & { sqlRank: number };
+
 /**
  * Search for tools using vector similarity
  * @param query Search query text
@@ -1906,20 +1923,36 @@ export const searchToolsByVector = async (
   threshold: number = 0.7,
   serverNames?: string[],
   allowedToolIds?: string[],
-): Promise<
-  Array<{
-    serverName: string;
-    toolName: string;
-    description: string;
-    inputSchema: any;
-    /** Ranking score: tool similarity blended with its server's similarity. */
-    similarity: number;
-    /** Raw query-to-tool cosine similarity, the value the threshold is applied to. */
-    toolSimilarity: number;
-    searchableText: string;
-  }>
-> => {
-  if (allowedToolIds?.length === 0) return [];
+): Promise<VectorToolSearchHit[]> => {
+  const { results } = await searchVectorTools(
+    'legacy',
+    query,
+    limit,
+    threshold,
+    serverNames,
+    allowedToolIds,
+  );
+  return results.map(({ sqlRank: _sqlRank, ...hit }) => hit);
+};
+
+/** Preserve the zero-based SQL position before server reranking for window restoration. */
+export const searchToolsByVectorDetailed = (
+  query: string,
+  limit = 10,
+  threshold = 0.7,
+  serverNames?: string[],
+  allowedToolIds?: string[],
+) => searchVectorTools('detailed', query, limit, threshold, serverNames, allowedToolIds);
+
+const searchVectorTools = async (
+  mode: 'legacy' | 'detailed',
+  query: string,
+  limit: number,
+  threshold: number,
+  serverNames?: string[],
+  allowedToolIds?: string[],
+): Promise<{ status: VectorSearchStatus; results: DetailedVectorToolSearchHit[] }> => {
+  if (allowedToolIds?.length === 0) return { status: 'ok', results: [] };
   try {
     const vectorRepository = getRepositoryFactory(
       'vectorEmbeddings',
@@ -1938,31 +1971,23 @@ export const searchToolsByVector = async (
     // metadata serverName disagrees with their content_id.
     const scopedServerNames = serverNames && serverNames.length > 0 ? serverNames : undefined;
 
-    const [toolResults, rawServerResults] = await Promise.all([
-      vectorRepository.searchSimilar(
-        queryEmbedding,
-        limit,
-        threshold,
-        ['tool'],
-        scopedServerNames,
-        allowedToolIds,
-        model,
-      ),
-      vectorRepository.searchSimilar(
-        queryEmbedding,
-        50,
-        0.1,
-        ['server'],
-        scopedServerNames,
-        undefined,
-        model,
-      ),
+    // Legacy callers historically blend even fallback rows. Older repositories lack status.
+    const search = async (...args: Parameters<VectorEmbeddingRepository['searchSimilar']>) => {
+      if (mode === 'detailed' && vectorRepository.searchSimilarWithStatus) {
+        return vectorRepository.searchSimilarWithStatus(...args);
+      }
+      return { status: 'ok' as const, results: await vectorRepository.searchSimilar(...args) };
+    };
+    const [toolResults, serverResults] = await Promise.all([
+      search(queryEmbedding, limit, threshold, ['tool'], scopedServerNames, allowedToolIds, model),
+      search(queryEmbedding, 50, 0.1, ['server'], scopedServerNames, undefined, model),
     ]);
 
     const allowedServerNames = scopedServerNames ? new Set(scopedServerNames) : null;
     const serverScoreMap = new Map<string, number>();
 
-    for (const result of rawServerResults) {
+    const canBlend = toolResults.status === 'ok' && serverResults.status === 'ok';
+    for (const result of canBlend ? serverResults.results : []) {
       const parsedMetadata = parseEmbeddingMetadata(result.embedding?.metadata);
       const resultServerName = parsedMetadata?.serverName || result.embedding?.content_id;
 
@@ -1976,22 +2001,20 @@ export const searchToolsByVector = async (
       }
     }
 
-    // Filter by server names if provided
-    const filteredResults = allowedServerNames
-      ? toolResults.filter((result) => {
-          const parsedMetadata = parseEmbeddingMetadata(result.embedding?.metadata);
-          return !!parsedMetadata?.serverName && allowedServerNames.has(parsedMetadata.serverName);
-        })
-      : toolResults;
-
-    // Transform results to a more useful format
-    return filteredResults
-      .map((result) => {
+    const results = toolResults.results
+      .flatMap<DetailedVectorToolSearchHit>((result, sqlRank) => {
         const parsedMetadata = parseEmbeddingMetadata(result.embedding?.metadata);
+        if (
+          allowedServerNames &&
+          (!parsedMetadata?.serverName || !allowedServerNames.has(parsedMetadata.serverName))
+        ) {
+          return [];
+        }
 
         if (parsedMetadata?.serverName && parsedMetadata?.toolName) {
           const serverSimilarityBoost = serverScoreMap.get(parsedMetadata.serverName);
           return {
+            sqlRank,
             serverName: parsedMetadata.serverName,
             toolName: parsedMetadata.toolName,
             description: parsedMetadata.description || '',
@@ -2021,6 +2044,7 @@ export const searchToolsByVector = async (
         const serverSimilarityBoost = serverScoreMap.get(serverName);
 
         return {
+          sqlRank,
           serverName,
           toolName,
           description,
@@ -2033,13 +2057,16 @@ export const searchToolsByVector = async (
           searchableText: textContent,
         };
       })
-      .sort((a, b) => b.similarity - a.similarity);
+      .sort((a, b) => b.similarity - a.similarity || a.sqlRank - b.sqlRank);
+    return { status: toolResults.status, results };
   } catch (error) {
     logger.error(
       'Error searching tools by vector',
-      safeStringify({ query, limit, threshold, error }),
+      mode === 'legacy'
+        ? safeStringify({ query, limit, threshold, error })
+        : summarizeErrorForLogging(error),
     );
-    return [];
+    return { status: 'error', results: [] };
   }
 };
 

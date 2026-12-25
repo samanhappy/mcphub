@@ -1454,6 +1454,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "الإفصاح التدريجي",
     "progressiveDisclosureDescription": "عند التفعيل، يعيد search_tools أسماء الأدوات وأوصافها فقط. استخدم describe_tool للحصول على المخطط الكامل للمعلمات، مما يقلل استهلاك الرموز.",
+    "hybridSearch": "البحث الهجين",
+    "hybridSearchDescription": "يجمع بين مطابقة الكلمات المفتاحية والتشابه الدلالي لترتيب نتائج البحث عن الأدوات.",
     "codeModeTitle": "وضع الكود (تنفيذ JavaScript معزول)",
     "codeModeDescription": "السماح للنماذج على مسارات $smart و $smart/<group> بتشغيل نصوص JavaScript قصيرة في عامل QuickJS WebAssembly معزول يستدعي أدوات المحور المصرح بها.",
     "codeModeEnable": "تفعيل وضع الكود",

@@ -1,0 +1,224 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "scope": [
+    {
+      "id": "S01",
+      "query": "SKU 对账手册",
+      "servers": [
+        "inventory"
+      ],
+      "eligible": [
+        "inventory/search_documents",
+        "inventory/getSkuBalance",
+        "inventory/start_stocktake"
+      ]
+    },
+    {
+      "id": "S02",
+      "query": "查账单",
+      "tags": [
+        "FINANCE"
+      ],
+      "eligible": [
+        "billing/search_documents",
+        "billing/getInvoiceStatus",
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "S03",
+      "query": "找票据",
+      "servers": [
+        "billing"
+      ],
+      "tags": [
+        " 发票对账 ",
+        "CSV"
+      ],
+      "eligible": [
+        "billing/search_documents",
+        "billing/export_invoices"
+      ]
+    },
+    {
+      "id": "S04",
+      "query": "库存",
+      "servers": [
+        "billing"
+      ],
+      "tags": [
+        "库存盘点"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S05",
+      "query": "查手册",
+      "tags": [
+        "not-a-tag"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S06",
+      "query": "库存余额",
+      "servers": [
+        "unknown"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S07",
+      "query": "查库存",
+      "group": "stock",
+      "servers": [
+        "warehouse-public"
+      ],
+      "eligible": [
+        "inventory/search_documents",
+        "inventory/getSkuBalance"
+      ]
+    },
+    {
+      "id": "S08",
+      "query": "查库存",
+      "group": "stock",
+      "servers": [
+        "inventory"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S09",
+      "query": "查库存",
+      "group": "stock",
+      "tags": [
+        "库存盘点"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S10",
+      "query": "查发票",
+      "group": "none",
+      "eligible": []
+    },
+    {
+      "id": "S11",
+      "query": "查看工单",
+      "group": "service",
+      "servers": [
+        "support"
+      ],
+      "eligible": [
+        "support/getTicketStatus",
+        "support/search_documents"
+      ]
+    },
+    {
+      "id": "S12",
+      "query": "找文件",
+      "group": "service",
+      "tags": [
+        "write"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S13",
+      "query": "开票状态",
+      "group": "plain",
+      "eligible": [
+        "billing/getInvoiceStatus"
+      ]
+    },
+    {
+      "id": "S14",
+      "query": "CANARY_DISABLED",
+      "tags": [
+        "CANARY_DISABLED"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S15",
+      "query": "CANARY_APP_ONLY",
+      "tags": [
+        "CANARY_APP_ONLY"
+      ],
+      "eligible": []
+    },
+    {
+      "id": "S16",
+      "query": "找项目纪要",
+      "servers": [
+        "planning"
+      ],
+      "tags": [
+        "会议纪要",
+        "unused"
+      ],
+      "eligible": [
+        "planning/search_documents"
+      ]
+    },
+    {
+      "id": "S17",
+      "query": "查文件",
+      "group": "service",
+      "servers": [],
+      "tags": [],
+      "eligible": [
+        "support/search_documents",
+        "support/getTicketStatus",
+        "library/list_documents",
+        "library/read_document"
+      ]
+    },
+    {
+      "id": "S18",
+      "query": "getSkuBalance",
+      "group": "stock",
+      "denyIds": [
+        "inventory/getSkuBalance"
+      ],
+      "eligible": [
+        "inventory/search_documents"
+      ]
+    },
+    {
+      "id": "S19",
+      "query": "查文档",
+      "group": "service",
+      "denyServers": [
+        "library"
+      ],
+      "denyIds": [
+        "support/search_documents"
+      ],
+      "eligible": [
+        "support/getTicketStatus"
+      ]
+    },
+    {
+      "id": "S20",
+      "query": "search_documents",
+      "servers": [
+        "inventory",
+        "billing"
+      ],
+      "tags": [
+        "read"
+      ],
+      "denyIds": [
+        "inventory/getSkuBalance",
+        "billing/getInvoiceStatus"
+      ],
+      "eligible": [
+        "inventory/search_documents",
+        "billing/search_documents"
+      ]
+    }
+  ]
+}

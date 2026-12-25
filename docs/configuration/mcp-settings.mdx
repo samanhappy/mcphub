@@ -765,6 +765,22 @@ Administrators can enable this in **Settings → Keys → Allow Authorization pa
 
 After configuring the server's passthrough list, send `X-MCP-Authorization: Bearer <mcphub-key>` and `Authorization: Bearer <upstream-user-token>` with each MCP request. Static upstream headers and personal credentials remain separate authentication options; they do not replace per-request caller tokens.
 
+## Hybrid Search in Smart Routing
+
+`systemConfig.smartRouting.hybridSearchEnabled` is a boolean that defaults to `false`. Set it to `true` to enable [hybrid search](/features/smart-routing). The environment variable `SMART_ROUTING_HYBRID_SEARCH_ENABLED` takes precedence over the saved value.
+
+```json
+{
+  "systemConfig": {
+    "smartRouting": {
+      "hybridSearchEnabled": true
+    }
+  }
+}
+```
+
+With Smart Routing enabled, in-process BM25 and reciprocal rank fusion (RRF) rerank vector candidates without extra LLM or embedding calls or changes to the response schema. Set the effective value back to `false` to restore vector-only search. Switching modes does not require re-embedding tools.
+
 ## Admin MCP Endpoint
 
 `systemConfig.adminMcp` controls the [admin MCP endpoint](/features/admin-mcp) at `/mcp-admin`, which lets an agent manage this hub over MCP. Manage it in **Settings → Access & Auth → Admin MCP endpoint**.

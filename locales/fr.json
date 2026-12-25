@@ -1437,6 +1437,8 @@
     "smartRoutingConfigUpdated": "Configuration du routage intelligent mise à jour avec succès",
     "progressiveDisclosure": "Divulgation progressive",
     "progressiveDisclosureDescription": "Lorsqu'elle est activée, search_tools renvoie uniquement les noms et descriptions des outils. Utilisez describe_tool pour obtenir le schéma complet des paramètres, réduisant ainsi l'utilisation des tokens.",
+    "hybridSearch": "Recherche hybride",
+    "hybridSearchDescription": "Combine les correspondances par mots-clés et la similarité sémantique pour classer les résultats de recherche d’outils.",
     "codeModeTitle": "Mode Code (exécution JS en bac à sable)",
     "codeModeDescription": "Permet aux modèles sur les routes $smart et $smart/<group> d'exécuter de courts scripts JavaScript dans un worker QuickJS WebAssembly isolé appelant les outils autorisés.",
     "codeModeEnable": "Activer le mode Code",

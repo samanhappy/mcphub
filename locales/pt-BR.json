@@ -1372,6 +1372,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "Detalhamento progressivo",
     "progressiveDisclosureDescription": "Quando ativado, search_tools retorna apenas os nomes e as descrições das ferramentas. Consulte describe_tool para obter o esquema completo dos parâmetros e reduzir o uso de tokens.",
+    "hybridSearch": "Busca híbrida",
+    "hybridSearchDescription": "Combina correspondências de palavras-chave e similaridade semântica para ordenar os resultados da busca por ferramentas.",
     "codeModeTitle": "Modo de código (execução isolada de JavaScript)",
     "codeModeDescription": "Permite que os modelos nas rotas $smart e $smart/<group> executem pequenos scripts JavaScript em um worker isolado do QuickJS em WebAssembly, com acesso às ferramentas autorizadas do hub.",
     "codeModeEnable": "Ativar modo de código",
