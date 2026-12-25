@@ -1,0 +1,14 @@
+tests/integration/shared-oauth-fresh-authorize.test.ts
+  h_18676a549cd52a 21-24,165-286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "56aa84f574e440d454830ce8e7f3b29efeefdfd4",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
