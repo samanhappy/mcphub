@@ -129,6 +129,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { createResourceHandlers, normalizeResourceForList } from './mcpResources.js';
+import {
+  ResourceSubscriptionManager,
+  ResourceSubscriptionUnsupportedError,
+  type ResourceSubscriptionHandle,
+  type ResourceUpdateDelivery,
+  type SubscriptionProtocol,
+} from './mcpResourceSubscriptions.js';
 import type {
   FilteredGroupServersResult,
   IsolatedClientContext,
@@ -637,7 +644,19 @@ type McpServerDescriptor = {
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
+  resourcesSubscribe?: boolean;
 };
+
+const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
+  infos.some(
+    (info) =>
+      info.enabled !== false &&
+      !isRequestScopedTarget(info.config) &&
+      (info.client
+        ? !isHubSelfConnection(info.client) &&
+          info.client.getServerCapabilities?.()?.resources?.subscribe === true
+        : info.config?.startOnDemand === true && info.supportsResourceSubscribe === true),
+  );
 
 // Blank parts are dropped; nothing left means no instructions at all, not "".
 const joinInstructions = (...parts: (string | undefined)[]): string | undefined =>
@@ -671,16 +690,19 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     // Built-in smart routing hints first, then the group's own text and the skills hint
     const smartRoutingInstructions =
       group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
+    const { filteredServerInfos } = await getFilteredServerInfosForGroup(getGroupLookupName(group));
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
+      resourcesSubscribe: hasResourceSubscriptionSupport(filteredServerInfos),
     };
   }
 
   const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
+  const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
     // A group with one visible server is still a group, even if its name matches.
@@ -704,6 +726,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       appendGroupSuffix: false,
       // Never substitute the hosted catalog for a missing upstream capability.
       skillsDelivery: proxy ? 'off' : skillsDelivery,
+      resourcesSubscribe,
     };
   }
 
@@ -721,6 +744,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
+    resourcesSubscribe,
   };
 };
 
@@ -746,7 +770,9 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
   }
 
   if (!servers[sessionId]) {
-    servers[sessionId] = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    downstreamServerSessionIds.set(server, sessionId);
+    servers[sessionId] = server;
   } else {
     logger.log(`MCP server already exists for sessionId: ${sessionId}`);
   }
@@ -755,6 +781,7 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
 
 export const deleteMcpServer = (sessionId: string): void => {
   delete servers[sessionId];
+  void resourceSubscriptions.unsubscribeSession(sessionId);
   // Clean up any per-session isolated upstream clients for this session
   cleanupIsolatedSession(sessionId);
 };
@@ -2109,6 +2136,7 @@ export const connected = (): boolean => {
 // Global cleanup function to close all connections
 export const cleanupAllServers = (): void => {
   cancelPendingForms();
+  void resourceSubscriptions.reset();
   stopPackageUpdateSweep();
   if (clientStateSweep) clearInterval(clientStateSweep);
   clientStateSweep = undefined;
@@ -2817,9 +2845,13 @@ const callToolWithReconnectInner = async (
               clearInterval(serverInfo.keepAliveIntervalId);
               serverInfo.keepAliveIntervalId = undefined;
             }
+            const replacedClient = serverInfo.client;
+            if (replacedClient) replacedClient.onclose = undefined;
+            await resourceSubscriptions
+              .handleServerClosed(serverInfo.name, { permanent: false })
+              .catch(() => undefined);
             try {
-              if (serverInfo.client) serverInfo.client.onclose = undefined;
-              serverInfo.client?.close();
+              replacedClient?.close();
             } catch {
               /* empty */
             }
@@ -2832,7 +2864,11 @@ const callToolWithReconnectInner = async (
             serverInfo.client = newClient;
             serverInfo.transport = newTransport;
             serverInfo.status = 'connected';
+            serverInfo.supportsResourceSubscribe = isHubSelfConnection(newClient)
+              ? false
+              : newClient.getServerCapabilities?.()?.resources?.subscribe === true;
             setupServerKeepAlive(serverInfo, server);
+            void resourceSubscriptions.handleServerConnected(serverInfo);
           }
 
           // Point the local refs at the new connection for the next attempt.
@@ -2950,6 +2986,7 @@ const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig
       if (current?.client !== client || current.status !== 'connected') return;
       current.status = 'disconnected';
       current.error = 'Upstream connection closed';
+      void resourceSubscriptions.handleServerClosed(current.name, { permanent: false });
       // Only arm stdio recovery after an established connection is lost.
       if (alwaysOnStdio) current.recovery ??= { attempts: 0 };
       setupServerKeepAlive(current, serverConfig);
@@ -3650,6 +3687,7 @@ const initializeClientsForPass = async (
             // Record the resolved npx/uvx package version backing this server.
             applyResolvedPackageVersion(info, expandedConf);
             const capabilities: ServerCapabilities | undefined = client.getServerCapabilities();
+            info.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
             logger.log('Server capabilities', JSON.stringify(capabilities));
 
             // A self-connection only mirrors this hub's aggregate lists. Loading
@@ -3661,6 +3699,7 @@ const initializeClientsForPass = async (
               info.prompts = [];
               info.resources = [];
               info.resourceTemplates = [];
+              info.supportsResourceSubscribe = false;
               info.status = 'connected';
               info.error = null;
               setupServerKeepAlive(info, expandedConf);
@@ -3817,6 +3856,7 @@ const initializeClientsForPass = async (
             current.status = 'connected';
             current.error = null;
             setupServerKeepAlive(current, expandedConf);
+            void resourceSubscriptions.handleServerConnected(current);
             // List handlers only expose capabilities from connected servers.
             if (discoveredTools !== undefined) broadcastToolListChanged();
             if (discoveredPrompts !== undefined) broadcastPromptListChanged();
@@ -4586,7 +4626,7 @@ export const removeServer = async (
     // dropping the serverInfos reference. Without this, a stdio child launched
     // via npx / npm exec outlives the request and becomes an unkillable orphan
     // that leaks memory until the container is restarted.
-    closeServer(name);
+    closeServer(name, { permanent: true });
 
     try {
       await enqueueServerCleanup(name);
@@ -4663,7 +4703,8 @@ function checkAuthError(result: any) {
 
 // Close server client and transport (keeps the entry in serverInfos; the next
 // initializeClientsFromSettings rebuild drops it if it is no longer configured).
-export function closeServer(name: string) {
+export function closeServer(name: string, options?: { permanent?: boolean }) {
+  void resourceSubscriptions.handleServerClosed(name, { permanent: options?.permanent === true });
   principalRuntimes.invalidate({ serverName: name });
   const serverInfo = serverInfos.find((serverInfo) => serverInfo.name === name);
   if (serverInfo) {
@@ -4685,7 +4726,7 @@ export function closeServer(name: string) {
 }
 
 function disconnectStdioRuntime(info: ServerInfo): void {
-  closeServer(info.name);
+  closeServer(info.name, { permanent: true });
   info.status = 'disconnected';
   info.error = STDIO_PERMISSION_REVOKED;
 }
@@ -4722,6 +4763,9 @@ const { beginOnDemandToolCall, ensureServerReady, shutdownOnDemandServer } =
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged: (...args) => broadcastToolListChanged(...args),
+    onServerConnected: (info) => {
+      void resourceSubscriptions.handleServerConnected(info);
+    },
   });
 
 /**
@@ -4813,7 +4857,7 @@ export const toggleServerStatus = async (
   const applyRuntimeToggle = async (targetEnabled: boolean): Promise<void> => {
     // If disabling, disconnect the server and remove from active servers
     if (!targetEnabled) {
-      closeServer(name);
+      closeServer(name, { permanent: true });
 
       // Update the server info to show as disconnected and disabled
       const index = serverInfos.findIndex((s) => s.name === name);
@@ -5335,6 +5379,7 @@ const {
   handleListResourcesRequestImpl,
   handleListResourceTemplatesRequestImpl,
   handleReadResourceRequestImpl,
+  resolveResourceSubscriptionTargetImpl,
 } = createResourceHandlers({
   getMcpAppsRouteContext,
   getGroupLookupName,
@@ -6569,6 +6614,384 @@ export const handleGetPromptRequest: McpHandler = (request, extra) =>
 export const handleReadResourceRequest: McpHandler = (request, extra) =>
   withReplicaServerScope(() => readResourceAuthorized(request, extra));
 
+export const resourceSubscriptions = new ResourceSubscriptionManager((name) =>
+  getServerByName(name),
+);
+
+const downstreamServerSessionIds = new WeakMap<Server, string>();
+
+const getDownstreamSessionId = (server: Server | undefined, sessionId?: string): string => {
+  if (sessionId) return sessionId;
+  if (!server) return '';
+  let assigned = downstreamServerSessionIds.get(server);
+  if (!assigned) {
+    assigned = `server:${randomUUID()}`;
+    downstreamServerSessionIds.set(server, assigned);
+  }
+  return assigned;
+};
+
+export interface SubscribeResourceOptions {
+  uri: string;
+  extra?: any;
+  sessionId?: string;
+  protocol: SubscriptionProtocol;
+  downstreamSubscriptionId?: string | number;
+  signal?: AbortSignal;
+  deliver: (event: ResourceUpdateDelivery) => Promise<void> | void;
+  onRevoked?: () => void;
+}
+
+export const subscribeResourceForClient = async (
+  options: SubscribeResourceOptions,
+): Promise<ResourceSubscriptionHandle> => {
+  const { uri, protocol, downstreamSubscriptionId, signal, deliver, onRevoked } = options;
+  const extra = options.extra ?? {};
+  const sessionId = options.sessionId || extra.sessionId || '';
+  const group = getMcpRequestGroup(extra);
+  const lookupGroup = getGroupLookupName(group);
+  const userContextService = UserContextService.getInstance();
+  const requestContextService = RequestContextService.getInstance();
+  const capturedUser = userContextService.getCurrentUser();
+  const capturedRequestContext = requestContextService.getRequestContext();
+  const subscriptionAuthRecheck = capturedRequestContext?.subscriptionAuthRecheck;
+  const userExistedAtSubscribe = capturedUser?.username
+    ? Boolean(await getUserDao().findByUsername(capturedUser.username))
+    : false;
+  const baseRequestContext = capturedRequestContext
+    ? {
+        ...capturedRequestContext,
+        headers: {},
+        authorizationMemo: undefined,
+      }
+    : undefined;
+
+  const withFreshScope = async <T>(
+    action: (liveUser: IUser | null) => Promise<T>,
+  ): Promise<T | null> => {
+    let recheckedUser = capturedUser;
+    let allowedServerIds: readonly string[] | undefined;
+    let allowedServerNames: readonly string[] | undefined;
+    let freshRequestContext = baseRequestContext;
+
+    if (subscriptionAuthRecheck) {
+      const auth = await subscriptionAuthRecheck();
+      if (!auth.valid) {
+        return null;
+      }
+      recheckedUser = auth.user ?? null;
+      allowedServerIds = auth.allowedServerIds;
+      allowedServerNames = auth.allowedServerNames;
+      if (freshRequestContext) {
+        freshRequestContext = {
+          ...freshRequestContext,
+          username: auth.user?.username,
+          keyId: auth.keyId,
+          keyName: auth.keyName,
+          keyKind: auth.kind,
+          excludedServers: auth.excludedServerNames,
+          hostedAuth: auth.hostedAuth,
+          authMethod: auth.authMethod,
+          verifiedActor: auth.verifiedActor,
+          authorizationMemo: undefined,
+        };
+      }
+    }
+
+    let liveUser: IUser | null = recheckedUser ?? null;
+    const authMethod = freshRequestContext?.authMethod;
+    const shouldCheckLocalUser =
+      liveUser?.username &&
+      authMethod !== 'hosted_key' &&
+      authMethod !== 'forward_auth' &&
+      (liveUser as RequestPrincipal).credentialEligible !== false;
+    if (shouldCheckLocalUser && liveUser) {
+      const storedUser = await getUserDao().findByUsername(liveUser.username);
+      if (storedUser) {
+        if (storedUser.disabled) return null;
+        liveUser = storedUser;
+      } else if (
+        userExistedAtSubscribe ||
+        authMethod === 'dashboard_jwt' ||
+        authMethod === 'better_auth' ||
+        authMethod === 'oauth_server' ||
+        authMethod === 'bearer_key_user'
+      ) {
+        return null;
+      }
+    }
+
+    const execute = () =>
+      withReplicaServerScope(async () => {
+        if (lookupGroup) {
+          const liveGroup = await findRouteGroup(lookupGroup);
+          if (liveGroup && !canAccessGroupRoute(liveGroup, liveUser ?? undefined)) {
+            return null;
+          }
+        }
+        return action(liveUser);
+      });
+
+    const withKey = () => {
+      if (allowedServerIds) {
+        return withPersonalKeyServers(allowedServerIds, execute);
+      }
+      if (allowedServerNames) {
+        return withKeyAllowedServers(allowedServerNames, execute, {
+          suppressHubBuiltins: !group,
+        });
+      }
+      return execute();
+    };
+
+    const withReq = () =>
+      freshRequestContext
+        ? requestContextService.runWithCustomRequestContext(freshRequestContext, withKey)
+        : withKey();
+
+    return userContextService.runWithContext(withReq, liveUser);
+  };
+
+  const resolveWithModernRefresh = withModernLists(
+    async (_request, requestExtra) => resolveResourceSubscriptionTargetImpl(uri, requestExtra),
+    ['resources'],
+  );
+
+  return withReplicaServerScope(async () => {
+    const { filteredServerInfos: candidateServers } =
+      await getFilteredServerInfosForGroup(lookupGroup);
+    const personalCandidates = candidateServers.filter((info) =>
+      hasPersonalAuthentication(info.config),
+    );
+    const leases = new Map<string, { info: ServerInfo; release: () => void | Promise<void> }>();
+    let transferredLeaseName: string | undefined;
+    let releaseWakeHold: (() => void) | undefined;
+    let releaseLease: (() => void | Promise<void>) | undefined;
+
+    try {
+      if (personalCandidates.length > 0) {
+        const user = userContextService.getCurrentUser() as RequestPrincipal | null;
+        if (
+          user?.username &&
+          user.credentialEligible !== false &&
+          requestContextService.getKeyKindContext() !== 'system'
+        ) {
+          await Promise.all(
+            personalCandidates.map(async (info) => {
+              try {
+                const lease = await principalRuntimes.acquire(info.name, user, 'live');
+                leases.set(info.name, lease);
+              } catch {
+                // Skip unconfigured or unauthorized personal servers so other
+                // servers in the same group remain subscribable.
+              }
+            }),
+          );
+        }
+      }
+
+      const scoped = createRequestServerProjection(serverInfos);
+      for (const [name, lease] of leases) {
+        scoped.set(name, lease.info);
+      }
+
+      return await withRequestServers([...scoped.values()], async () => {
+        const resolved = await resolveWithModernRefresh(
+          { method: 'resources/subscribe', params: { uri } },
+          extra,
+        );
+        if (resolved.status === 'not_found') {
+          throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+        }
+        if (resolved.status === 'unsupported') {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetName = resolved.serverInfo.name;
+        // withModernLists may resolve against a disposable passthrough discovery client;
+        // always bind subscriptions to the canonical live runtime instead.
+        const canonicalInfo =
+          leases.get(targetName)?.info ??
+          getRequestServers(serverInfos).find((info) => info.name === targetName) ??
+          resolved.serverInfo;
+        if (isRequestScopedTarget(canonicalInfo.config)) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetDefinition = await getServerDao().findById(targetName);
+        const targetServerId = targetDefinition?.id;
+        let activeInfo = canonicalInfo;
+        let isPersonalRuntime = false;
+
+        if (hasPersonalAuthentication(activeInfo.config)) {
+          const lease = leases.get(targetName);
+          if (!lease) {
+            throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+          }
+          activeInfo = lease.info;
+          releaseLease = lease.release;
+          transferredLeaseName = targetName;
+          isPersonalRuntime = true;
+        } else if (activeInfo.config?.startOnDemand && !activeInfo.client) {
+          releaseWakeHold = beginOnDemandToolCall(activeInfo);
+          await ensureServerReady(activeInfo);
+          activeInfo.lastUsedAt = Date.now();
+        }
+
+        if (!activeInfo.client?.getServerCapabilities?.()?.resources?.subscribe) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const authorizeDelivery = async (): Promise<boolean> => {
+          const allowed = await withFreshScope(async (liveUser) => {
+            const liveDefinition = await getServerDao().findById(targetName);
+            if (liveDefinition) {
+              if (liveDefinition.enabled === false) return false;
+              if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
+                return false;
+              }
+              if (
+                getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0
+              ) {
+                return false;
+              }
+            } else if (targetServerId) {
+              return false;
+            }
+
+            if (isPersonalRuntime) {
+              const principal = liveUser as RequestPrincipal | null;
+              if (
+                !principal?.username ||
+                principal.credentialEligible === false ||
+                requestContextService.getKeyKindContext() === 'system'
+              ) {
+                return false;
+              }
+              let checkLease: { info: ServerInfo; release: () => void | Promise<void> } | undefined;
+              try {
+                checkLease = await principalRuntimes.acquire(targetName, principal, 'live');
+              } catch {
+                return false;
+              }
+              try {
+                const checkScoped = createRequestServerProjection(serverInfos);
+                checkScoped.set(targetName, checkLease.info);
+                const check = await withRequestServers([...checkScoped.values()], () =>
+                  resolveResourceSubscriptionTargetImpl(uri, extra),
+                );
+                return (
+                  check.status === 'ok' &&
+                  check.serverInfo.name === targetName &&
+                  check.upstreamUri === resolved.upstreamUri &&
+                  check.serverInfo.status === 'connected'
+                );
+              } finally {
+                await checkLease.release();
+              }
+            }
+
+            const check = await resolveResourceSubscriptionTargetImpl(uri, extra);
+            return (
+              check.status === 'ok' &&
+              check.serverInfo.name === targetName &&
+              check.upstreamUri === resolved.upstreamUri &&
+              check.serverInfo.status === 'connected'
+            );
+          });
+          return allowed === true;
+        };
+
+        const leaseToTransfer = releaseLease;
+        releaseLease = undefined;
+        return await resourceSubscriptions.subscribe({
+          id: randomUUID(),
+          sessionId,
+          serverName: targetName,
+          serverInfo: activeInfo,
+          downstreamUri: resolved.downstreamUri,
+          upstreamUri: resolved.upstreamUri,
+          protocol,
+          downstreamSubscriptionId,
+          isPersonalRuntime,
+          acquireOnDemandHold: isPersonalRuntime ? undefined : beginOnDemandToolCall,
+          releaseLease: leaseToTransfer,
+          requestOptions: activeInfo.options,
+          signal,
+          authorizeDelivery,
+          deliver,
+          onRevoked,
+        });
+      });
+    } catch (error) {
+      await releaseLease?.();
+      if (error instanceof ResourceSubscriptionUnsupportedError) {
+        throw new ProtocolError(-32601, error.message);
+      }
+      throw error;
+    } finally {
+      releaseWakeHold?.();
+      await Promise.all(
+        [...leases.entries()]
+          .filter(([name]) => name !== transferredLeaseName)
+          .map(([, lease]) => Promise.resolve().then(() => lease.release())),
+      );
+    }
+  });
+};
+
+export const handleSubscribeResourceRequest = async (
+  request: any,
+  extra: any,
+  server?: Server,
+) => {
+  const uri = request?.params?.uri;
+  if (typeof uri !== 'string' || !uri) {
+    throw new ProtocolError(-32602, 'Invalid params: uri is required');
+  }
+  const sessionId = getDownstreamSessionId(server, extra?.sessionId);
+  await subscribeResourceForClient({
+    uri,
+    extra,
+    sessionId,
+    protocol: 'legacy',
+    signal: extra?.signal,
+    deliver: async (event) => {
+      if (!server) {
+        throw new Error('Downstream MCP server is unavailable');
+      }
+      await server.sendResourceUpdated({
+        uri: event.downstreamUri,
+        ...(event.meta ? { _meta: event.meta } : {}),
+      });
+    },
+  });
+  return {};
+};
+
+export const handleUnsubscribeResourceRequest = async (
+  request: any,
+  extra: any,
+  server?: Server,
+) => {
+  const uri = request?.params?.uri;
+  if (typeof uri !== 'string' || !uri) {
+    throw new ProtocolError(-32602, 'Invalid params: uri is required');
+  }
+  const sessionId = getDownstreamSessionId(server, extra?.sessionId);
+  await resourceSubscriptions.unsubscribeBySessionAndUri(sessionId, uri);
+  return {};
+};
+
 // Create McpServer instance
 type CreateMcpServerOptions = {
   group?: string;
@@ -6576,6 +6999,7 @@ type CreateMcpServerOptions = {
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
+  resourcesSubscribe?: boolean;
 };
 
 export const createMcpServer = (
@@ -6601,7 +7025,10 @@ export const createMcpServer = (
       capabilities: {
         tools: { listChanged: true },
         prompts: { listChanged: true },
-        resources: { listChanged: true },
+        resources: {
+          listChanged: true,
+          ...(normalizedOptions.resourcesSubscribe ? { subscribe: true } : {}),
+        },
         ...MCP_APPS_CAPABILITIES,
         experimental: {
           ...MCP_APPS_CAPABILITIES.experimental,
@@ -6619,6 +7046,17 @@ export const createMcpServer = (
   server.setRequestHandler('prompts/list', handleListPromptsRequest);
   server.setRequestHandler('resources/list', handleListResourcesRequest);
   server.setRequestHandler('resources/templates/list', handleListResourceTemplatesRequest);
+  server.setRequestHandler('resources/subscribe', (request, extra) =>
+    handleSubscribeResourceRequest(request, extra, server),
+  );
+  server.setRequestHandler('resources/unsubscribe', (request, extra) =>
+    handleUnsubscribeResourceRequest(request, extra, server),
+  );
+  const previousOnClose = server.onclose;
+  server.onclose = () => {
+    void resourceSubscriptions.unsubscribeSession(getDownstreamSessionId(server));
+    previousOnClose?.();
+  };
   const source = normalizedOptions.upstreamSkills;
   if (source) {
     registerUpstreamSkillHandlers(server, source);
