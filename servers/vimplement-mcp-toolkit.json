@@ -1,0 +1,547 @@
+{
+  "name": "vimplement-mcp-toolkit",
+  "display_name": "vimplement Official Data & Compliance MCP Toolkit",
+  "description": "Hosted zero-auth Streamable HTTP MCP server providing 15 live official-data tools across US SEC EDGAR (Form 4, 8-K, 13F, Form D), US Federal Register, OpenFDA drug shortages and 510(k)/recalls, CISA KEV and NIST NVD CVEs, US Treasury OFAC SDN sanctions, SAM.gov federal contracts, EU TED public tenders, Norway Brreg company registry, Kalshi/Polymarket odds, ATS career boards, and Shopify catalogs. Rated Glama Grade A (4.6/5.0, 100% uptime) with no API key or account required.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bergvictor/vimplement-mcp-toolkit"
+  },
+  "homepage": "https://vimplement-tools.pages.dev",
+  "author": {
+    "name": "bergvictor",
+    "url": "https://github.com/bergvictor"
+  },
+  "license": "MIT",
+  "categories": [
+    "Analytics",
+    "Finance",
+    "Web Services"
+  ],
+  "tags": [
+    "mcp",
+    "sec-edgar",
+    "cisa-kev",
+    "ofac",
+    "openfda",
+    "sam-gov",
+    "eu-ted",
+    "brreg",
+    "federal-register",
+    "prediction-markets"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://vimplement-tools.pages.dev/api/mcp",
+      "description": "Zero-auth hosted Streamable HTTP MCP endpoint exposing 15 live official-data tools with no API key or signup required.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Recent SEC Form 8-K cyber disclosures",
+      "description": "Query live SEC EDGAR Form 8-K Item 1.05 cybersecurity incident filings",
+      "prompt": "Use sec_form8k_events with item 1.05 to list recent public-company cyber incident disclosures."
+    },
+    {
+      "title": "Active ransomware CVEs in CISA KEV",
+      "description": "Fetch live CISA Known Exploited Vulnerabilities linked to ransomware",
+      "prompt": "Use cisa_kev_ransomware with ransomware set to true to show recently added exploited vulnerabilities."
+    },
+    {
+      "title": "Screen OFAC SDN sanctions list",
+      "description": "Check an entity or crypto address against US Treasury OFAC SDN data",
+      "prompt": "Screen Tornado Cash against the live OFAC SDN list using ofac_sanctions_screen."
+    }
+  ],
+  "tools": [
+    {
+      "name": "ats_career_jobs",
+      "description": "Search live open jobs on a company's public Greenhouse, Lever, Ashby, or SmartRecruiters board, returning titles, departments, locations, remote flags, posted dates, and apply URLs. Use for company hiring signals; use norway_brreg_companies for Norwegian company/CEO lookups or sec_formd_startups for funding rounds. Pass a board slug (e.g. 'stripe'), domain, or ATS URL (auto-detects the largest board); `q` AND-matches title tokens, `dept` matches exact department, and `loc` matches location substring. No API key; 15-min cache; up to 25 newest jobs, no pagination (`ok: false` if no public board).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "company": {
+            "type": "string",
+            "description": "Company ATS slug, domain, or full Greenhouse/Lever/Ashby/SmartRecruiters URL (e.g. 'stripe', 'anthropic', 'linear', 'BoschGroup', or 'https://boards.greenhouse.io/stripe')."
+          },
+          "q": {
+            "type": "string",
+            "description": "Optional job title keyword filter; space-separated tokens are AND-matched case-insensitively (e.g. 'staff security', 'backend engineer')."
+          },
+          "remote": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, return only roles marked remote-eligible."
+          },
+          "dept": {
+            "type": "string",
+            "description": "Optional exact case-insensitive department name filter (e.g. 'Engineering', 'Sales')."
+          },
+          "loc": {
+            "type": "string",
+            "description": "Optional case-insensitive location substring filter (e.g. 'New York', 'London', 'Remote')."
+          }
+        },
+        "required": [
+          "company"
+        ]
+      }
+    },
+    {
+      "name": "ofac_sanctions_screen",
+      "description": "Screen counterparties, programs, and crypto wallets against live US Treasury OFAC SDN data (with US Gov ITA CSL fallback), returning entity IDs, names, programs, ETH/BTC/USDT/TRX/XMR addresses, remarks, and OFAC URLs. Use for sanctions/KYC checks; use federal_register_search for regulatory notices. All params optional (omitting all returns newest SDN entries); `q` (e.g. 'Tornado Cash' or wallet) token-matches names/remarks/wallets, ranking exact wallet hits first. No API key; 60-min cache; max 25 entities, no pagination; zero hits return `ok: true` with `entities: []` (not legal clearance).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Entity name, alias, SDN ID, remark keyword, or crypto wallet address (e.g. 'Lazarus Group', 'Tornado Cash', '0x8589427373D6D84E98730D7795D8f6f8731FDA16')."
+          },
+          "program": {
+            "type": "string",
+            "description": "OFAC sanctions program code, case-insensitive (e.g. 'CYBER2', 'DPRK3', 'RUSSIA-EO14024', 'SDGT', 'IRAN')."
+          },
+          "crypto": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, return only SDN entities with designated digital currency addresses (ETH, BTC, USDT, TRX, XMR)."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 15,
+            "minimum": 1,
+            "maximum": 25,
+            "description": "Maximum SDN entities to return (1-25, default 15)."
+          }
+        }
+      }
+    },
+    {
+      "name": "cisa_kev_ransomware",
+      "description": "Query live CISA Known Exploited Vulnerabilities (`cisa.gov`) or NIST NVD CVE 2.0 (`nvd.nist.gov`, cross-enriched with KEV flags), returning CVE IDs, vendor/product, ransomware use, CVSS scores, CWEs, patch due dates, and advisories. Use for CVE triage and active exploits; use sec_form8k_events (`item='1.05'`) for public-company breach disclosures. All params optional: `source='kev'` (default, `days` default 180) ignores `severity`; `source='nvd'` (`days` default 30, max 119) supports `severity`; comma-separated `q` (e.g. 'Fortinet,CVE-2024-3400') OR-matches and exact CVE IDs bypass `days`. No API key; 60-min cache; up to 30 newest CVEs, no pagination.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "kev",
+              "nvd"
+            ],
+            "default": "kev",
+            "description": "Feed source: 'kev' (CISA Known Exploited Vulnerabilities, default) or 'nvd' (NIST NVD CVE 2.0 cross-enriched with CISA KEV)."
+          },
+          "q": {
+            "type": "string",
+            "description": "Exact CVE ID ('CVE-2024-3400'), year prefix ('CVE-2026'), CWE ('CWE-78'), or comma-separated vendors/products (e.g. 'Microsoft, Fortinet', 'Ivanti')."
+          },
+          "ransomware": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, return only CVEs with confirmed CISA ransomware campaign exploitation."
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "CRITICAL",
+              "HIGH"
+            ],
+            "default": "ALL",
+            "description": "CVSS v3 severity filter; applies only when source='nvd' and is ignored when source='kev'."
+          },
+          "days": {
+            "type": "integer",
+            "default": 180,
+            "minimum": 1,
+            "maximum": 3650,
+            "description": "Lookback window in days (1-3650; defaults to 180 for 'kev', or 30 for 'nvd' where values above 119 are clamped to 119; ignored for exact CVE ID lookup)."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 15,
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Maximum vulnerabilities to return (1-30, default 15)."
+          }
+        }
+      }
+    },
+    {
+      "name": "sec_form4_insiders",
+      "description": "Parse live SEC EDGAR Form 4 ownership XML (`sec.gov`), returning insider names, officer titles, buy/sell codes (`P`/`S`), shares, prices, USD values, 10b5-1 flags, and filing URLs. Use for executive/director stock trades; use sec_form13f_holdings for hedge-fund portfolios, sec_form8k_events for corporate events, or sec_formd_startups for private raises. All params optional (default: open-market `P`/`S` >= $10,000 over 14 days; set `minVal=0` for grants); comma-separated tickers in `q` (e.g. 'NVDA,AAPL') OR-match and rank first. No API key; 10-min cache; up to 25 trades sorted by USD value desc, no pagination (`ok: false` on SEC timeout).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Ticker symbol(s) comma-separated (e.g. 'NVDA', 'AAPL,MSFT'), company name, or reporting insider name."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "P",
+              "S",
+              "PS",
+              "ALL"
+            ],
+            "default": "PS",
+            "description": "SEC Form 4 transaction code: 'P' (open-market buy), 'S' (open-market sale), 'PS' (buys and sells, default), or 'ALL' (includes grants/exercises)."
+          },
+          "officers": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, restrict to corporate officers (CEO/CFO/SVP) and exclude non-officer directors or 10% owners."
+          },
+          "minVal": {
+            "type": "integer",
+            "default": 10000,
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Minimum USD trade value (shares * pricePerShare, default 10000; set 0 to include $0 grants/transfers)."
+          },
+          "days": {
+            "type": "integer",
+            "default": 14,
+            "minimum": 1,
+            "maximum": 90,
+            "description": "Lookback window in days (1-90, default 14)."
+          }
+        }
+      }
+    },
+    {
+      "name": "sec_form8k_events",
+      "description": "Search live SEC EDGAR Form 8-K filings (`efts.sec.gov`), deduplicated by accession number, returning tickers, 10-digit CIK, filing dates, parsed Item codes/labels, severity category, and SEC URLs. Use for material corporate events (`1.05` cyber breaches, `5.02` CEO exits, `1.01`/`2.01` M&A, `2.02` earnings); use sec_form4_insiders for insider trades, sec_form13f_holdings for fund holdings, sec_formd_startups for private raises, or cisa_kev_ransomware for CVEs. All params optional: `days` defaults to 180 for `item='1.05'`, 90 for `1.03`/`4.02`, else 14; comma-separated tickers in `q` (e.g. 'NVDA,MSFT') OR-match first. No API key; 10-min cache; up to 25 newest filings, no pagination.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Ticker symbol(s) comma-separated (e.g. 'NVDA', 'AAPL,MSFT'), company name, or keyword (e.g. 'ransomware', 'merger')."
+          },
+          "item": {
+            "type": "string",
+            "default": "all",
+            "description": "SEC Form 8-K Item code (e.g. '1.05' cyber incident, '5.02' CEO/board change, '1.01' material agreement, '2.01' M&A, '2.02' earnings, '1.03' bankruptcy, '4.02' restatement, or 'all')."
+          },
+          "days": {
+            "type": "integer",
+            "default": 14,
+            "minimum": 1,
+            "maximum": 180,
+            "description": "Lookback window in days (1-180; defaults to 180 for item='1.05', 90 for '1.03'/'4.02', 14 otherwise)."
+          },
+          "limit": {
+            "type": "integer",
+            "default": 12,
+            "minimum": 1,
+            "maximum": 25,
+            "description": "Maximum deduplicated Form 8-K filings to return (1-25, default 12)."
+          }
+        }
+      }
+    },
+    {
+      "name": "sec_form13f_holdings",
+      "description": "Retrieve and consolidate an institutional manager's latest SEC EDGAR Form 13F-HR XML portfolio (`data.sec.gov`), returning exact USD values, full-portfolio weights %, share counts, CUSIPs, PUT/CALL flags, and voting authority. Use for quarterly hedge-fund holdings; use sec_form4_insiders for insider trades, sec_form8k_events for corporate events, or sec_formd_startups for private raises. All params optional: omitting `manager` defaults to `'Berkshire Hathaway'` (`0001067983`); `issuer` matches name, CUSIP, or major tickers (`AAPL`, `NVDA`). No API key; 60-min cache; up to 25 holdings sorted by `valueUsd` desc, no pagination (`ok: false` if manager unresolved).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "manager": {
+            "type": "string",
+            "default": "Berkshire Hathaway",
+            "description": "Institutional fund name, principal name, or 10-digit CIK (e.g. 'Berkshire Hathaway', 'Scion', 'Bridgewater', 'Pershing Square', '0001067983')."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "Optional issuer name substring (e.g. 'NVIDIA'), 9-character CUSIP ('037833100'), or common ticker alias ('AAPL', 'NVDA', 'MSFT')."
+          },
+          "putCall": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "EQUITY",
+              "OPTIONS",
+              "PUT",
+              "CALL"
+            ],
+            "default": "ALL",
+            "description": "Filter holdings by position type: 'ALL' (default), 'EQUITY' (stock only), 'OPTIONS' (puts + calls), 'PUT', or 'CALL'."
+          }
+        }
+      }
+    },
+    {
+      "name": "sec_formd_startups",
+      "description": "Search and parse live SEC EDGAR Form D private-placement XML filings (`efts.sec.gov`), returning company name, CIK, city/state, phone, Rule 506(b)/506(c) exemption, offering/sold USD amounts, investor count, executives, and signer details. Use for private startup/fund raises; use sec_form4_insiders, sec_form8k_events, or sec_form13f_holdings for public-company SEC filings. All params optional (default: last 14 days, e.g. `q='AI'`, `state='CA'`; invalid state codes ignored). No API key; 10-min cache; parses up to 6 newest XML filings per call, no pagination (`ok: false` when zero filings match or SEC times out).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Optional company name or industry keyword (e.g. 'AI', 'Robotics', 'Biotech', 'Labs')."
+          },
+          "state": {
+            "type": "string",
+            "description": "Optional 2-letter US state postal code (e.g. 'CA', 'NY', 'TX', 'DE', 'MA')."
+          },
+          "days": {
+            "type": "integer",
+            "default": 14,
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Lookback window in days (1-30, default 14)."
+          }
+        }
+      }
+    },
+    {
+      "name": "prediction_markets_odds",
+      "description": "Fetch live active prediction markets from Kalshi Trade API v2 and Polymarket Gamma API, returning implied YES % (0-100), bid-ask spreads (cents), 24h USD volume, liquidity, close dates, and market URLs. Use for real-time event odds and cross-exchange spread comparisons; use federal_register_search or sec_form8k_events for official government or corporate filings. All params optional: omitting `q` (e.g. 'fed') returns highest-volume markets; `exchange='all'` returns up to 10 Kalshi + 10 Polymarket (20 total), while a single exchange returns up to 20. No API key; 5-min cache; sorted by `volume24hUsd` desc, no pagination (`ok: false` if both exchanges fail).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Optional case-insensitive substring matched against market title, subtitle, and category (e.g. 'fed', 'bitcoin', 'tariff', 'election')."
+          },
+          "exchange": {
+            "type": "string",
+            "enum": [
+              "all",
+              "kalshi",
+              "polymarket"
+            ],
+            "default": "all",
+            "description": "Filter to one exchange ('kalshi' or 'polymarket', up to 20 markets) or compare both ('all', up to 10 each, default)."
+          }
+        }
+      }
+    },
+    {
+      "name": "shopify_store_catalog",
+      "description": "Inspect a live public Shopify storefront's `/products.json` catalog, returning product titles, vendors, prices, compare-at markdown %, variant stock counts, SKUs, and product URLs. Use for e-commerce price, discount, and stockout checks; use norway_brreg_companies for company registry info or ats_career_jobs for hiring data. Pass a public domain or HTTPS URL in `store` (e.g. 'allbirds.com'; private/local hosts rejected with HTTP 400). No API key; 15-min cache; returns up to 12 products in storefront order, no pagination (`ok: false` if non-Shopify or `/products.json` blocked).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "store": {
+            "type": "string",
+            "description": "Public Shopify storefront domain or HTTPS URL (e.g. 'allbirds.com', 'gymshark.com', 'ridge.com')."
+          }
+        },
+        "required": [
+          "store"
+        ]
+      }
+    },
+    {
+      "name": "sam_gov_contracts",
+      "description": "Search active US federal contract opportunities on official SAM.gov (`sam.gov`), returning solicitation numbers, notice types, agency hierarchy, NAICS codes, set-asides, deadlines (YYYY-MM-DD), contracting officer emails/phones, and SAM links. Use for US federal RFPs; use eu_ted_tenders for European/Norway public tenders or federal_register_search for US rulemaking and Executive Orders. All params optional: omitting both `q` and `naics` defaults `q` to `'software'`, while `naics` alone (e.g. '541511') searches all active notices in that code. No API key; 10-min cache; up to 5 enriched notices sorted by `-modifiedDate`, no pagination (`ok: false` on zero matches or timeout).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Optional solicitation keyword (e.g. 'cybersecurity', 'cloud', 'software'). Defaults to 'software' only when both q and naics are omitted."
+          },
+          "naics": {
+            "type": "string",
+            "description": "Optional 2-to-6 digit US NAICS industry code (e.g. '541511' custom software, '541512', '541330')."
+          },
+          "type": {
+            "type": "string",
+            "description": "Optional comma-separated SAM.gov notice type codes: 'o' (Solicitation), 'k' (Combined Synopsis), 'p' (Presolicitation), 'r' (Sources Sought), 's' (Special Notice), 'a' (Award)."
+          }
+        }
+      }
+    },
+    {
+      "name": "eu_ted_tenders",
+      "description": "Search active EU, EEA, and Norway public procurement notices via official EU TED v3 (`api.ted.europa.eu`), returning publication numbers, titles, buyer names/countries/emails, CPV codes, estimated values/currencies, deadlines (YYYY-MM-DD), and TED URLs. Use for European/Norwegian tenders; use sam_gov_contracts for US federal RFPs, norway_brreg_companies for Norwegian company details, or federal_register_search for US regulations. All params optional: searches active notices from the last 45 days (`type` defaults to `'cn-standard'`; e.g. `country='NOR'`, `cpv='72000000'`). No API key; 60-min cache with 429/5xx retries; up to 12 newest tenders, no pagination (`ok: true` with `tenders: []` on zero hits).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "Optional comma-separated ISO-3 buyer country code(s), up to 10 (e.g. 'NOR', 'SWE,DNK', 'DEU', 'FRA')."
+          },
+          "cpv": {
+            "type": "string",
+            "description": "Optional exact 8-digit CPV procurement classification code (e.g. '72000000' IT services, '48000000' software)."
+          },
+          "q": {
+            "type": "string",
+            "description": "Optional full-text keyword filter (e.g. 'software', 'cloud', 'cybersecurity')."
+          },
+          "type": {
+            "type": "string",
+            "default": "cn-standard",
+            "description": "TED notice type code: 'cn-standard' (contract notice, default), 'pin-only', 'can-standard' (award), or 'all'."
+          }
+        }
+      }
+    },
+    {
+      "name": "norway_brreg_companies",
+      "description": "Look up Norwegian companies in official Brønnøysundregistrene (`data.brreg.no`) enriched with active CEO (`Daglig leder`) and Board Chair roles, returning 9-digit org numbers, org forms, headcount, NACE codes, city, website, founding date, and bankruptcy flags. Use for Norwegian B2B entity verification; use eu_ted_tenders (`country='NOR'`) for Norwegian tenders or ats_career_jobs for open roles. Pass a 9-digit org number (e.g. '984851006', exact lookup) or name substring (min 2 chars, e.g. 'Tibber', else HTTP 400). No API key; 30-min cache; up to 5 enriched companies, no pagination (`companies: []` on name miss, `ok: false` on org 404).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Norwegian company name (min 2 chars, e.g. 'Tibber', 'DNB', 'Vipps') or 9-digit organization number (e.g. '984851006')."
+          }
+        },
+        "required": [
+          "q"
+        ]
+      }
+    },
+    {
+      "name": "federal_register_search",
+      "description": "Search live US Federal Register Final Rules, Proposed Rules, Executive Orders, and Notices (`federalregister.gov/api/v1`), returning document/EO numbers, dates (YYYY-MM-DD), agencies, EO 12866 significance, CFR citations, comment deadlines, abstracts, and HTML/PDF links. Use for US rulemaking and policy monitoring; use sam_gov_contracts for RFPs, ofac_sanctions_screen for SDN checks, or openfda_drug_shortages/openfda_device_recalls for FDA drug/device records. All params optional: `type='all'` queries `RULE`/`PRORULE`/`PRESDOCU` over 30 days (set `type='NOTICE'` explicitly); `agency` maps acronyms (`sec`, `fda`, `epa`, `treasury`). No API key; 30-min cache; up to 20 newest docs, no pagination.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Optional full-text keyword filter (e.g. 'tariff', 'artificial intelligence', 'cybersecurity')."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "all",
+              "RULE",
+              "PRORULE",
+              "PRESDOCU",
+              "NOTICE"
+            ],
+            "default": "all",
+            "description": "Document type: 'RULE' (Final Rules), 'PRORULE' (Proposed Rules), 'PRESDOCU' (Executive Orders/Proclamations), 'NOTICE', or 'all' (RULE + PRORULE + PRESDOCU, default)."
+          },
+          "agency": {
+            "type": "string",
+            "description": "Optional federal agency acronym or Federal Register slug (e.g. 'sec', 'fda', 'ftc', 'epa', 'dod', 'cfpb', 'treasury', 'securities-and-exchange-commission')."
+          },
+          "significant": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, restrict to EO 12866 economically significant regulatory actions only."
+          },
+          "openComments": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, return only documents with public comment deadlines closing today or later."
+          },
+          "days": {
+            "type": "integer",
+            "default": 30,
+            "minimum": 1,
+            "maximum": 365,
+            "description": "Lookback window in days (1-365, default 30)."
+          }
+        }
+      }
+    },
+    {
+      "name": "openfda_drug_shortages",
+      "description": "Query live US OpenFDA Drug Shortages (`drug/shortages.json`) and Drugs@FDA approvals (`drug/drugsfda.json`), returning generic/brand names, manufacturers, status, dosage forms, availability, shortage reasons, package NDCs, application numbers, dates, and FDA links. Use for drug supply shortages and NDA/ANDA/BLA approvals; use openfda_device_recalls for 510(k) devices and Class I/II/III recalls, or federal_register_search (`agency='fda'`) for FDA rules. All params optional (default: 20 newest shortages, e.g. `q='insulin'`, `status='Current'`); `status` applies only when `dataset='shortages'` and is ignored for `'approvals'`. No API key; 30-min cache; up to 20 newest records, no pagination (`records: []` on zero hits).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "shortages",
+              "approvals"
+            ],
+            "default": "shortages",
+            "description": "OpenFDA dataset: 'shortages' (US FDA Drug Shortages, default) or 'approvals' (Drugs@FDA NDA/ANDA/BLA approvals)."
+          },
+          "q": {
+            "type": "string",
+            "description": "Optional generic/brand drug name, active ingredient, manufacturer/sponsor, or therapeutic class (e.g. 'insulin', 'cisplatin', 'amoxicillin', 'Pfizer')."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "all",
+              "Current",
+              "Resolved",
+              "To Be Discontinued",
+              "Discontinued"
+            ],
+            "default": "all",
+            "description": "Shortage status filter; applies only when dataset='shortages' and is ignored when dataset='approvals'."
+          },
+          "dosage": {
+            "type": "string",
+            "description": "Optional dosage form filter (e.g. 'Injection', 'Tablet', 'Capsule', 'Solution')."
+          }
+        }
+      }
+    },
+    {
+      "name": "openfda_device_recalls",
+      "description": "Query live US OpenFDA 510(k) device clearances (`device/510k.json`) and Class I/II/III recall enforcement reports (`device`/`drug`/`food/enforcement.json`), returning K-numbers/recall IDs, products, firms, regulatory contacts (`510k`), severity, reasons, dates, and FDA links. Use for medical device clearances and FDA recalls; use openfda_drug_shortages for drug shortages and Drugs@FDA approvals, or federal_register_search (`agency='fda'`) for FDA rules. All params optional (default: 10 newest 510(k) clearances, e.g. `mode='device_recalls'`, `q='infusion'`); `class` and `status` apply to recall modes only and are ignored for `mode='510k'`. No API key; 10-min cache; up to 10 newest records, no pagination (`records: []` on zero hits).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "510k",
+              "device_recalls",
+              "drug_recalls",
+              "food_recalls"
+            ],
+            "default": "510k",
+            "description": "OpenFDA dataset mode: '510k' (medical device clearances, default), 'device_recalls' (alias 'recalls'), 'drug_recalls', or 'food_recalls'."
+          },
+          "q": {
+            "type": "string",
+            "description": "Optional device/product name, applicant/recalling firm, or recall reason keyword (e.g. 'infusion', 'pacemaker', 'Medtronic', 'insulin')."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "Class I",
+              "Class II",
+              "Class III"
+            ],
+            "description": "Optional recall hazard class ('Class I' most severe); applies only to recall modes and is ignored when mode='510k'."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Ongoing",
+              "Completed",
+              "Terminated"
+            ],
+            "description": "Optional recall enforcement status; applies only to recall modes and is ignored when mode='510k'."
+          }
+        }
+      }
+    }
+  ],
+  "is_official": false,
+  "is_archived": false
+}
