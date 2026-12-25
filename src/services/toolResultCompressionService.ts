@@ -452,8 +452,9 @@ const compressSearch = (text: string): TextCompressionResult => {
 
   const output: string[] = passthrough.slice(0, 10);
   let omitted = 0;
-  const files = Array.from(byFile.entries()).slice(0, 20);
-  omitted += Math.max(0, byFile.size - files.length);
+  const allFiles = Array.from(byFile.entries());
+  const files = allFiles.slice(0, 20);
+  const omittedFiles = allFiles.slice(files.length);
 
   for (const [file, matches] of files) {
     const kept = matches.length <= 6 ? matches : [...matches.slice(0, 4), ...matches.slice(-2)];
@@ -462,6 +463,12 @@ const compressSearch = (text: string): TextCompressionResult => {
       omitted += matches.length - kept.length;
       output.push(`[... ${matches.length - kept.length} more matches in ${file}]`);
     }
+  }
+
+  if (omittedFiles.length > 0) {
+    const count = omittedFiles.reduce((total, [, matches]) => total + matches.length, 0);
+    omitted += count;
+    output.push(`[... ${count} more matches in ${omittedFiles.length} more files]`);
   }
 
   return {
