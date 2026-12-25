@@ -270,6 +270,32 @@ describe('discoveryController', () => {
       });
     });
 
+    it.each([
+      ['http', { url: 'https://example.com/mcp' }],
+      [
+        'http-api-key',
+        {
+          url: 'https://example.com/mcp?profile=core',
+          headers: { Authorization: 'Bearer ${HOSTED_KEY}' },
+        },
+      ],
+    ])('returns the url and headers of a hosted (%s) installation', (key, method) => {
+      mockGetMarketServerByName.mockReturnValue({
+        name: 'hosted',
+        installations: { [key]: { type: 'http', ...method } },
+      });
+      const { res, json } = buildRes();
+      getDiscoveryServerInstall({ params: { name: 'hosted' }, query: {} } as unknown as Request, res);
+
+      expect(json.mock.calls[0][0].data).toEqual({
+        name: 'hosted',
+        installationType: key,
+        availableTypes: [key],
+        mcpServers: { hosted: { type: 'http', ...method } },
+        arguments: {},
+      });
+    });
+
     it('omits env from snippet when installation has no env', () => {
       const { res, json } = buildRes();
       getDiscoveryServerInstall(
