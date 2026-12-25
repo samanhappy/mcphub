@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import request from 'supertest';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
 import { getServerDao } from '../../src/dao/index.js';
@@ -60,6 +61,15 @@ const startFlow = async (stored: () => ServerConfig, state: string) => {
     close: jest.fn().mockResolvedValue(undefined),
   };
   return { provider, transport, verifier, exchanged };
+};
+
+const createCallbackApp = () => {
+  const app = express();
+  app.use(rateLimit({ windowMs: 60_000, max: 100 }));
+  app.get('/oauth/callback', (req, res) => {
+    void handleOAuthCallback(req, res);
+  });
+  return app;
 };
 
 beforeEach(() => {
@@ -148,11 +158,7 @@ it('replaces an expired stored link with one whose callback exchanges the code (
   // old provider in charge of the exchange, and it refuses the superseded state.
   await expect(oldFlow.provider.codeVerifier()).rejects.toThrow(/superseded/);
 
-  const app = express();
-  app.get('/oauth/callback', (req, res) => {
-    void handleOAuthCallback(req, res);
-  });
-  const response = await request(app)
+  const response = await request(createCallbackApp())
     .get('/oauth/callback')
     .query({ code: 'auth-code', state: 'new-state', iss: 'https://as.example.com' });
 
@@ -264,11 +270,7 @@ it('re-authorizes an expired access token without a refresh token and completes 
     clientIdConfigured: true,
   });
 
-  const app = express();
-  app.get('/oauth/callback', (req, res) => {
-    void handleOAuthCallback(req, res);
-  });
-  const response = await request(app).get('/oauth/callback').query({
+  const response = await request(createCallbackApp()).get('/oauth/callback').query({
     code: 'google-auth-code',
     state: 'reauth-state',
     iss: 'https://accounts.google.com',
