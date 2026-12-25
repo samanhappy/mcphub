@@ -269,6 +269,26 @@ describe('GraphQLClient - execution', () => {
     });
   });
 
+  it('keeps 64-bit integers in the response body unchanged', async () => {
+    const client = new GraphQLClient(buildConfig());
+    await client.initialize();
+    const raw = '{"data":{"customer":{"id":"1","accountNumber":1867425398122405890,"visits":3}}}';
+    // Swap only the transport so axios still runs its own response transforms.
+    (client as TestClient).httpClient.defaults.adapter = async (config: any) => ({
+      data: raw,
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'application/json' },
+      config,
+      request: {},
+    });
+
+    const result = await client.callTool('FindCustomer', { id: '1' });
+
+    expect(JSON.stringify(result.body)).toBe(raw);
+    expect(result.hasErrors).toBe(false);
+  });
+
   it('flags GraphQL errors returned with HTTP 200', async () => {
     const client = new GraphQLClient(buildConfig());
     await client.initialize();

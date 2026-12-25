@@ -1,5 +1,6 @@
 import type { AxiosResponse } from 'axios';
 import type { OpenAPIV3 } from 'openapi-types';
+import { parseJsonKeepingNumbers } from './faithfulNumber.js';
 
 /**
  * Response decoding and MCP result formatting for OpenAPI tool calls (#1877).
@@ -310,7 +311,7 @@ export function decodeOpenApiResponse(
   if (isJsonMediaType(mimeType) || isTextMediaType(mimeType)) {
     const text = decodeBufferToText(buffer, charset);
     try {
-      return JSON.parse(text);
+      return parseJsonKeepingNumbers(text);
     } catch {
       return text;
     }
@@ -344,7 +345,7 @@ export function decodeOpenApiResponse(
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
       try {
-        return JSON.parse(text);
+        return parseJsonKeepingNumbers(text);
       } catch {
         return text;
       }
