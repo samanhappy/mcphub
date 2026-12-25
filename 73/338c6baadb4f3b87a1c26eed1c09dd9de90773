@@ -1,0 +1,52 @@
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 24-25,187-189,221,670-687,1164-1201,1362-1413
+frontend/src/components/ui/ToolCard.tsx
+  h_18676a549cd52a 436-440
+frontend/src/types/index.ts
+  h_18676a549cd52a 409-411
+locales/ar.json
+  h_18676a549cd52a 276-281,1159-1160
+locales/en.json
+  h_18676a549cd52a 276-281,1125-1126
+locales/es.json
+  h_18676a549cd52a 276-281,1128-1129
+locales/fr.json
+  h_18676a549cd52a 276-281,1129-1130
+locales/pt-BR.json
+  h_18676a549cd52a 261-266,1109-1110
+locales/ru.json
+  h_18676a549cd52a 663-664,1292-1297
+locales/tr.json
+  h_18676a549cd52a 276-281,1123-1124
+locales/uk.json
+  h_18676a549cd52a 276-281,1143-1144
+locales/vi.json
+  h_18676a549cd52a 276-281,1122-1123
+locales/zh.json
+  h_18676a549cd52a 276-281,1124-1125
+src/services/mcpConnectionLifecycle.ts
+  h_18676a549cd52a 9-14,52-53,132-133,337,344-346,398
+src/services/mcpEventsService.ts
+  h_18676a549cd52a 12,44,428,502-518,533,776,836
+src/services/mcpService.ts
+  h_18676a549cd52a 163-166,3695,3708-3710,3872,4193-4195,4255-4261,4785-4786,5628
+src/services/upstreamCapabilities.ts
+  h_18676a549cd52a 1-127
+src/types/index.ts
+  h_18676a549cd52a 927-946,979-981
+tests/services/mcpService-capability-display.test.ts
+  h_18676a549cd52a 1-252
+tests/services/upstreamCapabilities.test.ts
+  h_18676a549cd52a 1-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73338c6baadb4f3b87a1c26eed1c09dd9de90773",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
