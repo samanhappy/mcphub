@@ -47,9 +47,16 @@ export const callTool = async (
       };
     }
 
+    const content = response?.content || [];
+
     return {
-      success: true,
-      content: response?.content || [],
+      // A tool reports its own failure as `isError` in a successful HTTP response.
+      success: response?.isError !== true,
+      // Like `mcphub call`, show the structured output when there are no content blocks.
+      content:
+        content.length === 0 && response?.structuredContent !== undefined
+          ? [{ type: 'text', text: JSON.stringify(response.structuredContent) }]
+          : content,
     };
   } catch (error) {
     console.error('Error calling tool', { toolName: request.toolName, server, error });
