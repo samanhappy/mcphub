@@ -1,0 +1,924 @@
+.agents/skills/polish-release/SKILL.md
+  h_18676a549cd52a 37-39,48,53-54,57-73
+.agents/skills/verify-mcphub-image/SKILL.md
+  h_18676a549cd52a 1-38
+.agents/skills/verify-mcphub-image/agents/openai.yaml
+  h_18676a549cd52a 1-4
+.agents/skills/verify-mcphub-image/scripts/probe.mjs
+  h_18676a549cd52a 1-112
+.agents/skills/verify-mcphub-image/scripts/run.sh
+  h_18676a549cd52a 1-23
+.agents/skills/verify-mcphub-image/scripts/upgrade.mjs
+  h_18676a549cd52a 1-135
+.agents/skills/verify-mcphub-image/scripts/upgrade.sh
+  h_18676a549cd52a 1-116
+.github/workflows/ci.yml
+  h_18676a549cd52a 47-75
+README.ar.md
+  h_18676a549cd52a 1-234
+README.fr.md
+  h_18676a549cd52a 12
+README.ja.md
+  h_18676a549cd52a 12
+README.md
+  h_18676a549cd52a 13,117,214-223
+README.ru.md
+  h_18676a549cd52a 12
+README.vi.md
+  h_18676a549cd52a 1-223
+README.zh.md
+  h_18676a549cd52a 13
+bin/cli-routing.js
+  h_18676a549cd52a 8
+docs/adr/0003-mcp-2026-07-28-staged-upgrade-path.md
+  h_18676a549cd52a 12,14-19
+docs/agents/README.md
+  h_18676a549cd52a 46-47
+docs/agents/architecture.md
+  h_18676a549cd52a 33-50,75
+docs/agents/git-and-contribution.md
+  h_18676a549cd52a 13-14,25-31,34,36,44
+docs/agents/github-coordination.md
+  h_18676a549cd52a 8,76
+docs/agents/issue-tracker.md
+  h_18676a549cd52a 23
+docs/agents/testing.md
+  h_18676a549cd52a 43,53
+docs/agents/triage-labels.md
+  h_18676a549cd52a 3,57
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 32-75,83-89
+docs/api-reference/audit.mdx
+  h_18676a549cd52a 71
+docs/api-reference/config.mdx
+  h_18676a549cd52a 21
+docs/api-reference/logs.mdx
+  h_18676a549cd52a 33,37-38,50-66,72-75,100-101
+docs/api-reference/mcp-http.mdx
+  h_18676a549cd52a 75,102-116,122,124,133-143
+docs/api-reference/servers.mdx
+  h_18676a549cd52a 368,412
+docs/configuration/database-configuration.mdx
+  h_18676a549cd52a 198,210,235-270,278
+docs/configuration/environment-variables.mdx
+  h_18676a549cd52a 22
+docs/configuration/mcp-settings.mdx
+  h_18676a549cd52a 124-125,269-271,307-309,1067
+docs/configuration/replicas.mdx
+  h_18676a549cd52a 20-21
+docs/development/architecture.mdx
+  h_18676a549cd52a 30,58
+docs/development/contributing.mdx
+  h_18676a549cd52a 135-136
+docs/docs.json
+  h_18676a549cd52a 13,15-17,19-73,77-108,114-115,117-171,175-206,212-213,215-269,273-304
+docs/features/cli.mdx
+  h_18676a549cd52a 18-28,105-106
+docs/features/code-mode.mdx
+  h_18676a549cd52a 23,60-72,74,77-78,81-95,100,112,115-116,121-126,130-141,147-148,150
+docs/features/group-management.mdx
+  h_18676a549cd52a 673-676,679-686,706
+docs/features/monitoring.mdx
+  h_18676a549cd52a 99-100
+docs/features/rbac.mdx
+  h_18676a549cd52a 40
+docs/features/skills.mdx
+  h_18676a549cd52a 6,40,54-72,75,80-131
+docs/features/smart-routing.mdx
+  h_18676a549cd52a 518-526
+docs/features/tag-naming-conventions.mdx
+  h_18676a549cd52a 1-60
+docs/logo/dark.svg
+  h_18676a549cd52a 22
+docs/logo/light.svg
+  h_18676a549cd52a 22
+docs/migrations/0021-group-plugin-name.sql
+  h_18676a549cd52a 1
+docs/vi/api-reference/audit.mdx
+  h_18676a549cd52a 1-141
+docs/vi/api-reference/auth.mdx
+  h_18676a549cd52a 1-271
+docs/vi/api-reference/config.mdx
+  h_18676a549cd52a 1-139
+docs/vi/api-reference/groups.mdx
+  h_18676a549cd52a 1-250
+docs/vi/api-reference/introduction.mdx
+  h_18676a549cd52a 1-13
+docs/vi/api-reference/logs.mdx
+  h_18676a549cd52a 1-107
+docs/vi/api-reference/mcp-http.mdx
+  h_18676a549cd52a 1-174
+docs/vi/api-reference/mcp-sse.mdx
+  h_18676a549cd52a 1-29
+docs/vi/api-reference/openapi.mdx
+  h_18676a549cd52a 1-290
+docs/vi/api-reference/prompts.mdx
+  h_18676a549cd52a 1-142
+docs/vi/api-reference/servers.mdx
+  h_18676a549cd52a 1-416
+docs/vi/api-reference/smart-routing.mdx
+  h_18676a549cd52a 1-63
+docs/vi/api-reference/system.mdx
+  h_18676a549cd52a 1-121
+docs/vi/api-reference/tools.mdx
+  h_18676a549cd52a 1-90
+docs/vi/api-reference/users.mdx
+  h_18676a549cd52a 1-147
+docs/vi/configuration/credential-key-upgrade.mdx
+  h_18676a549cd52a 1-103
+docs/vi/configuration/database-configuration.mdx
+  h_18676a549cd52a 1-401
+docs/vi/configuration/docker-setup.mdx
+  h_18676a549cd52a 1-681
+docs/vi/configuration/environment-variables.mdx
+  h_18676a549cd52a 1-292
+docs/vi/configuration/mcp-settings.mdx
+  h_18676a549cd52a 1-1103
+docs/vi/configuration/nginx.mdx
+  h_18676a549cd52a 1-373
+docs/vi/configuration/replicas.mdx
+  h_18676a549cd52a 1-173
+docs/vi/development.mdx
+  h_18676a549cd52a 1-31
+docs/vi/development/architecture.mdx
+  h_18676a549cd52a 1-130
+docs/vi/development/contributing.mdx
+  h_18676a549cd52a 1-607
+docs/vi/development/embedding-lifecycle.mdx
+  h_18676a549cd52a 1-425
+docs/vi/development/getting-started.mdx
+  h_18676a549cd52a 1-247
+docs/vi/essentials/code.mdx
+  h_18676a549cd52a 1-37
+docs/vi/essentials/images.mdx
+  h_18676a549cd52a 1-59
+docs/vi/essentials/markdown.mdx
+  h_18676a549cd52a 1-88
+docs/vi/essentials/navigation.mdx
+  h_18676a549cd52a 1-87
+docs/vi/essentials/reusable-snippets.mdx
+  h_18676a549cd52a 1-102
+docs/vi/essentials/settings.mdx
+  h_18676a549cd52a 1-310
+docs/vi/features/admin-mcp.mdx
+  h_18676a549cd52a 1-96
+docs/vi/features/authentication.mdx
+  h_18676a549cd52a 1-350
+docs/vi/features/cli.mdx
+  h_18676a549cd52a 1-262
+docs/vi/features/code-mode.mdx
+  h_18676a549cd52a 1-154
+docs/vi/features/file-staging.mdx
+  h_18676a549cd52a 1-283
+docs/vi/features/group-management.mdx
+  h_18676a549cd52a 1-674
+docs/vi/features/identity-federation-casdoor.mdx
+  h_18676a549cd52a 1-115
+docs/vi/features/identity-federation-keycloak.mdx
+  h_18676a549cd52a 1-120
+docs/vi/features/identity-federation.mdx
+  h_18676a549cd52a 1-86
+docs/vi/features/mcp-apps.mdx
+  h_18676a549cd52a 1-48
+docs/vi/features/monitoring.mdx
+  h_18676a549cd52a 1-125
+docs/vi/features/oauth.mdx
+  h_18676a549cd52a 1-318
+docs/vi/features/per-user-credentials.mdx
+  h_18676a549cd52a 1-198
+docs/vi/features/rbac.mdx
+  h_18676a549cd52a 1-79
+docs/vi/features/server-management.mdx
+  h_18676a549cd52a 1-551
+docs/vi/features/skills.mdx
+  h_18676a549cd52a 1-94
+docs/vi/features/smart-routing.mdx
+  h_18676a549cd52a 1-1142
+docs/vi/features/tag-naming-conventions.mdx
+  h_18676a549cd52a 1-60
+docs/vi/index.mdx
+  h_18676a549cd52a 1-95
+docs/vi/installation.mdx
+  h_18676a549cd52a 1-611
+docs/vi/quickstart.mdx
+  h_18676a549cd52a 1-242
+docs/zh/api-reference/audit.mdx
+  h_18676a549cd52a 71
+docs/zh/api-reference/config.mdx
+  h_18676a549cd52a 21
+docs/zh/api-reference/logs.mdx
+  h_18676a549cd52a 33,37-38,50-66,72-75,100-101
+docs/zh/api-reference/mcp-http.mdx
+  h_18676a549cd52a 70,89-103,106,108,110,115-125
+docs/zh/configuration/database-configuration.mdx
+  h_18676a549cd52a 198,210,235-270,278
+docs/zh/configuration/environment-variables.mdx
+  h_18676a549cd52a 21
+docs/zh/configuration/mcp-settings.mdx
+  h_18676a549cd52a 119-120,261-262,292,966
+docs/zh/configuration/replicas.mdx
+  h_18676a549cd52a 20-21
+docs/zh/development/architecture.mdx
+  h_18676a549cd52a 53
+docs/zh/development/contributing.mdx
+  h_18676a549cd52a 74-75
+docs/zh/features/cli.mdx
+  h_18676a549cd52a 18-28,105-106
+docs/zh/features/code-mode.mdx
+  h_18676a549cd52a 23,59-74,77-78,81-95,100,112,115-116,121-126,130-141,146-148,150
+docs/zh/features/group-management.mdx
+  h_18676a549cd52a 644-660
+docs/zh/features/monitoring.mdx
+  h_18676a549cd52a 74-75
+docs/zh/features/rbac.mdx
+  h_18676a549cd52a 40
+docs/zh/features/skills.mdx
+  h_18676a549cd52a 6,40,54-72,75,80-117
+docs/zh/features/smart-routing.mdx
+  h_18676a549cd52a 198
+docs/zh/features/tag-naming-conventions.mdx
+  h_18676a549cd52a 1-60
+frontend/src/components/AddUserForm.tsx
+  h_18676a549cd52a 5,133,151,166,186,188,190,192-203
+frontend/src/components/CapabilitySelection.tsx
+  h_18676a549cd52a 3,69,72-81
+frontend/src/components/EditServerForm.tsx
+  h_18676a549cd52a 6,11,16,31-38,41,87-88
+frontend/src/components/EditUserForm.tsx
+  h_18676a549cd52a 5,149,151,153,155-166,237,253,277,302
+frontend/src/components/FakeIpExceptionsSettings.tsx
+  h_18676a549cd52a 5,54,56,60-78
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 1,3,6-7,13,21-25,28,37,68,100,179-187,206,220,226-235,238-241,295-301,307-308,312,338-346,349-350,356,371,401-445,448-491,498-505
+frontend/src/components/GroupSkillsDelivery.tsx
+  h_18676a549cd52a 2,23,27,29-34
+frontend/src/components/GroupVisibilityFields.tsx
+  h_18676a549cd52a 2,91,93,95-96,98-106
+frontend/src/components/LogViewer.tsx
+  h_18676a549cd52a 151
+frontend/src/components/ResetBearerKeyDialog.tsx
+  h_18676a549cd52a 6,96,98,100,102-109
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 23,35,47,58,299,302,737-769,813-815,881,885-886,889-890,1257
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 76-77,101-102,151,178-181,831-840,954,1080-1084
+frontend/src/components/SkillFileBrowser.tsx
+  h_18676a549cd52a 9,14-15,17,19-22,29,63,65,71,95-105,117,127
+frontend/src/components/SkillPublicationForm.tsx
+  h_18676a549cd52a 1,6,14,142-143,177-181,184,195-199,201,204,212-220,229,231,233-235,237-242,342,344,346-350,364,370,373-378,401,418-441,444-446,448-454,456
+frontend/src/components/SkillRevisionHistory.tsx
+  h_18676a549cd52a 1-2,4-15,18-34,36-48,50-56,58-63,65-67,72-77,79-83,85,88-124,127-146,148-152,154-157,159-167,170-174,176,179
+frontend/src/components/ToolPolicyPanel.tsx
+  h_18676a549cd52a 11,206-207,209-214
+frontend/src/components/UserGroupsPanel.tsx
+  h_18676a549cd52a 3,256-285,287-288,290-297,300-301,304-306,308,310-326,328-329
+frontend/src/components/layout/Content.tsx
+  h_18676a549cd52a 9-12
+frontend/src/components/server-form/AccessSection.tsx
+  h_18676a549cd52a 6,69,73,75,79,82-96,280,283-284,290,295-299,301,304-305,313-315,321-327,390
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 4,14-15,73,75,77,80,84-88,131,134,140-141,146-150,160-168,204,225,227,229-230,236,241-246,289,291,293-294,300,305-310,365,472,510,534,604,606,608,615,621-628,645,647,649,656,660-664,701,722,724,726,733,737-742,802,862-865,873-890,892,896,898-907,909-912,914-917,919-921,923,925-932,934-947,951,953-974,976,978,982-1008,1010,1012-1015,1019-1068,1071-1072,1082
+frontend/src/components/server-form/FormPrimitives.tsx
+  h_18676a549cd52a 1,15,95,105,170,208,266
+frontend/src/components/server-form/GraphQLAuthFields.tsx
+  h_18676a549cd52a 3-4,41,44,46,49,54-61,80,94,96,98,101,104-109,142,144,146,149,152-157,198,215,274,310
+frontend/src/components/server-form/RuntimeSection.tsx
+  h_18676a549cd52a 1-2,4-14,18,24-28,40-44,49-122,360,362,365,369-370,373-378,457-604
+frontend/src/components/settings/BearerKeysSection.tsx
+  h_18676a549cd52a 19,235-237,321-323,331-334,337-340,343,346-348,353-355,361-363,369,374-377,380,407,466-467,469,471-489,514-515,517,519,523-556,860-861,1125,1127,1129-1130,1132-1133,1165-1166,1171,1177,1190,1218,1239,1245,1303,1312-1313,1315,1318,1323-1333,1341-1342,1344-1346,1350-1360,1392,1394,1396,1399,1403-1432,1463-1464,1466,1469,1473-1506
+frontend/src/components/settings/GeneralSettingsSection.tsx
+  h_18676a549cd52a 21,200,202,204-209
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  h_18676a549cd52a 3,6,35,53-54,56,61-62,65,108,130-138,233-237,244-248,294,296,298,300-305,319-349
+frontend/src/components/settings/McpEventsSection.tsx
+  h_18676a549cd52a 10-11,22,52-120,132,138,141,168-172,209,234-238,248-253,333-334,336,344,348,352,357-362,368-369,371,381,392-398,400,430,433,435-440,483
+frontend/src/components/settings/SmartRoutingSection.tsx
+  h_18676a549cd52a 15,152,155-156,161,165,169,179-185,222,302-304,402,517,763,780,782,784,787,791-799,808,810,812-814,816-842,858,874,894,917,932,947,971,994,1009,1028,1050,1073,1112,1138,1140,1142-1143,1146-1151,1160,1194,1214,1241,1269,1405-1409,1426,1436,1447-1449
+frontend/src/components/settings/ToolResultCompressionSection.tsx
+  h_18676a549cd52a 17,163,165,167-168,171-179
+frontend/src/components/ui/CopyClientConfigDialog.tsx
+  h_18676a549cd52a 1,4-10,13,19-24,28-113,128-129,167-173,181-203,225,228,236,239,252,254,283-314,327-339,341-346,374
+frontend/src/components/ui/DynamicForm.tsx
+  h_18676a549cd52a 5,311,313-323,423,425,427,430-439,565,567-577
+frontend/src/components/ui/GitMarketplace.tsx
+  h_18676a549cd52a 1,3-10,13-23,25-48,51-85,87-90,94-100,104-111,113,115-116,119-121,123-124,126,128-134,137-147,149-213,216-220,222-233,235-236,238-240,244
+frontend/src/components/ui/Select.tsx
+  h_18676a549cd52a 1-87,89-126,128-135,137,140-147,149,152-157,159-164,166,169-172,174-176,178-191,193-240,242-245,249,252-253,255-259,261-262,264,266-269,271-272,274,276-296,298,300,302-308,310-314,316-320,323,325-333,335-445,448-449
+frontend/src/components/ui/ToolCard.tsx
+  h_18676a549cd52a 48,78,574,578,582-619,621,625-626,630,634-644,730
+frontend/src/components/ui/ToolFileStagingEditor.tsx
+  h_18676a549cd52a 26,40,213,220-230
+frontend/src/components/ui/VisibilityLabel.tsx
+  h_18676a549cd52a 2-10,12,14-16,18
+frontend/src/contexts/GroupContext.tsx
+  h_18676a549cd52a 44
+frontend/src/contexts/SettingsContext.tsx
+  h_18676a549cd52a 264,267-268,273,311,388,392,430,433-434,439,504,522,639-643,652,657-663,668-670,1066,1090
+frontend/src/contexts/settingsTypes.ts
+  h_18676a549cd52a 49,53,63,74,77-78,83,199,254,285-291
+frontend/src/index.css
+  h_18676a549cd52a 282-320,401-403,433-565,1593-1612,1712-1737,1752,1775
+frontend/src/pages/ActivityPage.tsx
+  h_18676a549cd52a 4,23,37-46,579-611,614-615,619-620,622-633,635-645,648-649,653-656,658-662,665-681,683,685-692,694,698-701,950,952-954,958-966
+frontend/src/pages/AuditPage.tsx
+  h_18676a549cd52a 14,37,47,264-267,434,437-446,504,506-514,533,535-536,539-553,562-563,568-569,571-584,586-588,591,594-597,602-606,609,616,621-622,626-629,634,641,650,653-659
+frontend/src/pages/CredentialsPage.tsx
+  h_18676a549cd52a 9,174,176,178-187,225-226,229-231,234-245,442-443,445,447,452-459
+frontend/src/pages/Dashboard.tsx
+  h_18676a549cd52a 41,127,193,202,236,251,254,256-258,263,287,300,306,312
+frontend/src/pages/GroupsPage.tsx
+  h_18676a549cd52a 12,34,163-165
+frontend/src/pages/HostedMarket.tsx
+  h_18676a549cd52a 10,184,186,391,630,632-640,675-684
+frontend/src/pages/LoginPage.tsx
+  h_18676a549cd52a 85-92
+frontend/src/pages/LogsPage.tsx
+  h_18676a549cd52a 11-14,20
+frontend/src/pages/MarketPage.tsx
+  h_18676a549cd52a 4,26,190-191,361-371
+frontend/src/pages/PromptsPage.tsx
+  h_18676a549cd52a 7,447,454,457
+frontend/src/pages/ResourcesPage.tsx
+  h_18676a549cd52a 7,395,402,405
+frontend/src/pages/ServersPage.tsx
+  h_18676a549cd52a 9,13,70,149,155-158,219,234,288,323,325,327-337,378,398,418,420-421,423-431,440,443,446-449
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 1,10,13,21-27,35-41,45,161-163,174-175,177-178,183-189,376-378,415-431,484-545,569-578,683,818-821,843,868-872,875,900-911,939,954-1024,1034-1038,1051-1079,1085
+frontend/src/pages/UsersPage.tsx
+  h_18676a549cd52a 20-21,61-71,82,93-94,99,118,172,174,176-179,182-188,190-194,196-209,211-212,214-262,265-356,358-366,368-377,379-394
+frontend/src/types/index.ts
+  h_18676a549cd52a 274,446,510,964,1141-1142
+frontend/src/utils/mcpClientSnippets.ts
+  h_18676a549cd52a 61-62,111-118,131-133,135,544-569
+frontend/src/utils/navigationPermissions.ts
+  h_18676a549cd52a 62
+frontend/src/utils/selectHelpers.ts
+  h_18676a549cd52a 1-148
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 74,80-83,376-378,380,391
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 69,102-103,269
+frontend/src/utils/skillPublication.ts
+  h_18676a549cd52a 34-65
+frontend/src/utils/skillRevision.ts
+  h_18676a549cd52a 1-59
+locales/ar.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,421-422,677-700,766-773,1051-1052,1089-1100,1158,1170,1196,1219-1222,1468,1473-1474,1523,1714-1715,2016,2023,2086-2087
+locales/en.json
+  h_18676a549cd52a 23,36-37,39-46,73,87-108,421-422,667-690,756-763,1029-1030,1124,1174,1197-1200,1446,1451-1452,1501,1692-1693,1994,2001,2064-2065
+locales/es.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,421-422,667-690,756-763,1032-1033,1127,1177,1200-1203,1449,1454-1455,1618,1695-1696,1997,2004,2067-2068
+locales/fr.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,421-422,668-691,757-764,1033-1034,1128,1178,1201-1204,1451,1456-1457,1619,1696-1697,1997,2004,2067-2068
+locales/pt-BR.json
+  h_18676a549cd52a 4,18,22-27,54,74-95,397-398,654-677,743-750,1017-1018,1108,1386,1391-1392,1436,1608,1631-1634,1680-1681,1983,1990,2218-2219
+locales/ru.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,573-574,668,718,741-744,990,995-996,1045,1236-1237,1469-1470,1572-1595,1661-1668,1812,1819,1882-1883
+locales/tr.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,421-422,668-691,757-764,1027-1028,1122,1172,1195-1198,1445,1450-1451,1613,1690-1691,1991,1998,2061-2062
+locales/uk.json
+  h_18676a549cd52a 23,37,41-46,87-108,421-422,667-690,756-763,1035-1036,1073-1084,1142,1154,1413,1418-1419,1459,1636,1659-1662,1698-1699,2000,2007,2070-2071
+locales/vi.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,421-422,667-690,756-763,1026-1027,1121,1171,1194-1197,1443,1448-1449,1612,1689-1690,1991,1998,2061-2062
+locales/zh.json
+  h_18676a549cd52a 23,37,41-46,73,87-108,421-422,669-692,758-765,1028-1029,1123,1173,1196-1199,1446,1451-1452,1501,1692-1693,1993,2000,2063-2064
+package.json
+  h_18676a549cd52a 85,198
+pnpm-lock.yaml
+  h_18676a549cd52a 29,77,113,122,151-152,270,315,399,612-613,615-616,618,626-627,629-630,636-637,639-640,646-647,649-650,652-653,655-656,662-663,665-666,675-676,678-680,685-686,1067,1278,1310-1311,1314-1315,1318-1319,2597-2598,2655-2656,2660,2714-2715,3579-3580,5073-5074,5612-5613,5990,5992-5993,5995,6003,6005-6006,6008,6010-6011,6015,6017-6018,6020,6022-6023,6025,6027-6028,6030,6032-6034,6038,6040,6279,6281,6643,6645,6648,6652,6662,6698,6700,6702,6716,7335,7340,7740,7748,7871,7954-7967,7980,7983,7985,9017,10877,11405
+scripts/inspect-github-queue.js
+  h_18676a549cd52a 167-171
+scripts/validate-docs.js
+  h_18676a549cd52a 3,34-59,63-65,68,70-73,77-80,83
+scripts/verify-plugin-marketplace.mjs
+  h_18676a549cd52a 1-183
+servers.json
+  h_18676a549cd52a 94218-96280
+src/cli/commands/discover.ts
+  h_18676a549cd52a 57,64-103,115-118,154-157,167,178
+src/cli/commands/encrypt-secrets.ts
+  h_18676a549cd52a 1-145
+src/cli/commands/groups.ts
+  h_18676a549cd52a 34,36,38,104,108-109,113,119-120,124-128,134,137
+src/cli/commands/install.ts
+  h_18676a549cd52a 8,88-96
+src/cli/commands/servers.ts
+  h_18676a549cd52a 36,38,40,42,140,143-144,148,155-156,160,163-164,168,175,193-195
+src/cli/help.ts
+  h_18676a549cd52a 10,39-44
+src/cli/main.ts
+  h_18676a549cd52a 15
+src/cli/parse-args.ts
+  h_18676a549cd52a 23-32,41,61-66,152-155
+src/cli/profile.ts
+  h_18676a549cd52a 60-66,71,75-77,79-82,84,113-114,122,134,144
+src/clients/__tests__/openapi-binary-response.test.ts
+  h_18676a549cd52a 1-515
+src/clients/__tests__/openapi-request-body-content-types.test.ts
+  h_18676a549cd52a 191-234
+src/clients/legacyMcpClient.ts
+  h_18676a549cd52a 8-19,22-23,31-36,67-95,103-105,108-114,133-150,159,169,236-251,262-269,275-276,281-285,321-323,335-337,360,367-368,378-397,400,409-410,421,431-441,450-452,464,479,491,508
+src/clients/openapi.ts
+  h_18676a549cd52a 40,590,768,773-789,793-794,797-799,804,820,827,869-870,956,997-1000
+src/controllers/activityController.ts
+  h_18676a549cd52a 25-43,91-94,96,104
+src/controllers/auditController.ts
+  h_18676a549cd52a 31
+src/controllers/authController.ts
+  h_18676a549cd52a 26,319-320
+src/controllers/brandingController.ts
+  h_18676a549cd52a 5-8,26-27,31-38,158-164,205-209
+src/controllers/claudeMarketplaceController.ts
+  h_18676a549cd52a 1-63
+src/controllers/credentialBindingController.ts
+  h_18676a549cd52a 1,97,100,142-145
+src/controllers/gitMarketplaceController.ts
+  h_18676a549cd52a 1-89
+src/controllers/groupController.ts
+  h_18676a549cd52a 1-2,17,478-491
+src/controllers/hostedSkillController.ts
+  h_18676a549cd52a 6-7,11,13,15,19,21,32,37,50-105,165-180,228-234,336,352-367,477,488-491,499-588
+src/controllers/logController.ts
+  h_18676a549cd52a 3-12,15-186,191-192,195,219-222,233,236-239,242-243,247-281,283-291,294-298
+src/controllers/mcpEventsController.ts
+  h_18676a549cd52a 6-8,63,69-84,95,119-122
+src/controllers/oauthCallbackController.ts
+  h_18676a549cd52a 449-454,468
+src/controllers/oauthDynamicRegistrationController.ts
+  h_18676a549cd52a 16,147-148
+src/controllers/oauthServerController.ts
+  h_18676a549cd52a 33,292,300,1180-1193
+src/controllers/openApiController.ts
+  h_18676a549cd52a 1,257
+src/controllers/personalOAuthController.ts
+  h_18676a549cd52a 1-4,12,83-87,94,98,100
+src/controllers/registryController.ts
+  h_18676a549cd52a 22-23
+src/controllers/serverController.ts
+  h_18676a549cd52a 1,18,63,173-177,530-531,565-571,603-604,1277-1279,1293-1304,1590-1618,2938-2946,3021,3368-3370
+src/controllers/toolController.ts
+  h_18676a549cd52a 1,87
+src/dao/CredentialBindingDao.ts
+  h_18676a549cd52a 8-9,82-95
+src/dao/GroupDao.ts
+  h_18676a549cd52a 1,245
+src/dao/GroupDaoDbImpl.ts
+  h_18676a549cd52a 23,41,56,69,84,98,113,127,156,176-177,229
+src/dao/ServerDao.ts
+  h_18676a549cd52a 13-14,193,233
+src/dao/ServerDaoDbImpl.ts
+  h_18676a549cd52a 13-14,89-94,135,208,254-258,416
+src/db/entities/Group.ts
+  h_18676a549cd52a 30-32
+src/db/entities/SystemConfig.ts
+  h_18676a549cd52a 9-23
+src/db/repositories/GroupRepository.ts
+  h_18676a549cd52a 1,84
+src/db/repositories/SystemConfigRepository.ts
+  h_18676a549cd52a 9-29,35,61
+src/middlewares/replicaConfig.ts
+  h_18676a549cd52a 57,92-94,99
+src/routes/index.ts
+  h_18676a549cd52a 1-3,258,261,264,267,317-318,364-369,372,374,380,385-394,397-402,408,411-426,430-434,694-705,1034-1053
+src/services/adminMcp/readTools.ts
+  h_18676a549cd52a 233,235-238,255-261,264,271
+src/services/auditService.ts
+  h_18676a549cd52a 86-87
+src/services/authorization/types.ts
+  h_18676a549cd52a 127
+src/services/codeMode/codeModeService.ts
+  h_18676a549cd52a 13,17-18,23-24,94,111,142-189,228-259,293-296,314,327-330,333-335,349-351,375-380,445-448,450-451,454,457-467,473-591,606,638-640,643-646,648-649,652-659,662,664,668,671,679-707,736-741,747
+src/services/codeMode/quickjsWorkerRunner.ts
+  h_18676a549cd52a 9-10,12-14,147-148,279,294-297,304-334,336,338-339,341,343-344,462,481-491,536-537,560-567,569,575-579,584-586,592-594,602-605,641,646-648,654
+src/services/codeMode/types.ts
+  h_18676a549cd52a 16,18-19,24-27,40,43-44,49,53,57,103-105,133-134,141-148,151-152,154,158-160,174-178,181-185,192-218,221,227,252-255,259-266
+src/services/elicitationService.ts
+  h_18676a549cd52a 1-4,7,13,15-30,35,37,52,55-59,72,78,120-128,134-170,176,178-180,182-190
+src/services/embeddingSyncScheduler.ts
+  h_18676a549cd52a 3,883-887,903-961
+src/services/groupService.ts
+  h_18676a549cd52a 1,153-154,158-161,183,234,308-319,351-354
+src/services/hostedSkillCatalog.ts
+  h_18676a549cd52a 19-20,47,51-52,57-76,236,280,285,291-296,338-394,408-424,432,473-474,547-550,555-559,561-564,568,586-658,662-663,670,676-678,681,684-688,690-793,913-929,1024,1029
+src/services/keepAliveService.ts
+  h_18676a549cd52a 83-93,97,165-166
+src/services/logService.ts
+  h_18676a549cd52a 6,14-17,84-98,101-103,255-256,263-264,274-277,283-327,352-353
+src/services/mcpConnectionLifecycle.ts
+  h_18676a549cd52a 13,166-178,209-210,221,254-255
+src/services/mcpEventsService.ts
+  h_18676a549cd52a 1-3,85-88,178-180,230-266,270,360,388-391,403,477-527,531-561,565-568,570,572-578,656,791-793,824,839,865,867-868,877,884,897,904-908,934,968,992-993,997,1011-1020,1033,1045,1088,1101
+src/services/mcpOAuthProvider.ts
+  h_18676a549cd52a 43,458,462-465,468,471,570,580,600-604,607-608,612,669,679-690,701,709-717,728,999,1162-1164
+src/services/mcpPrompts.ts
+  h_18676a549cd52a 33,60,216-222,224-227
+src/services/mcpService.ts
+  h_18676a549cd52a 1-6,20,80,115-116,258-264,847,865-866,901-904,928-929,1487-1488,1490,1517-1522,1536-1542,1544-1545,1556,1885,1889-1892,2027,2110,2229-2235,2238-2242,2247,2273-2293,2375-2383,2412-2415,2425-2433,2464,2579-2593,2667,2686-2696,2698,2732,2744-2749,2776-2792,2907,2909-2934,2957-2979,3005-3018,3269,3303-3308,3318-3321,3385-3386,3424-3429,3438-3449,3463-3468,3609-3611,3614,3625,3628-3670,3672-3691,3696-3698,3700-3722,3725-3743,3745-3767,3769-3774,3776-3790,3793-3814,3816-3833,3835-3840,3842-3845,3847-3867,3869-3870,3909,4099,4295-4298,4593,4613-4615,5326,5364-5365,5530,5772-5773,5997,6413-6422
+src/services/mcpSkillTools.ts
+  h_18676a549cd52a 1,14-15,29,46,57,67,125-129,133-143,204
+src/services/mcpTools.ts
+  h_18676a549cd52a 1-2,30-33,46,106-111,115,124,717-718,720,739-748,750-760,764,783-816,968-982,1112-1115,1212,1216,1222,1234,1243,1356,1378,1389,1487-1490,1568,1572,1578,1590,1600,1707,1719,1727,1849-1850
+src/services/oauthClientRegistration.ts
+  h_18676a549cd52a 108-110,113,115-117,120,124-293,296,724-725,753-757,873-877
+src/services/oauthServerService.ts
+  h_18676a549cd52a 28,551,553
+src/services/oauthService.ts
+  h_18676a549cd52a 147-151,243-244
+src/services/oauthSettingsStore.ts
+  h_18676a549cd52a 1-2,41-44,64,67-68,146,154,234
+src/services/personalOAuthContinuationService.ts
+  h_18676a549cd52a 56
+src/services/personalOAuthFlowService.ts
+  h_18676a549cd52a 13,30,97-101
+src/services/personalOAuthService.ts
+  h_18676a549cd52a 19,85,151-174,176-188,225-237,281-282,284-289,361,369,450,503
+src/services/plugins/archive.ts
+  h_18676a549cd52a 1-20
+src/services/plugins/auth.ts
+  h_18676a549cd52a 1-15
+src/services/plugins/distributions/claudeHttp.ts
+  h_18676a549cd52a 1-44
+src/services/plugins/distributions/git.ts
+  h_18676a549cd52a 1-72
+src/services/plugins/formats/claude.ts
+  h_18676a549cd52a 1-22
+src/services/plugins/formats/codex.ts
+  h_18676a549cd52a 1-20
+src/services/plugins/formats/metadata.ts
+  h_18676a549cd52a 1-17
+src/services/plugins/gitTarget.ts
+  h_18676a549cd52a 1-133
+src/services/plugins/publishers/git.ts
+  h_18676a549cd52a 1-161
+src/services/plugins/snapshot.ts
+  h_18676a549cd52a 1-74
+src/services/proxy.ts
+  h_18676a549cd52a 200-220
+src/services/replicaLock.ts
+  h_18676a549cd52a 192-193,209,241,243-245,247
+src/services/requestContextService.ts
+  h_18676a549cd52a 8,321-328
+src/services/serverConfigEnvironment.ts
+  h_18676a549cd52a 8
+src/services/serverConfigPresenter.ts
+  h_18676a549cd52a 52-53
+src/services/sharedOAuthFlowService.ts
+  h_18676a549cd52a 17,128
+src/services/smartRoutingService.ts
+  h_18676a549cd52a 27,753-757
+src/services/sseService.ts
+  h_18676a549cd52a 1,343-344,364,372,471-478,984-990
+src/services/statelessElicitationService.ts
+  h_18676a549cd52a 1-2,4-52,54-71,74-89,92-93,95-98,100,102-128,132-139,141-144,146,148-154,156-163,165-168,171-172,174-214,216-219
+src/services/templateService.ts
+  h_18676a549cd52a 130
+src/services/userAccessEvents.ts
+  h_18676a549cd52a 3-6
+src/services/userGroupService.ts
+  h_18676a549cd52a 537-541,543,546,565,567,571,573,575-580
+src/services/userService.ts
+  h_18676a549cd52a 225-228,230-234,249-253,357
+src/types/gitMarketplace.ts
+  h_18676a549cd52a 1-7
+src/types/hostedSkill.ts
+  h_18676a549cd52a 34-43,75-93
+src/types/index.ts
+  h_18676a549cd52a 46,88,355,360,775-778,793,837,1354-1355
+src/types/mcpEvents.ts
+  h_18676a549cd52a 3-4
+src/utils/__tests__/abortIsolatingFetch.test.ts
+  h_18676a549cd52a 43-63
+src/utils/__tests__/ssrf.test.ts
+  h_18676a549cd52a 332-386
+src/utils/abortIsolatingFetch.ts
+  h_18676a549cd52a 26-30
+src/utils/basePath.ts
+  h_18676a549cd52a 1-8,16
+src/utils/bearerAuth.ts
+  h_18676a549cd52a 30-31,55-56,96,101
+src/utils/brandingImage.ts
+  h_18676a549cd52a 2,57-69,71-151,153-174,176-184,189-224,238-240,249-253,257-258,261-279,281-282,295,333
+src/utils/cacheUtils.test.ts
+  h_18676a549cd52a 14-15,407-475
+src/utils/cacheUtils.ts
+  h_18676a549cd52a 61-74,82-89,93-96,103-107,112,116-120,146-148,157-158,164-166,168-171,174,376-379
+src/utils/corsOrigin.test.ts
+  h_18676a549cd52a 52-82
+src/utils/corsOrigin.ts
+  h_18676a549cd52a 16-17,19-21,23-34,46-48,50-54
+src/utils/credentialTemplate.ts
+  h_18676a549cd52a 14-22,25-29,36-37,71,89-92,101,124-125,207
+src/utils/dbRetry.test.ts
+  h_18676a549cd52a 2,9-231
+src/utils/dbRetry.ts
+  h_18676a549cd52a 137-170,188,194,230-234
+src/utils/frontendShell.ts
+  h_18676a549cd52a 4,107
+src/utils/listFreshness.test.ts
+  h_18676a549cd52a 1-5,42-49
+src/utils/listFreshness.ts
+  h_18676a549cd52a 1-5
+src/utils/marketplaceBase.ts
+  h_18676a549cd52a 1-72
+src/utils/migration.ts
+  h_18676a549cd52a 8-9,196-202,314,341,361-362
+src/utils/oauthConsentResource.ts
+  h_18676a549cd52a 59-65
+src/utils/oauthRedirectUri.ts
+  h_18676a549cd52a 5-13,18-30,38,48-57,66-71
+src/utils/openApiRequestBody.test.ts
+  h_18676a549cd52a 43-66,145-172,183-188,194
+src/utils/openApiRequestBody.ts
+  h_18676a549cd52a 25-28,38-47,66-76,149-151,155-161,166-167,254-257,275-277,279
+src/utils/openApiResponse.ts
+  h_18676a549cd52a 1-466
+src/utils/parameterConversion.ts
+  h_18676a549cd52a 20-21,35-56,181-190
+src/utils/protectedResource.ts
+  h_18676a549cd52a 5,18-23,33,40,50-51,59-82,87,95
+src/utils/resourceUri.ts
+  h_18676a549cd52a 13
+src/utils/restToolSession.ts
+  h_18676a549cd52a 1-30
+src/utils/routeGroup.ts
+  h_18676a549cd52a 1-11
+src/utils/serverAvailability.ts
+  h_18676a549cd52a 12-23
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 20-26,401-409,496-498,733-751,930-931,964-966
+src/utils/serverLogContext.ts
+  h_18676a549cd52a 1-77
+src/utils/serverNameValidation.ts
+  h_18676a549cd52a 53-58,79
+src/utils/serverSecretEncryption.ts
+  h_18676a549cd52a 1,9,163-209
+src/utils/settingsSync.ts
+  h_18676a549cd52a 1,8,13-18,20-25,27-28,32-34,42,142,166-177,180-206,242-276,292-295,318-323,339,341,363,365,372,407-412,430,470,540-564,569-574
+src/utils/smartRouting.ts
+  h_18676a549cd52a 476,521
+src/utils/ssrf.ts
+  h_18676a549cd52a 110-111,284-296,314,318,332-338,344-347,350
+src/utils/tokenTruncation.ts
+  h_18676a549cd52a 129-130
+tests/cli/commands/discover.test.ts
+  h_18676a549cd52a 2,5,10,14-15,50-80,86-102
+tests/cli/commands/encrypt-secrets.test.ts
+  h_18676a549cd52a 1-146
+tests/cli/commands/install.test.ts
+  h_18676a549cd52a 5,11,18,22-23,213-232
+tests/cli/commands/servers.test.ts
+  h_18676a549cd52a 186-221
+tests/cli/main.test.ts
+  h_18676a549cd52a 25,36-40,54,113-181
+tests/cli/parse-args.test.ts
+  h_18676a549cd52a 121-155,177-194
+tests/cli/profile.test.ts
+  h_18676a549cd52a 10,120-161
+tests/controllers/activityController.test.ts
+  h_18676a549cd52a 218-284
+tests/controllers/brandingController.test.ts
+  h_18676a549cd52a 15,19,24,41-42,62,144-169
+tests/controllers/logController.test.ts
+  h_18676a549cd52a 8,53-141
+tests/controllers/oauthServerController.basePath.test.ts
+  h_18676a549cd52a 98-110
+tests/controllers/oauthServerController.metadata.test.ts
+  h_18676a549cd52a 25,253-311
+tests/controllers/openApiController.arrayParameters.test.ts
+  h_18676a549cd52a 55
+tests/controllers/openApiController.routeNames.test.ts
+  h_18676a549cd52a 54,68
+tests/controllers/registryController.test.ts
+  h_18676a549cd52a 25-36
+tests/controllers/serverController-fileStaging.test.ts
+  h_18676a549cd52a 27,30,190,563-633
+tests/controllers/serverController.test.ts
+  h_18676a549cd52a 74,79,176,696-697,768,774,776-777,786-789,816-819,1049-1077,1779-1805,3155-3182
+tests/db/repositories/groupRepository.keyScopes.test.ts
+  h_18676a549cd52a 63
+tests/db/rolling-schema.test.ts
+  h_18676a549cd52a 1-53
+tests/docker/replicas/refresh-worker.mjs
+  h_18676a549cd52a 1,11-27
+tests/docker/replicas/smoke.mjs
+  h_18676a549cd52a 231,238-240,275,279
+tests/fixtures/branding/images.ts
+  h_18676a549cd52a 1-50
+tests/frontend/codeModeSettingsMerge.test.ts
+  h_18676a549cd52a 6,22,26-31,44,59
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 7-20,22-46
+tests/frontend/fakeIpExceptionsSettings.test.ts
+  h_18676a549cd52a 16-18,22-23,52
+tests/frontend/mcpClientSnippets.test.ts
+  h_18676a549cd52a 3-4,778-822
+tests/frontend/navigationPermissions.test.ts
+  h_18676a549cd52a 116-117
+tests/frontend/navigationRegistry.test.ts
+  h_18676a549cd52a 137
+tests/frontend/nonLoginAutofill.test.ts
+  h_18676a549cd52a 1-182
+tests/frontend/select.test.ts
+  h_18676a549cd52a 2-24,27-38,40-51,53-61,63,65-68,71-73,75-88,91-99,102-119,121-122
+tests/frontend/serverFormPayload.test.ts
+  h_18676a549cd52a 1-4,9-35,626-680,813-831
+tests/frontend/serverFormUi.test.ts
+  h_18676a549cd52a 124-144
+tests/frontend/skillPublication.test.ts
+  h_18676a549cd52a 1-5,60-111
+tests/frontend/skillRevision.test.ts
+  h_18676a549cd52a 1-94
+tests/integration/admin-mcp-endpoint.test.ts
+  h_18676a549cd52a 21,298-323
+tests/integration/audit-db.test.ts
+  h_18676a549cd52a 6-8,84,116-120,130,139,150-151,199,283-325
+tests/integration/bearer-exclude-scope.test.ts
+  h_18676a549cd52a 3,53,60,140,425-461
+tests/integration/claude-marketplace.test.ts
+  h_18676a549cd52a 1-395
+tests/integration/elicitation-forwarding.test.ts
+  h_18676a549cd52a 134-142,398-420,536-622
+tests/integration/elicitation-per-call.test.ts
+  h_18676a549cd52a 1-757
+tests/integration/events-direct-delivery-prototype.test.ts
+  h_18676a549cd52a 17,321,323,371-374,384-385,388,489,503-547,550-576,579-603,605,637-638,663-963
+tests/integration/git-marketplace.test.ts
+  h_18676a549cd52a 1-255
+tests/integration/group-rename-bearer-scope.test.ts
+  h_18676a549cd52a 7,120-121,166-170,172,270-280
+tests/integration/hosted-skills-audit.test.ts
+  h_18676a549cd52a 1-324
+tests/integration/hosted-skills-delivery.test.ts
+  h_18676a549cd52a 427-428,430,441,464-468,472-479,483,489-619
+tests/integration/hosted-skills-ownership.test.ts
+  h_18676a549cd52a 44,229-237,353,612-623
+tests/integration/hosted-skills-revisions.test.ts
+  h_18676a549cd52a 1-516
+tests/integration/hosted-skills.test.ts
+  h_18676a549cd52a 266-273,283-286,312-316,471,599-604,623,654-659,670,684-693,699,990
+tests/integration/logs-stream-revocation.test.ts
+  h_18676a549cd52a 1-495
+tests/integration/mcp-request-scope.test.ts
+  h_18676a549cd52a 58
+tests/integration/mcpService-reconnect.test.ts
+  h_18676a549cd52a 17-18
+tests/integration/oauth-disabled-static-header.test.ts
+  h_18676a549cd52a 1-130
+tests/integration/oauth-insecure-token-endpoint.test.ts
+  h_18676a549cd52a 73,90-119,122-125,156
+tests/integration/oauth-jwt-bearer.test.ts
+  h_18676a549cd52a 602-627
+tests/integration/oauth-registration-persistence.test.ts
+  h_18676a549cd52a 138-156
+tests/integration/oauth-server-base-path.test.ts
+  h_18676a549cd52a 1-371
+tests/integration/openapi-query-arrays.test.ts
+  h_18676a549cd52a 1-5,7-8,12-15,17-45,47-61,63-68
+tests/integration/personal-credentials.test.ts
+  h_18676a549cd52a 54,337,489-524,1808-1810,1812,2410-2412
+tests/integration/personal-key-group-scope.test.ts
+  h_18676a549cd52a 604,613-615
+tests/integration/personal-oauth-client-signin.test.ts
+  h_18676a549cd52a 423
+tests/integration/personal-oauth-request-transaction-db.test.ts
+  h_18676a549cd52a 250,394
+tests/integration/personal-oauth.test.ts
+  h_18676a549cd52a 2,22,56-57,152-283,421,455,502,511,522,535,576,613,622,649,663,826,860,944-960,1011-1012,1136,1193,1245-1247,1324
+tests/integration/protected-resource-metadata.test.ts
+  h_18676a549cd52a 79,110,116-120
+tests/integration/replica-config.test.ts
+  h_18676a549cd52a 27,253-284,289-308
+tests/integration/sdk-v2-compatibility.test.ts
+  h_18676a549cd52a 1-5,10,418-579
+tests/integration/settings-sync.test.ts
+  h_18676a549cd52a 1,3,5,23,30,35-47,68,72,100-101,122-123,126-132,142,158-168,175-184,200-206,209,222-228,236-237,255,257,260-261,542,548,873-1264
+tests/integration/sse-service-real-client.test.ts
+  h_18676a549cd52a 58,139-156
+tests/integration/tool-policy-db.test.ts
+  h_18676a549cd52a 110-156
+tests/integration/user-group-sync-db.test.ts
+  h_18676a549cd52a 1-113
+tests/routes/index.test.ts
+  h_18676a549cd52a 234-237
+tests/scripts/inspect-github-queue.test.ts
+  h_18676a549cd52a 125
+tests/scripts/validate-docs.test.ts
+  h_18676a549cd52a 21-28,38,40-41,44-56,58-61,64-65,67-78
+tests/services/adminMcp/readTools.test.ts
+  h_18676a549cd52a 1-98
+tests/services/codeModeIntegration.test.ts
+  h_18676a549cd52a 140-146,430-579,620-694,839-1097,1353-1356,1391,1453-1750
+tests/services/codeModeSandbox.test.ts
+  h_18676a549cd52a 7,9,14,17-18,32-38,40,42-47,57,102,166-268,271,292,319-324,354-392,418,492-651,659,695-727,729-762,783-788,852-855,866-888
+tests/services/credentialBindingService.test.ts
+  h_18676a549cd52a 826-837
+tests/services/elicitationService.test.ts
+  h_18676a549cd52a 3,5,45-52,72-211
+tests/services/embeddingSyncScheduler.test.ts
+  h_18676a549cd52a 8,560-584
+tests/services/gitPublisher.test.ts
+  h_18676a549cd52a 1-141
+tests/services/groupService-authorization.test.ts
+  h_18676a549cd52a 67-68,78-96
+tests/services/groupService-connections.test.ts
+  h_18676a549cd52a 142-148
+tests/services/keepAliveService.test.ts
+  h_18676a549cd52a 136-155,319-338
+tests/services/logService.test.ts
+  h_18676a549cd52a 121-271
+tests/services/mcpOAuthProvider.test.ts
+  h_18676a549cd52a 230-252,429
+tests/services/mcpService-apps.test.ts
+  h_18676a549cd52a 176
+tests/services/mcpService-group-alias.test.ts
+  h_18676a549cd52a 122
+tests/services/mcpService-modern-refresh.test.ts
+  h_18676a549cd52a 2-7,233-279
+tests/services/mcpService-onDemand.test.ts
+  h_18676a549cd52a 27,119-123,173,405-449,495-500,652-657,678,717-747,855-857,876-878,903,905,1289-1294,1308-1313
+tests/services/mcpService-openapi-binary.test.ts
+  h_18676a549cd52a 1-62,66-68,71-73,75-128,132-140,142-161,163-168,170-203,208-209,212-218,220-223,225-226,228-234,236,240-244,249-255,257,259,261-262,264-265,267-279,282-287,289-302,305-325,328-335,337-340,342-347,350-357,359-362,364-369
+tests/services/mcpService-passthrough-headers.test.ts
+  h_18676a549cd52a 8,380-610
+tests/services/mcpService-per-session-client.test.ts
+  h_18676a549cd52a 1,18-19,518-546
+tests/services/mcpService-request-options.test.ts
+  h_18676a549cd52a 5-6
+tests/services/mcpService-resource-templates.test.ts
+  h_18676a549cd52a 127
+tests/services/mcpService-server-metadata.test.ts
+  h_18676a549cd52a 124
+tests/services/mcpService-serverLogContext.test.ts
+  h_18676a549cd52a 1-506
+tests/services/mcpService-smart-routing-group.test.ts
+  h_18676a549cd52a 110
+tests/services/mcpService-smart-routing-pinned-tools.test.ts
+  h_18676a549cd52a 190
+tests/services/mcpService-targeted-reload.test.ts
+  h_18676a549cd52a 15-16
+tests/services/mcpService-toggle.test.ts
+  h_18676a549cd52a 91
+tests/services/oauthClientRegistration.test.ts
+  h_18676a549cd52a 41,43,52-69,557-645
+tests/services/pluginAdapters.test.ts
+  h_18676a549cd52a 1-66
+tests/services/replicaLock.test.ts
+  h_18676a549cd52a 57-96
+tests/services/requestContextService.test.ts
+  h_18676a549cd52a 17-26
+tests/services/serverConfigEnvironment.test.ts
+  h_18676a549cd52a 4,23-27
+tests/services/sharedOAuthFlowService.test.ts
+  h_18676a549cd52a 18,22-23,194-214
+tests/services/smartRoutingService-metatools.test.ts
+  h_18676a549cd52a 222-284
+tests/services/upstreamListRefresh.test.ts
+  h_18676a549cd52a 7,42-56
+tests/utils/bearerAuth.test.ts
+  h_18676a549cd52a 5,35-43,87-91,107,145-150,196
+tests/utils/brandingImage.test.ts
+  h_18676a549cd52a 9-11,47,57,63-65,75,78,84,86-97,103,105,110-212
+tests/utils/credentialArguments.test.ts
+  h_18676a549cd52a 1-11
+tests/utils/credentialTemplate.test.ts
+  h_18676a549cd52a 1-98
+tests/utils/oauthConsentResource.test.ts
+  h_18676a549cd52a 65-72
+tests/utils/oauthRedirectUri.test.ts
+  h_18676a549cd52a 3,6,42-53,61-89,95-138
+tests/utils/openApiResponse.test.ts
+  h_18676a549cd52a 1-16
+tests/utils/parameterConversion.test.ts
+  h_18676a549cd52a 107-151,449-453
+tests/utils/protectedResource.test.ts
+  h_18676a549cd52a 2-7,64-129
+tests/utils/resourceUri.test.ts
+  h_18676a549cd52a 6-7,20
+tests/utils/restToolSession.test.ts
+  h_18676a549cd52a 1-15
+tests/utils/serverAvailability.test.ts
+  h_18676a549cd52a 1,24-62
+tests/utils/serverConfigPersistence.test.ts
+  h_18676a549cd52a 96-111,1018-1044
+tests/utils/serverLogContext.test.ts
+  h_18676a549cd52a 1-82
+tests/utils/serverNameValidation.test.ts
+  h_18676a549cd52a 61-65,111-118
+tests/utils/serverSecretEncryption.test.ts
+  h_18676a549cd52a 135,144-145,152
+tests/utils/smartRouting.test.ts
+  h_18676a549cd52a 48-49,359,362-363,368,550-585
+tests/utils/tokenTruncation.test.ts
+  h_18676a549cd52a 154-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ea2225fb63725b45c2224979484d1407fbbfd791",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
