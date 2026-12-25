@@ -1,7 +1,38 @@
+import {
+  applyStoredMetadataDocumentMarker,
+  normalizeServerConfigForPersistence,
+} from '../../src/utils/serverConfigPersistence.js';
 import type { ServerFormData } from '../../frontend/src/types';
 import { buildServerPayload } from '../../frontend/src/utils/serverFormPayload';
 
 describe('buildServerPayload', () => {
+  it('preserves a shared grant issuer on edit through trusted stored state alone', () => {
+    const oauth = {
+      clientId: 'client', accessToken: 'access', refreshToken: 'refresh',
+      tokenIssuer: 'https://issuer.example',
+    };
+    const stored = { type: 'streamable-http' as const, url: 'https://example.com/mcp', oauth };
+    const { config } = buildServerPayload({
+      formData: {
+        name: 'remote', url: stored.url, command: '', arguments: '', env: [], headers: [],
+        description: 'updated', oauth: { ...oauth, identityMode: 'shared', scopes: '' },
+      },
+      serverType: stored.type, envVars: [], headerVars: [],
+    });
+    expect(config.oauth).not.toHaveProperty('tokenIssuer');
+    const input = { ...config, oauth: { ...config.oauth, tokenIssuer: 'https://untrusted.example' } };
+    const normalized = normalizeServerConfigForPersistence(input);
+    expect(normalized.oauth).not.toHaveProperty('tokenIssuer');
+    expect(applyStoredMetadataDocumentMarker(normalized, stored).oauth?.tokenIssuer)
+      .toBe(oauth.tokenIssuer);
+    for (const change of [{ refreshToken: 'new' }, { accessToken: 'new' }, { clientId: 'new' }]) {
+      const edited = { ...input, oauth: { ...input.oauth, ...change } };
+      expect(applyStoredMetadataDocumentMarker(edited, stored).oauth).not.toHaveProperty('tokenIssuer');
+    }
+    expect(applyStoredMetadataDocumentMarker({ ...input, url: 'https://new.example' }, stored).oauth)
+      .not.toHaveProperty('tokenIssuer');
+  });
+
   it('sends keep, replace and remove metadata without echoing saved values', () => {
     const { config } = buildServerPayload({
       formData: {
@@ -592,6 +623,61 @@ it.each([undefined, false, true])('round-trips HTTP OAuth exception=%s from the 
   expect(payload.config.oauth?.allowInsecureTokenEndpoint).toBe(value);
 });
 
+it('emits oauth.enabled=false and omits other OAuth fields when OAuth is disabled (#1971)', () => {
+  const disabledPayload = buildServerPayload({
+    formData: {
+      name: 'tdarr',
+      url: 'http://tdarr.example.com:8265/api/v2/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      oauth: { enabled: false, identityMode: 'shared', clientId: 'stale' },
+    },
+    serverType: 'streamable-http',
+    envVars: [],
+    headerVars: [{ key: 'x-api-key', value: 'secret' }],
+  });
+  expect(disabledPayload.config.oauth).toEqual({ enabled: false });
+
+  const defaultPayload = buildServerPayload({
+    formData: {
+      name: 'notion',
+      url: 'https://mcp.notion.com/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      oauth: { identityMode: 'shared' },
+    },
+    serverType: 'streamable-http',
+    envVars: [],
+    headerVars: [],
+  });
+  expect(defaultPayload.config.oauth?.enabled).toBeUndefined();
+
+  const openApiPayload = buildServerPayload({
+    formData: {
+      name: 'petstore',
+      url: '',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      openapi: { url: 'https://api.example.com/openapi.json', version: '3.1.0' },
+      oauth: { enabled: false, identityMode: 'personal', clientId: 'openapi-client' },
+    },
+    serverType: 'openapi',
+    envVars: [],
+    headerVars: [],
+  });
+  expect(openApiPayload.config.oauth).toMatchObject({
+    identityMode: 'personal',
+    clientId: 'openapi-client',
+  });
+  expect(openApiPayload.config.oauth?.enabled).toBeUndefined();
+});
+
 test('preserves personal OAuth mode in an HTTP server form payload', () => {
   const result = buildServerPayload({
     formData: { name: 'gitlab', url: 'https://gitlab.example/mcp', command: '', arguments: '', args: [], env: [], headers: [], oauth: { identityMode: 'personal', clientId: 'client', scopes: 'mcp' } },
@@ -722,6 +808,25 @@ test('round-trips stored tools and staging so an edit cannot silently drop them 
 
   expect(payload.config.tools).toEqual(tools);
   expect(payload.config.staging).toEqual(staging);
+});
+
+test('omits staging when serverType is not stdio', () => {
+  const payload = buildServerPayload({
+    formData: {
+      name: 'remote-http',
+      url: 'https://example.com/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+      staging: { adapter: 'ssh', shared: true },
+    },
+    serverType: 'streamable-http',
+    envVars: [],
+    headerVars: [],
+  });
+
+  expect(payload.config.staging).toBeUndefined();
 });
 
 describe('buildServerPayload metadata links (#1495)', () => {

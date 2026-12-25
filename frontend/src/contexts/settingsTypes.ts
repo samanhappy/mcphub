@@ -9,7 +9,6 @@ export type SettingsSectionKey =
   | 'smartRouting'
   | 'toolResultCompression'
   | 'fileStaging'
-  | 'mcpRouter'
   | 'oauthServer'
   | 'allowRegistration'
   | 'betterAuth'
@@ -47,9 +46,11 @@ export interface RoutingConfig {
 }
 
 export interface InstallConfig {
+  marketplaceOAuth?: boolean;
   pythonIndexUrl: string;
   npmRegistry: string;
   baseUrl: string;
+  baseUrlConfigured?: boolean;
 }
 
 export interface SmartRoutingCodeModeConfig {
@@ -59,6 +60,7 @@ export interface SmartRoutingCodeModeConfig {
   cpuTimeoutMs: number;
   memoryLimitMb: number;
   maxToolCalls: number;
+  maxSearchCalls: number;
   maxSourceBytes: number;
   maxLogBytes: number;
   maxToolResultBytes: number;
@@ -69,15 +71,16 @@ export interface SmartRoutingCodeModeConfig {
 export const DEFAULT_SMART_ROUTING_CODE_MODE: SmartRoutingCodeModeConfig = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 30000,
+  timeoutMs: 55000,
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
-  maxToolCalls: 20,
+  maxToolCalls: 50,
+  maxSearchCalls: 10,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
   maxOutputBytes: 65536,
-  maxConcurrentRuns: 4,
+  maxConcurrentRuns: 8,
 };
 
 export const mergeSmartRoutingConfigUpdate = (
@@ -142,13 +145,6 @@ export interface ToolResultCompressionConfig {
   excludedServers: string[];
 }
 
-export interface MCPRouterConfig {
-  apiKey: string;
-  referer: string;
-  title: string;
-  baseUrl: string;
-}
-
 export interface OAuthServerConfig {
   alwaysShowApprovalScreen: boolean;
   approvalLifetime: number;
@@ -200,12 +196,12 @@ export interface SystemSettings {
     routing?: RoutingConfig;
     install?: InstallConfig & {
       skillImportProxy?: string;
+      gitMarketplaceProxy?: string;
       allowUserSkillImport?: boolean;
     };
     smartRouting?: SmartRoutingConfig;
     toolResultCompression?: ToolResultCompressionConfig;
     fileStaging?: FileStagingConfig;
-    mcpRouter?: MCPRouterConfig;
     normalizeToolNames?: boolean;
     nameSeparator?: string;
     oauthServer?: OAuthServerConfig;
@@ -249,13 +245,13 @@ export interface RuntimeSettingsContextValue {
   smartRoutingConfig: SmartRoutingConfig;
   toolResultCompressionConfig: ToolResultCompressionConfig;
   fileStagingConfig: FileStagingConfig;
-  mcpRouterConfig: MCPRouterConfig;
   oauthServerConfig: OAuthServerConfig;
   allowRegistration: boolean;
   betterAuthConfig: BetterAuthConfig;
   normalizeToolNames: boolean;
   nameSeparator: string;
   skillImportProxy: string;
+  gitMarketplaceProxy: string;
   allowUserSkillImport: boolean;
   enableSessionRebuild: boolean;
   fakeIpExceptions: FakeIpException[];
@@ -286,7 +282,13 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }>,
+    updates: Partial<
+      InstallConfig & {
+        skillImportProxy?: string;
+        gitMarketplaceProxy?: string;
+        allowUserSkillImport?: boolean;
+      }
+    >,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
   updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;
@@ -307,11 +309,6 @@ export interface SettingsActionsContextValue {
   updateFileStagingConfigBatch: (
     updates: Partial<FileStagingConfig>,
   ) => Promise<boolean | undefined>;
-  updateMCPRouterConfig: (
-    key: keyof MCPRouterConfig,
-    value: unknown,
-  ) => Promise<boolean | undefined>;
-  updateMCPRouterConfigBatch: (updates: Partial<MCPRouterConfig>) => Promise<boolean | undefined>;
   updateOAuthServerConfig: (
     key: keyof OAuthServerConfig,
     value: unknown,

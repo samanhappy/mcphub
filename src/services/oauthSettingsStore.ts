@@ -1,3 +1,5 @@
+import { ServerDaoDbImpl } from '../dao/ServerDaoDbImpl.js';
+import { encryptServerOAuth } from '../utils/serverSecretEncryption.js';
 import { getServerDao } from '../dao/index.js';
 import { ServerConfig } from '../types/index.js';
 import { logger } from '../utils/logger.js';
@@ -36,7 +38,10 @@ export const mutateOAuthSettings = async (
   mutator: (context: OAuthSettingsContext) => void,
 ): Promise<ServerConfigWithOAuth | undefined> => {
   const serverDao = getServerDao();
-  const server = await serverDao.findById(serverName);
+  const snapshot = isReplicaMode()
+    ? await new ServerDaoDbImpl().findWithOAuthSnapshot(serverName)
+    : undefined;
+  const server = snapshot === undefined ? await serverDao.findById(serverName) : snapshot?.server;
 
   if (!server) {
     logger.warn(`Server ${serverName} not found while updating OAuth settings`);
@@ -44,8 +49,6 @@ export const mutateOAuthSettings = async (
   }
 
   const { name: _, ...serverConfig } = server;
-
-  const expectedOAuth = server.oauth ? structuredClone(server.oauth) : undefined;
 
   if (!serverConfig.oauth) {
     serverConfig.oauth = {};
@@ -58,11 +61,11 @@ export const mutateOAuthSettings = async (
 
   mutator(context);
 
-  if (isReplicaMode()) {
+  if (snapshot) {
     const result = await getAppDataSource().getRepository(Server).createQueryBuilder()
       .update().set({ oauth: () => ':nextOAuth' })
-      .where({ name: serverName, oauth: expectedOAuth ?? IsNull() })
-      .setParameter('nextOAuth', JSON.stringify(serverConfig.oauth)).execute();
+      .where({ name: serverName, oauth: snapshot.storedOAuth ?? IsNull() })
+      .setParameter('nextOAuth', JSON.stringify(encryptServerOAuth(serverConfig.oauth))).execute();
     if (result.affected !== 1) throw new Error('OAuth configuration changed; retry with current credentials');
     return context.serverConfig as ServerConfigWithOAuth;
   }
@@ -140,6 +143,7 @@ export const persistTokens = async (
   serverName: string,
   tokens: {
     accessToken: string;
+    tokenIssuer?: string;
     accessTokenExpiresAt?: number | null;
     refreshToken?: string | null;
     clearPendingAuthorization?: boolean;
@@ -147,6 +151,7 @@ export const persistTokens = async (
 ): Promise<ServerConfigWithOAuth | undefined> => {
   return mutateOAuthSettings(serverName, ({ oauth }) => {
     oauth.accessToken = tokens.accessToken;
+    if (tokens.tokenIssuer !== undefined) oauth.tokenIssuer = tokens.tokenIssuer;
     if (tokens.accessTokenExpiresAt !== undefined) {
       if (tokens.accessTokenExpiresAt === null) delete oauth.accessTokenExpiresAt;
       else oauth.accessTokenExpiresAt = tokens.accessTokenExpiresAt;
@@ -226,6 +231,7 @@ export const clearOAuthData = async (
     if (scope === 'tokens' || scope === 'all') {
       delete oauth.accessToken;
       delete oauth.accessTokenExpiresAt;
+      delete oauth.tokenIssuer;
       delete oauth.refreshToken;
     }
 

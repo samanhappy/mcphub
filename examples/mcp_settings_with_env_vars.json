@@ -114,11 +114,6 @@
     "install": {
       "pythonIndexUrl": "${PYTHON_INDEX_URL}",
       "npmRegistry": "${NPM_REGISTRY}"
-    },
-    "mcpRouter": {
-      "apiKey": "${MCPROUTER_API_KEY}",
-      "referer": "${MCPROUTER_REFERER}",
-      "baseUrl": "${MCPROUTER_BASE_URL}"
     }
   }
 }

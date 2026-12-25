@@ -139,6 +139,13 @@ describe('group mutations preserve upstream connections (#1426)', () => {
 
   afterEach(() => setServerInfosForTest([]));
 
+  it('rejects adding a server whose name is already exposed by an alias', async () => {
+    mockGroup.servers = [{ name: 'beta', alias: 'alpha', tools: 'all' }];
+
+    await expect(addServerToGroup('g1', 'alpha')).resolves.toBeNull();
+    expect(mockGroupDao.update).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['metadata', () => updateGroup('g1', { description: 'updated' })],
     ['replacement', () => updateGroupServers('g1', [])],

@@ -71,11 +71,12 @@ const mockSyncServerMetadataEmbedding = jest.fn();
 const mockGetServersInfo = jest.fn();
 const mockGetCurrentUser = jest.fn();
 const mockDisconnectUpstreamOAuth = jest.fn();
+const mockSuspendForUpdate = jest.fn();
 const mockDeleteCredentialBindings = jest.fn();
 const mockCopyCredentialBindings = jest.fn();
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
-  getCredentialBindingDao: jest.fn(() => ({ delete: jest.fn().mockResolvedValue(undefined) })),
+  getCredentialBindingDao: jest.fn(() => ({ suspendForUpdate: mockSuspendForUpdate, delete: jest.fn().mockResolvedValue(undefined) })),
   getServerDao: jest.fn(() => mockServerDao),
   getUserDao: jest.fn(() => mockUserDao),
   getGroupDao: jest.fn(() => mockGroupDao),
@@ -172,6 +173,7 @@ import {
   updateSystemConfig,
 } from '../../src/controllers/serverController.js';
 import appConfig from '../../src/config/index.js';
+import { DEFAULT_CODE_MODE_CONFIG } from '../../src/services/codeMode/types.js';
 
 describe('serverController - server share candidates', () => {
   beforeEach(() => {
@@ -691,6 +693,8 @@ describe('serverController - getAllSettings', () => {
         systemConfig: {
           install: {
             baseUrl: 'https://hub.example.com',
+            marketplaceOAuth: false,
+            baseUrlConfigured: true,
             allowUserSkillImport: false,
           },
         },
@@ -761,14 +765,16 @@ describe('serverController - getAllSettings', () => {
       restore('INSTALL_BASE_URL', originalInstallBaseUrl);
     });
 
-    const baseUrlFor = async (req: Partial<Request>): Promise<string | undefined> => {
+    const installFor = async (req: Partial<Request>) => {
       const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
       await getAllSettings(
         { user: { username: 'admin', isAdmin: true }, ...req } as unknown as Request,
         res,
       );
-      return (res.json as jest.Mock).mock.calls[0][0].data.systemConfig.install.baseUrl;
+      return (res.json as jest.Mock).mock.calls[0][0].data.systemConfig.install;
     };
+    const baseUrlFor = async (req: Partial<Request>): Promise<string | undefined> =>
+      (await installFor(req)).baseUrl;
 
     it('uses the origin the client reached', async () => {
       const req: Partial<Request> = {
@@ -777,7 +783,10 @@ describe('serverController - getAllSettings', () => {
           name.toLowerCase() === 'host' ? '192.168.1.10:3300' : undefined,
         ) as unknown as Request['get'],
       };
-      expect(await baseUrlFor(req)).toBe('http://192.168.1.10:3300');
+      expect(await installFor(req)).toEqual({
+        baseUrl: 'http://192.168.1.10:3300',
+        baseUrlConfigured: false,
+      });
     });
 
     it('keeps the scheme of the request and appends BASE_PATH', async () => {
@@ -804,7 +813,10 @@ describe('serverController - getAllSettings', () => {
 
     it('still prefers INSTALL_BASE_URL', async () => {
       process.env.INSTALL_BASE_URL = 'https://hub.example.com';
-      expect(await baseUrlFor({})).toBe('https://hub.example.com');
+      expect(await installFor({})).toEqual({
+        baseUrl: 'https://hub.example.com',
+        baseUrlConfigured: true,
+      });
     });
   });
 
@@ -1032,6 +1044,35 @@ describe('serverController - updateSystemConfig', () => {
     expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
       expect.objectContaining({ adminMcp: { enabled: true, readOnly: true } }),
     );
+  });
+
+  it('accepts a Code Mode wall-clock timeout up to 300000ms and persists every limit', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: { enabled: false } });
+    mockRequest.body = { smartRouting: { codeMode: { timeoutMs: 300000 } } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    // The saved object is normalized, so untouched limits are stored at the current
+    // defaults and stay pinned there if a later release changes them.
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        smartRouting: expect.objectContaining({
+          codeMode: { ...DEFAULT_CODE_MODE_CONFIG, timeoutMs: 300000 },
+        }),
+      }),
+    );
+  });
+
+  it('rejects a Code Mode wall-clock timeout above 300000ms', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: { enabled: false } });
+    mockRequest.body = { smartRouting: { codeMode: { timeoutMs: 300001 } } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'smartRouting.codeMode.timeoutMs must be an integer between 500 and 300000',
+      }),
+    );
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1734,6 +1775,33 @@ describe('serverController - updateSystemConfig', () => {
       saved = (mockSystemConfigDao.update as jest.Mock).mock.calls[1][0] as any;
       expect(saved.smartRouting.toolDefinitionFields).toBeUndefined();
     });
+
+    it('persists codeMode.maxSearchCalls independently of maxToolCalls', async () => {
+      mockRequest.body = { smartRouting: { codeMode: { maxSearchCalls: 30 } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      const saved = (mockSystemConfigDao.update as jest.Mock).mock.calls[0][0] as any;
+      expect(saved.smartRouting.codeMode.maxSearchCalls).toBe(30);
+      expect(saved.smartRouting.codeMode.maxToolCalls).toBe(50);
+    });
+
+    it.each([0, 101, 2.5, 'ten'])(
+      'rejects codeMode.maxSearchCalls %j with 400 and saves nothing',
+      async (maxSearchCalls) => {
+        mockRequest.body = { smartRouting: { codeMode: { maxSearchCalls } } };
+
+        await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+        expect(mockResponse.status).toHaveBeenCalledWith(400);
+        expect(mockResponse.json).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: 'smartRouting.codeMode.maxSearchCalls must be an integer between 1 and 100',
+          }),
+        );
+        expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       [{ similarityThreshold: 1.2 }, 'similarityThreshold'],
@@ -3081,6 +3149,34 @@ describe('serverController - updateServer', () => {
         );
         expect(mockServerDao.rename.mock.invocationCallOrder[0]).toBeLessThan(
           mockDeleteCredentialBindings.mock.invocationCallOrder[0],
+        );
+      });
+
+      it.each([false, true])(
+        'restores file bindings only if a failed save left the original server intact (changed=%s)',
+        async (changed) => {
+          delete mockRequest.body.newName;
+          mockRequest.body.config.url = 'https://other.example.com/mcp';
+          const restore = jest.fn();
+          mockSuspendForUpdate.mockReturnValueOnce(restore);
+          mockAddOrUpdateServer.mockImplementationOnce(async () => {
+            if (changed) mockServerDao.findById.mockResolvedValue({ name: 'test-server', ...mockRequest.body.config });
+            return { success: false, message: 'not saved' };
+          });
+          await updateServer(mockRequest as Request, mockResponse as Response);
+          expect(mockAddOrUpdateServer).toHaveBeenCalled();
+          expect(mockDeleteCredentialBindings).not.toHaveBeenCalled();
+          expect(restore).toHaveBeenCalledTimes(changed ? 0 : 1);
+        },
+      );
+
+      it('invalidates personal bindings before replacing a URL without a rename', async () => {
+        delete mockRequest.body.newName;
+        mockRequest.body.config.url = 'https://other.example.com/mcp';
+        await updateServer(mockRequest as Request, mockResponse as Response);
+        expect(mockDeleteCredentialBindings).toHaveBeenCalledWith({ serverName: 'test-server' });
+        expect(mockDeleteCredentialBindings.mock.invocationCallOrder[0]).toBeLessThan(
+          mockAddOrUpdateServer.mock.invocationCallOrder[0],
         );
       });
 

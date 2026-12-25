@@ -247,6 +247,7 @@ dbSuite('personal OAuth refresh inside a request transaction (replica mode)', ()
     const context = await PersonalOAuthContext.load('gitlab', 'alice', mockDefinition);
     // An expired grant, as after a night without activity.
     await new MCPHubOAuthProvider('gitlab', context.config).saveTokens({
+      issuer,
       access_token: 'access-1',
       refresh_token: 'refresh-1',
       token_type: 'Bearer',
@@ -390,6 +391,7 @@ dbSuite('personal OAuth refresh inside a request transaction (replica mode)', ()
       const context = await PersonalOAuthContext.load('gitlab', 'alice', mockDefinition);
       expect(hasUsablePersonalOAuthGrant(context)).toBe(false);
       await new MCPHubOAuthProvider('gitlab', context.config).saveTokens({
+        issuer,
         access_token: 'access-2',
         refresh_token: 'refresh-2',
         token_type: 'Bearer',

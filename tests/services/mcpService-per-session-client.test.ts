@@ -1,3 +1,4 @@
+import { restToolSession } from '../../src/utils/restToolSession.js';
 /// <reference types="jest" />
 
 // Tracks every upstream Client the SUT constructs via `new Client(...)`, so tests
@@ -14,6 +15,8 @@ jest.mock('@modelcontextprotocol/client', () => ({
     const client = {
       connect: jest.fn().mockResolvedValue(undefined),
       close: jest.fn(),
+      registerCapabilities: jest.fn(),
+      setRequestHandler: jest.fn(),
       getServerCapabilities: jest.fn(() => ({ tools: {} })),
       getServerVersion: jest.fn(() => ({ version: '1.0.0' })),
       getInstructions: jest.fn(() => undefined),
@@ -510,6 +513,35 @@ describe('mcpService per-session client isolation (perSessionClient)', () => {
     // No isolated client created; the shared client handled the call.
     expect(mockCreatedClients).toHaveLength(0);
     expect(serverInfo.sharedClient.callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases temporary REST clients and expires reusable labels after idle time', async () => {
+    jest.useFakeTimers();
+    mcpService.setServerInfosForTest([makeServerInfo({ perSessionClient: true })]);
+    const user = { username: 'alice' };
+    await callTool(restToolSession({ headers: {}, user }, 'api'));
+    expect(mockCreatedClients[0].close).toHaveBeenCalledTimes(1);
+    const id = restToolSession({ headers: { 'x-session-id': 'work' }, user }, 'api');
+    await callTool(id);
+    await callTool(id);
+    expect(mockCreatedClients).toHaveLength(2);
+    expect(mockCreatedClients[1].close).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(31 * 60 * 1000);
+    expect(mockCreatedClients[1].close).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
+
+  it('drops temporary REST cookie state even when the upstream fails', async () => {
+    const info = makeServerInfo({ type: 'openapi', openapi: { cookieSession: true } });
+    info.openApiClient = {
+      callTool: jest.fn().mockRejectedValue(new Error('unavailable')),
+      clearSessionCookies: jest.fn(),
+    };
+    mcpService.setServerInfosForTest([info]);
+    const id = restToolSession({ headers: {} }, 'openapi');
+    await callTool(id).catch(() => undefined);
+    expect(info.openApiClient.callTool).toHaveBeenCalled();
+    expect(info.openApiClient.clearSessionCookies).toHaveBeenCalledWith(id);
   });
 
   it('closes the isolated client and transport when the session is deleted', async () => {

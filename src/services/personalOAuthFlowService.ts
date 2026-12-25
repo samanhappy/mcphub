@@ -10,7 +10,7 @@ export const buildPersonalOAuthAuthorizationUrl = (
   serverName: string,
   context: PersonalOAuthContext,
 ): string | undefined => {
-  let authorizationUrl = context.authorizationUrl;
+  let authorizationUrl = context.pendingAuthorizationUrl;
   if (authorizationUrl && context.config.oauth.authorizationRelay) {
     const callback = new URL(authorizationUrl).searchParams.get('redirect_uri');
     if (!callback) throw new Error('Missing authorization callback');
@@ -27,6 +27,7 @@ export interface StartPersonalOAuthFlowOptions {
    * `alreadyConnected: true` without clearing tokens or starting a new upstream flow.
    */
   preserveUsableGrant?: boolean;
+  browserNonceHash?: string;
   /** Optional MCPHub client OAuth continuation bound to the new pending state. */
   clientContinuation?: PendingPersonalOAuthContinuation;
 }
@@ -93,6 +94,11 @@ export const startPersonalOAuthFlow = async (
       throw new Error('Authorization discovery failed');
     }
 
+    if (options.browserNonceHash) {
+      await context.mutate(({ oauth }) => {
+        oauth.pendingAuthorization!.browserNonceHash = options.browserNonceHash;
+      });
+    }
     return {
       context,
       authorizationUrl: buildPersonalOAuthAuthorizationUrl(definition.name, context),

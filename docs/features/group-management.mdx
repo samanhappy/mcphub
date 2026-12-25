@@ -670,7 +670,19 @@ Names must be unique across the group's visible tools, including tools from serv
 
 ## MCP Events
 
+In **Settings → Access → MCP Events**, expand **Events** under a connected server. Events default to enabled, subject to existing access and delivery rules. Disable an event and save to hide it and reject cached requests and renewals across all groups. Rules use the server ID and original event name, so aliases can change. Duplicate published names still block discovery even if one is disabled. Use distinct aliases to avoid routing cached requests to a different source.
+
+Disabling an event ends its streams and stops relay and bridge delivery. MCPHub revokes direct delivery authorization and asks the trusted upstream to cancel. Check the dashboard for cancellation failures. Direct delivery depends on the upstream checking authorization before each attempt. Already dispatched callbacks cannot be recalled. Clients can still unsubscribe and must subscribe again after re-enabling.
+
 MCPHub can route event subscriptions through a named group on the `2026-07-28` Streamable HTTP protocol. A single self-hosted instance can enable this feature in **Settings → Access → MCP Events**. Use an authenticated MCPHub OAuth or bearer connection. Set the maximum subscription lifetime and choose which upstreams can supply events. Both streaming options default to off.
+
+### Event names in groups
+
+Groups with multiple configured servers prefix each event with its server alias or server name and the configured name separator. For example, two sources publishing `issue.created` can appear as `github-issue.created` and `gitlab-issue.created`. Use the name from `events/list` for streaming, subscription and cancellation. Single-server groups retain the original names.
+
+When upgrading, refresh discovery and resubscribe in multi-server groups. To keep existing names across all groups, enable **Preserve upstream event names in multi-server groups** in the MCP Events settings. Duplicate published names still prevent discovery. Choose distinct aliases and keep published names within 256 characters.
+
+MCPHub sends original names upstream and uses published names in streams and Webhooks it signs. With **Trusted direct delivery**, the upstream signs and sends the callback directly, so its payload retains the original name. Use relay delivery when receivers need qualified names.
 
 ### Event streams
 
@@ -691,7 +703,7 @@ Enter one HTTPS origin per row in **Allowed callback origins**. Prefer exact ori
 
 MCPHub uses standard MCP Events request headers and relays Webhooks with a separate message ID by default. For a ChatGPT subscriber, add its HTTPS origin or wildcard rule once under **Allowed callback origins** and select **ChatGPT** in that row. Leave other receivers on **Standard MCP**. For ChatGPT receivers, MCPHub accepts requests that omit Events-specific routing headers. Relayed ChatGPT event deliveries use the same ID in the body and `webhook-id` header. MCPHub maps IDs that cannot safely be used in that header to stable ASCII IDs and handles unsupported control notifications locally.
 
-Saving these settings, restarting the Hub, or explicitly revoking a subscription invalidates its delivery authorization. Dashboard revocation of a Webhook subscription also blocks automatic renewal through the end of the previous lease while the Hub process remains running. Users can see and revoke their own subscriptions in Settings. Administrators can see and revoke every active subscription.
+Changing settings other than individual event switches, restarting the Hub, or explicitly revoking a subscription invalidates its delivery authorization. Dashboard revocation of a Webhook subscription also blocks automatic renewal through the end of the previous lease while the Hub process remains running. Users can see and revoke their own subscriptions in Settings. Administrators can see and revoke every active subscription.
 
 ### Trusted upstream contract
 

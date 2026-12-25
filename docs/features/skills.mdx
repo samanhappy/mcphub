@@ -3,7 +3,7 @@ title: "Skills over MCP"
 description: "Import and publish multi-file Agent Skills on MCPHub endpoints."
 ---
 
-Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group endpoint.
+Administrators and authorized users can publish [Agent Skills](https://agentskills.io/specification) from MCPHub. Clients can discover and read Skills through the [MCP Skills Extension](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills) on MCP 2026-07-28 or through standard MCP tools on a Group or global endpoint.
 
 ## Read Skills from an upstream server
 
@@ -37,7 +37,7 @@ When serving over MCP (both native Skills and Skills tools), publication to a gr
 | MCP tools only (`tools`) | Exposes `mcphub_list_skills`, `mcphub_get_skill`, and `mcphub_get_skill_file`. |
 | Skills off (`off`) | Stops serving Skills for this Group and keeps its existing links. |
 
-The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses the native extension on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint.
+The delivery mode also applies to `/mcp/$smart/<group>` and is preserved in configuration templates. The global publication target uses automatic compatibility (`both`) on `/mcp` when global routing is enabled, and on the ungrouped Smart Routing endpoint.
 
 Before upgrading PostgreSQL with `DB_SYNCHRONIZE=false`, apply `docs/migrations/0012-group-skills-delivery.sql`.
 
@@ -51,10 +51,81 @@ A `.zip` import builds the same snapshot as a local folder. When every entry is 
 
 For the TypeScript SDK, create the client with `versionNegotiation: { mode: "auto" }` so it discovers the 2026-07-28 endpoint.
 
+## Revision history
+
+Importing a Skill whose name already exists replaces it in place when you own it or are an administrator. The replaced snapshot is kept as a numbered revision, and MCPHub retains the 10 most recent earlier revisions per Skill. An upload with identical content does not create a revision. If a stored file has gone missing or no longer matches its digest, the same upload writes the files again, still without a new revision. Each revision records when it was created and who created it: the username and authentication method, plus the key ID and name for bearer-key requests. The key itself is never stored.
+
+Skill owners and administrators can open a Skill and choose **History** to see its revisions. **View** opens a read-only copy of a revision, marks the files that differ from the current version, and lets you restore it from there. The same actions are available through the API:
+
+| Request | Result |
+| --- | --- |
+| `GET /api/skills/:id/revisions` | Lists the live revision first, then retained revisions from newest to oldest. |
+| `POST /api/skills/:id/revisions/:revision/restore` | Writes the retained revision as a new latest revision. The Skill keeps its ID, URIs, and publication settings, and the restored revision records `restoredFrom`. |
+| `GET /api/skills/:id/revisions/:revision` | Returns a retained revision's description and file list. |
+| `GET /api/skills/:id/revisions/:revision/file?path=` | Previews one file of a retained revision, with the same limits as the current Skill's file preview. |
+
+To avoid overwriting a change you have not seen, send the `version` you last read as `expectedVersion`: a multipart field on import, or a JSON body field on restore. If the Skill has changed, MCPHub returns `409` with `code: "SKILL_VERSION_CONFLICT"` and the `currentVersion`. Requests without `expectedVersion` behave as before.
+
+When audit logging is enabled, creating, replacing, restoring, and deleting a Skill also record `skill.create`, `skill.replace`, `skill.restore`, and `skill.delete` audit events with target type `skill`. MCPHub writes the event before it changes the Skill's files. If the event cannot be saved, the Skill stays unchanged and the request fails. If the change is refused, for example because of a version conflict, the event is rolled back. Uploads and restores that change no content record no event.
+
+A GitHub or skills.sh Skill also records `source.baseVersion`, the content version of its last remote import. A local upload keeps that value, so you can tell local edits from upstream changes. When a same-source refresh fetches a new commit with identical content, MCPHub updates `commit` and `baseVersion` without creating a revision.
+
 ## Storage and compatibility
 
-Each Skill is stored under `data/skills/<skill-name>/` relative to the MCPHub working directory. The directory contains the original `SKILL.md` and attachments at their original relative paths, plus the reserved `.mcphub.json` catalog metadata file. Include `data/skills/` in backups. In Docker, mount `/app/data` to persist these directories. The catalog supports either settings backend in single-instance self-hosted deployments.
+Each Skill is stored under `data/skills/<skill-name>/` relative to the MCPHub working directory. The directory contains the original `SKILL.md` and attachments at their original relative paths, plus the reserved `.mcphub.json` catalog metadata file. Retained revisions are stored under `data/skills/.revisions/<skill-id>/<revision>/` and are removed when the Skill is deleted. Include `data/skills/` in backups. In Docker, mount `/app/data` to persist these directories. The catalog supports either settings backend in single-instance self-hosted deployments.
 
 On first catalog access, MCPHub migrates preview JSON snapshots from `data/skills/` and `<settings-file>.skills/`, preserving IDs and publication settings. If multiple snapshots share a name, the existing directory or first migrated snapshot keeps the name. MCPHub retains the others as `.conflict` files in their original directory for manual recovery.
 
 Both the manifest and its SHA-256 digests describe the original UTF-8 or binary file bytes. If a Skill changes between fetching a manifest and reading a file, clients can refresh the manifest and verify the new file. Existing tools, prompts, and resources remain available through their usual methods.
+
+## Private Claude Code marketplace
+
+On a single self-hosted instance, enable Bearer authentication and set **Install base URL** (`install.baseUrl` or `INSTALL_BASE_URL`) to the HTTPS URL reachable by Claude Code, including any base path. Loopback URLs cannot serve Claude Code plugin archives. Use a recent Claude Code release with [authenticated archive support](https://code.claude.com/docs/en/plugins/host-marketplace).
+
+1. Create a personal Bearer key scoped to the desired groups. The catalog requires both key access and current group visibility. System keys see only explicitly public groups. Server-only and exclusion keys cannot use this endpoint.
+2. Open the group's **Marketplace** dialog. Merge the marketplace example into your private `~/.claude/settings.json`, replacing the placeholder with your key. Keep it out of project files and source control. The configured header authenticates both the catalog and same-origin archive downloads.
+3. With OAuth Server, public dynamic registration and the standard `Authorization` header, sign in through `/mcp` after installation. Otherwise set `MCPHUB_TOKEN` before starting Claude Code. Restart Claude Code, then run the generated install command. Skip the separate MCP setup if you install the plugin.
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "mcphub": {
+      "source": {
+        "source": "url",
+        "url": "https://hub.example.com/plugins/claude/marketplace.json",
+        "headers": { "Authorization": "Bearer <group-key>" }
+      }
+    }
+  }
+}
+```
+
+The group `Dev Tools` produces `dev-tools`. Admins can set a unique plugin name in **Marketplace**. Groups without a usable, unique name need a custom name. Renaming a group preserves its plugin name. With `DB_SYNCHRONIZE=false`, apply `docs/migrations/0021-group-plugin-name.sql` before upgrading. If you installed a legacy `group-…` plugin, uninstall it, refresh the marketplace and install the new name. To apply later changes, refresh the marketplace, update the plugin and restart Claude Code.
+
+```sh
+claude plugin install dev-tools@mcphub
+claude plugin marketplace update mcphub
+claude plugin update dev-tools@mcphub
+```
+
+Each plugin points to `/mcp/<group-id>` and includes enabled, group-published Skills and their attachments unless delivery is `off`. Review all files for secrets and unsafe instructions before publishing. Remote tool changes follow MCP discovery. Bundled Skills can coexist with remote copies and stay on disk after revocation.
+
+The catalog pins each ZIP by SHA-256. Downloads check access again and return 404 for obsolete snapshots. Refresh the catalog if the content changed. The service returns 413 above 256 groups, 512 Skill files or 16 MiB per group, or 4,096 Skill files or 32 MiB across the catalog. Use a narrower key for a large catalog.
+
+## Git marketplace for Claude Code and Codex
+
+With the HTTPS base URL and Bearer authentication configured as above, an administrator can open **Groups → Marketplace → Export Git marketplace (.zip)**. The dashboard endpoint is `GET /api/groups/:id/marketplace.zip`. Each export contains one group, its MCP endpoint and published Skills (unless delivery is off).
+
+1. Review the files and extract into a dedicated private repository, including `.claude-plugin` and `.agents`. Commit and push. Every reader can access the Skills and Git history, even after unpublication.
+2. Follow the generated README. If OAuth is available, sign in when prompted in Codex or use `/mcp` in Claude Code. Otherwise set `MCPHUB_TOKEN` to your own group key outside Git before starting the client. With a custom auth header, Codex uses `MCPHUB_AUTH_HEADER` containing the full `Bearer <key>` value instead.
+3. Add the GitHub `owner/repo` or Git URL in the client and install `dev-tools@mcphub-dev-tools`.
+
+For updates, replace the generated directories with a fresh export, commit and push, then refresh the marketplace and update the plugin. Keep the repository’s own `.git` directory intact.
+
+### Publish directly to Git
+
+In **Groups → Marketplace → Git → Configure**, enter the full HTTPS clone URL (without credentials), a new branch, your Git username and a repository-scoped write token. Use a dedicated private repository. MCPHub cannot verify its visibility. Saving tests read access. Choose **Publish** to create the branch or update it. The dialog shows the latest commit. Unchanged exports create no commits.
+
+Use Git with `http.curloptResolve` on the MCPHub host. Redirects and blocked network addresses are rejected. Persist `MCPHUB_DATA_DIR/git-marketplaces` and the credential encryption key (set `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` in database mode). To rotate a token, save the same destination with a new token. **Remove** forgets local credentials and the tracked commit. It leaves Git history intact. After removal or an external change, configure a new branch to resume. Never manually update a managed branch.
+
+Admin API: `GET`, `PUT` and `DELETE` at `/api/groups/:id/marketplace/git`, and `POST` at `/api/groups/:id/marketplace/git/publish`. Send `repository`, `branch`, `username` and `token` on save. Include the latest `revision` in the JSON body for any change to an existing target.

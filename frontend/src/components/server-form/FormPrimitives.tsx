@@ -1,4 +1,4 @@
-import { Switch } from '@/components/ui/ToggleGroup';
+import { Switch } from '../ui/ToggleGroup';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -12,7 +12,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { EnvVar } from '@/types';
+import type { EnvVar } from '../../types';
 import type { ServerType } from '../../utils/serverFormUi';
 
 export const FORM_CONTROL_CLASS =
@@ -92,6 +92,7 @@ interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputEle
 export const PasswordInput: React.FC<PasswordInputProps> = ({
   inputClassName = FORM_CONTROL_CLASS,
   className = '',
+  autoComplete = 'new-password',
   ...props
 }) => {
   const { t } = useTranslation();
@@ -101,6 +102,7 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
     <div className={`relative ${className}`}>
       <input
         {...props}
+        autoComplete={autoComplete}
         type={visible ? 'text' : 'password'}
         className={`${inputClassName} pr-9`}
       />
@@ -165,6 +167,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
           >
             <input
               type="text"
+              autoComplete="off"
               value={item.key}
               readOnly={item.retain && item.hidden}
               onChange={(e) => onChange(index, 'key', e.target.value)}
@@ -202,7 +205,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
               type="button"
               onClick={() => onRemove(index)}
               aria-label={getRemoveAriaLabel(index + 1)}
-              className="hub-icon-btn sm col-start-3 row-start-2 justify-self-end hover:text-[var(--hub-err)] sm:col-start-5 sm:row-start-1"
+              className="hub-icon-btn sm danger col-start-3 row-start-2 justify-self-end sm:col-start-5 sm:row-start-1"
             >
               <Trash2 size={14} />
             </button>
@@ -260,7 +263,7 @@ export const ArgumentListEditor: React.FC<ArgumentListEditorProps> = ({
               type="button"
               aria-label={getRemoveAriaLabel(index + 1)}
               onClick={() => onRemove(index)}
-              className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+              className="hub-icon-btn sm danger flex-shrink-0"
             >
               <Trash2 size={14} />
             </button>

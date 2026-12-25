@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUserData } from '@/hooks/useUserData';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { Select } from '@/components/ui/Select';
 import { useRoleControl } from '@/roles/useRoleControl';
 import { User, UserUpdateData } from '@/types';
 import {
@@ -145,25 +146,24 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
               <label htmlFor="role" className="block text-sm font-medium text-gray-700 mb-1">
                 {t('users.role')}
               </label>
-              <select
+              <Select
                 id="role"
-                className="hub-input w-full"
+                className="w-full"
                 value={roleState.status === 'ready' ? (roleState.selectedRoleId ?? '') : ''}
-                onChange={(e) => selectRole(e.target.value)}
+                onChange={(nextValue) => selectRole(nextValue)}
                 disabled={isSubmitting || roleState.status !== 'ready'}
-              >
-                {roleState.status === 'ready' && roleState.selectedRoleId === null && (
-                  <option value="" disabled>
-                    {t('users.roleSelectPlaceholder')}
-                  </option>
-                )}
-                {roleState.status === 'ready' &&
-                  roleState.roles.map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.labelKey ? t(role.labelKey) : role.name}
-                    </option>
-                  ))}
-              </select>
+                options={[
+                  ...(roleState.status === 'ready' && roleState.selectedRoleId === null
+                    ? [{ value: '', label: t('users.roleSelectPlaceholder'), disabled: true }]
+                    : []),
+                  ...(roleState.status === 'ready'
+                    ? roleState.roles.map((role) => ({
+                        value: role.id,
+                        label: role.labelKey ? t(role.labelKey) : role.name,
+                      }))
+                    : []),
+                ]}
+              />
               {roleState.status === 'unavailable' && (
                 <p className="mt-1 text-xs text-red-600 dark:text-red-400">
                   {t('users.roleUnavailable')}
@@ -234,6 +234,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                 type="email"
                 id="email"
                 name="email"
+                autoComplete="off"
                 value={formData.email}
                 onChange={handleInputChange}
                 placeholder={t('users.emailPlaceholder')}
@@ -249,6 +250,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
               <input
                 id="userGroups"
                 name="userGroups"
+                autoComplete="off"
                 value={formData.userGroups}
                 onChange={handleInputChange}
                 disabled={isSubmitting}
@@ -272,6 +274,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                   </label>
                   <input
                     type="password"
+                    autoComplete="new-password"
                     id="newPassword"
                     name="newPassword"
                     value={formData.newPassword}
@@ -296,6 +299,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                     </label>
                     <input
                       type="password"
+                      autoComplete="new-password"
                       id="confirmPassword"
                       name="confirmPassword"
                       value={formData.confirmPassword}

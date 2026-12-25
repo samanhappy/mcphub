@@ -17,6 +17,13 @@ import { STAGING_TOOL_PREFIX } from '../services/fileStaging/tools.js';
 import { ServerConfig, GraphQLOperationConfig } from '../types/index.js';
 import { logger } from './logger.js';
 
+const DEFAULT_KEEP_ALIVE_INTERVAL_MS = 60000;
+
+const positiveKeepAliveInterval = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : DEFAULT_KEEP_ALIVE_INTERVAL_MS;
+
 const trimToUndefined = (value?: string): string | undefined => {
   if (typeof value !== 'string') {
     return undefined;
@@ -391,6 +398,15 @@ export const normalizeOAuth = (
   const authorizationParams = validateAuthorizationParams(oauth.authorizationParams);
   if (authorizationParams) normalized.authorizationParams = authorizationParams;
 
+  if (oauth.enabled !== undefined) {
+    if (typeof oauth.enabled !== 'boolean') {
+      throw new ServerConfigValidationError('oauth.enabled must be a boolean');
+    }
+    if (oauth.enabled === false) {
+      normalized.enabled = false;
+    }
+  }
+
   if (oauth.identityMode !== undefined) {
     if (!['shared', 'personal'].includes(oauth.identityMode))
       throw new ServerConfigValidationError('Invalid OAuth identity mode');
@@ -476,6 +492,9 @@ export const normalizeOAuth = (
   // not appear to change the connection or discard bindings during a rename.
   if (normalized.identityMode === 'shared' && Object.keys(normalized).length === 1) {
     return undefined;
+  }
+  if (normalized.enabled === false && normalized.identityMode === 'shared') {
+    delete normalized.identityMode;
   }
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -711,6 +730,25 @@ export const applyStoredMetadataDocumentMarker = (
     return config;
   }
 
+  // The form does not own issuer metadata. Only the same stored grant on the
+  // same resource and client may retain its issuer across a dashboard edit.
+  delete config.oauth.tokenIssuer;
+  const previous = stored?.oauth;
+  if (
+    previous?.tokenIssuer &&
+    (previous.accessToken || previous.refreshToken) &&
+    config.oauth.accessToken === previous.accessToken &&
+    config.oauth.refreshToken === previous.refreshToken &&
+    config.oauth.clientId === previous.clientId &&
+    config.oauth.resource === previous.resource &&
+    config.oauth.identityMode !== 'personal' &&
+    previous.identityMode !== 'personal' &&
+    config.url === stored?.url &&
+    config.type === (stored?.type ?? 'sse')
+  ) {
+    config.oauth.tokenIssuer = previous.tokenIssuer;
+  }
+
   delete config.oauth.clientIdIsMetadataDocument;
 
   const storedClientId = stored?.oauth?.clientId;
@@ -889,7 +927,8 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.env = undefined;
     normalized.headers = headers;
     normalized.passthroughHeaders = undefined;
-    normalized.oauth = oauth?.identityMode === 'personal' ? oauth : undefined;
+    normalized.oauth =
+      oauth?.enabled !== false && oauth?.identityMode === 'personal' ? oauth : undefined;
     normalized.enableKeepAlive = undefined;
     normalized.keepAliveInterval = undefined;
     normalized.openapi = openapi;
@@ -922,7 +961,9 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.passthroughHeaders = passthroughHeaders;
     normalized.oauth = oauth;
     normalized.enableKeepAlive = keepAliveEnabled;
-    normalized.keepAliveInterval = keepAliveEnabled ? config.keepAliveInterval || 60000 : undefined;
+    normalized.keepAliveInterval = keepAliveEnabled
+      ? positiveKeepAliveInterval(config.keepAliveInterval)
+      : undefined;
     normalized.openapi = undefined;
     return normalized;
   }

@@ -263,6 +263,14 @@ it('keeps the new snapshot live and a later delete final when the old backup can
     if (locked(target)) throw new Error('backup locked');
     return rm(target, options);
   });
+  // Archiving the backup as a revision fails too, so it falls back to retiring it.
+  const rename = fs.renameSync.bind(fs);
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (String(oldPath) === backupPath && String(newPath).includes(`${path.sep}.revisions${path.sep}`)) {
+      throw new Error('revision store unavailable');
+    }
+    return rename(oldPath, newPath);
+  });
   const leftovers = () =>
     fs.readdirSync(catalogPath()).filter((entry) => entry !== 'team-guide');
   const list = async () =>
@@ -272,7 +280,10 @@ it('keeps the new snapshot live and a later delete final when the old backup can
   expect(replaced.id).toBe(created.id);
   // The committed backup leaves the recovery namespace even though it cannot be removed.
   expect(fs.existsSync(backupPath)).toBe(false);
-  expect(leftovers()).toEqual([expect.stringMatching(/^\.retired-/)]);
+  expect(leftovers().filter((entry) => entry !== '.revisions')).toEqual([
+    expect.stringMatching(/^\.retired-/),
+  ]);
+  renameSpy.mockRestore();
   const listed = await list();
   expect(listed).toHaveLength(1);
   expect(listed[0]).toMatchObject({
@@ -298,7 +309,11 @@ it('refuses to delete a Skill while its previous snapshot is still recoverable',
   const backupPath = path.join(catalogPath(), '.backup-team-guide');
   const rename = fs.renameSync.bind(fs);
   const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
-    if (String(oldPath) === backupPath && path.basename(String(newPath)).startsWith('.retired-')) {
+    if (
+      String(oldPath) === backupPath &&
+      (path.basename(String(newPath)).startsWith('.retired-') ||
+        String(newPath).includes(`${path.sep}.revisions${path.sep}`))
+    ) {
       throw new Error('backup locked');
     }
     return rename(oldPath, newPath);
@@ -453,7 +468,7 @@ it('imports directories, restricts all reads by publication scope, and removes s
   const created = (await importDirectory(fixtures).expect(201)).body.data;
   expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
   expect(fs.readFileSync(path.join(skillPath(), 'references/guide.txt'))).toEqual(attachment);
-  expect(created).toMatchObject({ enabled: false, global: false, groupIds: [] });
+  expect(created).toMatchObject({ enabled: true, global: false, groupIds: [] });
   const uri = created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri;
   const fileUri = created.files.find(
     (file: { path: string }) => file.path === 'references/guide.txt',
@@ -581,7 +596,12 @@ it.each(['100644', '120000'])(
       .send({ url })
       .expect(mode === '100644' ? 201 : 400);
     if (mode === '100644') {
-      expect(response.body.data.source).toEqual({ type: 'github', url, commit });
+      expect(response.body.data.source).toEqual({
+        type: 'github',
+        url,
+        commit,
+        baseVersion: response.body.data.version,
+      });
       expect(response.body.data.files.map((file: { path: string }) => file.path).sort()).toEqual([
         'SKILL.md',
         'references/guide.txt',
@@ -600,6 +620,7 @@ it('records the new commit when the same GitHub source is imported again', async
   const revisions = {
     ['a'.repeat(40)]: { root: 'b'.repeat(40), tree: 'c'.repeat(40), bytes: manifest },
     ['d'.repeat(40)]: { root: 'e'.repeat(40), tree: 'f'.repeat(40), bytes: updatedManifest },
+    ['1'.repeat(40)]: { root: '2'.repeat(40), tree: '3'.repeat(40), bytes: updatedManifest },
   };
   let head = 'a'.repeat(40);
   jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
@@ -630,7 +651,12 @@ it('records the new commit when the same GitHub source is imported again', async
     request(server).post('/api/skills').set('X-Test-Admin', 'yes').send({ url });
 
   const created = (await importUrl().expect(201)).body.data;
-  expect(created.source).toEqual({ type: 'github', url, commit: 'a'.repeat(40) });
+  expect(created.source).toEqual({
+    type: 'github',
+    url,
+    commit: 'a'.repeat(40),
+    baseVersion: created.version,
+  });
   await request(server)
     .put(`/api/skills/${created.id}`)
     .set('X-Test-Admin', 'yes')
@@ -641,7 +667,7 @@ it('records the new commit when the same GitHub source is imported again', async
   const refreshed = (await importUrl().expect(200)).body.data;
   const expected = {
     id: created.id,
-    source: { type: 'github', url, commit: 'd'.repeat(40) },
+    source: { type: 'github', url, commit: 'd'.repeat(40), baseVersion: refreshed.version },
     description: 'Updated guide',
     enabled: true,
     global: true,
@@ -655,12 +681,22 @@ it('records the new commit when the same GitHub source is imported again', async
   expect(listed).toHaveLength(1);
   expect(listed[0]).toMatchObject({ ...expected, version: refreshed.version });
 
-  // A local upload over a remote Skill keeps the remote source.
+  // A new commit with identical content records the commit but creates no revision.
+  head = '1'.repeat(40);
+  const unchanged = (await importUrl().expect(200)).body.data;
+  expected.source = { ...expected.source, commit: '1'.repeat(40) };
+  expect(unchanged).toMatchObject({ ...expected, version: refreshed.version });
+  expect(fs.readdirSync(path.join(directory, 'data', 'skills', '.revisions', created.id))).toEqual([
+    '1',
+  ]);
+
+  // A local upload over a remote Skill keeps the remote source and its baseline.
   const uploaded = (
     await importDirectory([['SKILL.md', Buffer.from('---\nname: team-guide\ndescription: Local\n---\n')]])
       .expect(200)
   ).body.data;
   expect(uploaded.source).toEqual(expected.source);
+  expect(uploaded.version).not.toBe(uploaded.source.baseVersion);
 });
 
 itWithFileSymlinks('ignores linked Skill directories and linked resource parents', async () => {
@@ -951,7 +987,7 @@ it.each([
       .expect(201);
     expect(response.body.data).toMatchObject({
       name: 'team-guide',
-      enabled: false,
+      enabled: true,
       source: { type: 'skills-sh', url: 'https://skills.sh/test/repo/team-guide', commit },
     });
     expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);

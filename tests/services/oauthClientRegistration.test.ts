@@ -38,7 +38,9 @@ import {
   fetchProtectedResourceMetadata,
   getAuthorizationUrl,
   initializeOAuthForServer,
+  parseWWWAuthenticateHeader,
   registerClient,
+  refreshAccessToken,
   removeRegisteredClient,
 } from '../../src/services/oauthClientRegistration.js';
 import { UnsafeUrlError } from '../../src/utils/ssrf.js';
@@ -46,6 +48,24 @@ import * as client from 'openid-client';
 import type { ServerConfig } from '../../src/types/index.js';
 import { auth } from '@modelcontextprotocol/client';
 import { MCPHubOAuthProvider } from '../../src/services/mcpOAuthProvider.js';
+
+test.each([undefined, 'https://previous.example'])(
+  'rejects a shared refresh without a matching stored issuer (%s)',
+  async (tokenIssuer) => {
+    const config = {
+      serverMetadata: () => ({ issuer: 'https://current.example' }),
+    } as client.Configuration;
+    await expect(
+      refreshAccessToken(
+        'shared',
+        { oauth: { tokenIssuer, refreshToken: 'refresh' } },
+        { config, clientId: 'client', metadata: {} },
+        'refresh',
+      ),
+    ).rejects.toThrow('issuer');
+    expect(client.refreshTokenGrant).not.toHaveBeenCalled();
+  },
+);
 
 describe('registerClient redirect URI handling', () => {
   const originalEnv = process.env;
@@ -532,5 +552,94 @@ describe('scope handling: explicitly-empty vs unset (#1227)', () => {
     );
 
     fetchSpy.mockRestore();
+  });
+});
+
+describe('parseWWWAuthenticateHeader', () => {
+  it('extracts RFC 9728 resource_metadata from a Bearer challenge', () => {
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer realm="mcp", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", error="invalid_token"',
+      ),
+    ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource/mcp');
+  });
+
+  it('prefers resource_metadata over legacy resource when both are present', () => {
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer resource="https://mcp.example.com/legacy", resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
+      ),
+    ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource');
+  });
+
+  it('falls back to legacy resource parameter when resource_metadata is absent', () => {
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer resource="https://mcp.example.com/.well-known/oauth-protected-resource"',
+      ),
+    ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource');
+  });
+
+  it('handles case-insensitive scheme/params, tabs, whitespace around =, and commas inside quotes', () => {
+    expect(
+      parseWWWAuthenticateHeader(
+        '  bearer\trealm="a, b", RESOURCE_METADATA = "https://mcp.example.com/.well-known/oauth-protected-resource" ',
+      ),
+    ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource');
+  });
+
+  it('extracts from a Bearer challenge in multi-challenge WWW-Authenticate headers', () => {
+    expect(
+      parseWWWAuthenticateHeader(
+        'Basic realm="api", Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
+      ),
+    ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Basic dXNlcjpwYXNz==, Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"',
+      ),
+    ).toBe('https://mcp.example.com/.well-known/oauth-protected-resource');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Negotiate /w==, Bearer resource_metadata="https://mcp.example.com/meta"',
+      ),
+    ).toBe('https://mcp.example.com/meta');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Negotiate a+b/c=, Bearer resource_metadata="https://mcp.example.com/meta"',
+      ),
+    ).toBe('https://mcp.example.com/meta');
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer error="invalid_token", Negotiate /w==, Bearer resource_metadata="https://mcp.example.com/meta"',
+      ),
+    ).toBe('https://mcp.example.com/meta');
+    expect(parseWWWAuthenticateHeader('Negotiate /w==')).toBeNull();
+  });
+
+  it('ignores non-Bearer challenges, suffix-matching parameter names, and text inside other quoted values', () => {
+    expect(
+      parseWWWAuthenticateHeader(
+        'Basic realm="api", resource_metadata="https://wrong.example/meta"',
+      ),
+    ).toBeNull();
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer error="invalid_token", DPoP resource_metadata="https://wrong.example/meta"',
+      ),
+    ).toBeNull();
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer x_resource="https://wrong.example/meta", my_resource_metadata="https://wrong.example/meta2"',
+      ),
+    ).toBeNull();
+    expect(
+      parseWWWAuthenticateHeader(
+        'Bearer error_description="missing resource=\\"https://wrong.example/meta\\""',
+      ),
+    ).toBeNull();
+    expect(parseWWWAuthenticateHeader('Bearer resource_metadata=""')).toBeNull();
+    expect(parseWWWAuthenticateHeader('')).toBeNull();
+    expect(parseWWWAuthenticateHeader(undefined as unknown as string)).toBeNull();
   });
 });

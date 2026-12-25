@@ -43,6 +43,7 @@ export interface IUser {
 }
 
 export const MANUAL_USER_GROUP_SOURCE = 'manual';
+export const SETTINGS_SYNC_USER_GROUP_SOURCE = 'settings_sync';
 
 export interface IUserGroup {
   id: string;
@@ -84,6 +85,7 @@ export interface IGroup {
   name: string; // Display name of the group
   description?: string; // Optional description of the group
   instructions?: string; // Sent as the MCP initialize instructions on this group's routes
+  pluginName?: string;
   skillsDelivery?: SkillsDeliveryMode; // How Skills are delivered on this group's routes (default: 'native')
   servers: string[] | IGroupServerConfig[]; // Array of server names or server configurations that belong to this group
   owner?: string; // Owner of the group, defaults to 'admin' user
@@ -183,49 +185,6 @@ export interface ChangelogUpdateInfo {
   changelogUrl: string;
   allChangelogUrl: string;
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
-}
-
-// Cloud Market Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  tools?: CloudTool[];
-}
-
-export interface CloudTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
-// MCPRouter API Response types
-export interface MCPRouterResponse<T = any> {
-  code: number;
-  message: string;
-  data: T;
-}
-
-export interface MCPRouterListServersResponse {
-  servers: CloudServer[];
-}
-
-export interface MCPRouterListToolsResponse {
-  tools: CloudTool[];
-}
-
-export interface MCPRouterCallToolResponse {
-  content: Array<{
-    type: string;
-    text: string;
-  }>;
-  isError: boolean;
 }
 
 // OAuth Provider Configuration for MCP Authorization Server
@@ -393,19 +352,15 @@ export interface SystemConfig {
   };
   install?: {
     skillImportProxy?: string; // direct, server, or an HTTP(S) proxy URL
+    gitMarketplaceProxy?: string; // direct, server, or an HTTP(S) proxy URL
     allowUserSkillImport?: boolean; // Allow non-admin users to import Skills (default: false)
     pythonIndexUrl?: string; // Python package repository URL (UV_DEFAULT_INDEX)
     npmRegistry?: string; // NPM registry URL (npm_config_registry)
     baseUrl?: string; // Base URL for group card copy operations
+    baseUrlConfigured?: boolean; // Response only: true when baseUrl comes from settings or INSTALL_BASE_URL
   };
   smartRouting?: SmartRoutingConfig;
   toolResultCompression?: ToolResultCompressionConfig;
-  mcpRouter?: {
-    apiKey?: string; // MCPRouter API key for authentication
-    referer?: string; // Referer header for MCPRouter API requests
-    title?: string; // Title header for MCPRouter API requests
-    baseUrl?: string; // Base URL for MCPRouter API (default: https://api.mcprouter.to/v1)
-  };
   normalizeToolNames?: boolean; // Opt-in OpenAI-compatible downstream tool names (default: false)
   nameSeparator?: string; // Separator used between server name and tool/prompt name (default: '-')
   oauth?: OAuthProviderConfig; // OAuth provider configuration for upstream MCP servers
@@ -817,6 +772,10 @@ export interface ServerConfig {
   proxy?: ProxychainsConfig;
   // OAuth authentication for upstream MCP servers
   oauth?: {
+    // Explicit per-server OAuth toggle. Default (omitted or true) allows
+    // automatic 401-driven OAuth discovery; set false to disable OAuth and
+    // send only configured headers (e.g., x-api-key).
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     // Admin-only, default false: permit HTTP token exchange/refresh for this upstream.
     allowInsecureTokenEndpoint?: boolean;
@@ -831,6 +790,7 @@ export interface ServerConfig {
     redirectUri?: string; // Preferred redirect URI for authorization requests and registration
     scopes?: string[]; // Required OAuth scopes
     accessToken?: string; // Pre-obtained access token (if available)
+    tokenIssuer?: string;
     accessTokenExpiresAt?: number; // Absolute access token expiry in milliseconds
     refreshToken?: string; // Refresh token for renewing access
 
@@ -874,6 +834,7 @@ export interface ServerConfig {
     revocationEndpoint?: string;
     // Pending OAuth session metadata for PKCE/state recovery between restarts
     pendingAuthorization?: {
+      browserNonceHash?: string;
       authorizationUrl?: string;
       issuer?: string;
       issRequired?: boolean;
@@ -1390,7 +1351,8 @@ export type AuditTargetType =
   | 'user'
   | 'user_group'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

@@ -126,7 +126,8 @@ export function truncateWithHeuristic(text: string, maxTokens: number): string {
  */
 async function truncateWithGptTokenizer(text: string, maxTokens: number): Promise<string> {
   const { encode, decode } = await import('gpt-tokenizer/encoding/cl100k_base');
-  const tokens = encode(text);
+  // Embedding input can contain literal special token markers.
+  const tokens = encode(text, { disallowedSpecial: new Set<string>() });
   if (tokens.length <= maxTokens) {
     return text;
   }

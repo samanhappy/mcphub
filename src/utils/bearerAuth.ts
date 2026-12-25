@@ -27,7 +27,8 @@ export const parseJsonBodyLimit = (value: string): number | null => {
   if (!match) {
     return null;
   }
-  return Math.floor(Number(match[1]) * BYTE_UNITS[(match[2] ?? 'b').toLowerCase()]);
+  const bytes = Math.floor(Number(match[1]) * BYTE_UNITS[(match[2] ?? 'b').toLowerCase()]);
+  return Number.isFinite(bytes) ? bytes : null;
 };
 
 /** Whether a JSON body limit is a size from 1kb to 100mb. */
@@ -51,7 +52,8 @@ export const parseExpressBodyLimit = (value: string): number | null => {
   if (Number.isNaN(amount)) {
     return null;
   }
-  return Math.floor(amount * EXPRESS_BYTE_UNITS[match ? match[4].toLowerCase() : 'b']);
+  const bytes = Math.floor(amount * EXPRESS_BYTE_UNITS[match ? match[4].toLowerCase() : 'b']);
+  return Number.isFinite(bytes) ? bytes : null;
 };
 
 let lastIgnoredJsonBodyLimit: string | undefined;
@@ -91,12 +93,12 @@ const findHeaderValue = (
     return undefined;
   }
 
-  if (headers[headerName]) {
+  if (Object.prototype.hasOwnProperty.call(headers, headerName) && headers[headerName]) {
     return headers[headerName];
   }
 
   const lowerHeaderName = headerName.toLowerCase();
-  if (headers[lowerHeaderName]) {
+  if (Object.prototype.hasOwnProperty.call(headers, lowerHeaderName) && headers[lowerHeaderName]) {
     return headers[lowerHeaderName];
   }
 

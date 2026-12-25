@@ -133,6 +133,26 @@ describe('setupClientKeepAlive', () => {
     expect(ping).toHaveBeenCalledTimes(2);
   });
 
+  it('does not restart recovery when a pending ping fails after keep-alive is cleared', async () => {
+    jest.useFakeTimers();
+    const pending = createDeferred<void>();
+    const ping = jest.fn().mockReturnValue(pending.promise);
+    const info = makeServerInfo(new SSEClientTransport(new URL('https://example.com/sse')), ping);
+    const reconnectServer = jest.fn().mockResolvedValue(undefined);
+    await setupClientKeepAlive(info, { type: 'sse', enableKeepAlive: true }, { reconnectServer });
+    await jest.advanceTimersByTimeAsync(60000);
+    expect(ping).toHaveBeenCalledTimes(1);
+
+    clearClientKeepAlive(info);
+    pending.reject(new Error('late timeout'));
+    await jest.advanceTimersByTimeAsync(10000);
+
+    expect(reconnectServer).not.toHaveBeenCalled();
+    expect(info.status).toBe('connected');
+    expect(info.error).toBeNull();
+    expect(info.keepAliveIntervalId).toBeUndefined();
+  });
+
   it('ignores stale health check results after the client is cleared', async () => {
     jest.useFakeTimers();
     const deferred = createDeferred<unknown>();
@@ -289,6 +309,26 @@ describe('setupClientKeepAlive', () => {
       url: 'https://example.com/sse',
       enableKeepAlive: true,
       keepAliveInterval: 30 * 24 * 60 * 60 * 1000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    clearClientKeepAlive(serverInfo);
+
+    expect(ping).not.toHaveBeenCalled();
+  });
+
+  it('does not ping back to back when keepAliveInterval is negative', async () => {
+    // Node runs a timer whose delay is negative after 1 ms instead.
+    const ping = jest.fn().mockResolvedValue({});
+    const serverInfo = makeServerInfo(
+      new SSEClientTransport(new URL('https://example.com/sse')),
+      ping,
+    );
+
+    await setupClientKeepAlive(serverInfo, {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: -1,
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     clearClientKeepAlive(serverInfo);

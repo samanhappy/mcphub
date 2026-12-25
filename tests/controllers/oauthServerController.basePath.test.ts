@@ -95,4 +95,17 @@ describe('oauthServerController getAuthorize login redirect with BASE_PATH', () 
       `/login?returnUrl=${encodeURIComponent('/oauth/authorize?client_id=trusted-client')}`,
     );
   });
+
+  it('uses the configured base path as form action in the fallback consent HTML', async () => {
+    config.basePath = '/mcphub';
+    (resolveBetterAuthUser as jest.Mock).mockResolvedValue({ username: 'alice' });
+    const res = createResponse();
+
+    await getAuthorize(createRequest() as any, res as any);
+
+    expect(res.send).toHaveBeenCalledTimes(1);
+    const html = (res.send as jest.Mock).mock.calls[0][0] as string;
+    expect(html).toContain('action="/mcphub/oauth/authorize"');
+    expect(html).not.toContain('action="/oauth/authorize"');
+  });
 });

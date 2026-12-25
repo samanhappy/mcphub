@@ -329,6 +329,61 @@ describe('createRedirectValidatingFetch', () => {
     expect(res.status).toBe(304);
     expect(baseFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('strips sensitive auth headers on cross-origin redirects while preserving them same-origin', async () => {
+    const lookup = jest.fn(async () => ['93.184.216.34']);
+    const baseFetch = jest
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(makeResponse(302, 'https://api.example/v2') as Response)
+      .mockResolvedValueOnce(makeResponse(302, 'https://other.example/target') as Response)
+      .mockResolvedValueOnce(makeResponse(200, undefined, 'ok') as Response);
+    const safeFetch = createRedirectValidatingFetch(baseFetch, false, lookup);
+
+    const res = await safeFetch('https://api.example/v1', {
+      headers: {
+        Authorization: 'Bearer secret-token',
+        Cookie: 'session=abc',
+        'Proxy-Authorization': 'Basic c2VjcmV0',
+        Accept: 'application/json',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(baseFetch).toHaveBeenCalledTimes(3);
+
+    // Same-origin redirect keeps auth headers
+    const sameOriginHeaders = new Headers(baseFetch.mock.calls[1][1]?.headers);
+    expect(sameOriginHeaders.get('authorization')).toBe('Bearer secret-token');
+    expect(sameOriginHeaders.get('cookie')).toBe('session=abc');
+
+    // Cross-origin redirect strips sensitive auth headers but keeps non-sensitive ones
+    const crossOriginHeaders = new Headers(baseFetch.mock.calls[2][1]?.headers);
+    expect(crossOriginHeaders.get('authorization')).toBeNull();
+    expect(crossOriginHeaders.get('cookie')).toBeNull();
+    expect(crossOriginHeaders.get('proxy-authorization')).toBeNull();
+    expect(crossOriginHeaders.get('accept')).toBe('application/json');
+  });
+
+  it('throws UnsafeUrlError on malformed redirect Location headers', async () => {
+    const baseFetch = jest
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(makeResponse(302, 'http://[::1') as Response);
+    const safeFetch = createRedirectValidatingFetch(baseFetch, false);
+
+    await expect(safeFetch('http://8.8.8.8/start')).rejects.toThrow(UnsafeUrlError);
+  });
+
+  it('blocks IPv4 multicast and reserved/broadcast addresses', async () => {
+    for (const addr of [
+      'http://224.0.0.1/',
+      'http://239.255.255.255/',
+      'http://240.0.0.1/',
+      'http://255.255.255.255/',
+      'http://[::ffff:224.0.0.1]/',
+      'http://[::ffff:255.255.255.255]/',
+    ]) {
+      await expect(assertSafeUrl(addr)).rejects.toThrow(UnsafeUrlError);
+    }
+  });
 });
 
 describe('connection-time SSRF protection', () => {

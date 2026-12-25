@@ -1,3 +1,4 @@
+import { getCredentialBindingDao } from '../dao/DaoFactory.js';
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
 import { withServerConfigLock } from '../services/serverConfigLock.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
@@ -14,6 +15,7 @@ import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { matchesNamePattern } from '../utils/namePattern.js';
 import { validateAllowedCidrs, validateFakeIpExceptions } from '../utils/ssrf.js';
 import {
+  credentialBindingEvents,
   copyCredentialBindings,
   deleteCredentialBindings,
 } from '../services/credentialBindingService.js';
@@ -58,6 +60,7 @@ import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
 import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
+import { pluginTokenHeader } from '../services/plugins/auth.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import {
   getBearerKeyDao,
@@ -154,7 +157,6 @@ const SYSTEM_CONFIG_AUDIT_FIELDS = new Set([
   'install',
   'smartRouting',
   'toolResultCompression',
-  'mcpRouter',
   'oauth',
   'oauthServer',
   'auth',
@@ -168,7 +170,11 @@ const SYSTEM_CONFIG_AUDIT_FIELDS = new Set([
 ]);
 import { setCachedSystemConfig } from '../utils/systemConfigCache.js';
 import { resolveAdminMcpSettings } from '../services/adminMcp/settings.js';
-import { getDefaultInstallBaseUrl, withResolvedInstallBaseUrl } from '../utils/installBaseUrl.js';
+import {
+  getDefaultInstallBaseUrl,
+  resolveInstallBaseUrl,
+  withResolvedInstallBaseUrl,
+} from '../utils/installBaseUrl.js';
 import {
   getSmartRoutingConfig,
   parseBooleanEnvVar,
@@ -521,7 +527,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
       };
     }
 
-    const systemConfigForResponse = withResolvedInstallBaseUrl(
+    const baseUrlConfigured = Boolean(resolveInstallBaseUrl(systemConfig));
+    const systemConfigWithFallback = withResolvedInstallBaseUrl(
       {
         ...systemConfig,
         // Response-only copy: `envOverriddenFields` is display metadata, not part
@@ -555,6 +562,13 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
         basePath: appConfig.basePath,
       }),
     );
+    const systemConfigForResponse = {
+      ...systemConfigWithFallback,
+      install: {
+        ...systemConfigWithFallback.install,
+        baseUrlConfigured,
+      },
+    };
 
     const settings: McpSettings = {
       // McpSettings.users is the persisted shape (password required); this
@@ -586,6 +600,8 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
               systemConfig: {
                 install: {
                   baseUrl: systemConfigForResponse.install?.baseUrl,
+                  marketplaceOAuth: pluginTokenHeader(systemConfig) === undefined,
+                  baseUrlConfigured: systemConfigForResponse.install?.baseUrlConfigured === true,
                   allowUserSkillImport:
                     systemConfigForResponse.install?.allowUserSkillImport === true,
                 },
@@ -1258,6 +1274,9 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    const explicitlyClearingStaging =
+      Object.prototype.hasOwnProperty.call(config, 'staging') && config.staging === null;
+
     const normalizedConfig = applyStoredMetadataDocumentMarker(
       normalizeServerConfigForPersistence(
         applyServerValueUpdates(
@@ -1270,6 +1289,18 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       ),
       existingServer,
     );
+
+    if (explicitlyClearingStaging) {
+      // Check against existing tools too when the caller omits `tools` while clearing `staging`.
+      assertStagingConfigConsistent({
+        ...existingServer,
+        ...normalizedConfig,
+        staging: undefined,
+      });
+      // Keep an explicit own-key `staging: undefined` so both DB (`assignNullable`)
+      // and JSON DAO shallow-merge updates clear the stored staging declaration.
+      normalizedConfig.staging = undefined;
+    }
 
     if (
       !normalizedConfig.url &&
@@ -1556,7 +1587,35 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    const result = await addOrUpdateServer(finalName, normalizedConfig, true); // Allow override for updates
+    const invalidateBindings =
+      !isRenaming &&
+      existingServer.credentialTemplate?.length &&
+      (normalizedConfig.url !== existingServer.url ||
+        normalizedConfig.openapi?.url !== existingServer.openapi?.url ||
+        normalizedConfig.type !== existingServer.type ||
+        !isDeepStrictEqual(normalizedConfig.credentialTemplate, existingServer.credentialTemplate));
+
+    // File mode must hide bindings before publishing a new destination. Restore
+    // only if a failed write actually left the original definition in place.
+    const restore = invalidateBindings
+      ? getCredentialBindingDao().suspendForUpdate?.(name)
+      : undefined;
+    let result;
+    try {
+      if (invalidateBindings && !restore) await deleteCredentialBindings({ serverName: name });
+      result = await addOrUpdateServer(finalName, normalizedConfig, true);
+    } finally {
+      if (restore) {
+        if (
+          !result?.success &&
+          isDeepStrictEqual(await getServerDao().findById(name), existingServer)
+        ) {
+          restore();
+        } else {
+          credentialBindingEvents.emit('invalidate', { serverName: name });
+        }
+      }
+    }
     if (result.success) {
       await recordAuditEvent(req, {
         action: 'server.update',
@@ -2790,7 +2849,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       install,
       smartRouting: requestSmartRouting,
       toolResultCompression,
-      mcpRouter,
       nameSeparator,
       normalizeToolNames,
       dashboardName,
@@ -2877,6 +2935,15 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
       return;
     }
+    const rawGitMarketplaceProxy: unknown = install?.gitMarketplaceProxy;
+    const gitMarketplaceProxy: unknown =
+      typeof rawGitMarketplaceProxy === 'string'
+        ? rawGitMarketplaceProxy.trim()
+        : rawGitMarketplaceProxy;
+    if (gitMarketplaceProxy !== undefined && !isSkillImportProxy(gitMarketplaceProxy)) {
+      res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
+      return;
+    }
     const rawOidcLogoutRedirect: unknown = auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl;
     const oidcLogoutRedirect =
       typeof rawOidcLogoutRedirect === 'string' ? rawOidcLogoutRedirect.trim() : undefined;
@@ -2951,6 +3018,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof install.npmRegistry === 'string' ||
         typeof install.baseUrl === 'string' ||
         skillImportProxy !== undefined ||
+        gitMarketplaceProxy !== undefined ||
         typeof allowUserSkillImport === 'boolean');
 
     const hasSmartRoutingUpdate =
@@ -2993,13 +3061,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof toolResultCompression.strategy === 'string' ||
         typeof toolResultCompression.binaryPayloadMaxTokens === 'number' ||
         Array.isArray(toolResultCompression.excludedServers));
-
-    const hasMcpRouterUpdate =
-      mcpRouter &&
-      (typeof mcpRouter.apiKey === 'string' ||
-        typeof mcpRouter.referer === 'string' ||
-        typeof mcpRouter.title === 'string' ||
-        typeof mcpRouter.baseUrl === 'string');
 
     if (normalizeToolNames !== undefined && typeof normalizeToolNames !== 'boolean') {
       res.status(400).json({ success: false, message: 'normalizeToolNames must be a boolean' });
@@ -3089,7 +3150,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       !hasInstallUpdate &&
       !hasSmartRoutingUpdate &&
       !hasToolResultCompressionUpdate &&
-      !hasMcpRouterUpdate &&
       !hasNameSeparatorUpdate &&
       normalizeToolNames === undefined &&
       dashboardName === undefined &&
@@ -3175,12 +3235,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
           excludedServers: [],
         },
-        mcpRouter: {
-          apiKey: '',
-          referer: 'https://www.mcphub.app',
-          title: 'MCPHub',
-          baseUrl: 'https://api.mcprouter.to/v1',
-        },
         oauthServer: cloneDefaultOAuthServerConfig(),
         auth: {
           betterAuth: {},
@@ -3233,15 +3287,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         strategy: 'auto',
         binaryPayloadMaxTokens: DEFAULT_BINARY_PAYLOAD_MAX_TOKENS,
         excludedServers: [],
-      };
-    }
-
-    if (!systemConfig.mcpRouter) {
-      systemConfig.mcpRouter = {
-        apiKey: '',
-        referer: 'https://www.mcphub.app',
-        title: 'MCPHub',
-        baseUrl: 'https://api.mcprouter.to/v1',
       };
     }
 
@@ -3320,6 +3365,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.install.baseUrl = install.baseUrl;
       }
       if (skillImportProxy !== undefined) systemConfig.install.skillImportProxy = skillImportProxy;
+      if (gitMarketplaceProxy !== undefined) {
+        systemConfig.install.gitMarketplaceProxy = gitMarketplaceProxy;
+      }
       if (typeof allowUserSkillImport === 'boolean') {
         systemConfig.install.allowUserSkillImport = allowUserSkillImport;
       }
@@ -3659,21 +3707,6 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
       // Sync if: first time enabling OR smart routing is enabled and any config changed
       needsSync = (!wasSmartRoutingEnabled && isNowEnabled) || (isNowEnabled && hasConfigChanged);
-    }
-
-    if (mcpRouter) {
-      if (typeof mcpRouter.apiKey === 'string') {
-        systemConfig.mcpRouter.apiKey = mcpRouter.apiKey;
-      }
-      if (typeof mcpRouter.referer === 'string') {
-        systemConfig.mcpRouter.referer = mcpRouter.referer;
-      }
-      if (typeof mcpRouter.title === 'string') {
-        systemConfig.mcpRouter.title = mcpRouter.title;
-      }
-      if (typeof mcpRouter.baseUrl === 'string') {
-        systemConfig.mcpRouter.baseUrl = mcpRouter.baseUrl;
-      }
     }
 
     if (toolResultCompression) {

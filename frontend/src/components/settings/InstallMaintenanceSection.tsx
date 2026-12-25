@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Cloud, Copy, Download, FileDown, Package, RefreshCw } from 'lucide-react';
+import { Check, Copy, Download, FileDown, Package, RefreshCw } from 'lucide-react';
 import { PermissionChecker } from '@/components/PermissionChecker';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { Select } from '@/components/ui/Select';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
@@ -15,7 +16,6 @@ import {
   SettingsSaveBar,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
 
 interface InstallMaintenanceSectionProps {
@@ -32,14 +32,13 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
   const {
     installConfig,
     skillImportProxy,
+    gitMarketplaceProxy,
     allowUserSkillImport,
-    mcpRouterConfig,
     initialLoading,
   } = useRuntimeSettings();
   const {
     isSectionSaving,
     updateInstallConfigBatch,
-    updateMCPRouterConfigBatch,
     exportMCPSettings,
   } = useSettingsActions();
 
@@ -51,37 +50,26 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
 
   const remoteInstall = useMemo(() => {
     const customProxy = skillImportProxy !== 'direct' && skillImportProxy !== 'server';
+    const customGitProxy = gitMarketplaceProxy !== 'direct' && gitMarketplaceProxy !== 'server';
+    const explicitBaseUrl = installConfig.baseUrlConfigured === false ? '' : installConfig.baseUrl || '';
     return {
-      baseUrl: installConfig.baseUrl || '',
+      baseUrl: explicitBaseUrl,
       pythonIndexUrl: installConfig.pythonIndexUrl || '',
       npmRegistry: installConfig.npmRegistry || '',
       skillProxyMode: customProxy ? 'custom' : skillImportProxy || 'server',
       skillProxyAddress: customProxy ? skillImportProxy : '',
+      gitProxyMode: customGitProxy ? 'custom' : gitMarketplaceProxy || 'server',
+      gitProxyAddress: customGitProxy ? gitMarketplaceProxy : '',
       allowUserSkillImport,
     };
-  }, [installConfig, skillImportProxy, allowUserSkillImport]);
+  }, [installConfig, skillImportProxy, gitMarketplaceProxy, allowUserSkillImport]);
 
   const installDraft = useSettingsDraft(remoteInstall);
-
-  const remoteRouter = useMemo(
-    () => ({
-      apiKey: mcpRouterConfig.apiKey || '',
-      baseUrl: mcpRouterConfig.baseUrl || 'https://api.mcprouter.to/v1',
-    }),
-    [mcpRouterConfig],
-  );
-
-  const routerDraft = useSettingsDraft(remoteRouter);
 
   useEffect(() => {
     onDirtyChange?.('install-config', installDraft.dirty);
     return () => onDirtyChange?.('install-config', false);
   }, [installDraft.dirty, onDirtyChange]);
-
-  useEffect(() => {
-    onDirtyChange?.('mcp-router', routerDraft.dirty);
-    return () => onDirtyChange?.('mcp-router', false);
-  }, [routerDraft.dirty, onDirtyChange]);
 
   useEffect(() => {
     if (highlightedSection === 'export-config') {
@@ -108,10 +96,8 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
   }, [exportOpen]);
 
   const savingInstall = isSectionSaving('install');
-  const savingRouter = isSectionSaving('mcpRouter');
   const exporting = isSectionSaving('exportConfig');
   const installBusy = initialLoading || savingInstall;
-  const routerBusy = initialLoading || savingRouter;
 
   const handleSaveInstall = async () => {
     const updates: Partial<{
@@ -119,6 +105,7 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
       pythonIndexUrl: string;
       npmRegistry: string;
       skillImportProxy: string;
+      gitMarketplaceProxy: string;
       allowUserSkillImport: boolean;
     }> = {};
 
@@ -140,6 +127,15 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
           ? installDraft.values.skillProxyAddress.trim()
           : installDraft.values.skillProxyMode;
     }
+    if (
+      'gitProxyMode' in installDraft.dirtyFields ||
+      'gitProxyAddress' in installDraft.dirtyFields
+    ) {
+      updates.gitMarketplaceProxy =
+        installDraft.values.gitProxyMode === 'custom'
+          ? installDraft.values.gitProxyAddress.trim()
+          : installDraft.values.gitProxyMode;
+    }
     if ('allowUserSkillImport' in installDraft.dirtyFields) {
       updates.allowUserSkillImport = installDraft.values.allowUserSkillImport;
     }
@@ -152,24 +148,6 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
     const ok = await updateInstallConfigBatch(updates);
     if (ok) {
       installDraft.discard();
-    }
-  };
-
-  const handleSaveRouter = async () => {
-    const updates: Partial<{ apiKey: string; baseUrl: string }> = {};
-    if ('apiKey' in routerDraft.dirtyFields) {
-      updates.apiKey = routerDraft.values.apiKey;
-    }
-    if ('baseUrl' in routerDraft.dirtyFields) {
-      updates.baseUrl = routerDraft.values.baseUrl;
-    }
-    if (Object.keys(updates).length === 0) {
-      routerDraft.discard();
-      return;
-    }
-    const ok = await updateMCPRouterConfigBatch(updates);
-    if (ok) {
-      routerDraft.discard();
     }
   };
 
@@ -252,14 +230,22 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
           <SettingsRow
             htmlFor="install-base-url"
             label={t('settings.baseUrl')}
-            description={t('settings.baseUrlDescription')}
+            description={
+              installConfig.baseUrlConfigured === false
+                ? t('settings.baseUrlInferredHint')
+                : t('settings.baseUrlDescription')
+            }
           >
             <input
               id="install-base-url"
               type="text"
               value={installDraft.values.baseUrl}
               onChange={(e) => installDraft.setField('baseUrl', e.target.value)}
-              placeholder={t('settings.baseUrlPlaceholder')}
+              placeholder={
+                installConfig.baseUrlConfigured === false && installConfig.baseUrl
+                  ? installConfig.baseUrl
+                  : t('settings.baseUrlPlaceholder')
+              }
               className={`${settingsInputClass} mono`}
               disabled={installBusy}
             />
@@ -305,22 +291,54 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
             description={t('skills.proxyHelp')}
           >
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <select
+              <Select
                 id="install-skill-proxy-mode"
-                className={settingsSelectClass}
+                className="w-full"
                 value={installDraft.values.skillProxyMode}
-                onChange={(e) => installDraft.setField('skillProxyMode', e.target.value)}
+                onChange={(nextValue) => installDraft.setField('skillProxyMode', nextValue)}
                 disabled={installBusy}
-              >
-                <option value="server">{t('skills.proxyServer')}</option>
-                <option value="direct">{t('skills.proxyDirect')}</option>
-                <option value="custom">{t('skills.proxyCustom')}</option>
-              </select>
+                options={[
+                  { value: 'server', label: t('skills.proxyServer') },
+                  { value: 'direct', label: t('skills.proxyDirect') },
+                  { value: 'custom', label: t('skills.proxyCustom') },
+                ]}
+              />
               {installDraft.values.skillProxyMode === 'custom' && (
                 <input
                   type="url"
                   value={installDraft.values.skillProxyAddress}
                   onChange={(e) => installDraft.setField('skillProxyAddress', e.target.value)}
+                  placeholder="http://127.0.0.1:7890"
+                  className={`${settingsInputClass} mono`}
+                  disabled={installBusy}
+                />
+              )}
+            </div>
+          </SettingsRow>
+
+          <SettingsRow
+            htmlFor="install-git-proxy-mode"
+            label={t('clientConfig.gitProxySettings')}
+            description={t('clientConfig.gitProxyHelp')}
+          >
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <Select
+                id="install-git-proxy-mode"
+                className="w-full"
+                value={installDraft.values.gitProxyMode}
+                onChange={(nextValue) => installDraft.setField('gitProxyMode', nextValue)}
+                disabled={installBusy}
+                options={[
+                  { value: 'server', label: t('skills.proxyServer') },
+                  { value: 'direct', label: t('skills.proxyDirect') },
+                  { value: 'custom', label: t('skills.proxyCustom') },
+                ]}
+              />
+              {installDraft.values.gitProxyMode === 'custom' && (
+                <input
+                  type="url"
+                  value={installDraft.values.gitProxyAddress}
+                  onChange={(e) => installDraft.setField('gitProxyAddress', e.target.value)}
                   placeholder="http://127.0.0.1:7890"
                   className={`${settingsInputClass} mono`}
                   disabled={installBusy}
@@ -365,58 +383,6 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
         </SettingsCard>
       </PermissionChecker>
 
-      <PermissionChecker permissions={PERMISSIONS.SETTINGS_INSTALL_CONFIG}>
-        <SettingsCard
-          id="mcp-router"
-          title={t('settings.mcpRouterConfig')}
-          description={t('settings.mcpRouterApiKeyDescription')}
-          icon={<Cloud size={15} />}
-          dirty={routerDraft.dirty}
-          highlighted={highlightedSection === 'mcp-router'}
-        >
-          <div className="grid gap-3 md:grid-cols-2">
-            <SettingsRow
-              htmlFor="mcp-router-api-key"
-              label={t('settings.mcpRouterApiKey')}
-              description={t('settings.mcpRouterApiKeyDescription')}
-            >
-              <input
-                id="mcp-router-api-key"
-                type="password"
-                value={routerDraft.values.apiKey}
-                onChange={(e) => routerDraft.setField('apiKey', e.target.value)}
-                placeholder={t('settings.mcpRouterApiKeyPlaceholder')}
-                className={settingsInputClass}
-                disabled={routerBusy}
-              />
-            </SettingsRow>
-
-            <SettingsRow
-              htmlFor="mcp-router-base-url"
-              label={t('settings.mcpRouterBaseUrl')}
-              description={t('settings.mcpRouterBaseUrlDescription')}
-            >
-              <input
-                id="mcp-router-base-url"
-                type="text"
-                value={routerDraft.values.baseUrl}
-                onChange={(e) => routerDraft.setField('baseUrl', e.target.value)}
-                placeholder={t('settings.mcpRouterBaseUrlPlaceholder')}
-                className={`${settingsInputClass} mono`}
-                disabled={routerBusy}
-              />
-            </SettingsRow>
-          </div>
-
-          <SettingsSaveBar
-            dirty={routerDraft.dirty}
-            saving={savingRouter}
-            disabled={initialLoading}
-            onSave={handleSaveRouter}
-            onDiscard={routerDraft.discard}
-          />
-        </SettingsCard>
-      </PermissionChecker>
 
       <PermissionChecker permissions={PERMISSIONS.SETTINGS_EXPORT_CONFIG}>
         <SettingsCard

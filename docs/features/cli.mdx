@@ -15,6 +15,17 @@ mcphub                            # legacy: start the server (unchanged)
 
 The CLI ships with the same npm package as the server — there's nothing extra to install.
 
+## Encrypt existing server secrets
+
+Stop all writers and back up the store. Upgrade all readers first. Set the same persistent `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` as the server (32 random bytes, Base64 encoded). Choose one local target, either a regular settings file or PostgreSQL via `DB_URL`. No login or profile is used.
+
+```bash
+mcphub encrypt-secrets --file ./mcp_settings.json --dry-run
+mcphub encrypt-secrets --database --dry-run --json
+```
+
+Preview checks existing ciphertext and counts plaintext values in server `env`, `headers` and OAuth secret fields. Remove `--dry-run` to apply. The command replaces the file atomically or uses one database transaction. Existing ciphertext is preserved. A second run should report zero. Keep the key for future reads.
+
 ## Logging in
 
 ```bash
@@ -90,6 +101,8 @@ mcphub groups remove dev
 ```
 
 `<group>` accepts either the UUID or the human-readable name; the CLI resolves the name to an id by listing groups first.
+
+With `--json`, `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server` and `groups remove-server` print the full API response on success. For example, `mcphub servers reload fetch --json | jq -r '.message'` prints the hub's confirmation. Group commands omit the preliminary group lookup from the output.
 
 ### `keys`
 

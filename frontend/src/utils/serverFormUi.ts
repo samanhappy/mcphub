@@ -66,6 +66,7 @@ export const getServerFormConfiguredTabs = ({
   } else {
     const oauth = formData.oauth;
     const hasOAuth =
+      oauth?.enabled === false ||
       oauth?.identityMode === 'personal' ||
       Boolean(oauth?.clientId?.trim()) ||
       Boolean(oauth?.clientSecret?.trim()) ||
@@ -98,7 +99,8 @@ export const getServerFormConfiguredTabs = ({
       (serverType === 'streamable-http' && formData.proxySkills === false) ||
       Boolean(formData.perSessionClient) ||
       (serverType === 'stdio' && Boolean(formData.startOnDemand));
-    runtime = hasCustomOptions || hasKeepAlive || hasLifecycle;
+    const hasStaging = serverType === 'stdio' && Boolean(formData.staging?.adapter);
+    runtime = hasCustomOptions || hasKeepAlive || hasLifecycle || hasStaging;
   }
 
   return {
@@ -264,6 +266,7 @@ export const validateServerForm = ({
 
   if (
     (serverType === 'sse' || serverType === 'streamable-http') &&
+    formData.oauth?.enabled !== false &&
     formData.oauth?.identityMode === 'personal' &&
     formData.oauth?.authorizationRelay
   ) {

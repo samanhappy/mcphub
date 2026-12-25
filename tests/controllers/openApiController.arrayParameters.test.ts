@@ -52,7 +52,7 @@ describe('Dashboard tool array parameters', () => {
           arguments: { ids: [1, 2], weights: [0, -2.5], enabled: [true, false] },
         },
       },
-      { sessionId: 'openapi-session', server: 'example', headers: {} },
+      { sessionId: expect.stringMatching(/^rest-/), server: 'example', headers: {} },
     );
     expect(res.json).toHaveBeenCalledWith(result);
     expect(res.status).not.toHaveBeenCalled();

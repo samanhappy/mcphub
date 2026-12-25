@@ -38,7 +38,7 @@ const Stat: React.FC<{
         {label}
       </div>
       <div
-        className="hub-num"
+        className="hub-num [overflow-wrap:anywhere]"
         style={{
           fontSize: 26,
           fontWeight: 500,
@@ -117,8 +117,6 @@ const DashboardPage: React.FC = () => {
 
   const recentServers = useMemo(() => allServers.slice(0, 6), [allServers]);
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
-  const recentServerColumns =
-    'minmax(220px,1.9fr) minmax(110px,0.95fr) minmax(120px,0.95fr) 80px 80px 90px 72px';
 
   const showSkeleton = !hasLoadedServers && fetchAttempts === 0;
   const serverDataUnavailable = !hasLoadedServers && fetchAttempts > 0;
@@ -126,7 +124,7 @@ const DashboardPage: React.FC = () => {
   const dashboardBusy = showSkeleton || isLoading;
 
   return (
-    <div>
+    <div className="@container">
       {/* Header */}
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
@@ -192,7 +190,7 @@ const DashboardPage: React.FC = () => {
       {/* Stat row */}
       {showSkeleton ? (
         <div
-          className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6"
+          className="grid grid-cols-2 @md:grid-cols-3 @5xl:grid-cols-6 gap-3 mb-6"
           role="status"
           aria-label={t('app.loading')}
         >
@@ -201,7 +199,7 @@ const DashboardPage: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+        <div className="grid grid-cols-2 @md:grid-cols-3 @5xl:grid-cols-6 gap-3 mb-6">
           <Stat
             label={t('pages.dashboard.totalServers')}
             value={serverDataUnavailable ? '—' : stats.total}
@@ -235,7 +233,7 @@ const DashboardPage: React.FC = () => {
 
       {/* Recent servers */}
       {allServers.length > 0 && !showSkeleton && (
-        <div className="hub-card overflow-hidden mb-6">
+        <div className="hub-card @container mb-6">
           <div
             className="flex items-center justify-between px-4 py-3"
             style={{ borderBottom: '1px solid var(--hub-line-2)' }}
@@ -250,23 +248,19 @@ const DashboardPage: React.FC = () => {
               <ChevronRight size={12} />
             </button>
           </div>
-          <div
-            className="hub-row head hub-mono"
-            style={{ gridTemplateColumns: recentServerColumns }}
-          >
+          <div className="hub-row head hub-mono hub-grid-recent">
             <div>{t('server.name')}</div>
             <div>{t('server.status')}</div>
-            <div>{t('common.type') || 'Transport'}</div>
+            <div className="hidden @[540px]:block">{t('common.type') || 'Transport'}</div>
             <div>{t('server.tools')}</div>
-            <div>{t('server.prompts')}</div>
-            <div>{t('nav.resources')}</div>
-            <div>{t('server.enabled')}</div>
+            <div className="hidden @[880px]:block">{t('server.prompts')}</div>
+            <div className="hidden @[880px]:block">{t('nav.resources')}</div>
+            <div className="hidden @[880px]:block">{t('server.enabled')}</div>
           </div>
           {recentServers.map((s) => (
             <div
               key={s.name}
-              className="hub-row hover cursor-pointer"
-              style={{ gridTemplateColumns: recentServerColumns }}
+              className="hub-row hover cursor-pointer hub-grid-recent"
               onClick={() => navigate('/servers')}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -290,7 +284,7 @@ const DashboardPage: React.FC = () => {
                   requestScoped={s.requestScoped}
                 />
               </div>
-              <div className="min-w-0">
+              <div className="hidden @[540px]:block min-w-0">
                 {s.config?.type ? (
                   <span className="hub-tag" title={transportLabel(t, s.config.type) ?? undefined}>
                     {transportLabel(t, s.config.type)}
@@ -303,19 +297,19 @@ const DashboardPage: React.FC = () => {
                 {s.tools?.length || 0}
               </div>
               <div
-                className="hub-num hub-mono"
+                className="hub-num hub-mono hidden @[880px]:block"
                 style={{ fontSize: 12.5, color: 'var(--hub-ink-2)' }}
               >
                 {s.prompts?.length || 0}
               </div>
               <div
-                className="hub-num hub-mono"
+                className="hub-num hub-mono hidden @[880px]:block"
                 style={{ fontSize: 12.5, color: 'var(--hub-ink-2)' }}
               >
                 {s.resources?.length || 0}
               </div>
               <div
-                className="text-[12px]"
+                className="text-[12px] hidden @[880px]:block"
                 style={{ color: s.enabled !== false ? 'var(--hub-ok)' : 'var(--hub-ink-3)' }}
               >
                 {s.enabled !== false ? '✓' : '—'}

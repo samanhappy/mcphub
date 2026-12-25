@@ -58,6 +58,20 @@ export const injectRefreshFlag = (command: string, args: string[]): string[] => 
  * `_npx.packages` metadata rather than used to recompute npm's cache hash, so
  * it keeps working across npm versions.
  */
+const NPX_VALUE_OPTIONS = new Set([
+  '--registry',
+  '--cache',
+  '--userconfig',
+  '--prefix',
+  '-C',
+  '--workspace',
+  '-w',
+  '--shell',
+  '--node-arg',
+  '--loglevel',
+  '--tag',
+]);
+
 export const resolveNpxPackageSpecs = (args: string[]): string[] => {
   const specs: string[] = [];
   let explicit = false;
@@ -65,25 +79,43 @@ export const resolveNpxPackageSpecs = (args: string[]): string[] => {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
 
+    if (arg === '--') {
+      const next = args[i + 1];
+      if (!explicit && next !== undefined) {
+        specs.push(next);
+      }
+      break;
+    }
+
     if (arg === '-p' || arg === '--package') {
       const value = args[i + 1];
       if (value !== undefined) {
-        specs.push(value);
-        explicit = true;
+        if (value) {
+          specs.push(value);
+          explicit = true;
+        }
         i += 1;
       }
       continue;
     }
 
     if (arg.startsWith('--package=')) {
-      specs.push(arg.slice('--package='.length));
-      explicit = true;
+      const value = arg.slice('--package='.length);
+      if (value) {
+        specs.push(value);
+        explicit = true;
+      }
       continue;
     }
 
     // Everything after -c is the shell command, not a package spec.
-    if (arg === '-c' || arg === '--call') {
+    if (arg === '-c' || arg === '--call' || arg.startsWith('--call=')) {
       break;
+    }
+
+    if (NPX_VALUE_OPTIONS.has(arg)) {
+      i += 1;
+      continue;
     }
 
     if (arg.startsWith('-')) {
@@ -111,10 +143,10 @@ export const packageNameFromSpec = (spec: string): string => {
 };
 
 /**
- * Strip the constraint/extras/marker from a PEP 508 uvx package spec:
- * `cowsay==1.2` -> `cowsay`, `cowsay>=1.0` -> `cowsay`, `pkg[extra]` -> `pkg`,
+ * Strip the constraint/extras/marker/direct-reference or uv `@version` suffix
+ * from a uvx package spec: `cowsay==1.2` -> `cowsay`, `cowsay@6.1` -> `cowsay`,
+ * `cowsay>=1.0` -> `cowsay`, `pkg[extra]` -> `pkg`,
  * `pkg; python_version < "3.12"` -> `pkg`, `pkg @ https://...` -> `pkg`.
- * uvx specs are PEP 508, so the npm-style `@version` strip above does not apply.
  */
 export const uvxPackageNameFromSpec = (spec: string): string => {
   let name = spec.trim();
@@ -122,21 +154,24 @@ export const uvxPackageNameFromSpec = (spec: string): string => {
   if (extras > 0) name = name.slice(0, extras);
   const marker = name.indexOf(';');
   if (marker > 0) name = name.slice(0, marker);
-  const directReference = name.indexOf(' @ ');
-  if (directReference > 0) name = name.slice(0, directReference);
+  const atIndex = name.indexOf('@');
+  if (atIndex > 0) name = name.slice(0, atIndex);
   const constraint = name.search(/[<>=~!]/);
   if (constraint > 0) name = name.slice(0, constraint);
   return name.trim();
 };
 
+const UNSCOPED_PACKAGE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+const SCOPED_PACKAGE_NAME = /^@[a-zA-Z0-9][a-zA-Z0-9_.-]*\/[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+
 /**
- * Lenient whitelist for package names handed to `npm view` / `uv pip compile`:
- * anything else (a leading `-`, spaces, `=` constraints that failed to strip)
- * is skipped instead of being interpolated into a subprocess argument or a
- * filesystem path. Scoped npm names keep their `/`.
+ * Whitelist for package names handed to `npm view`, `uv pip compile`, or
+ * `node_modules/<pkg>` lookups: rejects leading dashes, spaces, unstripped
+ * constraints/versions (`@`, `=`), extra slashes, and `.`/`..` path segments.
+ * Scoped npm names allow a single `@scope/name` slash.
  */
 export const isValidPackageName = (name: string): boolean =>
-  /^[@a-zA-Z0-9][a-zA-Z0-9@_.\-/]*$/.test(name);
+  UNSCOPED_PACKAGE_NAME.test(name) || SCOPED_PACKAGE_NAME.test(name);
 
 /**
  * Decide whether one `_npx` entry belongs to the packages being reinstalled.
@@ -337,6 +372,10 @@ export const resolveUvxPackageSpec = (args: string[]): string | undefined => {
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
+
+    if (arg === '--') {
+      return args[i + 1];
+    }
 
     if (arg === '--from') {
       const value = args[i + 1];

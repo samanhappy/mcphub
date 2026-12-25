@@ -88,6 +88,7 @@ jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((val: string) => val),
   replaceEnvVars: jest.fn((val: any) => val),
   getNameSeparator: jest.fn(() => '::'),
+  getSettingsPath: jest.fn(() => `${process.env.TEMP || process.env.TMPDIR || '/tmp'}/mcphub-test-${process.pid}.json`),
   default: {
     mcpHubName: 'test-hub',
     mcpHubVersion: '1.0.0',

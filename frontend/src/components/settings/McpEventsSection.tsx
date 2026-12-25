@@ -7,6 +7,8 @@ import type {
 import type { Server } from '@/types';
 import { useToast } from '@/contexts/ToastContext';
 import { apiDelete, apiGet, apiPut } from '@/utils/fetchInterceptor';
+import { Switch } from '@/components/ui/ToggleGroup';
+import { Select } from '@/components/ui/Select';
 import {
   SettingsCard,
   SettingsRow,
@@ -17,6 +19,7 @@ import {
 interface EventsManagement {
   settings?: McpEventsSettings;
   available: boolean;
+  cancellationFailures?: number;
   subscriptions: McpEventSubscriptionSummary[];
 }
 
@@ -46,6 +49,75 @@ function callbackRows(settings?: McpEventsSettings) {
 const section = 'mcp-events';
 const endpoint = '/mcp-events';
 
+function EventControls({
+  id,
+  name,
+  draft,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  draft: McpEventsSettings;
+  onChange: (settings: McpEventsSettings) => void;
+}) {
+  const { t } = useTranslation();
+  const [names, setNames] = useState<string[] | null>();
+  const disabled = draft.disabledEvents ?? [];
+  const load = async () => {
+    setNames(undefined);
+    const query = new URLSearchParams({ server: name, serverId: id });
+    const response = await apiGet<{ success: boolean; data?: { names: string[] } }>(
+      endpoint + '?' + query,
+    );
+    setNames(response.data?.names ?? null);
+  };
+  const events = new Set([
+    ...(names ?? []),
+    ...disabled.filter((e) => e.serverId === id).map((e) => e.name),
+  ]);
+  return (
+    <details
+      className="text-sm lg:col-span-3"
+      onToggle={(e) => {
+        if (e.currentTarget.open) void load();
+      }}
+    >
+      <summary className="cursor-pointer text-[var(--hub-ink-2)]">
+        {t('settings.mcpEvents.events')}
+      </summary>
+      {names === undefined ? (
+        <p>{t('common.loading')}</p>
+      ) : names === null ? (
+        <p role="alert">{t('settings.mcpEvents.loadFailed')}</p>
+      ) : (
+        !events.size && <p>{t('settings.mcpEvents.empty')}</p>
+      )}
+      {Array.from(events, (event) => {
+        const matches = (item: (typeof disabled)[number]) =>
+          item.serverId === id && item.name === event;
+        return (
+          <div key={event} className="flex items-center justify-between gap-3 py-1.5 pl-4">
+            <span className="break-all">{event}</span>
+            <Switch
+              size="compact"
+              aria-label={name + ' · ' + event}
+              checked={!disabled.some(matches)}
+              onCheckedChange={(enabled) =>
+                onChange({
+                  ...draft,
+                  disabledEvents: enabled
+                    ? disabled.filter((item) => !matches(item))
+                    : [...disabled, { serverId: id, name: event }],
+                })
+              }
+            />
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 export default function McpEventsSection({ servers, highlighted, onDirtyChange }: Props) {
   const { t } = useTranslation();
   const { showToast } = useToast();
@@ -57,16 +129,16 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const savedRows = callbackRows(data?.settings);
-  const dirty =
-    draft !== data?.settings ||
+  const callbacksChanged =
     rows.length !== savedRows.length ||
     rows.some(
       ({ origin, chatgpt }, i) =>
         origin !== savedRows[i].origin || chatgpt !== savedRows[i].chatgpt,
     );
+  const dirty = draft !== data?.settings || callbacksChanged;
   const origins = rows.map((row) => row.origin.trim());
   const duplicate = new Set(origins).size !== origins.length;
-  const invalid = origins.map((origin) => !isHttpsOrigin(origin));
+  const invalid = origins.map((origin) => callbacksChanged && !isHttpsOrigin(origin));
   const updateRow = (index: number, changes: Partial<(typeof rows)[number]>) =>
     setRows(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)));
 
@@ -93,8 +165,11 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     try {
       const response = await apiPut<{ success: boolean; message?: string }>(endpoint, {
         ...draft,
-        callbackOrigins: origins,
-        chatgptCallbackOrigins: origins.filter((_, i) => rows[i].chatgpt),
+        // A wildcard may cover individual ChatGPT origins that have no separate row.
+        ...(callbacksChanged && {
+          callbackOrigins: origins,
+          chatgptCallbackOrigins: origins.filter((_, i) => rows[i].chatgpt),
+        }),
       });
       if (!response.success) {
         showToast(response.message ?? t('settings.mcpEvents.saveFailed'), 'error');
@@ -131,6 +206,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
     servers.flatMap(({ config, name }) => (config?.id ? [[config.id, name]] : [])),
   );
   const configured = new Set([
+    ...(draft?.disabledEvents ?? []).map((e) => e.serverId),
     ...(draft?.serverIds ?? []),
     ...(draft?.relayServerIds ?? []),
     ...(draft?.streamServerIds ?? []),
@@ -155,6 +231,11 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
       highlighted={highlighted}
     >
       {loadFailed && <p role="alert">{t('settings.mcpEvents.loadFailed')}</p>}
+      {!!data?.cancellationFailures && (
+        <p role="alert">
+          {t('settings.mcpEvents.cancelFailed', { count: data.cancellationFailures })}
+        </p>
+      )}
       {data && !data.available && <p role="status">{t('settings.mcpEvents.unavailable')}</p>}
       {data?.available && draft && (
         <div className="space-y-3">
@@ -163,6 +244,12 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
             checked={draft.enabled}
             disabled={busy}
             onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
+          />
+          <SettingsToggleRow
+            label={t('settings.mcpEvents.preserveEventNames')}
+            checked={draft.preserveEventNames ?? false}
+            disabled={busy}
+            onCheckedChange={(preserveEventNames) => setDraft({ ...draft, preserveEventNames })}
           />
           {draft.serverIds.length > 0 && (
             <SettingsRow
@@ -243,9 +330,10 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                     <span className="text-xs lg:hidden">
                       {t('settings.mcpEvents.trustedServers')}
                     </span>
-                    <select
-                      className="hub-input min-w-0 max-w-full"
+                    <Select
+                      className="w-full min-w-0 max-w-full"
                       aria-label={t('settings.mcpEvents.trustedServers') + ' · ' + name}
+                      disabled={busy}
                       value={
                         draft.relayServerIds.includes(id)
                           ? 'relay'
@@ -253,32 +341,34 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                             ? 'direct'
                             : 'off'
                       }
-                      onChange={(event) =>
+                      onChange={(nextValue) =>
                         setDraft({
                           ...draft,
                           serverIds:
-                            event.target.value === 'direct'
+                            nextValue === 'direct'
                               ? [...draft.serverIds, id]
                               : draft.serverIds.filter((serverId) => serverId !== id),
                           relayServerIds:
-                            event.target.value === 'relay'
+                            nextValue === 'relay'
                               ? [...draft.relayServerIds, id]
                               : draft.relayServerIds.filter((serverId) => serverId !== id),
                         })
                       }
-                    >
-                      <option value="off">{t('settings.mcpEvents.modeOff')}</option>
-                      <option value="direct">{t('settings.mcpEvents.modeDirect')}</option>
-                      <option value="relay">{t('settings.mcpEvents.modeRelay')}</option>
-                    </select>
+                      options={[
+                        { value: 'off', label: t('settings.mcpEvents.modeOff') },
+                        { value: 'direct', label: t('settings.mcpEvents.modeDirect') },
+                        { value: 'relay', label: t('settings.mcpEvents.modeRelay') },
+                      ]}
+                    />
                   </label>
                   <label className="min-w-0">
                     <span className="text-xs lg:hidden">
                       {t('settings.mcpEvents.streamServers')}
                     </span>
-                    <select
-                      className="hub-input min-w-0 max-w-full"
+                    <Select
+                      className="w-full min-w-0 max-w-full"
                       aria-label={t('settings.mcpEvents.streamServers') + ' · ' + name}
+                      disabled={busy}
                       value={
                         draft.bridgeServerIds?.includes(id)
                           ? draft.streamServerIds?.includes(id)
@@ -288,8 +378,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                             ? 'push'
                             : 'off'
                       }
-                      onChange={(event) => {
-                        const mode = event.target.value;
+                      onChange={(mode) => {
                         const streams = (draft.streamServerIds ?? []).filter((key) => key !== id);
                         const bridges = (draft.bridgeServerIds ?? []).filter((key) => key !== id);
                         setDraft({
@@ -300,13 +389,15 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                             mode === 'webhook' || mode === 'bridge' ? [...bridges, id] : bridges,
                         });
                       }}
-                    >
-                      <option value="off">{t('settings.mcpEvents.modeOff')}</option>
-                      <option value="push">{t('settings.mcpEvents.push')}</option>
-                      <option value="webhook">Webhook</option>
-                      <option value="bridge">{t('settings.mcpEvents.push')} + Webhook</option>
-                    </select>
+                      options={[
+                        { value: 'off', label: t('settings.mcpEvents.modeOff') },
+                        { value: 'push', label: t('settings.mcpEvents.push') },
+                        { value: 'webhook', label: 'Webhook' },
+                        { value: 'bridge', label: `${t('settings.mcpEvents.push')} + Webhook` },
+                      ]}
+                    />
                   </label>
+                  <EventControls id={id} name={name} draft={draft} onChange={setDraft} />
                 </div>
               ))}
             </div>
@@ -336,16 +427,17 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
                   value={row.origin}
                   onChange={(event) => updateRow(i, { origin: event.target.value })}
                 />
-                <select
-                  className="hub-input"
+                <Select
                   aria-describedby="events-compatibility-help"
                   aria-label={t('settings.mcpEvents.compatibility') + ' ' + (i + 1)}
+                  disabled={busy}
                   value={row.chatgpt ? 'chatgpt' : 'standard'}
-                  onChange={(event) => updateRow(i, { chatgpt: event.target.value === 'chatgpt' })}
-                >
-                  <option value="standard">{t('settings.mcpEvents.standardMcp')}</option>
-                  <option value="chatgpt">ChatGPT</option>
-                </select>
+                  onChange={(nextValue) => updateRow(i, { chatgpt: nextValue === 'chatgpt' })}
+                  options={[
+                    { value: 'standard', label: t('settings.mcpEvents.standardMcp') },
+                    { value: 'chatgpt', label: 'ChatGPT' },
+                  ]}
+                />
                 <button
                   type="button"
                   className="hub-btn"
@@ -388,7 +480,7 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
           <SettingsSaveBar
             dirty={dirty}
             saving={busy}
-            saveDisabled={invalid.some(Boolean) || duplicate}
+            saveDisabled={callbacksChanged && (invalid.some(Boolean) || duplicate)}
             onSave={() => void save()}
             onDiscard={() => {
               setDraft(data.settings);

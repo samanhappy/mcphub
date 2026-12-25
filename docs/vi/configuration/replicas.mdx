@@ -1,0 +1,173 @@
+---
+title: 'Nhiều bản sao (replica)'
+description: 'Cấu hình PostgreSQL dùng chung với ranh giới phiên và failover rõ ràng'
+---
+
+Chế độ replica là tùy chọn (`MCPHUB_REPLICA_MODE=true`). Các instance MCPHub giống hệt nhau dùng chung PostgreSQL phía sau một bộ cân bằng tải. Các lệnh gọi MCP hiện đại, không lưu trạng thái (stateless) có thể đến bất kỳ replica nào đã sẵn sàng. Các phiên MCP legacy, client `perSessionClient` và phiên cookie OpenAPI vẫn nằm trong một tiến trình: hãy dùng affinity và khởi tạo lại sau khi mất node. Các lệnh gọi đang chạy không được di chuyển hay phát lại.
+
+## Chuẩn bị một lần, sau đó mới phục vụ
+
+Hãy build cùng một phiên bản ứng dụng cho bước thiết lập và tất cả replica. Đặt `DB_URL`, `USE_DB=true`, `JWT_SECRET` cố định tối thiểu 32 byte, và `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` (32 byte mã hóa base64). Mọi replica phải dùng cùng các secret và cùng các URL cài đặt/OAuth bên ngoài. Đặt `MCPHUB_NODE_ID` duy nhất cho từng replica; mặc định là hostname của nó. Đặt `ADMIN_PASSWORD` khi khởi tạo một bản triển khai mới.
+
+Chạy một job chuẩn bị schema trước khi khởi động hoặc nâng cấp các replica:
+
+```sh
+DB_SYNCHRONIZE=true MCPHUB_REPLICA_MODE=false pnpm db:setup
+```
+
+Lệnh này dùng quy trình khởi tạo và migration cơ sở dữ liệu hiện có, tạo sẵn quản trị viên nếu cần, và cài đặt cơ chế theo dõi revision cấu hình theo giao dịch. Hãy sao lưu cơ sở dữ liệu hiện có trước khi chuẩn bị schema. Chỉ áp dụng `MCPHUB_SETTINGS_SYNC` khai báo trong job này, sau đó bỏ thiết lập biến đó trên các node phục vụ. Không cho phép nhiều job thiết lập chạy cùng lúc.
+
+Khi nâng cấp từ v1.3.15, hãy chạy lệnh trên bằng bản đã sửa lỗi nâng cấp cuốn chiếu trước khi khởi động bản sao mới đầu tiên. Lệnh này thêm `groups.pluginName` và giữ lại `system_config.mcpRouter` cho các bản sao cũ. Nếu v1.4.0 đã xóa cột này, chạy lại lệnh bằng bản đã sửa chỉ tạo lại cột trống. Hãy khôi phục giá trị cũ từ bản sao lưu trước khi nâng cấp nếu cần. Tắt đồng bộ lược đồ trên các nút phục vụ kể cả khi quay lại phiên bản cũ.
+
+Khởi động từng replica phục vụ với tính năng đồng bộ schema bị tắt:
+
+```sh
+DB_SYNCHRONIZE=false MCPHUB_REPLICA_MODE=true MCPHUB_NODE_ID=a pnpm start
+```
+
+Các replica phục vụ không tạo extension, không đồng bộ bảng và không dựng lại vector index khi khởi động. Thiếu schema, cơ sở dữ liệu chưa được seed, thiếu secret cố định, hoặc có `MCPHUB_SETTINGS_SYNC` trên node phục vụ đều là lỗi khởi động. Hãy giữ nhất quán các binary, biến môi trường và tệp cục bộ khi dùng máy chủ stdio; trạng thái tiến trình con và hệ thống tệp cục bộ của chúng không được chia sẻ.
+
+## Triển khai image Docker bằng Compose
+
+Repository có sẵn một ví dụ triển khai tại [`examples/replicas/`](https://github.com/samanhappy/mcphub/tree/main/examples/replicas): hai container MCPHub, một cơ sở dữ liệu PostgreSQL bền vững, một job thiết lập chạy một lần và Nginx. Ví dụ yêu cầu Docker Compose v2 có hỗ trợ `--wait` và dùng image chính thức `samanhappy/mcphub`. Ví dụ dùng `latest`; hãy ghim `MCPHUB_IMAGE` vào một phiên bản đã phát hành hoặc digest cho môi trường production.
+
+```sh
+# Từ thư mục gốc của repository
+cd examples/replicas
+
+# Chỉ chạy cho bản cài đặt MỚI; hãy giữ tệp này và sao lưu các secret của nó.
+umask 077
+cat > .env <<EOF
+MCPHUB_IMAGE=samanhappy/mcphub:latest
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+JWT_SECRET=$(openssl rand -hex 32)
+MCPHUB_CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -base64 32)
+ADMIN_PASSWORD=$(openssl rand -hex 24)
+INSTALL_BASE_URL=http://localhost:3080
+EOF
+
+docker compose pull
+docker compose up -d --wait postgres
+docker compose run --rm setup
+docker compose up -d --wait hub-a hub-b proxy
+docker compose ps
+curl --fail http://localhost:3080/nodes/a/readyz
+curl --fail http://localhost:3080/nodes/b/readyz
+```
+
+Mở `http://localhost:3080` và đăng nhập bằng `admin` với `ADMIN_PASSWORD` trong `.env`. Job thiết lập và cả hai replica luôn dùng cùng một image; `node dist/db/setup.js` chạy bên trong image, nên máy chủ không cần Node.js hay pnpm. Tệp `settings.json` chỉ đọc dùng để seed một bản cài đặt trống với OAuth server bị tắt; hãy quản lý cấu hình dùng chung qua bảng điều khiển/API sau khi khởi động. Cấu hình và thông tin xác thực dùng chung được lưu trong PostgreSQL, không có tệp cài đặt hay volume stdio dùng chung có thể ghi.
+
+Để chỉ xác minh mã nguồn chưa phát hành, hãy chạy `docker build -t mcphub:replicas .` từ thư mục gốc của repository, đặt `MCPHUB_IMAGE=mcphub:replicas` trong `.env`, và bỏ qua bước pull image cục bộ đó.
+
+Gateway chỉ bind vào loopback của máy chủ; hãy mở nó ra ngoài qua HTTPS ingress của bạn và đặt `INSTALL_BASE_URL` thành URL HTTPS bên ngoài đó **trước khi thiết lập**. Cấu hình cùng các URL cài đặt/OAuth công khai trên tất cả node. Cấu hình Nginx đi kèm cung cấp streaming, header affinity và các endpoint node cố định. Health check của Compose chỉ kiểm soát lần khởi động đầu tiên, nhưng Nginx không chủ động poll `/readyz` hay tự động drain các node không khỏe: định tuyến ở môi trường production phải xử lý việc đó riêng. Việc tạo lại container có thể làm thay đổi địa chỉ IP; hãy tạo lại/tải lại Nginx sau khi thay đổi các backend. Ví dụ một máy chủ này không bảo vệ trước sự cố mất máy chủ, cơ sở dữ liệu hoặc bộ cân bằng tải.
+
+Với bản cài đặt hiện có, hãy dùng lại cơ sở dữ liệu, JWT secret và khóa mã hóa thông tin xác thực hiện tại; sao lưu cơ sở dữ liệu và các khóa trước khi thiết lập. Không tạo lại `.env` hay xoay vòng mật khẩu cơ sở dữ liệu khi nâng cấp ứng dụng. Hãy dừng traffic và các replica trước khi thay đổi schema; ví dụ này dùng khung giờ bảo trì thay vì giả định mọi thay đổi schema đều hỗ trợ rolling upgrade:
+
+```sh
+docker compose stop proxy hub-a hub-b
+# Cập nhật MCPHUB_IMAGE trong .env thành phiên bản cố định mới, sau đó pull.
+docker compose pull setup hub-a hub-b
+docker compose run --rm setup
+docker compose up -d --wait hub-a hub-b
+docker compose up -d --force-recreate proxy
+```
+
+Nếu bước thiết lập thất bại, hãy để các container phục vụ ở trạng thái dừng và kiểm tra lỗi của nó trước khi tiếp tục. `docker compose down` giữ lại volume cơ sở dữ liệu có tên; `docker compose down -v` sẽ xóa nó. Giữ `.env` ngoài hệ thống quản lý mã nguồn và lưu trữ các secret của nó cùng với bản sao lưu cơ sở dữ liệu. Tệp Compose này không tự động migrate một bản cài đặt dựa trên tệp hiện có; việc đó yêu cầu phải mount các tệp sidecar cài đặt và thông tin xác thực của nó vào job thiết lập trước.
+
+## Triển khai trên Kubernetes
+
+[`examples/kubernetes/replicas/`](https://github.com/samanhappy/mcphub/tree/main/examples/kubernetes/replicas) chứa một Job thiết lập độc lập, một Deployment hai replica, các ConfigMap dùng chung, một Service/Ingress và một PodDisruptionBudget. Ví dụ dùng image chính thức `samanhappy/mcphub:latest`; trước khi triển khai production, hãy đặt **cả** `setup-job.yaml` và `deployment.yaml` về cùng một phiên bản cố định hoặc digest.
+
+Cung cấp một cơ sở dữ liệu PostgreSQL có thể truy cập, hỗ trợ pgvector và có quyền thiết lập. Việc cấp phát/sao lưu cơ sở dữ liệu nằm ngoài các manifest này. Để mở Ingress mẫu ra ngoài, hãy có một Traefik controller với entrypoint `websecure`, DNS và một TLS Secret tên `mcphub-tls` trong namespace `mcphub`. Thay `mcphub.example.com` trong `configmap.yaml` và `service.yaml` bằng hostname công khai của bạn trước khi thiết lập. Cấu hình seed chỉ đọc bắt đầu với không có máy chủ nào và OAuth bị tắt; hãy quản lý cấu hình dùng chung qua bảng điều khiển/API sau khi thiết lập.
+
+```sh
+# Từ thư mục gốc của repository; chỉ tạo secret cho bản cài đặt MỚI.
+cd examples/kubernetes/replicas
+kubectl create namespace mcphub
+umask 077
+cat > .env <<EOF
+DB_URL=postgresql://mcphub:REPLACE_ME@postgres.example.com:5432/mcphub
+JWT_SECRET=$(openssl rand -hex 32)
+MCPHUB_CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -base64 32)
+EOF
+cat > .env.local <<EOF
+ADMIN_PASSWORD=$(openssl rand -hex 24)
+EOF
+# Sửa DB_URL trong .env thành chuỗi kết nối thực tế trước khi tạo Secret.
+kubectl -n mcphub create secret generic mcphub-secrets --from-env-file=.env
+kubectl -n mcphub create secret generic mcphub-admin --from-env-file=.env.local
+kubectl -n mcphub apply -f configmap.yaml
+kubectl -n mcphub apply -f setup-job.yaml
+kubectl -n mcphub wait --for=condition=complete job/mcphub-setup --timeout=600s && \
+  kubectl -n mcphub apply -f deployment.yaml
+```
+
+Chỉ tiếp tục sau khi Job thành công. Nếu thất bại, hãy kiểm tra `kubectl -n mcphub logs job/mcphub-setup` và xử lý trước khi tạo các pod phục vụ; `backoffLimit: 0` ngăn việc tự động thử lại schema. Chỉ giữ tối đa một Job thiết lập đang hoạt động; không chạy bước chuẩn bị schema trong init container của từng pod. Giữ nguyên cơ sở dữ liệu và các secret dùng chung hiện có khi nâng cấp. Mật khẩu quản trị viên ban đầu nằm trong `.env.local`; chỉ Job nhận Secret đó. Giữ riêng tư cả hai tệp secret cục bộ và lưu trữ các khóa JWT/mã hóa cùng với bản sao lưu cơ sở dữ liệu.
+
+```sh
+# Đảm bảo mcphub-tls tồn tại trong namespace này trước khi mở HTTPS ra ngoài.
+kubectl -n mcphub rollout status deployment/mcphub --timeout=600s
+kubectl -n mcphub apply -f service.yaml
+kubectl -n mcphub get pods -l app.kubernetes.io/name=mcphub -o wide
+kubectl -n mcphub get endpointslices -l kubernetes.io/service-name=mcphub
+curl --fail https://mcphub.example.com/readyz
+```
+
+Các [startup/liveness probe](https://kubernetes.io/docs/concepts/workloads/pods/probes/) dùng `/livez`; readiness dùng `/readyz` để khi cơ sở dữ liệu gặp sự cố, pod bị loại khỏi định tuyến mà không gây ra việc khởi động lại do liveness. Hãy điều chỉnh ngân sách khởi động mười phút và giới hạn tài nguyên cho phù hợp với các upstream của bạn. Tên pod xác định các replica. Scheduler ưu tiên rải pod trên nhiều máy chủ; hãy cung cấp ít nhất hai worker node để có dự phòng theo máy chủ. PDB giữ lại một replica trong các lần eviction chủ động, nhưng không ngăn được sự cố crash hay thao tác scale-down tường minh. Độ trễ preStop năm giây cho phép thay đổi endpoint lan truyền trước SIGTERM; thời gian chờ kết thúc (termination grace period) 30 giây đã bao gồm độ trễ đó và việc drain HTTP mười giây của MCPHub. Hãy điều chỉnh các giá trị này theo thời gian lan truyền của ingress; các phiên đang hoạt động vẫn bị ngắt khi mất pod.
+
+Ví dụ dùng [cookie affinity trên Service của Traefik](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress/#on-service), định tuyến trực tiếp đến các endpoint pod đã sẵn sàng. Các client có trạng thái phải lưu và gửi lại `mcphub_affinity` bắt đầu từ lúc khởi tạo; điều này yêu cầu HTTPS vì cookie có thuộc tính Secure. Các client không giữ được cookie cần một route header ổn định riêng theo controller hoặc một endpoint pod cố định. Các ingress controller khác cần cấu hình affinity riêng của chúng; chỉ đổi `ingressClassName` là không đủ. Không thêm middleware buffering hoặc retry cho các request MCP; hãy đặt timeout request/response của controller cho các kết nối SSE sống lâu. Các manifest này không cài đặt hay cấu hình bản thân controller.
+
+Với bản nâng cấp có thay đổi schema, hãy sao lưu cơ sở dữ liệu và dừng các pod phục vụ trước khi chuẩn bị schema mới. Sửa cả hai tham chiếu image về cùng một phiên bản cố định mới, rồi dùng khung giờ bảo trì:
+
+```sh
+kubectl -n mcphub scale deployment/mcphub --replicas=0
+kubectl -n mcphub wait --for=delete pod -l app.kubernetes.io/name=mcphub --timeout=120s
+kubectl -n mcphub delete job mcphub-setup --ignore-not-found
+kubectl -n mcphub apply -f setup-job.yaml
+kubectl -n mcphub wait --for=condition=complete job/mcphub-setup --timeout=600s && \
+  kubectl -n mcphub apply -f deployment.yaml
+kubectl -n mcphub rollout status deployment/mcphub --timeout=600s
+```
+
+Hãy để các replica ở trạng thái dừng nếu bước thiết lập thất bại. Cài đặt RollingUpdate bảo vệ các lần rollout chỉ thay image khi schema và cấu hình tương thích; chúng không làm cho các thay đổi schema tùy ý trở nên an toàn khi rollout đồng thời. Kubernetes không chia sẻ tiến trình stdio, cookie jar hay tệp cục bộ giữa các pod. Tính sẵn sàng của cluster, cơ sở dữ liệu và ingress vẫn là trách nhiệm của bản triển khai.
+
+## Cấu hình và phân quyền
+
+Các trigger của cơ sở dữ liệu tăng một revision dùng chung trong cùng giao dịch với các thao tác ghi cấu hình, bao gồm cả import. Các node kiểm tra mỗi năm giây và đối chiếu các định nghĩa máy chủ đã thay đổi trong khi giữ nguyên các kết nối không đổi. Revision mong muốn (desired) và revision đã áp dụng (applied) tham chiếu đến cấu hình đã nạp, không phải việc kết nối thành công tới mọi upstream. Một upstream không khả dụng được báo cáo riêng là degraded.
+
+Các lệnh đọc của API cấu hình trả về `X-MCPHub-Config-Version` và một `ETag`. Hãy gửi ETag đã đọc trong `If-Match` khi lưu: revision cũ sẽ trả về `412`. Các request đồng thời không có điều kiện tiên quyết sẽ được tuần tự hóa và trả về `409` nếu revision thay đổi trong lúc chờ; người gọi bỏ qua `If-Match` không thể phát hiện các chỉnh sửa diễn ra trước khi request của họ bắt đầu. Hãy tải lại và xem xét các xung đột thay vì tự động gửi lại. Các giao dịch API cấu hình thất bại sẽ được rollback trước khi phản hồi.
+
+Việc gọi công cụ đọc quyền truy cập máy chủ và trạng thái bật hiện tại từ PostgreSQL, độc lập với chu kỳ polling. Lỗi phân quyền dùng chung sẽ từ chối việc gọi. Các authorization code của OAuth và registration management token được dùng chung, có thời hạn và được lưu dưới dạng hash; việc tiêu thụ authorization code là nguyên tử. Các khóa PostgreSQL theo phạm vi thông tin xác thực tuần tự hóa các thao tác OAuth client có thể xoay vòng token, và các thao tác ghi có điều kiện từ chối các cập nhật thông tin xác thực đã lỗi thời. Các thao tác này cần thêm kết nối pool: hãy để dư dung lượng vượt quá số thao tác OAuth đồng thời.
+
+Khi áp dụng cấu hình thất bại, revision đã áp dụng trước đó được giữ nguyên và readiness sẽ thất bại cho đến khi đối chiếu thành công. Sự cố cơ sở dữ liệu cũng ngăn các lần gọi mới. Không có chế độ phân quyền offline.
+
+## Bộ cân bằng tải và session affinity
+
+Hãy tắt response buffering cho SSE và cho phép timeout response đủ dài. Không bật proxy retry cho các lệnh gọi công cụ có kết quả không xác định. Chế độ replica tắt cơ chế retry công cụ kiểu kết nối lại và phát lại của MCPHub cũng như việc phát lại OpenAPI 401; một upstream vẫn có thể áp dụng hành vi xác thực giao thức riêng của nó.
+
+Hãy chọn một mã định danh workflow ổn định trước khi khởi tạo. Cấu hình Nginx tham chiếu dùng `X-MCPHub-Affinity`, dự phòng bằng `X-MCPHub-State-Id`, để băm nhất quán (consistent hashing). Giá trị affinity chỉ chọn node; xác thực vẫn là bắt buộc. Chỉ băm `Mcp-Session-Id` sẽ không định tuyến nhất quán lần handshake đầu tiên khi chưa có phiên. Các client không gửi được header affinity có thể dùng endpoint node cố định (`/nodes/a/` hoặc `/nodes/b/` trong cấu hình tham chiếu); sau khi lỗi, hãy chọn một node còn sống và khởi tạo lại. Giữ các URL OAuth callback/tài nguyên công khai trên địa chỉ cài đặt bên ngoài.
+
+Các đăng ký thông báo hiện đại cũng thuộc về tiến trình phục vụ của chúng. Các node phát tán thay đổi cấu hình cục bộ khi đối chiếu; phiên bản này không cung cấp bus thông báo upstream bền vững trên toàn cluster. Client nên khám phá lại (rediscover) sau khi kết nối lại.
+
+## Tình trạng và chẩn đoán
+
+| Endpoint | Hợp đồng |
+| --- | --- |
+| `GET /livez` | Tiến trình còn sống; lỗi cơ sở dữ liệu không yêu cầu khởi động lại. |
+| `GET /readyz` | Đã khởi tạo xong, đang nhận traffic, đã áp dụng cấu hình và truy cập được cơ sở dữ liệu. |
+| `GET /health` | Tóm tắt tình trạng cơ sở dữ liệu và upstream hiện có. |
+| `GET /api/cluster` | Chẩn đoán dành cho quản trị viên đã xác thực: ID node, các revision desired/applied và lỗi đối chiếu gần nhất. |
+
+Các response xác định node và request qua `X-MCPHub-Node-Id` và `X-Request-Id`. Nhật ký của replica mang ngữ cảnh node/request; các metric bao gồm danh tính node và revision cấu hình desired/applied. Hãy giới hạn chẩn đoán và metric cho người vận hành.
+
+Khi tắt, hệ thống ngừng tiếp nhận, các request HTTP được drain tối đa mười giây, sau đó các upstream client bị đóng. Hãy cấu hình thời gian chờ (grace period) của orchestrator dài hơn mười giây và loại node khỏi định tuyến trước khi dừng nó. Các đăng ký sống lâu bị ngắt khi hết hạn; client sẽ kết nối lại. Tác dụng phụ của công cụ upstream có thể đã hoàn tất khi kết nối thất bại: đừng bao giờ cho rằng lỗi nghĩa là chưa có gì xảy ra.
+
+## Xác minh Docker có thể tái lập
+
+```sh
+pnpm test:replicas
+```
+
+Bài kiểm tra build một image Node 22 chỉ có backend từ các dependency đã khóa, khởi động hai replica, PostgreSQL, Nginx và một upstream OpenAPI có kiểm soát, rồi kiểm tra sự hội tụ cấu hình, xung đột ghi, OAuth giữa các node, thu hồi, affinity, mất response, lỗi cơ sở dữ liệu, mất node và draining. Nó xóa các container và cơ sở dữ liệu tạm khi thoát. Các thông tin xác thực mẫu và endpoint HTTP trong `tests/docker/replicas/` chỉ dùng để xác minh cục bộ dùng một lần. Image kiểm thử không có bảng điều khiển, Python và uv; hãy dùng Dockerfile thông thường của dự án cho các khả năng triển khai đó.
+
+Phiên bản này không bao gồm khôi phục thảm họa giữa các vùng, di chuyển phiên liền mạch, thực thi công cụ đúng một lần (exactly-once), một dịch vụ control-plane riêng, hay trạng thái stdio/hệ thống tệp dùng chung. PostgreSQL và bộ cân bằng tải cần các biện pháp đảm bảo tính sẵn sàng riêng.

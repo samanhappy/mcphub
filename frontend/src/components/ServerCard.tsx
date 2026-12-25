@@ -1,5 +1,4 @@
 import PersonalOAuthControls from './PersonalOAuthControls';
-import ServerStagingEditor from './ServerStagingEditor';
 import { Link } from 'react-router-dom';
 import { useState, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +20,7 @@ import {
   Trash2,
   DownloadCloud,
   LogOut,
+  Package,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -32,6 +32,7 @@ import ResourceCard from '@/components/ui/ResourceCard';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
+import { Select } from '@/components/ui/Select';
 import { toClientSnippetTarget, type ClientSnippetTarget } from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -43,6 +44,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { authorizeServerOAuth } from '@/services/serverOAuthService';
 import { canManageServer } from '@/utils/serverPermissions';
 import { getServerTagList } from '@/utils/serverTags';
+import type { ServerFormTab } from '@/utils/serverFormUi';
 import {
   getServerVisibilityDisplay,
   getServerVisibilityOptions,
@@ -53,7 +55,7 @@ interface ServerCardProps {
   server: Server;
   cost?: ServerCost;
   onRemove: (serverName: string) => void;
-  onEdit: (server: Server) => void;
+  onEdit: (server: Server, initialTab?: ServerFormTab) => void;
   onDuplicate?: (server: Server) => void;
   isDuplicating?: boolean;
   onToggle?: (server: Server, enabled: boolean) => Promise<boolean>;
@@ -294,11 +296,10 @@ const ServerCard = ({
     }
   };
 
-  const handleVisibilityChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    e.stopPropagation();
+  const handleVisibilityChange = async (nextValue: string) => {
     if (!canManage || isUpdatingVisibility || !onVisibilityChange) return;
 
-    const nextVisibility = e.target.value as 'private' | 'group' | 'public';
+    const nextVisibility = nextValue as 'private' | 'group' | 'public';
     if (nextVisibility === normalizeServerVisibility(server.visibility ?? server.config?.visibility)) {
       return;
     }
@@ -733,8 +734,39 @@ const ServerCard = ({
                   </div>
                 )}
               </div>
-              {!!server.config?.credentialTemplate?.length && (
-                <Link className="hub-tag text-xs" to={`/credentials?server=${encodeURIComponent(server.name)}`} onClick={(event) => event.stopPropagation()}>{t('credentials.personalBadge')} · {t('credentials.manage')}</Link>
+              {(!!server.config?.credentialTemplate?.length || (isStdioServer && serverHasStagingAdapter)) && (
+                <div className="flex flex-wrap items-center gap-1" style={{ marginTop: 2 }}>
+                  {!!server.config?.credentialTemplate?.length && (
+                    <Link
+                      className="hub-tag text-xs"
+                      to={`/credentials?server=${encodeURIComponent(server.name)}`}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {t('credentials.personalBadge')} · {t('credentials.manage')}
+                    </Link>
+                  )}
+                  {isStdioServer && serverHasStagingAdapter && (
+                    canManage ? (
+                      <button
+                        type="button"
+                        className="hub-tag accent inline-flex items-center gap-1 text-xs cursor-pointer"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onEdit(server, 'runtime');
+                        }}
+                        title={t('server.stagingTitle')}
+                      >
+                        <Package size={11} aria-hidden="true" />
+                        {t('server.stagingTitle')}: {serverStagingAdapter}
+                      </button>
+                    ) : (
+                      <span className="hub-tag accent inline-flex items-center gap-1 text-xs">
+                        <Package size={11} aria-hidden="true" />
+                        {t('server.stagingTitle')}: {serverStagingAdapter}
+                      </span>
+                    )
+                  )}
+                </div>
               )}
               {server.config?.description && (
                 <div
@@ -778,7 +810,9 @@ const ServerCard = ({
 
           {/* Status */}
           <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
-            {!server.requestScoped && server.config?.oauth?.identityMode === 'personal' ? (
+            {!server.requestScoped &&
+            server.config?.oauth?.enabled !== false &&
+            server.config?.oauth?.identityMode === 'personal' ? (
               <PersonalOAuthControls serverName={server.name} enabled={enabled} />
             ) : (
               <ServerStatusDot
@@ -844,21 +878,16 @@ const ServerCard = ({
                 className="w-full"
                 overlayStyle={{ borderRadius: 6 }}
               >
-                <select
+                <Select
                   value={visibility.value}
                   onChange={handleVisibilityChange}
                   disabled={isUpdatingVisibility}
-                  className="hub-server-card-select w-full rounded-md border px-2 py-1 text-[11.5px] bg-[var(--hub-surface)] text-[var(--hub-ink)]"
-                  style={{ borderColor: 'var(--hub-line-2)' }}
+                  size="sm"
+                  className="w-full"
                   aria-label={t('server.visibility', 'Visibility')}
                   title={visibility.longLabel}
-                >
-                  {visibilityOptions.map((option) => (
-                    <option key={option.value} value={option.value} disabled={option.disabled}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={visibilityOptions}
+                />
               </LoadingControl>
             ) : (
               <span
@@ -1178,17 +1207,6 @@ const ServerCard = ({
               </div>
             </div>
 
-            {isStdioServer && canManage && (
-              <details className="mb-2">
-                <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
-                  {t('settings.fileStagingTitle')}
-                </summary>
-                <div className="mt-2">
-                  <ServerStagingEditor server={server} onSaved={onRefresh} />
-                </div>
-              </details>
-            )}
-
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (
               <div className="mt-2 space-y-1">
@@ -1236,6 +1254,7 @@ const ServerCard = ({
                     isStdioServer={isStdioServer}
                     serverHasStagingAdapter={serverHasStagingAdapter}
                     serverStagingAdapter={serverStagingAdapter}
+                    onConfigureServerStaging={canManage ? () => onEdit(server, 'runtime') : undefined}
                     onToggle={handleToolToggle}
                     onDescriptionUpdate={handleToolDescriptionUpdate}
                     onTagsUpdate={handleToolTagsUpdate}

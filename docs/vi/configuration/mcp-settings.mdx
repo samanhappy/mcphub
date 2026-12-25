@@ -1,0 +1,1103 @@
+---
+title: 'Cấu hình MCP Settings'
+description: 'Cấu hình các máy chủ MCP và cài đặt của chúng cho MCPHub'
+---
+
+# Cấu hình MCP Settings
+
+Hướng dẫn này giải thích cách cấu hình các máy chủ MCP trong MCPHub bằng tệp `mcp_settings.json` và các cấu hình liên quan.
+
+## Tổng quan các tệp cấu hình
+
+MCPHub dùng một số tệp cấu hình:
+
+- **`mcp_settings.json`**: Cấu hình cá nhân của bạn về các máy chủ MCP đang hoạt động và cấu hình hệ thống
+- **`servers.json`**: Metadata lập danh mục hàng trăm máy chủ MCP có sẵn
+- **`.env`**: Biến môi trường và secret
+
+## Cấu trúc MCP Settings cơ bản
+
+### mcp_settings.json
+
+```json
+{
+  "mcpServers": {
+    "server-name": {
+      "command": "command-to-run",
+      "args": ["arg1", "arg2"],
+      "env": {
+        "ENV_VAR": "value"
+      }
+    }
+  }
+}
+```
+
+### Cấu hình ví dụ
+
+```json
+{
+  "mcpServers": {
+    "fetch": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "env": {
+        "USER_AGENT": "MCPHub/1.0"
+      }
+    },
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--headless"]
+    },
+    "slack": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-slack"],
+      "env": {
+        "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}",
+        "SLACK_TEAM_ID": "${SLACK_TEAM_ID}"
+      },
+      "repositoryUrl": "https://github.com/modelcontextprotocol/servers",
+      "documentationUrl": "https://github.com/modelcontextprotocol/servers-archived/blob/main/src/slack/README.md"
+    }
+  }
+}
+```
+
+## Tùy chọn cấu hình máy chủ
+
+Một mục máy chủ có dạng `"<server-name>": ServerConfig`. Các trường liên quan phụ thuộc vào giao thức truyền tải, được chọn bằng `type`.
+
+### Các trường cấp cao nhất
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| ----- | ---- | -------- | ----------- |
+| `type` | `"stdio" \| "sse" \| "streamable-http" \| "openapi" \| "graphql"` | Khuyến nghị | Giao thức truyền tải. Mặc định là `stdio` khi bỏ qua nhưng có cung cấp `command`. |
+| `enabled` | boolean | không | Mặc định là `true`. Các máy chủ bị tắt vẫn nằm trong cài đặt nhưng không được kết nối. |
+| `owner` | string | không | Tên người dùng sở hữu mục này. Mặc định là người dùng tạo hoặc `admin`. Dùng cho các route theo phạm vi người dùng (`/:user/mcp/...`). |
+| `visibility` | `"private" \| "group" \| "public"` | không | Quyền truy cập khi chạy đối với người dùng không phải quản trị viên. Mặc định là `private`; `group` cấp quyền truy cập cho các người dùng được chọn và thành viên của nhóm người dùng. |
+| `sharedWithUsers` | string[] | không | Tên người dùng cục bộ được phép khám phá và gọi máy chủ có `visibility` là `group`. Bị bỏ qua với các giá trị visibility khác. |
+| `sharedWithUserGroups` | string[] | không | Tên nhóm người dùng (phân biệt hoa thường) mà các thành viên có thể dùng máy chủ này khi `visibility` là `group`. Quản trị viên đặt `userGroups` cho người dùng qua biểu mẫu chỉnh sửa người dùng hoặc `PUT /api/users/:username`. Các request dùng user key và OAuth hiện có sẽ đọc tư cách thành viên hiện tại. |
+| `description` | string | không | Mô tả tự do hiển thị trong bảng điều khiển. |
+| `tags` | string[] | không | Nhãn để sắp xếp danh sách máy chủ trong bảng điều khiển. Giá trị được cắt khoảng trắng, so sánh không phân biệt hoa thường, loại trùng lặp và giới hạn 64 ký tự mỗi giá trị. Tag chỉ là metadata: không ảnh hưởng đến kết nối, endpoint MCP hay Groups. Khi tắt đồng bộ schema cơ sở dữ liệu, hãy áp dụng `docs/migrations/0009-server-tags.sql` trước khi nâng cấp. |
+| `repositoryUrl` | string | không | URL `http(s)` tuyệt đối của kho mã nguồn máy chủ, hiển thị dưới dạng liên kết trên thẻ máy chủ ([#1495](https://github.com/samanhappy/mcphub/issues/1495)). Chỉ là metadata: không ảnh hưởng đến kết nối, endpoint MCP hay Groups. Khi tắt đồng bộ schema cơ sở dữ liệu, hãy áp dụng `docs/migrations/0011-server-metadata-links.sql` trước khi nâng cấp. |
+| `documentationUrl` | string | không | URL `http(s)` tuyệt đối của tài liệu máy chủ, hiển thị bên cạnh `repositoryUrl`. Cùng cách kiểm tra hợp lệ và giới hạn như `repositoryUrl`. |
+| `options` | object | không | Tùy chọn runtime theo từng máy chủ (xem `src/types/index.ts`). |
+| `proxy` | object | không | Cài đặt HTTP proxy tùy chọn (`url`, `noProxy`, v.v.). |
+| `oauth` | object | không | Cài đặt OAuth client của upstream (dùng khi máy chủ upstream yêu cầu OAuth). |
+| `enableKeepAlive` | boolean | không | Với `sse` / `streamable-http`: bật kiểm tra tình trạng định kỳ. Các máy chủ từ xa bị ngắt kết nối luôn tự động thử lại với exponential backoff và jitter (5 giây đến 5 phút); khoảng thời gian này chỉ điều khiển các lần thăm dò tình trạng. |
+| `keepAliveInterval` | number | không | Khoảng thời gian kiểm tra tình trạng, tính bằng mili giây. Mặc định là `60000`. |
+| `perSessionClient` | boolean | không | Tạo một upstream client riêng cho từng phiên MCP downstream thay vì dùng chung một kết nối cho mọi phiên. Dùng cho các máy chủ có trạng thái như Playwright. Xem [Cách ly client theo phiên](#cách-ly-client-theo-phiên-máy-chủ-có-trạng-thái). |
+| `tools`, `prompts`, `resources` | object | không | Ghi đè theo từng mục: `{ "<name>": { "enabled": true, "description": "..." } }`, khóa theo tên upstream gốc hoặc tên có tiền tố máy chủ. Mục công cụ cũng có thể mang `tags` (tag lọc Smart Routing riêng của công cụ, kết hợp với `tags` của máy chủ) và `hiddenParams` (các tham số đầu vào cấp cao nhất bị loại khỏi schema mà model nhận và bị bỏ khỏi các lệnh gọi của chúng; tham số bắt buộc không bao giờ bị ẩn). `enabled` là bắt buộc trong mọi mục. Quản lý qua bảng điều khiển hoặc các endpoint API theo từng tài nguyên. |
+
+### `type: "stdio"` (mặc định)
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| ----- | ---- | -------- | ----------- |
+| `command` | string | có | Tệp thực thi cần khởi chạy. |
+| `args` | string[] | không | Tham số dòng lệnh. |
+| `env` | object | không | Biến môi trường bổ sung cho tiến trình con. Các placeholder `${ENV}` trong giá trị được mở rộng theo môi trường của tiến trình MCPHub. |
+
+### `type: "sse"` hoặc `type: "streamable-http"`
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| ----- | ---- | -------- | ----------- |
+| `url` | string | có | URL endpoint của upstream. |
+| `headers` | object | không | Header tĩnh gửi kèm mọi request. |
+| `passthroughHeaders` | string[] | không | Tên các header HTTP đầu vào cần chuyển tiếp từ bên gọi tới máy chủ upstream. |
+
+### `type: "openapi"`
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| ----- | ---- | -------- | ----------- |
+| `openapi.url` | string | một trong `url`/`schema` | URL của tài liệu OpenAPI mà MCPHub sẽ tải xuống. |
+| `openapi.schema` | object | một trong `url`/`schema` | Tài liệu OpenAPI nội tuyến. |
+| `openapi.specSecurity` | object | không | Xác thực khi tải đặc tả. Bỏ qua để dùng lại xác thực của API, hoặc đặt `{ "type": "none" }` cho đặc tả công khai. |
+| `headers` | object | không | Header tĩnh áp dụng cho các lệnh gọi đi. Lần tải đặc tả với `specSecurity.type: "none"` bỏ qua các header này. |
+| `openapi.passthroughHeaders` | string[] | không | Các header cần chuyển tiếp từ bên gọi. |
+
+Định nghĩa chuẩn của mọi trường là kiểu `ServerConfig` trong [src/types/index.ts](src/types/index.ts) — hãy tham khảo khi bạn cần hành vi chưa được mô tả ở đây.
+
+<Note>
+Với đặc tả công khai và API được bảo vệ, hãy chọn **Không có** trong **Xác thực & Bảo mật → Tải tài liệu đặc tả**. Cách này bỏ qua thông tin xác thực API và header tĩnh khi tải xuống. Chọn **Dùng xác thực của API** để dùng chung thông tin xác thực của API, hoặc chọn một loại xác thực để đặt thông tin xác thực riêng cho tài liệu. Các `$ref` bên ngoài được tải mà không có thông tin xác thực và việc chuyển hướng bị tắt. Với tài liệu có `$ref` bên ngoài được bảo vệ, hãy dùng `openapi.schema` để nhúng nội tuyến tài liệu.
+</Note>
+
+Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`.
+
+#### OAuth cá nhân cho OpenAPI
+
+Đăng ký một authorization-code client với nhà cung cấp API của bạn và cho phép URL callback của MCPHub (ví dụ `https://hub.example.com/oauth/callback`). Trong biểu mẫu máy chủ OpenAPI, chọn **OAuth cá nhân** tại **Loại bảo mật** và nhập cài đặt client. Bạn cũng có thể cấu hình client bằng JSON hoặc API máy chủ. Sau đó yêu cầu từng người dùng chọn **Kết nối** trên máy chủ đó tại **Bảng điều khiển → Máy chủ**. Hãy yêu cầu mọi scope mà nhà cung cấp của bạn đòi hỏi để cấp refresh token, chẳng hạn `offline_access`.
+
+MCPHub lưu token theo từng người dùng và làm mới khi hết hạn hoặc một lần sau khi upstream trả về 401. Token cá nhân xác thực các lệnh gọi công cụ. Dùng `openapi.specSecurity` nếu bản thân tài liệu yêu cầu thông tin xác thực. Với đặc tả được tải xuống, các request công cụ mặc định phải nhắm tới origin của URL đặc tả. Nếu API của bạn dùng origin riêng, hãy đặt `oauth.resource` là URL tài nguyên của API. MCPHub cũng gửi URL đó làm OAuth resource indicator, nên nhà cung cấp phải hỗ trợ nó. Đặc tả nội tuyến mặc định dùng URL máy chủ của nó.
+
+```json
+{
+  "type": "openapi",
+  "openapi": { "url": "https://api.example.com/openapi.json" },
+  "oauth": {
+    "identityMode": "personal",
+    "clientId": "api-client",
+    "clientSecret": "your-client-secret",
+    "authorizationEndpoint": "https://login.example.com/authorize",
+    "tokenEndpoint": "https://login.example.com/token",
+    "scopes": ["api.read", "offline_access"]
+  }
+}
+```
+
+### `type: "graphql"`
+
+Cung cấp một tập cố định các thao tác GraphQL **query** được định nghĩa sẵn dưới dạng công cụ MCP ([#1657](https://github.com/samanhappy/mcphub/issues/1657)). Khác với `openapi`, không có gì được khám phá khi chạy: schema và mọi thao tác đều đến từ cấu hình, nên toàn bộ bộ công cụ được kiểm tra hợp lệ trước request đầu tiên.
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| ----- | ---- | -------- | ----------- |
+| `url` | string | có | URL endpoint GraphQL. Được kiểm tra bằng cùng cơ chế kiểm tra URL đi như các loại máy chủ khác. |
+| `graphql.schema` | string | một trong `schema`/`schemaPath` | Tài liệu schema nội tuyến (SDL) dùng để kiểm tra hợp lệ các thao tác. |
+| `graphql.schemaPath` | string | một trong `schema`/`schemaPath` | Đường dẫn tài liệu schema, được phân giải bên trong `graphql.root`. |
+| `graphql.root` | string | khi có bất kỳ `path` nào | Ranh giới thư mục cho `schemaPath` và đường dẫn thao tác. Đường dẫn phân giải ra ngoài ranh giới này — qua `..` hoặc symlink — sẽ bị từ chối. |
+| `graphql.operations` | object[] | có | Các thao tác được định nghĩa sẵn. Mỗi mục đặt đúng một trong `document` (nội tuyến) hoặc `path` (tệp bên trong `graphql.root`), cùng `description` tùy chọn. |
+| `graphql.security` | object | không | Xác thực endpoint: `none`, `apiKey`, `http`, `oauth2` hoặc `openIdConnect`. Cùng cấu trúc như `openapi.security`. |
+| `graphql.passthroughHeaders` | string[] | không | Các header cần chuyển tiếp từ bên gọi. Chỉ dành cho quản trị viên. |
+| `headers` | object | không | Header tĩnh áp dụng cho các lệnh gọi đi. |
+
+Mọi thao tác phải là một query có tên; mutation và subscription bị từ chối. Tên thao tác trở thành tên công cụ, và `graphql.operations[].description` ghi đè mô tả được tạo tự động. Kiểu biến, khả năng null và giá trị mặc định được suy ra từ thao tác và schema: biến nullable trở thành `anyOf: [T, { "type": "null" }]`, enum và input object được nhúng nội tuyến nên schema công cụ không cần phân giải `$ref`, và kiểu đầu vào không có biểu diễn JSON Schema sẽ làm máy chủ lỗi với `Unsupported input type '<name>'`. Custom scalar không có biểu diễn JSON Schema nên chấp nhận mọi giá trị và tạo ra một cảnh báo. Kiểu đầu vào đệ quy không thể mở rộng hữu hạn, nên thành phần đệ quy trở thành schema không ràng buộc, chấp nhận mọi giá trị.
+
+Việc đọc tài liệu từ tệp cục bộ yêu cầu máy chủ do quản trị viên sở hữu. Bảng điều khiển vô hiệu hóa nguồn **Đường dẫn tệp** đối với người dùng khác, và cả cấu hình lẫn kết nối đều từ chối đường dẫn trên máy chủ không thuộc sở hữu của quản trị viên.
+
+Một lệnh gọi công cụ sẽ POST `{ query, variables, operationName }` tới `url` và trả về nguyên response body dưới dạng văn bản JSON. GraphQL báo lỗi ứng dụng trong body, đôi khi với HTTP 200, nên response có mảng `errors` không rỗng được trả về với `isError: true` và ghi nhật ký với trạng thái `error`. Do đó kết quả một phần (`data` cộng `errors`) được báo là lỗi thay vì thành công, và bên gọi vẫn nhận đầy đủ body.
+
+```json
+{
+  "type": "graphql",
+  "url": "https://api.example.com/graphql",
+  "graphql": {
+    "schema": "type Query { customer(id: ID!): Customer }\ntype Customer { id: ID! name: String }",
+    "operations": [
+      { "document": "query FindCustomer($id: ID!) { customer(id: $id) { id name } }" }
+    ]
+  }
+}
+```
+
+### Biến môi trường và header đã lưu
+
+Các giá trị `env` và `headers` đã lưu được ẩn theo mặc định, kể cả với quản trị viên. Trong trình chỉnh sửa máy chủ, hãy bật **Cho phép hiển thị** cho từng mục an toàn để hiển thị. Giá trị đã lưu sẽ hiển thị sau khi lưu và mở lại trình chỉnh sửa. Chỉnh sửa trường khác vẫn giữ nguyên giá trị đã lưu, và xóa dòng của nó sẽ gỡ giá trị. Trong tệp cài đặt, `visibleValues` nhận một mảng `env` và một mảng `headers` gồm các tên khóa.
+
+Bản xuất cấu hình giữ lại tên của các mục bị ẩn và bỏ giá trị của chúng. Bản xuất template giữ nguyên các tham chiếu biến độc lập đối với người dùng có quyền đọc cấu hình và dùng placeholder mới cho các giá trị literal bị ẩn. Hãy giữ bản sao lưu ở cấp lưu trữ cho các lần di chuyển cần mọi giá trị gốc. Cài đặt này chỉ điều khiển việc hiển thị, còn các bản sao trong cơ sở dữ liệu và tệp cài đặt vẫn chứa giá trị đã lưu.
+
+Với các bản triển khai PostgreSQL có `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0016-server-value-visibility.sql` trước khi nâng cấp.
+
+## Ví dụ các máy chủ MCP phổ biến
+
+### Máy chủ Web và API
+
+#### Fetch Server
+
+```json
+{
+  "fetch": {
+    "command": "uvx",
+    "args": ["mcp-server-fetch"],
+    "env": {
+      "USER_AGENT": "MCPHub/1.0",
+      "MAX_REDIRECTS": "10"
+    }
+  }
+}
+```
+
+#### Thu thập dữ liệu web bằng Playwright
+
+```json
+{
+  "playwright": {
+    "command": "npx",
+    "args": ["@playwright/mcp@latest", "--headless"],
+    "timeout": 60000,
+    "env": {
+      "PLAYWRIGHT_BROWSERS_PATH": "/tmp/browsers"
+    }
+  }
+}
+```
+
+### Cách ly client theo phiên (máy chủ có trạng thái)
+
+Theo mặc định, MCPHub giữ **một** kết nối upstream duy nhất cho mỗi máy chủ và dùng chung
+cho mọi phiên MCP downstream. Với các máy chủ có trạng thái, điều này nghĩa là mọi client
+dùng chung một trạng thái — ví dụ với Playwright, mọi phiên cùng điều khiển một
+trình duyệt và các tab của nó.
+
+Đặt `perSessionClient: true` để MCPHub mở **một upstream client riêng cho mỗi
+phiên downstream**. Mỗi phiên có kết nối riêng (và với máy chủ
+stdio là tiến trình con riêng), được tạo lười ở lần gọi công cụ đầu tiên và được
+hủy tự động khi phiên kết thúc.
+
+<Note>
+`perSessionClient` là cài đặt **phía MCPHub**: nó điều khiển số lượng kết nối
+upstream mà MCPHub mở. Nó khác với cờ `--isolated` của chính Playwright MCP,
+cờ này điều khiển việc cách ly profile trình duyệt phía Playwright. Hai tùy chọn này
+kết hợp tự nhiên — hãy bật cả hai để có các phiên trình duyệt được cách ly hoàn toàn.
+</Note>
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "type": "streamable-http",
+      "url": "http://playwright-mcp:3000/mcp",
+      "perSessionClient": true
+    }
+  }
+}
+```
+
+Hoặc với Playwright MCP chạy cục bộ dùng cờ `--isolated`:
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--headless", "--isolated"],
+      "perSessionClient": true
+    }
+  }
+}
+```
+
+<Tip>
+Hãy bật `perSessionClient` cho các máy chủ giữ trạng thái theo phiên, hoặc để
+[chuyển tiếp elicitation](/vi/api-reference/mcp-http#chuyển-tiếp-elicitation) ở chế độ URL hay theo giao thức cũ.
+Form elicitation từ upstream 2026-07-28 không cần tùy chọn này.
+Tùy chọn này nhân số kết nối upstream (và tiến trình con stdio) lên theo số
+phiên đồng thời, nên hãy tắt nếu không cần cả hai tính năng.
+</Tip>
+
+### Thương lượng giao thức upstream
+
+Các upstream Streamable HTTP mặc định dùng `protocolNegotiation: "auto"`. MCPHub thăm dò
+`server/discover` và dùng HTTP phi trạng thái hiện đại khi được hỗ trợ; các máy chủ
+cũ quay về bước bắt tay hiện có. Khi việc thăm dò thất bại mà không có câu trả lời về
+giao thức của upstream - phản hồi HTTP 5xx, lỗi mạng hoặc kết nối bị
+đóng trong lúc thăm dò - MCPHub thử lại bước bắt tay kiểu cũ trên một kết nối
+mới, nhờ đó máy chủ như vậy kết nối được thay vì thất bại ở mọi lần thử. Việc
+thăm dò HTTP quá thời gian và việc thăm dò bị từ chối với HTTP 401 hoặc 403 vẫn làm kết nối thất bại:
+SDK báo timeout là lỗi timeout của request chứ không phải lỗi giao thức, và
+401/403 là yêu cầu xác thực chứ không phải câu trả lời, nên không có bước bắt tay kiểu cũ
+nào được gửi. Để bỏ qua bước discovery với endpoint cũ đã biết, hãy cấu hình:
+
+```json
+{
+  "mcpServers": {
+    "legacy-gateway": {
+      "type": "streamable-http",
+      "url": "https://gateway.example.com/mcp",
+      "protocolNegotiation": "legacy"
+    }
+  }
+}
+```
+
+Trường tùy chọn này nhận `"auto"` hoặc `"legacy"`. `"auto"` yêu cầu
+`type: "streamable-http"`; stdio và SSE kiểu cũ giữ nguyên thương lượng kiểu cũ.
+Cấu hình tùy chọn nâng cao này qua JSON cài đặt, nhập JSON hoặc API máy chủ;
+chỉnh sửa và nhân bản bằng biểu mẫu trong bảng điều khiển vẫn giữ nguyên nó. Tùy chọn được hỗ trợ ở cả
+lưu trữ tệp lẫn cơ sở dữ liệu, template và đồng bộ cài đặt khai báo. Chỉnh sửa nó
+sẽ kết nối lại máy chủ. Kết nối dùng chung, cách ly và cá nhân áp dụng cùng chính sách. Kết nối cách ly chuyển tiếp elicitation cho client cũ mặc định dùng giao thức cũ. Đặt `"auto"` để dò upstream mới trên các kết nối này.
+
+Các upstream hiện đại không có luồng server-push. Danh sách được xác thực lại ở các
+request liên quan sau khi TTL của upstream hết hạn, với các lần làm mới đồng thời được gộp lại.
+TTL thiếu, bằng không hoặc không dùng được và các trang một phần được xác thực lại ở
+request liên quan kế tiếp. Kiểm tra tình trạng vẫn là tùy chọn chủ động qua `enableKeepAlive`; các
+kết nối hiện đại thăm dò `server/discover` qua mạng thay vì `ping`.
+Xem [ma trận tương thích](/vi/api-reference/mcp-http#tương-thích-giao-thức).
+
+Các máy chủ SSE và Streamable HTTP từ xa dùng chung tự động thử lại ở chế độ nền sau khi kết nối thất bại hoặc bị đóng, kể cả khi kiểm tra tình trạng bị tắt. Các lần thử lại dùng exponential backoff với jitter, từ 5–10 giây ban đầu đến 150–300 giây, không giới hạn số lần thử. Kết nối thành công sẽ đặt lại backoff; các máy chủ bị tắt và máy chủ đang chờ phân quyền OAuth không thử lại. Khi tắt kiểm tra tình trạng, sự cố được phát hiện khi một request thất bại hoặc kết nối bị đóng. Bảng điều khiển hiển thị lần thử lại tiếp theo cùng thời điểm/số lần thử lại gần nhất qua trạng thái `recovery` khi chạy (`attempts`, `lastAttemptAt` và `nextAttemptAt`; mốc thời gian là epoch tính bằng mili giây).
+
+Với các upstream hiện đại có `passthroughHeaders`, các discovery client và snapshot
+chỉ tồn tại trong phạm vi request thay vì dùng chung giữa các danh tính được chuyển tiếp. Mỗi
+request liên quan thêm một vòng discovery; các descriptor đó không được đưa vào
+cache toàn cục hay chỉ mục vector. Nếu việc làm mới upstream thất bại, chỉ upstream đó
+bị loại khỏi request hiện tại; các kết quả khỏe mạnh vẫn khả dụng và
+danh sách một phần có TTL bằng không. Các request sau sẽ thử lại upstream bị lỗi.
+
+### Header định tuyến trên MCP 2026-07-28
+
+Các request hiện đại dùng `MCP-Protocol-Version: 2026-07-28` và `Mcp-Method`
+khớp với phương thức JSON-RPC. `tools/call` và `prompts/get` cũng yêu cầu
+`Mcp-Name` khớp với `params.name`; `resources/read` yêu cầu nó khớp với
+`params.uri`. Các phương thức danh sách không yêu cầu `Mcp-Name`. HTTP client của SDK v2
+tự động đặt các header này.
+
+Ví dụ, một lệnh gọi công cụ tới `/mcp` với `params.name` là
+`my-server-my-tool` sẽ gửi:
+
+```http
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: tools/call
+Mcp-Name: my-server-my-tool
+```
+
+Các header này đi kèm JSON-RPC body thông thường, gồm cả
+envelope phiên bản giao thức và client capability `params._meta` hiện đại. Chúng không
+chọn nhóm hay cấp quyền truy cập: URL và quyền của bearer vẫn quyết định
+các máy chủ khả dụng. Trên URL riêng của máy chủ, hãy dùng tên công cụ mà
+URL đó cung cấp ở cả body lẫn header. Tên không phải ASCII dùng
+mã hóa `=?base64?<UTF-8 Base64>?=` của SDK trong `Mcp-Name`.
+
+Thiếu header bắt buộc, header/body không khớp và mã hóa tên không hợp lệ
+sẽ trả về HTTP 400 kèm lỗi JSON-RPC `-32020` trước khi điều phối. Các request
+`2025-11-25` kiểu cũ giữ nguyên hành vi bắt tay và phiên hiện có và
+không yêu cầu các header định tuyến này.
+
+### Công cụ có trạng thái trên MCP 2026-07-28
+
+Các request MCP hiện đại không tạo phiên truyền tải downstream. Để gọi công cụ
+trên các máy chủ có `perSessionClient: true` hoặc OpenAPI `cookieSession: true`, hãy bật
+xác thực bearer và gửi `X-MCPHub-State-Id` với UUID v4 do client tạo
+trên mỗi request thuộc cùng một quy trình ứng dụng. Ví dụ:
+
+```http
+Authorization: Bearer <your-key>
+X-MCPHub-State-Id: 65b523af-e4d0-4d99-8e06-461a62a14967
+```
+
+Đây là phần mở rộng của MCPHub, độc lập với `Mcp-Session-Id` và bước bắt tay MCP.
+Cùng một state ID chỉ dùng lại các upstream client và cookie jar được cách ly trong
+cùng một thông tin xác thực bearer, người dùng và route. Hãy dùng UUID khác cho mỗi
+quy trình độc lập.
+
+Các lệnh gọi công cụ OpenAI/ChatGPT đã xác thực mà không thể đặt phần mở rộng này có thể bỏ
+nó và gửi gợi ý hội thoại `_meta["openai/session"]` do client khai báo mà
+ChatGPT đính kèm vào các lệnh gọi công cụ. MCPHub băm gợi ý này trước khi dùng nó để
+đối chiếu trạng thái. Gợi ý này không bao giờ xác thực hay ủy quyền một request, và việc dùng lại
+vẫn bị giới hạn bởi thông tin xác thực bearer, người dùng và route đã được xác minh. Nếu
+`X-MCPHub-State-Id` có mặt nhưng không hợp lệ, MCPHub từ chối an toàn thay vì quay về
+phương án dự phòng. Nếu không có giá trị đối chiếu nào dùng được, các công cụ có trạng thái trả về lỗi
+công cụ. Các công cụ khác không cần state ID.
+
+Trạng thái nằm trong bộ nhớ của một tiến trình MCPHub. Nó hết hạn sau 30 phút không có
+lệnh gọi đang hoạt động; các lệnh gọi đang chạy giữ trạng thái của chúng cho đến khi hoàn tất. Khi hết hạn và tắt máy,
+các upstream client được cách ly bị đóng và cookie jar bị xóa. Tiến trình chấp nhận tối đa
+1.000 phạm vi trạng thái hiện đại; phạm vi vượt mức nhận lỗi công cụ cho đến khi còn
+chỗ. Khởi động lại, hết hạn, xoay vòng bearer hoặc đổi route sẽ bắt đầu trạng thái mới.
+Hãy dùng sticky routing khi chạy nhiều replica. Các client `2025-11-25` kiểu cũ
+tiếp tục dùng vòng đời phiên downstream hiện có.
+
+### Máy chủ tệp và hệ thống
+
+#### Filesystem Server
+
+```json
+{
+  "filesystem": {
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-filesystem", "/allowed/path"],
+    "env": {
+      "ALLOWED_OPERATIONS": "read,write,list"
+    }
+  }
+}
+```
+
+#### SQLite Server
+
+```json
+{
+  "sqlite": {
+    "command": "uvx",
+    "args": ["mcp-server-sqlite", "--db-path", "/path/to/database.db"],
+    "env": {
+      "SQLITE_READONLY": "false"
+    }
+  }
+}
+```
+
+### Máy chủ giao tiếp
+
+#### Slack Server
+
+```json
+{
+  "slack": {
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-slack"],
+    "env": {
+      "SLACK_BOT_TOKEN": "${SLACK_BOT_TOKEN}",
+      "SLACK_TEAM_ID": "${SLACK_TEAM_ID}",
+      "SLACK_APP_TOKEN": "${SLACK_APP_TOKEN}"
+    }
+  }
+}
+```
+
+### Máy chủ phát triển và API
+
+#### GitHub Server
+
+```json
+{
+  "github": {
+    "command": "npx",
+    "args": ["-y", "@modelcontextprotocol/server-github"],
+    "env": {
+      "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+    }
+  }
+}
+```
+
+### Dịch vụ bản đồ và vị trí
+
+#### Amap (高德地图) Server
+
+```json
+{
+  "amap": {
+    "command": "npx",
+    "args": ["-y", "@amap/amap-maps-mcp-server"],
+    "env": {
+      "AMAP_MAPS_API_KEY": "${AMAP_API_KEY}"
+    }
+  }
+}
+```
+
+<Tip>
+  Bạn đang tìm thêm máy chủ? [Danh mục Market](https://docs.mcphub.app/features/server-management) tích hợp sẵn trong bảng điều khiển liệt kê hàng trăm máy chủ MCP đã biết cùng cấu hình có thể sao chép và dán ngay.
+</Tip>
+
+## Cấu hình nâng cao
+
+### Thay thế biến môi trường
+
+MCPHub hỗ trợ thay thế biến môi trường bằng cú pháp `${VAR_NAME}`:
+
+```json
+{
+  "mcpServers": {
+    "api-server": {
+      "command": "python",
+      "args": ["-m", "api_server"],
+      "env": {
+        "API_KEY": "${API_KEY}",
+        "API_URL": "${API_BASE_URL}/v1"
+      }
+    }
+  }
+}
+```
+
+### Cấu hình proxy (proxychains4)
+
+MCPHub hỗ trợ định tuyến lưu lượng mạng của máy chủ STDIO qua proxy bằng **proxychains4**. Tính năng này chỉ khả dụng trên **Linux và macOS** (không hỗ trợ Windows).
+
+<Note>
+Để dùng tính năng này, bạn phải cài `proxychains4` trên hệ thống:
+- **Debian/Ubuntu**: `apt install proxychains4`
+- **macOS**: `brew install proxychains-ng`
+- **Arch Linux**: `pacman -S proxychains-ng`
+</Note>
+
+#### Cấu hình proxy cơ bản
+
+```json
+{
+  "mcpServers": {
+    "fetch-via-proxy": {
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "proxy": {
+        "enabled": true,
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 1080
+      }
+    }
+  }
+}
+```
+
+#### Tùy chọn cấu hình proxy
+
+| Trường       | Kiểu    | Mặc định  | Mô tả                                            |
+| ------------ | ------- | --------- | ------------------------------------------------ |
+| `enabled`    | boolean | `false`   | Bật/tắt định tuyến qua proxy                     |
+| `type`       | string  | `socks5`  | Giao thức proxy: `socks4`, `socks5` hoặc `http`  |
+| `host`       | string  | -         | Hostname hoặc địa chỉ IP của máy chủ proxy       |
+| `port`       | number  | -         | Cổng của máy chủ proxy                           |
+| `username`   | string  | -         | Tên người dùng xác thực proxy (tùy chọn)         |
+| `password`   | string  | -         | Mật khẩu xác thực proxy (tùy chọn)               |
+| `configPath` | string  | -         | Đường dẫn tới tệp cấu hình proxychains4 tùy chỉnh |
+
+#### Proxy có xác thực
+
+```json
+{
+  "mcpServers": {
+    "secure-server": {
+      "command": "npx",
+      "args": ["-y", "@example/mcp-server"],
+      "proxy": {
+        "enabled": true,
+        "type": "http",
+        "host": "proxy.example.com",
+        "port": 8080,
+        "username": "${PROXY_USER}",
+        "password": "${PROXY_PASSWORD}"
+      }
+    }
+  }
+}
+```
+
+#### Dùng cấu hình proxychains4 tùy chỉnh
+
+Với các trường hợp nâng cao, bạn có thể cung cấp tệp cấu hình proxychains4 của riêng mình:
+
+```json
+{
+  "mcpServers": {
+    "custom-proxy-server": {
+      "command": "python",
+      "args": ["-m", "custom_mcp_server"],
+      "proxy": {
+        "enabled": true,
+        "configPath": "/etc/proxychains4/custom.conf"
+      }
+    }
+  }
+}
+```
+
+<Tip>
+Khi `configPath` được chỉ định, mọi cài đặt proxy khác (`type`, `host`, `port`, v.v.) đều bị bỏ qua, và tệp cấu hình tùy chỉnh được dùng trực tiếp.
+</Tip>
+
+{/*
+### Custom Server Scripts
+
+#### Local Python Server
+
+```json
+{
+  "custom-python": {
+    "command": "python",
+    "args": ["./servers/custom_server.py"],
+    "cwd": "/app/custom-servers",
+    "env": {
+      "PYTHONPATH": "/app/custom-servers",
+      "CONFIG_FILE": "./config.json"
+    }
+  }
+}
+```
+
+#### Local Node.js Server
+
+```json
+{
+  "custom-node": {
+    "command": "node",
+    "args": ["./servers/custom-server.js"],
+    "cwd": "/app/custom-servers",
+    "env": {
+      "NODE_ENV": "production"
+    }
+  }
+}
+```
+
+## Server Metadata Configuration
+
+### servers.json
+
+Complement `mcp_settings.json` with server metadata:
+
+```json
+{
+  "servers": {
+    "fetch": {
+      "name": "Fetch Server",
+      "description": "HTTP client for web requests",
+      "category": "web",
+      "tags": ["http", "api", "web"],
+      "version": "1.0.0",
+      "author": "MCPHub Team",
+      "documentation": "https://docs.mcphub.com/servers/fetch",
+      "enabled": true
+    },
+    "playwright": {
+      "name": "Playwright Browser",
+      "description": "Web automation and scraping",
+      "category": "automation",
+      "tags": ["browser", "scraping", "automation"],
+      "version": "2.0.0",
+      "enabled": true
+    }
+  },
+  "groups": {
+    "web-tools": {
+      "name": "Web Tools",
+      "description": "Tools for web interaction",
+      "servers": ["fetch", "playwright"],
+      "access": "public"
+    },
+    "admin-tools": {
+      "name": "Admin Tools",
+      "description": "Administrative utilities",
+      "servers": ["filesystem", "database"],
+      "access": "admin"
+    }
+  }
+}
+```
+*/}
+
+## Quản lý nhóm
+
+### Cấu hình nhóm
+
+```json
+{
+  "groups": {
+    "production": {
+      "name": "Production Tools",
+      "description": "Stable production servers",
+      "servers": ["fetch", "slack", "github"]
+    },
+    "experimental": {
+      "name": "Experimental Features",
+      "description": "Beta and experimental servers",
+      "servers": ["experimental-ai", "beta-search"]
+    }
+  }
+}
+```
+
+## Chỉnh sửa mcp_settings.json khi đang chạy
+
+Ở chế độ tệp, MCPHub đọc lại `mcp_settings.json` khi tệp thay đổi mà không cần khởi động lại:
+
+- **Định nghĩa máy chủ và thông tin xác thực** được áp dụng ở lần tải lại máy chủ kế tiếp — `POST /api/servers/:name/reload`, nút `reload` trong bảng điều khiển, hoặc `mcphub servers reload <name>`.
+- **Cài đặt hệ thống** (`systemConfig`, ví dụ `nameSeparator`) được áp dụng ở lần đọc kế tiếp sau khi tệp thay đổi.
+- Các cài đặt chỉ được đọc một lần khi tiến trình khởi động vẫn cần khởi động lại để có hiệu lực: bước khởi tạo Better Auth, `skipAuth`, cổng lắng nghe và mọi thứ được điều khiển bởi biến môi trường.
+
+Ở chế độ cơ sở dữ liệu, `mcp_settings.json` mặc định chỉ là dữ liệu gieo một lần. Đặt `MCPHUB_SETTINGS_SYNC=upsert` để áp dụng khai báo máy chủ và nhóm ở mỗi lần khởi động, hoặc `prune` để xóa luôn các mục được quản lý đã bị loại bỏ; xem [cấu hình cơ sở dữ liệu khai báo](/vi/configuration/database-configuration#máy-chủ-và-nhóm-khai-báo-gitops) để biết thứ tự ưu tiên và cách xử lý trạng thái OAuth.
+
+{/*
+### Access Control
+
+| Access Level    | Description                |
+| --------------- | -------------------------- |
+| `public`        | No authentication required |
+| `authenticated` | Valid JWT token required   |
+| `admin`         | Admin role required        |
+| `custom`        | Custom permission logic    |
+
+## Dynamic Configuration
+
+### Hot Reloading
+
+MCPHub supports hot reloading of configurations:
+
+```bash
+# Reload configurations without restart
+curl -X POST http://localhost:3000/api/admin/reload-config \
+  -H "Authorization: Bearer your-admin-token"
+```
+*/}
+
+{/*
+### Configuration Validation
+
+MCPHub validates configurations on startup and reload:
+
+```json
+{
+  "validation": {
+    "strict": true,
+    "allowUnknownServers": false,
+    "requireDocumentation": true
+  }
+}
+```
+*/}
+
+## Cài đặt định tuyến hệ thống
+
+Bạn cũng có thể cấu hình hành vi định tuyến và xác thực khi chạy tại `systemConfig.routing` trong `mcp_settings.json`:
+
+```json
+{
+  "systemConfig": {
+    "routing": {
+      "enableBearerAuth": true,
+      "bearerAuthHeaderName": "X-MCP-Authorization",
+      "allowAuthorizationPassthrough": true,
+      "jsonBodyLimit": "5mb",
+      "skipAuth": false
+    }
+  }
+}
+```
+
+- `bearerAuthHeaderName` mặc định là `Authorization` và điều khiển header đầu vào mà MCPHub đọc để xác thực Bearer.
+- `allowAuthorizationPassthrough` mặc định là `false`. Để chuyển tiếp `Authorization` upstream của bên gọi, quản trị viên phải bật tùy chọn này một cách tường minh, dùng một header xác thực MCPHub riêng như `X-MCP-Authorization`, và liệt kê `Authorization` trong `passthroughHeaders` (HTTP MCP) hoặc `openapi.passthroughHeaders` (OpenAPI) của máy chủ tin cậy.
+- Header xác thực của MCPHub luôn bị chặn. `Authorization` vẫn bị chặn ở chế độ hosted, còn `Cookie`, `Proxy-Authorization`, `X-Auth-Token` và `X-Api-Key` vẫn bị chặn bất kể có bật tùy chọn hay không. Liệt kê một header bị chặn không làm nó được chuyển tiếp.
+- Tùy chọn bật trên toàn instance này tin cậy mọi đích passthrough đã cấu hình với token upstream của bên gọi. Chỉ bật cho các đích tin cậy; cấu hình passthrough vẫn chỉ dành cho quản trị viên. Các bản cài đặt hiện có tiếp tục lọc `Authorization` cho đến khi được bật tường minh.
+- `jsonBodyLimit` mặc định là `1mb` và điều khiển giới hạn của JSON parser Express đối với các request API, gồm cả việc tải lên schema OpenAPI nội tuyến lớn.
+
+Quản trị viên có thể bật tùy chọn này tại **Cài đặt → Các khóa (Keys) → Cho phép chuyển tiếp Authorization** sau khi lưu một header xác thực MCPHub riêng. Công tắc này bị ẩn ở chế độ hosted. Ở chế độ cơ sở dữ liệu, bạn cũng có thể dùng endpoint `PUT /api/system-config` chỉ dành cho quản trị viên (xác thực bằng header MCPHub đang được cấu hình):
+
+```json
+{
+  "routing": {
+    "bearerAuthHeaderName": "X-MCP-Authorization",
+    "allowAuthorizationPassthrough": true
+  }
+}
+```
+
+Sau khi cấu hình danh sách passthrough của máy chủ, hãy gửi `X-MCP-Authorization: Bearer <mcphub-key>` và `Authorization: Bearer <upstream-user-token>` kèm mỗi request MCP. Header upstream tĩnh và thông tin xác thực cá nhân vẫn là các tùy chọn xác thực riêng; chúng không thay thế token của bên gọi theo từng request.
+
+## Endpoint Admin MCP
+
+`systemConfig.adminMcp` điều khiển [endpoint Admin MCP](/vi/features/admin-mcp) tại `/mcp-admin`, cho phép agent quản lý hub này qua MCP. Quản lý tại **Cài đặt → Truy cập & Xác thực → Endpoint MCP quản trị**.
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": false,
+      "readOnly": true
+    }
+  }
+}
+```
+
+- `enabled` mặc định là `false`; khi tắt, route trả về `404`. `MCPHUB_ADMIN_MCP` ghi đè giá trị này.
+- `readOnly` mặc định là `true`: chỉ các công cụ đọc được liệt kê và gọi được.
+- `update_system_config` trên endpoint đó không thể thay đổi chính `adminMcp`, cũng như bất kỳ cài đặt xác thực, định tuyến hay mạng nào.
+
+Với các bản triển khai PostgreSQL có `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0019-admin-mcp.sql` trước khi nâng cấp.
+
+## Tên công cụ tương thích OpenAI
+
+Chuẩn hóa tên công cụ **bị tắt theo mặc định**. Hãy bật **Cài đặt → Cài đặt Hệ thống → Tên công cụ tương thích OpenAI**, hoặc đặt `systemConfig.normalizeToolNames` thành `true`:
+
+```json
+{
+  "systemConfig": {
+    "normalizeToolNames": true
+  }
+}
+```
+
+Khi được bật, danh sách công cụ MCP dùng tên khớp `[A-Za-z0-9_-]` với tối đa 64 ký tự. Các tên đã tương thích được giữ nguyên. Các tên khác, gồm cả tiền tố máy chủ và alias nhóm, nhận một tiền tố chuẩn hóa dễ đọc và hậu tố hash xác định; trường hợp trùng nhận thêm hậu tố số. Các lệnh gọi phân giải alias thông qua danh mục công cụ được ủy quyền hiện tại của bên gọi trước khi đi theo các luồng phân quyền và điều phối upstream hiện có. Hỗ trợ cả công cụ MCP và OpenAPI. Tên upstream gốc, cài đặt công cụ đã lưu, đối số `toolName` của Smart Routing và các lệnh gọi API trực tiếp từ bảng điều khiển vẫn giữ tên hiện có.
+
+Hãy kết nối lại các client sau khi đổi cài đặt để chúng tải lại định nghĩa công cụ. Các lệnh gọi đã chuẩn hóa cần thêm một lần đọc danh mục; upstream cá nhân hoặc hiện đại có thể cần thêm các request discovery. Khi tắt đồng bộ schema cơ sở dữ liệu, hãy áp dụng `docs/migrations/0007-tool-name-compatibility.sql` trước khi nâng cấp (hoặc chạy `pnpm db:setup` khi bật đồng bộ).
+
+## Nén kết quả công cụ
+
+MCPHub có thể nén trong suốt các kết quả công cụ dạng văn bản lớn trước khi trả về cho MCP client. Điều này hữu ích khi các công cụ upstream trả về nhật ký lớn, diff, đầu ra tìm kiếm, mảng JSON hoặc các khối văn bản dài mà nếu không sẽ tiêu tốn quá nhiều ngữ cảnh của model.
+
+Nén kết quả công cụ bị tắt theo mặc định. Hãy bật và tinh chỉnh tại **Cài đặt → Nén Kết quả Công cụ**, hoặc cấu hình tại `systemConfig.toolResultCompression`:
+
+```json
+{
+  "systemConfig": {
+    "toolResultCompression": {
+      "enabled": false,
+      "minTokens": 2000,
+      "maxOutputTokens": 1200,
+      "strategy": "auto",
+      "binaryPayloadMaxTokens": 25000,
+      "excludedServers": []
+    }
+  }
+}
+```
+
+| Trường | Kiểu | Mặc định | Mô tả |
+| ----- | ---- | ------- | ----------- |
+| `enabled` | boolean | `false` | Bật nén trong suốt cho các kết quả công cụ thành công. |
+| `minTokens` | number | `2000` | Chỉ nén một khối văn bản khi số token ước tính của nó bằng hoặc vượt ngưỡng này. |
+| `maxOutputTokens` | number | `1200` | Ngân sách token mục tiêu cho mỗi khối văn bản được nén. |
+| `strategy` | `"auto" \| "json" \| "log" \| "search" \| "diff" \| "text"` | `"auto"` | Chiến lược nén. `auto` tự phát hiện các định dạng đầu ra có cấu trúc phổ biến. |
+| `binaryPayloadMaxTokens` | number | `25000` | Khối văn bản chủ yếu gồm dữ liệu nhị phân đã mã hóa (base64 hoặc base64url, kể cả đã ngắt dòng) không bao giờ bị cắt. Đến số token này nó được chuyển qua nguyên vẹn; vượt quá, toàn bộ kết quả bị thay bằng kết quả `isError: true` yêu cầu client đọc dữ liệu theo các phần nhỏ hơn. Các đoạn mã hóa ngắn hơn nằm trong đầu ra thông thường (ví dụ ảnh nội tuyến trong HTML) bị thay bằng `[mcphub:omitted N base64 chars]` và phần còn lại được nén như bình thường. Giới hạn này là toàn cục; hãy dùng `excludedServers` để tắt nén cho một máy chủ. |
+| `excludedServers` | string[] | `[]` | Tên các máy chủ có kết quả công cụ không bao giờ bị nén. |
+
+Nén chỉ áp dụng cho các response công cụ thành công. Response có `isError: true` được trả về nguyên vẹn, các khối nội dung không phải văn bản được giữ nguyên, và mỗi khối văn bản được đánh giá độc lập. Khi MCPHub nén một kết quả, nó chèn đầu một marker như:
+
+```text
+[mcphub:compressed-tool-result strategy=log original_tokens=9000 compressed_tokens=1200 omitted_lines=240]
+```
+
+Payload mã hóa quá lớn sẽ bị từ chối thay vì bị cắt, vì chuỗi base64 bị rút ngắn sẽ giải mã thành tệp hỏng:
+
+```text
+[mcphub:binary-payload-too-large tokens=50235 limit=25000]
+This tool result contains encoded binary data (base64). ...
+```
+
+Nhật ký hoạt động ghi lại đầu ra upstream gốc trước khi nén, để người vận hành có thể xem kết quả đầy đủ trong MCPHub ngay cả khi client nhận nội dung đã nén.
+
+Các công cụ mặc định kế thừa cài đặt toàn cục. Để giữ nguyên toàn bộ response của một công cụ, hãy mở rộng nó tại **Máy chủ → Công cụ** và bật **Bỏ qua nén kết quả**. Trong `mcp_settings.json`, đặt `disableResultCompression: true` trên mục công cụ, ví dụ `"tools": { "get_note": { "enabled": true, "disableResultCompression": true } }` trên máy chủ KeepIT-MCP. Giá trị bị bỏ qua hoặc `false` sẽ kế thừa cài đặt toàn cục.
+
+## Thực hành tốt
+
+### Bảo mật
+
+1. **Dùng biến môi trường** cho dữ liệu nhạy cảm:
+
+   ```json
+   {
+     "env": {
+       "API_KEY": "${API_KEY}",
+       "DATABASE_PASSWORD": "${DB_PASSWORD}"
+     }
+   }
+   ```
+
+{/*
+2. **Limit server permissions**:
+   ```json
+   {
+     "filesystem": {
+       "command": "npx",
+       "args": ["-y", "@modelcontextprotocol/server-filesystem", "/restricted/path"],
+       "env": {
+         "READONLY": "true"
+       }
+     }
+   }
+   ```
+*/}
+
+{/*
+### Performance
+
+1. **Set appropriate timeouts**:
+
+   ```json
+   {
+     "timeout": 30000,
+     "maxRestarts": 3,
+     "restartDelay": 5000
+   }
+   ```
+
+2. **Resource limits**:
+   ```json
+   {
+     "env": {
+       "NODE_OPTIONS": "--max-old-space-size=512",
+       "MEMORY_LIMIT": "512MB"
+     }
+   }
+   ```
+*/}
+
+{/*
+### Monitoring
+
+1. **Enable health checks**:
+
+   ```json
+   {
+     "healthCheck": {
+       "enabled": true,
+       "interval": 30000,
+       "timeout": 5000
+     }
+   }
+   ```
+
+2. **Logging configuration**:
+   ```json
+   {
+     "env": {
+       "LOG_LEVEL": "info",
+       "LOG_FORMAT": "json"
+     }
+   }
+   ```
+*/}
+
+{/*
+## Troubleshooting
+
+### Common Issues
+
+**Server won't start**: Check command and arguments
+
+```bash
+# Test command manually
+uvx mcp-server-fetch
+```
+*/}
+
+{/*
+**Environment variables not found**: Verify `.env` file
+
+```bash
+# Check environment
+printenv | grep API_KEY
+```
+
+**Permission errors**: Check file permissions and paths
+
+```bash
+# Verify executable permissions
+ls -la /path/to/server
+```
+*/}
+
+{/*
+### Debug Configuration
+
+Enable debug mode for detailed logging:
+
+```json
+{
+  "debug": {
+    "enabled": true,
+    "logLevel": "debug",
+    "includeEnv": false,
+    "logStartup": true
+  }
+}
+```
+*/}
+{/*
+### Validation Errors
+
+Common validation errors and solutions:
+
+1. **Missing required fields**: Add `command` and `args`
+2. **Invalid timeout**: Use number, not string
+3. **Environment variable not found**: Check `.env` file
+4. **Command not found**: Verify installation and PATH
+*/}
+
+Hướng dẫn toàn diện này bao quát mọi khía cạnh của việc cấu hình các máy chủ MCP trong MCPHub cho nhiều trường hợp sử dụng và môi trường khác nhau.
+
+### Bộ đệm response của stdio
+
+Đặt `options.maxBufferSize` thành một số nguyên an toàn dương tính bằng byte để cho phép các response stdio lớn hơn:
+
+```json
+{
+  "type": "stdio",
+  "command": "node",
+  "args": ["server.js"],
+  "options": { "maxBufferSize": 268435456 }
+}
+```
+
+Bỏ qua tùy chọn này sẽ giữ mặc định của SDK là 10 MiB (10485760 byte). Giới hạn áp dụng cho bộ đệm đọc chứa thông điệp MCP đã tuần tự hóa, gồm cả phần envelope của nó. Response vượt giới hạn sẽ đóng transport. Nâng giới hạn cho phép dùng nhiều bộ nhớ hơn; hãy chọn một giới hạn hữu hạn phù hợp với máy chủ. Giá trị bằng không, số âm, phân số và giá trị không hữu hạn đều bị từ chối. Tùy chọn này không thay đổi các transport HTTP hay hiệu năng xử lý thông điệp lớn của SDK.
+
+## Cho phép các mạng upstream nội bộ
+
+Quản trị viên có thể duy trì **Dải CIDR upstream cho phép** trong Cài đặt, hoặc đặt `systemConfig.network.allowedCidrs` trong lưu trữ JSON:
+
+```json
+{
+  "systemConfig": {
+    "network": {
+      "allowedCidrs": ["192.168.1.0/24", "fd00:1234::/64"]
+    }
+  }
+}
+```
+
+Danh sách mặc định để trống. Nó cho phép các request upstream MCP (SSE và Streamable HTTP), OpenAPI và upstream OAuth của mọi người dùng tới các địa chỉ trong những dải này. Địa chỉ công khai vẫn truy cập được; các máy chủ do quản trị viên sở hữu giữ nguyên quyền truy cập mạng nội bộ không hạn chế hiện có. Quyền hiển thị và chia sẻ của máy chủ không thay đổi.
+
+Mỗi mục phải là địa chỉ IPv4 hoặc IPv6 kèm độ dài tiền tố (ví dụ `/32` cho một địa chỉ IPv4 hoặc `/128` cho một địa chỉ IPv6). Mọi câu trả lời DNS, mỗi đích chuyển hướng và các câu trả lời DNS tại thời điểm kết nối đều được kiểm tra. Gỡ một dải ảnh hưởng đến các request sau đó, nhưng không đóng các kết nối hiện có hay xóa dữ liệu đã cache. URL metadata OAuth client ẩn danh (CIMD) vẫn chỉ giới hạn ở địa chỉ công khai.
+
+Chỉ quản trị viên mới có thể cập nhật danh sách qua `PUT /api/system-config` với `{"network":{"allowedCidrs":["192.168.1.0/24"]}}`. Gửi mảng rỗng sẽ xóa danh sách. Danh sách không hợp lệ trả về HTTP 400 mà không lưu. Các bản cài đặt dùng cơ sở dữ liệu nên dùng bảng điều khiển hoặc API; trường này được lưu trong bảng cấu hình hệ thống.
+
+Hãy dùng các dải nhỏ nhất cần thiết. Các dải rộng như `0.0.0.0/0` hoặc `::/0` cũng cho phép các đích nội bộ nhạy cảm, gồm loopback và endpoint metadata của đám mây.
+
+### DNS Fake-IP với định tuyến TUN
+
+Tại **Cài đặt → Bảo mật → Ngoại lệ DNS Fake-IP**, quản trị viên có thể chọn một máy chủ, nhập hostname chính xác của nó, thêm hoặc xóa quy tắc và lưu. Bộ chọn máy chủ lưu ID ổn định của máy chủ. Xóa hết các dòng và lưu sẽ xóa các ngoại lệ.
+
+Với các upstream SSE và Streamable HTTP phía sau thiết lập Fake-IP/TUN cục bộ đáng tin cậy, quản trị viên có thể cấp cho một hostname chính xác trên một ID máy chủ ổn định quyền truy cập `198.18.0.0/15`, mà không cho phép dải này trên toàn cục:
+
+```json
+{
+  "systemConfig": {
+    "network": {
+      "fakeIpExceptions": [
+        { "serverId": "existing-server-uuid", "hostname": "mcp.example.com" }
+      ]
+    }
+  }
+}
+```
+
+Hãy dùng `id` của máy chủ hiện có từ `GET /api/servers` (không phải tên hiển thị). Hostname phải là tên DNS ASCII chữ thường, không có scheme, cổng, ký tự đại diện hay dấu chấm cuối; dùng punycode cho tên quốc tế hóa. ID bị thiếu không bao giờ khớp. Ở chế độ cơ sở dữ liệu, hãy dùng `PUT /api/system-config` chỉ dành cho quản trị viên với `{"network":{"fakeIpExceptions":[{"serverId":"existing-server-uuid","hostname":"mcp.example.com"}]}}`. Mảng rỗng sẽ xóa các ngoại lệ. Cập nhật một trong hai danh sách mạng vẫn giữ nguyên danh sách còn lại, kể cả khi đổi CIDR qua Cài đặt.
+
+Ngoại lệ áp dụng cho các request thực hiện qua fetch của transport MCP của máy chủ được nêu tên, gồm cả các request SDK OAuth dùng lại fetch đó. Các câu trả lời DNS ban đầu, mọi đích chuyển hướng và các câu trả lời DNS tại thời điểm socket đều theo cùng một chính sách. Mọi câu trả lời đều phải đạt; địa chỉ loopback, riêng tư và metadata không nhận thêm quyền nào. URL dạng IP literal và các hostname hoặc ID máy chủ không liên quan sẽ không khớp. Chuyển hướng sang hostname khác cần ngoại lệ khớp riêng nếu chúng phân giải ra địa chỉ Fake-IP; các đích công khai vẫn theo chính sách thông thường. Các cho phép CIDR toàn cục hiện có và việc bỏ qua đối với máy chủ do quản trị viên sở hữu vẫn áp dụng, vì vậy hãy dùng máy chủ không thuộc sở hữu của quản trị viên và không dùng cho phép CIDR rộng khi cần ranh giới hẹp hơn này. Gỡ một ngoại lệ ảnh hưởng đến các request và lần tra cứu sau đó, nhưng không chấm dứt các luồng hay kết nối hiện có.
+
+Các kết nối được bảo vệ dùng xác thực DNS trực tiếp ở socket và bỏ qua HTTP/HTTPS proxy đã cấu hình. TUN cấp hệ thống phải chặn và định tuyến các kết nối này, và ánh xạ DNS của nó phải khớp với DNS nhìn thấy bên trong tiến trình/container MCPHub. Chỉ cho phép dải giả lập thôi chưa thiết lập được việc định tuyến. MCPHub tin cậy ánh xạ DNS/TUN cục bộ và không thể xác định đích thực phía sau địa chỉ giả lập; chỉ cấp ngoại lệ cho các endpoint tin cậy và môi trường proxy tin cậy. TLS vẫn dùng hostname gốc. Chính sách này không bật định tuyến qua HTTP proxy tường minh và không thêm ngoại lệ cho các request OpenAPI, các lần fetch discovery/token/registration OAuth riêng, hay URL CIMD ẩn danh; những thứ này giữ nguyên chính sách SSRF hiện có. Do đó các thiết lập OAuth dùng các lần fetch riêng đó vẫn có thể cần kết quả DNS thật cho các endpoint của chúng.
+
+## Khôi phục stdio luôn bật
+
+Nếu một kết nối stdio luôn bật đã được thiết lập bị đóng bất ngờ, MCPHub khởi động lại máy chủ đó ở chế độ nền với exponential backoff và jitter. Nó không phát lại request bị gián đoạn và không thăm dò các máy chủ stdio đang khỏe. Điều này không thử lại các lỗi khởi động ban đầu và không khởi động nền máy chủ bị tắt hoặc theo yêu cầu.
+
+## Snapshot công cụ theo yêu cầu
+
+Với các máy chủ stdio, `startOnDemand: true` giữ tiến trình con ở trạng thái ngủ cho đến khi cần. MCPHub lưu lại lần khám phá công cụ thô thành công gần nhất để khi khởi động lại có thể khôi phục `tools/list` mà không cần khởi động mọi máy chủ theo yêu cầu. Danh sách công cụ rỗng cũng là một snapshot hợp lệ. Lệnh gọi công cụ đầu tiên vẫn kết nối tới upstream và làm mới discovery; các công cụ đã bị gỡ ở upstream không thể thực thi từ snapshot. Các lệnh gọi thất bại kích hoạt việc làm mới discovery mà không phát lại lệnh gọi.
+
+Chế độ tệp lưu snapshot cạnh tệp cài đặt dưới dạng `<settings-path>.capabilities.json`; hãy mount thư mục đó vào bộ lưu trữ bền vững để giữ snapshot khi thay container. Chế độ cơ sở dữ liệu lưu chúng trong bảng `capability_snapshots`. Snapshot nằm ngoài các bản xuất cài đặt và không chứa cấu hình khởi chạy hay thông tin xác thực. Bản thân định nghĩa công cụ có thể chứa metadata upstream riêng tư, nên hãy bảo vệ nơi lưu snapshot như các dữ liệu runtime khác.
+
+API danh sách máy chủ và chi tiết máy chủ cung cấp `capabilityCache.state` (`fresh`, `stale` hoặc `missing`) và `capabilityCache.capturedAt` khi có. Ở đây `fresh` nghĩa là lần khám phá gần nhất khớp cấu hình, không đảm bảo là trạng thái upstream hiện tại. Thay đổi cấu hình khởi chạy, môi trường tiến trình con hiệu lực và liên kết thông tin xác thực cá nhân sẽ vô hiệu hóa snapshot. `HOSTNAME` kế thừa, vốn bị container runtime đổi ở mỗi lần tạo lại, bị bỏ qua trừ khi máy chủ đặt `env.HOSTNAME` hoặc tham chiếu `${HOSTNAME}` / `$HOSTNAME` trong cấu hình khởi chạy. Ghi đè công cụ và quyền theo máy chủ/nhóm được áp dụng lại khi liệt kê; chúng không bao giờ bị đóng băng vào snapshot. Snapshot cá nhân được cách ly theo người dùng đã xác thực, và việc liệt kê vẫn yêu cầu liên kết hợp lệ và quyền truy cập máy chủ hiện tại.
+
+Snapshot bị thiếu hoặc không tương thích vẫn dùng discovery trực tiếp (khởi động mồi cho máy chủ stdio dùng chung, lần dùng đã xác thực đầu tiên cho máy chủ cá nhân). Không có lịch làm mới nền trên toàn bộ hệ thống. Cấu hình không đổi không thể phát hiện việc cập nhật gói upstream hay thay đổi quyền bên ngoài cho đến lần kết nối trực tiếp kế tiếp. Prompt và tài nguyên không được lưu ở giai đoạn này; các request prompt/tài nguyên cá nhân vẫn kết nối trực tiếp.
+
+## Chính sách phân quyền công cụ
+
+Người vận hành có thể cấu hình `systemConfig.toolPolicies` ở chế độ tệp hoặc gửi `toolPolicies` tới endpoint `PUT /api/system-config` chỉ dành cho quản trị viên ở cả hai chế độ lưu trữ. Mảng bị bỏ qua hoặc rỗng sẽ giữ nguyên quyền truy cập hiện có. Quản trị viên cũng có thể quản lý quy tắc tại **Cài đặt → Chính sách truy cập công cụ**: thêm, sửa hoặc xóa quy tắc rồi lưu bộ chính sách. Selector để trống khớp mọi giá trị. Lưu một bộ rỗng sẽ gỡ các hạn chế chính sách trong khi vẫn giữ các quyền hiện có. Ở Database Mode với `MCPHUB_SETTINGS_SYNC`, `systemConfig.toolPolicies` được khai báo sẽ thay thế các quy tắc đã lưu mỗi lần khởi động; xem [chính sách công cụ khai báo](/vi/configuration/database-configuration#chính-sách-công-cụ-khai-báo).
+
+```json
+{
+  "systemConfig": {
+    "toolPolicies": [
+      {
+        "id": "agent-read",
+        "effect": "allow",
+        "keyId": "USER_KEY_ID",
+        "groupId": "GROUP_ID",
+        "serverId": "SERVER_ID",
+        "tool": "read_document"
+      },
+      {
+        "id": "block-delete",
+        "effect": "deny",
+        "tool": "delete_document"
+      }
+    ]
+  }
+}
+```
+
+Mỗi quy tắc có một `id` duy nhất, một `effect` (`allow` hoặc `deny`) và các selector khớp chính xác tùy chọn `username`, `keyId`, `groupId`, `serverId` và `tool`. Selector bị bỏ qua không có ràng buộc. `tool` là tên upstream gốc, trước tiền tố máy chủ, alias nhóm hay phép chiếu `preserveToolNames`. ID khóa và nhóm là các ID hiện có của chúng; quản trị viên có thể lấy `data.config.id` ổn định của máy chủ từ `GET /api/servers/:name`. Các mục trong tệp không có ID nhận một ID legacy xác định, được lưu ở lần ghi DAO kế tiếp và giữ nguyên khi máy chủ được đổi tên. Máy chủ mới nhận ID mới; các cập nhật thông thường không thể thay thế ID. Đồng bộ cơ sở dữ liệu khai báo khớp theo tên và tách biệt với việc đổi tên DAO thông thường: khi dùng chính sách, hãy ghim `data.config.id` hiện có làm `id` trong từng mục tệp máy chủ và giữ nó qua các lần đổi tên. Nếu không ghim ID, khai báo được đổi tên sẽ tạo danh tính mới và các quy tắc deny cũ không còn khớp. Xem [cấu hình cơ sở dữ liệu khai báo](/vi/configuration/database-configuration).
+
+Selector username và key xác lập phạm vi đối tượng **trước khi** khớp route hoặc công cụ. Với đối tượng đó, bất kỳ deny nào khớp hoàn toàn đều thắng. Nếu có bất kỳ quy tắc allow nào áp dụng cho đối tượng, ít nhất một quy tắc phải khớp hoàn toàn route/máy chủ/công cụ được yêu cầu; nếu không lệnh gọi bị từ chối. Nhiều allow tạo thành hợp. Khi không có allow áp dụng hay deny khớp, quyền truy cập hiện có được giữ nguyên. Chính sách luôn giao với quyền hiển thị, phạm vi khóa, quyền truy cập nhóm, trạng thái bật và lựa chọn capability, kể cả với user key do quản trị viên sở hữu.
+
+`groupId` chọn nhóm endpoint đã được phân giải trên các route thông thường và `$smart/<group>`. Các route máy chủ trực tiếp, toàn cục và `$smart` trần không có ngữ cảnh nhóm. Do đó allow chỉ theo nhóm không thể bị vượt qua thông qua endpoint trực tiếp/toàn cục. Hãy thêm một allow không có `groupId` để cho phép các máy chủ/công cụ đã chọn qua các route đó.
+
+Discovery và thực thi dùng chung bộ đánh giá chính sách. Smart Routing giới hạn các ứng viên đủ điều kiện trước khi xếp hạng vector/top-k, và việc thực thi kiểm tra lại đích đã được phân giải. Lệnh gọi bị từ chối không lấy thông tin xác thực cá nhân và không gọi upstream. User key được phép giữ danh tính OAuth cá nhân và việc làm mới token của chủ sở hữu. Lỗi cấu hình chính sách sẽ từ chối an toàn. Xác thực IdP bên ngoài và ánh xạ claim nằm ngoài mô hình chính sách này.
+
+Bản ghi hoạt động có đối tượng `policy` gồm `decision`, `reason`, và tùy chọn `policyId`, `serverId` và `groupId`, cùng danh tính bên gọi/khóa và máy chủ/công cụ. Các bản triển khai ở chế độ tệp ghi quyết định vào nhật ký ứng dụng; lịch sử hoạt động bền vững yêu cầu chế độ cơ sở dữ liệu. Payload thông tin xác thực cá nhân vẫn bị bỏ khỏi bản ghi hoạt động, và metadata kiểm toán chính sách không bao giờ chứa giá trị thông tin xác thực.
+
+Với các endpoint máy chủ cá nhân trực tiếp có chính sách đang hoạt động, hãy liệt kê công cụ trước các lệnh gọi có thể được hiểu là tên thô, tên có tiền tố hoặc tên wrapper của gateway. Cho đến khi discovery giải quyết được sự mơ hồ đó, mọi đích có thể đều phải được phép; nếu không lệnh gọi bị từ chối trước khi phân giải thông tin xác thực.
+
+Trình chỉnh sửa cảnh báo về các ID không có trong danh sách máy chủ, khóa hoặc nhóm đã tải. Khi khởi động cũng kiểm tra các tham chiếu sau khi đồng bộ cơ sở dữ liệu và ghi nhật ký cảnh báo. Cảnh báo không chặn việc lưu, nên có thể cấu hình trước các tài nguyên. Deny mồ côi không mang lại bảo vệ nào; allow tham chiếu máy chủ hoặc nhóm không tồn tại có thể chặn các đối tượng áp dụng của nó, trong khi selector khóa không tồn tại thường không khớp đối tượng nào. Các kiểm tra này không thể xác định liệu một quy tắc có ID hợp lệ có khớp với request thực tế hay không; tên công cụ và username không được kiểm tra.
+
+
+Quản trị viên có thể tùy chỉnh tên bảng điều khiển tại **Cài đặt → Cài đặt Hệ thống → Tên bảng điều khiển**, hoặc đặt `systemConfig.dashboardName` trong `mcp_settings.json` (ví dụ `"dashboardName": "Team MCP"`). Tên xuất hiện ở thanh bên, header, trang đăng nhập và tab trình duyệt. Tên được cắt khoảng trắng và giới hạn 100 ký tự. Lưu giá trị rỗng để khôi phục thương hiệu mặc định. Cài đặt này được lưu bền vững ở cả chế độ lưu trữ tệp và cơ sở dữ liệu.

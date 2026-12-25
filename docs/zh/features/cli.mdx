@@ -15,6 +15,17 @@ mcphub                            # 旧行为：启动服务器（不变）
 
 CLI 与服务器共用同一个 npm 包，无需额外安装。
 
+## 批量加密历史服务凭据
+
+先升级所有读取端，停止写入并备份数据。设置与服务端一致的持久密钥 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`（32 字节随机值的 Base64 编码）。选择普通配置文件或通过 `DB_URL` 指定的 PostgreSQL 数据库。命令直接访问存储，无需登录。
+
+```bash
+mcphub encrypt-secrets --file ./mcp_settings.json --dry-run
+mcphub encrypt-secrets --database --dry-run --json
+```
+
+预演会校验已有密文，统计服务 `env`、`headers` 和 OAuth 敏感字段中的明文数量。去掉 `--dry-run` 后执行原子文件替换或单次数据库事务。已有密文保持不变，重复执行应显示零项。请妥善保留密钥。
+
 ## 登录
 
 ```bash
@@ -90,6 +101,8 @@ mcphub groups remove dev
 ```
 
 `<group>` 可填 UUID 或人类可读名称，CLI 会先列表再解析成 id。
+
+使用 `--json` 时，`servers remove`、`servers toggle`、`servers reload`、`servers reinstall`、`groups remove`、`groups add-server` 和 `groups remove-server` 会在操作成功后输出完整的 API 响应。例如，`mcphub servers reload fetch --json | jq -r '.message'` 会打印MCPHub 返回的确认消息。分组命令不会输出查找分组时的中间结果。
 
 ### `keys`
 

@@ -18,7 +18,7 @@ Updates various parts of the system configuration. You only need to provide the 
 
 - **Endpoint**: `/api/system-config`
 - **Method**: `PUT`
-- **Body**: A JSON object containing one or more of the following top-level keys: `routing`, `install`, `smartRouting`, `toolResultCompression`, `mcpRouter`.
+- **Body**: A JSON object containing one or more of the following top-level keys: `routing`, `install`, `smartRouting`, `toolResultCompression`.
 
 #### Routing Configuration (`routing`)
 
@@ -61,13 +61,6 @@ When provided, `enabled` must be a boolean and the provider, project, location, 
 - `excludedServers` (string[]): Server names whose results are never compressed. Default: `[]`.
 
 Compression applies only to successful tool responses. `isError: true` responses and non-text content blocks are returned unchanged. Activity logging records the original upstream output before compression.
-
-#### MCP Router Configuration (`mcpRouter`)
-
-- `apiKey` (string): The API key for the MCP Router service.
-- `referer` (string): The referer header to use for MCP Router requests.
-- `title` (string): The title to display for this instance on MCP Router.
-- `baseUrl` (string): The base URL for the MCP Router API.
 
 - **Request Example**:
   ```json

@@ -7,6 +7,7 @@ import MarketCategories from '@/components/MarketCategories';
 import MarketServerCard from '@/components/MarketServerCard';
 import ServerForm from '@/components/ServerForm';
 import Pagination from '@/components/ui/Pagination';
+import { Select } from '@/components/ui/Select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -180,9 +181,9 @@ function HostedMarketDetail({ entry }: { entry: string }) {
   const parameters = Object.entries(data.arguments ?? {});
   const tabs = [
     { id: 'overview', label: t('registry.overview'), count: 0 },
-    { id: 'tools', label: t('cloud.tools'), count: data.tools?.length ?? 0 },
+    { id: 'tools', label: t('registry.tools'), count: data.tools?.length ?? 0 },
     ...(parameters.length
-      ? [{ id: 'parameters', label: t('cloud.parameters'), count: parameters.length } as const]
+      ? [{ id: 'parameters', label: t('registry.parameters'), count: parameters.length } as const]
       : []),
   ] as const;
   const methods = Object.entries(installations ?? {}).flatMap(([method, value]) => {
@@ -387,7 +388,7 @@ function HostedMarketDetail({ entry }: { entry: string }) {
             )}
             {tool.inputSchema && (
               <>
-                <h3 className="mt-3 text-sm font-medium">{t('cloud.parameters')}</h3>
+                <h3 className="mt-3 text-sm font-medium">{t('registry.parameters')}</h3>
                 <pre className="hub-mono mt-2 overflow-x-auto text-sm">
                   {JSON.stringify(tool.inputSchema, null, 2)}
                 </pre>
@@ -626,16 +627,17 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
           />
           <label className="flex items-center gap-2 whitespace-nowrap">
             {t('server.type')}
-            <select
-              className="hub-input"
+            <Select
               value={transport}
-              onChange={(event) => update('transport', event.target.value)}
-            >
-              <option value="">{t('common.all')}</option>
-              <option value="stdio">STDIO</option>
-              <option value="http">HTTP</option>
-              <option value="sse">SSE</option>
-            </select>
+              onChange={(nextValue) => update('transport', nextValue)}
+              mutedWhenEmpty
+              options={[
+                { value: '', label: t('common.all') },
+                { value: 'stdio', label: 'STDIO' },
+                { value: 'http', label: 'HTTP' },
+                { value: 'sse', label: 'SSE' },
+              ]}
+            />
           </label>
         </div>
         <div className="min-w-0">
@@ -670,17 +672,16 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
                   <label className="col-start-2 row-start-1 flex items-center justify-self-end gap-2 whitespace-nowrap xl:col-start-3">
                     {t('registry.perPage')}
                     <span className="w-[70px]">
-                      <select
-                        className="hub-input"
-                        value={pageSize}
-                        onChange={(event) => update('pageSize', event.target.value)}
-                      >
-                        {MARKET_PAGE_SIZE_OPTIONS.map((size) => (
-                          <option key={size} value={size}>
-                            {size}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        className="w-full"
+                        size="sm"
+                        value={String(pageSize)}
+                        onChange={(nextValue) => update('pageSize', nextValue)}
+                        options={MARKET_PAGE_SIZE_OPTIONS.map((size) => ({
+                          value: String(size),
+                          label: String(size),
+                        }))}
+                      />
                     </span>
                   </label>
                 </div>

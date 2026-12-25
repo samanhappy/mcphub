@@ -6,9 +6,11 @@ import { Server } from '@/types';
 import ServerCard from '@/components/ServerCard';
 import AddServerForm from '@/components/AddServerForm';
 import EditServerForm from '@/components/EditServerForm';
+import type { ServerFormTab } from '@/utils/serverFormUi';
 import McpbUploadForm from '@/components/McpbUploadForm';
 import JSONImportForm from '@/components/JSONImportForm';
 import Pagination from '@/components/ui/Pagination';
+import { Select } from '@/components/ui/Select';
 import { useServerData } from '@/hooks/useServerData';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { useToolBaselines } from '@/hooks/useNewTools';
@@ -65,6 +67,7 @@ const ServersPage: React.FC = () => {
   );
 
   const [editingServer, setEditingServer] = useState<Server | null>(null);
+  const [editingInitialTab, setEditingInitialTab] = useState<ServerFormTab | undefined>(undefined);
   const [duplicateServer, setDuplicateServer] = useState<Server | null>(null);
   const [duplicatingServer, setDuplicatingServer] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -143,13 +146,16 @@ const ServersPage: React.FC = () => {
   // sharing one counter would let a click in one flow discard the other's
   // in-flight response.
   const editRequestId = useRef(0); // bumped on every accepted click
-  const handleEditClick = async (server: Server) => {
+  const handleEditClick = async (server: Server, initialTab?: ServerFormTab) => {
     const requestId = ++editRequestId.current;
     const fullServerData = await handleServerEdit(server);
     // Drop a stale response: a newer click superseded this request, so
     // committing it would open the modal for the wrong server.
     if (requestId !== editRequestId.current) return;
-    if (fullServerData) setEditingServer(fullServerData);
+    if (fullServerData) {
+      setEditingInitialTab(initialTab);
+      setEditingServer(fullServerData);
+    }
   };
 
   // Duplicate pre-fills the add form, so it needs the same full stored
@@ -210,7 +216,7 @@ const ServersPage: React.FC = () => {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-end justify-between gap-4 mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="hub-h1">{t('pages.servers.title')}</h1>
           <p className="hub-sub">
@@ -225,7 +231,7 @@ const ServersPage: React.FC = () => {
             {t('common.inactive') || 'issues'}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="hub-btn" onClick={() => navigate('/market')}>
             <Plus size={13} /> {t('nav.market')}
           </button>
@@ -279,7 +285,7 @@ const ServersPage: React.FC = () => {
       {/* Toolbar */}
       <div className="flex items-center gap-2 mb-4 flex-wrap">
         <div
-          className="hub-card flex items-center"
+          className="hub-card flex flex-wrap items-center"
           style={{ padding: 2, borderRadius: 7, background: 'var(--hub-surface)' }}
         >
           {(
@@ -314,25 +320,21 @@ const ServersPage: React.FC = () => {
         </div>
 
         {allTagOptions.length > 0 && (
-          <select
+          <Select
             value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
+            onChange={(nextValue) => setTagFilter(nextValue)}
             aria-label={t('server.tagFilter')}
-            className="hub-card px-2 text-[12px] outline-none"
-            style={{
-              height: 30,
-              maxWidth: 200,
-              background: 'var(--hub-surface)',
-              color: tagFilter ? 'var(--hub-ink)' : 'var(--hub-ink-3)',
-            }}
-          >
-            <option value="">{t('server.allTags')}</option>
-            {tagOptions.map(({ value, label, count }) => (
-              <option key={value} value={value}>
-                {label} ({count})
-              </option>
-            ))}
-          </select>
+            size="sm"
+            mutedWhenEmpty
+            style={{ maxWidth: 200 }}
+            options={[
+              { value: '', label: t('server.allTags') },
+              ...tagOptions.map(({ value, label, count }) => ({
+                value,
+                label: `${label} (${count})`,
+              })),
+            ]}
+          />
         )}
 
         <div
@@ -373,7 +375,7 @@ const ServersPage: React.FC = () => {
         </div>
       ) : (
         <>
-          <div className="flex flex-col">
+          <div className="@container flex flex-col">
             {visibleServers.map((server) => (
               <ServerCard
                 key={server.name}
@@ -393,7 +395,7 @@ const ServersPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex items-center mt-4 text-[12px]" style={{ color: 'var(--hub-ink-3)' }}>
+          <div className="flex flex-col items-center gap-2 mt-4 text-[12px] sm:flex-row" style={{ color: 'var(--hub-ink-3)' }}>
             <div className="flex-[2]">
               {t('common.showing', {
                 start: (clientPagination.page - 1) * clientPagination.limit + 1,
@@ -413,19 +415,20 @@ const ServersPage: React.FC = () => {
             </div>
             <div className="flex-[2] flex items-center justify-end gap-2">
               <label htmlFor="perPage">{t('common.itemsPerPage')}:</label>
-              <select
+              <Select
                 id="perPage"
-                value={serversPerPage}
-                onChange={(e) => setServersPerPage(Number(e.target.value))}
+                value={String(serversPerPage)}
+                onChange={(nextValue) => setServersPerPage(Number(nextValue))}
                 disabled={isLoading}
-                className="hub-input"
-                style={{ height: 26, width: 70, padding: '0 6px', fontSize: 12 }}
-              >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-              </select>
+                size="sm"
+                style={{ width: 70 }}
+                options={[
+                  { value: '5', label: '5' },
+                  { value: '10', label: '10' },
+                  { value: '20', label: '20' },
+                  { value: '50', label: '50' },
+                ]}
+              />
             </div>
           </div>
         </>
@@ -434,11 +437,16 @@ const ServersPage: React.FC = () => {
       {editingServer && (
         <EditServerForm
           server={editingServer}
+          initialTab={editingInitialTab}
           onEdit={() => {
             setEditingServer(null);
+            setEditingInitialTab(undefined);
             triggerRefresh();
           }}
-          onCancel={() => setEditingServer(null)}
+          onCancel={() => {
+            setEditingServer(null);
+            setEditingInitialTab(undefined);
+          }}
         />
       )}
       {showMcpbUpload && (

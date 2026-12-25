@@ -62,6 +62,14 @@ describe('parseResourceTarget', () => {
     const oldBase = process.env.BASE_PATH;
     process.env.BASE_PATH = '/hub';
     try {
+      expect(parseResourceTarget('https://mcphub.example.com/hub')).toMatchObject({
+        kind: 'all',
+        path: '/hub',
+      });
+      expect(parseResourceTarget('https://mcphub.example.com/hub/mcp')).toMatchObject({
+        kind: 'all',
+        path: '/hub/mcp',
+      });
       expect(parseResourceTarget('https://mcphub.example.com/hub/mcp/ms365')).toMatchObject({
         kind: 'target',
         name: 'ms365',

@@ -41,6 +41,7 @@ const adminToken = 'admin-user-key';
 const aliceToken = 'alice-user-key';
 const bobToken = 'bob-user-key';
 const carolToken = 'carol-user-key';
+const serverScopedToken = 'server-scoped-key';
 
 const testUsers: Record<
   string,
@@ -226,6 +227,15 @@ const resetSettingsFile = () => {
           accessType: 'all',
         },
         {
+          id: 'server-scoped',
+          name: 'server-scoped',
+          token: serverScopedToken,
+          kind: 'system',
+          enabled: true,
+          accessType: 'servers',
+          allowedServers: ['missing-server'],
+        },
+        {
           id: 'admin-key',
           name: 'admin-key',
           token: adminToken,
@@ -340,7 +350,7 @@ it('gates non-admin Skill import and discovery behind install.allowUserSkillImpo
     name: 'alice-skill',
     owner: 'alice',
     visibility: 'private',
-    enabled: false,
+    enabled: true,
     global: false,
     groupIds: [],
   });
@@ -599,6 +609,18 @@ it('grants group publications to authorized callers regardless of Skill visibili
   expect((await rpcModern('skills/list', {}, '/mcp', systemToken).expect(200)).body.result.skills).toHaveLength(1);
   expect((await rpcModern('skills/list', {}, '/mcp', adminToken).expect(200)).body.result.skills).toHaveLength(1);
   expect((await rpcModern('skills/list', {}, '/mcp', bobToken).expect(200)).body.result.skills).toEqual([]);
+  const systemSmartTools = await legacyToolsCall('/mcp/$smart', systemToken, 'tools/list');
+  expect(systemSmartTools.result.tools.map((t: { name: string }) => t.name)).toContain(
+    'mcphub_list_skills',
+  );
+  const bobSmartTools = await legacyToolsCall('/mcp/$smart', bobToken, 'tools/list');
+  expect(bobSmartTools.result.tools.map((t: { name: string }) => t.name)).not.toContain(
+    'mcphub_list_skills',
+  );
+  const serverScopedTools = await legacyToolsCall('/mcp', serverScopedToken, 'tools/list');
+  expect(serverScopedTools.result.tools.map((t: { name: string }) => t.name)).not.toContain(
+    'mcphub_list_skills',
+  );
 });
 
 it('migrates existing Skills without owner/visibility as admin-owned private while keeping publication', async () => {

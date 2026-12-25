@@ -10,6 +10,7 @@ import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../type
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
+import { bindServerLogContext, withServerLogContext } from '../utils/serverLogContext.js';
 import { setLongTimeout } from '../utils/longTimeout.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
@@ -162,16 +163,19 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     }
 
     const idleMs = serverInfo.config.idleTimeoutMs ?? 300_000; // default 5 minutes
-    setLongTimeout(
-      () => {
-        if (serverInfo.status === 'connected') {
-          shutdownOnDemandServer(serverInfo);
-        }
-      },
-      idleMs,
-      (timer) => {
-        serverInfo.idleTimeoutId = timer;
-      },
+    // Scheduled as a call ends, but fires when that call's tool is long done.
+    withServerLogContext(serverInfo.name, () =>
+      setLongTimeout(
+        () => {
+          if (serverInfo.status === 'connected') {
+            shutdownOnDemandServer(serverInfo);
+          }
+        },
+        idleMs,
+        (timer) => {
+          serverInfo.idleTimeoutId = timer;
+        },
+      ),
     );
   };
 
@@ -202,7 +206,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     client: { close?: () => unknown } | undefined,
     transport: { close?: () => unknown; pid?: unknown } | undefined,
   ): void => {
-    const pid = typeof transport?.pid === 'number' ? transport.pid : null;
+    // Closing a wrapper can orphan its children before tree termination runs.
+    const { pid, captured } = captureStdioTreeSafely(name, () => transport?.pid);
     try {
       client?.close?.();
     } catch {
@@ -213,7 +218,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     } catch {
       logger.warn('Error closing superseded transport');
     }
-    if (pid) killStdioProcessTree(name, pid);
+    if (pid) killStdioProcessTree(name, pid, captured);
   };
 
   /**
@@ -246,7 +251,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     let spawnClient: { close?: () => unknown } | undefined;
     let spawnTransport: { close?: () => unknown; pid?: unknown } | undefined;
 
-    const spawnPromise = (async () => {
+    // Bound to the server: the first caller may be running for another one.
+    const spawnPromise = bindServerLogContext(serverInfo.name, async () => {
       // Load the config fresh from the DAO for the expanded transport config and
       // to read the server name. See #1029.
       const rawConfig = await getServerDao().findById(serverInfo.name);

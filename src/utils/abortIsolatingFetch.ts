@@ -23,6 +23,11 @@ export const createAbortIsolatingFetch = (baseFetch: FetchLike): FetchLike => {
     const controller = new AbortController();
     const onAbort = () => controller.abort(parentSignal.reason);
     parentSignal.addEventListener('abort', onAbort, { once: true });
+    // Adding a listener does not fire it when the parent is already aborted,
+    // so a request started after close() would otherwise go out uncancelled.
+    if (parentSignal.aborted) {
+      controller.abort(parentSignal.reason);
+    }
     try {
       return await baseFetch(url, { ...init, signal: controller.signal });
     } finally {

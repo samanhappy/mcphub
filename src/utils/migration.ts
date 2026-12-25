@@ -5,6 +5,8 @@ import {
   readStoredToolsTags,
 } from './serverConfigPersistence.js';
 import {
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
 } from './serverSecretEncryption.js';
@@ -191,6 +193,13 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       for (const group of settings.userGroups) {
         const name = typeof group.name === 'string' ? group.name.trim() : '';
         if (!name) continue;
+        // Startup sync creates declared groups in its own transaction. Seed only those that
+        // exported membership rows point at by ID, so a failed sync leaves none behind.
+        if (
+          !seedServersAndGroups &&
+          !settings.userGroupMemberships?.some((membership) => membership.groupId === group.id)
+        )
+          continue;
         const existingByName = await userGroupRepo.findByName(name);
         if (existingByName) {
           migratedGroupIdByOldId.set(group.id, existingByName.id);
@@ -302,7 +311,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             prompts: config.prompts,
             resources: config.resources,
             options: Object.keys(options).length > 0 ? options : config.options,
-            oauth: config.oauth,
+            oauth: encryptServerOAuth(decryptServerOAuth(config.oauth)),
             openapi: config.openapi,
             graphql: config.graphql,
             passthroughHeaders: config.passthroughHeaders,
@@ -329,6 +338,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: group.description,
             instructions: group.instructions,
             skillsDelivery: group.skillsDelivery,
+            pluginName: group.pluginName,
             servers: Array.isArray(group.servers) ? group.servers : [],
             owner: group.owner,
             visibility: group.visibility,
@@ -348,14 +358,14 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       const systemConfig = {
         dashboardName: settings.systemConfig.dashboardName,
         normalizeToolNames: settings.systemConfig.normalizeToolNames,
-        toolPolicies: settings.systemConfig.toolPolicies,
+        // With settings sync, syncSettingsToDatabase validates and writes toolPolicies
+        ...(seedServersAndGroups ? { toolPolicies: settings.systemConfig.toolPolicies } : {}),
         network: settings.systemConfig.network || {},
         // the legacy bearerAuthKey is migrated to a hashed bearer key below
         routing: { ...settings.systemConfig.routing, bearerAuthKey: '' },
         install: settings.systemConfig.install || {},
         smartRouting: settings.systemConfig.smartRouting || {},
         toolResultCompression: settings.systemConfig.toolResultCompression || {},
-        mcpRouter: settings.systemConfig.mcpRouter || {},
         nameSeparator: settings.systemConfig.nameSeparator,
         oauth: settings.systemConfig.oauth || {},
         oauthServer: settings.systemConfig.oauthServer || {},

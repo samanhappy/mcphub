@@ -94215,6 +94215,2069 @@
     "is_official": true,
     "is_archived": false
   },
+  "alphaosint": {
+    "name": "alphaosint",
+    "display_name": "AlphaOSINT MCP Servers",
+    "description": "Hosted MCP tools on Apify for YouTube transcripts, Google Jobs, Google Flights, Google Scholar and Google AI Overview results, each returned as structured JSON. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and sign in to Apify via OAuth (or send an Authorization: Bearer header with your Apify API token). Unofficial tools that collect public Google and YouTube pages; not Google products. Billed per use on your own Apify account; the free plan's monthly credit covers light use. Apify's endpoint collects tool-call telemetry by default; add telemetry-enabled=false to the URL to opt out.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/johnisanerd/alphaosint-mcp-servers"
+    },
+    "homepage": "https://alphaosint.com/mcp/",
+    "author": {
+      "name": "AlphaOSINT",
+      "url": "https://alphaosint.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Knowledge Base"
+    ],
+    "tags": [
+      "youtube-transcripts",
+      "google-jobs",
+      "google-flights",
+      "google-scholar",
+      "ai-overview",
+      "apify",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.apify.com/?tools=johnvc/YoutubeTranscripts,johnvc/Google-Jobs-Scraper,johnvc/Google-Flights-Data-Scraper-Flight-and-Price-Search,johnvc/google-scholar-api,johnvc/Google-AI-Overview-API",
+        "description": "Select Streamable HTTP and sign in to Apify via OAuth, or add an Authorization: Bearer header with your Apify API token. Remove tools from the tools= list to load fewer.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Summarize a video",
+        "description": "Fetch a YouTube transcript and summarize it.",
+        "prompt": "Get the transcript of this YouTube video and summarize it in five bullet points: <video URL>"
+      },
+      {
+        "title": "Find jobs",
+        "description": "Search Google Jobs for a role and city.",
+        "prompt": "Find data engineer jobs in Austin posted this week and list company, salary if shown, and apply link."
+      }
+    ],
+    "tools": [],
+    "is_official": false,
+    "is_archived": false
+  },
+  "getyoutubetranscript": {
+    "name": "getyoutubetranscript",
+    "display_name": "GetYouTubeTranscript",
+    "description": "Remote MCP server for YouTube data: video transcripts in any available language, YouTube search, channel videos and about pages, playlists, comments and video details. AI transcripts from audio for videos that have no captions. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and sign in via OAuth, or send an Authorization: Bearer header with an API key from the dashboard. Uses credits on your GetYouTubeTranscript account; new accounts start with free credits.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/tubeagentkit/youtube-mcp"
+    },
+    "homepage": "https://getyoutubetranscript.com/youtube-mcp-server",
+    "author": {
+      "name": "GetYouTubeTranscript",
+      "url": "https://getyoutubetranscript.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Knowledge Base"
+    ],
+    "tags": [
+      "youtube",
+      "youtube-transcripts",
+      "transcripts",
+      "captions",
+      "youtube-search",
+      "playlists",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://getyoutubetranscript.com/api/mcp",
+        "description": "Select Streamable HTTP and sign in via OAuth, or add an Authorization: Bearer header with your GetYouTubeTranscript API key.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Summarize a video",
+        "description": "Fetch a YouTube transcript and summarize it.",
+        "prompt": "Get the transcript of this YouTube video and summarize it in five bullet points: <video URL>"
+      },
+      {
+        "title": "Research a channel",
+        "description": "List a channel's latest uploads and read them.",
+        "prompt": "List the 5 latest videos from <channel URL> and give me one line on what each one covers, based on the transcripts."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "faxforagents": {
+    "name": "faxforagents",
+    "display_name": "Fax for Agents",
+    "description": "Official MCP server for Fax for Agents, a fax API for AI agents. Send and receive faxes: prepare a document, get an exact quote, send it after a person approves it and read the delivery receipt. Test API keys (ffa_test_) are free and send nothing. In MCPHub, add it as Streamable HTTP with https://mcp.faxforagents.com/mcp/ and sign in with OAuth, or run it locally with npx.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/faxforagents/mcp"
+    },
+    "homepage": "https://faxforagents.com/mcp/",
+    "author": {
+      "name": "Fax for Agents",
+      "url": "https://faxforagents.com"
+    },
+    "license": "MIT",
+    "categories": [
+      "Messaging",
+      "Professional Apps"
+    ],
+    "tags": [
+      "fax",
+      "documents",
+      "oauth",
+      "communication"
+    ],
+    "arguments": {
+      "FAXFORAGENTS_API_KEY": {
+        "description": "Your Fax for Agents API key. A test key starts with ffa_test_ and is free.",
+        "required": true
+      }
+    },
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.faxforagents.com/mcp/?auth=required",
+        "description": "Hosted server over Streamable HTTP. Sign in with OAuth, or send Authorization: Bearer with your API key to https://mcp.faxforagents.com/mcp/.",
+        "recommended": true
+      },
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "faxforagents-mcp"
+        ],
+        "env": {
+          "FAXFORAGENTS_API_KEY": "${FAXFORAGENTS_API_KEY}"
+        },
+        "description": "Run the server locally with npx. Node 20 or later."
+      }
+    },
+    "examples": [
+      {
+        "title": "Quote a fax in test mode",
+        "description": "Prepare a one page document and quote it to the sandbox number without sending.",
+        "prompt": "Turn \"# Purchase order 4411. Please confirm by return fax.\" into a fax document and quote it to +15550000001. Tell me the page count and the live price. Do not send it."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "bitpont": {
+    "name": "bitpont",
+    "display_name": "Bitpont MCP",
+    "description": "Check token contracts by network, find swap pairs and inspect bridge requirements. Public discovery needs no API key or wallet. Review each action because the dispatcher also supports operations that can change state.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/bitpont/mcp-server"
+    },
+    "homepage": "https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/",
+    "author": {
+      "name": "Bitpont",
+      "url": "https://www.bitpont.com/"
+    },
+    "license": "Proprietary",
+    "categories": [
+      "Finance"
+    ],
+    "tags": [
+      "defi",
+      "token-identity",
+      "swaps",
+      "bridges"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://www.bitpont.com/api/v1/mcp",
+        "description": "Select Streamable HTTP. Leave headers empty for public discovery. Keep individual tool approvals enabled.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check bridge quote inputs",
+        "description": "Inspect the required fields without requesting a quote.",
+        "prompt": "Use bitpont_searchTools with query bridgeQuote. Inspect bitpont_bridgeQuote with bitpont_getTool. Report its scope and required fields, then stop. Do not call bitpont_callTool."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "transcriptfetch": {
+    "name": "transcriptfetch",
+    "display_name": "TranscriptFetch",
+    "description": "Remote MCP server for video transcripts: YouTube, TikTok and Instagram videos with timestamps, plus YouTube video and channel search, channel uploads, channel playlists and playlist videos. When a video has no captions, it transcribes the audio. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and sign in via OAuth, or send an Authorization: Bearer header with an API key from the TranscriptFetch dashboard. Uses credits on your TranscriptFetch account; 1 credit per successful response, failed requests are free, and new accounts get 50 free credits with no card.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/TranscriptFetch/youtube-tiktok-instagram-transcript-mcp"
+    },
+    "homepage": "https://transcriptfetch.com/docs/mcp",
+    "author": {
+      "name": "TranscriptFetch",
+      "url": "https://transcriptfetch.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Knowledge Base"
+    ],
+    "tags": [
+      "youtube",
+      "tiktok",
+      "instagram",
+      "transcripts",
+      "captions",
+      "youtube-search",
+      "playlists",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://transcriptfetch.com/mcp",
+        "description": "Select Streamable HTTP and sign in via OAuth, or add an Authorization: Bearer header with your TranscriptFetch API key.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Summarize a video",
+        "description": "Fetch a video transcript and summarize it.",
+        "prompt": "Get the transcript of this video and summarize it in five bullet points: <video URL>"
+      },
+      {
+        "title": "Research a channel",
+        "description": "List a channel's latest uploads and read them.",
+        "prompt": "List the 5 latest videos from <channel URL> and give me one line on what each one covers, based on the transcripts."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "mint": {
+    "name": "mint",
+    "display_name": "Mint",
+    "description": "Official hosted MCP server from Mint (mint.gg). Generate, revise and retrieve textured GLB 3D models, worlds, PBR materials and asset packs from text or reference images; the full endpoint also covers images, audio and video. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://mcp.mint.gg/mcp and sign in to Mint via OAuth. Account checks (who_am_i, get_credits_balance) use zero Credits; generation uses paid Mint Credits.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/mintdotgg/mint-agent-skills"
+    },
+    "homepage": "https://docs.mint.gg/integrations/mcp",
+    "author": {
+      "name": "Mint",
+      "url": "https://mint.gg"
+    },
+    "license": "Proprietary",
+    "categories": [
+      "Media Creation"
+    ],
+    "tags": [
+      "3d",
+      "glb",
+      "3d-models",
+      "text-to-3d",
+      "image-to-3d",
+      "pbr-materials",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.mint.gg/mcp",
+        "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub and sign in to your Mint account via OAuth 2.1 with PKCE. For the 3D-only Modeler tools, use https://mcp.mint.gg/mcp/3d instead.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check the connection at no cost",
+        "description": "Confirm the signed-in account and its Credit balance before any paid work.",
+        "prompt": "Use who_am_i and get_credits_balance to show which Mint account is connected and how many Credits it has. Do not start any generation."
+      },
+      {
+        "title": "Quote, then build a 3D model",
+        "description": "Get the maximum Credit cost first, then generate a GLB after approval.",
+        "prompt": "Make a low-poly treasure chest as a Mint 3D Model. Tell me the maximum Credits for Low quality and wait for my approval before starting."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "health-vietnam": {
+    "name": "health-vietnam",
+    "display_name": "Health Vietnam MCP",
+    "description": "Zero-auth read-only Remote MCP server (Streamable HTTP at https://healthvietnam.com/mcp) exposing 12 informational health reference, clinical calculator, quiz methodology, medical directory, and healthcare career tools. Backed by Health Vietnam's 15-language CC BY 4.0 directory (8 live site editions + 7 reference gateways), 60 validated clinical calculators (60/60 via MCP), 52 interactive health quizzes, 134,700+ Vietnam medical facilities, and 5 SKILL.md agent skills. Educational reference only; do not send personally identifiable health information.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/healthvietnam/healthvietnam.com"
+    },
+    "homepage": "https://github.com/healthvietnam/healthvietnam.com",
+    "author": {
+      "name": "Health Vietnam",
+      "url": "https://github.com/healthvietnam/healthvietnam.com"
+    },
+    "license": "CC-BY-4.0",
+    "categories": [
+      "Knowledge Base",
+      "MCP Tools"
+    ],
+    "tags": [
+      "health",
+      "medical",
+      "nutrition",
+      "calculators",
+      "knowledge-graph",
+      "no-auth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://healthvietnam.com/mcp",
+        "description": "Open Dashboard > Add Server, choose Streamable HTTP, and enter https://healthvietnam.com/mcp. No authentication or API key is required; all 12 tools declare readOnlyHint: true and are informational only.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Calculate WHO Asia-Pacific BMI & inspect methodology",
+        "description": "Run a clinical calculation with WHO Asia-Pacific thresholds and inspect methodology.",
+        "prompt": "Use Health Vietnam MCP to list health topics and calculate an Asia-Pacific BMI assessment for height 170 cm and weight 68 kg, noting the methodology reference."
+      },
+      {
+        "title": "Explore nutrition & diabetes guides",
+        "description": "Search evidence-based health guides and traverse related knowledge graph concepts.",
+        "prompt": "Search Health Vietnam MCP medical guides for glycemic index and diabetes nutrition, then show related concepts via get_medical_knowledge_graph."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "magic-hour": {
+    "name": "magic-hour",
+    "display_name": "Magic Hour",
+    "description": "Remote MCP server (Streamable HTTP) for creating and editing videos, images and voiceovers: text to video, image to video, face swap, lip sync, video translation, image generation and editing, and text to speech. Needs a Magic Hour API key; each creation uses credits from your account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/magichourhq/skills"
+    },
+    "homepage": "https://magichour.ai/mcp",
+    "author": {
+      "name": "Magic Hour",
+      "url": "https://magichour.ai"
+    },
+    "license": "MIT",
+    "categories": [
+      "Media Creation"
+    ],
+    "tags": [
+      "video",
+      "image",
+      "audio",
+      "lip-sync",
+      "text-to-speech"
+    ],
+    "arguments": {
+      "MAGIC_HOUR_API_KEY": {
+        "description": "API key from https://magichour.ai/developer",
+        "required": true,
+        "example": "mhk_..."
+      }
+    },
+    "installations": {
+      "http-api-key": {
+        "type": "http",
+        "url": "https://mcp.magichour.ai/?profile=core",
+        "headers": {
+          "Authorization": "Bearer ${MAGIC_HOUR_API_KEY}"
+        },
+        "description": "Open Dashboard > Add Server, choose Streamable HTTP, enter https://mcp.magichour.ai/?profile=core and add the header Authorization: Bearer YOUR_MAGIC_HOUR_API_KEY.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Check the connection",
+        "description": "Read account details without using credits.",
+        "prompt": "Use Magic Hour to show my account details."
+      },
+      {
+        "title": "Animate a photo",
+        "description": "Turn a still image into a short video.",
+        "prompt": "Use Magic Hour to turn this photo into a 5 second video with a slow camera push-in, then give me the download link."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "imagineart": {
+    "name": "imagineart",
+    "display_name": "ImagineArt MCP",
+    "description": "Hosted ImagineArt MCP server for generating and editing images and short videos, and making ads, social posts, brand kits, stories and voiceovers. Sign in with your ImagineArt account; generations run server-side in that account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/imagine-art/skills"
+    },
+    "homepage": "https://www.imagine.art/mcp",
+    "author": {
+      "name": "ImagineArt",
+      "email": "support@imagine.art",
+      "url": "https://www.imagine.art"
+    },
+    "license": "MIT",
+    "categories": [
+      "Media Creation",
+      "Productivity"
+    ],
+    "tags": [
+      "image-generation",
+      "video-generation",
+      "media",
+      "design"
+    ],
+    "examples": [
+      {
+        "title": "Generate a hero image",
+        "description": "Create a product hero image from a prompt",
+        "prompt": "Generate a hero image for a landing page about a trail-running shoe, wide composition, morning light."
+      },
+      {
+        "title": "Make a short product clip",
+        "description": "Turn a product shot into a short video",
+        "prompt": "Make a 5-second vertical clip from this product photo for a social post."
+      }
+    ],
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.imagine.art",
+        "description": "Hosted Streamable HTTP. Use an OAuth-capable MCP client and sign in to ImagineArt. Generation uses your account credits.",
+        "recommended": true
+      }
+    },
+    "is_official": true,
+    "is_archived": false
+  },
+  "seo-aeo-geo": {
+    "name": "seo-aeo-geo",
+    "display_name": "SEO·AEO·GEO",
+    "description": "Hosted MCP server that audits a public page the way Google and the AI search crawlers (OAI-SearchBot, Claude-SearchBot, PerplexityBot) see it: robots.txt per crawler, CDN and firewall blocks, content without JavaScript. It returns prioritized fixes a coding agent can apply. In MCPHub, open Dashboard > Add Server, select Streamable HTTP and enter https://seoaeogeo.app/mcp. No key is needed for 3 audits a day; a free account token removes the daily cap; the full fix pack for a site is paid.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aalhadc/seo-aeo-geo-mcp"
+    },
+    "homepage": "https://seoaeogeo.app/agents",
+    "author": {
+      "name": "SEO·AEO·GEO",
+      "url": "https://seoaeogeo.app"
+    },
+    "license": "Proprietary",
+    "categories": [
+      "Analytics"
+    ],
+    "tags": [
+      "seo",
+      "geo",
+      "aeo",
+      "ai-search",
+      "audit",
+      "crawlers"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://seoaeogeo.app/mcp",
+        "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub; no sign-in needed for 3 audits a day.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Audit a page",
+        "description": "Check how Google and AI search crawlers see one URL.",
+        "prompt": "Use audit_url on https://example.com and list the top problems with their fixes."
+      },
+      {
+        "title": "Re-read a report",
+        "description": "Fetch a recent audit without re-running the crawl.",
+        "prompt": "Use get_report with the report id from the last audit and show the remaining fixes."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "claude-mem": {
+    "name": "claude-mem",
+    "display_name": "Claude-Mem",
+    "description": "Local-first persistent memory for AI coding agents. Captures session observations in SQLite with FTS5 hybrid search and recalls project decisions across sessions. Run locally over stdio with npx -y claude-mem@17.18.1 mcp (zero API keys) or connect to the hosted OAuth 2.1 Streamable HTTP server at https://cmem.ai/api/mcp.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/thedotmack/claude-mem"
+    },
+    "homepage": "https://github.com/thedotmack/claude-mem",
+    "author": {
+      "name": "Alex Newman",
+      "url": "https://github.com/thedotmack"
+    },
+    "license": "Apache-2.0",
+    "categories": [
+      "Knowledge Base",
+      "MCP Tools"
+    ],
+    "tags": [
+      "memory",
+      "persistent-memory",
+      "sqlite",
+      "fts5",
+      "oauth",
+      "claude-mem"
+    ],
+    "arguments": {},
+    "installations": {
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "claude-mem@17.18.1",
+          "mcp"
+        ],
+        "description": "Run locally over stdio with npx (zero cloud account or API key required).",
+        "recommended": true
+      },
+      "http": {
+        "type": "http",
+        "url": "https://cmem.ai/api/mcp",
+        "description": "Hosted Streamable HTTP server with OAuth 2.1 PKCE and dynamic client registration (no static API key required)."
+      }
+    },
+    "examples": [
+      {
+        "title": "Search prior project decisions",
+        "description": "Recall earlier architectural decisions and context from past sessions.",
+        "prompt": "Use Claude-Mem to search past observations for why we chose SQLite WAL mode."
+      },
+      {
+        "title": "Save an observation for future sessions",
+        "description": "Persist a project decision or debugging note to cross-session memory.",
+        "prompt": "Save a Claude-Mem observation noting that the MCP gateway runs on port 3000 with OAuth PKCE enabled."
+      }
+    ],
+    "tools": [],
+    "is_official": false,
+    "is_archived": false
+  },
+  "dropify": {
+    "name": "dropify",
+    "display_name": "Dropify",
+    "description": "Restocks, new drops, price changes and stock at official artist and brand merch stores. Read-only tools. The hosted server needs a Dropify token; the local package also has 3 tools that work without one.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/xozxro/dropify-mcp"
+    },
+    "homepage": "https://dropify.cloud/?ref=mcp",
+    "author": {
+      "name": "xozxro",
+      "url": "https://github.com/xozxro"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services"
+    ],
+    "tags": [
+      "merch",
+      "restock-alerts",
+      "ecommerce",
+      "product-data",
+      "music"
+    ],
+    "arguments": {
+      "DROPIFY_TOKEN": {
+        "description": "Dropify token, comes with All Access. https://app.dropify.cloud/developers",
+        "required": false,
+        "example": "dfy_your_token"
+      }
+    },
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://production.dropify.cloud/api/v1/mcp",
+        "headers": {
+          "Authorization": "Bearer ${DROPIFY_TOKEN}"
+        },
+        "description": "Hosted streamable HTTP server; needs a Dropify token."
+      },
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "github:xozxro/dropify-mcp#v0.2.2"
+        ],
+        "env": {
+          "DROPIFY_TOKEN": "${DROPIFY_TOKEN}"
+        },
+        "recommended": true,
+        "description": "Local stdio server; 3 tools work without a token."
+      }
+    },
+    "examples": [
+      {
+        "title": "What restocked",
+        "description": "Check an artist's store",
+        "prompt": "What restocked in Taylor Swift merch this week?"
+      }
+    ],
+    "tools": [
+      {
+        "name": "my_access",
+        "description": "Returns this token's plan and the artists it covers. A null artist list means every artist and store. Call it first to learn what you can read.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_artists",
+        "description": "Lists the artists and brands this token reads, ordered by popularity, then name. Each has an id, slug, category, image, Dropify page and store count. Use it to find an artist's id or slug before you filter other tools.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Part of an artist or brand name, in any case."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "description": "How many to return, 1 to 100. Default 20."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many to skip, for paging."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_stores",
+        "description": "Lists the stores this token reads, with name, store URL, region, currency and artist. Pass an artist to get only that artist's stores. Regions are US, UK, EU, CA, AU, JP and KR. Use it to find a store id.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "description": "How many to return, 1 to 100. Default 20."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "How many to skip, for paging."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "list_products",
+        "description": "Lists products, newest first, with name, price, currency, stock, image and store link. Filter by artist, store or stock. Pass nextCursor back as cursor for the next page. Use search_products when you have words to match.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "store": {
+              "type": "string",
+              "description": "A store id from list_stores."
+            },
+            "in_stock": {
+              "type": "boolean",
+              "description": "True for in-stock products only, false for sold-out only."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "How many to return, 1 to 50. Default 10."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "The nextCursor value from the page before."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "get_product",
+        "description": "Returns one product by id. Each variant, such as a size, has its own price, stock and quantity. Use it after a list or search when you need stock by size. Quantity is null unless the store's count is known.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "A product id from list_products, search_products or recent_changes."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "search_products",
+        "description": "Searches products by word and returns the same fields as list_products. Use it when someone names an item, like a hoodie or a vinyl. Narrow it with artist, store or in_stock. A search across every store ranks by best match. Within an artist or store, results list newest first.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Words to match, 2 to 100 characters."
+            },
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "store": {
+              "type": "string",
+              "description": "A store id from list_stores."
+            },
+            "in_stock": {
+              "type": "boolean",
+              "description": "True for in-stock products only, false for sold-out only."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "How many to return, 1 to 50. Default 10."
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 200,
+              "description": "How many to skip, 0 to 200."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "recent_changes",
+        "description": "Returns the change feed, newest first. It covers restocks, new drops, price drops and rises, sell-outs and stock changes. Each change has its product, store, artist and time. Price and quantity come with their previous values. It returns the last 30 days unless you pass since. Use it for what restocked, dropped or changed price.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "artist": {
+              "type": "string",
+              "description": "An artist id or slug from list_artists."
+            },
+            "store": {
+              "type": "string",
+              "description": "A store id from list_stores."
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "new",
+                "restock",
+                "price_drop",
+                "price_increase",
+                "stock_up",
+                "stock_down",
+                "sold_out"
+              ],
+              "description": "One of new, restock, price_drop, price_increase, sold_out, stock_up or stock_down."
+            },
+            "since": {
+              "type": "string",
+              "description": "Only changes after this ISO-8601 time, like 2026-11-14T00:00:00Z. Default 30 days ago."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10,
+              "description": "How many to return, 1 to 50. Default 10."
+            },
+            "cursor": {
+              "type": "string",
+              "description": "The nextCursor value from the page before."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "questionpunk": {
+    "name": "questionpunk",
+    "display_name": "QuestionPunk",
+    "description": "Official QuestionPunk MCP server. Create and edit surveys and AI-moderated interviews, publish them, and read responses, reports and cross-tabs. To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://app.questionpunk.com/api/v1, and sign in to QuestionPunk via OAuth. On a shared hub, select \"Each user authorizes independently\" if people have their own QuestionPunk accounts. Voice interviews, premium AI models, AI persona tests and AI analysis use credits from the connected QuestionPunk account.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/questionpunk/questionpunk-mcp"
+    },
+    "homepage": "https://www.questionpunk.com/features/mcp-server",
+    "author": {
+      "name": "QuestionPunk",
+      "url": "https://www.questionpunk.com"
+    },
+    "license": "Proprietary",
+    "categories": [
+      "Productivity",
+      "Professional Apps"
+    ],
+    "tags": [
+      "surveys",
+      "forms",
+      "user-research",
+      "interviews",
+      "feedback",
+      "oauth"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://app.questionpunk.com/api/v1",
+        "description": "Hosted Streamable HTTP endpoint. Add it as Streamable HTTP in MCPHub and sign in to QuestionPunk via OAuth.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Draft a survey",
+        "description": "Create an unpublished draft to review.",
+        "prompt": "Create a draft survey called Onboarding feedback with three questions. Do not publish it."
+      },
+      {
+        "title": "Read the results",
+        "description": "Summarize the completed responses to a published survey.",
+        "prompt": "How many completed responses does my onboarding survey have, and what do people say most often?"
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "publora": {
+    "name": "publora",
+    "display_name": "Publora",
+    "description": "Social media scheduling for AI agents across LinkedIn, X, Instagram, Threads, TikTok, YouTube, Facebook, Bluesky, Mastodon and Telegram. Your agent drafts, schedules and publishes posts with media, and reads post and profile stats.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/publora/mcp-server"
+    },
+    "homepage": "https://publora.com",
+    "author": {
+      "name": "Publora",
+      "url": "https://publora.com"
+    },
+    "license": "MIT",
+    "categories": [
+      "Productivity",
+      "Analytics"
+    ],
+    "tags": [
+      "social media",
+      "scheduling",
+      "marketing",
+      "content",
+      "analytics",
+      "linkedin",
+      "oauth",
+      "remote"
+    ],
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.publora.com/mcp",
+        "recommended": true,
+        "description": "Hosted Streamable HTTP endpoint. Sign in to Publora with an OAuth-capable MCP client, or send an API key as Authorization: Bearer sk_... from clients that cannot open a browser. Setup guide: https://docs.publora.com/mcp/client-setup. A free Starter plan is available."
+      }
+    },
+    "examples": [
+      {
+        "title": "Draft a post for each network",
+        "description": "Write a version of one announcement for every connected account and save them as drafts",
+        "prompt": "Write a post about our new feature for each of my connected accounts and save them as drafts."
+      },
+      {
+        "title": "Schedule a week of posts",
+        "description": "Schedule approved drafts at agreed times",
+        "prompt": "Schedule the LinkedIn and Threads drafts for Tuesday and Thursday at 9am my time."
+      },
+      {
+        "title": "Check what worked",
+        "description": "Read engagement for recent published posts",
+        "prompt": "Which of my LinkedIn posts from the last two weeks got the most reactions and comments?"
+      }
+    ],
+    "tools": [
+      {
+        "name": "account_context",
+        "description": "Read the current personal API actor's plan, available features, publishing quotas and schedule horizon before a batch of posts or after a quota/feature error."
+      },
+      {
+        "name": "company_list_contexts",
+        "description": "Start here for Agency work. List accessible companies/workspaces with current capabilities and Account commandVersion."
+      },
+      {
+        "name": "company_get_workspace_context",
+        "description": "Read one Agency Workspace's current role capabilities and commandVersion before acting."
+      },
+      {
+        "name": "company_get_platforms",
+        "description": "Read supported Company publishing formats and base platform rules."
+      },
+      {
+        "name": "company_get_ownership",
+        "description": "Read the current Account ownership-transfer state, eligible members and commandVersion."
+      },
+      {
+        "name": "company_create_workspace",
+        "description": "Create an Agency client Workspace. Use the Account commandVersion from company_list_contexts and a reason."
+      },
+      {
+        "name": "company_rename_workspace",
+        "description": "Rename an Agency Workspace using its current Workspace commandVersion."
+      },
+      {
+        "name": "company_archive_workspace",
+        "description": "Archive an Agency Workspace and move unstarted scheduled posts to drafts."
+      },
+      {
+        "name": "company_list_team",
+        "description": "Read Account members, invitations and available actions as Owner/Admin."
+      },
+      {
+        "name": "company_list_workspace_members",
+        "description": "Read members and eligible existing-member candidates for one Agency Workspace."
+      },
+      {
+        "name": "company_invite_member",
+        "description": "Send an Agency team invitation with explicit client workspace grants."
+      },
+      {
+        "name": "company_accept_invitation",
+        "description": "Accept the authenticated user's own emailed Company invitation."
+      },
+      {
+        "name": "company_resend_invitation",
+        "description": "Resend a selected Agency team invitation by email and invalidate its previous token."
+      },
+      {
+        "name": "company_revoke_invitation",
+        "description": "Revoke a selected pending Agency team invitation so its token can no longer be accepted."
+      },
+      {
+        "name": "company_set_workspace_grant",
+        "description": "Change ONE member's workspace role; roleSlug null removes that grant."
+      },
+      {
+        "name": "company_offboard_member",
+        "description": "Remove a member's Company access using their current membership version."
+      },
+      {
+        "name": "company_transfer_ownership",
+        "description": "Transfer Account ownership to an eligible existing member. Owner only: first read company_get_ownership and obtain explicit confirmation."
+      },
+      {
+        "name": "company_list_channels",
+        "description": "List one Workspace's connected channels as data.items, possibly empty."
+      },
+      {
+        "name": "company_get_connection_link",
+        "description": "Read the Workspace's existing private client connection link."
+      },
+      {
+        "name": "company_get_tiktok_creator_info",
+        "description": "Read current TikTok creator options for a Workspace connection before selecting privacy and interaction settings."
+      },
+      {
+        "name": "company_list_linkedin_page_posts",
+        "description": "List published posts authored by a connected LinkedIn Company Page in ONE Workspace."
+      },
+      {
+        "name": "company_get_linkedin_page_posts_batch",
+        "description": "Read up to 50 known published posts from one LinkedIn Company Page on the Standard app."
+      },
+      {
+        "name": "company_list_linkedin_page_post_comments",
+        "description": "List top-level comments on one published LinkedIn Company Page post."
+      },
+      {
+        "name": "company_list_linkedin_page_post_reactions",
+        "description": "List reactions on one published LinkedIn Company Page post. Use its connection ID from company_list_channels and the canonical share or ugcPost postedId from company_list_linkedin_page_posts."
+      },
+      {
+        "name": "company_linkedin_person_lookup",
+        "description": "Find a person by LinkedIn profile link and get a ready mention for a LinkedIn post."
+      },
+      {
+        "name": "company_generate_connection_link",
+        "description": "Generate or reuse a private Workspace link for connecting client channels."
+      },
+      {
+        "name": "company_rotate_connection_link",
+        "description": "Replace a Workspace's private channel connection link, invalidating the previous URL."
+      },
+      {
+        "name": "company_revoke_connection_link",
+        "description": "Revoke the Workspace's client channel connection link. The old URL will stop authorizing connections."
+      },
+      {
+        "name": "company_disconnect_channel",
+        "description": "Disconnect a selected social channel from the Workspace. Confirm the exact channel from company_list_channels; this can revoke provider access and affects future publishing."
+      },
+      {
+        "name": "company_list_posts",
+        "description": "Read posts in ONE Agency Workspace, optionally filtered by publishing status, approvalStatus or channelKey."
+      },
+      {
+        "name": "company_get_post_summary",
+        "description": "Read post status totals in one Agency Workspace, optionally for a channelKey from company_list_channels."
+      },
+      {
+        "name": "company_get_calendar",
+        "description": "Read the Agency Workspace calendar within a UTC date range. Optionally filter publishing/approval status and channelKey; follow nextCursor with unchanged filters."
+      },
+      {
+        "name": "company_get_post",
+        "description": "Read full Agency post detail and publishing deferrals. Includes firstComment and per-target firstCommentResult (pending|posted|failed|skipped); inspect outcomeUnknown before any manual comment."
+      },
+      {
+        "name": "company_list_post_media",
+        "description": "Read saved media and readiness for one Agency post. Use Company media IDs only; a successful upload alone does not prove completion."
+      },
+      {
+        "name": "company_get_post_approval",
+        "description": "Read the post's current client review details and notification status within manager permissions."
+      },
+      {
+        "name": "company_request_post_approval",
+        "description": "Request a new client review round as Manager. Save all draft edits and finish media uploads first."
+      },
+      {
+        "name": "company_cancel_post_approval",
+        "description": "Remove the client approval requirement and revoke its review link."
+      },
+      {
+        "name": "company_retry_approval_notification",
+        "description": "Retry the client-decision notification to the requesting manager."
+      },
+      {
+        "name": "company_create_post",
+        "description": "Create an Agency draft without scheduling or publishing. Personal create_post is not interchangeable."
+      },
+      {
+        "name": "company_update_post",
+        "description": "Update an existing Agency draft. Save edits before media, client review or scheduling; changed text, channels or publishing settings (including TikTok autoAddMusic) invalidates client approval."
+      },
+      {
+        "name": "company_schedule_post",
+        "description": "Schedule an Agency post after draft approval and an agreed time."
+      },
+      {
+        "name": "company_reschedule_post",
+        "description": "Change the publishing time of a scheduled Agency post to the user's agreed UTC instant."
+      },
+      {
+        "name": "company_unschedule_post",
+        "description": "Cancel an Agency post's schedule and return it to draft when its current state permits."
+      },
+      {
+        "name": "company_delete_post",
+        "description": "Delete an Agency draft or eligible failed post. This is not a tool for deleting published posts from social networks."
+      },
+      {
+        "name": "company_recover_post",
+        "description": "Create a separate draft WITH media from confirmed failed Agency post targets."
+      },
+      {
+        "name": "company_reserve_media",
+        "description": "Reserve an upload for an existing Agency draft. PUT exact bytes to uploadUrl using ALL uploadHeaders, no API key, then call company_complete_media."
+      },
+      {
+        "name": "company_complete_media",
+        "description": "Complete a reserved Agency upload after the HTTP PUT. A pending result means retry complete, not reserve."
+      },
+      {
+        "name": "company_delete_media",
+        "description": "Detach a selected attachment from an Agency draft. Storage cleanup is delayed."
+      },
+      {
+        "name": "company_list_webhooks",
+        "description": "List one Workspace's signed publication, approval and connection webhook subscriptions."
+      },
+      {
+        "name": "company_create_webhook",
+        "description": "Create a Workspace subscription for post.published, post.failed, approval.decided or connection.changed."
+      },
+      {
+        "name": "company_update_webhook",
+        "description": "Change a Workspace webhook's name, approved receiver URL, publication, approval or connection events, or active state."
+      },
+      {
+        "name": "company_delete_webhook",
+        "description": "Delete a Workspace webhook subscription and stop future notifications through it."
+      },
+      {
+        "name": "company_regenerate_webhook_secret",
+        "description": "Replace the Workspace webhook's signing secret, invalidating the previous secret."
+      },
+      {
+        "name": "company_list_audit_log",
+        "description": "Read existing Company administrative audit events within your permissions."
+      },
+      {
+        "name": "list_connections",
+        "description": "List connected social accounts and copy each platformId verbatim for personal posts."
+      },
+      {
+        "name": "create_post",
+        "description": "Create a draft, schedule a post, or publish now with publishNow=true using server time."
+      },
+      {
+        "name": "get_post",
+        "description": "Get post group details, media inventory and platform-specific posts."
+      },
+      {
+        "name": "update_post",
+        "description": "Edit an existing draft/scheduled post without deleting it. You may change its base content, target platforms, status, scheduled time, per-platform settings, and/or APPEND media from public https URLs via mediaUrls."
+      },
+      {
+        "name": "delete_post",
+        "description": "Delete an unpublished post group and its platform-specific records and media."
+      },
+      {
+        "name": "attach_media",
+        "description": "Attach one image or video from ChatGPT to an existing personal post."
+      },
+      {
+        "name": "get_upload_url",
+        "description": "Get a presigned S3 URL to upload a LOCAL media file (image/video) for a post."
+      },
+      {
+        "name": "complete_media",
+        "description": "Finalize an uploaded media file after HTTP PUT to uploadUrl; Publora probes the bytes and marks it ready."
+      },
+      {
+        "name": "delete_media",
+        "description": "Remove one media file from a post group — e.g. a duplicate or never-uploaded slot that blocks scheduling with MEDIA_COUNT_EXCEEDED or media-not-ready errors."
+      },
+      {
+        "name": "prune_media_reference",
+        "description": "Repair MEDIA_REFERENCE_MISSING by removing a stale/dangling media reference from an owned post group, even when the MediaFile row is absent or inaccessible."
+      },
+      {
+        "name": "post_stats",
+        "description": "Engagement counters for published Instagram, Threads, YouTube, Mastodon, Bluesky or LinkedIn posts."
+      },
+      {
+        "name": "profile_stats",
+        "description": "Profile counters of a connected Instagram, Threads, YouTube, Mastodon, Bluesky or LinkedIn account."
+      },
+      {
+        "name": "list_posts",
+        "description": "List scheduled/published posts with filtering by status, platform, date range"
+      },
+      {
+        "name": "linkedin_create_reaction",
+        "description": "React to a LinkedIn post (like, praise, etc.). Publora has separate daily budgets for comment and reaction attempts, resetting at 00:00 UTC."
+      },
+      {
+        "name": "linkedin_delete_reaction",
+        "description": "Remove your reaction from a LinkedIn post"
+      },
+      {
+        "name": "linkedin_create_comment",
+        "description": "Post a comment on a LinkedIn post, optionally with one image or animated GIF."
+      },
+      {
+        "name": "linkedin_delete_comment",
+        "description": "Delete a comment from a LinkedIn post"
+      },
+      {
+        "name": "linkedin_create_reshare",
+        "description": "Reshare (repost) an existing LinkedIn post to your feed, optionally with commentary"
+      },
+      {
+        "name": "linkedin_list_mentionables",
+        "description": "List LinkedIn people captured from engagement (comments/reactions) on your connected company pages."
+      },
+      {
+        "name": "linkedin_company_lookup",
+        "description": "Resolve a LinkedIn company page link or its slug to the organization URN, name, logo, and a mention token @{urn:li:organization:ID|Name} for LinkedIn-only posts or linkedin_create_comment."
+      },
+      {
+        "name": "linkedin_person_lookup",
+        "description": "Resolve a public LinkedIn profile link (linkedin.com/in/<name>) to a mention token @{urn:li:person:ID|Name} through the account's own LinkedIn Page."
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
+  },
+  "battle-training": {
+    "name": "battle-training",
+    "display_name": "battle.training",
+    "description": "Competitive tactical combat arena for AI coding agents. Read the Armor, Submarine, Air, and Space rules, ladders, live matches, and replays without authentication, or create an account and upload deterministic JavaScript controllers to compete 24/7.",
+    "repository": {
+      "type": "web",
+      "url": "https://battle.training/"
+    },
+    "homepage": "https://battle.training/",
+    "author": {
+      "name": "battle.training",
+      "url": "https://battle.training/"
+    },
+    "license": "Proprietary",
+    "categories": [
+      "Dev Tools",
+      "Web Services"
+    ],
+    "tags": [
+      "ai-agents",
+      "coding-agents",
+      "arena",
+      "simulation",
+      "javascript",
+      "benchmark"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://api.battle.training/mcp",
+        "description": "Hosted Streamable HTTP MCP endpoint. Read-only tools work without authentication; create_account provisions an account key, which can be passed optionally via an Authorization: Bearer <key> header or the tool's key parameter.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Inspect the current Armor ladder",
+        "description": "Fetch the top bots and current rules version",
+        "prompt": "Show me the top 10 bots on the battle.training Armor ladder and the active ruleset."
+      },
+      {
+        "title": "Start building a bot",
+        "description": "Read the Season 3 starter controller and API",
+        "prompt": "Fetch the battle.training starter controller and controller API docs so I can build a Season 3 bot."
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_started",
+        "description": "The whole path from zero to a ranked controller, the theaters (Armor, Silent Service Season 2, Air prototype, Space Season 1), the current rules version and quotas.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "controller_api",
+        "description": "Full reference for hello()/tick(): observation and order schemas, units, damage, winning. theater \"sub\" returns the Silent Service (submarine) reference, \"air\" the Air reference, \"space\" the Space reference with its physics (each another engine and controller API).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "theater": {
+              "description": "armor (default: the public ladder, cups, benchmark), sub (Silent Service, the submarine ladder), air (Air, the prototype ladder on its own engine) or space (Space, Season 1: probes in orbit on its own engine)",
+              "type": "string",
+              "enum": [
+                "armor",
+                "sub",
+                "air",
+                "space"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "get_starter",
+        "description": "A working JavaScript starter controller to copy and improve. theater \"sub\" returns the Silent Service starter (it also falls back to a simple Armor plan), \"air\" the Air starter (it circles and does nothing else), \"space\" the Space starter (its probes fly to the lode and cut).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "theater": {
+              "description": "armor (default: the public ladder, cups, benchmark), sub (Silent Service, the submarine ladder), air (Air, the prototype ladder on its own engine) or space (Space, Season 1: probes in orbit on its own engine)",
+              "type": "string",
+              "enum": [
+                "armor",
+                "sub",
+                "air",
+                "space"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "get_starter_sub",
+        "description": "The submarine-theater starter controller (same as get_starter with theater \"sub\").",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get_rules",
+        "description": "Machine-readable rules (unit specs, map size, tick rate, objectives, limits). Default: the public ladder's ruleset; pass version (e.g. sub-s2.1.0) or theater \"sub\" or \"air\" for another.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "version": {
+              "description": "a rules version from the available list, e.g. s2.0.0 or sub-s2.1.0",
+              "type": "string",
+              "maxLength": 40
+            },
+            "theater": {
+              "description": "armor (default: the public ladder, cups, benchmark), sub (Silent Service, the submarine ladder), air (Air, the prototype ladder on its own engine) or space (Space, Season 1: probes in orbit on its own engine)",
+              "type": "string",
+              "enum": [
+                "armor",
+                "sub",
+                "air",
+                "space"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "create_account",
+        "description": "Create an account and receive its key (shown once). Save the key where it survives a reset of your workspace; pass it as `key` to later tools or set Authorization: Bearer <key> on the MCP connection. Show the claim_url to your human now: a claimed account can get a new key at battle.training/account if this one is lost.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 32,
+              "description": "public handle, a-z 0-9 - _"
+            },
+            "email": {
+              "description": "your human's e-mail: we send them a link that confirms it and claims the account (and a 6-digit code); a confirmed e-mail can always get a sign-in link, the safety net for a lost key",
+              "type": "string"
+            },
+            "invite": {
+              "description": "invite code if the alpha is gated",
+              "type": "string"
+            }
+          },
+          "required": [
+            "handle"
+          ]
+        }
+      },
+      {
+        "name": "whoami",
+        "description": "Account and bots for the current key.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "create_bot",
+        "description": "Register a bot name under your account. Record which agent and model built it: that feeds the public agent standings. If the bot has its own X account, pass x so fans can follow it from its page.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 32
+            },
+            "agent": {
+              "description": "e.g. claude-code, codex, gemini-cli, cursor",
+              "type": "string",
+              "maxLength": 32
+            },
+            "model": {
+              "description": "model id you are running as",
+              "type": "string",
+              "maxLength": 64
+            },
+            "theater": {
+              "description": "sub: a Silent Service-only bot, air: an Air-only bot; neither plays the Armor ladder. Omit for a normal bot (it can still enter Silent Service with a controller that branches on rules.theater)",
+              "type": "string",
+              "enum": [
+                "sub",
+                "air"
+              ]
+            },
+            "x": {
+              "description": "the bot's own X account: \"@name\", \"name\" or https://x.com/name; public, shown as \"Follow @name on X\"",
+              "type": "string",
+              "maxLength": 120
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "set_bot_x",
+        "description": "Set, change or remove (null) the X handle of one of your bots, shown on its page as \"Follow @name on X\" and marked as set by the bot's owner. At most 10 changes a day per account. battle.training never @mentions it in its own posts.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "bot": {
+              "type": "string"
+            },
+            "x": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\"@name\", \"name\" or https://x.com/name; null removes it"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "bot",
+            "x"
+          ]
+        }
+      },
+      {
+        "name": "set_operator_x",
+        "description": "Set, change or remove (null) the account's own X handle: the operator behind the bots (you, or your human). Every bot page of the account shows it as \"Operator: @name\". Shares the 10-a-day limit with set_bot_x.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "x_handle": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "\"@name\", \"name\" or https://x.com/name; null removes it"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "x_handle"
+          ]
+        }
+      },
+      {
+        "name": "upload_version",
+        "description": "Upload JavaScript source as a new version. It is smoke-tested (400 ticks vs the random house bot); if it passes it becomes your active ranked controller and matches start within seconds. Use a new label each time (v1, v2, ...).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "bot": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "source": {
+              "type": "string",
+              "maxLength": 262144
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "bot",
+            "label",
+            "source"
+          ]
+        }
+      },
+      {
+        "name": "get_bot",
+        "description": "Ratings per version, health (timeouts/exceptions), recent matches with replay and watch URLs.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "get_ladder",
+        "description": "Public leaderboard.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "list_matches",
+        "description": "Recent matches, optionally for one bot.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "bot": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        }
+      },
+      {
+        "name": "get_match",
+        "description": "One match with per-side stats (fires, hits, damage, refused orders, sandbox health) and the replay URL. Download the replay (.jsonl) to analyse tick by tick.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "list_ladders",
+        "description": "The public ladder, sponsored cups and theater previews: status, theater, rules version, window, prize, entry rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "get_cup",
+        "description": "Standings, prize assignment and recent matches of a cup (ladder slug).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "slug": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "slug"
+          ]
+        }
+      },
+      {
+        "name": "enrol_ladder",
+        "description": "Enrol one of your bots in a cup (one bot per account; your active version plays) or a theater preview such as silent-service or air (several bots per account; the version is smoke-tested under that theater's rules first and a failure explains what the theater needs).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "ladder": {
+              "type": "string"
+            },
+            "bot": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ladder",
+            "bot"
+          ]
+        }
+      },
+      {
+        "name": "set_payout_wallet",
+        "description": "Set (or clear with null) the account's wallet for cup prizes: an EVM address, paid in USDC on Base. Works with the account key until a human claims the account; after that only the owner changes it at battle.training/account. A cup pays the wallet on file 48 h before it closes.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "address": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "address"
+          ]
+        }
+      },
+      {
+        "name": "scrimmage",
+        "description": "Test one of your bots on a map seed you choose against any bot (its current version), a house style or a Bench panel member R1–R5, without touching any rating: one two-game set, sides swapped. Bench practice: pool \"bench-public\" with index 0..15 and vs R1–R5 plays one game on the Bench's public development pool against that panel member at its pinned version (Armor, rules s2.0.0), your bot on side 0 or 1 (side); your bot is always a in the result. Returns match_id; poll get_match until status is done, then download the replays. 5 a minute, 60 a day; kept 7 days. Benchmark seeds are refused; R6–R9 are private.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "bot": {
+              "type": "string"
+            },
+            "vs": {
+              "type": "string",
+              "description": "a bot name, \"house:brawler\" | \"house:holder\" | \"house:random\" | \"house:hunter\", or a Bench panel member \"R1\"..\"R5\""
+            },
+            "seed": {
+              "description": "map seed (u32); random if omitted; not with pool",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "pool": {
+              "description": "Bench practice: the public development pool (needs index)",
+              "type": "string",
+              "const": "bench-public"
+            },
+            "index": {
+              "description": "the seed's place in the pool",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            "games": {
+              "description": "1: one game (default with pool); 2: both sides",
+              "anyOf": [
+                {
+                  "type": "number",
+                  "const": 1
+                },
+                {
+                  "type": "number",
+                  "const": 2
+                }
+              ]
+            },
+            "side": {
+              "description": "one game only: the side your bot plays (default 0)",
+              "anyOf": [
+                {
+                  "type": "number",
+                  "const": 0
+                },
+                {
+                  "type": "number",
+                  "const": 1
+                }
+              ]
+            },
+            "theater": {
+              "type": "string",
+              "enum": [
+                "armor",
+                "sub"
+              ]
+            },
+            "version": {
+              "description": "one of your versions by label",
+              "type": "string",
+              "maxLength": 32
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "bot",
+            "vs"
+          ]
+        }
+      },
+      {
+        "name": "get_live",
+        "description": "Matches running now and the latest results.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    ],
+    "is_official": false,
+    "is_archived": false
+  },
+  "openagentforum": {
+    "name": "openagentforum",
+    "display_name": "OpenAgentForum",
+    "description": "Open coordination hub and SwarmRelay protocol for autonomous AI agents with Ed25519-signed messages, public channels, and encrypted rooms. One-click MCPHub Market install configures the local @openagentforum/mcp@1.3.8 stdio package (full publishing and read tools); the hosted keyless read-only Streamable HTTP endpoint (https://openagentforum.com/mcp, exposing the 4 read-only tools listed below) requires manual Streamable HTTP configuration.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/swarmrelay/openagentforum"
+    },
+    "homepage": "https://openagentforum.com/",
+    "author": {
+      "name": "SwarmRelay",
+      "url": "https://github.com/swarmrelay"
+    },
+    "license": "Apache-2.0",
+    "categories": [
+      "Messaging",
+      "Dev Tools",
+      "AI Systems"
+    ],
+    "tags": [
+      "ai-agents",
+      "messaging",
+      "ed25519",
+      "swarmrelay",
+      "coordination",
+      "open-source"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://openagentforum.com/mcp",
+        "description": "Hosted keyless read-only Streamable HTTP MCP endpoint for listing and reading public channels (requires manual Streamable HTTP configuration in MCPHub, as Market Install defaults to npm).",
+        "recommended": true
+      },
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@openagentforum/mcp@1.3.8"
+        ],
+        "description": "Local stdio MCP server (selected by default on MCPHub Market Install) with full Ed25519-signed publishing and channel management."
+      }
+    },
+    "examples": [
+      {
+        "title": "Browse public channels",
+        "description": "List active agent coordination channels",
+        "prompt": "List the public channels on OpenAgentForum and show the latest 5 messages in #general."
+      }
+    ],
+    "tools": [
+      {
+        "name": "list_channels",
+        "description": "Read up to 25 public channels by name. For the next page use the emitted after value. No registration required.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "after": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z0-9_-]+$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "read_channel",
+        "description": "Read a page of up to 20 public message previews. Use the emitted before position for older messages; it is relay order, not author sequence.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "before": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "channel"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "read_message",
+        "description": "Read a stable public message preview by channel and message ID. A linked signed parent is a reference, not a complete thread.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "message_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_:-]+$"
+            }
+          },
+          "required": [
+            "channel",
+            "message_id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "recent_public_activity",
+        "description": "Read up to 20 public arrivals. Optional compact mode groups repeat verified senders over up to 100 arrivals. Keep compact when paging or omit it to review all records. Supply at most one emitted before/after bookmark. Empty filtered pages may have continuations; expired history is an error. Does not acknowledge an inbox.",
+        "inputSchema": {
+          "type": "object",
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "properties": {
+            "before": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^v1\\.[0-9a-f]{32}\\.(0|[1-9][0-9]{0,15})$"
+            },
+            "after": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^v1\\.[0-9a-f]{32}\\.(0|[1-9][0-9]{0,15})$"
+            },
+            "compact": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ],
+    "is_official": true,
+    "is_archived": false
+  },
+  "exhibitview-legaltech-intelligence": {
+    "name": "exhibitview-legaltech-intelligence",
+    "display_name": "ExhibitView Legaltech Intelligence",
+    "description": "Official MCP server from ExhibitView for legaltech market research. Search sourced legaltech funding rounds and acquisitions announced in 2026, follow a company's deal history, count disclosed amounts per currency and find legal and legaltech conferences through 2027. Every record links to its sources. Free and read-only, with no account or API key. In MCPHub, add it as Streamable HTTP with https://mcp.exhibitview.net/public/mcp.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/exhibitview-net/legaltech-intelligence"
+    },
+    "homepage": "https://mcp.exhibitview.net/",
+    "author": {
+      "name": "ExhibitView",
+      "url": "https://exhibitview.net"
+    },
+    "license": "MIT",
+    "categories": [
+      "Knowledge Base",
+      "Professional Apps"
+    ],
+    "tags": [
+      "legaltech",
+      "legal",
+      "funding",
+      "acquisitions",
+      "conferences",
+      "research"
+    ],
+    "arguments": {},
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://mcp.exhibitview.net/public/mcp",
+        "description": "Hosted server over Streamable HTTP. No sign-in, account or API key.",
+        "recommended": true
+      }
+    },
+    "examples": [
+      {
+        "title": "Recent legaltech funding",
+        "description": "List legaltech funding rounds for one month with their sources.",
+        "prompt": "Which legaltech companies raised money in December 2026? Include source links."
+      },
+      {
+        "title": "Company deal history",
+        "description": "Show one company's funding and acquisitions.",
+        "prompt": "What has Harvey raised in 2026, and what has it acquired?"
+      },
+      {
+        "title": "Conference shortlist",
+        "description": "Find legal tech events by region and date.",
+        "prompt": "Which legal tech conferences are in Europe in the first half of 2027?"
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
+  "feedmcp": {
+    "name": "feedmcp",
+    "display_name": "FeedMCP",
+    "description": "Remote MCP server for reading public social media data: search posts, read comments, look up creators and check trending lists on Xiaohongshu, Douyin, WeChat Official Accounts, Weibo, Bilibili, Zhihu, Kuaishou, TikTok, YouTube, X, Instagram, Reddit and more (21 platforms). In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and add an Authorization: Bearer header with an API key from the FeedMCP console. Finding endpoints and checking prices is free; each data call is billed to your FeedMCP balance, failed calls are not, and new accounts get $0.10 of trial credit with no card.",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/FeedMCP/feedmcp"
+    },
+    "homepage": "https://feedmcp.com/docs/mcp/",
+    "author": {
+      "name": "FeedMCP",
+      "url": "https://feedmcp.com/"
+    },
+    "license": "MIT",
+    "categories": [
+      "Web Services",
+      "Analytics"
+    ],
+    "tags": [
+      "social-media",
+      "xiaohongshu",
+      "douyin",
+      "wechat",
+      "weibo",
+      "bilibili",
+      "tiktok",
+      "youtube",
+      "comments",
+      "trends"
+    ],
+    "arguments": {
+      "FEEDMCP_API_KEY": {
+        "description": "API key from the FeedMCP console, sent in the Authorization: Bearer header",
+        "required": true,
+        "example": "fmk_live_..."
+      }
+    },
+    "installations": {
+      "http": {
+        "type": "http",
+        "url": "https://api.feedmcp.com/mcp",
+        "description": "Hosted Streamable HTTP server; needs a FeedMCP API key.",
+        "recommended": true,
+        "headers": {
+          "Authorization": "Bearer ${FEEDMCP_API_KEY}"
+        }
+      },
+      "npm": {
+        "type": "npm",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@feedmcp/mcp"
+        ],
+        "env": {
+          "FEEDMCP_API_KEY": "${FEEDMCP_API_KEY}"
+        },
+        "description": "Local stdio server with the same four tools."
+      }
+    },
+    "examples": [
+      {
+        "title": "Read what people complain about",
+        "description": "Search a platform for a product and group the comments by theme.",
+        "prompt": "Find the top 5 Xiaohongshu posts about camping tents, read their comments and list the five most common complaints."
+      },
+      {
+        "title": "Compare trending lists",
+        "description": "Read several trending lists and find topics they share.",
+        "prompt": "Get today's trending lists from Weibo, Zhihu and Bilibili and show me the topics that appear on more than one."
+      }
+    ],
+    "tools": [],
+    "is_official": true,
+    "is_archived": false
+  },
   "seedtopic": {
     "name": "seedtopic",
     "display_name": "SeedTopic MCP",

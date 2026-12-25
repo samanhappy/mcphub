@@ -51,7 +51,7 @@ describe('executeToolViaOpenAPI route names', () => {
     expect(res.status).not.toHaveBeenCalled();
     expect(mockHandleCallToolRequest).toHaveBeenCalledWith(
       { params: { name: 'example-lookup', arguments: {} } },
-      { sessionId: 'openapi-session', server: 'example', headers: {} },
+      { sessionId: expect.stringMatching(/^rest-/), server: 'example', headers: {} },
       'group-1',
     );
     expect(res.json).toHaveBeenCalledWith(result);
@@ -65,7 +65,7 @@ describe('executeToolViaOpenAPI route names', () => {
     expect(res.status).not.toHaveBeenCalled();
     expect(mockHandleCallToolRequest).toHaveBeenCalledWith(
       { params: { name: 'example-100%', arguments: {} } },
-      { sessionId: 'openapi-session', server: 'example', headers: {} },
+      { sessionId: expect.stringMatching(/^rest-/), server: 'example', headers: {} },
     );
     expect(res.json).toHaveBeenCalledWith(result);
   });

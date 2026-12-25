@@ -3,7 +3,7 @@ title: "通过 MCP 发布技能"
 description: "在 MCPHub 端点导入和发布包含多个文件的 Agent Skills。"
 ---
 
-管理员和获得授权的用户可以从 MCPHub 发布 [Agent Skills](https://agentskills.io/specification)。客户端可以通过 MCP 2026-07-28 的 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发现和读取技能，也可以通过分组端点的标准 MCP 工具读取。
+管理员和获得授权的用户可以从 MCPHub 发布 [Agent Skills](https://agentskills.io/specification)。客户端可以通过 MCP 2026-07-28 的 [MCP Skills 扩展](https://skills.extensions.modelcontextprotocol.io/specification/beta/skills)发现和读取技能，也可以通过分组或全局端点的标准 MCP 工具读取。
 
 ## 读取上游服务器的技能
 
@@ -37,7 +37,7 @@ Streamable HTTP 服务器默认开启 Skills 代理，已有服务器也适用�
 | 仅 MCP 工具（`tools`） | 提供 `mcphub_list_skills`、`mcphub_get_skill` 和 `mcphub_get_skill_file`。 |
 | 关闭 Skills（`off`） | 停止在该分组交付技能，保留已有的技能关联。 |
 
-分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用原生扩展，涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。
+分组的交付方式也适用于 `/mcp/$smart/<group>`，并随配置模板导入和导出。全局发布范围使用自动兼容（`both`），涵盖启用全局路由后的 `/mcp` 和未指定分组的智能路由端点。
 
 PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0012-group-skills-delivery.sql`。
 
@@ -51,10 +51,67 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 
 使用 TypeScript SDK 时，创建客户端时指定 `versionNegotiation: { mode: "auto" }`，以发现 2026-07-28 端点。
 
+## 修订历史
+
+导入已存在的同名技能时，如果你是该技能的所有者或管理员，MCPHub 会原地替换它。被替换的快照会保存为带编号的修订，每项技能保留最近 10 个历史修订。内容完全相同的上传不会产生新修订。如果已保存的文件丢失或与摘要不符，同样的上传会重新写入文件，同样不产生新修订。每个修订记录创建时间和创建者：用户名、认证方式，使用 Bearer 密钥时还包括密钥 ID 和名称。密钥本身不会被保存。
+
+技能所有者和管理员可以打开技能并选择**历史**，查看各个修订。点击**查看**会打开该修订的只读副本，标出与当前版本不同的文件，并可以直接从这里恢复。同样的操作也可以通过 API 完成：
+
+| 请求 | 结果 |
+| --- | --- |
+| `GET /api/skills/:id/revisions` | 先列出当前修订，再按从新到旧列出保留的修订。 |
+| `POST /api/skills/:id/revisions/:revision/restore` | 将保留的修订写入为新的最新修订。技能的 ID、URI 和发布设置保持不变，恢复出的修订会记录 `restoredFrom`。 |
+| `GET /api/skills/:id/revisions/:revision` | 返回保留修订的描述和文件列表。 |
+| `GET /api/skills/:id/revisions/:revision/file?path=` | 预览保留修订中的单个文件，限制与当前技能的文件预览相同。 |
+
+为避免覆盖你尚未看到的修改，可以把最后读取到的 `version` 作为 `expectedVersion` 发送：导入时使用 multipart 字段，恢复时使用 JSON 请求体字段。如果技能已被修改，MCPHub 返回 `409`，并附带 `code: "SKILL_VERSION_CONFLICT"` 和 `currentVersion`。不带 `expectedVersion` 的请求行为不变。
+
+启用审计日志时，创建、替换、恢复和删除技能还会记录目标类型为 `skill` 的审计事件：`skill.create`、`skill.replace`、`skill.restore` 和 `skill.delete`。MCPHub 会先写入审计事件，再修改技能文件。如果事件无法保存，技能保持不变，请求返回失败。如果修改被拒绝（例如版本冲突），该事件会被回滚。没有改变内容的上传和恢复不会记录事件。
+
+从 GitHub 或 skills.sh 导入的技能还会记录 `source.baseVersion`，即最近一次远程导入时的内容版本。本地上传会保留该值，便于区分本地修改和上游变化。如果同一来源的刷新拉取到新的 commit 但内容相同，MCPHub 会更新 `commit` 和 `baseVersion`，但不会产生新修订。
+
 ## 存储与兼容性
 
-每项技能保存在 MCPHub 工作目录下的 `data/skills/<技能名>/`。目录中包含原始的 `SKILL.md`、按原相对路径保存的附件，以及保留给 MCPHub 的元数据文件 `.mcphub.json`。备份时请包含 `data/skills/`。Docker 部署时挂载 `/app/data` 以持久化这些目录。单实例自托管部署支持两种设置后端。
+每项技能保存在 MCPHub 工作目录下的 `data/skills/<技能名>/`。目录中包含原始的 `SKILL.md`、按原相对路径保存的附件，以及保留给 MCPHub 的元数据文件 `.mcphub.json`。保留的修订存放在 `data/skills/.revisions/<技能 ID>/<修订号>/`，删除技能时一并删除。备份时请包含 `data/skills/`。Docker 部署时挂载 `/app/data` 以持久化这些目录。单实例自托管部署支持两种设置后端。
 
 首次访问技能目录时，MCPHub 会迁移 `data/skills/` 和 `<设置文件>.skills/` 中的预览版 JSON 快照，保留 ID 和发布设置。有同名快照时，已有目录或第一个迁移的快照保留该名称，其余快照以 `.conflict` 文件保留在原目录，供手动恢复。
 
 文件清单和 SHA-256 摘要对应原始 UTF-8 或二进制字节。如果技能在获取清单后更新，客户端可刷新清单并校验新文件。原有工具、提示词和资源继续通过各自的服务方法访问。
+
+## Claude Code 私有插件市场
+
+自托管单实例需开启 Bearer 认证，并将安装基址（`install.baseUrl` 或 `INSTALL_BASE_URL`）设为 Claude Code 可访问的 HTTPS 地址，包含部署子路径。Claude Code 不允许从回环地址下载插件。请使用支持[私有压缩包认证](https://code.claude.com/docs/en/plugins/host-marketplace)的版本。
+
+1. 创建仅授权目标分组的个人密钥。市场会同时检查密钥范围和用户当前的分组可见性。系统密钥仅能查看明确公开的分组。仅限服务器的密钥及排除型密钥不可用。
+2. 打开分组的「插件市场」，把市场示例合并到个人 `~/.claude/settings.json`，将占位符替换为密钥。不要写入项目配置或提交到仓库。同源的市场索引和 ZIP 下载共用认证头。
+3. 开启 OAuth Server 和公开动态注册并使用标准 `Authorization` 头时，安装后通过 `/mcp` 授权。其他情况下，启动 Claude Code 前设置 `MCPHUB_TOKEN`。重启客户端，执行页面生成的安装命令。安装插件后无需重复添加同一 MCP 服务。
+
+默认市场索引为 `https://hub.example.com/plugins/claude/marketplace.json`。分组 `Dev Tools` 默认生成插件名 `dev-tools`。管理员可在「插件市场」中修改插件名。无法生成有效名称或名称重复时，需手动指定唯一名称。分组改名保留原插件名。使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/migrations/0021-group-plugin-name.sql`。已安装旧版 `group-…` 插件的用户需卸载旧插件，刷新市场后按新名称安装。后续更新时执行最后两条命令并重启客户端。
+
+```sh
+claude plugin install dev-tools@mcphub
+claude plugin marketplace update mcphub
+claude plugin update dev-tools@mcphub
+```
+
+插件连接 `/mcp/<group-id>`，并打包已启用且发布到该组的 Skills 及附件。交付模式为 `off` 时只包含 MCP 连接。发布前请检查文件中的敏感信息和不安全指令。远程工具随 MCP 重新发现而更新，本地 Skill 可能与远程副本重复，撤权后已下载文件仍会保留。
+
+索引用 SHA-256 固定 ZIP 摘要。每次下载都会重新鉴权，旧快照失效后返回 404，请刷新市场。单组最多 512 个 Skill 文件、16 MiB，整个索引最多 256 个分组、4096 个 Skill 文件、32 MiB。超限返回 413，可缩小密钥授权范围。
+
+## Claude Code 和 Codex 的 Git 插件市场
+
+按上文配置 HTTPS 安装基址并启用 Bearer 认证。管理员可在**分组管理 → 插件市场 → 导出 Git 插件市场 (.zip)** 下载，接口为 `GET /api/groups/:id/marketplace.zip`。每次导出一个分组的 MCP 地址和已发布技能，关闭技能分发时不包含技能。
+
+1. 检查内容后解压到专用私有仓库，保留 `.claude-plugin` 和 `.agents` 等隐藏目录，提交并推送。仓库读者都能读取技能，取消发布后历史版本仍可能保留。
+2. 按生成的 README 配置认证。OAuth 模式下按 Codex 提示授权，或在 Claude Code 中使用 `/mcp` 登录。其他情况下，启动客户端前，在仓库外将环境变量 `MCPHUB_TOKEN` 设为个人分组密钥。使用自定义认证头时，Codex 改用 `MCPHUB_AUTH_HEADER`，值为完整的 `Bearer <密钥>`。
+3. 在客户端添加 GitHub `owner/repo` 或 Git 地址，安装 `dev-tools@mcphub-dev-tools`。
+
+更新时以新导出内容替换生成的目录，保留仓库自身的 `.git`，提交并推送后在客户端刷新市场并更新插件。
+
+### 一键发布到 Git
+
+管理员进入**分组管理 → 插件市场 → Git → 配置**，填写不含凭据的完整 HTTPS 克隆地址、新分支、Git 用户名和仅对该仓库有写权限的访问令牌。请自行确认仓库为私有，MCPHub 无法验证仓库可见性。保存时检查读取权限，点击**发布**才会创建或更新分支。页面显示最近的提交，内容相同则跳过提交。
+
+MCPHub 主机需安装支持 `http.curloptResolve` 的 Git。拒绝重定向和受限网络地址。请持久化 `MCPHUB_DATA_DIR/git-marketplaces` 和凭据加密密钥，数据库模式需设置 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`。更换令牌时保持仓库和分支不变并重新保存。**移除**会清除本地凭据和提交记录，保留远端历史。移除或外部改动后，需配置新分支才能继续发布。请勿手动修改托管分支。
+
+管理员接口为 `GET/PUT/DELETE /api/groups/:id/marketplace/git` 和 `POST /api/groups/:id/marketplace/git/publish`。保存时提交 `repository`、`branch`、`username` 和 `token`，修改已有配置、发布和移除时在 JSON 请求体中携带最新的 `revision`。

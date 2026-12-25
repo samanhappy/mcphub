@@ -1,0 +1,674 @@
+---
+title: 'Quản lý nhóm'
+description: 'Tổ chức máy chủ thành các nhóm logic để kiểm soát truy cập gọn gàng hơn'
+---
+
+## Tổng quan
+
+Quản lý nhóm trong MCPHub cho phép bạn tổ chức các máy chủ MCP thành những tập hợp logic dựa trên chức năng, trường hợp sử dụng hoặc yêu cầu truy cập. Nhờ đó bạn kiểm soát chi tiết công cụ nào khả dụng với từng AI client và người dùng.
+
+## Khái niệm cốt lõi
+
+### Xuất bản prompt và tài nguyên tích hợp sẵn
+
+Quản trị viên có thể tìm kiếm và chọn các prompt và tài nguyên tích hợp sẵn trong các tab **Lời nhắc** và **Tài nguyên** khi tạo hoặc chỉnh sửa nhóm. Lựa chọn có hiệu lực khi bạn nhấp **Tạo** hoặc **Lưu**. Chọn một mục đang được xuất bản toàn cục sẽ giới hạn mục đó trong nhóm này. Trong trình chỉnh sửa mục, **Xuất bản toàn cục** giữ nguyên quyền hiển thị kiểu cũ. Hãy tắt tùy chọn này để chọn nhóm. Nếu không chọn gì, mục sẽ không được xuất bản ở đâu cả. Việc là thành viên của nhóm không làm một mục đang tạm dừng được bật lại.
+
+Thẻ nhóm đếm các mục tích hợp sẵn đang bật và khả dụng qua MCP, bao gồm cả các mục được xuất bản toàn cục. Số đếm trên tab trình chỉnh sửa phản ánh các lựa chọn hiện tại, kể cả thay đổi chưa lưu. Hãy quản lý việc gán Skill cho nhóm trong tab **Kỹ năng** của trình chỉnh sửa.
+
+Việc xuất bản theo nhóm áp dụng cho khám phá và truy xuất qua MCP, bao gồm các route nhóm thông minh. Người dùng bảng điều khiển và API quản lý đã xác thực vẫn giữ quyền truy cập danh mục. API của mục chấp nhận các ID nhóm ổn định trong `groupIds`, với `null` cho xuất bản toàn cục và `[]` cho không có nhóm nào.
+
+### Nhóm là gì?
+
+Nhóm là các tập hợp có tên của các máy chủ MCP có thể truy cập qua các endpoint riêng. Thay vì kết nối đến tất cả máy chủ cùng lúc, AI client có thể kết nối đến các nhóm cụ thể để chỉ truy cập những công cụ liên quan.
+
+### Lợi ích của nhóm
+
+- **Truy cập công cụ tập trung**: AI client chỉ thấy các công cụ liên quan đến trường hợp sử dụng của mình
+- **Hiệu năng tốt hơn**: Giảm chi phí khám phá công cụ
+- **Bảo mật cao hơn**: Giới hạn quyền truy cập vào các công cụ nhạy cảm
+- **Tổ chức tốt hơn**: Phân tách chức năng một cách logic
+- **Quản lý đơn giản hơn**: Dễ quản lý các máy chủ liên quan cùng nhau
+
+## Tạo nhóm
+
+### Qua bảng điều khiển
+
+1. **Vào mục Nhóm**: Nhấp "Nhóm" trong thanh điều hướng chính
+2. **Nhấp "Create Group"**: Bắt đầu quá trình tạo nhóm
+3. **Điền thông tin nhóm**:
+   - **Tên**: Định danh duy nhất của nhóm
+
+4. **Thêm máy chủ**: Chọn các máy chủ để đưa vào nhóm
+
+### Chọn hàng loạt khả năng
+
+Mở rộng một máy chủ trong trình chỉnh sửa nhóm để tìm kiếm công cụ, prompt hoặc tài nguyên theo tên (URI của tài nguyên) hoặc mô tả. Tìm kiếm là so khớp chuỗi con không phân biệt hoa thường, không phải glob hay biểu thức chính quy. **Chọn mục hiển thị**, **Bỏ chọn mục hiển thị** và **Đảo chọn mục hiển thị** chỉ tác động đến các mục đã lọc; các lựa chọn khác giữ nguyên.
+
+Công cụ cũng hỗ trợ các bộ lọc tường minh `readOnlyHint`, `destructiveHint` và `idempotentHint`. Chuyển đổi giữa danh sách phẳng và các nhóm rủi ro (Read/Create/Update/Delete/Other) để xem bộ đếm theo từng nhóm và chọn hàng loạt. Phân loại dựa trên các hint từ upstream và heuristic theo tên, chỉ nhằm hỗ trợ chỉnh sửa, không đảm bảo an toàn. Các thao tác theo nhóm cũng tuân theo các bộ lọc hiện tại.
+
+Các thao tác này chỉ thay đổi lựa chọn của nhóm này, không thay đổi trạng thái bật toàn cục của máy chủ. Bỏ chọn công cụ sẽ xóa các ghim Smart Routing của chúng. Chỉnh sửa một tập con tường minh sẽ lưu một bản chụp các tên công cụ; nó không tự động chọn các công cụ trong tương lai. Thao tác **Chọn tất cả** toàn phần hiện có vẫn giữ hành vi lựa chọn động `all`.
+
+### Qua API
+
+Tạo nhóm bằng lập trình:
+
+```bash
+curl -X POST http://localhost:3000/api/groups \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "name": "web-automation",
+    "servers": ["playwright", "fetch"]
+  }'
+```
+
+{/* ### Qua file cấu hình
+
+Định nghĩa nhóm trong `mcp_settings.json` của bạn:
+
+```json
+{
+  "mcpServers": {
+    "fetch": { "command": "uvx", "args": ["mcp-server-fetch"] },
+    "playwright": { "command": "npx", "args": ["@playwright/mcp@latest"] },
+    "slack": { "command": "npx", "args": ["@modelcontextprotocol/server-slack"] }
+  },
+  "groups": {
+    "web-tools": {
+      "name": "web",
+      "servers": ["fetch", "playwright"],
+    },
+    "communication": {
+      "name": "communication",
+      "servers": ["slack"],
+    }
+  }
+}
+``` */}
+
+## Các loại nhóm và trường hợp sử dụng
+
+<AccordionGroup>
+  <Accordion title="Nhóm tự động hóa web">
+    **Mục đích**: Tự động hóa trình duyệt và thu thập dữ liệu web
+
+    **Máy chủ**:
+    - `playwright`: Tự động hóa trình duyệt
+    - `fetch`: Request HTTP và thu thập dữ liệu web
+    - `selenium`: Tự động hóa trình duyệt thay thế
+
+    **Trường hợp sử dụng**:
+    - Kiểm thử tự động
+    - Thu thập dữ liệu
+    - Giám sát web
+    - Phân tích nội dung
+
+    **Endpoint**: `http://localhost:3000/mcp/web-automation`
+
+  </Accordion>
+
+  <Accordion title="Nhóm xử lý dữ liệu">
+    **Mục đích**: Thao tác và phân tích dữ liệu
+
+    **Máy chủ**:
+    - `sqlite`: Thao tác cơ sở dữ liệu
+    - `filesystem`: Thao tác với file
+    - `spreadsheet`: Xử lý Excel/CSV
+
+    **Trường hợp sử dụng**:
+    - Phân tích dữ liệu
+    - Tạo báo cáo
+    - Xử lý file
+    - Truy vấn cơ sở dữ liệu
+
+    **Endpoint**: `http://localhost:3000/mcp/data-processing`
+
+  </Accordion>
+
+  <Accordion title="Nhóm giao tiếp">
+    **Mục đích**: Nhắn tin và cộng tác
+
+    **Máy chủ**:
+    - `slack`: Tích hợp Slack
+    - `discord`: Bot Discord
+    - `email`: Gửi email
+    - `sms`: Thông báo SMS
+
+    **Trường hợp sử dụng**:
+    - Thông báo cho nhóm
+    - Giao tiếp với khách hàng
+    - Hệ thống cảnh báo
+    - Quản lý mạng xã hội
+
+    **Endpoint**: `http://localhost:3000/mcp/communication`
+
+  </Accordion>
+
+  <Accordion title="Nhóm phát triển">
+    **Mục đích**: Công cụ phát triển phần mềm
+
+    **Máy chủ**:
+    - `github`: Thao tác GitHub
+    - `gitlab`: Tích hợp GitLab
+    - `docker`: Quản lý container
+    - `kubernetes`: Thao tác K8s
+
+    **Trường hợp sử dụng**:
+    - Triển khai mã nguồn
+    - Quản lý repository
+    - Thao tác CI/CD
+    - Quản lý hạ tầng
+
+    **Endpoint**: `http://localhost:3000/mcp/development`
+
+  </Accordion>
+
+  <Accordion title="Nhóm AI/ML">
+    **Mục đích**: Công cụ học máy và AI
+
+    **Máy chủ**:
+    - `openai`: Tích hợp OpenAI API
+    - `huggingface`: Các model Hugging Face
+    - `vector-db`: Thao tác cơ sở dữ liệu vector
+
+    **Trường hợp sử dụng**:
+    - Suy luận model
+    - Embedding dữ liệu
+    - Xử lý ngôn ngữ tự nhiên
+    - Thị giác máy tính
+
+    **Endpoint**: `http://localhost:3000/mcp/ai-ml`
+
+  </Accordion>
+</AccordionGroup>
+
+{/* ## Kiểm soát truy cập nhóm
+
+### Mức truy cập
+
+<Tabs>
+  <Tab title="Public">
+    **Nhóm công khai**:
+    - Mọi người dùng đã xác thực đều truy cập được
+    - Không cần quyền bổ sung
+    - Hiển thị trong danh sách nhóm
+    - Mức truy cập mặc định
+
+    ```json
+    {
+      "name": "public-tools",
+      "accessLevel": "public",
+      "servers": ["fetch", "calculator"]
+    }
+    ```
+
+  </Tab>
+
+  <Tab title="Private">
+    **Nhóm riêng tư**:
+    - Chỉ hiển thị với thành viên của nhóm
+    - Yêu cầu gán người dùng tường minh
+    - Ẩn khỏi danh sách công khai
+    - Quản trị viên kiểm soát thành viên
+
+    ```json
+    {
+      "name": "internal-tools",
+      "accessLevel": "private",
+      "members": ["user1", "user2"],
+      "servers": ["internal-api", "database"]
+    }
+    ```
+
+  </Tab>
+
+  <Tab title="Restricted">
+    **Nhóm hạn chế**:
+    - Kiểm soát truy cập theo vai trò
+    - Yêu cầu các quyền cụ thể
+    - Bật nhật ký kiểm toán
+    - Truy cập có thời hạn
+
+    ```json
+    {
+      "name": "admin-tools",
+      "accessLevel": "restricted",
+      "requiredRoles": ["admin", "operator"],
+      "servers": ["system-control", "user-management"]
+    }
+    ```
+
+  </Tab>
+</Tabs>
+
+### Quản lý người dùng
+
+Gán người dùng vào nhóm:
+
+```bash
+# Thêm người dùng vào nhóm
+curl -X POST http://localhost:3000/api/groups/web-tools/members \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{"userId": "user123"}'
+
+# Xóa người dùng khỏi nhóm
+curl -X DELETE http://localhost:3000/api/groups/web-tools/members/user123 \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+
+# Liệt kê thành viên nhóm
+curl http://localhost:3000/api/groups/web-tools/members \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+``` */}
+
+## Endpoint của nhóm
+
+### Truy cập nhóm
+
+Mỗi nhóm có endpoint MCP riêng:
+
+<Tabs>
+  <Tab title="HTTP MCP">
+    ```
+    http://localhost:3000/mcp/{group-name}
+    ```
+
+    Ví dụ:
+    - `http://localhost:3000/mcp/web-tools`
+    - `http://localhost:3000/mcp/data-processing`
+    - `http://localhost:3000/mcp/communication`
+
+  </Tab>
+
+  <Tab title="SSE (cũ)">
+    ```
+    http://localhost:3000/sse/{group-name}
+    ```
+
+    Ví dụ:
+    - `http://localhost:3000/sse/web-tools`
+    - `http://localhost:3000/sse/data-processing`
+    - `http://localhost:3000/sse/communication`
+
+  </Tab>
+</Tabs>
+
+### Khám phá công cụ của nhóm
+
+Khi kết nối đến endpoint của một nhóm, AI client sẽ chỉ thấy các công cụ từ những máy chủ nằm trong nhóm đó:
+
+```bash
+# Liệt kê công cụ trong nhóm web-tools
+curl -X POST http://localhost:3000/mcp/web-tools \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/list",
+    "params": {}
+  }'
+```
+
+Phản hồi sẽ chỉ bao gồm các công cụ từ máy chủ `fetch` và `playwright`.
+
+### Hướng dẫn của nhóm
+
+MCP client nhận một chuỗi `instructions` tùy chọn từ phản hồi `initialize`, và hầu hết đều đưa chuỗi này vào system prompt của model. Đây là nơi để cho model biết khi nào nên dùng một kết nối, ví dụ ưu tiên công cụ fetch của nhóm hơn công cụ tích hợp sẵn, hoặc nên thử công cụ nào khi công cụ khác thất bại.
+
+Đặt nó bằng trường `instructions` của nhóm (bảng điều khiển, `POST`/`PUT /api/groups`, hoặc mục nhóm trong `mcp_settings.json`). Nó được gửi trên:
+
+- `/mcp/{group}`: với nhóm có nhiều máy chủ, chỉ gửi văn bản của nhóm. Với nhóm một máy chủ, gửi văn bản của nhóm theo sau là hướng dẫn upstream riêng của máy chủ (nhóm một máy chủ vốn đã chuyển tiếp các hướng dẫn đó).
+- `/mcp/$smart/{group}`: văn bản của nhóm, đứng sau các gợi ý Smart Routing tích hợp sẵn (xem [Hướng dẫn khởi tạo](/vi/features/smart-routing#hướng-dẫn-khởi-tạo-initialize-instructions)).
+
+Route `/mcp/$smart` trần, route toàn cục và các route theo tên máy chủ không có nhóm, nên không gửi hướng dẫn nhóm. Client chỉ đọc hướng dẫn một lần mỗi phiên: hãy kết nối lại sau khi thay đổi chúng.
+
+```json
+{
+  "name": "web",
+  "instructions": "For web pages use fetch first. If it fails (403, blocked, empty or JavaScript-only page), retry the same URL with firecrawl_scrape.",
+  "servers": ["fetch", "firecrawl"]
+}
+```
+
+## Quản lý nhóm động
+
+### Thêm máy chủ vào nhóm
+
+<Tabs>
+  <Tab title="Bảng điều khiển">
+    1. Vào nhóm trong bảng điều khiển
+    2. Nhấp "Manage Servers"
+    3. Chọn thêm các máy chủ cần thêm
+    4. Nhấp "Save Changes"
+  </Tab>
+
+  <Tab title="API">
+    ```bash
+    curl -X POST http://localhost:3000/api/groups/web-tools/servers \
+      -H "Content-Type: application/json" \
+      -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+      -d '{"serverId": "new-server"}'
+    ```
+  </Tab>
+</Tabs>
+
+### Xóa máy chủ khỏi nhóm
+
+<Tabs>
+  <Tab title="Bảng điều khiển">
+    1. Vào nhóm trong bảng điều khiển
+    2. Nhấp "Manage Servers"
+    3. Bỏ chọn các máy chủ cần xóa
+    4. Nhấp "Save Changes"
+  </Tab>
+
+  <Tab title="API">
+    ```bash
+    curl -X DELETE http://localhost:3000/api/groups/web-tools/servers/server-name \
+      -H "Authorization: Bearer YOUR_JWT_TOKEN"
+    ```
+  </Tab>
+</Tabs>
+
+{/* ### Cập nhật máy chủ hàng loạt
+
+Cập nhật nhiều máy chủ cùng lúc:
+
+```bash
+curl -X PUT http://localhost:3000/api/groups/web-tools/servers \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "servers": ["fetch", "playwright", "selenium"]
+  }'
+``` */}
+
+{/* ## Giám sát nhóm
+
+### Trạng thái nhóm
+
+Giám sát tình trạng và hoạt động của nhóm:
+
+```bash
+# Lấy trạng thái nhóm
+curl http://localhost:3000/api/groups/web-tools/status \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+Phản hồi bao gồm:
+
+- Số lượng máy chủ đang hoạt động
+- Số lượng công cụ
+- Các kết nối đang hoạt động
+- Hoạt động gần đây
+
+### Phân tích nhóm
+
+Theo dõi việc sử dụng nhóm:
+
+```bash
+# Lấy số liệu phân tích của nhóm
+curl http://localhost:3000/api/groups/web-tools/analytics \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+Các chỉ số bao gồm:
+
+- Số lượng request theo công cụ
+- Thời gian phản hồi
+- Tỷ lệ lỗi
+- Hoạt động của người dùng */}
+
+{/* ## Tính năng nhóm nâng cao
+
+### Nhóm lồng nhau
+
+Tạo cấu trúc nhóm phân cấp:
+
+```json
+{
+  "groups": {
+    "development": {
+      "displayName": "Development Tools",
+      "subGroups": ["frontend-dev", "backend-dev", "devops"]
+    },
+    "frontend-dev": {
+      "displayName": "Frontend Development",
+      "servers": ["playwright", "webpack-server"],
+      "parent": "development"
+    },
+    "backend-dev": {
+      "displayName": "Backend Development",
+      "servers": ["database", "api-server"],
+      "parent": "development"
+    }
+  }
+}
+```
+
+### Mẫu nhóm
+
+Dùng mẫu để tạo nhóm nhanh:
+
+```json
+{
+  "groupTemplates": {
+    "web-project": {
+      "description": "Standard web project toolset",
+      "servers": ["fetch", "playwright", "filesystem"],
+      "accessLevel": "public"
+    },
+    "data-science": {
+      "description": "Data science and ML tools",
+      "servers": ["python-tools", "jupyter", "vector-db"],
+      "accessLevel": "private"
+    }
+  }
+}
+```
+
+Áp dụng mẫu:
+
+```bash
+curl -X POST http://localhost:3000/api/groups/from-template \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "name": "my-web-project",
+    "template": "web-project",
+    "displayName": "My Web Project Tools"
+  }'
+```
+
+### Chính sách nhóm
+
+Định nghĩa chính sách cho hành vi của nhóm:
+
+```json
+{
+  "groupPolicies": {
+    "web-tools": {
+      "maxConcurrentConnections": 10,
+      "requestTimeout": 30000,
+      "rateLimiting": {
+        "requestsPerMinute": 100,
+        "burstLimit": 20
+      },
+      "allowedOrigins": ["localhost", "myapp.com"]
+    }
+  }
+}
+``` */}
+
+## Thực hành tốt
+
+### Tổ chức nhóm
+
+<Tip>
+  **Tổ chức theo trường hợp sử dụng**: Nhóm các máy chủ dựa trên điều người dùng muốn hoàn thành, không chỉ dựa trên sự tương đồng về kỹ thuật.
+</Tip>
+
+<Tip>
+  **Giữ nhóm tập trung**: Tránh tạo các nhóm có quá nhiều công cụ đa dạng. Các nhóm nhỏ, tập trung hữu ích hơn.
+</Tip>
+
+<Tip>
+  **Dùng tên mô tả rõ ràng**: Chọn tên thể hiện rõ mục đích và nội dung của nhóm.
+</Tip>
+
+{/* ### Cân nhắc về bảo mật
+
+<Warning>
+  **Nguyên tắc đặc quyền tối thiểu**: Chỉ cấp cho người dùng quyền truy cập vào các nhóm họ thực sự cần.
+</Warning>
+
+<Warning>
+  **Cô lập công cụ nhạy cảm**: Giữ các công cụ nhạy cảm trong các nhóm hạn chế với kiểm soát truy cập phù hợp.
+</Warning>
+
+<Warning>
+  **Rà soát truy cập định kỳ**: Định kỳ xem xét thành viên của các nhóm và gỡ bỏ quyền truy cập không cần thiết.
+</Warning> */}
+
+### Tối ưu hiệu năng
+
+<Info>
+  **Cân đối kích thước nhóm**: Các nhóm rất lớn có thể khám phá công cụ chậm hơn. Hãy cân nhắc chia thành các nhóm nhỏ hơn.
+</Info>
+
+<Info>
+  **Giám sát việc sử dụng**: Dùng phân tích để xác định nhóm nào được dùng nhiều và tối ưu cho phù hợp.
+</Info>
+
+## Khắc phục sự cố
+
+<AccordionGroup>
+  <Accordion title="Không truy cập được nhóm">
+    **Kiểm tra:**
+    - Người dùng có đủ quyền
+    - Nhóm tồn tại và đang hoạt động
+    - Các máy chủ trong nhóm đang chạy
+    - Kết nối mạng
+
+    **Giải pháp:**
+    1. Xác minh tư cách thành viên nhóm của người dùng
+    2. Kiểm tra cấu hình nhóm
+    3. Kiểm tra kết nối của từng máy chủ
+    4. Xem lại nhật ký truy cập
+
+  </Accordion>
+
+  <Accordion title="Thiếu công cụ trong nhóm">
+    **Nguyên nhân có thể:**
+    - Máy chủ chưa được thêm đúng vào nhóm
+    - Máy chủ không chạy
+    - Khám phá công cụ thất bại
+    - Sự cố cache
+
+    **Các bước gỡ lỗi:**
+    1. Xác minh máy chủ có trong cấu hình nhóm
+    2. Kiểm tra trạng thái máy chủ
+    3. Buộc làm mới khám phá công cụ
+    4. Xóa cache của nhóm
+
+  </Accordion>
+
+  <Accordion title="Sự cố hiệu năng của nhóm">
+    **Sự cố thường gặp:**
+    - Quá nhiều máy chủ trong nhóm
+    - Máy chủ phản hồi chậm
+    - Độ trễ mạng
+    - Giới hạn tài nguyên
+
+    **Tối ưu hóa:**
+    1. Chia nhỏ các nhóm lớn
+    2. Giám sát hiệu năng máy chủ
+    3. Triển khai cache request
+    4. Dùng connection pooling
+
+  </Accordion>
+</AccordionGroup>
+
+## Bước tiếp theo
+
+<CardGroup cols={2}>
+  <Card title="Smart Routing" icon="route" href="/vi/features/smart-routing">
+    Khám phá công cụ bằng AI trên các nhóm
+  </Card>
+  <Card title="Xác thực" icon="shield" href="/vi/features/authentication">
+    Quản lý người dùng và kiểm soát truy cập
+  </Card>
+  <Card title="Tham chiếu API" icon="code" href="/vi/api-reference/groups">
+    API quản lý nhóm đầy đủ
+  </Card>
+  <Card title="Cấu hình" icon="cog" href="/vi/configuration/mcp-settings">
+    Các tùy chọn cấu hình nhóm nâng cao
+  </Card>
+</CardGroup>
+
+## Quyền hiển thị và chia sẻ
+
+Nhóm mới mặc định là `private`. Đặt `visibility` thành `private` (chủ sở hữu và quản trị viên), `group` (chủ sở hữu, quản trị viên và các tên người dùng trong `sharedWithUsers`), hoặc `public` (tất cả người dùng). Bảng điều khiển hiển thị nhãn `group` là Chia sẻ. Hãy lưu nhóm trước khi chọn người dùng trong biểu mẫu chỉnh sửa của nhóm. Chỉ chủ sở hữu và quản trị viên mới có thể thay đổi hoặc xóa nhóm, bao gồm cả cấu hình máy chủ của nhóm.
+
+Với các request MCP được xác thực theo người dùng, truy cập yêu cầu cả quyền hiển thị của nhóm lẫn của máy chủ, tuân theo hành vi nhóm kiểu cũ được mô tả bên dưới. Chia sẻ một nhóm không bao giờ cấp quyền truy cập vào máy chủ mà người dùng vốn không thể truy cập. Các kiểm tra này cũng áp dụng cho các route SSE và `$smart/<group>`, và quyền truy cập nhóm được kiểm tra lại cho các phiên hiện có.
+
+Bearer key của người dùng (`kind: 'user'`) kế thừa quyền hiện tại của chủ sở hữu. Mặc định, `accessType: 'all'` nghĩa là các tài nguyên mà chủ sở hữu được phép truy cập, không phải quyền truy cập hệ thống không hạn chế. Người dùng có thể thu hẹp một khóa thành `accessType: 'groups'` với `allowedGroups`; API lưu các ID nhóm. Các khóa như vậy chỉ có thể dùng các endpoint của nhóm đã chọn (bao gồm `$smart/<group>`), không bao giờ dùng được endpoint toàn cục hay endpoint máy chủ trực tiếp. Phạm vi nhóm giao với quyền hiển thị của người dùng và các lựa chọn khả năng của nhóm. Xem [Bearer key](/vi/features/authentication#bearer-key).
+
+Bearer key của hệ thống (`kind: 'system'`) dùng phạm vi vận hành đã cấu hình của chúng mà không áp dụng quyền hiển thị nhóm hay máy chủ theo người dùng. Do đó, một system key với `accessType: 'all'` có thể truy cập các nhóm và máy chủ private; các system key có phạm vi vẫn bị giới hạn trong phạm vi đã cấu hình. System key không thiết lập danh tính người dùng và không cung cấp thông tin xác thực cá nhân.
+
+Một khóa chỉ truy cập được nhóm vì mọi máy chủ thành viên đều nằm trong phạm vi của nó (`accessType: 'servers'`, hoặc `custom` không có nhóm được phép) thì không có quyền nào trên chính nhóm đó, nên nội dung được xuất bản cho nhóm — Skills, prompt tích hợp sẵn và tài nguyên tích hợp sẵn — vẫn nằm ngoài tầm với trên các route của nhóm đó. Hãy nêu tên nhóm trong `allowedGroups` để cấp quyền.
+
+Danh sách nhóm, chi tiết nhóm và các response cấu hình máy chủ sẽ lược bỏ các máy chủ mà người gọi không thể truy cập, bao gồm tên, bí danh và các lựa chọn khả năng của chúng. Khi chủ sở hữu thay thế lựa chọn máy chủ hiển thị, các mục hiện có không thể truy cập được sẽ được giữ nguyên; quản trị viên có thể quản lý toàn bộ nhóm.
+
+### Nâng cấp các nhóm hiện có
+
+Các nhóm không có giá trị visibility vẫn giữ quyền truy cập endpoint kiểu cũ: người dùng biết endpoint có thể dùng các máy chủ mà họ được phép truy cập. Quyền hiển thị trong danh mục của chúng vẫn chỉ dành cho chủ sở hữu/quản trị viên. Bảng điều khiển đánh dấu các nhóm này để chọn quyền hiển thị một cách tường minh; lưu các trường không liên quan sẽ không âm thầm chuyển chúng sang private hay public.
+
+Database Mode thêm ràng buộc duy nhất cho tên nhóm. Khi khởi động, hệ thống kiểm tra tên trùng lặp trước khi đồng bộ schema và dừng lại kèm các tên/số lượng xung đột nếu có. Hãy xử lý thủ công các tên trùng trước khi khởi động lại; MCPHub không đổi tên hay xóa chúng. Tên nhóm vẫn được giữ chỗ toàn cục, bao gồm cả các nhóm private. Hãy liên hệ quản trị viên nếu có xung đột mà bạn không thể tự giải quyết từ danh mục của mình.
+
+## Giữ nguyên tên công cụ gốc
+
+Bật **Giữ tên công cụ gốc** cho một máy chủ trong cài đặt khả năng của nhóm để hiển thị công cụ bằng tên upstream của chúng, ví dụ `fetch_url` thay vì `fetch-fetch_url`. Trong cài đặt JSON hoặc API nhóm, đặt `preserveToolNames: true` trên mục nhóm của máy chủ đó. Cài đặt này áp dụng cho cả route của nhóm và `$smart/<group>`; prompt và tài nguyên giữ nguyên hành vi đặt tên hiện có. Mặc định là `false`, và **Tên phơi bày (Exposed Name)** để trống vẫn quay về dùng tên máy chủ.
+
+Tên phải là duy nhất trong các công cụ hiển thị của nhóm, bao gồm cả công cụ từ các máy chủ vẫn dùng tiền tố. Nếu tên bị trùng, việc khám phá công cụ và các lệnh gọi công cụ của nhóm sẽ thất bại với lỗi mơ hồ; hãy chọn ít công cụ hơn hoặc khôi phục tiền tố để giải quyết xung đột. Các tên `search_tools`, `describe_tool` và `call_tool` được dành riêng cho Smart Routing và không thể hiển thị khi cài đặt này được bật. Việc kiểm tra tên chạy trên danh mục hiện có, nên một máy chủ mới kết nối có thể gây ra xung đột.
+
+## Sự kiện MCP
+
+Trong **Cài đặt → Truy cập → Sự kiện MCP**, mở **Sự kiện** dưới máy chủ đã kết nối. Mặc định các sự kiện được bật và vẫn tuân theo quyền truy cập và quy tắc phân phối. Khi lưu, sự kiện bị tắt sẽ bị ẩn và các yêu cầu dùng tên cũ hoặc gia hạn sẽ bị từ chối trong mọi nhóm. Quy tắc dùng ID máy chủ và tên sự kiện gốc, không phụ thuộc bí danh. Tên trùng vẫn chặn việc liệt kê để tránh chuyển yêu cầu sang máy chủ khác.
+
+MCPHub dừng luồng, chuyển tiếp và cầu nối, thu hồi quyền gửi trực tiếp và yêu cầu máy chủ nguồn hủy đăng ký. Trang cài đặt báo lỗi nếu hủy thất bại. Máy chủ nguồn phải kiểm tra quyền trước mỗi lần gửi. Không thể thu hồi các callback đã gửi. Máy khách vẫn có thể hủy đăng ký và phải đăng ký lại sau khi bật lại.
+
+MCPHub có thể định tuyến các đăng ký sự kiện qua một nhóm có tên trên giao thức Streamable HTTP `2026-07-28`. Một instance tự lưu trữ đơn lẻ có thể bật tính năng này tại **Cài đặt → Truy cập & Xác thực → Sự kiện MCP**. Hãy dùng kết nối MCPHub OAuth hoặc bearer đã xác thực. Đặt thời gian sống tối đa của đăng ký và chọn những upstream nào có thể cung cấp sự kiện. Cả hai tùy chọn streaming đều mặc định tắt.
+
+### Luồng sự kiện
+
+Trong **Luồng sự kiện theo máy chủ**, chọn **Truyền luồng** cho một máy chủ quảng bá extension Events và liệt kê các sự kiện có phương thức gửi `push`. Client gọi `events/list` trên nhóm và mở một request `events/stream` cho mỗi đăng ký. Đóng response sẽ hủy luồng upstream đó. Chỉ streaming thì không cần callback URL.
+
+Chọn **Webhook** để client đăng ký qua `events/subscribe` trong khi vẫn tắt `events/stream` phía downstream cho upstream đó. MCPHub vẫn mở một luồng đến upstream. Chọn **Streaming + Webhook** để cung cấp cả hai phương thức gửi.
+
+Với cả hai tùy chọn Webhook, hãy cho phép các origin callback HTTPS và đảm bảo mỗi bên nhận có thể trả lời một challenge xác minh đã ký. MCPHub mở một luồng riêng cho mỗi đăng ký và ký các Webhook gửi đi. Không cần endpoint relay công khai của Hub cho việc chuyển đổi này. Nếu sự kiện cũng hỗ trợ chế độ Webhook gốc đã cấu hình, chế độ đó được ưu tiên cho các bên đăng ký Webhook.
+
+MCPHub giữ các đăng ký trong bộ nhớ. Nó thử lại một luồng bị gián đoạn tối đa năm lần bằng cursor đã xử lý gần nhất. Nguồn không hỗ trợ replay có thể mất sự kiện trong lúc ngắt kết nối. Bên nhận Webhook chậm được thử gửi tối đa bốn lần. Hết lượt thử lại hoặc tràn hàng đợi 32 frame sẽ kết thúc đăng ký đó. Hãy loại bỏ trùng lặp các lần gửi theo ID sự kiện trong từng đăng ký và đăng ký lại sau khi khởi động lại hoặc hết hạn.
+
+### Gửi Webhook gốc
+
+- **Chuyển tiếp qua MCPHub** hỗ trợ upstream quảng bá extension chuẩn `io.modelcontextprotocol/events` và cung cấp phương thức gửi Webhook. Nhập URL HTTPS công khai `/events/relay` của Hub, bao gồm cả base path của bản triển khai. MCPHub đăng ký một callback với upstream bằng một signing secret riêng cho mỗi đăng ký. Callback của bên đăng ký phải truy cập được công khai qua HTTPS và trả lời challenge xác minh đã ký của MCPHub. MCPHub xác minh các thông điệp đến, kiểm tra quyền hiện tại của bên đăng ký ở mỗi lần thử, và ký từng lần gửi được chuyển tiếp. Hub xác nhận việc gửi thành công và để upstream thử lại các lỗi tạm thời.
+- **Gửi trực tiếp từ nguồn tin cậy** gửi Webhook từ một upstream hợp tác đến bên đăng ký. Nhập URL HTTPS `/events/authorize` của Hub, bao gồm cả base path của bản triển khai. Upstream xác minh callback, ký các lần gửi và gọi endpoint phân quyền này cho mỗi lần thử.
+
+Nhập một origin HTTPS cho mỗi hàng trong **Nguồn URL gọi lại được phép**. Ưu tiên origin chính xác. Nếu bên đăng ký gán một host mới tại thời điểm đăng ký, `https://*.hooks.example.org` chỉ khớp `https://a.hooks.example.org` ở đúng một cấp bên dưới domain gốc, trên cùng một cổng. Nó loại trừ chính domain gốc và các subdomain lồng nhau. Các quy tắc public suffix như `https://*.github.io` bị từ chối. Chỉ dùng wildcard nếu bạn tin cậy mọi host khớp. Hãy xem lại các mục wildcard đã lưu trước đó trước khi nâng cấp.
+
+MCPHub dùng các header request MCP Events chuẩn và chuyển tiếp Webhook với một message ID riêng theo mặc định. Với bên đăng ký ChatGPT, hãy thêm origin HTTPS hoặc quy tắc wildcard của nó một lần trong **Nguồn URL gọi lại được phép** và chọn **ChatGPT** trong hàng đó. Giữ các bên nhận khác ở **MCP tiêu chuẩn**. Với các bên nhận ChatGPT, MCPHub chấp nhận các request bỏ qua header định tuyến dành riêng cho Events. Các lần gửi sự kiện ChatGPT được chuyển tiếp dùng cùng một ID trong body và header `webhook-id`. MCPHub ánh xạ các ID không thể dùng an toàn trong header đó sang các ID ASCII ổn định và xử lý cục bộ các thông báo điều khiển không được hỗ trợ.
+
+Thay đổi cài đặt ngoài các công tắc sự kiện riêng lẻ, khởi động lại Hub hoặc thu hồi tường minh một đăng ký sẽ vô hiệu hóa ủy quyền gửi của đăng ký đó. Việc thu hồi một đăng ký Webhook từ bảng điều khiển cũng chặn gia hạn tự động đến hết thời hạn của lease trước đó khi tiến trình Hub vẫn đang chạy. Người dùng có thể xem và thu hồi các đăng ký của chính mình trong Cài đặt. Quản trị viên có thể xem và thu hồi mọi đăng ký đang hoạt động.
+
+### Hợp đồng upstream tin cậy
+
+Với việc gửi trực tiếp, upstream phải quảng bá `extensions["io.mcphub/events-delivery-authorization"]` trong `server/discover` và triển khai `events/list`, `events/subscribe` và `events/unsubscribe`. MCPHub hiển thị các sự kiện với tên gốc của chúng. Tên sự kiện trùng lặp trong một nhóm làm danh mục sự kiện của nhóm đó mơ hồ và khiến việc khám phá thất bại.
+
+MCPHub gửi một đối tượng riêng `params._meta["io.mcphub/events-delivery-authorization"]` khi đăng ký. Nó chứa một định danh đăng ký ổn định `id`, một `url` endpoint phân quyền, một `token` bearer dạng opaque và một dấu thời gian ISO tuyệt đối `expiresAt`. Hãy giới hạn đăng ký upstream theo định danh này, thay token gửi khi làm mới, và cấp `refreshBefore` không muộn hơn `expiresAt`. Xác minh challenge callback trước khi báo đăng ký thành công. MCPHub kích hoạt grant sau khi upstream trả về kết quả đăng ký hợp lệ. Trong lúc gia hạn, grant cũ vẫn dùng được cho đến khi grant thay thế hoạt động hoặc lease cũ hết hạn. Một grant đang chờ trả về `503` kèm `Retry-After`. Hãy giữ grant trước đó khả dụng nếu việc gia hạn thất bại.
+
+Ngay trước **mỗi** lần thử gửi của ứng dụng, kể cả các lần thử lại, hãy POST đến URL phân quyền với `Authorization: Bearer <token>`. Chỉ gửi sau khi nhận `204`, và dừng đăng ký cũng như loại bỏ các lần thử lại đang chờ khi nhận `403` cho grant hiện tại của nó. Nếu một lần kiểm tra trả về sau khi một grant mới hơn đã thay thế grant được kiểm tra, hãy loại bỏ kết quả đó và kiểm tra grant mới hơn trước khi gửi. Khi gặp lỗi mạng hoặc mã trạng thái khác, hãy giữ lại việc gửi và kiểm tra lại trước mọi lần thử sau. Không bao giờ ghi log token opaque hay Webhook signing secret. Khi MCPHub chuyển tiếp một yêu cầu hủy đăng ký, cùng khóa metadata đó chứa `id` của đăng ký và danh sách `grantHashes`. Chỉ hủy nếu giá trị hex SHA-256 viết thường của token grant upstream hiện tại nằm trong danh sách này. Điều này giúp việc hủy bị trễ vẫn an toàn khi client đã đăng ký lại.
+
+Hãy giữ việc xác thực đích Webhook ở phía upstream trên mọi kết nối, bao gồm xác minh callback và các lần thử lại. Yêu cầu HTTPS, xác thực địa chỉ công khai đã resolve tại thời điểm kết nối và từ chối redirect. MCPHub kiểm tra origin đã cấu hình trước khi định tuyến một đăng ký. Một request đã gửi trước khi thu hồi vẫn có thể đến được đích của nó.
+
+Thay đổi kết nối upstream hoặc thông tin xác thực đã cấu hình của nó sẽ vô hiệu hóa các grant gửi hiện có, bao gồm cả việc làm mới thông tin xác thực OAuth của upstream. Bên đăng ký có thể thiết lập grant mới qua request đăng ký được ủy quyền tiếp theo của mình.

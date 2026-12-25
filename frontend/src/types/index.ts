@@ -93,27 +93,6 @@ export interface ChangelogUpdateInfo {
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
 }
 
-// Cloud Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  server_url: string;
-  tools?: CloudServerTool[];
-}
-
-export interface CloudServerTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
 // Hub-wide file staging settings (#1056)
 /**
  * Mirrors `FileStagingSettings` in `src/types/index.ts`. Kept as a local copy
@@ -292,6 +271,7 @@ export interface ServerConfig {
   proxy?: ProxychainsConfig;
   // OAuth authentication for upstream MCP servers
   oauth?: {
+    enabled?: boolean; // Set false to disable OAuth discovery and send only configured headers
     identityMode?: 'shared' | 'personal';
     allowInsecureTokenEndpoint?: boolean; // Admin-only HTTP token endpoint exception
     clientId?: string; // OAuth client ID
@@ -463,6 +443,7 @@ export interface Group {
   name: string;
   description?: string;
   instructions?: string;
+  pluginName?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: string[] | IGroupServerConfig[]; // Supports both old and new format
 }
@@ -526,6 +507,7 @@ export interface ServerFormData {
   startOnDemand?: boolean;
   idleTimeoutMs?: number;
   oauth?: {
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     clientId?: string;
     allowInsecureTokenEndpoint?: boolean;
@@ -979,6 +961,7 @@ export interface TemplateServerConfig {
   options?: ServerConfig['options'];
   proxy?: ProxychainsConfig;
   oauth?: {
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     clientId?: string;
     allowInsecureTokenEndpoint?: boolean;
@@ -1155,7 +1138,8 @@ export type AuditTargetType =
   | 'bearer_key'
   | 'user'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

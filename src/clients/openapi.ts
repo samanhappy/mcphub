@@ -37,6 +37,7 @@ import {
   serializeMultipartBody,
   type RequestBodyContentSelection,
 } from '../utils/openApiRequestBody.js';
+import { decodeOpenApiResponse, formatOpenApiErrorData } from '../utils/openApiResponse.js';
 
 export interface OpenAPIToolInfo {
   name: string;
@@ -586,7 +587,7 @@ export class OpenAPIClient {
         // operations visibly in the description instead (#1078).
         if (declaredRequestBody && !requestBodySelection) {
           const declaredTypes = Object.keys(declaredRequestBody.content ?? {}).join(', ');
-          description += ` [Unsupported request body content type(s): ${declaredTypes} — only application/json, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.]`;
+          description += ` [Unsupported request body content type(s): ${declaredTypes} — only application/json, +json types, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.]`;
         }
 
         const tool: OpenAPIToolInfo = {
@@ -764,43 +765,43 @@ export class OpenAPIClient {
 
       // Build query parameters
       const queryParams: Record<string, unknown> = {};
-      const serializedArrayQueryParams = new URLSearchParams();
+      const arrayQueryParts: string[] = [];
       const queryParamDefs = tool.parameters?.filter((p) => p.in === 'query') || [];
 
       for (const param of queryParamDefs) {
         const value = args[param.name];
-        if (value !== undefined) {
-          // OpenAPI query parameters default to style=form and explode=true.
-          // Axios serializes arrays as `name[]=value`, which differs from the
-          // OpenAPI default of repeated `name=value` pairs. Keep non-form
-          // styles with Axios so this focused fix does not alter their current
-          // behavior.
-          if (
-            Array.isArray(value) &&
-            (param.style === undefined || param.style === 'form') &&
-            param.explode !== false
-          ) {
-            for (const item of value) {
-              if (item !== undefined) {
-                serializedArrayQueryParams.append(param.name, String(item));
-              }
-            }
-          } else {
-            queryParams[param.name] = value;
-          }
+        if (value === undefined) continue;
+        if (!Array.isArray(value) || (param.style ?? 'form') !== 'form') {
+          queryParams[param.name] = value;
+          continue;
+        }
+
+        const items = value.filter((item) => item !== undefined);
+        if (!items.length) continue;
+        if (param.explode === false) {
+          // Encode each item before joining so only separator commas stay literal.
+          const csv = items.map((item) => encodeURIComponent(String(item))).join(',');
+          arrayQueryParts.push(`${encodeURIComponent(param.name)}=${csv}`);
+        } else {
+          // OpenAPI defaults to repeated names for form-style query arrays.
+          const repeated = new URLSearchParams();
+          for (const item of items) repeated.append(param.name, String(item));
+          arrayQueryParts.push(repeated.toString());
         }
       }
 
-      const serializedArrayQuery = serializedArrayQueryParams.toString();
-      if (serializedArrayQuery) {
-        url += `${url.includes('?') ? '&' : '?'}${serializedArrayQuery}`;
+      if (arrayQueryParts.length) {
+        url += `${url.includes('?') ? '&' : '?'}${arrayQueryParts.join('&')}`;
       }
 
-      // Prepare request configuration
+      // Prepare request configuration. Always request raw bytes (`arraybuffer`)
+      // so binary HTTP responses (PDF, images, octet-stream, etc.) are never
+      // silently decoded as UTF-8 and corrupted with U+FFFD (#1877).
       const requestConfig: AxiosRequestConfig = {
         method: tool.method as any,
         url,
         params: queryParams,
+        responseType: 'arraybuffer',
       };
 
       // Add request body if applicable. Key off the operation's own spec rather
@@ -816,13 +817,14 @@ export class OpenAPIClient {
         if (!selection) {
           const declaredTypes = Object.keys(tool.requestBody.content ?? {}).join(', ');
           throw new Error(
-            `Tool '${toolName}' declares a request body with unsupported content type(s): ${declaredTypes}. Only application/json, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.`,
+            `Tool '${toolName}' declares a request body with unsupported content type(s): ${declaredTypes}. Only application/json, +json types, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.`,
           );
         }
 
         switch (selection.contentType) {
           case 'application/json':
             requestConfig.data = args.body;
+            requestBodyContentType = selection.jsonContentType;
             break;
           case 'application/x-www-form-urlencoded':
             requestConfig.data = encodeFormUrlEncoded(args.body);
@@ -864,8 +866,8 @@ export class OpenAPIClient {
         }
       }
 
-      // Form and multipart bodies override the client-wide JSON Content-Type
-      // default for this request only (#1078).
+      // Form, multipart and +json bodies override the client-wide JSON
+      // Content-Type default for this request only (#1078).
       if (requestBodyContentType) {
         allHeaders['Content-Type'] = requestBodyContentType;
       }
@@ -951,7 +953,7 @@ export class OpenAPIClient {
         this.captureResponseCookies(response, resolvedTarget.href, sessionId);
       }
 
-      return response.data;
+      return decodeOpenApiResponse(response, tool, resolvedTarget);
     } catch (error) {
       if (axios.isAxiosError(error)) {
         // Capture Set-Cookie from non-2xx responses too. With maxRedirects: 0,
@@ -992,20 +994,10 @@ export class OpenAPIClient {
 
         const status = error.response?.status ?? 'unknown';
         const statusText = error.response?.statusText ?? 'Unknown Error';
-        const responseData = error.response?.data;
-        let responseDetails = '';
-
-        if (responseData !== undefined && responseData !== null && responseData !== '') {
-          if (typeof responseData === 'string') {
-            responseDetails = responseData;
-          } else {
-            try {
-              responseDetails = JSON.stringify(responseData);
-            } catch {
-              responseDetails = String(responseData);
-            }
-          }
-        }
+        let responseDetails = formatOpenApiErrorData(
+          error.response?.data,
+          error.response?.headers,
+        );
 
         responseDetails = sanitizeStringForLogging(responseDetails);
         throw new Error(

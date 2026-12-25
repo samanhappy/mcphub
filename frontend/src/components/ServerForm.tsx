@@ -73,6 +73,8 @@ interface ServerFormProps {
    * points it at the source server because the copy does not exist yet (#1187).
    */
   shareCandidatesFrom?: string | null;
+  initialTab?: ServerFormTab;
+  onStagingSaved?: () => void;
 }
 
 const updateValueRow = (
@@ -96,6 +98,8 @@ const ServerForm = ({
   isSubmitting: externalSubmitting = false,
   mode,
   shareCandidatesFrom = null,
+  initialTab = 'connection',
+  onStagingSaved,
 }: ServerFormProps) => {
   const { t } = useTranslation();
   const { auth } = useAuth();
@@ -144,6 +148,7 @@ const ServerForm = ({
     const oauth = data?.config?.oauth;
 
     return {
+      ...(oauth?.enabled === false && { enabled: false }),
       identityMode: oauth?.identityMode || 'shared',
       clientId: oauth?.clientId || '',
       ...(oauth?.allowInsecureTokenEndpoint !== undefined && {
@@ -170,7 +175,10 @@ const ServerForm = ({
   };
 
   const [serverType, setServerType] = useState<ServerType>(getInitialServerType());
-  const [activeTab, setActiveTab] = useState<ServerFormTab>('connection');
+  const [activeTab, setActiveTab] = useState<ServerFormTab>(() => {
+    const tabs = getAvailableServerFormTabs(getInitialServerType());
+    return tabs.includes(initialTab) ? initialTab : 'connection';
+  });
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [localSubmitting, setLocalSubmitting] = useState(false);
@@ -820,15 +828,16 @@ const ServerForm = ({
 
     try {
       const payload = buildServerPayload({
-        formData: normalizedFormData.oauth?.authorizationRelay
-          ? {
-              ...normalizedFormData,
-              oauth: {
-                ...normalizedFormData.oauth,
-                ...parseOAuthRelayForm(relayOrigins, relayMetadata),
-              },
-            }
-          : normalizedFormData,
+        formData:
+          normalizedFormData.oauth?.enabled !== false && normalizedFormData.oauth?.authorizationRelay
+            ? {
+                ...normalizedFormData,
+                oauth: {
+                  ...normalizedFormData.oauth,
+                  ...parseOAuthRelayForm(relayOrigins, relayMetadata),
+                },
+              }
+            : normalizedFormData,
         serverType,
         envVars,
         headerVars,
@@ -942,6 +951,7 @@ const ServerForm = ({
       <form
         id={formId}
         noValidate
+        autoComplete="off"
         onSubmit={handleSubmit}
         className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden"
       >
@@ -1067,6 +1077,11 @@ const ServerForm = ({
               formData={formData}
               setFormData={setFormData}
               serverType={serverType}
+              isAdmin={isAdmin}
+              canUseStdio={canUseStdio}
+              serverName={isEdit ? initialData?.name : undefined}
+              initialStaging={initialData?.config?.staging}
+              onStagingSaved={onStagingSaved}
               onOptionsChange={handleOptionsChange}
               onFieldMutated={handleFieldMutated}
             />
