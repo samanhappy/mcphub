@@ -4105,9 +4105,17 @@ describe('serverController - getAllServers', () => {
 
   it.each([
     ['page', { page: 'abc', limit: '5' }],
+    ['page', { page: '2abc', limit: '5' }],
+    ['page', { page: '1.5', limit: '5' }],
+    ['page', { page: '1.0000000000000001', limit: '5' }],
+    ['page', { page: ['1', '2'], limit: '5' }],
     ['limit', { page: '1', limit: 'abc' }],
+    ['limit', { page: '1', limit: '5xyz' }],
+    ['limit', { page: '1', limit: '5.5' }],
+    ['limit', { page: '1', limit: '0x10' }],
+    ['limit', { page: '1', limit: ['5', '10'] }],
   ])(
-    'rejects a non-numeric %s with 400 instead of querying the DAO with NaN',
+    'rejects a malformed %s with 400 instead of silently truncating or querying the DAO with NaN',
     async (_name, query) => {
       mockGetServersInfo.mockResolvedValue([]);
       const json = jest.fn();
