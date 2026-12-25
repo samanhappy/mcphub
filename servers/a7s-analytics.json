@@ -1,0 +1,52 @@
+{
+  "name": "a7s-analytics",
+  "display_name": "A7s Analytics (A7s.ai)",
+  "description": "Official hosted A7s Analytics (A7s.ai) MCP server for web and AI traffic analytics, Google Search Console and SEO radars, Cloudflare edge crawl metrics, and payment revenue attribution (Stripe, Creem, Waffo, and Dodo Payments on Indie/Pro). Free plan includes 5 sites, 100K human pageviews/month, and 100 MCP/API queries/month. To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://a7s.ai/mcp, and authorize via OAuth (or use a workspace API key).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/A7s-AI/a7s"
+  },
+  "homepage": "https://a7s.ai/docs/mcp",
+  "author": {
+    "name": "A7s.ai",
+    "url": "https://a7s.ai/"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Analytics",
+    "Web Services"
+  ],
+  "tags": [
+    "web-analytics",
+    "ai-traffic",
+    "seo",
+    "geo",
+    "revenue-attribution",
+    "cloudflare",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://a7s.ai/mcp",
+      "description": "Add this endpoint manually as Streamable HTTP in MCPHub and sign in to A7s.ai via OAuth (OAuth 2.1 with PKCE and dynamic client registration) or authenticate with a workspace API key.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Review web and AI traffic",
+      "description": "Inspect human visitors alongside AI crawler and AI referral traffic for a site.",
+      "prompt": "Show my A7s Analytics traffic summary for the last 7 days, breaking down human visitors, top pages, and AI crawler activity."
+    },
+    {
+      "title": "Find SEO and GEO opportunities",
+      "description": "Check Search Console queries and automated SEO radars for striking-distance upside.",
+      "prompt": "Check my site in A7s Analytics for striking-distance keywords, content decay, and AI Overview CTR risk over the last 28 days."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
