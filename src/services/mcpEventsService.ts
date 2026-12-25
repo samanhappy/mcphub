@@ -425,7 +425,6 @@ async function forwardWebhook(
 const listParams = z.object({ cursor: z.string().optional() }).optional();
 const eventSchema = z.looseObject({
   name: z.string().min(1).max(256),
-  description: z.string().optional(),
   delivery: z.array(z.string()),
   inputSchema: z.record(z.string(), z.unknown()),
   payloadSchema: z.record(z.string(), z.unknown()),
@@ -510,7 +509,10 @@ export async function readUpstreamEventCatalog(
     summaries.push({
       name: event.name,
       delivery: event.delivery,
-      ...(event.description ? { description: event.description } : {}),
+      // looseObject keeps unknown keys as-is; only a string description is displayable.
+      ...(typeof event.description === 'string' && event.description
+        ? { description: event.description }
+        : {}),
     });
   }
   return summaries;

@@ -71,9 +71,7 @@ const makeInfo = (overrides: {
   const client = {
     getProtocolEra: () => overrides.era ?? 'modern',
     getServerCapabilities: () => overrides.capabilities ?? {},
-    request: jest.fn(
-      overrides.request ?? (async () => ({ skills: [] })),
-    ),
+    request: jest.fn(overrides.request ?? (async () => ({ skills: [] }))),
   };
   return {
     name: 'demo',
@@ -136,7 +134,10 @@ describe('refreshUpstreamCapabilityCatalogs', () => {
     { label: 'disconnected', overrides: { status: 'disconnected' as const } },
     { label: 'pass-through headers', overrides: { config: { passthroughHeaders: ['X-Key'] } } },
     { label: 'per-session client', overrides: { config: { perSessionClient: true } } },
-    { label: 'personal credentials', overrides: { config: { credentialTemplate: [{ target: 'headers' as const, name: 'key' }] } } },
+    {
+      label: 'personal credentials',
+      overrides: { config: { credentialTemplate: [{ target: 'headers' as const, name: 'key' }] } },
+    },
   ])('clears catalogs and issues no requests for $label', async ({ overrides }) => {
     const info = makeInfo({ capabilities: catalogCapabilities, ...overrides });
     info.upstreamSkills = [{ uri: 'skill://stale/SKILL.md', name: 'stale' }];

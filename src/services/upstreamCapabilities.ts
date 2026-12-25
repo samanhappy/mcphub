@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { ServerInfo, UpstreamCapabilitySummary, UpstreamSkillSummary } from '../types/index.js';
+import type {
+  ServerInfo,
+  UpstreamCapabilitySummary,
+  UpstreamSkillSummary,
+} from '../types/index.js';
 import { hasMcpAppsCapability } from '../utils/mcpApps.js';
 import { isThisMcpHubInstance } from '../utils/mcpHubIdentity.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
@@ -94,7 +98,9 @@ export const refreshUpstreamCapabilityCatalogs = async (info: ServerInfo): Promi
           entries.push({
             uri: entry.uri,
             name: entry.frontmatter.name,
-            ...(entry.frontmatter.description ? { description: entry.frontmatter.description } : {}),
+            ...(entry.frontmatter.description
+              ? { description: entry.frontmatter.description }
+              : {}),
           });
         }
         cursor = result.nextCursor;
@@ -114,7 +120,7 @@ export const refreshUpstreamCapabilityCatalogs = async (info: ServerInfo): Promi
   if (declaresEventsExtension(capabilities) && !hasPersonalAuthentication(config)) {
     try {
       const events = await readUpstreamEventCatalog(client);
-      if (current()) info.upstreamEvents = events;
+      if (current()) info.upstreamEvents = events.slice(0, maxCatalogEntries);
     } catch (error) {
       logger.debug('Failed to list upstream events for display', {
         serverName: info.name,
