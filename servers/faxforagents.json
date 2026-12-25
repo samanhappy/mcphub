@@ -1,0 +1,61 @@
+{
+  "name": "faxforagents",
+  "display_name": "Fax for Agents",
+  "description": "Official MCP server for Fax for Agents, a fax API for AI agents. Send and receive faxes: prepare a document, get an exact quote, send it after a person approves it and read the delivery receipt. Test API keys (ffa_test_) are free and send nothing. In MCPHub, add it as Streamable HTTP with https://mcp.faxforagents.com/mcp/ and sign in with OAuth, or run it locally with npx.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/faxforagents/mcp"
+  },
+  "homepage": "https://faxforagents.com/mcp/",
+  "author": {
+    "name": "Fax for Agents",
+    "url": "https://faxforagents.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Messaging",
+    "Professional Apps"
+  ],
+  "tags": [
+    "fax",
+    "documents",
+    "oauth",
+    "communication"
+  ],
+  "arguments": {
+    "FAXFORAGENTS_API_KEY": {
+      "description": "Your Fax for Agents API key. A test key starts with ffa_test_ and is free.",
+      "required": true
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.faxforagents.com/mcp/?auth=required",
+      "description": "Hosted server over Streamable HTTP. Sign in with OAuth, or send Authorization: Bearer with your API key to https://mcp.faxforagents.com/mcp/.",
+      "recommended": true
+    },
+    "npm": {
+      "type": "npm",
+      "command": "npx",
+      "args": [
+        "-y",
+        "faxforagents-mcp"
+      ],
+      "env": {
+        "FAXFORAGENTS_API_KEY": "${FAXFORAGENTS_API_KEY}"
+      },
+      "description": "Run the server locally with npx. Node 20 or later."
+    }
+  },
+  "examples": [
+    {
+      "title": "Quote a fax in test mode",
+      "description": "Prepare a one page document and quote it to the sandbox number without sending.",
+      "prompt": "Turn \"# Purchase order 4411. Please confirm by return fax.\" into a fax document and quote it to +15550000001. Tell me the page count and the live price. Do not send it."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

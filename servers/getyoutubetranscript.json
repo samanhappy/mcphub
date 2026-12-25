@@ -1,0 +1,52 @@
+{
+  "name": "getyoutubetranscript",
+  "display_name": "GetYouTubeTranscript",
+  "description": "Remote MCP server for YouTube data: video transcripts in any available language, YouTube search, channel videos and about pages, playlists, comments and video details. AI transcripts from audio for videos that have no captions. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter the URL below and sign in via OAuth, or send an Authorization: Bearer header with an API key from the dashboard. Uses credits on your GetYouTubeTranscript account; new accounts start with free credits.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tubeagentkit/youtube-mcp"
+  },
+  "homepage": "https://getyoutubetranscript.com/youtube-mcp-server",
+  "author": {
+    "name": "GetYouTubeTranscript",
+    "url": "https://getyoutubetranscript.com/"
+  },
+  "license": "MIT",
+  "categories": [
+    "Web Services",
+    "Knowledge Base"
+  ],
+  "tags": [
+    "youtube",
+    "youtube-transcripts",
+    "transcripts",
+    "captions",
+    "youtube-search",
+    "playlists",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://getyoutubetranscript.com/api/mcp",
+      "description": "Select Streamable HTTP and sign in via OAuth, or add an Authorization: Bearer header with your GetYouTubeTranscript API key.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Summarize a video",
+      "description": "Fetch a YouTube transcript and summarize it.",
+      "prompt": "Get the transcript of this YouTube video and summarize it in five bullet points: <video URL>"
+    },
+    {
+      "title": "Research a channel",
+      "description": "List a channel's latest uploads and read them.",
+      "prompt": "List the 5 latest videos from <channel URL> and give me one line on what each one covers, based on the transcripts."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

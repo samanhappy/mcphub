@@ -1,4 +1,5 @@
 import fs from 'fs';
+import path from 'path';
 import { MarketServer } from '../types/index.js';
 import { getConfigFilePath } from '../utils/path.js';
 import { logger } from '../utils/logger.js';
@@ -8,12 +9,37 @@ export const getServersJsonPath = (): string => {
   return getConfigFilePath('servers.json', 'Servers');
 };
 
-// Load all market servers from servers.json
+const loadServersFromDirectory = (serversDir: string): Record<string, MarketServer> => {
+  const files = fs
+    .readdirSync(serversDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  const serversObj: Record<string, MarketServer> = {};
+  for (const filename of files) {
+    const key = filename.slice(0, -'.json'.length);
+    const raw = fs.readFileSync(path.join(serversDir, filename), 'utf8');
+    serversObj[key] = JSON.parse(raw) as MarketServer;
+  }
+  return serversObj;
+};
+
+// Load all market servers from servers.json (falling back to servers/*.json in dev/test)
 export const getMarketServers = (): Record<string, MarketServer> => {
   try {
     const serversJsonPath = getServersJsonPath();
-    const data = fs.readFileSync(serversJsonPath, 'utf8');
-    const serversObj = JSON.parse(data) as Record<string, MarketServer>;
+    let serversObj: Record<string, MarketServer>;
+    if (fs.existsSync(serversJsonPath)) {
+      const data = fs.readFileSync(serversJsonPath, 'utf8');
+      serversObj = JSON.parse(data) as Record<string, MarketServer>;
+    } else {
+      const serversDir = path.join(path.dirname(serversJsonPath), 'servers');
+      if (!fs.existsSync(serversDir)) {
+        throw new Error(`Neither ${serversJsonPath} nor ${serversDir} exists`);
+      }
+      serversObj = loadServersFromDirectory(serversDir);
+    }
 
     // use key as name field
     Object.entries(serversObj).forEach(([key, server]) => {

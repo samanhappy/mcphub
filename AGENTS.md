@@ -6,7 +6,7 @@ MCPHub (`@samanhappy/mcphub`) is a TypeScript/Node.js ESM hub that aggregates MC
 
 - Use `pnpm` (`pnpm@10.34.9`, declared in `package.json`).
 - Treat the current implementation as the source of truth. If this guide disagrees with the code, follow the code and update the guide; tests document expected behavior and should change only when behavior intentionally changes.
-- Do not hand-edit generated output: `dist/`, `frontend/dist/`, or `coverage/`.
+- Do not hand-edit generated output: `dist/`, `frontend/dist/`, `coverage/`, or `servers.json` (edit individual files under `servers/<id>.json` and run `pnpm servers:build` instead).
 - Read the scoped guide relevant to the files you will change. The full index is in [docs/agents/README.md](docs/agents/README.md).
 - When a feature adds or changes settings managed through the dashboard, implement the corresponding management UI in the same change. Apply this rule even when the request only names backend or API work. See [Settings and feature management](docs/agents/typescript-and-frontend.md#settings-and-feature-management).
 - Prefer the `gh` CLI for GitHub operations — reviewing PRs, reading issues, fetching diffs, creating PRs — over scraping the GitHub web UI or hand-calling the REST API. Command details live in [docs/agents/git-and-contribution.md](docs/agents/git-and-contribution.md).

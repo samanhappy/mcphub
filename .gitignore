@@ -6,6 +6,7 @@ package-lock.json
 
 # production
 dist
+/servers.json
 
 # env files
 .env

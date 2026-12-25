@@ -1,0 +1,51 @@
+{
+  "name": "questionpunk",
+  "display_name": "QuestionPunk",
+  "description": "Official QuestionPunk MCP server. Create and edit surveys and AI-moderated interviews, publish them, and read responses, reports and cross-tabs. To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://app.questionpunk.com/api/v1, and sign in to QuestionPunk via OAuth. On a shared hub, select \"Each user authorizes independently\" if people have their own QuestionPunk accounts. Voice interviews, premium AI models, AI persona tests and AI analysis use credits from the connected QuestionPunk account.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/questionpunk/questionpunk-mcp"
+  },
+  "homepage": "https://www.questionpunk.com/features/mcp-server",
+  "author": {
+    "name": "QuestionPunk",
+    "url": "https://www.questionpunk.com"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Productivity",
+    "Professional Apps"
+  ],
+  "tags": [
+    "surveys",
+    "forms",
+    "user-research",
+    "interviews",
+    "feedback",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://app.questionpunk.com/api/v1",
+      "description": "Hosted Streamable HTTP endpoint. Add it as Streamable HTTP in MCPHub and sign in to QuestionPunk via OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Draft a survey",
+      "description": "Create an unpublished draft to review.",
+      "prompt": "Create a draft survey called Onboarding feedback with three questions. Do not publish it."
+    },
+    {
+      "title": "Read the results",
+      "description": "Summarize the completed responses to a published survey.",
+      "prompt": "How many completed responses does my onboarding survey have, and what do people say most often?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
