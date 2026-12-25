@@ -368,7 +368,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
               e.target.value === ''
                 ? ''
                 : schema.type === 'integer'
-                  ? parseInt(e.target.value)
+                  ? Number(e.target.value)
                   : parseFloat(e.target.value);
             onChange(val);
           }}
@@ -644,7 +644,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
                 e.target.value === ''
                   ? ''
                   : propSchema.type === 'integer'
-                    ? parseInt(e.target.value)
+                    ? Number(e.target.value)
                     : parseFloat(e.target.value);
               handleInputChange(fullPath, val);
             }}
