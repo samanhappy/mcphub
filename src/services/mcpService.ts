@@ -160,6 +160,10 @@ import {
 import { PrincipalRuntimeService } from './principalRuntimeService.js';
 import { UserContextService } from './userContextService.js';
 import { registerMcpEventHandlers } from './mcpEventsService.js';
+import {
+  refreshUpstreamCapabilityCatalogs,
+  summarizeUpstreamCapabilities,
+} from './upstreamCapabilities.js';
 import { deleteCredentialBindings, missingCredentialError } from './credentialBindingService.js';
 import {
   CredentialBindingError,
@@ -3688,6 +3692,7 @@ const initializeClientsForPass = async (
             applyResolvedPackageVersion(info, expandedConf);
             const capabilities: ServerCapabilities | undefined = client.getServerCapabilities();
             info.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
+            info.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
             logger.log('Server capabilities', JSON.stringify(capabilities));
 
             // A self-connection only mirrors this hub's aggregate lists. Loading
@@ -3700,6 +3705,9 @@ const initializeClientsForPass = async (
               info.resources = [];
               info.resourceTemplates = [];
               info.supportsResourceSubscribe = false;
+              info.capabilitySummary = undefined;
+              info.upstreamSkills = undefined;
+              info.upstreamEvents = undefined;
               info.status = 'connected';
               info.error = null;
               setupServerKeepAlive(info, expandedConf);
@@ -3861,6 +3869,7 @@ const initializeClientsForPass = async (
             if (discoveredTools !== undefined) broadcastToolListChanged();
             if (discoveredPrompts !== undefined) broadcastPromptListChanged();
             if (discoveredResources !== undefined) broadcastResourceListChanged();
+            void refreshUpstreamCapabilityCatalogs(current);
           }),
         )
         .catch(
@@ -4181,6 +4190,9 @@ export const getServersInfo = async (
         resources,
         createTime,
         capabilityCache,
+        capabilitySummary,
+        upstreamSkills: upstreamSkillCatalog,
+        upstreamEvents: upstreamEventCatalog,
         error,
         recovery,
         oauth,
@@ -4240,6 +4252,13 @@ export const getServersInfo = async (
           error: error && hasHiddenValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
+          ...(enabled && status === 'connected' && capabilitySummary ? { capabilitySummary } : {}),
+          ...(enabled && status === 'connected' && upstreamSkillCatalog?.length
+            ? { upstreamSkills: upstreamSkillCatalog }
+            : {}),
+          ...(enabled && status === 'connected' && upstreamEventCatalog?.length
+            ? { upstreamEvents: upstreamEventCatalog }
+            : {}),
           prompts: promptsWithEnabled,
           resources: resourcesWithEnabled,
           createTime,
@@ -4763,6 +4782,8 @@ const { beginOnDemandToolCall, ensureServerReady, shutdownOnDemandServer } =
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged: (...args) => broadcastToolListChanged(...args),
+    summarizeUpstreamCapabilities,
+    refreshUpstreamCapabilityCatalogs,
     onServerConnected: (info) => {
       void resourceSubscriptions.handleServerConnected(info);
     },
@@ -5604,6 +5625,7 @@ const createPrincipalRuntime = async (
           : undefined,
       );
       const capabilities = client.getServerCapabilities();
+      info.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
       let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
         const { tools } = await info.client.listTools({}, info.options);

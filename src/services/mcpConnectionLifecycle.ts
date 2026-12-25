@@ -6,7 +6,12 @@ import type {
   Transport,
 } from '@modelcontextprotocol/server';
 import type { Client } from '../clients/mcpSdkClient.js';
-import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../types/index.js';
+import type {
+  ServerConfig,
+  ServerInfo,
+  UpstreamCapabilitySummary,
+  UpstreamResourceTemplate,
+} from '../types/index.js';
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
@@ -44,6 +49,8 @@ interface OnDemandLifecycleDependencies {
     options?: RequestOptions,
   ): Promise<UpstreamResourceTemplate[] | undefined>;
   broadcastToolListChanged(): void;
+  summarizeUpstreamCapabilities(capabilities: unknown): UpstreamCapabilitySummary | undefined;
+  refreshUpstreamCapabilityCatalogs(info: ServerInfo): Promise<void>;
   onServerConnected?(info: ServerInfo): void;
 }
 
@@ -122,6 +129,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged,
+    summarizeUpstreamCapabilities,
+    refreshUpstreamCapabilityCatalogs,
     onServerConnected,
   } = dependencies;
 
@@ -325,12 +334,16 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       let resourceCount = 0;
       const capabilities = client.getServerCapabilities?.();
       serverInfo.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
+      serverInfo.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
       if (isHubSelfConnection(client)) {
         serverInfo.tools = [];
         serverInfo.prompts = [];
         serverInfo.resources = [];
         serverInfo.resourceTemplates = [];
         serverInfo.supportsResourceSubscribe = false;
+        serverInfo.capabilitySummary = undefined;
+        serverInfo.upstreamSkills = undefined;
+        serverInfo.upstreamEvents = undefined;
         setupServerKeepAlive(serverInfo, expandedConf);
         logger.warn(
           `Ignoring capabilities from self-connection '${name}' to prevent a recursive list loop`,
@@ -382,6 +395,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
 
       // No-op for stdio transports; only SSE/streamable-http opt in via enableKeepAlive.
       setupServerKeepAlive(serverInfo, expandedConf);
+      void refreshUpstreamCapabilityCatalogs(serverInfo);
       onServerConnected?.(serverInfo);
 
       logger.log(

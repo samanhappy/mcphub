@@ -21,6 +21,8 @@ import {
   DownloadCloud,
   LogOut,
   Package,
+  Sparkles,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -182,9 +184,9 @@ const ServerCard = ({
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
 
   const [expanded, setExpanded] = useState(false);
-  const [expandedTab, setExpandedTab] = useState<'tools' | 'prompts' | 'resources' | 'cost' | null>(
-    null,
-  );
+  const [expandedTab, setExpandedTab] = useState<
+    'tools' | 'prompts' | 'resources' | 'skills' | 'events' | 'cost' | null
+  >(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showReinstallDialog, setShowReinstallDialog] = useState(false);
   const [showOAuthDisconnectDialog, setShowOAuthDisconnectDialog] = useState(false);
@@ -216,7 +218,7 @@ const ServerCard = ({
   const enabledPrompts = server.prompts?.filter((p) => p.enabled !== false).length || 0;
   const totalResources = server.resources?.length || 0;
   const enabledResources = server.resources?.filter((r) => r.enabled !== false).length || 0;
-  const isMcpApp = serverExposesMcpApp(server);
+  const isMcpApp = serverExposesMcpApp(server) || server.capabilitySummary?.apps === true;
   const enabled = server.enabled !== false;
   const canManage = canManageServer(server, auth.user);
   const isStdioServer =
@@ -663,6 +665,24 @@ const ServerCard = ({
                 {isMcpApp && (
                   <span className="hub-tag accent flex-shrink-0" title={t('server.mcpApp')}>
                     App
+                  </span>
+                )}
+                {server.capabilitySummary?.skills && (
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    title={t('server.skillsCapabilityHint')}
+                  >
+                    {t('server.skillsCapability')}
+                    {server.upstreamSkills?.length ? ` · ${server.upstreamSkills.length}` : ''}
+                  </span>
+                )}
+                {server.capabilitySummary?.events && (
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    title={t('server.eventsCapabilityHint')}
+                  >
+                    {t('server.eventsCapability')}
+                    {server.upstreamEvents?.length ? ` · ${server.upstreamEvents.length}` : ''}
                   </span>
                 )}
                 {server.error && (
@@ -1141,6 +1161,44 @@ const ServerCard = ({
                 );
               })}
 
+              {/* Upstream skills / events tabs (read-only previews) */}
+              {server.upstreamSkills?.length ? (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'skills' ? null : 'skills')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'skills' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'skills' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'skills' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                  title={t('server.skillsCapabilityHint')}
+                >
+                  <CapabilityIcon icon={Sparkles} />
+                  <span>{t('server.skillsCapability')}</span>
+                  <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
+                    {server.upstreamSkills.length}
+                  </span>
+                </button>
+              ) : null}
+              {server.upstreamEvents?.length ? (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'events' ? null : 'events')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'events' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'events' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'events' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                  title={t('server.eventsCapabilityHint')}
+                >
+                  <CapabilityIcon icon={Zap} />
+                  <span>{t('server.eventsCapability')}</span>
+                  <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
+                    {server.upstreamEvents.length}
+                  </span>
+                </button>
+              ) : null}
+
               {/* Context cost tab */}
               {cost && cost.connected && (
                 <button
@@ -1299,6 +1357,58 @@ const ServerCard = ({
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {expandedTab === 'skills' && server.upstreamSkills && (
+              <div className="mt-2 space-y-2">
+                <div className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
+                  {t('server.upstreamSkillsHint')}
+                </div>
+                {server.upstreamSkills.map((skill) => (
+                  <div key={skill.uri} className="hub-card px-3 py-2">
+                    <div className="hub-mono text-[12.5px] font-medium" style={{ color: 'var(--hub-ink)' }}>
+                      {skill.name}
+                    </div>
+                    {skill.description && (
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-2)' }}>
+                        {skill.description}
+                      </div>
+                    )}
+                    <div
+                      className="hub-mono text-[11px] mt-0.5 truncate"
+                      style={{ color: 'var(--hub-ink-3)' }}
+                      title={skill.uri}
+                    >
+                      {skill.uri}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {expandedTab === 'events' && server.upstreamEvents && (
+              <div className="mt-2 space-y-2">
+                <div className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
+                  {t('server.upstreamEventsHint')}
+                </div>
+                {server.upstreamEvents.map((event) => (
+                  <div key={event.name} className="hub-card px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="hub-mono text-[12.5px] font-medium" style={{ color: 'var(--hub-ink)' }}>
+                        {event.name}
+                      </span>
+                      {event.delivery.map((mode) => (
+                        <span key={mode} className="hub-tag text-[11px]">
+                          {mode}
+                        </span>
+                      ))}
+                    </div>
+                    {event.description && (
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-2)' }}>
+                        {event.description}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
