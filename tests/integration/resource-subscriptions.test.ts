@@ -15,6 +15,7 @@ jest.mock('../../src/services/betterAuthConfig.js', () => ({
 }));
 
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Server as HttpServer } from 'node:http';
@@ -55,6 +56,7 @@ import {
   ResourceSubscriptionManager,
   type ResourceUpdateDelivery,
 } from '../../src/services/mcpResourceSubscriptions.js';
+import { registerInboundIdentityStrategy } from '../../src/services/inboundIdentity.js';
 import { LEGACY_PROTOCOL_VERSIONS } from '../../src/utils/mcpProtocol.js';
 import type { McpSettings, ServerInfo } from '../../src/types/index.js';
 
@@ -286,6 +288,28 @@ describe('Resource Subscription HTTP Integration Tests', () => {
             cacheScope: 'private',
             supportedVersions: ['2026-07-28'],
             capabilities: { resources: { subscribe: true, listChanged: true } },
+          },
+        });
+      } else if (message.method === 'resources/list') {
+        void serverTransport.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            resultType: 'complete',
+            ttlMs: 0,
+            cacheScope: 'private',
+            resources: [{ uri: 'doc://modern', name: 'Modern doc', mimeType: 'text/plain' }],
+          },
+        });
+      } else if (message.method === 'resources/templates/list') {
+        void serverTransport.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            resultType: 'complete',
+            ttlMs: 0,
+            cacheScope: 'private',
+            resourceTemplates: [],
           },
         });
       } else if (message.method === 'subscriptions/listen') {
@@ -697,6 +721,331 @@ describe('Resource Subscription HTTP Integration Tests', () => {
       await bearerKeyDao.update('sub-revocable', { enabled: true }).catch(() => undefined);
       await client.close().catch(() => undefined);
       await fixture.restore();
+    }
+  });
+
+  it('tears down a shared-token modern listen stream immediately on client TCP FIN without affecting the sibling', async () => {
+    const info = getServerByName('sub-server')!;
+    const fixture = await attachModernUpstream(info);
+    const port = Number(new URL(baseURL).port);
+    const modernB = new ModernClient(
+      { name: 'modern-b-fin', version: '1.0.0' },
+      { versionNegotiation: { mode: 'auto' } },
+    );
+    const eventsB: unknown[] = [];
+    modernB.setNotificationHandler('notifications/resources/updated', (n) => eventsB.push(n));
+
+    const body = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 'listen:0',
+      method: 'subscriptions/listen',
+      params: {
+        _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' },
+        notifications: { resourceSubscriptions: ['doc://modern'] },
+      },
+    });
+    const socket = net.connect(port, '127.0.0.1');
+    let received = '';
+    socket.on('data', (chunk) => {
+      received += chunk.toString('utf8');
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', resolve);
+        socket.once('error', reject);
+      });
+      await modernB.connect(
+        new ModernStreamableHTTPClientTransport(new URL(`${baseURL}/mcp`), {
+          requestInit: { headers: { Authorization: 'Bearer sub-admin-token' } },
+        }),
+      );
+      const subB = await modernB.listen({ resourceSubscriptions: ['doc://modern'] });
+      expect(subB.honoredFilter).toEqual({ resourceSubscriptions: ['doc://modern'] });
+
+      socket.write(
+        [
+          'POST /mcp HTTP/1.1',
+          `Host: 127.0.0.1:${port}`,
+          'Authorization: Bearer sub-admin-token',
+          'Content-Type: application/json',
+          'Accept: application/json, text/event-stream',
+          `Content-Length: ${Buffer.byteLength(body)}`,
+          '',
+          body,
+        ].join('\r\n'),
+      );
+      await waitFor(() => received.includes('notifications/subscriptions/acknowledged'));
+      expect(fixture.activeListens.size).toBe(2);
+
+      // Half-close write side (TCP FIN); allowHalfOpen keeps Node HTTP open unless socket end is watched.
+      socket.end();
+      await waitFor(() => fixture.cancelledListens.length === 1);
+
+      await fixture.emitToAll('doc://modern');
+      await waitFor(() => eventsB.length === 1);
+
+      await subB.close();
+      await waitFor(() => fixture.cancelledListens.length === 2);
+    } finally {
+      socket.destroy();
+      await modernB.close().catch(() => undefined);
+      await fixture.restore();
+    }
+  });
+
+  it('captures numeric JSON-RPC listen IDs on LegacyMcpClient and correlates notifications', async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    serverTransport.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message) || message.id === undefined) return;
+      if (message.method === 'server/discover') {
+        void serverTransport.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            resultType: 'complete',
+            ttlMs: 0,
+            cacheScope: 'private',
+            supportedVersions: ['2026-07-28'],
+            capabilities: { resources: { subscribe: true } },
+          },
+        });
+      }
+    };
+    await serverTransport.start();
+
+    const hubClient = new LegacyMcpClient(
+      { name: 'hub-numeric-id', version: '1.0.0' },
+      { versionNegotiation: { mode: 'auto' } },
+    );
+    await hubClient.connect(clientTransport);
+    const info: ServerInfo = {
+      name: 'numeric-id-up',
+      status: 'connected',
+      error: null,
+      tools: [],
+      prompts: [],
+      resources: [{ uri: 'doc://num', name: 'num' }],
+      createTime: Date.now(),
+      client: hubClient,
+    };
+    const manager = new ResourceSubscriptionManager(() => info);
+    const delivered: ResourceUpdateDelivery[] = [];
+    const closeSpy = jest.fn().mockResolvedValue(undefined);
+    try {
+      const listenSpy = jest.spyOn(hubClient, 'listen').mockImplementation(async () => {
+        await clientTransport.send({
+          jsonrpc: '2.0',
+          id: 42,
+          method: 'subscriptions/listen',
+          params: { notifications: { resourceSubscriptions: ['doc://num'] } },
+        });
+        return {
+          honoredFilter: { resourceSubscriptions: ['doc://num'] },
+          close: closeSpy,
+          closed: new Promise<'local' | 'graceful' | 'remote'>(() => undefined),
+        };
+      });
+
+      const sub = await manager.subscribe({
+        id: 'num-sub',
+        sessionId: 'num-session',
+        serverName: 'numeric-id-up',
+        serverInfo: info,
+        downstreamUri: 'hub://num',
+        upstreamUri: 'doc://num',
+        protocol: 'legacy',
+        authorizeDelivery: async () => true,
+        deliver: (event) => {
+          delivered.push(event);
+        },
+      });
+      listenSpy.mockRestore();
+
+      await serverTransport.send({
+        jsonrpc: '2.0',
+        method: 'notifications/resources/updated',
+        params: {
+          uri: 'doc://num',
+          _meta: { [SUBSCRIPTION_ID_META_KEY]: 42, trace: 'num' },
+        },
+      });
+      await waitFor(() => delivered.length === 1);
+      expect(delivered).toEqual([
+        {
+          downstreamUri: 'hub://num',
+          upstreamUri: 'doc://num',
+          serverName: 'numeric-id-up',
+          meta: { trace: 'num' },
+        },
+      ]);
+
+      await sub.unsubscribe();
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await hubClient.close();
+      await serverTransport.close();
+    }
+  });
+
+  it('preserves custom headers for pluggable inbound identity strategies during delivery recheck', async () => {
+    const fixture = await attachLegacyUpstream();
+    let allowAssertion = true;
+    const unregister = registerInboundIdentityStrategy({
+      id: 'sub-custom-header',
+      matches: (req) => typeof req.headers['x-custom-assertion'] === 'string',
+      verify: async (req) => {
+        if (!allowAssertion || req.headers['x-custom-assertion'] !== 'valid-user') {
+          return { status: 'rejected', reason: 'assertion revoked' };
+        }
+        return {
+          status: 'authenticated',
+          identity: {
+            issuer: 'https://idp.example.test',
+            subject: 'sub-user-1',
+            username: 'custom-sub-user',
+            credentialFingerprint: 'fp-custom-sub-1',
+          },
+        };
+      },
+    });
+
+    const client = new ModernClient(
+      { name: 'custom-header-modern', version: '1.0.0' },
+      { versionNegotiation: { mode: 'auto' } },
+    );
+    const events: unknown[] = [];
+    client.setNotificationHandler('notifications/resources/updated', (n) => events.push(n));
+
+    try {
+      await client.connect(
+        new ModernStreamableHTTPClientTransport(new URL(`${baseURL}/mcp`), {
+          requestInit: { headers: { 'x-custom-assertion': 'valid-user' } },
+        }),
+      );
+      const sub = await client.listen({ resourceSubscriptions: ['doc://shared'] });
+      expect(sub.honoredFilter).toEqual({ resourceSubscriptions: ['doc://shared'] });
+
+      await fixture.upstream.sendResourceUpdated({ uri: 'doc://shared' });
+      await waitFor(() => events.length === 1);
+
+      allowAssertion = false;
+      await fixture.upstream.sendResourceUpdated({ uri: 'doc://shared' });
+      await waitFor(() => fixture.unsubscribeCalls.length === 1);
+      const closeReason = await sub.closed;
+      expect(['graceful', 'remote']).toContain(closeReason);
+      expect(events).toHaveLength(1);
+    } finally {
+      unregister();
+      await client.close().catch(() => undefined);
+      await fixture.restore();
+    }
+  });
+
+  it('acknowledges remaining URIs when an earlier URI is revoked during multi-URI setup', async () => {
+    const info = getServerByName('sub-server')!;
+    const saved = {
+      status: info.status,
+      client: info.client,
+      resources: info.resources,
+      resourceTemplates: info.resourceTemplates,
+      supportsResourceSubscribe: info.supportsResourceSubscribe,
+    };
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const upstream = new UpstreamServer(
+      { name: 'multi-uri-upstream', version: '1.0.0' },
+      {
+        supportedProtocolVersions: LEGACY_PROTOCOL_VERSIONS,
+        capabilities: {
+          tools: {},
+          resources: { subscribe: true, listChanged: true },
+        },
+      },
+    );
+    upstream.setRequestHandler('tools/list', async () => ({ tools: [] }));
+    upstream.setRequestHandler('resources/list', async () => ({
+      resources: [
+        { uri: 'doc://one', name: 'One', mimeType: 'text/plain' },
+        { uri: 'doc://two', name: 'Two', mimeType: 'text/plain' },
+      ],
+    }));
+    upstream.setRequestHandler('resources/templates/list', async () => ({
+      resourceTemplates: [],
+    }));
+    let resolveSecond!: () => void;
+    let secondStarted!: () => void;
+    const secondStartedPromise = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    upstream.setRequestHandler('resources/subscribe', async (req) => {
+      if (req.params.uri === 'doc://two') {
+        secondStarted();
+        await new Promise<void>((resolve) => {
+          resolveSecond = resolve;
+        });
+      }
+      return {};
+    });
+    upstream.setRequestHandler('resources/unsubscribe', async () => ({}));
+    await upstream.connect(serverTransport);
+    const hubClient = new LegacyMcpClient({ name: 'hub-multi-uri', version: '1.0.0' });
+    await hubClient.connect(clientTransport);
+
+    info.status = 'connected';
+    info.error = null;
+    info.client = hubClient;
+    info.resources = [
+      { uri: 'doc://one', name: 'One', mimeType: 'text/plain' },
+      { uri: 'doc://two', name: 'Two', mimeType: 'text/plain' },
+    ];
+    info.resourceTemplates = [];
+    info.supportsResourceSubscribe = true;
+
+    const client = new ModernClient(
+      { name: 'multi-uri-client', version: '1.0.0' },
+      { versionNegotiation: { mode: 'auto' } },
+    );
+    const events: Array<{ params?: { uri?: string } }> = [];
+    client.setNotificationHandler('notifications/resources/updated', (n) =>
+      events.push(n as { params?: { uri?: string } }),
+    );
+
+    try {
+      await client.connect(
+        new ModernStreamableHTTPClientTransport(new URL(`${baseURL}/mcp`), {
+          requestInit: { headers: { Authorization: 'Bearer sub-admin-token' } },
+        }),
+      );
+      const listenPromise = client.listen({
+        resourceSubscriptions: ['doc://one', 'doc://two'],
+      });
+      await secondStartedPromise;
+
+      // Revoke URI #1 by removing it from the server cache and emitting an update while URI #2 awaits.
+      // URI #2 is already indexed while its upstream subscribe is in flight, so active count drops 2 -> 1.
+      info.resources = [{ uri: 'doc://two', name: 'Two', mimeType: 'text/plain' }];
+      await upstream.sendResourceUpdated({ uri: 'doc://one' });
+      await waitFor(() => resourceSubscriptions.getActiveCount() === 1);
+
+      resolveSecond();
+      const sub = await listenPromise;
+      expect(sub.honoredFilter).toEqual({ resourceSubscriptions: ['doc://two'] });
+
+      await upstream.sendResourceUpdated({ uri: 'doc://two' });
+      await waitFor(() => events.length === 1);
+      expect(events[0].params?.uri).toBe('doc://two');
+      await sub.close();
+    } finally {
+      resolveSecond?.();
+      await client.close().catch(() => undefined);
+      await resourceSubscriptions.reset();
+      info.status = saved.status;
+      info.client = saved.client;
+      info.resources = saved.resources;
+      info.resourceTemplates = saved.resourceTemplates;
+      info.supportsResourceSubscribe = saved.supportsResourceSubscribe;
+      await hubClient.close();
+      await upstream.close();
     }
   });
 });

@@ -155,7 +155,7 @@ services:
       - JWT_SECRET=${JWT_SECRET:-your-jwt-secret}
       - DB_URL=postgresql://mcphub:password@postgres:5432/mcphub
     volumes:
-      - ./servers.json:/app/servers.json:ro
+      # - ./servers.json:/app/servers.json:ro # your own market catalog; create the file first
       - ./data:/app/data
       # Keep installed stdio server packages across container recreates.
       # See "Persisting the stdio package cache" below.
@@ -177,7 +177,6 @@ services:
       - POSTGRES_PASSWORD=password
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     ports:
       - '5432:5432'
     healthcheck:
@@ -308,7 +307,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - REDIS_URL=redis://redis:6379
     volumes:
-      - ./servers.json:/app/servers.json:ro
+      # - ./servers.json:/app/servers.json:ro # your own market catalog; create the file first
       - ./data:/app/data
       - mcphub_logs:/app/logs
       - mcphub_npm_cache:/root/.npm

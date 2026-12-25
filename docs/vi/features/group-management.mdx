@@ -634,6 +634,10 @@ Tên phải là duy nhất trong các công cụ hiển thị của nhóm, bao g
 
 ## Sự kiện MCP
 
+Trong **Cài đặt → Truy cập → Sự kiện MCP**, mở **Sự kiện** dưới máy chủ đã kết nối. Mặc định các sự kiện được bật và vẫn tuân theo quyền truy cập và quy tắc phân phối. Khi lưu, sự kiện bị tắt sẽ bị ẩn và các yêu cầu dùng tên cũ hoặc gia hạn sẽ bị từ chối trong mọi nhóm. Quy tắc dùng ID máy chủ và tên sự kiện gốc, không phụ thuộc bí danh. Tên trùng vẫn chặn việc liệt kê để tránh chuyển yêu cầu sang máy chủ khác.
+
+MCPHub dừng luồng, chuyển tiếp và cầu nối, thu hồi quyền gửi trực tiếp và yêu cầu máy chủ nguồn hủy đăng ký. Trang cài đặt báo lỗi nếu hủy thất bại. Máy chủ nguồn phải kiểm tra quyền trước mỗi lần gửi. Không thể thu hồi các callback đã gửi. Máy khách vẫn có thể hủy đăng ký và phải đăng ký lại sau khi bật lại.
+
 MCPHub có thể định tuyến các đăng ký sự kiện qua một nhóm có tên trên giao thức Streamable HTTP `2026-07-28`. Một instance tự lưu trữ đơn lẻ có thể bật tính năng này tại **Cài đặt → Truy cập & Xác thực → Sự kiện MCP**. Hãy dùng kết nối MCPHub OAuth hoặc bearer đã xác thực. Đặt thời gian sống tối đa của đăng ký và chọn những upstream nào có thể cung cấp sự kiện. Cả hai tùy chọn streaming đều mặc định tắt.
 
 ### Luồng sự kiện
@@ -655,7 +659,7 @@ Nhập một origin HTTPS cho mỗi hàng trong **Nguồn URL gọi lại đư�
 
 MCPHub dùng các header request MCP Events chuẩn và chuyển tiếp Webhook với một message ID riêng theo mặc định. Với bên đăng ký ChatGPT, hãy thêm origin HTTPS hoặc quy tắc wildcard của nó một lần trong **Nguồn URL gọi lại được phép** và chọn **ChatGPT** trong hàng đó. Giữ các bên nhận khác ở **MCP tiêu chuẩn**. Với các bên nhận ChatGPT, MCPHub chấp nhận các request bỏ qua header định tuyến dành riêng cho Events. Các lần gửi sự kiện ChatGPT được chuyển tiếp dùng cùng một ID trong body và header `webhook-id`. MCPHub ánh xạ các ID không thể dùng an toàn trong header đó sang các ID ASCII ổn định và xử lý cục bộ các thông báo điều khiển không được hỗ trợ.
 
-Lưu các cài đặt này, khởi động lại Hub hoặc thu hồi tường minh một đăng ký sẽ vô hiệu hóa ủy quyền gửi của đăng ký đó. Việc thu hồi một đăng ký Webhook từ bảng điều khiển cũng chặn gia hạn tự động đến hết thời hạn của lease trước đó khi tiến trình Hub vẫn đang chạy. Người dùng có thể xem và thu hồi các đăng ký của chính mình trong Cài đặt. Quản trị viên có thể xem và thu hồi mọi đăng ký đang hoạt động.
+Thay đổi cài đặt ngoài các công tắc sự kiện riêng lẻ, khởi động lại Hub hoặc thu hồi tường minh một đăng ký sẽ vô hiệu hóa ủy quyền gửi của đăng ký đó. Việc thu hồi một đăng ký Webhook từ bảng điều khiển cũng chặn gia hạn tự động đến hết thời hạn của lease trước đó khi tiến trình Hub vẫn đang chạy. Người dùng có thể xem và thu hồi các đăng ký của chính mình trong Cài đặt. Quản trị viên có thể xem và thu hồi mọi đăng ký đang hoạt động.
 
 ### Hợp đồng upstream tin cậy
 

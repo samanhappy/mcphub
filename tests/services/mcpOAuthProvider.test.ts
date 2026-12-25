@@ -227,6 +227,29 @@ describe('createOAuthProvider - 401 auto-discovery guard', () => {
 
     expect(provider).toBeInstanceOf(MCPHubOAuthProvider);
   });
+
+  it('skips OAuth provider and scope discovery when oauth.enabled is false (#1971)', async () => {
+    const provider = await createOAuthProvider('tdarr', {
+      type: 'streamable-http',
+      url: 'http://tdarr.example.com:8265/api/v2/mcp',
+      headers: { 'x-api-key': 'secret-key' },
+      oauth: { enabled: false },
+    } as any);
+
+    expect(provider).toBeUndefined();
+    expect(fetchScopesFromServer).not.toHaveBeenCalled();
+  });
+
+  it('skips OAuth provider when oauth.enabled is false even if personal or clientId fields remain', async () => {
+    const provider = await createOAuthProvider('disabled-oauth', {
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      oauth: { enabled: false, identityMode: 'personal', clientId: 'stale-client' },
+    } as any);
+
+    expect(provider).toBeUndefined();
+    expect(fetchScopesFromServer).not.toHaveBeenCalled();
+  });
 });
 
 describe('createOAuthProvider - scope discovery before first registration (#1227)', () => {

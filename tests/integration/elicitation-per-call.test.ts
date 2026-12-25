@@ -655,7 +655,7 @@ test('never asks for a mode other than form', async () => {
   expect(handler).not.toHaveBeenCalled();
 });
 
-test('does not advertise elicitation for modern stateless sessions', async () => {
+test('bridges multiple form rounds for modern stateless sessions', async () => {
   const client = new ModernClient(
     { name: 'stateless', version: '1' },
     { capabilities: { elicitation: { form: {} } }, versionNegotiation: { mode: 'auto' } },
@@ -666,9 +666,15 @@ test('does not advertise elicitation for modern stateless sessions', async () =>
       requestInit: { headers: { Authorization: 'Bearer system-token' } },
     }),
   );
-  const result = await client.callTool({ name: tool('shared'), arguments: { message: 'x' } });
-  expect(result.isError).toBe(true);
-  expect(callCapabilities()[0].elicitation).toBeUndefined();
+  const handler = jest.fn(async () => ({ action: 'decline' as const }));
+  client.setRequestHandler('elicitation/create', handler);
+  const result = await client.callTool({
+    name: tool('shared'),
+    arguments: { message: 'x', rounds: 2 },
+  });
+  expect(handler).toHaveBeenCalledTimes(2);
+  expect(read(result).action).toBe('decline');
+  expect(callCapabilities()[0].elicitation).toEqual({ form: {} });
 });
 
 test('advertises elicitation on tool calls only', async () => {

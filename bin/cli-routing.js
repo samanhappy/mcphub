@@ -5,6 +5,7 @@
 // Subcommands and top-level flags handled by the CLI dispatcher. Keep in sync
 // with SUBCOMMAND_LOADERS and the help/version handling in src/cli/main.ts.
 export const CLI_COMMANDS = new Set([
+  'encrypt-secrets',
   'login',
   'logout',
   'config',

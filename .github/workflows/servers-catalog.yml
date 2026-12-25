@@ -1,0 +1,56 @@
+name: Servers Catalog Validation
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'servers/**'
+      - 'scripts/build-servers.js'
+      - 'scripts/validate-servers.js'
+      - 'tests/frontend/marketInstallation.test.ts'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'servers/**'
+      - 'servers.json'
+      - 'scripts/build-servers.js'
+      - 'scripts/validate-servers.js'
+      - 'tests/frontend/marketInstallation.test.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-catalog:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Ensure generated servers.json is not committed
+        run: |
+          if git ls-files --error-unmatch servers.json >/dev/null 2>&1; then
+            echo "::error::servers.json is generated from servers/<id>.json at build time and must not be committed. Add or edit a file under servers/<id>.json instead."
+            exit 1
+          fi
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Validate server definitions
+        run: node scripts/validate-servers.js
+
+      - name: Build aggregated servers.json
+        run: node scripts/build-servers.js
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run market installation contract tests
+        run: pnpm test:ci --runTestsByPath tests/frontend/marketInstallation.test.ts

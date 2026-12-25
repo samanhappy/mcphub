@@ -29,6 +29,9 @@ import type { ToolPolicyRule } from '../types/toolPolicy.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
 import {
+  hasPlaintextOAuthSecrets,
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
   getServerSecretEncryptionKey,
@@ -312,8 +315,12 @@ export async function syncSettingsToDatabase(): Promise<void> {
         delete oauth.refreshToken;
         delete oauth.pendingAuthorization;
       }
-      config.oauth = oauth;
-      const expanded = await expandServerConfig(config);
+      config.oauth = decryptServerOAuth(oauth);
+      // Encrypting the declaration file must not change the OAuth fingerprint.
+      const expanded = await expandServerConfig({
+        ...config,
+        env: decryptServerSecretRecord('env', config.env),
+      });
       const signature = JSON.stringify(
         canonical({
           type: expanded.type,
@@ -353,16 +360,16 @@ export async function syncSettingsToDatabase(): Promise<void> {
         normalizeServerConfigForPersistence(existing as ServerConfig).type === config.type &&
         existing.url === config.url &&
         (existing.owner ?? null) === (config.owner ?? null);
+      const existingOAuth: Server['oauth'] = decryptServerOAuth(existing?.oauth);
       const declaredOAuthMatches = Object.entries(config.oauth ?? {}).every(([key, value]) =>
-        isDeepStrictEqual(value, existing?.oauth?.[key]),
+        isDeepStrictEqual(value, existingOAuth?.[key]),
       );
       const sameOAuth = existing?.settingsSyncHash
         ? existing.settingsSyncHash === hash
         : declaredOAuthMatches;
       // Runtime registration may refine scopes/endpoints. Restore declared fields
       // missing after a disconnect, but retain the upstream's existing values.
-      const oauth =
-        sameTarget && sameOAuth ? { ...config.oauth, ...existing?.oauth } : config.oauth;
+      const oauth = sameTarget && sameOAuth ? { ...config.oauth, ...existingOAuth } : config.oauth;
       const data: Record<string, unknown> = {
         id: resolveSyncedServerId(existing?.id, config.id, serverName),
         name: serverName,
@@ -397,6 +404,12 @@ export async function syncSettingsToDatabase(): Promise<void> {
       const unchanged =
         existing &&
         Object.entries(data).every(([key, value]) => {
+          if (key === 'oauth') {
+            return (
+              isDeepStrictEqual(existingOAuth ?? null, value) &&
+              !(encryptionEnabled && hasPlaintextOAuthSecrets(existing.oauth))
+            );
+          }
           if (key === 'env' || key === 'headers') {
             const existingRaw = existing[key];
             const existingPlain =
@@ -414,6 +427,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
       if (!unchanged) {
         const persistedData: Record<string, unknown> = {
           ...data,
+          oauth: encryptServerOAuth(data.oauth as ServerConfig['oauth']) ?? null,
           env:
             data.env === null
               ? null

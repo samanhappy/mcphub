@@ -227,6 +227,7 @@ import {
   type AuthorizationRequest,
 } from '../../src/services/authorization/index.js';
 import { UserContextService } from '../../src/services/userContextService.js';
+import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 
 const flushAsync = async () => {
   for (let i = 0; i < 6; i++) {
@@ -931,6 +932,196 @@ describe('MCP resource subscriptions', () => {
 
       expect(revoked).toHaveBeenCalledTimes(1);
       expect(manager.getActiveCount()).toBe(0);
+    });
+
+    it('delivers modern fallback notifications even when upstream includes subscriptionId metadata', async () => {
+      const client = createMockClient({ era: 'modern', subscribe: true });
+      const info: ServerInfo = {
+        name: 'modern-fallback',
+        status: 'connected',
+        error: null,
+        tools: [],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        client: client as any,
+      };
+      const manager = new ResourceSubscriptionManager(() => info);
+      const delivered: ResourceUpdateDelivery[] = [];
+
+      await manager.subscribe({
+        id: 'fb-1',
+        sessionId: 'sfb-1',
+        serverName: 'modern-fallback',
+        serverInfo: info,
+        downstreamUri: 'hub://doc/fallback',
+        upstreamUri: 'doc://fallback',
+        protocol: 'modern',
+        downstreamSubscriptionId: 'client-fb-1',
+        authorizeDelivery: async () => true,
+        deliver: (event) => {
+          delivered.push(event);
+        },
+      });
+
+      client.emitUpdate('doc://fallback', {
+        [SUBSCRIPTION_ID_META_KEY]: 'upstream-untracked-id',
+        trace: 't1',
+      });
+      await flushAsync();
+
+      expect(delivered).toEqual([
+        {
+          downstreamUri: 'hub://doc/fallback',
+          upstreamUri: 'doc://fallback',
+          serverName: 'modern-fallback',
+          meta: {
+            trace: 't1',
+            [SUBSCRIPTION_ID_META_KEY]: 'client-fb-1',
+          },
+        },
+      ]);
+    });
+  });
+
+  describe('modern upstream resource cache refresh and personal-credential servers', () => {
+    it('refreshes modern upstream resources list before resolving a newly added static URI', async () => {
+      const alpha = addUpstream('alpha', { era: 'modern', subscribe: true, resources: [] });
+      await start('alpha');
+      expect(getServerByName('alpha')!.resources).toEqual([]);
+
+      // Simulate a new static resource published after initial connect.
+      alpha.listResources.mockResolvedValue({
+        resources: [{ uri: 'doc://added-later', name: 'Added later' }],
+      });
+
+      const delivered: ResourceUpdateDelivery[] = [];
+      const handle = await subscribeResourceForClient({
+        uri: 'doc://added-later',
+        extra: { group: 'alpha' },
+        sessionId: 'modern-refresh-sub',
+        protocol: 'legacy',
+        deliver: (event) => {
+          delivered.push(event);
+        },
+      });
+
+      expect(alpha.listResources).toHaveBeenCalledTimes(2);
+      expect(alpha.listen).toHaveBeenCalledWith(
+        { resourceSubscriptions: ['doc://added-later'] },
+        getServerByName('alpha')!.options,
+      );
+      await handle.unsubscribe();
+    });
+
+    it('projects personal-credential runtimes on subscribe and delivery re-authorization while releasing non-matching and temporary leases', async () => {
+      const alphaConfig = makeServerConfig('alpha', {
+        type: 'streamable-http',
+        url: 'https://alpha.example.test/mcp',
+        credentialTemplate: [{ target: 'headers', name: 'Authorization' }],
+      });
+      const betaConfig = makeServerConfig('beta', {
+        type: 'streamable-http',
+        url: 'https://beta.example.test/mcp',
+        credentialTemplate: [{ target: 'headers', name: 'Authorization' }],
+      });
+      mockFindAll.mockResolvedValue([alphaConfig, betaConfig]);
+      mockFindById.mockImplementation(async (name: string) =>
+        name === 'alpha' ? alphaConfig : betaConfig,
+      );
+      await initUpstreamServers();
+      await flushAsync();
+
+      const personalAlphaClient = createMockClient({ era: 'legacy', subscribe: true });
+      const personalBetaClient = createMockClient({ era: 'legacy', subscribe: true });
+      const alphaInfo: ServerInfo = {
+        name: 'alpha',
+        config: alphaConfig as any,
+        status: 'connected',
+        error: null,
+        tools: [],
+        prompts: [],
+        resources: [{ uri: 'doc://personal', name: 'personal' }],
+        createTime: Date.now(),
+        client: personalAlphaClient as any,
+        principalUsername: 'alice',
+      };
+      const betaInfo: ServerInfo = {
+        name: 'beta',
+        config: betaConfig as any,
+        status: 'connected',
+        error: null,
+        tools: [],
+        prompts: [],
+        resources: [{ uri: 'doc://other', name: 'other' }],
+        createTime: Date.now(),
+        client: personalBetaClient as any,
+        principalUsername: 'alice',
+      };
+
+      const alphaReleases: jest.Mock[] = [];
+      const betaReleases: jest.Mock[] = [];
+      let allowPersonalAcquire = true;
+      const acquireSpy = jest
+        .spyOn(PrincipalRuntimeService.prototype, 'acquire')
+        .mockImplementation(async (serverName) => {
+          if (!allowPersonalAcquire) {
+            throw new Error('credential revoked');
+          }
+          const release = jest.fn();
+          if (serverName === 'alpha') {
+            alphaReleases.push(release);
+            return { info: alphaInfo, release };
+          }
+          betaReleases.push(release);
+          return { info: betaInfo, release };
+        });
+
+      try {
+        const delivered: ResourceUpdateDelivery[] = [];
+        const revoked = jest.fn();
+        const handle = await UserContextService.getInstance().runWithContext(
+          () =>
+            subscribeResourceForClient({
+              uri: 'doc://personal',
+              extra: { group: 'pair' },
+              sessionId: 'personal-s1',
+              protocol: 'legacy',
+              deliver: (event) => {
+                delivered.push(event);
+              },
+              onRevoked: revoked,
+            }),
+          { username: 'alice', password: '', isAdmin: false },
+        );
+
+        // Non-matching beta lease must be released immediately; alpha lease stays held.
+        expect(betaReleases).toHaveLength(1);
+        expect(betaReleases[0]).toHaveBeenCalledTimes(1);
+        expect(alphaReleases).toHaveLength(1);
+        expect(alphaReleases[0]).not.toHaveBeenCalled();
+
+        // Delivery re-authorization acquires a temporary lease and releases it afterward.
+        personalAlphaClient.emitUpdate('doc://personal');
+        await flushAsync();
+        expect(delivered).toHaveLength(1);
+        expect(alphaReleases).toHaveLength(2);
+        expect(alphaReleases[1]).toHaveBeenCalledTimes(1);
+        expect(alphaReleases[0]).not.toHaveBeenCalled();
+        expect(revoked).not.toHaveBeenCalled();
+
+        // Revoking personal credentials blocks delivery, revokes, and releases held lease.
+        allowPersonalAcquire = false;
+        personalAlphaClient.emitUpdate('doc://personal');
+        await flushAsync();
+        expect(delivered).toHaveLength(1);
+        expect(revoked).toHaveBeenCalledTimes(1);
+        expect(alphaReleases[0]).toHaveBeenCalledTimes(1);
+
+        await handle.unsubscribe();
+      } finally {
+        acquireSpy.mockRestore();
+      }
     });
   });
 });

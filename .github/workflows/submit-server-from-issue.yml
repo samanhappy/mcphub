@@ -1,0 +1,137 @@
+name: Create Server PR from Issue
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Issue number created with the Submit MCP Server form'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  create-server-pr:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'market:create-pr'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+
+      - name: Generate server definition from issue
+        id: generate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event.issue.number }}
+        run: |
+          node --input-type=module - <<'EOF'
+          import { execFileSync } from 'node:child_process';
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          const issueNumber = process.env.ISSUE_NUMBER;
+          const issueJson = execFileSync(
+            'gh',
+            ['issue', 'view', issueNumber, '--json', 'number,title,body'],
+            { encoding: 'utf8' },
+          );
+          const issue = JSON.parse(issueJson);
+
+          const sections = {};
+          const parts = issue.body.split(/^### /m).slice(1);
+          for (const part of parts) {
+            const newlineIdx = part.indexOf('\n');
+            if (newlineIdx === -1) continue;
+            const heading = part.slice(0, newlineIdx).trim();
+            const value = part.slice(newlineIdx + 1).trim();
+            sections[heading] = value === '_No response_' ? '' : value;
+          }
+
+          const serverId = (sections['Server ID (slug)'] || '').trim();
+          if (!/^[A-Za-z0-9][A-Za-z0-9._@-]*$/.test(serverId)) {
+            throw new Error(`Invalid Server ID: "${serverId}"`);
+          }
+
+          const targetPath = path.join('servers', `${serverId}.json`);
+          if (fs.existsSync(targetPath)) {
+            throw new Error(`${targetPath} already exists`);
+          }
+
+          let installRaw = sections['Installation Configuration (JSON)'] || '';
+          const fenced = installRaw.match(/```(?:json)?\s*([\s\S]*?)```/);
+          if (fenced) installRaw = fenced[1].trim();
+          const installations = JSON.parse(installRaw);
+
+          const categories = (sections['Categories'] || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          const tags = (sections['Tags'] || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          const isOfficial = (sections['Official Submission'] || '').includes('[X]');
+
+          const entry = {
+            name: serverId,
+            display_name: sections['Display Name'] || serverId,
+            description: sections['Description'] || '',
+            repository: {
+              type: 'git',
+              url: sections['Repository URL'] || '',
+            },
+            homepage: sections['Homepage / Documentation URL'] || '',
+            author: {
+              name: sections['Author Name'] || '',
+              ...(sections['Author URL'] ? { url: sections['Author URL'] } : {}),
+            },
+            license: sections['License'] || '',
+            categories,
+            tags,
+            arguments: {},
+            installations,
+            examples: [],
+            tools: [],
+            is_official: isOfficial,
+            is_archived: false,
+          };
+
+          fs.writeFileSync(targetPath, `${JSON.stringify(entry, null, 2)}\n`, 'utf8');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `server_id=${serverId}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `issue_number=${issueNumber}\n`);
+          EOF
+
+      - name: Validate generated server definition
+        run: node scripts/validate-servers.js
+
+      - name: Create Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_ID: ${{ steps.generate.outputs.server_id }}
+          ISSUE_NUMBER: ${{ steps.generate.outputs.issue_number }}
+        run: |
+          BRANCH="market/add-${SERVER_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add "servers/${SERVER_ID}.json"
+          git commit -m "feat(market): add ${SERVER_ID} to servers catalog"
+          git push -u origin "$BRANCH"
+          gh pr create \
+            --title "feat(market): add ${SERVER_ID} MCP server" \
+            --body "Generated from #${ISSUE_NUMBER}. Adds \`servers/${SERVER_ID}.json\`." \
+            --head "$BRANCH" \
+            --base main

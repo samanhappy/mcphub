@@ -22,6 +22,10 @@ export type SupportedRequestBodyContentType = (typeof REQUEST_BODY_CONTENT_TYPE_
 
 export interface RequestBodyContentSelection {
   contentType: SupportedRequestBodyContentType;
+  // Set when the spec declares a JSON-based type such as
+  // 'application/vnd.api+json': the body is serialized as JSON, but must be
+  // sent under the declared type.
+  jsonContentType?: string;
   mediaType: OpenAPIV3.MediaTypeObject;
 }
 
@@ -29,6 +33,16 @@ export interface RequestBodyContentSelection {
 // compare on the bare type so those declarations still match.
 function normalizeMediaTypeKey(key: string): string {
   return key.split(';')[0].trim().toLowerCase();
+}
+
+// Picks a declared '+json' type. JSON Patch comes last: its body is a list of
+// operations, while the types usually declared next to it take the resource.
+function findJsonSuffixKey(keys: string[]): string | undefined {
+  const jsonKeys = keys.filter((key) => normalizeMediaTypeKey(key).endsWith('+json'));
+  return (
+    jsonKeys.find((key) => normalizeMediaTypeKey(key) !== 'application/json-patch+json') ??
+    jsonKeys[0]
+  );
 }
 
 export function selectRequestBodyContent(
@@ -48,6 +62,17 @@ export function selectRequestBodyContent(
     if (mediaType) {
       return { contentType, mediaType };
     }
+  }
+
+  // Last, so operations that also declare a type above keep using it.
+  const jsonKey = findJsonSuffixKey(Object.keys(content));
+  const jsonMediaType = jsonKey ? content[jsonKey] : undefined;
+  if (jsonKey && jsonMediaType) {
+    return {
+      contentType: 'application/json',
+      jsonContentType: jsonKey.trim(),
+      mediaType: jsonMediaType,
+    };
   }
   return null;
 }

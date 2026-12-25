@@ -1,4 +1,6 @@
+import { run as encryptSecrets } from '../../src/cli/commands/encrypt-secrets.js';
 import { loadOriginalSettings } from '../../src/config/index.js';
+import { ServerDaoImpl } from '../../src/dao/ServerDao.js';
 import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
 import { UserGroupDaoImpl } from '../../src/dao/UserGroupDao.js';
 import {
@@ -231,6 +233,8 @@ jest.mock('../../src/db/repositories/GroupRepository.js', () => ({
   })),
 }));
 jest.mock('../../src/config/index.js', () => ({
+  getSettingsGeneration: () => 0,
+  clearSettingsCache: jest.fn(),
   getSettingsPath: () => settingsPath,
   loadOriginalSettings: jest.fn(() => JSON.parse(fs.readFileSync(settingsPath, 'utf8'))),
   replaceEnvVars: jest.requireActual('../../src/config/index.js').replaceEnvVars,
@@ -1192,4 +1196,69 @@ describe('userGroups reconciliation (#1823)', () => {
     await expect(initializeDatabaseMode()).resolves.toBe(true);
     expect(seedUserGroup).toHaveBeenCalledWith(expect.objectContaining({ id: 'exported' }));
   });
+});
+
+test('encrypts shared OAuth on sync and rotation without losing the grant on restart', async () => {
+  const previous = process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+  process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+  try {
+    const oauth = { clientId: 'app', clientSecret: '${SYNC_CLIENT_SECRET}' };
+    const env = { SYNC_CLIENT_SECRET: 'secret' };
+    write({ mcpServers: { remote: { ...remote, env, oauth } } });
+    await syncSettingsToDatabase();
+    expect((servers.get('remote')!.oauth as Server['oauth'])?.clientSecret).toMatch(/^enc:v1:/);
+    await persistTokens('remote', { accessToken: 'first', refreshToken: 'refresh' });
+    await persistTokens('remote', { accessToken: 'second' });
+    const stored = servers.get('remote')!.oauth as NonNullable<Server['oauth']>;
+    expect(stored.accessToken).toMatch(/^enc:v1:/);
+    expect(stored.refreshToken).toMatch(/^enc:v1:/);
+    await encryptSecrets(['--file', settingsPath], {});
+    await syncSettingsToDatabase();
+    expect(servers.get('remote')!.oauth).toEqual(stored);
+    expect((await new ServerDaoDbImpl().findById('remote'))?.oauth).toEqual({
+      ...oauth,
+      accessToken: 'second',
+      refreshToken: 'refresh',
+    });
+  } finally {
+    if (previous === undefined) delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    else process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = previous;
+  }
+});
+
+test('round-trips encrypted JSON OAuth secrets and rejects misplaced or unreadable ciphertext', async () => {
+  const previous = process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+  process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 8).toString('base64');
+  try {
+    const oauth = {
+      clientSecret: 'secret',
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      pendingAuthorization: { state: 'state', codeVerifier: 'verifier' },
+      dynamicRegistration: { enabled: true, initialAccessToken: 'initial' },
+    };
+    write({ mcpServers: { remote: { ...remote, id: 'remote-id', oauth } } });
+    const dao = new ServerDaoImpl();
+    await dao.update('remote', { enabled: true });
+    const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    const stored = saved.mcpServers.remote.oauth;
+    for (const value of [
+      stored.clientSecret,
+      stored.accessToken,
+      stored.refreshToken,
+      stored.pendingAuthorization.codeVerifier,
+      stored.dynamicRegistration.initialAccessToken,
+    ]) {
+      expect(value).toMatch(/^enc:v1:/);
+    }
+    expect((await new ServerDaoImpl().findById('remote'))?.oauth).toEqual(oauth);
+    stored.accessToken = stored.refreshToken;
+    write(saved);
+    await expect(new ServerDaoImpl().findById('remote')).rejects.toThrow(/authentication failed/);
+    delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    await expect(new ServerDaoImpl().findById('remote')).rejects.toThrow(/not configured/);
+  } finally {
+    if (previous === undefined) delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    else process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = previous;
+  }
 });

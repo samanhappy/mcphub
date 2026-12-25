@@ -1,5 +1,6 @@
 import { maybeCompressToolResult } from '../../src/services/toolResultCompressionService.js';
 import { setCachedSystemConfig } from '../../src/utils/systemConfigCache.js';
+import { countTokens } from '../../src/utils/tokenCost.js';
 
 const largeLines = (prefix: string, count: number): string =>
   Array.from(
@@ -191,6 +192,27 @@ describe('toolResultCompressionService', () => {
     expect(text).not.toMatch(LONE_SURROGATE);
   });
 
+  it.each([
+    ['Chinese text', '工具返回的结果包含大量中文内容，需要压缩后再交给模型。'.repeat(200)],
+    ['numbers', Array.from({ length: 2000 }, (_value, index) => (index * 7919) % 10007).join(',')],
+  ])('keeps a long line of %s within the output budget', async (_name, line) => {
+    const maxOutputTokens = 300;
+    setCachedSystemConfig({
+      toolResultCompression: { enabled: true, minTokens: 1, maxOutputTokens, strategy: 'text' },
+    });
+
+    const result = await maybeCompressToolResult({ content: [{ type: 'text', text: line }] });
+
+    const [marker, ...body] = (result.content?.[0].text ?? '').split('\n');
+    expect(marker).toContain('strategy=text');
+    expect(body).toContain('[... content omitted to fit output budget]');
+    expect(await countTokens(body.join('\n'))).toBeLessThanOrEqual(maxOutputTokens);
+    // The start and the end of the line are both still there.
+    expect(line.startsWith(body[0])).toBe(true);
+    expect(line.endsWith(body[body.length - 1])).toBe(true);
+    expect(body[0].length).toBeGreaterThan(100);
+  });
+
   it('auto-detects search output', async () => {
     setCachedSystemConfig({
       toolResultCompression: {
@@ -211,6 +233,33 @@ describe('toolResultCompressionService', () => {
     });
 
     expect(result.content?.[0].text).toContain('strategy=search');
+  });
+
+  it('counts and announces the matches of files left out of search output', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 5000,
+        strategy: 'search',
+      },
+    });
+
+    // 30 files with 10 matches each: 20 files are kept, with 6 matches each.
+    const searchOutput = Array.from({ length: 300 }, (_value, index) => {
+      const file = Math.floor(index / 10);
+      return `src/file${file}.ts:${index + 1}:const value${index} = ${index};`;
+    }).join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: searchOutput }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text.match(/^src\/file\d+\.ts:/gm)).toHaveLength(120);
+    expect(text).toContain('omitted_matches=180');
+    expect(text).toContain('[... 4 more matches in src/file0.ts]');
+    expect(text.endsWith('\n[... 100 more matches in 10 more files]')).toBe(true);
   });
 
   it('keeps file names that contain -<digits>- intact when compressing search output', async () => {
@@ -493,5 +542,79 @@ describe('toolResultCompressionService', () => {
     expect(result.content?.[0].text).toContain('strategy=diff');
     expect(result.content?.[0].text).toContain('\n-\n');
     expect(result.content?.[0].text).toContain('\n+\n');
+  });
+
+  it('keeps changed diff lines whose own text starts with + or -', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 600,
+        strategy: 'diff',
+      },
+    });
+
+    const changed = [
+      '---verbose',
+      '-- old item',
+      ...Array.from({ length: 10 }, (_value, index) => `+- new item ${index}`),
+      '+++counter;',
+    ];
+    const diffOutput = [
+      'diff --git a/README.md b/README.md',
+      'index 1111111..2222222 100644',
+      '--- a/README.md',
+      '+++ b/README.md',
+      '@@ -1,162 +1,171 @@',
+      ...Array.from({ length: 40 }, (_value, index) => ` context before ${index}`),
+      ...changed,
+      ...Array.from({ length: 120 }, (_value, index) => ` context after ${index}`),
+    ].join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: diffOutput }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text).toContain('strategy=diff');
+    expect(text).toContain(changed.join('\n'));
+  });
+
+  it('keeps every changed line of a combined diff', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 600,
+        strategy: 'auto',
+      },
+    });
+
+    const context = (name: string) =>
+      Array.from({ length: 40 }, (_value, index) => `  context ${name} ${index}`);
+    const diffOutput = [
+      'diff --cc src/a.ts',
+      'index 1111111,2222222..3333333',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@@ -1,121 -1,121 +1,122 @@@',
+      ...context('one'),
+      '++const merged = true;',
+      ...context('two'),
+      ' +const fromFirstParent = true;',
+      ...context('three'),
+      '- const fromSecondParent = true;',
+      ...context('four'),
+    ].join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: diffOutput }],
+    });
+
+    const text = result.content?.[0].text ?? '';
+    expect(text).toContain('strategy=diff');
+    expect(text).toContain('\n++const merged = true;\n');
+    expect(text).toContain('\n +const fromFirstParent = true;\n');
+    expect(text).toContain('\n- const fromSecondParent = true;\n');
   });
 });

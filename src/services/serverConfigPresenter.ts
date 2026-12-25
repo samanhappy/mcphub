@@ -49,7 +49,8 @@ const presentSafeServerConfig = (config: ServerConfigLike): ServerConfigLike => 
       safe[field] = clone(config[field]);
     }
   }
-  if ((config.oauth as { identityMode?: string } | undefined)?.identityMode === 'personal')
+  const rawOAuth = config.oauth as { enabled?: boolean; identityMode?: string } | undefined;
+  if (rawOAuth?.enabled !== false && rawOAuth?.identityMode === 'personal')
     safe.oauth = { identityMode: 'personal' };
   if (Array.isArray(config.credentialTemplate)) {
     safe.credentialTemplate = config.credentialTemplate.map(

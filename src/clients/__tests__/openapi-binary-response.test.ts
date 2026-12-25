@@ -429,6 +429,23 @@ describe('OpenAPIClient - binary response handling (#1877)', () => {
     expect(binaryResult.data).toEqual(SAMPLE_BYTES);
   });
 
+  test.each(['text/plain; charset=utf-8', 'text/html', 'text/json'])(
+    'returns JSON served as %s as one JSON text, not as a quoted string',
+    (contentType) => {
+      const decode = (body: string) =>
+        decodeOpenApiResponse(
+          { status: 200, headers: { 'content-type': contentType }, data: Buffer.from(body) },
+          { name: 'get_item', path: '/item.json' },
+          null,
+        );
+
+      expect(formatOpenApiToolResult(decode('{\n  "id": 7\n}'))).toEqual({
+        content: [{ type: 'text', text: '{"id":7}' }],
+      });
+      expect(decode('plain words')).toBe('plain words');
+    },
+  );
+
   test('strips query parameters and fragments from resolvedTarget resource URIs', () => {
     const result = decodeOpenApiResponse(
       {

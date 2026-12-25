@@ -15,6 +15,17 @@ mcphub                            # legacy: khởi động máy chủ (không đ
 
 CLI được phát hành cùng gói npm với máy chủ — không cần cài thêm gì.
 
+## Mã hóa thông tin xác thực hiện có
+
+Nâng cấp mọi phiên bản đọc dữ liệu, dừng các tiến trình ghi và sao lưu dữ liệu. Đặt `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` giống máy chủ (32 byte ngẫu nhiên mã hóa Base64). Chọn tệp cấu hình thông thường hoặc PostgreSQL qua `DB_URL`. Không cần đăng nhập.
+
+```bash
+mcphub encrypt-secrets --file ./mcp_settings.json --dry-run
+mcphub encrypt-secrets --database --dry-run --json
+```
+
+Chế độ xem trước xác minh dữ liệu đã mã hóa và đếm giá trị chưa mã hóa trong `env`, `headers` và các trường bí mật OAuth của máy chủ. Bỏ `--dry-run` để thay tệp nguyên tử hoặc cập nhật trong một giao dịch. Dữ liệu đã mã hóa được giữ nguyên. Chạy lại sẽ cho kết quả bằng không. Hãy lưu giữ khóa.
+
 ## Đăng nhập
 
 ```bash
@@ -146,6 +157,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 Thứ tự ưu tiên định tuyến bên trong `call`: `--smart` > `--server <name>` > `--group <name>` > mặc định (`$smart`). Cả ba đều phân giải về cùng endpoint `/mcp/<slug>`; `--server` là cặp tự nhiên với đầu ra của `tools list`/`tools get`.
 
+Theo mặc định, `mcphub call` in các khối nội dung mà công cụ trả về. Nếu `content` là một mảng rỗng và công cụ trả về `structuredContent`, CLI sẽ in giá trị của trường này dưới dạng JSON. Dùng `--json` để xem toàn bộ phản hồi JSON-RPC.
+
 `--params-json` nhận một đối tượng JSON. Dùng `{}` để gọi một công cụ không có đối số. Chuỗi rỗng là không hợp lệ, kể cả khi bạn cũng cung cấp các đối số `key=value`.
 
 Trừ khi bạn dùng `--params-json`, mọi đối số công cụ theo vị trí phải có dạng `key=value`. CLI báo lỗi cách dùng thay vì gọi công cụ nếu một đối số sai định dạng.
@@ -203,8 +216,8 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 
 Lưu ý:
 
-- `--type` chọn phương thức cài đặt (`npm`, `docker`, `uvx`, `pip`, `binary`). Nếu bỏ qua, hub chọn phương thức khả dụng đầu tiên; nếu loại được yêu cầu không tồn tại, CLI liệt kê các lựa chọn thay thế.
-- `--env KEY=VAL` (có thể lặp lại) chèn các giá trị môi trường — cả các khóa khai báo sẵn và khóa bổ sung đều được gộp vào khối `env` kết quả.
+- `--type` chọn phương thức cài đặt (`npm`, `docker`, `uvx`, `pip`, `binary`, `http`). Nếu bỏ qua, hub chọn phương thức khả dụng đầu tiên; nếu loại được yêu cầu không tồn tại, CLI liệt kê các lựa chọn thay thế.
+- `--env KEY=VAL` (có thể lặp lại) chèn các giá trị môi trường — cả các khóa khai báo sẵn và khóa bổ sung đều được gộp vào khối `env` kết quả. Với máy chủ được lưu trữ từ xa (`http`), mỗi giá trị thay thế `${KEY}` tương ứng trong các header của máy chủ đó.
 - `--to file` ghi nguyên tử (tệp tạm + đổi tên), nên một lần ghi bị crash không thể làm hỏng tệp cấu hình client của bạn. Tệp hiện có giữ nguyên quyền của nó, nên một cấu hình `0600` vẫn riêng tư.
 
 `mcphub call` khởi tạo một phiên MCP trước khi gọi công cụ, chấp nhận response JSON hoặc SSE, và đóng phiên sau lệnh gọi. Điều này hỗ trợ cả các hub sessionful cũ và các hub hiện tại qua endpoint Streamable HTTP tương thích của chúng.
@@ -214,7 +227,7 @@ Lưu ý:
 | Mã | Ý nghĩa |
 | ---- | ------- |
 | `0` | Thành công |
-| `1` | Lỗi cách dùng (cờ sai, thiếu đối số, trạng thái chưa được phân quyền) |
+| `1` | Lỗi cách dùng (cờ sai, thiếu đối số, trạng thái chưa được phân quyền), hoặc lệnh gọi công cụ thất bại |
 | `2` | Lỗi API (response không phải 2xx từ hub) |
 
 ## Công thức cho agent tự động

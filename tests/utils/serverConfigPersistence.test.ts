@@ -93,6 +93,22 @@ describe('normalizeServerConfigForPersistence', () => {
     });
   });
 
+  it('falls back to the default keep-alive interval when the stored value is not positive', () => {
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: -1,
+    });
+
+    expect(normalized).toMatchObject({
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: 60000,
+    });
+  });
+
   it('clears empty remote collections while preserving explicit field presence for DB/JSON persistence', () => {
     const normalized = normalizeServerConfigForPersistence({
       type: 'sse',
@@ -998,5 +1014,32 @@ describe('tool-level tags persistence and tolerant reads', () => {
     });
 
     expect(readStoredToolsTags('erp', null)).toBeUndefined();
+  });
+
+  it('persists oauth.enabled=false while omitting default enabled=true and shared label (#1971)', () => {
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'http://tdarr.example.com:8265/api/v2/mcp',
+        headers: { 'x-api-key': 'secret' },
+        oauth: { enabled: false, identityMode: 'shared' },
+      }).oauth,
+    ).toEqual({ enabled: false });
+
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { enabled: true },
+      }).oauth,
+    ).toBeUndefined();
+
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { enabled: 'no' as any },
+      }),
+    ).toThrow('oauth.enabled must be a boolean');
   });
 });

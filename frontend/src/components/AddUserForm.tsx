@@ -148,6 +148,7 @@ const AddUserForm = ({ onAdd, onCancel }: AddUserFormProps) => {
                 type="email"
                 id="email"
                 name="email"
+                autoComplete="off"
                 value={formData.email || ''}
                 onChange={handleInputChange}
                 placeholder={t('users.emailPlaceholder')}

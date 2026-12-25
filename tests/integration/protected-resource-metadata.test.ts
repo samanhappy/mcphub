@@ -76,7 +76,7 @@ it.each([
     .expect(200)
     .expect('Content-Type', /application\/json/);
   expect(metadata.body.resource).toBe(`https://public.example/hub${path}`);
-  expect(metadata.body.authorization_servers).toEqual(['https://public.example/hub/']);
+  expect(metadata.body.authorization_servers).toEqual(['https://public.example/hub']);
 });
 
 it.each([false, 1])(
@@ -107,17 +107,17 @@ it.each([false, 1])(
         .set(headers)
         .expect(200);
       expect(resource.body.resource).toBe(`${origin}/internal/mcp`);
-      expect(resource.body.authorization_servers).toEqual([origin]);
+      expect(resource.body.authorization_servers).toEqual([`${origin}/internal`]);
       const authorization = await request(app)
         .get('/.well-known/oauth-authorization-server')
         .set(headers)
         .expect(200);
       expect(authorization.body).toMatchObject({
-        issuer: origin,
-        authorization_endpoint: `${origin}/oauth/authorize`,
-        token_endpoint: `${origin}/oauth/token`,
-        userinfo_endpoint: `${origin}/oauth/userinfo`,
-        registration_endpoint: `${origin}/oauth/register`,
+        issuer: `${origin}/internal`,
+        authorization_endpoint: `${origin}/internal/oauth/authorize`,
+        token_endpoint: `${origin}/internal/oauth/token`,
+        userinfo_endpoint: `${origin}/internal/oauth/userinfo`,
+        registration_endpoint: `${origin}/internal/oauth/register`,
       });
     } finally {
       if (originalBaseUrl === undefined) delete process.env.INSTALL_BASE_URL;

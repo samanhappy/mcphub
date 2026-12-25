@@ -1,5 +1,6 @@
 import { findRouteGroup, isGroupRouteId } from '../utils/routeGroup.js';
 import { Request, Response } from 'express';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
@@ -136,8 +137,46 @@ interface ActiveModernResourceStream {
   teardown: (graceful: boolean) => void;
 }
 
+interface ModernResourceStreamBucket {
+  streams: Set<ActiveModernResourceStream>;
+  /** True once two+ concurrent streams shared this (scopeKey, subscriptionId). */
+  ambiguous: boolean;
+}
+
 const activeModernResourceStreams = new Set<ActiveModernResourceStream>();
-const activeModernResourceStreamsByKey = new Map<string, Set<ActiveModernResourceStream>>();
+const activeModernResourceStreamsByKey = new Map<string, ModernResourceStreamBucket>();
+// Propagates Node HTTP/socket disconnect signals into serveModernResourceSubscription
+// without modifying the SDK's toNodeHandler adapter signature.
+const modernRequestDisconnectSignal = new AsyncLocalStorage<AbortSignal>();
+
+const createCombinedAbortSignal = (
+  primary: AbortSignal,
+  secondary?: AbortSignal,
+): { signal: AbortSignal; cleanup: () => void } => {
+  if (!secondary || secondary === primary) {
+    return { signal: primary, cleanup: () => undefined };
+  }
+  // Avoid AbortSignal.any(), which retains registry entries on Node 22/24.
+  const controller = new AbortController();
+  const onAbort = (event: Event) => {
+    cleanup();
+    const target = event.target as AbortSignal | null;
+    controller.abort(target?.reason);
+  };
+  const cleanup = () => {
+    primary.removeEventListener('abort', onAbort);
+    secondary.removeEventListener('abort', onAbort);
+  };
+  if (primary.aborted) {
+    controller.abort(primary.reason);
+  } else if (secondary.aborted) {
+    controller.abort(secondary.reason);
+  } else {
+    primary.addEventListener('abort', onAbort, { once: true });
+    secondary.addEventListener('abort', onAbort, { once: true });
+  }
+  return { signal: controller.signal, cleanup };
+};
 
 const getModernStreamKey = (scopeKey: string, subscriptionId: string | number): string =>
   `${scopeKey}\0${String(subscriptionId)}`;
@@ -147,32 +186,42 @@ const cancelModernResourceSubscription = (
   requestId: unknown,
 ): void => {
   if (typeof requestId !== 'string' && typeof requestId !== 'number') return;
-  const streams = activeModernResourceStreamsByKey.get(getModernStreamKey(scopeKey, requestId));
+  const bucket = activeModernResourceStreamsByKey.get(getModernStreamKey(scopeKey, requestId));
   // Multiple independent stateless clients sharing the same bearer key can reuse
-  // the same JSON-RPC listen id (e.g. "listen:0"). Only cancel by id when unambiguous;
-  // HTTP stream abort always tears down the exact originating client stream.
-  if (streams && streams.size === 1) {
-    const [only] = streams;
+  // the same JSON-RPC listen id (e.g. "listen:0"). Once two streams collide on
+  // the same key, a delayed notifications/cancelled from the first client can
+  // arrive after its HTTP disconnect already removed it from the bucket—never
+  // cancel the surviving sibling by id; rely on HTTP stream abort instead.
+  if (bucket && !bucket.ambiguous && bucket.streams.size === 1) {
+    const [only] = bucket.streams;
     only.teardown(false);
   }
 };
 
 const serveModernResourceSubscription = async (
   message: { id: string | number; method: string; params?: { notifications?: unknown } },
-  signal: AbortSignal,
+  requestSignal: AbortSignal,
+  disconnectSignal?: AbortSignal,
 ): Promise<globalThis.Response | undefined> => {
+  const { signal, cleanup: cleanupCombinedSignal } = createCombinedAbortSignal(
+    requestSignal,
+    disconnectSignal,
+  );
   const parsed = modernSubscriptionFilterSchema.safeParse(message.params?.notifications);
   if (!parsed.success) {
+    cleanupCombinedSignal();
     // Let the SDK handler return the standard -32602 error response.
     return undefined;
   }
   const filter = parsed.data;
   if (!filter.resourceSubscriptions || filter.resourceSubscriptions.length === 0) {
+    cleanupCombinedSignal();
     return undefined;
   }
 
   const subscriptionId = message.id;
   if (activeModernResourceStreams.size >= MAX_MODERN_RESOURCE_SUBSCRIPTIONS) {
+    cleanupCombinedSignal();
     return globalThis.Response.json(
       {
         jsonrpc: '2.0',
@@ -279,8 +328,8 @@ const serveModernResourceSubscription = async (
       const key = getModernStreamKey(streamEntry.scopeKey, streamEntry.subscriptionId);
       const bucket = activeModernResourceStreamsByKey.get(key);
       if (bucket) {
-        bucket.delete(streamEntry);
-        if (bucket.size === 0) {
+        bucket.streams.delete(streamEntry);
+        if (bucket.streams.size === 0) {
           activeModernResourceStreamsByKey.delete(key);
         }
       }
@@ -303,10 +352,13 @@ const serveModernResourceSubscription = async (
   activeModernResourceStreams.add(streamEntry);
   let bucket = activeModernResourceStreamsByKey.get(streamKey);
   if (!bucket) {
-    bucket = new Set();
+    bucket = { streams: new Set(), ambiguous: false };
     activeModernResourceStreamsByKey.set(streamKey, bucket);
   }
-  bucket.add(streamEntry);
+  bucket.streams.add(streamEntry);
+  if (bucket.streams.size > 1) {
+    bucket.ambiguous = true;
+  }
 
   if (signal.aborted) {
     teardown(false);
@@ -314,9 +366,11 @@ const serveModernResourceSubscription = async (
   }
   const onAbort = () => teardown(false);
   signal.addEventListener('abort', onAbort, { once: true });
-  abortCleanup = () => signal.removeEventListener('abort', onAbort);
+  abortCleanup = () => {
+    signal.removeEventListener('abort', onAbort);
+    cleanupCombinedSignal();
+  };
 
-  const honoredUris: string[] = [];
   if (capabilities?.resources?.subscribe === true) {
     for (const uri of uniqueUris) {
       if (closed || signal.aborted) break;
@@ -345,7 +399,7 @@ const serveModernResourceSubscription = async (
           },
           onRevoked: () => {
             activeHandles.delete(uri);
-            if (!hasListChanged && activeHandles.size === 0) {
+            if (ackSent && !hasListChanged && activeHandles.size === 0) {
               teardown(true);
             }
           },
@@ -355,7 +409,6 @@ const serveModernResourceSubscription = async (
           break;
         }
         activeHandles.set(uri, handle);
-        honoredUris.push(uri);
       } catch {
         // Unauthorized, missing, or unsupported URIs are omitted from the ack per spec.
       }
@@ -367,14 +420,14 @@ const serveModernResourceSubscription = async (
     return new globalThis.Response(null, { status: 499 });
   }
 
-  const honored: Record<string, unknown> = {
-    ...honoredListChanged,
-    ...(honoredUris.length > 0 ? { resourceSubscriptions: honoredUris } : {}),
-  };
-
   const readable = new ReadableStream<Uint8Array>({
     start(streamController) {
       controller = streamController;
+      const honoredUris = [...activeHandles.keys()];
+      const honored: Record<string, unknown> = {
+        ...honoredListChanged,
+        ...(honoredUris.length > 0 ? { resourceSubscriptions: honoredUris } : {}),
+      };
       writeFrame(
         formatNotificationFrame('notifications/subscriptions/acknowledged', {
           notifications: honored,
@@ -466,6 +519,7 @@ const getModernMcpNodeHandler = (): ReturnType<typeof toNodeHandler> => {
             const response = await serveModernResourceSubscription(
               { id: body.id, method: body.method, params: body.params },
               request.signal,
+              modernRequestDisconnectSignal.getStore(),
             );
             if (response) {
               return response;
@@ -1389,25 +1443,65 @@ const eventsPrincipal = (
   };
 };
 
+const SUBSCRIPTION_RECHECK_EXCLUDED_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'content-length',
+  'content-type',
+  'content-encoding',
+  'expect',
+]);
+
 function createSubscriptionAuthRecheck(
   req: Request,
   owner: SessionOwner,
   systemConfig: SystemConfig | null,
   options: { stateless: boolean; allowLegacySseSessionResource?: boolean },
 ): NonNullable<RequestContext['subscriptionAuthRecheck']> {
+  const excludedHeaders = new Set(SUBSCRIPTION_RECHECK_EXCLUDED_HEADERS);
+  const connectionHeader = req.headers.connection;
+  const connectionValues = Array.isArray(connectionHeader)
+    ? connectionHeader
+    : typeof connectionHeader === 'string'
+      ? [connectionHeader]
+      : [];
+  for (const raw of connectionValues) {
+    for (const token of raw.split(',')) {
+      const normalized = token.trim().toLowerCase();
+      if (normalized) excludedHeaders.add(normalized);
+    }
+  }
+  // Retain all non-hop-by-hop, non-framing inbound headers (cloned as plain values)
+  // so pluggable inbound identity strategies and forwarded-host checks see the same
+  // auth inputs on delivery/reconnect without retaining the HTTP request or body.
+  const retainedHeaders: Record<string, string | string[] | undefined> = {};
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    const lowerName = name.toLowerCase();
+    if (excludedHeaders.has(lowerName)) continue;
+    retainedHeaders[lowerName] = Array.isArray(value) ? [...value] : value;
+  }
   const authHeaderName = resolveBearerAuthHeaderName(systemConfig).toLowerCase();
-  const retainedHeaders: Record<string, string | string[] | undefined> = {
-    host: req.headers.host,
-  };
   if (req.headers[authHeaderName] !== undefined) {
-    retainedHeaders[authHeaderName] = req.headers[authHeaderName];
+    const value = req.headers[authHeaderName];
+    retainedHeaders[authHeaderName] = Array.isArray(value) ? [...value] : value;
   }
   if (authHeaderName !== 'authorization' && req.headers.authorization !== undefined) {
-    retainedHeaders.authorization = req.headers.authorization;
+    const value = req.headers.authorization;
+    retainedHeaders.authorization = Array.isArray(value) ? [...value] : value;
   }
   const forwardAuthHeader = systemConfig?.auth?.forwardAuth?.jwks?.tokenHeader?.toLowerCase();
   if (forwardAuthHeader && req.headers[forwardAuthHeader] !== undefined) {
-    retainedHeaders[forwardAuthHeader] = req.headers[forwardAuthHeader];
+    const value = req.headers[forwardAuthHeader];
+    retainedHeaders[forwardAuthHeader] = Array.isArray(value) ? [...value] : value;
+  }
+  if (req.headers.host !== undefined) {
+    retainedHeaders.host = req.headers.host;
   }
   const authRequest = {
     headers: retainedHeaders,
@@ -1928,7 +2022,36 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
           .digest('hex');
       }
 
-      await withKeyScope(() => getModernMcpNodeHandler()(req, res, req.body));
+      // Watch both response close and socket end/close (with !res.writableEnded) because
+      // Node's http.Server keeps allowHalfOpen sockets open after a client TCP FIN when
+      // an SSE response has not ended yet. Never listen on req.on('close'), which fires
+      // as soon as the POST body finishes reading.
+      const disconnectController = new AbortController();
+      const socket = res.socket ?? req.socket;
+      const abortOnDisconnect = () => {
+        if (!res.writableEnded) {
+          disconnectController.abort();
+        }
+      };
+      res.once('close', abortOnDisconnect);
+      req.once('aborted', abortOnDisconnect);
+      socket?.once('close', abortOnDisconnect);
+      socket?.once('end', abortOnDisconnect);
+      if (res.destroyed || req.aborted || socket?.destroyed) {
+        abortOnDisconnect();
+      }
+      try {
+        await withKeyScope(() =>
+          modernRequestDisconnectSignal.run(disconnectController.signal, () =>
+            getModernMcpNodeHandler()(req, res, req.body),
+          ),
+        );
+      } finally {
+        res.removeListener('close', abortOnDisconnect);
+        req.removeListener('aborted', abortOnDisconnect);
+        socket?.removeListener('close', abortOnDisconnect);
+        socket?.removeListener('end', abortOnDisconnect);
+      }
     });
     return;
   }

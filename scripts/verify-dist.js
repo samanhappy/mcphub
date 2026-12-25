@@ -48,6 +48,18 @@ if (!fs.existsSync(cliMainPath)) {
   process.exit(1);
 }
 
+const serversJsonPath = path.join(projectRoot, 'servers.json');
+if (!fs.existsSync(serversJsonPath)) {
+  console.error('❌ Error: servers.json does not exist!');
+  console.error('Run "pnpm servers:build" (or "pnpm build") to generate servers.json from servers/*.json.');
+  process.exit(1);
+}
+const builtServers = JSON.parse(fs.readFileSync(serversJsonPath, 'utf8'));
+assert.ok(
+  builtServers && typeof builtServers === 'object' && Object.keys(builtServers).length > 0,
+  'Generated servers.json must contain at least one server entry',
+);
+
 // npm installs do not apply pnpm patches. Verify the bundled OAuth client
 // retains both the TLS default and the explicit per-provider exception.
 const { refreshAuthorization, InsecureTokenEndpointError } = await import(

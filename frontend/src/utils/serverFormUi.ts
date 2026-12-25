@@ -66,6 +66,7 @@ export const getServerFormConfiguredTabs = ({
   } else {
     const oauth = formData.oauth;
     const hasOAuth =
+      oauth?.enabled === false ||
       oauth?.identityMode === 'personal' ||
       Boolean(oauth?.clientId?.trim()) ||
       Boolean(oauth?.clientSecret?.trim()) ||
@@ -265,6 +266,7 @@ export const validateServerForm = ({
 
   if (
     (serverType === 'sse' || serverType === 'streamable-http') &&
+    formData.oauth?.enabled !== false &&
     formData.oauth?.identityMode === 'personal' &&
     formData.oauth?.authorizationRelay
   ) {

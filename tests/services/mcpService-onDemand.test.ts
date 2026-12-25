@@ -116,7 +116,11 @@ jest.mock('../../src/dao/index.js', () => ({
   getGroupDao: jest.fn(() => ({
     findByName: jest.fn(async (name: string) => {
       if (name === 'solo') {
-        return { id: 'solo', name: 'solo', servers: [{ name: 'demo', alias: 'alias', tools: 'all' }] };
+        return {
+          id: 'solo',
+          name: 'solo',
+          servers: [{ name: 'demo', alias: 'alias', tools: 'all' }],
+        };
       }
       if (name === 'pair') {
         return {
@@ -166,6 +170,7 @@ jest.mock('../../src/config/index.js', () => ({
 }));
 
 import { Client } from '@modelcontextprotocol/client';
+import * as stdioLifecycle from '../../src/services/mcpStdioLifecycle.js';
 import * as mcpService from '../../src/services/mcpService.js';
 import { getDataService } from '../../src/services/services.js';
 import { mcpEventBus } from '../../src/services/mcpEventBus.js';
@@ -397,6 +402,51 @@ describe('startOnDemand lifecycle', () => {
     expect(serverInfo.status).toBe('disconnected');
   });
 
+  it.each(['resolve', 'reject'])(
+    'captures the superseded child tree before close when connect ends with %s',
+    async (outcome) => {
+      const info = createSleepingServerInfo();
+      mcpService.setServerInfosForTest([info as any]);
+      const transport = { pid: 12345, close: jest.fn() };
+      createTransportSpy.mockResolvedValueOnce(transport);
+      const connecting = deferred<void>();
+      const handshake = deferred<void>();
+      mockConnect.mockImplementationOnce(() => {
+        connecting.resolve();
+        return handshake.promise;
+      });
+      const captured = { descendants: [{ pid: 12346, startedAt: '100' }] };
+      const kill = jest.spyOn(stdioLifecycle, 'killStdioProcessTree').mockImplementation(() => {});
+      const capture = jest
+        .spyOn(stdioLifecycle, 'captureStdioTreeSafely')
+        .mockImplementation((_name, readPid) => ({
+          pid: readPid() === transport.pid ? transport.pid : null,
+          captured,
+        }));
+      try {
+        const pending = mcpService.handleCallToolRequest(
+          { params: { name: 'demo::ping', arguments: {} } },
+          { sessionId: 'session-1' },
+        );
+        await connecting.promise;
+        await mcpService.reconnectServer('demo');
+        capture.mockClear();
+        if (outcome === 'resolve') handshake.resolve();
+        else handshake.reject(new Error('handshake failed'));
+        await pending;
+        expect(kill).toHaveBeenCalledWith('demo', transport.pid, captured);
+        expect(capture.mock.invocationCallOrder[0]).toBeLessThan(
+          mockClient.close.mock.invocationCallOrder[0],
+        );
+        expect(capture.mock.invocationCallOrder[0]).toBeLessThan(
+          transport.close.mock.invocationCallOrder[0],
+        );
+      } finally {
+        capture.mockRestore();
+        kill.mockRestore();
+      }
+    },
+  );
   it('a superseded cold start does not publish its client or error', async () => {
     // The spawn began before a reconnect; the reconnect bumps the generation,
     // so the late completion must close its own handles and leave the entry
@@ -442,10 +492,12 @@ describe('startOnDemand lifecycle', () => {
       connecting.resolve();
       return connected.promise;
     });
-    const pending = mcpService.handleCallToolRequest(
-      { params: { name: 'demo::ping', arguments: {} } },
-      { sessionId: 'session-1' },
-    ).catch(() => undefined);
+    const pending = mcpService
+      .handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      )
+      .catch(() => undefined);
 
     await connecting.promise;
     mcpService.disconnectStdioServersForUser('alice');
@@ -800,9 +852,9 @@ describe('startOnDemand lifecycle', () => {
   it('advertises a sleeping on-demand server cached tools via tools/list', async () => {
     const serverInfo = createSleepingServerInfo();
     mcpService.setServerInfosForTest([serverInfo as any]);
-    jest.mocked(getSettingsPath).mockImplementationOnce(() =>
-      path.join(os.tmpdir(), 'mcphub-test-settings.json'),
-    );
+    jest
+      .mocked(getSettingsPath)
+      .mockImplementationOnce(() => path.join(os.tmpdir(), 'mcphub-test-settings.json'));
 
     const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
 
@@ -821,9 +873,9 @@ describe('startOnDemand lifecycle', () => {
     });
 
     mcpService.setServerInfosForTest([serverInfo as any]);
-    jest.mocked(getSettingsPath).mockImplementationOnce(() =>
-      path.join(os.tmpdir(), 'mcphub-test-settings.json'),
-    );
+    jest
+      .mocked(getSettingsPath)
+      .mockImplementationOnce(() => path.join(os.tmpdir(), 'mcphub-test-settings.json'));
 
     const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
 
@@ -1234,9 +1286,12 @@ describe('startOnDemand lifecycle', () => {
             capabilityCache: { state: 'missing' },
           });
           mcpService.setServerInfosForTest([hiddenInfo as any]);
-          jest.mocked(getDataService).mockImplementation(() => ({
-            filterData: () => [],
-          }) as any);
+          jest.mocked(getDataService).mockImplementation(
+            () =>
+              ({
+                filterData: () => [],
+              }) as any,
+          );
 
           try {
             const hiddenAgg = await callTool(operation, 'demo::ping');
@@ -1250,9 +1305,12 @@ describe('startOnDemand lifecycle', () => {
             expect(mockConnect).not.toHaveBeenCalled();
             expect(mockCallTool).not.toHaveBeenCalled();
           } finally {
-            jest.mocked(getDataService).mockImplementation(() => ({
-              filterData: (data: any) => data,
-            }) as any);
+            jest.mocked(getDataService).mockImplementation(
+              () =>
+                ({
+                  filterData: (data: any) => data,
+                }) as any,
+            );
           }
         });
 

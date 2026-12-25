@@ -25,6 +25,7 @@ import { logger } from '../utils/logger.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { stripTrailingSlashes } from '../utils/basePath.js';
 import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
 import {
   AUTHORIZATION_SERVER_ISSUER_PROPERTY,
@@ -547,8 +548,9 @@ export const handleTokenRequest = async (
   // audience, so an assertion minted for another authorization server could be
   // replayed here.
   const systemConfig = await getSystemConfigDao().get();
+  const configuredIssuer = resolveInstallBaseUrl(systemConfig);
   (request as unknown as Record<string, unknown>)[AUTHORIZATION_SERVER_ISSUER_PROPERTY] =
-    resolveInstallBaseUrl(systemConfig);
+    configuredIssuer ? stripTrailingSlashes(configuredIssuer) : undefined;
 
   return await oauth.token(request, response);
 };

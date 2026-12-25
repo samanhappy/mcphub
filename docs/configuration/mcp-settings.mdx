@@ -121,7 +121,7 @@ The authoritative definition of every field is the `ServerConfig` type in [src/t
 For a public spec and a protected API, select **None** under **Auth & Security → Specification download**. This skips API credentials and static headers during the download. Select **Use API authentication** to share the API credentials, or choose an authentication type to set separate credentials for the document. External `$ref`s are fetched without credentials and redirects are disabled. For a document with protected external `$ref`s, use `openapi.schema` to inline the document.
 </Note>
 
-For a `form`-style query parameter named `color`, MCPHub sends `["red", "blue"]` as `color=red&color=blue` by default. If the OpenAPI document sets `explode: false` on that parameter, MCPHub sends `color=red,blue`. A comma inside an item is encoded as `%2C`.
+For a `form`-style query parameter named `color`, MCPHub sends `["red", "blue"]` as `color=red&color=blue` by default. If the OpenAPI document sets `explode: false` on that parameter, MCPHub sends `color=red,blue`. A comma inside an item is encoded as `%2C`. Arrays with the style `pipeDelimited` or `spaceDelimited` are joined the same way unless `explode` is `true`: `color=red%7Cblue` or `color=red%20blue`.
 
 #### Personal OAuth for OpenAPI
 
@@ -304,8 +304,9 @@ Configure this advanced option through settings JSON, JSON import or the server
 API; dashboard form edits and duplication preserve it. It is supported in both
 file and database storage, templates and declarative settings sync. Editing it
 reconnects the server. Shared, isolated and personal connections use the same
-policy, except isolated connections forwarding legacy elicitation remain legacy
-until a modern `input_required` bridge is available.
+policy, except that isolated connections forwarding elicitation to legacy
+clients default to legacy negotiation. Set `"auto"` to probe modern upstreams
+on those connections too.
 
 Modern upstreams have no server-push stream. Lists are revalidated on relevant
 requests after their upstream TTL expires, with concurrent refreshes coalesced.

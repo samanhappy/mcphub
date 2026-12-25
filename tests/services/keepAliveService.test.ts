@@ -316,6 +316,26 @@ describe('setupClientKeepAlive', () => {
     expect(ping).not.toHaveBeenCalled();
   });
 
+  it('does not ping back to back when keepAliveInterval is negative', async () => {
+    // Node runs a timer whose delay is negative after 1 ms instead.
+    const ping = jest.fn().mockResolvedValue({});
+    const serverInfo = makeServerInfo(
+      new SSEClientTransport(new URL('https://example.com/sse')),
+      ping,
+    );
+
+    await setupClientKeepAlive(serverInfo, {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: -1,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    clearClientKeepAlive(serverInfo);
+
+    expect(ping).not.toHaveBeenCalled();
+  });
+
   it('does not schedule checks when remote keep-alive is explicitly disabled', async () => {
     jest.useFakeTimers();
     const serverInfo = makeServerInfo(
@@ -431,6 +451,32 @@ describe('setupClientKeepAlive', () => {
     await setupClientKeepAlive(serverInfo, serverConfig);
 
     expect(serverInfo.keepAliveIntervalId).toBeUndefined();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('transitions to oauth_required and stops retrying when keep-alive hits an expired OAuth token', async () => {
+    jest.useFakeTimers();
+    const ping = jest.fn().mockRejectedValue(new Error('OAuth access token expired; reconnect'));
+    const reconnectServer = jest.fn().mockResolvedValue(undefined);
+    const serverInfo = makeServerInfo(
+      new StreamableHTTPClientTransport(new URL('https://example.com/mcp')),
+      ping,
+    );
+
+    await setupClientKeepAlive(
+      serverInfo,
+      { type: 'streamable-http', url: 'https://example.com/mcp', enableKeepAlive: true },
+      { reconnectServer },
+    );
+
+    await jest.advanceTimersByTimeAsync(60000);
+
+    expect(ping).toHaveBeenCalledTimes(1);
+    expect(serverInfo.status).toBe('oauth_required');
+    expect(serverInfo.error).toBeNull();
+    expect(serverInfo.recovery).toBeUndefined();
+    expect(serverInfo.keepAliveIntervalId).toBeUndefined();
+    expect(reconnectServer).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
   });
 });

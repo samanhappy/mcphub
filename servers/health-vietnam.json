@@ -1,0 +1,51 @@
+{
+  "name": "health-vietnam",
+  "display_name": "Health Vietnam MCP",
+  "description": "Zero-auth read-only Remote MCP server (Streamable HTTP at https://healthvietnam.com/mcp) exposing 12 informational health reference, clinical calculator, quiz methodology, medical directory, and healthcare career tools. Backed by Health Vietnam's 15-language CC BY 4.0 directory (8 live site editions + 7 reference gateways), 60 validated clinical calculators (60/60 via MCP), 52 interactive health quizzes, 134,700+ Vietnam medical facilities, and 5 SKILL.md agent skills. Educational reference only; do not send personally identifiable health information.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/healthvietnam/healthvietnam.com"
+  },
+  "homepage": "https://github.com/healthvietnam/healthvietnam.com",
+  "author": {
+    "name": "Health Vietnam",
+    "url": "https://github.com/healthvietnam/healthvietnam.com"
+  },
+  "license": "CC-BY-4.0",
+  "categories": [
+    "Knowledge Base",
+    "MCP Tools"
+  ],
+  "tags": [
+    "health",
+    "medical",
+    "nutrition",
+    "calculators",
+    "knowledge-graph",
+    "no-auth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://healthvietnam.com/mcp",
+      "description": "Open Dashboard > Add Server, choose Streamable HTTP, and enter https://healthvietnam.com/mcp. No authentication or API key is required; all 12 tools declare readOnlyHint: true and are informational only.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Calculate WHO Asia-Pacific BMI & inspect methodology",
+      "description": "Run a clinical calculation with WHO Asia-Pacific thresholds and inspect methodology.",
+      "prompt": "Use Health Vietnam MCP to list health topics and calculate an Asia-Pacific BMI assessment for height 170 cm and weight 68 kg, noting the methodology reference."
+    },
+    {
+      "title": "Explore nutrition & diabetes guides",
+      "description": "Search evidence-based health guides and traverse related knowledge graph concepts.",
+      "prompt": "Search Health Vietnam MCP medical guides for glycemic index and diabetes nutrition, then show related concepts via get_medical_knowledge_graph."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

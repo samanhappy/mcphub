@@ -147,12 +147,17 @@ export const getDiscoveryServerInstall = (req: Request, res: Response): void => 
       return;
     }
     const { installation, type } = picked;
-    const snippet: Record<string, unknown> = {
-      command: installation.command,
-      args: installation.args,
-    };
-    if (installation.env && Object.keys(installation.env).length > 0) {
-      snippet.env = installation.env;
+    let snippet: Record<string, unknown>;
+    if (installation.type === 'http') {
+      snippet = { type: 'http', url: installation.url };
+      if (installation.headers && Object.keys(installation.headers).length > 0) {
+        snippet.headers = installation.headers;
+      }
+    } else {
+      snippet = { command: installation.command, args: installation.args };
+      if (installation.env && Object.keys(installation.env).length > 0) {
+        snippet.env = installation.env;
+      }
     }
     const response: ApiResponse = {
       success: true,

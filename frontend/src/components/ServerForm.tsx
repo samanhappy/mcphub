@@ -148,6 +148,7 @@ const ServerForm = ({
     const oauth = data?.config?.oauth;
 
     return {
+      ...(oauth?.enabled === false && { enabled: false }),
       identityMode: oauth?.identityMode || 'shared',
       clientId: oauth?.clientId || '',
       ...(oauth?.allowInsecureTokenEndpoint !== undefined && {
@@ -827,15 +828,16 @@ const ServerForm = ({
 
     try {
       const payload = buildServerPayload({
-        formData: normalizedFormData.oauth?.authorizationRelay
-          ? {
-              ...normalizedFormData,
-              oauth: {
-                ...normalizedFormData.oauth,
-                ...parseOAuthRelayForm(relayOrigins, relayMetadata),
-              },
-            }
-          : normalizedFormData,
+        formData:
+          normalizedFormData.oauth?.enabled !== false && normalizedFormData.oauth?.authorizationRelay
+            ? {
+                ...normalizedFormData,
+                oauth: {
+                  ...normalizedFormData.oauth,
+                  ...parseOAuthRelayForm(relayOrigins, relayMetadata),
+                },
+              }
+            : normalizedFormData,
         serverType,
         envVars,
         headerVars,
@@ -949,6 +951,7 @@ const ServerForm = ({
       <form
         id={formId}
         noValidate
+        autoComplete="off"
         onSubmit={handleSubmit}
         className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden"
       >

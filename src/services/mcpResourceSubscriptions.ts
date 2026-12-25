@@ -721,8 +721,11 @@ export class ResourceSubscriptionManager {
         const sub = this.modernSubsByClient.get(client)?.get(String(upstreamSubId));
         if (sub && sub.active && sub.upstreamClient === client && sub.upstreamUri === upstreamUri) {
           await this.deliverIfAuthorized(client, sub, upstreamMeta);
+          return;
         }
-        return;
+        if (sub) {
+          return;
+        }
       }
       const fallbackSet = this.modernFallbackByClient.get(client)?.get(upstreamUri);
       if (!fallbackSet || fallbackSet.size === 0) return;

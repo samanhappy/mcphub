@@ -1,8 +1,18 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { getMarketInstallConfig } from '../../frontend/src/utils/marketInstallation.js';
 import type { MarketServer, MarketServerInstallation } from '../../frontend/src/types';
 
-const catalog: Record<string, MarketServer> = JSON.parse(readFileSync('servers.json', 'utf8'));
+const serversDir = path.resolve(process.cwd(), 'servers');
+const catalog: Record<string, MarketServer> = Object.fromEntries(
+  readdirSync(serversDir)
+    .filter((file) => file.endsWith('.json'))
+    .sort((a, b) => a.localeCompare(b))
+    .map((file) => [
+      file.slice(0, -'.json'.length),
+      JSON.parse(readFileSync(path.join(serversDir, file), 'utf8')) as MarketServer,
+    ]),
+);
 
 test.each(Object.entries(catalog))(
   '%s has usable installation defaults',

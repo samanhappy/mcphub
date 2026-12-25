@@ -40,6 +40,27 @@ describe('createAbortIsolatingFetch', () => {
     expect(getEventListeners(shared.signal, 'abort')).toHaveLength(0);
   });
 
+  it('rejects when the parent signal is already aborted', async () => {
+    const shared = new AbortController();
+    const reason = new Error('transport closed');
+    shared.abort(reason);
+
+    let childSignal: AbortSignal | undefined;
+    const baseFetch: FetchLike = (_url, init) => {
+      childSignal = init?.signal;
+      if (init?.signal?.aborted) {
+        return Promise.reject(init.signal.reason);
+      }
+      return Promise.resolve(makeResponse());
+    };
+    const fetch = createAbortIsolatingFetch(baseFetch);
+
+    await expect(fetch('https://example.com/mcp', { signal: shared.signal })).rejects.toBe(reason);
+    expect(childSignal?.aborted).toBe(true);
+    expect(childSignal?.reason).toBe(reason);
+    expect(getEventListeners(shared.signal, 'abort')).toHaveLength(0);
+  });
+
   it('propagates parent abort to the in-flight private signal', async () => {
     const shared = new AbortController();
     let privateSignal: AbortSignal | undefined;

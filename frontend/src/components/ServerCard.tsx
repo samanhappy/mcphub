@@ -810,7 +810,9 @@ const ServerCard = ({
 
           {/* Status */}
           <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
-            {!server.requestScoped && server.config?.oauth?.identityMode === 'personal' ? (
+            {!server.requestScoped &&
+            server.config?.oauth?.enabled !== false &&
+            server.config?.oauth?.identityMode === 'personal' ? (
               <PersonalOAuthControls serverName={server.name} enabled={enabled} />
             ) : (
               <ServerStatusDot

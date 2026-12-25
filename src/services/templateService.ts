@@ -127,6 +127,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   const sanitized: TemplateOAuthConfig = {};
   const placeholders: string[] = [];
 
+  if (oauth.enabled === false) sanitized.enabled = false;
   if (oauth.identityMode) sanitized.identityMode = oauth.identityMode;
   if (oauth.authorizationRelay)
     sanitized.authorizationRelay = structuredClone(oauth.authorizationRelay);

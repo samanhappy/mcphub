@@ -3,7 +3,9 @@ import { getSystemConfigDao } from '../dao/index.js';
 import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import {
   authorizeMcpEventDelivery,
-  invalidateMcpEventGrants,
+  applyMcpEventSettings,
+  discoverMcpEventNames,
+  getMcpEventCancellationFailures,
   defaultMcpEventsSettings,
   listMcpEventSubscriptions,
   mcpEventsAvailable,
@@ -58,10 +60,26 @@ export async function receiveMcpEventRelay(req: Request, res: Response) {
   }
 }
 
-export async function getMcpEventsManagement(_req: Request, res: Response) {
+export async function getMcpEventsManagement(req: Request, res: Response) {
   const user = UserContextService.getInstance().getCurrentUser();
   if (!user) {
     res.sendStatus(403);
+    return;
+  }
+  if (typeof req.query.server === 'string' && typeof req.query.serverId === 'string') {
+    res.set('Cache-Control', 'no-store');
+    if (!user.isAdmin || !mcpEventsAvailable()) {
+      res.sendStatus(403);
+      return;
+    }
+    const { getServerByName } = await import('../services/mcpService.js');
+    const server = getServerByName(req.query.server);
+    try {
+      const names = server ? await discoverMcpEventNames(server, req.query.serverId) : [];
+      res.json({ success: true, data: { names } });
+    } catch {
+      res.status(502).json({ success: false });
+    }
     return;
   }
   const stored = user.isAdmin ? (await getSystemConfigDao().get()).routing?.events : undefined;
@@ -74,6 +92,7 @@ export async function getMcpEventsManagement(_req: Request, res: Response) {
           ? config.data
           : defaultMcpEventsSettings
         : undefined,
+      cancellationFailures: user.isAdmin ? getMcpEventCancellationFailures() : undefined,
       available: mcpEventsAvailable(),
       subscriptions: listMcpEventSubscriptions(user),
     },
@@ -97,8 +116,10 @@ export async function updateMcpEventsSettings(req: Request, res: Response) {
     return;
   }
   const dao = getSystemConfigDao();
-  await dao.update({ routing: { ...(await dao.get()).routing, events: settings.data } });
-  await runAfterTransactionCommit(invalidateMcpEventGrants);
+  const { routing } = await dao.get();
+  const previous = parseMcpEventsSettings(routing?.events);
+  await dao.update({ routing: { ...routing, events: settings.data } });
+  await runAfterTransactionCommit(() => applyMcpEventSettings(previous.data, settings.data));
   res.json({ success: true, data: settings.data });
 }
 

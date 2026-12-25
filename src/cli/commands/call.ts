@@ -14,6 +14,7 @@ interface JsonRpcResponse<T = unknown> {
 
 interface ToolCallResult {
   content?: Array<{ type: string; text?: string; data?: unknown }>;
+  structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
 
@@ -76,6 +77,10 @@ export async function run(
   };
 
   const response = await client.mcpCall<JsonRpcResponse<ToolCallResult>>(group, body);
+  // A failed call still arrives in a successful HTTP response, so scripts only see it here.
+  if (response.error || response.result?.isError) {
+    process.exitCode = 1;
+  }
   if (globals.json) {
     printJson(response);
     return;
@@ -96,6 +101,10 @@ function printToolResult(result: ToolCallResult | undefined): void {
   }
   if (!Array.isArray(result.content)) {
     printLine(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (result.content.length === 0 && result.structuredContent !== undefined) {
+    printJson(result.structuredContent);
     return;
   }
   for (const piece of result.content) {

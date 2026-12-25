@@ -1,0 +1,43 @@
+{
+  "name": "bitpont",
+  "display_name": "Bitpont MCP",
+  "description": "Check token contracts by network, find swap pairs and inspect bridge requirements. Public discovery needs no API key or wallet. Review each action because the dispatcher also supports operations that can change state.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bitpont/mcp-server"
+  },
+  "homepage": "https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/",
+  "author": {
+    "name": "Bitpont",
+    "url": "https://www.bitpont.com/"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Finance"
+  ],
+  "tags": [
+    "defi",
+    "token-identity",
+    "swaps",
+    "bridges"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://www.bitpont.com/api/v1/mcp",
+      "description": "Select Streamable HTTP. Leave headers empty for public discovery. Keep individual tool approvals enabled.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check bridge quote inputs",
+      "description": "Inspect the required fields without requesting a quote.",
+      "prompt": "Use bitpont_searchTools with query bridgeQuote. Inspect bitpont_bridgeQuote with bitpont_getTool. Report its scope and required fields, then stop. Do not call bitpont_callTool."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

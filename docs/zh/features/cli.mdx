@@ -15,6 +15,17 @@ mcphub                            # 旧行为：启动服务器（不变）
 
 CLI 与服务器共用同一个 npm 包，无需额外安装。
 
+## 批量加密历史服务凭据
+
+先升级所有读取端，停止写入并备份数据。设置与服务端一致的持久密钥 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`（32 字节随机值的 Base64 编码）。选择普通配置文件或通过 `DB_URL` 指定的 PostgreSQL 数据库。命令直接访问存储，无需登录。
+
+```bash
+mcphub encrypt-secrets --file ./mcp_settings.json --dry-run
+mcphub encrypt-secrets --database --dry-run --json
+```
+
+预演会校验已有密文，统计服务 `env`、`headers` 和 OAuth 敏感字段中的明文数量。去掉 `--dry-run` 后执行原子文件替换或单次数据库事务。已有密文保持不变，重复执行应显示零项。请妥善保留密钥。
+
 ## 登录
 
 ```bash
@@ -146,6 +157,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 `call` 的路由优先级：`--smart` > `--server <name>` > `--group <name>` > 默认（`$smart`）。三种最终都走 `/mcp/<slug>` 同一个端点；`--server` 是和 `tools list`/`tools get` 输出天然对齐的写法。
 
+默认情况下，`mcphub call` 输出工具返回的内容块。如果 `content` 为空数组且工具返回了 `structuredContent`，CLI 会以 JSON 格式输出该字段的值。使用 `--json` 可以查看完整的 JSON-RPC 响应。
+
 `--params-json` 接受一个 JSON 对象。调用工具时如果不需要传参，可以使用 `{}`。即使同时提供了 `key=value` 参数，空字符串也会触发用法错误。
 
 未使用 `--params-json` 时，每个工具位置参数都必须采用 `key=value` 格式。如果参数格式错误，CLI 会提示用法错误，而不会调用工具。
@@ -203,8 +216,8 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 
 要点：
 
-- `--type` 选择安装方式（`npm`、`docker`、`uvx`、`pip`、`binary`）。不指定则由 hub 选第一个可用；指定但不存在时 CLI 会列出可用类型。
-- `--env KEY=VAL`（可重复）注入环境变量——预声明的键和新增的键都会合并进最终 `env`。
+- `--type` 选择安装方式（`npm`、`docker`、`uvx`、`pip`、`binary`、`http`）。不指定则由 hub 选第一个可用；指定但不存在时 CLI 会列出可用类型。
+- `--env KEY=VAL`（可重复）注入环境变量——预声明的键和新增的键都会合并进最终 `env`。对于托管（`http`）服务器，每个值会替换其请求头中对应的 `${KEY}`。
 - `--to file` 采用原子写（临时文件 + rename），中断不会破坏客户端配置。已有文件会保留原权限，`0600` 的配置不会变为其他用户可读。
 
 ## 退出码
@@ -212,7 +225,7 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 | 退出码 | 含义 |
 | ------ | ---- |
 | `0` | 成功 |
-| `1` | 用法错误（参数缺失、未登录等） |
+| `1` | 用法错误（参数缺失、未登录等），或工具调用失败 |
 | `2` | API 错误（hub 返回非 2xx） |
 
 ## Agent 自动化范式

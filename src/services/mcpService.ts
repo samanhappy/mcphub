@@ -1,3 +1,8 @@
+import {
+  cancelPendingForms,
+  StatelessForm,
+  withStatelessForm,
+} from './statelessElicitationService.js';
 import { findRouteGroup } from '../utils/routeGroup.js';
 import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
@@ -107,6 +112,7 @@ import {
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
 import { LegacyMcpClient, type LegacyFallbackTransport } from '../clients/legacyMcpClient.js';
 import {
+  type ElicitationTarget,
   enableToolCallElicitation,
   getElicitationCapabilities,
   installElicitationRelay,
@@ -245,6 +251,7 @@ import {
   ServerConfigWithName,
 } from '../dao/index.js';
 import { initializeAllOAuthClients } from './oauthService.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 import { createOAuthProvider, MCPHubOAuthProvider } from './mcpOAuthProvider.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { initSmartRoutingService, isSmartRoutingGroup } from './smartRoutingService.js';
@@ -683,7 +690,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     // Built-in smart routing hints first, then the group's own text and the skills hint
     const smartRoutingInstructions =
       group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
-    const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
+    const { filteredServerInfos } = await getFilteredServerInfosForGroup(getGroupLookupName(group));
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
@@ -865,7 +872,7 @@ const setSessionIsolatedClient = (
 const getOrCreateIsolatedClient = async (
   sessionId: string,
   serverInfo: ServerInfo,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<{ client: Client; transport: any }> => {
   // Quick check without lock — already exists
   const sessionClients = sessionIsolatedClients.get(sessionId);
@@ -919,8 +926,10 @@ const getOrCreateIsolatedClient = async (
         client,
         transport,
         serverInfo.options || {},
-        resolveUpstreamProtocolMode(serverConfig, Boolean(getElicitationCapabilities(downstream))) ===
-          'auto'
+        resolveUpstreamProtocolMode(
+          serverConfig,
+          !(downstream instanceof StatelessForm) && Boolean(getElicitationCapabilities(downstream)),
+        ) === 'auto'
           ? () => createTransportFromConfig(serverInfo.name, serverConfig)
           : undefined,
       );
@@ -1504,6 +1513,7 @@ const acquireClientState = (
   serverInfo: ServerInfo,
   openAiSession?: unknown,
   restId?: string,
+  form = false,
 ): { id: string; release: () => void } => {
   if (restId) return retainClientState(serverInfo, restId);
   const contextService = RequestContextService.getInstance();
@@ -1532,7 +1542,9 @@ const acquireClientState = (
     );
   }
 
-  return retainClientState(serverInfo, `client-state:${scope}:${handle}`);
+  // Legacy initialize fixes capabilities for the lifetime of an isolated connection.
+  // Never lend a form-capable connection to a caller without that capability.
+  return retainClientState(serverInfo, `client-state:${scope}:${handle}${form ? ':form' : ''}`);
 };
 
 const retainClientState = (serverInfo: ServerInfo, id: string) => {
@@ -1898,11 +1910,14 @@ const createUpstreamMcpClient = (
   name: string,
   getServerInfo: () => ServerInfo | undefined,
   serverConfig: ServerConfig,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Client => {
   const elicitation = getElicitationCapabilities(downstream);
   // SDK auto-fulfillment dispatches input_required to the same relay handler.
-  const mode = resolveUpstreamProtocolMode(serverConfig, Boolean(elicitation));
+  const mode = resolveUpstreamProtocolMode(
+    serverConfig,
+    !(downstream instanceof StatelessForm) && Boolean(elicitation),
+  );
   const client = new LegacyMcpClient(
     {
       name: `mcp-client-${name}`,
@@ -2120,6 +2135,7 @@ export const connected = (): boolean => {
 
 // Global cleanup function to close all connections
 export const cleanupAllServers = (): void => {
+  cancelPendingForms();
   void resourceSubscriptions.reset();
   stopPackageUpdateSweep();
   if (clientStateSweep) clearInterval(clientStateSweep);
@@ -2677,7 +2693,7 @@ const callToolWithReconnectInner = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<any> => {
   // A lost response does not prove a side effect failed; replica failover never replays it.
   if (isReplicaMode()) maxRetries = 0;
@@ -2754,7 +2770,12 @@ const callToolWithReconnectInner = async (
       }
       // A cancelled queued call never reached the upstream. In particular, do
       // not let the generic SSE retry replace its healthy isolated connection.
-      if (extra?.mcpReq?.signal.aborted) throw error;
+      if (
+        extra?.mcpReq?.signal.aborted ||
+        (downstream instanceof StatelessForm && downstream.started)
+      ) {
+        throw error;
+      }
       const isHttp40xError = isRecoverableHttp4xxError(error);
       // Only retry for StreamableHTTPClientTransport and SSE transports
       const isStreamableHttp = transport instanceof StreamableHTTPClientTransport;
@@ -2824,9 +2845,13 @@ const callToolWithReconnectInner = async (
               clearInterval(serverInfo.keepAliveIntervalId);
               serverInfo.keepAliveIntervalId = undefined;
             }
+            const replacedClient = serverInfo.client;
+            if (replacedClient) replacedClient.onclose = undefined;
+            await resourceSubscriptions
+              .handleServerClosed(serverInfo.name, { permanent: false })
+              .catch(() => undefined);
             try {
-              if (serverInfo.client) serverInfo.client.onclose = undefined;
-              serverInfo.client?.close();
+              replacedClient?.close();
             } catch {
               /* empty */
             }
@@ -2839,7 +2864,11 @@ const callToolWithReconnectInner = async (
             serverInfo.client = newClient;
             serverInfo.transport = newTransport;
             serverInfo.status = 'connected';
+            serverInfo.supportsResourceSubscribe = isHubSelfConnection(newClient)
+              ? false
+              : newClient.getServerCapabilities?.()?.resources?.subscribe === true;
             setupServerKeepAlive(serverInfo, server);
+            void resourceSubscriptions.handleServerConnected(serverInfo);
           }
 
           // Point the local refs at the new connection for the next attempt.
@@ -2912,7 +2941,7 @@ const callToolWithReconnect = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<any> =>
   withServerLogContext(
     serverInfo.name,
@@ -3851,10 +3880,8 @@ const initializeClientsForPass = async (
               return;
             }
 
-            // Check if this is an OAuth authorization error
-            const isOAuthError =
-              error?.message?.includes('OAuth authorization required') ||
-              error?.message?.includes('Authorization required');
+            // Check if this is an OAuth authorization / re-authorization error
+            const isOAuthError = isOAuthReauthorizationError(error);
 
             if (isOAuthError) {
               // OAuth provider should have already set the status to 'oauth_required'
@@ -4554,11 +4581,17 @@ const classifyUnavailableReason = (qualifiedName: string): string => {
   if (server.enabled === false) {
     return 'server-disabled';
   }
-  // Server exists and is enabled: distinguish a caller-hidden server from a
-  // tool/prompt that is missing (or group-filtered) on a visible server.
-  return getVisibleServerByName(serverName)
-    ? 'tool-or-prompt-not-found'
-    : 'server-hidden-from-caller';
+  // Server exists and is enabled: distinguish a caller-hidden server, a
+  // disconnected upstream, and a tool/prompt that is missing (or group-filtered)
+  // on a connected visible server.
+  const visible = getVisibleServerByName(serverName);
+  if (!visible) {
+    return 'server-hidden-from-caller';
+  }
+  if (visible.status !== 'connected') {
+    return 'server-disconnected';
+  }
+  return 'tool-or-prompt-not-found';
 };
 
 // Add new server
@@ -5378,7 +5411,8 @@ const protectReplicaOAuthClient = <T extends object>(
   name: string,
   definition: ServerConfig,
 ): T => {
-  if (!isReplicaMode() || !definition.url || !definition.oauth) return client;
+  if (!isReplicaMode() || !definition.url || !definition.oauth || definition.oauth.enabled === false)
+    return client;
   return new Proxy(client, {
     get(target, property) {
       const value = Reflect.get(target, property);
@@ -5712,7 +5746,11 @@ export const getServerToolsForPrincipal = async (
 
 type McpHandler = (request: any, extra: any) => Promise<any>;
 const withModernLists =
-  (handler: McpHandler, fields: Array<Exclude<UpstreamList, 'templates'>>): McpHandler =>
+  (
+    handler: McpHandler,
+    fields: Array<Exclude<UpstreamList, 'templates'>>,
+    options?: { keepCachedOnRefreshFailure?: boolean },
+  ): McpHandler =>
   async (request, extra) => {
     if (
       !getRequestServers(serverInfos).some((info) => info.client?.getProtocolEra?.() === 'modern')
@@ -5759,6 +5797,7 @@ const withModernLists =
     try {
       await Promise.all(
         selected.map(async (info) => {
+          let isDisposableClient = false;
           try {
             let discoveryInfo = info;
             const serverConfig = info.config;
@@ -5768,6 +5807,7 @@ const withModernLists =
               !info.requestScoped &&
               serverConfig?.passthroughHeaders?.some(isSafePassthroughHeader)
             ) {
+              isDisposableClient = true;
               // Reuse neither snapshots nor pending work across forwarded identities.
               // A disposable modern client also isolates SDK tool definitions and read caches.
               const transport = await createTransportFromConfig(
@@ -5797,19 +5837,25 @@ const withModernLists =
               await connectClientWithDiagnostics(client, transport, info.options || {});
             }
             await refreshModernServerLists(discoveryInfo, fields);
-          } catch {
-            // Exclude only this upstream for this request. Keep its shared state
-            // intact so later requests retry; disconnected projections force TTL zero.
-            scoped.set(info.name, {
-              ...info,
-              status: 'disconnected',
-              client: undefined,
-              tools: [],
-              prompts: [],
-              resources: [],
-            });
+          } catch (error) {
+            const keepCached =
+              Boolean(options?.keepCachedOnRefreshFailure) && !isDisposableClient;
+            if (!keepCached) {
+              // Exclude only this upstream for this request. Keep its shared state
+              // intact so later requests retry; disconnected projections force TTL zero.
+              scoped.set(info.name, {
+                ...info,
+                status: 'disconnected',
+                client: undefined,
+                tools: [],
+                prompts: [],
+                resources: [],
+              });
+            }
             logger.warn('Failed to refresh upstream discovery for request', {
               serverName: info.name,
+              fallbackToCachedSnapshot: keepCached,
+              error: summarizeErrorForLogging(error),
             });
           }
         }),
@@ -6104,7 +6150,7 @@ const listToolsWithPrincipal = withPrincipalServers(
   'tools-list',
 );
 const callToolWithPrincipal = withPrincipalServers(
-  withModernLists(handleCallToolRequestImpl, ['tools']),
+  withModernLists(handleCallToolRequestImpl, ['tools'], { keepCachedOnRefreshFailure: true }),
   'tool',
 );
 // Run before personal-runtime acquisition: rejected targets must not resolve credentials.
@@ -6426,7 +6472,16 @@ const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?:
     ),
   );
 };
-export const handleCallToolRequest = async (request: any, extra: any, policyGroupId?: string) => {
+export const handleCallToolRequest = async (
+  request: any,
+  extra: any,
+  policyGroupId?: string,
+): Promise<any> =>
+  withStatelessForm(request.params, extra?.mcpReq, withReplicaServerScope, (form) =>
+    dispatchToolRequest(request, form ? { ...extra, form } : extra, policyGroupId),
+  );
+
+const dispatchToolRequest = async (request: any, extra: any, policyGroupId?: string) => {
   if (
     isReservedStagingName(request?.params?.name) ||
     isReservedStagingName(request?.params?.arguments?.toolName) ||
@@ -6519,7 +6574,7 @@ const withContentPolicy =
   };
 
 const getPromptWithPrincipal = withPrincipalServers(
-  withModernLists(handleGetPromptRequestImpl, ['prompts']),
+  withModernLists(handleGetPromptRequestImpl, ['prompts'], { keepCachedOnRefreshFailure: true }),
   'prompt',
 );
 const listPromptsWithPrincipal = withPrincipalServers(
@@ -6697,108 +6752,199 @@ export const subscribeResourceForClient = async (
     return userContextService.runWithContext(withReq, liveUser);
   };
 
+  const resolveWithModernRefresh = withModernLists(
+    async (_request, requestExtra) => resolveResourceSubscriptionTargetImpl(uri, requestExtra),
+    ['resources'],
+  );
+
   return withReplicaServerScope(async () => {
-    const resolved = await resolveResourceSubscriptionTargetImpl(uri, extra);
-    if (resolved.status === 'not_found') {
-      throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
-    }
-    if (resolved.status === 'unsupported') {
-      throw new ProtocolError(-32601, `Resource subscriptions are not supported for resource: ${uri}`);
-    }
-
-    const targetName = resolved.serverInfo.name;
-    if (isRequestScopedTarget(resolved.serverInfo.config)) {
-      throw new ProtocolError(-32601, `Resource subscriptions are not supported for resource: ${uri}`);
-    }
-
-    const targetDefinition = await getServerDao().findById(targetName);
-    const targetServerId = targetDefinition?.id;
-    let activeInfo = resolved.serverInfo;
-    let isPersonalRuntime = false;
-    let releaseLease: (() => void | Promise<void>) | undefined;
+    const { filteredServerInfos: candidateServers } =
+      await getFilteredServerInfosForGroup(lookupGroup);
+    const personalCandidates = candidateServers.filter((info) =>
+      hasPersonalAuthentication(info.config),
+    );
+    const leases = new Map<string, { info: ServerInfo; release: () => void | Promise<void> }>();
+    let transferredLeaseName: string | undefined;
     let releaseWakeHold: (() => void) | undefined;
+    let releaseLease: (() => void | Promise<void>) | undefined;
 
     try {
-      if (hasPersonalAuthentication(activeInfo.config)) {
+      if (personalCandidates.length > 0) {
         const user = userContextService.getCurrentUser() as RequestPrincipal | null;
         if (
-          !user?.username ||
-          user.credentialEligible === false ||
-          requestContextService.getKeyKindContext() === 'system'
+          user?.username &&
+          user.credentialEligible !== false &&
+          requestContextService.getKeyKindContext() !== 'system'
         ) {
+          await Promise.all(
+            personalCandidates.map(async (info) => {
+              try {
+                const lease = await principalRuntimes.acquire(info.name, user, 'live');
+                leases.set(info.name, lease);
+              } catch {
+                // Skip unconfigured or unauthorized personal servers so other
+                // servers in the same group remain subscribable.
+              }
+            }),
+          );
+        }
+      }
+
+      const scoped = createRequestServerProjection(serverInfos);
+      for (const [name, lease] of leases) {
+        scoped.set(name, lease.info);
+      }
+
+      return await withRequestServers([...scoped.values()], async () => {
+        const resolved = await resolveWithModernRefresh(
+          { method: 'resources/subscribe', params: { uri } },
+          extra,
+        );
+        if (resolved.status === 'not_found') {
           throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
         }
-        const lease = await principalRuntimes.acquire(targetName, user, 'live');
-        activeInfo = lease.info;
-        releaseLease = lease.release;
-        isPersonalRuntime = true;
-      } else if (activeInfo.config?.startOnDemand && !activeInfo.client) {
-        releaseWakeHold = beginOnDemandToolCall(activeInfo);
-        await ensureServerReady(activeInfo);
-        activeInfo.lastUsedAt = Date.now();
-      }
-
-      if (!activeInfo.client?.getServerCapabilities?.()?.resources?.subscribe) {
-        throw new ProtocolError(
-          -32601,
-          `Resource subscriptions are not supported for resource: ${uri}`,
-        );
-      }
-
-      const authorizeDelivery = async (): Promise<boolean> => {
-        const allowed = await withFreshScope(async (liveUser) => {
-          const liveDefinition = await getServerDao().findById(targetName);
-          if (liveDefinition) {
-            if (liveDefinition.enabled === false) return false;
-            if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
-              return false;
-            }
-            if (getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0) {
-              return false;
-            }
-          } else if (targetServerId) {
-            return false;
-          }
-
-          const check = await resolveResourceSubscriptionTargetImpl(uri, extra);
-          return (
-            check.status === 'ok' &&
-            check.serverInfo.name === targetName &&
-            check.upstreamUri === resolved.upstreamUri &&
-            (isPersonalRuntime || check.serverInfo.status === 'connected')
+        if (resolved.status === 'unsupported') {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
           );
-        });
-        return allowed === true;
-      };
+        }
 
-      const leaseToTransfer = releaseLease;
-      releaseLease = undefined;
-      return await resourceSubscriptions.subscribe({
-        id: randomUUID(),
-        sessionId,
-        serverName: targetName,
-        serverInfo: activeInfo,
-        downstreamUri: resolved.downstreamUri,
-        upstreamUri: resolved.upstreamUri,
-        protocol,
-        downstreamSubscriptionId,
-        isPersonalRuntime,
-        acquireOnDemandHold: isPersonalRuntime ? undefined : beginOnDemandToolCall,
-        releaseLease: leaseToTransfer,
-        requestOptions: activeInfo.options,
-        signal,
-        authorizeDelivery,
-        deliver,
-        onRevoked,
+        const targetName = resolved.serverInfo.name;
+        // withModernLists may resolve against a disposable passthrough discovery client;
+        // always bind subscriptions to the canonical live runtime instead.
+        const canonicalInfo =
+          leases.get(targetName)?.info ??
+          getRequestServers(serverInfos).find((info) => info.name === targetName) ??
+          resolved.serverInfo;
+        if (isRequestScopedTarget(canonicalInfo.config)) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetDefinition = await getServerDao().findById(targetName);
+        const targetServerId = targetDefinition?.id;
+        let activeInfo = canonicalInfo;
+        let isPersonalRuntime = false;
+
+        if (hasPersonalAuthentication(activeInfo.config)) {
+          const lease = leases.get(targetName);
+          if (!lease) {
+            throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+          }
+          activeInfo = lease.info;
+          releaseLease = lease.release;
+          transferredLeaseName = targetName;
+          isPersonalRuntime = true;
+        } else if (activeInfo.config?.startOnDemand && !activeInfo.client) {
+          releaseWakeHold = beginOnDemandToolCall(activeInfo);
+          await ensureServerReady(activeInfo);
+          activeInfo.lastUsedAt = Date.now();
+        }
+
+        if (!activeInfo.client?.getServerCapabilities?.()?.resources?.subscribe) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const authorizeDelivery = async (): Promise<boolean> => {
+          const allowed = await withFreshScope(async (liveUser) => {
+            const liveDefinition = await getServerDao().findById(targetName);
+            if (liveDefinition) {
+              if (liveDefinition.enabled === false) return false;
+              if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
+                return false;
+              }
+              if (
+                getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0
+              ) {
+                return false;
+              }
+            } else if (targetServerId) {
+              return false;
+            }
+
+            if (isPersonalRuntime) {
+              const principal = liveUser as RequestPrincipal | null;
+              if (
+                !principal?.username ||
+                principal.credentialEligible === false ||
+                requestContextService.getKeyKindContext() === 'system'
+              ) {
+                return false;
+              }
+              let checkLease: { info: ServerInfo; release: () => void | Promise<void> } | undefined;
+              try {
+                checkLease = await principalRuntimes.acquire(targetName, principal, 'live');
+              } catch {
+                return false;
+              }
+              try {
+                const checkScoped = createRequestServerProjection(serverInfos);
+                checkScoped.set(targetName, checkLease.info);
+                const check = await withRequestServers([...checkScoped.values()], () =>
+                  resolveResourceSubscriptionTargetImpl(uri, extra),
+                );
+                return (
+                  check.status === 'ok' &&
+                  check.serverInfo.name === targetName &&
+                  check.upstreamUri === resolved.upstreamUri &&
+                  check.serverInfo.status === 'connected'
+                );
+              } finally {
+                await checkLease.release();
+              }
+            }
+
+            const check = await resolveResourceSubscriptionTargetImpl(uri, extra);
+            return (
+              check.status === 'ok' &&
+              check.serverInfo.name === targetName &&
+              check.upstreamUri === resolved.upstreamUri &&
+              check.serverInfo.status === 'connected'
+            );
+          });
+          return allowed === true;
+        };
+
+        const leaseToTransfer = releaseLease;
+        releaseLease = undefined;
+        return await resourceSubscriptions.subscribe({
+          id: randomUUID(),
+          sessionId,
+          serverName: targetName,
+          serverInfo: activeInfo,
+          downstreamUri: resolved.downstreamUri,
+          upstreamUri: resolved.upstreamUri,
+          protocol,
+          downstreamSubscriptionId,
+          isPersonalRuntime,
+          acquireOnDemandHold: isPersonalRuntime ? undefined : beginOnDemandToolCall,
+          releaseLease: leaseToTransfer,
+          requestOptions: activeInfo.options,
+          signal,
+          authorizeDelivery,
+          deliver,
+          onRevoked,
+        });
       });
     } catch (error) {
-      releaseLease?.();
+      await releaseLease?.();
       if (error instanceof ResourceSubscriptionUnsupportedError) {
         throw new ProtocolError(-32601, error.message);
       }
       throw error;
     } finally {
       releaseWakeHold?.();
+      await Promise.all(
+        [...leases.entries()]
+          .filter(([name]) => name !== transferredLeaseName)
+          .map(([, lease]) => Promise.resolve().then(() => lease.release())),
+      );
     }
   });
 };

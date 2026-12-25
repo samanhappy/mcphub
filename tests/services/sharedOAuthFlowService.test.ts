@@ -14,11 +14,27 @@ jest.mock('../../src/services/serverConfigEnvironment.js', () => ({
   expandServerConfig: jest.fn(),
 }));
 
+const mockStartMcpAuthorization = jest.fn();
+const mockProviderCreate = jest.fn();
+jest.mock('../../src/services/mcpOAuthProvider.js', () => {
+  class OAuthAuthorizationRequiredError extends Error {}
+  class OAuthDiscoveryUnavailableError extends Error {}
+  return {
+    MCPHubOAuthProvider: { create: (...args: unknown[]) => mockProviderCreate(...args) },
+    OAuthAuthorizationRequiredError,
+    OAuthDiscoveryUnavailableError,
+  };
+});
+
 import {
+  ensureSharedOAuthAuthorizationAfterReconnect,
   getOrStartSharedOAuthAuthorization,
   SHARED_OAUTH_MIN_REMAINING_MS,
 } from '../../src/services/sharedOAuthFlowService.js';
+import { loadServerConfig } from '../../src/services/oauthSettingsStore.js';
+import { expandServerConfig } from '../../src/services/serverConfigEnvironment.js';
 import { OAUTH_STATE_TTL_MS } from '../../src/utils/oauthStateTtl.js';
+import { isOAuthReauthorizationError } from '../../src/utils/oauthError.js';
 
 const NOW = 1_800_000_000_000;
 
@@ -187,5 +203,80 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
       status: 'unavailable',
       serverStatus: 'disconnected',
     });
+  });
+
+  it('skips explicit OAuth discovery after reconnect when oauth.enabled is false (#1971)', async () => {
+    mockGetServerByName.mockReturnValue({
+      name: 'tdarr',
+      status: 'connected',
+      client: {},
+      runtimeGeneration: 1,
+      config: { oauth: { enabled: false } },
+    });
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'http://tdarr.example.com:8265/api/v2/mcp',
+      headers: { 'x-api-key': 'secret' },
+      oauth: { enabled: false },
+    });
+
+    await ensureSharedOAuthAuthorizationAfterReconnect('tdarr');
+
+    expect(loadServerConfig).toHaveBeenCalledWith('tdarr');
+    expect(expandServerConfig).not.toHaveBeenCalled();
+  });
+
+  it('starts explicit re-authorization when reconnect settles into oauth_required without a URL (expired token)', async () => {
+    const expiredWithoutUrl = {
+      name: 'calendarmcp',
+      status: 'oauth_required',
+      client: {},
+      runtimeGeneration: 2,
+      config: {
+        type: 'streamable-http',
+        url: 'https://calendarmcp.googleapis.com/mcp/v1',
+        oauth: { accessToken: 'expired-token' },
+      },
+    };
+    const withFreshUrl = oauthRequiredServer('reauth-state', NOW);
+    mockGetServerByName
+      .mockReturnValueOnce(expiredWithoutUrl)
+      .mockReturnValueOnce(expiredWithoutUrl)
+      .mockReturnValue(withFreshUrl);
+    jest.mocked(loadServerConfig).mockResolvedValue(expiredWithoutUrl.config as any);
+    jest.mocked(expandServerConfig).mockResolvedValue(expiredWithoutUrl.config as any);
+    mockStartMcpAuthorization.mockResolvedValueOnce(undefined);
+    mockProviderCreate.mockResolvedValueOnce({
+      startMcpAuthorization: mockStartMcpAuthorization,
+    });
+
+    const result = await getOrStartSharedOAuthAuthorization('calendarmcp');
+
+    expect(mockReconnectServer).toHaveBeenCalledWith('calendarmcp');
+    expect(mockProviderCreate).toHaveBeenCalledWith(
+      'calendarmcp',
+      expiredWithoutUrl.config,
+      expect.objectContaining({ isCurrent: expect.any(Function) }),
+    );
+    expect(mockStartMcpAuthorization).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      status: 'authorization_required',
+      authorizationUrl: 'https://idp/authorize?state=reauth-state',
+      expiresAt: NOW + OAUTH_STATE_TTL_MS,
+    });
+  });
+
+  it('identifies OAuth re-authorization errors accurately', () => {
+    expect(isOAuthReauthorizationError(new Error('OAuth access token expired; reconnect'))).toBe(
+      true,
+    );
+    expect(
+      isOAuthReauthorizationError(new Error('Missing OAuth issuer or refresh token; reconnect')),
+    ).toBe(true);
+    expect(
+      isOAuthReauthorizationError(new Error('OAuth authorization required; reconnect')),
+    ).toBe(true);
+    expect(isOAuthReauthorizationError(new Error('Authorization required'))).toBe(true);
+    expect(isOAuthReauthorizationError(new Error('ECONNREFUSED'))).toBe(false);
   });
 });

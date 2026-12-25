@@ -234,6 +234,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
                 type="email"
                 id="email"
                 name="email"
+                autoComplete="off"
                 value={formData.email}
                 onChange={handleInputChange}
                 placeholder={t('users.emailPlaceholder')}
@@ -249,6 +250,7 @@ const EditUserForm = ({ user, onEdit, onCancel }: EditUserFormProps) => {
               <input
                 id="userGroups"
                 name="userGroups"
+                autoComplete="off"
                 value={formData.userGroups}
                 onChange={handleInputChange}
                 disabled={isSubmitting}

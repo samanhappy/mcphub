@@ -5,6 +5,8 @@ import {
   readStoredToolsTags,
 } from './serverConfigPersistence.js';
 import {
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
 } from './serverSecretEncryption.js';
@@ -309,7 +311,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             prompts: config.prompts,
             resources: config.resources,
             options: Object.keys(options).length > 0 ? options : config.options,
-            oauth: config.oauth,
+            oauth: encryptServerOAuth(decryptServerOAuth(config.oauth)),
             openapi: config.openapi,
             graphql: config.graphql,
             passthroughHeaders: config.passthroughHeaders,

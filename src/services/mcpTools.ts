@@ -1,3 +1,5 @@
+import type { ElicitationTarget } from './elicitationService.js';
+import type { StatelessForm } from './statelessElicitationService.js';
 import type { Server, ServerContext, RequestOptions } from '@modelcontextprotocol/server';
 import type { Client } from '../clients/mcpSdkClient.js';
 import type {
@@ -101,11 +103,16 @@ interface ToolRoutingDependencies {
   classifyUnavailableReason(name: string): string;
   beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
   ensureServerReady(info: ServerInfo): Promise<void>;
-  acquireClientState(info: ServerInfo, openAiSession?: unknown, restId?: string): { id: string; release(): void };
+  acquireClientState(
+    info: ServerInfo,
+    openAiSession?: unknown,
+    restId?: string,
+    form?: boolean,
+  ): { id: string; release(): void };
   getOrCreateIsolatedClient(
     sessionId: string,
     info: ServerInfo,
-    downstream?: Server,
+    downstream?: ElicitationTarget,
   ): Promise<Pick<IsolatedClientContext, 'client' | 'transport'>>;
   callToolWithReconnect(
     info: ServerInfo,
@@ -114,7 +121,7 @@ interface ToolRoutingDependencies {
     retries?: number,
     isolated?: IsolatedClientContext,
     extra?: Pick<ServerContext, 'mcpReq'>,
-    downstream?: Server,
+    downstream?: ElicitationTarget,
   ): ReturnType<Client['callTool']>;
   withoutHiddenArguments<T>(info: ServerInfo, toolName: string, args: T): T;
   withStagingTools(
@@ -729,25 +736,32 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     let hostedReservation: HostedCreditReservation | null = null;
     let releaseOnDemandToolCall: (() => void) | undefined;
     let clientStateLease: ReturnType<typeof acquireClientState> | undefined;
-    // The session that can be asked questions during this call. Stateless requests have none.
+    const form: StatelessForm | undefined = extra?.codeModeSkipCompression
+      ? undefined
+      : extra?.form;
     const getLiveDownstream = (): Server | undefined =>
       extra?.mcpReq && !requestContextService.getRequestContext()?.stateless
         ? getDownstreamServer(sessionId)
         : undefined;
     // Code Mode answers no questions, so its calls do not advertise elicitation.
     const getElicitationTarget = () =>
-      extra?.codeModeSkipCompression ? undefined : getLiveDownstream();
+      extra?.codeModeSkipCompression ? undefined : (form ?? getLiveDownstream());
     const getToolStateId = (info: ServerInfo, legacyId: string | undefined): string | undefined => {
       if (!requestContextService.getRequestContext()?.stateless) {
         if (!legacyId?.startsWith('rest-')) return legacyId;
         clientStateLease ??= acquireClientState(info, undefined, legacyId);
         return clientStateLease.id;
       }
-      clientStateLease ??= acquireClientState(info, request.params?._meta?.['openai/session']);
+      clientStateLease ??= acquireClientState(
+        info,
+        request.params?._meta?.['openai/session'],
+        undefined,
+        !!form && !info.openApiClient,
+      );
       return clientStateLease.id;
     };
 
-    const reserveHostedIfNeeded = async (serverName: string, toolName: string) => {
+    const reserveHostedIfNeeded = async (serverName: string, toolName: string, target?: Tool) => {
       const policy = await getToolPolicy(group, extra?.policyGroupId);
       const decision =
         typeof policy.authorizeAsync === 'function'
@@ -766,6 +780,40 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
       const hostedAuth = requestContextService.getHostedAuthContext();
       assertHostedToolAllowed(hostedAuth, serverName, toolName);
+      if (form && target) {
+        // Check live access on every reply without reserving credits or invoking the tool again.
+        const runtime = getServerByName(serverName);
+        const generation = runtime?.runtimeGeneration;
+        form.authorize = async () => {
+          if (!runtime || getServerByName(serverName) !== runtime || runtime.runtimeGeneration !== generation) {
+            return false;
+          }
+          const lookup = getGroupLookupName(group);
+          const { filteredServerInfos, serverConfigsByName } =
+            await getFilteredServerInfosForGroup(lookup);
+          if (!filteredServerInfos.some((info) => info.name === serverName)) return false;
+          const enabled = await filterToolsByConfig(serverName, [target]);
+          const visible = await filterToolsByGroup(
+            lookup,
+            serverName,
+            enabled,
+            serverConfigsByName.get(serverName),
+          );
+          if (!visible.length) return false;
+          const current = await getToolPolicy(group, extra?.policyGroupId);
+          const check = current.authorizeAsync
+            ? await current.authorizeAsync(serverName, toolName, false, 'tool.invoke')
+            : current.authorize(serverName, toolName);
+          assertHostedToolAllowed(
+            requestContextService.getHostedAuthContext(),
+            serverName,
+            toolName,
+          );
+          return (
+            check.decision !== 'deny' && current.serverId(serverName) === policyAudit?.serverId
+          );
+        };
+      }
       hostedReservation = await reserveHostedToolCall(hostedAuth, serverName, toolName);
     };
 
@@ -1305,7 +1353,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           const isolated = await getOrCreateIsolatedClient(
             stateId,
             targetServerInfo,
-            getLiveDownstream(),
+            form ?? getLiveDownstream(),
           );
           isolatedCtx = {
             sessionId: stateId,
@@ -1327,7 +1375,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         });
 
         const cleanToolName = normalizeToolNameForServer(targetServerInfo.name, tool.name);
-        await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName);
+        await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName, tool);
         const result = await callToolWithReconnect(
           targetServerInfo,
           {
@@ -1656,7 +1704,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         const isolated = await getOrCreateIsolatedClient(
           stateId,
           serverInfo,
-          getLiveDownstream(),
+          form ?? getLiveDownstream(),
         );
         isolatedCtx = {
           sessionId: stateId,
@@ -1668,7 +1716,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
 
       const cleanToolName = normalizeToolNameForServer(serverInfo.name, tool.name);
-      await reserveHostedIfNeeded(serverInfo.name, cleanToolName);
+      await reserveHostedIfNeeded(serverInfo.name, cleanToolName, tool);
       const result = await callToolWithReconnect(
         serverInfo,
         { ...request.params, name: cleanToolName },

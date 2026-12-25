@@ -97,7 +97,9 @@ const getRequestMethod = (message: unknown): string | undefined => {
 const getSubscriptionsListenId = (message: unknown): string | undefined => {
   if (!isPlainObject(message)) return undefined;
   const { id, method } = message;
-  return method === 'subscriptions/listen' && typeof id === 'string' ? id : undefined;
+  return method === 'subscriptions/listen' && (typeof id === 'string' || typeof id === 'number')
+    ? String(id)
+    : undefined;
 };
 
 /** Keep v1's output validation and discover all upstream pages while using SDK v2. */
