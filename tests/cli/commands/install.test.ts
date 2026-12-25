@@ -2,23 +2,25 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as install from '../../../src/cli/commands/install.js';
+import { CliApiError } from '../../../src/cli/errors.js';
 import { ApiClient } from '../../../src/cli/http.js';
 
 type Captured = { method: string; url: string; body?: any };
 
 function makeClient(
-  handler: (req: Captured) => { status?: number; body?: unknown },
+  handler: (req: Captured) => { status?: number; body?: unknown; text?: string },
 ): { client: ApiClient; calls: Captured[] } {
   const calls: Captured[] = [];
   const fetchImpl = (async (url: any, init: any) => {
     const body = init?.body ? JSON.parse(init.body) : undefined;
     const captured: Captured = { method: init.method, url: String(url), body };
     calls.push(captured);
-    const { status = 200, body: respBody } = handler(captured);
+    const { status = 200, body: respBody, text } = handler(captured);
     return {
       ok: status >= 200 && status < 300,
       status,
-      text: async () => (respBody !== undefined ? JSON.stringify(respBody) : ''),
+      text: async () =>
+        text !== undefined ? text : respBody !== undefined ? JSON.stringify(respBody) : '',
     } as unknown as Response;
   }) as unknown as typeof fetch;
   return { client: new ApiClient({ baseUrl: 'http://hub.test', token: 't', fetchImpl }), calls };
@@ -206,6 +208,26 @@ describe('install command', () => {
     await expect(
       install.run(['amap-maps', '--to', 'stdout', '--yes'], {}, { sourceClient: source }),
     ).rejects.toThrow(/Missing required env values: AMAP_MAPS_API_KEY/);
+  });
+
+  it('reports disabled discovery on the source hub (404 Not found)', async () => {
+    const { client: source } = makeClient(() => ({
+      status: 404,
+      body: { success: false, message: 'Not found' },
+    }));
+    await expect(
+      install.run(['amap-maps', '--to', 'stdout', '--yes'], {}, { sourceClient: source }),
+    ).rejects.toThrow(/Discovery is not enabled/);
+  });
+
+  it('keeps a generic proxy 404 as an API error', async () => {
+    const { client: source } = makeClient(() => ({
+      status: 404,
+      text: 'Not found',
+    }));
+    await expect(
+      install.run(['amap-maps', '--to', 'stdout', '--yes'], {}, { sourceClient: source }),
+    ).rejects.toBeInstanceOf(CliApiError);
   });
 
   it('surfaces "no <type> installation" 404 from the marketplace', async () => {
