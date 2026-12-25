@@ -154,7 +154,7 @@ services:
       - JWT_SECRET=${JWT_SECRET:-your-jwt-secret}
       - DB_URL=postgresql://mcphub:password@postgres:5432/mcphub
     volumes:
-      - ./servers.json:/app/servers.json:ro
+      # - ./servers.json:/app/servers.json:ro # 自定义市场目录；请先创建该文件
       - ./data:/app/data
       # 让已安装的 stdio 服务器包在容器重建后依然保留。
       # 参见下方"持久化 stdio 包缓存"。
@@ -176,7 +176,6 @@ services:
       - POSTGRES_PASSWORD=password
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     ports:
       - '5432:5432'
     healthcheck:
@@ -295,7 +294,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - REDIS_URL=redis://redis:6379
     volumes:
-      - ./servers.json:/app/servers.json:ro
+      # - ./servers.json:/app/servers.json:ro # 自定义市场目录；请先创建该文件
       - ./data:/app/data
       - mcphub_logs:/app/logs
       - mcphub_npm_cache:/root/.npm
