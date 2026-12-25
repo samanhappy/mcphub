@@ -11,6 +11,7 @@ import {
 } from '../utils/httpSecurity.js';
 import { buildOperationTool, GraphQLOperationError } from '../utils/graphqlTools.js';
 import { readGraphQLDocument } from '../utils/graphqlSources.js';
+import { parseJsonKeepingNumbers } from '../utils/faithfulNumber.js';
 import { formatOpenApiErrorData } from '../utils/openApiResponse.js';
 import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { sanitizeStringForLogging } from '../utils/serialization.js';
@@ -188,6 +189,19 @@ export class GraphQLClient {
       // GraphQL request error instead of an axios error object; a 2xx body is
       // still inspected for `errors` below.
       validateStatus: () => true,
+      // Parse the body here rather than with axios' JSON.parse, which rounds
+      // 64-bit integers (Long and BigInt scalars) before they reach the model.
+      responseType: 'text',
+      transformResponse: [
+        (data: unknown) => {
+          if (typeof data !== 'string' || !data) return data;
+          try {
+            return parseJsonKeepingNumbers(data);
+          } catch {
+            return data;
+          }
+        },
+      ],
     };
     if (Object.keys(headers).length > 0) {
       requestConfig.headers = headers;

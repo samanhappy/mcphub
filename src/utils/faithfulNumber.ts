@@ -39,3 +39,29 @@ function decimalParts(s: string): { negative: boolean; digits: string; exponent:
   digits = digits.slice(0, end);
   return { negative: sign === '-', digits, exponent };
 }
+
+// JSON.parse rounds integers past Number.MAX_SAFE_INTEGER (snowflake and
+// other 64-bit IDs) and turns overflowing numbers into Infinity, which
+// JSON.stringify then writes as null. Such numbers keep their source text as
+// JSON.rawJSON, so a tool result carries the digits the API sent.
+type JsonReviverContext = { source?: string };
+const rawJSON = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON;
+
+export function parseJsonKeepingNumbers(text: string): unknown {
+  // A double holds any decimal of up to 15 digits, so only a longer one or an
+  // exponent can change; skip the slower reviver pass for everything else.
+  if (!rawJSON || !/\d(?:\.?\d){15}|\d[eE]/.test(text)) {
+    return JSON.parse(text);
+  }
+  return JSON.parse(text, (_key: string, value: unknown, ...rest: unknown[]) => {
+    const context = rest[0] as JsonReviverContext | undefined;
+    if (
+      typeof value === 'number' &&
+      typeof context?.source === 'string' &&
+      !isFaithfulNumber(context.source, value)
+    ) {
+      return rawJSON(context.source);
+    }
+    return value;
+  });
+}

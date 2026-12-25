@@ -1,0 +1,173 @@
+{
+  "name": "x402-nordic-eu-api",
+  "display_name": "EU Procurement, Norway Financials & Global LEI (x402 MCP)",
+  "description": "Hosted Streamable HTTP MCP server providing live EU TED v3 public procurement tenders, official Norway Brønnøysundregistrene company registry and audited annual financials, and GLEIF global LEIs. Pay-per-call via x402 v2 Base Mainnet USDC ($0.01-$0.02/call, fair billing never settles on 4xx/5xx).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bergvictor/x402-nordic-eu-api"
+  },
+  "homepage": "https://x402-nordic-eu-api.levitinvlad.workers.dev/",
+  "author": {
+    "name": "bergvictor",
+    "url": "https://github.com/bergvictor"
+  },
+  "license": "MIT",
+  "categories": [
+    "Analytics",
+    "Finance",
+    "Web Services"
+  ],
+  "tags": [
+    "x402",
+    "mcp",
+    "base-usdc",
+    "eu-tenders",
+    "norway",
+    "brreg",
+    "gleif",
+    "lei"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://x402-nordic-eu-api.levitinvlad.workers.dev/mcp",
+      "description": "Hosted Streamable HTTP MCP endpoint. initialize, tools/list, and service_info are free with no API key; paid data tools settle via x402 Base Mainnet USDC.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check pricing and endpoints",
+      "description": "Call free service_info tool",
+      "prompt": "List the available tools and Base USDC pricing on x402-nordic-eu-api using service_info."
+    },
+    {
+      "title": "Search EU tenders",
+      "description": "Query live TED v3 public procurement notices",
+      "prompt": "Search recent Norwegian software procurement tenders via search_eu_tenders."
+    }
+  ],
+  "tools": [
+    {
+      "name": "service_info",
+      "description": "Free tool returning pricing, Base Mainnet USDC x402 payment details, and endpoint catalog.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "search_eu_tenders",
+      "description": "Search live European public procurement tenders (EU TED v3). Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string",
+            "description": "ISO-3 country code e.g. NOR, DEU"
+          },
+          "cpv": {
+            "type": "string"
+          },
+          "publishedFrom": {
+            "type": "string",
+            "description": "YYYY-MM-DD"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "search_norway_companies",
+      "description": "Search Norwegian official business registry (Brreg). Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "nace": {
+            "type": "string"
+          },
+          "municipality": {
+            "type": "string"
+          },
+          "orgForm": {
+            "type": "string"
+          },
+          "minEmployees": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "get_norway_company_profile",
+      "description": "Deep Norwegian company profile: entity + audited financials + CEO/board/auditor. Paid: $0.02 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "orgNumber"
+        ],
+        "properties": {
+          "orgNumber": {
+            "type": "string",
+            "pattern": "^[0-9]{9}$"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_norway_company_financials",
+      "description": "Latest audited annual financial statements from Norway Regnskapsregisteret. Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "orgNumber"
+        ],
+        "properties": {
+          "orgNumber": {
+            "type": "string",
+            "pattern": "^[0-9]{9}$"
+          }
+        }
+      }
+    },
+    {
+      "name": "search_gleif_lei",
+      "description": "Search 2.5M+ global corporate Legal Entity Identifiers (GLEIF). Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          }
+        }
+      }
+    }
+  ],
+  "is_official": false,
+  "is_archived": false
+}

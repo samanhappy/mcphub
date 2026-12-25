@@ -173,9 +173,9 @@ describe('discoveryController', () => {
       });
     });
 
-    it('ignores non-numeric limit', () => {
+    it.each(['abc', '1.5', '1abc', '0', '-1'])('ignores invalid limit %s', (limit) => {
       const { res, json } = buildRes();
-      listDiscoveryServers({ query: { limit: 'abc' } } as unknown as Request, res);
+      listDiscoveryServers({ query: { limit } } as unknown as Request, res);
 
       expect(json).toHaveBeenCalledWith({
         success: true,
@@ -266,7 +266,47 @@ describe('discoveryController', () => {
       expect(status).toHaveBeenCalledWith(404);
       expect(json).toHaveBeenCalledWith({
         success: false,
-        message: "Server has no 'binary' installation method",
+        message: "Server has no 'binary' installation method. Available types: npm, docker.",
+      });
+    });
+
+    it.each([undefined, {}])('lists no types when installations is %j', (installations) => {
+      mockGetMarketServerByName.mockReturnValue({ name: 'bare', installations });
+      const { res, status, json } = buildRes();
+      getDiscoveryServerInstall(
+        { params: { name: 'bare' }, query: { type: 'npm' } } as unknown as Request,
+        res,
+      );
+      expect(status).toHaveBeenCalledWith(404);
+      expect(json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Server has no installation method',
+      });
+    });
+
+    it.each([
+      ['http', { url: 'https://example.com/mcp' }],
+      [
+        'http-api-key',
+        {
+          url: 'https://example.com/mcp?profile=core',
+          headers: { Authorization: 'Bearer ${HOSTED_KEY}' },
+        },
+      ],
+    ])('returns the url and headers of a hosted (%s) installation', (key, method) => {
+      mockGetMarketServerByName.mockReturnValue({
+        name: 'hosted',
+        installations: { [key]: { type: 'http', ...method } },
+      });
+      const { res, json } = buildRes();
+      getDiscoveryServerInstall({ params: { name: 'hosted' }, query: {} } as unknown as Request, res);
+
+      expect(json.mock.calls[0][0].data).toEqual({
+        name: 'hosted',
+        installationType: key,
+        availableTypes: [key],
+        mcpServers: { hosted: { type: 'http', ...method } },
+        arguments: {},
       });
     });
 

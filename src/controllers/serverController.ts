@@ -331,14 +331,33 @@ const clearDescriptionOverride = (
   return nextItems;
 };
 
+/**
+ * Parse an optional pagination query value. Missing or empty values keep the
+ * fallback. A provided value must be a positive safe integer string so inputs
+ * like `2abc`, `1.5`, `0`, or repeated query arrays are rejected with 400.
+ */
+const parsePaginationQuery = (raw: unknown, fallback: number | undefined): number | null | undefined => {
+  if (raw === undefined || raw === '') {
+    return fallback;
+  }
+  if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return null;
+  }
+  return parsed;
+};
+
 export const getAllServers = async (req: Request, res: Response): Promise<void> => {
   try {
     // Parse pagination parameters from query string
-    const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+    const page = parsePaginationQuery(req.query.page, 1);
+    const limit = parsePaginationQuery(req.query.limit, undefined);
 
     // Validate pagination parameters
-    if (!Number.isInteger(page) || page < 1) {
+    if (page === null || page === undefined) {
       res.status(400).json({
         success: false,
         message: 'Page number must be greater than 0',
@@ -346,7 +365,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 1000)) {
+    if (limit !== undefined && (limit === null || limit > 1000)) {
       res.status(400).json({
         success: false,
         message: 'Limit must be between 1 and 1000',

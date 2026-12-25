@@ -216,8 +216,8 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 
 Lưu ý:
 
-- `--type` chọn phương thức cài đặt (`npm`, `docker`, `uvx`, `pip`, `binary`). Nếu bỏ qua, hub chọn phương thức khả dụng đầu tiên; nếu loại được yêu cầu không tồn tại, CLI liệt kê các lựa chọn thay thế.
-- `--env KEY=VAL` (có thể lặp lại) chèn các giá trị môi trường — cả các khóa khai báo sẵn và khóa bổ sung đều được gộp vào khối `env` kết quả.
+- `--type` chọn phương thức cài đặt (`npm`, `docker`, `uvx`, `pip`, `binary`, `http`). Nếu bỏ qua, hub chọn phương thức khả dụng đầu tiên; nếu loại được yêu cầu không tồn tại, CLI liệt kê các lựa chọn thay thế.
+- `--env KEY=VAL` (có thể lặp lại) chèn các giá trị môi trường — cả các khóa khai báo sẵn và khóa bổ sung đều được gộp vào khối `env` kết quả. Với máy chủ được lưu trữ từ xa (`http`), mỗi giá trị thay thế `${KEY}` tương ứng trong các header của máy chủ đó.
 - `--to file` ghi nguyên tử (tệp tạm + đổi tên), nên một lần ghi bị crash không thể làm hỏng tệp cấu hình client của bạn. Tệp hiện có giữ nguyên quyền của nó, nên một cấu hình `0600` vẫn riêng tư.
 
 `mcphub call` khởi tạo một phiên MCP trước khi gọi công cụ, chấp nhận response JSON hoặc SSE, và đóng phiên sau lệnh gọi. Điều này hỗ trợ cả các hub sessionful cũ và các hub hiện tại qua endpoint Streamable HTTP tương thích của chúng.
