@@ -27,15 +27,35 @@ export const readTimeoutEnv = (
   return raw && /^[+-]?\d+$/.test(raw) ? Number(raw) : fallback;
 };
 
+/**
+ * Reads a whole-number DB setting from the environment. An unset, blank,
+ * malformed, or out-of-range value falls back to the default. parseInt would
+ * accept `10abc` as 10 and `abc` as NaN, which can stall the pool or turn the
+ * health check into a tight loop.
+ */
+export const readPositiveIntEnv = (
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv = process.env,
+  min = 1,
+): number => {
+  const raw = env[name]?.trim();
+  if (!raw || !/^\d+$/.test(raw)) {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= min ? parsed : fallback;
+};
+
 const CONNECTION_CONFIG = {
   // Connection pool settings
-  poolSize: parseInt(process.env.DB_POOL_SIZE || '10', 10),
+  poolSize: readPositiveIntEnv('DB_POOL_SIZE', 10),
   poolIdleTimeout: readTimeoutEnv('DB_POOL_IDLE_TIMEOUT', 30000), // 30 seconds
   connectionTimeout: readTimeoutEnv('DB_CONNECTION_TIMEOUT', 60000), // 60 seconds
 
   // Automatic reconnection settings
-  maxConnectionRetries: parseInt(process.env.DB_MAX_CONNECTION_RETRIES || '5', 10),
-  connectionRetryDelayMs: parseInt(process.env.DB_CONNECTION_RETRY_DELAY || '3000', 10),
+  maxConnectionRetries: readPositiveIntEnv('DB_MAX_CONNECTION_RETRIES', 5, process.env, 0),
+  connectionRetryDelayMs: readPositiveIntEnv('DB_CONNECTION_RETRY_DELAY', 3000),
   // Bounds pool teardown during reconnection. pg-pool's end() only completes
   // once every client is returned, so a client stuck in an open transaction
   // (idle in transaction) would otherwise wedge reconnection forever (#1205).
@@ -48,7 +68,7 @@ const CONNECTION_CONFIG = {
   idleInTransactionSessionTimeout: readTimeoutEnv('DB_IDLE_IN_TRANSACTION_TIMEOUT', 0),
 
   // Health check settings
-  healthCheckIntervalMs: parseInt(process.env.DB_HEALTH_CHECK_INTERVAL || '30000', 10), // 30 seconds
+  healthCheckIntervalMs: readPositiveIntEnv('DB_HEALTH_CHECK_INTERVAL', 30000), // 30 seconds
   healthCheckQueryTimeout: readTimeoutEnv('DB_HEALTH_CHECK_QUERY_TIMEOUT', 5000), // 5 seconds
   enableHealthCheck: process.env.DB_ENABLE_HEALTH_CHECK !== 'false',
 };
