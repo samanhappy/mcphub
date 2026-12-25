@@ -104,12 +104,14 @@ describe('refreshUpstreamCapabilityCatalogs', () => {
     ]);
   });
 
-  it('lists skills across pages, skips disabled manifests and reads the event catalog', async () => {
+  it('lists skills across pages, caches disabled manifests and reads the event catalog', async () => {
     const info = makeInfo({
       capabilities: catalogCapabilities,
       config: { resources: { 'skill://hidden/SKILL.md': { enabled: false } } },
     });
     // First page carries a disabled manifest; the second page ends the catalog.
+    // Disabled manifests stay cached: visibility is applied at projection time
+    // so a later toggle is reflected without reconnecting.
     (info.client!.request as jest.Mock)
       .mockResolvedValueOnce({
         skills: [skillEntry('review'), skillEntry('hidden')],
@@ -121,12 +123,28 @@ describe('refreshUpstreamCapabilityCatalogs', () => {
 
     expect(info.upstreamSkills).toEqual([
       { uri: 'skill://review/SKILL.md', name: 'review', description: 'review description' },
+      { uri: 'skill://hidden/SKILL.md', name: 'hidden', description: 'hidden description' },
       { uri: 'skill://release/SKILL.md', name: 'release', description: 'release description' },
     ]);
     expect(info.upstreamEvents).toEqual([
       { name: 'pr.opened', delivery: ['push'], description: 'New pull request' },
     ]);
     expect(info.client!.request).toHaveBeenCalledTimes(2);
+  });
+
+  it('caps both catalogs at the entry limit', async () => {
+    const info = makeInfo({ capabilities: catalogCapabilities });
+    (info.client!.request as jest.Mock).mockResolvedValueOnce({
+      skills: Array.from({ length: 250 }, (_, i) => skillEntry(`s${i}`)),
+    });
+    readUpstreamEventCatalog.mockResolvedValueOnce(
+      Array.from({ length: 250 }, (_, i) => ({ name: `e${i}`, delivery: [] })),
+    );
+
+    await refreshUpstreamCapabilityCatalogs(info);
+
+    expect(info.upstreamSkills).toHaveLength(200);
+    expect(info.upstreamEvents).toHaveLength(200);
   });
 
   it.each([

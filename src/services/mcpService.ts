@@ -4237,6 +4237,12 @@ export const getServersInfo = async (
           };
         });
 
+        // Catalogs are cached unfiltered at connect time; apply the current
+        // resource settings here so manifest toggles show without a reconnect.
+        const visibleSkillCatalog = upstreamSkillCatalog?.filter(
+          (skill) => serverConfig?.resources?.[skill.uri]?.enabled !== false,
+        );
+
         return {
           name,
           version,
@@ -4253,8 +4259,8 @@ export const getServersInfo = async (
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
           ...(enabled && status === 'connected' && capabilitySummary ? { capabilitySummary } : {}),
-          ...(enabled && status === 'connected' && upstreamSkillCatalog?.length
-            ? { upstreamSkills: upstreamSkillCatalog }
+          ...(enabled && status === 'connected' && visibleSkillCatalog?.length
+            ? { upstreamSkills: visibleSkillCatalog }
             : {}),
           ...(enabled && status === 'connected' && upstreamEventCatalog?.length
             ? { upstreamEvents: upstreamEventCatalog }

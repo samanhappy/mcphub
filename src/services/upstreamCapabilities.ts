@@ -94,7 +94,6 @@ export const refreshUpstreamCapabilityCatalogs = async (info: ServerInfo): Promi
           skillPage,
         );
         for (const entry of result.skills) {
-          if (config.resources?.[entry.uri]?.enabled === false) continue;
           entries.push({
             uri: entry.uri,
             name: entry.frontmatter.name,

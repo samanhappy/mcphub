@@ -183,6 +183,44 @@ describe('mcpService capability display projection', () => {
     expect(server.upstreamEvents).toEqual(upstreamEvents);
   });
 
+  it('applies current resource settings to the skill preview without a reconnect', async () => {
+    const catalog = [
+      { uri: 'skill://review/SKILL.md', name: 'review' },
+      { uri: 'skill://release/SKILL.md', name: 'release' },
+    ];
+    const configWith = (enabled: boolean) => [
+      {
+        name: 'demo',
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        enabled: true,
+        resources: { 'skill://review/SKILL.md': { enabled } },
+      },
+    ];
+    setServerInfosForTest([
+      {
+        name: 'demo',
+        status: 'connected',
+        error: null,
+        tools: [],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        capabilitySummary,
+        upstreamSkills: catalog,
+        upstreamEvents,
+      },
+    ]);
+
+    mockFindAll.mockResolvedValue(configWith(false));
+    const [disabled] = await getServersInfo();
+    expect(disabled.upstreamSkills).toEqual([catalog[1]]);
+
+    mockFindAll.mockResolvedValue(configWith(true));
+    const [enabled] = await getServersInfo();
+    expect(enabled.upstreamSkills).toEqual(catalog);
+  });
+
   it.each([
     { label: 'disconnected', status: 'disconnected' as const, enabled: true },
     { label: 'disabled', status: 'connected' as const, enabled: false },
