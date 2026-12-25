@@ -191,3 +191,25 @@ describe('DynamicForm blank fields of an object', () => {
     },
   );
 });
+
+describe('DynamicForm integer parsing', () => {
+  it('keeps an integer written in exponent form instead of truncating it', () => {
+    const form = mountForm({ type: 'object', properties: { count: { type: 'integer' } } });
+
+    type(form.numberInputs()[0], '1e3');
+
+    expect(form.submit()).toEqual({ count: 1000 });
+  });
+
+  it('does not turn a fractional integer field into a different integer', () => {
+    const form = mountForm({
+      type: 'object',
+      required: ['count'],
+      properties: { count: { type: 'integer' } },
+    });
+
+    type(form.numberInputs()[0], '1.5');
+
+    expect(form.numberInputs()[0].props.value).toBe(1.5);
+  });
+});
