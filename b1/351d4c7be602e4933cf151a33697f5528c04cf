@@ -1,0 +1,20 @@
+src/db/setup.ts
+  h_18676a549cd52a 7,17-23
+src/server.ts
+  h_18676a549cd52a 52,150-168
+src/utils/oauthCredentialHash.test.ts
+  h_18676a549cd52a 7,53-68
+src/utils/oauthCredentialHash.ts
+  h_18676a549cd52a 104-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b1351d4c7be602e4933cf151a33697f5528c04cf",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
