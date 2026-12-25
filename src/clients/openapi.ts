@@ -49,6 +49,8 @@ export interface OpenAPIToolInfo {
   parameters?: OpenAPIV3.ParameterObject[];
   requestBody?: OpenAPIV3.RequestBodyObject;
   responses?: OpenAPIV3.ResponsesObject;
+  // Set when the operation or its path declares servers of its own.
+  baseUrl?: string;
 }
 
 type OpenAPIOAuth2Config = OAuth2SecurityConfig;
@@ -481,12 +483,17 @@ export class OpenAPIClient {
   }
 
   private updateBaseUrlFromServers(): void {
-    if (!this.spec?.servers || this.spec.servers.length === 0) {
-      return;
+    this.baseUrl = this.resolveServerUrl(this.spec?.servers) ?? this.baseUrl;
+  }
+
+  // Resolves the first of the declared servers, or undefined when there is none
+  // or its URL is relative and the spec has no source URL to resolve it against.
+  private resolveServerUrl(servers?: OpenAPIV3.ServerObject[]): string | undefined {
+    const server = servers?.[0];
+    if (!server) {
+      return undefined;
     }
 
-    // Get the first server's URL
-    const server = this.spec.servers[0];
     let serverUrl = server.url;
 
     // OpenAPI server URLs may contain {variable} templates that must be
@@ -507,18 +514,19 @@ export class OpenAPIClient {
       // Relative path, use protocol and host from original spec URL
       if (this.config.openapi?.url) {
         const originalUrl = new URL(this.config.openapi.url);
-        this.baseUrl = `${originalUrl.protocol}//${originalUrl.host}${serverUrl}`;
+        return `${originalUrl.protocol}//${originalUrl.host}${serverUrl}`;
       }
     } else if (serverUrl.startsWith('http://') || serverUrl.startsWith('https://')) {
       // Absolute path
-      this.baseUrl = serverUrl;
+      return serverUrl;
     } else {
       // Relative path but doesn't start with /, might be relative to current path
       if (this.config.openapi?.url) {
         const originalUrl = new URL(this.config.openapi.url);
-        this.baseUrl = `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
+        return `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
       }
     }
+    return undefined;
   }
 
   private extractTools(): void {
@@ -609,6 +617,10 @@ export class OpenAPIClient {
           parameters: operation.parameters as OpenAPIV3.ParameterObject[],
           requestBody: operation.requestBody as OpenAPIV3.RequestBodyObject,
           responses: operation.responses,
+          // Servers of an operation, or else of its path, replace the document's.
+          baseUrl: this.resolveServerUrl(
+            operation.servers?.length ? operation.servers : pathItem.servers,
+          ),
         };
 
         this.tools.push(tool);
@@ -890,7 +902,7 @@ export class OpenAPIClient {
         // 'http://host/api' resolves to '/ping'), 404-ing every tool call
         // (#1098). Absolute URLs bypass the join and resolve as-is.
         let joinedPath = String(requestConfig.url ?? '/');
-        let resolveBase = this.baseUrl || undefined;
+        let resolveBase = tool.baseUrl ?? (this.baseUrl || undefined);
         if (resolveBase && !/^https?:\/\//i.test(joinedPath)) {
           const parsedBase = new URL(resolveBase);
           const basePath = parsedBase.pathname.replace(/\/+$/, '');
