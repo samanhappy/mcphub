@@ -1,0 +1,74 @@
+{
+  "name": "martllm",
+  "display_name": "MartLLM",
+  "description": "Hosted MCP server for making videos, pictures, music and speech from one MartLLM account: list the models with their prices, price a request for free before it runs (quote), make and edit pictures, start videos and music and wait for the files, and check your balance. Sign in with your MartLLM account (or send an API key); what it makes is paid from that account's prepaid balance, and failed requests cost nothing.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AL-Global-Org/martllm"
+  },
+  "homepage": "https://martllm.com/docs/mcp",
+  "author": {
+    "name": "MartLLM",
+    "url": "https://martllm.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation",
+    "AI Systems"
+  ],
+  "tags": [
+    "video-generation",
+    "image-generation",
+    "music",
+    "text-to-speech",
+    "media"
+  ],
+  "arguments": {
+    "MARTLLM_API_KEY": {
+      "description": "API key from https://martllm.com/dashboard/keys (only for the API-key installation)",
+      "required": false,
+      "example": "mart_..."
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://api.martllm.com/mcp/connect",
+      "description": "Hosted Streamable HTTP with OAuth sign-in. Use an OAuth-capable MCP client, sign in to MartLLM in the browser and press Allow; there is no key to paste. Tool calls are paid from that account's balance.",
+      "recommended": true
+    },
+    "http-api-key": {
+      "type": "http",
+      "url": "https://api.martllm.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MARTLLM_API_KEY}"
+      },
+      "description": "The same tools with an API key instead of a sign-in: open Dashboard > Add Server, choose Streamable HTTP, enter https://api.martllm.com/mcp and add the header Authorization: Bearer YOUR_MARTLLM_API_KEY."
+    },
+    "http-prices": {
+      "type": "http",
+      "url": "https://api.martllm.com/mcp/public",
+      "description": "Prices only, no key and no account: three read-only tools (list_models, get_model, quote) that look up models and price a request. It cannot make anything or spend money."
+    }
+  },
+  "examples": [
+    {
+      "title": "Price a video first",
+      "description": "Check what a request would cost without making anything.",
+      "prompt": "Use MartLLM to quote a 5 second 720p video of a paper boat on a rainy street, and tell me the price before starting it."
+    },
+    {
+      "title": "Make a product picture",
+      "description": "Make a picture from a prompt and get its link.",
+      "prompt": "Use MartLLM to make a square product photo of a ceramic mug on a wooden table in morning light."
+    },
+    {
+      "title": "Check the balance",
+      "description": "Read what you can spend, without spending anything.",
+      "prompt": "Use MartLLM to show my balance."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
