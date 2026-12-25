@@ -232,6 +232,10 @@ import {
 } from './toolEmbeddingSyncState.js';
 import { OpenAPIClient } from '../clients/openapi.js';
 import { GraphQLClient } from '../clients/graphql.js';
+import {
+  evaluateRouteServer,
+  isRouteServerInfo,
+} from './routeServerService.js';
 import { RequestContextService } from './requestContextService.js';
 import { getDataService } from './services.js';
 import {
@@ -966,7 +970,59 @@ const broadcastListChanged = (
   });
 };
 
+const revalidateAllRouteServers = (): void => {
+  for (const info of serverInfos) {
+    if (isRouteServerInfo(info) && info.enabled !== false) {
+      evaluateRouteServer(info, serverInfos);
+    }
+  }
+};
+
+export const recheckRouteServer = async (
+  name: string,
+): Promise<import('../types/index.js').RouteValidationStatus | null> => {
+  const routeInfo = serverInfos.find((info) => info.name === name);
+  if (!routeInfo || !isRouteServerInfo(routeInfo)) {
+    return null;
+  }
+
+  // Refresh live tool lists on connected member servers when possible so manual
+  // re-checks detect upstream changes immediately.
+  const memberNames = new Set(Object.values(routeInfo.config?.route?.members ?? {}));
+  if (routeInfo.config?.route?.primary) {
+    memberNames.add(routeInfo.config.route.primary);
+  }
+  await Promise.allSettled(
+    [...memberNames].map(async (memberName) => {
+      const member = serverInfos.find((info) => info.name === memberName);
+      if (!member || member.enabled === false || member.status !== 'connected' || !member.client) {
+        return;
+      }
+      try {
+        const result = await member.client.listTools({}, member.options || {});
+        if (Array.isArray(result?.tools)) {
+          member.tools = result.tools.map((tool) => normalizeToolForCache(member.name, tool));
+        }
+        const serverVersion = member.client.getServerVersion?.();
+        if (serverVersion) {
+          member.version = serverVersion.version;
+          member.serverInfoName = serverVersion.name;
+        }
+      } catch (error) {
+        logger.warn(`Failed to refresh tools for route member '${memberName}'`, {
+          error: summarizeErrorForLogging(error),
+        });
+      }
+    }),
+  );
+
+  const status = evaluateRouteServer(routeInfo, serverInfos);
+  broadcastListChanged('tool', (server) => server.sendToolListChanged());
+  return status;
+};
+
 export const broadcastToolListChanged = (): void => {
+  revalidateAllRouteServers();
   broadcastListChanged('tool', (server) => server.sendToolListChanged());
 };
 
@@ -2038,19 +2094,23 @@ export interface ServerConnectionStats {
 // Normalize and infer server type for safe client display
 const normalizeServerType = (
   type?: string,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route' | undefined => {
   if (!type) return undefined;
-  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'];
+  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'];
   return allowed.includes(type) ? (type as any) : undefined;
 };
 
 const inferServerType = (
   conf?: ServerConfig,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route' | undefined => {
   if (!conf) return undefined;
 
   const normalized = normalizeServerType(conf.type);
   if (normalized) return normalized;
+
+  if (conf.route?.primary || (conf.route?.members && Object.keys(conf.route.members).length > 0)) {
+    return 'route';
+  }
 
   // OpenAPI configs should be treated as openapi even when type is omitted
   if (conf.openapi?.url || conf.openapi?.schema) {
@@ -3229,6 +3289,25 @@ const initializeClientsForPass = async (
 
       let transport: any;
       let openApiClient;
+      if (expandedConf.type === 'route') {
+        const serverInfo: ServerInfo = {
+          name,
+          owner: expandedConf.owner,
+          visibility: expandedConf.visibility,
+          sharedWithUserGroups: expandedConf.sharedWithUserGroups,
+          sharedWithUsers: expandedConf.sharedWithUsers,
+          status: 'disconnected',
+          error: null,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: expandedConf.enabled === undefined ? true : expandedConf.enabled,
+          config: expandedConf,
+        };
+        nextServerInfos.push(serverInfo);
+        continue;
+      }
       if (expandedConf.type === 'graphql') {
         const serverInfo: ServerInfo = {
           name,
@@ -3646,6 +3725,7 @@ const initializeClientsForPass = async (
             logger.log(`Successfully connected client for server: ${name}`);
             const serverVersion = client.getServerVersion?.();
             info.version = serverVersion?.version;
+            info.serverInfoName = serverVersion?.name;
             info.instructions = client.getInstructions?.();
             // Record the resolved npx/uvx package version backing this server.
             applyResolvedPackageVersion(info, expandedConf);
@@ -3906,6 +3986,7 @@ const initializeClientsForPass = async (
   entriesPublished = true;
   for (const info of displacedStdio) closeServerRuntime(info);
   retainPublishedServerLogs();
+  revalidateAllRouteServers();
 
   // Populate the tool cache for on-demand stdio servers so their tools are
   // visible to agents, then put them back to sleep. Running here (rather than
@@ -4122,12 +4203,15 @@ export const getServersInfo = async (
     }),
   );
 
+  revalidateAllRouteServers();
   const infos = presentedInfos
     .filter((info) => requestedServerNames.has(info.name)) // Only include requested servers
     .map(
       ({
         name,
         version,
+        serverInfoName,
+        routeStatus,
         client,
         packageVersion,
         latestVersion,
@@ -4190,9 +4274,15 @@ export const getServersInfo = async (
           version,
           recovery: enabled ? recovery : undefined,
           protocolVersion:
-            enabled && status === 'connected' && resolvedType !== 'openapi' && resolvedType !== 'graphql'
+            enabled &&
+            status === 'connected' &&
+            resolvedType !== 'openapi' &&
+            resolvedType !== 'graphql' &&
+            resolvedType !== 'route'
               ? client?.getNegotiatedProtocolVersion?.()
               : undefined,
+          ...(serverInfoName ? { serverInfoName } : {}),
+          ...(routeStatus ? { routeStatus } : {}),
           instructions,
           owner,
           visibility,
@@ -4236,7 +4326,8 @@ export const getServersInfo = async (
             serverConfig?.repositoryUrl ||
             serverConfig?.documentationUrl ||
             serverConfig?.command ||
-            serverConfig?.staging
+            serverConfig?.staging ||
+            serverConfig?.route
               ? {
                   ...(serverConfig?.id ? { id: serverConfig.id } : {}),
                   ...(resolvedType ? { type: resolvedType } : {}),
@@ -4259,6 +4350,14 @@ export const getServersInfo = async (
                   // runner binary name (e.g. "npx", "uvx").
                   ...(serverConfig?.command ? { command: serverConfig.command } : {}),
                   ...(serverConfig?.staging ? { staging: { ...serverConfig.staging } } : {}),
+                  ...(serverConfig?.route
+                    ? {
+                        route: {
+                          ...serverConfig.route,
+                          members: { ...serverConfig.route.members },
+                        },
+                      }
+                    : {}),
                 }
               : undefined,
         };
@@ -5320,6 +5419,7 @@ const { handleListToolsRequestImpl, handleCallToolRequestImpl, resolvePinnedSmar
     withStagingTools,
     dispatchCodeModeToolCall: (request, extra) =>
       handleOriginalToolCallRequest(request, extra, extra?.policyGroupId),
+    refreshRouteServer: (routeInfo: ServerInfo) => evaluateRouteServer(routeInfo, serverInfos),
   });
 
 const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromptHandlers({
@@ -5626,7 +5726,11 @@ const createPrincipalRuntime = async (
       if (personalSecondaryFailure !== undefined && succeededPersonalCapabilities === 0) {
         throw personalSecondaryFailure;
       }
-      if (!info.requestScoped) info.version = client.getServerVersion()?.version;
+      if (!info.requestScoped) {
+        const serverVersion = client.getServerVersion?.();
+        info.version = serverVersion?.version;
+        info.serverInfoName = serverVersion?.name;
+      }
       // Record the resolved npx/uvx package version backing this server.
       applyResolvedPackageVersion(info, resolvedConfig);
       client.onclose = () => {

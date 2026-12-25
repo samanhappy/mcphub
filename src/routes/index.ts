@@ -43,6 +43,7 @@ import {
   previewGraphQLToolStatsHandler,
   updateServer,
   deleteServer,
+  recheckRouteServerHandler,
   toggleServer,
   reloadServer,
   reinstallServerHandler,
@@ -541,6 +542,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/servers/:name/reload',
     requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
     reloadServer,
+  );
+  authenticatedRouter.post(
+    '/servers/:name/route-check',
+    requireManagementPermission('server.manage', { resolveResource: resolveServerFromParams() }),
+    recheckRouteServerHandler,
   );
   authenticatedRouter.post(
     '/servers/:name/reinstall',

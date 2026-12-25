@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  GitBranch,
   Globe,
   Plus,
   Radio,
@@ -327,6 +328,14 @@ const SERVER_TYPE_OPTIONS: Array<{
     hintKey: 'server.typeGraphqlHint',
     fallbackHint: 'Predefined queries',
     icon: Share2,
+  },
+  {
+    type: 'route',
+    id: 'server-type-route',
+    labelKey: 'server.typeRoute',
+    hintKey: 'server.typeRouteHint',
+    fallbackHint: 'X-MCP-Route pool',
+    icon: GitBranch,
   },
 ];
 

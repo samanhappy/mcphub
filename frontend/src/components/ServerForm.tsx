@@ -326,6 +326,22 @@ const ServerForm = ({
             securityType: 'none',
             passthroughHeaders: '',
           },
+    route:
+      initialData?.config?.route
+        ? {
+            primary: initialData.config.route.primary || '',
+            requireIdentical: initialData.config.route.requireIdentical !== false,
+            defaultRoute: initialData.config.route.defaultRoute || '',
+            members: Object.entries(initialData.config.route.members ?? {}).map(
+              ([synonym, serverName]) => ({ synonym, serverName }),
+            ),
+          }
+        : {
+            primary: '',
+            requireIdentical: true,
+            defaultRoute: '',
+            members: [{ synonym: '', serverName: '' }],
+          },
   });
 
   const [shareCandidates, setShareCandidates] = useState<string[]>([]);
@@ -911,7 +927,9 @@ const ServerForm = ({
           ? t('server.typeSse')
           : serverType === 'graphql'
             ? t('server.typeGraphql')
-            : t('server.typeOpenapi');
+            : serverType === 'route'
+              ? t('server.typeRoute', 'Route')
+              : t('server.typeOpenapi');
 
   const activeError = error || formError;
 
@@ -1006,6 +1024,7 @@ const ServerForm = ({
               canInstallStdio={canUseStdio}
               canUseLocalFiles={isAdmin}
               isEdit={isEdit}
+              initialServerName={initialData?.name}
               enforceNamePattern={enforceNamePattern}
               tagSuggestions={tagSuggestions}
               envVars={envVars}
@@ -1072,7 +1091,10 @@ const ServerForm = ({
             />
           )}
 
-          {activeTab === 'runtime' && serverType !== 'openapi' && serverType !== 'graphql' && (
+          {activeTab === 'runtime' &&
+            serverType !== 'openapi' &&
+            serverType !== 'graphql' &&
+            serverType !== 'route' && (
             <RuntimeSection
               formData={formData}
               setFormData={setFormData}

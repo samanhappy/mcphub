@@ -314,6 +314,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             oauth: encryptServerOAuth(decryptServerOAuth(config.oauth)),
             openapi: config.openapi,
             graphql: config.graphql,
+            route: config.route,
             passthroughHeaders: config.passthroughHeaders,
             proxySkills: config.proxySkills,
             perSessionClient: config.perSessionClient,
