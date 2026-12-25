@@ -158,6 +158,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 Routing precedence inside `call`: `--smart` > `--server <name>` > `--group <name>` > default (`$smart`). All three resolve to the same `/mcp/<slug>` endpoint; `--server` is the natural pair for `tools list`/`tools get` output.
 
+By default, `mcphub call` prints the tool’s content blocks. If `content` is empty and the tool returns `structuredContent`, the CLI prints that value as JSON. Use `--json` to see the full JSON-RPC response.
+
 `--params-json` takes a JSON object. Use `{}` to call a tool with no arguments. An empty string is invalid, even if you also supplied `key=value` arguments.
 
 Unless you use `--params-json`, every positional tool argument must use `key=value`. The CLI reports a usage error instead of calling the tool if an argument is malformed.

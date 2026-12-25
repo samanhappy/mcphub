@@ -157,6 +157,8 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 Thứ tự ưu tiên định tuyến bên trong `call`: `--smart` > `--server <name>` > `--group <name>` > mặc định (`$smart`). Cả ba đều phân giải về cùng endpoint `/mcp/<slug>`; `--server` là cặp tự nhiên với đầu ra của `tools list`/`tools get`.
 
+Theo mặc định, `mcphub call` in các khối nội dung mà công cụ trả về. Nếu `content` là một mảng rỗng và công cụ trả về `structuredContent`, CLI sẽ in giá trị của trường này dưới dạng JSON. Dùng `--json` để xem toàn bộ phản hồi JSON-RPC.
+
 `--params-json` nhận một đối tượng JSON. Dùng `{}` để gọi một công cụ không có đối số. Chuỗi rỗng là không hợp lệ, kể cả khi bạn cũng cung cấp các đối số `key=value`.
 
 Trừ khi bạn dùng `--params-json`, mọi đối số công cụ theo vị trí phải có dạng `key=value`. CLI báo lỗi cách dùng thay vì gọi công cụ nếu một đối số sai định dạng.

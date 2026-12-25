@@ -14,6 +14,7 @@ interface JsonRpcResponse<T = unknown> {
 
 interface ToolCallResult {
   content?: Array<{ type: string; text?: string; data?: unknown }>;
+  structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
 
@@ -96,6 +97,10 @@ function printToolResult(result: ToolCallResult | undefined): void {
   }
   if (!Array.isArray(result.content)) {
     printLine(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (result.content.length === 0 && result.structuredContent !== undefined) {
+    printJson(result.structuredContent);
     return;
   }
   for (const piece of result.content) {
