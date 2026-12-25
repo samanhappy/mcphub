@@ -137,12 +137,14 @@ export const getDiscoveryServerInstall = (req: Request, res: Response): void => 
     }
     const preferred = typeof req.query.type === 'string' ? req.query.type : undefined;
     const picked = pickInstallation(server.installations, preferred);
+    const availableTypes = Object.keys(server.installations || {});
     if (!picked) {
       res.status(404).json({
         success: false,
-        message: preferred
-          ? `Server has no '${preferred}' installation method`
-          : 'Server has no installation method',
+        message:
+          preferred && availableTypes.length > 0
+            ? `Server has no '${preferred}' installation method. Available types: ${availableTypes.join(', ')}.`
+            : 'Server has no installation method',
       });
       return;
     }
@@ -164,7 +166,7 @@ export const getDiscoveryServerInstall = (req: Request, res: Response): void => 
       data: {
         name: server.name,
         installationType: type,
-        availableTypes: Object.keys(server.installations || {}),
+        availableTypes,
         mcpServers: { [server.name]: snippet },
         arguments: server.arguments || {},
       },
