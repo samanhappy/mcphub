@@ -80,11 +80,13 @@ export const listDiscoveryServers = (req: Request, res: Response): void => {
         ? searchMarketServers(search)
         : Object.values(getMarketServers());
 
-    const limitNum = typeof limit === 'string' ? parseInt(limit, 10) : NaN;
+    // parseInt would turn "1.5" into 1 and "1abc" into 1. Ignore anything that
+    // is not a positive integer, the same way a non-numeric limit is ignored.
+    const limitNum = typeof limit === 'string' ? Number(limit) : NaN;
     const { results, total } = applyFilters(base, {
       category: typeof category === 'string' && category ? category : undefined,
       tag: typeof tag === 'string' && tag ? tag : undefined,
-      limit: !Number.isNaN(limitNum) ? limitNum : undefined,
+      limit: Number.isSafeInteger(limitNum) && limitNum > 0 ? limitNum : undefined,
     });
 
     const response: ApiResponse = {
