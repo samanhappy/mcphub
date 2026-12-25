@@ -244,6 +244,7 @@ import {
   ServerConfigWithName,
 } from '../dao/index.js';
 import { initializeAllOAuthClients } from './oauthService.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 import { createOAuthProvider, MCPHubOAuthProvider } from './mcpOAuthProvider.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { initSmartRoutingService, isSmartRoutingGroup } from './smartRoutingService.js';
@@ -3839,10 +3840,8 @@ const initializeClientsForPass = async (
               return;
             }
 
-            // Check if this is an OAuth authorization error
-            const isOAuthError =
-              error?.message?.includes('OAuth authorization required') ||
-              error?.message?.includes('Authorization required');
+            // Check if this is an OAuth authorization / re-authorization error
+            const isOAuthError = isOAuthReauthorizationError(error);
 
             if (isOAuthError) {
               // OAuth provider should have already set the status to 'oauth_required'
