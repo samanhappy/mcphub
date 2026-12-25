@@ -340,7 +340,7 @@ const parsePaginationQuery = (raw: unknown, fallback: number | undefined): numbe
   if (raw === undefined || raw === '') {
     return fallback;
   }
-  if (typeof raw !== 'string') {
+  if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) {
     return null;
   }
   const parsed = Number(raw);
