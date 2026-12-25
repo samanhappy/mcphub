@@ -4,6 +4,7 @@ import {
   oauthAccessTokenMatches,
   oauthClientSecretMatches,
   oauthRefreshTokenMatches,
+  shouldAutoHashLegacyOAuthCredentials,
 } from './oauthCredentialHash.js';
 
 describe('oauthCredentialHash', () => {
@@ -48,5 +49,21 @@ describe('oauthCredentialHash', () => {
     };
     expect(oauthAccessTokenMatches(legacyToken, 'legacy-access')).toBe(true);
     expect(oauthRefreshTokenMatches(legacyToken, 'legacy-refresh')).toBe(true);
+  });
+
+  it('skips automatic destructive legacy backfill on replica or managed-schema deployments unless opted in', () => {
+    expect(shouldAutoHashLegacyOAuthCredentials({})).toBe(true);
+    expect(shouldAutoHashLegacyOAuthCredentials({ MCPHUB_REPLICA_MODE: 'true' })).toBe(false);
+    expect(shouldAutoHashLegacyOAuthCredentials({ DB_SYNCHRONIZE: 'false' })).toBe(false);
+    expect(
+      shouldAutoHashLegacyOAuthCredentials({
+        MCPHUB_REPLICA_MODE: 'true',
+        DB_SYNCHRONIZE: 'false',
+        MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'true',
+      }),
+    ).toBe(true);
+    expect(
+      shouldAutoHashLegacyOAuthCredentials({ MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'false' }),
+    ).toBe(false);
   });
 });

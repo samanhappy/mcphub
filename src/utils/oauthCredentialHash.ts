@@ -101,3 +101,26 @@ export const resolveRefreshTokenHash = (
   }
   return token.refreshTokenHash || undefined;
 };
+
+/**
+ * Decide whether startup should automatically erase legacy plaintext OAuth
+ * credentials after backfilling their SHA-256 hashes.
+ *
+ * In multi-replica or managed-schema deployments (`MCPHUB_REPLICA_MODE=true` or
+ * `DB_SYNCHRONIZE=false`), serving replicas skip automatic destructive backfill
+ * so older replicas sharing the database during a rolling upgrade never lose
+ * legacy `client_secret` / token columns. Operators run the destructive
+ * backfill explicitly via `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true pnpm db:setup`
+ * once all older replicas have been drained.
+ */
+export const shouldAutoHashLegacyOAuthCredentials = (
+  env: NodeJS.ProcessEnv = process.env,
+): boolean => {
+  if (env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS === 'true') {
+    return true;
+  }
+  if (env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS === 'false') {
+    return false;
+  }
+  return env.MCPHUB_REPLICA_MODE !== 'true' && env.DB_SYNCHRONIZE !== 'false';
+};

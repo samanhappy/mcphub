@@ -49,6 +49,7 @@ import {
 import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
+import { shouldAutoHashLegacyOAuthCredentials } from './utils/oauthCredentialHash.js';
 import { findPackageRoot } from './utils/path.js';
 import { getCurrentModuleDir } from './utils/moduleDir.js';
 import { initOAuthProvider, getOAuthRouter } from './services/oauthService.js';
@@ -146,20 +147,25 @@ export class AppServer {
         logger.warn('Could not hash legacy bearer keys:', error);
       }
 
-      // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash
-      try {
-        const hashedClients = await getOAuthClientDao().hashLegacySecrets();
-        if (hashedClients > 0) logger.log(`Hashed ${hashedClients} legacy OAuth client secret(s)`);
-      } catch (error) {
-        // e.g. read-only settings file: unmigrated secrets keep working until it is writable
-        logger.warn('Could not hash legacy OAuth client secrets:', error);
-      }
-      try {
-        const hashedTokens = await getOAuthTokenDao().hashLegacyTokens();
-        if (hashedTokens > 0) logger.log(`Hashed ${hashedTokens} legacy OAuth token(s)`);
-      } catch (error) {
-        // e.g. read-only settings file: unmigrated tokens keep working until it is writable
-        logger.warn('Could not hash legacy OAuth tokens:', error);
+      // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash.
+      // Skipped automatically on serving replicas / DB_SYNCHRONIZE=false so mixed-version rolling
+      // upgrades do not clear legacy columns while older replicas still read them.
+      if (shouldAutoHashLegacyOAuthCredentials()) {
+        try {
+          const hashedClients = await getOAuthClientDao().hashLegacySecrets();
+          if (hashedClients > 0)
+            logger.log(`Hashed ${hashedClients} legacy OAuth client secret(s)`);
+        } catch (error) {
+          // e.g. read-only settings file: unmigrated secrets keep working until it is writable
+          logger.warn('Could not hash legacy OAuth client secrets:', error);
+        }
+        try {
+          const hashedTokens = await getOAuthTokenDao().hashLegacyTokens();
+          if (hashedTokens > 0) logger.log(`Hashed ${hashedTokens} legacy OAuth token(s)`);
+        } catch (error) {
+          // e.g. read-only settings file: unmigrated tokens keep working until it is writable
+          logger.warn('Could not hash legacy OAuth tokens:', error);
+        }
       }
 
       // Initialize OAuth provider if configured (for proxying upstream MCP OAuth)
