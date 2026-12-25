@@ -785,7 +785,11 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
     }
 
     if (normalizedConfig.type === 'route') {
-      const routeRefError = await validateRouteServerReferences(name, normalizedConfig);
+      const routeRefError = await validateRouteServerReferences(
+        name,
+        normalizedConfig,
+        getRequestUser(req),
+      );
       if (routeRefError) {
         res.status(400).json({
           success: false,
@@ -1077,7 +1081,11 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         }
 
         if (normalizedConfig.type === 'route') {
-          const routeRefError = await validateRouteServerReferences(serverName, normalizedConfig);
+          const routeRefError = await validateRouteServerReferences(
+            serverName,
+            normalizedConfig,
+            currentUser,
+          );
           if (routeRefError) {
             results.push({
               name: serverName,
@@ -1365,7 +1373,11 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
     }
 
     if (normalizedConfig.type === 'route') {
-      const routeRefError = await validateRouteServerReferences(name, normalizedConfig);
+      const routeRefError = await validateRouteServerReferences(
+        name,
+        normalizedConfig,
+        getRequestUser(req),
+      );
       if (routeRefError) {
         res.status(400).json({
           success: false,
@@ -1844,6 +1856,7 @@ export const toggleServer = async (req: Request, res: Response): Promise<void> =
 const validateRouteServerReferences = async (
   serverName: string,
   config: ServerConfig,
+  principal?: RequestUser | null,
 ): Promise<string | null> => {
   if (!config.route) {
     return 'Route configuration is required for route server type';
@@ -1855,7 +1868,10 @@ const validateRouteServerReferences = async (
       return `Route member '${synonym}' cannot reference the route server '${serverName}' itself`;
     }
     const existing = byName.get(targetName);
-    if (existing?.type === 'route') {
+    if (!existing || !authorizationService.can('server.discover', existing, principal)) {
+      return `Route member '${synonym}' references server '${targetName}' which is not found or not accessible`;
+    }
+    if (existing.type === 'route') {
       return `Route member '${synonym}' cannot reference another route server '${targetName}'`;
     }
   }
@@ -1886,7 +1902,7 @@ export const recheckRouteServerHandler = async (req: Request, res: Response): Pr
       return;
     }
 
-    const routeStatus = await recheckRouteServer(existingServer.name);
+    const routeStatus = await recheckRouteServer(existingServer.name, getRequestUser(req));
     if (!routeStatus) {
       res.status(404).json({
         success: false,

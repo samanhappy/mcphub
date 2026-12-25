@@ -251,4 +251,36 @@ describe('routeServerService', () => {
     const defaultRes = resolveRouteCallTarget(route, undefined, getVisible);
     expect(defaultRes).toEqual({ ok: true, synonym: 'rt_test', serverInfo: primary });
   });
+
+  it('fails closed when primary or member is not accessible to the route owner', () => {
+    const primary = makeUpstreamServer('data_rt_test');
+    const ut = makeUpstreamServer('data_ut');
+    const route = makeRouteServer('data_onec', {
+      members: { rt_test: 'data_rt_test', ut: 'data_ut' },
+    });
+
+    // Primary inaccessible -> whole route fails closed with no tools exposed
+    const blockedPrimary = evaluateRouteServer(
+      route,
+      [primary, ut, route],
+      new Date(),
+      (member) => member.name !== 'data_rt_test',
+    );
+    expect(blockedPrimary.status).toBe('error');
+    expect(blockedPrimary.reason).toContain('not accessible');
+    expect(route.tools).toEqual([]);
+
+    // Non-primary member inaccessible -> member marked unavailable without leaking details
+    const blockedMember = evaluateRouteServer(
+      route,
+      [primary, ut, route],
+      new Date(),
+      (member) => member.name !== 'data_ut',
+    );
+    expect(blockedMember.status).toBe('ok');
+    expect(blockedMember.members.find((m) => m.synonym === 'ut')).toMatchObject({
+      status: 'unavailable',
+      reason: expect.stringContaining('not accessible'),
+    });
+  });
 });

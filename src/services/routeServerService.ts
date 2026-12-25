@@ -166,6 +166,7 @@ export const evaluateRouteServer = (
   routeServerInfo: ServerInfo,
   allServerInfos: ServerInfo[],
   now = new Date(),
+  isMemberAccessible?: (member: ServerInfo) => boolean,
 ): RouteValidationStatus => {
   const checkedAt = now.toISOString();
   const route = routeServerInfo.config?.route;
@@ -195,6 +196,8 @@ export const evaluateRouteServer = (
   let primaryError: string | undefined;
   if (!primaryServer) {
     primaryError = `Primary server '${route.primary}' not found`;
+  } else if (isMemberAccessible && !isMemberAccessible(primaryServer)) {
+    primaryError = `Primary server '${route.primary}' is not accessible`;
   } else if (isRouteServerInfo(primaryServer)) {
     primaryError = `Primary server '${route.primary}' cannot be another route server`;
   } else if (primaryServer.enabled === false) {
@@ -229,6 +232,16 @@ export const evaluateRouteServer = (
           checkedAt,
         };
       }
+      if (isMemberAccessible && !isMemberAccessible(memberInfo)) {
+        return {
+          synonym,
+          serverName,
+          isPrimary,
+          status: 'unavailable',
+          reason: `Server '${serverName}' is not accessible`,
+          checkedAt,
+        };
+      }
       if (memberInfo.enabled === false || memberInfo.status !== 'connected') {
         const detail = memberInfo.error ? `: ${memberInfo.error}` : '';
         return {
@@ -260,6 +273,16 @@ export const evaluateRouteServer = (
         isPrimary,
         status: 'unavailable',
         reason: `Server '${serverName}' not found`,
+        checkedAt,
+      };
+    }
+    if (isMemberAccessible && !isMemberAccessible(memberInfo)) {
+      return {
+        synonym,
+        serverName,
+        isPrimary,
+        status: 'unavailable',
+        reason: `Server '${serverName}' is not accessible`,
         checkedAt,
       };
     }

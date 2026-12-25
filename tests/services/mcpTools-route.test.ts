@@ -1,5 +1,16 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
+const mockGetToolPolicy = jest.fn<any>(async () => ({
+  authorize: () => ({ decision: 'allow', reason: 'default' }),
+  authorizeAsync: async () => ({ decision: 'allow', reason: 'default' }),
+  serverId: (name: string) => name,
+  groupId: undefined,
+}));
+
+jest.mock('../../src/services/toolPolicyService.js', () => ({
+  getToolPolicy: (...args: any[]) => mockGetToolPolicy(...args),
+}));
+
 jest.mock('../../src/utils/mcpRequestGroup.js', () => ({
   getMcpRequestGroup: (extra?: { group?: string }) => extra?.group,
 }));
@@ -283,5 +294,37 @@ describe('mcpTools route server handling (#1961)', () => {
     );
     expect(callRes.isError).toBe(true);
     expect(callRes.content[0].text).toContain('data_rt_test');
+  });
+
+  it('enforces deny tool policies targeting the route server before dispatching to a concrete member', async () => {
+    const primary = makeUpstream('data_rt_test');
+    const ut = makeUpstream('data_ut');
+    const route = makeRoute();
+    route.config!.route!.members = { rt_test: 'data_rt_test', ut: 'data_ut' };
+    const servers = [primary, ut, route];
+    evaluateRouteServer(route, servers);
+
+    mockGetToolPolicy.mockResolvedValueOnce({
+      authorize: () => ({ decision: 'allow', reason: 'default' }),
+      authorizeAsync: async (serverName: string, toolName: string) =>
+        serverName === 'data_onec' && toolName === 'execute_query'
+          ? { decision: 'deny', reason: 'policy-denied-on-route' }
+          : { decision: 'allow', reason: 'allowed' },
+      serverId: (name: string) => name,
+      groupId: undefined,
+    });
+
+    const { handlers, callToolWithReconnect } = buildHarness(servers);
+    const deniedRes = await RequestContextService.getInstance().runWithCustomRequestContext(
+      { headers: { 'x-mcp-route': 'ut' }, group: 'data_onec' },
+      () =>
+        handlers.handleCallToolRequestImpl(
+          { params: { name: 'execute_query', arguments: { sql: 'SELECT 1' } } },
+          { group: 'data_onec' },
+        ),
+    );
+    expect(deniedRes.isError).toBe(true);
+    expect(deniedRes.content[0].text).toContain('Tool not available: execute_query');
+    expect(callToolWithReconnect).not.toHaveBeenCalled();
   });
 });

@@ -236,6 +236,7 @@ import {
   evaluateRouteServer,
   isRouteServerInfo,
 } from './routeServerService.js';
+import { authorizationService } from './authorizationService.js';
 import { RequestContextService } from './requestContextService.js';
 import { getDataService } from './services.js';
 import {
@@ -970,21 +971,48 @@ const broadcastListChanged = (
   });
 };
 
+const canRouteOwnerAccessMember = (routeInfo: ServerInfo, memberInfo: ServerInfo): boolean => {
+  const owner = routeInfo.owner;
+  if (!owner || owner === 'admin') {
+    return true;
+  }
+  if (memberInfo.owner === owner || memberInfo.visibility === 'public') {
+    return true;
+  }
+  if (memberInfo.visibility === 'group' && memberInfo.sharedWithUsers?.includes(owner)) {
+    return true;
+  }
+  return false;
+};
+
 const revalidateAllRouteServers = (): void => {
   for (const info of serverInfos) {
     if (isRouteServerInfo(info) && info.enabled !== false) {
-      evaluateRouteServer(info, serverInfos);
+      evaluateRouteServer(info, serverInfos, new Date(), (member) =>
+        canRouteOwnerAccessMember(info, member),
+      );
     }
   }
 };
 
 export const recheckRouteServer = async (
   name: string,
+  principal?: import('./authorizationService.js').RequestPrincipal | null,
 ): Promise<import('../types/index.js').RouteValidationStatus | null> => {
   const routeInfo = serverInfos.find((info) => info.name === name);
   if (!routeInfo || !isRouteServerInfo(routeInfo)) {
     return null;
   }
+
+  const isMemberPermitted = (member: ServerInfo): boolean => {
+    if (!canRouteOwnerAccessMember(routeInfo, member)) {
+      return false;
+    }
+    if (principal && !authorizationService.can('server.discover', member, principal)) {
+      return false;
+    }
+    return true;
+  };
 
   // Refresh live tool lists on connected member servers when possible so manual
   // re-checks detect upstream changes immediately.
@@ -995,7 +1023,13 @@ export const recheckRouteServer = async (
   await Promise.allSettled(
     [...memberNames].map(async (memberName) => {
       const member = serverInfos.find((info) => info.name === memberName);
-      if (!member || member.enabled === false || member.status !== 'connected' || !member.client) {
+      if (
+        !member ||
+        member.enabled === false ||
+        member.status !== 'connected' ||
+        !member.client ||
+        !isMemberPermitted(member)
+      ) {
         return;
       }
       try {
@@ -1016,7 +1050,7 @@ export const recheckRouteServer = async (
     }),
   );
 
-  const status = evaluateRouteServer(routeInfo, serverInfos);
+  const status = evaluateRouteServer(routeInfo, serverInfos, new Date(), isMemberPermitted);
   broadcastListChanged('tool', (server) => server.sendToolListChanged());
   return status;
 };
@@ -5419,7 +5453,10 @@ const { handleListToolsRequestImpl, handleCallToolRequestImpl, resolvePinnedSmar
     withStagingTools,
     dispatchCodeModeToolCall: (request, extra) =>
       handleOriginalToolCallRequest(request, extra, extra?.policyGroupId),
-    refreshRouteServer: (routeInfo: ServerInfo) => evaluateRouteServer(routeInfo, serverInfos),
+    refreshRouteServer: (routeInfo: ServerInfo) =>
+      evaluateRouteServer(routeInfo, serverInfos, new Date(), (member) =>
+        canRouteOwnerAccessMember(routeInfo, member),
+      ),
   });
 
 const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromptHandlers({

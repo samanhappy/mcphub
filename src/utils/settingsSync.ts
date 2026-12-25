@@ -318,6 +318,21 @@ export async function syncSettingsToDatabase(): Promise<void> {
       ) {
         throw new Error(`Server ${serverName} has no connection configuration`);
       }
+      if (config.type === 'route' && config.route) {
+        for (const [synonym, targetName] of Object.entries(config.route.members)) {
+          if (targetName === serverName) {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference itself`,
+            );
+          }
+          const targetDecl = declaration.mcpServers?.[targetName];
+          if (targetDecl?.type === 'route') {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference another route server '${targetName}'`,
+            );
+          }
+        }
+      }
       const oauth = config.oauth ? { ...config.oauth } : undefined;
       // Tokens and pending authorization are runtime state, never declarations.
       if (oauth) {
