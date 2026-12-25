@@ -4542,11 +4542,17 @@ const classifyUnavailableReason = (qualifiedName: string): string => {
   if (server.enabled === false) {
     return 'server-disabled';
   }
-  // Server exists and is enabled: distinguish a caller-hidden server from a
-  // tool/prompt that is missing (or group-filtered) on a visible server.
-  return getVisibleServerByName(serverName)
-    ? 'tool-or-prompt-not-found'
-    : 'server-hidden-from-caller';
+  // Server exists and is enabled: distinguish a caller-hidden server, a
+  // disconnected upstream, and a tool/prompt that is missing (or group-filtered)
+  // on a connected visible server.
+  const visible = getVisibleServerByName(serverName);
+  if (!visible) {
+    return 'server-hidden-from-caller';
+  }
+  if (visible.status !== 'connected') {
+    return 'server-disconnected';
+  }
+  return 'tool-or-prompt-not-found';
 };
 
 // Add new server
@@ -5696,7 +5702,11 @@ export const getServerToolsForPrincipal = async (
 
 type McpHandler = (request: any, extra: any) => Promise<any>;
 const withModernLists =
-  (handler: McpHandler, fields: Array<Exclude<UpstreamList, 'templates'>>): McpHandler =>
+  (
+    handler: McpHandler,
+    fields: Array<Exclude<UpstreamList, 'templates'>>,
+    options?: { keepCachedOnRefreshFailure?: boolean },
+  ): McpHandler =>
   async (request, extra) => {
     if (
       !getRequestServers(serverInfos).some((info) => info.client?.getProtocolEra?.() === 'modern')
@@ -5743,6 +5753,7 @@ const withModernLists =
     try {
       await Promise.all(
         selected.map(async (info) => {
+          let isDisposableClient = false;
           try {
             let discoveryInfo = info;
             const serverConfig = info.config;
@@ -5752,6 +5763,7 @@ const withModernLists =
               !info.requestScoped &&
               serverConfig?.passthroughHeaders?.some(isSafePassthroughHeader)
             ) {
+              isDisposableClient = true;
               // Reuse neither snapshots nor pending work across forwarded identities.
               // A disposable modern client also isolates SDK tool definitions and read caches.
               const transport = await createTransportFromConfig(
@@ -5781,19 +5793,25 @@ const withModernLists =
               await connectClientWithDiagnostics(client, transport, info.options || {});
             }
             await refreshModernServerLists(discoveryInfo, fields);
-          } catch {
-            // Exclude only this upstream for this request. Keep its shared state
-            // intact so later requests retry; disconnected projections force TTL zero.
-            scoped.set(info.name, {
-              ...info,
-              status: 'disconnected',
-              client: undefined,
-              tools: [],
-              prompts: [],
-              resources: [],
-            });
+          } catch (error) {
+            const keepCached =
+              Boolean(options?.keepCachedOnRefreshFailure) && !isDisposableClient;
+            if (!keepCached) {
+              // Exclude only this upstream for this request. Keep its shared state
+              // intact so later requests retry; disconnected projections force TTL zero.
+              scoped.set(info.name, {
+                ...info,
+                status: 'disconnected',
+                client: undefined,
+                tools: [],
+                prompts: [],
+                resources: [],
+              });
+            }
             logger.warn('Failed to refresh upstream discovery for request', {
               serverName: info.name,
+              fallbackToCachedSnapshot: keepCached,
+              error: summarizeErrorForLogging(error),
             });
           }
         }),
@@ -6088,7 +6106,7 @@ const listToolsWithPrincipal = withPrincipalServers(
   'tools-list',
 );
 const callToolWithPrincipal = withPrincipalServers(
-  withModernLists(handleCallToolRequestImpl, ['tools']),
+  withModernLists(handleCallToolRequestImpl, ['tools'], { keepCachedOnRefreshFailure: true }),
   'tool',
 );
 // Run before personal-runtime acquisition: rejected targets must not resolve credentials.
@@ -6512,7 +6530,7 @@ const withContentPolicy =
   };
 
 const getPromptWithPrincipal = withPrincipalServers(
-  withModernLists(handleGetPromptRequestImpl, ['prompts']),
+  withModernLists(handleGetPromptRequestImpl, ['prompts'], { keepCachedOnRefreshFailure: true }),
   'prompt',
 );
 const listPromptsWithPrincipal = withPrincipalServers(

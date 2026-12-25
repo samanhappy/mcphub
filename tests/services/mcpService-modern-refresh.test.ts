@@ -10,6 +10,7 @@ import type { ServerInfo } from '../../src/types/index.js';
 const mockCallTool = jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] });
 const mockSaveToolsAsVectorEmbeddings = jest.fn().mockResolvedValue(undefined);
 const mockRecordCapabilitySnapshot = jest.fn();
+const mockLogToolCall = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('../../src/dao/index.js', () => ({
   getGroupDao: jest.fn(() => ({
@@ -104,7 +105,7 @@ jest.mock('../../src/services/hostedAuthService.js', () => ({
 }));
 jest.mock('../../src/services/activityLoggingService.js', () => ({
   getActivityLoggingService: jest.fn(() => ({
-    logToolCall: jest.fn().mockResolvedValue(undefined),
+    logToolCall: mockLogToolCall,
   })),
 }));
 jest.mock('../../src/services/toolResultCompressionService.js', () => ({
@@ -154,6 +155,7 @@ jest.mock('../../src/services/hostedControlPlaneClient.js', () => ({
 
 import { withRequestServers } from '../../src/services/mcpRequestScope.js';
 import * as mcpService from '../../src/services/mcpService.js';
+import { logger } from '../../src/utils/logger.js';
 
 const flushPromises = async () => {
   await new Promise((resolve) => setImmediate(resolve));
@@ -464,5 +466,75 @@ describe('modern upstream list refresh change detection (#1716)', () => {
     await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
     await flushPromises();
     expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to cached tools and logs error details when modern refresh fails during CallToolRequest', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const listTools = jest.fn().mockRejectedValue(new Error('HTTP 401 unauthorized'));
+    const info = makeModernServer({ listTools });
+    mcpService.setServerInfosForTest([info]);
+
+    try {
+      const result = await mcpService.handleCallToolRequest(
+        { params: { name: 'svc-ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      );
+
+      expect(result).toEqual({ content: [{ type: 'text', text: 'ok' }] });
+      expect(mockCallTool).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Failed to refresh upstream discovery for request',
+        expect.objectContaining({
+          serverName: 'svc',
+          fallbackToCachedSnapshot: true,
+          error: expect.objectContaining({ message: 'HTTP 401 unauthorized' }),
+        }),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('still excludes failing upstreams from ListToolsRequest and logs error details', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    const listTools = jest.fn().mockRejectedValue(new Error('upstream 503'));
+    const info = makeModernServer({ listTools });
+    mcpService.setServerInfosForTest([info]);
+
+    try {
+      const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
+
+      expect(result.tools).toEqual([]);
+      expect(info.status).toBe('connected');
+      expect(info.tools).toHaveLength(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Failed to refresh upstream discovery for request',
+        expect.objectContaining({
+          serverName: 'svc',
+          fallbackToCachedSnapshot: false,
+          error: expect.objectContaining({ message: 'upstream 503' }),
+        }),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('classifies unavailable tools on a disconnected visible server as server-disconnected', async () => {
+    const info = makeModernServer({ status: 'disconnected', tools: [] });
+    mcpService.setServerInfosForTest([info]);
+
+    const result = await mcpService.handleCallToolRequest(
+      { params: { name: 'svc-ping', arguments: {} } },
+      { sessionId: 'session-1' },
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe('Error: Tool not available: svc-ping');
+    expect(mockLogToolCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorMessage: expect.stringContaining('(reason: server-disconnected)'),
+      }),
+    );
   });
 });
