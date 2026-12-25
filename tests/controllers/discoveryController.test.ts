@@ -173,9 +173,9 @@ describe('discoveryController', () => {
       });
     });
 
-    it('ignores non-numeric limit', () => {
+    it.each(['abc', '1.5', '1abc', '0', '-1'])('ignores invalid limit %s', (limit) => {
       const { res, json } = buildRes();
-      listDiscoveryServers({ query: { limit: 'abc' } } as unknown as Request, res);
+      listDiscoveryServers({ query: { limit } } as unknown as Request, res);
 
       expect(json).toHaveBeenCalledWith({
         success: true,
