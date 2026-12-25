@@ -1,0 +1,22 @@
+locales/ru.json
+  h_18676a549cd52a 663
+src/services/mcpEventsService.ts
+  h_18676a549cd52a 512-515
+src/services/upstreamCapabilities.ts
+  h_18676a549cd52a 2-6,101-103,123,133
+tests/services/mcpService-capability-display.test.ts
+  h_18676a549cd52a 126-128,254
+tests/services/upstreamCapabilities.test.ts
+  h_18676a549cd52a 74,137-140,211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fdc7f4e4dc8698670f2c708ef0e41b9a49791e20",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
