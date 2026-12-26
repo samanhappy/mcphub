@@ -1,0 +1,37 @@
+---
+title: 'Khối mã'
+description: 'Hiển thị mã nội dòng và khối mã'
+icon: 'code'
+---
+
+## Cơ bản
+
+### Mã nội dòng
+
+Để đánh dấu một `từ` hoặc `cụm từ` là mã, hãy đặt nó trong dấu backtick (`).
+
+```
+To denote a `word` or `phrase` as code, enclose it in backticks (`).
+```
+
+### Khối mã
+
+Dùng [khối mã có rào](https://www.markdownguide.org/extended-syntax/#fenced-code-blocks) bằng cách đặt mã trong ba dấu backtick và ghi ngôn ngữ lập trình của đoạn mã ngay sau các dấu backtick mở đầu để có tô sáng cú pháp. Bạn cũng có thể ghi thêm tên cho đoạn mã sau tên ngôn ngữ.
+
+```java HelloWorld.java
+class HelloWorld {
+    public static void main(String[] args) {
+        System.out.println("Hello, World!");
+    }
+}
+```
+
+````md
+```java HelloWorld.java
+class HelloWorld {
+    public static void main(String[] args) {
+        System.out.println("Hello, World!");
+    }
+}
+```
+````

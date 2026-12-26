@@ -1,0 +1,174 @@
+---
+title: 'Endpoint MCP HTTP'
+description: 'Kết nối đến các máy chủ MCP của bạn bằng endpoint HTTP thống nhất.'
+---
+
+MCPHub cung cấp một giao diện streamable HTTP thống nhất cho tất cả máy chủ MCP của bạn. Nhờ đó bạn có thể gửi request đến bất kỳ máy chủ MCP nào đã cấu hình và nhận response theo thời gian thực.
+
+**Lưu ý bảo mật**: Các endpoint MCP mặc định yêu cầu xác thực để tránh làm lộ các công cụ và dữ liệu đã kết nối. Nếu bạn chủ ý muốn cho phép truy cập MCP công khai, hãy tắt **Bật Xác thực Bearer (Bearer Authentication)** trong cài đặt Các khóa (Keys). **Bỏ qua xác thực** chỉ ảnh hưởng đến việc đăng nhập bảng điều khiển. Theo mặc định, MCPHub đọc thông tin xác thực Bearer từ header `Authorization`, nhưng bạn có thể cấu hình qua **Tên tiêu đề Xác thực Bearer** nếu các header passthrough của upstream gây xung đột.
+
+### Endpoint thống nhất
+
+Endpoint này cung cấp quyền truy cập vào tất cả máy chủ MCP đang được bật.
+
+- **Endpoint**: `http://localhost:3000/mcp`
+- **Method**: `POST`
+
+### Endpoint theo nhóm
+
+Để truy cập có mục tiêu vào các nhóm máy chủ cụ thể, hãy dùng endpoint HTTP theo nhóm.
+
+- **Endpoint**: `http://localhost:3000/mcp/{group}`
+- **Method**: `POST`
+- **Tham số**:
+  - `{group}`: ID hoặc tên của nhóm.
+
+### Endpoint theo máy chủ
+
+Để truy cập trực tiếp vào từng máy chủ, hãy dùng endpoint HTTP theo máy chủ.
+
+- **Endpoint**: `http://localhost:3000/mcp/{server}`
+- **Method**: `POST`
+- **Tham số**:
+  - `{server}`: Tên của máy chủ.
+
+> **Lưu ý**: Nếu tên máy chủ và tên nhóm trùng nhau, nhóm sẽ được ưu tiên.
+
+## Tương thích giao thức
+
+Cùng một URL `/mcp` phục vụ cả client `2025-11-25` (cũ) và `2026-07-28` (hiện đại). URL của nhóm và máy chủ dùng cùng cách xử lý giao thức. Việc đổi URL từ `/sse` sang `/mcp` tự nó không nâng cấp phiên bản giao thức của client.
+
+| Hành vi                   | HTTP+SSE cũ (`/sse`)                        | HTTP `2025-11-25` (`/mcp`)        | HTTP `2026-07-28` (`/mcp`)                                             |
+| ------------------------- | ------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------- |
+| Trạng thái                | Không còn khuyến nghị; vẫn được hỗ trợ      | Được hỗ trợ để tương thích        | Được hỗ trợ; công việc di chuyển vẫn tiếp tục                          |
+| Khởi động                 | `initialize` qua giao thức truyền tải SSE   | `initialize` qua Streamable HTTP  | Không có handshake `initialize`; khám phá qua SDK                      |
+| Phiên downstream          | Kết nối SSE và endpoint message của phiên   | `Mcp-Session-Id`                  | Không có phiên truyền tải downstream                                   |
+| Header định tuyến         | Hành vi truyền tải cũ                       | Hành vi truyền tải cũ             | `Mcp-Method`; `Mcp-Name` cho các lệnh gọi có tên và việc đọc tài nguyên |
+| Công cụ có trạng thái     | Vòng đời phiên hiện có                      | Vòng đời phiên hiện có            | Xác thực bearer cùng với state ID tường minh hoặc metadata hội thoại OpenAI |
+| Capability của MCP Apps   | Khai báo khi khởi tạo                       | Khai báo khi khởi tạo             | Khai báo trong `params._meta` của từng request                         |
+| Gợi ý cache cho danh sách | Cấu trúc response cũ hiện có                | Cấu trúc response cũ hiện có      | TTL upstream còn lại, tối đa 5 giây; `private`; nếu không thì bằng không |
+| Gợi ý cache khi đọc tài nguyên | Giữ nguyên các gợi ý upstream hiện có  | Giữ nguyên các gợi ý upstream hiện có | TTL upstream còn lại hợp lệ, chỉ giới hạn ở `private`; nếu không thì bằng không |
+
+Với Streamable HTTP có trạng thái, hãy gửi `DELETE` khi hoàn tất. MCPHub kiểm tra mỗi phút một lần để tìm các phiên không hoạt động ít nhất một giờ. Thời gian không hoạt động bắt đầu tính từ khi response cuối cùng đóng, kể cả mọi GET stream đang mở. Khi hết hạn, các upstream client riêng của phiên được giải phóng. Hãy khởi tạo lại để bắt đầu một phiên mới.
+
+Việc passthrough MCP Apps cũng phụ thuộc vào route và các máy chủ upstream hiển thị; các route `$smart` vẫn là route MCP thông thường. Xem [MCP Apps](/vi/features/mcp-apps). Các kết nối Streamable HTTP upstream mặc định dùng thương lượng giao thức tự động: MCPHub dò `server/discover`, dùng HTTP không trạng thái `2026-07-28` khi được hỗ trợ, và quay về handshake cũ theo quy tắc thương lượng của SDK. Một lần dò thất bại mà không có câu trả lời về giao thức của upstream - phản hồi HTTP 5xx, lỗi mạng hoặc kết nối bị đóng - sẽ được thử lại một lần dưới dạng handshake cũ trên một kết nối mới; còn lần dò bị từ chối với HTTP 401 hoặc 403 sẽ làm kết nối thất bại, vì đó là yêu cầu xác thực chứ không phải câu trả lời. Giao thức downstream độc lập với giao thức upstream. Đặt tùy chọn `protocolNegotiation: "legacy"` cho từng máy chủ để bỏ qua việc dò đối với máy chủ cũ. Các upstream stdio và SSE cũ tiếp tục dùng thương lượng kiểu cũ.
+
+| Hành vi upstream                        | Streamable HTTP hiện đại                                                                  | Upstream cũ                                        |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Khởi động                               | `server/discover`; không có phiên truyền tải hay GET stream                               | `initialize`; vòng đời truyền tải hiện có          |
+| Danh sách                               | Xác thực lại theo yêu cầu khi TTL upstream ban đầu hết hạn; các lần làm mới đồng thời được gộp lại | Thông báo list-changed hiện có            |
+| TTL thiếu/bằng không hoặc danh sách không đầy đủ | Xác thực lại ở request liên quan tiếp theo                                       | Hành vi khám phá hiện có                           |
+| Kiểm tra tình trạng (tùy chọn bật)      | `server/discover` qua mạng, gồm cả máy chủ không có công cụ                               | `ping`, với phương án dự phòng kiểm tra method hiện có |
+| Kết nối cô lập chuyển tiếp elicitation cho client cũ       | Mặc định dùng kiểu cũ, hoặc dò khi được đặt tường minh là `auto`                          | Hỗ trợ chuyển tiếp hiện có                         |
+
+Việc xác thực lại danh sách cũng chạy trước các lệnh gọi công cụ, lấy prompt và đọc tài nguyên để các mục mới thêm hoặc bị xóa ảnh hưởng đến định tuyến. Resource template được lấy theo yêu cầu. Một lần làm mới thất bại chỉ loại upstream đó khỏi request hiện tại; các upstream hoạt động tốt và nội dung tích hợp sẵn vẫn khả dụng. Danh sách không đầy đủ quảng bá TTL bằng không, và các request sau sẽ thử lại upstream bị lỗi. Không có việc thăm dò danh sách nền nào được thêm vào, và danh sách không được cập nhật cho đến khi có một request liên quan. Các danh sách dùng chung có thay đổi sẽ thông báo cho các client downstream cũ đang kết nối sau khi làm mới; các danh sách cá nhân vẫn nằm trong phạm vi runtime của chính chúng. Việc khám phá danh sách upstream vẫn chỉ một trang; response có `nextCursor` không nhận gợi ý độ mới dương.
+
+Khi `passthroughHeaders` được cấu hình, việc khám phá hiện đại dùng một client dùng một lần, cục bộ theo request và các snapshot. Danh sách và các lần làm mới đang chờ không bao giờ được chia sẻ giữa các danh tính được chuyển tiếp, kể cả khi TTL dương hoặc thiếu header. Điều này thêm một vòng khám phá cho mỗi request liên quan; các snapshot đó không cập nhật descriptor toàn cục, embedding hay thông báo thay đổi danh sách.
+
+Thương lượng tự động không coi mọi lỗi kết nối là bằng chứng của máy chủ cũ. Phản hồi dò HTTP 5xx, lỗi mạng và kết nối bị đóng trong lúc dò được thử lại một lần dưới dạng handshake cũ trên một kết nối mới, trong khi timeout của lần dò HTTP và lỗi xác thực 401/403 vẫn làm kết nối thất bại thay vì kích hoạt cơ chế dự phòng. Xem [hướng dẫn cấu hình upstream](/vi/configuration/mcp-settings#thương-lượng-giao-thức-upstream).
+
+## Chuyển tiếp elicitation
+
+MCPHub chuyển tiếp elicitation trong các lệnh gọi công cụ trực tiếp và `call_tool` của Smart Routing. Client cũ có thể dùng các chế độ trong bảng dưới đây. Client không trạng thái chỉ dùng được biểu mẫu.
+
+| Kết nối upstream                                                                | Chế độ được chuyển tiếp | Lệnh gọi đồng thời       |
+| ------------------------------------------------------------------------------- | ----------------------- | ------------------------ |
+| Dùng chung hoặc thông tin xác thực cá nhân/OAuth, đã thương lượng MCP 2026-07-28 | Form                    | Chạy đồng thời           |
+| Cô lập (`perSessionClient: true`)                                               | Form và URL             | Tuần tự trong từng phiên |
+| Dùng chung hoặc thông tin xác thực cá nhân/OAuth, kiểu cũ (gồm cả stdio và SSE)  | Không                   | Chạy đồng thời           |
+
+### Kết nối dùng chung và kết nối cá nhân
+
+Không cần thiết lập gì. Upstream 2026-07-28 đặt câu hỏi ngay trong kết quả của chính lệnh gọi công cụ, nên MCPHub gửi từng câu hỏi đến phiên đã thực hiện lệnh gọi đó, kể cả khi nhiều phiên dùng chung một kết nối upstream. Form elicitation được quảng bá theo từng lệnh gọi công cụ và chỉ khi phiên gọi hỗ trợ nó. Việc khám phá, danh sách, prompt, tài nguyên và handshake cũ không bao giờ quảng bá nó, và một phiên không hỗ trợ form nhận cùng lỗi upstream như trước. Hủy một lệnh gọi chỉ hủy câu hỏi đang chờ của chính lệnh gọi đó.
+
+### Kết nối cô lập
+
+Với `perSessionClient: true`, MCPHub chuyển tiếp các request `elicitation/create` dạng form và URL. Kết nối cô lập chỉ quảng bá các chế độ mà client downstream của nó đã khai báo; capability `elicitation: {}` rỗng kiểu cũ chỉ có nghĩa là hỗ trợ form. Các phản hồi chấp nhận, từ chối và hủy được trả về upstream nguyên vẹn. Thông báo hoàn tất URL chỉ được gửi đến phiên downstream sở hữu nó.
+
+Khi client downstream dùng giao thức cũ, với máy chủ Streamable HTTP cô lập chấp nhận MCP 2026-07-28, hãy đặt tường minh `protocolNegotiation: "auto"`, hoặc chọn **Tự động** trong **Vận hành & Nâng cao** ở trình chỉnh sửa máy chủ. MCPHub chuyển tiếp `input_required` elicitation của upstream thành `elicitation/create` đến client downstream cũ. SDK thử lại lệnh gọi upstream với phản hồi của client và `requestState` ban đầu. Bỏ trống thiết lập hoặc chọn `"legacy"` để giữ thương lượng kiểu cũ cho các kết nối có bật elicitation.
+
+Các lệnh gọi trên một kết nối cô lập có bật elicitation chạy tuần tự trong từng phiên downstream vì các request kiểu cũ không cung cấp định danh lệnh gọi cha có thể mang đi nơi khác. Các phiên khác dùng các kết nối riêng. Việc hủy lệnh gọi, kết thúc phiên hoặc timeout sẽ hủy tương tác đang chờ. Một lỗi request được ném ra sẽ hủy kết nối upstream mà không tự động phát lại lệnh gọi, nên lệnh gọi tiếp theo tạo kết nối mới và mọi trạng thái phiên của upstream phải được dựng lại. Một response công cụ đã hoàn tất có `isError` vẫn được trả về bình thường.
+
+### Client không trạng thái (2026-07-28)
+
+Xác thực bằng Bearer và khai báo `elicitation.form` trong khả năng của client ở mỗi yêu cầu. Upstream cô lập còn cần `X-MCPHub-State-Id` (UUID v4) hoặc `_meta["openai/session"]` ổn định. Giữ nguyên khả năng và mã trạng thái giữa các lượt. Các client có và không có hỗ trợ biểu mẫu dùng kết nối cô lập riêng.
+
+Khi nhận `input_required`, hãy hiển thị biểu mẫu cho người dùng. Gửi lại `tools/call` với cùng thông tin xác thực, tuyến, công cụ và đối số. Trả lại nguyên vẹn `requestState` và đặt câu trả lời vào khóa tương ứng trong `inputResponses`. MCPHub kiểm tra lại quyền và chỉ chấp nhận mỗi mã một lần. Upstream cũ giữ lệnh gọi ban đầu để chờ câu trả lời. Với upstream mới, SDK của MCPHub tiếp tục bằng trạng thái riêng của upstream.
+
+Chạy một tiến trình MCPHub hoặc định tuyến tất cả các lượt của một lệnh gọi đến cùng tiến trình. Mỗi câu hỏi được lưu trong bộ nhớ tối đa 60 giây, hoặc ngắn hơn nếu upstream hết hạn trước. Mỗi tiến trình cho phép tối đa 256 biểu mẫu đang chờ và mỗi tổ hợp thông tin xác thực, người dùng và tuyến cho phép tối đa 16. Khởi động lại sẽ làm mất các biểu mẫu đang chờ. Nếu phản hồi thất bại hoặc hết hạn, hãy kiểm tra trạng thái thao tác trước khi gọi lại.
+
+### Giới hạn
+
+Các thao tác prompt và tài nguyên, script Code Mode và thông tin xác thực theo từng yêu cầu không hỗ trợ chuyển tiếp elicitation. Client không trạng thái không dùng được chế độ URL.
+
+Form elicitation dùng cho dữ liệu có cấu trúc thông thường. Mật khẩu, API key và access token phải dùng chế độ URL, với dữ liệu nhạy cảm được thu thập trên trang của dịch vụ upstream thay vì trong một form MCP. MCPHub không thêm hộp thoại nhập liệu trên bảng điều khiển; client MCP đã kết nối cung cấp giao diện tương tác.
+
+## Di chuyển một client
+
+1. Thay giao thức truyền tải client SSE cũ bằng giao thức truyền tải HTTP, và đổi `/sse` thành `/mcp`, giữ nguyên mọi phạm vi route theo nhóm, máy chủ hoặc người dùng. Giữ nguyên thông tin xác thực bearer. Một client HTTP cũ có thể thực hiện thay đổi truyền tải này mà vẫn giữ nguyên quá trình khởi tạo và vòng đời phiên của nó.
+2. Để áp dụng `2026-07-28`, hãy dùng một client hỗ trợ khám phá HTTP hiện đại và envelope metadata theo từng request. Client HTTP của SDK v2 cung cấp các header giao thức và định tuyến. Một client tùy chỉnh phải gửi body JSON-RPC thông thường với `params._meta["io.modelcontextprotocol/protocolVersion"]` được đặt là `2026-07-28` và khai báo capability của client dưới `params._meta["io.modelcontextprotocol/clientCapabilities"]`. Gửi các header `MCP-Protocol-Version` và `Mcp-Method` khớp nhau; `tools/call` và `prompts/get` yêu cầu `Mcp-Name` khớp với `params.name`, còn `resources/read` yêu cầu nó khớp với `params.uri`. Hãy dùng các tên do response danh sách của route đó trả về.
+3. Với các công cụ `perSessionClient` hoặc OpenAPI `cookieSession`, hãy tạo một UUID v4 cho mỗi quy trình độc lập và gửi nó dưới dạng `X-MCPHub-State-Id` trong các lệnh gọi công cụ. Các lệnh gọi công cụ OpenAI/ChatGPT đã xác thực không thể đặt phần mở rộng này có thể dùng lại gợi ý hội thoại `_meta["openai/session"]` do client khai báo khi không có header tường minh. MCPHub băm gợi ý đó trước khi dùng; đây là metadata đối chiếu, không phải xác thực. Header state tường minh không hợp lệ sẽ thất bại theo hướng từ chối và không bao giờ quay về dự phòng. Các công cụ không trạng thái không cần giá trị nào trong hai giá trị này. Việc dùng lại chỉ giới hạn trong cùng bearer credential, người dùng và route. State nằm trong phạm vi tiến trình, hết hạn sau 30 phút không hoạt động và yêu cầu định tuyến sticky giữa các replica. Khởi động lại, hết hạn hoặc thay đổi thông tin xác thực/route đòi hỏi phải dựng lại trạng thái ứng dụng. Xem [cấu hình state tường minh](/vi/configuration/mcp-settings#công-cụ-có-trạng-thái-trên-mcp-2026-07-28).
+4. Hãy xác minh việc liệt kê và gọi công cụ với quyền thực tế của bạn, sau đó xác minh việc đọc tài nguyên và MCP Apps nếu có dùng. Các host Apps hiện đại phải khai báo capability UI của mình trong từng request. Các lệnh gọi hiện đại không phụ thuộc vào `Mcp-Session-Id` hay `enableSessionRebuild`; đó vẫn là các cơ chế kiểu cũ.
+
+## Hành vi cache
+
+Kết quả danh sách hiện đại kết hợp snapshot khám phá upstream với cấu hình, quyền và capability theo từng request tại thời điểm đó. Các gợi ý dương là `private` và bị giới hạn bởi độ mới còn lại ngắn nhất của upstream và cửa sổ chiếu tối đa năm giây. Tuổi của lần khám phá được giữ lại; các lần liệt kê lặp lại qua gateway không làm mới nó. Các danh sách upstream rỗng cũng tham gia vào giới hạn này. TTL không xác định/không hợp lệ, trang không đầy đủ, khám phá thất bại hoặc chưa hoàn tất, các mục Smart Routing do gateway tạo, prompt/tài nguyên tích hợp sẵn và độ mới quyền được lưu trữ không xác định đều dùng giá trị bằng không.
+
+Mỗi request đều dựng lại phép chiếu của nó. Thay đổi về cấu hình, thành viên, quyền hoặc runtime được phát hiện trong lúc chiếu sẽ buộc giá trị bằng không. Các lần làm mới danh sách thu hồi độ mới của snapshot trước đó trước khi chờ envelope mới; thất bại, ngắt kết nối hoặc thay thế không thể thiết lập độ mới mới. Danh sách template dùng các response thực tế được lấy cho request đó. Không có cache response nào của gateway được thêm vào.
+
+Client có thể giữ một danh sách đã phát hành tối đa năm giây sau khi cấu hình/quyền cục bộ thay đổi; việc vô hiệu hóa từ phía máy chủ không thể thu hồi cache của client. Hãy tách riêng cache theo endpoint, danh tính đã xác thực và capability của từng request. Một danh sách đã cache không bao giờ cấp quyền cho một lệnh gọi: MCPHub kiểm tra lại quyền truy cập ở mỗi request. Hãy dùng giá trị bằng không khi upstream không cung cấp độ mới đáng tin cậy.
+
+Việc đọc tài nguyên hiện đại tiếp tục bỏ qua cache response của SDK, trừ thời gian xử lý khỏi TTL upstream hợp lệ và giới hạn việc chia sẻ trong ngữ cảnh phân quyền của bên yêu cầu. TTL thiếu hoặc không hợp lệ, tài nguyên tích hợp sẵn và lỗi đọc do gateway tạo đều dùng giá trị bằng không. Cấu trúc response cũ và hành vi phiên không thay đổi.
+
+## Kế hoạch ngừng khuyến nghị SSE cũ
+
+Thông báo công khai sẽ đi kèm bản phát hành tiếp theo có chứa kế hoạch này. Ghi chú phát hành phải ghi lại ngày thông báo thực tế **N** và ngày gỡ bỏ sớm nhất đủ điều kiện **N + 12 tháng dương lịch**. Trang này và ADR không xác lập ngày thông báo nào sớm hơn. Cho đến khi các ghi chú phát hành đó được công bố, ngày thông báo và ngày gỡ bỏ vẫn chưa được công bố.
+
+Bản phát hành gỡ bỏ dự kiến là bản phát hành major đầu tiên vào hoặc sau ngày đó và đáp ứng các tiêu chí sẵn sàng bên dưới. Nếu chưa sẵn sàng đầy đủ, hãy hoãn việc gỡ bỏ và công bố mục tiêu đã điều chỉnh; không rút ngắn thời gian thông báo. Công bố bản phát hành và ngày mục tiêu chính xác ít nhất 90 ngày trước khi gỡ bỏ, nhắc người dùng 30 ngày trước khi gỡ bỏ, và đưa hướng dẫn di chuyển vào mỗi thông báo. Việc gỡ bỏ thực tế cần một thay đổi riêng đã được xem xét.
+
+### Giữ nguyên phạm vi route và xác thực
+
+Hãy thêm base path đã cấu hình của bản triển khai (nếu có) vào đầu mọi URL bên dưới. Nên ưu tiên ID nhóm hơn tên; giữ nguyên định danh route và tên/giá trị header bearer. Tên nhóm được ưu tiên hơn tên máy chủ.
+
+| Kết nối SSE hiện có     | Thay thế bằng Streamable HTTP | Endpoint message SSE sẽ bị gỡ bỏ   |
+| ----------------------- | --------------------------- | ---------------------------------- |
+| `/sse`                  | `/mcp`                      | `/messages`                        |
+| `/sse/{group}`          | `/mcp/{group}`              | `/messages`                        |
+| `/sse/{server}`         | `/mcp/{server}`             | `/messages`                        |
+| `/{user}/sse`           | `/{user}/mcp`               | `/{user}/messages`                 |
+| `/{user}/sse/{group}`   | `/{user}/mcp/{group}`       | `/{user}/messages`                 |
+| `/{user}/sse/{server}`  | `/{user}/mcp/{server}`      | `/{user}/messages`                 |
+
+Các hậu tố Smart Routing như `$smart/{group}` cũng được giữ nguyên. Client SSE đi theo URL message mà nó được quảng bá và query của phiên; đừng chuyển URL message đó thành một endpoint HTTP mới. Hãy thay URL kết nối và để giao thức truyền tải HTTP tự quản lý các request của nó.
+
+Trước hết hãy di chuyển giao thức truyền tải một cách độc lập với phiên bản giao thức. Ví dụ, với TypeScript SDK cũ (`@modelcontextprotocol/sdk` 1.29.0, phiên bản được dùng trong các bài kiểm tra tương thích độc lập của MCPHub):
+
+```typescript
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+const client = new Client({ name: 'my-client', version: '1.0.0' });
+await client.connect(
+  new StreamableHTTPClientTransport(new URL('https://hub.example.com/alice/mcp/my-group-id'), {
+    requestInit: { headers: { Authorization: 'Bearer YOUR_EXISTING_KEY' } },
+  }),
+);
+const tools = await client.listTools();
+// Dùng các tên công cụ được trả về; giữ client này cho suốt quy trình.
+await client.close();
+```
+
+Cách này giữ nguyên quá trình khởi tạo cũ và vòng đời `Mcp-Session-Id`. Các công cụ có trạng thái hiện có giữ nguyên việc cô lập phiên; không cần `X-MCPHub-State-Id` cho lần di chuyển chỉ đổi giao thức truyền tải này. Khám phá hiện đại và state tường minh là một lần nâng cấp riêng được mô tả ở trên. ID phiên SSE hiện có không thể mang sang giao thức truyền tải khác: hãy bắt đầu một quy trình HTTP mới và lặp lại mọi bước đăng nhập/thiết lập công cụ.
+
+### Điều kiện sẵn sàng và ranh giới gỡ bỏ
+
+Trước khi công bố mục tiêu gỡ bỏ chính xác, người bảo trì phải ghi lại:
+
+- Bản phát hành chứa thông báo công khai và ngày thực tế của nó, cùng bằng chứng rằng ít nhất 12 tháng dương lịch sẽ trôi qua tại thời điểm gỡ bỏ.
+- Các bộ kiểm tra tương thích SSE cũ và Streamable HTTP đều đạt trong suốt thời gian đó, gồm các route toàn cục, nhóm, máy chủ và người dùng đã xác thực, việc tiếp tục/dựng lại phiên và cô lập công cụ có trạng thái.
+- Một danh sách kiểm tra di chuyển cho từng tích hợp client đã được tài liệu hóa: giao thức truyền tải HTTP, route/xác thực được giữ nguyên, liệt kê/gọi thành công, cùng tài nguyên, Apps hoặc quy trình có trạng thái nếu có dùng. Ghi lại các phiên bản client đã kiểm thử và các vấn đề chặn chưa giải quyết; không được còn lỗi di chuyển nào chặn phát hành mà chưa giải quyết. Xác nhận từ người vận hành có thể bổ sung danh sách này; việc không có telemetry không phải là bằng chứng rằng không ai dùng SSE.
+- Ghi chú phát hành và tài liệu đã công bố bằng cả hai ngôn ngữ, các lời nhắc 90 ngày và 30 ngày, và một kênh hỗ trợ cho các bản triển khai vẫn còn dùng SSE.
+
+Danh mục gỡ bỏ chỉ giới hạn ở các route GET của SSE, các route POST message của chúng, `handleSseConnection`, `handleSseMessage`, việc dựng SSE transport, và các test/import chỉ dành cho SSE. Hãy kiểm tra mọi nơi gọi trước khi gỡ các helper dùng chung. Giữ lại các route `/mcp` POST/GET/DELETE, khởi tạo HTTP cũ, các map phiên và dọn dẹp, khóa tạo/dựng lại phiên, phân quyền bearer/nhóm, cô lập `perSessionClient`, cookie jar OpenAPI và state tường minh hiện đại. Gói `server-legacy` cũng cung cấp chức năng HTTP/OAuth cũ dùng chung; việc gỡ bỏ SSE tự nó không phải là lý do để gỡ phụ thuộc này.
+
+Kế hoạch được theo dõi tại [#1272](https://github.com/samanhappy/mcphub/issues/1272). Bản phát hành thông báo phải mở một tác vụ gỡ bỏ riêng kèm các ngày thực tế, danh sách kiểm tra client và danh mục. Streamable HTTP `2025-11-25` cũ vẫn được hỗ trợ một cách độc lập.

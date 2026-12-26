@@ -17,8 +17,10 @@ import { getSystemConfigDao } from '../dao/index.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import { findOAuthClientById } from '../models/OAuth.js';
 import { assertSafeUrl, createRedirectValidatingFetch, type SsrfLookup } from '../utils/ssrf.js';
-import type { IOAuthClient } from '../types/index.js';
+import type { IOAuthClient, OAuthServerConfig } from '../types/index.js';
+import { resolveBooleanSetting } from '../utils/settingResolvers.js';
 import { logger } from '../utils/logger.js';
+import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
 
 const METADATA_FETCH_TIMEOUT_MS = 5_000;
 const DEFAULT_CACHE_TTL_MS = 3_600_000;
@@ -40,6 +42,7 @@ interface CimdDocument {
   policy_uri?: unknown;
   tos_uri?: unknown;
   jwks_uri?: unknown;
+  grant_types?: unknown;
 }
 
 interface CacheEntry {
@@ -75,6 +78,18 @@ interface CimdSettings {
   cacheTtlMs: number;
 }
 
+/**
+ * Whether CIMD is enabled. OAUTH_CLIENT_ID_METADATA_ENABLED wins over the
+ * stored setting, so deployments that keep configuration in the environment
+ * (database mode imports the settings file only once) can switch it on or off.
+ */
+export const isCimdEnabled = (oauthServer?: OAuthServerConfig | null): boolean =>
+  resolveBooleanSetting(
+    process.env.OAUTH_CLIENT_ID_METADATA_ENABLED,
+    oauthServer?.clientIdMetadata?.enabled,
+    false,
+  );
+
 export const getCimdSettings = async (): Promise<CimdSettings> => {
   try {
     const systemConfig = await getSystemConfigDao().get();
@@ -84,7 +99,7 @@ export const getCimdSettings = async (): Promise<CimdSettings> => {
       merged.clientIdMetadata.cacheTtlMs > 0
         ? merged.clientIdMetadata.cacheTtlMs
         : DEFAULT_CACHE_TTL_MS;
-    return { enabled: merged.clientIdMetadata?.enabled === true, cacheTtlMs: ttl };
+    return { enabled: isCimdEnabled(merged), cacheTtlMs: ttl };
   } catch {
     return { enabled: false, cacheTtlMs: DEFAULT_CACHE_TTL_MS };
   }
@@ -139,7 +154,15 @@ export const mapCimdDocument = (
         ? document.client_name
         : clientIdUrl,
     redirectUris,
-    grants: ['authorization_code', 'refresh_token'],
+    // The interactive grants stay available as before. The JWT bearer grant is
+    // added only when the document declares it, so a client opts in itself.
+    grants: [
+      'authorization_code',
+      'refresh_token',
+      ...(asStringArray(document.grant_types)?.includes(JWT_BEARER_GRANT_TYPE)
+        ? [JWT_BEARER_GRANT_TYPE]
+        : []),
+    ],
     metadata: {
       application_type: applicationType,
       ...(contacts ? { contacts } : {}),

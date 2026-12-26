@@ -88,6 +88,7 @@ jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((val: string) => val),
   replaceEnvVars: jest.fn((val: any) => val),
   getNameSeparator: jest.fn(() => '::'),
+  getSettingsPath: jest.fn(() => `${process.env.TEMP || process.env.TMPDIR || '/tmp'}/mcphub-test-${process.pid}.json`),
   default: {
     mcpHubName: 'test-hub',
     mcpHubVersion: '1.0.0',
@@ -261,9 +262,15 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
     expect(mockClientConnect).not.toHaveBeenCalled();
     expect(getServerByName('test-server')?.status).toBe('connected');
     expect(getServerByName('test-server')?.config?.tags).toEqual(['db', 'prod']);
+    expect(mockSaveToolsAsVectorEmbeddings).toHaveBeenCalledWith('test-server', [], {
+      partial: true,
+      serverMetadataOnly: true,
+    });
 
+    mockSaveToolsAsVectorEmbeddings.mockClear();
     await reconcileReplicaServers([{ ...base, tags: ['db', 'prod'] }]);
     expect(mockClientConnect).not.toHaveBeenCalled();
+    expect(mockSaveToolsAsVectorEmbeddings).not.toHaveBeenCalled();
   });
 
   it('treats null database columns like absent fields when reconciling (#1506)', async () => {
@@ -410,6 +417,37 @@ describe('mcpService initializeClientsFromSettings OAuth authorization reuse', (
       },
     });
   });
+
+  it.each([
+    ['drops an expired', 11 * 60 * 1000, undefined],
+    ['keeps an unexpired', 60 * 1000, 'https://auth.example/authorize?state=state-1'],
+  ])(
+    '%s persisted authorization URL when restoring an OAuth-pending server (#1682)',
+    async (_label, ageMs, expectedUrl) => {
+      setServerInfosForTest([]);
+      mockClientConnect.mockReturnValueOnce(new Promise(() => undefined));
+      mockServerDao.findAll.mockResolvedValueOnce([
+        {
+          name: 'notion',
+          enabled: true,
+          command: 'node',
+          args: ['server.js'],
+          oauth: {
+            pendingAuthorization: {
+              authorizationUrl: 'https://auth.example/authorize?state=state-1',
+              state: 'state-1',
+              createdAt: Date.now() - ageMs,
+            },
+          },
+        },
+      ]);
+
+      const servers = await initializeClientsFromSettings(false);
+
+      expect(servers[0]).toMatchObject({ name: 'notion', status: 'oauth_required' });
+      expect(servers[0].oauth).toEqual({ authorizationUrl: expectedUrl, state: 'state-1' });
+    },
+  );
 
   it('includes upstream stderr when a stdio server connection closes', async () => {
     mockServerDao.findAll.mockResolvedValueOnce([

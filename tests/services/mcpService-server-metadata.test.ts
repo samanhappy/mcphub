@@ -121,6 +121,7 @@ jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((value: string) => value),
   replaceEnvVars: jest.fn((value: any) => value),
   getNameSeparator: jest.fn(() => '::'),
+  getSettingsPath: jest.fn(() => `${process.env.TEMP || process.env.TMPDIR || '/tmp'}/mcphub-test-${process.pid}.json`),
   default: {
     mcpHubName: 'test-hub',
     mcpHubVersion: '1.0.0',
@@ -131,8 +132,12 @@ jest.mock('../../src/config/index.js', () => ({
 import {
   cleanupAllServers,
   getMcpServer,
+  getServerByName,
   getServersInfo,
+  handleListToolsRequest,
+  initializeClientsFromSettings,
   initUpstreamServers,
+  reconcileReplicaServers,
   setServerInfosForTest,
 } from '../../src/services/mcpService.js';
 
@@ -381,6 +386,35 @@ describe('mcpService initialize metadata', () => {
 
       expect(mockFindGroupByName).not.toHaveBeenCalled();
       expect((server as any)._instructions).toBeUndefined();
+    });
+
+    it('advertises resources.subscribe on bare $smart and $smart/<group> when a visible upstream supports it', async () => {
+      mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
+      mockClient.getServerCapabilities.mockReturnValue({
+        tools: {},
+        prompts: {},
+        resources: { subscribe: true },
+      });
+      mockFindAll.mockResolvedValue(twoServers);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'weather-server', tools: 'all', prompts: 'all', resources: 'all' },
+      ]);
+      mockFindGroupByName.mockResolvedValue(groupWith('Search first.', ['weather-server']));
+      await initUpstreamServers();
+
+      const bareSmart = await getMcpServer('smart-sub-bare', '$smart');
+      expect(mockFindGroupByName).not.toHaveBeenCalled();
+      expect(bareSmart.getCapabilities().resources).toEqual({
+        listChanged: true,
+        subscribe: true,
+      });
+
+      const groupSmart = await getMcpServer('smart-sub-group', '$smart/team-a');
+      expect(mockFindGroupByName).toHaveBeenCalledWith('team-a');
+      expect(groupSmart.getCapabilities().resources).toEqual({
+        listChanged: true,
+        subscribe: true,
+      });
     });
 
     it('sends no group instructions to a caller who cannot access the group', async () => {
@@ -799,5 +833,244 @@ describe('mcpService initialize metadata', () => {
         ]),
       }),
     ]);
+  });
+
+  it('preserves cached startOnDemand tools when only tags or metadata links change on reload', async () => {
+    const cachedTool = {
+      name: 'lazy-weather::forecast',
+      description: 'Cached forecast',
+      inputSchema: { type: 'object', properties: {} },
+    };
+    const baseConfig = {
+      name: 'lazy-weather',
+      type: 'stdio' as const,
+      command: 'node',
+      args: ['server.js'],
+      enabled: true,
+      startOnDemand: true,
+      tags: ['old-tag'],
+    };
+    setServerInfosForTest([
+      {
+        name: 'lazy-weather',
+        status: 'disconnected',
+        enabled: true,
+        error: null,
+        tools: [cachedTool],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: { ...baseConfig },
+      },
+    ]);
+    mockFindAll.mockResolvedValue([
+      {
+        ...baseConfig,
+        tags: ['new-tag'],
+        repositoryUrl: 'https://github.com/example/weather',
+      },
+    ]);
+
+    await initializeClientsFromSettings(false);
+
+    const updated = getServerByName('lazy-weather');
+    expect(mockClient.connect).not.toHaveBeenCalled();
+    expect(updated?.tools.map((t) => t.name)).toEqual(['lazy-weather::forecast']);
+    expect(updated?.config?.tags).toEqual(['new-tag']);
+    expect(updated?.config?.repositoryUrl).toBe('https://github.com/example/weather');
+  });
+
+  it('applies replica scope visibility and metadata on handleListToolsRequest', async () => {
+    const previousReplicaMode = process.env.MCPHUB_REPLICA_MODE;
+    process.env.MCPHUB_REPLICA_MODE = 'true';
+    try {
+      const liveTool = {
+        name: 'weather-server::forecast',
+        description: 'Forecast',
+        inputSchema: { type: 'object', properties: {} },
+      };
+      setServerInfosForTest([
+        {
+          name: 'weather-server',
+          status: 'connected',
+          enabled: true,
+          error: null,
+          visibility: 'public',
+          tools: [liveTool],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          config: {
+            type: 'stdio',
+            command: 'node',
+            args: ['server.js'],
+            tags: ['stale'],
+            tools: {},
+          },
+        },
+      ]);
+
+      mockFilterData.mockImplementation((items: any[]) =>
+        items.filter((item) => item.visibility === 'public'),
+      );
+      mockFindAll.mockResolvedValue([
+        {
+          name: 'weather-server',
+          type: 'stdio',
+          command: 'node',
+          args: ['server.js'],
+          enabled: true,
+          visibility: 'public',
+          tags: ['live'],
+          tools: { 'weather-server::forecast': { enabled: true } },
+        },
+      ]);
+
+      const firstList = await handleListToolsRequest({}, { sessionId: 's1' });
+      expect(firstList.tools.map((t: any) => t.name)).toEqual(['weather-server::forecast']);
+
+      // When another replica hides the server, handleListToolsRequest observes live DAO visibility immediately.
+      mockFindAll.mockResolvedValue([
+        {
+          name: 'weather-server',
+          type: 'stdio',
+          command: 'node',
+          args: ['server.js'],
+          enabled: true,
+          visibility: 'private',
+          tags: ['live'],
+          tools: { 'weather-server::forecast': { enabled: true } },
+        },
+      ]);
+
+      const secondList = await handleListToolsRequest({}, { sessionId: 's1' });
+      expect(secondList.tools).toEqual([]);
+    } finally {
+      if (previousReplicaMode === undefined) {
+        delete process.env.MCPHUB_REPLICA_MODE;
+      } else {
+        process.env.MCPHUB_REPLICA_MODE = previousReplicaMode;
+      }
+    }
+  });
+
+  it('exposes tool-own tags on getServersInfo without leaking tags on MCP tools/list', async () => {
+    setServerInfosForTest([
+      {
+        name: 'weather-server',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        visibility: 'public',
+        tools: [
+          {
+            name: 'weather-server::forecast',
+            description: 'Forecast',
+            inputSchema: { type: 'object', properties: {} },
+          },
+          {
+            name: 'weather-server::alerts',
+            description: 'Alerts',
+            inputSchema: { type: 'object', properties: {} },
+          },
+        ],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: {
+          type: 'stdio',
+          command: 'node',
+          args: ['server.js'],
+          tags: ['weather'],
+        },
+      },
+    ]);
+    mockFindAll.mockResolvedValue([
+      {
+        name: 'weather-server',
+        type: 'stdio',
+        command: 'node',
+        args: ['server.js'],
+        enabled: true,
+        visibility: 'public',
+        tags: ['weather'],
+        tools: {
+          'weather-server::forecast': { enabled: true, tags: ['readonly', ' forecast '] },
+        },
+      },
+    ]);
+
+    const dashboardServers = await getServersInfo();
+    const forecastTool = dashboardServers[0].tools.find(
+      (t) => t.name === 'weather-server::forecast',
+    );
+    const alertsTool = dashboardServers[0].tools.find((t) => t.name === 'weather-server::alerts');
+    expect(forecastTool?.tags).toEqual(['readonly', 'forecast']);
+    expect(alertsTool).not.toHaveProperty('tags');
+
+    const mcpList = await handleListToolsRequest({}, { sessionId: 's1' });
+    for (const tool of mcpList.tools) {
+      expect(tool).not.toHaveProperty('tags');
+    }
+  });
+
+  it('preserves startOnDemand tools and avoids replica reconnects when only tool tags change', async () => {
+    const forecastTool = {
+      name: 'lazy-weather::forecast',
+      description: 'Cached forecast',
+      inputSchema: { type: 'object', properties: {} },
+    };
+    const alertsTool = {
+      name: 'lazy-weather::alerts',
+      description: 'Cached alerts',
+      inputSchema: { type: 'object', properties: {} },
+    };
+    const baseConfig = {
+      name: 'lazy-weather',
+      type: 'stdio' as const,
+      command: 'node',
+      args: ['server.js'],
+      enabled: true,
+      startOnDemand: true,
+      tags: ['weather'],
+      tools: {
+        'lazy-weather::forecast': { enabled: true, tags: ['readonly'] },
+      },
+    };
+    setServerInfosForTest([
+      {
+        name: 'lazy-weather',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        client: mockClient as any,
+        tools: [forecastTool, alertsTool],
+        prompts: [],
+        resources: [],
+        createTime: Date.now(),
+        config: { ...baseConfig },
+      },
+    ]);
+
+    // Clearing the last tool tag (removing the tools entry) must not trigger reconnect.
+    mockFindAll.mockResolvedValue([{ ...baseConfig, tools: undefined }]);
+    await initializeClientsFromSettings(false);
+    expect(mockClient.connect).not.toHaveBeenCalled();
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(getServerByName('lazy-weather')?.tools).toHaveLength(2);
+
+    // Replica reconciliation adopting a tool tag edit keeps the live connection intact.
+    await reconcileReplicaServers([
+      {
+        ...baseConfig,
+        tools: {
+          'lazy-weather::forecast': { enabled: true, tags: ['forecast-v2'] },
+        },
+      },
+    ]);
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(getServerByName('lazy-weather')?.config?.tools).toEqual({
+      'lazy-weather::forecast': { enabled: true, tags: ['forecast-v2'] },
+    });
   });
 });

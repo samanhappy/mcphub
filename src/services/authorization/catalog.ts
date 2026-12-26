@@ -28,7 +28,6 @@ export const MANAGEMENT_ACTIONS: readonly AuthorizationAction[] = [
   'settings.safe.manage',
   'cost.read',
   'market.read',
-  'cloud.read',
   'registry.read',
   'policy.read',
   'policy.manage',
@@ -58,7 +57,6 @@ export const MANAGEMENT_ACTIONS: readonly AuthorizationAction[] = [
   'system.config.read',
   'system.config.manage',
   'system.config.export',
-  'cloud.tool.invoke',
 ];
 
 /**

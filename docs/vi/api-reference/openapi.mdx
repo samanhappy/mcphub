@@ -1,0 +1,290 @@
+---
+title: "Tích hợp OpenAPI"
+description: "Tạo đặc tả OpenAPI từ các công cụ MCP để tích hợp liền mạch với OpenWebUI và các hệ thống khác"
+---
+
+# Tạo OpenAPI để tích hợp với OpenWebUI
+
+MCPHub hiện hỗ trợ tạo đặc tả OpenAPI 3.0.3 từ các công cụ MCP, cho phép tích hợp liền mạch với OpenWebUI và các hệ thống tương thích OpenAPI khác mà không cần MCPO làm proxy trung gian.
+
+## Tính năng
+
+- ✅ **Tự động tạo OpenAPI**: Chuyển các công cụ MCP thành đặc tả OpenAPI 3.0.3
+- ✅ **Tương thích OpenWebUI**: Tích hợp trực tiếp, không cần proxy MCPO
+- ✅ **Khám phá công cụ theo thời gian thực**: Tự động bao gồm các công cụ từ các máy chủ MCP đã kết nối
+- ✅ **Hỗ trợ hai kiểu tham số**: Hỗ trợ cả GET (query parameter) và POST (JSON body) để thực thi công cụ
+- ✅ **Truy cập theo phạm vi**: Dùng phạm vi của MCP bearer key để khám phá và thực thi công cụ
+- ✅ **Metadata đầy đủ**: Đặc tả OpenAPI đầy đủ với schema và tài liệu phù hợp
+
+## Các endpoint API
+
+### Đặc tả OpenAPI
+
+<CodeGroup>
+
+```bash GET /openapi/openapi.json
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/openapi.json"
+```
+
+```bash GET /openapi/openapi.yaml
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/openapi.yaml"
+```
+
+```bash Với tham số
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/openapi.json?title=My MCP API&version=2.0.0"
+```
+
+</CodeGroup>
+
+Tạo và trả về đặc tả OpenAPI 3.0.3 đầy đủ cho tất cả công cụ MCP đã kết nối. Các biến thể `.json` và `.yaml` chấp nhận cùng các query parameter.
+
+**Query Parameters:**
+
+<ParamField query="title" type="string" optional>
+  Tiêu đề API tùy chỉnh
+</ParamField>
+
+<ParamField query="description" type="string" optional>
+  Mô tả API tùy chỉnh
+</ParamField>
+
+<ParamField query="version" type="string" optional>
+  Phiên bản API tùy chỉnh
+</ParamField>
+
+<ParamField query="serverUrl" type="string" optional>
+  URL máy chủ tùy chỉnh
+</ParamField>
+
+<ParamField query="servers" type="string" optional>
+  Danh sách tên máy chủ cần bao gồm, phân tách bằng dấu phẩy
+</ParamField>
+
+### Đặc tả OpenAPI theo nhóm/máy chủ
+
+<CodeGroup>
+
+```bash GET /openapi/:name/openapi.json
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/mygroup/openapi.json"
+```
+
+```bash GET /openapi/:name/openapi.yaml
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/mygroup/openapi.yaml"
+```
+
+```bash Với tham số
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/myserver/openapi.json?title=My Server API&version=1.0.0"
+```
+
+</CodeGroup>
+
+Tạo và trả về đặc tả OpenAPI 3.0.3 cho một nhóm hoặc máy chủ cụ thể ở định dạng JSON hoặc YAML. Nếu tồn tại một nhóm có tên đã cho, endpoint trả về đặc tả cho tất cả máy chủ trong nhóm đó. Nếu không, tên được coi là tên máy chủ và endpoint chỉ trả về đặc tả cho máy chủ đó.
+
+**Path Parameters:**
+
+<ParamField path="name" type="string" required>
+  ID/tên nhóm hoặc tên máy chủ
+</ParamField>
+
+**Query Parameters:**
+
+Giống endpoint đặc tả OpenAPI chính (title, description, version, serverUrl, servers).
+
+### Các máy chủ khả dụng
+
+<CodeGroup>
+
+```bash GET /api/openapi/servers
+curl "http://localhost:3000/api/openapi/servers"
+```
+
+</CodeGroup>
+
+Trả về danh sách tên các máy chủ MCP đã kết nối.
+
+<ResponseExample>
+
+```json Response ví dụ
+{
+  "success": true,
+  "data": ["amap", "playwright", "slack"]
+}
+```
+
+</ResponseExample>
+
+### Thống kê công cụ
+
+<CodeGroup>
+
+```bash GET /api/openapi/stats
+curl "http://localhost:3000/api/openapi/stats"
+```
+
+</CodeGroup>
+
+Trả về thống kê về các công cụ và máy chủ khả dụng.
+
+<ResponseExample>
+
+```json Response ví dụ
+{
+  "success": true,
+  "data": {
+    "totalServers": 3,
+    "totalTools": 41,
+    "serverBreakdown": [
+      {"name": "amap", "toolCount": 12, "status": "connected"},
+      {"name": "playwright", "toolCount": 21, "status": "connected"},
+      {"name": "slack", "toolCount": 8, "status": "connected"}
+    ]
+  }
+}
+```
+
+</ResponseExample>
+
+### Thực thi công cụ
+
+<CodeGroup>
+
+```bash GET /openapi/tools/{serverName}/{toolName}
+curl -H "Authorization: Bearer $MCPHUB_KEY" "http://localhost:3000/openapi/tools/amap/maps_weather?city=Beijing"
+```
+
+```bash POST /openapi/tools/{serverName}/{toolName}
+curl -H "Authorization: Bearer $MCPHUB_KEY" -X POST "http://localhost:3000/openapi/tools/playwright/browser_navigate" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://example.com"}'
+```
+
+</CodeGroup>
+
+Đặc tả khai báo URL gốc để thực thi công cụ trong `servers[0].url`. Với một nhóm hoặc máy chủ, giá trị này là `/openapi/:name`, và các request dùng `/openapi/:name/tools/{serverName}/{toolName}`.
+
+Các chuỗi số thập phân được chuyển đổi đầy đủ, kể cả ký hiệu khoa học (ví dụ, tham số số nguyên `1e3` trở thành `1000`). Giá trị phân số cho tham số số nguyên, giá trị không hữu hạn và chuỗi không hợp lệ được giữ nguyên để schema của công cụ kiểm tra; chúng không bị cắt thành một số khác. Các giá trị vốn đã là số được chuyển tiếp nguyên vẹn.
+
+Tham số boolean chấp nhận `true`, `false`, `1`, `0` và chuỗi rỗng, không phân biệt hoa thường và bỏ qua khoảng trắng xung quanh. Mọi chuỗi khác (ví dụ `yes`) được giữ nguyên để schema của công cụ kiểm tra thay vì bị gửi đi như `false`.
+
+Các phần tử mảng chuỗi do bảng điều khiển gửi lên được chuyển đổi theo `items.type` của công cụ (`integer`, `number` hoặc `boolean`) trước khi chuyển tiếp đến máy chủ MCP.
+
+**Path Parameters:**
+
+<ParamField path="serverName" type="string" required>
+  Tên của máy chủ MCP
+</ParamField>
+
+<ParamField path="toolName" type="string" required>
+  Tên của công cụ cần thực thi
+</ParamField>
+
+## Tích hợp OpenWebUI
+
+Để tích hợp MCPHub với OpenWebUI:
+
+<Steps>
+  <Step title="Khởi động MCPHub">
+    Đảm bảo MCPHub đang chạy với các máy chủ MCP đã được cấu hình
+  </Step>
+  <Step title="Lấy đặc tả OpenAPI">
+    ```bash
+    curl -H "Authorization: Bearer $MCPHUB_KEY" http://localhost:3000/openapi/openapi.json > mcphub-api.json
+    curl -H "Authorization: Bearer $MCPHUB_KEY" http://localhost:3000/openapi/openapi.yaml > mcphub-api.yaml
+    ```
+  </Step>
+  <Step title="Thêm vào OpenWebUI">
+    Nhập tệp đặc tả OpenAPI hoặc trỏ trực tiếp đến URL trong OpenWebUI
+  </Step>
+</Steps>
+
+### Ví dụ cấu hình
+
+Trong OpenWebUI, bạn có thể thêm MCPHub như một công cụ OpenAPI bằng cách dùng:
+
+<CardGroup cols={2}>
+  <Card title="URL OpenAPI" icon="link">
+    `http://localhost:3000/openapi/openapi.json` hoặc `http://localhost:3000/openapi/openapi.yaml`
+  </Card>
+  <Card title="URL gốc" icon="server">
+    `http://localhost:3000/openapi`
+  </Card>
+</CardGroup>
+
+## Cấu trúc OpenAPI được tạo
+
+Đặc tả OpenAPI được tạo bao gồm:
+
+### Logic chuyển đổi công cụ
+
+- **Công cụ đơn giản** (≤10 tham số kiểu nguyên thủy) → endpoint GET với query parameter
+- **Công cụ phức tạp** (object, mảng hoặc >10 tham số) → endpoint POST với JSON request body
+- **Tất cả công cụ** đều có response schema đầy đủ và xử lý lỗi
+
+Với request body, trình tạo sẽ inline các tham chiếu đến schema có tên trong `$defs` hoặc `definitions` của công cụ. Ví dụ, `#/$defs/orders~1item` tham chiếu đến định nghĩa có tên `orders/item`.
+
+### Ví dụ một operation được tạo
+
+```yaml
+/tools/amap/maps_weather:
+  get:
+    summary: "根据城市名称或者标准adcode查询指定城市的天气"
+    operationId: "amap_amap-maps_weather"
+    tags: ["amap"]
+    parameters:
+      - name: city
+        in: query
+        required: true
+        description: "城市名称或者adcode"
+        schema:
+          type: string
+    responses:
+      '200':
+        description: "Successful tool execution"
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolResponse'
+```
+
+### Bảo mật
+
+Khi xác thực bearer được bật, hãy gửi `Authorization: Bearer <key>` cho cả request đặc tả và các lệnh gọi công cụ. Group key có thể dùng các route nhóm mà chúng được phân quyền. Server key có thể dùng các route máy chủ mà chúng được phân quyền hoặc các nhóm mà mọi thành viên đều được phân quyền. Các loại trừ áp dụng cho cả đặc tả và việc thực thi. Personal key cũng tôn trọng quyền truy cập hiện tại của chủ sở hữu đối với các nhóm và máy chủ.
+
+Với các tích hợp OpenWebUI mới, hãy sao chép URL gốc `/openapi/:name` từ bảng điều khiển và cấu hình khóa tương ứng. Các route đặc tả và công cụ `/api` đã ngừng khuyến nghị vẫn giữ xác thực bảng điều khiển, tức là yêu cầu một khóa toàn quyền ở cấp hệ thống khi dùng bearer key. `/api/openapi/servers` và `/api/openapi/stats` vẫn là các endpoint của bảng điều khiển.
+
+## Lợi ích so với MCPO
+
+<CardGroup cols={2}>
+  <Card title="Tích hợp trực tiếp" icon="plug">
+    Không cần proxy trung gian
+  </Card>
+  <Card title="Cập nhật theo thời gian thực" icon="refresh">
+    Đặc tả OpenAPI tự động cập nhật khi các máy chủ MCP kết nối/ngắt kết nối
+  </Card>
+  <Card title="Hiệu năng tốt hơn" icon="bolt">
+    Thực thi công cụ trực tiếp, không có chi phí của proxy
+  </Card>
+  <Card title="Kiến trúc đơn giản hơn" icon="layer-group">
+    Bớt một thành phần cần quản lý
+  </Card>
+</CardGroup>
+
+## Khắc phục sự cố
+
+<AccordionGroup>
+  <Accordion title="Đặc tả OpenAPI không hiển thị công cụ nào">
+    Đảm bảo các máy chủ MCP đã được kết nối. Kiểm tra `/api/openapi/stats` để xem trạng thái máy chủ.
+  </Accordion>
+
+  <Accordion title="Thực thi công cụ thất bại">
+    Xác minh tên công cụ và các tham số khớp với đặc tả OpenAPI. Kiểm tra nhật ký máy chủ để biết chi tiết.
+  </Accordion>
+
+  <Accordion title="OpenWebUI không thể kết nối">
+    Đảm bảo MCPHub có thể truy cập được từ OpenWebUI và URL OpenAPI là chính xác.
+  </Accordion>
+
+  <Accordion title="Thiếu công cụ trong đặc tả">
+    Kiểm tra xem các công cụ có được bật trong cấu hình máy chủ MCP của bạn hay không. Xác minh rằng khóa có thể truy cập công cụ trên route đã chọn.
+  </Accordion>
+</AccordionGroup>

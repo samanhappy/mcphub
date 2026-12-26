@@ -1,5 +1,4 @@
 import PersonalOAuthControls from './PersonalOAuthControls';
-import ServerStagingEditor from './ServerStagingEditor';
 import { Link } from 'react-router-dom';
 import { useState, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +20,9 @@ import {
   Trash2,
   DownloadCloud,
   LogOut,
+  Package,
+  AppWindow,
+  Radio,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -32,6 +34,7 @@ import ResourceCard from '@/components/ui/ResourceCard';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
+import { Select } from '@/components/ui/Select';
 import { toClientSnippetTarget, type ClientSnippetTarget } from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -40,8 +43,10 @@ import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData'
 import { useNewTools } from '@/hooks/useNewTools';
 import { upstreamToolName } from '@/utils/toolChanges';
 import { useAuth } from '@/contexts/AuthContext';
+import { authorizeServerOAuth } from '@/services/serverOAuthService';
 import { canManageServer } from '@/utils/serverPermissions';
 import { getServerTagList } from '@/utils/serverTags';
+import type { ServerFormTab } from '@/utils/serverFormUi';
 import {
   getServerVisibilityDisplay,
   getServerVisibilityOptions,
@@ -52,7 +57,7 @@ interface ServerCardProps {
   server: Server;
   cost?: ServerCost;
   onRemove: (serverName: string) => void;
-  onEdit: (server: Server) => void;
+  onEdit: (server: Server, initialTab?: ServerFormTab) => void;
   onDuplicate?: (server: Server) => void;
   isDuplicating?: boolean;
   onToggle?: (server: Server, enabled: boolean) => Promise<boolean>;
@@ -126,6 +131,7 @@ const transportLabel = (t: any, type?: string) => {
   if (type === 'sse') return t('server.typeSse') || 'sse';
   if (type === 'streamable-http') return t('server.typeStreamableHttp') || 'http';
   if (type === 'openapi') return t('server.typeOpenapi') || 'openapi';
+  if (type === 'graphql') return t('server.typeGraphql') || 'graphql';
   return type;
 };
 
@@ -178,9 +184,9 @@ const ServerCard = ({
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
 
   const [expanded, setExpanded] = useState(false);
-  const [expandedTab, setExpandedTab] = useState<'tools' | 'prompts' | 'resources' | 'cost' | null>(
-    null,
-  );
+  const [expandedTab, setExpandedTab] = useState<
+    'tools' | 'prompts' | 'resources' | 'skills' | 'events' | 'cost' | null
+  >(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showReinstallDialog, setShowReinstallDialog] = useState(false);
   const [showOAuthDisconnectDialog, setShowOAuthDisconnectDialog] = useState(false);
@@ -212,7 +218,7 @@ const ServerCard = ({
   const enabledPrompts = server.prompts?.filter((p) => p.enabled !== false).length || 0;
   const totalResources = server.resources?.length || 0;
   const enabledResources = server.resources?.filter((r) => r.enabled !== false).length || 0;
-  const isMcpApp = serverExposesMcpApp(server);
+  const isMcpApp = serverExposesMcpApp(server) || server.capabilitySummary?.apps === true;
   const enabled = server.enabled !== false;
   const canManage = canManageServer(server, auth.user);
   const isStdioServer =
@@ -292,11 +298,10 @@ const ServerCard = ({
     }
   };
 
-  const handleVisibilityChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    e.stopPropagation();
+  const handleVisibilityChange = async (nextValue: string) => {
     if (!canManage || isUpdatingVisibility || !onVisibilityChange) return;
 
-    const nextVisibility = e.target.value as 'private' | 'group' | 'public';
+    const nextVisibility = nextValue as 'private' | 'group' | 'public';
     if (nextVisibility === normalizeServerVisibility(server.visibility ?? server.config?.visibility)) {
       return;
     }
@@ -340,22 +345,83 @@ const ServerCard = ({
     }
   };
 
-  const handleOAuth = (e: React.MouseEvent) => {
+  const [isAuthorizingOAuth, setIsAuthorizingOAuth] = useState(false);
+
+  const handleOAuth = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (server.oauth?.authorizationUrl) {
-      const w = 600;
-      const h = 700;
-      const left = window.screen.width / 2 - w / 2;
-      const top = window.screen.height / 2 - h / 2;
-      window.open(server.oauth.authorizationUrl, 'OAuth Authorization', `width=${w},height=${h},left=${left},top=${top}`);
-      showToast(t('status.oauthWindowOpened'), 'info');
-      // When a static clientId is configured, the provider's OAuth client is registered
-      // with its own redirect-URI allow-list, which often excludes this hub's callback and
-      // makes the provider reject the authorize request with "invalid redirect_uri". Warn the
-      // user and point them to removing clientId so MCPHub can dynamically register its own.
-      if (server.oauth.clientIdConfigured) {
-        showToast(t('status.oauthClientIdHint'), 'warning');
+    if (isAuthorizingOAuth) return;
+
+    // Open during the click gesture; browsers may block popups opened after an await.
+    const w = 600;
+    const h = 700;
+    const left = window.screen.width / 2 - w / 2;
+    const top = window.screen.height / 2 - h / 2;
+    // A new window per attempt: a shared window name would hand two cards'
+    // pending authorizations the same window, so one card's cleanup (close on
+    // failure or "connected") would close the other card's sign-in.
+    const openPopup = (url: string) =>
+      window.open(url, '_blank', `popup,width=${w},height=${h},left=${left},top=${top}`);
+
+    // The stored URL expires 10 minutes after it was generated (#1682). Managers ask the
+    // hub for one the callback will still accept; others can only use the stored link.
+    let authorizationUrl = server.oauth?.authorizationUrl;
+    let clientIdConfigured = server.oauth?.clientIdConfigured;
+    if (canManage) {
+      const popup = openPopup('about:blank');
+      if (popup) popup.opener = null;
+      setIsAuthorizingOAuth(true);
+      try {
+        const result = await authorizeServerOAuth(server.name);
+        if (!result.success || !result.data) {
+          throw new Error(result.message || t('status.oauthAuthorizeError'));
+        }
+        if (result.data.status === 'connected') {
+          popup?.close();
+          showToast(t('status.oauthAlreadyConnected'), 'success');
+          onRefresh?.();
+          return;
+        }
+        authorizationUrl = result.data.authorizationUrl;
+        clientIdConfigured = result.data.clientIdConfigured;
+        if (!authorizationUrl) {
+          throw new Error(t('status.oauthAuthorizeError'));
+        }
+        // The user may have closed the blank window while the hub prepared the link.
+        if (popup && !popup.closed) {
+          popup.location.replace(authorizationUrl);
+        } else if (!openPopup(authorizationUrl)) {
+          // Outside the click gesture the browser usually blocks this second attempt.
+          showToast(t('status.oauthPopupBlocked'), 'warning');
+          onRefresh?.();
+          return;
+        }
+        onRefresh?.();
+      } catch (error) {
+        popup?.close();
+        showToast(error instanceof Error ? error.message : t('status.oauthAuthorizeError'), 'error');
+        return;
+      } finally {
+        setIsAuthorizingOAuth(false);
       }
+    } else if (authorizationUrl) {
+      if (!openPopup(authorizationUrl)) {
+        showToast(t('status.oauthPopupBlocked'), 'warning');
+        return;
+      }
+    } else {
+      // The stored link expired (it is dropped at startup) and only someone who
+      // manages the server can start a new authorization.
+      showToast(t('status.oauthAskManager'), 'info');
+      return;
+    }
+
+    showToast(t('status.oauthWindowOpened'), 'info');
+    // When a static clientId is configured, the provider's OAuth client is registered
+    // with its own redirect-URI allow-list, which often excludes this hub's callback and
+    // makes the provider reject the authorize request with "invalid redirect_uri". Warn the
+    // user and point them to removing clientId so MCPHub can dynamically register its own.
+    if (clientIdConfigured) {
+      showToast(t('status.oauthClientIdHint'), 'warning');
     }
   };
 
@@ -412,6 +478,11 @@ const ServerCard = ({
       options?.restored ? t('tool.restoreDefaultSuccess') : t('tool.descriptionUpdateSuccess'),
       'success',
     );
+    onRefresh?.();
+  };
+
+  const handleToolTagsUpdate = () => {
+    showToast(t('tool.tagsUpdateSuccess'), 'success');
     onRefresh?.();
   };
 
@@ -592,8 +663,36 @@ const ServerCard = ({
                   </span>
                 )}
                 {isMcpApp && (
-                  <span className="hub-tag accent flex-shrink-0" title={t('server.mcpApp')}>
-                    App
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    style={{ padding: '1px 5px' }}
+                    title={t('server.mcpApp')}
+                    role="img"
+                    aria-label={t('server.mcpApp')}
+                  >
+                    <AppWindow size={12} strokeWidth={1.9} aria-hidden="true" />
+                  </span>
+                )}
+                {server.capabilitySummary?.skills && (
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    style={{ padding: '1px 5px' }}
+                    title={t('server.skillsCapabilityHint')}
+                    role="img"
+                    aria-label={t('server.skillsCapability')}
+                  >
+                    <BookOpen size={12} strokeWidth={1.9} aria-hidden="true" />
+                  </span>
+                )}
+                {server.capabilitySummary?.events && (
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    style={{ padding: '1px 5px' }}
+                    title={t('server.eventsCapabilityHint')}
+                    role="img"
+                    aria-label={t('server.eventsCapability')}
+                  >
+                    <Radio size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.error && (
@@ -665,8 +764,39 @@ const ServerCard = ({
                   </div>
                 )}
               </div>
-              {!!server.config?.credentialTemplate?.length && (
-                <Link className="hub-tag text-xs" to={`/credentials?server=${encodeURIComponent(server.name)}`} onClick={(event) => event.stopPropagation()}>{t('credentials.personalBadge')} · {t('credentials.manage')}</Link>
+              {(!!server.config?.credentialTemplate?.length || (isStdioServer && serverHasStagingAdapter)) && (
+                <div className="flex flex-wrap items-center gap-1" style={{ marginTop: 2 }}>
+                  {!!server.config?.credentialTemplate?.length && (
+                    <Link
+                      className="hub-tag text-xs"
+                      to={`/credentials?server=${encodeURIComponent(server.name)}`}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {t('credentials.personalBadge')} · {t('credentials.manage')}
+                    </Link>
+                  )}
+                  {isStdioServer && serverHasStagingAdapter && (
+                    canManage ? (
+                      <button
+                        type="button"
+                        className="hub-tag accent inline-flex items-center gap-1 text-xs cursor-pointer"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onEdit(server, 'runtime');
+                        }}
+                        title={t('server.stagingTitle')}
+                      >
+                        <Package size={11} aria-hidden="true" />
+                        {t('server.stagingTitle')}: {serverStagingAdapter}
+                      </button>
+                    ) : (
+                      <span className="hub-tag accent inline-flex items-center gap-1 text-xs">
+                        <Package size={11} aria-hidden="true" />
+                        {t('server.stagingTitle')}: {serverStagingAdapter}
+                      </span>
+                    )
+                  )}
+                </div>
               )}
               {server.config?.description && (
                 <div
@@ -710,7 +840,9 @@ const ServerCard = ({
 
           {/* Status */}
           <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
-            {!server.requestScoped && server.config?.oauth?.identityMode === 'personal' ? (
+            {!server.requestScoped &&
+            server.config?.oauth?.enabled !== false &&
+            server.config?.oauth?.identityMode === 'personal' ? (
               <PersonalOAuthControls serverName={server.name} enabled={enabled} />
             ) : (
               <ServerStatusDot
@@ -755,7 +887,9 @@ const ServerCard = ({
             ) : (
               <span style={{ color: 'var(--hub-ink-3)', fontSize: 12 }}>—</span>
             )}
-            {!server.requestScoped && server.config?.type !== 'openapi' && (
+            {!server.requestScoped &&
+              server.config?.type !== 'openapi' &&
+              server.config?.type !== 'graphql' && (
               <span className="hub-server-card-protocol" title={t('server.protocolVersion')}>
                 MCP{' '}
                 {enabled && server.status === 'connected' && server.protocolVersion ? (
@@ -774,21 +908,16 @@ const ServerCard = ({
                 className="w-full"
                 overlayStyle={{ borderRadius: 6 }}
               >
-                <select
+                <Select
                   value={visibility.value}
                   onChange={handleVisibilityChange}
                   disabled={isUpdatingVisibility}
-                  className="hub-server-card-select w-full rounded-md border px-2 py-1 text-[11.5px] bg-[var(--hub-surface)] text-[var(--hub-ink)]"
-                  style={{ borderColor: 'var(--hub-line-2)' }}
+                  size="sm"
+                  className="w-full"
                   aria-label={t('server.visibility', 'Visibility')}
                   title={visibility.longLabel}
-                >
-                  {visibilityOptions.map((option) => (
-                    <option key={option.value} value={option.value} disabled={option.disabled}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={visibilityOptions}
+                />
               </LoadingControl>
             ) : (
               <span
@@ -871,7 +1000,7 @@ const ServerCard = ({
                   e.stopPropagation();
                   setShowMenu((v) => !v);
                 }}
-                aria-label="More"
+                aria-label={t('common.moreActions')}
                 aria-busy={isDuplicating}
               >
                 {isDuplicating ? (
@@ -1042,6 +1171,44 @@ const ServerCard = ({
                 );
               })}
 
+              {/* Upstream skills / events tabs (read-only previews) */}
+              {server.upstreamSkills?.length ? (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'skills' ? null : 'skills')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'skills' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'skills' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'skills' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                  title={t('server.skillsCapabilityHint')}
+                >
+                  <CapabilityIcon icon={BookOpen} />
+                  <span>{t('server.skillsCapability')}</span>
+                  <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
+                    {server.upstreamSkills.length}
+                  </span>
+                </button>
+              ) : null}
+              {server.upstreamEvents?.length ? (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'events' ? null : 'events')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'events' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'events' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'events' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                  title={t('server.eventsCapabilityHint')}
+                >
+                  <CapabilityIcon icon={Radio} />
+                  <span>{t('server.eventsCapability')}</span>
+                  <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
+                    {server.upstreamEvents.length}
+                  </span>
+                </button>
+              ) : null}
+
               {/* Context cost tab */}
               {cost && cost.connected && (
                 <button
@@ -1108,17 +1275,6 @@ const ServerCard = ({
               </div>
             </div>
 
-            {isStdioServer && canManage && (
-              <details className="mb-2">
-                <summary className="cursor-pointer rounded-md px-2.5 py-1 text-xs text-[var(--hub-ink-2)] hover:bg-[var(--hub-surface-hover)]">
-                  {t('settings.fileStagingTitle')}
-                </summary>
-                <div className="mt-2">
-                  <ServerStagingEditor server={server} onSaved={onRefresh} />
-                </div>
-              </details>
-            )}
-
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (
               <div className="mt-2 space-y-1">
@@ -1160,13 +1316,16 @@ const ServerCard = ({
                     key={index}
                     server={server.name}
                     tool={tool}
+                    serverTags={getServerTagList(server)}
                     isNew={newToolSet.has(upstreamToolName(server.name, tool.name, nameSeparator))}
                     readOnly={!canManage}
                     isStdioServer={isStdioServer}
                     serverHasStagingAdapter={serverHasStagingAdapter}
                     serverStagingAdapter={serverStagingAdapter}
+                    onConfigureServerStaging={canManage ? () => onEdit(server, 'runtime') : undefined}
                     onToggle={handleToolToggle}
                     onDescriptionUpdate={handleToolDescriptionUpdate}
+                    onTagsUpdate={handleToolTagsUpdate}
                     onFileStagingUpdate={onRefresh}
                     cost={cost?.items.find((i) => i.kind === 'tool' && i.name === tool.name)?.cost}
                   />
@@ -1208,6 +1367,58 @@ const ServerCard = ({
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {expandedTab === 'skills' && server.upstreamSkills && (
+              <div className="mt-2 space-y-2">
+                <div className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
+                  {t('server.upstreamSkillsHint')}
+                </div>
+                {server.upstreamSkills.map((skill) => (
+                  <div key={skill.uri} className="hub-card px-3 py-2">
+                    <div className="hub-mono text-[12.5px] font-medium" style={{ color: 'var(--hub-ink)' }}>
+                      {skill.name}
+                    </div>
+                    {skill.description && (
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-2)' }}>
+                        {skill.description}
+                      </div>
+                    )}
+                    <div
+                      className="hub-mono text-[11px] mt-0.5 truncate"
+                      style={{ color: 'var(--hub-ink-3)' }}
+                      title={skill.uri}
+                    >
+                      {skill.uri}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {expandedTab === 'events' && server.upstreamEvents && (
+              <div className="mt-2 space-y-2">
+                <div className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
+                  {t('server.upstreamEventsHint')}
+                </div>
+                {server.upstreamEvents.map((event) => (
+                  <div key={event.name} className="hub-card px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="hub-mono text-[12.5px] font-medium" style={{ color: 'var(--hub-ink)' }}>
+                        {event.name}
+                      </span>
+                      {event.delivery.map((mode) => (
+                        <span key={mode} className="hub-tag text-[11px]">
+                          {mode}
+                        </span>
+                      ))}
+                    </div>
+                    {event.description && (
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-2)' }}>
+                        {event.description}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

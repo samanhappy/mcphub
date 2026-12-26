@@ -2,26 +2,30 @@ import { SSEClientTransport, StreamableHTTPClientTransport } from '../clients/mc
 import { ServerInfo, ServerConfig } from '../types/index.js';
 import { formatErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
+import { MAX_TIMEOUT_MS } from '../utils/longTimeout.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 
 export interface KeepAliveOptions {
   enabled?: boolean;
   intervalMs?: number;
+  recoverStdio?: boolean;
   reconnectServer?: (serverName: string) => Promise<void>;
 }
 
 /**
  * Set up keep-alive ping for MCP client connections (SSE or Streamable HTTP).
  * Remote server health checks are opt-in because probes may count as upstream calls.
+ * Always-on stdio can reuse the recovery timer after a child exits, without polling.
  */
 export const setupClientKeepAlive = async (
   serverInfo: ServerInfo,
   serverConfig: ServerConfig,
   options: KeepAliveOptions = {},
 ): Promise<void> => {
-  // Only set up keep-alive for SSE or Streamable HTTP client transports
   const isSSE = serverInfo.transport instanceof SSEClientTransport;
   const isStreamableHttp = serverInfo.transport instanceof StreamableHTTPClientTransport;
-  if (!isSSE && !isStreamableHttp) {
+  const recoverStdio = options.recoverStdio === true;
+  if (!isSSE && !isStreamableHttp && !recoverStdio) {
     return;
   }
 
@@ -73,14 +77,25 @@ export const setupClientKeepAlive = async (
   }
 
   if (serverInfo.status === 'connected') serverInfo.recovery = undefined;
+  if (recoverStdio) return;
   const enabled = serverConfig.enableKeepAlive === true;
   if (!enabled) return;
 
-  // Default interval: 60 seconds
-  const interval = serverConfig.keepAliveInterval || 60000;
+  // Default interval: 60 seconds. Node runs a delay above MAX_TIMEOUT_MS, or a
+  // negative delay, after 1 ms instead, so keep the timer inside that range.
+  const configuredInterval = serverConfig.keepAliveInterval;
+  const interval = Math.min(
+    typeof configuredInterval === 'number' &&
+      Number.isFinite(configuredInterval) &&
+      configuredInterval > 0
+      ? configuredInterval
+      : 60000,
+    MAX_TIMEOUT_MS,
+  );
   let isChecking = false;
 
   const isHealthCheckCurrent = (activeClient: NonNullable<ServerInfo['client']>): boolean =>
+    serverInfo.keepAliveIntervalId === intervalId &&
     serverInfo.client === activeClient &&
     serverInfo.enabled !== false &&
     serverInfo.status !== 'connecting' &&
@@ -135,6 +150,16 @@ export const setupClientKeepAlive = async (
         return;
       }
 
+      if (isOAuthReauthorizationError(error)) {
+        logger.log('Keep-alive detected OAuth re-authorization requirement', {
+          serverName: serverInfo.name,
+        });
+        serverInfo.status = 'oauth_required';
+        serverInfo.error = null;
+        clearClientKeepAlive(serverInfo);
+        return;
+      }
+
       const message = formatErrorForLogging(error);
       const nextError = `Keep-alive failed: ${message}`;
       if (serverInfo.status !== 'disconnected' || serverInfo.error !== nextError) {
@@ -148,9 +173,8 @@ export const setupClientKeepAlive = async (
     }
   };
 
-  serverInfo.keepAliveIntervalId = setInterval(async () => {
-    await checkRemoteHealth();
-  }, interval);
+  const intervalId = setInterval(checkRemoteHealth, interval);
+  serverInfo.keepAliveIntervalId = intervalId;
 
   logger.log('Keep-alive enabled for server', {
     serverName: serverInfo.name,

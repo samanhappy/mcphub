@@ -1,3 +1,4 @@
+import { getMarketInstallConfig } from '../utils/marketInstallation.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MarketServer, ApiResponse, ServerConfig } from '@/types';
@@ -12,6 +13,8 @@ export const useMarketData = (externalServersPerPage?: number) => {
   const { t } = useTranslation();
   const [servers, setServers] = useState<MarketServer[]>([]);
   const [allServers, setAllServers] = useState<MarketServer[]>([]);
+  const [totalCatalogCount, setTotalCatalogCount] = useState<number | undefined>(undefined);
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [categories, setCategories] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -60,6 +63,16 @@ export const useMarketData = (externalServersPerPage?: number) => {
 
       if (data && data.success && Array.isArray(data.data)) {
         setAllServers(data.data);
+        setTotalCatalogCount(data.data.length);
+        const counts: Record<string, number> = {};
+        for (const server of data.data) {
+          if (Array.isArray(server.categories)) {
+            for (const category of new Set(server.categories)) {
+              counts[category] = (counts[category] || 0) + 1;
+            }
+          }
+        }
+        setCategoryCounts(counts);
         setCurrentPage(1);
         // Apply pagination to the fetched data
         applyPagination(data.data, 1);
@@ -272,18 +285,11 @@ export const useMarketData = (externalServersPerPage?: number) => {
   const installServer = useCallback(
     async (server: MarketServer, customConfig: ServerConfig) => {
       try {
-        const installType = server.installations?.npm
-          ? 'npm'
-          : Object.keys(server.installations || {}).length > 0
-            ? Object.keys(server.installations)[0]
-            : null;
-
-        if (!installType || !server.installations?.[installType]) {
+        const installation = getMarketInstallConfig(server.installations);
+        if (!installation) {
           setError(t('market.noInstallationMethod'));
           return false;
         }
-
-        const installation = server.installations[installType];
 
         // Prepare server configuration, merging with customConfig
         const serverConfig = {
@@ -360,6 +366,8 @@ export const useMarketData = (externalServersPerPage?: number) => {
   return {
     servers,
     allServers,
+    totalCatalogCount,
+    categoryCounts,
     categories,
     tags,
     selectedCategory,

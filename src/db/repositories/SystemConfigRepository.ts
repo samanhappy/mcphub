@@ -6,12 +6,33 @@ import { cloneDefaultOAuthServerConfig } from '../../constants/oauthServerDefaul
 import { isRetryableDbError } from '../../utils/dbRetry.js';
 import { logger } from '../../utils/logger.js';
 
+/** Primary key of the singleton `system_config` row. */
+export const SYSTEM_CONFIG_ROW_ID = 'default';
+
+/**
+ * Field values of a newly created `system_config` row. Shared with declarative
+ * settings sync, which may have to create the row inside its own transaction.
+ */
+export const createDefaultSystemConfigFields = (): Partial<SystemConfig> => ({
+  id: SYSTEM_CONFIG_ROW_ID,
+  routing: {},
+  install: {},
+  smartRouting: {},
+  toolResultCompression: {},
+  nameSeparator: '-',
+  oauth: {},
+  oauthServer: cloneDefaultOAuthServerConfig(),
+  auth: {},
+  enableSessionRebuild: false,
+  discovery: {},
+});
+
 /**
  * Repository for SystemConfig entity
  * Uses singleton pattern with id = 'default'
  */
 export class SystemConfigRepository {
-  private readonly DEFAULT_ID = 'default';
+  private readonly DEFAULT_ID = SYSTEM_CONFIG_ROW_ID;
 
   private getRepository(): Repository<SystemConfig> {
     return getAppDataSource().getRepository(SystemConfig);
@@ -37,20 +58,7 @@ export class SystemConfigRepository {
     let config = await repository.findOne({ where: { id: this.DEFAULT_ID } });
 
     if (!config) {
-      config = repository.create({
-        id: this.DEFAULT_ID,
-        routing: {},
-        install: {},
-        smartRouting: {},
-        toolResultCompression: {},
-        mcpRouter: {},
-        nameSeparator: '-',
-        oauth: {},
-        oauthServer: cloneDefaultOAuthServerConfig(),
-        auth: {},
-        enableSessionRebuild: false,
-        discovery: {},
-      });
+      config = repository.create(createDefaultSystemConfigFields());
       config = await repository.save(config);
     }
 

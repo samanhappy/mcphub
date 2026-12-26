@@ -60,6 +60,7 @@ describe('GroupRepository.updateWithKeyScopes', () => {
     const updated = await new GroupRepository().updateWithKeyScopes('id-a', { name: 'team-c' });
 
     expect(updated?.name).toBe('team-c');
+    expect(updated?.pluginName).toBe('team-a');
     expect(mockTransaction).toHaveBeenCalledTimes(1);
     expect(mockGroups.find((g) => g.id === 'id-a')?.name).toBe('team-c');
     expect(mockKeys.map((k) => k.allowedGroups)).toEqual([

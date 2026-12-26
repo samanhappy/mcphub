@@ -14,11 +14,13 @@ MCPHub reads the following environment variables at startup. The authoritative l
 | `MCPHUB_REPLICA_MODE` | `false` | Opt in to [multi-replica deployment](/configuration/replicas). Requires PostgreSQL, persistent shared keys, and `DB_SYNCHRONIZE=false`. |
 | `MCPHUB_NODE_ID` | hostname | Node identity in replica diagnostics, response headers, logs and metrics. |
 | `DB_SYNCHRONIZE` | `true` | Set to `false` on serving replicas; run `pnpm db:setup` separately with this set to `true`. |
+| `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS` | `false` | Store the client secrets and tokens issued by the built-in OAuth server as SHA-256 hashes only, and convert existing records at startup. Set to `true` [after every instance is upgraded](/configuration/replicas#hash-oauth-credentials-after-an-upgrade). |
 | `BASE_PATH` | `''` | Mount-point prefix when MCPHub is served under a sub-path (e.g. `/mcphub`). |
 | `SMART_ROUTING_PATH` | `$smart` | Smart Routing path segment, e.g. `my_smart` for `/mcp/my_smart`. Use 1–64 ASCII letters, digits, hyphens or underscores. Restart required. The legacy `$smart` endpoint remains available. Server/group names and group IDs must not conflict with this value. |
 | `DEFAULT_REQUEST_TIMEOUT` | `60000` | Default request timeout (ms) for upstream MCP server requests when a server does not set `options.timeout`. |
 | `INIT_TIMEOUT` | `300000` | Initial timeout (ms) used when starting upstream MCP servers. |
 | `STARTUP_CONNECT_CONCURRENCY` | `0` | How many upstream servers may connect at once during startup. `0` (or unset) connects them all in parallel. On deployments with many `stdio` servers, a bound keeps them from competing for CPU, network and disk hard enough to exhaust `INIT_TIMEOUT`. Time spent queueing does not count against a server's timeout. |
+| `MCPHUB_SERVER_LOG_LIMIT` | `100` | How many log entries the hub keeps per upstream server, in addition to the shared 1000-entry buffer, for `GET /api/logs?server=<name>`. A busy server cannot push another server's entries out of its history. All servers together keep at most 20,000 entries; beyond that, the longest histories give up their oldest entries first. A server's history is dropped when the server is removed. `0` keeps no per-server history; the filter then searches the shared buffer. |
 | `READONLY` | `false` | Reject mutating dashboard API requests. `GET` and `${basePath}/api/tools/*` remain allowed. |
 | `DISABLE_WEB` | `false` | Skip serving the bundled dashboard. The API and MCP transport routes still run. |
 | `TRUST_PROXY` | auto | Express `trust proxy` setting. Accepts `true`, `false`, a hop count (`1`, `2`, …), or names like `loopback,linklocal,uniquelocal`. `true` trusts one hop (same as `1`), not every proxy. Defaults to `1` inside Docker/Kubernetes, `false` otherwise. |
@@ -42,6 +44,7 @@ The configured segment is reserved for Smart Routing. Startup rejects existing s
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | random (`admin123` in `pnpm dev`) | Password seeded for the bootstrap `admin` user when no users exist yet. If unset, `pnpm dev` uses `admin123`; other starts generate a 24-character random password and print it to the logs. |
+| `MCPHUB_ADMIN_MCP` | unset | `true` or `false` overrides `systemConfig.adminMcp.enabled`, which turns the [admin MCP endpoint](/features/admin-mcp) at `/mcp-admin` on or off. Ignored in hosted mode, where the endpoint is never served. |
 | `JWT_SECRET` | random per-process | Secret used to sign JWTs issued by `/api/auth/login`. See the warning below — this **must** be set explicitly in any non-development deployment. |
 
 <Warning>
@@ -119,6 +122,24 @@ Forward auth trusts a JWT issued to users by an upstream gateway and verifies it
 | `FORWARD_AUTH_EMAIL_CLAIM` | Claim used for the email of newly created users. Defaults to `email`. |
 | `FORWARD_AUTH_AUTO_CREATE` | Create a non-admin local user for a new identity. Defaults to `true`. |
 
+### JWT bearer grant (enterprise-managed authorization)
+
+The JWT bearer grant exchanges identity assertions (ID-JAG) from trusted issuers for access tokens. See [Authentication → Enterprise-managed authorization](/features/authentication) for the behavior. Values resolve in this order: `OAUTH_JWT_BEARER_*` environment variables, then `systemConfig.oauthServer.jwtBearer` from the settings file, then built-in defaults. The dashboard never changes these settings. They are read per request, so no restart is needed. Any invalid value disables the grant and is logged once.
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_JWT_BEARER_ENABLED` | Enable the grant. Defaults to `false`. Requires the OAuth authorization server. |
+| `OAUTH_JWT_BEARER_ISSUERS` | JSON array of trusted issuers, each with `issuer`, `allowedClientIds`, `userMapping` (`{"by":"email","emailDomains":[...]}`) and optional `requiredAmr` and `maxAuthAgeSeconds`. Required when enabled. |
+| `OAUTH_JWT_BEARER_ALLOWED_RESOURCES` | Resource URLs a token may be bound to, as a comma-separated list or JSON array. An entry ending in `/*` allows every route below it. Defaults to `<public URL>/mcp`. |
+| `OAUTH_JWT_BEARER_ACCESS_TOKEN_LIFETIME` | Access token lifetime in seconds, at most `86400`. Defaults to `3600`. No refresh token is issued. |
+| `OAUTH_JWT_BEARER_ALGORITHMS` | Accepted asymmetric algorithms. Defaults to `ES256,RS256`. `HS*` and `none` are never accepted. |
+
+### Client ID Metadata Documents
+
+| Variable | Description |
+| --- | --- |
+| `OAUTH_CLIENT_ID_METADATA_ENABLED` | Accept https URLs as `client_id` and read the client from its metadata document (CIMD). Overrides `systemConfig.oauthServer.clientIdMetadata.enabled`. Defaults to `false`. Clients such as AI assistants use CIMD instead of dynamic registration; it also lets them use the JWT bearer grant when their document lists it. |
+
 ## Storage
 
 MCPHub picks file or database storage at boot:
@@ -144,7 +165,7 @@ useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
 | `DB_HEALTH_CHECK_QUERY_TIMEOUT` | `5000` | Timeout (ms) for the `SELECT 1` health probe. |
 
 <Note>
-  **`DB_POOL_SIZE` is a per-pool limit.** MCPHub opens one pool for TypeORM and, when Better Auth is enabled, a second one for Better Auth, each sized to `DB_POOL_SIZE`. When both are in use, budget roughly **2 × `DB_POOL_SIZE`** PostgreSQL connections per replica (for example `DB_POOL_SIZE=20` → about 40), plus headroom for other clients and ops tooling against the same database.
+  **`DB_POOL_SIZE` is a per-pool limit.** MCPHub opens one pool for TypeORM and, when Better Auth is enabled, a second one for Better Auth, each sized to `DB_POOL_SIZE`. When both are in use, budget roughly **2 × `DB_POOL_SIZE`** PostgreSQL connections per replica (for example `DB_POOL_SIZE=20` → about 40), plus up to `2` additional connections on demand for the dedicated local sign-in audit pool (so `2 × DB_POOL_SIZE + 2` with Better Auth or `DB_POOL_SIZE + 2` without), plus headroom for other clients and ops tooling against the same database.
 
   This is the combined *configured* pool capacity, not a strict process-wide cap. During an automatic reconnection, the old pool is torn down with `DB_DESTROY_TIMEOUT`; if teardown or initialization times out, connections from the retired pool may remain until its in-flight operations settle while the replacement pool is already open.
 </Note>
@@ -157,6 +178,7 @@ These variables configure the optional [file staging](/features/file-staging) st
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `MCPHUB_DATA_DIR` | `data` under the working directory | Base directory for writable runtime data: Skills (`skills/`), MCPB uploads (`uploads/mcpb/`) and the staging defaults. Put it on persistent storage. MCPB upload saves `${__dirname}` as absolute paths in each stdio server's `args` and `env` (for example `/app/data/uploads/mcpb/...`), so changing this directory alone can leave existing MCPB servers pointing at a missing entry script. Before switching, move the existing directory to the new location, then either update the saved `args` and `env` paths to the new root or keep the original in-container path available through a mount or symlink. After restarting, verify the servers reconnect. |
 | `MCPHUB_STAGING_ROOT` | `data/uploads/staging` under the working directory | Root for staged content, with one subdirectory per user. Put it on persistent local storage. |
 | `MCPHUB_STAGING_STATE_DIR` | `data/staging-state` under the working directory | File-mode reference ledger (`refs.json`) and the single-writer process lock (used in both storage modes). Database mode keeps refs and tokens in PostgreSQL instead. |
 | `STAGING_DOWNLOAD_RATE_LIMIT_WINDOW_MS` | `60000` | Rate-limit window (ms) for the one-time download route. |
@@ -211,15 +233,6 @@ Smart Routing performs vector search over upstream tools to surface only the few
 
   `Smart Routing → Enabled` and `DB URL` follow the same order but are reflected directly by the UI instead of a warning — the toggle mirrors the env var, and the URL field renders a `${DB_URL}` placeholder.
 </Note>
-
-## MCPRouter (optional upstream catalog)
-
-| Variable | Description |
-| --- | --- |
-| `MCPROUTER_API_KEY` | API key for the MCPRouter cloud catalog. |
-| `MCPROUTER_API_BASE` | Override the API base URL (default `https://api.mcprouter.to/v1`). |
-| `MCPROUTER_REFERER` | Optional `Referer` header sent on MCPRouter requests. |
-| `MCPROUTER_TITLE` | Optional `Title` header sent on MCPRouter requests. |
 
 ## Tool call guard (optional)
 

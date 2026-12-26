@@ -1,6 +1,12 @@
 import { IOAuthClient } from '../types/index.js';
 import { BaseDao } from './base/BaseDao.js';
 import { JsonFileBaseDao } from './base/JsonFileBaseDao.js';
+import {
+  hashOAuthCredential,
+  isConfidentialOAuthClient,
+  oauthClientSecretMatches,
+  toStoredOAuthCredential,
+} from '../utils/oauthCredentialHash.js';
 
 /**
  * OAuth Client DAO interface with OAuth client-specific operations
@@ -20,6 +26,12 @@ export interface OAuthClientDao extends BaseDao<IOAuthClient, string> {
    * Validate client credentials
    */
   validateCredentials(clientId: string, clientSecret?: string): Promise<boolean>;
+
+  /**
+   * Replace any raw client secrets still stored with their SHA-256 hashes.
+   * Returns the number of clients migrated.
+   */
+  hashLegacySecrets(): Promise<number>;
 }
 
 /**
@@ -46,11 +58,20 @@ export class OAuthClientDaoImpl extends JsonFileBaseDao implements OAuthClientDa
   }
 
   protected updateEntity(existing: IOAuthClient, updates: Partial<IOAuthClient>): IOAuthClient {
-    return {
+    const { clientId: _clientId, clientSecret, ...rest } = updates;
+    const updated: IOAuthClient = {
       ...existing,
-      ...updates,
+      ...rest,
       clientId: existing.clientId, // clientId should not be updated
     };
+    if (clientSecret) {
+      const stored = toStoredOAuthCredential(clientSecret);
+      delete updated.clientSecret;
+      delete updated.clientSecretHash;
+      if (stored.value) updated.clientSecret = stored.value;
+      if (stored.hash) updated.clientSecretHash = stored.hash;
+    }
+    return updated;
   }
 
   async findAll(): Promise<IOAuthClient[]> {
@@ -79,15 +100,23 @@ export class OAuthClientDaoImpl extends JsonFileBaseDao implements OAuthClientDa
       throw new Error(`OAuth client ${data.clientId} already exists`);
     }
 
-    const newClient: IOAuthClient = {
-      ...data,
+    const { clientSecret, clientSecretHash, ...rest } = data;
+    const stored = toStoredOAuthCredential(clientSecret, clientSecretHash);
+    const storedClient: IOAuthClient = {
+      ...rest,
+      ...(stored.value ? { clientSecret: stored.value } : {}),
+      ...(stored.hash ? { clientSecretHash: stored.hash } : {}),
       owner: data.owner || 'admin',
     };
 
-    clients.push(newClient);
+    clients.push(storedClient);
     await this.saveAll(clients);
 
-    return newClient;
+    // Return plaintext clientSecret once to the caller so creation responses can show it once.
+    return {
+      ...storedClient,
+      ...(clientSecret ? { clientSecret } : {}),
+    };
   }
 
   async update(clientId: string, updates: Partial<IOAuthClient>): Promise<IOAuthClient | null> {
@@ -136,11 +165,27 @@ export class OAuthClientDaoImpl extends JsonFileBaseDao implements OAuthClientDa
     }
 
     // If client has no secret (public client), accept if no secret provided
-    if (!client.clientSecret) {
+    if (!isConfidentialOAuthClient(client)) {
       return !clientSecret;
     }
 
-    // If client has a secret, it must match
-    return client.clientSecret === clientSecret;
+    // If client has a secret, it must match in constant time
+    return Boolean(clientSecret && oauthClientSecretMatches(client, clientSecret));
+  }
+
+  async hashLegacySecrets(): Promise<number> {
+    const clients = await this.getAll();
+    let count = 0;
+    for (const client of clients) {
+      if (client.clientSecret) {
+        client.clientSecretHash = hashOAuthCredential(client.clientSecret);
+        delete client.clientSecret;
+        count++;
+      }
+    }
+    if (count > 0) {
+      await this.saveAll(clients);
+    }
+    return count;
   }
 }

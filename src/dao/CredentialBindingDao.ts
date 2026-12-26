@@ -5,6 +5,8 @@ import { getSettingsPath } from '../config/index.js';
 import type { StoredCredentialBinding } from '../types/index.js';
 
 export interface CredentialBindingDao {
+  // File storage has no transaction spanning the server and credential files.
+  suspendForUpdate?(serverName: string): () => void;
   hasBindings(): Promise<boolean>;
   get(serverName: string, username: string): Promise<StoredCredentialBinding | null>;
   /**
@@ -75,6 +77,20 @@ export class CredentialBindingDaoImpl implements CredentialBindingDao {
     if (current?.encryptedValues !== expected) return false;
     this.write([...bindings.filter((row) => row !== current), binding]);
     return true;
+  }
+
+  suspendForUpdate(serverName: string): () => void {
+    const all = this.readAll();
+    const saved = all.filter((row) => row.serverName === serverName);
+    if (!saved.length) return () => {};
+    this.write(all.filter((row) => row.serverName !== serverName));
+    return () => {
+      // Restore ciphertext only, without overwriting changes to other servers.
+      const current = this.readAll();
+      if (current.some((row) => row.serverName === serverName))
+        throw new Error('Credential bindings changed during server update');
+      this.write([...current, ...saved]);
+    };
   }
 
   async delete(filter: { serverName?: string; username?: string }): Promise<void> {

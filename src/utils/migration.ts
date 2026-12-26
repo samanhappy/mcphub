@@ -2,7 +2,14 @@ import {
   normalizeServerConfigForPersistence,
   readStoredMetadataUrl,
   readStoredServerTags,
+  readStoredToolsTags,
 } from './serverConfigPersistence.js';
+import {
+  decryptServerOAuth,
+  encryptServerOAuth,
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+} from './serverSecretEncryption.js';
 import { isReplicaMode } from './replicaMode.js';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -15,6 +22,7 @@ import { initializeDatabase } from '../db/connection.js';
 import { setDaoFactory } from '../dao/DaoFactory.js';
 import { DatabaseDaoFactory } from '../dao/DatabaseDaoFactory.js';
 import { UserRepository } from '../db/repositories/UserRepository.js';
+import { UserGroupRepository } from '../db/repositories/UserGroupRepository.js';
 import { ServerRepository } from '../db/repositories/ServerRepository.js';
 import { GroupRepository } from '../db/repositories/GroupRepository.js';
 import { SystemConfigRepository } from '../db/repositories/SystemConfigRepository.js';
@@ -26,6 +34,9 @@ import { BuiltinPromptRepository } from '../db/repositories/BuiltinPromptReposit
 import { BuiltinResourceRepository } from '../db/repositories/BuiltinResourceRepository.js';
 import { PasskeyDaoImpl } from '../dao/PasskeyDao.js';
 import { PasskeyDaoDbImpl } from '../dao/PasskeyDaoDbImpl.js';
+import { ExternalIdentityDaoImpl } from '../dao/ExternalIdentityDao.js';
+import { ExternalIdentityDaoDbImpl } from '../dao/ExternalIdentityDaoDbImpl.js';
+import { isAuditTableAvailable } from '../services/auditService.js';
 import { logger } from './logger.js';
 
 /**
@@ -78,6 +89,29 @@ function scrubSourceFileSecrets(): void {
 }
 
 /**
+ * Copies the file-mode JWT bearer identity links of the given users into the
+ * database. Throws on any read or write failure, and on a conflicting link: an
+ * existing row is accepted only when it pins the same issuer and subject to the
+ * same user (an earlier, interrupted run), and is never replaced.
+ */
+async function migrateExternalIdentityLinks(usernames: string[]): Promise<void> {
+  const sourceLinks = new ExternalIdentityDaoImpl();
+  const targetLinks = new ExternalIdentityDaoDbImpl();
+  for (const username of usernames) {
+    for (const link of await sourceLinks.findByUsername(username)) {
+      if (await targetLinks.create(link)) {
+        logger.log(`  - Migrated an external identity link for user: ${username}`);
+        continue;
+      }
+      const existing = await targetLinks.findByIssuerSubject(link.issuer, link.subjectHash);
+      if (existing?.username !== link.username) {
+        throw new Error(`Could not migrate the external identity link for user: ${username}`);
+      }
+    }
+  }
+}
+
+/**
  * Migrate from file-based configuration to database
  */
 export async function migrateToDatabase(seedServersAndGroups = true): Promise<boolean> {
@@ -109,14 +143,30 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     const bearerKeyRepo = new BearerKeyRepository();
     const builtinPromptRepo = new BuiltinPromptRepository();
     const builtinResourceRepo = new BuiltinResourceRepository();
+    const userGroupRepo = new UserGroupRepository();
+
+    // Users that do not exist in the database yet; they and their identity links
+    // are migrated, an existing account keeps only its own data.
+    const usersToCreate: NonNullable<typeof settings.users> = [];
+    for (const user of settings.users ?? []) {
+      if (!(await userRepo.exists(user.username))) usersToCreate.push(user);
+    }
+
+    // Migrate the pinned JWT bearer identity links before the users they belong
+    // to. Without them the next exchange would re-link by email, so a different
+    // subject could claim an account that was already pinned. Any failure aborts
+    // the migration while the database still has no users, so the next start
+    // runs it again instead of skipping it. Links reference users by name only.
+    if (usersToCreate.length > 0) {
+      await migrateExternalIdentityLinks(usersToCreate.map((user) => user.username));
+    }
 
     // Migrate users
     const createdUsernames = new Set<string>();
     if (settings.users && settings.users.length > 0) {
       logger.log(`Migrating ${settings.users.length} users...`);
       for (const user of settings.users) {
-        const exists = await userRepo.exists(user.username);
-        if (!exists) {
+        if (usersToCreate.includes(user)) {
           await userRepo.create({
             username: user.username,
             password: user.password,
@@ -133,6 +183,57 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
         } else {
           logger.log(`  - User already exists: ${user.username}`);
         }
+      }
+    }
+
+    // Migrate first-class user groups and memberships
+    const migratedGroupIdByOldId = new Map<string, string>();
+    if (settings.userGroups && settings.userGroups.length > 0) {
+      logger.log(`Migrating ${settings.userGroups.length} user groups...`);
+      for (const group of settings.userGroups) {
+        const name = typeof group.name === 'string' ? group.name.trim() : '';
+        if (!name) continue;
+        // Startup sync creates declared groups in its own transaction. Seed only those that
+        // exported membership rows point at by ID, so a failed sync leaves none behind.
+        if (
+          !seedServersAndGroups &&
+          !settings.userGroupMemberships?.some((membership) => membership.groupId === group.id)
+        )
+          continue;
+        const existingByName = await userGroupRepo.findByName(name);
+        if (existingByName) {
+          migratedGroupIdByOldId.set(group.id, existingByName.id);
+        } else {
+          const created = await userGroupRepo.create({
+            id: group.id,
+            name,
+            description: group.description ?? null,
+          });
+          migratedGroupIdByOldId.set(group.id, created.id);
+        }
+      }
+    }
+    if (settings.userGroupMemberships && settings.userGroupMemberships.length > 0) {
+      const groupedByGroupAndSource = new Map<string, { groupId: string; source: string; usernames: string[]; grantedBy?: string }>();
+      for (const membership of settings.userGroupMemberships) {
+        const resolvedGroupId = migratedGroupIdByOldId.get(membership.groupId) ?? membership.groupId;
+        const key = `${resolvedGroupId}\0${membership.source}`;
+        const bucket = groupedByGroupAndSource.get(key) ?? {
+          groupId: resolvedGroupId,
+          source: membership.source,
+          usernames: [],
+          grantedBy: membership.grantedBy,
+        };
+        bucket.usernames.push(membership.username);
+        groupedByGroupAndSource.set(key, bucket);
+      }
+      for (const bucket of groupedByGroupAndSource.values()) {
+        await userGroupRepo.setMembershipsForGroupBySource(
+          bucket.groupId,
+          bucket.source,
+          bucket.usernames,
+          bucket.grantedBy,
+        );
       }
     }
 
@@ -165,6 +266,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           const normalized = normalizeServerConfigForPersistence({
             ...config,
             tags: readStoredServerTags(name, config.tags),
+            tools: readStoredToolsTags(name, config.tools),
             repositoryUrl:
               config.repositoryUrl === undefined
                 ? undefined
@@ -191,8 +293,11 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             command: config.command,
             requiresStdioOwnerGrant: config.requiresStdioOwnerGrant === true,
             args: config.args,
-            env: config.env,
-            headers: config.headers,
+            env: encryptServerSecretRecord('env', decryptServerSecretRecord('env', config.env)),
+            headers: encryptServerSecretRecord(
+              'headers',
+              decryptServerSecretRecord('headers', config.headers),
+            ),
             enabled: config.enabled !== undefined ? config.enabled : true,
             owner: config.owner,
             visibility: config.visibility ?? 'private',
@@ -206,9 +311,11 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             prompts: config.prompts,
             resources: config.resources,
             options: Object.keys(options).length > 0 ? options : config.options,
-            oauth: config.oauth,
+            oauth: encryptServerOAuth(decryptServerOAuth(config.oauth)),
             openapi: config.openapi,
+            graphql: config.graphql,
             passthroughHeaders: config.passthroughHeaders,
+            proxySkills: config.proxySkills,
             perSessionClient: config.perSessionClient,
             credentialTemplate: config.credentialTemplate,
             visibleValues: normalized.visibleValues,
@@ -231,6 +338,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: group.description,
             instructions: group.instructions,
             skillsDelivery: group.skillsDelivery,
+            pluginName: group.pluginName,
             servers: Array.isArray(group.servers) ? group.servers : [],
             owner: group.owner,
             visibility: group.visibility,
@@ -250,14 +358,14 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       const systemConfig = {
         dashboardName: settings.systemConfig.dashboardName,
         normalizeToolNames: settings.systemConfig.normalizeToolNames,
-        toolPolicies: settings.systemConfig.toolPolicies,
+        // With settings sync, syncSettingsToDatabase validates and writes toolPolicies
+        ...(seedServersAndGroups ? { toolPolicies: settings.systemConfig.toolPolicies } : {}),
         network: settings.systemConfig.network || {},
         // the legacy bearerAuthKey is migrated to a hashed bearer key below
         routing: { ...settings.systemConfig.routing, bearerAuthKey: '' },
         install: settings.systemConfig.install || {},
         smartRouting: settings.systemConfig.smartRouting || {},
         toolResultCompression: settings.systemConfig.toolResultCompression || {},
-        mcpRouter: settings.systemConfig.mcpRouter || {},
         nameSeparator: settings.systemConfig.nameSeparator,
         oauth: settings.systemConfig.oauth || {},
         oauthServer: settings.systemConfig.oauthServer || {},
@@ -266,6 +374,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
         discovery: settings.systemConfig.discovery || {},
         activityLog: settings.systemConfig.activityLog || {},
         fileStaging: settings.systemConfig.fileStaging,
+        adminMcp: settings.systemConfig.adminMcp,
       };
       await systemConfigRepo.update(systemConfig);
       logger.log('  - System configuration updated');
@@ -283,7 +392,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           ...(key.tokenHash
             ? { tokenHash: key.tokenHash, tokenPrefix: key.tokenPrefix }
             : { token: key.token }),
-          enabled: key.enabled,
+          enabled: key.enabled === true,
           kind: key.kind ?? 'system',
           owner: key.owner,
           accessType: key.accessType,
@@ -349,6 +458,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           await oauthClientRepo.create({
             clientId: client.clientId,
             clientSecret: client.clientSecret,
+            clientSecretHash: client.clientSecretHash,
             name: client.name,
             redirectUris: client.redirectUris,
             grants: client.grants,
@@ -367,12 +477,20 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     // Migrate OAuth tokens
     if (settings.oauthTokens && settings.oauthTokens.length > 0) {
       logger.log(`Migrating ${settings.oauthTokens.length} OAuth tokens...`);
+      const existingTokens = await oauthTokenRepo.findAll();
+      const existingHashes = new Set(
+        existingTokens.map((t) => t.accessTokenHash).filter((h): h is string => Boolean(h)),
+      );
       for (const token of settings.oauthTokens) {
-        const exists = await oauthTokenRepo.exists(token.accessToken);
+        const exists = token.accessToken
+          ? await oauthTokenRepo.exists(token.accessToken)
+          : Boolean(token.accessTokenHash && existingHashes.has(token.accessTokenHash));
         if (!exists) {
-          await oauthTokenRepo.create({
+          const created = await oauthTokenRepo.create({
             accessToken: token.accessToken,
+            accessTokenHash: token.accessTokenHash,
             refreshToken: token.refreshToken,
+            refreshTokenHash: token.refreshTokenHash,
             accessTokenExpiresAt: new Date(token.accessTokenExpiresAt),
             refreshTokenExpiresAt: token.refreshTokenExpiresAt
               ? new Date(token.refreshTokenExpiresAt)
@@ -384,9 +502,10 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             sessionVersion: token.sessionVersion,
             approvalId: token.approvalId,
           });
+          if (created.accessTokenHash) existingHashes.add(created.accessTokenHash);
           logger.log(`  - Created OAuth token for client: ${token.clientId}`);
         } else {
-          logger.log(`  - OAuth token already exists: ${token.accessToken.substring(0, 8)}...`);
+          logger.log(`  - OAuth token already exists for client: ${token.clientId}`);
         }
       }
     }
@@ -551,6 +670,9 @@ export async function initializeDatabaseMode(): Promise<boolean> {
     }
 
     await syncSettingsToDatabase();
+    if (typeof isAuditTableAvailable === 'function') {
+      await isAuditTableAvailable();
+    }
 
     logger.log('✅ Database mode initialized successfully');
     return true;

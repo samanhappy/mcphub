@@ -40,8 +40,15 @@ export const getServerConfigPermissionError = (
   if (config.oauth?.allowInsecureTokenEndpoint === true) {
     return 'server.httpOAuthRequiresAdmin';
   }
-  if (config.passthroughHeaders?.length || config.openapi?.passthroughHeaders?.length) {
+  if (
+    config.passthroughHeaders?.length ||
+    config.openapi?.passthroughHeaders?.length ||
+    config.graphql?.passthroughHeaders?.length
+  ) {
     return 'server.passthroughHeadersRequiresAdmin';
+  }
+  if (config.graphql?.schemaPath || config.graphql?.operations?.some((op) => op.path)) {
+    return 'server.graphqlLocalFilesRequireAdmin';
   }
   if (config.staging?.shared === true) {
     return 'server.stagingSharedRequiresAdmin';
@@ -51,7 +58,7 @@ export const getServerConfigPermissionError = (
     Boolean(config.staging) ||
     config.command ||
     (Array.isArray(config.args) && config.args.length > 0) ||
-    (!config.url && !config.openapi?.url && !config.openapi?.schema)
+    (!config.url && !config.openapi?.url && !config.openapi?.schema && !config.graphql)
   ) {
     if (allowStdioInstall) return null;
     return 'server.localExecutionRequiresAdmin';

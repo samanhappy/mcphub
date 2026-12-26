@@ -9,6 +9,7 @@ import { builtinKinds, useBuiltinCatalog } from '@/hooks/useBuiltinCatalog';
 import { useGroupData } from '@/hooks/useGroupData';
 import { useServerData } from '@/hooks/useServerData';
 import GroupForm, { type GroupFormSection } from '@/components/GroupForm';
+import { conflictingPluginNames, marketplacePluginName } from '../../../src/utils/marketplaceBase';
 import GroupCard from '@/components/GroupCard';
 import GroupImportForm from '@/components/GroupImportForm';
 import TemplateExportForm from '@/components/TemplateExportForm';
@@ -30,6 +31,7 @@ const GroupsPage: React.FC = () => {
     deleteGroup,
     triggerRefresh,
   } = useGroupData({ refreshOnMount: true });
+  const conflicts = conflictingPluginNames(groups);
   const { allServers } = useServerData({ refreshOnMount: true });
   const { groupCosts } = useCostData(JSON.stringify([groups, serverCostRevision(allServers)]));
 
@@ -81,7 +83,7 @@ const GroupsPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.groups.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{groups.length}</span> {t('nav.groups').toLowerCase()}
+            <span className="hub-num">{groups.length}</span> {t('common.countGroup', { count: groups.length })}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -158,6 +160,9 @@ const GroupsPage: React.FC = () => {
             <GroupCard
               key={group.id}
               group={group}
+              pluginName={
+                conflicts.has(marketplacePluginName(group)) ? '' : marketplacePluginName(group)
+              }
               servers={allServers}
               onEdit={(group, section) => setGroupForm({ group, section })}
               onDelete={handleDeleteGroup}

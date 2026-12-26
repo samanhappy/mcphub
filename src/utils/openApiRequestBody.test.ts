@@ -40,6 +40,30 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(selection?.contentType).toBe('application/json');
     });
 
+    test('accepts +json types only when no other supported type is declared', () => {
+      const requestBody = {
+        content: {
+          'application/json-patch+json': { schema: { type: 'array' } },
+          'application/Merge-Patch+json; charset=utf-8': { schema: { type: 'object' } },
+          'multipart/form-data': { schema: { type: 'object' } },
+        },
+      } as OpenAPIV3.RequestBodyObject;
+
+      expect(selectRequestBodyContent(requestBody)?.contentType).toBe('multipart/form-data');
+
+      delete requestBody.content['multipart/form-data'];
+      expect(selectRequestBodyContent(requestBody)).toEqual({
+        contentType: 'application/json',
+        jsonContentType: 'application/Merge-Patch+json; charset=utf-8',
+        mediaType: { schema: { type: 'object' } },
+      });
+
+      delete requestBody.content['application/Merge-Patch+json; charset=utf-8'];
+      expect(selectRequestBodyContent(requestBody)?.jsonContentType).toBe(
+        'application/json-patch+json',
+      );
+    });
+
     test('returns null when nothing is supported', () => {
       expect(selectRequestBodyContent(undefined)).toBeNull();
       expect(selectRequestBodyContent({} as OpenAPIV3.RequestBodyObject)).toBeNull();
@@ -118,6 +142,34 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(parts.map((p) => p.value)).toEqual(['a', 'b']);
 
       expect(() => buildMultipartParts({ file: '!!' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'abcde' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'YWJj=' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'YWJj==' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'YQ=' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'ab+c-d==' }, schema)).toThrow(/'file'.*base64/i);
+    });
+
+    test('decodes valid standard and URL-safe base64 values', () => {
+      const bytes = Buffer.from([0x3c, 0x3f, 0x3e, 0xff]);
+      const standard = bytes.toString('base64');
+      const urlSafe = bytes.toString('base64url');
+      expect(standard).toContain('+');
+      expect(urlSafe).toContain('-');
+
+      expect(buildMultipartParts({ file: standard }, schema)[0].value).toEqual(bytes);
+      expect(buildMultipartParts({ file: urlSafe }, schema)[0].value).toEqual(bytes);
+    });
+
+    test('ignores inherited prototype properties when checking schema properties', () => {
+      const inheritedSchema = {
+        type: 'object',
+        properties: Object.create({
+          file: { type: 'string', format: 'binary' },
+        }),
+      };
+
+      const parts = buildMultipartParts({ file: 'hello' }, inheritedSchema);
+      expect(parts).toEqual([{ name: 'file', value: 'hello' }]);
     });
 
     test('requires an object body', () => {
@@ -128,13 +180,18 @@ describe('openApiRequestBody utils (#1078)', () => {
   describe('serializeMultipartBody', () => {
     test('frames parts between the boundaries and sanitizes header tokens', () => {
       const parts: MultipartPart[] = [
-        { name: 'file', value: Buffer.from('x'), filename: 'a"b\nc.png', contentType: 'image/png' },
+        {
+          name: 'file\\',
+          value: Buffer.from('x'),
+          filename: 'a"b\nc\\d.png\\',
+          contentType: 'image/png',
+        },
         { name: 'comment', value: 'hello' },
       ];
 
       const body = serializeMultipartBody(parts, 'BOUNDARY').toString('utf8');
       expect(body.startsWith('--BOUNDARY\r\n')).toBe(true);
-      expect(body).toContain('name="file"; filename="a_b_c.png"');
+      expect(body).toContain('name="file_"; filename="a_b_c_d.png_"');
       expect(body).toContain('Content-Type: image/png');
       expect(body).toContain('\r\n\r\nhello\r\n');
       expect(body.trimEnd().endsWith('--BOUNDARY--')).toBe(true);

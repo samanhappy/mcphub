@@ -1,17 +1,26 @@
 import type { Tool } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import { withServerLogContext } from '../utils/serverLogContext.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import * as vectorSearchService from './vectorSearchService.js';
 
 export interface ServerSyncOptions {
   reportProgress?: boolean;
   partial?: boolean;
+  /** With `partial` and no tools, refresh only the server embedding row. */
+  serverMetadataOnly?: boolean;
   /**
    * Keep this sync queued across routine generation bumps (e.g., personal-
    * credential partial syncs that a global full resync cannot rediscover).
    * Defaults to `true` when `partial` is `true`.
    */
   preserveAcrossGeneration?: boolean;
+  /**
+   * Pre-filter runtime tool names from the batch (e.g., personal-credential
+   * servers whose global `serverInfo.tools` is empty), used only by
+   * `prepareTools` and never forwarded to `executor.saveServerTools`.
+   */
+  knownRuntimeToolNames?: readonly string[];
 }
 
 export interface BumpGenerationOptions {
@@ -23,7 +32,11 @@ export interface BumpGenerationOptions {
   clearAll?: boolean;
 }
 
-export type PrepareToolsFn = (serverName: string, tools: Tool[]) => Promise<Tool[]>;
+export type PrepareToolsFn = (
+  serverName: string,
+  tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
+) => Promise<Tool[]>;
 
 export interface RequestFullResyncOptions {
   /**
@@ -71,6 +84,7 @@ interface ServerSyncJob extends BaseJob {
   tools: Tool[];
   options: ServerSyncOptions;
   preserveAcrossGeneration: boolean;
+  knownRuntimeToolNames?: string[];
   prepareTools?: PrepareToolsFn;
 }
 
@@ -147,6 +161,16 @@ const mergeToolByName = (existing: Tool[], incoming: Tool[]): Tool[] => {
     byName.set(tool.name, tool);
   }
   return [...byName.values()];
+};
+
+const mergeRuntimeToolNames = (
+  existing?: readonly string[],
+  incoming?: readonly string[],
+): string[] | undefined => {
+  if (!existing?.length && !incoming?.length) {
+    return undefined;
+  }
+  return [...new Set([...(existing ?? []), ...(incoming ?? [])])];
 };
 
 const resolveWaiters = (waiters: JobWaiter[]): void => {
@@ -286,12 +310,16 @@ export class EmbeddingSyncScheduler {
     const { promise, waiter } = createDeferred();
     const isPartial = options?.partial === true;
     const preserveAcrossGeneration = options?.preserveAcrossGeneration ?? isPartial;
+    const incomingRuntimeNames = mergeRuntimeToolNames(options?.knownRuntimeToolNames);
     const saveOptions: ServerSyncOptions = {};
     if (options?.reportProgress !== undefined) {
       saveOptions.reportProgress = options.reportProgress;
     }
     if (options?.partial !== undefined) {
       saveOptions.partial = options.partial;
+    }
+    if (options?.serverMetadataOnly) {
+      saveOptions.serverMetadataOnly = true;
     }
 
     // Scan backwards from the tail for this server, stopping at any barrier
@@ -321,6 +349,7 @@ export class EmbeddingSyncScheduler {
           };
           candidate.preserveAcrossGeneration =
             candidate.preserveAcrossGeneration || preserveAcrossGeneration;
+          candidate.knownRuntimeToolNames = incomingRuntimeNames;
           candidate.prepareTools = prepareTools ?? candidate.prepareTools;
           candidate.generation = this.generation;
           candidate.waiters.push(waiter);
@@ -339,9 +368,18 @@ export class EmbeddingSyncScheduler {
 
         if (isPartial && candidate.options.partial !== true) {
           // A full server sync is already pending; coalesce this partial update into it.
+          if (candidate.knownRuntimeToolNames || incomingRuntimeNames) {
+            candidate.knownRuntimeToolNames = mergeRuntimeToolNames(
+              candidate.knownRuntimeToolNames ?? candidate.tools.map((tool) => tool.name),
+              incomingRuntimeNames ?? tools.map((tool) => tool.name),
+            );
+          }
           candidate.tools = mergeToolByName(candidate.tools, tools);
           if (saveOptions.reportProgress) {
             candidate.options.reportProgress = true;
+          }
+          if (saveOptions.serverMetadataOnly) {
+            candidate.options.serverMetadataOnly = true;
           }
           candidate.preserveAcrossGeneration =
             candidate.preserveAcrossGeneration || preserveAcrossGeneration;
@@ -361,6 +399,12 @@ export class EmbeddingSyncScheduler {
 
         if (isPartial && candidate.options.partial === true) {
           // Coalesce back-to-back partial syncs for the same server.
+          if (candidate.knownRuntimeToolNames || incomingRuntimeNames) {
+            candidate.knownRuntimeToolNames = mergeRuntimeToolNames(
+              candidate.knownRuntimeToolNames ?? candidate.tools.map((tool) => tool.name),
+              incomingRuntimeNames ?? tools.map((tool) => tool.name),
+            );
+          }
           candidate.tools = mergeToolByName(candidate.tools, tools);
           if (saveOptions.reportProgress) {
             candidate.options.reportProgress = true;
@@ -403,6 +447,7 @@ export class EmbeddingSyncScheduler {
 
     const inheritedWaiters: JobWaiter[] = [];
     let mergedTools: Tool[] = [...tools];
+    let jobRuntimeNames: string[] | undefined = incomingRuntimeNames;
 
     if (!isPartial) {
       // A full server sync supersedes any pending single-tool or partial server
@@ -436,6 +481,8 @@ export class EmbeddingSyncScheduler {
       // this server after the latest barrier into this partial sync in causal
       // order so newer snapshots always overwrite older ones.
       const priorTools: Tool[] = [];
+      let priorRuntimeNames: string[] | undefined;
+      let hasKnownRuntimeNames = incomingRuntimeNames !== undefined;
       let inheritedReportProgress = saveOptions.reportProgress === true;
       const nextQueue: SchedulerJob[] = [];
       for (let i = 0; i < this.queue.length; i++) {
@@ -451,8 +498,18 @@ export class EmbeddingSyncScheduler {
             priorTools.push(candidate.tool);
           } else {
             priorTools.push(...candidate.tools);
+            if (candidate.knownRuntimeToolNames) {
+              hasKnownRuntimeNames = true;
+              priorRuntimeNames = mergeRuntimeToolNames(
+                priorRuntimeNames,
+                candidate.knownRuntimeToolNames,
+              );
+            }
             if (candidate.options.reportProgress) {
               inheritedReportProgress = true;
+            }
+            if (candidate.options.serverMetadataOnly) {
+              saveOptions.serverMetadataOnly = true;
             }
           }
           logger.log('[EmbeddingScheduler] merge', {
@@ -473,6 +530,15 @@ export class EmbeddingSyncScheduler {
       if (priorTools.length > 0) {
         mergedTools = mergeToolByName(priorTools, tools);
       }
+      if (hasKnownRuntimeNames) {
+        jobRuntimeNames = mergeRuntimeToolNames(
+          mergeRuntimeToolNames(
+            priorRuntimeNames,
+            priorTools.map((tool) => tool.name),
+          ),
+          incomingRuntimeNames ?? tools.map((tool) => tool.name),
+        );
+      }
       if (inheritedReportProgress) {
         saveOptions.reportProgress = true;
       }
@@ -487,6 +553,7 @@ export class EmbeddingSyncScheduler {
       tools: mergedTools,
       options: saveOptions,
       preserveAcrossGeneration,
+      ...(jobRuntimeNames ? { knownRuntimeToolNames: jobRuntimeNames } : {}),
       prepareTools,
       generation: this.generation,
       waiters: inheritedWaiters,
@@ -523,6 +590,11 @@ export class EmbeddingSyncScheduler {
       if (candidate.type === 'server-cleanup' || candidate.type === 'tool-removal') break;
 
       if (candidate.type === 'server-sync') {
+        if (candidate.knownRuntimeToolNames) {
+          candidate.knownRuntimeToolNames = mergeRuntimeToolNames(candidate.knownRuntimeToolNames, [
+            tool.name,
+          ]);
+        }
         candidate.tools = mergeToolByName(candidate.tools, [tool]);
         candidate.generation = this.generation;
         candidate.waiters.push(waiter);
@@ -808,63 +880,11 @@ export class EmbeddingSyncScheduler {
     try {
       while (this.queue.length > 0) {
         const job = this.queue.shift()!;
-
-        // Skip stale non-cleanup jobs whose generation was superseded while waiting.
-        if (
-          job.type !== 'server-cleanup' &&
-          job.type !== 'tool-removal' &&
-          job.type !== 'index-clear' &&
-          job.generation < this.generation
-        ) {
-          logger.log('[EmbeddingScheduler] superseded', {
-            event: 'superseded',
-            jobId: job.id,
-            type: job.type,
-            ...('serverName' in job ? { serverName: job.serverName } : {}),
-            reason: 'stale-generation',
-            jobGeneration: job.generation,
-            generation: this.generation,
-          });
-          resolveWaiters(job.waiters);
-          continue;
-        }
-
-        this.activeJob = job;
-        const startedAt = Date.now();
-        logger.log('[EmbeddingScheduler] start', {
-          event: 'start',
-          jobId: job.id,
-          type: job.type,
-          ...('serverName' in job ? { serverName: job.serverName } : {}),
-          ...(job.type === 'full-resync' ? { reason: job.reason } : {}),
-          generation: job.generation,
-        });
-
-        try {
-          await this.executeJob(job);
-          logger.log('[EmbeddingScheduler] finish', {
-            event: 'finish',
-            jobId: job.id,
-            type: job.type,
-            ...('serverName' in job ? { serverName: job.serverName } : {}),
-            generation: job.generation,
-            durationMs: Date.now() - startedAt,
-          });
-          resolveWaiters(job.waiters);
-        } catch (error) {
-          logger.warn('[EMBED_SYNC_ERROR] [EmbeddingScheduler] fail', {
-            event: 'fail',
-            jobId: job.id,
-            type: job.type,
-            ...('serverName' in job ? { serverName: job.serverName } : {}),
-            generation: job.generation,
-            durationMs: Date.now() - startedAt,
-            error: summarizeErrorForLogging(error),
-          });
-          rejectWaiters(job.waiters, error);
-        } finally {
-          this.activeJob = null;
-        }
+        // Each job runs for its own server, not for whichever caller happened
+        // to schedule this drain.
+        await withServerLogContext('serverName' in job ? job.serverName : undefined, () =>
+          this.runJob(job),
+        );
       }
     } finally {
       this.draining = false;
@@ -880,13 +900,77 @@ export class EmbeddingSyncScheduler {
     }
   }
 
+  private async runJob(job: SchedulerJob): Promise<void> {
+    // Skip stale non-cleanup jobs whose generation was superseded while waiting.
+    if (
+      job.type !== 'server-cleanup' &&
+      job.type !== 'tool-removal' &&
+      job.type !== 'index-clear' &&
+      job.generation < this.generation
+    ) {
+      logger.log('[EmbeddingScheduler] superseded', {
+        event: 'superseded',
+        jobId: job.id,
+        type: job.type,
+        ...('serverName' in job ? { serverName: job.serverName } : {}),
+        reason: 'stale-generation',
+        jobGeneration: job.generation,
+        generation: this.generation,
+      });
+      resolveWaiters(job.waiters);
+      return;
+    }
+
+    this.activeJob = job;
+    const startedAt = Date.now();
+    logger.log('[EmbeddingScheduler] start', {
+      event: 'start',
+      jobId: job.id,
+      type: job.type,
+      ...('serverName' in job ? { serverName: job.serverName } : {}),
+      ...(job.type === 'full-resync' ? { reason: job.reason } : {}),
+      generation: job.generation,
+    });
+
+    try {
+      await this.executeJob(job);
+      logger.log('[EmbeddingScheduler] finish', {
+        event: 'finish',
+        jobId: job.id,
+        type: job.type,
+        ...('serverName' in job ? { serverName: job.serverName } : {}),
+        generation: job.generation,
+        durationMs: Date.now() - startedAt,
+      });
+      resolveWaiters(job.waiters);
+    } catch (error) {
+      logger.warn('[EMBED_SYNC_ERROR] [EmbeddingScheduler] fail', {
+        event: 'fail',
+        jobId: job.id,
+        type: job.type,
+        ...('serverName' in job ? { serverName: job.serverName } : {}),
+        generation: job.generation,
+        durationMs: Date.now() - startedAt,
+        error: summarizeErrorForLogging(error),
+      });
+      rejectWaiters(job.waiters, error);
+    } finally {
+      this.activeJob = null;
+    }
+  }
+
   private async executeJob(job: SchedulerJob): Promise<void> {
     switch (job.type) {
       case 'server-sync': {
         const preparedTools = job.prepareTools
-          ? await job.prepareTools(job.serverName, job.tools)
+          ? job.knownRuntimeToolNames
+            ? await job.prepareTools(job.serverName, job.tools, job.knownRuntimeToolNames)
+            : await job.prepareTools(job.serverName, job.tools)
           : job.tools;
-        if (preparedTools.length === 0) {
+        if (
+          preparedTools.length === 0 &&
+          !(job.options.partial && job.options.serverMetadataOnly)
+        ) {
           if (job.options.partial) {
             return;
           }

@@ -515,12 +515,15 @@ Progressive Disclosure is an optimization feature that reduces token usage when 
 
     Use `names` (default) to keep the legacy compact list.
 
-    The list names the servers `search_tools` actually searches: enabled servers that are
-    connected or start on demand. An on-demand server stays listed while it is not connected,
-    whether it shut down after idle or failed to start, since `call_tool` starts it; any other
-    server that failed to connect is left out until it reconnects. Upstream instructions only
-    arrive on connect, so in `full` mode a server that has not connected yet shows its
-    configured description, or just its name.
+    The list names the healthy servers `search_tools` searches: enabled servers that are
+    connected, or start on demand and are asleep. An on-demand server that shut down after idle
+    stays listed, since `call_tool` starts it. An on-demand server whose last start failed is
+    left out until a later start succeeds; `search_tools` still searches it and `call_tool`
+    still retries the start. Any other server that failed to connect is neither listed nor
+    searched until it reconnects. With Code Mode enabled, `execute_code` and
+    `execute_code_read` show the same list, and the available tags line in each of these
+    descriptions covers only the listed servers. Upstream instructions only arrive on connect, so in `full` mode a server that has
+    not connected yet shows its configured description, or just its name.
   </Accordion>
 
   <Accordion title="Embedding Task Prefixes">
@@ -543,6 +546,15 @@ Progressive Disclosure is an optimization feature that reduces token usage when 
     **Search Results** below; each hit reports its `score`). A prefix also counts toward the
     embedding token limit (`EMBEDDING_MAX_TOKENS` or the model default): it is kept and the
     tool text is truncated that many tokens earlier.
+  </Accordion>
+
+  <Accordion title="Tag and Server Filtering">
+    `search_tools` (and Code Mode's `tools.search`) supports hard metadata pre-filtering via optional `tags?: string[]` and `servers?: string[]` arguments:
+
+    - **Two-level tag model (`server.tags ∪ tool.tags`)**: Tags configured on a server automatically apply to all of its tools during discovery. Individual tools can also define tool-own tags via the dashboard tool card or `PUT /api/servers/:serverName/tools/:toolName/tags` to slice mixed-domain servers (without propagating upward to the server or sibling tools).
+    - **OR semantics for `tags`, AND with `servers`**: Passing `tags: ["sales", "finance"]` matches any visible tool whose effective tags contain at least one requested tag (case-insensitive, whitespace-normalized; `[]` is treated as unfiltered). Passing `servers` narrows to those server names (supporting `$smart/{group}` exposed aliases); when both are supplied, they intersect.
+    - **Zero-leakage discovery & strict scoping**: When visible tags exist, `search_tools` (and `execute_code`) appends `Available tags: ...` to its description and `SMART_ROUTING_SERVER_DESCRIPTION_MODE=full` annotates servers with `[tags: ...]`. Both tag discovery and filtering run after RBAC, group membership, disabled-tool filtering, and `toolPolicy`. Unmatched tags or servers return empty results with `unmatchedTags` / `unmatchedServers` and `availableTags` guidance instead of silently falling back across domains.
+    - **Incremental embeddings without reconnects**: Server tags are included in the server embedding row and tool-own tags are included in that tool's embedding text (`partial` single-tool update), without reconnecting upstream servers or re-embedding unaffected tools.
   </Accordion>
 
   <Accordion title="Search Results: Scores, Threshold and Schema Budget">

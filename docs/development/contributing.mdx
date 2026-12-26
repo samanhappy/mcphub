@@ -128,7 +128,11 @@ Help improve our documentation:
 - **Create tutorials and examples**
 - **Translate documentation**
 
+When adding, updating, renaming, or removing a public page, keep the English and Chinese versions in sync in the same PR. Update both languages in `docs/docs.json` as needed. Run `pnpm docs:validate` to check page and navigation coverage and compile MDX. Passing a file path (for example, `pnpm docs:validate docs/development/contributing.mdx`) checks only that file's syntax.
+
 ## Development Guidelines
+
+For schema changes, follow the [database compatibility and column retirement policy](https://github.com/samanhappy/mcphub/blob/main/docs/agents/architecture.md#database-compatibility-and-column-retirement). Include the supported upgrade and rollback versions and test results in your PR.
 
 ### Code Style
 

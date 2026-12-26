@@ -5,9 +5,16 @@ import { ServerConfig } from '../types/index.js';
 import {
   readStoredMetadataUrl,
   readStoredServerTags,
+  readStoredToolsTags,
   unpackStartOnDemandOptions,
   mirrorStartOnDemandIntoOptions,
 } from '../utils/serverConfigPersistence.js';
+import {
+  decryptServerOAuth,
+  encryptServerOAuth,
+  decryptServerSecretRecord,
+  encryptServerSecretRecord,
+} from '../utils/serverSecretEncryption.js';
 
 /**
  * Database-backed implementation of ServerDao
@@ -79,6 +86,12 @@ export class ServerDaoDbImpl implements ServerDao {
     return server ? this.mapToServerConfig(server) : null;
   }
 
+  // Replica CAS must compare the original ciphertext from the same read as the grant.
+  async findWithOAuthSnapshot(name: string) {
+    const row = await this.repository.findByName(name);
+    return row ? { server: this.mapToServerConfig(row), storedOAuth: structuredClone(row.oauth) } : null;
+  }
+
   async create(entity: ServerConfigWithName): Promise<ServerConfigWithName> {
     // Mirror startOnDemand/idleTimeoutMs into `options` here (rather than only
     // relying on callers to have already run normalizeServerConfigForPersistence)
@@ -103,8 +116,8 @@ export class ServerDaoDbImpl implements ServerDao {
       command: entity.command,
       requiresStdioOwnerGrant: entity.requiresStdioOwnerGrant === true,
       args: entity.args,
-      env: entity.env,
-      headers: entity.headers,
+      env: encryptServerSecretRecord('env', entity.env),
+      headers: encryptServerSecretRecord('headers', entity.headers),
       visibleValues: entity.visibleValues ?? undefined,
       enabled: entity.enabled !== undefined ? entity.enabled : true,
       owner: entity.owner,
@@ -119,10 +132,12 @@ export class ServerDaoDbImpl implements ServerDao {
       prompts: entity.prompts,
       resources: entity.resources,
       options,
-      oauth: entity.oauth,
+      oauth: encryptServerOAuth(entity.oauth),
       proxy: entity.proxy,
       openapi: entity.openapi,
+      graphql: entity.graphql,
       passthroughHeaders: entity.passthroughHeaders,
+      proxySkills: entity.proxySkills,
       perSessionClient: entity.perSessionClient,
       credentialTemplate: entity.credentialTemplate,
     });
@@ -163,8 +178,18 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('command');
     assign('requiresStdioOwnerGrant');
     assignNullable('args');
-    assignNullable('env');
-    assignNullable('headers');
+    if (hasOwn('env')) {
+      updateData.env =
+        entity.env === undefined || entity.env === null
+          ? null
+          : encryptServerSecretRecord('env', entity.env);
+    }
+    if (hasOwn('headers')) {
+      updateData.headers =
+        entity.headers === undefined || entity.headers === null
+          ? null
+          : encryptServerSecretRecord('headers', entity.headers);
+    }
     assignNullable('visibleValues');
     assign('enabled');
     assignNullable('owner');
@@ -180,10 +205,12 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('staging');
     assignNullable('prompts');
     assignNullable('resources');
-    assignNullable('oauth');
+    if (hasOwn('oauth')) updateData.oauth = encryptServerOAuth(entity.oauth) ?? null;
     assignNullable('proxy');
     assignNullable('openapi');
+    assignNullable('graphql');
     assignNullable('passthroughHeaders');
+    assignNullable('proxySkills');
     assignNullable('perSessionClient');
     assignNullable('credentialTemplate');
 
@@ -221,9 +248,16 @@ export class ServerDaoDbImpl implements ServerDao {
         const current = await this.repository.findByName(name);
         if (
           current?.settingsSyncHash &&
-          authorizationFields.some(
-            (key) => hasOwn(key) && !isDeepStrictEqual(current[key] ?? null, entity[key] ?? null),
-          )
+          authorizationFields.some((key) => {
+            if (!hasOwn(key)) return false;
+            const currentValue =
+              key === 'env'
+                ? (decryptServerSecretRecord('env', current.env) ?? null)
+                : key === 'oauth'
+                  ? (decryptServerOAuth(current.oauth) ?? null)
+                  : (current[key] ?? null);
+            return !isDeepStrictEqual(currentValue, entity[key] ?? null);
+          })
         ) {
           // Keep a marker so the next sync cannot mistake this for first adoption.
           updateData.settingsSyncHash = 'invalidated';
@@ -330,8 +364,10 @@ export class ServerDaoDbImpl implements ServerDao {
     oauth?: Record<string, any>;
     proxy?: Record<string, any>;
     openapi?: Record<string, any>;
+    graphql?: Record<string, any>;
     passthroughHeaders?: string[];
     protocolNegotiation?: ServerConfig['protocolNegotiation'];
+    proxySkills?: boolean;
     perSessionClient?: boolean;
     credentialTemplate?: ServerConfig['credentialTemplate'];
   }): ServerConfigWithName {
@@ -348,7 +384,7 @@ export class ServerDaoDbImpl implements ServerDao {
     return {
       id: server.id,
       name: server.name,
-      type: server.type as 'stdio' | 'sse' | 'streamable-http' | 'openapi' | undefined,
+      type: server.type as 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined,
       description: server.description,
       tags: readStoredServerTags(server.name, server.tags),
       repositoryUrl: readStoredMetadataUrl(server.name, 'repositoryUrl', server.repositoryUrl),
@@ -361,8 +397,8 @@ export class ServerDaoDbImpl implements ServerDao {
       command: server.command,
       ...(server.requiresStdioOwnerGrant === true ? { requiresStdioOwnerGrant: true } : {}),
       args: server.args,
-      env: server.env,
-      headers: server.headers,
+      env: decryptServerSecretRecord('env', server.env),
+      headers: decryptServerSecretRecord('headers', server.headers),
       visibleValues: server.visibleValues,
       enabled: server.enabled,
       owner: server.owner,
@@ -372,15 +408,17 @@ export class ServerDaoDbImpl implements ServerDao {
       enableKeepAlive: server.enableKeepAlive,
       keepAliveInterval: server.keepAliveInterval,
       protocolNegotiation: server.protocolNegotiation ?? undefined,
-      tools: server.tools,
+      tools: readStoredToolsTags(server.name, server.tools),
       staging: server.staging,
       prompts: server.prompts,
       resources: server.resources,
       options,
-      oauth: server.oauth,
+      oauth: decryptServerOAuth(server.oauth),
       proxy: server.proxy,
       openapi: server.openapi,
+      graphql: server.graphql,
       passthroughHeaders: server.passthroughHeaders,
+      proxySkills: server.proxySkills ?? undefined,
       perSessionClient: server.perSessionClient,
       credentialTemplate: server.credentialTemplate,
       startOnDemand,

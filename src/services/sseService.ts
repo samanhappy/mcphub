@@ -1,5 +1,7 @@
+import { findRouteGroup, isGroupRouteId } from '../utils/routeGroup.js';
 import { Request, Response } from 'express';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
@@ -9,17 +11,22 @@ import {
 } from '@modelcontextprotocol/node';
 import { SSEServerTransport } from '@modelcontextprotocol/server-legacy/sse';
 import {
+  SERVER_INFO_META_KEY,
+  SUBSCRIPTION_ID_META_KEY,
   Transport,
   createMcpHandler,
   isInitializeRequest,
   isLegacyRequest,
 } from '@modelcontextprotocol/server';
+import { z } from 'zod';
 import {
   deleteMcpServer,
   getMcpServer,
+  subscribeResourceForClient,
   withKeyAllowedServers,
   withPersonalKeyServers,
 } from './mcpService.js';
+import type { ResourceSubscriptionHandle } from './mcpResourceSubscriptions.js';
 import { listVisiblePersonalKeyServers } from './personalKeyServerScope.js';
 import { mcpEventBus } from './mcpEventBus.js';
 import config from '../config/index.js';
@@ -27,14 +34,13 @@ import { JWT_SECRET } from '../config/jwt.js';
 import { safeCompare } from '../utils/safeCompare.js';
 import {
   getBearerKeyDao,
-  getGroupDao,
   getOAuthTokenDao,
   getServerDao,
   getSystemConfigDao,
   getUserDao,
 } from '../dao/index.js';
 import { UserContextService } from './userContextService.js';
-import { RequestContextService } from './requestContextService.js';
+import { RequestContextService, type RequestContext } from './requestContextService.js';
 import { IUser, IGroup, BearerKey, BearerKeyKind } from '../types/index.js';
 import type { SystemConfig } from '../types/index.js';
 import { isOAuthServerEnabled } from './oauthServerService.js';
@@ -48,6 +54,7 @@ import {
   getBearerTokenFromHeaders,
   getForwardAuthTokenFromHeaders,
   parseBearerAuthorization,
+  resolveBearerAuthHeaderName,
 } from '../utils/bearerAuth.js';
 import {
   HostedAuthUnavailableError,
@@ -56,6 +63,7 @@ import {
 } from './hostedAuthService.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
 import { isHostedModeEnabled } from './hostedMode.js';
+import type { McpEventsPrincipal, McpEventsRequestAuthorization } from './mcpEventsService.js';
 import { authenticateForwardAuthToken } from './forwardAuthService.js';
 import { authenticateInboundIdentity } from './inboundIdentity.js';
 import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
@@ -113,6 +121,363 @@ type RehydratableWebStandardTransport = {
 const sessionCreationLocks: { [sessionId: string]: Promise<NodeStreamableHTTPServerTransport> } =
   {};
 
+const MAX_MODERN_RESOURCE_SUBSCRIPTIONS = 1024;
+const MODERN_SSE_KEEP_ALIVE_MS = 15_000;
+
+const modernSubscriptionFilterSchema = z.object({
+  toolsListChanged: z.boolean().optional(),
+  promptsListChanged: z.boolean().optional(),
+  resourcesListChanged: z.boolean().optional(),
+  resourceSubscriptions: z.array(z.string()).optional(),
+});
+
+interface ActiveModernResourceStream {
+  scopeKey: string;
+  subscriptionId: string | number;
+  teardown: (graceful: boolean) => void;
+}
+
+interface ModernResourceStreamBucket {
+  streams: Set<ActiveModernResourceStream>;
+  /** True once two+ concurrent streams shared this (scopeKey, subscriptionId). */
+  ambiguous: boolean;
+}
+
+const activeModernResourceStreams = new Set<ActiveModernResourceStream>();
+const activeModernResourceStreamsByKey = new Map<string, ModernResourceStreamBucket>();
+// Propagates Node HTTP/socket disconnect signals into serveModernResourceSubscription
+// without modifying the SDK's toNodeHandler adapter signature.
+const modernRequestDisconnectSignal = new AsyncLocalStorage<AbortSignal>();
+
+const createCombinedAbortSignal = (
+  primary: AbortSignal,
+  secondary?: AbortSignal,
+): { signal: AbortSignal; cleanup: () => void } => {
+  if (!secondary || secondary === primary) {
+    return { signal: primary, cleanup: () => undefined };
+  }
+  // Avoid AbortSignal.any(), which retains registry entries on Node 22/24.
+  const controller = new AbortController();
+  const onAbort = (event: Event) => {
+    cleanup();
+    const target = event.target as AbortSignal | null;
+    controller.abort(target?.reason);
+  };
+  const cleanup = () => {
+    primary.removeEventListener('abort', onAbort);
+    secondary.removeEventListener('abort', onAbort);
+  };
+  if (primary.aborted) {
+    controller.abort(primary.reason);
+  } else if (secondary.aborted) {
+    controller.abort(secondary.reason);
+  } else {
+    primary.addEventListener('abort', onAbort, { once: true });
+    secondary.addEventListener('abort', onAbort, { once: true });
+  }
+  return { signal: controller.signal, cleanup };
+};
+
+const getModernStreamKey = (scopeKey: string, subscriptionId: string | number): string =>
+  `${scopeKey}\0${String(subscriptionId)}`;
+
+const cancelModernResourceSubscription = (
+  scopeKey: string,
+  requestId: unknown,
+): void => {
+  if (typeof requestId !== 'string' && typeof requestId !== 'number') return;
+  const bucket = activeModernResourceStreamsByKey.get(getModernStreamKey(scopeKey, requestId));
+  // Multiple independent stateless clients sharing the same bearer key can reuse
+  // the same JSON-RPC listen id (e.g. "listen:0"). Once two streams collide on
+  // the same key, a delayed notifications/cancelled from the first client can
+  // arrive after its HTTP disconnect already removed it from the bucket—never
+  // cancel the surviving sibling by id; rely on HTTP stream abort instead.
+  if (bucket && !bucket.ambiguous && bucket.streams.size === 1) {
+    const [only] = bucket.streams;
+    only.teardown(false);
+  }
+};
+
+const serveModernResourceSubscription = async (
+  message: { id: string | number; method: string; params?: { notifications?: unknown } },
+  requestSignal: AbortSignal,
+  disconnectSignal?: AbortSignal,
+): Promise<globalThis.Response | undefined> => {
+  const { signal, cleanup: cleanupCombinedSignal } = createCombinedAbortSignal(
+    requestSignal,
+    disconnectSignal,
+  );
+  const parsed = modernSubscriptionFilterSchema.safeParse(message.params?.notifications);
+  if (!parsed.success) {
+    cleanupCombinedSignal();
+    // Let the SDK handler return the standard -32602 error response.
+    return undefined;
+  }
+  const filter = parsed.data;
+  if (!filter.resourceSubscriptions || filter.resourceSubscriptions.length === 0) {
+    cleanupCombinedSignal();
+    return undefined;
+  }
+
+  const subscriptionId = message.id;
+  if (activeModernResourceStreams.size >= MAX_MODERN_RESOURCE_SUBSCRIPTIONS) {
+    cleanupCombinedSignal();
+    return globalThis.Response.json(
+      {
+        jsonrpc: '2.0',
+        error: { code: -32603, message: 'Subscription limit reached' },
+        id: subscriptionId,
+      },
+      { status: 200 },
+    );
+  }
+
+  const requestContext = RequestContextService.getInstance().getRequestContext();
+  const group = requestContext?.group;
+  const scopeKey = `${requestContext?.clientStateScope ?? ''}\0${group ?? ''}`;
+  const server = await getMcpServer(undefined, group);
+  const capabilities = server.getCapabilities();
+  const serverInfo = {
+    name: (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
+      ?.name ?? config.mcpHubName,
+    version:
+      (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
+        ?.version ?? config.mcpHubVersion,
+  };
+  await server.close().catch(() => undefined);
+
+  const honoredListChanged = {
+    ...(filter.toolsListChanged === true && capabilities?.tools?.listChanged === true
+      ? { toolsListChanged: true }
+      : {}),
+    ...(filter.promptsListChanged === true && capabilities?.prompts?.listChanged === true
+      ? { promptsListChanged: true }
+      : {}),
+    ...(filter.resourcesListChanged === true && capabilities?.resources?.listChanged === true
+      ? { resourcesListChanged: true }
+      : {}),
+  };
+  const hasListChanged = Object.keys(honoredListChanged).length > 0;
+
+  const encoder = new TextEncoder();
+  const uniqueUris = [...new Set(filter.resourceSubscriptions)];
+  const activeHandles = new Map<string, ResourceSubscriptionHandle>();
+  const pendingFrames: string[] = [];
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let ackSent = false;
+  let closed = false;
+  let unsubscribeBus: (() => void) | undefined;
+  let keepAliveTimer: NodeJS.Timeout | undefined;
+  let abortCleanup: (() => void) | undefined;
+  let streamEntry: ActiveModernResourceStream | undefined;
+
+  const formatNotificationFrame = (method: string, params?: Record<string, unknown>): string =>
+    `event: message\ndata: ${JSON.stringify({
+      jsonrpc: '2.0',
+      method,
+      params: {
+        ...params,
+        _meta: {
+          ...(params?._meta && typeof params._meta === 'object' ? params._meta : {}),
+          [SUBSCRIPTION_ID_META_KEY]: subscriptionId,
+        },
+      },
+    })}\n\n`;
+
+  const writeFrame = (frame: string): void => {
+    if (closed || !controller) return;
+    try {
+      controller.enqueue(encoder.encode(frame));
+    } catch (error) {
+      logger.warn('[MCP 2026] Failed to enqueue subscription SSE frame:', error);
+    }
+  };
+
+  const teardown = (graceful: boolean): void => {
+    if (closed) return;
+    if (graceful && ackSent) {
+      writeFrame(
+        `event: message\ndata: ${JSON.stringify({
+          jsonrpc: '2.0',
+          id: subscriptionId,
+          result: {
+            resultType: 'complete',
+            _meta: {
+              [SUBSCRIPTION_ID_META_KEY]: subscriptionId,
+              [SERVER_INFO_META_KEY]: serverInfo,
+            },
+          },
+        })}\n\n`,
+      );
+    }
+    closed = true;
+    try {
+      unsubscribeBus?.();
+    } catch {
+      // Ignore bus cleanup errors on teardown.
+    }
+    unsubscribeBus = undefined;
+    if (keepAliveTimer !== undefined) {
+      clearInterval(keepAliveTimer);
+      keepAliveTimer = undefined;
+    }
+    abortCleanup?.();
+    abortCleanup = undefined;
+    if (streamEntry) {
+      activeModernResourceStreams.delete(streamEntry);
+      const key = getModernStreamKey(streamEntry.scopeKey, streamEntry.subscriptionId);
+      const bucket = activeModernResourceStreamsByKey.get(key);
+      if (bucket) {
+        bucket.streams.delete(streamEntry);
+        if (bucket.streams.size === 0) {
+          activeModernResourceStreamsByKey.delete(key);
+        }
+      }
+      streamEntry = undefined;
+    }
+    const handles = [...activeHandles.values()];
+    activeHandles.clear();
+    for (const handle of handles) {
+      void handle.unsubscribe().catch(() => undefined);
+    }
+    try {
+      controller?.close();
+    } catch {
+      // Stream may already be closed by the client.
+    }
+  };
+
+  const streamKey = getModernStreamKey(scopeKey, subscriptionId);
+  streamEntry = { scopeKey, subscriptionId, teardown };
+  activeModernResourceStreams.add(streamEntry);
+  let bucket = activeModernResourceStreamsByKey.get(streamKey);
+  if (!bucket) {
+    bucket = { streams: new Set(), ambiguous: false };
+    activeModernResourceStreamsByKey.set(streamKey, bucket);
+  }
+  bucket.streams.add(streamEntry);
+  if (bucket.streams.size > 1) {
+    bucket.ambiguous = true;
+  }
+
+  if (signal.aborted) {
+    teardown(false);
+    return new globalThis.Response(null, { status: 499 });
+  }
+  const onAbort = () => teardown(false);
+  signal.addEventListener('abort', onAbort, { once: true });
+  abortCleanup = () => {
+    signal.removeEventListener('abort', onAbort);
+    cleanupCombinedSignal();
+  };
+
+  if (capabilities?.resources?.subscribe === true) {
+    for (const uri of uniqueUris) {
+      if (closed || signal.aborted) break;
+      try {
+        const handle = await subscribeResourceForClient({
+          uri,
+          extra: {
+            group: group ?? '',
+            requestInfo: requestContext,
+          },
+          sessionId: `modern:${randomUUID()}`,
+          protocol: 'modern',
+          downstreamSubscriptionId: subscriptionId,
+          signal,
+          deliver: (event) => {
+            if (closed) return;
+            const frame = formatNotificationFrame('notifications/resources/updated', {
+              uri: event.downstreamUri,
+              ...(event.meta ? { _meta: event.meta } : {}),
+            });
+            if (!ackSent) {
+              pendingFrames.push(frame);
+            } else {
+              writeFrame(frame);
+            }
+          },
+          onRevoked: () => {
+            activeHandles.delete(uri);
+            if (ackSent && !hasListChanged && activeHandles.size === 0) {
+              teardown(true);
+            }
+          },
+        });
+        if (closed || signal.aborted) {
+          await handle.unsubscribe().catch(() => undefined);
+          break;
+        }
+        activeHandles.set(uri, handle);
+      } catch {
+        // Unauthorized, missing, or unsupported URIs are omitted from the ack per spec.
+      }
+    }
+  }
+
+  if (closed || signal.aborted) {
+    teardown(false);
+    return new globalThis.Response(null, { status: 499 });
+  }
+
+  const readable = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
+      const honoredUris = [...activeHandles.keys()];
+      const honored: Record<string, unknown> = {
+        ...honoredListChanged,
+        ...(honoredUris.length > 0 ? { resourceSubscriptions: honoredUris } : {}),
+      };
+      writeFrame(
+        formatNotificationFrame('notifications/subscriptions/acknowledged', {
+          notifications: honored,
+        }),
+      );
+      ackSent = true;
+      for (const frame of pendingFrames.splice(0)) {
+        writeFrame(frame);
+      }
+      if (Object.keys(honored).length === 0) {
+        teardown(true);
+        return;
+      }
+      if (hasListChanged) {
+        unsubscribeBus = mcpEventBus.subscribe((event) => {
+          if (closed) return;
+          if (event.kind === 'tools_list_changed' && honoredListChanged.toolsListChanged) {
+            writeFrame(formatNotificationFrame('notifications/tools/list_changed'));
+          } else if (
+            event.kind === 'prompts_list_changed' &&
+            honoredListChanged.promptsListChanged
+          ) {
+            writeFrame(formatNotificationFrame('notifications/prompts/list_changed'));
+          } else if (
+            event.kind === 'resources_list_changed' &&
+            honoredListChanged.resourcesListChanged
+          ) {
+            writeFrame(formatNotificationFrame('notifications/resources/list_changed'));
+          }
+        });
+      }
+      keepAliveTimer = setInterval(() => writeFrame(': keepalive\n\n'), MODERN_SSE_KEEP_ALIVE_MS);
+      keepAliveTimer.unref?.();
+    },
+    cancel() {
+      teardown(false);
+    },
+  });
+
+  return new globalThis.Response(readable, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+};
+
 let modernMcpHandler: ReturnType<typeof createMcpHandler> | undefined;
 let modernMcpNodeHandler: ReturnType<typeof toNodeHandler> | undefined;
 
@@ -134,16 +499,54 @@ const getModernMcpNodeHandler = (): ReturnType<typeof toNodeHandler> => {
       },
     },
   );
-  modernMcpNodeHandler = toNodeHandler(modernMcpHandler, {
-    onerror: (error) => {
-      logger.error('[MCP 2026] Node adapter error:', error);
+  const { fetch } = modernMcpHandler;
+  modernMcpNodeHandler = toNodeHandler(
+    {
+      fetch: async (request, options) => {
+        const body = options?.parsedBody as
+          | {
+              id?: string | number;
+              method?: string;
+              params?: { requestId?: unknown; notifications?: unknown };
+            }
+          | undefined;
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          if (body.method === 'notifications/cancelled') {
+            const requestContext = RequestContextService.getInstance().getRequestContext();
+            const scopeKey = `${requestContext?.clientStateScope ?? ''}\0${requestContext?.group ?? ''}`;
+            cancelModernResourceSubscription(scopeKey, body.params?.requestId);
+          } else if (body.method === 'subscriptions/listen' && body.id !== undefined) {
+            const response = await serveModernResourceSubscription(
+              { id: body.id, method: body.method, params: body.params },
+              request.signal,
+              modernRequestDisconnectSignal.getStore(),
+            );
+            if (response) {
+              return response;
+            }
+          }
+        }
+        const response = await fetch(request, options);
+        const events = RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
+        return events?.headerMismatch && response.status === 200
+          ? new globalThis.Response(response.body, { status: 400, headers: response.headers })
+          : response;
+      },
     },
-  });
+    {
+      onerror: (error) => {
+        logger.error('[MCP 2026] Node adapter error:', error);
+      },
+    },
+  );
 
   return modernMcpNodeHandler;
 };
 
 export const closeModernMcpHandler = async (): Promise<void> => {
+  for (const stream of [...activeModernResourceStreams]) {
+    stream.teardown(true);
+  }
   if (modernMcpHandler) {
     await modernMcpHandler.close();
   }
@@ -176,6 +579,33 @@ const cleanupSessionState = (sessionId: string): void => {
   delete transports[sessionId];
   deleteMcpServer(sessionId);
 };
+
+const HTTP_SESSION_IDLE_MS = 60 * 60 * 1000;
+const httpActivity = new WeakMap<Transport, { active: number; idleSince: number }>();
+
+// The SDK can return before the response stream ends. Count concurrent responses
+// until Node closes them, including standalone GET streams and aborted requests.
+const trackHttpResponse = (transport: Transport, res: Response): void => {
+  if (!(transport instanceof NodeStreamableHTTPServerTransport)) return;
+  const activity = httpActivity.get(transport) ?? { active: 0, idleSince: Date.now() };
+  httpActivity.set(transport, activity);
+  if (res.destroyed) return;
+  activity.active++;
+  res.once('close', () => {
+    if (--activity.active === 0) activity.idleSince = Date.now();
+  });
+};
+
+export const sweepIdleHttpSessions = (now = Date.now()): void => {
+  for (const [id, session] of Object.entries(transports)) {
+    const activity = httpActivity.get(session.transport);
+    if (activity && activity.active === 0 && now - activity.idleSince >= HTTP_SESSION_IDLE_MS) {
+      cleanupSessionState(id);
+    }
+  }
+};
+
+setInterval(sweepIdleHttpSessions, 60_000).unref();
 
 const sendSessionNotFoundJsonRpc = (res: Response): void => {
   res.status(404).json({
@@ -231,14 +661,6 @@ type BearerAuthResult =
       valid: false;
       reason: 'missing' | 'invalid' | 'forbidden' | 'unavailable';
     };
-
-/**
- * Check if a string is a valid UUID v4 format
- */
-const isValidUUID = (str: string): boolean => {
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(str);
-};
 
 const resolveMcpRouteKind = (group?: string): AuthorizationRouteKind | undefined => {
   if (!group) {
@@ -297,13 +719,6 @@ const resolveExpectedResourceForRequest = (
   return sessionResourceUri || getPublicResourceUrl(req, systemConfig);
 };
 
-const resolveGroupRouteReference = async (reference: string) => {
-  const groupDao = getGroupDao();
-  const byName = await groupDao.findByName(reference);
-  if (byName || !isValidUUID(reference)) return byName;
-  return groupDao.findById(reference);
-};
-
 const groupRouteReferencesMatch = async (
   requestedGroup?: string,
   sessionGroup?: string,
@@ -314,8 +729,8 @@ const groupRouteReferencesMatch = async (
   if (!normalizedRequestedGroup || !normalizedSessionGroup) return false;
 
   const [requested, session] = await Promise.all([
-    resolveGroupRouteReference(normalizedRequestedGroup),
-    resolveGroupRouteReference(normalizedSessionGroup),
+    findRouteGroup(normalizedRequestedGroup),
+    findRouteGroup(normalizedSessionGroup),
   ]);
   return Boolean(requested && session && requested.id === session.id);
 };
@@ -334,11 +749,8 @@ const resolveExcludedServerNames = async (key: BearerKey): Promise<string[]> => 
   const excludedGroups = key.excludedGroups ?? [];
   if (excludedGroups.length === 0) return [...excluded];
 
-  const groupDao = getGroupDao();
   for (const reference of excludedGroups) {
-    const group =
-      (await groupDao.findByName(reference)) ||
-      (isValidUUID(reference) ? await groupDao.findById(reference) : null);
+    const group = await findBearerScopeGroup(reference);
     for (const name of getGroupServerNames(group?.servers)) {
       excluded.add(name);
     }
@@ -346,10 +758,7 @@ const resolveExcludedServerNames = async (key: BearerKey): Promise<string[]> => 
   return [...excluded];
 };
 
-export const findBearerScopeGroup = async (name: string): Promise<IGroup | null> => {
-  const dao = getGroupDao();
-  return (await dao.findByName(name)) ?? (isValidUUID(name) ? await dao.findById(name) : null);
-};
+export const findBearerScopeGroup = findRouteGroup;
 
 const isSmartRoutingRoute = (groupParam?: string): boolean =>
   groupParam === '$smart' || Boolean(groupParam?.startsWith('$smart/'));
@@ -448,13 +857,14 @@ const isBearerKeyAllowedForRequest = async (
         return true;
       }
 
-      if (key.accessType === 'groups') {
-        // For group-scoped keys, check if the matched group is in allowedGroups
-        const allowedGroups = key.allowedGroups || [];
-        return key.kind === 'user'
-          ? allowedGroups.includes(matchedGroup.id)
-          : allowedGroups.includes(matchedGroup.name) || allowedGroups.includes(matchedGroup.id);
-      }
+      // A UUID scope denotes an ID even when a legacy group uses it as a name.
+      const allowedGroups = key.allowedGroups ?? [];
+      const groupAllowed =
+        allowedGroups.includes(matchedGroup.id) ||
+        (key.kind !== 'user' &&
+          !isGroupRouteId(matchedGroup.name) &&
+          allowedGroups.includes(matchedGroup.name));
+      if (key.accessType === 'groups') return groupAllowed;
 
       if (key.accessType === 'servers') {
         // For server-scoped keys, the group is only accessible when every
@@ -480,12 +890,7 @@ const isBearerKeyAllowedForRequest = async (
 
       if (key.accessType === 'custom') {
         // For custom-scoped keys, check if the group is allowed OR if any server in the group is allowed
-        const allowedGroups = key.allowedGroups || [];
         const allowedServers = key.allowedServers || [];
-
-        // Check if the group itself is allowed
-        const groupAllowed =
-          allowedGroups.includes(matchedGroup.name) || allowedGroups.includes(matchedGroup.id);
         if (groupAllowed) {
           return true;
         }
@@ -965,9 +1370,13 @@ const authorizeGroupRoute = async (
   }
   const key = normalizeBearerScopeParam(req.params.group);
   if (!key) return true;
-  const dao = getGroupDao();
-  const group = (await dao.findByName(key)) || (isValidUUID(key) ? await dao.findById(key) : null);
-  if (group && !canAccessGroupRoute(group)) {
+  const group = await findBearerScopeGroup(key);
+  // Legacy imports can contain both a group and a server at one path. Do not
+  // silently redirect either caller. The group remains addressable by its ID.
+  if (
+    group &&
+    (!canAccessGroupRoute(group) || (group.name === key && (await getServerDao().findById(key))))
+  ) {
     res.status(403).json({ error: 'forbidden', error_description: 'Group access denied' });
     return false;
   }
@@ -998,6 +1407,174 @@ const attachUserContextFromBearer = (result: BearerAuthResult, res: Response): v
   res.on('finish', cleanup);
   res.on('close', cleanup);
 };
+
+// Event grants are process-local. Key the identity derivation so subscription IDs
+// cannot be used to guess a subscriber's credentials offline.
+const eventsPrincipalKey = randomBytes(32);
+
+const eventsPrincipal = (
+  result: BearerAuthResult,
+  token: string,
+): McpEventsPrincipal | undefined => {
+  if (!result.valid) return undefined;
+  const { authMethod, keyId, user, verifiedActor, allowedServerNames, excludedServerNames } =
+    result;
+  let identity: string[];
+  if (authMethod === 'oauth_server' && user && verifiedActor?.type === 'oauth_client') {
+    identity = [authMethod, user.id ?? user.username, verifiedActor.id];
+  } else if ((authMethod === 'bearer_key_system' || authMethod === 'bearer_key_user') && keyId) {
+    identity = [authMethod, keyId, token];
+  } else {
+    return undefined;
+  }
+  return {
+    id: Buffer.from(
+      hkdfSync(
+        'sha256',
+        eventsPrincipalKey,
+        JSON.stringify(identity),
+        'mcphub:events-principal:v1',
+        32,
+      ),
+    ).toString('hex'),
+    user,
+    allowedServerNames,
+    excludedServerNames,
+  };
+};
+
+const SUBSCRIPTION_RECHECK_EXCLUDED_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'content-length',
+  'content-type',
+  'content-encoding',
+  'expect',
+]);
+
+function createSubscriptionAuthRecheck(
+  req: Request,
+  owner: SessionOwner,
+  systemConfig: SystemConfig | null,
+  options: { stateless: boolean; allowLegacySseSessionResource?: boolean },
+): NonNullable<RequestContext['subscriptionAuthRecheck']> {
+  const excludedHeaders = new Set(SUBSCRIPTION_RECHECK_EXCLUDED_HEADERS);
+  const connectionHeader = req.headers.connection;
+  const connectionValues = Array.isArray(connectionHeader)
+    ? connectionHeader
+    : typeof connectionHeader === 'string'
+      ? [connectionHeader]
+      : [];
+  for (const raw of connectionValues) {
+    for (const token of raw.split(',')) {
+      const normalized = token.trim().toLowerCase();
+      if (normalized) excludedHeaders.add(normalized);
+    }
+  }
+  // Retain all non-hop-by-hop, non-framing inbound headers (cloned as plain values)
+  // so pluggable inbound identity strategies and forwarded-host checks see the same
+  // auth inputs on delivery/reconnect without retaining the HTTP request or body.
+  const retainedHeaders: Record<string, string | string[] | undefined> = {};
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    const lowerName = name.toLowerCase();
+    if (excludedHeaders.has(lowerName)) continue;
+    retainedHeaders[lowerName] = Array.isArray(value) ? [...value] : value;
+  }
+  const authHeaderName = resolveBearerAuthHeaderName(systemConfig).toLowerCase();
+  if (req.headers[authHeaderName] !== undefined) {
+    const value = req.headers[authHeaderName];
+    retainedHeaders[authHeaderName] = Array.isArray(value) ? [...value] : value;
+  }
+  if (authHeaderName !== 'authorization' && req.headers.authorization !== undefined) {
+    const value = req.headers.authorization;
+    retainedHeaders.authorization = Array.isArray(value) ? [...value] : value;
+  }
+  const forwardAuthHeader = systemConfig?.auth?.forwardAuth?.jwks?.tokenHeader?.toLowerCase();
+  if (forwardAuthHeader && req.headers[forwardAuthHeader] !== undefined) {
+    const value = req.headers[forwardAuthHeader];
+    retainedHeaders[forwardAuthHeader] = Array.isArray(value) ? [...value] : value;
+  }
+  if (req.headers.host !== undefined) {
+    retainedHeaders.host = req.headers.host;
+  }
+  const authRequest = {
+    headers: retainedHeaders,
+    params: { ...req.params },
+    query:
+      options.allowLegacySseSessionResource && req.query.sessionId
+        ? { sessionId: req.query.sessionId }
+        : {},
+    protocol: req.protocol,
+    originalUrl: req.originalUrl.split('?')[0],
+  } as unknown as Request;
+
+  return async () => {
+    const result = await validateBearerAuth(authRequest, undefined, {
+      stateless: options.stateless,
+      allowPersonalServerScope: true,
+      allowServerScopedGlobalRoute: true,
+      allowLegacySseSessionResource: options.allowLegacySseSessionResource,
+    });
+    if (!result.valid) {
+      return { valid: false };
+    }
+    const freshOwner = buildSessionOwner(result.user?.username, result);
+    if (!sessionOwnerMatches(owner, freshOwner)) {
+      return { valid: false };
+    }
+    return result;
+  };
+}
+
+function createEventsAuthorization(
+  req: Request,
+  headers: Headers,
+  original: BearerAuthResult,
+  settings: SystemConfig,
+): McpEventsRequestAuthorization | undefined {
+  if (
+    !settings.routing?.events?.enabled ||
+    settings.routing.enableBearerAuth === false ||
+    !req.params.group
+  ) {
+    return undefined;
+  }
+  const token = getBearerTokenFromHeaders(req.headers, settings);
+  if (!token) return undefined;
+  const principal = eventsPrincipal(original, token);
+  if (!principal) return undefined;
+  const header = resolveBearerAuthHeaderName(settings).toLowerCase();
+  // Retain only the original credential and route data, never the HTTP request or subscription body.
+  const authorizationRequest = {
+    headers: { [header]: req.headers[header], host: req.headers.host },
+    params: { ...req.params },
+    protocol: req.protocol,
+    originalUrl: req.originalUrl.split('?')[0],
+  } as Request;
+  return {
+    principal,
+    headers,
+    recheck: async (groupId) => {
+      const current = await getSystemConfigDao().get();
+      if (!current.routing?.events?.enabled || current.routing.enableBearerAuth === false)
+        return undefined;
+      const group = authorizationRequest.params.group;
+      if (current.routing.enableGroupNameRoute === false && group !== groupId) return undefined;
+      const resolvedGroup = await findBearerScopeGroup(group);
+      if (resolvedGroup?.id !== groupId) return undefined;
+      const result = await validateBearerAuth(authorizationRequest, resolvedGroup, {
+        stateless: true,
+      });
+      return eventsPrincipal(result, token);
+    },
+  };
+}
 
 const escapeHeaderValue = (value: string): string => {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -1201,6 +1778,15 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
     requestContextService.setAuthMethod(bearerAuthResult.authMethod);
     requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
+    const sseRequestContext = requestContextService.getRequestContext();
+    if (sseRequestContext) {
+      sseRequestContext.subscriptionAuthRecheck = createSubscriptionAuthRecheck(
+        req,
+        currentOwner,
+        await getSystemConfigDao().get(),
+        { stateless: false, allowLegacySseSessionResource: true },
+      );
+    }
 
     await (transport as SSEServerTransport).handlePostMessage(req, res);
   });
@@ -1241,6 +1827,7 @@ async function createSessionWithId(
   });
 
   transport.onclose = () => {
+    if (transports[sessionId] && transports[sessionId].transport !== transport) return;
     logger.log(`[SESSION REBUILD] Transport closed: ${sessionId}`);
     delete transports[sessionId];
     deleteMcpServer(sessionId);
@@ -1285,6 +1872,7 @@ async function createNewSession(
   });
 
   transport.onclose = () => {
+    if (transports[newSessionId] && transports[newSessionId].transport !== transport) return;
     logger.log(`[SESSION NEW] Transport closed: ${newSessionId}`);
     delete transports[newSessionId];
     deleteMcpServer(newSessionId);
@@ -1399,6 +1987,19 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
 
       const context = requestContextService.getRequestContext()!;
       context.stateless = true;
+      context.subscriptionAuthRecheck = createSubscriptionAuthRecheck(
+        req,
+        currentOwner,
+        systemConfig,
+        { stateless: true },
+      );
+      if (systemConfig)
+        context.eventsAuthorization = createEventsAuthorization(
+          req,
+          webRequest.headers,
+          bearerAuthResult,
+          systemConfig,
+        );
       context.requestScopedGrants = bearerAuthResult.requestScopedGrants;
       context.sessionId = undefined;
       const requestMeta = (Array.isArray(req.body) ? req.body[0] : req.body)?.params?._meta;
@@ -1421,7 +2022,36 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
           .digest('hex');
       }
 
-      await withKeyScope(() => getModernMcpNodeHandler()(req, res, req.body));
+      // Watch both response close and socket end/close (with !res.writableEnded) because
+      // Node's http.Server keeps allowHalfOpen sockets open after a client TCP FIN when
+      // an SSE response has not ended yet. Never listen on req.on('close'), which fires
+      // as soon as the POST body finishes reading.
+      const disconnectController = new AbortController();
+      const socket = res.socket ?? req.socket;
+      const abortOnDisconnect = () => {
+        if (!res.writableEnded) {
+          disconnectController.abort();
+        }
+      };
+      res.once('close', abortOnDisconnect);
+      req.once('aborted', abortOnDisconnect);
+      socket?.once('close', abortOnDisconnect);
+      socket?.once('end', abortOnDisconnect);
+      if (res.destroyed || req.aborted || socket?.destroyed) {
+        abortOnDisconnect();
+      }
+      try {
+        await withKeyScope(() =>
+          modernRequestDisconnectSignal.run(disconnectController.signal, () =>
+            getModernMcpNodeHandler()(req, res, req.body),
+          ),
+        );
+      } finally {
+        res.removeListener('close', abortOnDisconnect);
+        req.removeListener('aborted', abortOnDisconnect);
+        socket?.removeListener('close', abortOnDisconnect);
+        socket?.removeListener('end', abortOnDisconnect);
+      }
     });
     return;
   }
@@ -1556,8 +2186,18 @@ export const handleMcpPostRequest = async (req: Request, res: Response): Promise
     requestContextService.setAuthMethod(bearerAuthResult.authMethod);
     requestContextService.setVerifiedActor(bearerAuthResult.verifiedActor);
     requestContextService.setRouteKind(resolveMcpRouteKind(group));
+    const legacyHttpRequestContext = requestContextService.getRequestContext();
+    if (legacyHttpRequestContext) {
+      legacyHttpRequestContext.subscriptionAuthRecheck = createSubscriptionAuthRecheck(
+        req,
+        currentOwner,
+        systemConfig,
+        { stateless: false },
+      );
+    }
 
     try {
+      trackHttpResponse(transport, res);
       await withKeyScope(() => transport.handleRequest(req, res, req.body));
     } catch (error: any) {
       if (sessionId && error?.message?.includes('Server not initialized')) {
@@ -1685,6 +2325,7 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
   const { transport } = transportEntry;
 
   try {
+    trackHttpResponse(transport, res);
     await (transport as NodeStreamableHTTPServerTransport).handleRequest(req, res);
   } catch (error: any) {
     if (error?.message?.includes('Server not initialized')) {

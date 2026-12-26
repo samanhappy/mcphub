@@ -13,11 +13,14 @@ const props = {
 
 it('shows names while selecting stable IDs, and retains unavailable saved servers', () => {
   const html = renderToStaticMarkup(createElement(FakeIpExceptionsSettings, props));
-  expect(html).toContain('value="stable-id" selected="">Public MCP');
+  expect(html).toContain('role="combobox"');
+  expect(html).toContain('>Public MCP<');
+  expect(html).toContain('value="stable-id"');
   const missing = renderToStaticMarkup(
     createElement(FakeIpExceptionsSettings, { ...props, servers: [] }),
   );
-  expect(missing).toContain('value="stable-id" selected="">settings.fakeIp.unavailable');
+  expect(missing).toContain('>settings.fakeIp.unavailable<');
+  expect(missing).toContain('value="stable-id"');
   expect(missing).toContain('value="mcp.example.com"');
 });
 
@@ -46,7 +49,7 @@ it('disables editing and saving while a request is in progress', () => {
   const html = renderToStaticMarkup(
     createElement(FakeIpExceptionsSettings, { ...props, loading: true }),
   );
-  expect(html).toMatch(/<select[^>]*disabled=""/);
+  expect(html).toMatch(/<button[^>]*role="combobox"[^>]*disabled=""/);
   expect(html).toMatch(/<input[^>]*disabled=""/);
   expect(html).toMatch(/<button type="submit"[^>]*disabled=""/);
 });

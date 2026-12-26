@@ -1,0 +1,242 @@
+---
+title: 'Hướng dẫn bắt đầu nhanh'
+description: 'Chạy MCPHub trong 5 phút'
+---
+
+## Cài đặt
+
+<Tabs>
+  <Tab title="Docker (khuyến nghị)">
+    Cách nhanh nhất để bắt đầu với MCPHub là dùng Docker:
+
+    ```bash
+    # Chạy với cấu hình mặc định
+    docker run -p 3000:3000 samanhappy/mcphub
+    ```
+
+    Hoặc mount cấu hình tùy chỉnh của bạn:
+
+    ```bash
+    # Chạy với cài đặt MCP tùy chỉnh
+    docker run -p 3000:3000 \
+      -v $(pwd)/mcp_settings.json:/app/mcp_settings.json \
+      samanhappy/mcphub
+    ```
+
+  </Tab>
+  <Tab title="Phát triển cục bộ">
+    Dành cho phát triển hoặc tùy chỉnh:
+
+    ```bash
+    # Clone repository
+    git clone https://github.com/samanhappy/mcphub.git
+    cd mcphub
+
+    # Cài đặt dependencies
+    pnpm install
+
+    # Khởi động các máy chủ phát triển
+    pnpm dev
+    ```
+
+    Lệnh này khởi động cả backend (cổng 3000) và frontend (cổng 5173) ở chế độ phát triển. Máy chủ dev Vite sẽ proxy lưu lượng API và MCP đến backend. Môi trường phát triển cục bộ dùng `admin` / `admin123` và lưu các cài đặt có thể ghi vào `data/mcp_settings.dev.json`.
+
+  </Tab>
+  <Tab title="Gói npm">
+    Cài đặt MCPHub dưới dạng gói toàn cục:
+
+    ```bash
+    # Cài đặt toàn cục
+    npm install -g @samanhappy/mcphub
+
+    # Chạy MCPHub
+    mcphub
+    ```
+
+  </Tab>
+</Tabs>
+
+## Thiết lập ban đầu
+
+### 1. Truy cập bảng điều khiển
+
+Mở trình duyệt và truy cập:
+
+```
+http://localhost:3000
+```
+
+### 2. Đăng nhập
+
+Tên người dùng mặc định là `admin`. Với phát triển cục bộ bằng `pnpm dev`, hãy dùng `admin123`. Docker, gói npm và các bản khởi chạy production không có người dùng mặc định; nếu không đặt biến môi trường `ADMIN_PASSWORD` ở lần khởi chạy đầu tiên, một mật khẩu ngẫu nhiên sẽ được tạo và in ra nhật ký máy chủ.
+
+Để đặt trước mật khẩu admin:
+
+```bash
+# Qua biến môi trường
+ADMIN_PASSWORD=your-secure-password docker run -p 3000:3000 samanhappy/mcphub
+```
+
+<Warning>Hãy đổi mật khẩu admin sau lần đăng nhập đầu tiên để đảm bảo an toàn.</Warning>
+
+<Note>
+  `ADMIN_PASSWORD` và mật khẩu ngẫu nhiên được in ra nhật ký chỉ áp dụng ở **lần đầu** MCPHub khởi động với danh sách người dùng trống. Khi đã có bất kỳ người dùng nào, biến này sẽ bị bỏ qua — hãy quản lý mật khẩu qua bảng điều khiển hoặc `PUT /api/users/:username`. Để buộc khởi tạo lại từ đầu, hãy xóa các người dùng khỏi `mcp_settings.json` (chế độ file) hoặc bảng `mcphub_user` (Database Mode) trước khi khởi động lại.
+</Note>
+
+### 3. Cấu hình máy chủ MCP đầu tiên
+
+Nhấp **"Thêm máy chủ"** trong bảng điều khiển. Biểu mẫu hỗ trợ bốn loại giao thức truyền tải — hãy chọn loại phù hợp với máy chủ upstream:
+
+| Loại | Khi nào dùng | Trường bắt buộc |
+| ---- | ----------- | --------------- |
+| `stdio` (mặc định) | Máy chủ chạy dưới dạng tiến trình cục bộ do bạn khởi chạy (`uvx`, `npx`, v.v.). | `command`, tùy chọn `args` và `env`. |
+| `sse` | Máy chủ có thể truy cập qua HTTP/SSE. | `url`, tùy chọn `headers`, `enableKeepAlive`, `keepAliveInterval`. |
+| `streamable-http` | Máy chủ dùng MCP Streamable HTTP. | `url`, tùy chọn `headers`. |
+| `openapi` | Bạn muốn cung cấp một dịch vụ OpenAPI dưới dạng công cụ MCP. | `openapi.url` hoặc `openapi.schema`. |
+
+Ví dụ cấu hình stdio:
+
+```json
+{
+  "name": "fetch",
+  "config": { "type": "stdio", "command": "uvx", "args": ["mcp-server-fetch"] }
+}
+```
+
+Ví dụ cấu hình SSE:
+
+```json
+{
+  "name": "amap",
+  "config": { "type": "sse", "url": "https://mcp.amap.com/sse?key=YOUR_KEY" }
+}
+```
+
+Xem [Cài đặt MCP](/vi/configuration/mcp-settings) để biết tham chiếu đầy đủ các trường.
+
+## Sử dụng cơ bản
+
+### Kết nối AI client
+
+Sau khi cấu hình xong các máy chủ, hãy kết nối AI client của bạn bằng các endpoint của MCPHub:
+
+<Tabs>
+  <Tab title="Tất cả máy chủ">
+    Truy cập tất cả máy chủ MCP đã cấu hình: ``` http://localhost:3000/mcp ```
+  </Tab>
+  <Tab title="Nhóm cụ thể">
+    Truy cập các máy chủ trong một nhóm cụ thể: ``` http://localhost:3000/mcp/{groupName} ```
+  </Tab>
+  <Tab title="Máy chủ riêng lẻ">
+    Truy cập một máy chủ duy nhất: ``` http://localhost:3000/mcp/{serverName} ```
+  </Tab>
+  <Tab title="Smart Routing">
+    Dùng tính năng khám phá công cụ bằng AI: ``` http://localhost:3000/mcp/$smart ```
+    <Info>Smart Routing yêu cầu PostgreSQL với pgvector và API key của nhà cung cấp LLM (OpenAI hoặc tương thích).</Info>
+  </Tab>
+</Tabs>
+
+### Ví dụ: Thêm các máy chủ MCP phổ biến
+
+Dưới đây là một số máy chủ MCP phổ biến bạn có thể thêm:
+
+<AccordionGroup>
+  <Accordion title="Máy chủ Web Fetch">
+    ```json
+    {
+      "name": "fetch",
+      "command": "uvx",
+      "args": ["mcp-server-fetch"]
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Tự động hóa trình duyệt Playwright">
+    ```json
+    {
+      "name": "playwright",
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--headless"]
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Amap Maps (có API key)">
+    ```json
+    {
+      "name": "amap",
+      "command": "npx",
+      "args": ["-y", "@amap/amap-maps-mcp-server"],
+      "env": {
+        "AMAP_MAPS_API_KEY": "your-api-key-here"
+      }
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Tích hợp Slack">
+    ```json
+    {
+      "name": "slack",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-slack"],
+      "env": {
+        "SLACK_BOT_TOKEN": "your-bot-token",
+        "SLACK_TEAM_ID": "your-team-id"
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+{/* ## Xác minh
+
+Kiểm tra thiết lập của bạn bằng một request đơn giản:
+
+```bash
+curl -X POST http://localhost:3000/mcp \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/list",
+    "params": {}
+  }'
+```
+
+Bạn sẽ nhận được danh sách các công cụ khả dụng từ những máy chủ MCP đã cấu hình. */}
+
+## Bước tiếp theo
+
+<CardGroup cols={2}>
+  <Card title="Quản lý máy chủ" icon="server" href="/vi/features/server-management">
+    Tìm hiểu cách cấu hình và quản lý máy chủ nâng cao
+  </Card>
+  <Card title="Quản lý nhóm" icon="users" href="/vi/features/group-management">
+    Tổ chức máy chủ thành các nhóm logic
+  </Card>
+  <Card title="Smart Routing" icon="route" href="/vi/features/smart-routing">
+    Thiết lập khám phá công cụ bằng AI
+  </Card>
+  <Card title="Tham chiếu API" icon="code" href="/vi/api-reference/introduction">
+    Khám phá tài liệu API đầy đủ
+  </Card>
+</CardGroup>
+
+## Khắc phục sự cố
+
+<AccordionGroup>
+  <Accordion title="Máy chủ không khởi động được">
+    - Kiểm tra lệnh của máy chủ MCP có truy cập được trong PATH của bạn không - Xác minh các biến môi trường đã được đặt đúng - Xem nhật ký MCPHub để biết thông báo lỗi chi tiết
+  </Accordion>
+
+  <Accordion title="Không kết nối được từ AI client">
+    - Đảm bảo MCPHub đang chạy trên đúng cổng - Kiểm tra cài đặt tường lửa - Xác minh định dạng URL của endpoint
+  </Accordion>
+
+  <Accordion title="Sự cố xác thực">
+    - Xác minh thông tin xác thực đúng - Kiểm tra JWT token còn hợp lệ không - Thử xóa cache và cookie của trình duyệt
+  </Accordion>
+</AccordionGroup>
+
+Cần thêm trợ giúp? Hãy tham gia [cộng đồng Discord](https://discord.gg/2BJehJZVH5) của chúng tôi để được hỗ trợ!

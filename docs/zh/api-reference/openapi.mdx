@@ -214,6 +214,8 @@ curl -H "Authorization: Bearer $MCPHUB_KEY" -X POST "http://localhost:3000/opena
 - **复杂工具**（对象、数组或 >10 个参数）→ 带 JSON 请求正文的 POST 端点
 - **所有工具**都包含完整的响应模式和错误处理
 
+生成请求体时，MCPHub 会展开指向工具 `$defs` 或 `definitions` 中命名模式的引用。例如，`#/$defs/orders~1item` 引用的定义名为 `orders/item`。
+
 ### 生成操作示例
 
 ```yaml

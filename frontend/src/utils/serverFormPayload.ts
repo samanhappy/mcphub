@@ -71,9 +71,14 @@ const buildOptions = (options?: ServerFormData['options']) => {
 
 const buildOAuthConfig = (
   oauth?: ServerFormData['oauth'],
+  allowDisable = true,
 ): Partial<NonNullable<ServerConfig['oauth']>> => {
   if (!oauth) {
     return {};
+  }
+
+  if (allowDisable && oauth.enabled === false) {
+    return { enabled: false };
   }
 
   const nextOAuth: Partial<NonNullable<ServerConfig['oauth']>> = {};
@@ -200,6 +205,9 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
           }),
           ...(oauth2Token && {
             token: oauth2Token,
+            ...(typeof formData.openapi.oauth2ExpiresAt === 'number' && {
+              expiresAt: formData.openapi.oauth2ExpiresAt,
+            }),
           }),
         },
       }),
@@ -241,6 +249,81 @@ const buildOpenApiConfig = (formData: ServerFormData): NonNullable<ServerConfig[
   return openapi;
 };
 
+const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig['graphql']> => {
+  const graphql: NonNullable<ServerConfig['graphql']> = {
+    passthroughHeaders: parseCommaSeparatedList(formData.graphql?.passthroughHeaders),
+  };
+
+  if (formData.graphql?.schemaInputMode === 'path') {
+    graphql.schemaPath = formData.graphql.schemaPath?.trim() || '';
+  } else {
+    graphql.schema = formData.graphql?.schema || '';
+  }
+
+  // The root bounds every file-backed source, so an operation that reads from a
+  // file needs it even when the schema itself is inline.
+  const root = formData.graphql?.root?.trim();
+  if (root) {
+    graphql.root = root;
+  }
+
+  const operations = (formData.graphql?.operations ?? []).map((operation) => ({
+    ...(operation.inputMode === 'path'
+      ? { path: operation.path?.trim() || undefined }
+      : { document: operation.document?.trim() || undefined }),
+    description: operation.description?.trim() || undefined,
+  }));
+  if (operations.length > 0) {
+    graphql.operations = operations;
+  }
+
+  const securityType = formData.graphql?.securityType;
+  if (securityType && securityType !== 'none') {
+    const oauth2TokenUrl = formData.graphql?.oauth2TokenUrl?.trim();
+    const oauth2ClientId = formData.graphql?.oauth2ClientId?.trim();
+    const oauth2ClientSecret = formData.graphql?.oauth2ClientSecret?.trim();
+    const oauth2Token = formData.graphql?.oauth2Token?.trim();
+
+    graphql.security = {
+      type: securityType,
+      ...(securityType === 'apiKey' && {
+        apiKey: {
+          name: formData.graphql?.apiKeyName || '',
+          in: formData.graphql?.apiKeyIn || 'header',
+          value: formData.graphql?.apiKeyValue || '',
+        },
+      }),
+      ...(securityType === 'http' && {
+        http: {
+          scheme: formData.graphql?.httpScheme || 'bearer',
+          credentials: formData.graphql?.httpCredentials || '',
+        },
+      }),
+      ...(securityType === 'oauth2' && {
+        oauth2: {
+          ...(oauth2TokenUrl && { tokenUrl: oauth2TokenUrl }),
+          ...(oauth2ClientId && { clientId: oauth2ClientId }),
+          ...(oauth2ClientSecret && { clientSecret: oauth2ClientSecret }),
+          ...(oauth2Token && {
+            token: oauth2Token,
+            ...(typeof formData.graphql?.oauth2ExpiresAt === 'number' && {
+              expiresAt: formData.graphql.oauth2ExpiresAt,
+            }),
+          }),
+        },
+      }),
+      ...(securityType === 'openIdConnect' && {
+        openIdConnect: {
+          url: formData.graphql?.openIdConnectUrl || '',
+          token: formData.graphql?.openIdConnectToken || '',
+        },
+      }),
+    };
+  }
+
+  return graphql;
+};
+
 export const buildServerPayload = ({
   formData,
   serverType,
@@ -269,17 +352,18 @@ export const buildServerPayload = ({
         : undefined,
     sharedWithUsers:
       formData.visibility === 'group' ? normalizeSharedUsers(formData.sharedWithUsers) : undefined,
-    credentialTemplate: formData.credentialTemplate?.map((slot) => ({
-      ...slot,
-      target:
+    credentialTemplate: formData.credentialTemplate?.map(({ prefix, ...slot }) => {
+      const target =
         serverType === 'stdio'
           ? slot.target === 'args'
             ? 'args'
             : 'env'
           : slot.target === 'url'
             ? 'url'
-            : 'headers',
-    })),
+            : 'headers';
+      // A prefix only applies to header slots; an empty input clears it.
+      return { ...slot, target, ...(target === 'headers' && prefix ? { prefix } : {}) };
+    }),
     perSessionClient: formData.perSessionClient === true ? true : undefined,
     startOnDemand: formData.startOnDemand === true ? true : undefined,
     idleTimeoutMs:
@@ -289,21 +373,26 @@ export const buildServerPayload = ({
     // Round-trip the stored proxychains config (no in-form editor) so an edit
     // of any other field does not drop it and force an avoidable reload.
     proxy: formData.proxy,
-    // Per-tool file staging and the server staging declaration (#1056) have no
-    // in-form editors in PR1 either; dropping them here would silently disable
-    // staging for every server edited in the dashboard.
+    // Per-tool file staging (#1056) is edited on individual ToolCards; keep it
+    // intact when editing other server fields. Server-level staging only applies
+    // to stdio servers and is edited in Runtime & Advanced.
     tools: formData.tools,
-    staging: formData.staging,
+    staging: serverType === 'stdio' && formData.staging?.adapter ? formData.staging : undefined,
   };
 
-  if (serverType === 'openapi') {
+  if (serverType === 'graphql') {
+    config.url = formData.graphql?.endpoint?.trim() || '';
+    config.headers = headers;
+    config.graphql = buildGraphQLConfig(formData);
+  } else if (serverType === 'openapi') {
     config.headers = headers;
     config.openapi = buildOpenApiConfig(formData);
     if (formData.oauth?.identityMode === 'personal')
-      config.oauth = buildOAuthConfig(formData.oauth);
+      config.oauth = buildOAuthConfig(formData.oauth, false);
   } else if (serverType === 'sse' || serverType === 'streamable-http') {
     const keepAliveEnabled = formData.keepAlive?.enabled === true;
 
+    config.proxySkills = serverType === 'streamable-http' ? formData.proxySkills : undefined;
     config.protocolNegotiation =
       serverType === 'streamable-http' ? formData.protocolNegotiation : undefined;
     config.url = formData.url.trim();

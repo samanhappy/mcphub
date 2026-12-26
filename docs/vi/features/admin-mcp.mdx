@@ -1,0 +1,96 @@
+---
+title: 'Endpoint Admin MCP'
+description: 'Cho phép agent quản lý hub qua MCP tại /mcp-admin'
+---
+
+## Tổng quan
+
+Endpoint Admin MCP cung cấp mặt phẳng quản trị của MCPHub qua giao thức truyền tải MCP. Một agent kết nối tới endpoint này có thể liệt kê và thay đổi máy chủ, công cụ, nhóm, khóa và một số cài đặt hệ thống: ví dụ, xem lại danh mục công cụ của hub và sắp xếp lại thành các nhóm.
+
+Đây không phải là route của data plane. Nó không bao giờ gọi công cụ, prompt hay tài nguyên của upstream, và tách biệt với `/mcp`, `/mcp/{group}` và Smart Routing. Thiết kế được ghi lại trong [ADR 0007](https://github.com/samanhappy/mcphub/blob/main/docs/adr/0007-admin-mcp-endpoint.md).
+
+<Warning>
+  Hãy kết nối agent tới endpoint này **một cách riêng biệt**. Không thêm nó vào một agent cũng đang kết nối tới một nhóm MCPHub thông thường hoặc các máy chủ MCP khác. Kết quả công cụ của chúng có thể chứa các chỉ dẫn do bên thứ ba viết, và những chỉ dẫn đó sẽ nằm cạnh các công cụ có thể thay đổi hub của bạn.
+</Warning>
+
+## Bật endpoint
+
+Endpoint này tắt theo mặc định. Khi tắt, `/mcp-admin` trả về `404`.
+
+1. Mở **Cài đặt → Truy cập & Xác thực → Endpoint MCP quản trị**.
+2. Bật **Bật endpoint MCP quản trị**.
+3. Để **Chỉ đọc** ở trạng thái bật nếu chỉ muốn cung cấp các công cụ liệt kê và đọc, hoặc tắt để cho phép thay đổi.
+
+Phần này hiển thị URL endpoint để đưa cho MCP client của bạn: `https://<your-hub>/<base-path>/mcp-admin`.
+
+Các cài đặt tương tự nằm trong `systemConfig.adminMcp`:
+
+```json
+{
+  "systemConfig": {
+    "adminMcp": {
+      "enabled": true,
+      "readOnly": true
+    }
+  }
+}
+```
+
+| Trường | Mặc định | Mô tả |
+| --- | --- | --- |
+| `enabled` | `false` | Phục vụ endpoint. Biến môi trường `MCPHUB_ADMIN_MCP` (`true`/`false`) sẽ ghi đè giá trị này. |
+| `readOnly` | `true` | Chỉ liệt kê và cho phép các công cụ đọc. Công cụ ghi không được liệt kê và cũng không gọi được. Với `READONLY=true`, endpoint luôn ở chế độ chỉ đọc. |
+
+Endpoint này không bao giờ khả dụng ở hosted mode, và từ chối mọi request khi `routing.skipAuth` đang bật.
+
+Với lưu trữ bằng cơ sở dữ liệu và `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0019-admin-mcp.sql` trước khi nâng cấp.
+
+## Thông tin xác thực
+
+Mọi request đều phải xác định được người dùng. Endpoint chấp nhận:
+
+- **Access token OAuth của MCPHub được cấp cho endpoint này.** Khi [máy chủ ủy quyền OAuth](/vi/features/oauth) được bật, MCP client hỗ trợ OAuth sẽ tự phát hiện nó từ phản hồi `401` của endpoint và đăng nhập cho người dùng. Màn hình đồng ý ghi quyền truy cập được yêu cầu là "MCPHub administration". Token được cấp cho `/mcp` hoặc route nhóm sẽ bị từ chối ở đây, và token được cấp ở đây cũng bị từ chối trên các route đó.
+- **JWT forward-auth** và các chiến lược danh tính đầu vào bao phủ API bảng điều khiển (surface `dashboard_api`). Chiến lược chỉ giới hạn ở surface `mcp` sẽ không tới được endpoint này.
+- **Bearer key cấp hệ thống với toàn quyền truy cập** (`kind: system`, `accessType: all`), khi xác thực bearer đang bật.
+
+Key hệ thống có phạm vi giới hạn, key của người dùng, token phiên của bảng điều khiển và các request không có thông tin xác thực sẽ nhận `401`.
+
+```json
+{
+  "mcpServers": {
+    "mcphub-admin": {
+      "type": "streamable-http",
+      "url": "https://hub.example.com/mcp-admin",
+      "headers": { "Authorization": "Bearer <system key with all access>" }
+    }
+  }
+}
+```
+
+## Phân quyền
+
+Mỗi công cụ được phân quyền giống hành động tương ứng trên bảng điều khiển, theo người dùng đứng sau thông tin xác thực. Endpoint chạy mọi thay đổi thông qua chính API quản lý, với cùng các kiểm tra quyền, xác thực dữ liệu và nhật ký kiểm toán, nên không bao giờ làm được nhiều hơn những gì người dùng đó làm được trên bảng điều khiển. Người dùng không phải quản trị viên chỉ thấy các công cụ mà vai trò của họ cho phép và chỉ thấy các tài nguyên họ có thể quản lý.
+
+Các thao tác ghi được ghi vào nhật ký kiểm toán cùng phương thức xác thực và surface `admin_mcp`.
+
+## Công cụ
+
+| Khu vực | Đọc | Ghi |
+| --- | --- | --- |
+| Máy chủ | `list_servers`, `get_server` | `add_server`, `update_server`, `toggle_server`, `reload_server`, `remove_server` |
+| Công cụ | `list_tools` | `set_tool_enabled`, `set_tool_description` |
+| Nhóm | `list_groups`, `get_group` | `create_group`, `update_group`, `delete_group`, `add_server_to_group`, `remove_server_from_group`, `set_group_server_tools` |
+| Khóa | `list_keys` | `update_key`, `delete_key` |
+| Cài đặt | `get_system_config`, `get_settings_overview` | `update_system_config` |
+| Chẩn đoán | `get_system_status`, `get_logs`, `get_context_cost` | không có |
+
+## Giới hạn an toàn
+
+Một số thay đổi chỉ có trên bảng điều khiển và REST API vì chỉ cần một chỉ dẫn bị chèn vào cũng có thể biến chúng thành quyền truy cập lâu dài hoặc thực thi mã:
+
+- **Chỉ máy chủ từ xa.** `add_server` và `update_server` chấp nhận máy chủ `streamable-http`, `sse` và `openapi`. Máy chủ stdio chạy lệnh trên máy chủ lưu trữ nên không thể tạo hay thay đổi ở đây.
+- **Không tạo thông tin xác thực mới.** Không có công cụ nào tạo khóa. `update_key` có thể đổi tên khóa, vô hiệu hóa khóa hoặc đặt thời điểm hết hạn sớm hơn; nó không thể bật lại khóa, kéo dài thời hạn hay mở rộng phạm vi.
+- **Danh sách cài đặt được phép.** `update_system_config` chỉ thay đổi `dashboardName`, `normalizeToolNames`, `nameSeparator`, các trường tinh chỉnh của `smartRouting` và các cài đặt `toolResultCompression`. Request nào đụng tới bất kỳ mục nào khác, như `routing`, `auth`, `oauthServer`, `install`, thông tin xác thực của provider hoặc `adminMcp`, sẽ bị từ chối toàn bộ.
+- **Xác nhận.** Các lệnh gọi `remove_server`, `delete_group`, `delete_key`, `remove_server_from_group` và `update_group` có thay đổi quyền hiển thị hoặc chia sẻ sẽ trả về bản xem trước và không thay đổi gì cho đến khi được gọi lại với `confirm: true`.
+
+Endpoint không bao giờ trả về secret: giá trị header và biến môi trường chỉ được báo theo tên, URL bị loại bỏ thông tin xác thực và giá trị query, tham số stdio chỉ được đếm số lượng mà không hiển thị, và giá trị khóa không bao giờ được trả về. `list_tools` trả về tên và kiểu của tham số mà không kèm mô tả từ upstream; truyền `include_upstream_description: true` để xem mô tả gốc của công cụ. `get_logs` chỉ trả về các dòng do tiến trình hub ghi ra.

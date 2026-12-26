@@ -1,0 +1,29 @@
+---
+title: 'MCP SSE Endpoints (Không còn khuyến nghị)'
+description: 'Kết nối đến các máy chủ MCP của bạn bằng endpoint SSE.'
+---
+
+Endpoint HTTP+SSE cũ đã ngừng khuyến nghị (deprecated) nhưng vẫn được hỗ trợ trong giai đoạn di chuyển. Hãy dùng [MCP HTTP endpoints và hướng dẫn di chuyển](/vi/api-reference/mcp-http) cho các tích hợp mới. Hiện chưa có bản phát hành hay ngày gỡ bỏ nào được công bố.
+
+ADR về nâng cấp theo giai đoạn yêu cầu thời gian ngừng khuyến nghị ít nhất 12 tháng. Việc gỡ bỏ cần có lịch trình được công bố và lộ trình di chuyển đã được xác minh. Điều này không làm ngừng khuyến nghị vòng đời phiên của các client HTTP `2025-11-25` cũ: cả HTTP cũ và HTTP mới đều tiếp tục được hỗ trợ.
+
+**Lưu ý bảo mật**: Các endpoint MCP mặc định yêu cầu xác thực để tránh làm lộ các công cụ và dữ liệu đã kết nối. Nếu bạn chủ ý muốn cho phép truy cập MCP công khai, hãy tắt **Bật Xác thực Bearer (Bearer Authentication)** trong cài đặt Các khóa (Keys). **Bỏ qua xác thực** chỉ ảnh hưởng đến việc đăng nhập bảng điều khiển. Theo mặc định, MCPHub đọc thông tin xác thực Bearer từ header `Authorization`, nhưng bạn có thể cấu hình qua **Tên tiêu đề Xác thực Bearer** nếu các header passthrough của upstream gây xung đột.
+
+### Endpoint thống nhất
+
+- **Endpoint**: `http://localhost:3000/sse`
+- **Method**: `GET`
+
+### Endpoint theo nhóm
+
+- **Endpoint**: `http://localhost:3000/sse/{group}`
+- **Method**: `GET`
+- **Tham số**:
+  - `{group}`: ID hoặc tên của nhóm.
+
+### Endpoint theo máy chủ
+
+- **Endpoint**: `http://localhost:3000/sse/{server}`
+- **Method**: `GET`
+- **Tham số**:
+  - `{server}`: Tên của máy chủ.

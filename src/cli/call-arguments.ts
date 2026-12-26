@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import { isFaithfulNumber } from '../utils/faithfulNumber.js';
 import { CliUsageError } from './errors.js';
 
 // Parse `key=value` pairs into a plain object. Type coercion:
-//   42, 1.5            → number
+//   42, 1.5            → number (unless the number would change, see below)
 //   true, false        → boolean
 //   null               → null
 //   @path              → JSON loaded from a file
@@ -91,7 +92,8 @@ function coerce(raw: string, reader: Pick<typeof fs, 'readFileSync'>): unknown {
   }
 
   if (isNumeric(raw)) {
-    return Number(raw);
+    const n = Number(raw);
+    if (isFaithfulNumber(raw, n)) return n;
   }
 
   return raw;

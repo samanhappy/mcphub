@@ -5,7 +5,7 @@ import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.j
 import type { ServerConfig } from '../types/index.js';
 
 /** PATH given to stdio children: the inherited PATH with its references expanded. */
-export const resolveStdioPath = (): string => expandEnvVars(process.env.PATH as string) || '';
+export const resolveStdioPath = (): string => expandEnvVars(process.env.PATH ?? '');
 
 /** Ownerless operator configuration is trusted; missing owners fail closed. */
 export const getServerEnvironment = async (
@@ -21,14 +21,41 @@ export const getServerEnvironment = async (
 };
 
 export const expandServerConfig = async <T extends ServerConfig>(config: T): Promise<T> => {
-  const { owner, visibility, sharedWithUsers, sharedWithUserGroups, ...transportConfig } = config;
-  validateAuthorizationParams(config.oauth?.authorizationParams);
-  // Authorization metadata is literal and must never be controlled by expansion values.
-  return {
-    ...replaceEnvVars(transportConfig, await getServerEnvironment(config)),
+  const {
     owner,
     visibility,
     sharedWithUsers,
     sharedWithUserGroups,
+    tags,
+    repositoryUrl,
+    documentationUrl,
+    credentialTemplate,
+    ...transportConfig
+  } = config;
+  validateAuthorizationParams(config.oauth?.authorizationParams);
+  // Authorization and catalog metadata are literal and must never be controlled by expansion values.
+  // Credential slots are declarations too; expansion would also trim a slot prefix such as "Bearer ".
+  const expanded = replaceEnvVars(transportConfig, await getServerEnvironment(config));
+  if (config.tools && expanded.tools) {
+    expanded.tools = Object.fromEntries(
+      Object.entries(expanded.tools).map(([toolName, toolConfig]) => {
+        const literalTags = config.tools?.[toolName]?.tags;
+        if (!Array.isArray(literalTags) || !toolConfig || typeof toolConfig !== 'object') {
+          return [toolName, toolConfig];
+        }
+        return [toolName, { ...toolConfig, tags: [...literalTags] }];
+      }),
+    );
+  }
+  return {
+    ...expanded,
+    owner,
+    visibility,
+    sharedWithUsers,
+    sharedWithUserGroups,
+    ...(credentialTemplate !== undefined ? { credentialTemplate } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+    ...(repositoryUrl !== undefined ? { repositoryUrl } : {}),
+    ...(documentationUrl !== undefined ? { documentationUrl } : {}),
   } as T;
 };

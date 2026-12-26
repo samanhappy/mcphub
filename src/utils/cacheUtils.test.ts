@@ -11,6 +11,8 @@ import path from 'path';
 import {
   clearRunnerCache,
   getNpxCacheDir,
+  isValidPackageName,
+  resolveNpxPackageSpecs,
   resolveRunnerPackageVersion,
   resolveUvxPackageSpec,
   uvxPackageNameFromSpec,
@@ -402,6 +404,75 @@ describe('clearRunnerCache for npx', () => {
         expect(uvxPackageNameFromSpec('pkg[extra]')).toBe('pkg');
         expect(uvxPackageNameFromSpec('pkg; python_version < "3.12"')).toBe('pkg');
         expect(uvxPackageNameFromSpec('pkg @ https://example.com/pkg-1.0.whl')).toBe('pkg');
+        expect(uvxPackageNameFromSpec('pkg@https://example.com/pkg-1.0.whl')).toBe('pkg');
+        expect(uvxPackageNameFromSpec('mcp-server-fetch@0.6.2')).toBe('mcp-server-fetch');
+        expect(uvxPackageNameFromSpec('cowsay@latest')).toBe('cowsay');
+      });
+    });
+
+    describe('isValidPackageName', () => {
+      it('accepts valid unscoped and scoped package names', () => {
+        expect(isValidPackageName('cowsay')).toBe(true);
+        expect(isValidPackageName('mcp-server-fetch')).toBe(true);
+        expect(isValidPackageName('mcp_server.fetch')).toBe(true);
+        expect(isValidPackageName('@modelcontextprotocol/server-filesystem')).toBe(true);
+      });
+
+      it('rejects path traversal segments, extra slashes, and stray @ characters', () => {
+        for (const bad of [
+          'foo/../../etc/passwd',
+          '@scope/../../outside',
+          '@scope/..',
+          '@scope/.',
+          '@../pkg',
+          '@scope/',
+          '@',
+          'a/b/c',
+          'cowsay@1.2.3',
+          '@scope/pkg@1.0.0',
+        ]) {
+          expect(isValidPackageName(bad)).toBe(false);
+        }
+      });
+    });
+
+    describe('resolveNpxPackageSpecs', () => {
+      it('skips value-taking npm/npx flags before the package spec', () => {
+        expect(
+          resolveNpxPackageSpecs([
+            '-y',
+            '--registry',
+            'https://registry.npmjs.org',
+            '@modelcontextprotocol/server-github',
+            '--port',
+            '8080',
+          ]),
+        ).toEqual(['@modelcontextprotocol/server-github']);
+        expect(
+          resolveNpxPackageSpecs(['--cache', '/tmp/npm-cache', '--userconfig', '/tmp/npmrc', 'cowsay']),
+        ).toEqual(['cowsay']);
+        expect(resolveNpxPackageSpecs(['-y', '--package=', 'cowsay'])).toEqual(['cowsay']);
+      });
+
+      it('treats the token after -- as the package spec and stops option parsing', () => {
+        expect(resolveNpxPackageSpecs(['-y', '--', '@modelcontextprotocol/server-github', '--flag'])).toEqual([
+          '@modelcontextprotocol/server-github',
+        ]);
+        expect(resolveNpxPackageSpecs(['-y', '--', '-p', 'not-a-package'])).toEqual(['-p']);
+      });
+
+      it('does not read package.json outside node_modules for traversal-shaped npx specs', async () => {
+        const entryDir = makeEntry('aaaaaaaaaaaaaaaa', ['foo/../../outside']);
+        const outsideDir = path.join(entryDir, 'outside');
+        fs.mkdirSync(outsideDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(outsideDir, 'package.json'),
+          JSON.stringify({ name: 'outside', version: '9.9.9' }),
+        );
+
+        await expect(
+          resolveRunnerPackageVersion('npx', ['-y', 'foo/../../outside']),
+        ).resolves.toBeUndefined();
       });
     });
 

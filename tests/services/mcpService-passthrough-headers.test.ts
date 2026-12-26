@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { argumentCredentialBindings } from '../../src/utils/credentialTemplate.js';
 import { logger } from '../../src/utils/logger.js';
 import type { ServerConfig } from '../../src/types/index.js';
+import * as ssrf from '../../src/utils/ssrf.js';
 
 const mockBaseFetch = jest.fn(
   async (_url: string | URL, _init?: RequestInit) =>
@@ -375,5 +376,236 @@ describe('MCP Service - passthrough headers for upstream MCP transports', () => 
         args: [],
       }),
     );
+  });
+
+  it('keeps passthrough Authorization on same-origin redirects and strips it on cross-origin redirects for streamable-http', async () => {
+    const config = jest.spyOn(systemConfigCache, 'getCachedSystemConfig').mockReturnValue({
+      routing: { bearerAuthHeaderName: 'X-Hub-Key', allowAuthorizationPassthrough: true },
+    });
+    mockBaseFetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 302,
+        headers: new Headers({ location: '/v2/mcp' }),
+        body: { cancel: jest.fn() },
+      } as any)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 302,
+        headers: new Headers({ location: 'https://1.1.1.1/mcp' }),
+        body: { cancel: jest.fn() },
+      } as any)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        body: { cancel: jest.fn() },
+      } as any);
+
+    try {
+      await createTransportFromConfig('redirect-streamable', {
+        type: 'streamable-http',
+        url: 'https://93.184.216.34/mcp',
+        headers: { 'X-Static': 'static-value' },
+        passthroughHeaders: ['Authorization', 'X-Custom-User-Id'],
+      });
+
+      const options = (StreamableHTTPClientTransport as jest.Mock).mock.calls[0][1];
+
+      await RequestContextService.getInstance().runWithCustomRequestContext(
+        {
+          headers: {
+            authorization: 'Bearer user-secret',
+            'x-custom-user-id': 'user-42',
+          },
+        },
+        async () => {
+          const response = await options.fetch('https://93.184.216.34/mcp', {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer static-token',
+              'X-Static': 'static-value',
+            },
+          });
+          expect(response.status).toBe(200);
+        },
+      );
+
+      expect(mockBaseFetch).toHaveBeenCalledTimes(3);
+
+      const hop1Headers = new Headers(mockBaseFetch.mock.calls[0][1]?.headers);
+      expect(mockBaseFetch.mock.calls[0][0]).toBe('https://93.184.216.34/mcp');
+      expect(hop1Headers.get('authorization')).toBe('Bearer user-secret');
+      expect(hop1Headers.get('x-custom-user-id')).toBe('user-42');
+      expect(hop1Headers.get('x-static')).toBe('static-value');
+
+      const hop2Headers = new Headers(mockBaseFetch.mock.calls[1][1]?.headers);
+      expect(mockBaseFetch.mock.calls[1][0]).toBe('https://93.184.216.34/v2/mcp');
+      expect(hop2Headers.get('authorization')).toBe('Bearer user-secret');
+      expect(hop2Headers.get('x-custom-user-id')).toBe('user-42');
+      expect(hop2Headers.get('x-static')).toBe('static-value');
+
+      const hop3Headers = new Headers(mockBaseFetch.mock.calls[2][1]?.headers);
+      expect(mockBaseFetch.mock.calls[2][0]).toBe('https://1.1.1.1/mcp');
+      expect(hop3Headers.has('authorization')).toBe(false);
+      expect(hop3Headers.get('x-custom-user-id')).toBe('user-42');
+      expect(hop3Headers.get('x-static')).toBe('static-value');
+    } finally {
+      config.mockRestore();
+    }
+  });
+
+  it('keeps passthrough Authorization on same-origin redirects and strips it on cross-origin redirects for SSE', async () => {
+    const config = jest.spyOn(systemConfigCache, 'getCachedSystemConfig').mockReturnValue({
+      routing: { bearerAuthHeaderName: 'X-Hub-Key', allowAuthorizationPassthrough: true },
+    });
+    const queueRedirectChain = (sameOriginPath: string, crossOriginUrl: string) => {
+      mockBaseFetch
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 302,
+          headers: new Headers({ location: sameOriginPath }),
+          body: { cancel: jest.fn() },
+        } as any)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 302,
+          headers: new Headers({ location: crossOriginUrl }),
+          body: { cancel: jest.fn() },
+        } as any)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          body: { cancel: jest.fn() },
+        } as any);
+    };
+
+    try {
+      await createTransportFromConfig('redirect-sse', {
+        type: 'sse',
+        url: 'https://93.184.216.34/sse',
+        headers: { 'X-Static': 'static-value' },
+        passthroughHeaders: ['Authorization', 'X-Custom-User-Id'],
+      });
+
+      const options = (SSEClientTransport as jest.Mock).mock.calls[0][1];
+
+      queueRedirectChain('/v2/sse', 'https://1.1.1.1/sse');
+      queueRedirectChain('/v2/messages', 'https://1.1.1.1/messages');
+
+      await RequestContextService.getInstance().runWithCustomRequestContext(
+        {
+          headers: {
+            authorization: 'Bearer sse-user-secret',
+            'x-custom-user-id': 'user-99',
+          },
+        },
+        async () => {
+          const sseResponse = await options.eventSourceInit.fetch('https://93.184.216.34/sse', {
+            method: 'GET',
+            headers: { Accept: 'text/event-stream', 'X-Static': 'static-value' },
+          });
+          expect(sseResponse.status).toBe(200);
+
+          const postResponse = await options.fetch('https://93.184.216.34/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+          });
+          expect(postResponse.status).toBe(200);
+        },
+      );
+
+      expect(mockBaseFetch).toHaveBeenCalledTimes(6);
+
+      // SSE connect chain: hop 1 & 2 (same-origin) keep Authorization, hop 3 (cross-origin) strips it
+      expect(new Headers(mockBaseFetch.mock.calls[0][1]?.headers).get('authorization')).toBe(
+        'Bearer sse-user-secret',
+      );
+      expect(new Headers(mockBaseFetch.mock.calls[1][1]?.headers).get('authorization')).toBe(
+        'Bearer sse-user-secret',
+      );
+      const sseHop3 = new Headers(mockBaseFetch.mock.calls[2][1]?.headers);
+      expect(mockBaseFetch.mock.calls[2][0]).toBe('https://1.1.1.1/sse');
+      expect(sseHop3.has('authorization')).toBe(false);
+      expect(sseHop3.get('x-custom-user-id')).toBe('user-99');
+
+      // SSE message POST chain: hop 1 & 2 (same-origin) keep Authorization, hop 3 (cross-origin) strips it
+      expect(new Headers(mockBaseFetch.mock.calls[3][1]?.headers).get('authorization')).toBe(
+        'Bearer sse-user-secret',
+      );
+      expect(new Headers(mockBaseFetch.mock.calls[4][1]?.headers).get('authorization')).toBe(
+        'Bearer sse-user-secret',
+      );
+      const postHop3 = new Headers(mockBaseFetch.mock.calls[5][1]?.headers);
+      expect(mockBaseFetch.mock.calls[5][0]).toBe('https://1.1.1.1/messages');
+      expect(postHop3.has('authorization')).toBe(false);
+      expect(postHop3.get('x-custom-user-id')).toBe('user-99');
+    } finally {
+      config.mockRestore();
+    }
+  });
+
+  it('preserves redirect-validating dispatcher disposal through createRequestContextAwareFetch and transport.close', async () => {
+    const validatingFetch = ssrf.createRedirectValidatingFetch(
+      mockBaseFetch,
+      false,
+      undefined,
+      undefined,
+      'srv-dispose-unit',
+    );
+    const disposeSpy = jest.spyOn(validatingFetch, 'dispose');
+    const wrapped = createRequestContextAwareFetch(validatingFetch, ['Authorization']);
+
+    await wrapped.dispose();
+    expect(disposeSpy).toHaveBeenCalledTimes(1);
+
+    const createdDisposes: jest.SpyInstance[] = [];
+    const realCreateRedirectValidatingFetch = ssrf.createRedirectValidatingFetch;
+    const factorySpy = jest
+      .spyOn(ssrf, 'createRedirectValidatingFetch')
+      .mockImplementation((...args) => {
+        const fetchFn = realCreateRedirectValidatingFetch(...args);
+        createdDisposes.push(jest.spyOn(fetchFn, 'dispose'));
+        return fetchFn;
+      });
+    const httpClose = jest.fn(async () => {});
+    const sseClose = jest.fn(async () => {});
+    (StreamableHTTPClientTransport as jest.Mock).mockImplementationOnce((url: URL, options: any) => ({
+      url,
+      options,
+      close: httpClose,
+    }));
+    (SSEClientTransport as jest.Mock).mockImplementationOnce((url: URL, options: any) => ({
+      url,
+      options,
+      close: sseClose,
+    }));
+
+    try {
+      const httpTransport = await createTransportFromConfig('dispose-streamable', {
+        id: 'srv-dispose-http',
+        type: 'streamable-http',
+        url: 'https://93.184.216.34/mcp',
+        passthroughHeaders: ['X-Custom-User-Id'],
+      });
+      await httpTransport.close();
+      await httpTransport.close();
+      expect(httpClose).toHaveBeenCalledTimes(1);
+      expect(createdDisposes[0]).toHaveBeenCalledTimes(1);
+
+      const sseTransport = await createTransportFromConfig('dispose-sse', {
+        id: 'srv-dispose-sse',
+        type: 'sse',
+        url: 'https://93.184.216.34/sse',
+        passthroughHeaders: ['X-Custom-User-Id'],
+      });
+      await sseTransport.close();
+      await sseTransport.close();
+      expect(sseClose).toHaveBeenCalledTimes(1);
+      expect(createdDisposes[1]).toHaveBeenCalledTimes(1);
+    } finally {
+      factorySpy.mockRestore();
+    }
   });
 });

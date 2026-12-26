@@ -1,5 +1,10 @@
 jest.mock('openid-client', () => ({}));
 
+import { createMcpHandler, Server } from '@modelcontextprotocol/server';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { z } from 'zod';
+import { LegacyMcpClient } from '../../src/clients/legacyMcpClient.js';
+import { setServerInfosForTest } from '../../src/services/mcpService.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,7 +28,13 @@ import {
   authenticatedRouteRateLimiter,
   mcpConnectionRateLimiter,
 } from '../../src/utils/rateLimit.js';
-import { getSystemConfigDao, JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
+import {
+  getGroupDao,
+  getServerDao,
+  getSystemConfigDao,
+  JsonFileDaoFactory,
+  setDaoFactory,
+} from '../../src/dao/DaoFactory.js';
 
 import { updateSystemConfig } from '../../src/controllers/serverController.js';
 
@@ -54,6 +65,7 @@ const rpc = (
   params: Record<string, unknown> = {},
   endpoint = '/mcp',
   token = publicToken,
+  clientCapabilities: Record<string, unknown> = {},
 ) =>
   request(server)
     .post(endpoint)
@@ -71,7 +83,7 @@ const rpc = (
         _meta: {
           'io.modelcontextprotocol/protocolVersion': '2026-07-28',
           'io.modelcontextprotocol/clientInfo': { name: 'skills-test', version: '1' },
-          'io.modelcontextprotocol/clientCapabilities': {},
+          'io.modelcontextprotocol/clientCapabilities': clientCapabilities,
         },
       },
     });
@@ -133,6 +145,15 @@ beforeAll(async () => {
           accessType: 'all',
         },
         {
+          id: 'member-all',
+          name: 'member-all',
+          token: 'member-all-key',
+          kind: 'user',
+          owner: 'member',
+          enabled: true,
+          accessType: 'all',
+        },
+        {
           id: 'member',
           name: 'member',
           token: memberToken,
@@ -181,6 +202,160 @@ afterEach(() => {
 
 const catalogPath = () => path.join(directory, 'data', 'skills');
 const skillPath = () => path.join(catalogPath(), 'team-guide');
+
+it('replaces a published Skill snapshot without changing its identity or publication', async () => {
+  const created = (await importDirectory([
+    ['SKILL.md', manifest],
+    ['references/guide.txt', attachment],
+  ]).expect(201)).body.data;
+  const published = (await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [team, other], visibility: 'public' })
+    .expect(200)).body.data;
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated guide\n---\nNew content\n');
+  const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
+  expect(replaced).toMatchObject({
+    id: published.id,
+    owner: published.owner,
+    enabled: true,
+    global: true,
+    groupIds: [team, other],
+    visibility: 'public',
+    description: 'Updated guide',
+  });
+  expect(replaced.version).not.toBe(created.version);
+  expect(replaced.files).toHaveLength(1);
+  expect(replaced.files[0].uri).toBe(created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri);
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+  expect(fs.existsSync(path.join(skillPath(), 'references/guide.txt'))).toBe(false);
+});
+
+it('restores the previous snapshot if installing the replacement fails', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  const rename = fs.renameSync.bind(fs);
+  jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (String(oldPath).includes('.import-') && String(newPath) === skillPath()) {
+      throw new Error('replacement failed');
+    }
+    return rename(oldPath, newPath);
+  });
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
+  await importDirectory([['SKILL.md', updatedManifest]]).expect(500);
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
+  const listed = (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200)).body.data;
+  expect(listed[0].id).toBe(created.id);
+  expect(listed[0].version).toBe(created.version);
+});
+
+it('keeps the new snapshot live and a later delete final when the old backup cannot be removed', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [] })
+    .expect(200);
+  const backupPath = path.join(catalogPath(), '.backup-team-guide');
+  const locked = (target: fs.PathLike) =>
+    String(target) === backupPath || path.basename(String(target)).startsWith('.retired-');
+  const rm = fs.rmSync.bind(fs);
+  const rmSpy = jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
+    if (locked(target)) throw new Error('backup locked');
+    return rm(target, options);
+  });
+  // Archiving the backup as a revision fails too, so it falls back to retiring it.
+  const rename = fs.renameSync.bind(fs);
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (String(oldPath) === backupPath && String(newPath).includes(`${path.sep}.revisions${path.sep}`)) {
+      throw new Error('revision store unavailable');
+    }
+    return rename(oldPath, newPath);
+  });
+  const leftovers = () =>
+    fs.readdirSync(catalogPath()).filter((entry) => entry !== 'team-guide');
+  const list = async () =>
+    (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200)).body.data;
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
+  const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
+  expect(replaced.id).toBe(created.id);
+  // The committed backup leaves the recovery namespace even though it cannot be removed.
+  expect(fs.existsSync(backupPath)).toBe(false);
+  expect(leftovers().filter((entry) => entry !== '.revisions')).toEqual([
+    expect.stringMatching(/^\.retired-/),
+  ]);
+  renameSpy.mockRestore();
+  const listed = await list();
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({
+    id: created.id,
+    version: replaced.version,
+    description: 'Updated',
+  });
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+
+  await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(200);
+  expect(await list()).toEqual([]);
+  expect(await list()).toEqual([]);
+  expect(fs.existsSync(skillPath())).toBe(false);
+  expect((await rpc('skills/list')).body.result.skills).toEqual([]);
+
+  rmSpy.mockRestore();
+  expect(await list()).toEqual([]);
+  expect(fs.readdirSync(catalogPath())).toEqual([]);
+});
+
+it('refuses to delete a Skill while its previous snapshot is still recoverable', async () => {
+  const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
+  const backupPath = path.join(catalogPath(), '.backup-team-guide');
+  const rename = fs.renameSync.bind(fs);
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (
+      String(oldPath) === backupPath &&
+      (path.basename(String(newPath)).startsWith('.retired-') ||
+        String(newPath).includes(`${path.sep}.revisions${path.sep}`))
+    ) {
+      throw new Error('backup locked');
+    }
+    return rename(oldPath, newPath);
+  });
+  const list = async () =>
+    (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200)).body.data;
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated\n---\nNew\n');
+  const replaced = (await importDirectory([['SKILL.md', updatedManifest]]).expect(200)).body.data;
+  expect(fs.existsSync(backupPath)).toBe(true);
+
+  await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(500);
+  const listed = await list();
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ id: created.id, version: replaced.version });
+  expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(updatedManifest);
+
+  renameSpy.mockRestore();
+  await request(server).delete(`/api/skills/${created.id}`).set('X-Test-Admin', 'yes').expect(200);
+  expect(await list()).toEqual([]);
+  expect(await list()).toEqual([]);
+  expect(fs.readdirSync(catalogPath())).toEqual([]);
+});
+
+it('only sweeps generated leftovers from the catalog root', async () => {
+  const root = catalogPath();
+  const archive = path.join(root, '.retired-team-guide');
+  const deletedArchive = path.join(root, '.deleted-old-notes');
+  const generated = [
+    '.retired-0f8b8a52-3c1e-4d2a-9b7e-5a6c4d3e2f10',
+    '.deleted-6e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b',
+  ];
+  for (const dir of [archive, deletedArchive, ...generated.map((entry) => path.join(root, entry))]) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sentinel.txt'), 'keep');
+  }
+
+  await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200);
+
+  expect(fs.readFileSync(path.join(archive, 'sentinel.txt'), 'utf8')).toBe('keep');
+  expect(fs.readFileSync(path.join(deletedArchive, 'sentinel.txt'), 'utf8')).toBe('keep');
+  expect(fs.readdirSync(root).sort()).toEqual(['.deleted-old-notes', '.retired-team-guide']);
+});
 
 it('keeps shared hub Skills outside a personal server allowlist', async () => {
   const created = (await importDirectory([['SKILL.md', manifest]]).expect(201)).body.data;
@@ -293,9 +468,7 @@ it('imports directories, restricts all reads by publication scope, and removes s
   const created = (await importDirectory(fixtures).expect(201)).body.data;
   expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
   expect(fs.readFileSync(path.join(skillPath(), 'references/guide.txt'))).toEqual(attachment);
-  await importDirectory([['SKILL.md', manifest]]).expect(409);
-  expect(fs.readFileSync(path.join(skillPath(), 'references/guide.txt'))).toEqual(attachment);
-  expect(created).toMatchObject({ enabled: false, global: false, groupIds: [] });
+  expect(created).toMatchObject({ enabled: true, global: false, groupIds: [] });
   const uri = created.files.find((file: { path: string }) => file.path === 'SKILL.md').uri;
   const fileUri = created.files.find(
     (file: { path: string }) => file.path === 'references/guide.txt',
@@ -423,7 +596,12 @@ it.each(['100644', '120000'])(
       .send({ url })
       .expect(mode === '100644' ? 201 : 400);
     if (mode === '100644') {
-      expect(response.body.data.source).toEqual({ type: 'github', url, commit });
+      expect(response.body.data.source).toEqual({
+        type: 'github',
+        url,
+        commit,
+        baseVersion: response.body.data.version,
+      });
       expect(response.body.data.files.map((file: { path: string }) => file.path).sort()).toEqual([
         'SKILL.md',
         'references/guide.txt',
@@ -435,6 +613,91 @@ it.each(['100644', '120000'])(
 );
 
 const itWithFileSymlinks = process.platform === 'win32' ? it.skip : it;
+
+it('records the new commit when the same GitHub source is imported again', async () => {
+  const url = 'https://github.com/test/repo/tree/main/team-guide';
+  const updatedManifest = Buffer.from('---\nname: team-guide\ndescription: Updated guide\n---\nB\n');
+  const revisions = {
+    ['a'.repeat(40)]: { root: 'b'.repeat(40), tree: 'c'.repeat(40), bytes: manifest },
+    ['d'.repeat(40)]: { root: 'e'.repeat(40), tree: 'f'.repeat(40), bytes: updatedManifest },
+    ['1'.repeat(40)]: { root: '2'.repeat(40), tree: '3'.repeat(40), bytes: updatedManifest },
+  };
+  let head = 'a'.repeat(40);
+  jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    const requested = String(input);
+    const { root, tree, bytes } = revisions[head];
+    if (requested.endsWith('/commits/main'))
+      return Response.json({ sha: head, commit: { tree: { sha: root } } });
+    if (requested.endsWith(`/git/trees/${root}`))
+      return Response.json({ tree: [{ type: 'tree', path: 'team-guide', sha: tree }] });
+    if (requested.endsWith(`/git/trees/${tree}?recursive=1`)) {
+      return Response.json({
+        tree: [
+          {
+            path: 'SKILL.md',
+            mode: '100644',
+            type: 'blob',
+            size: bytes.length,
+            sha: createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),
+          },
+        ],
+      });
+    }
+    if (requested === `https://raw.githubusercontent.com/test/repo/${head}/team-guide/SKILL.md`)
+      return new Response(new Uint8Array(bytes));
+    throw new Error('Unexpected GitHub request: ' + requested);
+  });
+  const importUrl = () =>
+    request(server).post('/api/skills').set('X-Test-Admin', 'yes').send({ url });
+
+  const created = (await importUrl().expect(201)).body.data;
+  expect(created.source).toEqual({
+    type: 'github',
+    url,
+    commit: 'a'.repeat(40),
+    baseVersion: created.version,
+  });
+  await request(server)
+    .put(`/api/skills/${created.id}`)
+    .set('X-Test-Admin', 'yes')
+    .send({ enabled: true, global: true, groupIds: [team], visibility: 'public' })
+    .expect(200);
+
+  head = 'd'.repeat(40);
+  const refreshed = (await importUrl().expect(200)).body.data;
+  const expected = {
+    id: created.id,
+    source: { type: 'github', url, commit: 'd'.repeat(40), baseVersion: refreshed.version },
+    description: 'Updated guide',
+    enabled: true,
+    global: true,
+    groupIds: [team],
+    visibility: 'public',
+  };
+  expect(refreshed).toMatchObject(expected);
+  expect(refreshed.version).not.toBe(created.version);
+  const listed = (await request(server).get('/api/skills').set('X-Test-Admin', 'yes').expect(200))
+    .body.data;
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ ...expected, version: refreshed.version });
+
+  // A new commit with identical content records the commit but creates no revision.
+  head = '1'.repeat(40);
+  const unchanged = (await importUrl().expect(200)).body.data;
+  expected.source = { ...expected.source, commit: '1'.repeat(40) };
+  expect(unchanged).toMatchObject({ ...expected, version: refreshed.version });
+  expect(fs.readdirSync(path.join(directory, 'data', 'skills', '.revisions', created.id))).toEqual([
+    '1',
+  ]);
+
+  // A local upload over a remote Skill keeps the remote source and its baseline.
+  const uploaded = (
+    await importDirectory([['SKILL.md', Buffer.from('---\nname: team-guide\ndescription: Local\n---\n')]])
+      .expect(200)
+  ).body.data;
+  expect(uploaded.source).toEqual(expected.source);
+  expect(uploaded.version).not.toBe(uploaded.source.baseVersion);
+});
 
 itWithFileSymlinks('ignores linked Skill directories and linked resource parents', async () => {
   const created = (
@@ -724,7 +987,7 @@ it.each([
       .expect(201);
     expect(response.body.data).toMatchObject({
       name: 'team-guide',
-      enabled: false,
+      enabled: true,
       source: { type: 'skills-sh', url: 'https://skills.sh/test/repo/team-guide', commit },
     });
     expect(fs.readFileSync(path.join(skillPath(), 'SKILL.md'))).toEqual(manifest);
@@ -814,4 +1077,187 @@ it('requires an explicit GitHub directory when more than one Skill directory mat
 it('returns a gateway error when the skills.sh search service is unavailable', async () => {
   jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
   await request(server).get('/api/skills/discover?q=team').set('X-Test-Admin', 'yes').expect(502);
+});
+
+it('proxies live manifests and unlisted skill files only on the authorized server route', async () => {
+  const extension = 'io.modelcontextprotocol/skills';
+  const root = 'skill://remote/team-guide';
+  const uri = root + '/SKILL.md';
+  const file = root + '/guide.bin';
+  const resource = (uri: string, bytes: Buffer) => ({
+    uri,
+    size: bytes.length,
+    digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+  });
+  const skill = {
+    uri,
+    frontmatter: { name: 'team-guide', description: 'Team workflow' },
+    resources: [resource(uri, manifest), resource(file, attachment)],
+  };
+  const cache = { ttlMs: 0, cacheScope: 'private' as const };
+  const ordinary = { uri: 'docs://remote/guide', name: 'guide' };
+  let invalidCatalog = false;
+  let changed = false;
+  const reads: string[] = [];
+  const handler = createMcpHandler(async () => {
+    const upstream = new Server(
+      { name: 'remote', version: '1' },
+      {
+        capabilities: {
+          tools: {},
+          resources: {},
+          extensions: { [extension]: { directoryRead: true } },
+        },
+      },
+    );
+    upstream.setRequestHandler('tools/list', async () => ({
+      tools: [{ name: 'ping', inputSchema: { type: 'object' as const } }],
+      ...cache,
+    }));
+    upstream.setRequestHandler('skills/list', { params: z.object({}).optional() }, async () => ({
+      skills: invalidCatalog ? [{}] : [skill],
+      ...cache,
+    }));
+    upstream.setRequestHandler(
+      'skills/get',
+      { params: z.object({ uri: z.string() }) },
+      async () => ({ skill, ...cache }),
+    );
+    upstream.setRequestHandler(
+      'resources/directory/read',
+      { params: z.object({ uri: z.string() }) },
+      async () => ({ resources: [{ name: 'guide.bin', uri: file }], ...cache }),
+    );
+    upstream.setRequestHandler('resources/list', async () => ({ resources: [ordinary], ...cache }));
+    upstream.setRequestHandler('resources/read', async ({ params: { uri: target } }) => {
+      reads.push(target);
+      return {
+        contents: [
+          target === uri
+            ? { uri, text: changed ? 'changed' : manifest.toString() }
+            : { uri: target, blob: attachment.toString('base64') },
+        ],
+        ...cache,
+      };
+    });
+    return upstream;
+  });
+  const client = new LegacyMcpClient(
+    { name: 'proxy', version: '1' },
+    { versionNegotiation: { mode: 'auto' } },
+  );
+  const url = 'https://remote.example.org/mcp';
+  const config = await getServerDao().create({
+    name: 'remote',
+    owner: 'admin',
+    visibility: 'public',
+    enabled: true,
+    type: 'streamable-http',
+    url,
+  });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(url), {
+        fetch: async (url, init) => handler.fetch(new Request(url, init)),
+      }),
+    );
+    setServerInfosForTest([
+      {
+        name: 'remote',
+        config,
+        client,
+        status: 'connected',
+        enabled: true,
+        visibility: 'public',
+        tools: [],
+        resources: [ordinary],
+        prompts: [],
+      },
+    ]);
+    const call = (method: string, params = {}, token = publicToken, route = '/mcp/remote') =>
+      rpc(method, params, route, token, { extensions: { [extension]: {} } });
+    const result = async (method: string, params = {}) =>
+      (await call(method, params).expect(200)).body.result;
+    expect((await result('skills/list')).skills).toEqual([skill]);
+    expect((await result('skills/get', { uri })).skill).toEqual(skill);
+    expect((await result('resources/read', { uri })).contents[0].text).toBe(manifest.toString());
+    expect((await result('resources/read', { uri: file })).contents[0].blob).toBe(
+      attachment.toString('base64'),
+    );
+    expect((await result('resources/directory/read', { uri: root })).resources[0].uri).toBe(file);
+    expect(await getGroupDao().update(team, { servers: ['remote'] })).toMatchObject({
+      servers: ['remote'],
+    });
+    expect((await call('skills/list', {}, publicToken, '/mcp/team')).body.result.skills).toEqual(
+      [],
+    );
+    expect((await rpc('skills/list', {}, '/mcp/remote')).body.result.skills).toEqual([]);
+    for (const method of [
+      'skills/list',
+      'skills/get',
+      'resources/read',
+      'resources/directory/read',
+    ]) {
+      const denied = await call(method, method === 'skills/list' ? {} : { uri }, memberToken);
+      expect(denied.body.result).toBeUndefined();
+    }
+    await call('resources/read', { uri: root + '/other.bin' });
+    expect(reads).toEqual([uri, file]);
+    await getServerDao().update('remote', { resources: { [file]: { enabled: false } } });
+    expect((await result('skills/list')).skills).toEqual([]);
+    expect((await call('resources/read', { uri: file })).body.error).toBeDefined();
+    expect(reads).toEqual([uri, file]);
+    await getServerDao().update('remote', { resources: {} });
+    changed = true;
+    expect((await call('resources/read', { uri })).body.error).toBeDefined();
+    skill.frontmatter.description = 'Updated';
+    expect((await result('skills/list')).skills[0].frontmatter.description).toBe('Updated');
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      MCPHUB_REPLICA_MODE: 'true',
+    });
+    try {
+      const member = (method: string, params = {}) => call(method, params, 'member-all-key');
+      expect((await member('skills/list')).body.result.skills).toHaveLength(1);
+      await getServerDao().update('remote', { visibility: 'private' });
+      expect((await member('skills/list')).body.result).toBeUndefined();
+      expect((await member('skills/get', { uri })).body.result).toBeUndefined();
+      expect((await member('resources/directory/read', { uri: root })).body.result).toBeUndefined();
+      await member('resources/read', { uri });
+      expect(reads).toHaveLength(3);
+    } finally {
+      env.restore();
+      await getServerDao().update('remote', { visibility: 'public' });
+    }
+    invalidCatalog = true;
+    expect((await result('resources/read', { uri: ordinary.uri })).contents[0].uri).toBe(
+      ordinary.uri,
+    );
+    expect(
+      (await result('resources/read', { uri: 'skill://mcphub/existing' })).contents[0].text,
+    ).toBe('Existing resource content');
+    await call('resources/read', { uri: file });
+    expect(reads).toEqual([uri, file, uri, ordinary.uri]);
+    invalidCatalog = false;
+    const caps = client.getServerCapabilities()!;
+    const mock = jest.spyOn(client, 'getServerCapabilities');
+    mock.mockReturnValue({ ...caps, extensions: { [extension]: {} } });
+    expect((await result('server/discover')).capabilities.extensions[extension].directoryRead).toBe(
+      false,
+    );
+    await call('resources/directory/read', { uri: root }).expect(404);
+    mock.mockReturnValue({ ...caps, extensions: {} });
+    expect((await result('server/discover')).capabilities.extensions?.[extension]).toBeUndefined();
+    expect((await result('tools/list')).tools).toHaveLength(1);
+    mock.mockRestore();
+    await getServerDao().update('remote', { proxySkills: false });
+    await call('skills/list').expect(404);
+    expect(reads).toEqual([uri, file, uri, ordinary.uri]);
+  } finally {
+    await getGroupDao().update(team, { servers: [] });
+    setServerInfosForTest([]);
+    await client.close();
+    await handler.close();
+    await getServerDao().delete('remote');
+  }
 });

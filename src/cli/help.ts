@@ -7,6 +7,7 @@ Usage:
   mcphub <command> [options]       run a CLI command
 
 Commands:
+  encrypt-secrets                  encrypt stored server secrets locally (offline)
   login                            interactively log in to a mcphub instance
   logout                           clear the cached token for the active profile
   config                           manage local profiles and credentials
@@ -35,6 +36,12 @@ Environment:
 `;
 
 const COMMAND_HELP: Record<string, string> = {
+  'encrypt-secrets': `mcphub encrypt-secrets (--file <path> | --database) [--dry-run] [--json]
+
+Encrypt plaintext server env, headers and OAuth secrets using MCPHUB_CREDENTIAL_ENCRYPTION_KEY.
+Stop writers and back up the store first. Use --file for mcp_settings.json or --database
+for PostgreSQL via DB_URL. --dry-run verifies existing ciphertext and reports counts only.`,
+
   login: `mcphub login [--url <url>] [--username <name>] [--password <pwd>]
 
 Log in to a mcphub instance and cache a JWT in the active profile.
@@ -81,8 +88,11 @@ Subcommands:
 
 Subcommands:
   list                             list bearer keys
-  create --name <n> [--access-type all|groups|servers|custom]
-         [--groups a,b] [--servers x,y]
+  create --name <n> [--access-type all|groups|servers|custom|exclude]
+         [--groups a,b]            needs --access-type groups or custom
+         [--servers x,y]           needs --access-type servers or custom
+         [--exclude-groups a,b] [--exclude-servers x,y]
+                                   need --access-type exclude
   delete <id>                      delete a key`,
 
   tools: `mcphub tools <subcommand>
@@ -129,7 +139,7 @@ Subcommands:
   categories                       list categories
   tags                             list tags`,
 
-  install: `mcphub install <name> [--remote <url>] [--type npm|docker|uvx|pip|binary]
+  install: `mcphub install <name> [--remote <url>] [--type npm|docker|uvx|pip|binary|http]
                           [--to hub|file|stdout] [--out <path>]
                           [--env K=V ...] [--dry-run] [--yes] [--force]
 

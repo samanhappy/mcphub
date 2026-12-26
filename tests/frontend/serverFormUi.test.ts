@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { shippedLocales } from '../utils/shippedLocales';
 import type { ServerFormData } from '../../frontend/src/types';
 import {
   getAvailableServerFormTabs,
@@ -118,6 +119,27 @@ describe('serverFormUi helpers', () => {
         access: true,
         runtime: true,
       });
+    });
+
+    it('marks runtime configured for a stdio server with a file staging adapter', () => {
+      expect(
+        getServerFormConfiguredTabs({
+          formData: createBaseForm({
+            staging: { adapter: 'ssh' },
+          }),
+          serverType: 'stdio',
+        }),
+      ).toEqual({ connection: false, auth: false, access: false, runtime: true });
+
+      expect(
+        getServerFormConfiguredTabs({
+          formData: createBaseForm({
+            type: 'streamable-http',
+            staging: { adapter: 'ssh' },
+          }),
+          serverType: 'streamable-http',
+        }),
+      ).toEqual({ connection: false, auth: false, access: false, runtime: false });
     });
 
     it('marks openapi auth configured when security, specSecurity, cookieSession, or passthroughHeaders are set', () => {
@@ -245,6 +267,25 @@ describe('serverFormUi helpers', () => {
       });
     });
 
+    it('rejects a header slot prefix the backend would refuse', () => {
+      const form = (prefix: string) =>
+        createBaseForm({
+          type: 'streamable-http',
+          url: 'https://example.com/mcp',
+          credentialTemplate: [{ target: 'headers', name: 'Authorization', prefix }],
+        });
+      expect(
+        validateServerForm({ formData: form(' Bearer'), serverType: 'streamable-http' }),
+      ).toEqual({
+        tab: 'access',
+        messageKey: 'server.validationCredentialSlotPrefixInvalid',
+        focusId: 'credential-slot-prefix-0',
+      });
+      expect(
+        validateServerForm({ formData: form('Bearer '), serverType: 'streamable-http' }),
+      ).toBeNull();
+    });
+
     it('validates credential slots and runtime minimums on access and runtime tabs', () => {
       expect(
         validateServerForm({
@@ -333,7 +374,7 @@ describe('serverFormUi helpers', () => {
     ];
 
     it('provides all new server form labels across every supported locale', () => {
-      for (const locale of ['en', 'es', 'fr', 'tr', 'vi', 'zh']) {
+      for (const locale of shippedLocales) {
         const localePath = path.join(process.cwd(), 'locales', `${locale}.json`);
         const translations = JSON.parse(fs.readFileSync(localePath, 'utf8'));
         for (const key of requiredKeys) {

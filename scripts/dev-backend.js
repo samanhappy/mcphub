@@ -2,6 +2,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildServersJson } from './build-servers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,6 +59,7 @@ function printPrepareResult(created) {
 function startBackend(extraArgs) {
   const configuration = resolveDevConfiguration();
   prepareDevSettingsFile(configuration.settingsPath);
+  buildServersJson();
 
   console.log('[dev] Starting backend dev server');
   console.log('[dev] Using isolated development settings');

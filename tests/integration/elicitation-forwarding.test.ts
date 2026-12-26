@@ -132,6 +132,15 @@ beforeAll(async () => {
     groups: [{ id: 'approval', name: 'approval', visibility: 'public', servers: ['modern'] }],
     bearerKeys: [
       {
+        id: 'second',
+        name: 'second',
+        token: 'second-token',
+        kind: 'system',
+        enabled: true,
+        accessType: 'all',
+        createdAt: new Date().toISOString(),
+      },
+      {
         id: 'test',
         name: 'test',
         token: 'elicitation-test',
@@ -386,22 +395,29 @@ test('relays modern upstream approvals to the owning legacy session, including S
   }
 });
 
-test('does not advertise elicitation to upstreams for modern stateless clients', async () => {
-  const client = new ModernClient(
-    { name: 'modern-elicitation', version: '1' },
-    { capabilities: { elicitation: { form: {} } }, versionNegotiation: { mode: 'auto' } },
-  );
-  clients.push(client);
-  await client.connect(
-    new ModernTransport(new URL(`${baseUrl}/mcp`), {
-      requestInit: {
-        headers: { Authorization: 'Bearer elicitation-test', 'X-MCPHub-State-Id': randomUUID() },
-      },
-    }),
-  );
-  const result = await client.callTool({ name: `isolated${getNameSeparator()}capabilities` });
-  expect(JSON.parse((result.content as { text: string }[])[0].text).elicitation).toBeUndefined();
-});
+test.each(['isolated', 'modern'])(
+  'forwards form replies from stateless clients to %s',
+  async (serverName) => {
+    const client = new ModernClient(
+      { name: 'modern-elicitation', version: '1' },
+      { capabilities: { elicitation: { form: {} } }, versionNegotiation: { mode: 'auto' } },
+    );
+    clients.push(client);
+    await client.connect(
+      new ModernTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: {
+          headers: { Authorization: 'Bearer elicitation-test', 'X-MCPHub-State-Id': randomUUID() },
+        },
+      }),
+    );
+    const reply = { action: 'accept' as const, content: { choice: serverName } };
+    const handler = jest.fn(async () => reply);
+    client.setRequestHandler('elicitation/create', handler);
+    const result = await client.callTool({ name: `${serverName}${getNameSeparator()}ask` });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((result.content as { text: string }[])[0].text)).toMatchObject(reply);
+  },
+);
 
 test('cancels a pending elicitation when the initiating call is cancelled', async () => {
   const client = await connect({ form: {} });
@@ -516,4 +532,91 @@ test('forwards over the legacy SSE transport', async () => {
     }),
   );
   expect(read(await call(client))).toEqual({ action: 'decline' });
+});
+
+const statelessCall = async (
+  state: string,
+  params: Record<string, unknown> = {},
+  capabilities: object = { elicitation: { form: {} } },
+  token = 'elicitation-test',
+) => {
+  const name = `isolated${getNameSeparator()}ask`;
+  const response = await fetch(`${baseUrl}/mcp`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-MCPHub-State-Id': state,
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2026-07-28',
+      'Mcp-Method': 'tools/call',
+      'Mcp-Name': name,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: randomUUID(),
+      method: 'tools/call',
+      params: {
+        name,
+        arguments: {},
+        ...params,
+        _meta: {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': capabilities,
+        },
+      },
+    }),
+  });
+  return response.json();
+};
+
+test('stateless form replies are scoped, validated and consumed atomically', async () => {
+  const state = randomUUID();
+  const { result } = await statelessCall(state);
+  expect(result.resultType).toBe('input_required');
+  expect(result.requestState).toEqual(expect.any(String));
+  const reply = {
+    requestState: result.requestState,
+    inputResponses: { form: { action: 'accept', content: { choice: 'ok' } } },
+  };
+  const rejected = [
+    statelessCall(randomUUID(), reply),
+    statelessCall(state, reply, {}, 'elicitation-test'),
+    statelessCall(state, reply, undefined, 'second-token'),
+    statelessCall(state, { ...reply, arguments: { message: 'different' } }),
+    statelessCall(state, { ...reply, inputResponses: { form: { action: 'accept', content: {} } } }),
+    statelessCall(state, { inputResponses: reply.inputResponses }),
+  ];
+  for (const response of await Promise.all(rejected)) expect(response.error).toBeDefined();
+  const info = getServerByName('isolated')!;
+  const enabled = info.enabled;
+  try {
+    info.enabled = false;
+    expect((await statelessCall(state, reply)).error.code).toBe(-32602);
+  } finally {
+    info.enabled = enabled;
+  }
+  const race = await Promise.all([statelessCall(state, reply), statelessCall(state, reply)]);
+  expect(race.filter((r) => r.error)).toHaveLength(1);
+  expect(JSON.parse(race.find((r) => r.result).result.content[0].text)).toMatchObject(
+    reply.inputResponses.form,
+  );
+  expect((await statelessCall(state, reply)).error).toBeDefined();
+  // Same application handle, different capabilities: do not reuse the form relay.
+  expect((await statelessCall(state, {}, {})).result.isError).toBe(true);
+});
+
+test('a timed out upstream cannot be resumed by a stateless reply', async () => {
+  const state = randomUUID();
+  const { result } = await statelessCall(state);
+  expect(result.resultType).toBe('input_required');
+  await new Promise((resolve) => setTimeout(resolve, 1700));
+  expect(
+    (
+      await statelessCall(state, {
+        requestState: result.requestState,
+        inputResponses: { form: { action: 'accept', content: { choice: 'late' } } },
+      })
+    ).error,
+  ).toBeDefined();
 });

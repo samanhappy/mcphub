@@ -6,6 +6,7 @@ import {
   decodeAuditCursor,
   exportAuditEvents,
   formatAuditEventsExport,
+  isAuditTableAvailable,
   MAX_AUDIT_RETENTION_DAYS,
   MIN_AUDIT_RETENTION_DAYS,
   normalizeAuditRetentionDays,
@@ -27,6 +28,7 @@ const VALID_TARGET_TYPES = new Set<AuditTargetType>([
   'user',
   'system_config',
   'template',
+  'skill',
 ]);
 
 const parseIsoDate = (raw: unknown): Date | null => {
@@ -37,8 +39,8 @@ const parseIsoDate = (raw: unknown): Date | null => {
 
 const parseAuditFilterFromQuery = (req: Request, res: Response): IAuditEventFilter | null => {
   const filter: IAuditEventFilter = {};
-  if (typeof req.query.actor === 'string' && req.query.actor.trim()) {
-    filter.actor = req.query.actor.trim();
+  if (typeof req.query.actor === 'string' && req.query.actor.length > 0) {
+    filter.actor = req.query.actor;
   }
   if (typeof req.query.actionPrefix === 'string' && req.query.actionPrefix.trim()) {
     filter.actionPrefix = req.query.actionPrefix.trim();
@@ -53,8 +55,8 @@ const parseAuditFilterFromQuery = (req: Request, res: Response): IAuditEventFilt
     }
     filter.targetType = req.query.targetType as AuditTargetType;
   }
-  if (typeof req.query.targetId === 'string' && req.query.targetId.trim()) {
-    filter.targetId = req.query.targetId.trim();
+  if (typeof req.query.targetId === 'string' && req.query.targetId.length > 0) {
+    filter.targetId = req.query.targetId;
   }
   if (req.query.startDate !== undefined) {
     const startDate = parseIsoDate(req.query.startDate);
@@ -105,10 +107,11 @@ const requireAuditPermission = async (
  */
 export const checkAuditAvailable = async (req: Request, res: Response): Promise<void> => {
   if (!(await requireAuditPermission(req, res, 'audit.read'))) return;
+  const available = await isAuditTableAvailable();
   res.json({
     success: true,
     data: {
-      available: isAuditLoggingEnabled(),
+      available,
     },
   });
 };

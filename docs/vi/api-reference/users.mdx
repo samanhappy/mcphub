@@ -1,0 +1,147 @@
+---
+title: "Người dùng"
+description: "Quản lý tài khoản người dùng cục bộ trong MCPHub."
+---
+
+Các endpoint này quản lý người dùng cục bộ dùng username/mật khẩu được lưu trong `mcp_settings.json` (hoặc bảng `mcphub_user` khi bật backend cơ sở dữ liệu). Tất cả endpoint đều yêu cầu quản trị viên đã xác thực (`isAdmin: true`).
+
+Đối với các tài khoản OAuth/mạng xã hội được tạo qua Better Auth, hãy xem `/api/better-auth/*` — các bản ghi đó nằm trong một bảng riêng và không được quản lý qua API này.
+
+<Card title="GET /api/users" href="#lấy-tất-cả-người-dùng">Liệt kê tất cả người dùng.</Card>
+<Card title="GET /api/users/:username" href="#lấy-một-người-dùng">Lấy một người dùng.</Card>
+<Card title="POST /api/users" href="#tạo-người-dùng">Tạo người dùng.</Card>
+<Card title="PUT /api/users/:username" href="#cập-nhật-người-dùng">Cập nhật người dùng.</Card>
+<Card title="DELETE /api/users/:username" href="#xóa-người-dùng">Xóa người dùng.</Card>
+<Card title="GET /api/users-stats" href="#lấy-thống-kê-người-dùng">Tổng hợp số lượng người dùng.</Card>
+
+---
+
+### Lấy tất cả người dùng
+
+- **Endpoint**: `GET /api/users`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+- **Response**: Trường `password` bị loại bỏ khỏi mọi bản ghi.
+
+```json
+{
+  "success": true,
+  "data": [
+    { "username": "admin", "isAdmin": true, "allowStdioInstall": false },
+    { "username": "alice", "isAdmin": false, "allowStdioInstall": true }
+  ]
+}
+```
+
+---
+
+### Lấy một người dùng
+
+- **Endpoint**: `GET /api/users/:username`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+- **Response**:
+
+```json
+{
+  "success": true,
+  "data": { "username": "alice", "isAdmin": false, "allowStdioInstall": false }
+}
+```
+
+Trả về `404` nếu người dùng không tồn tại.
+
+---
+
+### Tạo người dùng
+
+- **Endpoint**: `POST /api/users`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+- **Body**:
+
+```json
+{
+  "username": "alice",
+  "password": "P@ssw0rd-123",
+  "isAdmin": false,
+  "allowStdioInstall": false
+}
+```
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| ----- | ---- | -------- | ----------- |
+| `username` | string | có | Phải là duy nhất. |
+| `password` | string | có | Phải đáp ứng chính sách mật khẩu đã cấu hình (xem `src/utils/passwordValidation.ts`). |
+| `isAdmin` | boolean | không | Mặc định là `false`. |
+| `allowStdioInstall` | boolean | không | Mặc định là `false`. Cho phép người dùng không phải quản trị viên tạo và quản lý các máy chủ `stdio` cục bộ của riêng họ mà không cấp quyền hiển thị của quản trị viên. |
+
+- Trả về `400` nếu thiếu `username`/`password`, mật khẩu quá yếu hoặc username đã được sử dụng.
+- Trả về `201` kèm người dùng mới (đã loại bỏ mật khẩu) khi thành công.
+
+<Note>
+  Mô hình người dùng không có danh sách `servers` hoặc `groups` theo từng người dùng. Quyền truy cập máy chủ được điều chỉnh bởi các trường `owner`, `visibility` và `sharedWithUsers` của từng máy chủ. Xem [Xác thực và bảo mật](/vi/features/authentication) và [Cài đặt MCP](/vi/configuration/mcp-settings).
+</Note>
+
+---
+
+### Cập nhật người dùng
+
+- **Endpoint**: `PUT /api/users/:username`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+- **Body** (cần ít nhất một trường):
+
+```json
+{
+  "isAdmin": true,
+  "newPassword": "Newp@ssw0rd"
+}
+```
+
+| Trường | Kiểu | Mô tả |
+| ----- | ---- | ----------- |
+| `isAdmin` | boolean | Thăng/giáng cấp người dùng. |
+| `allowStdioInstall` | boolean | Cấp hoặc thu hồi quyền cho người dùng không phải quản trị viên tạo, sửa, nhập và chạy các máy chủ `stdio` của riêng họ. Việc thu hồi sẽ chặn các lệnh gọi đến máy chủ `stdio` tự cài đặt của người dùng và ngắt các tiến trình của họ. Các máy chủ do quản trị viên quản lý vẫn giữ nguyên điều kiện chạy. |
+| `userGroups` | string[] | Thay thế các thành viên nhóm người dùng (phân biệt hoa thường) (chỉ quản trị viên). Mảng rỗng sẽ xóa mọi thành viên; tên được trim và loại bỏ trùng lặp. |
+| `newPassword` | string | Thay thế mật khẩu của người dùng. Phải đáp ứng chính sách mật khẩu. |
+
+- Trả về `400` nếu không cung cấp trường nào được hỗ trợ, mật khẩu không qua kiểm tra hợp lệ, hoặc request sẽ giáng cấp quản trị viên cuối cùng còn lại.
+- Trả về `404` nếu username không tồn tại.
+
+<Warning>
+  Username là khóa chính — để đổi tên người dùng, hãy xóa và tạo lại. Các trường hồ sơ khác (email, tên hiển thị, v.v.) hiện chưa được hỗ trợ trên mô hình người dùng cục bộ.
+</Warning>
+
+---
+
+### Xóa người dùng
+
+- **Endpoint**: `DELETE /api/users/:username`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+- **Hạn chế**:
+  - Bạn không thể xóa tài khoản của chính mình.
+  - Bạn không thể xóa quản trị viên cuối cùng.
+
+```json
+{
+  "success": true,
+  "message": "User deleted successfully"
+}
+```
+
+---
+
+### Lấy thống kê người dùng
+
+- **Endpoint**: `GET /api/users-stats`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+
+```json
+{
+  "success": true,
+  "data": {
+    "totalUsers": 5,
+    "adminUsers": 1,
+    "regularUsers": 4
+  }
+}
+```
+
+Endpoint thống kê chỉ báo cáo số lượng tổng hợp; không tạo thống kê chi tiết theo từng máy chủ hoặc từng nhóm ở đây.

@@ -64,6 +64,8 @@ import {
   updateServerToolsInGroup,
 } from '../../src/services/groupService.js';
 
+import { findRouteGroup } from '../../src/utils/routeGroup.js';
+
 describe('groupService authorization', () => {
   const adminOwnedGroup = {
     id: 'group-1',
@@ -72,6 +74,25 @@ describe('groupService authorization', () => {
     owner: 'admin',
     servers: [{ name: 'server-1', tools: 'all', prompts: 'all', resources: 'all' }],
   };
+
+  it.each(['server-1', '12345678-1234-4321-8123-123456789abc'])(
+    'reserves route %s on creation and rename',
+    async (name) => {
+      mockUserContextService.getCurrentUser.mockReturnValue({ username: 'admin', isAdmin: true });
+      expect(await createGroup(name)).toBeNull();
+      expect(await updateGroup(adminOwnedGroup.id, { name })).toBeNull();
+      expect(mockGroupDao.create).not.toHaveBeenCalled();
+      expect(mockGroupDao.updateWithKeyScopes).not.toHaveBeenCalled();
+    },
+  );
+
+  it('resolves a group ID before a conflicting legacy name', async () => {
+    const id = '12345678-1234-4321-8123-123456789abc';
+    mockGroupDao.findById.mockResolvedValue({ ...adminOwnedGroup, id });
+    mockGroupDao.findByName.mockResolvedValue({ ...adminOwnedGroup, name: id });
+    expect(await findRouteGroup(id)).toMatchObject({ id, name: adminOwnedGroup.name });
+    expect(mockGroupDao.findByName).not.toHaveBeenCalled();
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -292,5 +313,53 @@ describe('group visibility', () => {
       'own',
       expect.objectContaining({ servers: [expect.objectContaining({ name: 'secret' })] }),
     );
+  });
+});
+
+describe('group name validation', () => {
+  const group = { id: 'g1', name: 'team', owner: 'admin', servers: [] };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUserContextService.getCurrentUser.mockReturnValue({ username: 'admin', isAdmin: true });
+    mockGroupDao.findByName.mockResolvedValue(null);
+    mockGroupDao.findById.mockResolvedValue(group);
+    mockGroupDao.create.mockImplementation(async (created: any) => created);
+    mockGroupDao.update.mockImplementation(async (_id: string, data: any) => ({
+      ...group,
+      ...data,
+    }));
+    mockGroupDao.updateWithKeyScopes.mockImplementation(async (_id: string, data: any) => ({
+      ...group,
+      ...data,
+    }));
+    mockServerDao.findAll.mockResolvedValue([]);
+  });
+
+  it.each(['', '   ', 42 as unknown as string])(
+    'does not create a group named %j',
+    async (name) => {
+      await expect(createGroup(name)).resolves.toBeNull();
+      expect(mockGroupDao.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('creates a group with the trimmed name', async () => {
+    await expect(createGroup('  other  ')).resolves.toMatchObject({ name: 'other' });
+    expect(mockGroupDao.findByName).toHaveBeenCalledWith('other');
+  });
+
+  it.each(['', '   ', 42 as unknown as string])('does not rename a group to %j', async (name) => {
+    await expect(updateGroup('g1', { name })).resolves.toBeNull();
+    expect(mockGroupDao.update).not.toHaveBeenCalled();
+    expect(mockGroupDao.updateWithKeyScopes).not.toHaveBeenCalled();
+  });
+
+  it('renames a group to the trimmed name', async () => {
+    await expect(updateGroup('g1', { name: ' renamed ' })).resolves.toMatchObject({
+      name: 'renamed',
+    });
+    expect(mockGroupDao.findByName).toHaveBeenCalledWith('renamed');
+    expect(mockGroupDao.updateWithKeyScopes).toHaveBeenCalledWith('g1', { name: 'renamed' });
   });
 });

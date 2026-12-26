@@ -5,6 +5,8 @@ const BUILTIN_REPLICA_WATCHED_TABLES = [
   'groups',
   'system_config',
   'users',
+  'user_groups',
+  'user_group_memberships',
   'user_configs',
   'bearer_keys',
   'oauth_clients',

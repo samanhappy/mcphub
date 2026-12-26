@@ -6,9 +6,10 @@ MCPHub (`@samanhappy/mcphub`) is a TypeScript/Node.js ESM hub that aggregates MC
 
 - Use `pnpm` (`pnpm@10.34.9`, declared in `package.json`).
 - Treat the current implementation as the source of truth. If this guide disagrees with the code, follow the code and update the guide; tests document expected behavior and should change only when behavior intentionally changes.
-- Do not hand-edit generated output: `dist/`, `frontend/dist/`, or `coverage/`.
+- Do not hand-edit generated output: `dist/`, `frontend/dist/`, `coverage/`, or `servers.json` (edit individual files under `servers/<id>.json` and run `pnpm servers:build` instead).
 - Read the scoped guide relevant to the files you will change. The full index is in [docs/agents/README.md](docs/agents/README.md).
 - When a feature adds or changes settings managed through the dashboard, implement the corresponding management UI in the same change. Apply this rule even when the request only names backend or API work. See [Settings and feature management](docs/agents/typescript-and-frontend.md#settings-and-feature-management).
+- Design and review changes so that existing users can upgrade and roll back without extra steps. Keep defaults and stored data compatible, and stage incompatible changes across releases. See [Upgrade compatibility](docs/agents/architecture.md#upgrade-compatibility).
 - Prefer the `gh` CLI for GitHub operations — reviewing PRs, reading issues, fetching diffs, creating PRs — over scraping the GitHub web UI or hand-calling the REST API. Command details live in [docs/agents/git-and-contribution.md](docs/agents/git-and-contribution.md).
 - The agent shell runs non-interactively with a minimal `PATH`, so bare `gh`, `pnpm`, `node`, and `npx` may report `command not found` even when installed. See [docs/agents/development.md](docs/agents/development.md) ("Agent shell `PATH`") for how to locate and export the toolchain.
 - The agent shell file sandbox denies writes outside the repo, so `npx`/`uvx` cache writes fail with `EPERM` and tests that spawn real MCP servers via `npx` time out. See [docs/agents/development.md](docs/agents/development.md) ("Agent shell file sandbox") for the workaround.

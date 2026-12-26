@@ -58,6 +58,11 @@ describe('validateServerName', () => {
     expect(result.message).toContain('consecutive dots');
   });
 
+  it('rejects the single-dot path segment', () => {
+    expect(validateServerName('.').valid).toBe(false);
+    expect(validateServerName(' . ').valid).toBe(false);
+  });
+
   it('rejects names longer than the max length', () => {
     const longName = 'a'.repeat(SERVER_NAME_MAX_LENGTH + 1);
     const result = validateServerName(longName);
@@ -102,5 +107,13 @@ describe('slugifyServerName', () => {
 
   it('falls back to "server" for an empty result', () => {
     expect(slugifyServerName('///')).toBe('server');
+  });
+
+  it('falls back to "server" when slugification collapses to "."', () => {
+    for (const input of ['.', '..', '...', '/../', '---.---']) {
+      const slug = slugifyServerName(input);
+      expect(slug).toBe('server');
+      expect(validateServerName(slug).valid).toBe(true);
+    }
   });
 });

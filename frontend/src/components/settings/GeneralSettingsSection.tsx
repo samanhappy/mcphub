@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fallbackLanguage, languageOptions } from '@/i18n';
 import { Globe, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
 import { useBranding } from '@/contexts/BrandingContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -16,17 +17,9 @@ import {
   SettingsSaveBar,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
-
-const AVAILABLE_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'zh', label: '中文' },
-  { code: 'es', label: 'Español' },
-  { code: 'fr', label: 'Français' },
-  { code: 'tr', label: 'Türkçe' },
-  { code: 'vi', label: 'Tiếng Việt' },
-];
+import { Select } from '@/components/ui/Select';
+import { BrandingAssetsControl } from './BrandingAssetsControl';
 
 interface GeneralSettingsSectionProps {
   highlightedSection?: string | null;
@@ -76,13 +69,7 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
     return () => onDirtyChange?.('system', false);
   }, [draft.dirty, onDirtyChange]);
 
-  const currentLang =
-    AVAILABLE_LANGUAGES.find((lang) => i18n.language?.startsWith(lang.code))?.code || 'en';
-
-  const handleLanguageChange = (lang: string) => {
-    localStorage.setItem('i18nextLng', lang);
-    void i18n.changeLanguage(lang);
-  };
+  const currentLang = i18n.resolvedLanguage ?? fallbackLanguage;
 
   const handleSaveSystem = async () => {
     if (!draft.dirty) return;
@@ -210,18 +197,16 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
             }
             description={t('settings.languageDescription')}
           >
-            <select
+            <Select
               id="settings-language-select"
-              className={settingsSelectClass}
+              className="w-full"
               value={currentLang}
-              onChange={(e) => handleLanguageChange(e.target.value)}
-            >
-              {AVAILABLE_LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
+              onChange={(nextValue) => void i18n.changeLanguage(nextValue)}
+              options={languageOptions.map((lang) => ({
+                value: lang.code,
+                label: lang.label,
+              }))}
+            />
           </SettingsRow>
         </div>
       </SettingsCard>
@@ -300,6 +285,8 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
             onSave={handleSaveSystem}
             onDiscard={draft.discard}
           />
+
+          <BrandingAssetsControl disabled={initialLoading} />
 
           <div className="space-y-3 pt-1">
             <SettingsToggleRow

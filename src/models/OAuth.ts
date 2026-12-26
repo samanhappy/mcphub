@@ -14,6 +14,10 @@ import { getAppDataSource } from '../db/connection.js';
 import { runAfterTransactionCommit } from '../db/transactionContext.js';
 import { OAuthState } from '../db/entities/OAuthState.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
+import {
+  oauthAccessTokenMatches,
+  oauthRefreshTokenMatches,
+} from '../utils/oauthCredentialHash.js';
 
 const stateRepository = () => getAppDataSource().getRepository<OAuthState>('oauth_state');
 const tokenHash = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
@@ -220,10 +224,10 @@ export const revokeAuthorizationCode = async (code: string): Promise<boolean> =>
  * Save access token and optionally refresh token
  */
 export const saveToken = async (
-  tokenData: Omit<IOAuthToken, 'accessToken' | 'accessTokenExpiresAt'>,
+  tokenData: Omit<IOAuthToken, 'accessToken' | 'accessTokenHash' | 'accessTokenExpiresAt'>,
   accessTokenLifetime: number = 3600,
   refreshTokenLifetime?: number,
-): Promise<IOAuthToken> => {
+): Promise<IOAuthToken & { accessToken: string }> => {
   const accessToken = generateToken();
   const accessTokenExpiresAt = new Date(Date.now() + accessTokenLifetime * 1000);
 
@@ -235,7 +239,7 @@ export const saveToken = async (
     refreshTokenExpiresAt = new Date(Date.now() + refreshTokenLifetime * 1000);
   }
 
-  const token: IOAuthToken = {
+  const token: IOAuthToken & { accessToken: string } = {
     accessToken,
     accessTokenExpiresAt,
     refreshToken,
@@ -262,13 +266,13 @@ export const getToken = async (token: string): Promise<IOAuthToken | undefined> 
   }
 
   // Check if access token is expired
-  if (tokenData.accessToken === token && tokenData.accessTokenExpiresAt < new Date()) {
+  if (oauthAccessTokenMatches(tokenData, token) && tokenData.accessTokenExpiresAt < new Date()) {
     return undefined;
   }
 
   // Check if refresh token is expired
   if (
-    tokenData.refreshToken === token &&
+    oauthRefreshTokenMatches(tokenData, token) &&
     tokenData.refreshTokenExpiresAt &&
     tokenData.refreshTokenExpiresAt < new Date()
   ) {

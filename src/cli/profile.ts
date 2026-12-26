@@ -57,22 +57,31 @@ export function configPath(): string {
   return path.join(xdgConfigHome(), APP_NAME, 'config.json');
 }
 
-const EMPTY_CREDENTIALS: Credentials = { current: '', profiles: {} };
+const createEmptyCredentials = (): Credentials => ({ current: '', profiles: {} });
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const hasOwn = (obj: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(obj, key);
 
 export function loadCredentials(): Credentials {
   const p = credentialsPath();
   if (!fs.existsSync(p)) {
-    return { ...EMPTY_CREDENTIALS };
+    return createEmptyCredentials();
   }
   try {
     const raw = fs.readFileSync(p, 'utf8');
-    const parsed = JSON.parse(raw) as Credentials;
-    if (!parsed || typeof parsed !== 'object' || !parsed.profiles) {
-      return { ...EMPTY_CREDENTIALS };
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isPlainObject(parsed) || !isPlainObject(parsed.profiles)) {
+      return createEmptyCredentials();
     }
-    return parsed;
+    return {
+      current: typeof parsed.current === 'string' ? parsed.current : '',
+      profiles: parsed.profiles as Record<string, Profile>,
+    };
   } catch {
-    return { ...EMPTY_CREDENTIALS };
+    return createEmptyCredentials();
   }
 }
 
@@ -101,7 +110,8 @@ export function loadConfigFile(): CliConfigFile {
   const p = configPath();
   if (!fs.existsSync(p)) return {};
   try {
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as unknown;
+    return isPlainObject(parsed) ? (parsed as CliConfigFile) : {};
   } catch {
     return {};
   }
@@ -109,7 +119,7 @@ export function loadConfigFile(): CliConfigFile {
 
 export function getProfile(creds: Credentials, name?: string): Profile | undefined {
   const target = name || creds.current;
-  if (!target) return undefined;
+  if (!target || !hasOwn(creds.profiles, target)) return undefined;
   return creds.profiles[target];
 }
 
@@ -121,7 +131,7 @@ export function setProfile(creds: Credentials, name: string, profile: Profile): 
 }
 
 export function deleteProfile(creds: Credentials, name: string): Credentials {
-  if (!(name in creds.profiles)) return creds;
+  if (!hasOwn(creds.profiles, name)) return creds;
   const next = { ...creds.profiles };
   delete next[name];
   return {
@@ -131,7 +141,7 @@ export function deleteProfile(creds: Credentials, name: string): Credentials {
 }
 
 export function setCurrentProfile(creds: Credentials, name: string): Credentials {
-  if (!(name in creds.profiles)) {
+  if (!hasOwn(creds.profiles, name)) {
     throw new Error(`Profile not found: ${name}`);
   }
   return { ...creds, current: name };

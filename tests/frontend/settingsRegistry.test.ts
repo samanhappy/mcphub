@@ -33,6 +33,7 @@ describe('settingsRegistry', () => {
     expect(getVisibleSections(userAccess).map((s) => s.id)).toEqual([
       'appearance',
       'bearer-keys',
+      'mcp-events',
       'password',
       'account-security',
     ]);

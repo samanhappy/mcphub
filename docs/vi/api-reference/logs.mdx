@@ -1,0 +1,107 @@
+---
+title: "Nhật ký"
+description: "Truy cập và quản lý nhật ký máy chủ."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card
+  title="GET /api/logs"
+  href="#lấy-tất-cả-nhật-ký"
+>
+  Lấy tất cả nhật ký.
+</Card>
+
+<Card
+  title="DELETE /api/logs"
+  href="#xóa-nhật-ký"
+>
+  Xóa tất cả nhật ký.
+</Card>
+
+<Card
+  title="GET /api/logs/stream"
+  href="#stream-nhật-ký"
+>
+  Stream nhật ký theo thời gian thực.
+</Card>
+
+---
+
+### Lấy tất cả nhật ký
+
+Lấy tất cả nhật ký đã lưu, hoặc nhật ký của một máy chủ upstream.
+
+- **Endpoint**: `/api/logs`
+- **Method**: `GET`
+- **Query Parameters**:
+  - `server` (tùy chọn): Chỉ trả về các mục được ghi cho máy chủ upstream này, chẳng hạn các lần kết nối, kết nối lại, lệnh gọi công cụ, các dòng stderr của `stdio` và đồng bộ embedding. Các mục này lấy từ lịch sử riêng của từng máy chủ, giữ `MCPHUB_SERVER_LOG_LIMIT` mục mới nhất (mặc định `100`), nên một máy chủ ghi nhiều nhật ký không đẩy chúng ra ngoài. Lịch sử này bị xóa khi máy chủ bị xóa. Nếu không có tham số này, tất cả nhật ký được trả về như trước. Tham số `server` bị lặp lại hoặc để trống sẽ trả về `400`.
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "timestamp": 1698400800000,
+        "type": "info",
+        "source": "main",
+        "message": "Server started successfully.",
+        "processId": "12345"
+      },
+      {
+        "timestamp": 1698400801000,
+        "type": "info",
+        "source": "main",
+        "message": "Successfully connected client for server: github",
+        "processId": "12345",
+        "serverName": "github"
+      },
+      {
+        "timestamp": 1698400802000,
+        "type": "info",
+        "source": "main",
+        "message": "Upstream server stderr {\"serverName\":\"github\",\"message\":\"rate limit reached\"}",
+        "processId": "12345",
+        "serverName": "github",
+        "toolName": "search_issues"
+      }
+    ]
+  }
+  ```
+
+  `serverName` chỉ xuất hiện trên các mục được ghi cho một máy chủ upstream.
+
+  `toolName` chỉ xuất hiện trên các mục được ghi trong khi một công cụ của máy chủ đó đang được gọi, và là tên công cụ ở upstream, không có tiền tố máy chủ. Stderr của máy chủ `stdio` không cho biết một dòng thuộc về lệnh gọi nào, nên các dòng đó chỉ có `toolName` khi công cụ ấy là công cụ duy nhất đang chạy trên kết nối.
+
+---
+
+### Xóa nhật ký
+
+Xóa tất cả nhật ký đã lưu.
+
+- **Endpoint**: `/api/logs`
+- **Method**: `DELETE`
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "message": "Logs cleared successfully"
+  }
+  ```
+
+---
+
+### Stream nhật ký
+
+Stream nhật ký theo thời gian thực bằng Server-Sent Events (SSE). Kết nối sẽ được giữ mở, và các mục nhật ký mới sẽ được gửi ngay khi phát sinh.
+
+- **Endpoint**: `/api/logs/stream`
+- **Method**: `GET`
+- **Query Parameters**:
+  - `server` (tùy chọn): Chỉ stream các mục nhật ký và tiến độ đồng bộ embedding của máy chủ upstream này. Khi đó, sự kiện `initial` chứa lịch sử của máy chủ đó, giống kết quả của `GET /api/logs?server=<name>`.
+- **Định dạng response**: Stream gửi các sự kiện có trường `data` chứa một đối tượng JSON. Sự kiện đầu tiên có `type: 'initial'` và chứa toàn bộ nhật ký lịch sử. Các sự kiện tiếp theo có `type: 'log'` và chứa một mục nhật ký mới.
+
+- **Sự kiện ví dụ**:
+  ```
+  data: {"type":"log","log":{"timestamp":1698400805000,"type":"debug","source":"main","message":"Processing request for /api/some-endpoint","processId":"12345"}}
+  ```

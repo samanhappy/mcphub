@@ -96,6 +96,37 @@ describe('betterAuth bootstrap', () => {
     resolveBetterAuthBaseUrlMock.mockReturnValue('http://localhost:5173');
   });
 
+  it('falls back to the default pool timeouts when a DB timeout variable is malformed', async () => {
+    const names = [
+      'DB_CONNECTION_TIMEOUT',
+      'DB_POOL_IDLE_TIMEOUT',
+      'DB_STATEMENT_TIMEOUT',
+      'DB_IDLE_IN_TRANSACTION_TIMEOUT',
+    ];
+    const previous = names.map((name) => process.env[name]);
+    process.env.DB_CONNECTION_TIMEOUT = '5s';
+    process.env.DB_POOL_IDLE_TIMEOUT = 'abc';
+    process.env.DB_STATEMENT_TIMEOUT = '5s';
+    process.env.DB_IDLE_IN_TRANSACTION_TIMEOUT = 'abc';
+    try {
+      await import('../../src/betterAuth.js');
+
+      expect(poolMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          connectionTimeoutMillis: 60000,
+          idleTimeoutMillis: 30000,
+          statement_timeout: 0,
+          idle_in_transaction_session_timeout: 0,
+        }),
+      );
+    } finally {
+      names.forEach((name, index) => {
+        if (previous[index] === undefined) delete process.env[name];
+        else process.env[name] = previous[index];
+      });
+    }
+  });
+
   it('registers the generic OAuth plugin when the OIDC provider is enabled', async () => {
     await import('../../src/betterAuth.js');
 

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { BuiltinResource } from '@/types';
 import { useBuiltinResourceData } from '@/hooks/useBuiltinResourceData';
 import { useAuth } from '@/contexts/AuthContext';
-import { Edit, Trash, Plus, FileText, X, ChevronDown } from 'lucide-react';
+import { Edit3, Trash2, Plus, FileText, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -250,7 +250,8 @@ const ResourcesPage: React.FC = () => {
         <div>
           <h1 className="hub-h1">{t('pages.resources.title')}</h1>
           <p className="hub-sub">
-            <span className="hub-num">{resources.length}</span> {t('nav.resources').toLowerCase()}
+            <span className="hub-num">{resources.length}</span>{' '}
+            {t('groups.resourcesCountLabel', { count: resources.length })}
           </p>
         </div>
         {isAdmin && (
@@ -391,18 +392,17 @@ const ResourcesPage: React.FC = () => {
                         className="hub-icon-btn sm"
                         title={t('builtinResources.edit')}
                       >
-                        <Edit size={13} />
+                        <Edit3 size={13} />
                       </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           setResourceToDelete(resource);
                         }}
-                        className="hub-icon-btn sm"
+                        className="hub-icon-btn sm danger"
                         title={t('builtinResources.delete')}
-                        style={{ color: 'var(--hub-err)' }}
                       >
-                        <Trash size={13} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                   )}

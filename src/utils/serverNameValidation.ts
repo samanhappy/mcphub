@@ -50,8 +50,12 @@ export const validateServerName = (name: unknown): ServerNameValidationResult =>
     };
   }
 
-  // `..` is allowed by the charset but rejected because names are used in
-  // filesystem paths (e.g. the MCPB upload directory).
+  // `.` and `..` are allowed by the charset but rejected because names are used
+  // in URL segments and filesystem paths (e.g. the MCPB upload directory).
+  if (normalized === '.') {
+    return { valid: false, message: 'Server name cannot be "."' };
+  }
+
   if (normalized.includes('..')) {
     return { valid: false, message: 'Server name cannot contain consecutive dots' };
   }
@@ -72,5 +76,5 @@ export const slugifyServerName = (name: string): string => {
     .replace(/\.{2,}/g, '.')
     .replace(/^-+|-+$/g, '')
     .slice(0, SERVER_NAME_MAX_LENGTH);
-  return slugged || 'server';
+  return !slugged || slugged === '.' ? 'server' : slugged;
 };

@@ -19,6 +19,27 @@ describe('resolveCorsOrigin', () => {
     );
   });
 
+  it('matches the Host header case-insensitively and without the default port', () => {
+    expect(resolveCorsOrigin('https://mcphub.example.com', 'MCPHub.Example.com', undefined)).toBe(
+      'https://mcphub.example.com',
+    );
+    expect(
+      resolveCorsOrigin('https://mcphub.example.com', 'mcphub.example.com:443', undefined),
+    ).toBe('https://mcphub.example.com');
+    expect(resolveCorsOrigin('http://mcphub.example.com', 'mcphub.example.com:80', undefined)).toBe(
+      'http://mcphub.example.com',
+    );
+  });
+
+  it('still rejects a same-name host on a different port', () => {
+    expect(
+      resolveCorsOrigin('http://mcphub.example.com', 'mcphub.example.com:443', undefined),
+    ).toBe(false);
+    expect(
+      resolveCorsOrigin('https://mcphub.example.com', 'mcphub.example.com:8443', undefined),
+    ).toBe(false);
+  });
+
   it('rejects cross-host origins without configuration', () => {
     expect(resolveCorsOrigin('http://evil.example.net', 'mcphub.local:3000', undefined)).toBe(
       false,
@@ -27,5 +48,36 @@ describe('resolveCorsOrigin', () => {
 
   it('handles malformed origins safely', () => {
     expect(resolveCorsOrigin('not-a-url', 'localhost:3000', undefined)).toBe(false);
+  });
+
+  it('rejects non-HTTP(S) schemes, credentials, and paths in Origin or malformed Host headers', () => {
+    for (const badOrigin of [
+      'ftp://mcphub.example.com',
+      'custom://mcphub.example.com',
+      'https://evil@mcphub.example.com',
+      'https://user:pass@mcphub.example.com',
+      'https://mcphub.example.com/path',
+      'https://mcphub.example.com/.',
+      'https://mcphub.example.com?query=1',
+      'https://mcphub.example.com?',
+      'https://mcphub.example.com#frag',
+      'https://mcphub.example.com#',
+      'https://@mcphub.example.com',
+      'https://mcphub.example.com:',
+      'https://mcphub.example.com/',
+    ]) {
+      expect(resolveCorsOrigin(badOrigin, 'mcphub.example.com', undefined)).toBe(false);
+    }
+
+    for (const badHost of [
+      'evil@mcphub.example.com',
+      'mcphub.example.com/path',
+      'mcphub.example.com?x=1',
+      'mcphub.example.com#frag',
+      'mcphub.example.com\\evil',
+      'mcphub.example.com evil',
+    ]) {
+      expect(resolveCorsOrigin('https://mcphub.example.com', badHost, undefined)).toBe(false);
+    }
   });
 });

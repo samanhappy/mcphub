@@ -23,6 +23,25 @@ const parseIsoDate = (raw: unknown): Date | null => {
 };
 
 /**
+ * Parse an optional pagination query value. Missing or empty values keep the
+ * fallback. A provided value must be a positive integer: `0`, `1.5`, and `abc`
+ * are rejected instead of being replaced with the default.
+ */
+const parsePaginationQuery = (raw: unknown, fallback: number): number | null => {
+  if (raw === undefined || raw === '') {
+    return fallback;
+  }
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return null;
+  }
+  return parsed;
+};
+
+/**
  * Copy the startDate/endDate query params into the filter. Answers 400 and
  * returns false when a provided value is not a date; an empty value is ignored.
  */
@@ -69,12 +88,12 @@ export const getActivities = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    // Parse pagination parameters
-    const page = parseInt(req.query.page as string, 10) || 1;
-    const limit = parseInt(req.query.limit as string, 10) || 20;
+    // A provided page or limit must be a positive integer. Falling back to the
+    // defaults for `0` or a typo would hide the range checks below.
+    const page = parsePaginationQuery(req.query.page, 1);
+    const limit = parsePaginationQuery(req.query.limit, 20);
 
-    // Validate pagination parameters
-    if (page < 1) {
+    if (page === null) {
       res.status(400).json({
         success: false,
         message: 'Page number must be greater than 0',
@@ -82,7 +101,7 @@ export const getActivities = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    if (limit < 1 || limit > 100) {
+    if (limit === null || limit > 100) {
       res.status(400).json({
         success: false,
         message: 'Limit must be between 1 and 100',
@@ -287,6 +306,9 @@ export const getActivityFilterOptions = async (req: Request, res: Response): Pro
   }
 };
 
+// Earliest cutoff accepted by the cleanup endpoint: 0001-01-01T00:00:00Z.
+const MIN_CLEANUP_CUTOFF_TIME = new Date('0001-01-01T00:00:00.000Z').getTime();
+
 /**
  * Delete old activity records
  */
@@ -303,19 +325,36 @@ export const deleteOldActivities = async (req: Request, res: Response): Promise<
       return;
     }
 
-    // Default to 30 days if not specified
-    const daysOld = parseInt(req.query.daysOld as string, 10) || 30;
-
-    if (daysOld < 1) {
-      res.status(400).json({
-        success: false,
-        message: 'daysOld must be at least 1',
-      });
-      return;
+    // Default to 30 days if not specified. A value that is given must be a
+    // whole number of days: falling back to 30 for `0` or a typo, or rounding
+    // `1.5` down to 1, would delete records the caller did not ask to delete.
+    let daysOld = 30;
+    const rawDaysOld = req.query.daysOld;
+    if (rawDaysOld !== undefined && rawDaysOld !== '') {
+      const parsed = typeof rawDaysOld === 'string' ? Number(rawDaysOld) : Number.NaN;
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        res.status(400).json({
+          success: false,
+          message: 'daysOld must be a positive integer',
+        });
+        return;
+      }
+      daysOld = parsed;
     }
 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    // A huge daysOld can yield an invalid Date, or a date the database cannot
+    // store (PostgreSQL timestamps stop at 4713 BC), which would surface as a
+    // 500 from the query. No activity predates year 1, so reject anything
+    // earlier; the negated comparison also catches an invalid (NaN) date.
+    if (!(cutoffDate.getTime() >= MIN_CLEANUP_CUTOFF_TIME)) {
+      res.status(400).json({
+        success: false,
+        message: 'daysOld is too large',
+      });
+      return;
+    }
 
     const deletedCount = await activityDao.deleteOlderThan(cutoffDate);
 

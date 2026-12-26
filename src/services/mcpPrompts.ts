@@ -30,6 +30,7 @@ interface PromptRoutingDependencies {
     config?: IGroupServerConfig,
   ): Promise<Array<{ name: string }>>;
   classifyUnavailableReason(name: string): string;
+  beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
 }
 
 // Normalize prompt payload to satisfy MCP ListPrompts response schema
@@ -56,6 +57,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
     getFilteredServerInfosForGroup,
     filterPromptsByGroup,
     classifyUnavailableReason,
+    beginOnDemandToolCall,
   } = dependencies;
 
   const findEnabledPromptOnServer = async (
@@ -211,13 +213,18 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
         name: cleanPromptName || '',
         arguments: summarizeArgumentsForLogging(promptArgs),
       });
-      const prompt = await server.client?.getPrompt(promptParams);
-      logger.log('Received prompt', summarizePromptForLogging(prompt));
-      if (!prompt) {
-        throw new Error(`Prompt not found: ${cleanPromptName}`);
-      }
+      const releaseOnDemandPrompt = beginOnDemandToolCall(server);
+      try {
+        const prompt = await server.client?.getPrompt(promptParams);
+        logger.log('Received prompt', summarizePromptForLogging(prompt));
+        if (!prompt) {
+          throw new Error(`Prompt not found: ${cleanPromptName}`);
+        }
 
-      return prompt;
+        return prompt;
+      } finally {
+        releaseOnDemandPrompt?.();
+      }
     } catch (error) {
       const unavailable =
         error instanceof ToolUnavailableError

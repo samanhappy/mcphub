@@ -179,6 +179,11 @@ it('falls back to the legacy handshake for per-session isolated clients', async 
       },
     });
 
+    // createTestServer can return before the upstream finishes its initial
+    // discovery, and tools/list reads the shared snapshot; wait for the cached
+    // tools so the isolated listing is not served an empty in-flight snapshot.
+    await waitUntil(() => getServerByName('probe-500-isolated')?.status === 'connected');
+
     caller = new LegacyMcpClient({ name: 'fallback-downstream', version: '1' });
     await caller.connect(
       new StreamableHTTPClientTransport(new URL(`${baseURL}/mcp/probe-500-isolated`), {

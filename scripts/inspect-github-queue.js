@@ -164,7 +164,11 @@ function inspect(repository) {
       });
 
       if (!workflow.includes('agent:pending')) continue;
-      if (workflow.length === 1 && !item.labels.some((label) => /^priority:p[0-3]$/.test(label))) {
+      if (
+        type === 'issue' &&
+        workflow.length === 1 &&
+        !item.labels.some((label) => /^priority:p[0-3]$/.test(label))
+      ) {
         triage.pendingWithoutPriority.push(key);
       }
       const excludedBy = [];

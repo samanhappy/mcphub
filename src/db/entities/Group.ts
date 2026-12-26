@@ -27,6 +27,9 @@ export class Group {
   @Column({ type: 'varchar', length: 20, nullable: true })
   skillsDelivery?: SkillsDeliveryMode;
 
+  @Column({ type: 'varchar', length: 48, nullable: true })
+  pluginName?: string;
+
   @Column({ type: 'simple-json' })
   servers: Array<
     | string

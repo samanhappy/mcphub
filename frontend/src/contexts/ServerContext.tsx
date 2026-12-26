@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Server, ServerConfig, ApiResponse } from '@/types';
 import { createServerPollingPolicy } from '@/utils/serverPolling';
 import { applyServerListPatch } from '@/utils/serverListState';
+import { subscribeToOAuthCallbacks } from '@/utils/oauthCallbackChannel';
 import { disconnectServerOAuth as disconnectServerOAuthRequest } from '@/services/serverOAuthService';
 import { apiDelete, apiGet, apiPost, apiPut } from '../utils/fetchInterceptor';
 import { useAuth } from './AuthContext';
@@ -136,6 +137,13 @@ export const ServerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // Change in refreshKey will trigger useEffect to run again
     setRefreshKey((prevKey) => prevKey + 1);
   }, []);
+
+  // A finished OAuth callback changes server status; refetch instead of waiting
+  // for the slow poll.
+  useEffect(() => {
+    if (!auth.isAuthenticated) return;
+    return subscribeToOAuthCallbacks(triggerRefresh);
+  }, [auth.isAuthenticated, triggerRefresh]);
 
   // Smart refresh with debounce (only refresh if enough time has passed)
   const refreshIfNeeded = useCallback(() => {

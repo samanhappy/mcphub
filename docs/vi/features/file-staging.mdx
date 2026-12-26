@@ -1,0 +1,283 @@
+---
+title: 'File Staging'
+description: 'Cho phép các công cụ stdio làm việc với bản sao đã tải lên của tệp từ client'
+---
+
+## Tổng quan
+
+Một máy chủ MCP stdio phía sau hub chạy bên trong container MCPHub. Khi một công cụ nhận đường dẫn cục bộ, đường dẫn đó được phân giải trên hub, không phải trên client đã yêu cầu. File Staging lấp khoảng trống này cho trường hợp hẹp khi client cần đưa một tệp cho công cụ và nhận lại kết quả:
+
+1. client tải một bản sao lên hub,
+2. lệnh gọi mang một tham chiếu `mcpfile://` trong một tham số đầu vào đã khai báo,
+3. hub viết lại tham chiếu thành một đường dẫn thật bên trong staging root của người dùng đó,
+4. công cụ làm việc trên bản sao. Chiều ngược lại cũng hoạt động: client đặt trước một đích, công cụ ghi vào đó, và hub phục vụ kết quả qua một liên kết tải xuống dùng một lần.
+
+Hub không bao giờ với ngược vào hệ thống tệp của client: nó chỉ làm việc với các bản sao đã tải lên.
+
+## Bật File Staging
+
+File Staging mặc định bị tắt. Quản trị viên bật nó và chỉnh các giới hạn toàn cục trong **Cài đặt → Lưu trữ tệp tạm**. Ba thứ phải khớp nhau: công tắc chính toàn cục, khai báo `staging` của máy chủ và việc chọn bật theo từng công cụ.
+
+### 1. Công tắc chính toàn cục
+
+Quản trị viên bật staging trong **Cài đặt → Lưu trữ tệp tạm**, hoặc qua API system-config. Request API gộp các khóa được cung cấp vào các cài đặt đã lưu; các cài đặt khác không đổi.
+
+```bash
+curl -X PUT http://localhost:3000/api/system-config \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer <admin-token>" \
+  -d '{"fileStaging":{"enabled":true}}'
+```
+
+`PUT /api/system-config` trả về `403` cho người gọi không phải quản trị viên. Thêm `BASE_PATH` vào đầu đường dẫn khi hub được phục vụ dưới một sub-path.
+
+### 2. Khai báo staging của máy chủ
+
+Mở rộng thẻ máy chủ stdio trên trang **Máy chủ** để chọn adapter tin cậy (`ssh`) và, với quản trị viên, bật/tắt shared trust. Bạn cũng có thể cấu hình qua `PATCH /api/servers/:name/staging`. Chủ sở hữu có thể đặt hoặc xóa (`{"adapter":null}`) adapter trên máy chủ riêng tư của mình; việc thêm hoặc bỏ shared trust `shared` chỉ dành cho quản trị viên:
+
+```bash
+curl -X PATCH http://localhost:3000/api/servers/ssh/staging \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer <token>" \
+  -d '{"adapter":"ssh"}'
+```
+
+Một máy chủ dùng chung, theo nhóm hoặc công khai cần thêm `{"shared":true}` trong cùng request (chỉ quản trị viên) và một `credentialTemplate` có các slot theo người dùng.
+
+### 3. Chọn bật theo từng công cụ
+
+Mở tab **Công cụ** trên thẻ máy chủ stdio đã mở rộng và mở rộng một công cụ để bật File Staging và đánh dấu từng tham số chuỗi là `Không`, `Đầu vào` hoặc `Đầu ra`. Trình chỉnh sửa lưu qua `PATCH /api/servers/:name/file-staging`:
+
+```bash
+curl -X PATCH http://localhost:3000/api/servers/ssh/file-staging \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer <token>" \
+  -d '{"tool":"upload","enabled":true,"inputParams":["localPath"]}'
+
+curl -X PATCH http://localhost:3000/api/servers/ssh/file-staging \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer <token>" \
+  -d '{"tool":"download","enabled":true,"outputParams":["localPath"]}'
+```
+
+Route `file-staging` dành cho chủ sở hữu hoặc quản trị viên. `tool` là tên công cụ trần, `inputParams`/`outputParams` bị bỏ qua sẽ giữ giá trị đã lưu để việc tắt một công cụ không làm mất khai báo của nó, và truyền `null` tường minh sẽ xóa chiều đó. Cả hai route PATCH đều xác thực kết quả như một tổng thể: một công cụ được bật vẫn yêu cầu `staging.adapter` và một máy chủ stdio.
+
+`PUT /api/servers/:name` cho toàn bộ máy chủ (`{"config": ...}`) vẫn khả dụng cho các chỉnh sửa hàng loạt, nhưng nó thay thế toàn bộ đối tượng `tools` khi có truyền vào, nên hãy ưu tiên các trình chỉnh sửa trên bảng điều khiển hoặc các route PATCH cho thay đổi staging.
+
+<Warning>
+**Bật một công cụ staged làm thay đổi thư mục làm việc của mọi công cụ trên máy chủ đó.** Khi bất kỳ công cụ nào trên một máy chủ có `fileStaging.enabled`, hub khởi động mọi tiến trình con stdio của máy chủ đó trong staging root của principal đang gọi thay vì thư mục làm việc của hub. Các công cụ phân giải đường dẫn tương đối hoặc đọc tệp cạnh hub (bao gồm `mcp_settings.json`) khi đó sẽ thấy một thư mục khác, ngay cả khi công cụ cụ thể đang được gọi không được staged. Chỉ riêng công tắc chính toàn cục không đổi cwd; việc chọn bật theo từng công cụ mới đổi. Một tiến trình con đang chạy giữ cwd cũ cho đến khi được dựng lại. Hai route PATCH staging và việc lưu toàn bộ máy chủ đều kết nối lại máy chủ, nên bật công cụ staged đầu tiên có hiệu lực ngay: route chờ (có giới hạn) tiến trình con kết nối và trả về 500 nếu lần khởi động lại này thất bại. Máy chủ on-demand là ngoại lệ — nó được spawn ở lần gọi công cụ tiếp theo, nên route chỉ có thể xác nhận cấu hình đã được lưu; chỉ những chỉnh sửa thực hiện trực tiếp trong cơ sở dữ liệu hoặc tệp cài đặt mới cần tải lại thủ công (`POST /api/servers/:name/reload`).
+</Warning>
+
+<Warning>
+**Máy chủ có ID legacy phải được lưu một lần trước khi staging hoạt động.** Các máy chủ được tạo trước khi có ID ổn định dùng một ID giữ chỗ suy ra từ tên thay vì UUID được lưu trữ. Staging từ chối máy chủ như vậy kèm cảnh báo cho đến khi máy chủ được lưu một lần qua bất kỳ chỉnh sửa nào; thao tác lưu sẽ lưu một UUID ngẫu nhiên. Runtime đang chạy có thể giữ ID cũ cho đến khi nó kết nối lại, nên lần tải lại áp dụng cwd staging cũng sẽ nhận ID mới.
+</Warning>
+
+## Yêu cầu
+
+- Máy chủ là máy chủ **stdio**. Máy chủ HTTP/SSE và OpenAPI không thể dùng staging.
+- Máy chủ khai báo `staging.adapter: "ssh"` và mỗi công cụ staged chọn bật bằng `fileStaging`.
+- Bản phát hành upstream được ghim `@fangjunjie/ssh-mcp-server@1.11.0` là adapter profile duy nhất đã được xác minh cho đến nay. Hãy khởi chạy máy chủ bằng `npx` và đúng spec đó làm đối số vị trí đầu tiên (ví dụ `"-y", "@fangjunjie/ssh-mcp-server@1.11.0"`). Nếu bất kỳ công cụ nào trên máy chủ có `fileStaging.enabled`, một package specifier hoặc launcher không khớp sẽ khiến hub fail closed khi kết nối và từ chối khởi động tiến trình con stdio (nên tiến trình con không bao giờ quay về thư mục làm việc của hub). Sau khi sửa `command` hoặc `args`, hãy lưu máy chủ hoặc gọi `POST /api/servers/:name/reload` để kết nối lại. Nếu một máy chủ đã kết nối lỗi xác thực cấu hình đã lưu tại thời điểm gọi hoặc báo phiên bản runtime khác `1.11.0` sau handshake, staging vẫn bị tắt cho lệnh gọi đó kèm cảnh báo (các lệnh gọi thông thường không staging vẫn hoạt động, trong khi các ref `mcpfile://` bị từ chối).
+- Dòng lệnh đã phân giải (bao gồm các phép thay thế `credentialTemplate`) được kiểm tra với một allowlist tùy chọn SSH cho mọi principal. Các tùy chọn có thể mở rộng root cục bộ của tiến trình con — `--allowed-local-paths`, `--config-file`, và các đối tượng kết nối `--ssh`/`--ssh-config-file` mang cùng cài đặt — sẽ fail closed khi kết nối nếu bất kỳ công cụ nào bật `fileStaging` (từ chối khởi động tiến trình con stdio), trong khi các mục `--allowed-local-paths`, `--config-file`, `--ssh` và `--ssh-config-file` tĩnh trong `args` của máy chủ cũng tắt staging tại thời điểm gọi nếu có trong cấu hình đã lưu.
+- Một máy chủ dùng chung, theo nhóm hoặc công khai cần thêm `"staging": { "adapter": "ssh", "shared": true }` và một `credentialTemplate` có các slot theo người dùng. Thiếu một trong hai, máy chủ có bất kỳ công cụ nào bật `fileStaging` sẽ fail closed khi kết nối (từ chối khởi động tiến trình con), và các tham chiếu staging bị từ chối khi gọi.
+- `install.baseUrl` (hoặc `INSTALL_BASE_URL`) được cấu hình khi cần liên kết tải xuống; một client từ xa không thể phân giải `localhost` của hub.
+
+## Cấu hình
+
+Ở chế độ tệp, cùng cấu hình này trông như sau trong `mcp_settings.json`. Qua API, `PATCH /api/servers/:name/staging` đặt đối tượng `staging` và `PATCH /api/servers/:name/file-staging` đặt đối tượng `fileStaging` của một công cụ.
+
+```json
+{
+  "mcpServers": {
+    "ssh": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@fangjunjie/ssh-mcp-server@1.11.0", "--host", "example.com", "--username", "ops"],
+      "staging": { "adapter": "ssh" },
+      "tools": {
+        "upload": {
+          "enabled": true,
+          "fileStaging": { "enabled": true, "inputParams": ["localPath"] }
+        },
+        "download": {
+          "enabled": true,
+          "fileStaging": { "enabled": true, "outputParams": ["localPath"] }
+        }
+      }
+    }
+  }
+}
+```
+
+`inputParams` liệt kê các tham số chấp nhận tham chiếu tới một tệp mà hub đã giữ. `outputParams` liệt kê các tham số chỉ định một đích mà công cụ ghi và hub đăng ký sau đó. Một tham chiếu dùng sai chiều, trong tham số chưa khai báo, hoặc dùng hai lần trong một lệnh gọi sẽ bị từ chối trước khi công cụ chạy. Cùng một tham số không thể xuất hiện trong cả hai danh sách.
+
+Chỉ các tham chiếu `ready` mới có thể là đầu vào; chỉ các tham chiếu `reserved` mới có thể là đầu ra. Khi schema của công cụ khả dụng, một tham số đã khai báo phải tồn tại trong schema đó và phải là chuỗi. `hiddenParams` không được trùng với `inputParams` hoặc `outputParams`. Bật `fileStaging` mà không có tham số nào sẽ bị từ chối khi lưu.
+
+Trên các route đưa staging tới người dùng đã đăng nhập, `tools/list` cùng `search_tools` và `describe_tool` của Smart Routing có kèm ghi chú `[File staging]` cho các công cụ staged. Ghi chú nêu các tham số đầu vào và đầu ra hiển thị và giải thích cách lấy tham chiếu của chúng (và đối số `server` nào cần truyền cho các công cụ upload khi route có nhiều đích staging). Khi kết quả bao gồm input schema, mỗi thuộc tính staged cũng mang gợi ý chiều riêng của nó.
+
+Template cấu hình và nhóm không export khai báo `staging` của máy chủ hay `fileStaging` theo từng công cụ; một template được import không bao giờ tự bật staging.
+
+## Các chiều
+
+Chiều của tham chiếu theo chiều của dữ liệu, không chỉ theo tên công cụ. `remotePath` là tham số phía remote bình thường trong cả hai lệnh gọi SSH và không bao giờ là tham số staging.
+
+| Chiều | Lệnh gọi ví dụ | Tham số | Khai báo là | Hub làm gì |
+| --- | --- | --- | --- | --- |
+| Đầu vào | `ssh upload` | `localPath` | `inputParams` | Thay một tham chiếu `ready` bằng bản sao staged mà công cụ đọc |
+| Đầu ra | `ssh download` | `localPath` | `outputParams` | Thay một tham chiếu `reserved` bằng một đích mà công cụ ghi, rồi hoàn tất nó |
+
+### Đầu vào: đưa tệp đã tải lên cho công cụ
+
+```text
+mcphub_file_upload { filename: "report.pdf", content_base64: "..." }
+  -> { "ref": "mcpfile://0f1d...", "state": "ready", "size": 12345 }
+
+ssh-upload { localPath: "mcpfile://0f1d...", remotePath: "/srv/in/report.pdf" }
+  -> the hub rewrites localPath to <staging-root>/<principal>/<uuid>/content
+  -> the tool uploads that staged copy to remotePath
+```
+
+`remotePath` vẫn là một đường dẫn remote bình thường. Nó không bị viết lại và không được liệt kê trong `inputParams`.
+
+### Đầu ra: để công cụ ghi một tệp mà hub sẽ phục vụ
+
+```text
+mcphub_file_upload { filename: "report.pdf" }
+  -> { "ref": "mcpfile://8a2e...", "state": "reserved" }
+
+ssh-download { remotePath: "/srv/out/report.pdf", localPath: "mcpfile://8a2e..." }
+  -> the hub rewrites localPath to a reserved destination under the caller's root
+  -> the tool writes the remote file there; the hub hashes it and marks the reference ready
+
+mcphub_file_status { ref: "mcpfile://8a2e..." }
+  -> { "ref": "mcpfile://8a2e...", "state": "ready", "size": 23456, "sha256": "...", "expiresAt": "..." }
+
+mcphub_file_download { ref: "mcpfile://8a2e..." }
+  -> { "downloadUrl": "https://hub.example/staging/download/<token>", "expiresAt": "..." }
+```
+
+Tên công cụ mà client nhìn thấy mang tên máy chủ và ký tự phân tách tên đã cấu hình (`ssh-upload` cho máy chủ `ssh`); các khóa `tools` là tên công cụ trần (`upload`, `download`).
+
+### Tải lên từ trình duyệt: để một người gửi tệp từ máy của họ
+
+Một model không thể đọc đĩa của người dùng, nên một tệp chỉ tồn tại trên laptop của người đó cần một liên kết mà người đó có thể mở:
+
+```text
+mcphub_file_request_upload { filename: "report.pdf", size_hint: 2048000 }
+  -> { "ref": "mcpfile://c4d1...", "state": "reserved",
+       "uploadUrl": "https://hub.example/staging/upload/<token>",
+       "uploadToken": "<token>", "expiresAt": "...", "maxBytes": 2048000 }
+
+# the person opens uploadUrl, picks the file, presses Upload
+# the page shows the mcpfile:// reference and the model polls:
+
+mcphub_file_status { upload_token: "<token>" }
+  -> { "ref": "mcpfile://c4d1...", "state": "ready", "size": 1834201, "sha256": "..." }
+
+ssh-upload { localPath: "mcpfile://c4d1...", remotePath: "/srv/in/report.pdf" }
+```
+
+Trang tải lên được hub phục vụ và không cần phiên bảng điều khiển: token trong URL chính là toàn bộ quyền. Nó dùng một lần, hết hạn sau `uploadTtlSeconds`, và chỉ chấp nhận body cho tham chiếu reserved mà nó được tạo cho. Bản thân trang không tải tài nguyên bên thứ ba nào và chạy dưới một CSP giới hạn theo nonce.
+
+## Công cụ của hub
+
+Hub chèn bốn công cụ ảo vào một route có ít nhất một máy chủ bật staging, khi người gọi được phân giải thành một người dùng thật:
+
+| Công cụ | Đối số | Trả về |
+| --- | --- | --- |
+| `mcphub_file_upload` | `filename` (bắt buộc), `content_base64`, `server`, `allow_zero_byte` | Có nội dung: `{ ref, state: "ready", size }`. Không có nội dung: `{ ref, state: "reserved" }`. |
+| `mcphub_file_request_upload` | `filename` (bắt buộc), `size_hint`, `server` | `{ ref, state: "reserved", uploadUrl, uploadToken, expiresAt, maxBytes }` |
+| `mcphub_file_status` | `ref` hoặc `upload_token` | `{ ref, state, size, sha256, expiresAt }` (`sha256` có mặt khi tệp đã sẵn sàng). |
+| `mcphub_file_download` | `ref` (bắt buộc) | `{ ref, downloadUrl, expiresAt }` cho một tệp đã sẵn sàng. |
+
+- `filename` chỉ là metadata hiển thị, không bao giờ là đường dẫn. Các thành phần thư mục, NUL, CR, LF, dấu nháy và dấu gạch chéo ngược bị loại bỏ, và tên bị cắt còn 255 byte UTF-8.
+- `content_base64` là tải lên inline. Bỏ hẳn trường này để đặt trước một đích đầu ra; chuỗi rỗng bị từ chối.
+- `server` chỉ bắt buộc khi route có nhiều hơn một máy chủ bật staging, và nó phải nêu tên một trong số đó.
+- `allow_zero_byte` (mặc định `false`) cho phép đầu ra công cụ có 0 byte trở thành ready. Nó chỉ áp dụng cho tham chiếu đầu ra.
+- `status` và `download` chỉ thấy các tham chiếu do người dùng gọi sở hữu; một tham chiếu của người khác hoặc không tồn tại trả về cùng một lỗi not-found.
+- `download` yêu cầu tham chiếu `ready`; tham chiếu reserved, failed hoặc expired bị từ chối. Liên kết trả về dùng một lần và có thời hạn ngắn; thử lại cần một lệnh gọi `mcphub_file_download` mới.
+- `request_upload` tạo một tham chiếu reserved cùng một liên kết trình duyệt dùng một lần. `size_hint` đặt mức trần mà liên kết áp dụng; nếu không có, mức trần là `maxFileBytes`, và toàn bộ dung lượng đó được đặt trước vào quota của người dùng/toàn cục cho đến khi liên kết được dùng hoặc việc dọn dẹp giải phóng nó. Hub kiểm tra `Content-Length` được công bố trước khi đệm body và kiểm tra lại kích thước thực khi hoàn tất tải lên.
+- `status` chấp nhận hoặc một tham chiếu `mcpfile://` hoặc `uploadToken` từ `request_upload`, để một model có thể poll một lần tải lên từ trình duyệt mà không cần biết tham chiếu.
+- Các công cụ được liệt kê trên mọi route có đích staging, bao gồm các route `$smart`. Trên route `$smart`, chúng được gọi trực tiếp theo tên; `call_tool` vẫn từ chối chúng, và `describe_tool` trả lời cho chúng từ định nghĩa tĩnh.
+
+### Namespace được dành riêng
+
+Mọi tên công cụ bắt đầu bằng `mcphub_file_` được dành riêng cho hub, và cấu hình từ chối một mục `tools` dưới tiền tố đó. Nếu một máy chủ upstream vẫn cung cấp công cụ như vậy, định nghĩa của hub thắng: công cụ upstream không được liệt kê, và một lệnh gọi với tên đó được hub xử lý hoặc từ chối và không bao giờ được chuyển tiếp tới máy chủ.
+
+## Tải xuống
+
+`mcphub_file_download` tạo một URL từ `install.baseUrl` cộng với `basePath` đã cấu hình:
+
+```text
+${basePath}/staging/download/:token
+```
+
+Với `BASE_PATH` rỗng mặc định, đó là `/staging/download/:token`. Route được đăng ký trực tiếp trên app, nằm ngoài middleware xác thực bảng điều khiển `/api`: sở hữu token chính là quyền, nên client không cần phiên bảng điều khiển để lấy tệp. Thêm `BASE_PATH` vào đầu khi hub được phục vụ dưới một sub-path.
+
+Route chỉ dùng `GET` (`HEAD` trả về `405`). Token là ngẫu nhiên, được lưu dưới dạng hash, hết hạn sau `downloadTtlSeconds` và được tiêu thụ nguyên tử ở request đầu tiên; token không xác định, đã dùng hoặc hết hạn đều trả về cùng một `404`. Response luôn là attachment với tên tệp đã làm sạch, `Content-Type: application/octet-stream`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` và không hiển thị inline.
+
+Nếu `install.baseUrl` bị thiếu hoặc vẫn trỏ tới mặc định tích hợp sẵn `http://localhost:3000`, `mcphub_file_download` từ chối tạo liên kết: một client MCP từ xa không thể phân giải nó. Hãy đặt một URL công khai trong Cài đặt hoặc bằng `INSTALL_BASE_URL`.
+
+## Vòng đời tệp staged và khởi động lại
+
+Các tham chiếu chuyển qua `reserved`, `ready`, `failed` và `expired`:
+
+- `reserved` là một đích 0 byte được `mcphub_file_upload` tạo ra khi không có nội dung. Nó không phải đầu vào hợp lệ.
+- `ready` là nội dung đã đăng ký có kích thước và SHA-256. Nó chỉ đọc và có thể dùng làm đầu vào hoặc tải xuống.
+- `failed` là trạng thái cuối: lệnh gọi thất bại, ném lỗi, hết thời gian, hoặc tạo ra tệp bị thiếu, quá lớn hoặc (trừ khi có `allow_zero_byte`) rỗng.
+- `expired` là đã quá TTL của tham chiếu.
+
+Một tham chiếu đầu ra được thuê (lease) độc quyền trước khi tiến trình con chạy. Lệnh gọi thứ hai dùng cùng đích reserved sẽ thất bại do bận mà không gọi công cụ. Công cụ ghi bất đồng bộ sau khi trả về không được hỗ trợ: hub hoàn tất khi lệnh gọi trả về.
+
+Hành vi khi khởi động lại và crash theo sổ cái:
+
+- Một tham chiếu reserved đang giữ lease khi hub dừng sẽ chuyển thành `failed` khi khởi động, lease và phần quota đặt trước của nó bị xóa, và UUID của nó không bao giờ được dùng lại. Một tham chiếu bị lease bởi một lệnh gọi đã crash không bao giờ được lease lại, ghi đè hay phục vụ, ngay cả khi tiến trình con mồ côi đã ghi byte vào đó.
+- Một tham chiếu reserved chưa từng được lease sống sót qua lần khởi động lại và vẫn khả dụng làm đích đầu ra cho đến khi hết TTL.
+- Nội dung ready và TTL của nó sống sót qua khởi động lại. Các read pin thì không: chúng bị xóa khi khởi động vì không có reader nào tồn tại lâu hơn tiến trình.
+
+Nội dung staged nằm trên đĩa cục bộ. Staging cho phép một writer hub cho mỗi thư mục trạng thái ở cả chế độ tệp và cơ sở dữ liệu; kho giữ một lockfile khi staging khởi tạo (khi khởi động nếu công tắc chính đang bật) và tiến trình thứ hai không thể khởi tạo staging trong khi khóa đó còn mới (chủ sở hữu làm mới nó mỗi 30 giây; một khóa cũ hơn hai phút được coi là stale). Chế độ replica (`MCPHUB_REPLICA_MODE=true`) tắt staging, và tiến trình hub thứ hai không được dùng chung cùng thư mục staging.
+
+## Cài đặt
+
+Cài đặt nằm dưới `systemConfig.fileStaging` và được ghi qua `PUT /api/system-config` (chỉ quản trị viên); chế độ tệp cũng có thể đặt cùng đối tượng trong `mcp_settings.json`. Cập nhật một phần được gộp vào các giá trị đã lưu. Giá trị mặc định:
+
+| Cài đặt | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `enabled` | `false` | Công tắc chính toàn cục. |
+| `maxFileBytes` | 100 MiB | Giới hạn mỗi tệp cho đầu ra của công cụ và mức trần cho tải lên inline. |
+| `inlineMaxBytes` | 1 MiB | Giới hạn `content_base64` inline. Giới hạn hiệu lực là giá trị nhỏ nhất trong số giá trị này, `maxFileBytes`, và 75% giới hạn body JSON trừ 4 KiB khung; với giới hạn body 1 MB mặc định, nó khoảng 764 KiB. |
+| `perUserQuotaBytes` | 1 GiB | Quota cho mỗi người dùng. Một lease đầu ra đặt trước `maxFileBytes` cho đến khi lệnh gọi hoàn tất. |
+| `globalQuotaBytes` | 10 GiB | Quota cho toàn bộ hub. |
+| `ttlHours` | 24 | Thời gian sống của một tham chiếu và nội dung của nó; 1 đến 8760 giờ. |
+| `downloadTtlSeconds` | 300 | Thời gian sống của liên kết tải xuống; 10 đến 3600 giây. |
+| `uploadTtlSeconds` | 900 | Thời gian sống của liên kết tải lên từ trình duyệt; 60 đến 3600 giây. |
+| `maxFilesPerUser` | 100 | Số tham chiếu còn sống tối đa cho mỗi người dùng. |
+| `cleanupIntervalMinutes` | 15 | Chu kỳ quét các tham chiếu đã hết hạn; 1 đến 1440 phút. |
+
+Nội dung staged nằm dưới `data/uploads/staging` (ghi đè bằng `MCPHUB_STAGING_ROOT`); sổ cái ở chế độ tệp và khóa tiến trình nằm dưới `data/staging-state` (`MCPHUB_STAGING_STATE_DIR`). Cả hai nên đặt trên một volume bền vững. Sổ cái là nguồn có thẩm quyền; `meta.json` bên trong thư mục tham chiếu chỉ là cache.
+
+Với `DB_SYNCHRONIZE=false`, hãy áp dụng `docs/migrations/0006-file-staging.sql` trước khi bật staging ở Database Mode. Database Mode giữ ref và token trong `file_staging_refs` và `file_staging_tokens`; nội dung vẫn nằm trên staging root cục bộ.
+
+## Xác thực
+
+Một lệnh gọi staging phải được phân giải thành một tài khoản người dùng thật. Các người gọi sau bị từ chối trước khi một tham chiếu được tạo hoặc viết lại:
+
+- bearer key hệ thống, ngay cả khi khóa nêu tên một owner;
+- người gọi ẩn danh và người dùng `guest` của `skipAuth`;
+- người dùng được gắn cờ `credentialEligible: false`, và người dùng không còn tồn tại;
+- các request ở chế độ replica.
+
+Các tham chiếu thuộc sở hữu của người dùng đó. Người dùng khác nhận cùng lỗi not-found như với tham chiếu chưa từng tồn tại. Các route tải xuống và tải lên là ngoại lệ: chúng xác thực bằng token dùng một lần thay vì phiên, vì trình duyệt di chuyển tệp có thể không có phiên bảng điều khiển.
+
+## Ranh giới bảo mật
+
+Staging khiến hub sao chép một tệp; nó không cấp cho client quyền truy cập hệ thống tệp của hub. Ranh giới được thực thi bằng các kiểm tra quyền sở hữu phía hub và bằng root theo từng principal của adapter SSH tin cậy.
+
+- Tiến trình con của công cụ chạy dưới **cùng người dùng hệ điều hành** trong **cùng container** với hub. Không có cách ly cấp hệ điều hành giữa các principal.
+- Thư mục làm việc và staging root theo từng principal là **ranh giới về tính đúng đắn**, không phải ranh giới bảo mật. Chúng giữ một tham chiếu và các đường dẫn tương đối của nó gắn với đúng người dùng và ngăn adapter tin cậy phân giải đường dẫn ra ngoài root đó. Chúng không ngăn được một công cụ có thể đọc trực tiếp hệ thống tệp.
+- Do đó, một máy chủ dùng chung hoặc công khai **không** phải ranh giới cách ly giữa những người dùng của nó. Toàn bộ container hub cũng vậy: một máy chủ stdio khác có quyền shell hoặc hệ thống tệp có thể đọc cây staging và sổ cái. Hãy hạn chế ai được dùng các máy chủ như vậy, hoặc chấp nhận rủi ro.
+- Một tham chiếu là một quyền gắn với một người dùng và một máy chủ, và liên kết tải xuống là quyền dùng một lần. Hãy coi cả hai là secret.
+- Staging không trong suốt: chỉ các tham số đã khai báo mới bị viết lại. Một đường dẫn thô mà client gửi trong tham số khác vẫn được phân giải bên trong container, và hub không quét hay viết lại response của công cụ.
+
+## Chưa bao gồm
+
+Staging hiện chưa cung cấp S3/MinIO hay lưu trữ nhiều node, phát hiện đường dẫn trong response hoặc tự động chèn `downloadUrl`, một API tệp cho MCP Apps, đường dẫn thu hồi cho các tham chiếu đã cấp, adapter không phải SSH, hay cách ly cấp hệ điều hành. Một ref được giữ ngoài các bản ghi hoạt động trên các đường gọi trực tiếp và lồng nhau, bao gồm các mục lỗi; một payload đến công cụ upstream qua kênh mà hub không kiểm tra (ví dụ một lần đọc tài nguyên) nằm ngoài sự đảm bảo đó.

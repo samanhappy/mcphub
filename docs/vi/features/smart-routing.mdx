@@ -1,0 +1,1142 @@
+---
+title: 'Smart Routing'
+description: 'Khám phá công cụ bằng AI nhờ tìm kiếm ngữ nghĩa vector'
+---
+
+## Tổng quan
+
+Smart Routing là hệ thống khám phá công cụ thông minh của MCPHub. Hệ thống dùng tìm kiếm ngữ nghĩa vector để tự động tìm ra các công cụ phù hợp nhất với từng tác vụ. Thay vì chỉ định thủ công công cụ nào cần dùng, AI client chỉ cần mô tả điều muốn thực hiện, và Smart Routing sẽ xác định rồi cấp quyền truy cập các công cụ phù hợp nhất.
+
+## Cách Smart Routing hoạt động
+
+### 1. Lập chỉ mục công cụ
+
+Khi các máy chủ khởi động, Smart Routing tự động:
+
+- Phát hiện mọi công cụ có sẵn từ các máy chủ MCP
+- Trích xuất metadata của công cụ (tên, mô tả, tham số)
+- Chuyển thông tin công cụ thành vector embedding
+- Lưu embedding vào PostgreSQL với pgvector
+
+### 2. Tìm kiếm ngữ nghĩa
+
+Khi có một truy vấn:
+
+- Truy vấn của người dùng được chuyển thành vector embedding
+- Tìm kiếm độ tương đồng tìm các công cụ khớp bằng cosine similarity
+- Ngưỡng động loại bỏ các kết quả không liên quan
+- Kết quả được xếp hạng theo điểm liên quan
+
+### 3. Lọc thông minh
+
+Smart Routing áp dụng nhiều bộ lọc:
+
+- **Ngưỡng liên quan**: Chỉ trả về các công cụ có độ tương đồng vượt ngưỡng
+- **Nhận biết ngữ cảnh**: Cân nhắc ngữ cảnh cuộc hội thoại
+- **Khả năng sử dụng của công cụ**: Đảm bảo công cụ hiện đang truy cập được
+- **Lọc theo quyền**: Tuân thủ quyền truy cập của người dùng
+
+### 4. Thực thi công cụ
+
+Các công cụ tìm được có thể được thực thi trực tiếp:
+
+- Kiểm tra tham số đảm bảo công cụ được dùng đúng cách
+- Xử lý lỗi cung cấp phản hồi hữu ích
+- Định dạng response giữ tính nhất quán
+- Nhật ký ghi lại việc sử dụng công cụ phục vụ phân tích
+
+## Yêu cầu
+
+Smart Routing cần thiết lập thêm so với cách dùng MCPHub cơ bản:
+
+### Thành phần bắt buộc
+
+1. **PostgreSQL với pgvector**: Cơ sở dữ liệu vector để lưu embedding
+2. **Embedding Service**: OpenAI API hoặc dịch vụ tương thích
+3. **Cấu hình môi trường**: Các biến cấu hình phù hợp
+
+{/* ### Quick Setup
+
+<Tabs>
+  <Tab title="Docker Compose">
+    Use this `docker-compose.yml` for complete setup:
+
+    ```yaml
+    version: '3.8'
+    services:
+      mcphub:
+        image: samanhappy/mcphub:latest
+        ports:
+          - "3000:3000"
+        environment:
+          - DB_URL=postgresql://mcphub:password@postgres:5432/mcphub
+          - OPENAI_API_KEY=your_openai_api_key
+          - SMART_ROUTING_ENABLED=true
+        depends_on:
+          - postgres
+        volumes:
+          - ./mcp_settings.json:/app/mcp_settings.json
+
+      postgres:
+        image: pgvector/pgvector:pg17
+        environment:
+          - POSTGRES_DB=mcphub
+          - POSTGRES_USER=mcphub
+          - POSTGRES_PASSWORD=password
+        volumes:
+          - postgres_data:/var/lib/postgresql/data
+        ports:
+          - "5432:5432"
+
+    volumes:
+      postgres_data:
+    ```
+
+    Start with:
+    ```bash
+    docker-compose up -d
+    ```
+
+  </Tab>
+
+  <Tab title="Manual Setup">
+    1. **Install PostgreSQL with pgvector**:
+    ```bash
+    # Using Docker
+    docker run -d \
+      --name mcphub-postgres \
+      -e POSTGRES_DB=mcphub \
+      -e POSTGRES_USER=mcphub \
+      -e POSTGRES_PASSWORD=your_password \
+      -p 5432:5432 \
+      pgvector/pgvector:pg17
+    ```
+
+    2. **Set Environment Variables**:
+    ```bash
+    export DB_URL="postgresql://mcphub:your_password@localhost:5432/mcphub"
+    export OPENAI_API_KEY="your_openai_api_key"
+    export SMART_ROUTING_ENABLED="true"
+    ```
+
+    3. **Start MCPHub**:
+    ```bash
+    mcphub
+    ```
+
+  </Tab>
+
+  <Tab title="Kubernetes">
+    Deploy with these Kubernetes manifests:
+
+    ```yaml
+    # postgres-deployment.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: postgres
+    spec:
+      selector:
+        matchLabels:
+          app: postgres
+      template:
+        metadata:
+          labels:
+            app: postgres
+        spec:
+          containers:
+          - name: postgres
+            image: pgvector/pgvector:pg17
+            env:
+            - name: POSTGRES_DB
+              value: mcphub
+            - name: POSTGRES_USER
+              value: mcphub
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: password
+            ports:
+            - containerPort: 5432
+    ---
+    # mcphub-deployment.yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: mcphub
+    spec:
+      selector:
+        matchLabels:
+          app: mcphub
+      template:
+        metadata:
+          labels:
+            app: mcphub
+        spec:
+          containers:
+          - name: mcphub
+            image: samanhappy/mcphub:latest
+            env:
+            - name: DB_URL
+              value: "postgresql://mcphub:password@postgres:5432/mcphub"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: openai-secret
+                  key: api-key
+            - name: SMART_ROUTING_ENABLED
+              value: "true"
+            ports:
+            - containerPort: 3000
+    ```
+
+  </Tab>
+</Tabs>
+
+## Configuration
+
+### Environment Variables
+
+Configure Smart Routing with these environment variables:
+
+```bash
+# Required
+DB_URL=postgresql://user:password@host:5432/database
+OPENAI_API_KEY=your_openai_api_key
+
+# Optional
+SMART_ROUTING_ENABLED=true
+EMBEDDING_MODEL=text-embedding-3-small
+```
+
+Every Smart Routing setting above takes precedence over the matching field in the dashboard: resolution order is **environment variable → dashboard setting → built-in default**. A leftover variable in `.env` therefore wins over a value you save in the UI, which is a silent failure mode rather than an error — the dashboard shows the value you typed while the runtime keeps using the env var (issue #642). Affected fields now carry a warning naming the variable that is actually in use.
+
+The same order applies to the `Enabled` toggle and `DB URL`, but the dashboard reflects those directly instead of warning: the toggle mirrors the env var, and the URL field shows a `${DB_URL}` placeholder.
+
+### Configuration Options
+
+<AccordionGroup>
+  <Accordion title="Database Configuration">
+    ```bash
+    # Full PostgreSQL connection string
+    DB_URL=postgresql://username:password@host:port/database?schema=public
+
+    # SSL configuration for cloud databases
+    DB_URL=postgresql://user:pass@host:5432/db?sslmode=require
+
+    # Connection pool settings
+    DB_POOL_SIZE=20
+    ```
+
+  </Accordion>
+
+  <Accordion title="Embedding Service">
+    ```bash
+    # OpenAI (default)
+    OPENAI_API_KEY=sk-your-api-key
+    EMBEDDING_MODEL=text-embedding-3-small
+    # Optional provider-supported output dimension (for example: 768)
+    EMBEDDING_DIMENSIONS=768
+
+    # Only models known to support Matryoshka (MRL) receive the `dimensions`
+    # parameter automatically (text-embedding-3-*, gemini-embedding-*).
+    # Non-MRL models/backends (Qwen3-Embedding, BGE, vLLM/sglang) reject the
+    # parameter outright (issue #1131). Force forwarding for other MRL-capable
+    # models with:
+    # EMBEDDING_DIMENSIONS_API_PASSTHROUGH=true
+
+    # Azure OpenAI
+    AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com
+    AZURE_OPENAI_API_KEY=your-api-key
+    AZURE_OPENAI_EMBEDDING_DEPLOYMENT=your-embedding-deployment
+    # The actual OpenAI model name behind the deployment (for accurate token counting)
+    AZURE_OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+
+    # Custom embedding service
+    EMBEDDING_SERVICE_URL=https://your-embedding-service.com
+    EMBEDDING_SERVICE_API_KEY=your-api-key
+    ```
+
+  </Accordion>
+
+  <Accordion title="Embedding Model Selection">
+    Different embedding models produce different vector dimensions. Choose based on your performance and accuracy needs:
+
+    | Model | Dimensions | Index Type | Notes |
+    |-------|------------|------------|-------|
+    | `text-embedding-3-small` | 1536 | HNSW | **Recommended** - Best balance of quality and performance |
+    | `text-embedding-3-large` | 3072 | HNSW (halfvec) | Higher quality, requires pgvector ≥ 0.7.0 |
+    | `bge-m3` | 1024 | HNSW | Open-source alternative |
+    | `gemini-embedding-001` | 3072 | HNSW (halfvec) | Google Gemini — free tier (100 RPM), OpenAI-compatible endpoint, requires pgvector ≥ 0.7.0 |
+
+    <Info>
+      **HNSW is the Recommended Index Type**
+      
+      MCPHub uses HNSW indexes by default because:
+      - Better query performance than IVFFlat
+      - Can be created immediately without pre-existing data
+      - More robust as data distribution changes
+    </Info>
+
+    <Warning>
+      **Vector Dimension Limits (pgvector 0.7.0+)**
+      
+      - `vector` type: up to **2,000 dimensions** (HNSW or IVFFlat)
+      - `halfvec` type: up to **4,000 dimensions** (used automatically for high-dimensional embeddings)
+      
+      For models with 3072 dimensions (`text-embedding-3-large`, `gemini-embedding-001`):
+      - Requires pgvector ≥ 0.7.0 for halfvec support
+      - MCPHub automatically uses halfvec casting for optimal indexing
+      - Older pgvector versions will work but without index optimization
+      
+      **Recommendations:**
+      1. Upgrade to pgvector 0.7.0+ for best high-dimensional embedding support
+      2. Or use `text-embedding-3-small` (1536 dimensions) for broader compatibility
+    </Warning>
+
+    ```bash
+    # Recommended for most deployments
+    EMBEDDING_MODEL=text-embedding-3-small
+
+    # Higher quality (requires pgvector >= 0.7.0 for optimal indexing)
+    EMBEDDING_MODEL=text-embedding-3-large
+
+    # Google Gemini via OpenAI-compatible endpoint (free tier: 100 RPM) (requires pgvector >= 0.7.0 for optimal indexing)
+    OPENAI_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+    OPENAI_API_KEY=your-google-ai-studio-api-key
+    EMBEDDING_MODEL=gemini-embedding-001
+    # Optional: 128, 256, 512, 768, 1536, 2048, or 3072
+    EMBEDDING_DIMENSIONS=768
+    ```
+
+    <Tip>
+      **Google Gemini Free Tier**
+
+      `gemini-embedding-001` is available via Google's OpenAI-compatible endpoint at
+      `https://generativelanguage.googleapis.com/v1beta/openai`.
+      It operates through the standard `llmProviderBaseUrl` setting — no additional
+      configuration is required beyond setting the base URL, API key, and model name.
+      Google provides a generous **free tier of 100 RPM**, making it an excellent
+      choice for self-hosted or low-traffic deployments.
+    </Tip>
+
+  </Accordion>
+
+  <Accordion title="Search Parameters">
+    ```bash
+    # Similarity threshold (0.0 to 1.0)
+    SIMILARITY_THRESHOLD=0.7
+
+    # Maximum tools to return
+    MAX_TOOLS_RETURNED=10
+
+    # Minimum query length for smart routing
+    MIN_QUERY_LENGTH=5
+
+    # Cache TTL for embeddings (seconds)
+    EMBEDDING_CACHE_TTL=3600
+    ```
+
+  </Accordion>
+</AccordionGroup> */}
+
+## Sử dụng Smart Routing
+
+### Endpoint Smart Routing
+
+Truy cập Smart Routing qua endpoint đặc biệt `$smart`:
+
+<Tabs>
+  <Tab title="HTTP MCP">
+    ```
+    # Tìm kiếm trên tất cả máy chủ
+    http://localhost:3000/mcp/$smart
+    
+    # Tìm kiếm trong một nhóm cụ thể
+    http://localhost:3000/mcp/$smart/{group}
+    ```
+  </Tab>
+
+  <Tab title="SSE (Legacy)">
+    ```
+    # Tìm kiếm trên tất cả máy chủ
+    http://localhost:3000/sse/$smart
+    
+    # Tìm kiếm trong một nhóm cụ thể
+    http://localhost:3000/sse/$smart/{group}
+    ```
+  </Tab>
+</Tabs>
+
+### Smart Routing theo phạm vi nhóm
+
+Smart Routing hiện hỗ trợ tìm kiếm theo phạm vi nhóm, cho phép bạn giới hạn việc khám phá công cụ trong các máy chủ thuộc một nhóm cụ thể:
+
+<AccordionGroup>
+  <Accordion title="Sử dụng Smart Routing theo phạm vi nhóm">
+    Kết nối AI client của bạn với endpoint Smart Routing riêng cho nhóm:
+    
+    ```
+    http://localhost:3000/mcp/$smart/production
+    ```
+    
+    Endpoint này chỉ tìm công cụ trong các máy chủ thuộc nhóm "production".
+    
+    **Lợi ích:**
+    - **Kết quả tập trung**: Chỉ trả về công cụ từ các máy chủ liên quan
+    - **Hiệu năng tốt hơn**: Không gian tìm kiếm nhỏ hơn nên truy vấn nhanh hơn
+    - **Cách ly môi trường**: Tách biệt công cụ development, staging và production
+    - **Kiểm soát truy cập**: Giới hạn việc khám phá công cụ theo quyền của người dùng
+  </Accordion>
+
+  <Accordion title="Ví dụ: nhóm theo môi trường">
+    Tạo các nhóm cho từng môi trường:
+    
+    ```bash
+    # Môi trường development
+    http://localhost:3000/mcp/$smart/development
+    
+    # Môi trường staging
+    http://localhost:3000/mcp/$smart/staging
+    
+    # Môi trường production
+    http://localhost:3000/mcp/$smart/production
+    ```
+    
+    Mỗi endpoint chỉ trả về công cụ từ các máy chủ thuộc nhóm môi trường đó.
+  </Accordion>
+
+  <Accordion title="Ví dụ: nhóm theo đội ngũ">
+    Sắp xếp công cụ theo đội ngũ hoặc phòng ban:
+    
+    ```bash
+    # Công cụ của đội backend
+    http://localhost:3000/mcp/$smart/backend-team
+    
+    # Công cụ của đội frontend
+    http://localhost:3000/mcp/$smart/frontend-team
+    
+    # Công cụ của đội DevOps
+    http://localhost:3000/mcp/$smart/devops-team
+    ```
+    
+    Cách này giúp mỗi đội truy cập tập trung vào bộ công cụ liên quan của mình.
+  </Accordion>
+
+  <Accordion title="Cách hoạt động">
+    Khi dùng `$smart/{group}`:
+    
+    1. Hệ thống xác định nhóm được chỉ định
+    2. Lấy tất cả máy chủ thuộc nhóm đó
+    3. Giới hạn tìm kiếm công cụ trong các máy chủ này
+    4. Trả về kết quả trong phạm vi các máy chủ của nhóm
+    
+    Nếu nhóm không tồn tại hoặc không có máy chủ nào, tìm kiếm sẽ không trả về kết quả.
+  </Accordion>
+</AccordionGroup>
+
+### Hướng dẫn khởi tạo (Initialize Instructions)
+
+MCP client đưa chuỗi `instructions` trong response `initialize` vào system prompt của model. Các client trì hoãn việc tải công cụ chỉ hiển thị cho model tên công cụ, nên nếu không có gợi ý, model hiếm khi biết rằng `search_tools` truy cập được công cụ từ mọi máy chủ, hoặc khi nào nên dùng Code Mode.
+
+Khi Smart Routing được bật, `$smart` và `$smart/{group}` gửi kèm hướng dẫn tích hợp sẵn:
+
+- Luôn có: route này cung cấp công cụ từ nhiều máy chủ phía sau chức năng tìm kiếm, nên khi model không biết công cụ nào phù hợp thì phải gọi `search_tools` trước, rồi mới gọi `call_tool`.
+- Khi kết quả tìm kiếm có thể trả về không kèm `inputSchema` (`describe_tool` được liệt kê): với Progressive Disclosure, gợi ý yêu cầu gọi `describe_tool` cho công cụ đã chọn trước khi gọi `call_tool`; với `fullSchemaTopN` được đặt, gợi ý yêu cầu làm vậy khi kết quả được chọn không có schema. Con số cụ thể vẫn nằm trong mô tả của `search_tools`.
+- Khi [Code Mode](/vi/features/code-mode) được bật: ưu tiên `execute_code` khi tác vụ cần nhiều lần gọi công cụ, đưa kết quả này làm đầu vào cho lần sau, trải dài nhiều máy chủ, hoặc trả về đầu ra lớn chỉ cần lọc hoặc đếm. Gợi ý trỏ tới mô tả của công cụ `execute_code` để biết API sandbox và các giới hạn đã cấu hình, vốn chỉ được ghi ở đó làm nguồn duy nhất. Gợi ý chỉ nhắc đến `execute_code_read` khi biến thể chỉ đọc được bật.
+
+Trên `$smart/{group}`, [hướng dẫn](/vi/features/group-management#hướng-dẫn-của-nhóm) riêng của nhóm được thêm sau phần văn bản tích hợp sẵn, để người vận hành bổ sung chỉ dẫn theo từng nhóm. Khi Smart Routing bị tắt, không có gì được thêm vào. Client chỉ đọc instructions một lần mỗi phiên: hãy kết nối lại sau khi đổi các cài đặt này.
+
+### Công cụ được ghim (Pinned Tools)
+
+Endpoint `$smart/{group}` chỉ liệt kê các meta-tool, nên ngay cả công cụ mà model gọi gần như trong mọi phiên cũng tốn thêm một lượt `search_tools` trước. Hãy ghim những công cụ đó trong mục máy chủ của nhóm, endpoint sẽ liệt kê đầy đủ định nghĩa của chúng bên cạnh các meta-tool:
+
+```json
+{
+  "name": "production",
+  "servers": [{ "name": "time", "tools": "all", "pinnedTools": ["get_current_time"] }]
+}
+```
+
+Trong bảng điều khiển, hãy chỉnh sửa nhóm, mở rộng máy chủ và bấm biểu tượng ghim bên cạnh công cụ đã chọn. Biểu tượng chỉ hiển thị khi Smart Routing được bật.
+
+- Ghim dùng tên công cụ gốc, giống như phần chọn `tools`. Ghim chỉ có hiệu lực với công cụ mà nhóm đã chọn và đang được bật; các ghim khác bị bỏ qua.
+- Công cụ được ghim được liệt kê giống hệt như trên endpoint trực tiếp `/mcp/{group}` — dưới tên hiển thị của máy chủ, kèm phần mô tả ghi đè — và được gọi trực tiếp bằng tên đó. Công cụ vẫn nằm trong chỉ mục tìm kiếm và tiếp tục hoạt động qua `search_tools`, `describe_tool` và `call_tool`.
+- Endpoint toàn cục `$smart` không có nhóm nên không bao giờ liệt kê công cụ được ghim. Nhóm không có ghim chỉ liệt kê đúng các meta-tool, như trước đây.
+- Công cụ được ghim mà tên liệt kê trùng với tên meta-tool (`search_tools`, `describe_tool`, `call_tool`, ví dụ alias `describe` + dấu phân cách `_` + công cụ `tool`) sẽ không được liệt kê ở bất kỳ chế độ nào: các lệnh gọi tới những tên này luôn đến meta-tool.
+- Dung lượng Smart Routing hiển thị cho một nhóm đã bao gồm chi phí định nghĩa của các công cụ được ghim.
+- Bỏ chọn một công cụ, trong bảng điều khiển hoặc qua `PUT /api/groups/:id/server-configs/:serverName/tools`, cũng sẽ gỡ ghim của nó.
+- Trên `$smart/{group}`, công cụ được ghim giữ nguyên metadata MCP Apps (`_meta.ui`) đối với client khai báo hỗ trợ MCP Apps, nên widget của nó được hiển thị, và các tài nguyên `ui://` cùng công cụ trợ giúp chỉ dành cho ứng dụng của máy chủ truy cập được từ widget đó. Client không hỗ trợ MCP Apps sẽ bị loại metadata, như trước đây. Chỉ công cụ được ghim mới mang widget: công cụ được gọi qua `search_tools` và `call_tool` không có descriptor riêng để host gắn widget vào, vì vậy hãy ghim những công cụ mà bạn muốn có widget. Endpoint toàn cục `$smart` không bao giờ là route MCP Apps.
+
+<Warning>
+Phía sau `call_tool`, mọi công cụ dùng chung một quyết định phê duyệt phía client. Công cụ được ghim được liệt kê dưới tên riêng, nên client phê duyệt từng công cụ sẽ áp dụng quy tắc theo từng công cụ cho nó — hãy cân nhắc điều này trước khi ghim một công cụ có thao tác ghi.
+</Warning>
+
+### Chế độ Progressive Disclosure
+
+Progressive Disclosure là tính năng tối ưu giúp giảm lượng token khi làm việc với Smart Routing. Khi bật, quy trình khám phá công cụ chuyển từ 2 bước thành 3 bước.
+
+<AccordionGroup>
+  <Accordion title="Progressive Disclosure là gì?">
+    Theo mặc định, Smart Routing trả về đầy đủ thông tin công cụ, gồm cả schema tham số hoàn chỉnh, trong kết quả `search_tools`. Điều này có thể tiêu tốn nhiều token khi công cụ có input schema phức tạp.
+    
+    **Progressive Disclosure** thay đổi hành vi này:
+    - `search_tools` chỉ trả về tên và mô tả công cụ (thông tin tối thiểu)
+    - Endpoint `describe_tool` mới cung cấp schema tham số đầy đủ theo yêu cầu
+    - `call_tool` thực thi công cụ như trước
+    
+    Cách này đặc biệt hữu ích khi:
+    - Làm việc với nhiều công cụ có schema phức tạp
+    - Cần tối ưu lượng token sử dụng
+    - AI client cần duyệt nhiều công cụ trước khi chọn một công cụ
+  </Accordion>
+
+  <Accordion title="Bật Progressive Disclosure">
+    Bật Progressive Disclosure qua trang Cài đặt hoặc biến môi trường:
+    
+    **Qua giao diện Cài đặt:**
+    1. Chuyển đến Cài đặt → Định tuyến thông minh (Smart Routing)
+    2. Bật nút gạt "Tiết lộ lũy tiến (Progressive Disclosure)"
+    3. Thay đổi có hiệu lực ngay lập tức
+    
+    **Qua biến môi trường:**
+    ```bash
+    SMART_ROUTING_PROGRESSIVE_DISCLOSURE=true
+    ```
+  </Accordion>
+
+  <Accordion title="Đưa mô tả máy chủ vào search_tools">
+    Theo mặc định, `search_tools` chỉ liệt kê tên máy chủ trong mô tả công cụ. Để đưa mô tả của từng máy chủ (hoặc upstream instructions) vào cạnh tên, hãy đặt:
+
+    ```bash
+    SMART_ROUTING_SERVER_DESCRIPTION_MODE=full
+    ```
+
+    Dùng `names` (mặc định) để giữ danh sách gọn như trước.
+
+    Danh sách này nêu các máy chủ hoạt động bình thường mà `search_tools` tìm kiếm: các máy chủ đang bật và
+    đã kết nối, hoặc khởi động theo yêu cầu và đang ngủ. Máy chủ khởi động theo yêu cầu đã tắt sau thời gian
+    nhàn rỗi vẫn được liệt kê, vì `call_tool` sẽ khởi động nó. Máy chủ khởi động theo yêu cầu có lần khởi động
+    gần nhất thất bại sẽ bị loại khỏi danh sách cho đến khi một lần khởi động sau thành công; `search_tools`
+    vẫn tìm kiếm nó và `call_tool` vẫn thử khởi động lại. Mọi máy chủ khác kết nối thất bại sẽ không được liệt kê
+    cũng không được tìm kiếm cho đến khi kết nối lại. Khi bật Code Mode, `execute_code` và `execute_code_read`
+    hiển thị cùng danh sách này, và dòng thẻ khả dụng trong các mô tả này chỉ gồm thẻ của các máy chủ được liệt kê. Upstream instructions chỉ
+    đến khi kết nối, nên ở chế độ `full`, máy chủ chưa kết nối sẽ hiển thị phần mô tả
+    đã cấu hình, hoặc chỉ có tên.
+  </Accordion>
+
+  <Accordion title="Tiền tố tác vụ cho embedding">
+    Các model truy xuất bất đối xứng được huấn luyện với tiền tố tác vụ khác nhau cho truy vấn và
+    tài liệu, và cho điểm kém hơn rõ rệt trên văn bản thô. Hãy đặt các tiền tố mà model của bạn yêu cầu
+    trong Cài đặt → Định tuyến thông minh (Smart Routing) hoặc qua biến môi trường:
+
+    ```bash
+    # EmbeddingGemma
+    SMART_ROUTING_EMBEDDING_QUERY_PREFIX="task: search result | query: "
+    SMART_ROUTING_EMBEDDING_DOCUMENT_PREFIX="title: none | text: "
+    ```
+
+    Cả hai mặc định để trống, tức là embedding văn bản thô như trước. Tiền tố được dùng nguyên văn,
+    nên hãy giữ khoảng trắng ở cuối. Đổi tiền tố tài liệu sẽ embedding lại công cụ của mọi máy chủ;
+    đổi tiền tố truy vấn có hiệu lực ở lần tìm kiếm kế tiếp.
+
+    Tiền tố làm thay đổi điểm tương đồng (với EmbeddingGemma, các kết quả khớp yếu giảm nhiều hơn
+    các kết quả khớp mạnh), nên ngưỡng đã tinh chỉnh trên văn bản thô có thể cần hiệu chỉnh lại sau khi bạn bật chúng (xem
+    **Kết quả tìm kiếm** bên dưới; mỗi kết quả báo cáo `score` của nó). Tiền tố cũng được tính vào
+    giới hạn token của embedding (`EMBEDDING_MAX_TOKENS` hoặc mặc định của model): tiền tố được giữ nguyên và
+    văn bản công cụ bị cắt sớm hơn đúng bằng ngần ấy token.
+  </Accordion>
+
+  <Accordion title="Lọc theo tag và máy chủ">
+    `search_tools` (và `tools.search` của Code Mode) hỗ trợ lọc trước cứng theo metadata thông qua các đối số tùy chọn `tags?: string[]` và `servers?: string[]`:
+
+    - **Mô hình tag hai cấp (`server.tags ∪ tool.tags`)**: Tag cấu hình trên máy chủ tự động áp dụng cho mọi công cụ của máy chủ đó trong quá trình khám phá. Từng công cụ cũng có thể có tag riêng qua thẻ công cụ trong bảng điều khiển hoặc `PUT /api/servers/:serverName/tools/:toolName/tags` để chia nhỏ các máy chủ đa lĩnh vực (không lan ngược lên máy chủ hoặc các công cụ cùng cấp).
+    - **Ngữ nghĩa OR cho `tags`, AND với `servers`**: Truyền `tags: ["sales", "finance"]` sẽ khớp mọi công cụ hiển thị có tag hiệu lực chứa ít nhất một tag được yêu cầu (không phân biệt hoa thường, đã chuẩn hóa khoảng trắng; `[]` được coi là không lọc). Truyền `servers` sẽ thu hẹp về các tên máy chủ đó (hỗ trợ alias hiển thị của `$smart/{group}`); khi truyền cả hai, kết quả là giao của chúng.
+    - **Khám phá không rò rỉ và phạm vi nghiêm ngặt**: Khi có tag hiển thị, `search_tools` (và `execute_code`) thêm `Available tags: ...` vào mô tả, và `SMART_ROUTING_SERVER_DESCRIPTION_MODE=full` chú thích máy chủ bằng `[tags: ...]`. Cả việc khám phá lẫn lọc tag đều chạy sau RBAC, tư cách thành viên nhóm, lọc công cụ bị tắt và `toolPolicy`. Tag hoặc máy chủ không khớp sẽ trả về kết quả rỗng cùng hướng dẫn `unmatchedTags` / `unmatchedServers` và `availableTags` thay vì âm thầm chuyển sang lĩnh vực khác.
+    - **Embedding tăng dần mà không cần kết nối lại**: Tag máy chủ được đưa vào dòng embedding của máy chủ và tag riêng của công cụ được đưa vào văn bản embedding của công cụ đó (cập nhật `partial` một công cụ), mà không cần kết nối lại các máy chủ upstream hay embedding lại các công cụ không bị ảnh hưởng.
+  </Accordion>
+
+  <Accordion title="Kết quả tìm kiếm: điểm số, ngưỡng và ngân sách schema">
+    Mỗi kết quả của `search_tools` đều có `score`: độ tương đồng cosine giữa truy vấn và
+    công cụ (0-1, hai chữ số thập phân), chính là giá trị được so với ngưỡng. Kết quả được
+    sắp xếp theo mức liên quan, vốn cũng tính đến mức độ khớp của máy chủ chứa công cụ với truy vấn.
+
+    ```bash
+    # Độ tương đồng tối thiểu để có một kết quả (0-1). Không đặt: tùy độ dài truy vấn —
+    # 0.2 cho truy vấn ngắn, 0.4 cho truy vấn dài hoặc "specific"/"exact", 0.3 trong các trường hợp còn lại.
+    SMART_ROUTING_SIMILARITY_THRESHOLD=0.45
+
+    # Chỉ N kết quả đầu mang định nghĩa đầy đủ (inputSchema, v.v.); các kết quả còn lại
+    # chỉ mang tên, mô tả và score, và describe_tool được liệt kê để lấy chúng.
+    # Không đặt: mọi kết quả đều trả về đầy đủ. Bị bỏ qua khi dùng Progressive Disclosure.
+    SMART_ROUTING_FULL_SCHEMA_TOP_N=3
+
+    # Các trường công cụ tùy chọn mà một kết quả đầy đủ (và describe_tool) mang theo bên cạnh name,
+    # description và inputSchema: title, annotations, outputSchema, execution,
+    # icons, _meta. "none" không gửi trường nào. Mặc định: title,annotations.
+    SMART_ROUTING_TOOL_DEFINITION_FIELDS=title,annotations
+    ```
+
+    Cả ba cũng có thể đặt trong Cài đặt → Định tuyến thông minh (Smart Routing) → Kết quả tìm kiếm, và không cái nào
+    kích hoạt embedding lại. Các trường bị bỏ theo mặc định dành cho client hơn là
+    cho model và có thể rất lớn: máy chủ upstream có thể gửi `icons` base64 hoặc `outputSchema`
+    dài kèm mỗi công cụ, và trong kết quả tìm kiếm chúng chỉ tốn token.
+    `inputSchema` luôn được gửi, với khóa `$schema` bị loại bỏ. Khi không có công cụ nào vượt ngưỡng, response sẽ nêu rõ điều đó, nêu tên
+    ngưỡng và liệt kê các máy chủ đã được tìm kiếm, để model có thể báo với người dùng rằng
+    khả năng đó không có sẵn thay vì gọi công cụ gần nhất nhưng không liên quan.
+  </Accordion>
+
+  <Accordion title="Chế độ tiêu chuẩn (mặc định)">
+    Khi Progressive Disclosure **bị tắt** (mặc định), Smart Routing cung cấp hai công cụ:
+    
+    **Quy trình:** `search_tools` → `call_tool`
+    
+    | Công cụ | Mục đích |
+    |------|---------|
+    | `search_tools` | Tìm công cụ theo truy vấn, trả về đầy đủ thông tin công cụ gồm `inputSchema` |
+    | `call_tool` | Thực thi một công cụ với các đối số được cung cấp |
+    
+    Chế độ này đơn giản hơn nhưng tốn nhiều token hơn do kết quả tìm kiếm chứa đầy đủ schema.
+    `SMART_ROUTING_FULL_SCHEMA_TOP_N` giới hạn chi phí đó: chỉ N kết quả đầu mang schema,
+    và `describe_tool` được liệt kê cho phần còn lại.
+  </Accordion>
+
+  <Accordion title="Chế độ Progressive Disclosure">
+    Khi Progressive Disclosure **được bật**, Smart Routing cung cấp ba công cụ:
+    
+    **Quy trình:** `search_tools` → `describe_tool` → `call_tool`
+    
+    | Công cụ | Mục đích |
+    |------|---------|
+    | `search_tools` | Tìm công cụ theo truy vấn, chỉ trả về tên và mô tả |
+    | `describe_tool` | Lấy schema đầy đủ của một công cụ cụ thể (mới) |
+    | `call_tool` | Thực thi một công cụ với các đối số được cung cấp |
+    
+    **Quy trình ví dụ:**
+    1. AI gọi `search_tools` với truy vấn "file operations"
+    2. Kết quả hiển thị tên và mô tả công cụ (tốn rất ít token)
+    3. AI gọi `describe_tool` cho một công cụ cụ thể để lấy `inputSchema` đầy đủ
+    4. AI gọi `call_tool` với các đối số chính xác
+    
+    Chế độ này giảm lượng token sử dụng vì chỉ lấy schema đầy đủ khi cần.
+  </Accordion>
+
+  <Accordion title="So sánh định dạng response">
+    **Response của search_tools ở chế độ tiêu chuẩn:**
+    ```json
+    {
+      "tools": [
+        {
+          "name": "read_file",
+          "description": "Read contents of a file",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "description": "File path to read" },
+              "encoding": { "type": "string", "default": "utf-8" }
+            },
+            "required": ["path"]
+          },
+          "score": 0.71
+        }
+      ]
+    }
+    ```
+    
+    **Response của search_tools ở chế độ Progressive Disclosure:**
+    ```json
+    {
+      "tools": [
+        {
+          "name": "read_file",
+          "description": "Read contents of a file",
+          "score": 0.71
+        }
+      ],
+      "metadata": {
+        "progressiveDisclosure": true,
+        "guideline": "Use describe_tool to get the full parameter schema before calling."
+      }
+    }
+    ```
+    
+    **Response của describe_tool:**
+    ```json
+    {
+      "tool": {
+        "name": "read_file",
+        "description": "Read contents of a file",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "File path to read" },
+            "encoding": { "type": "string", "default": "utf-8" }
+          },
+          "required": ["path"]
+        }
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+{/* ### Basic Usage
+
+Connect your AI client to the Smart Routing endpoint and make natural language requests:
+
+```bash
+# Example: Find tools for web scraping
+curl -X POST http://localhost:3000/mcp/$smart \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/search",
+    "params": {
+      "query": "scrape website content and extract text"
+    }
+  }'
+```
+
+Response:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "tools": [
+      {
+        "name": "fetch_html",
+        "server": "fetch",
+        "description": "Fetch and parse HTML content from a URL",
+        "relevanceScore": 0.92,
+        "parameters": { ... }
+      },
+      {
+        "name": "playwright_navigate",
+        "server": "playwright",
+        "description": "Navigate to a web page and extract content",
+        "relevanceScore": 0.87,
+        "parameters": { ... }
+      }
+    ]
+  }
+}
+``` */}
+
+{/* ### Advanced Queries
+
+Smart Routing supports various query types:
+
+<AccordionGroup>
+  <Accordion title="Task-Based Queries">
+    ```bash
+    # What you want to accomplish
+    curl -X POST http://localhost:3000/mcp/$smart \
+      -H "Content-Type: application/json" \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/search",
+        "params": {
+          "query": "send a message to a slack channel"
+        }
+      }'
+    ```
+  </Accordion>
+
+  <Accordion title="Domain-Specific Queries">
+    ```bash
+    # Specific domain or technology
+    curl -X POST http://localhost:3000/mcp/$smart \
+      -H "Content-Type: application/json" \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/search",
+        "params": {
+          "query": "database operations SQL queries"
+        }
+      }'
+    ```
+  </Accordion>
+
+  <Accordion title="Action-Oriented Queries">
+    ```bash
+    # Specific actions
+    curl -X POST http://localhost:3000/mcp/$smart \
+      -H "Content-Type: application/json" \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/search",
+        "params": {
+          "query": "create file upload to github repository"
+        }
+      }'
+    ```
+  </Accordion>
+
+  <Accordion title="Context-Aware Queries">
+    ```bash
+    # Include context for better results
+    curl -X POST http://localhost:3000/mcp/$smart \
+      -H "Content-Type: application/json" \
+      -d '{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/search",
+        "params": {
+          "query": "automated testing web application",
+          "context": {
+            "project": "e-commerce website",
+            "technologies": ["React", "Node.js"],
+            "environment": "staging"
+          }
+        }
+      }'
+    ```
+  </Accordion>
+</AccordionGroup> */}
+
+{/* ### Tool Execution
+
+Once Smart Routing finds relevant tools, you can execute them directly:
+
+```bash
+# Execute a found tool
+curl -X POST http://localhost:3000/mcp/$smart \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/call",
+    "params": {
+      "name": "fetch_html",
+      "arguments": {
+        "url": "https://example.com"
+      }
+    }
+  }'
+``` */}
+
+{/* ## Performance Optimization
+
+### Embedding Cache
+
+Smart Routing caches embeddings to improve performance:
+
+```bash
+# Configure cache settings
+EMBEDDING_CACHE_TTL=3600        # Cache for 1 hour
+EMBEDDING_CACHE_SIZE=10000      # Cache up to 10k embeddings
+EMBEDDING_CACHE_CLEANUP=300     # Cleanup every 5 minutes
+```
+
+### Batch Processing
+
+Tools are indexed in batches for efficiency:
+
+```bash
+# Batch size for embedding generation
+EMBEDDING_BATCH_SIZE=100
+
+# Concurrent embedding requests
+EMBEDDING_CONCURRENCY=5
+
+# Index update frequency
+INDEX_UPDATE_INTERVAL=3600      # Re-index every hour
+```
+
+### Database Optimization
+
+Optimize PostgreSQL for vector operations:
+
+```sql
+-- Create indexes for better performance
+CREATE INDEX ON tool_embeddings USING hnsw (embedding vector_cosine_ops);
+
+-- Adjust PostgreSQL settings
+ALTER SYSTEM SET shared_preload_libraries = 'vector';
+ALTER SYSTEM SET max_connections = 200;
+ALTER SYSTEM SET shared_buffers = '256MB';
+ALTER SYSTEM SET effective_cache_size = '1GB';
+```
+
+## Monitoring and Analytics
+
+### Smart Routing Metrics
+
+Monitor Smart Routing performance:
+
+```bash
+# Get Smart Routing statistics
+curl http://localhost:3000/api/smart-routing/stats \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+Response includes:
+
+- Query count and frequency
+- Average response time
+- Embedding cache hit rate
+- Most popular tools
+- Query patterns
+
+### Tool Usage Analytics
+
+Track which tools are found and used:
+
+```bash
+# Get tool usage analytics
+curl http://localhost:3000/api/smart-routing/analytics \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+Metrics include:
+
+- Tool discovery rates
+- Execution success rates
+- User satisfaction scores
+- Query-to-execution conversion
+
+### Performance Monitoring
+
+Monitor system performance:
+
+```bash
+# Database performance
+curl http://localhost:3000/api/smart-routing/db-stats \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+
+# Embedding service status
+curl http://localhost:3000/api/smart-routing/embedding-stats \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+## Advanced Features
+
+### Custom Embeddings
+
+Use custom embedding models:
+
+```bash
+# Hugging Face models
+EMBEDDING_SERVICE=huggingface
+HUGGINGFACE_MODEL=sentence-transformers/all-MiniLM-L6-v2
+HUGGINGFACE_API_KEY=your_api_key
+
+# Local embedding service
+EMBEDDING_SERVICE=local
+EMBEDDING_SERVICE_URL=http://localhost:8080/embeddings
+```
+
+### Query Enhancement
+
+Enhance queries for better results:
+
+```json
+{
+  "queryEnhancement": {
+    "enabled": true,
+    "expandAcronyms": true,
+    "addSynonyms": true,
+    "contextualExpansion": true
+  }
+}
+```
+
+### Result Filtering
+
+Filter results based on criteria:
+
+```json
+{
+  "resultFiltering": {
+    "minRelevanceScore": 0.7,
+    "maxResults": 10,
+    "preferredServers": ["fetch", "playwright"],
+    "excludeServers": ["deprecated-server"]
+  }
+}
+```
+
+### Feedback Learning
+
+Improve results based on user feedback:
+
+```bash
+# Provide feedback on search results
+curl -X POST http://localhost:3000/api/smart-routing/feedback \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "queryId": "search-123",
+    "toolName": "fetch_html",
+    "rating": 5,
+    "successful": true,
+    "comments": "Perfect tool for the task"
+  }'
+``` */}
+
+## Khắc phục sự cố
+
+<AccordionGroup>
+  <Accordion title="Sự cố kết nối cơ sở dữ liệu">
+    **Triệu chứng:**
+    - Smart Routing không khả dụng
+    - Lỗi kết nối cơ sở dữ liệu
+    - Lưu embedding thất bại
+
+    **Giải pháp:**
+    1. Kiểm tra PostgreSQL đang chạy
+    2. Kiểm tra định dạng DB_URL
+    3. Đảm bảo đã cài extension pgvector
+    4. Kiểm tra kết nối thủ công:
+    ```bash
+    psql $DB_URL -c "SELECT 1;"
+    ```
+
+  </Accordion>
+
+  <Accordion title="Sự cố embedding service">
+    **Triệu chứng:**
+    - Lập chỉ mục công cụ thất bại
+    - Lỗi xử lý truy vấn
+    - Lỗi giới hạn tốc độ của API
+
+    **Giải pháp:**
+    1. Kiểm tra API key còn hợp lệ
+    2. Kiểm tra kết nối mạng
+    3. Theo dõi giới hạn tốc độ
+    4. Kiểm tra embedding service:
+    ```bash
+    curl -X POST https://api.openai.com/v1/embeddings \
+      -H "Authorization: Bearer $OPENAI_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"input": "test", "model": "text-embedding-3-small"}'
+    ```
+
+  </Accordion>
+
+  <Accordion title="Kết quả tìm kiếm kém">
+    **Triệu chứng:**
+    - Trả về công cụ không liên quan
+    - Điểm liên quan thấp
+    - Thiếu các công cụ mong đợi
+
+    **Giải pháp:**
+    1. Điều chỉnh ngưỡng tương đồng (`SMART_ROUTING_SIMILARITY_THRESHOLD`), dùng
+       `score` của từng kết quả để chọn giá trị
+    2. Lập chỉ mục lại công cụ với mô tả tốt hơn
+    3. Dùng truy vấn cụ thể hơn
+    4. Kiểm tra chất lượng metadata của công cụ
+    ```bash
+    # Lập chỉ mục lại tất cả công cụ (xây dựng lại hoàn toàn: xóa vector_embeddings trước, sau đó
+    # tạo lại embedding cho mọi máy chủ đang bật; các máy chủ yêu cầu
+    # thông tin xác thực cá nhân được truy cập thông qua những người dùng có liên kết,
+    # lập chỉ mục hợp của các công cụ mà những người dùng đó thấy được; chạy đồng bộ
+    # và phát tiến trình từng máy chủ qua các sự kiện SSE embedding-sync-progress)
+    curl -X POST http://localhost:3000/api/smart-routing/reindex \
+      -H "Authorization: Bearer YOUR_JWT_TOKEN"
+    ```
+
+  </Accordion>
+
+  <Accordion title="Sự cố hiệu năng">
+    **Triệu chứng:**
+    - Response truy vấn chậm
+    - Tải cơ sở dữ liệu cao
+    - Mức dùng bộ nhớ tăng đột biến
+
+    **Giải pháp:**
+    1. Tối ưu cấu hình cơ sở dữ liệu
+    2. Tăng kích thước cache
+    3. Giảm kích thước batch
+    4. Giám sát tài nguyên hệ thống
+    ```bash
+    # Kiểm tra trạng thái và hiệu năng của vector store (cấu hình, kết nối cơ sở dữ liệu,
+    # số dòng, phân tích theo từng model/từng máy chủ, độ mới của đồng bộ, mức bao phủ)
+    curl http://localhost:3000/api/smart-routing/performance \
+      -H "Authorization: Bearer YOUR_JWT_TOKEN"
+    ```
+
+  </Accordion>
+
+  <Accordion title="Lỗi xác thực dù khóa trong bảng điều khiển hợp lệ">
+    **Triệu chứng:**
+    - Lập chỉ mục công cụ thất bại với lỗi xác thực (401/403)
+    - Khóa hợp lệ đã được lưu trong bảng điều khiển nhưng request vẫn bị từ chối
+
+    **Nguyên nhân:** biến môi trường có độ ưu tiên cao hơn giá trị trong bảng điều khiển, nên khóa bạn đã lưu không bao giờ được dùng (issue #642). Các phiên bản gần đây hiển thị cảnh báo dưới trường bị ảnh hưởng, nêu tên biến đang được dùng.
+
+    **Giải pháp:**
+    1. Tìm `OPENAI_API_KEY` / `AZURE_OPENAI_API_KEY` trong các tệp `.env*`, shell profile hoặc định nghĩa container/service của bạn
+    2. Xóa biến cũ rồi khởi động lại, sau đó lập chỉ mục lại nếu nhà cung cấp hoặc model cũng đã thay đổi
+    3. Xác nhận khóa đang thực sự được dùng bằng một request thủ công:
+
+    ```bash
+    curl -X POST "${OPENAI_API_BASE_URL:-https://api.openai.com/v1}/embeddings" \
+      -H "Authorization: Bearer $OPENAI_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"input": "test", "model": "text-embedding-3-small"}'
+    ```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Thực hành tốt
+
+### Viết truy vấn
+
+<Tip>
+  **Mô tả rõ ràng**: Dùng ngôn ngữ cụ thể, mô tả chi tiết trong truy vấn để khớp công cụ tốt hơn.
+</Tip>
+
+<Tip>
+  **Cung cấp ngữ cảnh**: Cung cấp ngữ cảnh liên quan về tác vụ hoặc lĩnh vực của bạn để có kết quả chính xác hơn.
+</Tip>
+
+<Tip>**Dùng ngôn ngữ tự nhiên**: Viết truy vấn như cách bạn mô tả tác vụ cho một người thật.</Tip>
+
+### Mô tả công cụ
+
+<Warning>
+  **Metadata chất lượng**: Đảm bảo các máy chủ MCP cung cấp mô tả và metadata công cụ chất lượng cao.
+</Warning>
+
+<Warning>**Cập nhật thường xuyên**: Giữ mô tả công cụ luôn cập nhật khi chức năng thay đổi.</Warning>
+
+<Warning>
+  **Đặt tên nhất quán**: Dùng quy ước đặt tên nhất quán giữa các công cụ và máy chủ.
+</Warning>
+
+### Bảo trì hệ thống
+
+<Info>**Lập chỉ mục lại định kỳ**: Định kỳ lập chỉ mục lại công cụ để đảm bảo chất lượng embedding.</Info>
+
+<Info>**Giám sát hiệu năng**: Theo dõi mẫu truy vấn và tối ưu dựa trên mức sử dụng.</Info>
+
+<Info>
+  **Cập nhật model**: Cân nhắc nâng cấp lên các embedding model mới hơn khi có.
+</Info>
+
+## Bước tiếp theo
+
+<CardGroup cols={2}>
+  <Card title="Xác thực" icon="shield" href="/vi/features/authentication">
+    Quản lý người dùng và kiểm soát truy cập
+  </Card>
+  <Card title="Giám sát" icon="chart-line" href="/vi/features/monitoring">
+    Giám sát và phân tích hệ thống
+  </Card>
+  <Card title="Tham chiếu API" icon="code" href="/vi/api-reference/smart-routing">
+    Tài liệu API Smart Routing đầy đủ
+  </Card>
+  <Card title="Cấu hình" icon="cog" href="/vi/configuration/environment-variables">
+    Các tùy chọn cấu hình nâng cao
+  </Card>
+</CardGroup>

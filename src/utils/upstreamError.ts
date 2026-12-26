@@ -31,13 +31,18 @@ export const createUpstreamRequestError = (
     oauth?.pendingAuthorization?.codeVerifier,
   ];
   const secrets = (config.credentialTemplate ?? [])
-    .map((slot) =>
-      slot.target === 'args'
-        ? argumentCredentialBindings.get(config)?.[slot.name]
-        : slot.target === 'url'
-          ? config.url
-          : config[slot.target]?.[slot.name],
-    )
+    .flatMap((slot) => {
+      const value =
+        slot.target === 'args'
+          ? argumentCredentialBindings.get(config)?.[slot.name]
+          : slot.target === 'url'
+            ? config.url
+            : config[slot.target]?.[slot.name];
+      // A declared prefix is not secret; also redact the bare value echoed without it.
+      return slot.prefix && value?.toLowerCase().startsWith(slot.prefix.toLowerCase())
+        ? [value, value.slice(slot.prefix.length)]
+        : [value];
+    })
     .concat(oauthSecrets)
     .filter((value): value is string => typeof value === 'string' && value.length > 0)
     .flatMap((value) => [value, value.replace(/^(?:Bearer|Basic)\s+/i, '')])

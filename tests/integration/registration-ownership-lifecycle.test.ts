@@ -9,11 +9,15 @@ import {
   getUserDao,
   getServerDao,
 } from '../../src/dao/DaoFactory.js';
-import { deleteUser } from '../../src/services/userService.js';
+import {
+  checkReservedUsername,
+  createNewUser,
+  deleteUser,
+} from '../../src/services/userService.js';
 import { isRegistrationUsernameReserved } from '../../src/services/registrationService.js';
 import { authorizationService } from '../../src/services/authorizationService.js';
 
-it('keeps a deleted private-server owner unavailable to public registration across reloads', async () => {
+async function withRegistrationSettings(run: () => Promise<void>) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-registration-owner-'));
   const settingsPath = path.join(directory, 'settings.json');
   const originalSettingsPath = process.env.MCPHUB_SETTING_PATH;
@@ -35,6 +39,18 @@ it('keeps a deleted private-server owner unavailable to public registration acro
     clearSettingsCache();
     setDaoFactory(JsonFileDaoFactory.getInstance());
 
+    await run();
+  } finally {
+    if (originalSettingsPath === undefined) delete process.env.MCPHUB_SETTING_PATH;
+    else process.env.MCPHUB_SETTING_PATH = originalSettingsPath;
+    clearSettingsCache();
+    setDaoFactory(originalFactory);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+it('keeps a deleted private-server owner unavailable to public registration across reloads', async () => {
+  await withRegistrationSettings(async () => {
     expect(await deleteUser('alice')).toBe(true);
     expect(await getUserDao().findByUsername('alice')).toBeNull();
     const server = await getServerDao().findById('private');
@@ -45,11 +61,18 @@ it('keeps a deleted private-server owner unavailable to public registration acro
     clearSettingsCache();
     expect(await isRegistrationUsernameReserved('alice')).toBe(true);
     expect(await isRegistrationUsernameReserved('new-user')).toBe(false);
-  } finally {
-    if (originalSettingsPath === undefined) delete process.env.MCPHUB_SETTING_PATH;
-    else process.env.MCPHUB_SETTING_PATH = originalSettingsPath;
-    clearSettingsCache();
-    setDaoFactory(originalFactory);
-    fs.rmSync(directory, { recursive: true, force: true });
-  }
+  });
+});
+
+it('rejects unsafe local names while preserving Unicode usernames', async () => {
+  await withRegistrationSettings(async () => {
+    for (const username of ['.', '..', 'a/b', 'a\\b', 'a?b', 'a#b', 'a\nb']) {
+      expect(checkReservedUsername(username)).toBeTruthy();
+      expect(await createNewUser(username, 'Password123!')).toBeNull();
+      expect(await getUserDao().findByUsername(username)).toBeNull();
+    }
+    const username = '张三.test@example.org';
+    expect(await createNewUser(username, 'Password123!')).toMatchObject({ username });
+    expect(await getUserDao().findByUsername(username)).toMatchObject({ username });
+  });
 });

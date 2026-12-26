@@ -19,11 +19,8 @@ export const getAllRegistryServers = async (req: Request, res: Response): Promis
     if (cursor && typeof cursor === 'string') {
       url.searchParams.append('cursor', cursor);
     }
-    if (limit && typeof limit === 'string') {
-      const limitNum = parseInt(limit, 10);
-      if (!isNaN(limitNum) && limitNum > 0) {
-        url.searchParams.append('limit', limit);
-      }
+    if (typeof limit === 'string' && /^0*[1-9]\d*$/.test(limit)) {
+      url.searchParams.append('limit', limit);
     }
     if (search && typeof search === 'string') {
       url.searchParams.append('search', search);
@@ -65,9 +62,9 @@ export const getAllRegistryServers = async (req: Request, res: Response): Promis
  */
 export const getRegistryServerVersions = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = req.query.serverName as string;
+    const { serverName } = req.query;
 
-    if (!serverName) {
+    if (typeof serverName !== 'string' || !serverName) {
       res.status(400).json({
         success: false,
         message: 'Server name is required',
@@ -119,10 +116,9 @@ export const getRegistryServerVersions = async (req: Request, res: Response): Pr
  */
 export const getRegistryServerVersion = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = req.query.serverName as string;
-    const version = req.query.version as string;
+    const { serverName, version } = req.query;
 
-    if (!serverName || !version) {
+    if (typeof serverName !== 'string' || !serverName || typeof version !== 'string' || !version) {
       res.status(400).json({
         success: false,
         message: 'Server name and version are required',

@@ -1,5 +1,6 @@
 jest.mock('openid-client', () => ({}));
 import fs from 'node:fs';
+import AdmZip from 'adm-zip';
 import os from 'node:os';
 import path from 'node:path';
 import type { Server as HttpServer } from 'node:http';
@@ -49,12 +50,14 @@ const clients: Client[] = [];
 const originalEnv = {
   MCPHUB_SETTING_PATH: process.env.MCPHUB_SETTING_PATH,
   USE_DB: process.env.USE_DB,
+  MCPHUB_DATA_DIR: process.env.MCPHUB_DATA_DIR,
 };
 
 beforeAll(async () => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-exclude-scope-'));
   process.env.MCPHUB_SETTING_PATH = path.join(directory, 'settings.json');
   process.env.USE_DB = 'false';
+  process.env.MCPHUB_DATA_DIR = directory;
   const settings: McpSettings = {
     users: [{ username: 'alice', password: 'unused' }],
     mcpServers: {
@@ -134,6 +137,7 @@ beforeAll(async () => {
       },
     ],
     systemConfig: {
+      install: { baseUrl: 'https://hub.example' },
       routing: {
         enableGlobalRoute: true,
         enableGroupNameRoute: true,
@@ -414,6 +418,43 @@ it('enforces the personal key owner’s live server visibility and group access'
           .send({})
       ).status,
     ).toBe(403);
+  } finally {
+    await getGroupDao().update(personalGroupId, { sharedWithUsers: ['alice'] });
+  }
+});
+
+it('connects a personal key to its shared group through the Claude marketplace package', async () => {
+  const auth = 'Bearer personal-token';
+  const { body } = await request(app)
+    .get('/plugins/claude/marketplace.json')
+    .set('Authorization', auth)
+    .expect(200);
+  expect(body.plugins).toHaveLength(1);
+  const [{ name, source }] = body.plugins;
+  const download = new URL(source.url).pathname;
+  const zip = await request(app)
+    .get(download)
+    .set('Authorization', auth)
+    .responseType('blob')
+    .expect(200);
+  const manifest = JSON.parse(new AdmZip(zip.body).readAsText('.mcp.json'));
+  const endpoint = new URL(manifest.mcpServers[name].url);
+  expect(endpoint.href).toBe('https://hub.example/mcp/' + personalGroupId);
+  const client = new Client({ name: 'marketplace-e2e', version: '1' });
+  clients.push(client);
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(endpoint.pathname, baseUrl), {
+      requestInit: { headers: { Authorization: auth } },
+    }),
+  );
+  const tools = (await client.listTools()).tools.map((tool) => tool.name);
+  expect(tools).toContain('visible-identity');
+  expect(tools).not.toContain('secret-identity');
+  const call = await client.callTool({ name: 'visible-identity', arguments: {} });
+  expect(call.isError).not.toBe(true);
+  await getGroupDao().update(personalGroupId, { sharedWithUsers: [] });
+  try {
+    await request(app).get(download).set('Authorization', auth).expect(404);
   } finally {
     await getGroupDao().update(personalGroupId, { sharedWithUsers: ['alice'] });
   }

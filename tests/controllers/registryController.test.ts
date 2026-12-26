@@ -23,6 +23,18 @@ describe('official Registry proxy', () => {
   afterEach(() => upstream.mockRestore());
 
   it.each([
+    ['10', '10'],
+    ['0', null],
+    ['10abc', null],
+    ['1.5', null],
+  ])('forwards limit=%s only for positive integers', async (limit, expected) => {
+    await getAllRegistryServers({ query: { limit } } as unknown as Request, res);
+
+    const url = new URL(upstream.mock.calls[0][0]);
+    expect(url.searchParams.get('limit')).toBe(expected);
+  });
+
+  it.each([
     ['getAllRegistryServers', getAllRegistryServers, {}],
     ['getRegistryServerVersions', getRegistryServerVersions, { serverName: 'io.example/server' }],
     [

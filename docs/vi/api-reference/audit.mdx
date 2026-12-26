@@ -1,0 +1,141 @@
+---
+title: "Kiểm toán"
+description: "Truy vấn và quản lý các sự kiện kiểm toán cấu hình và truy cập trong PostgreSQL."
+---
+
+import { Card } from 'mintlify';
+
+Tất cả endpoint kiểm toán chỉ hoạt động khi MCPHub chạy ở chế độ cơ sở dữ liệu PostgreSQL và yêu cầu quyền phân quyền tương ứng (`audit.read` để kiểm tra khả năng sử dụng và truy vấn; `audit.export` để xuất CSV/JSONL; `audit.manage` để dọn dẹp), áp dụng cho cả quản trị viên và các principal không phải quản trị viên được ủy quyền. Khi `routing.skipAuth` được bật cho môi trường phát triển cục bộ, các request chưa xác thực sẽ kế thừa danh tính quản trị viên giả lập (`actorVia: "skip-auth"`), như mô tả trong [Xác thực](/vi/features/authentication) — không bao giờ bật `skipAuth` trong môi trường production.
+
+<Card
+  title="GET /api/audit/available"
+  href="#kiểm-tra-khả-năng-sử-dụng-kiểm-toán"
+>
+  Kiểm tra xem việc ghi nhật ký kiểm toán cấu hình có được bật hay không.
+</Card>
+
+<Card
+  title="GET /api/audit"
+  href="#truy-vấn-sự-kiện-kiểm-toán"
+>
+  Liệt kê các sự kiện kiểm toán bằng phân trang keyset cursor và bộ lọc metadata.
+</Card>
+
+<Card
+  title="GET /api/audit/export"
+  href="#xuất-sự-kiện-kiểm-toán"
+>
+  Xuất các sự kiện kiểm toán đã lọc dưới dạng JSONL hoặc CSV có giới hạn.
+</Card>
+
+<Card
+  title="DELETE /api/audit/cleanup"
+  href="#dọn-dẹp-sự-kiện-kiểm-toán-hết-hạn"
+>
+  Xóa các sự kiện kiểm toán cũ hơn khoảng thời gian lưu giữ đã cấu hình hoặc được chỉ định.
+</Card>
+
+---
+
+### Kiểm tra khả năng sử dụng kiểm toán
+
+Kiểm tra xem việc ghi nhật ký kiểm toán PostgreSQL có đang hoạt động trong bản triển khai hiện tại hay không và xác minh bảng `audit_events` tồn tại (trả về `available: false` khi bảng thiếu trong các bản triển khai `DB_SYNCHRONIZE=false` chưa được migrate).
+
+- **Endpoint**: `/api/audit/available`
+- **Method**: `GET`
+- **Quyền truy cập**: Yêu cầu `audit.read` (`403` khi bị từ chối)
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "available": true
+    }
+  }
+  ```
+
+---
+
+### Truy vấn sự kiện kiểm toán
+
+Trả về các sự kiện kiểm toán cấu hình và truy cập, sắp xếp từ mới nhất đến cũ nhất `(occurredAt DESC, id DESC)` bằng phân trang keyset cursor. Trả về `404` khi chạy ở chế độ file.
+
+- **Endpoint**: `/api/audit`
+- **Method**: `GET`
+- **Quyền truy cập**: Yêu cầu `audit.read` (`403` khi bị từ chối)
+- **Query Parameters**:
+  - `limit` (tùy chọn, số nguyên `1`–`100`, mặc định `50`): Số sự kiện mỗi trang.
+  - `cursor` (tùy chọn, chuỗi opaque): `pagination.nextCursor` được trả về từ response trước đó.
+  - `actor` (tùy chọn, string): Khớp chính xác `actorUsername` (giữ nguyên khoảng trắng đầu/cuối ở cả truy vấn và xuất).
+  - `actionPrefix` (tùy chọn, string): Bộ lọc theo tiền tố của `action` (đã được trim; ví dụ `auth.`, `server.`, `group.`, `key.`, `config.`).
+  - `targetType` (tùy chọn, enum): Một trong các giá trị `server`, `group`, `bearer_key`, `user`, `system_config`, `template`.
+  - `targetId` (tùy chọn, string): Khớp chính xác `targetId` (giữ nguyên khoảng trắng đầu/cuối ở cả truy vấn và xuất).
+  - `startDate` (tùy chọn, chuỗi ngày ISO 8601): Cận dưới (bao gồm) của `occurredAt`.
+  - `endDate` (tùy chọn, chuỗi ngày ISO 8601): Cận trên (bao gồm) của `occurredAt`.
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": "42",
+        "occurredAt": "2026-12-03T10:00:00.123Z",
+        "actorUsername": "admin",
+        "actorVia": "jwt",
+        "actorKeyId": null,
+        "action": "server.update",
+        "targetType": "server",
+        "targetId": "srv1",
+        "outcome": "success",
+        "changedFields": ["description", "enabled"],
+        "detail": null,
+        "ip": "127.0.0.1",
+        "requestId": "req-9b1deb4d"
+      }
+    ],
+    "pagination": {
+      "limit": 50,
+      "hasMore": false,
+      "nextCursor": null
+    }
+  }
+  ```
+
+---
+
+### Xuất sự kiện kiểm toán
+
+Xuất các sự kiện kiểm toán khớp điều kiện, sắp xếp mới nhất trước `(occurredAt DESC, id DESC)`, dưới dạng JSONL hoặc CSV (có escape chống formula injection của bảng tính cho giá trị ô). Dùng cùng quy tắc bộ lọc metadata như `GET /api/audit` (`actor` và `targetId` giữ nguyên khoảng trắng đầu/cuối; `actionPrefix` được trim), giới hạn bởi `maxRows` (tối đa `10000`).
+
+- **Endpoint**: `/api/audit/export`
+- **Method**: `GET`
+- **Quyền truy cập**: Yêu cầu `audit.export` (`403` khi bị từ chối)
+- **Query Parameters**:
+  - `format` (tùy chọn, enum, mặc định `jsonl`): `jsonl` hoặc `csv`.
+  - `maxRows` (tùy chọn, số nguyên `1`–`10000`, mặc định `10000`): Số hàng tối đa được xuất.
+  - `actor`, `actionPrefix`, `targetType`, `targetId`, `startDate`, `endDate` (tùy chọn): Các bộ lọc giống như `GET /api/audit`.
+- **Response Headers**: `X-Audit-Export-Count` (số hàng đã xuất) và `X-Audit-Export-Truncated` (`true` hoặc `false`).
+
+---
+
+### Dọn dẹp sự kiện kiểm toán hết hạn
+
+Xóa các sự kiện kiểm toán cũ hơn thời gian lưu giữ đã cấu hình (`system_config.audit.retentionDays`, mặc định `365`) hoặc giá trị `days` được chỉ định rõ. Dùng khóa advisory theo transaction của PostgreSQL và xóa theo lô để các bản triển khai nhiều replica không tranh chấp khi dọn dẹp.
+
+- **Endpoint**: `/api/audit/cleanup`
+- **Method**: `DELETE`
+- **Quyền truy cập**: Yêu cầu `audit.manage` (`403` khi bị từ chối)
+- **Query Parameters**:
+  - `days` (tùy chọn, số nguyên `1`–`3650`): Ghi đè `audit.retentionDays` đã cấu hình cho lần dọn dẹp này.
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "deletedCount": 120,
+      "retentionDays": 365,
+      "skipped": false
+    }
+  }
+  ```
+- **Response xung đột (`409`)**: Được trả về khi một worker khác đang giữ khóa advisory dọn dẹp (`data.skipped === true`, `deletedCount === 0`).

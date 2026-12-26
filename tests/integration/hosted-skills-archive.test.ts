@@ -15,7 +15,9 @@ import {
 import { JsonFileDaoFactory, setDaoFactory } from '../../src/dao/DaoFactory.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES } from '../../src/services/hostedSkillCatalog.js';
+import { i18nMiddleware } from '../../src/middlewares/i18n.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
+import { initI18n } from '../../src/utils/i18n.js';
 import { mcpConnectionRateLimiter } from '../../src/utils/rateLimit.js';
 import { requireAdminMiddleware } from '../../src/utils/requireAdmin.js';
 
@@ -23,6 +25,7 @@ const app = express();
 let server: ReturnType<typeof app.listen>;
 app.use(express.json());
 app.post('/mcp/:group?', mcpConnectionRateLimiter, sseUserContextMiddleware, handleMcpPostRequest);
+app.use('/api', i18nMiddleware);
 app.use('/api', (req, _res, next) => {
   Object.assign(req, { user: { isAdmin: req.get('X-Test-Admin') === 'yes' } });
   next();
@@ -83,6 +86,7 @@ let directory: string;
 const previousPath = process.env.MCPHUB_SETTING_PATH;
 
 beforeAll(async () => {
+  await initI18n();
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-skill-archive-'));
   process.env.MCPHUB_SETTING_PATH = path.join(directory, 'settings.json');
   fs.writeFileSync(
@@ -307,7 +311,11 @@ it('rejects an end-of-directory size above the metadata budget', async () => {
     buffer.writeUInt32LE(8 * 1024 * 1024, eocd + 12);
   });
   const response = await importArchive(archive).expect(400);
-  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+  expect(response.body).toEqual({
+    success: false,
+    code: 'invalid_skill_archive',
+    message: 'Invalid zip archive',
+  });
 });
 
 it('rejects a directory size too small for the headers it declares', async () => {
@@ -315,7 +323,11 @@ it('rejects a directory size too small for the headers it declares', async () =>
     buffer.writeUInt32LE(buffer.readUInt32LE(eocd + 12) - 1, eocd + 12);
   });
   const response = await importArchive(archive).expect(400);
-  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+  expect(response.body).toEqual({
+    success: false,
+    code: 'invalid_skill_archive',
+    message: 'Invalid zip archive',
+  });
 });
 
 it('rejects a header whose length fields run past the declared directory', async () => {
@@ -325,7 +337,11 @@ it('rejects a header whose length fields run past the declared directory', async
   const inflated = Buffer.from(archive);
   inflated.writeUInt16LE(0xffff, header + 30);
   const response = await importArchive(inflated).expect(400);
-  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+  expect(response.body).toEqual({
+    success: false,
+    code: 'invalid_skill_archive',
+    message: 'Invalid zip archive',
+  });
 });
 
 it('rejects disagreeing entry counts in the end-of-directory record', async () => {
@@ -333,7 +349,11 @@ it('rejects disagreeing entry counts in the end-of-directory record', async () =
     buffer.writeUInt16LE(2, eocd + 8);
   });
   const response = await importArchive(archive).expect(400);
-  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+  expect(response.body).toEqual({
+    success: false,
+    code: 'invalid_skill_archive',
+    message: 'Invalid zip archive',
+  });
 });
 
 it('rejects a root-layout archive whose frontmatter exceeds 64 KiB', async () => {
@@ -367,9 +387,14 @@ it('rejects an archive without SKILL.md at the root', async () => {
   });
 });
 
-it('rejects an invalid zip archive', async () => {
-  const response = await importArchive(Buffer.from('this is not a zip')).expect(400);
-  expect(response.body).toEqual({ success: false, message: 'Invalid zip archive' });
+it.each([
+  ['en', 'Invalid zip archive'],
+  ['ru-RU', 'Не удалось прочитать ZIP-архив'],
+])('rejects an invalid zip archive in %s', async (language, message) => {
+  const response = await importArchive(Buffer.from('this is not a zip'))
+    .set('Accept-Language', language)
+    .expect(400);
+  expect(response.body).toEqual({ success: false, code: 'invalid_skill_archive', message });
 });
 
 it('still imports the folder-picker directory payload', async () => {

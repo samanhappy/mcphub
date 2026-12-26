@@ -68,6 +68,52 @@ describe('keys command', () => {
     ).rejects.toThrow(/Invalid --access-type/);
   });
 
+  it.each([
+    [['--groups', 'dev'], /--groups only applies with --access-type groups or custom/],
+    [
+      ['--access-type', 'all', '--servers', 'a'],
+      /--servers only applies with --access-type servers or custom/,
+    ],
+    [['--access-type', 'servers', '--groups', 'dev'], /--groups only applies/],
+    [
+      ['--access-type', 'groups', '--exclude-servers', 'a'],
+      /--exclude-servers only applies with --access-type exclude/,
+    ],
+    [['--access-type', 'custom', '--exclude-groups', 'dev'], /--exclude-groups only applies/],
+  ])('create rejects scope flags the access type would ignore: %j', async (extra, message) => {
+    const { client, calls } = makeClient(() => ({ success: true, data: { id: 'x' } }));
+    await expect(
+      keys.run(['create', '--name', 'ci', ...(extra as string[])], {}, { client }),
+    ).rejects.toThrow(message as RegExp);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('create with --access-type exclude sends the excluded groups and servers', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: { id: 'x' } }));
+    await keys.run(
+      [
+        'create',
+        '--name',
+        'ci',
+        '--access-type',
+        'exclude',
+        '--exclude-groups',
+        'a',
+        '--exclude-servers',
+        'b, c',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body).toEqual({
+      name: 'ci',
+      enabled: true,
+      accessType: 'exclude',
+      excludedGroups: ['a'],
+      excludedServers: ['b', 'c'],
+    });
+  });
+
   it('delete calls DELETE /api/auth/keys/:id', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await keys.run(['delete', 'abc'], {}, { client });

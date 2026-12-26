@@ -14,6 +14,16 @@ describe('RequestContextService', () => {
     service.clearRequestContext();
   });
 
+  it.each(['dashboard_api', 'openapi_legacy', 'openapi_scoped'] as const)(
+    'ignores MCP session headers on %s',
+    (kind) => {
+      service.setRequestContext({ headers: { 'mcp-session-id': 'transport' } } as Request);
+      expect(service.getSessionId()).toBe('transport');
+      service.setRouteKind(kind);
+      expect(service.getSessionId()).toBeUndefined();
+    },
+  );
+
   it('should be a singleton', () => {
     const service1 = RequestContextService.getInstance();
     const service2 = RequestContextService.getInstance();

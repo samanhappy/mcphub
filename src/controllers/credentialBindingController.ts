@@ -1,3 +1,4 @@
+import { withServerConfigLock } from '../services/serverConfigLock.js';
 import type { Request, Response } from 'express';
 import { getUserByUsername } from '../services/userService.js';
 import type { BearerKey } from '../types/index.js';
@@ -93,10 +94,10 @@ const updateCredential = async (req: Request, res: Response, managed: boolean): 
 
 export const listMyCredentials = (req: Request, res: Response) => listCredentials(req, res, false);
 export const updateMyCredential = (req: Request, res: Response) =>
-  updateCredential(req, res, false);
+  withServerConfigLock(req.params.name, undefined, () => updateCredential(req, res, false));
 export const listUserCredentials = (req: Request, res: Response) => listCredentials(req, res, true);
 export const updateUserCredential = (req: Request, res: Response) =>
-  updateCredential(req, res, true);
+  withServerConfigLock(req.params.name, undefined, () => updateCredential(req, res, true));
 
 const copyCredential = async (req: Request, res: Response, managed: boolean): Promise<void> => {
   try {
@@ -138,5 +139,7 @@ const copyCredential = async (req: Request, res: Response, managed: boolean): Pr
   }
 };
 
-export const copyMyCredential = (req: Request, res: Response) => copyCredential(req, res, false);
-export const copyUserCredential = (req: Request, res: Response) => copyCredential(req, res, true);
+export const copyMyCredential = (req: Request, res: Response) =>
+  withServerConfigLock(req.params.name, undefined, () => copyCredential(req, res, false));
+export const copyUserCredential = (req: Request, res: Response) =>
+  withServerConfigLock(req.params.name, undefined, () => copyCredential(req, res, true));

@@ -1,0 +1,401 @@
+---
+title: 'Cấu hình cơ sở dữ liệu'
+description: 'Cấu hình MCPHub để dùng cơ sở dữ liệu PostgreSQL thay thế cho tệp mcp_settings.json.'
+---
+
+# Cấu hình cơ sở dữ liệu cho MCPHub
+
+## Tổng quan
+
+MCPHub hỗ trợ lưu dữ liệu cấu hình trong cơ sở dữ liệu PostgreSQL thay thế cho tệp `mcp_settings.json`. Database Mode mang lại khả năng lưu trữ bền vững và mở rộng tốt hơn cho môi trường production và các bản triển khai doanh nghiệp.
+
+## Vì sao nên dùng cấu hình bằng cơ sở dữ liệu?
+
+**Lợi ích chính:**
+- ✅ **Lưu trữ bền vững hơn** - Cấu hình được lưu trong cơ sở dữ liệu chuyên nghiệp, có hỗ trợ giao dịch và toàn vẹn dữ liệu
+- ✅ **Tính sẵn sàng cao** - Tận dụng khả năng replication và failover của cơ sở dữ liệu
+- ✅ **Sẵn sàng cho doanh nghiệp** - Đáp ứng các yêu cầu quản lý dữ liệu và tuân thủ của doanh nghiệp
+- ✅ **Sao lưu và khôi phục** - Dùng các công cụ và chiến lược sao lưu cơ sở dữ liệu đã trưởng thành
+
+## Biến môi trường
+
+### Bắt buộc cho Database Mode
+
+```bash
+# URL kết nối cơ sở dữ liệu (PostgreSQL)
+# Chỉ cần đặt DB_URL là Database Mode sẽ tự động được bật
+DB_URL=postgresql://user:password@localhost:5432/mcphub
+
+# Hoặc điều khiển tường minh bằng USE_DB (ghi đè cơ chế tự phát hiện)
+# USE_DB=true
+```
+
+<Note>
+**Cấu hình đơn giản hóa**: Bạn chỉ cần đặt `DB_URL` để bật Database Mode. MCPHub sẽ tự động phát hiện và bật Database Mode khi có `DB_URL`. Dùng `USE_DB=false` để tắt tường minh Database Mode ngay cả khi `DB_URL` đã được đặt.
+</Note>
+
+## Hướng dẫn thiết lập
+
+### 1. Dùng Docker
+
+#### Tùy chọn A: Dùng cơ sở dữ liệu bên ngoài
+
+Nếu bạn đã có sẵn một cơ sở dữ liệu PostgreSQL:
+
+```bash
+docker run -d \
+  -p 3000:3000 \
+  -v ./mcp_settings.json:/app/mcp_settings.json \
+  -e DB_URL="postgresql://user:password@your-db-host:5432/mcphub" \
+  samanhappy/mcphub
+```
+
+#### Tùy chọn B: Dùng PostgreSQL như một dịch vụ riêng
+
+Tạo tệp `docker-compose.yml`:
+
+```yaml
+version: '3.8'
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: mcphub
+      POSTGRES_USER: mcphub
+      POSTGRES_PASSWORD: your_secure_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  mcphub:
+    image: samanhappy/mcphub:latest
+    environment:
+      USE_DB: "true"
+      DB_URL: "postgresql://mcphub:your_secure_password@postgres:5432/mcphub"
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:
+```
+
+Chạy bằng lệnh:
+```bash
+docker-compose up -d
+```
+
+### 2. Thiết lập thủ công
+
+#### Bước 1: Thiết lập cơ sở dữ liệu PostgreSQL
+
+```bash
+# Cài đặt PostgreSQL (nếu chưa cài)
+sudo apt-get install postgresql postgresql-contrib
+
+# Tạo cơ sở dữ liệu và người dùng
+sudo -u postgres psql <<EOF
+CREATE DATABASE mcphub;
+CREATE USER mcphub WITH ENCRYPTED PASSWORD 'your_password';
+GRANT ALL PRIVILEGES ON DATABASE mcphub TO mcphub;
+EOF
+```
+
+#### Bước 2: Cài đặt MCPHub
+
+```bash
+npm install -g @samanhappy/mcphub
+```
+
+#### Bước 3: Thiết lập biến môi trường
+
+Tạo tệp `.env`:
+
+```bash
+# Chỉ cần đặt DB_URL để bật Database Mode (USE_DB được tự phát hiện)
+DB_URL=postgresql://mcphub:your_password@localhost:5432/mcphub
+PORT=3000
+```
+
+#### Bước 4: Chạy migration (tùy chọn)
+
+Nếu bạn đã có tệp `mcp_settings.json`, hãy migrate nó:
+
+```bash
+# Chạy script migration
+npx tsx src/scripts/migrate-to-database.ts
+```
+
+Hoặc để MCPHub tự động migrate ở lần khởi động đầu tiên.
+
+#### Bước 5: Khởi động MCPHub
+
+```bash
+mcphub
+```
+
+## Migration từ cấu hình dựa trên tệp sang cơ sở dữ liệu
+
+MCPHub tự động migrate ở lần khởi động đầu tiên khi Database Mode được bật. Tuy nhiên, bạn cũng có thể chạy migration thủ công.
+
+### Migration tự động
+
+Khi bạn khởi động MCPHub với `USE_DB=true` lần đầu tiên:
+
+1. MCPHub kết nối tới cơ sở dữ liệu
+2. Kiểm tra xem trong cơ sở dữ liệu có người dùng nào không
+3. Nếu không có người dùng nào, tự động migrate từ `mcp_settings.json`
+4. Tạo tất cả các bảng và import toàn bộ dữ liệu
+
+### Liên kết thông tin xác thực cá nhân
+
+Thông tin xác thực cá nhân và các liên kết OAuth upstream cá nhân được import từ tệp sidecar `.credentials.json` của tệp cài đặt, độc lập với việc migrate người dùng, kể cả khi cơ sở dữ liệu đã có người dùng. Hãy giữ nguyên `.credentials.key` gốc ở cùng đường dẫn cài đặt, hoặc đặt đúng giá trị của nó làm `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` trước khi chuyển chế độ. Không tạo khóa thay thế.
+
+Trước khi import một lô mới, MCPHub xác minh rằng các liên kết nguồn mới và mọi liên kết hiện có trong cơ sở dữ liệu đều giải mã được bằng cùng một khóa đã cấu hình. Thiếu khóa hoặc khóa không tương thích sẽ hủy việc khởi động trước khi migrate cấu hình; hãy khôi phục khóa gốc rồi thử lại. Việc import diễn ra theo giao dịch và không bao giờ ghi đè các liên kết `(serverName, username)` đã có.
+
+Bảng nội bộ `credential_binding_imports` ghi lại ciphertext đã xử lý để các tệp nguồn còn giữ lại không khôi phục các liên kết đã bị xóa sau đó. Hãy giữ các biên nhận này khi xóa `credential_bindings` trong quá trình khôi phục. Các tệp nguồn không bị thay đổi; hãy sao lưu khóa tách biệt với cơ sở dữ liệu. Xem [Nâng cấp và khôi phục khóa thông tin xác thực](/vi/configuration/credential-key-upgrade).
+
+### Migration thủ công
+
+Chạy script migration:
+
+```bash
+# Dùng npx
+npx tsx src/scripts/migrate-to-database.ts
+
+# Hoặc dùng Node
+node dist/scripts/migrate-to-database.js
+```
+
+Migration sẽ:
+- ✅ Tạo các bảng cơ sở dữ liệu nếu chưa tồn tại
+- ✅ Import tất cả người dùng cùng mật khẩu đã băm
+- ✅ Import tất cả cấu hình máy chủ MCP
+- ✅ Import tất cả nhóm
+- ✅ Import cấu hình hệ thống
+- ✅ Import các cấu hình riêng của người dùng
+- ✅ Bỏ qua các bản ghi đã tồn tại (có thể chạy nhiều lần an toàn)
+
+## Cấu hình sau khi migrate
+
+Khi đã chạy ở Database Mode, mọi thay đổi cấu hình đều được lưu trong cơ sở dữ liệu:
+
+- Quản lý người dùng qua `/api/users`
+- Quản lý máy chủ qua `/api/servers`
+- Quản lý nhóm qua `/api/groups`
+- Cài đặt hệ thống qua `/api/system/config`
+
+Bảng điều khiển web hoạt động hoàn toàn như trước, nhưng giờ lưu thay đổi vào cơ sở dữ liệu thay vì tệp.
+
+`mcp_settings.json` được dùng làm dữ liệu seed một lần khi Database Mode được khởi tạo. Sau lần migration ban đầu, PostgreSQL là nguồn cấu hình có thẩm quyền; các chỉnh sửa sau đó trên `mcp_settings.json` không được import tự động. Hãy dùng bảng điều khiển, API hoặc CLI để quản lý cấu hình ở Database Mode, hoặc bật tính năng đồng bộ khi khởi động bên dưới.
+
+## Máy chủ và nhóm khai báo (GitOps)
+
+Đặt `MCPHUB_SETTINGS_SYNC=upsert` ở Database Mode để đối chiếu `mcpServers`, `groups`, `userGroups` và `systemConfig.toolPolicies` từ `mcp_settings.json` mỗi lần khởi động. `MCPHUB_SETTING_PATH` có thể trỏ tới một ConfigMap mount chỉ đọc. Cập nhật tệp và khởi động lại MCPHub để áp dụng thay đổi; không có file watcher hay trình xử lý SIGHUP.
+
+```bash
+USE_DB=true
+MCPHUB_SETTINGS_SYNC=upsert
+MCPHUB_SETTING_PATH=/etc/mcphub/mcp_settings.json
+```
+
+- Các mục được khớp theo tên duy nhất toàn cục. ID hiện có được giữ nguyên. Tệp luôn thắng, kể cả khi mục cùng tên được tạo hoặc chỉnh sửa qua bảng điều khiển.
+- Toàn bộ mục khai báo quyết định cấu hình của nó: các trường tùy chọn bị bỏ qua sẽ bị xóa hoặc đặt lại về mặc định. Máy chủ mặc định là bật và riêng tư. Thành viên nhóm, bí danh (alias), các lựa chọn và công cụ được ghim đều lấy từ khai báo.
+- Khi tiếp nhận (adoption), trường `owner` bị bỏ qua sẽ xóa chủ sở hữu hiện có, kể cả chủ sở hữu không phải quản trị viên. Hãy khai báo `owner` tường minh để giữ quyền sở hữu. `sharedWithUsers` bị bỏ qua cũng bị xóa. Hãy xem lại các trường này trước khi bật đồng bộ trên một bản triển khai hiện có.
+- Ở chế độ `upsert`, các mục không có trong tệp được giữ nguyên. Xóa hoặc đổi tên một mục không xóa mục cũ trong cơ sở dữ liệu.
+- Ở chế độ `upsert`, chỉ các khai báo máy chủ/nhóm, `userGroups` và `systemConfig.toolPolicies` (nếu được khai báo) được đối chiếu. Người dùng, bearer key, OAuth client/token của MCPHub, liên kết thông tin xác thực cá nhân, toàn bộ cấu hình hệ thống còn lại và các dữ liệu runtime khác vẫn nằm trong cơ sở dữ liệu. Migration seed lần khởi động đầu hiện có vẫn áp dụng khi bảng người dùng trống.
+- Token OAuth upstream và việc ủy quyền đang chờ được cung cấp trong tệp sẽ bị đồng bộ bỏ qua. Trạng thái OAuth upstream hiện có (bao gồm thông tin xác thực client được đăng ký động) được giữ nguyên chừng nào đích kết nối và khai báo OAuth không đổi. Thay đổi một trong hai sẽ xóa trạng thái cũ và có thể phải ủy quyền lại. Một cột nội bộ `settingsSyncHash` có thể null trên bảng máy chủ phát hiện các thay đổi khai báo, bao gồm các trường OAuth bị xóa và các giá trị biến môi trường đã mở rộng, mà không lưu các secret đã được giải quyết. Fingerprint dùng PBKDF2-SHA256 với 600.000 vòng lặp và một salt ngẫu nhiên cho mỗi máy chủ; salt hiện có được dùng lại ở các lần khởi động sau.
+- Ở lần tiếp nhận đầu tiên đối với một máy chủ hiện có, trạng thái OAuth chỉ được giữ nếu đích khớp và mọi trường OAuth được khai báo tường minh đều khớp với giá trị đã lưu. Các trường OAuth được phát hiện nhưng không khai báo được giữ cho đến khi khai báo thay đổi.
+- Các placeholder biến môi trường vẫn không được mở rộng trong các khai báo được lưu trữ và dùng cơ chế mở rộng runtime hiện có. JSON phải hợp lệ; tên nhóm trùng lặp, khai báo sai định dạng, thiếu tệp, chế độ đồng bộ không được hỗ trợ hoặc lỗi cơ sở dữ liệu đều làm việc khởi động thất bại. Các thao tác ghi máy chủ/nhóm được áp dụng trong một giao dịch.
+
+Để trống `MCPHUB_SETTINGS_SYNC` nếu muốn giữ hành vi seed một lần hiện có. Công tắc này chỉ áp dụng ở Database Mode. Đồng bộ không bao giờ ghi ngược vào tệp cài đặt, kể cả trong lần seed ban đầu ở chế độ này.
+
+### ID máy chủ và chính sách công cụ
+
+Đồng bộ khớp các mục hiện có theo tên. Trước khi dùng ID máy chủ trong chính sách công cụ, hãy lấy `data.config.id` từ `GET /api/servers/:name` và ghim đúng giá trị đó trong khai báo:
+
+```json
+{
+  "mcpServers": {
+    "time": {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "type": "streamable-http",
+      "url": "https://example.com/mcp"
+    }
+  }
+}
+```
+
+Để đổi tên `time` thành `clock`, hãy đổi tên mục nhưng giữ nguyên `id`; cập nhật cả các tham chiếu trong nhóm. Nếu không ghim ID, tên mới sẽ nhận một danh tính khác: các quy tắc từ chối theo phạm vi máy chủ cũ sẽ không còn hạn chế nó, và ở chế độ `prune`, mục cũ cùng thông tin xác thực runtime của nó sẽ bị xóa. Việc ghim giữ lại danh tính chính sách, không đảm bảo migrate các thông tin xác thực cá nhân gắn với tên hoặc các tham chiếu khác; hãy xem xét riêng những mục đó. Khai báo cùng tên nhưng khác `id` sẽ giữ ID trong cơ sở dữ liệu và ghi cảnh báo xung đột vào nhật ký. Khi khởi động, nhật ký ghi các tham chiếu chính sách bị thiếu sau khi đồng bộ; hãy xem lại các cảnh báo đó trước khi dựa vào các quy tắc.
+
+### Chính sách công cụ khai báo
+
+Cả hai chế độ đồng bộ đều đối chiếu `systemConfig.toolPolicies` khi khóa này có trong tệp cài đặt. Mọi phần `systemConfig` khác vẫn chỉ được áp dụng bởi seed ở lần khởi động đầu.
+
+- Mảng được khai báo thay thế toàn bộ bộ chính sách đã lưu, kể cả ở chế độ `upsert`. Các quy tắc không được gộp theo `id`: các quy tắc được thêm hoặc sửa tại **Cài đặt → Chính sách truy cập công cụ** sẽ bị ghi đè ở lần khởi động tiếp theo.
+- Bỏ khóa này để giữ nguyên các chính sách đã lưu. Khai báo `"toolPolicies": []` để xóa mọi quy tắc đã lưu, tức là gỡ các hạn chế chính sách.
+- `null` hoặc một bộ quy tắc không hợp lệ (`effect` không xác định, `id` quy tắc bị thiếu hoặc trùng lặp, giá trị không phải mảng) làm việc khởi động thất bại trước khi bất kỳ máy chủ, nhóm hay chính sách nào được ghi.
+- Việc ghi chính sách dùng chung giao dịch đồng bộ: lỗi cơ sở dữ liệu cũng rollback các thay đổi máy chủ và nhóm. Nếu thiếu hàng `system_config`, hàng đó được tạo với giá trị mặc định. Một bộ chính sách giống hệt sẽ không được ghi lại.
+- Chính sách được áp dụng sau khi upsert máy chủ, nên việc xoay vòng ID cũ (legacy ID rotation) trong cùng lần đồng bộ không làm thay đổi các quy tắc đã khai báo. Hãy tham chiếu máy chủ bằng ID đã ghim như mô tả ở trên.
+
+<Warning>
+Trước khi nâng cấp một bản triển khai đang chạy với `MCPHUB_SETTINGS_SYNC`, hãy kiểm tra `systemConfig.toolPolicies` trong tệp cài đặt. Các phiên bản cũ chỉ dùng khóa này cho seed ở lần khởi động đầu, nên giá trị có thể đã lỗi thời; sau khi nâng cấp, nó sẽ ghi đè các chính sách được lưu trong cơ sở dữ liệu mỗi lần khởi động. Hãy cập nhật khóa theo các quy tắc mong muốn hoặc xóa nó trước khi nâng cấp.
+</Warning>
+
+### Nhóm người dùng khai báo
+
+Cả hai chế độ đồng bộ đều đối chiếu `userGroups` khi khóa này có trong tệp cài đặt. Nhóm người dùng được khớp theo tên.
+
+```json
+{
+  "userGroups": [
+    { "name": "platform", "description": "Platform team", "members": ["alice", "bob"] }
+  ]
+}
+```
+
+- `members` chỉ thay thế các tư cách thành viên do đồng bộ cài đặt cấp trước đó. Thành viên được thêm qua bảng điều khiển hoặc nhà cung cấp danh tính bên ngoài được giữ nguyên, nên một người dùng vẫn có thể ở lại nhóm sau khi bị xóa khỏi tệp.
+- Bỏ qua `members` để chỉ quản lý bản thân nhóm và giữ nguyên mọi tư cách thành viên. `description` bị bỏ qua sẽ bị xóa.
+- Mọi thành viên phải là người dùng đã tồn tại. Tên người dùng không xác định sẽ rollback toàn bộ lần đồng bộ và làm việc khởi động thất bại, vì vậy đừng liệt kê người dùng OIDC chưa từng đăng nhập.
+- Tên nhóm không hợp lệ hoặc trùng lặp và giá trị `null` làm việc khởi động thất bại trước khi bất kỳ dữ liệu nào được ghi.
+- Nhóm người dùng không bao giờ bị prune, kể cả ở chế độ `prune`. Bỏ khóa này, xóa một mục hoặc khai báo `"userGroups": []` đều giữ nguyên các nhóm đã lưu và thành viên của chúng.
+
+<Warning>
+Xóa hoặc đổi tên một mục nhóm người dùng không thu hồi quyền truy cập. Để thu hồi các tư cách thành viên do đồng bộ cấp, hãy giữ mục đó với `"members": []` rồi khởi động lại, hoặc xóa nhóm trong bảng điều khiển.
+</Warning>
+
+### Dọn dẹp các mục được quản lý (pruning)
+
+Đặt `MCPHUB_SETTINGS_SYNC=prune` để upsert các khai báo và xóa các máy chủ/nhóm được quản lý trước đó mà không còn được khai báo. Đây là tùy chọn bật thêm (opt-in); `upsert` và chế độ không đặt vẫn giữ hành vi hiện có.
+
+- Cả hai chế độ đồng bộ đều đánh dấu các mục được khai báo là do hệ thống quản lý nội bộ, bao gồm cả các mục cùng tên được tiếp nhận từ bảng điều khiển. Chỉnh sửa trên bảng điều khiển không giải phóng quyền sở hữu đó. Các mục không được quản lý được giữ nguyên, nên đây không phải bản sao đầy đủ của cơ sở dữ liệu.
+- Bỏ qua `mcpServers` hoặc `groups` để không dọn dẹp tập hợp đó. `mcpServers: {}` hoặc `groups: []` tường minh sẽ dọn dẹp tất cả các mục được quản lý trong tập hợp đó. Đổi tên một mục được quản lý sẽ tạo mục mới và xóa mục cũ, kể cả thông tin xác thực runtime của nó.
+- Các máy chủ được đồng bộ bởi phiên bản cũ được nhận diện qua fingerprint khai báo hiện có của chúng. Các nhóm cũ không có dấu hiệu sở hữu: hãy khai báo chúng một lần bằng một trong hai chế độ đồng bộ trước khi xóa. Các nhóm lịch sử đã bị xóa khỏi tệp cần xóa thủ công.
+- Pruning xóa các liên kết thông tin xác thực cá nhân và embedding máy chủ/công cụ của các máy chủ bị xóa, và xóa các tham chiếu của chúng khỏi các nhóm được giữ lại nhưng không khai báo. Một nhóm được khai báo mà tham chiếu tới máy chủ đang bị prune sẽ làm việc khởi động thất bại thay vì âm thầm thay đổi khai báo của nó. Người dùng, phạm vi bearer key, OAuth client/token của MCPHub và cấu hình hệ thống không bị prune; `systemConfig.toolPolicies` được khai báo sẽ thay thế các quy tắc đã lưu như mô tả trong [Chính sách công cụ khai báo](#chính-sách-công-cụ-khai-báo).
+- Tất cả các thao tác upsert, xóa, cập nhật tham chiếu và dọn dẹp thông tin xác thực/embedding dùng chung một giao dịch. Khai báo không hợp lệ hoặc lỗi cơ sở dữ liệu sẽ rollback giao dịch đó và làm việc khởi động thất bại. Kho vector tùy chọn bị thiếu sẽ được bỏ qua. Đồng bộ vẫn chỉ chạy khi khởi động và không bao giờ ghi vào tệp cài đặt.
+
+Hãy xem lại toàn bộ cấu hình trước khi bật `prune`: việc xóa là vĩnh viễn, và thêm lại máy chủ không khôi phục thông tin xác thực của nó.
+
+## Schema cơ sở dữ liệu
+
+MCPHub tạo các bảng sau:
+
+- **users** - Tài khoản người dùng và xác thực
+- **servers** - Cấu hình máy chủ MCP
+- **groups** - Nhóm máy chủ
+- **system_config** - Cài đặt toàn hệ thống
+- **user_configs** - Cài đặt riêng của người dùng
+- **vector_embeddings** - Dữ liệu tìm kiếm vector (cho Smart Routing)
+
+## Sao lưu và khôi phục
+
+### Sao lưu
+
+```bash
+# Sao lưu PostgreSQL
+pg_dump -U mcphub mcphub > mcphub_backup.sql
+
+# Hoặc dùng Docker
+docker exec postgres pg_dump -U mcphub mcphub > mcphub_backup.sql
+```
+
+### Khôi phục
+
+```bash
+# Khôi phục PostgreSQL
+psql -U mcphub mcphub < mcphub_backup.sql
+
+# Hoặc dùng Docker
+docker exec -i postgres psql -U mcphub mcphub < mcphub_backup.sql
+```
+
+## Chuyển về cấu hình dựa trên tệp
+
+Nếu bạn cần chuyển về cấu hình dựa trên tệp:
+
+1. Đặt `USE_DB=false` hoặc xóa các biến môi trường `DB_URL` và `USE_DB`
+2. Khởi động lại MCPHub
+3. MCPHub sẽ dùng lại `mcp_settings.json`
+
+Lưu ý: Các thay đổi thực hiện ở Database Mode sẽ không được phản ánh trong tệp trừ khi bạn tự export thủ công.
+
+## Khắc phục sự cố
+
+### Connection Refused
+
+```
+Error: connect ECONNREFUSED 127.0.0.1:5432
+```
+
+**Giải pháp:** Kiểm tra PostgreSQL có đang chạy và truy cập được không:
+```bash
+# Kiểm tra trạng thái PostgreSQL
+sudo systemctl status postgresql
+
+# Hoặc với Docker
+docker ps | grep postgres
+```
+
+### Xác thực thất bại
+
+```
+Error: password authentication failed for user "mcphub"
+```
+
+**Giải pháp:** Kiểm tra lại thông tin xác thực cơ sở dữ liệu trong biến môi trường `DB_URL`.
+
+### Migration thất bại
+
+```
+❌ Migration failed: ...
+```
+
+**Giải pháp:** 
+1. Kiểm tra `mcp_settings.json` có tồn tại và là JSON hợp lệ
+2. Kiểm tra kết nối cơ sở dữ liệu
+3. Xem nhật ký để biết thông báo lỗi cụ thể
+4. Đảm bảo người dùng cơ sở dữ liệu có quyền CREATE TABLE
+
+### Bảng đã tồn tại
+
+Các bảng cơ sở dữ liệu được tự động tạo nếu chưa tồn tại. Nếu bạn gặp lỗi về bảng đã tồn tại, hãy kiểm tra:
+1. Lần migration trước có hoàn tất một phần hay không
+2. Xung đột do tạo bảng thủ công
+3. Chạy với `synchronize: false` trong cấu hình cơ sở dữ liệu nếu cần
+
+## Tham chiếu biến môi trường
+
+| Biến | Bắt buộc | Mặc định | Mô tả |
+|----------|----------|---------|-------------|
+| `DB_URL` | Có* | - | URL kết nối PostgreSQL đầy đủ. Đặt biến này sẽ tự động bật Database Mode |
+| `USE_DB` | Không | auto | Bật/tắt tường minh Database Mode. Nếu không đặt, được tự phát hiện dựa trên việc có `DB_URL` hay không |
+| `MCPHUB_SETTING_PATH` | Không | - | Đường dẫn tới mcp_settings.json (để migrate) |
+
+*Bắt buộc cho Database Mode. Chỉ cần đặt `DB_URL` là Database Mode được bật tự động
+
+## Các lưu ý về bảo mật
+
+1. **Thông tin xác thực cơ sở dữ liệu:** Lưu thông tin xác thực cơ sở dữ liệu an toàn, dùng biến môi trường hoặc hệ thống quản lý secret
+2. **Truy cập mạng:** Chỉ cho phép các instance MCPHub truy cập cơ sở dữ liệu
+3. **Mã hóa:** Dùng SSL/TLS cho kết nối cơ sở dữ liệu ở môi trường production:
+   ```bash
+   DB_URL=postgresql://user:password@host:5432/mcphub?sslmode=require
+   ```
+4. **Sao lưu:** Sao lưu cơ sở dữ liệu của bạn thường xuyên
+5. **Kiểm soát truy cập:** Dùng mật khẩu cơ sở dữ liệu mạnh và giới hạn quyền của người dùng
+
+## Hiệu năng
+
+Database Mode cho hiệu năng tốt hơn với:
+- Nhiều người dùng đồng thời
+- Thay đổi cấu hình thường xuyên
+- Số lượng lớn máy chủ/nhóm
+
+Chế độ tệp có thể nhanh hơn với:
+- Thiết lập một người dùng
+- Tải thiên về đọc với ít thay đổi
+- Môi trường phát triển/kiểm thử

@@ -19,6 +19,7 @@ import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import { getPrivilegedServerConfigError, isStdioServerConfig } from '../utils/serverConfigValidation.js';
 import { normalizeServerConfigForPersistence } from '../utils/serverConfigPersistence.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
+import { getGroupNameError } from '../utils/groupAccess.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
 import { getDataService } from './services.js';
@@ -29,6 +30,7 @@ const TEMPLATE_VERSION = '1.0';
 type TemplateOAuthConfig = NonNullable<TemplateServerConfig['oauth']>;
 type TemplateOpenApiConfig = NonNullable<TemplateServerConfig['openapi']>;
 type TemplateOpenApiSecurityConfig = NonNullable<TemplateOpenApiConfig['security']>;
+type TemplateGraphQLConfig = NonNullable<TemplateServerConfig['graphql']>;
 
 function extractPlaceholderName(value: string): string | null {
   const match = value.match(/^\$\{(.+)\}$/);
@@ -125,6 +127,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   const sanitized: TemplateOAuthConfig = {};
   const placeholders: string[] = [];
 
+  if (oauth.enabled === false) sanitized.enabled = false;
   if (oauth.identityMode) sanitized.identityMode = oauth.identityMode;
   if (oauth.authorizationRelay)
     sanitized.authorizationRelay = structuredClone(oauth.authorizationRelay);
@@ -141,6 +144,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   if (oauth.resource) sanitized.resource = oauth.resource;
   if (oauth.authorizationEndpoint) sanitized.authorizationEndpoint = oauth.authorizationEndpoint;
   if (oauth.tokenEndpoint) sanitized.tokenEndpoint = oauth.tokenEndpoint;
+  if (oauth.revocationEndpoint) sanitized.revocationEndpoint = oauth.revocationEndpoint;
 
   if (oauth.clientSecret) {
     const { sanitizedValue, placeholder } = sanitizeSecretValue(
@@ -315,11 +319,20 @@ function serverConfigToTemplate(config: ServerConfig): {
   if (config.args) templateConfig.args = [...config.args];
   if (config.passthroughHeaders) templateConfig.passthroughHeaders = [...config.passthroughHeaders];
   if (config.enabled !== undefined) templateConfig.enabled = config.enabled;
+  if (typeof config.proxySkills === 'boolean') templateConfig.proxySkills = config.proxySkills;
   if (config.protocolNegotiation !== undefined)
     templateConfig.protocolNegotiation = config.protocolNegotiation;
   if (config.enableKeepAlive !== undefined) templateConfig.enableKeepAlive = config.enableKeepAlive;
   if (config.keepAliveInterval !== undefined) {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
+  }
+  if (config.perSessionClient) templateConfig.perSessionClient = true;
+  if (config.startOnDemand) templateConfig.startOnDemand = true;
+  if (config.idleTimeoutMs) templateConfig.idleTimeoutMs = config.idleTimeoutMs;
+  // Slots hold names and labels, never credentials. Without them, importing fails when the
+  // arguments or URL refer to a slot, and other servers stop asking users for their values.
+  if (config.credentialTemplate?.length) {
+    templateConfig.credentialTemplate = structuredClone(config.credentialTemplate);
   }
 
   if (config.tools) {
@@ -328,17 +341,23 @@ function serverConfigToTemplate(config: ServerConfig): {
     // on export/import (#1056, R46).
     templateConfig.tools = Object.fromEntries(
       Object.entries(config.tools).map(([name, tool]) => {
-        const { fileStaging } = tool;
-        if (!fileStaging) return [name, { ...tool }];
+        const { fileStaging, tags, ...rest } = tool;
         return [
           name,
           {
-            ...tool,
-            fileStaging: {
-              enabled: fileStaging.enabled,
-              ...(fileStaging.inputParams ? { inputParams: [...fileStaging.inputParams] } : {}),
-              ...(fileStaging.outputParams ? { outputParams: [...fileStaging.outputParams] } : {}),
-            },
+            ...rest,
+            ...(tags?.length ? { tags: [...tags] } : {}),
+            ...(fileStaging
+              ? {
+                  fileStaging: {
+                    enabled: fileStaging.enabled,
+                    ...(fileStaging.inputParams ? { inputParams: [...fileStaging.inputParams] } : {}),
+                    ...(fileStaging.outputParams
+                      ? { outputParams: [...fileStaging.outputParams] }
+                      : {}),
+                  },
+                }
+              : {}),
           },
         ];
       }),
@@ -373,6 +392,7 @@ function serverConfigToTemplate(config: ServerConfig): {
     if (config.openapi.passthroughHeaders) {
       templateConfig.openapi.passthroughHeaders = [...config.openapi.passthroughHeaders];
     }
+    if (config.openapi.cookieSession) templateConfig.openapi.cookieSession = true;
     if (config.openapi.security) {
       const { sanitized, placeholders } = stripOpenApiSecuritySecrets(config.openapi.security);
       templateConfig.openapi.security = sanitized;
@@ -386,6 +406,30 @@ function serverConfigToTemplate(config: ServerConfig): {
       templateConfig.openapi.specSecurity = sanitized;
       envVars.push(...placeholders);
     }
+  }
+
+  if (config.graphql) {
+    const graphql: TemplateGraphQLConfig = {};
+    if (config.graphql.schema) graphql.schema = config.graphql.schema;
+    if (config.graphql.schemaPath) graphql.schemaPath = config.graphql.schemaPath;
+    if (config.graphql.root) graphql.root = config.graphql.root;
+    if (config.graphql.passthroughHeaders) {
+      graphql.passthroughHeaders = [...config.graphql.passthroughHeaders];
+    }
+    if (config.graphql.operations) {
+      graphql.operations = config.graphql.operations.map((operation) => ({ ...operation }));
+    }
+    if (config.graphql.security) {
+      // Same credential shape as OpenAPI, so the same stripping rules apply; a
+      // distinct prefix keeps a server's two slots from sharing an env var.
+      const { sanitized, placeholders } = stripOpenApiSecuritySecrets(
+        config.graphql.security,
+        'GRAPHQL',
+      );
+      graphql.security = sanitized;
+      envVars.push(...placeholders);
+    }
+    templateConfig.graphql = graphql;
   }
 
   return { templateConfig, envVars };
@@ -438,15 +482,19 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const normalizedGroups = selectedGroups.map((group) => ({
     name: group.name,
     description: group.description,
+    ...(group.instructions ? { instructions: group.instructions } : {}),
     ...(group.skillsDelivery ? { skillsDelivery: group.skillsDelivery } : {}),
     servers: group.servers.map((s) =>
       typeof s === 'string'
         ? { name: s, tools: 'all' as const, prompts: 'all' as const, resources: 'all' as const }
         : {
             name: s.name,
+            ...(s.alias ? { alias: s.alias } : {}),
+            ...(s.preserveToolNames ? { preserveToolNames: true } : {}),
             tools: s.tools || 'all',
             prompts: s.prompts || 'all',
             resources: s.resources || 'all',
+            ...(s.pinnedTools?.length ? { pinnedTools: s.pinnedTools } : {}),
           },
     ),
   }));
@@ -573,8 +621,14 @@ function validateTemplate(data: unknown): data is ConfigTemplate {
   if (!t.servers || typeof t.servers !== 'object') return false;
   return Array.isArray(t.groups) && t.groups.every((group: unknown) => {
     if (!group || typeof group !== 'object') return false;
-    const { skillsDelivery } = group as { skillsDelivery?: unknown };
-    return skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery);
+    const { instructions, skillsDelivery } = group as {
+      instructions?: unknown;
+      skillsDelivery?: unknown;
+    };
+    return (
+      (instructions === undefined || typeof instructions === 'string') &&
+      (skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery))
+    );
   });
 }
 
@@ -681,11 +735,23 @@ export async function importTemplate(
   let groupsSkipped = 0;
 
   for (const groupDef of template.groups) {
-    const existingGroup = await groupDao.findByName(groupDef.name);
+    const nameError = getGroupNameError(groupDef.name);
+    if (nameError) {
+      details.push({
+        type: 'group',
+        name: typeof groupDef.name === 'string' ? groupDef.name : '',
+        action: 'failed',
+        message: nameError,
+      });
+      continue;
+    }
+    const groupName = groupDef.name.trim();
+
+    const existingGroup = await groupDao.findByName(groupName);
     if (existingGroup) {
       details.push({
         type: 'group',
-        name: groupDef.name,
+        name: groupName,
         action: 'skipped',
         message: 'Group already exists',
       });
@@ -695,19 +761,19 @@ export async function importTemplate(
 
     try {
       const result = await createGroup(
-        groupDef.name,
+        groupName,
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
-        { skillsDelivery: groupDef.skillsDelivery },
+        { instructions: groupDef.instructions, skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
-        details.push({ type: 'group', name: groupDef.name, action: 'created' });
+        details.push({ type: 'group', name: groupName, action: 'created' });
         groupsCreated++;
       } else {
         details.push({
           type: 'group',
-          name: groupDef.name,
+          name: groupName,
           action: 'failed',
           message: 'Failed to create group',
         });
@@ -715,7 +781,7 @@ export async function importTemplate(
     } catch (error) {
       details.push({
         type: 'group',
-        name: groupDef.name,
+        name: groupName,
         action: 'failed',
         message: error instanceof Error ? error.message : 'Unknown error',
       });

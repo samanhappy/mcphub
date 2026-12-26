@@ -72,6 +72,13 @@ describe('BearerKey PostgreSQL DAO & Repository (unit)', () => {
     expect(await dao.findByToken('any-token')).toBeDefined();
     expect(usageFind).not.toHaveBeenCalled();
 
+    // Only a real `true` enables a key on the auth path.
+    keyRepo.find.mockResolvedValueOnce([
+      { ...sampleEntity, enabled: 'false' },
+      { ...sampleEntity, id: '22222222-2222-4222-8222-222222222222', enabled: 1 },
+    ]);
+    expect(await dao.findEnabled()).toEqual([]);
+
     // Management list gracefully degrades when bearer_key_usage fails
     const all = await dao.findAll();
     expect(all).toHaveLength(1);

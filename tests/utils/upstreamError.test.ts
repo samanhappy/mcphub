@@ -39,6 +39,20 @@ test('bounds diagnostics after removing secrets and preserves network attributio
   expect(failure.message).not.toContain('opaque');
 });
 
+test('redacts the bare value of a header slot with a declared prefix', () => {
+  const failure = createUpstreamRequestError(
+    'sonar',
+    'callTool',
+    new Error('Token=opaque-value rejected; echoed opaque-value'),
+    {
+      credentialTemplate: [{ target: 'headers', name: 'X-Token', prefix: 'Token=' }],
+      headers: { 'X-Token': 'Token=opaque-value' },
+    },
+  );
+  expect(failure.message).toContain('rejected');
+  expect(failure.message).not.toContain('opaque-value');
+});
+
 test('only known connection failures invalidate a runtime', () => {
   expect(isUpstreamConnectionFailure({ code: 'ECONNRESET' })).toBe(true);
   expect(isUpstreamConnectionFailure({ code: 'EPIPE' })).toBe(true);

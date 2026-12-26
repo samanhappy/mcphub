@@ -4,7 +4,13 @@ export class ServerConfigValidationError extends Error {}
 
 // Match createTransportFromConfig's local command branch after configuration expansion.
 export const usesStdioTransport = (config: ServerConfig): boolean =>
-  Boolean(config.command && !config.url && config.type !== 'openapi' && config.type !== 'streamable-http');
+  Boolean(
+    config.command &&
+      !config.url &&
+      config.type !== 'openapi' &&
+      config.type !== 'graphql' &&
+      config.type !== 'streamable-http',
+  );
 
 export type StdioPermissionSubject = {
   isAdmin?: boolean;
@@ -20,7 +26,14 @@ export const isStdioServerConfig = (config: ServerConfig): boolean =>
     config.type === 'stdio' ||
       config.command ||
       (Array.isArray(config.args) && config.args.length > 0) ||
-      (!config.url && !config.openapi?.url && !config.openapi?.schema),
+      (!config.url && !config.openapi?.url && !config.openapi?.schema && !config.graphql),
+  );
+
+// Reading a GraphQL document off the host filesystem is admin-only, matching
+// the policy the source resolver enforces at connect time (#1657).
+const usesGraphQLLocalFiles = (config: ServerConfig): boolean =>
+  Boolean(
+    config.graphql?.schemaPath || config.graphql?.operations?.some((operation) => operation.path),
   );
 
 /**
@@ -30,9 +43,14 @@ export const isStdioServerConfig = (config: ServerConfig): boolean =>
 export const hasAdminOnlyServerConfig = (config: ServerConfig): boolean =>
   Boolean(
     config.staging?.shared === true ||
-      Boolean(config.passthroughHeaders?.length || config.openapi?.passthroughHeaders?.length) ||
+      Boolean(
+        config.passthroughHeaders?.length ||
+          config.openapi?.passthroughHeaders?.length ||
+          config.graphql?.passthroughHeaders?.length,
+      ) ||
       config.oauth?.allowInsecureTokenEndpoint === true ||
-      Boolean(config.oauth?.authorizationRelay),
+      Boolean(config.oauth?.authorizationRelay) ||
+      usesGraphQLLocalFiles(config),
   );
 
 export const canUserInstallStdio = (user?: StdioPermissionSubject | null): boolean =>
@@ -78,8 +96,15 @@ export const getPrivilegedServerConfigError = (
   if (config.oauth?.allowInsecureTokenEndpoint === true) {
     return `Only admins can ${verb} servers allowing HTTP OAuth token endpoints`;
   }
-  if (config.passthroughHeaders?.length || config.openapi?.passthroughHeaders?.length) {
+  if (
+    config.passthroughHeaders?.length ||
+    config.openapi?.passthroughHeaders?.length ||
+    config.graphql?.passthroughHeaders?.length
+  ) {
     return `Only admins can ${verb} servers forwarding caller headers`;
+  }
+  if (usesGraphQLLocalFiles(config)) {
+    return `Only admins can ${verb} servers reading GraphQL documents from local files`;
   }
   if (config.staging?.shared === true) {
     return action === 'import'

@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger.js';
 import {
   findSkillSnapshot,
   listSkillSnapshots,
@@ -10,6 +11,8 @@ import {
   getPublicationFilter,
   resolveAccessibleSkillGroup,
 } from './mcpSkills.js';
+import { getGroupLookupName } from '../utils/mcpRouteNames.js';
+import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 
 export const SKILLS_TOOLS_INSTRUCTION = 'Skills are available: call mcphub_list_skills';
 
@@ -23,7 +26,7 @@ export const SKILL_TOOL_DEFINITIONS = [
     name: 'mcphub_list_skills',
     title: 'List available Skills',
     description:
-      'List the Skills published to this group. Returns each Skill name, description, and stable URI without reading SKILL.md bodies.',
+      'List the Skills published to this endpoint. Returns each Skill name, description, and stable URI without reading SKILL.md bodies.',
     annotations: { readOnlyHint: true },
     inputSchema: {
       type: 'object',
@@ -40,7 +43,7 @@ export const SKILL_TOOL_DEFINITIONS = [
     name: 'mcphub_get_skill',
     title: 'Read a Skill manifest',
     description:
-      'Read the SKILL.md body and file index of a Skill published to this group. Pass uri (preferred, from mcphub_list_skills) or name.',
+      'Read the SKILL.md body and file index of a Skill published to this endpoint. Pass uri (preferred, from mcphub_list_skills) or name.',
     annotations: { readOnlyHint: true },
     inputSchema: {
       type: 'object',
@@ -51,7 +54,7 @@ export const SKILL_TOOL_DEFINITIONS = [
         },
         name: {
           type: 'string',
-          description: 'Skill name (used when uri is omitted and the name is unique in this group).',
+          description: 'Skill name (used when uri is omitted and the name is unique on this endpoint).',
         },
       },
       additionalProperties: false,
@@ -61,7 +64,7 @@ export const SKILL_TOOL_DEFINITIONS = [
     name: 'mcphub_get_skill_file',
     title: 'Read a Skill file',
     description:
-      'Read a file inside a Skill published to this group. Supports paged UTF-8 text reads (via offset and limit) or bounded base64 for small binaries.',
+      'Read a file inside a Skill published to this endpoint. Supports paged UTF-8 text reads (via offset and limit) or bounded base64 for small binaries.',
     annotations: { readOnlyHint: true },
     inputSchema: {
       type: 'object',
@@ -119,14 +122,25 @@ export async function shouldExposeSkillTools(
 ): Promise<boolean> {
   if (!skillsAvailable()) return false;
   const group = await resolveAccessibleSkillGroup(routeGroup);
-  if (!group) return false;
-  const mode = group.skillsDelivery ?? 'native';
+  if (!group && getGroupLookupName(routeGroup ?? getMcpRequestGroup())) return false;
+  // With no accessible group, getPublicationFilter only admits global
+  // publications on the global route. Serve them with automatic compatibility
+  // so clients without the native Skills extension still get the tools.
+  const mode = group ? (group.skillsDelivery ?? 'native') : 'both';
   if (mode === 'native' || mode === 'off') return false;
   if (mode === 'both' && clientCanUseNativeSkills(mode)) return false;
   const allowed = await getPublicationFilter(routeGroup);
-  return listSkillSnapshots(
-    (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
-  ).some(Boolean);
+  try {
+    return listSkillSnapshots(
+      (snapshot) => allowed(snapshot.skill) && snapshot.entries.length > 0,
+    ).some(Boolean);
+  } catch (error) {
+    // A local store permission error must not prevent unrelated global tools from loading.
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    if (group || (code !== 'EACCES' && code !== 'EPERM')) throw error;
+    logger.debug('Cannot read global Skills store:', error);
+    return false;
+  }
 }
 
 /** Slice a UTF-8 JS string without splitting a UTF-16 surrogate pair. */
@@ -187,7 +201,7 @@ async function resolveVisibleSkillEntry(
     if (matches.length === 0) return { error: 'Unknown Skill or resource' };
     if (matches.length > 1) {
       return {
-        error: `Multiple Skills named "${name}" exist in this group; pass uri from mcphub_list_skills instead`,
+        error: `Multiple Skills named "${name}" exist on this endpoint; pass uri from mcphub_list_skills instead`,
       };
     }
     return matches[0];

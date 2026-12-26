@@ -4,7 +4,13 @@ import {
   smartRoutingPathMiddleware,
   assertSmartRoutingNameAvailable,
 } from './utils/smartRoutingPath.js';
-import { getBearerKeyDao, getGroupDao, getServerDao } from './dao/DaoFactory.js';
+import {
+  getBearerKeyDao,
+  getGroupDao,
+  getOAuthClientDao,
+  getOAuthTokenDao,
+  getServerDao,
+} from './dao/DaoFactory.js';
 import cors, { type CorsOptions } from 'cors';
 import config, { isWebDisabled } from './config/index.js';
 import path from 'path';
@@ -19,6 +25,7 @@ import {
 } from './services/mcpService.js';
 import { startReplicaSync, stopReplicaSync } from './services/replicaService.js';
 import {
+  closeLoginAuditPool,
   startAuditRetentionScheduler,
   stopAuditRetentionScheduler,
 } from './services/auditService.js';
@@ -39,8 +46,10 @@ import {
   handleMcpOtherRequest,
   closeModernMcpHandler,
 } from './services/sseService.js';
+import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
+import { shouldStoreHashedOAuthCredentials } from './utils/oauthCredentialHash.js';
 import { findPackageRoot } from './utils/path.js';
 import { getCurrentModuleDir } from './utils/moduleDir.js';
 import { initOAuthProvider, getOAuthRouter } from './services/oauthService.js';
@@ -56,6 +65,8 @@ import { closeHttpServer } from './utils/serverShutdown.js';
 import { formatBoundAddress, listenOnAddress, resolveDisplayHost } from './utils/listenAddress.js';
 import { exitAfterBindFailure } from './utils/bindFailureExit.js';
 import { logger } from './utils/logger.js';
+import { closeAdminMcpHandler, handleAdminMcpRequest } from './services/adminMcp/handler.js';
+import { ADMIN_MCP_PATH } from './services/adminMcp/settings.js';
 
 /**
  * Get the directory of the current module
@@ -120,6 +131,11 @@ export class AppServer {
 
       // Initialize default admin user if no users exist
       await initializeDefaultUser();
+      try {
+        await ensureUserGroupsBackfilled();
+      } catch (error) {
+        logger.warn('Could not backfill first-class user groups:', error);
+      }
       await warnMissingToolPolicyReferences();
 
       // Replace raw bearer tokens stored by older versions with their hash
@@ -129,6 +145,26 @@ export class AppServer {
       } catch (error) {
         // e.g. read-only settings file: unmigrated keys keep working until it is writable
         logger.warn('Could not hash legacy bearer keys:', error);
+      }
+
+      // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash.
+      // Opt-in: v1.4.2 and earlier cannot read the hashes.
+      if (shouldStoreHashedOAuthCredentials()) {
+        try {
+          const hashedClients = await getOAuthClientDao().hashLegacySecrets();
+          if (hashedClients > 0)
+            logger.log(`Hashed ${hashedClients} legacy OAuth client secret(s)`);
+        } catch (error) {
+          // e.g. read-only settings file: unmigrated secrets keep working until it is writable
+          logger.warn('Could not hash legacy OAuth client secrets:', error);
+        }
+        try {
+          const hashedTokens = await getOAuthTokenDao().hashLegacyTokens();
+          if (hashedTokens > 0) logger.log(`Hashed ${hashedTokens} legacy OAuth token(s)`);
+        } catch (error) {
+          // e.g. read-only settings file: unmigrated tokens keep working until it is writable
+          logger.warn('Could not hash legacy OAuth tokens:', error);
+        }
       }
 
       // Initialize OAuth provider if configured (for proxying upstream MCP OAuth)
@@ -155,6 +191,17 @@ export class AppServer {
 
       initMiddlewares(this.app);
       await initRoutes(this.app);
+
+      // Admin MCP endpoint (ADR 0007): one path segment, so it never matches
+      // `/:user/mcp/:group` or group routing, and it bypasses the data-plane
+      // middleware. It answers 404 unless enabled.
+      for (const method of ['post', 'get', 'delete'] as const) {
+        this.app[method](
+          `${this.basePath}${ADMIN_MCP_PATH}`,
+          mcpConnectionRateLimiter,
+          handleAdminMcpRequest,
+        );
+      }
 
       // Bring up the file-staging ledger before serving tool calls (#1056,
       // R4b): the process/DB lock must fail at startup, not on the first tool
@@ -375,6 +422,7 @@ export class AppServer {
     try {
       cleanupAllServers();
       await closeModernMcpHandler?.();
+      await closeAdminMcpHandler?.();
       // Every caller of shutdown() calls process.exit() right afterwards. That
       // cancels the asynchronous half of an upstream termination, the tree-kill
       // spawn and the SIGKILL escalation, and leaves the descendants of an
@@ -401,6 +449,7 @@ export class AppServer {
     }
 
     // Close database connection if in database mode
+    await closeLoginAuditPool({ stopQueue: true }).catch(() => undefined);
     const useDatabase =
       process.env.USE_DB !== undefined ? process.env.USE_DB === 'true' : !!process.env.DB_URL;
     if (useDatabase) {

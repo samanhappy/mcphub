@@ -31,7 +31,16 @@ export interface GroupSkillChanges {
 
 export type HostedSkillSource =
   | { type: 'directory'; name: string }
-  | { type: 'github' | 'skills-sh'; url: string; commit: string };
+  | {
+      type: 'github' | 'skills-sh';
+      url: string;
+      commit: string;
+      /**
+       * Content `version` of the last import or same-source refresh. Local uploads keep it, so a
+       * later update check can tell local edits from upstream changes. Missing on older records.
+       */
+      baseVersion?: string;
+    };
 
 export interface SkillSearchResult {
   name: string;
@@ -61,6 +70,25 @@ export interface HostedSkill extends SkillPublication, SkillAccess {
   source: HostedSkillSource;
   version: string;
   files: SkillFile[];
+}
+
+/** Who created a Skill revision. Never contains credentials. */
+export interface SkillRevisionActor {
+  username: string;
+  via: string;
+  keyId?: string;
+  keyName?: string;
+}
+
+export interface SkillRevision {
+  revision: number;
+  version: string;
+  createdAt?: string;
+  actor?: SkillRevisionActor;
+  restoredFrom?: number;
+  current: boolean;
+  fileCount: number;
+  size: number;
 }
 
 export const MAX_SKILL_PREVIEW_BYTES = 512 * 1024;

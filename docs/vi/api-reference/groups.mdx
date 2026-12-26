@@ -1,0 +1,250 @@
+---
+title: "Nhóm"
+description: "Quản lý các nhóm máy chủ để tổ chức và định tuyến request."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card title="GET /api/groups" href="#lấy-tất-cả-nhóm">Lấy danh sách tất cả nhóm.</Card>
+<Card title="POST /api/groups" href="#tạo-nhóm-mới">Tạo một nhóm mới.</Card>
+<Card title="GET /api/groups/:id" href="#lấy-một-nhóm">Lấy thông tin chi tiết của một nhóm cụ thể.</Card>
+<Card title="PUT /api/groups/:id" href="#cập-nhật-nhóm">Cập nhật một nhóm hiện có.</Card>
+<Card title="DELETE /api/groups/:id" href="#xóa-nhóm">Xóa một nhóm.</Card>
+<Card title="POST /api/groups/:id/servers" href="#thêm-máy-chủ-vào-nhóm">Thêm một máy chủ vào nhóm.</Card>
+<Card title="DELETE /api/groups/:id/servers/:serverName" href="#xóa-máy-chủ-khỏi-nhóm">Xóa một máy chủ khỏi nhóm.</Card>
+<Card title="PUT /api/groups/:id/servers/batch" href="#cập-nhật-hàng-loạt-máy-chủ-trong-nhóm">Cập nhật hàng loạt các máy chủ trong một nhóm.</Card>
+<Card title="GET /api/groups/:id/server-configs" href="#lấy-cấu-hình-máy-chủ-trong-nhóm">Lấy cấu hình chi tiết của các máy chủ trong một nhóm.</Card>
+<Card title="PUT /api/groups/:id/server-configs/:serverName/tools" href="#cập-nhật-công-cụ-của-máy-chủ-trong-nhóm">Cập nhật lựa chọn công cụ của một máy chủ trong nhóm.</Card>
+
+---
+
+### Lấy tất cả nhóm
+
+Lấy danh sách tất cả nhóm máy chủ.
+
+- **Endpoint**: `/api/groups`
+- **Method**: `GET`
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": "group-1",
+        "name": "My Group",
+        "description": "A collection of servers.",
+        "servers": ["server1", "server2"],
+        "owner": "admin"
+      }
+    ]
+  }
+  ```
+
+---
+
+### Tạo nhóm mới
+
+Tạo một nhóm máy chủ mới.
+
+- **Endpoint**: `/api/groups`
+- **Method**: `POST`
+- **Body**:
+  - `name` (string, bắt buộc): Tên của nhóm.
+  - `description` (string, tùy chọn): Mô tả cho nhóm.
+  - `instructions` (string, tùy chọn): Được gửi làm hướng dẫn `initialize` của MCP trên các route của nhóm. Xem [Hướng dẫn của nhóm](/vi/features/group-management#hướng-dẫn-của-nhóm).
+  - `servers` (array, tùy chọn): Danh sách tên máy chủ hoặc các đối tượng cấu hình máy chủ có giới hạn theo capability.
+- **Request ví dụ**:
+  ```json
+  {
+    "name": "My New Group",
+    "description": "A description for the new group",
+    "servers": [
+      "server1",
+      {
+        "name": "server2",
+        "tools": ["toolA", "toolB"],
+        "prompts": ["draft_prompt"],
+        "resources": ["resource://docs/guide"]
+      }
+    ]
+  }
+  ```
+
+---
+
+### Lấy một nhóm
+
+Lấy thông tin chi tiết của một nhóm cụ thể theo ID hoặc tên.
+
+- **Endpoint**: `/api/groups/:id`
+- **Method**: `GET`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+
+---
+
+### Cập nhật nhóm
+
+Cập nhật tên, mô tả, hướng dẫn hoặc danh sách máy chủ của một nhóm hiện có.
+
+- **Endpoint**: `/api/groups/:id`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm cần cập nhật.
+- **Body**:
+  - `name` (string, tùy chọn): Tên mới cho nhóm.
+  - `description` (string, tùy chọn): Mô tả mới cho nhóm.
+  - `instructions` (string, tùy chọn): Hướng dẫn mới cho nhóm; chuỗi rỗng sẽ xóa hướng dẫn.
+  - `servers` (array, tùy chọn): Danh sách máy chủ mới cho nhóm. Xem [Cập nhật hàng loạt máy chủ trong nhóm](#cập-nhật-hàng-loạt-máy-chủ-trong-nhóm) để biết định dạng.
+- **Request ví dụ**:
+  ```json
+  {
+    "name": "Updated Group Name",
+    "description": "Updated description"
+  }
+  ```
+
+---
+
+### Xóa nhóm
+
+Xóa một nhóm theo ID hoặc tên.
+
+- **Endpoint**: `/api/groups/:id`
+- **Method**: `DELETE`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm cần xóa.
+
+---
+
+### Thêm máy chủ vào nhóm
+
+Thêm một máy chủ vào nhóm.
+
+- **Endpoint**: `/api/groups/:id/servers`
+- **Method**: `POST`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+- **Body**:
+  - `serverName` (string, bắt buộc): Tên của máy chủ cần thêm.
+- **Request ví dụ**:
+  ```json
+  {
+    "serverName": "my-server"
+  }
+  ```
+
+---
+
+### Xóa máy chủ khỏi nhóm
+
+Xóa một máy chủ khỏi nhóm.
+
+- **Endpoint**: `/api/groups/:id/servers/:serverName`
+- **Method**: `DELETE`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+  - `:serverName` (string, bắt buộc): Tên của máy chủ cần xóa.
+
+---
+
+### Cập nhật hàng loạt máy chủ trong nhóm
+
+Thay thế toàn bộ máy chủ trong một nhóm bằng một danh sách mới. Danh sách có thể là các chuỗi đơn giản hoặc các đối tượng cấu hình chi tiết.
+
+- **Endpoint**: `/api/groups/:id/servers/batch`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+- **Body**:
+  - `servers` (array, bắt buộc): Một mảng tên máy chủ (chuỗi) hoặc các đối tượng cấu hình máy chủ.
+- **Request ví dụ (Đơn giản)**:
+  ```json
+  {
+    "servers": ["server1", "server2"]
+  }
+  ```
+- **Request ví dụ (Chi tiết)**:
+  ```json
+  {
+    "servers": [
+      {
+        "name": "server1",
+        "tools": "all",
+        "prompts": "all",
+        "resources": "all"
+      },
+      {
+        "name": "server2",
+        "tools": ["toolA", "toolB"],
+        "prompts": ["draft_prompt"],
+        "resources": ["resource://docs/guide"]
+      }
+    ]
+  }
+  ```
+
+Mỗi đối tượng máy chủ chi tiết chấp nhận các bộ chọn capability tùy chọn sau:
+
+- `preserveToolNames`: một boolean (mặc định `false`). Hiển thị tên công cụ upstream mà không có tiền tố máy chủ trên các route của nhóm và Smart Routing. Tên phải là duy nhất trong nhóm; prompt và tài nguyên không thay đổi. Xem [Giữ nguyên tên công cụ gốc](/vi/features/group-management#giữ-nguyên-tên-công-cụ-gốc).
+- `tools`: `"all"` hoặc một mảng tên công cụ.
+- `prompts`: `"all"` hoặc một mảng tên prompt.
+- `resources`: `"all"` hoặc một mảng URI tài nguyên.
+- `pinnedTools`: một mảng tên công cụ thuần được liệt kê cạnh các meta-tool trên endpoint `$smart/{group}` của nhóm (xem [Pinned Tools](/vi/features/smart-routing#công-cụ-được-ghim-pinned-tools)). Chỉ những pin cũng được chọn trong `tools` mới có hiệu lực.
+
+---
+
+### Lấy cấu hình máy chủ trong nhóm
+
+Lấy cấu hình chi tiết của tất cả máy chủ trong một nhóm, gồm các công cụ, prompt và tài nguyên nào đang được bật.
+
+- **Endpoint**: `/api/groups/:id/server-configs`
+- **Method**: `GET`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+- **Response thành công**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "name": "server1",
+        "tools": "all",
+        "prompts": "all",
+        "resources": "all"
+      },
+      {
+        "name": "server2",
+        "tools": ["toolA", "toolB"],
+        "prompts": ["draft_prompt"],
+        "resources": ["resource://docs/guide"]
+      }
+    ]
+  }
+  ```
+
+---
+
+### Cập nhật công cụ của máy chủ trong nhóm
+
+Cập nhật lựa chọn công cụ của một máy chủ cụ thể trong nhóm.
+
+- **Endpoint**: `/api/groups/:id/server-configs/:serverName/tools`
+- **Method**: `PUT`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+  - `:serverName` (string, bắt buộc): Tên của máy chủ cần cập nhật.
+- **Body**:
+  - `tools` (string hoặc mảng chuỗi, bắt buộc): Hoặc là chuỗi `"all"` để bật tất cả công cụ, hoặc là một mảng tên công cụ để bật riêng các công cụ đó. Các pin (`pinnedTools`) của những công cụ bị loại khỏi mảng sẽ bị xóa.
+- **Request ví dụ**:
+  ```json
+  {
+    "tools": ["toolA", "toolC"]
+  }
+  ```
+
+## Các trường quyền hiển thị
+
+`POST /api/groups`, các mục trong `POST /api/groups/batch` và `PUT /api/groups/:id` chấp nhận `visibility` (`private | group | public`) và `sharedWithUsers` (một mảng tên người dùng không rỗng). Nhóm mới mặc định là `private`; các trường bị bỏ qua khi cập nhật sẽ giữ nguyên. `shared` và `null` không phải giá trị visibility hợp lệ. Danh sách người dùng được chia sẻ rỗng chỉ cho phép chủ sở hữu và quản trị viên.
+
+`GET /api/groups/:id/share-candidates` trả về một mảng tên người dùng đã sắp xếp, không gồm chủ sở hữu, và yêu cầu quyền chủ sở hữu/quản trị viên. Việc chia sẻ cấp quyền khám phá/sử dụng, không cấp quyền quản lý. Mọi response đọc nhóm đều lọc bỏ các máy chủ lồng bên trong mà người dùng không truy cập được; các lần sửa thay thế máy chủ giữ nguyên các mục không truy cập được hiện có. Xem [Quản lý nhóm](/vi/features/group-management) để biết về khả năng tương thích kiểu cũ và hành vi nâng cấp cơ sở dữ liệu.

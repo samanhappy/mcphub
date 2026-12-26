@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ApiResponse, BearerKey } from '@/types';
 import { apiPost } from '@/utils/fetchInterceptor';
 import { copyText } from '@/utils/clipboard';
+import { Select } from '@/components/ui/Select';
 import {
   BEARER_KEY_MAX_EXPIRES_IN_DAYS,
   BEARER_KEY_MIN_EXPIRES_IN_DAYS,
@@ -92,19 +93,20 @@ export default function ResetBearerKeyDialog({ keyData, onClose, onReset }: Prop
                 >
                   {t('settings.bearerKeyExpiration')}
                 </label>
-                <select
+                <Select
                   id="reset-key-expiry-mode"
-                  className="hub-input w-full"
+                  className="w-full"
                   value={expiryMode}
-                  onChange={(e) => setExpiryMode(e.target.value as ResetExpiryMode)}
+                  onChange={(nextValue) => setExpiryMode(nextValue as ResetExpiryMode)}
                   disabled={busy}
-                >
-                  <option value="keep">{t('settings.bearerKeyExpirationKeep')}</option>
-                  <option value="set">{t('settings.bearerKeyExpirationSet')}</option>
-                  {keyData.expiresAt && (
-                    <option value="clear">{t('settings.bearerKeyExpirationClear')}</option>
-                  )}
-                </select>
+                  options={[
+                    { value: 'keep', label: t('settings.bearerKeyExpirationKeep') },
+                    { value: 'set', label: t('settings.bearerKeyExpirationSet') },
+                    ...(keyData.expiresAt
+                      ? [{ value: 'clear', label: t('settings.bearerKeyExpirationClear') }]
+                      : []),
+                  ]}
+                />
               </div>
               {expiryMode === 'set' && (
                 <div className="w-32">

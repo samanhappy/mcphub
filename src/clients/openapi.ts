@@ -23,6 +23,13 @@ import { getUserDao } from '../dao/index.js';
 import { sanitizeStringForLogging, createSafeJSON } from '../utils/serialization.js';
 import { fromOpenApiSchema } from '../utils/openApiSchema.js';
 import {
+  applySecurityToClient,
+  fetchOAuth2ClientCredentialsToken,
+  hasValidOAuth2Token,
+  setAuthorizationHeader,
+  type OAuth2SecurityConfig,
+} from '../utils/httpSecurity.js';
+import {
   buildMultipartParts,
   encodeFormUrlEncoded,
   makeMultipartBodySchemaModelFriendly,
@@ -30,6 +37,7 @@ import {
   serializeMultipartBody,
   type RequestBodyContentSelection,
 } from '../utils/openApiRequestBody.js';
+import { decodeOpenApiResponse, formatOpenApiErrorData } from '../utils/openApiResponse.js';
 
 export interface OpenAPIToolInfo {
   name: string;
@@ -41,9 +49,11 @@ export interface OpenAPIToolInfo {
   parameters?: OpenAPIV3.ParameterObject[];
   requestBody?: OpenAPIV3.RequestBodyObject;
   responses?: OpenAPIV3.ResponsesObject;
+  // Set when the operation or its path declares servers of its own.
+  baseUrl?: string;
 }
 
-type OpenAPIOAuth2Config = NonNullable<OpenAPISecurityConfig['oauth2']>;
+type OpenAPIOAuth2Config = OAuth2SecurityConfig;
 
 // Result of mapping one declared OpenAPI security scheme onto MCPHub's model
 // (#1077). `ok: false` carries a human reason so the form can explain why the
@@ -76,6 +86,14 @@ function encodePathParameterValue(value: unknown): string {
   return encodeURIComponent(String(value));
 }
 
+// Separators of the query styles that can join an array into one value. Pipes and
+// spaces have to be percent-encoded in a URL, commas do not.
+const QUERY_ARRAY_SEPARATORS: Record<string, string> = {
+  form: ',',
+  spaceDelimited: '%20',
+  pipeDelimited: '%7C',
+};
+
 // Path Item parameters apply to every operation under that path; an operation
 // parameter with the same name and location overrides the path-level one.
 function mergeOperationParameters(
@@ -90,39 +108,6 @@ function mergeOperationParameters(
     merged.set(`${param.in}:${param.name}`, param);
   }
   return [...merged.values()];
-}
-
-function isPrintableAscii(value: string): boolean {
-  return /^[\x20-\x7E]*$/.test(value);
-}
-
-// Strict base64 check: the alphabet plus canonical padding must round-trip
-// through decode → encode unchanged. Buffer.from alone is too lenient (it
-// silently drops invalid characters), which would misread raw secrets as
-// encoded ones.
-function tryDecodeBase64Utf8(value: string): string | null {
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value)) {
-    return null;
-  }
-  const decoded = Buffer.from(value, 'base64').toString('utf8');
-  const stripPadding = (input: string) => input.replace(/=+$/, '');
-  return stripPadding(Buffer.from(decoded, 'utf8').toString('base64')) === stripPadding(value)
-    ? decoded
-    : null;
-}
-
-// HTTP Basic transmits base64("user:password"), but users reasonably enter the
-// raw `user:pass` pair into the credentials field (#1079). Encode such values
-// automatically; keep a value only when it decodes to printable
-// `user:pass`-shaped text (contains ':'), the conservative test for a
-// credential that was pre-encoded upstream. Anything ambiguous (e.g. a token
-// without a colon) is treated as raw and encoded.
-function toBasicAuthCredentials(credentials: string): string {
-  const decoded = tryDecodeBase64Utf8(credentials);
-  if (decoded !== null && isPrintableAscii(decoded) && decoded.includes(':')) {
-    return credentials;
-  }
-  return Buffer.from(credentials, 'utf8').toString('base64');
 }
 
 export class OpenAPIClient {
@@ -225,74 +210,17 @@ export class OpenAPIClient {
     }
   }
 
-  // Apply one OpenAPISecurityConfig onto a specific axios instance: default
-  // headers for header-based credentials, a request interceptor for query
-  // params, and a returned static cookie for the caller to manage (cookies
-  // cannot live in axios defaults). Both `security` and `specSecurity` (#1079)
-  // go through here so the two credential slots behave identically.
+  // Both `security` and `specSecurity` (#1079) go through the shared helper so
+  // the two credential slots behave identically to other HTTP-backed clients.
   private applySecurityToClient(
     client: AxiosInstance,
     securityConfig?: OpenAPISecurityConfig,
   ): { staticCookieHeader?: string } {
-    if (!securityConfig || securityConfig.type === 'none') {
-      return {};
-    }
-
-    switch (securityConfig.type) {
-      case 'apiKey': {
-        if (securityConfig.apiKey) {
-          const { name, in: location, value } = securityConfig.apiKey;
-          // An empty/absent value means the credential has not been supplied
-          // yet ("needs credentials"); skip injection rather than sending a
-          // broken empty header/param/cookie (#1077).
-          if (location === 'header' && value) {
-            client.defaults.headers.common[name] = value;
-          } else if (location === 'query' && value) {
-            client.interceptors.request.use((config: any) => {
-              config.params = { ...config.params, [name]: value };
-              return config;
-            });
-          } else if (location === 'cookie' && value) {
-            return { staticCookieHeader: `${name}=${value}` };
-          }
-        }
-        return {};
-      }
-
-      case 'http': {
-        if (securityConfig.http) {
-          const { scheme, credentials } = securityConfig.http;
-          if (scheme === 'bearer' && credentials) {
-            client.defaults.headers.common['Authorization'] = `Bearer ${credentials}`;
-          } else if (scheme === 'basic' && credentials) {
-            // Accept the raw `user:pass` form and pre-encoded base64 alike (#1079).
-            const trimmed = credentials.trim();
-            if (trimmed) {
-              client.defaults.headers.common['Authorization'] =
-                `Basic ${toBasicAuthCredentials(trimmed)}`;
-            }
-          }
-        }
-        return {};
-      }
-
-      case 'oauth2':
-        this.setAuthorizationHeader(client, securityConfig.oauth2?.token);
-        return {};
-
-      case 'openIdConnect':
-        this.setAuthorizationHeader(client, securityConfig.openIdConnect?.token);
-        return {};
-    }
+    return applySecurityToClient(client, securityConfig);
   }
 
   private setAuthorizationHeader(client: AxiosInstance, token?: string): void {
-    if (token) {
-      client.defaults.headers.common['Authorization'] = 'Bearer ' + token;
-      return;
-    }
-
-    delete client.defaults.headers.common['Authorization'];
+    setAuthorizationHeader(client, token);
   }
 
   private getOAuth2Config(): OpenAPIOAuth2Config | undefined {
@@ -323,15 +251,7 @@ export class OpenAPIClient {
   }
 
   private hasValidOAuth2Token(oauth2: OpenAPIOAuth2Config): boolean {
-    if (!oauth2.token) {
-      return false;
-    }
-
-    if (typeof oauth2.expiresAt !== 'number') {
-      return true;
-    }
-
-    return oauth2.expiresAt > Date.now() + 30_000;
+    return hasValidOAuth2Token(oauth2);
   }
 
   private async updateOAuth2TokenState(token: string, expiresAt?: number): Promise<void> {
@@ -357,57 +277,14 @@ export class OpenAPIClient {
   }
 
   private async fetchOAuth2ClientCredentialsToken(oauth2: OpenAPIOAuth2Config): Promise<string> {
-    if (!oauth2.tokenUrl || !oauth2.clientId) {
-      throw new Error('OAuth2 client credentials require both tokenUrl and clientId');
-    }
-
-    const body = new URLSearchParams({
-      grant_type: 'client_credentials',
-      client_id: oauth2.clientId,
-    });
-
-    if (oauth2.clientSecret) {
-      body.set('client_secret', oauth2.clientSecret);
-    }
-
-    if (Array.isArray(oauth2.scopes) && oauth2.scopes.length > 0) {
-      body.set('scope', oauth2.scopes.join(' '));
-    }
-
-    // Validate OAuth token endpoints with the same owner-scoped SSRF policy as
-    // specification and tool requests. This is especially important for the
-    // unsaved preview endpoint, which accepts the complete OpenAPI config.
-    const safeTokenUrl = await assertSafeUrl(oauth2.tokenUrl, {
+    const { token, expiresAt } = await fetchOAuth2ClientCredentialsToken({
+      oauth2,
+      httpClient: this.httpClient,
       allowInternal: this.allowInternalNetworks,
     });
 
-    const response = await this.httpClient.request({
-      ...ssrfConnectionOptions(this.allowInternalNetworks),
-      method: 'post',
-      url: safeTokenUrl,
-      baseURL: undefined,
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      data: body.toString(),
-    });
-
-    const tokenResponse = response.data as {
-      access_token?: string;
-      expires_in?: number;
-    };
-
-    if (!tokenResponse?.access_token) {
-      throw new Error('OAuth2 token endpoint did not return an access_token');
-    }
-
-    const expiresAt =
-      typeof tokenResponse.expires_in === 'number' && tokenResponse.expires_in > 0
-        ? Date.now() + tokenResponse.expires_in * 1000
-        : undefined;
-
-    await this.updateOAuth2TokenState(tokenResponse.access_token, expiresAt);
-    return tokenResponse.access_token;
+    await this.updateOAuth2TokenState(token, expiresAt);
+    return token;
   }
 
   private async ensureOAuth2AccessToken(): Promise<string | undefined> {
@@ -614,12 +491,17 @@ export class OpenAPIClient {
   }
 
   private updateBaseUrlFromServers(): void {
-    if (!this.spec?.servers || this.spec.servers.length === 0) {
-      return;
+    this.baseUrl = this.resolveServerUrl(this.spec?.servers) ?? this.baseUrl;
+  }
+
+  // Resolves the first of the declared servers, or undefined when there is none
+  // or its URL is relative and the spec has no source URL to resolve it against.
+  private resolveServerUrl(servers?: OpenAPIV3.ServerObject[]): string | undefined {
+    const server = servers?.[0];
+    if (!server) {
+      return undefined;
     }
 
-    // Get the first server's URL
-    const server = this.spec.servers[0];
     let serverUrl = server.url;
 
     // OpenAPI server URLs may contain {variable} templates that must be
@@ -640,18 +522,19 @@ export class OpenAPIClient {
       // Relative path, use protocol and host from original spec URL
       if (this.config.openapi?.url) {
         const originalUrl = new URL(this.config.openapi.url);
-        this.baseUrl = `${originalUrl.protocol}//${originalUrl.host}${serverUrl}`;
+        return `${originalUrl.protocol}//${originalUrl.host}${serverUrl}`;
       }
     } else if (serverUrl.startsWith('http://') || serverUrl.startsWith('https://')) {
       // Absolute path
-      this.baseUrl = serverUrl;
+      return serverUrl;
     } else {
       // Relative path but doesn't start with /, might be relative to current path
       if (this.config.openapi?.url) {
         const originalUrl = new URL(this.config.openapi.url);
-        this.baseUrl = `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
+        return `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
       }
     }
+    return undefined;
   }
 
   private extractTools(): void {
@@ -720,7 +603,7 @@ export class OpenAPIClient {
         // operations visibly in the description instead (#1078).
         if (declaredRequestBody && !requestBodySelection) {
           const declaredTypes = Object.keys(declaredRequestBody.content ?? {}).join(', ');
-          description += ` [Unsupported request body content type(s): ${declaredTypes} — only application/json, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.]`;
+          description += ` [Unsupported request body content type(s): ${declaredTypes} — only application/json, +json types, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.]`;
         }
 
         const tool: OpenAPIToolInfo = {
@@ -742,6 +625,10 @@ export class OpenAPIClient {
           parameters: operation.parameters as OpenAPIV3.ParameterObject[],
           requestBody: operation.requestBody as OpenAPIV3.RequestBodyObject,
           responses: operation.responses,
+          // Servers of an operation, or else of its path, replace the document's.
+          baseUrl: this.resolveServerUrl(
+            operation.servers?.length ? operation.servers : pathItem.servers,
+          ),
         };
 
         this.tools.push(tool);
@@ -898,43 +785,46 @@ export class OpenAPIClient {
 
       // Build query parameters
       const queryParams: Record<string, unknown> = {};
-      const serializedArrayQueryParams = new URLSearchParams();
+      const arrayQueryParts: string[] = [];
       const queryParamDefs = tool.parameters?.filter((p) => p.in === 'query') || [];
 
       for (const param of queryParamDefs) {
         const value = args[param.name];
-        if (value !== undefined) {
-          // OpenAPI query parameters default to style=form and explode=true.
-          // Axios serializes arrays as `name[]=value`, which differs from the
-          // OpenAPI default of repeated `name=value` pairs. Keep non-form
-          // styles with Axios so this focused fix does not alter their current
-          // behavior.
-          if (
-            Array.isArray(value) &&
-            (param.style === undefined || param.style === 'form') &&
-            param.explode !== false
-          ) {
-            for (const item of value) {
-              if (item !== undefined) {
-                serializedArrayQueryParams.append(param.name, String(item));
-              }
-            }
-          } else {
-            queryParams[param.name] = value;
-          }
+        if (value === undefined) continue;
+        const style = param.style ?? 'form';
+        const separator = QUERY_ARRAY_SEPARATORS[style];
+        if (!Array.isArray(value) || !separator) {
+          queryParams[param.name] = value;
+          continue;
+        }
+
+        const items = value.filter((item) => item !== undefined);
+        if (!items.length) continue;
+        // OpenAPI defaults to explode only for form-style parameters.
+        if (!(param.explode ?? style === 'form')) {
+          // Encode each item before joining so only separator commas stay literal.
+          const joined = items.map((item) => encodeURIComponent(String(item))).join(separator);
+          arrayQueryParts.push(`${encodeURIComponent(param.name)}=${joined}`);
+        } else {
+          // Exploded arrays repeat the name in every style.
+          const repeated = new URLSearchParams();
+          for (const item of items) repeated.append(param.name, String(item));
+          arrayQueryParts.push(repeated.toString());
         }
       }
 
-      const serializedArrayQuery = serializedArrayQueryParams.toString();
-      if (serializedArrayQuery) {
-        url += `${url.includes('?') ? '&' : '?'}${serializedArrayQuery}`;
+      if (arrayQueryParts.length) {
+        url += `${url.includes('?') ? '&' : '?'}${arrayQueryParts.join('&')}`;
       }
 
-      // Prepare request configuration
+      // Prepare request configuration. Always request raw bytes (`arraybuffer`)
+      // so binary HTTP responses (PDF, images, octet-stream, etc.) are never
+      // silently decoded as UTF-8 and corrupted with U+FFFD (#1877).
       const requestConfig: AxiosRequestConfig = {
         method: tool.method as any,
         url,
         params: queryParams,
+        responseType: 'arraybuffer',
       };
 
       // Add request body if applicable. Key off the operation's own spec rather
@@ -950,13 +840,14 @@ export class OpenAPIClient {
         if (!selection) {
           const declaredTypes = Object.keys(tool.requestBody.content ?? {}).join(', ');
           throw new Error(
-            `Tool '${toolName}' declares a request body with unsupported content type(s): ${declaredTypes}. Only application/json, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.`,
+            `Tool '${toolName}' declares a request body with unsupported content type(s): ${declaredTypes}. Only application/json, +json types, application/x-www-form-urlencoded and multipart/form-data can be sent by MCPHub.`,
           );
         }
 
         switch (selection.contentType) {
           case 'application/json':
             requestConfig.data = args.body;
+            requestBodyContentType = selection.jsonContentType;
             break;
           case 'application/x-www-form-urlencoded':
             requestConfig.data = encodeFormUrlEncoded(args.body);
@@ -998,8 +889,8 @@ export class OpenAPIClient {
         }
       }
 
-      // Form and multipart bodies override the client-wide JSON Content-Type
-      // default for this request only (#1078).
+      // Form, multipart and +json bodies override the client-wide JSON
+      // Content-Type default for this request only (#1078).
       if (requestBodyContentType) {
         allHeaders['Content-Type'] = requestBodyContentType;
       }
@@ -1022,7 +913,7 @@ export class OpenAPIClient {
         // 'http://host/api' resolves to '/ping'), 404-ing every tool call
         // (#1098). Absolute URLs bypass the join and resolve as-is.
         let joinedPath = String(requestConfig.url ?? '/');
-        let resolveBase = this.baseUrl || undefined;
+        let resolveBase = tool.baseUrl ?? (this.baseUrl || undefined);
         if (resolveBase && !/^https?:\/\//i.test(joinedPath)) {
           const parsedBase = new URL(resolveBase);
           const basePath = parsedBase.pathname.replace(/\/+$/, '');
@@ -1085,7 +976,7 @@ export class OpenAPIClient {
         this.captureResponseCookies(response, resolvedTarget.href, sessionId);
       }
 
-      return response.data;
+      return decodeOpenApiResponse(response, tool, resolvedTarget);
     } catch (error) {
       if (axios.isAxiosError(error)) {
         // Capture Set-Cookie from non-2xx responses too. With maxRedirects: 0,
@@ -1126,20 +1017,10 @@ export class OpenAPIClient {
 
         const status = error.response?.status ?? 'unknown';
         const statusText = error.response?.statusText ?? 'Unknown Error';
-        const responseData = error.response?.data;
-        let responseDetails = '';
-
-        if (responseData !== undefined && responseData !== null && responseData !== '') {
-          if (typeof responseData === 'string') {
-            responseDetails = responseData;
-          } else {
-            try {
-              responseDetails = JSON.stringify(responseData);
-            } catch {
-              responseDetails = String(responseData);
-            }
-          }
-        }
+        let responseDetails = formatOpenApiErrorData(
+          error.response?.data,
+          error.response?.headers,
+        );
 
         responseDetails = sanitizeStringForLogging(responseDetails);
         throw new Error(

@@ -5,6 +5,7 @@ import {
   type EmbeddingSyncExecutor,
 } from '../../src/services/embeddingSyncScheduler.js';
 import { logger } from '../../src/utils/logger.js';
+import { getServerLogContext, withServerLogContext } from '../../src/utils/serverLogContext.js';
 
 const makeTool = (name: string, description = `${name} description`): Tool => ({
   name,
@@ -555,5 +556,30 @@ describe('EmbeddingSyncScheduler', () => {
     expect(await r2Outcome).toBe('rejected:resync provider failure');
     expect(mocks.syncAllServerTools).toHaveBeenCalledTimes(1);
     await scheduler.waitForIdle();
+  });
+  it('runs each job for its own server, not for the caller that scheduled the drain', async () => {
+    const mocks = createMockExecutor();
+    const scheduler = new EmbeddingSyncScheduler(mocks.executor);
+    const contexts: Array<[string, string | undefined]> = [];
+    mocks.saveServerTools.mockImplementation(async (serverName) => {
+      contexts.push([serverName, getServerLogContext()]);
+    });
+    mocks.syncAllServerTools.mockImplementation(async () => {
+      contexts.push(['full-resync', getServerLogContext()]);
+    });
+
+    await withServerLogContext('alpha', () =>
+      Promise.all([
+        scheduler.enqueueServerSync('alpha', [makeTool('a')]),
+        scheduler.enqueueServerSync('beta', [makeTool('b')]),
+        scheduler.requestFullResync('test'),
+      ]),
+    );
+
+    expect(contexts).toEqual([
+      ['alpha', 'alpha'],
+      ['beta', 'beta'],
+      ['full-resync', undefined],
+    ]);
   });
 });

@@ -2,12 +2,29 @@ import { normalizeServerConfigForPersistence } from '../../src/utils/serverConfi
 import { ServerConfig, ServerInfo } from '../../src/types/index.js';
 import { hasConnectionRelevantChange } from '../../src/utils/connectionRelevantConfig.js';
 import {
+  applyStoredMetadataDocumentMarker,
+  normalizeToolConfig,
   readStoredServerTags,
+  readStoredToolTags,
+  readStoredToolsTags,
   readStoredMetadataUrl,
 } from '../../src/utils/serverConfigPersistence.js';
 import { logger } from '../../src/utils/logger.js';
 
 describe('normalizeServerConfigForPersistence', () => {
+  it.each([undefined, false, true])(
+    'preserves proxySkills=%s only for Streamable HTTP',
+    (proxySkills) => {
+      const config = { url: 'https://example.com/mcp', proxySkills };
+      expect(
+        normalizeServerConfigForPersistence({ ...config, type: 'streamable-http' }).proxySkills,
+      ).toBe(proxySkills);
+      expect(
+        normalizeServerConfigForPersistence({ ...config, type: 'sse' }).proxySkills,
+      ).toBeUndefined();
+    },
+  );
+
   it('preserves opt-in authorization parameters', () => {
     const authorizationParams = { access_type: 'offline', prompt: 'consent' };
     expect(
@@ -71,6 +88,22 @@ describe('normalizeServerConfigForPersistence', () => {
     expect(normalized).toMatchObject({
       type: 'streamable-http',
       url: 'https://example.com/mcp',
+      enableKeepAlive: true,
+      keepAliveInterval: 60000,
+    });
+  });
+
+  it('falls back to the default keep-alive interval when the stored value is not positive', () => {
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enableKeepAlive: true,
+      keepAliveInterval: -1,
+    });
+
+    expect(normalized).toMatchObject({
+      type: 'sse',
+      url: 'https://example.com/sse',
       enableKeepAlive: true,
       keepAliveInterval: 60000,
     });
@@ -317,6 +350,88 @@ describe('normalizeServerConfigForPersistence', () => {
     expect(normalized.openapi?.specSecurity).toEqual(specSecurity);
   });
 
+  it('normalizes graphql payloads, keeps the endpoint url and drops transport-only fields', () => {
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'graphql',
+      url: ' https://api.example.com/graphql ',
+      command: 'npx',
+      args: ['-y'],
+      env: { API_KEY: 'value' },
+      passthroughHeaders: ['Authorization'],
+      openapi: { url: 'https://example.com/openapi.json' },
+      enableKeepAlive: true,
+      keepAliveInterval: 15000,
+      graphql: {
+        schema: '  type Query { ok: Boolean }  ',
+        root: ' /srv/graphql ',
+        schemaPath: '   ',
+        passthroughHeaders: [' X-Trace-Id ', ''],
+        operations: [
+          {
+            document: ' query Find { ok } ',
+            description: '  ',
+          },
+          { path: ' ops/find.graphql ' },
+          { document: '  ', path: '  ' },
+        ],
+      },
+    });
+
+    expect(normalized.type).toBe('graphql');
+    // The endpoint lives in `url` for graphql, unlike openapi where it is the
+    // spec document and is cleared.
+    expect(normalized.url).toBe('https://api.example.com/graphql');
+    expect(normalized).toHaveProperty('command', undefined);
+    expect(normalized).toHaveProperty('args', undefined);
+    expect(normalized).toHaveProperty('env', undefined);
+    expect(normalized).toHaveProperty('passthroughHeaders', undefined);
+    expect(normalized).toHaveProperty('openapi', undefined);
+    expect(normalized).toHaveProperty('enableKeepAlive', undefined);
+    expect(normalized).toHaveProperty('keepAliveInterval', undefined);
+    expect(normalized.graphql).toEqual({
+      schema: 'type Query { ok: Boolean }',
+      root: '/srv/graphql',
+      passthroughHeaders: ['X-Trace-Id'],
+      operations: [{ document: 'query Find { ok }' }, { path: 'ops/find.graphql' }],
+    });
+  });
+
+  it('infers the graphql type from a graphql block', () => {
+    expect(
+      normalizeServerConfigForPersistence({
+        url: 'https://api.example.com/graphql',
+        graphql: { schema: 'type Query { ok: Boolean }' },
+      }).type,
+    ).toBe('graphql');
+  });
+
+  it('rejects personal OAuth on a graphql server', () => {
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'graphql',
+        url: 'https://api.example.com/graphql',
+        graphql: { schema: 'type Query { ok: Boolean }' },
+        oauth: { identityMode: 'personal', clientId: 'api-client' },
+      }),
+    ).toThrow(/Personal OAuth requires an HTTP MCP or OpenAPI server/);
+  });
+
+  it('treats a graphql edit as connection-relevant', () => {
+    const existing = {
+      name: 'gql',
+      type: 'graphql' as const,
+      url: 'https://api.example.com/graphql',
+      graphql: { schema: 'type Query { ok: Boolean }', operations: [{ document: 'query A { ok }' }] },
+    };
+    const next: ServerConfig = {
+      ...existing,
+      graphql: { schema: 'type Query { ok: Boolean }', operations: [{ document: 'query B { ok }' }] },
+    };
+
+    expect(hasConnectionRelevantChange(existing, next)).toBe(true);
+    expect(hasConnectionRelevantChange(existing, { ...existing, description: 'docs' })).toBe(false);
+  });
+
   it('preserves oauth redirectUri and revocationEndpoint through normalization', () => {
     // These two fields are consumed downstream (redirectUri -> preferred redirect URI
     // for DCR/authorization URLs; revocationEndpoint -> token revocation on disconnect)
@@ -352,6 +467,25 @@ describe('normalizeServerConfigForPersistence', () => {
       revocationEndpoint: 'https://example.com/revoke',
       dynamicRegistration: { enabled: true, issuer: 'https://auth.example.com' },
     });
+  });
+
+  it('never takes the metadata-document marker from an incoming payload', () => {
+    // The marker is runtime state about MCPHub's own client, not a declaration:
+    // only applyStoredMetadataDocumentMarker may put it back, from what is stored.
+    const normalized = normalizeServerConfigForPersistence({
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      oauth: {
+        clientId: 'https://attacker.example.com/oauth/client-metadata.json',
+        clientIdIsMetadataDocument: true,
+      },
+    });
+
+    expect(normalized.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+    expect(normalized.oauth).toHaveProperty(
+      'clientId',
+      'https://attacker.example.com/oauth/client-metadata.json',
+    );
   });
 
   it('does not fabricate redirectUri or revocationEndpoint when oauth lacks them', () => {
@@ -740,5 +874,172 @@ describe('readStoredMetadataUrl (#1495)', () => {
     expect(warn).toHaveBeenCalledTimes(2);
     expect(warn.mock.calls[0][0]).toContain('"hand-edited"');
     expect(warn.mock.calls[0][0]).toContain('repositoryUrl');
+  });
+});
+
+describe('applyStoredMetadataDocumentMarker', () => {
+  const documentUrl = 'https://hub.example.com/oauth/client-metadata.json';
+  const stored = {
+    type: 'streamable-http' as const,
+    url: 'https://example.com/mcp',
+    oauth: { clientId: documentUrl, clientIdIsMetadataDocument: true },
+  };
+  // What the dashboard's payload builder emits: oauth rebuilt from its own
+  // whitelist, which re-emits clientId and knows nothing about the marker.
+  const dashboardSave = (oauth: Record<string, unknown>): ServerConfig => ({
+    type: 'streamable-http',
+    url: 'https://example.com/mcp',
+    oauth,
+  });
+
+  it('keeps the marker while the stored client ID is unchanged', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({ clientId: documentUrl }),
+      stored,
+    );
+
+    expect(saved.oauth?.clientIdIsMetadataDocument).toBe(true);
+  });
+
+  it('drops the marker once an operator changes the client ID', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({ clientId: 'https://operator.example.com/oauth/client-metadata.json' }),
+      stored,
+    );
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
+  it('drops the marker when the stored client was not published by this hub', () => {
+    const saved = applyStoredMetadataDocumentMarker(dashboardSave({ clientId: documentUrl }), {
+      ...stored,
+      oauth: { clientId: documentUrl },
+    });
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
+  it('does not let a payload assert the marker for a client the hub did not publish', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({
+        clientId: 'https://operator.example.com/oauth/client-metadata.json',
+        clientIdIsMetadataDocument: true,
+      }),
+      stored,
+    );
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+
+  it('leaves a config that no longer carries oauth alone', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      { type: 'streamable-http', url: 'https://example.com/mcp' },
+      stored,
+    );
+
+    expect(saved.oauth).toBeUndefined();
+  });
+
+  it('has nothing to carry over for a newly created server', () => {
+    const saved = applyStoredMetadataDocumentMarker(
+      dashboardSave({ clientId: documentUrl, clientIdIsMetadataDocument: true }),
+      undefined,
+    );
+
+    expect(saved.oauth).not.toHaveProperty('clientIdIsMetadataDocument');
+  });
+});
+
+describe('tool-level tags persistence and tolerant reads', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('normalizes and deduplicates tool tags and drops empty arrays in normalizeToolConfig', () => {
+    expect(
+      normalizeToolConfig('query', {
+        enabled: true,
+        tags: ['  ReadOnly ', 'finance', 'readonly', '  bill   pay '],
+      }),
+    ).toEqual({
+      enabled: true,
+      tags: ['ReadOnly', 'finance', 'bill pay'],
+    });
+
+    expect(normalizeToolConfig('query', { enabled: true, tags: ['   ', ''] })).toEqual({
+      enabled: true,
+    });
+
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'stdio',
+        command: 'node',
+        args: ['srv.js'],
+        tools: {
+          query: { enabled: true, tags: [' Sales ', 'sales'] },
+        },
+      }).tools,
+    ).toEqual({
+      query: { enabled: true, tags: ['Sales'] },
+    });
+  });
+
+  it('rejects non-array, non-string, and over-limit tool tags', () => {
+    expect(() =>
+      normalizeToolConfig('query', { enabled: true, tags: 'readonly' }),
+    ).toThrow(/array of strings/);
+    expect(() =>
+      normalizeToolConfig('query', { enabled: true, tags: [123] }),
+    ).toThrow(/array of strings/);
+    expect(() =>
+      normalizeToolConfig('query', { enabled: true, tags: ['a'.repeat(65)] }),
+    ).toThrow(/at most 64 characters/);
+  });
+
+  it('sanitizes malformed stored tool tags with a deduplicated warning while keeping sibling fields', () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(readStoredToolTags('erp', 'query', ['valid', 42, 'a'.repeat(65)])).toEqual(['valid']);
+    expect(readStoredToolTags('erp', 'query', ['valid', 42, 'a'.repeat(65)])).toEqual(['valid']);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    expect(
+      readStoredToolsTags('erp', {
+        query: { enabled: false, description: 'Query', tags: ['  ops ', 'a'.repeat(70) as any] },
+        emptyTags: { enabled: true, tags: ['   '] },
+      }),
+    ).toEqual({
+      query: { enabled: false, description: 'Query', tags: ['ops'] },
+      emptyTags: { enabled: true },
+    });
+
+    expect(readStoredToolsTags('erp', null)).toBeUndefined();
+  });
+
+  it('persists oauth.enabled=false while omitting default enabled=true and shared label (#1971)', () => {
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'http://tdarr.example.com:8265/api/v2/mcp',
+        headers: { 'x-api-key': 'secret' },
+        oauth: { enabled: false, identityMode: 'shared' },
+      }).oauth,
+    ).toEqual({ enabled: false });
+
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { enabled: true },
+      }).oauth,
+    ).toBeUndefined();
+
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'streamable-http',
+        url: 'https://example.com/mcp',
+        oauth: { enabled: 'no' as any },
+      }),
+    ).toThrow('oauth.enabled must be a boolean');
   });
 });

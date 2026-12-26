@@ -1,3 +1,5 @@
+import type { ElicitationTarget } from './elicitationService.js';
+import type { StatelessForm } from './statelessElicitationService.js';
 import type { Server, ServerContext, RequestOptions } from '@modelcontextprotocol/server';
 import type { Client } from '../clients/mcpSdkClient.js';
 import type {
@@ -25,6 +27,10 @@ import {
 } from '../utils/mcpRouteNames.js';
 import { projectGroupToolName, assertValidGroupToolNames } from '../utils/groupToolNames.js';
 import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import {
+  formatOpenApiToolResult,
+  summarizeOpenApiResultForAudit,
+} from '../utils/openApiResponse.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { isRequestScopedTarget, requiresRequestCredentials } from './requestScopedRuntime.js';
@@ -37,6 +43,7 @@ import {
 import { ToolUnavailableError } from '../utils/toolUnavailableError.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
+import { attributeToolCallLogs, withToolCallLogContext } from '../utils/serverLogContext.js';
 import {
   assertToolCallArgumentsSafe,
   isToolCallGuardEnabled,
@@ -60,6 +67,7 @@ import {
   handleDescribeToolRequest,
   isSmartRoutingGroup,
 } from './smartRoutingService.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { containsStagingRef } from './fileStaging/dispatch.js';
 import { isReservedStagingName } from './fileStaging/tools.js';
 import { isStdioServer } from './mcpConnectionLifecycle.js';
@@ -95,11 +103,16 @@ interface ToolRoutingDependencies {
   classifyUnavailableReason(name: string): string;
   beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
   ensureServerReady(info: ServerInfo): Promise<void>;
-  acquireClientState(info: ServerInfo, openAiSession?: unknown): { id: string; release(): void };
+  acquireClientState(
+    info: ServerInfo,
+    openAiSession?: unknown,
+    restId?: string,
+    form?: boolean,
+  ): { id: string; release(): void };
   getOrCreateIsolatedClient(
     sessionId: string,
     info: ServerInfo,
-    downstream?: Server,
+    downstream?: ElicitationTarget,
   ): Promise<Pick<IsolatedClientContext, 'client' | 'transport'>>;
   callToolWithReconnect(
     info: ServerInfo,
@@ -108,6 +121,7 @@ interface ToolRoutingDependencies {
     retries?: number,
     isolated?: IsolatedClientContext,
     extra?: Pick<ServerContext, 'mcpReq'>,
+    downstream?: ElicitationTarget,
   ): ReturnType<Client['callTool']>;
   withoutHiddenArguments<T>(info: ServerInfo, toolName: string, args: T): T;
   withStagingTools(
@@ -700,21 +714,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     const bearerKeyContext = requestContextService.getBearerKeyContext();
     const sessionId = extra.sessionId || '';
 
-    // For OpenAPI cookie-session isolation, use a real per-caller session id.
-    // Direct API controllers fall back to shared synthetic ids ('api-session' /
-    // 'openapi-session') when x-session-id is absent, which would leak cookies
-    // across callers, so only accept an explicitly-provided session header or a
-    // non-synthetic extra.sessionId. Fail-safe (undefined) otherwise.
-    const isSyntheticSessionFallback = (id: string) =>
-      id === 'api-session' || id === 'openapi-session';
-    const explicitXSessionId = extra?.headers?.['x-session-id'];
-    const cookieSessionId = [
-      requestContextService.getSessionId(),
-      typeof explicitXSessionId === 'string' ? explicitXSessionId : undefined,
-      typeof extra?.sessionId === 'string' ? extra.sessionId : undefined,
-    ].find(
+    // Only transport-assigned or controller-scoped IDs may select a cookie jar.
+    const cookieSessionId = [requestContextService.getSessionId(), sessionId].find(
       (id): id is string =>
-        typeof id === 'string' && id.length > 0 && !isSyntheticSessionFallback(id),
+        typeof id === 'string' && id.length > 0 && id !== 'api-session' && id !== 'openapi-session',
     );
 
     // Extract user and key info from request context (set by SSE/HTTP handlers)
@@ -733,13 +736,32 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     let hostedReservation: HostedCreditReservation | null = null;
     let releaseOnDemandToolCall: (() => void) | undefined;
     let clientStateLease: ReturnType<typeof acquireClientState> | undefined;
+    const form: StatelessForm | undefined = extra?.codeModeSkipCompression
+      ? undefined
+      : extra?.form;
+    const getLiveDownstream = (): Server | undefined =>
+      extra?.mcpReq && !requestContextService.getRequestContext()?.stateless
+        ? getDownstreamServer(sessionId)
+        : undefined;
+    // Code Mode answers no questions, so its calls do not advertise elicitation.
+    const getElicitationTarget = () =>
+      extra?.codeModeSkipCompression ? undefined : (form ?? getLiveDownstream());
     const getToolStateId = (info: ServerInfo, legacyId: string | undefined): string | undefined => {
-      if (!requestContextService.getRequestContext()?.stateless) return legacyId;
-      clientStateLease ??= acquireClientState(info, request.params?._meta?.['openai/session']);
+      if (!requestContextService.getRequestContext()?.stateless) {
+        if (!legacyId?.startsWith('rest-')) return legacyId;
+        clientStateLease ??= acquireClientState(info, undefined, legacyId);
+        return clientStateLease.id;
+      }
+      clientStateLease ??= acquireClientState(
+        info,
+        request.params?._meta?.['openai/session'],
+        undefined,
+        !!form && !info.openApiClient,
+      );
       return clientStateLease.id;
     };
 
-    const reserveHostedIfNeeded = async (serverName: string, toolName: string) => {
+    const reserveHostedIfNeeded = async (serverName: string, toolName: string, target?: Tool) => {
       const policy = await getToolPolicy(group, extra?.policyGroupId);
       const decision =
         typeof policy.authorizeAsync === 'function'
@@ -758,6 +780,40 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
       const hostedAuth = requestContextService.getHostedAuthContext();
       assertHostedToolAllowed(hostedAuth, serverName, toolName);
+      if (form && target) {
+        // Check live access on every reply without reserving credits or invoking the tool again.
+        const runtime = getServerByName(serverName);
+        const generation = runtime?.runtimeGeneration;
+        form.authorize = async () => {
+          if (!runtime || getServerByName(serverName) !== runtime || runtime.runtimeGeneration !== generation) {
+            return false;
+          }
+          const lookup = getGroupLookupName(group);
+          const { filteredServerInfos, serverConfigsByName } =
+            await getFilteredServerInfosForGroup(lookup);
+          if (!filteredServerInfos.some((info) => info.name === serverName)) return false;
+          const enabled = await filterToolsByConfig(serverName, [target]);
+          const visible = await filterToolsByGroup(
+            lookup,
+            serverName,
+            enabled,
+            serverConfigsByName.get(serverName),
+          );
+          if (!visible.length) return false;
+          const current = await getToolPolicy(group, extra?.policyGroupId);
+          const check = current.authorizeAsync
+            ? await current.authorizeAsync(serverName, toolName, false, 'tool.invoke')
+            : current.authorize(serverName, toolName);
+          assertHostedToolAllowed(
+            requestContextService.getHostedAuthContext(),
+            serverName,
+            toolName,
+          );
+          return (
+            check.decision !== 'deny' && current.serverId(serverName) === policyAudit?.serverId
+          );
+        };
+      }
       hostedReservation = await reserveHostedToolCall(hostedAuth, serverName, toolName);
     };
 
@@ -791,15 +847,41 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         );
 
       // Special handling for smart routing tools (only on $smart / $smart/<group> routes)
-      if (!upstreamOwnsMetaName && isSmartRoutingGroup(group) && request.params.name === 'search_tools') {
-        const { query, limit = 10 } = request.params.arguments || {};
+      if (
+        !upstreamOwnsMetaName &&
+        isSmartRoutingGroup(group) &&
+        request.params.name === 'search_tools'
+      ) {
+        const { query, limit = 10, tags, servers } = request.params.arguments || {};
         // Hub built-ins are not in the vector index, so a $smart client would
         // never discover the staging tools from search alone (#1056 PR3).
         const { tools: stagingTools, annotateTool } = await withStagingTools(group, [], extra);
-        const result = annotateTool
-          ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
-          : await handleSearchToolsRequest(query, limit, sessionId, group);
-        if (stagingTools.length === 0) return result;
+        const searchOptions =
+          tags !== undefined || servers !== undefined
+            ? {
+                ...(tags !== undefined ? { tags } : {}),
+                ...(servers !== undefined ? { servers } : {}),
+              }
+            : undefined;
+        const result = searchOptions
+          ? annotateTool
+            ? await handleSearchToolsRequest(
+                query,
+                limit,
+                sessionId,
+                group,
+                searchOptions,
+                annotateTool,
+              )
+            : await handleSearchToolsRequest(query, limit, sessionId, group, searchOptions)
+          : annotateTool
+            ? await handleSearchToolsRequest(query, limit, sessionId, group, annotateTool)
+            : await handleSearchToolsRequest(query, limit, sessionId, group);
+        const hasExplicitFilter =
+          normalizeTagList(tags).length > 0 ||
+          (Array.isArray(servers) &&
+            servers.some((s) => typeof s === 'string' && s.trim().length > 0));
+        if (hasExplicitFilter || stagingTools.length === 0) return result;
         return appendStagingToolsToSearchResult(result, stagingTools);
       }
 
@@ -858,8 +940,11 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           },
           {
             group,
-            searchTools: (query, limit) => {
-              const runSearch = () => handleSearchToolsRequest(query, limit, sessionId, group);
+            searchTools: (query, limit, options) => {
+              const runSearch = () =>
+                options?.tags !== undefined || options?.servers !== undefined
+                  ? handleSearchToolsRequest(query, limit, sessionId, group, options)
+                  : handleSearchToolsRequest(query, limit, sessionId, group);
               return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
                 ? requestContextService.runWithFreshAuthorizationMemo(runSearch)
                 : runSearch();
@@ -879,6 +964,21 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
               return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
                 ? requestContextService.runWithFreshAuthorizationMemo(runCall)
                 : runCall();
+            },
+            // A nested `describe_tool` through the same dispatch as a client's own, so the
+            // route scope, tool policies (tool.discover) and hidden parameters all apply.
+            describeTool: (toolName) => {
+              const runDescribe = () =>
+                dispatchCodeModeToolCall(
+                  {
+                    ...request,
+                    params: { name: 'describe_tool', arguments: { toolName } },
+                  },
+                  codeModeExtra,
+                );
+              return typeof requestContextService.runWithFreshAuthorizationMemo === 'function'
+                ? requestContextService.runWithFreshAuthorizationMemo(runDescribe)
+                : runDescribe();
             },
             resolveToolMetadata: (toolName) => {
               const runResolve = async () => {
@@ -1009,6 +1109,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         }
 
         setMetricsServer(targetServerInfo.name);
+        attributeToolCallLogs(
+          targetServerInfo.name,
+          normalizeToolNameForServer(targetServerInfo.name, targetTool.name),
+        );
 
         // If the target is an on-demand server that is not yet running, wake it up now.
         // Concurrent callers are serialised via ensureServerReady's singleton promise.
@@ -1105,16 +1209,17 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             false,
             stateId,
           );
+          const auditableResult = summarizeOpenApiResultForAudit(result);
           await settleHostedIfNeeded({
             success: true,
             requestContent: finalArgs,
-            responseContent: result,
+            responseContent: auditableResult,
           });
 
           logger.log('OpenAPI tool invocation result', {
             serverName: targetServerInfo.name,
             toolName: cleanToolName,
-            result: summarizeToolResultForLogging(result),
+            result: summarizeToolResultForLogging(auditableResult),
           });
 
           // Log successful activity
@@ -1126,7 +1231,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             duration,
             status: 'success',
             input: finalArgs,
-            output: result,
+            output: auditableResult,
             group,
             username,
             keyId,
@@ -1135,18 +1240,94 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             hasCredentialTemplate: hasPersonalAuthentication(targetServerInfo.config),
           });
 
-          const wrappedOpenApiResult = {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify(result),
-              },
-            ],
-          };
+          const wrappedOpenApiResult = formatOpenApiToolResult(result);
           if (extra?.codeModeSkipCompression === true) {
             return wrappedOpenApiResult;
           }
           return await maybeCompressToolResult(wrappedOpenApiResult, {
+            serverName: targetServerInfo.name,
+            toolName: cleanToolName,
+            group,
+            disableResultCompression: getServerToolConfig(targetServerInfo, tool)
+              ?.disableResultCompression,
+          });
+        }
+
+        // Handle GraphQL servers: the client returns the raw response body and
+        // flags a GraphQL `errors` array, so a partial result is reported as an
+        // error instead of being mistaken for success (#1657).
+        if (targetServerInfo.graphqlClient) {
+          const cleanToolName = normalizeToolNameForServer(targetServerInfo.name, tool.name);
+          const finalArgs = toolArgs && typeof toolArgs === 'object' ? toolArgs : {};
+
+          logger.log('Invoking GraphQL tool', {
+            toolName: cleanToolName,
+            serverName: targetServerInfo.name,
+            arguments: summarizeArgumentsForLogging(finalArgs),
+          });
+
+          let passthroughHeaders: Record<string, string> | undefined;
+          const requestHeaders = extra?.headers
+            ? extra.headers
+            : RequestContextService.getInstance().getHeaders();
+
+          if (requestHeaders && targetServerInfo.config?.graphql?.passthroughHeaders) {
+            passthroughHeaders = {};
+            for (const headerName of targetServerInfo.config.graphql.passthroughHeaders) {
+              if (!isSafePassthroughHeader(headerName)) continue;
+              const headerValue =
+                requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
+              if (headerValue) {
+                passthroughHeaders[headerName] = Array.isArray(headerValue)
+                  ? headerValue[0]
+                  : String(headerValue);
+              }
+            }
+          }
+
+          await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName);
+          const result = await targetServerInfo.graphqlClient.callTool(
+            cleanToolName,
+            withoutHiddenArguments(targetServerInfo, cleanToolName, finalArgs),
+            passthroughHeaders,
+          );
+          await settleHostedIfNeeded({
+            success: true,
+            requestContent: finalArgs,
+            responseContent: result.body,
+          });
+
+          logger.log('GraphQL tool invocation result', {
+            serverName: targetServerInfo.name,
+            toolName: cleanToolName,
+            result: summarizeToolResultForLogging(result.body),
+          });
+
+          const duration = Date.now() - startTime;
+          await activityLogger.logToolCall({
+            policy: policyAudit,
+            server: targetServerInfo.name,
+            tool: cleanToolName,
+            duration,
+            status: result.hasErrors ? 'error' : 'success',
+            input: finalArgs,
+            output: result.body,
+            group,
+            username,
+            keyId,
+            keyName,
+            sourceIp,
+            hasCredentialTemplate: hasPersonalAuthentication(targetServerInfo.config),
+          });
+
+          const wrappedGraphQLResult = {
+            content: [{ type: 'text', text: JSON.stringify(result.body) }],
+            ...(result.hasErrors ? { isError: true } : {}),
+          };
+          if (extra?.codeModeSkipCompression === true) {
+            return wrappedGraphQLResult;
+          }
+          return await maybeCompressToolResult(wrappedGraphQLResult, {
             serverName: targetServerInfo.name,
             toolName: cleanToolName,
             group,
@@ -1172,9 +1353,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           const isolated = await getOrCreateIsolatedClient(
             stateId,
             targetServerInfo,
-            extra.mcpReq && !requestContextService.getRequestContext()?.stateless
-              ? getDownstreamServer(sessionId)
-              : undefined,
+            form ?? getLiveDownstream(),
           );
           isolatedCtx = {
             sessionId: stateId,
@@ -1196,7 +1375,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         });
 
         const cleanToolName = normalizeToolNameForServer(targetServerInfo.name, tool.name);
-        await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName);
+        await reserveHostedIfNeeded(targetServerInfo.name, cleanToolName, tool);
         const result = await callToolWithReconnect(
           targetServerInfo,
           {
@@ -1207,6 +1386,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           1,
           isolatedCtx,
           extra,
+          getElicitationTarget(),
         );
         await settleHostedIfNeeded({
           success: !result.isError,
@@ -1304,6 +1484,10 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
       assertToolAvailableForRoute(tool, appsRouteContext);
       setMetricsServer(serverInfo.name);
+      attributeToolCallLogs(
+        serverInfo.name,
+        normalizeToolNameForServer(serverInfo.name, tool.name),
+      );
 
       // Wake the on-demand server before invoking the tool. It may be asleep with
       // a cached tool list (visible above) but no live client. Mirrors the
@@ -1381,16 +1565,17 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           false,
           stateId,
         );
+        const auditableResult = summarizeOpenApiResultForAudit(result);
         await settleHostedIfNeeded({
           success: true,
           requestContent: finalArgs,
-          responseContent: result,
+          responseContent: auditableResult,
         });
 
         logger.log('OpenAPI tool invocation result', {
           serverName: serverInfo.name,
           toolName: cleanToolName,
-          result: summarizeToolResultForLogging(result),
+          result: summarizeToolResultForLogging(auditableResult),
         });
 
         // Log successful activity
@@ -1402,7 +1587,84 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           duration,
           status: 'success',
           input: request.params.arguments,
-          output: result,
+          output: auditableResult,
+          group,
+          username,
+          keyId,
+          keyName,
+          sourceIp,
+          hasCredentialTemplate: hasPersonalAuthentication(serverInfo.config),
+        });
+
+        return await maybeCompressToolResult(
+          formatOpenApiToolResult(result),
+          {
+            serverName: serverInfo.name,
+            toolName: cleanToolName,
+            group,
+            disableResultCompression: getServerToolConfig(serverInfo, tool)?.disableResultCompression,
+          },
+        );
+      }
+
+      // Handle GraphQL servers: the raw response body is returned and a GraphQL
+      // `errors` array marks the result as an error (#1657).
+      if (serverInfo.graphqlClient) {
+        const cleanToolName = normalizeToolNameForServer(serverInfo.name, tool.name);
+        const finalArgs = request.params.arguments || {};
+
+        logger.log('Invoking GraphQL tool', {
+          toolName: cleanToolName,
+          serverName: serverInfo.name,
+          arguments: summarizeArgumentsForLogging(finalArgs),
+        });
+
+        let passthroughHeaders: Record<string, string> | undefined;
+        const requestHeaders = extra?.headers
+          ? extra.headers
+          : RequestContextService.getInstance().getHeaders();
+
+        if (requestHeaders && serverInfo.config?.graphql?.passthroughHeaders) {
+          passthroughHeaders = {};
+          for (const headerName of serverInfo.config.graphql.passthroughHeaders) {
+            if (!isSafePassthroughHeader(headerName)) continue;
+            const headerValue =
+              requestHeaders[headerName] || requestHeaders[headerName.toLowerCase()];
+            if (headerValue) {
+              passthroughHeaders[headerName] = Array.isArray(headerValue)
+                ? headerValue[0]
+                : String(headerValue);
+            }
+          }
+        }
+
+        await reserveHostedIfNeeded(serverInfo.name, cleanToolName);
+        const result = await serverInfo.graphqlClient.callTool(
+          cleanToolName,
+          withoutHiddenArguments(serverInfo, cleanToolName, finalArgs),
+          passthroughHeaders,
+        );
+        await settleHostedIfNeeded({
+          success: true,
+          requestContent: finalArgs,
+          responseContent: result.body,
+        });
+
+        logger.log('GraphQL tool invocation result', {
+          serverName: serverInfo.name,
+          toolName: cleanToolName,
+          result: summarizeToolResultForLogging(result.body),
+        });
+
+        const duration = Date.now() - startTime;
+        await activityLogger.logToolCall({
+          policy: policyAudit,
+          server: serverInfo.name,
+          tool: cleanToolName,
+          duration,
+          status: result.hasErrors ? 'error' : 'success',
+          input: request.params.arguments,
+          output: result.body,
           group,
           username,
           keyId,
@@ -1413,12 +1675,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
         return await maybeCompressToolResult(
           {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify(result),
-              },
-            ],
+            content: [{ type: 'text', text: JSON.stringify(result.body) }],
+            ...(result.hasErrors ? { isError: true } : {}),
           },
           {
             serverName: serverInfo.name,
@@ -1446,9 +1704,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         const isolated = await getOrCreateIsolatedClient(
           stateId,
           serverInfo,
-          extra.mcpReq && !requestContextService.getRequestContext()?.stateless
-            ? getDownstreamServer(sessionId)
-            : undefined,
+          form ?? getLiveDownstream(),
         );
         isolatedCtx = {
           sessionId: stateId,
@@ -1460,7 +1716,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       }
 
       const cleanToolName = normalizeToolNameForServer(serverInfo.name, tool.name);
-      await reserveHostedIfNeeded(serverInfo.name, cleanToolName);
+      await reserveHostedIfNeeded(serverInfo.name, cleanToolName, tool);
       const result = await callToolWithReconnect(
         serverInfo,
         { ...request.params, name: cleanToolName },
@@ -1468,6 +1724,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         1,
         isolatedCtx,
         extra,
+        getElicitationTarget(),
       );
       await settleHostedIfNeeded({
         success: !result.isError,
@@ -1589,7 +1846,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
   return {
     handleListToolsRequestImpl,
-    handleCallToolRequestImpl,
+    handleCallToolRequestImpl: (request: any, extra: any) =>
+      withToolCallLogContext(() => handleCallToolRequestImpl(request, extra)),
     resolvePinnedSmartRoutingServers,
   };
 };

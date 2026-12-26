@@ -107,6 +107,118 @@ describe('servers command', () => {
     expect(calls[0].body.config.args).toEqual(['--version', '-m', 'pkg']);
   });
 
+  it('add inline does not read --arg/--env values as add flags', async () => {
+    // A wrapped CLI can take its own --url, --type, --disabled, ... flags.
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'wrapped',
+        '--command',
+        'mycli',
+        '--arg',
+        '--url',
+        '--arg',
+        'https://upstream.test',
+        '--arg',
+        '--type',
+        '--arg',
+        'json',
+        '--arg',
+        '--disabled',
+        '--arg',
+        '--description',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body.config).toMatchObject({
+      type: 'stdio',
+      command: 'mycli',
+      args: ['--url', 'https://upstream.test', '--type', 'json', '--disabled', '--description'],
+      enabled: true,
+    });
+    expect(calls[0].body.config.url).toBeUndefined();
+    expect(calls[0].body.config.description).toBeUndefined();
+  });
+
+  it('add inline takes the name after --arg and --env flags', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      ['add', '--command', 'npx', '--arg', '-y', '--arg', 'pkg', '--env', 'KEY=A', 'fs'],
+      {},
+      { client },
+    );
+    expect(calls[0].body).toMatchObject({
+      name: 'fs',
+      config: { command: 'npx', args: ['-y', 'pkg'], env: { KEY: 'A' } },
+    });
+  });
+
+  it('add inline does not misread --arg value "--env" or --description value "--arg" as repeated flags', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'wrapped',
+        '--command',
+        'mycli',
+        '--description',
+        '--arg',
+        '--arg',
+        '--env',
+        '--arg',
+        'prod',
+        '--env',
+        'KEY=VAL',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body.config).toMatchObject({
+      command: 'mycli',
+      description: '--arg',
+      args: ['--env', 'prod'],
+      env: { KEY: 'VAL' },
+    });
+  });
+
+  it('add inline stops collecting --arg and --env after -- while preserving -- as a flag value', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'my-srv',
+        '--command',
+        'mycli',
+        '--description',
+        '--',
+        '--arg',
+        '--',
+        '--arg',
+        'keep',
+        '--env',
+        'KEEP=1',
+        '--',
+        '--arg',
+        'ignored',
+        '--env',
+        'IGNORED=2',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body).toMatchObject({
+      name: 'my-srv',
+      config: {
+        command: 'mycli',
+        description: '--',
+        args: ['--', 'keep'],
+      },
+    });
+    expect(calls[0].body.config.env).toEqual({ KEEP: '1' });
+  });
+
   it('remove calls DELETE with URL-encoded name', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await servers.run(['remove', 'my server'], {}, { client });
@@ -124,6 +236,14 @@ describe('servers command', () => {
       url: 'http://hub.test/api/servers/foo/toggle',
       body: { enabled: true },
     });
+  });
+
+  it('toggle rejects --on and --off together instead of disabling the server', async () => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await expect(servers.run(['toggle', 'foo', '--on', '--off'], {}, { client })).rejects.toThrow(
+      /--on and --off cannot be used together/,
+    );
+    expect(calls).toEqual([]);
   });
 
   it('reload POSTs an empty body to /reload', async () => {

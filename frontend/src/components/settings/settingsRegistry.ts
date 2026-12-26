@@ -12,10 +12,12 @@ export type SettingsCategoryId =
 export type SettingsSectionId =
   | 'appearance'
   | 'system'
+  | 'mcp-events'
   | 'bearer-keys'
   | 'oauth-server'
   | 'better-auth'
   | 'registration'
+  | 'admin-mcp'
   | 'route-config'
   | 'network-security'
   | 'tool-policies'
@@ -102,6 +104,9 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       'dashboard',
       'name',
       'branding',
+      'logo',
+      'favicon',
+      'icon',
       'separator',
       'normalize',
       'tool',
@@ -114,6 +119,9 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       '系统',
       '分隔符',
       '名称',
+      '品牌',
+      '图标',
+      '徽标',
       '审计',
       '保留',
     ],
@@ -134,6 +142,13 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       '密钥',
       '令牌',
     ],
+  },
+  {
+    id: 'mcp-events',
+    category: 'access',
+    titleKey: 'settings.mcpEvents.title',
+    descriptionKey: 'settings.mcpEvents.description',
+    keywords: ['events', 'webhook', 'subscriptions', '事件', '订阅'],
   },
   {
     id: 'oauth-server',
@@ -180,6 +195,14 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     descriptionKey: 'settings.allowRegistrationDescription',
     requiredPermissions: [PERMISSIONS.SETTINGS_SYSTEM_CONFIG],
     keywords: ['register', 'signup', 'registration', 'account', '注册'],
+  },
+  {
+    id: 'admin-mcp',
+    category: 'access',
+    titleKey: 'settings.adminMcp.title',
+    descriptionKey: 'settings.adminMcp.description',
+    requiredPermissions: [PERMISSIONS.SETTINGS_SYSTEM_CONFIG],
+    keywords: ['admin', 'mcp', 'agent', 'management', 'endpoint', '管理', '智能体'],
   },
   {
     id: 'route-config',
@@ -280,14 +303,6 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       '代理',
       '技能',
     ],
-  },
-  {
-    id: 'mcp-router',
-    category: 'environment',
-    titleKey: 'settings.mcpRouterConfig',
-    descriptionKey: 'settings.mcpRouterApiKeyDescription',
-    requiredPermissions: [PERMISSIONS.SETTINGS_INSTALL_CONFIG],
-    keywords: ['mcprouter', 'router', 'api key', 'market', 'cloud'],
   },
   {
     id: 'export-config',

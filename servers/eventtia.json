@@ -1,0 +1,45 @@
+{
+  "name": "eventtia",
+  "display_name": "Eventtia",
+  "description": "Official Eventtia MCP server. Manage events, attendees, registrations, agendas, check-ins and payments on Eventtia from any AI assistant (51 tools). To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://connect-mcp.eventtia.com/mcp, and authorize via OAuth.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Eventtia/connect-mcp-server"
+  },
+  "homepage": "https://www.eventtia.com/mcp-server/",
+  "author": {
+    "name": "Eventtia",
+    "url": "https://www.eventtia.com/"
+  },
+  "license": "MIT",
+  "categories": [
+    "Productivity",
+    "Professional Apps"
+  ],
+  "tags": [
+    "events",
+    "event-management",
+    "registrations",
+    "check-in",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://connect-mcp.eventtia.com/mcp",
+      "description": "Add this endpoint manually as Streamable HTTP in MCPHub and sign in to Eventtia via OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Review event registrations",
+      "description": "List upcoming events and see who has registered.",
+      "prompt": "List my upcoming Eventtia events and show how many attendees are registered for each one."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

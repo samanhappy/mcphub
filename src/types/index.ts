@@ -42,6 +42,38 @@ export interface IUser {
   stagingSalt?: string;
 }
 
+export const MANUAL_USER_GROUP_SOURCE = 'manual';
+export const SETTINGS_SYNC_USER_GROUP_SOURCE = 'settings_sync';
+
+export interface IUserGroup {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IUserGroupMembership {
+  username: string;
+  userId?: string;
+  groupId: string;
+  source: string;
+  grantedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface IUserGroupSummary extends IUserGroup {
+  memberCount: number;
+}
+
+export interface IUserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
+}
+
 export type { SkillsDeliveryMode } from './hostedSkill.js';
 
 // Group interface for server grouping
@@ -53,6 +85,7 @@ export interface IGroup {
   name: string; // Display name of the group
   description?: string; // Optional description of the group
   instructions?: string; // Sent as the MCP initialize instructions on this group's routes
+  pluginName?: string;
   skillsDelivery?: SkillsDeliveryMode; // How Skills are delivered on this group's routes (default: 'native')
   servers: string[] | IGroupServerConfig[]; // Array of server names or server configurations that belong to this group
   owner?: string; // Owner of the group, defaults to 'admin' user
@@ -79,12 +112,18 @@ export interface MarketServerAuthor {
   name: string;
 }
 
-export interface MarketServerInstallation {
-  type: string;
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
+export type MarketServerInstallation =
+  | {
+      type: 'http';
+      url: string;
+      headers?: Record<string, string>;
+    }
+  | {
+      type: 'stdio' | 'npm' | 'uvx' | 'docker' | 'cli' | 'python' | 'custom';
+      command: string;
+      args: string[];
+      env?: Record<string, string>;
+    };
 
 export interface MarketServerArgument {
   description: string;
@@ -152,49 +191,6 @@ export interface ChangelogUpdateInfo {
   changelogUrl: string;
   allChangelogUrl: string;
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
-}
-
-// Cloud Market Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  tools?: CloudTool[];
-}
-
-export interface CloudTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
-// MCPRouter API Response types
-export interface MCPRouterResponse<T = any> {
-  code: number;
-  message: string;
-  data: T;
-}
-
-export interface MCPRouterListServersResponse {
-  servers: CloudServer[];
-}
-
-export interface MCPRouterListToolsResponse {
-  tools: CloudTool[];
-}
-
-export interface MCPRouterCallToolResponse {
-  content: Array<{
-    type: string;
-    text: string;
-  }>;
-  isError: boolean;
 }
 
 // OAuth Provider Configuration for MCP Authorization Server
@@ -282,6 +278,12 @@ export interface ToolResultCompressionConfig {
   minTokens?: number;
   maxOutputTokens?: number;
   strategy?: ToolResultCompressionStrategy;
+  // Text blocks carrying encoded binary data (base64) are never compressed,
+  // because a shortened payload is corrupt. Up to this size they pass through
+  // unchanged; above it the result becomes an error that asks for smaller reads.
+  binaryPayloadMaxTokens?: number;
+  // Server names whose tool results are never compressed.
+  excludedServers?: string[];
 }
 
 export type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
@@ -309,6 +311,33 @@ export interface FileStagingSettings {
   cleanupIntervalMinutes: number;
 }
 
+export type BrandingAssetKind = 'logo' | 'favicon';
+
+export interface BrandingAssetMetadata {
+  kind: BrandingAssetKind;
+  mimeType: string;
+  sha256: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  updatedAt: string;
+}
+
+export interface BrandingAssetRecord extends BrandingAssetMetadata {
+  data: Buffer;
+}
+
+export interface PublicBrandingAsset {
+  url: string;
+  sha256: string;
+  mimeType: string;
+}
+
+export interface PublicBrandingAssets {
+  logo: PublicBrandingAsset | null;
+  favicon: PublicBrandingAsset | null;
+}
+
 export interface SystemConfig {
   dashboardName?: string;
   toolPolicies?: ToolPolicyRule[];
@@ -317,6 +346,7 @@ export interface SystemConfig {
     fakeIpExceptions?: FakeIpException[];
   };
   routing?: {
+    events?: import('./mcpEvents.js').McpEventsSettings;
     enableGlobalRoute?: boolean; // Controls whether the /sse endpoint without group is enabled
     enableGroupNameRoute?: boolean; // Controls whether group routing by name is allowed
     enableBearerAuth?: boolean; // Controls whether MCP endpoints require bearer authentication
@@ -328,19 +358,15 @@ export interface SystemConfig {
   };
   install?: {
     skillImportProxy?: string; // direct, server, or an HTTP(S) proxy URL
+    gitMarketplaceProxy?: string; // direct, server, or an HTTP(S) proxy URL
     allowUserSkillImport?: boolean; // Allow non-admin users to import Skills (default: false)
     pythonIndexUrl?: string; // Python package repository URL (UV_DEFAULT_INDEX)
     npmRegistry?: string; // NPM registry URL (npm_config_registry)
     baseUrl?: string; // Base URL for group card copy operations
+    baseUrlConfigured?: boolean; // Response only: true when baseUrl comes from settings or INSTALL_BASE_URL
   };
   smartRouting?: SmartRoutingConfig;
   toolResultCompression?: ToolResultCompressionConfig;
-  mcpRouter?: {
-    apiKey?: string; // MCPRouter API key for authentication
-    referer?: string; // Referer header for MCPRouter API requests
-    title?: string; // Title header for MCPRouter API requests
-    baseUrl?: string; // Base URL for MCPRouter API (default: https://api.mcprouter.to/v1)
-  };
   normalizeToolNames?: boolean; // Opt-in OpenAI-compatible downstream tool names (default: false)
   nameSeparator?: string; // Separator used between server name and tool/prompt name (default: '-')
   oauth?: OAuthProviderConfig; // OAuth provider configuration for upstream MCP servers
@@ -369,6 +395,18 @@ export interface SystemConfig {
     retentionDays?: number;
   };
   fileStaging?: FileStagingSettings;
+  adminMcp?: AdminMcpSettings;
+}
+
+/**
+ * Admin MCP endpoint (`/mcp-admin`, ADR 0007): the management plane over MCP.
+ * Off by default; `readOnly` hides every write tool.
+ */
+export interface AdminMcpSettings {
+  enabled?: boolean; // Serve the endpoint (default: false; MCPHUB_ADMIN_MCP overrides)
+  readOnly?: boolean; // List and allow read tools only (default: true)
+  envOverridden?: boolean; // Response only: MCPHUB_ADMIN_MCP decides `enabled`
+  hosted?: boolean; // Response only: hosted mode never serves the endpoint
 }
 
 export interface UserConfig {
@@ -379,7 +417,8 @@ export interface UserConfig {
 // OAuth Client for MCPHub's own authorization server
 export interface IOAuthClient {
   clientId: string; // OAuth client ID
-  clientSecret?: string; // OAuth client secret (optional for public clients with PKCE)
+  clientSecret?: string; // Plaintext OAuth client secret (only on creation/legacy unmigrated records)
+  clientSecretHash?: string; // SHA-256 hex digest of clientSecret stored at rest
   name: string; // Human-readable client name
   redirectUris: string[]; // Allowed redirect URIs
   grants: string[]; // Allowed grant types (e.g., ['authorization_code', 'refresh_token'])
@@ -461,9 +500,11 @@ export interface IOAuthAuthorizationCode {
 
 // OAuth Token (for MCPHub's authorization server)
 export interface IOAuthToken {
-  accessToken: string; // Access token
+  accessToken?: string; // Plaintext access token (only on issuance/legacy unmigrated records)
+  accessTokenHash?: string; // SHA-256 hex digest of accessToken stored at rest
   accessTokenExpiresAt: Date; // Access token expiration
-  refreshToken?: string; // Refresh token (optional)
+  refreshToken?: string; // Plaintext refresh token (only on issuance/legacy unmigrated records)
+  refreshTokenHash?: string; // SHA-256 hex digest of refreshToken stored at rest
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID
@@ -497,6 +538,62 @@ export interface OAuthServerConfig {
     enabled?: boolean;
     cacheTtlMs?: number; // Metadata document cache TTL in milliseconds (default: 3600000)
   };
+  /**
+   * JWT bearer grant (RFC 7523) for enterprise-managed authorization with
+   * identity assertion grants (ID-JAG). Read only from the settings file or
+   * OAUTH_JWT_BEARER_* environment variables, never from the dashboard API:
+   * a trusted issuer can assert any user in its email domains.
+   */
+  jwtBearer?: JwtBearerConfig;
+}
+
+/** One trusted issuer of identity assertions for the JWT bearer grant. */
+export interface JwtBearerIssuerConfig {
+  /** Exact issuer URL (https), compared including its path. */
+  issuer: string;
+  /** client_id values that may present this issuer's assertions. */
+  allowedClientIds: string[];
+  /**
+   * Explicit trust rule for linking an assertion to an existing local user on
+   * first use. After the first link, the issuer and subject stay bound to it.
+   */
+  userMapping: {
+    by: 'email';
+    /** Lowercase email domains this issuer may assert. */
+    emailDomains: string[];
+    /** Only link users created through single sign-on (default true). */
+    requireSsoUser?: boolean;
+  };
+  /** Any of these `amr` values must be present; empty means no requirement. */
+  requiredAmr?: string[];
+  /** Maximum age of `auth_time` in seconds; unset means not checked. */
+  maxAuthAgeSeconds?: number;
+}
+
+export interface JwtBearerConfig {
+  enabled?: boolean;
+  issuers?: JwtBearerIssuerConfig[];
+  /** Resource URLs tokens may be bound to; an entry ending in `/*` allows every route below it. Empty means `<base>/mcp` only. */
+  allowedResources?: string[];
+  /** Access token lifetime in seconds (default 3600). No refresh token is issued. */
+  accessTokenLifetime?: number;
+  /** Accepted signature algorithms (default ES256, RS256); asymmetric only. */
+  algorithms?: string[];
+}
+
+/**
+ * Link between an external identity (issuer + subject) and a local user,
+ * created on the first JWT bearer exchange. Runtime state like passkeys: kept
+ * out of declarative settings and exports.
+ */
+export interface ExternalIdentityBinding {
+  id: string;
+  issuer: string;
+  /** SHA-256 hex of the assertion subject. */
+  subjectHash: string;
+  username: string;
+  createdAt: string;
+  lastUsedAt?: string | null;
 }
 
 // Bearer authentication key configuration
@@ -524,6 +621,8 @@ export interface BearerKey {
 // Represents the settings for MCP servers
 export interface McpSettings {
   users?: IUser[]; // Array of user credentials and permissions
+  userGroups?: IUserGroup[]; // First-class flat user groups for resource sharing
+  userGroupMemberships?: IUserGroupMembership[]; // User group membership provenance records
   mcpServers: {
     [key: string]: ServerConfig; // Key-value pairs of server names and their configurations
   };
@@ -585,6 +684,8 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  // Headers only: literal text sent before the bound value unless the value already starts with it.
+  prefix?: string;
 }
 
 export interface StoredCredentialBinding {
@@ -624,7 +725,7 @@ export interface ServerConfig {
   id?: string; // Stable policy identity; runtime routing remains name-based.
   credentialTemplate?: CredentialSlot[]; // Metadata only; every slot requires a personal binding.
   staging?: ServerStagingConfig; // Server-level file staging trust (#1056); adapter required, shared is admin-only.
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi'; // Type of server
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Type of server
   description?: string; // Optional server note/description for management UI
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -646,6 +747,7 @@ export interface ServerConfig {
   visibility?: ServerVisibility;
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[]; // Local MCPHub usernames allowed when visibility is 'group'.
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms for SSE servers)
@@ -654,11 +756,12 @@ export interface ServerConfig {
     {
       enabled: boolean;
       description?: string;
+      tags?: string[];
       hiddenParams?: string[];
       fileStaging?: ToolFileStagingConfig;
       disableResultCompression?: boolean;
     }
-  >; // Tool-specific configurations: enable/disable state, custom description, top-level input parameters hidden from models, optional file staging (#1056)
+  >; // Tool-specific configurations: enable/disable state, custom description, tool-level tags, top-level input parameters hidden from models, optional file staging (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions
   options?: Partial<
@@ -678,15 +781,25 @@ export interface ServerConfig {
   proxy?: ProxychainsConfig;
   // OAuth authentication for upstream MCP servers
   oauth?: {
+    // Explicit per-server OAuth toggle. Default (omitted or true) allows
+    // automatic 401-driven OAuth discovery; set false to disable OAuth and
+    // send only configured headers (e.g., x-api-key).
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     // Admin-only, default false: permit HTTP token exchange/refresh for this upstream.
     allowInsecureTokenEndpoint?: boolean;
     // Static client configuration (traditional OAuth flow)
     clientId?: string; // OAuth client ID
+    // Set by MCPHub itself when `clientId` is its own Client ID Metadata Document
+    // URL (SEP-991), never by an operator configuring a client. That URL is derived
+    // from the installation Base URL, so it must be re-derived - not presented - as
+    // soon as the hub would publish a different one, or none at all.
+    clientIdIsMetadataDocument?: boolean;
     clientSecret?: string; // OAuth client secret
     redirectUri?: string; // Preferred redirect URI for authorization requests and registration
     scopes?: string[]; // Required OAuth scopes
     accessToken?: string; // Pre-obtained access token (if available)
+    tokenIssuer?: string;
     accessTokenExpiresAt?: number; // Absolute access token expiry in milliseconds
     refreshToken?: string; // Refresh token for renewing access
 
@@ -730,6 +843,7 @@ export interface ServerConfig {
     revocationEndpoint?: string;
     // Pending OAuth session metadata for PKCE/state recovery between restarts
     pendingAuthorization?: {
+      browserNonceHash?: string;
       authorizationUrl?: string;
       issuer?: string;
       issRequired?: boolean;
@@ -760,6 +874,24 @@ export interface ServerConfig {
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to upstream OpenAPI endpoints
     cookieSession?: boolean; // Capture/replay cookies per legacy session or explicit modern client state
   };
+  // GraphQL specific configuration (#1657). Only predefined query operations
+  // are exposed; mutations and subscriptions are rejected.
+  graphql?: {
+    schema?: string; // Inline GraphQL schema document (SDL)
+    schemaPath?: string; // Schema document path, resolved inside `root`
+    root?: string; // Directory boundary for `schemaPath` and operation paths
+    operations?: GraphQLOperationConfig[]; // Predefined operations exposed as MCP tools
+    security?: OpenAPISecurityConfig; // Security configuration for endpoint calls
+    passthroughHeaders?: string[]; // Header names to pass through from tool call requests to the endpoint
+  };
+}
+
+// One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
+// `document` (inline) or `path` (file inside `graphql.root`) must be set.
+export interface GraphQLOperationConfig {
+  document?: string;
+  path?: string;
+  description?: string; // Tool description override; the operation name stays the tool name
 }
 
 // OpenAPI Security Configuration
@@ -795,6 +927,26 @@ export interface OpenAPISecurityConfig {
   };
 }
 
+// Runtime-only upstream capability projections for the dashboard. Never
+// persisted or round-tripped into a ServerConfig.
+export interface UpstreamCapabilitySummary {
+  skills?: boolean;
+  events?: boolean;
+  apps?: boolean;
+}
+
+export interface UpstreamSkillSummary {
+  uri: string;
+  name: string;
+  description?: string;
+}
+
+export interface UpstreamEventSummary {
+  name: string;
+  description?: string;
+  delivery: string[];
+}
+
 // Information about a server's status and tools
 export interface ServerInfo {
   capabilityCache?: CapabilityCacheStatus;
@@ -826,9 +978,14 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
+  capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
+  upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only
+  upstreamEvents?: UpstreamEventSummary[]; // Last listed upstream event catalog; display only
   client?: Client; // Client instance for communication (MCP clients)
   transport?: SSEClientTransport | StdioClientTransport | StreamableHTTPClientTransport; // Transport mechanism used
   openApiClient?: any; // OpenAPI client instance for openapi type servers
+  graphqlClient?: any; // GraphQL client instance for graphql type servers (#1657)
   options?: RequestOptions; // Options for requests
   createTime: number; // Timestamp of when the server was created
   enabled?: boolean; // Flag to indicate if the server is enabled
@@ -874,6 +1031,7 @@ export interface Tool {
   description: string; // Brief description of the tool
   defaultDescription?: string; // Upstream tool description before any MCPHub override is applied
   hasDescriptionOverride?: boolean; // Whether MCPHub is currently overriding the upstream description
+  tags?: string[]; // Tool-own tags (dashboard/API projection and embedding preparation; never sent on MCP tools/list)
   hiddenParams?: string[]; // Configured top-level input parameters hidden from models (dashboard/API projection)
   disableResultCompression?: boolean; // Dashboard/API projection
   fileStaging?: ToolFileStagingConfig; // Configured staging direction for this tool (#1056)
@@ -1074,6 +1232,7 @@ export interface TemplateServerConfig extends Omit<ServerConfig, 'owner' | 'oaut
 export interface TemplateGroup {
   name: string;
   description?: string;
+  instructions?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: IGroupServerConfig[];
 }
@@ -1184,6 +1343,21 @@ export interface OpenApiToolStats {
   declaredSecurity?: OpenAPIDeclaredSecurity;
 }
 
+/**
+ * Pre-save GraphQL import preview (#1657): what the configured schema and
+ * operations would generate, before anything is persisted.
+ */
+export interface GraphQLToolStats {
+  /** Number of tools the configured operations would generate. */
+  toolCount: number;
+  /** Byte length of the JSON array of generated tool definitions. */
+  definitionsBytes: number;
+  /** cl100k token estimate across all generated tool definitions. */
+  estimatedTokens: number;
+  /** Non-fatal findings, such as custom scalars with no JSON Schema representation. */
+  warnings: string[];
+}
+
 /** One-shot updates to currently discovered tools; patterns are not persisted. */
 export interface BatchToggleToolsRequest {
   enabled: boolean;
@@ -1195,15 +1369,24 @@ export interface BatchToggleToolsResponse {
   enabled: boolean;
 }
 
-export type AuditActorVia = 'jwt' | 'bearer' | 'forward-auth' | 'sso' | 'skip-auth';
+export type AuditActorVia =
+  | 'jwt'
+  | 'bearer'
+  | 'forward-auth'
+  | 'sso'
+  | 'skip-auth'
+  | 'password'
+  | 'oauth';
 
 export type AuditTargetType =
   | 'server'
   | 'group'
   | 'bearer_key'
   | 'user'
+  | 'user_group'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
 export type AuditOutcome = 'success' | 'failure';
 

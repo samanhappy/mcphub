@@ -1,5 +1,7 @@
 import {
   buildClientSnippetBlocks,
+  buildMarketplaceBlocks,
+  isMarketplaceGroup,
   CLIENT_SNIPPET_PRESETS,
   DEFAULT_CLIENT_SNIPPET_ID,
   toClientSnippetTarget,
@@ -772,4 +774,49 @@ describe('toClientSnippetTarget', () => {
 
     expect(target).toEqual({ name: 'x' });
   });
+});
+
+it('offers a private Claude marketplace only for HTTPS groups and uses placeholders', () => {
+  const groupId = '11111111-1111-4111-8111-111111111111';
+  const target = {
+    ...httpTarget,
+    marketplace: {
+      baseUrl: 'https://hub.example/hub',
+      groupId,
+      pluginName: 'dev-tools',
+      header: 'X-Hub',
+      bearerEnabled: true,
+    },
+  };
+  expect(buildClientSnippetBlocks('claude-code', httpTarget).map((b) => b.kind)).toEqual([
+    'config',
+    'command',
+  ]);
+  expect(isMarketplaceGroup(groupId)).toBe(true);
+  const blocks = buildMarketplaceBlocks(target.marketplace);
+  expect(blocks.map((b) => b.kind)).toEqual(['marketplace', 'install']);
+  expect(JSON.parse(blocks[0].text).extraKnownMarketplaces.mcphub.source).toEqual({
+    source: 'url',
+    url: 'https://hub.example/hub/plugins/claude/marketplace.json',
+    headers: { 'X-Hub': 'Bearer <your-access-token>' },
+  });
+  expect(blocks[1].text).toBe('claude plugin install dev-tools@mcphub');
+  expect(buildMarketplaceBlocks({ ...target.marketplace, pluginName: 'bad; echo' })).toEqual([]);
+  target.marketplace.bearerEnabled = false;
+  expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
+  target.marketplace.bearerEnabled = true;
+  for (const baseUrl of [
+    'http://localhost:3000',
+    'https://localhost',
+    'https://127.0.0.1',
+    'https://[::1]',
+    'invalid',
+  ]) {
+    target.marketplace.baseUrl = baseUrl;
+    expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
+  }
+  target.marketplace.baseUrl = 'https://hub.example';
+  target.marketplace.groupId = 'invalid';
+  expect(isMarketplaceGroup('invalid')).toBe(false);
+  expect(buildMarketplaceBlocks(target.marketplace)).toEqual([]);
 });

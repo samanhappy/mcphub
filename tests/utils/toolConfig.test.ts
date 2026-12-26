@@ -45,6 +45,23 @@ describe('findToolConfig', () => {
     expect(findToolConfig(tools, 'fc', 'fc-fc-scrape', ['fc-fc-scrape'])).toBe(first);
   });
 
+  it('skips ambiguous prefix-matched bare fallbacks when the full runtime catalog is unavailable', () => {
+    const bare = { enabled: true, description: 'bare' };
+    const firstRuntime = { enabled: false, description: 'sibling runtime' };
+    const secondRuntime = { enabled: true, description: 'exact runtime' };
+
+    expect(findToolConfig({ scrape: bare }, 'fc', 'fc-scrape', [])).toBe(bare);
+    expect(findToolConfig({ 'fc-scrape': firstRuntime }, 'fc', 'fc-fc-scrape', [])).toBeUndefined();
+    expect(
+      findToolConfig(
+        { 'fc-scrape': firstRuntime, 'fc-fc-scrape': secondRuntime },
+        'fc',
+        'fc-fc-scrape',
+        [],
+      ),
+    ).toBe(secondRuntime);
+  });
+
   it('ignores inherited object keys', () => {
     expect(findToolConfig({}, 'fc', 'constructor')).toBeUndefined();
     expect(findToolConfig(undefined, 'fc', 'scrape')).toBeUndefined();

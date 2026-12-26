@@ -20,7 +20,6 @@ const ADMIN_ONLY_ACTIONS = new Set<AuthorizationAction>([
   'user.manage',
   'audit.manage',
   'system.config.manage',
-  'cloud.tool.invoke',
   // Management operations Community never delegates: global authoring,
   // governance reads, other users' credentials and keys, and the cross-owner
   // tiers. Community has no custom roles, so these stay administrator-only.
@@ -76,7 +75,6 @@ const AUTHENTICATED_ACTIONS = new Set<AuthorizationAction>([
   'settings.read',
   'cost.read',
   'market.read',
-  'cloud.read',
   'registry.read',
   'credential.self.read',
   'key.self.read',

@@ -16,7 +16,7 @@ export interface PresentedServer<T> {
 }
 
 // Metadata a shared user legitimately needs. Everything else — including
-// url, command, args, env, headers, oauth, proxy, openapi, options and any
+// url, command, args, env, headers, oauth, proxy, openapi, graphql, options and any
 // unrecognized future field — is withheld.
 const SAFE_SERVER_CONFIG_FIELDS = [
   'name',
@@ -49,7 +49,8 @@ const presentSafeServerConfig = (config: ServerConfigLike): ServerConfigLike => 
       safe[field] = clone(config[field]);
     }
   }
-  if ((config.oauth as { identityMode?: string } | undefined)?.identityMode === 'personal')
+  const rawOAuth = config.oauth as { enabled?: boolean; identityMode?: string } | undefined;
+  if (rawOAuth?.enabled !== false && rawOAuth?.identityMode === 'personal')
     safe.oauth = { identityMode: 'personal' };
   if (Array.isArray(config.credentialTemplate)) {
     safe.credentialTemplate = config.credentialTemplate.map(

@@ -1,0 +1,611 @@
+---
+title: 'Hướng dẫn cài đặt'
+description: 'Hướng dẫn cài đặt chi tiết cho mọi nền tảng'
+---
+
+## Yêu cầu
+
+Trước khi cài đặt MCPHub, hãy đảm bảo bạn đã có các yêu cầu sau:
+
+- **Node.js** 22+ (cho phát triển cục bộ)
+- **Docker** (khuyến nghị cho môi trường production)
+- **pnpm** (cho phát triển cục bộ)
+
+Tùy chọn cho Smart Routing:
+
+- **PostgreSQL** với extension pgvector
+- **API key của nhà cung cấp LLM (OpenAI hoặc tương thích)**
+
+## Các phương thức cài đặt
+
+<Tabs>
+  <Tab title="Docker (khuyến nghị)">
+    ### Cài đặt bằng Docker
+
+    Docker là cách được khuyến nghị để triển khai MCPHub trong môi trường production.
+
+    #### 1. Cài đặt cơ bản
+
+    ```bash
+    # Pull image mới nhất
+    docker pull samanhappy/mcphub:latest
+
+    # Chạy với cài đặt mặc định
+    docker run -d \
+      --name mcphub \
+      -p 3000:3000 \
+      samanhappy/mcphub:latest
+    ```
+
+    #### 2. Với cấu hình tùy chỉnh
+
+    ```bash
+    # Tạo file cấu hình của bạn
+    cat > mcp_settings.json << 'EOF'
+    {
+      "mcpServers": {
+        "fetch": {
+          "command": "uvx",
+          "args": ["mcp-server-fetch"]
+        },
+        "playwright": {
+          "command": "npx",
+          "args": ["@playwright/mcp@latest", "--headless"]
+        }
+      }
+    }
+    EOF
+
+    # Chạy với cấu hình được mount
+    docker run -d \
+      --name mcphub \
+      -p 3000:3000 \
+      -v $(pwd)/mcp_settings.json:/app/mcp_settings.json \
+      samanhappy/mcphub:latest
+    ```
+
+    #### 3. Với biến môi trường
+
+    ```bash
+    docker run -d \
+      --name mcphub \
+      -p 3000:3000 \
+      -e PORT=3000 \
+      -e BASE_PATH="" \
+      samanhappy/mcphub:latest
+    ```
+
+    #### 4. Docker Compose
+
+    Tạo file `docker-compose.yml`:
+
+    ```yaml
+    version: '3.8'
+    services:
+      mcphub:
+        image: samanhappy/mcphub:latest
+        ports:
+          - "3000:3000"
+        volumes:
+          - ./mcp_settings.json:/app/mcp_settings.json
+        environment:
+          - PORT=3000
+          - BASE_PATH=
+          - INIT_TIMEOUT=300000
+        restart: unless-stopped
+
+      # Tùy chọn: PostgreSQL cho Smart Routing
+      postgres:
+        image: pgvector/pgvector:pg17
+        environment:
+          POSTGRES_DB: mcphub
+          POSTGRES_USER: mcphub
+          POSTGRES_PASSWORD: mcphub_password
+        volumes:
+          - postgres_data:/var/lib/postgresql/data
+        ports:
+          - "5432:5432"
+
+    volumes:
+      postgres_data:
+    ```
+
+    Chạy bằng lệnh:
+    ```bash
+    docker-compose up -d
+    ```
+
+  </Tab>
+
+  <Tab title="Gói npm">
+    ### Cài đặt gói npm
+
+    Cài đặt MCPHub dưới dạng gói npm toàn cục:
+
+    #### 1. Cài đặt toàn cục
+
+    ```bash
+    # Cài đặt toàn cục
+    npm install -g @samanhappy/mcphub
+
+    # Hoặc với yarn
+    yarn global add @samanhappy/mcphub
+
+    # Hoặc với pnpm
+    pnpm add -g @samanhappy/mcphub
+    ```
+
+    #### 2. Chạy MCPHub
+
+    ```bash
+    # Chạy với cài đặt mặc định
+    mcphub
+
+    # Chạy với cổng tùy chỉnh
+    PORT=8080 mcphub
+    ```
+
+    {/* #### 3. Cài đặt cục bộ
+
+    Bạn cũng có thể cài đặt MCPHub cục bộ trong một dự án:
+
+    ```bash
+    # Tạo thư mục mới
+    mkdir my-mcphub
+    cd my-mcphub
+
+    # Khởi tạo package.json
+    npm init -y
+
+    # Cài đặt MCPHub cục bộ
+    npm install @samanhappy/mcphub
+
+    # Tạo script khởi động
+    echo '#!/bin/bash\nnpx mcphub' > start.sh
+    chmod +x start.sh
+
+    # Chạy MCPHub
+    ./start.sh
+    ``` */}
+  </Tab>
+
+  <Tab title="Phát triển cục bộ">
+    ### Thiết lập phát triển cục bộ
+
+    Dành cho phát triển, tùy chỉnh hoặc đóng góp:
+
+    #### 1. Clone repository
+
+    ```bash
+    # Clone repository
+    git clone https://github.com/samanhappy/mcphub.git
+    cd mcphub
+    ```
+
+    #### 2. Cài đặt dependencies
+
+    ```bash
+    # Cài đặt dependencies bằng pnpm (khuyến nghị)
+    pnpm install
+
+    # Hoặc với npm
+    npm install
+
+    # Hoặc với yarn
+    yarn install
+    ```
+
+    #### 3. Chế độ phát triển
+
+    ```bash
+    # Khởi động cả backend và frontend ở chế độ phát triển
+    pnpm dev
+
+    # Lệnh này sẽ khởi động:
+    # - Backend tại http://localhost:3000
+    # - Frontend tại http://localhost:5173
+    # - Frontend proxy các lệnh gọi API đến backend
+    ```
+
+    #### 4. Build cho production
+
+    ```bash
+    # Build cả backend và frontend
+    pnpm build
+
+    # Khởi động máy chủ production
+    pnpm start
+    ```
+
+    #### 5. Các script phát triển
+
+    ```bash
+    # Chỉ backend (để phát triển API)
+    pnpm backend:dev
+
+    # Chỉ frontend (khi backend đang chạy riêng)
+    pnpm frontend:dev
+
+    # Chạy test
+    pnpm test
+
+    # Lint code
+    pnpm lint
+
+    # Format code
+    pnpm format
+    ```
+
+    <Note>
+      Trên Windows, bạn có thể cần chạy backend và frontend riêng biệt:
+      ```bash
+      # Terminal 1: Backend
+      pnpm backend:dev
+
+      # Terminal 2: Frontend
+      pnpm frontend:dev
+      ```
+    </Note>
+
+  </Tab>
+
+  <Tab title="Kubernetes">
+    ### Triển khai trên Kubernetes
+
+    Nếu cần nhiều bản sao dùng chung PostgreSQL, hãy làm theo [hướng dẫn triển khai replica trên Kubernetes](/vi/configuration/replicas#triển-khai-trên-kubernetes). Ví dụ bên dưới chạy một instance dùng file.
+
+    Triển khai MCPHub trên Kubernetes bằng các manifest sau:
+
+    #### 1. ConfigMap cho cài đặt
+
+    ```yaml
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: mcphub-config
+    data:
+      mcp_settings.json: |
+        {
+          "mcpServers": {
+            "fetch": {
+              "command": "uvx",
+              "args": ["mcp-server-fetch"]
+            },
+            "playwright": {
+              "command": "npx",
+              "args": ["@playwright/mcp@latest", "--headless"]
+            }
+          }
+        }
+    ```
+
+    #### 2. Deployment
+
+    ```yaml
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: mcphub
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: mcphub
+      template:
+        metadata:
+          labels:
+            app: mcphub
+        spec:
+          initContainers:
+            - name: prepare-config
+              image: busybox:1.28
+              command:
+                [
+                  "sh",
+                  "-c",
+                  "cp /config-ro/mcp_settings.json /etc/mcphub/mcp_settings.json",
+                ]
+              volumeMounts:
+                - name: config
+                  mountPath: /config-ro
+                  readOnly: true
+                - name: app-storage
+                  mountPath: /etc/mcphub
+          containers:
+            - name: mcphub
+              image: samanhappy/mcphub:latest
+              ports:
+                - containerPort: 3000
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              env:
+                - name: PORT
+                  value: "3000"
+                - name: MCPHUB_SETTING_PATH
+                  value: /etc/mcphub/mcp_settings.json
+              volumeMounts:
+                - name: app-storage
+                  mountPath: /etc/mcphub
+          volumes:
+            - name: config
+              configMap:
+                name: mcphub-config
+            - name: app-storage
+              emptyDir: {}
+    ```
+
+    #### 3. Service
+
+    ```yaml
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: mcphub-service
+    spec:
+      selector:
+        app: mcphub
+      ports:
+      - port: 80
+        targetPort: 3000
+      type: ClusterIP
+    ```
+
+    #### 4. Ingress (tùy chọn)
+
+    ```yaml
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: mcphub-ingress
+      annotations:
+        nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    spec:
+      rules:
+      - host: mcphub.yourdomain.com
+        http:
+          paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mcphub-service
+                port:
+                  number: 80
+    ```
+
+    Triển khai bằng lệnh:
+    ```bash
+    kubectl apply -f mcphub-configmap.yaml
+    kubectl apply -f mcphub-deployment.yaml
+    kubectl apply -f mcphub-service.yaml
+    kubectl apply -f mcphub-ingress.yaml
+    ```
+
+  </Tab>
+  <Tab title="Home Assistant (cộng đồng)">
+    ### Ứng dụng Home Assistant
+
+    MCPHub có sẵn dưới dạng ứng dụng do cộng đồng duy trì cho các bản cài đặt Home Assistant OS và
+    Supervised. Ứng dụng này không do dự án MCPHub duy trì, vì vậy hãy báo cáo các sự cố riêng của ứng dụng
+    tại repository của ứng dụng.
+
+    [Thêm repository vào Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FHyperCriSiS%2FHome-Assistant-Apps),
+    cài đặt **MCPHub** và khởi động. Cách thiết lập và cấu hình được mô tả trong
+    [tài liệu của ứng dụng](https://github.com/HyperCriSiS/Home-Assistant-Apps/tree/main/MCPHub).
+
+  </Tab>
+</Tabs>
+
+## Thiết lập Smart Routing (tùy chọn)
+
+Smart Routing cung cấp khả năng khám phá công cụ bằng AI nhờ tìm kiếm ngữ nghĩa vector.
+
+### Yêu cầu
+
+1. **PostgreSQL với pgvector**
+2. **API key của nhà cung cấp LLM (OpenAI hoặc tương thích)**
+
+### Thiết lập cơ sở dữ liệu
+
+<Tabs>
+  <Tab title="PostgreSQL trên Docker">
+    ```bash
+    # Chạy PostgreSQL với pgvector
+    docker run -d \
+      --name mcphub-postgres \
+      -e POSTGRES_DB=mcphub \
+      -e POSTGRES_USER=mcphub \
+      -e POSTGRES_PASSWORD=your_password \
+      -p 5432:5432 \
+      pgvector/pgvector:pg17
+    ```
+  </Tab>
+
+  <Tab title="PostgreSQL hiện có">
+    Nếu bạn đã có một instance PostgreSQL:
+
+    ```sql
+    -- Kết nối đến instance PostgreSQL của bạn
+    -- Tạo cơ sở dữ liệu
+    CREATE DATABASE mcphub;
+
+    -- Kết nối đến cơ sở dữ liệu mcphub
+    \c mcphub;
+
+    -- Bật extension pgvector
+    CREATE EXTENSION IF NOT EXISTS vector;
+    ```
+
+  </Tab>
+
+  <Tab title="PostgreSQL trên cloud">
+    Với các nhà cung cấp cloud (AWS RDS, Google Cloud SQL, v.v.):
+
+    1. Bật extension pgvector trong bảng điều khiển của nhà cung cấp cloud
+    2. Tạo cơ sở dữ liệu tên `mcphub`
+    3. Ghi lại thông tin kết nối
+
+  </Tab>
+</Tabs>
+
+{/* ### Cấu hình môi trường
+
+Đặt các biến môi trường sau:
+
+```bash
+# Kết nối cơ sở dữ liệu
+DB_URL=postgresql://mcphub:your_password@localhost:5432/mcphub
+
+# OpenAI API cho embedding
+OPENAI_API_KEY=your_openai_api_key
+
+# Tùy chọn: Model embedding tùy chỉnh
+EMBEDDING_MODEL=text-embedding-3-small
+
+# Tùy chọn: Bật Smart Routing
+SMART_ROUTING_ENABLED=true
+``` */}
+
+## Xác minh
+
+Sau khi cài đặt, hãy xác minh MCPHub hoạt động:
+
+{/* ### 1. Kiểm tra tình trạng
+
+```bash
+curl http://localhost:3000/api/health
+```
+
+Phản hồi mong đợi:
+
+```json
+{
+  "status": "ok",
+  "version": "x.x.x",
+  "uptime": 123
+}
+``` */}
+
+### Truy cập bảng điều khiển
+
+Mở trình duyệt và truy cập:
+
+```
+http://localhost:3000
+```
+
+Đăng nhập với tên người dùng `admin`. Ở lần khởi chạy đầu tiên, nếu không đặt biến môi trường `ADMIN_PASSWORD`, một mật khẩu ngẫu nhiên sẽ được tạo và in ra nhật ký máy chủ.
+
+{/* ### 3. Kiểm tra API
+
+```bash
+curl -X POST http://localhost:3000/mcp \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/list",
+    "params": {}
+  }'
+``` */}
+
+## Khắc phục sự cố
+
+<AccordionGroup>
+  <Accordion title="Sự cố Docker">
+    **Cổng đã được sử dụng:**
+    ```bash
+    # Kiểm tra tiến trình đang dùng cổng 3000
+    lsof -i :3000
+
+    # Dùng cổng khác
+    docker run -p 8080:3000 samanhappy/mcphub
+    ```
+
+    **Container không khởi động:**
+    ```bash
+    # Xem nhật ký container
+    docker logs mcphub
+
+    # Chạy tương tác để gỡ lỗi
+    docker run -it --rm samanhappy/mcphub /bin/bash
+    ```
+
+  </Accordion>
+
+  <Accordion title="Sự cố cài đặt npm">
+    **Lỗi quyền truy cập:**
+    ```bash
+    # Dùng npx thay vì cài đặt toàn cục
+    npx @samanhappy/mcphub
+
+    # Hoặc sửa quyền của npm
+    npm config set prefix ~/.npm-global
+    export PATH=~/.npm-global/bin:$PATH
+    ```
+
+    **Sự cố phiên bản Node:**
+    ```bash
+    # Kiểm tra phiên bản Node
+    node --version
+
+    # Cài đặt Node 22+ bằng nvm
+    nvm install 22
+    nvm use 22
+    ```
+
+  </Accordion>
+
+  <Accordion title="Sự cố mạng">
+    **Không truy cập được bảng điều khiển:**
+    - Kiểm tra MCPHub có đang chạy không: `ps aux | grep mcphub`
+    - Xác minh cổng đã được bind: `netstat -tlnp | grep 3000`
+    - Kiểm tra cài đặt tường lửa
+    - Thử truy cập qua `127.0.0.1:3000` thay vì `localhost:3000`
+
+    **AI client không kết nối được:**
+    - Đảm bảo URL endpoint chính xác
+    - Kiểm tra MCPHub có nằm sau proxy không
+    - Xác minh network policy trong môi trường Kubernetes/Docker
+
+  </Accordion>
+
+  <Accordion title="Sự cố Smart Routing">
+    **Kết nối cơ sở dữ liệu thất bại:**
+    ```bash
+    # Kiểm tra kết nối cơ sở dữ liệu
+    psql $DB_URL -c "SELECT 1;"
+
+    # Kiểm tra pgvector đã được cài đặt chưa
+    psql $DB_URL -c "CREATE EXTENSION IF NOT EXISTS vector;"
+    ```
+
+    **Lỗi dịch vụ embedding:**
+    - Xác minh API key của nhà cung cấp LLM còn hợp lệ
+    - Kiểm tra kết nối internet
+    - Theo dõi giới hạn tốc độ (rate limit)
+
+  </Accordion>
+</AccordionGroup>
+
+## Bước tiếp theo
+
+<CardGroup cols={2}>
+  <Card title="Cấu hình" icon="cog" href="/vi/configuration/mcp-settings">
+    Cấu hình các máy chủ MCP và cài đặt của bạn
+  </Card>
+  <Card title="Bắt đầu nhanh" icon="rocket" href="/vi/quickstart">
+    Chạy MCPHub trong 5 phút
+  </Card>
+  <Card title="Quản lý máy chủ" icon="server" href="/vi/features/server-management">
+    Tìm hiểu cách quản lý các máy chủ MCP của bạn
+  </Card>
+  <Card title="Tham chiếu API" icon="code" href="/vi/api-reference/introduction">
+    Khám phá tài liệu API đầy đủ
+  </Card>
+</CardGroup>

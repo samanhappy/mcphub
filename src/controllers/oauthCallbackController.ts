@@ -47,6 +47,7 @@ import { resolveUserSession } from '../utils/userSession.js';
 import { validateAuthorizationIss } from '../utils/oauthIssuer.js';
 import type { ServerInfo } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import { OAUTH_STATE_TTL_MS } from '../utils/oauthStateTtl.js';
 
 /**
  * Basic HTML escaping helper to prevent XSS in generated pages.
@@ -58,6 +59,21 @@ const escapeHtml = (value: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+
+/**
+ * Must match OAUTH_CALLBACK_CHANNEL in frontend/src/utils/oauthCallbackChannel.ts.
+ */
+export const OAUTH_CALLBACK_CHANNEL = 'mcphub-oauth-callback';
+
+/**
+ * Tells open dashboard tabs that a callback finished so they refetch server
+ * status. Without it the card keeps "OAuth required" until the next slow poll
+ * (#1754). BroadcastChannel reaches same-origin tabs even though the popup was
+ * opened with opener = null; browsers without it just wait for the poll.
+ */
+const OAUTH_CALLBACK_BROADCAST_SCRIPT = `try { const channel = new BroadcastChannel(${JSON.stringify(
+  OAUTH_CALLBACK_CHANNEL,
+)}); channel.postMessage({ type: 'oauth-callback-complete' }); channel.close(); } catch (error) {}`;
 
 /**
  * Generate HTML response page with i18n support.
@@ -118,7 +134,7 @@ const generateHtmlResponse = (
             .autoclose { color: #94a3b8; }
           }
         </style>
-        ${autoClose ? '<script>setTimeout(() => { window.close(); }, 3000);</script>' : ''}
+        <script>${OAUTH_CALLBACK_BROADCAST_SCRIPT}${autoClose ? 'setTimeout(() => { window.close(); }, 3000);' : ''}</script>
       </head>
       <body>
         <div class="container">
@@ -161,9 +177,9 @@ const normalizeQueryParam = (value: unknown): string | undefined => {
  * MCPHubOAuthProvider.generateState). The callback MUST resolve the target
  * server only by exact match against a stored state — never by decoding the
  * supplied value or falling back to a server name embedded in it
- * (GHSA-vc28-27px-x492).
+ * (GHSA-vc28-27px-x492). A state is redeemable for OAUTH_STATE_TTL_MS after
+ * its flow starts (see utils/oauthStateTtl.ts).
  */
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 /** States whose authorization has already been completed (single-use). */
 const consumedOAuthStates = new Map<string, number>(); // state -> consumedAt
@@ -193,7 +209,7 @@ export const resetOAuthStateTrackingForTests = (): void => {
  * - 'current': exact match against a stored state, within the TTL.
  * - 'expired': exact match, but the pending authorization is older than
  *   the TTL. The caller uses this to tell the user the link expired
- *   (and to reconnect the server and authorize again) instead of the
+ *   (and to click Authorize again for a fresh link) instead of the
  *   misleading "Server Not Found".
  * - 'unmatched': not this server's state at all.
  */
@@ -430,6 +446,12 @@ const handlePersonalOAuthCallback = async (
       if (!pending.createdAt || Date.now() - pending.createdAt >= PERSONAL_OAUTH_FLOW_TTL_MS) {
         return 'not_found';
       }
+      const cookie =
+        pending.browserNonceHash &&
+        findMatchingBrowserNonceCookie(req, {
+          browserNonceHash: pending.browserNonceHash,
+        });
+      if (!cookie) return 'error';
       await context.assertCurrent();
       const issResult = validateAuthorizationIss({
         iss: issParam,
@@ -443,6 +465,7 @@ const handlePersonalOAuthCallback = async (
       await context.mutate(({ oauth }) => {
         delete oauth.pendingAuthorization!.state;
       });
+      clearBrowserNonceCookie(req, res, cookie);
       await finishPersonalOAuthExchange(context, codeParam, issParam);
       return 'dashboard_success';
     }

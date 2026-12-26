@@ -24,6 +24,7 @@ const mockClient = {
   getServerCapabilities: jest.fn(() => ({ tools: {} })),
   listTools: mockListTools,
   listPrompts: jest.fn().mockResolvedValue({ prompts: [] }),
+  getPrompt: jest.fn(),
   listResources: jest.fn().mockResolvedValue({ resources: [] }),
   callTool: mockCallTool,
 };
@@ -115,7 +116,11 @@ jest.mock('../../src/dao/index.js', () => ({
   getGroupDao: jest.fn(() => ({
     findByName: jest.fn(async (name: string) => {
       if (name === 'solo') {
-        return { id: 'solo', name: 'solo', servers: [{ name: 'demo', alias: 'alias', tools: 'all' }] };
+        return {
+          id: 'solo',
+          name: 'solo',
+          servers: [{ name: 'demo', alias: 'alias', tools: 'all' }],
+        };
       }
       if (name === 'pair') {
         return {
@@ -164,8 +169,11 @@ jest.mock('../../src/config/index.js', () => ({
   },
 }));
 
+import { Client } from '@modelcontextprotocol/client';
+import * as stdioLifecycle from '../../src/services/mcpStdioLifecycle.js';
 import * as mcpService from '../../src/services/mcpService.js';
 import { getDataService } from '../../src/services/services.js';
+import { mcpEventBus } from '../../src/services/mcpEventBus.js';
 
 const ON_DEMAND_CONFIG = {
   name: 'demo',
@@ -259,6 +267,123 @@ describe('startOnDemand lifecycle', () => {
     if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
   });
 
+  it('keeps an on-demand server running when idleTimeoutMs exceeds the timer range', async () => {
+    // Node runs a timer whose delay is above 2^31 - 1 ms after 1 ms instead.
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs: 30 * 24 * 60 * 60 * 1000 };
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({ config });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+
+    await mcpService.handleCallToolRequest(
+      { params: { name: 'demo::ping', arguments: {} } },
+      { sessionId: 'session-1' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(mockClient.close).not.toHaveBeenCalled();
+    expect(serverInfo.status).toBe('connected');
+
+    if (serverInfo.idleTimeoutId) clearTimeout(serverInfo.idleTimeoutId);
+  });
+
+  it('shuts an on-demand server down only once an idleTimeoutMs beyond the timer range has elapsed', async () => {
+    jest.useFakeTimers();
+    process.env.MCPHUB_REPLICA_MODE = 'false';
+    const idleTimeoutMs = 30 * 24 * 60 * 60 * 1000;
+    const config = { ...ON_DEMAND_CONFIG, idleTimeoutMs };
+    mockFindAll.mockResolvedValue([config]);
+    mockFindById.mockResolvedValue(config);
+    const serverInfo = createSleepingServerInfo({
+      status: 'connected',
+      client: mockClient,
+      config,
+    });
+    mcpService.setServerInfosForTest([serverInfo as any]);
+    try {
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      );
+      // Past 2^31 - 1 ms (about 24.9 days), Node's largest timer delay.
+      await jest.advanceTimersByTimeAsync(idleTimeoutMs - 1);
+      expect(mockClient.close).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockClient.close).toHaveBeenCalledTimes(1);
+      expect(serverInfo.status).toBe('disconnected');
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
+  });
+
+  describe('when the child exits on its own', () => {
+    const createClient = () => ({
+      ...mockClient,
+      close: jest.fn(),
+      callTool: jest.fn().mockResolvedValue({ content: [{ type: 'text', text: 'pong' }] }),
+      onclose: undefined as (() => void) | undefined,
+    });
+    // What the SDK client does once the child is gone.
+    const exit = (client: ReturnType<typeof createClient>) => {
+      client.callTool.mockRejectedValue(new Error('Not connected'));
+      client.onclose?.();
+    };
+    const call = () =>
+      mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      );
+    let clients: ReturnType<typeof createClient>[];
+    let serverInfo: any;
+
+    beforeEach(() => {
+      clients = [];
+      (Client as unknown as jest.Mock).mockImplementation(() => {
+        clients.push(createClient());
+        return clients[clients.length - 1];
+      });
+      serverInfo = createSleepingServerInfo();
+      mcpService.setServerInfosForTest([serverInfo]);
+    });
+
+    afterEach(() => {
+      mcpService.closeServer('demo');
+      (Client as unknown as jest.Mock).mockImplementation(() => mockClient);
+    });
+
+    it('starts a new child on the next call', async () => {
+      await call();
+      exit(clients[0]);
+
+      const result = await call();
+
+      expect(result.content[0].text).toBe('pong');
+      expect(clients).toHaveLength(2);
+      expect(serverInfo.client).toBe(clients[1]);
+    });
+
+    it('shares one new child between calls and ignores a late close of the old one', async () => {
+      await call();
+      const lateClose = clients[0].onclose;
+      exit(clients[0]);
+
+      const connected = deferred<void>();
+      mockConnect.mockReturnValue(connected.promise);
+      const calls = [call(), call()];
+      await new Promise((resolve) => setImmediate(resolve));
+      connected.resolve();
+      const results = await Promise.all(calls);
+      lateClose?.();
+
+      expect(results.map((result) => result.content[0].text)).toEqual(['pong', 'pong']);
+      expect(clients).toHaveLength(2);
+      expect(clients[1].close).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+    });
+  });
+
   it('does not treat a reconnected on-demand runtime as ready', async () => {
     // reconnectServer closes the client before rebuilding the entry; a stale
     // `status: 'connected'` would make ensureServerReady return immediately and
@@ -277,6 +402,51 @@ describe('startOnDemand lifecycle', () => {
     expect(serverInfo.status).toBe('disconnected');
   });
 
+  it.each(['resolve', 'reject'])(
+    'captures the superseded child tree before close when connect ends with %s',
+    async (outcome) => {
+      const info = createSleepingServerInfo();
+      mcpService.setServerInfosForTest([info as any]);
+      const transport = { pid: 12345, close: jest.fn() };
+      createTransportSpy.mockResolvedValueOnce(transport);
+      const connecting = deferred<void>();
+      const handshake = deferred<void>();
+      mockConnect.mockImplementationOnce(() => {
+        connecting.resolve();
+        return handshake.promise;
+      });
+      const captured = { descendants: [{ pid: 12346, startedAt: '100' }] };
+      const kill = jest.spyOn(stdioLifecycle, 'killStdioProcessTree').mockImplementation(() => {});
+      const capture = jest
+        .spyOn(stdioLifecycle, 'captureStdioTreeSafely')
+        .mockImplementation((_name, readPid) => ({
+          pid: readPid() === transport.pid ? transport.pid : null,
+          captured,
+        }));
+      try {
+        const pending = mcpService.handleCallToolRequest(
+          { params: { name: 'demo::ping', arguments: {} } },
+          { sessionId: 'session-1' },
+        );
+        await connecting.promise;
+        await mcpService.reconnectServer('demo');
+        capture.mockClear();
+        if (outcome === 'resolve') handshake.resolve();
+        else handshake.reject(new Error('handshake failed'));
+        await pending;
+        expect(kill).toHaveBeenCalledWith('demo', transport.pid, captured);
+        expect(capture.mock.invocationCallOrder[0]).toBeLessThan(
+          mockClient.close.mock.invocationCallOrder[0],
+        );
+        expect(capture.mock.invocationCallOrder[0]).toBeLessThan(
+          transport.close.mock.invocationCallOrder[0],
+        );
+      } finally {
+        capture.mockRestore();
+        kill.mockRestore();
+      }
+    },
+  );
   it('a superseded cold start does not publish its client or error', async () => {
     // The spawn began before a reconnect; the reconnect bumps the generation,
     // so the late completion must close its own handles and leave the entry
@@ -322,10 +492,12 @@ describe('startOnDemand lifecycle', () => {
       connecting.resolve();
       return connected.promise;
     });
-    const pending = mcpService.handleCallToolRequest(
-      { params: { name: 'demo::ping', arguments: {} } },
-      { sessionId: 'session-1' },
-    ).catch(() => undefined);
+    const pending = mcpService
+      .handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'session-1' },
+      )
+      .catch(() => undefined);
 
     await connecting.promise;
     mcpService.disconnectStdioServersForUser('alice');
@@ -477,6 +649,12 @@ describe('startOnDemand lifecycle', () => {
         { sessionId: 'session-1' },
       );
 
+    const getPrompt = () =>
+      mcpService.handleGetPromptRequest(
+        { params: { name: 'demo::greet' } },
+        { sessionId: 'session-1' },
+      );
+
     const startPendingCall = async () => {
       const started = deferred<void>();
       const completion = deferred<typeof result>();
@@ -497,6 +675,7 @@ describe('startOnDemand lifecycle', () => {
         createSleepingServerInfo({
           status: 'connected',
           client: mockClient,
+          prompts: [{ name: 'demo::greet' }],
           config,
         }) as any,
       ]);
@@ -532,6 +711,37 @@ describe('startOnDemand lifecycle', () => {
         active.completion.resolve(result);
         await active.pending;
       }
+      await expectIdleShutdown();
+    });
+
+    it('keeps prompts/get alive past both a previous and an overlapping tool call', async () => {
+      await call();
+      await jest.advanceTimersByTimeAsync(900);
+      const prompt = { messages: [{ role: 'user', content: { type: 'text', text: 'hello' } }] };
+      const completion = deferred<typeof prompt>();
+      mockClient.getPrompt.mockReturnValueOnce(completion.promise);
+      const pending = getPrompt();
+      try {
+        await jest.advanceTimersByTimeAsync(200);
+        expect(mockClient.getPrompt).toHaveBeenCalledTimes(1);
+        expect(mockClient.close).not.toHaveBeenCalled();
+        expect((await call()).isError).toBe(false);
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(mockClient.close).not.toHaveBeenCalled();
+      } finally {
+        completion.resolve(prompt);
+      }
+      expect(await pending).toEqual(prompt);
+      await expectIdleShutdown();
+    });
+
+    it('restarts the full idle period after prompts/get rejects', async () => {
+      await call();
+      await jest.advanceTimersByTimeAsync(900);
+      mockClient.getPrompt.mockRejectedValueOnce(new Error('prompt failed'));
+      const response = await getPrompt();
+      expect(mockClient.getPrompt).toHaveBeenCalledTimes(1);
+      expect(response.isError).toBe(true);
       await expectIdleShutdown();
     });
 
@@ -642,6 +852,9 @@ describe('startOnDemand lifecycle', () => {
   it('advertises a sleeping on-demand server cached tools via tools/list', async () => {
     const serverInfo = createSleepingServerInfo();
     mcpService.setServerInfosForTest([serverInfo as any]);
+    jest
+      .mocked(getSettingsPath)
+      .mockImplementationOnce(() => path.join(os.tmpdir(), 'mcphub-test-settings.json'));
 
     const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
 
@@ -660,6 +873,9 @@ describe('startOnDemand lifecycle', () => {
     });
 
     mcpService.setServerInfosForTest([serverInfo as any]);
+    jest
+      .mocked(getSettingsPath)
+      .mockImplementationOnce(() => path.join(os.tmpdir(), 'mcphub-test-settings.json'));
 
     const result = await mcpService.handleListToolsRequest({}, { sessionId: 'session-1' });
 
@@ -684,7 +900,9 @@ describe('startOnDemand lifecycle', () => {
       );
       mockUpdate.mockImplementation(async (name: string, config: typeof ON_DEMAND_CONFIG) => {
         const index = configs.findIndex((conf) => conf.name === name);
+        if (index < 0) return null;
         configs[index] = { ...config, name };
+        return configs[index];
       });
       mcpService.setServerInfosForTest([]);
       createTransportSpy.mockImplementation(async (name: string) => ({ name }));
@@ -902,6 +1120,28 @@ describe('startOnDemand lifecycle', () => {
         JSON.parse(fs.readFileSync(`${settingsPath}.capabilities.json`, 'utf8'))[0].tools,
       ).toEqual([]);
     });
+
+    it('does not announce an unchanged tool list after a failed call', async () => {
+      await mcpService.initializeClientsFromSettings(false, 'demo');
+      await mcpService.handleCallToolRequest(
+        { params: { name: 'demo::ping', arguments: {} } },
+        { sessionId: 'awake' },
+      );
+      mockListTools.mockClear();
+      mockCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'boom' }], isError: true });
+      const publish = jest.spyOn(mcpEventBus, 'publish');
+      try {
+        const result = await mcpService.handleCallToolRequest(
+          { params: { name: 'demo::ping', arguments: {} } },
+          { sessionId: 'tool-error' },
+        );
+        expect(result.isError).toBe(true);
+        expect(mockListTools).toHaveBeenCalledTimes(1);
+        expect(publish).not.toHaveBeenCalledWith({ kind: 'tools_list_changed' });
+      } finally {
+        publish.mockRestore();
+      }
+    });
   });
 
   describe('on-demand wake on empty tool cache (#1563)', () => {
@@ -1046,9 +1286,12 @@ describe('startOnDemand lifecycle', () => {
             capabilityCache: { state: 'missing' },
           });
           mcpService.setServerInfosForTest([hiddenInfo as any]);
-          jest.mocked(getDataService).mockImplementation(() => ({
-            filterData: () => [],
-          }) as any);
+          jest.mocked(getDataService).mockImplementation(
+            () =>
+              ({
+                filterData: () => [],
+              }) as any,
+          );
 
           try {
             const hiddenAgg = await callTool(operation, 'demo::ping');
@@ -1062,9 +1305,12 @@ describe('startOnDemand lifecycle', () => {
             expect(mockConnect).not.toHaveBeenCalled();
             expect(mockCallTool).not.toHaveBeenCalled();
           } finally {
-            jest.mocked(getDataService).mockImplementation(() => ({
-              filterData: (data: any) => data,
-            }) as any);
+            jest.mocked(getDataService).mockImplementation(
+              () =>
+                ({
+                  filterData: (data: any) => data,
+                }) as any,
+            );
           }
         });
 

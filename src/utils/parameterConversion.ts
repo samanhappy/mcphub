@@ -1,3 +1,4 @@
+import { isFaithfulNumber } from './faithfulNumber.js';
 import { logger } from './logger.js';
 /**
  * Utility functions for converting parameter types based on JSON schema definitions
@@ -16,6 +17,8 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
   if (propDef.type === undefined) {
     for (const key of ['anyOf', 'oneOf']) {
       if (!Array.isArray(propDef[key])) continue;
+      // A true schema accepts every value, so coercion could change an already valid input.
+      if (propDef[key].includes(true)) return propDef;
       const members = propDef[key].filter(
         (member: any) => member && typeof member === 'object' && member.type !== 'null',
       );
@@ -27,6 +30,44 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
     }
   }
   return propDef;
+}
+
+/** True when the original schema explicitly accepts JSON null. */
+function schemaAllowsNull(propDef: Record<string, any>): boolean {
+  if (propDef.nullable === true) {
+    return true;
+  }
+  if (Array.isArray(propDef.type) && propDef.type.includes('null')) {
+    return true;
+  }
+  for (const key of ['anyOf', 'oneOf']) {
+    if (
+      Array.isArray(propDef[key]) &&
+      propDef[key].some(
+        (member: unknown) =>
+          !!member && typeof member === 'object' && (member as { type?: unknown }).type === 'null',
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Parse a string holding a JSON array, such as `["a","b"]` from a query string.
+ * Splitting it on commas instead would keep the brackets and quotes in the items.
+ * Returns undefined for anything that is not a JSON array.
+ */
+function parseJsonArray(value: string): unknown[] | undefined {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('[')) return undefined;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -71,8 +112,12 @@ export function convertParametersToTypes(
             const numValue = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)
               ? Number(normalized)
               : NaN;
+            // As in the CLI, a value a double would change (a snowflake ID past
+            // Number.MAX_SAFE_INTEGER) stays a string instead of becoming another number.
             convertedParams[key] =
-              Number.isFinite(numValue) && (propType !== 'integer' || Number.isInteger(numValue))
+              Number.isFinite(numValue) &&
+              (propType !== 'integer' || Number.isInteger(numValue)) &&
+              isFaithfulNumber(normalized.replace(/^\+/, ''), numValue)
                 ? numValue
                 : value;
           } else {
@@ -83,18 +128,30 @@ export function convertParametersToTypes(
         case 'boolean':
           // Convert string to boolean
           if (typeof value === 'string') {
-            convertedParams[key] = value.toLowerCase() === 'true' || value === '1';
+            // Like invalid numbers, a string that is not a boolean is left for the
+            // tool's schema validation instead of being sent as `false`.
+            const normalized = value.trim().toLowerCase();
+            convertedParams[key] =
+              normalized === 'true' || normalized === '1'
+                ? true
+                : normalized === 'false' || normalized === '0' || normalized === ''
+                  ? false
+                  : value;
           } else {
             convertedParams[key] = value;
           }
           break;
 
         case 'array': {
-          // Handle array conversion if needed (e.g., comma-separated strings)
+          // Handle array conversion if needed: a JSON array string (as the object
+          // case accepts JSON objects) or comma-separated values.
+          const jsonItems = typeof value === 'string' ? parseJsonArray(value) : undefined;
           let items =
-            typeof value === 'string' && value.includes(',')
-              ? value.split(',').map((item) => item.trim())
-              : value;
+            jsonItems !== undefined
+              ? jsonItems
+              : typeof value === 'string' && value.includes(',')
+                ? value.split(',').map((item) => item.trim())
+                : value;
           if (
             !Array.isArray(items) &&
             items !== '' &&
@@ -121,7 +178,16 @@ export function convertParametersToTypes(
           // Handle object conversion if needed
           if (typeof value === 'string') {
             try {
-              convertedParams[key] = JSON.parse(value);
+              const parsed = JSON.parse(value);
+              if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                convertedParams[key] = parsed;
+              } else if (parsed === null && schemaAllowsNull(propDef)) {
+                // Nullable object schemas accept JSON null. Keep the string
+                // "null" only when the schema is a strict object.
+                convertedParams[key] = null;
+              } else {
+                convertedParams[key] = value;
+              }
             } catch {
               // If parsing fails, keep as is
               convertedParams[key] = value;

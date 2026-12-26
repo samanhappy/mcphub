@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { getOAuthApprovalDao } from '../dao/index.js';
 import type { IOAuthClient, OAuthClientApproval } from '../types/index.js';
+import { isConfidentialOAuthClient } from '../utils/oauthCredentialHash.js';
 
 export interface ApprovalUser {
   username: string;
@@ -28,7 +29,7 @@ export function fingerprintOAuthClient(client: IOAuthClient): string {
         redirects: [...client.redirectUris].sort(),
         grants: [...client.grants].sort(),
         scopes: client.scopes ? [...client.scopes].sort() : null,
-        authentication: client.clientSecret ? 'confidential' : 'public',
+        authentication: isConfidentialOAuthClient(client) ? 'confidential' : 'public',
         name: client.name ?? null,
         metadata: client.metadata ?? null,
       }),

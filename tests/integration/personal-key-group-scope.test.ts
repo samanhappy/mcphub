@@ -601,7 +601,7 @@ it('fails closed for empty or stale scopes and a deleted/recreated group', async
   clearSettingsCache();
 });
 
-it('does not confuse another group name with a persisted group ID', async () => {
+it('uses the scoped group ID before a conflicting legacy group name', async () => {
   const collision = await getGroupDao().create({
     name: teamId,
     servers: ['outside'],
@@ -610,7 +610,9 @@ it('does not confuse another group name with a persisted group ID', async () => 
   });
   try {
     expect((await initialize(`/mcp/${collision.id}`)).status).toBe(401);
-    expect((await initialize(`/mcp/${teamId}`)).status).toBe(401);
+    const client = await connect(`/mcp/${teamId}`);
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['visible-identity']);
+    expect((await client.callTool({ name: 'outside-identity', arguments: {} })).isError).toBe(true);
     expect((await initialize('/mcp/team')).status).toBe(200);
   } finally {
     await getGroupDao().delete(collision.id);

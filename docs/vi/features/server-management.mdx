@@ -1,0 +1,551 @@
+---
+title: 'Quản lý máy chủ'
+description: 'Quản lý tập trung nhiều máy chủ MCP với cấu hình có thể thay nóng'
+---
+
+## Tổng quan
+
+Hệ thống quản lý máy chủ của MCPHub cho phép bạn cấu hình, giám sát và điều khiển tập trung nhiều máy chủ MCP (Model Context Protocol) từ một bảng điều khiển duy nhất. Mọi thay đổi được áp dụng theo thời gian thực mà không cần khởi động lại máy chủ.
+
+Danh sách máy chủ hiển thị phiên bản giao thức MCP đã thương lượng bên dưới loại transport, tách biệt với phiên bản phần mềm của máy chủ. Các máy chủ chưa kết nối hoặc bị vô hiệu hóa hiển thị "Chưa có"; các máy chủ OpenAPI và GraphQL không hiển thị phiên bản giao thức MCP.
+
+## Thêm máy chủ MCP
+
+MCPHub hỗ trợ năm transport upstream. Hãy chọn transport phù hợp với máy chủ của bạn trước khi điền biểu mẫu trên bảng điều khiển (hoặc phần body JSON).
+
+| Transport (`type`) | Mô tả | Trường chính |
+| ------------------ | ----- | ------------ |
+| `stdio` (mặc định) | MCPHub khởi chạy một tiến trình con và giao tiếp MCP qua stdio. | `command`, `args`, `env` |
+| `sse` | Endpoint HTTP Server-Sent Events kết nối dài hạn. | `url`, `headers`, `enableKeepAlive`, `keepAliveInterval` |
+| `streamable-http` | Transport MCP Streamable HTTP. | `url`, `headers` |
+| `openapi` | Bọc một dịch vụ OpenAPI để các thao tác của nó xuất hiện dưới dạng công cụ MCP. | `openapi.url` hoặc `openapi.schema`, tùy chọn `headers` |
+| `graphql` | Hiển thị các thao tác truy vấn GraphQL định nghĩa sẵn dưới dạng công cụ MCP. | `url`, `graphql.schema` hoặc `graphql.schemaPath`, `graphql.operations` |
+
+### Qua bảng điều khiển
+
+1. **Truy cập bảng điều khiển**: Mở `http://localhost:3000` và đăng nhập.
+2. **Nhấp "Thêm máy chủ"** và chọn một transport.
+3. Điền các trường áp dụng cho transport đó. Các trường tùy chọn chung có ở mọi transport: `enabled`, `owner`, `description`, `passthroughHeaders`, `oauth`, `proxy`. Xem [Cài đặt MCP](/vi/configuration/mcp-settings) để biết schema đầy đủ.
+
+Menu của thẻ máy chủ cũng có tùy chọn **Nhân bản**, mở biểu mẫu Thêm máy chủ được điền sẵn cấu hình của máy chủ nguồn với tên `<name>-copy`; trạng thái ủy quyền OAuth không được sao chép.
+
+### Qua tệp cấu hình
+
+Chỉnh sửa tệp `mcp_settings.json` của bạn. Ví dụ cho từng transport:
+
+```json
+{
+  "mcpServers": {
+    "fetch": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "env": { "USER_AGENT": "MCPHub/1.0" }
+    },
+    "amap": {
+      "type": "sse",
+      "url": "https://mcp.amap.com/sse?key=${AMAP_API_KEY}"
+    },
+    "weather": {
+      "type": "streamable-http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${WEATHER_TOKEN}" }
+    },
+    "stripe": {
+      "type": "openapi",
+      "openapi": { "url": "https://stripe.com/api/openapi.json" }
+    }
+  }
+}
+```
+
+### Qua API
+
+Dùng REST API để thêm máy chủ theo cách lập trình:
+
+```bash
+curl -X POST http://localhost:3000/api/servers \
+  -H "Content-Type: application/json" \
+  -H "x-auth-token: YOUR_JWT" \
+  -d '{
+    "name": "fetch-server",
+    "config": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-fetch"]
+    }
+  }'
+```
+
+## Ví dụ máy chủ MCP phổ biến
+
+<AccordionGroup>
+  <Accordion title="Web Fetch Server">
+    Cung cấp khả năng thu thập dữ liệu web và gửi HTTP request:
+
+    ```json
+    {
+      "fetch": {
+        "command": "uvx",
+        "args": ["mcp-server-fetch"]
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `fetch`: Gửi HTTP request
+    - `fetch_html`: Thu thập dữ liệu trang web
+    - `fetch_json`: Lấy dữ liệu JSON từ API
+
+  </Accordion>
+
+  <Accordion title="Tự động hóa trình duyệt với Playwright">
+    Tự động hóa trình duyệt cho các tương tác web:
+
+    ```json
+    {
+      "playwright": {
+        "command": "npx",
+        "args": ["@playwright/mcp@latest", "--headless"]
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `playwright_navigate`: Điều hướng đến trang web
+    - `playwright_screenshot`: Chụp ảnh màn hình
+    - `playwright_click`: Nhấp vào phần tử
+    - `playwright_fill`: Điền biểu mẫu
+
+  </Accordion>
+
+  <Accordion title="Thao tác với hệ thống tệp">
+    Quản lý tệp và thư mục:
+
+    ```json
+    {
+      "filesystem": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-filesystem", "/allowed/path"]
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `read_file`: Đọc nội dung tệp
+    - `write_file`: Ghi vào tệp
+    - `create_directory`: Tạo thư mục
+    - `list_directory`: Liệt kê nội dung thư mục
+
+  </Accordion>
+
+  <Accordion title="Cơ sở dữ liệu SQLite">
+    Các thao tác với cơ sở dữ liệu:
+
+    ```json
+    {
+      "sqlite": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-sqlite", "/path/to/database.db"]
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `execute_query`: Thực thi truy vấn SQL
+    - `describe_tables`: Lấy schema của bảng
+    - `create_table`: Tạo bảng mới
+
+  </Accordion>
+
+  <Accordion title="Tích hợp Slack">
+    Tích hợp với workspace Slack:
+
+    ```json
+    {
+      "slack": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-slack"],
+        "env": {
+          "SLACK_BOT_TOKEN": "xoxb-your-bot-token",
+          "SLACK_TEAM_ID": "T1234567890"
+        }
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `send_slack_message`: Gửi tin nhắn tới các kênh
+    - `list_slack_channels`: Liệt kê các kênh khả dụng
+    - `get_slack_thread`: Lấy các tin nhắn trong thread
+
+  </Accordion>
+
+  <Accordion title="Tích hợp GitHub">
+    Các thao tác với repository GitHub:
+
+    ```json
+    {
+      "github": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-github"],
+        "env": {
+          "GITHUB_PERSONAL_ACCESS_TOKEN": "ghp_your_token"
+        }
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `create_or_update_file`: Tạo/cập nhật tệp trong repository
+    - `search_repositories`: Tìm kiếm repository GitHub
+    - `create_issue`: Tạo issue
+    - `create_pull_request`: Tạo pull request
+
+  </Accordion>
+
+  <Accordion title="Google Drive">
+    Các thao tác với tệp trên Google Drive:
+
+    ```json
+    {
+      "gdrive": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-gdrive"],
+        "env": {
+          "GDRIVE_CLIENT_ID": "your-client-id",
+          "GDRIVE_CLIENT_SECRET": "your-client-secret",
+          "GDRIVE_REDIRECT_URI": "your-redirect-uri"
+        }
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `gdrive_search`: Tìm kiếm tệp và thư mục
+    - `gdrive_read`: Đọc nội dung tệp
+    - `gdrive_create`: Tạo tệp mới
+
+  </Accordion>
+
+  <Accordion title="Bản đồ Amap (Trung Quốc)">
+    Dịch vụ bản đồ và định vị của Trung Quốc:
+
+    ```json
+    {
+      "amap": {
+        "command": "npx",
+        "args": ["-y", "@amap/amap-maps-mcp-server"],
+        "env": {
+          "AMAP_MAPS_API_KEY": "your-api-key"
+        }
+      }
+    }
+    ```
+
+    **Công cụ khả dụng:**
+    - `search_location`: Tìm kiếm địa điểm
+    - `get_directions`: Lấy chỉ đường
+    - `reverse_geocode`: Chuyển tọa độ thành địa chỉ
+
+  </Accordion>
+</AccordionGroup>
+
+## Sao chép cấu hình client
+
+Cả thẻ máy chủ lẫn thẻ nhóm đều có thao tác sao chép, mở hộp thoại preset cho client để bạn dán cấu hình dựng sẵn vào MCP client yêu thích của mình:
+
+- **Sao chép cấu hình MCP** (menu thẻ nhóm): tạo cấu hình cho endpoint tổng hợp của nhóm (`<baseUrl>/mcp/<group>`), endpoint này ghép kênh mọi máy chủ trong nhóm sau một URL duy nhất.
+- **Sao chép** (menu thẻ máy chủ): bọc cấu hình đã lưu của chính máy chủ đó (`command`/`args`/`env` với máy chủ stdio, hoặc `url`/`headers` với máy chủ HTTP/SSE) theo định dạng mà client được chọn mong đợi.
+
+Các máy chủ dùng transport `openapi` không có transport phía client riêng, nên hộp thoại hiển thị thông báo "không có transport" thay vì các preset; đây là hành vi bình thường, không phải lỗi. Các máy chủ dùng transport `sse` giữ dấu `"type": "sse"` trong JSON được tạo (và lệnh Claude Code chuyển sang `--transport sse`) để client không kết nối nhầm chúng như streamable HTTP.
+
+Hộp thoại cung cấp các preset cho những client sau: Generic (mcpServers), Generic HTTP, Claude Code, Cursor, VS Code / Copilot, Codex, OpenCode, Windsurf, Cherry Studio, CodeBuddy Code, Qoder, TRAE, ZCode và WorkBuddy.
+
+Tab **Claude Code** còn cung cấp thêm một lệnh CLI một dòng:
+
+```bash
+claude mcp add --transport http <name> <url> --header 'Authorization: Bearer <token>'
+```
+
+Các giá trị chứa ký tự nằm ngoài tập ký tự CLI an toàn được bọc trong dấu nháy đơn (như header ở trên), nên lệnh có thể dán nguyên văn vào shell POSIX; trên các shell Windows không xử lý dấu nháy đơn, hãy đặt lại dấu nháy cho các giá trị bị ảnh hưởng.
+
+Một số client dùng tên khóa riêng trong cấu hình được tạo: Codex dùng `http_headers` (không có khóa `headers`), VS Code dùng `servers` cùng trường `type`, còn Cherry Studio dùng `baseUrl` với `type` là `streamableHttp` — hoặc `sse` khi upstream là một endpoint SSE.
+
+## Quản lý vòng đời máy chủ
+
+### Khởi động máy chủ
+
+Máy chủ được tự động khởi động khi:
+
+- MCPHub khởi động
+- Một máy chủ được thêm qua bảng điều khiển hoặc API
+- Cấu hình của máy chủ được cập nhật
+- Một máy chủ đã dừng được khởi động lại thủ công
+
+### Dừng máy chủ
+
+Bạn có thể dừng máy chủ:
+
+- **Qua bảng điều khiển**: Bật/tắt công tắc trạng thái của máy chủ
+- **Qua API**: Gửi POST request tới `/api/servers/{name}/toggle`
+- **Tự động**: Máy chủ dừng nếu bị crash hoặc gặp lỗi
+
+### Khởi động lại máy chủ
+
+Máy chủ được tự động khởi động lại:
+
+- Khi có thay đổi cấu hình
+- Sau khi cập nhật biến môi trường
+- Khi được kích hoạt thủ công qua bảng điều khiển hoặc API
+
+## Giám sát trạng thái máy chủ
+
+### Chỉ báo trạng thái
+
+Mỗi máy chủ hiển thị một chỉ báo trạng thái:
+
+- 🟢 **Đang chạy**: Máy chủ đang hoạt động và phản hồi
+- 🟡 **Đang khởi động**: Máy chủ đang khởi tạo
+- 🔴 **Đã dừng**: Máy chủ không chạy
+- ⚠️ **Lỗi**: Máy chủ gặp lỗi
+
+### Nhật ký thời gian thực
+
+Xem nhật ký máy chủ theo thời gian thực:
+
+1. **Nhật ký trên bảng điều khiển**: Nhấp vào một máy chủ để xem nhật ký của nó
+2. **Nhật ký qua API**: Truy cập nhật ký qua endpoint `/api/logs`
+3. **Nhật ký streaming**: Đăng ký các luồng nhật ký qua WebSocket
+
+### Kiểm tra tình trạng
+
+MCPHub tự động thực hiện các kiểm tra tình trạng:
+
+- **Kiểm tra khởi tạo**: Xác minh máy chủ khởi động thành công
+- **Khám phá công cụ**: Xác nhận các công cụ khả dụng được phát hiện
+- **Kiểm tra phản hồi**: Kiểm tra khả năng phản hồi của máy chủ
+- **Giám sát tài nguyên**: Theo dõi mức sử dụng CPU và bộ nhớ
+
+## Quản lý cấu hình
+
+### Biến môi trường
+
+Máy chủ có thể dùng biến môi trường để cấu hình:
+
+```json
+{
+  "server-name": {
+    "command": "python",
+    "args": ["server.py"],
+    "env": {
+      "API_KEY": "${YOUR_API_KEY}",
+      "DEBUG": "true",
+      "MAX_CONNECTIONS": "10"
+    }
+  }
+}
+```
+
+**Mở rộng biến môi trường:**
+
+- `${VAR_NAME}`: Mở rộng thành giá trị của biến môi trường
+- `${VAR_NAME:-default}`: Dùng giá trị mặc định nếu biến chưa được đặt
+- `${VAR_NAME:+value}`: Dùng value nếu biến đã được đặt
+
+{/* ### Working Directory
+
+Set the working directory for server execution:
+
+```json
+{
+  "server-name": {
+    "command": "./local-script.sh",
+    "args": [],
+    "cwd": "/path/to/server/directory"
+  }
+}
+``` */}
+
+### Các cách khai báo lệnh
+
+Các cách khác nhau để chỉ định lệnh của máy chủ:
+
+<Tabs>
+  <Tab title="npm/npx">
+    ```json
+    {
+      "npm-server": {
+        "command": "npx",
+        "args": ["-y", "package-name", "--option", "value"]
+      }
+    }
+    ```
+  </Tab>
+
+  <Tab title="Python/uvx">
+    ```json
+    {
+      "python-server": {
+        "command": "uvx",
+        "args": ["package-name", "--config", "config.json"]
+      }
+    }
+    ```
+  </Tab>
+
+  {/* <Tab title="Direct Python">
+    ```json
+    {
+      "direct-python": {
+        "command": "python",
+        "args": ["-m", "module_name", "--arg", "value"]
+      }
+    }
+    ```
+  </Tab>
+
+  <Tab title="Local Script">
+    ```json
+    {
+      "local-script": {
+        "command": "./server.sh",
+        "args": ["--port", "8080"],
+        "cwd": "/path/to/script"
+      }
+    }
+    ```
+  </Tab> */}
+</Tabs>
+
+## Tính năng nâng cao
+
+### Tải lại nóng
+
+MCPHub hỗ trợ tải lại nóng cấu hình máy chủ:
+
+{/* 1. **Config File Changes**: Automatically detects changes to `mcp_settings.json` */}
+1. **Cập nhật qua bảng điều khiển**: Áp dụng ngay các thay đổi thực hiện qua giao diện web
+2. **Cập nhật qua API**: Cập nhật theo thời gian thực qua các lệnh gọi REST API
+3. **Không gián đoạn**: Khởi động lại máy chủ một cách nhẹ nhàng mà không ảnh hưởng đến các máy chủ khác
+
+{/* ### Resource Limits
+
+Control server resource usage:
+
+```json
+{
+  "resource-limited-server": {
+    "command": "memory-intensive-server",
+    "args": [],
+    "limits": {
+      "memory": "512MB",
+      "cpu": "50%",
+      "timeout": "30s"
+    }
+  }
+}
+``` */}
+
+{/* ### Dependency Management
+
+Handle server dependencies:
+
+<AccordionGroup>
+  <Accordion title="Auto-installation">
+    MCPHub can automatically install missing packages:
+
+    ```json
+    {
+      "auto-install-server": {
+        "command": "npx",
+        "args": ["-y", "package-that-might-not-exist"],
+        "autoInstall": true
+      }
+    }
+    ```
+
+  </Accordion>
+
+  <Accordion title="Pre-installation Scripts">
+    Run setup scripts before starting servers:
+
+    ```json
+    {
+      "setup-server": {
+        "preStart": ["npm install", "pip install -r requirements.txt"],
+        "command": "python",
+        "args": ["server.py"]
+      }
+    }
+    ```
+
+  </Accordion>
+</AccordionGroup> */}
+
+## Khắc phục sự cố
+
+<AccordionGroup>
+  <Accordion title="Máy chủ không khởi động được">
+    **Hãy kiểm tra các điểm sau:**
+    - Lệnh có sẵn trong PATH
+    - Tất cả biến môi trường bắt buộc đã được đặt
+    - Thư mục làm việc tồn tại và có thể truy cập
+    - Các cổng mạng không bị chặn
+    - Các dependency đã được cài đặt
+
+    **Các bước gỡ lỗi:**
+    1. Kiểm tra nhật ký máy chủ trên bảng điều khiển
+    2. Chạy thử lệnh thủ công trong terminal
+    3. Xác minh việc mở rộng biến môi trường
+    4. Kiểm tra quyền của tệp
+
+  </Accordion>
+
+  <Accordion title="Máy chủ liên tục bị crash">
+    **Nguyên nhân thường gặp:**
+    - Tham số cấu hình không hợp lệ
+    - Thiếu API key hoặc thông tin xác thực
+    - Vượt quá giới hạn tài nguyên
+    - Xung đột dependency
+
+    **Giải pháp:**
+    1. Xem nhật ký máy chủ để tìm thông báo lỗi
+    2. Thử với cấu hình tối thiểu
+    3. Xác minh tất cả thông tin xác thực và API key
+    4. Kiểm tra tài nguyên hệ thống còn khả dụng
+
+  </Accordion>
+
+  <Accordion title="Công cụ không xuất hiện">
+    **Các vấn đề có thể gặp:**
+    - Máy chủ chưa khởi tạo xong
+    - Hết thời gian chờ khi khám phá công cụ
+    - Giao thức giao tiếp không tương thích
+    - Máy chủ báo lỗi
+
+    **Các bước gỡ lỗi:**
+    1. Chờ máy chủ khởi tạo hoàn tất
+    2. Xem nhật ký máy chủ để tìm các thông báo đăng ký công cụ
+    3. Thử giao tiếp trực tiếp với máy chủ
+    4. Xác minh khả năng tương thích với giao thức MCP
+
+  </Accordion>
+</AccordionGroup>
+
+## Bước tiếp theo
+
+<CardGroup cols={2}>
+  <Card title="Quản lý nhóm" icon="users" href="/vi/features/group-management">
+    Sắp xếp các máy chủ thành các nhóm logic
+  </Card>
+  <Card title="Smart Routing" icon="route" href="/vi/features/smart-routing">
+    Thiết lập khám phá công cụ bằng AI
+  </Card>
+  <Card title="Tham chiếu API" icon="code" href="/vi/api-reference/servers">
+    Tài liệu API quản lý máy chủ
+  </Card>
+  <Card title="Hướng dẫn cấu hình" icon="cog" href="/vi/configuration/mcp-settings">
+    Các tùy chọn cấu hình chi tiết
+  </Card>
+</CardGroup>

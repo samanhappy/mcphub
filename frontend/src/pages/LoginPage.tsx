@@ -13,6 +13,7 @@ import ThemeSwitch from '@/components/ui/ThemeSwitch';
 import LanguageSwitch from '@/components/ui/LanguageSwitch';
 import GitHubIcon from '@/components/icons/GitHubIcon';
 import DefaultPasswordWarningModal from '@/components/ui/DefaultPasswordWarningModal';
+import BrandLogo from '@/components/ui/BrandLogo';
 
 type SocialProvider = 'google' | 'github' | 'oidc';
 type AlternativeSignIn = SocialProvider | 'passkey';
@@ -81,7 +82,14 @@ const LoginPage: React.FC = () => {
 
   const buildRedirectTarget = useCallback(() => {
     if (!returnUrl) return '/';
-    if (!returnUrl.startsWith('/oauth/authorize')) return returnUrl;
+    const basePath = getBasePath();
+    const authorizePaths = basePath
+      ? ['/oauth/authorize', `${basePath}/oauth/authorize`]
+      : ['/oauth/authorize'];
+    const returnPath = returnUrl.split(/[?#]/, 1)[0];
+    const normalizedReturnPath =
+      returnPath.length > 1 && returnPath.endsWith('/') ? returnPath.slice(0, -1) : returnPath;
+    if (!authorizePaths.includes(normalizedReturnPath)) return returnUrl;
     const token = getToken();
     if (!token) return returnUrl;
     try {
@@ -247,14 +255,14 @@ const LoginPage: React.FC = () => {
       className="relative min-h-screen w-full overflow-hidden"
       style={{ background: 'var(--hub-bg)', color: 'var(--hub-ink)' }}
     >
-      {/* Top-right controls */}
-      <div className="absolute top-3 right-4 z-20 flex items-center gap-1">
+      {/* Top-end controls (top-right in LTR, top-left in RTL) */}
+      <div className="absolute top-3 end-4 z-20 flex items-center gap-1">
         <a
           href="https://github.com/samanhappy/mcphub"
           target="_blank"
           rel="noopener noreferrer"
           className="hub-icon-btn"
-          aria-label="GitHub Repository"
+          aria-label={t('header.github')}
         >
           <GitHubIcon className="h-4 w-4" />
         </a>
@@ -263,7 +271,7 @@ const LoginPage: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           className="hub-icon-btn"
-          aria-label="Documentation"
+          aria-label={t('header.documentation')}
         >
           <BookOpen className="h-4 w-4" />
         </a>
@@ -296,19 +304,8 @@ const LoginPage: React.FC = () => {
         <div className="w-full space-y-8">
           {/* Brand */}
           <div className="flex flex-col items-center gap-3">
-            <div
-              className="relative grid place-items-center"
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 10,
-                background: 'var(--hub-ink)',
-                color: 'var(--hub-bg)',
-              }}
-            >
-              <span className="hub-mono font-semibold" style={{ fontSize: 18 }}>
-                M
-              </span>
+            <div className="relative">
+              <BrandLogo variant="auth" />
               <span
                 className="absolute"
                 style={{

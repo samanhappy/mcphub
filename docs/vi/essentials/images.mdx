@@ -1,0 +1,59 @@
+---
+title: 'Hình ảnh và nội dung nhúng'
+description: 'Thêm hình ảnh, video và các phần tử HTML khác'
+icon: 'image'
+---
+
+<img
+  style={{ borderRadius: '0.5rem' }}
+  src="https://mintlify-assets.b-cdn.net/bigbend.jpg"
+/>
+
+## Hình ảnh
+
+### Dùng Markdown
+
+[Cú pháp markdown](https://www.markdownguide.org/basic-syntax/#images) cho phép bạn thêm hình ảnh bằng đoạn mã sau
+
+```md
+![title](/path/image.jpg)
+```
+
+Lưu ý kích thước tệp hình ảnh phải nhỏ hơn 5MB. Nếu lớn hơn, bạn nên lưu trữ trên một dịch vụ như [Cloudinary](https://cloudinary.com/) hoặc [S3](https://aws.amazon.com/s3/), rồi dùng URL đó để nhúng.
+
+### Dùng nội dung nhúng
+
+Để tùy chỉnh hình ảnh linh hoạt hơn, bạn cũng có thể dùng [nội dung nhúng](/writing-content/embed) để thêm hình ảnh
+
+```html
+<img height="200" src="/path/image.jpg" />
+```
+
+## Nội dung nhúng và phần tử HTML
+
+<iframe
+  width="560"
+  height="315"
+  src="https://www.youtube.com/embed/4KzFe50RQkQ"
+  title="YouTube video player"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+  style={{ width: '100%', borderRadius: '0.5rem' }}
+></iframe>
+
+<br />
+
+<Tip>
+
+Mintlify hỗ trợ [thẻ HTML trong Markdown](https://www.markdownguide.org/basic-syntax/#html). Điều này hữu ích nếu bạn thích thẻ HTML hơn cú pháp Markdown, và giúp bạn viết tài liệu với sự linh hoạt gần như không giới hạn.
+
+</Tip>
+
+### iFrames
+
+Tải một trang HTML khác ngay trong tài liệu. Thường dùng nhất để nhúng video.
+
+```html
+<iframe src="https://www.youtube.com/embed/4KzFe50RQkQ"> </iframe>
+```

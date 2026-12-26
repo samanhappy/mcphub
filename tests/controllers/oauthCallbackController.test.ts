@@ -23,8 +23,13 @@ jest.mock('../../src/config/index.js', () => ({
 
 import {
   handleOAuthCallback,
+  OAUTH_CALLBACK_CHANNEL,
   resetOAuthStateTrackingForTests,
 } from '../../src/controllers/oauthCallbackController.js';
+import {
+  OAUTH_CALLBACK_CHANNEL as FRONTEND_OAUTH_CALLBACK_CHANNEL,
+  subscribeToOAuthCallbacks,
+} from '../../frontend/src/utils/oauthCallbackChannel';
 import {
   getServerByOAuthState,
   getServerByPendingOAuthState,
@@ -209,6 +214,30 @@ describe('oauthCallbackController iss validation', () => {
     ]);
     expect(serverInfo.status).toBe('connected');
     expect(res.statusCode).toBe(200);
+  });
+
+  it('tells open dashboard tabs that the callback finished (#1754)', async () => {
+    const res = createResponse();
+    await handleOAuthCallback(
+      createRequest({ code: 'auth-code', state: 'state-123', iss: 'https://as.example.com' }),
+      res as never,
+    );
+    expect(serverInfo.status).toBe('connected');
+
+    // Run the page's script the way a browser would and listen like the dashboard.
+    const onComplete = jest.fn();
+    const unsubscribe = subscribeToOAuthCallbacks(onComplete);
+    const scripts = [...String(res.body).matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    expect(scripts).toHaveLength(1);
+    const closeWindow = jest.fn();
+    const scheduleClose = jest.fn((callback: () => void) => callback());
+    new Function('window', 'setTimeout', scripts[0][1])({ close: closeWindow }, scheduleClose);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    unsubscribe();
+
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(closeWindow).toHaveBeenCalled();
+    expect(OAUTH_CALLBACK_CHANNEL).toBe(FRONTEND_OAUTH_CALLBACK_CHANNEL);
   });
 
   it('reports a disconnected server when the refreshed transport cannot connect', async () => {

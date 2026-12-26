@@ -18,12 +18,24 @@ import {
   revokeToken,
 } from '../models/OAuth.js';
 import crypto from 'crypto';
-import { safeCompare } from '../utils/safeCompare.js';
+import {
+  isConfidentialOAuthClient,
+  oauthAccessTokenMatches,
+  oauthClientSecretMatches,
+  oauthRefreshTokenMatches,
+} from '../utils/oauthCredentialHash.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientService.js';
 import { logger } from '../utils/logger.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
 import type { SystemConfig } from '../types/index.js';
+import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { stripTrailingSlashes } from '../utils/basePath.js';
+import { JWT_BEARER_GRANT_TYPE } from './jwtBearerConfig.js';
+import {
+  AUTHORIZATION_SERVER_ISSUER_PROPERTY,
+  getJwtBearerGrantType,
+} from './jwtBearerGrantService.js';
 
 const { Request, Response } = OAuth2Server;
 
@@ -70,8 +82,8 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     // Requiring the secret there rejected every confidential client at consent.
     // The token endpoint never passes null (credentials are a string or
     // undefined), so the secret is still enforced wherever it is presented.
-    if (client.clientSecret && clientSecret !== null) {
-      if (!clientSecret || !safeCompare(client.clientSecret, clientSecret)) {
+    if (isConfidentialOAuthClient(client) && clientSecret !== null) {
+      if (!clientSecret || !oauthClientSecretMatches(client, clientSecret)) {
         return false;
       }
     }
@@ -79,7 +91,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     return {
       id: client.clientId,
       clientId: client.clientId,
-      clientSecret: client.clientSecret,
+      isConfidential: isConfidentialOAuthClient(client),
       redirectUris: client.redirectUris,
       grants: client.grants,
     };
@@ -96,7 +108,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     client: OAuth2Server.Client,
     user: OAuth2Server.User,
   ) => {
-    if (!client.clientSecret) {
+    if (
+      !isConfidentialOAuthClient(
+        client as { clientSecret?: string; clientSecretHash?: string; isConfidential?: boolean },
+      )
+    ) {
       if (!code.codeChallenge || code.codeChallengeMethod !== 'S256') {
         throw new OAuth2Server.InvalidRequestError(
           'PKCE with code_challenge_method=S256 is required for public clients',
@@ -186,7 +202,8 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(code.clientId);
+    // CIMD clients are never stored, so resolve them like at consent.
+    const client = await findOAuthClientIncludingCimd(code.clientId);
     if (!client) {
       return false;
     }
@@ -201,7 +218,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       client: {
         id: client.clientId,
         clientId: client.clientId,
-        clientSecret: client.clientSecret,
+        isConfidential: isConfidentialOAuthClient(client),
         redirectUris: client.redirectUris,
         grants: client.grants,
       },
@@ -283,11 +300,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getAccessToken: async (accessToken: string) => {
     const token = await getToken(accessToken);
-    if (!token) {
+    if (!token || !oauthAccessTokenMatches(token, accessToken)) {
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -295,13 +312,13 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     const scopeArray = token.scope ? token.scope.split(' ') : undefined;
 
     return {
-      accessToken: token.accessToken,
+      accessToken,
       accessTokenExpiresAt: token.accessTokenExpiresAt,
       scope: scopeArray,
       client: {
         id: client.clientId,
         clientId: client.clientId,
-        clientSecret: client.clientSecret,
+        isConfidential: isConfidentialOAuthClient(client),
         redirectUris: client.redirectUris,
         grants: client.grants,
       },
@@ -319,7 +336,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getRefreshToken: async (refreshToken: string) => {
     const token = await getToken(refreshToken);
-    if (!token || !token.refreshToken || !safeCompare(token.refreshToken, refreshToken)) {
+    if (!token || !oauthRefreshTokenMatches(token, refreshToken)) {
       return false;
     }
 
@@ -328,7 +345,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       return false;
     }
 
-    const client = await findOAuthClientById(token.clientId);
+    const client = await findOAuthClientIncludingCimd(token.clientId);
     if (!client) {
       return false;
     }
@@ -336,13 +353,13 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     const scopeArray = token.scope ? token.scope.split(' ') : undefined;
 
     return {
-      refreshToken: token.refreshToken!,
+      refreshToken,
       refreshTokenExpiresAt: token.refreshTokenExpiresAt!,
       scope: scopeArray,
       client: {
         id: client.clientId,
         clientId: client.clientId,
-        clientSecret: client.clientSecret,
+        isConfidential: isConfidentialOAuthClient(client),
         redirectUris: client.redirectUris,
         grants: client.grants,
       },
@@ -427,10 +444,15 @@ export const initOAuthServer = async (configuration?: SystemConfig | null): Prom
       authorizationCodeLifetime: oauthConfig.authorizationCodeLifetime || 300,
       allowEmptyState: !requireState,
       allowBearerTokensInQueryString: false,
-      // When requireClientSecret is false, allow PKCE without client secret
+      // When requireClientSecret is false, allow PKCE without client secret.
+      // The JWT bearer grant authenticates through the signed assertion, which
+      // is bound to the client_id, so it never requires a client secret.
       requireClientAuthentication: oauthConfig.requireClientSecret
-        ? { authorization_code: true, refresh_token: true }
-        : { authorization_code: false, refresh_token: false },
+        ? { authorization_code: true, refresh_token: true, [JWT_BEARER_GRANT_TYPE]: false }
+        : { authorization_code: false, refresh_token: false, [JWT_BEARER_GRANT_TYPE]: false },
+      // Always registered; the grant refuses requests unless it is enabled in
+      // the settings file or environment, which is read on every request.
+      extendedGrantTypes: { [JWT_BEARER_GRANT_TYPE]: getJwtBearerGrantType() },
     });
 
     logger.log('OAuth authorization server initialized successfully');
@@ -529,6 +551,15 @@ export const handleTokenRequest = async (
 
   const request = new Request(req);
   const response = new Response(res);
+  // Extended grants only see the library request; give the JWT bearer grant the
+  // public issuer it must find in the assertion's audience. Only a configured
+  // public URL counts: a Host-derived issuer would let the caller pick the
+  // audience, so an assertion minted for another authorization server could be
+  // replayed here.
+  const systemConfig = await getSystemConfigDao().get();
+  const configuredIssuer = resolveInstallBaseUrl(systemConfig);
+  (request as unknown as Record<string, unknown>)[AUTHORIZATION_SERVER_ISSUER_PROPERTY] =
+    configuredIssuer ? stripTrailingSlashes(configuredIssuer) : undefined;
 
   return await oauth.token(request, response);
 };

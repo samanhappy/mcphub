@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { CORE_SCHEMA, load } from 'js-yaml';
 import { getSettingsPath } from '../config/index.js';
 import { logger } from '../utils/logger.js';
+import { getDataDir } from '../utils/dataDir.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { isHostedModeEnabled } from './hostedMode.js';
 import {
@@ -15,6 +16,8 @@ import {
   type SkillEntry,
   type SkillPreview,
   type SkillPublication,
+  type SkillRevision,
+  type SkillRevisionActor,
   type SkillPublicationUpdate,
   type SkillVisibility,
 } from '../types/hostedSkill.js';
@@ -41,13 +44,36 @@ const skillMimeTypes: Record<string, string> = {
 };
 
 type InputFile = { path: string; bytes: Buffer };
+type RevisionInfo = Omit<SkillRevision, 'current' | 'fileCount' | 'size'>;
 type Snapshot = {
   skill: HostedSkill;
   entries: Omit<SkillEntry, 'resources'>[];
+  /** Missing on snapshots written before revisions existed. */
+  revision?: RevisionInfo;
 };
 
 export class SkillInputError extends Error {}
 export class SkillNameConflict extends Error {}
+export class SkillVersionConflict extends Error {
+  constructor(readonly currentVersion?: string) {
+    super('The Skill changed since the expected version');
+  }
+}
+export class SkillRevisionNotFound extends Error {}
+
+/** Retained earlier revisions per Skill, in addition to the live one. */
+export const MAX_SKILL_REVISIONS = 10;
+const revisionsDirectory = '.revisions';
+const revisionNumberPattern = /^[1-9][0-9]{0,8}$/;
+const versionPattern = /^[0-9a-f]{64}$/;
+export const isSkillVersion = (value: unknown): value is string =>
+  typeof value === 'string' && versionPattern.test(value);
+
+export interface SaveSkillOptions {
+  /** Reject the write unless the live Skill has exactly this content `version`. */
+  expectedVersion?: string;
+  actor?: SkillRevisionActor;
+}
 
 const invalidPathPart = (part: string) =>
   !part || /[. ]$/.test(part) || /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i.test(part);
@@ -207,7 +233,7 @@ export function buildSkillSnapshot(
       owner: owner.trim() || 'admin',
       visibility: 'private',
       source,
-      enabled: false,
+      enabled: true,
       global: false,
       groupIds: [],
       version: sha256(JSON.stringify(metadata.map(({ path, digest }) => [path, digest]))),
@@ -218,7 +244,7 @@ export function buildSkillSnapshot(
   };
 }
 
-const storePath = () => resolve(process.cwd(), 'data', 'skills');
+const storePath = () => resolve(getDataDir(), 'skills');
 
 function containedPath(root: string, path: string): string {
   const file = resolve(root, path);
@@ -251,17 +277,21 @@ function readRegularFile(path: string, limit: number): Buffer | undefined {
   }
 }
 
-function readMetadata(root: string, name: string): Snapshot | undefined {
-  if (!skillNamePattern.test(name)) return;
-  const directory = containedPath(root, name);
+function readMetadataAt(directory: string): Snapshot | undefined {
   if (!fileStat(directory)?.isDirectory()) return;
   const bytes = readRegularFile(join(directory, metadataFile), 8 * MAX_SKILL_BYTES);
   if (!bytes) return;
   const snapshot: Snapshot = JSON.parse(bytes.toString('utf8'));
-  if (snapshot.skill.name === name && skillIdPattern.test(snapshot.skill.id)) {
+  if (skillNamePattern.test(snapshot?.skill?.name) && skillIdPattern.test(snapshot.skill.id)) {
     normalizeSkillAccess(snapshot.skill);
     return snapshot;
   }
+}
+
+function readMetadata(root: string, name: string): Snapshot | undefined {
+  if (!skillNamePattern.test(name)) return;
+  const snapshot = readMetadataAt(containedPath(root, name));
+  if (snapshot?.skill.name === name) return snapshot;
 }
 
 function writeMetadata(directory: string, snapshot: Snapshot) {
@@ -275,25 +305,136 @@ function writeMetadata(directory: string, snapshot: Snapshot) {
 }
 
 const backupPrefix = '.backup-';
+// Directories we generate for retired backups and deleted Skills. They are never restored,
+// only removed, and nothing else in the catalog root is touched.
+const discardedPattern =
+  /^\.(?:retired|deleted)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function removeDiscarded(path: string) {
+  try {
+    fs.rmSync(path, { recursive: true });
+  } catch (error) {
+    logger.warn(`Could not remove discarded Skill directory ${path}: ${error}`);
+  }
+}
+
+/**
+ * Moves a committed backup out of the recovery namespace, then removes it. Once renamed, a
+ * failed removal can no longer bring the old snapshot back. Returns false when the backup is
+ * still recoverable because the rename failed.
+ */
+function retireBackup(root: string, backup: string): boolean {
+  const retired = containedPath(root, `.retired-${randomUUID()}`);
+  try {
+    fs.renameSync(backup, retired);
+  } catch (error) {
+    logger.warn(`Could not retire Skill backup ${backup}: ${error}`);
+    return false;
+  }
+  removeDiscarded(retired);
+  return true;
+}
+
+const revisionRoot = (root: string, id: string) => {
+  if (!skillIdPattern.test(id)) throw new SkillInputError('Invalid Skill id');
+  return containedPath(root, `${revisionsDirectory}/${id}`);
+};
+
+/** Retained revision numbers of a Skill, oldest first. */
+function retainedRevisions(root: string, id: string): number[] {
+  return storageEntries(revisionRoot(root, id))
+    .filter((entry) => revisionNumberPattern.test(entry))
+    .map(Number)
+    .sort((a, b) => a - b);
+}
+
+/** The live snapshot's revision number; snapshots from before revisions get the next free one. */
+function liveRevisionNumber(root: string, live: Snapshot): number {
+  return live.revision?.revision ?? Math.max(0, ...retainedRevisions(root, live.skill.id)) + 1;
+}
+
+const discard = (root: string, path: string) => {
+  const discarded = containedPath(root, `.retired-${randomUUID()}`);
+  fs.renameSync(path, discarded);
+  removeDiscarded(discarded);
+};
+
+function pruneRevisions(root: string, id: string) {
+  const retained = retainedRevisions(root, id);
+  for (const revision of retained.slice(0, Math.max(0, retained.length - MAX_SKILL_REVISIONS))) {
+    try {
+      discard(root, containedPath(revisionRoot(root, id), String(revision)));
+    } catch (error) {
+      logger.warn(`Could not prune revision ${revision} of Skill ${id}: ${error}`);
+    }
+  }
+}
+
+/**
+ * Moves a committed backup into the Skill's revision history instead of deleting it. Falls back
+ * to retiring it (the behavior before revisions) when it cannot be archived. Returns false when
+ * the backup is still recoverable.
+ */
+function archiveBackup(root: string, backup: string, id: string, revision: number): boolean {
+  try {
+    const directory = revisionRoot(root, id);
+    const target = containedPath(directory, String(revision));
+    if (!fileStat(target)) {
+      fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+      fs.renameSync(backup, target);
+      pruneRevisions(root, id);
+      return true;
+    }
+    logger.warn(`Skill ${id} already has a revision ${revision}; retiring the backup instead`);
+  } catch (error) {
+    logger.warn(`Could not archive Skill backup ${backup}: ${error}`);
+  }
+  return retireBackup(root, backup);
+}
 
 function recoverReplacements(root: string) {
   for (const entry of storageEntries(root)) {
+    if (discardedPattern.test(entry)) {
+      const discarded = containedPath(root, entry);
+      if (fileStat(discarded)?.isDirectory()) removeDiscarded(discarded);
+      continue;
+    }
     if (!entry.startsWith(backupPrefix)) continue;
     const name = entry.slice(backupPrefix.length);
     if (!skillNamePattern.test(name)) continue;
     const backup = containedPath(root, entry);
     if (!fileStat(backup)?.isDirectory()) continue;
     const target = containedPath(root, name);
-    if (!fileStat(target)) fs.renameSync(backup, target);
-    else if (readMetadata(root, name)) fs.rmSync(backup, { recursive: true });
+    if (!fileStat(target)) {
+      fs.renameSync(backup, target);
+      continue;
+    }
+    const live = readMetadata(root, name);
+    if (!live) continue;
+    // The replacement committed before the backup was archived: archive it now. A backup with
+    // the live version is the damaged copy a repair replaced under the same revision number,
+    // and is not a revision of its own.
+    const previous = readMetadataAt(backup);
+    if (previous?.skill.id === live.skill.id && previous.skill.version !== live.skill.version) {
+      const revision =
+        previous.revision?.revision ?? Math.max(0, ...retainedRevisions(root, live.skill.id)) + 1;
+      archiveBackup(root, backup, live.skill.id, revision);
+    } else {
+      retireBackup(root, backup);
+    }
   }
 }
 
-function writeSnapshot(root: string, { contents, ...snapshot }: Snapshot & { contents: Buffer[] }) {
+function writeSnapshot(
+  root: string,
+  { contents, ...snapshot }: Snapshot & { contents: Buffer[] },
+  replace = false,
+  archiveAs?: number,
+) {
   const { name, files } = snapshot.skill;
   if (!skillNamePattern.test(name)) throw new SkillInputError('Invalid Skill name');
   const target = containedPath(root, name);
-  if (fileStat(target)) {
+  if (fileStat(target) && !replace) {
     throw new SkillNameConflict('A Skill with this name already exists.');
   }
 
@@ -320,7 +461,20 @@ function writeSnapshot(root: string, { contents, ...snapshot }: Snapshot & { con
     }
     writeMetadata(staged, snapshot);
 
-    fs.renameSync(staged, target);
+    if (replace) {
+      const backup = containedPath(root, `${backupPrefix}${name}`);
+      fs.renameSync(target, backup);
+      try {
+        fs.renameSync(staged, target);
+      } catch (error) {
+        fs.renameSync(backup, target);
+        throw error;
+      }
+      if (archiveAs === undefined) retireBackup(root, backup);
+      else archiveBackup(root, backup, snapshot.skill.id, archiveAs);
+    } else {
+      fs.renameSync(staged, target);
+    }
   } finally {
     fs.rmSync(staged, { recursive: true, force: true });
   }
@@ -390,17 +544,28 @@ function readSnapshot(root: string, id: string): Snapshot | undefined {
   }
 }
 
+export function readSkillSnapshotByName(name: string): Snapshot | undefined {
+  return readMetadata(prepareStore(), name);
+}
+
 export function readSkillSnapshotById(id: string): Snapshot | undefined {
   return readSnapshot(prepareStore(), id);
 }
 
-export function readSkillPreview(id: string, path: string): SkillPreview | undefined {
+export function readSkillPreview(
+  id: string,
+  path: string,
+  revision?: number,
+): SkillPreview | undefined {
   validateSkillPath(path);
-  const snapshot = readSnapshot(prepareStore(), id);
+  const root = prepareStore();
+  const retained = revision === undefined ? undefined : readRetainedRevision(root, id, revision);
+  if (revision !== undefined && !retained) return;
+  const snapshot = retained?.snapshot ?? readSnapshot(root, id);
   const file = snapshot?.skill.files.find((entry) => entry.path === path);
   if (!snapshot || !file) return;
   if (file.size > MAX_SKILL_PREVIEW_BYTES) return { kind: 'too-large' };
-  const content = readSkillFile(snapshot, file.uri);
+  const content = readSkillFile(snapshot, file.uri, retained?.directory);
   if (!content) return;
   if ('text' in content) return { kind: 'text', text: content.text };
   if (content.mimeType === 'image/png' || content.mimeType === 'image/jpeg') {
@@ -413,9 +578,219 @@ export function listSkillSnapshots<T>(project: (snapshot: Snapshot) => T): T[] {
   return Array.from(storedSnapshots(prepareStore()), project);
 }
 
-export function saveSkillSnapshot(snapshot: Snapshot & { contents: Buffer[] }): HostedSkill {
-  writeSnapshot(prepareStore(), snapshot);
-  return snapshot.skill;
+const isSameSource = (current: HostedSkillSource, incoming: HostedSkillSource): boolean =>
+  current.type !== 'directory' &&
+  incoming.type === current.type &&
+  incoming.url === current.url;
+
+const isRemoteSource = (
+  source: HostedSkillSource,
+): source is Extract<HostedSkillSource, { type: 'github' | 'skills-sh' }> =>
+  source.type === 'github' || source.type === 'skills-sh';
+
+const revisionInfo = (
+  revision: number,
+  version: string,
+  actor?: SkillRevisionActor,
+  restoredFrom?: number,
+): RevisionInfo => ({
+  revision,
+  version,
+  createdAt: new Date().toISOString(),
+  ...(actor ? { actor } : {}),
+  ...(restoredFrom !== undefined ? { restoredFrom } : {}),
+});
+
+/**
+ * Replaces the live snapshot of `existing` with `files`. The previous snapshot becomes a retained
+ * revision. Identical content writes no revision: it only records a refreshed source, and
+ * rewrites the live files when they no longer match their digests.
+ */
+function replaceSkillSnapshot(
+  root: string,
+  existing: Snapshot,
+  source: HostedSkillSource,
+  files: InputFile[],
+  options: SaveSkillOptions & { restoredFrom?: number },
+): { skill: HostedSkill; replaced: true; revisionCreated: boolean } {
+  const replacement = buildSkillSnapshot(
+    existing.skill.name,
+    source,
+    files,
+    existing.skill.id,
+    existing.skill.owner,
+  );
+  const version = replacement.skill.version;
+  if (isRemoteSource(source) && source !== existing.skill.source) {
+    replacement.skill.source = { ...source, baseVersion: version };
+  }
+  replacement.skill = {
+    ...existing.skill,
+    source: replacement.skill.source,
+    description: replacement.skill.description,
+    files: replacement.skill.files,
+    version,
+  };
+  if (version === existing.skill.version) {
+    const live = containedPath(root, existing.skill.name);
+    if (!readSnapshotFiles(live, existing)) {
+      // The stored version matches, but a live file is missing or altered and reads reject it.
+      // Write the validated input again under the same revision; the damaged copy is discarded.
+      replacement.revision = existing.revision;
+      writeSnapshot(root, replacement, true);
+      logger.warn(`Repaired damaged files of Skill ${existing.skill.id} from identical content`);
+    } else if (!isDeepStrictEqual(replacement.skill.source, existing.skill.source)) {
+      writeMetadata(live, { ...existing, skill: replacement.skill });
+    }
+    return { skill: replacement.skill, replaced: true, revisionCreated: false };
+  }
+  const previous = liveRevisionNumber(root, existing);
+  replacement.revision = revisionInfo(previous + 1, version, options.actor, options.restoredFrom);
+  writeSnapshot(root, replacement, true, previous);
+  return { skill: replacement.skill, replaced: true, revisionCreated: true };
+}
+
+const checkExpectedVersion = (existing: Snapshot | undefined, expected?: string) => {
+  if (expected !== undefined && existing?.skill.version !== expected) {
+    throw new SkillVersionConflict(existing?.skill.version);
+  }
+};
+
+export function saveSkillSnapshot(
+  snapshot: Snapshot & { contents: Buffer[] },
+  canReplace?: (skill: HostedSkill) => boolean,
+  options: SaveSkillOptions = {},
+): { skill: HostedSkill; replaced: boolean; revisionCreated: boolean } {
+  const root = prepareStore();
+  const existing = readMetadata(root, snapshot.skill.name);
+  if (existing) {
+    if (!canReplace?.(existing.skill)) {
+      throw new SkillNameConflict('A Skill with this name already exists.');
+    }
+    checkExpectedVersion(existing, options.expectedVersion);
+    // A refresh from the same remote records the newly fetched commit. Any other import keeps
+    // the Skill's original source.
+    const source = isSameSource(existing.skill.source, snapshot.skill.source)
+      ? snapshot.skill.source
+      : existing.skill.source;
+    return replaceSkillSnapshot(
+      root,
+      existing,
+      source,
+      snapshot.skill.files.map((file, index) => ({ path: file.path, bytes: snapshot.contents[index] })),
+      options,
+    );
+  }
+  checkExpectedVersion(undefined, options.expectedVersion);
+  if (isRemoteSource(snapshot.skill.source)) {
+    snapshot.skill.source = { ...snapshot.skill.source, baseVersion: snapshot.skill.version };
+  }
+  snapshot.revision = revisionInfo(1, snapshot.skill.version, options.actor);
+  writeSnapshot(root, snapshot);
+  return { skill: snapshot.skill, replaced: false, revisionCreated: true };
+}
+
+/** Read the current files only if they still match the authorized catalog snapshot. */
+export function readPublishedSkillFiles(snapshot: Snapshot): InputFile[] | undefined {
+  const directory = containedPath(storePath(), snapshot.skill.name);
+  if (!fileStat(directory)?.isDirectory()) return;
+  return readSnapshotFiles(directory, snapshot);
+}
+
+/** Reads and verifies every file of a stored snapshot directory. */
+function readSnapshotFiles(directory: string, snapshot: Snapshot): InputFile[] | undefined {
+  const files: InputFile[] = [];
+  for (const { path, size, digest } of snapshot.skill.files) {
+    validateSkillPath(path);
+    let parent = directory;
+    const parts = path.split('/');
+    const filename = parts.pop()!;
+    for (const part of parts) {
+      parent = containedPath(parent, part);
+      if (!fileStat(parent)?.isDirectory()) return;
+    }
+    const bytes = readRegularFile(containedPath(parent, filename), Math.min(size, MAX_SKILL_BYTES));
+    if (!bytes || bytes.length !== size || `sha256:${sha256(bytes)}` !== digest) return;
+    files.push({ path, bytes });
+  }
+  return files;
+}
+
+const describeRevision = (snapshot: Snapshot, revision: number, current: boolean): SkillRevision => ({
+  ...(snapshot.revision ?? {}),
+  revision,
+  version: snapshot.skill.version,
+  current,
+  fileCount: snapshot.skill.files.length,
+  size: snapshot.skill.files.reduce((sum, file) => sum + file.size, 0),
+});
+
+/** The live revision followed by the retained ones, newest first. */
+export function listSkillRevisions(id: string): SkillRevision[] | undefined {
+  const root = prepareStore();
+  const live = readSnapshot(root, id);
+  if (!live) return;
+  const revisions = [describeRevision(live, liveRevisionNumber(root, live), true)];
+  for (const revision of retainedRevisions(root, id).reverse()) {
+    const snapshot = readMetadataAt(containedPath(revisionRoot(root, id), String(revision)));
+    if (snapshot?.skill.id === id) revisions.push(describeRevision(snapshot, revision, false));
+  }
+  return revisions;
+}
+
+/** A retained revision of the live Skill `id`, or undefined when there is none. */
+function readRetainedRevision(
+  root: string,
+  id: string,
+  revision: number,
+): { snapshot: Snapshot; directory: string } | undefined {
+  if (!Number.isSafeInteger(revision) || !revisionNumberPattern.test(String(revision))) return;
+  const live = readSnapshot(root, id);
+  if (!live) return;
+  const directory = containedPath(revisionRoot(root, id), String(revision));
+  const snapshot = readMetadataAt(directory);
+  if (snapshot?.skill.id !== id || snapshot.skill.name !== live.skill.name) return;
+  return { snapshot, directory };
+}
+
+/** A retained revision's description and file list, for previewing it before a restore. */
+export function readSkillRevision(
+  id: string,
+  revision: number,
+): (SkillRevision & Pick<HostedSkill, 'description' | 'files'>) | undefined {
+  const retained = readRetainedRevision(prepareStore(), id, revision);
+  if (!retained) return;
+  const { skill } = retained.snapshot;
+  return {
+    ...describeRevision(retained.snapshot, revision, false),
+    description: skill.description,
+    files: skill.files,
+  };
+}
+
+/**
+ * Makes a retained revision live again by writing its files as a new revision, so manifests and
+ * reads always serve exactly one current snapshot. Publication and source stay as they are.
+ */
+export function restoreSkillRevision(
+  id: string,
+  revision: number,
+  options: SaveSkillOptions = {},
+): { skill: HostedSkill; revisionCreated: boolean } | undefined {
+  const root = prepareStore();
+  const live = readSnapshot(root, id);
+  if (!live) return;
+  checkExpectedVersion(live, options.expectedVersion);
+  const retained = readRetainedRevision(root, id, revision);
+  if (!retained) throw new SkillRevisionNotFound('Skill revision not found');
+  const { snapshot: stored, directory } = retained;
+  const files = readSnapshotFiles(directory, stored);
+  if (!files) throw new Error(`Revision ${revision} of Skill ${id} is damaged`);
+  const { skill, revisionCreated } = replaceSkillSnapshot(root, live, live.skill.source, files, {
+    ...options,
+    restoredFrom: revision,
+  });
+  return { skill, revisionCreated };
 }
 
 const publishedTargets = (skill: SkillPublication): string[] =>
@@ -527,9 +902,31 @@ export function removeSkill(id: string): { wasPublished: boolean } | undefined {
   const snapshot = readSnapshot(root, id);
   if (!snapshot) return;
   const directory = containedPath(root, snapshot.skill.name);
+  // A backup left behind by a replacement would be restored once the live directory is gone.
+  const backup = containedPath(root, `${backupPrefix}${snapshot.skill.name}`);
+  if (fileStat(backup) && !retireBackup(root, backup)) {
+    throw new Error('Cannot delete the Skill while its previous snapshot is still recoverable');
+  }
   const removed = containedPath(root, `.deleted-${randomUUID()}`);
   fs.renameSync(directory, removed);
-  fs.rmSync(removed, { recursive: true });
+  removeDiscarded(removed);
+  // The history goes with the Skill. The live snapshot is gone either way, so a failure here
+  // only leaves unreachable revisions behind. It must not fail the request: the caller has
+  // recorded the deletion, and an error would roll that record back.
+  try {
+    const history = revisionRoot(root, snapshot.skill.id);
+    if (fileStat(history)) {
+      const deletedHistory = containedPath(root, `.deleted-${randomUUID()}`);
+      fs.renameSync(history, deletedHistory);
+      removeDiscarded(deletedHistory);
+    }
+    const revisionsRoot = containedPath(root, revisionsDirectory);
+    if (fileStat(revisionsRoot)?.isDirectory() && storageEntries(revisionsRoot).length === 0) {
+      fs.rmSync(revisionsRoot, { recursive: true, force: true });
+    }
+  } catch (error) {
+    logger.warn(`Could not remove the revisions of Skill ${snapshot.skill.id}: ${error}`);
+  }
   return { wasPublished: publishedTargets(snapshot.skill).length > 0 };
 }
 
@@ -624,12 +1021,12 @@ export function listSkillDirectory(
   return Array.from(children.values()).sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
 }
 
-export function readSkillFile(snapshot: Snapshot, uri: string) {
+export function readSkillFile(snapshot: Snapshot, uri: string, base?: string) {
   const file = snapshot.skill.files.find((file) => file.uri === uri);
   if (!file) return;
   const { path, size, digest } = file;
   validateSkillPath(path);
-  let directory = containedPath(storePath(), snapshot.skill.name);
+  let directory = base ?? containedPath(storePath(), snapshot.skill.name);
   if (!fileStat(directory)?.isDirectory()) return;
   const parts = path.split('/');
   const filename = parts.pop()!;

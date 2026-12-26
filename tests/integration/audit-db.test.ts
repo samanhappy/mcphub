@@ -3,7 +3,9 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { AuditEvent, Group, Server, SystemConfig } from '../../src/db/entities/index.js';
+import { AuditEvent, BrandingAsset, Group, Server, SystemConfig } from '../../src/db/entities/index.js';
+import { BrandingAssetDaoDbImpl } from '../../src/dao/BrandingAssetDaoDbImpl.js';
+import { createPngBuffer } from '../fixtures/branding/images.js';
 import { GroupDaoDbImpl } from '../../src/dao/GroupDaoDbImpl.js';
 import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
 import type { ServerConfig } from '../../src/types/index.js';
@@ -79,6 +81,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
 jest.mock('../../src/dao/DaoFactory.js', () => ({
   getSystemConfigDao: () => new SystemConfigDaoDbImpl(),
   getAuditDao: () => new AuditDaoDbImpl(),
+  getBrandingAssetDao: () => new BrandingAssetDaoDbImpl(),
   isAuditLoggingEnabled: () => true,
   getServerDao: () => new ServerDaoDbImpl(),
   getGroupDao: () => new GroupDaoDbImpl(),
@@ -110,6 +113,11 @@ import { replicaConfiguration, replicaRequestContext } from '../../src/middlewar
 import { batchCreateGroups } from '../../src/controllers/groupController.js';
 import { batchCreateServers, updateSystemConfig } from '../../src/controllers/serverController.js';
 import { importConfigTemplate } from '../../src/controllers/templateController.js';
+import {
+  brandingUploadMiddleware,
+  uploadBrandingAsset,
+  deleteBrandingAsset,
+} from '../../src/controllers/brandingController.js';
 
 const createPgDataSource = (synchronize: boolean): DataSource =>
   new DataSource({
@@ -119,7 +127,7 @@ const createPgDataSource = (synchronize: boolean): DataSource =>
     username: process.env.MCPHUB_TEST_PG_USER || 'mcphub_test',
     password: process.env.MCPHUB_TEST_PG_PASSWORD || 'mcphub_test',
     database: process.env.MCPHUB_TEST_PG_DB || 'mcphub_test',
-    entities: [SystemConfig, AuditEvent, Server, Group],
+    entities: [SystemConfig, AuditEvent, BrandingAsset, Server, Group],
     synchronize,
   });
 
@@ -128,6 +136,7 @@ const buildAuditApp = () => {
   app.use(express.json());
   app.use(replicaRequestContext);
   app.use((req, _res, next) => {
+    (req as express.Request & { requestId?: string }).requestId = 'branding-audit-request';
     (req as express.Request & { user?: { username: string; isAdmin: boolean }; authVia?: string }).user =
       { username: 'pg-admin', isAdmin: true };
     (req as express.Request & { authVia?: string }).authVia = 'jwt';
@@ -138,6 +147,8 @@ const buildAuditApp = () => {
   app.post('/api/servers/batch', batchCreateServers);
   app.post('/api/groups/batch', batchCreateGroups);
   app.post('/api/templates/import', importConfigTemplate);
+  app.put('/api/branding/:kind', brandingUploadMiddleware, uploadBrandingAsset);
+  app.delete('/api/branding/:kind', deleteBrandingAsset);
   return app;
 };
 
@@ -185,6 +196,7 @@ dbSuite('audit trail PostgreSQL integration', () => {
       'DROP TRIGGER IF EXISTS block_audit_insert ON audit_events; DROP FUNCTION IF EXISTS fail_audit_insert();',
     );
     await mockSource.getRepository(AuditEvent).clear();
+    await mockSource.getRepository(BrandingAsset).clear();
     await mockSource.getRepository(SystemConfig).clear();
     await mockSource.getRepository(Server).clear();
     await mockSource.getRepository(Group).clear();
@@ -266,6 +278,49 @@ dbSuite('audit trail PostgreSQL integration', () => {
     expect((await dao.get()).audit?.retentionDays).toBe(90);
     expect(await mockSource.getRepository(AuditEvent).count()).toBe(1);
     expect(mockSetCachedSystemConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('audits branding mutations and rolls back replacement and reset on audit failure', async () => {
+    const app = buildAuditApp();
+    const png = createPngBuffer(32, 32);
+    const replacement = createPngBuffer(40, 40);
+    const dao = new BrandingAssetDaoDbImpl();
+    await request(app).delete('/api/branding/logo').expect(200);
+    await request(app)
+      .put('/api/branding/logo')
+      .attach('file', Buffer.from('bad'), 'bad.png')
+      .expect(400);
+    expect(await mockSource.getRepository(AuditEvent).count()).toBe(0);
+    await request(app).put('/api/branding/logo').attach('file', png, 'secret.png').expect(200);
+    expect(await mockSource.getRepository(AuditEvent).find()).toMatchObject([
+      {
+        actorUsername: 'pg-admin',
+        action: 'branding.upload',
+        targetType: 'system_config',
+        targetId: 'logo',
+        detail: null,
+        requestId: 'branding-audit-request',
+      },
+    ]);
+    await mockSource.query(`
+      CREATE FUNCTION fail_audit_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'forced audit insert failure'; END $$;
+      CREATE TRIGGER block_audit_insert BEFORE INSERT ON audit_events
+      FOR EACH ROW EXECUTE FUNCTION fail_audit_insert();
+    `);
+    await request(app).put('/api/branding/logo').attach('file', replacement, 'new.png').expect(500);
+    expect((await dao.get('logo'))?.data).toEqual(png);
+    await request(app).delete('/api/branding/logo').expect(500);
+    expect((await dao.get('logo'))?.data).toEqual(png);
+    await mockSource.query(
+      'DROP TRIGGER block_audit_insert ON audit_events; DROP FUNCTION fail_audit_insert();',
+    );
+    await request(app).delete('/api/branding/logo').expect(200);
+    await request(app).delete('/api/branding/logo').expect(200);
+    expect(await mockSource.getRepository(AuditEvent).find({ order: { id: 'ASC' } })).toMatchObject([
+      { action: 'branding.upload', targetId: 'logo' },
+      { action: 'branding.reset', targetId: 'logo', actorUsername: 'pg-admin', detail: null },
+    ]);
   });
 
   it('commits and rolls back system_config, audit_events, and mcphub_revision in replica mode', async () => {

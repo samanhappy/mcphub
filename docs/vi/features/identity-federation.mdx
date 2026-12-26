@@ -1,0 +1,86 @@
+---
+title: 'Enterprise Identity Federation'
+description: 'OAuth 2.0 Token Exchange chiều đi ra (Keycloak & Casdoor RFC 8693) và Microsoft Entra ID On-Behalf-Of (OBO) tùy chọn cho các máy chủ MCP Streamable HTTP'
+tag: 'Enterprise'
+---
+
+<Info>
+  Enterprise Identity Federation (token exchange chiều đi ra) có trong **MCPHub Enterprise** (`mcphubx`). Community Edition bao gồm Forward Auth (JWKS), OIDC/SSO, OAuth và thông tin xác thực cá nhân theo người dùng. Xem [mcphub.app/pricing](https://mcphub.app/pricing) để so sánh các phiên bản và biết chi tiết giấy phép.
+</Info>
+
+## Tổng quan
+
+MCPHub Enterprise bổ sung **token exchange chiều đi ra** tùy chọn, giúp các nền tảng AI, agent và máy chủ MCP Streamable HTTP được bảo vệ dùng chung một identity provider của doanh nghiệp có thể truyền danh tính người dùng được ủy quyền qua mọi chặng — không cần đăng nhập tương tác lặp lại hay thông tin xác thực thủ công cho từng máy chủ.
+
+Hỗ trợ ba profile identity provider doanh nghiệp:
+
+- **Keycloak 26.2+ (`keycloak_rfc8693`)**: OAuth 2.0 Token Exchange theo chuẩn (RFC 8693, Standard Token Exchange V2).
+- **Casdoor v4.32+ (`casdoor_rfc8693`)**: OAuth 2.0 Token Exchange (RFC 8693) tương thích với access token của Casdoor (`tokenType: "access-token"` và xử lý trường hợp bỏ qua `issued_token_type`).
+- **Microsoft Entra ID v2.0 (`entra_obo`, Beta)**: OAuth 2.0 On-Behalf-Of (`urn:ietf:params:oauth:grant-type:jwt-bearer`, `requested_token_use=on_behalf_of`). Hãy kiểm thử trên một tenant Entra không phải production trước khi triển khai lên môi trường production.
+
+Các đảm bảo bảo mật cốt lõi:
+
+- **Token riêng cho từng tài nguyên ở mọi chặng**: Forward Auth xác minh token đầu vào (`aud = MCPHub`) và ánh xạ `iss + sub` cục bộ; MCPHub đổi nó lấy token downstream giới hạn chặt theo audience và scope của máy chủ MCP đã đăng ký.
+- **Cô lập theo từng request, không cache token**: Kết nối và danh mục công cụ được khám phá chỉ tồn tại trong một request Streamable HTTP không trạng thái. Không có việc tái sử dụng token hay danh mục giữa các request hoặc giữa các người dùng.
+- **Ghim đích theo nguyên tắc từ chối khi lỗi**: Máy chủ đã đăng ký được gắn với `server.id` ổn định và URL đã ghim. URL bị lệch, chính sách thay đổi, exchange thất bại hoặc đích bị vô hiệu hóa đều bị từ chối, không bao giờ quay về dùng thông tin xác thực dùng chung hay của quản trị viên.
+- **Tham chiếu secret an toàn**: Client secret gốc của IdP không bao giờ được lưu trong PostgreSQL, tệp JSON hay phản hồi API — chỉ lưu các tham chiếu biến môi trường `env:MCPHUB_EE_FED_*`.
+- **Thời hạn có giới hạn và chặn phản hồi lặp lại thông tin xác thực**: Thời hạn của gateway bị giới hạn ở `min(inbound.exp, downstream.exp)`, các redirect và header chuyển tiếp nguyên trạng bị chặn, và các phản hồi lặp lại nguyên văn token được ủy quyền sẽ bị loại bỏ.
+
+## Hướng dẫn cấu hình
+
+- [Keycloak](/vi/features/identity-federation-keycloak)
+- [Casdoor](/vi/features/identity-federation-casdoor)
+
+## Kích hoạt và lưu trữ
+
+Enterprise Identity Federation **tắt theo mặc định** nên các bản triển khai hiện có không bị ảnh hưởng.
+
+1. **Schema cơ sở dữ liệu (PostgreSQL & JSON)**:
+   - Với các bản triển khai Docker / PostgreSQL mặc định (`DB_SYNCHRONIZE=true`, là giá trị mặc định), các bảng `ee_federation_*` được tạo tự động và idempotent khi khởi động — không cần bước SQL thủ công.
+   - Chỉ khi đặt rõ `DB_SYNCHRONIZE=false` (ví dụ với các bản sao đang phục vụ hoặc schema do DBA quản lý), hãy áp dụng migration chỉ bổ sung và idempotent `docs/ee/migrations/0002-identity-federation.sql` trước khi khởi động các bản sao.
+   - Với các bản triển khai dùng tệp JSON (`USE_DB=false`), các chính sách không chứa secret được lưu trong `ee-identity-federation.json` cạnh `mcp_settings.json`.
+2. **Biến môi trường**:
+   Export các client secret với tiền tố `MCPHUB_EE_FED_` và bật tính năng:
+   ```bash
+   export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
+   export MCPHUB_EE_FED_KC_CLIENT_SECRET="<keycloak-client-secret>"
+   # or for Microsoft Entra ID:
+   export MCPHUB_EE_FED_ENTRA_CLIENT_SECRET="<entra-client-secret>"
+   ```
+3. **Cấu hình Forward Auth**:
+   Bật [Forward Auth (JWKS)](/vi/features/authentication) với cùng `issuer` và `audience` (`hubAudience`) như federation provider của bạn.
+
+## Thiết lập provider
+
+### Keycloak 26.2+ (`keycloak_rfc8693`)
+
+- Bật `"standard.token.exchange.enabled": "true"` trên các confidential client (`agent` và `mcphub`).
+- Đặt `fullScopeAllowed: false` và gắn các client scope `oidc-audience-mapper` tường minh để Token B chỉ nhắm tới MCPHub và Token C chỉ nhắm tới máy chủ MCP downstream.
+- Đảm bảo đã gắn các mapper `sub` (`basic` / `oidc-sub-mapper`) và `preferred_username` để Forward Auth nhận diện được người dùng.
+- **Chống mở rộng scope**: Keycloak 26.2+ cho phép yêu cầu các client scope tùy chọn ngay cả khi chúng không có trong `subject_token`. MCPHub chặn việc mở rộng scope ngầm cả khi xác thực cấu hình (`targetScopes ⊆ inboundScopes`) lẫn khi xử lý request (`targetScopes ⊆ grant.scope`).
+- Hỗ trợ cả `client_secret_post` và `client_secret_basic` mã hóa URL theo RFC 6749 §2.3.1.
+
+### Casdoor v4.32+ (`casdoor_rfc8693`)
+
+- Cấu hình các ứng dụng Casdoor riêng biệt cho Agent upstream, MCPHub và máy chủ MCP downstream (`aud` dùng client ID của ứng dụng đích).
+- Cấu hình Forward Auth với `usernameClaim: "name"` để khớp với access token của Casdoor.
+- Casdoor `v4.32.0` bỏ qua `issued_token_type` trong phản hồi exchange và nhận diện access token qua claim đã ký `tokenType: "access-token"`; `casdoor_rfc8693` thực thi điều này một cách tường minh mà không nới lỏng các kiểm tra RFC 8693 nghiêm ngặt của Keycloak.
+
+### Microsoft Entra ID v2.0 (`entra_obo`, Beta)
+
+- Cấu hình các app registration đơn tenant với `accessTokenAcceptedVersion: 2` (`ver: "2.0"`), issuer `https://login.microsoftonline.com/<tenantId>/v2.0`, và các quyền delegated (`scp`) đã được đồng ý từ MCPHub tới API của từng máy chủ MCP downstream.
+- Vì Entra ID phát ra giá trị `sub` theo từng cặp cho mỗi ứng dụng, MCPHub xác minh tính liên tục danh tính người dùng giữa các chặng qua `oid` + `tid` và từ chối các token chỉ dành cho ứng dụng (`roles` mà không có `scp`).
+- Các lỗi Entra OBO như thiếu sự đồng ý (`AADSTS65001`) hoặc yêu cầu Conditional Access / MFA (`AADSTS50076`) đều bị từ chối, kèm mã lý do kiểm toán có cấu trúc không chứa dữ liệu nhạy cảm.
+
+## Quản trị, chẩn đoán và tạm dừng an toàn
+
+Quản lý các identity provider và máy chủ Streamable HTTP đã đăng ký tại **Hệ thống → Identity Federation** (`/identity-federation`, được bảo vệ bởi `system.config.manage`):
+
+- **Tab Providers**: Cấu hình các provider Keycloak, Casdoor hoặc Entra ID, xem trạng thái phân giải secret `env:MCPHUB_EE_FED_*`, và chạy kiểm tra trước bằng một cú nhấp **Diagnose** (có secret hay chưa, Forward Auth khớp hay chưa, kiểm tra giao thức và khả năng truy cập OIDC discovery).
+- **Tab Enrolled Servers**: Gắn máy chủ Streamable HTTP theo ID ổn định, chỉnh sửa URL / audience / scope đã ghim, xem các huy hiệu **URL Drift Detected**, và dùng **Pause / Resume** (`enabled = false`) để dừng truy cập liên kết một cách an toàn (từ chối khi lỗi) mà không cần hủy đăng ký máy chủ.
+
+### Tắt hoặc khôi phục
+
+- Để tạm dừng một máy chủ một cách an toàn mà không đưa nó quay về kết nối dùng chung, hãy nhấp **Pause** (`target.enabled = false`) trong bảng điều khiển.
+- Trước khi đặt `MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=false` và khởi động lại, hãy vô hiệu hóa các máy chủ MCP đã đăng ký hoặc đánh dấu chúng là `private`.
+- Vì `0002-identity-federation.sql` chỉ bổ sung, việc khôi phục không đòi hỏi thay đổi phá hủy nào trên cơ sở dữ liệu.

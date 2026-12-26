@@ -30,6 +30,36 @@ Multi-replica mode is explicit (`MCPHUB_REPLICA_MODE=true`). Run `pnpm db:setup`
 
 Personal credential import is independent of user seeding. Validate source and destination ciphertext with the existing runtime key before importing, and commit bindings with their internal `credential_binding_imports` receipts in one transaction. Receipts must survive binding deletion to prevent retained source files from restoring revoked credentials; keep them out of configuration exports.
 
+### Upgrade compatibility
+
+Users should be able to upgrade, run mixed versions during a rollout, and roll back to the previous release without restoring a backup, converting data or reconnecting clients. This applies to settings files, PostgreSQL data, configuration keys, environment variables, defaults, and API and CLI behavior.
+
+- **Read first, write later.** When a stored format changes, first release a version that reads both formats and still writes the old one. Write the new format by default only in a later release, so that its predecessor can already read it.
+- **Keep existing behavior by default.** Ship a behavior change as opt-in, or limit it to new objects. Change the default in a separate pull request and release.
+- **Check how the previous release handles new data.** An empty or unknown field must not make it skip authentication, widen access or lose data. Run the previous release's code against data written by the change, in both JSON and PostgreSQL modes, and check that the new version reads what the previous release writes afterwards.
+- **Do not convert data irreversibly on the first start.** If a design needs a backup, a manual step or a variable on every replica, look for a staged rollout first. A backup notice does not replace compatibility.
+- **Ask only affected users to act.** When a manual step or rollback limit is unavoidable, state who is affected, what to do and what happens otherwise, in the documentation and release notes. Log a startup warning only when the user needs to act.
+
+Security fixes may tighten behavior immediately when keeping the old behavior would leave users exposed. Keep the change as narrow as possible and document its impact.
+
+### Database compatibility and column retirement
+
+TypeORM schema synchronization can drop a column when its entity mapping disappears. Review the resulting schema against the oldest supported application that may share the database or run after rollback.
+
+- **Patch releases** must preserve supported reads, writes and application rollback. Avoid destructive schema changes.
+- **Minor releases** may retire deprecated columns after the compatibility window and the checks below. State the minimum upgrade version and rollback limits in the release notes.
+- **Major releases** may introduce planned breaking changes. Document the migration sequence, downtime, backup and recovery steps.
+
+Follow [Upgrade compatibility](#upgrade-compatibility) with an expand-and-contract rollout. Add nullable columns or defaults compatible with old writers before deploying code that reads them. For renames, incompatible type changes or stricter constraints, stage compatible reads and writes, backfill existing rows and verify both versions before removing the old representation.
+
+When retiring a feature, mark its retained mapping with `@deprecated`, the first deprecated release and the condition for removal. If the new application no longer uses the data, keep a private mapping with `select`, `insert` and `update` disabled. Preserve the original database name and type.
+
+Keep the mapping for at least one minor release line after deprecation. A field deprecated in v1.4.0 stays through v1.4.x. Before removing it in a later release:
+
+1. Identify the last reader and writer. Confirm no supported live replica, rollback target or upgrade from an older release still needs the column or its data.
+2. Document how to retain or migrate required values before the drop. Recreating an empty column cannot recover deleted data.
+3. Include upgrade evidence in the PR. Test populated historical data, repeated setup, mixed-version reads and writes, application rollback on the migrated database and re-upgrade for supported versions. For a planned rollback boundary, test restoring a pre-upgrade backup separately. Update [the PostgreSQL regression](../../tests/db/rolling-schema.test.ts) to cover the new boundary and follow the [replica setup sequence](../configuration/replicas.mdx).
+
 ## File staging
 
 Optional staged-file handoff for stdio servers (#1056). Modules live in `src/services/fileStaging/`: `adapter.ts` (pinned SSH profile, resolved-argv allowlist, per-principal cwd), `identity.ts` (owner hash), `rewrite.ts` (`mcpfile://` planning), `policy.ts` (shared lease/finalize decisions), `dispatch.ts` (the seam), `settings.ts` (master switch and store selection), `stateStore.ts` / `dbStateStore.ts` (ledgers), `tools.ts` (hub tools), `paths.ts` (layout and symlink-safe IO), `processLock.ts`. Configuration validation is in `src/utils/fileStagingConfig.ts`, the download/upload handlers are `src/controllers/fileStagingController.ts`, the staging PATCH routes are in `src/routes/serverRoutes.ts`, virtual-tool injection plus dispatch are in `src/services/mcpService.ts`, and `$smart` exposure lives in `src/services/mcpTools.ts` / `smartRoutingService.ts`.
@@ -54,7 +84,7 @@ Bearer keys have explicit kinds. Legacy and operator-created keys use `kind: 'sy
 
 ## Declarative database configuration
 
-`MCPHUB_SETTINGS_SYNC=upsert|prune` reconciles server/group declarations at startup only; see `src/utils/settingsSync.ts`. Keep runtime authentication state outside reconciliation. Internal sync ownership markers and the server declaration fingerprint must stay out of public DAO mappings and settings exports; unchanged declarations retain upstream OAuth state, while changes invalidate it. Pruning deletes only managed entries in explicitly supplied collections, with associated cleanup in the same transaction.
+`MCPHUB_SETTINGS_SYNC=upsert|prune` reconciles server/group declarations, declared `userGroups` (members only under the `settings_sync` membership source, never pruned) and a declared `systemConfig.toolPolicies` (whole-array replacement; other `systemConfig` sections stay seed-only) at startup only; see `src/utils/settingsSync.ts`. Keep runtime authentication state outside reconciliation. Internal sync ownership markers and the server declaration fingerprint must stay out of public DAO mappings and settings exports; unchanged declarations retain upstream OAuth state, while changes invalidate it. Pruning deletes only managed entries in explicitly supplied collections, with associated cleanup in the same transaction.
 
 ## OAuth protected-resource audience invariant
 

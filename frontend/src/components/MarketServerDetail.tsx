@@ -2,11 +2,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { getServerConfigPermissionError } from '../utils/serverPermissions.js';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MarketServer, MarketServerInstallation } from '@/types';
+import type { MarketServer, ServerConfig } from '@/types';
 import ServerForm from './ServerForm';
 import { detectVariables } from '../utils/variableDetection';
-
-import { ServerConfig } from '@/types';
+import { getMarketInstallConfig } from '../utils/marketInstallation.js';
 
 interface MarketServerDetailProps {
   server: MarketServer;
@@ -25,8 +24,9 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
 }) => {
   const { t } = useTranslation();
   const { auth } = useAuth();
+  const installConfig = getMarketInstallConfig(server.installations);
   const installPermissionError = getServerConfigPermissionError(
-    { type: 'stdio' },
+    installConfig ?? { type: 'stdio' },
     auth.user,
   );
   const [modalVisible, setModalVisible] = useState(false);
@@ -91,30 +91,6 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
     }
   };
 
-  // Get the preferred installation configuration based on priority:
-  // npm > uvx > default
-  const getPreferredInstallation = (): MarketServerInstallation | undefined => {
-    if (!server.installations) {
-      return undefined;
-    }
-
-    if (server.installations.npm) {
-      return server.installations.npm;
-    } else if (server.installations.uvx) {
-      return server.installations.uvx;
-    } else if (server.installations.default) {
-      return server.installations.default;
-    }
-
-    // If none of the preferred types are available, get the first available installation type
-    const installTypes = Object.keys(server.installations);
-    if (installTypes.length > 0) {
-      return server.installations[installTypes[0]];
-    }
-
-    return undefined;
-  };
-
   const handleSubmit = async (payload: any) => {
     try {
       // Check for variables in the payload
@@ -136,7 +112,6 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
   };
 
   const buttonProps = getButtonProps();
-  const preferredInstallation = getPreferredInstallation();
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
@@ -333,6 +308,7 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
       {modalVisible && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <ServerForm
+            mode="create"
             onSubmit={handleSubmit}
             onCancel={toggleModal}
             modalTitle={t('market.installServer', { name: server.display_name })}
@@ -340,13 +316,7 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
             initialData={{
               name: server.name,
               status: 'disconnected',
-              config: preferredInstallation
-                ? {
-                    command: preferredInstallation.command || '',
-                    args: preferredInstallation.args || [],
-                    env: preferredInstallation.env || {},
-                  }
-                : undefined,
+              config: installConfig,
             }}
           />
         </div>

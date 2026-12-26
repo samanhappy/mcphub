@@ -36,11 +36,13 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'headers',
   'options',
   'openapi',
+  'graphql',
   'oauth',
   'enabled',
   'visibility',
   'keepAliveInterval',
   'enableKeepAlive',
+  'proxySkills',
   'protocolNegotiation',
   'perSessionClient',
   'tools',
@@ -51,6 +53,22 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'repositoryUrl',
   'documentationUrl',
 ]);
+
+// Known keys that do not depend on the transport. They are accepted above, so
+// they must also reach the created server instead of being dropped here; the
+// server-side create validation still decides whether each value is allowed.
+const SHARED_KEYS = [
+  'options',
+  'enabled',
+  'visibility',
+  'keepAliveInterval',
+  'enableKeepAlive',
+  'perSessionClient',
+  'tools',
+  'prompts',
+  'passthroughHeaders',
+  'proxy',
+] as const satisfies readonly (keyof ServerConfig)[];
 
 /**
  * Normalize imported server configs and collect human-readable issues.
@@ -78,6 +96,13 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       continue;
     }
 
+    if (config.proxySkills !== undefined) {
+      if (typeof config.proxySkills !== 'boolean' || config.type !== 'streamable-http') {
+        issues.push({ name, message: 'proxySkills must be a boolean on a streamable-http server.' });
+        continue;
+      }
+      normalizedConfig.proxySkills = config.proxySkills;
+    }
     if (config.protocolNegotiation !== undefined) {
       if (
         !['auto', 'legacy'].includes(config.protocolNegotiation) ||
@@ -110,6 +135,23 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
     } else if (config.type === 'openapi') {
       normalizedConfig.type = 'openapi';
       normalizedConfig.openapi = config.openapi;
+      if (config.headers) {
+        normalizedConfig.headers = config.headers;
+      }
+    } else if (config.type === 'graphql') {
+      normalizedConfig.type = 'graphql';
+      normalizedConfig.graphql = config.graphql;
+      if (config.headers) {
+        normalizedConfig.headers = config.headers;
+      }
+      if (!config.url) {
+        issues.push({
+          name,
+          message: `"graphql" servers require a "url" field for the endpoint.`,
+        });
+        continue;
+      }
+      normalizedConfig.url = config.url;
     } else if (config.type === undefined || config.type === 'stdio') {
       // A url without a recognized remote type is a common mistake (e.g.
       // "type":"http"). Only treat as stdio when there is no url.
@@ -126,9 +168,6 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       if (config.env) {
         normalizedConfig.env = config.env;
       }
-      if (config.options) {
-        normalizedConfig.options = config.options;
-      }
       if (!config.command) {
         issues.push({
           name,
@@ -140,12 +179,18 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       // Unknown/unsupported type such as "http".
       const suggestion = REMOTE_TYPES.includes(String(config.type))
         ? ''
-        : ` Did you mean "streamable-http"? Supported types: stdio, sse, streamable-http, openapi.`;
+        : ` Did you mean "streamable-http"? Supported types: stdio, sse, streamable-http, openapi, graphql.`;
       issues.push({
         name,
         message: `unsupported type "${config.type}".${suggestion}`,
       });
       continue;
+    }
+
+    for (const key of SHARED_KEYS) {
+      if (config[key] !== undefined) {
+        (normalizedConfig as Record<string, unknown>)[key] = config[key];
+      }
     }
 
     if (config.tags !== undefined) {
@@ -165,6 +210,40 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       if (tags.length > 0) {
         normalizedConfig.tags = tags;
       }
+    }
+
+    if (normalizedConfig.tools && typeof normalizedConfig.tools === 'object') {
+      let toolTagError: string | undefined;
+      const sanitizedTools: NonNullable<ServerConfig['tools']> = {};
+      for (const [toolName, toolConfig] of Object.entries(normalizedConfig.tools)) {
+        if (!toolConfig || typeof toolConfig !== 'object' || Array.isArray(toolConfig)) {
+          sanitizedTools[toolName] = toolConfig;
+          continue;
+        }
+        const rawToolTags: unknown = (toolConfig as { tags?: unknown }).tags;
+        if (rawToolTags === undefined) {
+          sanitizedTools[toolName] = toolConfig;
+          continue;
+        }
+        if (!Array.isArray(rawToolTags) || !rawToolTags.every((tag) => typeof tag === 'string')) {
+          toolTagError = `"tools.${toolName}.tags" must be an array of strings.`;
+          break;
+        }
+        const toolTags = normalizeTags(rawToolTags);
+        const tooLong = toolTags.find((tag) => tag.length > SERVER_TAG_MAX_LENGTH);
+        if (tooLong) {
+          toolTagError = `tool "${toolName}" tag "${tooLong}" is longer than ${SERVER_TAG_MAX_LENGTH} characters.`;
+          break;
+        }
+        const { tags: _ignored, ...restToolConfig } = toolConfig;
+        sanitizedTools[toolName] =
+          toolTags.length > 0 ? { ...restToolConfig, tags: toolTags } : restToolConfig;
+      }
+      if (toolTagError) {
+        issues.push({ name, message: toolTagError });
+        continue;
+      }
+      normalizedConfig.tools = sanitizedTools;
     }
 
     for (const field of ['repositoryUrl', 'documentationUrl'] as const) {

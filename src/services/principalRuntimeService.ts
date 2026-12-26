@@ -18,6 +18,7 @@ import { credentialBindingEvents, resolveCredentialBinding } from './credentialB
 import { authorizationService, type RequestPrincipal } from './authorizationService.js';
 import { CredentialBindingError, hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
+import { setLongTimeout } from '../utils/longTimeout.js';
 import type { CapabilityScope } from './capabilitySnapshotService.js';
 import type { ServerConfig, ServerInfo, Tool } from '../types/index.js';
 
@@ -310,7 +311,7 @@ export class PrincipalRuntimeService {
           definition.idleTimeoutMs && definition.idleTimeoutMs > 0
             ? definition.idleTimeoutMs
             : 300_000;
-        held.timer = setTimeout(() => {
+        const shutDownIdle = () => {
           const info = held.info;
           this.invalidate({ serverName, username: principal.username });
           if (info?.status !== 'connected' || !info.config) return;
@@ -347,8 +348,11 @@ export class PrincipalRuntimeService {
             const oldest = this.idleCatalogs.keys().next().value;
             if (oldest !== undefined) this.idleCatalogs.delete(oldest);
           }
-        }, idleMs);
-        held.timer.unref?.();
+        };
+        setLongTimeout(shutDownIdle, idleMs, (timer) => {
+          held.timer = timer;
+          timer.unref?.();
+        });
       }
     };
     try {

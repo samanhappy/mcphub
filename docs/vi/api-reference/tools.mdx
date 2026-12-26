@@ -1,0 +1,90 @@
+---
+title: "Công cụ"
+description: "Thực thi công cụ MCP bằng lập trình."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card
+  title="POST /api/tools/call/:server"
+  href="#gọi-một-công-cụ"
+>
+  Gọi một công cụ cụ thể trên một máy chủ MCP.
+</Card>
+
+---
+
+### Gọi một công cụ
+
+Thực thi một công cụ cụ thể trên một máy chủ MCP với các đối số cho trước.
+
+- **Endpoint**: `/api/tools/call/:server`
+- **Method**: `POST`
+- **Tham số**:
+  - `:server` (string, bắt buộc): Tên của máy chủ MCP.
+- **Body**:
+  ```json
+  {
+    "toolName": "tool-name",
+    "arguments": {
+      "param1": "value1",
+      "param2": "value2"
+    }
+  }
+  ```
+  - `toolName` (string, bắt buộc): Tên của công cụ cần thực thi. Chấp nhận một trong hai dạng:
+    - Tên công cụ upstream thuần (ví dụ `weather`). MCPHub sẽ định tuyến đến `:server`.
+    - Dạng đầy đủ `<server><separator><tool>` (ví dụ `amap-weather`). Dấu phân tách mặc định là `-` và có thể cấu hình qua `systemConfig.nameSeparator` (xem [System Config API](/vi/api-reference/config)). Hãy dùng dạng đầy đủ khi tên công cụ upstream vô tình chứa dấu phân tách và bạn cần phân biệt rõ.
+  - `arguments` (object, tùy chọn): Các đối số truyền cho công cụ. Mặc định là một object rỗng.
+
+- **Response**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Tool execution result"
+        }
+      ],
+      "toolName": "tool-name",
+      "arguments": {
+        "param1": "value1",
+        "param2": "value2"
+      }
+    }
+  }
+  ```
+
+Response giữ nguyên cấu trúc bao ngoài `success` / `data`. `data` giữ lại các trường kết quả của công cụ, gồm `structuredContent`, `isError` và `_meta` khi có, cùng với `toolName` và `arguments` đã được chuyển đổi. Nếu thiếu `content` thì mặc định là `[]`. Việc thực thi công cụ thất bại được biểu thị bằng `data.isError: true`; `success: true` ở lớp bao ngoài chỉ có nghĩa là API đã trả về kết quả của công cụ, không có nghĩa là công cụ đã thành công.
+
+**Request ví dụ:**
+
+```bash
+curl -X POST "http://localhost:3000/api/tools/call/amap" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -d '{
+    "toolName": "amap-maps_weather",
+    "arguments": {
+      "city": "Beijing"
+    }
+  }'
+```
+
+**Lưu ý:**
+- Các đối số của công cụ được tự động chuyển sang kiểu phù hợp dựa trên input schema của công cụ.
+- Dùng header `x-session-id` để duy trì trạng thái phiên giữa nhiều lần gọi công cụ nếu cần.
+- Endpoint này yêu cầu xác thực.
+
+---
+
+### Cách khác: Thực thi công cụ qua OpenAPI
+
+Để thực thi công cụ tương thích OpenAPI mà không cần xác thực, xem tài liệu [Tích hợp OpenAPI](/vi/api-reference/openapi#thực-thi-công-cụ). Các endpoint OpenAPI cung cấp:
+
+- **GET** `/api/tools/:serverName/:toolName` - Cho các công cụ đơn giản dùng query parameter
+- **POST** `/api/tools/:serverName/:toolName` - Cho các công cụ phức tạp dùng JSON body
+
+Các endpoint này được thiết kế để tích hợp với OpenWebUI và các hệ thống tương thích OpenAPI khác.

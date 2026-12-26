@@ -1,6 +1,7 @@
 import {
   getServerEnvironment,
   expandServerConfig,
+  resolveStdioPath,
 } from '../../src/services/serverConfigEnvironment.js';
 
 jest.mock('../../src/dao/index.js', () => ({
@@ -17,6 +18,11 @@ describe('server configuration environment boundary', () => {
   });
   afterAll(() => {
     process.env = original;
+  });
+
+  it('uses an empty stdio search path when PATH is unset', () => {
+    delete process.env.PATH;
+    expect(resolveStdioPath()).toBe('');
   });
 
   it.each(['member', 'deleted-user'])('does not expose process secrets for %s', async (owner) => {
@@ -60,5 +66,42 @@ describe('server configuration environment boundary', () => {
       env: { KEY: 'literal-${HUB_SECRET}' },
     });
     expect(env.KEY).toBe('literal-${HUB_SECRET}');
+  });
+  it('keeps credential slot declarations literal, including a trailing prefix space', async () => {
+    const credentialTemplate = [
+      {
+        target: 'headers' as const,
+        name: 'Authorization',
+        label: '${HUB_SECRET}',
+        prefix: 'Bearer ',
+      },
+    ];
+    const expanded = await expandServerConfig({
+      owner: 'admin',
+      headers: { 'X-Static': '${HUB_SECRET}' },
+      credentialTemplate,
+    });
+    expect(expanded.credentialTemplate).toEqual(credentialTemplate);
+    expect(expanded.headers?.['X-Static']).toBe('synthetic-hub-secret');
+  });
+
+  it('keeps server and tool tags literal without expanding environment placeholders', async () => {
+    const config = {
+      owner: 'admin',
+      headers: { 'X-Connection': '${HUB_SECRET}' },
+      tags: ['${HUB_SECRET}', 'ops'],
+      tools: {
+        query: {
+          enabled: true,
+          description: 'Desc ${HUB_SECRET}',
+          tags: ['${HUB_SECRET}', 'readonly'],
+        },
+      },
+    };
+    const expanded = await expandServerConfig(config);
+    expect(expanded.tags).toEqual(['${HUB_SECRET}', 'ops']);
+    expect(expanded.tools?.query.tags).toEqual(['${HUB_SECRET}', 'readonly']);
+    expect(expanded.tools?.query.description).toBe('Desc synthetic-hub-secret');
+    expect(expanded.headers?.['X-Connection']).toBe('synthetic-hub-secret');
   });
 });

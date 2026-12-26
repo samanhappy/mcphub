@@ -4,6 +4,7 @@ import {
   clearUpstreamLists,
   upstreamListOwner,
 } from '../../src/services/upstreamListRefresh.js';
+import { OMITTED_TTL_FALLBACK_MS } from '../../src/utils/listFreshness.js';
 
 // These clocks control freshness only; no polling timers or background traffic.
 describe('modern upstream list revalidation', () => {
@@ -36,6 +37,21 @@ describe('modern upstream list revalidation', () => {
     now.mockReturnValue(150);
     await revalidateUpstreamList(client, 'tools', refresh);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('honors the bounded omitted-ttl fallback while explicit zero stays immediately stale', async () => {
+    const now = jest.spyOn(performance, 'now').mockReturnValue(100);
+    recordUpstreamList(client, 'tools', OMITTED_TTL_FALLBACK_MS, 100);
+    const refresh = jest.fn().mockResolvedValue(undefined);
+    now.mockReturnValue(100 + OMITTED_TTL_FALLBACK_MS - 1);
+    await revalidateUpstreamList(client, 'tools', refresh);
+    expect(refresh).not.toHaveBeenCalled();
+    now.mockReturnValue(100 + OMITTED_TTL_FALLBACK_MS);
+    await revalidateUpstreamList(client, 'tools', refresh);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    recordUpstreamList(client, 'tools', 0, 100);
+    await revalidateUpstreamList(client, 'tools', refresh);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it('coalesces requests and retries errors rather than keeping stale data fresh', async () => {

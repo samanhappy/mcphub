@@ -30,7 +30,6 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       install: config.install as any,
       smartRouting: config.smartRouting as any,
       toolResultCompression: config.toolResultCompression as any,
-      mcpRouter: config.mcpRouter as any,
       nameSeparator: config.nameSeparator,
       normalizeToolNames: config.normalizeToolNames,
       oauth: config.oauth as any,
@@ -41,6 +40,7 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       activityLog: config.activityLog as any,
       audit: config.audit as any,
       fileStaging: config.fileStaging as any,
+      adminMcp: config.adminMcp as any,
     };
   }
 
@@ -55,7 +55,6 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       install: updated.install as any,
       smartRouting: updated.smartRouting as any,
       toolResultCompression: updated.toolResultCompression as any,
-      mcpRouter: updated.mcpRouter as any,
       nameSeparator: updated.nameSeparator,
       normalizeToolNames: updated.normalizeToolNames,
       oauth: updated.oauth as any,
@@ -66,6 +65,7 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       activityLog: updated.activityLog as any,
       audit: updated.audit as any,
       fileStaging: updated.fileStaging as any,
+      adminMcp: updated.adminMcp as any,
     };
   }
 
@@ -79,7 +79,6 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       install: config.install as any,
       smartRouting: config.smartRouting as any,
       toolResultCompression: config.toolResultCompression as any,
-      mcpRouter: config.mcpRouter as any,
       nameSeparator: config.nameSeparator,
       normalizeToolNames: config.normalizeToolNames,
       oauth: config.oauth as any,
@@ -90,6 +89,7 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       activityLog: config.activityLog as any,
       audit: config.audit as any,
       fileStaging: config.fileStaging as any,
+      adminMcp: config.adminMcp as any,
     };
   }
 

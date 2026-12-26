@@ -47,9 +47,16 @@ export const callTool = async (
       };
     }
 
+    const content = response?.content || [];
+
     return {
-      success: true,
-      content: response?.content || [],
+      // A tool reports its own failure as `isError` in a successful HTTP response.
+      success: response?.isError !== true,
+      // Like `mcphub call`, show the structured output when there are no content blocks.
+      content:
+        content.length === 0 && response?.structuredContent !== undefined
+          ? [{ type: 'text', text: JSON.stringify(response.structuredContent) }]
+          : content,
     };
   } catch (error) {
     console.error('Error calling tool', { toolName: request.toolName, server, error });
@@ -152,6 +159,39 @@ export const updateToolHiddenParams = async (
     };
   } catch (error) {
     console.error('Error updating tool hidden parameters', { serverName, toolName, error });
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error occurred',
+    };
+  }
+};
+
+/**
+ * Update tool-level tags for a specific tool on a server
+ */
+export const updateToolTags = async (
+  serverName: string,
+  toolName: string,
+  tags: string[],
+): Promise<{ success: boolean; error?: string; tags?: string[] }> => {
+  try {
+    const response = await apiPut<any>(
+      `/servers/${encodeURIComponent(serverName)}/tools/${encodeURIComponent(toolName)}/tags`,
+      { tags },
+      {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('mcphub_token')}`,
+        },
+      },
+    );
+
+    return {
+      success: response.success,
+      error: response.success ? undefined : response.message,
+      tags: response.data?.tags,
+    };
+  } catch (error) {
+    console.error('Error updating tool tags', { serverName, toolName, error });
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error occurred',

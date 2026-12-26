@@ -11,6 +11,9 @@ import {
 import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConfigCache.js';
 import { logger } from './utils/logger.js';
 import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
+import { createOidcSignInDatabaseHooks } from './services/oidcSignInReconciler.js';
+import { readPositiveIntEnv, readTimeoutEnv } from './db/connection.js';
+import { ensureBetterAuthMappedUser } from './services/betterAuthSession.js';
 
 const resolveSystemConfig = () => {
   const cachedSystemConfig = getCachedSystemConfig();
@@ -140,23 +143,52 @@ if (!databaseUrl) {
 // indefinitely (#1205).
 const pool = new Pool({
   connectionString: databaseUrl,
-  max: parseInt(process.env.DB_POOL_SIZE || '10', 10),
-  connectionTimeoutMillis: parseInt(process.env.DB_CONNECTION_TIMEOUT || '60000', 10),
-  idleTimeoutMillis: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '30000', 10),
-  statement_timeout: parseInt(process.env.DB_STATEMENT_TIMEOUT || '0', 10),
-  idle_in_transaction_session_timeout: parseInt(
-    process.env.DB_IDLE_IN_TRANSACTION_TIMEOUT || '0',
-    10,
-  ),
+  max: readPositiveIntEnv('DB_POOL_SIZE', 10),
+  connectionTimeoutMillis: readTimeoutEnv('DB_CONNECTION_TIMEOUT', 60000),
+  idleTimeoutMillis: readTimeoutEnv('DB_POOL_IDLE_TIMEOUT', 30000),
+  statement_timeout: readTimeoutEnv('DB_STATEMENT_TIMEOUT', 0),
+  idle_in_transaction_session_timeout: readTimeoutEnv('DB_IDLE_IN_TRANSACTION_TIMEOUT', 0),
 });
 
 const database = new PostgresDialect({
   pool,
 });
 
+const oidcDatabaseHooks =
+  registeredSsoProviders.includes('oidc') && process.env.OIDC_CLIENT_ID
+    ? createOidcSignInDatabaseHooks({
+        providerId: runtimeConfig.providers.oidc.providerId,
+        discoveryUrl: runtimeConfig.providers.oidc.discoveryUrl,
+        clientId: process.env.OIDC_CLIENT_ID,
+        loadIdentityAndAccount: async (betterAuthUserId, providerId) => {
+          const [userResult, accountResult] = await Promise.all([
+            pool.query<{ id: string; email: string | null; name: string | null }>(
+              'select id, email, name from "user" where id = $1 limit 1',
+              [betterAuthUserId],
+            ),
+            pool.query<{ accountId: string }>(
+              'select "accountId" from "account" where "userId" = $1 and "providerId" = $2 limit 1',
+              [betterAuthUserId, providerId],
+            ),
+          ]);
+          const userRow = userResult.rows[0];
+          const accountRow = accountResult.rows[0];
+          if (!userRow || !accountRow?.accountId) {
+            return null;
+          }
+          return {
+            user: userRow,
+            accountId: accountRow.accountId,
+          };
+        },
+        ensureMappedUser: ensureBetterAuthMappedUser,
+      })
+    : undefined;
+
 const authOptions: BetterAuthOptions = {
   baseURL,
   database,
+  ...(oidcDatabaseHooks ? { databaseHooks: oidcDatabaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
   emailAndPassword: {
     enabled: false,
   },

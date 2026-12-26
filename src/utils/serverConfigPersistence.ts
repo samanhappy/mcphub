@@ -14,8 +14,15 @@ import {
 // same name would be silently shadowed at list time and the staging tool
 // disabled (#1056, R12).
 import { STAGING_TOOL_PREFIX } from '../services/fileStaging/tools.js';
-import { ServerConfig } from '../types/index.js';
+import { ServerConfig, GraphQLOperationConfig } from '../types/index.js';
 import { logger } from './logger.js';
+
+const DEFAULT_KEEP_ALIVE_INTERVAL_MS = 60000;
+
+const positiveKeepAliveInterval = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : DEFAULT_KEEP_ALIVE_INTERVAL_MS;
 
 const trimToUndefined = (value?: string): string | undefined => {
   if (typeof value !== 'string') {
@@ -120,7 +127,37 @@ export const readStoredMetadataUrl = (
 
 export const SERVER_TAG_MAX_LENGTH = 64;
 
-const normalizeTagText = (tag: string): string => tag.trim().replace(/\s+/g, ' ');
+export const normalizeTagText = (tag: string): string => tag.trim().replace(/\s+/g, ' ');
+
+/**
+ * Normalize and deduplicate a tag list case-insensitively while preserving the
+ * first-seen display casing. Non-array inputs and non-string/empty entries are
+ * safely ignored for read/filter paths; strict persistence validation remains
+ * in `normalizeServerTags`.
+ */
+export const normalizeTagList = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') {
+      continue;
+    }
+    const tag = normalizeTagText(raw);
+    if (!tag) {
+      continue;
+    }
+    const key = tag.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      tags.push(tag);
+    }
+  }
+  return tags;
+};
 
 export const normalizeServerTags = (value: unknown): string[] | undefined => {
   if (value === undefined || value === null) {
@@ -130,24 +167,14 @@ export const normalizeServerTags = (value: unknown): string[] | undefined => {
     throw new ServerConfigValidationError('tags must be an array of strings');
   }
 
-  const seen = new Set<string>();
-  const tags: string[] = [];
-  for (const raw of value as string[]) {
-    const tag = normalizeTagText(raw);
-    if (!tag) {
-      continue;
-    }
-    if (tag.length > SERVER_TAG_MAX_LENGTH) {
+  for (const raw of value) {
+    if (normalizeTagText(raw).length > SERVER_TAG_MAX_LENGTH) {
       throw new ServerConfigValidationError(
         `tags must be at most ${SERVER_TAG_MAX_LENGTH} characters`,
       );
     }
-    const key = tag.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      tags.push(tag);
-    }
   }
+  const tags = normalizeTagList(value);
   return tags.length > 0 ? tags : undefined;
 };
 
@@ -173,6 +200,67 @@ export const readStoredServerTags = (serverName: string, value: unknown): string
     }
   }
   return normalizeServerTags(valid);
+};
+
+const warnedStoredToolTags = new Set<string>();
+
+export const readStoredToolTags = (
+  serverName: string,
+  toolName: string,
+  value: unknown,
+): string[] | undefined => {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  const entries: unknown[] = Array.isArray(value) ? value : [];
+  const valid = entries.filter(
+    (tag): tag is string =>
+      typeof tag === 'string' && normalizeTagText(tag).length <= SERVER_TAG_MAX_LENGTH,
+  );
+  if (!Array.isArray(value) || valid.length !== entries.length) {
+    const warningKey = `${serverName}\u0000${toolName}\u0000${JSON.stringify(value)}`;
+    if (!warnedStoredToolTags.has(warningKey)) {
+      warnedStoredToolTags.add(warningKey);
+      logger.warn(
+        `Ignoring invalid tags for tool "${toolName}" on server "${serverName}": tags must be an array of strings of at most ${SERVER_TAG_MAX_LENGTH} characters`,
+      );
+    }
+  }
+  return normalizeServerTags(valid);
+};
+
+export const readStoredToolsTags = (
+  serverName: string,
+  tools: ServerConfig['tools'] | null | undefined,
+): ServerConfig['tools'] | undefined => {
+  if (!tools || typeof tools !== 'object' || Array.isArray(tools)) {
+    return tools ?? undefined;
+  }
+
+  let changed = false;
+  const sanitizedEntries: Array<[string, ToolConfig]> = [];
+  for (const [toolName, toolConfig] of Object.entries(tools)) {
+    if (
+      !toolConfig ||
+      typeof toolConfig !== 'object' ||
+      Array.isArray(toolConfig) ||
+      toolConfig.tags === undefined
+    ) {
+      sanitizedEntries.push([toolName, toolConfig]);
+      continue;
+    }
+
+    const sanitizedTags = readStoredToolTags(serverName, toolName, toolConfig.tags);
+    changed = true;
+    const { tags: _ignored, ...rest } = toolConfig;
+    sanitizedEntries.push([
+      toolName,
+      sanitizedTags !== undefined ? { ...rest, tags: sanitizedTags } : (rest as ToolConfig),
+    ]);
+  }
+
+  return changed ? Object.fromEntries(sanitizedEntries) : tools;
 };
 
 const normalizeSharedUsers = (value?: string[]): string[] | undefined => {
@@ -310,6 +398,15 @@ export const normalizeOAuth = (
   const authorizationParams = validateAuthorizationParams(oauth.authorizationParams);
   if (authorizationParams) normalized.authorizationParams = authorizationParams;
 
+  if (oauth.enabled !== undefined) {
+    if (typeof oauth.enabled !== 'boolean') {
+      throw new ServerConfigValidationError('oauth.enabled must be a boolean');
+    }
+    if (oauth.enabled === false) {
+      normalized.enabled = false;
+    }
+  }
+
   if (oauth.identityMode !== undefined) {
     if (!['shared', 'personal'].includes(oauth.identityMode))
       throw new ServerConfigValidationError('Invalid OAuth identity mode');
@@ -356,6 +453,11 @@ export const normalizeOAuth = (
   const scopes = normalizeOAuthScopes(oauth.scopes);
 
   if (clientId) normalized.clientId = clientId;
+  // clientIdIsMetadataDocument is deliberately absent from this whitelist: it is
+  // runtime state MCPHub writes about its own client, never a declaration, so an
+  // incoming payload may not assert it. A full-config write over an existing
+  // server carries it from the stored side instead - see
+  // applyStoredMetadataDocumentMarker below.
   if (clientSecret) normalized.clientSecret = clientSecret;
   if (scopes !== undefined) normalized.scopes = scopes;
   if (accessToken) normalized.accessToken = accessToken;
@@ -390,6 +492,9 @@ export const normalizeOAuth = (
   // not appear to change the connection or discard bindings during a rename.
   if (normalized.identityMode === 'shared' && Object.keys(normalized).length === 1) {
     return undefined;
+  }
+  if (normalized.enabled === false && normalized.identityMode === 'shared') {
+    delete normalized.identityMode;
   }
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -438,6 +543,71 @@ const normalizeOpenApi = (
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 };
 
+const normalizeGraphQl = (
+  graphql?: ServerConfig['graphql'],
+): ServerConfig['graphql'] | undefined => {
+  if (!graphql) {
+    return undefined;
+  }
+
+  const normalized: NonNullable<ServerConfig['graphql']> = {};
+
+  const schema = trimToUndefined(graphql.schema);
+  const schemaPath = trimToUndefined(graphql.schemaPath);
+  const root = trimToUndefined(graphql.root);
+  const passthroughHeaders = normalizeStringArray(graphql.passthroughHeaders);
+
+  if (schema) {
+    normalized.schema = schema;
+  }
+
+  if (schemaPath) {
+    normalized.schemaPath = schemaPath;
+  }
+
+  if (root) {
+    normalized.root = root;
+  }
+
+  if (graphql.security) {
+    normalized.security = graphql.security;
+  }
+
+  if (passthroughHeaders) {
+    normalized.passthroughHeaders = passthroughHeaders;
+  }
+
+  // An entry that names neither a document nor a path is not an operation; it is
+  // dropped here so the client reports "exactly one of" against what was stored
+  // rather than against an empty placeholder.
+  const operations = Array.isArray(graphql.operations)
+    ? graphql.operations
+        .map((operation) => {
+          const entry: GraphQLOperationConfig = {};
+          const document = trimToUndefined(operation?.document);
+          const operationPath = trimToUndefined(operation?.path);
+          const description = trimToUndefined(operation?.description);
+          if (document) {
+            entry.document = document;
+          }
+          if (operationPath) {
+            entry.path = operationPath;
+          }
+          if (description) {
+            entry.description = description;
+          }
+          return entry;
+        })
+        .filter((entry) => Object.keys(entry).length > 0)
+    : undefined;
+
+  if (operations?.length) {
+    normalized.operations = operations;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+};
+
 const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']> | undefined => {
   if (config.type) {
     return config.type;
@@ -445,6 +615,10 @@ const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']
 
   if (config.openapi?.url || config.openapi?.schema) {
     return 'openapi';
+  }
+
+  if (config.graphql?.schema || config.graphql?.schemaPath || config.graphql?.operations?.length) {
+    return 'graphql';
   }
 
   if (config.url) {
@@ -487,6 +661,7 @@ export const normalizeToolConfig = (key: string, tool: unknown): ToolConfig => {
   ) {
     throw new ServerConfigValidationError(`tools.${key}.disableResultCompression must be a boolean`);
   }
+  const tags = normalizeServerTags(entry.tags);
   const fileStaging = normalizeToolFileStaging(entry.fileStaging, key);
   if (fileStaging?.enabled) {
     const declared = [...(fileStaging.inputParams ?? []), ...(fileStaging.outputParams ?? [])];
@@ -498,7 +673,15 @@ export const normalizeToolConfig = (key: string, tool: unknown): ToolConfig => {
       );
     }
   }
-  return fileStaging ? { ...entry, fileStaging } : { ...entry };
+  const { tags: _rawTags, ...rest } = entry;
+  const normalized: ToolConfig = { ...rest };
+  if (tags !== undefined) {
+    normalized.tags = tags;
+  }
+  if (fileStaging) {
+    normalized.fileStaging = fileStaging;
+  }
+  return normalized;
 };
 
 /**
@@ -520,6 +703,64 @@ const normalizeToolsConfig = (
     normalized[key] = normalizeToolConfig(key, tool);
   }
   return normalized;
+};
+
+/**
+ * Carry `oauth.clientIdIsMetadataDocument` from the stored server config onto a
+ * full-config write, for as long as it still describes the same client ID.
+ *
+ * The marker says that `oauth.clientId` is the Client ID Metadata Document URL
+ * MCPHub published for itself, which the provider re-derives instead of
+ * presenting once the installation stops serving that document. Operator-facing
+ * payloads do not carry it - the dashboard rebuilds `oauth` from its own
+ * whitelist - and a write replaces the stored `oauth` wholesale, so without this
+ * any edit of the server would leave the hub's own document URL behind as what
+ * looks like a statically configured client: never re-derived, and flagged to the
+ * user as a `clientId` to remove.
+ *
+ * The stored side is the only source. An incoming marker is always discarded
+ * first, so changing `clientId` - or asserting the marker for a client the hub
+ * did not publish - cannot inherit it.
+ */
+export const applyStoredMetadataDocumentMarker = (
+  config: ServerConfig,
+  stored?: ServerConfig,
+): ServerConfig => {
+  if (!config.oauth) {
+    return config;
+  }
+
+  // The form does not own issuer metadata. Only the same stored grant on the
+  // same resource and client may retain its issuer across a dashboard edit.
+  delete config.oauth.tokenIssuer;
+  const previous = stored?.oauth;
+  if (
+    previous?.tokenIssuer &&
+    (previous.accessToken || previous.refreshToken) &&
+    config.oauth.accessToken === previous.accessToken &&
+    config.oauth.refreshToken === previous.refreshToken &&
+    config.oauth.clientId === previous.clientId &&
+    config.oauth.resource === previous.resource &&
+    config.oauth.identityMode !== 'personal' &&
+    previous.identityMode !== 'personal' &&
+    config.url === stored?.url &&
+    config.type === (stored?.type ?? 'sse')
+  ) {
+    config.oauth.tokenIssuer = previous.tokenIssuer;
+  }
+
+  delete config.oauth.clientIdIsMetadataDocument;
+
+  const storedClientId = stored?.oauth?.clientId;
+  if (
+    stored?.oauth?.clientIdIsMetadataDocument === true &&
+    storedClientId !== undefined &&
+    config.oauth.clientId === storedClientId
+  ) {
+    config.oauth.clientIdIsMetadataDocument = true;
+  }
+
+  return config;
 };
 
 export const normalizeServerConfigForPersistence = (config: ServerConfig): ServerConfig => {
@@ -565,6 +806,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     );
   }
   const openapi = normalizeOpenApi(config.openapi);
+  const graphql = normalizeGraphQl(config.graphql);
   if (normalizedType === 'openapi' && oauth?.identityMode === 'personal') {
     if (
       !oauth.clientId ||
@@ -605,6 +847,10 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     ...(tools !== undefined ? { tools } : {}),
     ...(staging !== undefined ? { staging } : {}),
     type: normalizedType,
+    proxySkills:
+      normalizedType === 'streamable-http' && typeof config.proxySkills === 'boolean'
+        ? config.proxySkills
+        : undefined,
     protocolNegotiation: config.protocolNegotiation ?? undefined,
     credentialTemplate: validateCredentialTemplate({ ...config, type: normalizedType }),
     description,
@@ -681,10 +927,26 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.env = undefined;
     normalized.headers = headers;
     normalized.passthroughHeaders = undefined;
-    normalized.oauth = oauth?.identityMode === 'personal' ? oauth : undefined;
+    normalized.oauth =
+      oauth?.enabled !== false && oauth?.identityMode === 'personal' ? oauth : undefined;
     normalized.enableKeepAlive = undefined;
     normalized.keepAliveInterval = undefined;
     normalized.openapi = openapi;
+    return normalized;
+  }
+
+  if (normalizedType === 'graphql') {
+    normalized.url = url;
+    normalized.command = undefined;
+    normalized.args = undefined;
+    normalized.env = undefined;
+    normalized.headers = headers;
+    normalized.passthroughHeaders = undefined;
+    normalized.oauth = undefined;
+    normalized.enableKeepAlive = undefined;
+    normalized.keepAliveInterval = undefined;
+    normalized.openapi = undefined;
+    normalized.graphql = graphql;
     return normalized;
   }
 
@@ -699,7 +961,9 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.passthroughHeaders = passthroughHeaders;
     normalized.oauth = oauth;
     normalized.enableKeepAlive = keepAliveEnabled;
-    normalized.keepAliveInterval = keepAliveEnabled ? config.keepAliveInterval || 60000 : undefined;
+    normalized.keepAliveInterval = keepAliveEnabled
+      ? positiveKeepAliveInterval(config.keepAliveInterval)
+      : undefined;
     normalized.openapi = undefined;
     return normalized;
   }
@@ -714,6 +978,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   normalized.enableKeepAlive = undefined;
   normalized.keepAliveInterval = undefined;
   normalized.openapi = undefined;
+  normalized.graphql = undefined;
 
   return normalized;
 };

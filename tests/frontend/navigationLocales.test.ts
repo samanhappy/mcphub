@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { shippedLocales } from '../utils/shippedLocales';
 
 describe('navigation locale strings', () => {
   const requiredNavKeys = [
@@ -25,7 +26,7 @@ describe('navigation locale strings', () => {
   const requiredHeaderKeys = ['github', 'documentation'];
 
   it('provides all navigation and header keys in every supported locale', () => {
-    for (const locale of ['en', 'es', 'fr', 'tr', 'vi', 'zh']) {
+    for (const locale of shippedLocales) {
       const localePath = path.join(process.cwd(), 'locales', `${locale}.json`);
       const translations = JSON.parse(fs.readFileSync(localePath, 'utf8'));
 

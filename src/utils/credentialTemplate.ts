@@ -11,23 +11,50 @@ export const resolveCredentialArguments = (config: ServerConfig, args: string[])
     if (arg.replace(argumentSlotPattern, '').includes('{{args.')) {
       throw new CredentialBindingError('Invalid args credential reference');
     }
-    return arg.replace(argumentSlotPattern, (_reference, name: string) => {
-      const value = argumentCredentialBindings.get(config)?.[name];
-      if (value === undefined) throw new CredentialBindingError('Missing args credential binding');
+    const resolved = arg.replace(argumentSlotPattern, (_reference, name: string) => {
+      const bindings = argumentCredentialBindings.get(config);
+      const value =
+        bindings && Object.prototype.hasOwnProperty.call(bindings, name)
+          ? bindings[name]
+          : undefined;
+      if (typeof value !== 'string') {
+        throw new CredentialBindingError('Missing args credential binding');
+      }
       return value;
     });
+    // A positional credential must not turn into a command-line option.
+    if (arg.startsWith('{{args.') && resolved.startsWith('-')) {
+      throw new CredentialBindingError('Personal credentials cannot introduce command options');
+    }
+    return resolved;
   });
 
 export const hasCredentialTemplate = (config?: ServerConfig): boolean =>
   Array.isArray(config?.credentialTemplate) && config.credentialTemplate.length > 0;
 
 export const hasPersonalAuthentication = (config?: ServerConfig): boolean =>
-  hasCredentialTemplate(config) || config?.oauth?.identityMode === 'personal';
+  hasCredentialTemplate(config) ||
+  (config?.oauth?.enabled !== false && config?.oauth?.identityMode === 'personal');
 
 export const credentialSlotId = (slot: CredentialSlot): string => `${slot.target}.${slot.name}`;
 
 export const hasUrlCredentialSlots = (config: ServerConfig): boolean =>
   !!config.credentialTemplate?.some((slot) => slot.target === 'url');
+
+// Visible ASCII, starting with a non-space character; internal and trailing spaces are kept.
+const credentialPrefixPattern = /^[\x21-\x7e][\x20-\x7e]{0,63}$/;
+
+const isCredentialPrefixValid = (prefix: unknown): prefix is string =>
+  typeof prefix === 'string' && credentialPrefixPattern.test(prefix);
+
+// Header slots may declare a prefix such as "Bearer " so users can bind the bare token.
+// A value that already starts with the prefix (case-insensitively) is sent unchanged.
+export const applyCredentialPrefix = (slot: CredentialSlot, value: string): string =>
+  slot.target === 'headers' &&
+  slot.prefix &&
+  !value.toLowerCase().startsWith(slot.prefix.toLowerCase())
+    ? slot.prefix + value
+    : value;
 
 export const isCredentialValueAllowed = (slot: CredentialSlot, value: unknown): value is string =>
   typeof value === 'string' &&
@@ -41,7 +68,7 @@ const validateUrlSlots = (config: ServerConfig, slots: CredentialSlot[]): void =
   if (!hasUrlCredentialSlots(config) && !url.includes('{{url.')) return;
   if (!['sse', 'streamable-http', undefined].includes(config.type))
     throw new CredentialBindingError('URL slots require an SSE or Streamable HTTP server');
-  const parts = /^(https?:\/\/)([^/?#]+)(\/[^?#]*)?([?#].*)?$/.exec(url);
+  const parts = /^(https?:\/\/)([^/?#\\]+)(\/[^?#]*)?([?#].*)?$/.exec(url);
   if (!parts) throw new CredentialBindingError('Invalid URL credential template');
   const checkComponent = (part: string, host: boolean): string => {
     const match = /^\{\{url\.([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(part);
@@ -59,7 +86,10 @@ const validateUrlSlots = (config: ServerConfig, slots: CredentialSlot[]): void =
     referenced.add(slot.name);
     return 'slot';
   };
-  const [, host, port = ''] = /^(.*?)(:\d+)?$/.exec(parts[2])!;
+  const atIndex = parts[2].lastIndexOf('@');
+  const userinfo = atIndex === -1 ? '' : parts[2].slice(0, atIndex + 1);
+  const hostPort = atIndex === -1 ? parts[2] : parts[2].slice(atIndex + 1);
+  const [, host, port = ''] = /^(.*?)(:\d+)?$/.exec(hostPort)!;
   const authority = host
     .split(/\.(?![^{}]*\}\})/)
     .map((part) => checkComponent(part, true))
@@ -68,7 +98,7 @@ const validateUrlSlots = (config: ServerConfig, slots: CredentialSlot[]): void =
     .split('/')
     .map((part) => checkComponent(part, false))
     .join('/');
-  const replaced = parts[1] + authority + port + pathname + (parts[4] || '');
+  const replaced = parts[1] + userinfo + authority + port + pathname + (parts[4] || '');
   if (
     replaced.includes('{{url.') ||
     slots.some((slot) => slot.target === 'url' && !referenced.has(slot.name))
@@ -91,7 +121,8 @@ export const resolveCredentialUrl = (
     const slot = config.credentialTemplate?.find(
       (item) => item.target === 'url' && item.name === name,
     );
-    const value = values[`url.${name}`];
+    const key = `url.${name}`;
+    const value = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
     if (!slot || !isCredentialValueAllowed(slot, value))
       throw new CredentialBindingError('Invalid URL credential binding');
     return value;
@@ -110,7 +141,13 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
       typeof slot !== 'object' ||
       Object.keys(slot).some(
         (key) =>
-          !['target', 'name', 'label', ...(slot.target === 'url' ? ['allowed'] : [])].includes(key),
+          ![
+            'target',
+            'name',
+            'label',
+            ...(slot.target === 'url' ? ['allowed'] : []),
+            ...(slot.target === 'headers' ? ['prefix'] : []),
+          ].includes(key),
       ) ||
       !(stdio ? ['env', 'args'] : ['headers', 'url']).includes(slot.target) ||
       typeof slot.name !== 'string' ||
@@ -121,7 +158,8 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
           : /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
       ).test(slot.name) ||
       ['__proto__', 'constructor', 'prototype'].includes(slot.name.toLowerCase()) ||
-      (slot.label !== undefined && (typeof slot.label !== 'string' || slot.label.length > 200))
+      (slot.label !== undefined && (typeof slot.label !== 'string' || slot.label.length > 200)) ||
+      (slot.prefix !== undefined && !isCredentialPrefixValid(slot.prefix))
     ) {
       throw new CredentialBindingError(
         'Invalid credential slot: use env or args for stdio, or headers/url for HTTP servers',
@@ -166,6 +204,7 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
   // OAuth was never configured. Only that bare shared label is harmless.
   const hasOAuthConfig =
     config.oauth &&
+    config.oauth.enabled !== false &&
     Object.keys(config.oauth).some(
       (key) => key !== 'identityMode' || config.oauth?.identityMode !== 'shared',
     );
@@ -175,11 +214,12 @@ export const validateCredentialTemplate = (config: ServerConfig): CredentialSlot
     );
   }
   return slots.length
-    ? slots.map(({ target, name, label, allowed }) => ({
+    ? slots.map(({ target, name, label, allowed, prefix }) => ({
         target,
         name,
         ...(label ? { label } : {}),
         ...(allowed ? { allowed: [...allowed] } : {}),
+        ...(prefix ? { prefix } : {}),
       }))
     : undefined;
 };

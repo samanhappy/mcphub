@@ -1,3 +1,9 @@
+import {
+  cancelPendingForms,
+  StatelessForm,
+  withStatelessForm,
+} from './statelessElicitationService.js';
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { hasHiddenServerValues } from '../utils/serverValueVisibility.js';
 import { isPublishedBuiltin } from './builtinPublication.js';
 import {
@@ -11,6 +17,7 @@ import {
 } from './requestScopedRuntime.js';
 import { isInDatabaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
 import { createToolHandlers, findToolOnServer } from './mcpTools.js';
+import { temporaryRestPrefix } from '../utils/restToolSession.js';
 import { createPromptHandlers, normalizePromptForList } from './mcpPrompts.js';
 import {
   getExposedServerName,
@@ -70,6 +77,7 @@ import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
 import {
   hasPersonalOAuth,
+  hasUsablePersonalOAuthGrant,
   PersonalOAuthContext,
   personalOAuthContexts,
   personalAuthorizationRequired,
@@ -82,8 +90,12 @@ import {
   resolveStdioPath,
 } from './serverConfigEnvironment.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
+import { upstreamSkills, type UpstreamSkills } from './upstreamSkills.js';
 import { isHostedSkillUri } from './hostedSkillCatalog.js';
 import {
+  clientAdvertisesSkills,
+  registerUpstreamSkillHandlers,
+  SKILLS_EXTENSION_ID,
   canServeNativeSkills,
   getGroupSkillsDelivery,
   readHostedSkillResource,
@@ -100,6 +112,8 @@ import {
 import { revalidateUpstreamList, type UpstreamList } from './upstreamListRefresh.js';
 import { LegacyMcpClient, type LegacyFallbackTransport } from '../clients/legacyMcpClient.js';
 import {
+  type ElicitationTarget,
+  enableToolCallElicitation,
   getElicitationCapabilities,
   installElicitationRelay,
   isElicitationClientClosed,
@@ -115,6 +129,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { createResourceHandlers, normalizeResourceForList } from './mcpResources.js';
+import {
+  ResourceSubscriptionManager,
+  ResourceSubscriptionUnsupportedError,
+  type ResourceSubscriptionHandle,
+  type ResourceUpdateDelivery,
+  type SubscriptionProtocol,
+} from './mcpResourceSubscriptions.js';
 import type {
   FilteredGroupServersResult,
   IsolatedClientContext,
@@ -138,6 +159,11 @@ import {
 } from './capabilitySnapshotService.js';
 import { PrincipalRuntimeService } from './principalRuntimeService.js';
 import { UserContextService } from './userContextService.js';
+import { registerMcpEventHandlers } from './mcpEventsService.js';
+import {
+  refreshUpstreamCapabilityCatalogs,
+  summarizeUpstreamCapabilities,
+} from './upstreamCapabilities.js';
 import { deleteCredentialBindings, missingCredentialError } from './credentialBindingService.js';
 import {
   CredentialBindingError,
@@ -179,6 +205,7 @@ import type {
 } from '@modelcontextprotocol/server';
 import { createFetchWithProxy, getProxyConfigFromEnv } from './proxy.js';
 import { assertSafeUrl, createRedirectValidatingFetch } from '../utils/ssrf.js';
+import { withMcpEventNameHeader } from '../utils/mcpEventHeaders.js';
 import { createAbortIsolatingFetch } from '../utils/abortIsolatingFetch.js';
 import { ResilientJsonSchemaValidator } from '../utils/jsonSchemaValidator.js';
 import { getUserDao } from '../dao/index.js';
@@ -210,13 +237,17 @@ import {
   enqueueSingleToolSync,
   enqueueToolRemoval,
 } from './embeddingSyncScheduler.js';
+import {
+  needsToolEmbeddingSyncRetry,
+  trackToolEmbeddingSync,
+} from './toolEmbeddingSyncState.js';
 import { OpenAPIClient } from '../clients/openapi.js';
+import { GraphQLClient } from '../clients/graphql.js';
 import { RequestContextService } from './requestContextService.js';
 import { getDataService } from './services.js';
 import {
   getBearerKeyDao,
   getServerDao,
-  getGroupDao,
   getSystemConfigDao,
   getBuiltinPromptDao,
   getBuiltinResourceDao,
@@ -224,6 +255,7 @@ import {
   ServerConfigWithName,
 } from '../dao/index.js';
 import { initializeAllOAuthClients } from './oauthService.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 import { createOAuthProvider, MCPHubOAuthProvider } from './mcpOAuthProvider.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { initSmartRoutingService, isSmartRoutingGroup } from './smartRoutingService.js';
@@ -235,6 +267,13 @@ import {
   summarizeErrorForLogging,
 } from '../utils/serialization.js';
 import { addStdioErrorContext, observeStdioStderr } from '../utils/stdioDiagnostics.js';
+import {
+  bindServerLogContext,
+  getRunningTool,
+  trackRunningTool,
+  withServerLogContext,
+} from '../utils/serverLogContext.js';
+import logService from './logService.js';
 import {
   MCP_APPS_CAPABILITIES,
   filterModelVisibleTools,
@@ -260,7 +299,9 @@ import {
   UpstreamRequestError,
 } from '../utils/upstreamError.js';
 import { logger } from '../utils/logger.js';
+import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { stripNullishDeep } from '../utils/connectionRelevantConfig.js';
+import { isOAuthStateExpired } from '../utils/oauthStateTtl.js';
 
 type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -606,7 +647,20 @@ type McpServerDescriptor = {
   instructions?: string;
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
+  upstreamSkills?: UpstreamSkills;
+  resourcesSubscribe?: boolean;
 };
+
+const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
+  infos.some(
+    (info) =>
+      info.enabled !== false &&
+      !isRequestScopedTarget(info.config) &&
+      (info.client
+        ? !isHubSelfConnection(info.client) &&
+          info.client.getServerCapabilities?.()?.resources?.subscribe === true
+        : info.config?.startOnDemand === true && info.supportsResourceSubscribe === true),
+  );
 
 // Blank parts are dropped; nothing left means no instructions at all, not "".
 const joinInstructions = (...parts: (string | undefined)[]): string | undefined =>
@@ -640,24 +694,43 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     // Built-in smart routing hints first, then the group's own text and the skills hint
     const smartRoutingInstructions =
       group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
+    const { filteredServerInfos } = await getFilteredServerInfosForGroup(getGroupLookupName(group));
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
+      resourcesSubscribe: hasResourceSubscriptionSupport(filteredServerInfos),
     };
   }
 
   const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
+  const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
+    // A group with one visible server is still a group, even if its name matches.
+    const proxy =
+      serverInfo.config?.type === 'streamable-http' &&
+      serverInfo.config.proxySkills !== false &&
+      group === serverInfo.name &&
+      RequestContextService.getInstance().getRequestContext()?.stateless &&
+      clientAdvertisesSkills() &&
+      !(await findRouteGroup(group));
     return {
+      upstreamSkills: proxy
+        ? await withReplicaServerScope(async () => {
+            const visible = getVisibleServerByName(group);
+            return visible && upstreamSkills(visible, SKILLS_EXTENSION_ID);
+          })
+        : undefined,
       name: serverInfo.name,
       version: serverInfo.version || config.mcpHubVersion,
       instructions: joinInstructions(groupInstructions, serverInfo.instructions),
       appendGroupSuffix: false,
-      skillsDelivery,
+      // Never substitute the hosted catalog for a missing upstream capability.
+      skillsDelivery: proxy ? 'off' : skillsDelivery,
+      resourcesSubscribe,
     };
   }
 
@@ -675,6 +748,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
+    resourcesSubscribe,
   };
 };
 
@@ -684,11 +758,25 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
   );
 
   if (!sessionId) {
-    return createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const authorization =
+      RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
+    if (group && authorization && !isSmartRoutingGroup(group)) {
+      const route = await findRouteGroup(group);
+      if (route) {
+        const { filteredServerInfos } = await getFilteredServerInfosForGroup(group, {
+          requireClient: true,
+        });
+        await registerMcpEventHandlers(server, route, authorization, filteredServerInfos);
+      }
+    }
+    return server;
   }
 
   if (!servers[sessionId]) {
-    servers[sessionId] = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    downstreamServerSessionIds.set(server, sessionId);
+    servers[sessionId] = server;
   } else {
     logger.log(`MCP server already exists for sessionId: ${sessionId}`);
   }
@@ -697,6 +785,7 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
 
 export const deleteMcpServer = (sessionId: string): void => {
   delete servers[sessionId];
+  void resourceSubscriptions.unsubscribeSession(sessionId);
   // Clean up any per-session isolated upstream clients for this session
   cleanupIsolatedSession(sessionId);
 };
@@ -787,7 +876,7 @@ const setSessionIsolatedClient = (
 const getOrCreateIsolatedClient = async (
   sessionId: string,
   serverInfo: ServerInfo,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Promise<{ client: Client; transport: any }> => {
   // Quick check without lock — already exists
   const sessionClients = sessionIsolatedClients.get(sessionId);
@@ -805,7 +894,8 @@ const getOrCreateIsolatedClient = async (
     return existingLock;
   }
 
-  const createPromise = (async (): Promise<{ client: Client; transport: any }> => {
+  // Attributed to the server alone: the connection outlives the call that opens it.
+  const create = async (): Promise<{ client: Client; transport: any }> => {
     // Re-check after acquiring the lock — another call may have created it
     const sessionClientsAfterLock = sessionIsolatedClients.get(sessionId);
     if (sessionClientsAfterLock) {
@@ -840,8 +930,10 @@ const getOrCreateIsolatedClient = async (
         client,
         transport,
         serverInfo.options || {},
-        resolveUpstreamProtocolMode(serverConfig, Boolean(getElicitationCapabilities(downstream))) ===
-          'auto'
+        resolveUpstreamProtocolMode(
+          serverConfig,
+          !(downstream instanceof StatelessForm) && Boolean(getElicitationCapabilities(downstream)),
+        ) === 'auto'
           ? () => createTransportFromConfig(serverInfo.name, serverConfig)
           : undefined,
       );
@@ -865,7 +957,8 @@ const getOrCreateIsolatedClient = async (
     logger.log(`Created isolated client for session ${sessionId} -> ${serverInfo.name}`);
 
     return { client, transport };
-  })();
+  };
+  const createPromise = withServerLogContext(serverInfo.name, create);
 
   isolatedClientCreationLocks.set(lockKey, createPromise);
   // Release the lock once creation settles. The rejection itself is surfaced to
@@ -941,6 +1034,80 @@ export const updateServerInfoVisibility = (
   }
 };
 
+type ServerInfoMetadata = Pick<
+  ServerConfig,
+  'tags' | 'description' | 'repositoryUrl' | 'documentationUrl'
+>;
+
+// Hot-update runtime metadata; an undefined field is removed so cleared values do not linger.
+// Returns a copy so a config object shared with the DAO is never mutated.
+const withServerMetadata = (config: ServerConfig, metadata: ServerInfoMetadata): ServerConfig => {
+  const next: Record<string, unknown> = { ...config };
+  for (const key of ['tags', 'description', 'repositoryUrl', 'documentationUrl'] as const) {
+    if (metadata[key] === undefined) {
+      delete next[key];
+    } else {
+      next[key] = metadata[key];
+    }
+  }
+  return next as ServerConfig;
+};
+
+export const updateServerInfoMetadata = (
+  serverName: string,
+  metadata: ServerInfoMetadata,
+): void => {
+  const serverInfo = getServerByName(serverName);
+  if (serverInfo?.config) {
+    serverInfo.config = withServerMetadata(serverInfo.config, metadata);
+  }
+};
+
+// Strip read-time metadata that never affects the live transport or spawned tool list.
+const withoutReadOnlyMetadata = (config: ServerConfig | undefined): ServerConfig | undefined => {
+  if (!config) return config;
+  const {
+    tags: _tags,
+    repositoryUrl: _repositoryUrl,
+    documentationUrl: _documentationUrl,
+    tools,
+    ...rest
+  } = config;
+  if (!tools) {
+    return rest as ServerConfig;
+  }
+  const strippedTools = Object.fromEntries(
+    Object.entries(tools).flatMap(([toolName, toolConfig]) => {
+      if (!toolConfig || typeof toolConfig !== 'object') {
+        return [[toolName, toolConfig] as const];
+      }
+      const { tags: _toolTags, ...toolRest } = toolConfig;
+      // Drop empty default-only entries so removing the last tool tag matches an absent tools map.
+      const isDefaultOnly =
+        toolRest.enabled !== false && Object.keys(toolRest).every((key) => key === 'enabled');
+      return isDefaultOnly ? [] : ([[toolName, toolRest]] as const);
+    }),
+  );
+  return Object.keys(strippedTools).length > 0
+    ? ({ ...rest, tools: strippedTools } as ServerConfig)
+    : (rest as ServerConfig);
+};
+
+// Refresh a server's own embedding row (tags/description changed) without touching tool rows.
+export const syncServerMetadataEmbedding = (serverName: string): void => {
+  const serverInfo = getServerByName(serverName);
+  if (!serverInfo || serverInfo.enabled === false) {
+    return;
+  }
+  syncToolsAsVectorEmbeddings(serverName, [], {
+    partial: true,
+    serverMetadataOnly: true,
+  }).catch((error) => {
+    logger.warn(`[EMBED_SYNC_ERROR] Failed to sync metadata embedding for server "${serverName}"`);
+    logger.error('Error syncing server metadata embedding', { serverName, error });
+  });
+};
+
 export const syncToolEmbedding = async (serverName: string, toolName: string) => {
   const serverInfo = getServerByName(serverName);
   if (!serverInfo) {
@@ -1006,12 +1173,14 @@ const resolveDescriptionOverride = (
 // lists every parameter to choose what to hide) and reports the configured list.
 const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): Tool => {
   const upstreamDescription = tool.description || '';
+  const toolTags = normalizeTagList(toolConfig?.tags);
 
   return {
     ...tool,
     description: resolveDescriptionOverride(upstreamDescription, toolConfig),
     defaultDescription: upstreamDescription,
     hasDescriptionOverride: hasDescriptionOverride(toolConfig),
+    ...(toolTags.length > 0 ? { tags: toolTags } : {}),
     ...(toolConfig?.hiddenParams?.length ? { hiddenParams: toolConfig.hiddenParams } : {}),
     ...(toolConfig?.disableResultCompression === true ? { disableResultCompression: true } : {}),
     ...(toolConfig?.fileStaging ? { fileStaging: toolConfig.fileStaging } : {}),
@@ -1019,11 +1188,11 @@ const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): 
   };
 };
 
-// Apply any per-tool description override and hidden parameters before the tool
-// text is embedded for Smart Routing search. Deliberately narrower than
-// buildToolWithDescriptionMetadata: only `description` (plus the
-// hasDescriptionOverride marker used by the tool-set hash) and `inputSchema`
-// are touched, so serverInfo.tools (built by
+// Apply any per-tool description override, tags, and hidden parameters before
+// the tool text is embedded for Smart Routing search. Deliberately narrower
+// than buildToolWithDescriptionMetadata: only `description` (plus the
+// hasDescriptionOverride marker used by the tool-set hash), `tags`, and
+// `inputSchema` are touched, so serverInfo.tools (built by
 // normalizeToolForCache/updateServerToolsCache) still never carries `enabled` --
 // preserving the existing invariant that execution gating reads the persisted
 // config directly, not this projection. Without this step, overrides only
@@ -1032,35 +1201,56 @@ const buildToolWithDescriptionMetadata = (tool: Tool, toolConfig?: ToolConfig): 
 const applyDescriptionOverridesForEmbedding = async (
   serverName: string,
   tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
 ): Promise<Tool[]> => {
   const serverConfig = await getServerDao().findById(serverName);
   if (!serverConfig?.tools) {
     return tools;
   }
-  // A partial sync passes only some tools; the key rule needs all of them
-  const runtimeNames = (getServerByName(serverName)?.tools ?? tools).map((tool) => tool.name);
+  const globalServerTools = getServerByName(serverName)?.tools;
+  const runtimeNames =
+    globalServerTools && globalServerTools.length > 0
+      ? globalServerTools.map((tool) => tool.name)
+      : (knownRuntimeToolNames ?? []);
   return tools.map((tool) => {
     const toolConfig = findToolConfig(serverConfig.tools, serverName, tool.name, runtimeNames);
     const visibleTool = applyHiddenParams(tool, toolConfig);
-    return hasDescriptionOverride(toolConfig)
-      ? {
-          ...visibleTool,
-          description: resolveDescriptionOverride(tool.description, toolConfig),
-          hasDescriptionOverride: true,
-        }
-      : visibleTool;
+    const toolTags = normalizeTagList(toolConfig?.tags);
+    return {
+      ...visibleTool,
+      ...(hasDescriptionOverride(toolConfig)
+        ? {
+            description: resolveDescriptionOverride(tool.description, toolConfig),
+            hasDescriptionOverride: true,
+          }
+        : {}),
+      ...(toolTags.length > 0 ? { tags: toolTags } : {}),
+    };
   });
 };
 
-const prepareToolsForEmbedding = async (serverName: string, tools: Tool[]): Promise<Tool[]> => {
-  const toolsWithOverrides = await applyDescriptionOverridesForEmbedding(serverName, tools);
+const prepareToolsForEmbedding = async (
+  serverName: string,
+  tools: Tool[],
+  knownRuntimeToolNames?: readonly string[],
+): Promise<Tool[]> => {
+  const toolsWithOverrides = await applyDescriptionOverridesForEmbedding(
+    serverName,
+    tools,
+    knownRuntimeToolNames,
+  );
   return filterModelVisibleTools(toolsWithOverrides);
 };
 
 export const syncToolsAsVectorEmbeddings = (
   serverName: string,
   tools: Tool[],
-  options?: { reportProgress?: boolean; partial?: boolean },
+  options?: {
+    reportProgress?: boolean;
+    partial?: boolean;
+    serverMetadataOnly?: boolean;
+    knownRuntimeToolNames?: readonly string[];
+  },
 ): Promise<void> => enqueueServerSync(serverName, tools, options, prepareToolsForEmbedding);
 
 /**
@@ -1086,7 +1276,8 @@ export const syncCredentialServerToolEmbeddings = async (
   tools: Tool[],
   options?: { reportProgress?: boolean; partial?: boolean },
 ): Promise<number> => {
-  const enabledTools = await filterToolsByConfig(serverName, tools);
+  const batchRuntimeNames = tools.map((tool) => tool.name);
+  const enabledTools = await filterToolsByConfig(serverName, tools, undefined, true);
   if (options?.partial) {
     const enabledNames = new Set(enabledTools.map((tool) => tool.name));
     const disabledNames = tools
@@ -1096,7 +1287,10 @@ export const syncCredentialServerToolEmbeddings = async (
       void enqueueToolRemoval(serverName, disabledNames).catch(() => undefined);
     }
   }
-  await syncToolsAsVectorEmbeddings(serverName, enabledTools, options);
+  await syncToolsAsVectorEmbeddings(serverName, enabledTools, {
+    ...options,
+    knownRuntimeToolNames: batchRuntimeNames,
+  });
   return enabledTools.length;
 };
 
@@ -1322,7 +1516,10 @@ const removeClientState = (id: string): void => {
 const acquireClientState = (
   serverInfo: ServerInfo,
   openAiSession?: unknown,
+  restId?: string,
+  form = false,
 ): { id: string; release: () => void } => {
+  if (restId) return retainClientState(serverInfo, restId);
   const contextService = RequestContextService.getInstance();
   const scope = contextService.getRequestContext()?.clientStateScope;
   const explicitHandle = contextService.getHeader('x-mcphub-state-id');
@@ -1349,7 +1546,12 @@ const acquireClientState = (
     );
   }
 
-  const id = `client-state:${scope}:${handle}`;
+  // Legacy initialize fixes capabilities for the lifetime of an isolated connection.
+  // Never lend a form-capable connection to a caller without that capability.
+  return retainClientState(serverInfo, `client-state:${scope}:${handle}${form ? ':form' : ''}`);
+};
+
+const retainClientState = (serverInfo: ServerInfo, id: string) => {
   let state = clientStates.get(id);
   if (state && state.active === 0 && Date.now() - state.lastUsed >= CLIENT_STATE_IDLE_MS) {
     removeClientState(id);
@@ -1363,13 +1565,16 @@ const acquireClientState = (
     clientStates.set(id, state);
   }
   if (!clientStateSweep) {
-    clientStateSweep = setInterval(() => {
-      for (const [key, entry] of clientStates) {
-        if (entry.active === 0 && Date.now() - entry.lastUsed >= CLIENT_STATE_IDLE_MS) {
-          removeClientState(key);
+    // Hub-wide, so it must not keep the context of the call that started it.
+    clientStateSweep = withServerLogContext(undefined, () =>
+      setInterval(() => {
+        for (const [key, entry] of clientStates) {
+          if (entry.active === 0 && Date.now() - entry.lastUsed >= CLIENT_STATE_IDLE_MS) {
+            removeClientState(key);
+          }
         }
-      }
-    }, 60 * 1000);
+      }, 60 * 1000),
+    );
     clientStateSweep.unref();
   }
   if (serverInfo.openApiClient) state.cookieClients.add(serverInfo.openApiClient);
@@ -1380,6 +1585,7 @@ const acquireClientState = (
     release: () => {
       entry.active--;
       entry.lastUsed = Date.now();
+      if (entry.active === 0 && id.startsWith(temporaryRestPrefix)) removeClientState(id);
     },
   };
 };
@@ -1486,32 +1692,49 @@ const getServerCacheVersions = (serverInfo: ServerInfo) => {
 export const updateServerToolsCache = (
   serverInfo: ServerInfo,
   tools: McpTool[],
-  options?: { reportEmbeddingProgress?: boolean; restored?: boolean },
+  options?: {
+    reportEmbeddingProgress?: boolean;
+    restored?: boolean;
+    normalizedTools?: Tool[];
+  },
 ): void => {
   getServerCacheVersions(serverInfo).tools += 1;
   if (!options?.restored) recordCapabilitySnapshot(serverInfo, tools);
-  serverInfo.tools = preserveListFreshness(
-    tools,
-    tools.map((tool) => normalizeToolForCache(serverInfo.name, tool)),
+  const normalizedTools =
+    options?.normalizedTools ?? tools.map((tool) => normalizeToolForCache(serverInfo.name, tool));
+  serverInfo.tools = preserveListFreshness(tools, normalizedTools);
+  trackToolEmbeddingSync(
+    serverInfo,
+    syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
+      reportProgress: options?.reportEmbeddingProgress === true,
+      knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
+    }),
+    '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
   );
-  syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
-    reportProgress: options?.reportEmbeddingProgress === true,
-  }).catch(() => {
-    logger.warn('[EMBED_SYNC_ERROR] Failed to sync tool embeddings');
-  });
 };
 
-const updateServerPromptsCache = (serverInfo: ServerInfo, prompts: McpPrompt[]): void => {
+const updateServerPromptsCache = (
+  serverInfo: ServerInfo,
+  prompts: McpPrompt[],
+  normalizedPrompts?: ServerInfo['prompts'],
+): void => {
   getServerCacheVersions(serverInfo).prompts += 1;
   serverInfo.prompts = preserveListFreshness(
     prompts,
-    prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
+    normalizedPrompts ?? prompts.map((prompt) => normalizePromptForCache(serverInfo.name, prompt)),
   );
 };
 
-const updateServerResourcesCache = (serverInfo: ServerInfo, resources: McpResource[]): void => {
+const updateServerResourcesCache = (
+  serverInfo: ServerInfo,
+  resources: McpResource[],
+  normalizedResources?: Resource[],
+): void => {
   getServerCacheVersions(serverInfo).resources += 1;
-  serverInfo.resources = preserveListFreshness(resources, normalizeResourcesForCache(resources));
+  serverInfo.resources = preserveListFreshness(
+    resources,
+    normalizedResources ?? normalizeResourcesForCache(resources),
+  );
 };
 
 const updateServerResourceTemplatesCache = (
@@ -1591,46 +1814,63 @@ const refreshModernServerLists = async (
         if (field === 'tools') {
           const { tools } = await client.listTools({}, info.options || {});
           if (!current()) return;
+          const normalized = tools.map((tool) => normalizeToolForCache(info.name, tool));
+          const changed = !isDeepStrictEqual(info.tools, normalized);
           if (hasPersonalAuthentication(info.config) || requestDiscoveryInfos.has(info)) {
-            info.tools = preserveListFreshness(
-              tools,
-              tools.map((tool) => normalizeToolForCache(info.name, tool)),
-            );
-            if (!requestDiscoveryInfos.has(info)) recordCapabilitySnapshot(info, tools);
-            if (!requestDiscoveryInfos.has(info))
-              void syncCredentialServerToolEmbeddings(info.name, info.tools, {
-                partial: true,
-              }).catch(() => {
-                logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
-              });
+            info.tools = preserveListFreshness(tools, normalized);
+            if (!requestDiscoveryInfos.has(info)) {
+              if (changed) recordCapabilitySnapshot(info, tools);
+              if (changed || needsToolEmbeddingSyncRetry(info)) {
+                trackToolEmbeddingSync(
+                  info,
+                  syncCredentialServerToolEmbeddings(info.name, info.tools, {
+                    partial: true,
+                  }),
+                  '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+                );
+              }
+            }
+          } else if (changed) {
+            updateServerToolsCache(info, tools, { normalizedTools: normalized });
+            broadcastToolListChanged();
           } else {
-            const previous = JSON.stringify(info.tools);
-            updateServerToolsCache(info, tools);
-            if (previous !== JSON.stringify(info.tools)) broadcastToolListChanged();
+            info.tools = preserveListFreshness(tools, normalized);
+            if (needsToolEmbeddingSyncRetry(info)) {
+              trackToolEmbeddingSync(
+                info,
+                syncToolsAsVectorEmbeddings(info.name, info.tools, {
+                  reportProgress: false,
+                  knownRuntimeToolNames: info.tools.map((tool) => tool.name),
+                }),
+                '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+              );
+            }
           }
         } else if (field === 'prompts') {
           const { prompts } = await client.listPrompts({}, info.options || {});
           if (current()) {
-            const previous = JSON.stringify(info.prompts);
-            updateServerPromptsCache(info, prompts);
-            if (
-              !hasPersonalAuthentication(info.config) &&
-              !requestDiscoveryInfos.has(info) &&
-              previous !== JSON.stringify(info.prompts)
-            )
-              broadcastPromptListChanged();
+            const normalized = prompts.map((prompt) => normalizePromptForCache(info.name, prompt));
+            const changed = !isDeepStrictEqual(info.prompts, normalized);
+            if (changed) {
+              updateServerPromptsCache(info, prompts, normalized);
+              if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
+                broadcastPromptListChanged();
+            } else {
+              info.prompts = preserveListFreshness(prompts, normalized);
+            }
           }
         } else {
           const { resources } = await client.listResources({}, info.options || {});
           if (current()) {
-            const previous = JSON.stringify(info.resources);
-            updateServerResourcesCache(info, resources);
-            if (
-              !hasPersonalAuthentication(info.config) &&
-              !requestDiscoveryInfos.has(info) &&
-              previous !== JSON.stringify(info.resources)
-            )
-              broadcastResourceListChanged();
+            const normalized = normalizeResourcesForCache(resources);
+            const changed = !isDeepStrictEqual(info.resources, normalized);
+            if (changed) {
+              updateServerResourcesCache(info, resources, normalized);
+              if (!hasPersonalAuthentication(info.config) && !requestDiscoveryInfos.has(info))
+                broadcastResourceListChanged();
+            } else {
+              info.resources = preserveListFreshness(resources, normalized);
+            }
           }
         }
       });
@@ -1641,21 +1881,6 @@ const refreshModernServerLists = async (
 const logListChangedRefreshError = (listType: 'tool' | 'prompt' | 'resource'): void => {
   logger.warn(`Failed to refresh ${listType} list after upstream notification`);
 };
-
-const hasNormalizedListChanged = <T extends object, U extends object>(
-  current: readonly U[],
-  next: readonly T[],
-  normalize: (item: T) => U,
-): boolean => !isDeepStrictEqual(current, next.map(normalize));
-
-// Resource cache writes deduplicate by URI before normalizing, so change
-// detection has to compare through the same pipeline. Comparing the cache
-// against a raw one-item-per-upstream-entry normalization makes a duplicate
-// list look different on every notification and rebroadcasts an unchanged list.
-const hasNormalizedResourceListChanged = (
-  current: readonly Resource[],
-  next: readonly McpResource[],
-): boolean => !isDeepStrictEqual(current, normalizeResourcesForCache([...next]));
 
 // A server that points back at this MCPHub instance is a client of our own
 // server descriptor. Product name/version is shared by every MCPHub process,
@@ -1689,11 +1914,14 @@ const createUpstreamMcpClient = (
   name: string,
   getServerInfo: () => ServerInfo | undefined,
   serverConfig: ServerConfig,
-  downstream?: Server,
+  downstream?: ElicitationTarget,
 ): Client => {
   const elicitation = getElicitationCapabilities(downstream);
   // SDK auto-fulfillment dispatches input_required to the same relay handler.
-  const mode = resolveUpstreamProtocolMode(serverConfig, Boolean(elicitation));
+  const mode = resolveUpstreamProtocolMode(
+    serverConfig,
+    !(downstream instanceof StatelessForm) && Boolean(elicitation),
+  );
   const client = new LegacyMcpClient(
     {
       name: `mcp-client-${name}`,
@@ -1701,7 +1929,15 @@ const createUpstreamMcpClient = (
     },
     {
       versionNegotiation: { mode },
-      capabilities: { ...MCP_APPS_CAPABILITIES, ...(elicitation ? { elicitation } : {}) },
+      capabilities: {
+        ...MCP_APPS_CAPABILITIES,
+        ...(serverConfig.type === 'streamable-http' &&
+        serverConfig.proxySkills !== false &&
+        mode === 'auto'
+          ? { extensions: { ...MCP_APPS_CAPABILITIES.extensions, [SKILLS_EXTENSION_ID]: {} } }
+          : {}),
+        ...(elicitation ? { elicitation } : {}),
+      },
       jsonSchemaValidator: new ResilientJsonSchemaValidator(),
       listChanged: {
         tools: {
@@ -1722,14 +1958,23 @@ const createUpstreamMcpClient = (
             // an empty pre-publication cache, so deferred initial discovery cannot
             // overwrite a notification-driven removal or update.
             getServerCacheVersions(serverInfo).tools += 1;
-            if (
-              !hasNormalizedListChanged(serverInfo.tools, tools, (tool) =>
-                normalizeToolForCache(serverInfo.name, tool),
-              )
-            ) {
+            const normalizedTools = tools.map((tool) =>
+              normalizeToolForCache(serverInfo.name, tool),
+            );
+            if (isDeepStrictEqual(serverInfo.tools, normalizedTools)) {
+              if (needsToolEmbeddingSyncRetry(serverInfo)) {
+                trackToolEmbeddingSync(
+                  serverInfo,
+                  syncToolsAsVectorEmbeddings(serverInfo.name, serverInfo.tools, {
+                    reportProgress: false,
+                    knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
+                  }),
+                  '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+                );
+              }
               return;
             }
-            updateServerToolsCache(serverInfo, tools);
+            updateServerToolsCache(serverInfo, tools, { normalizedTools });
             broadcastToolListChanged();
           },
         },
@@ -1748,14 +1993,13 @@ const createUpstreamMcpClient = (
               return;
             }
             getServerCacheVersions(serverInfo).prompts += 1;
-            if (
-              !hasNormalizedListChanged(serverInfo.prompts, prompts, (prompt) =>
-                normalizePromptForCache(serverInfo.name, prompt),
-              )
-            ) {
+            const normalizedPrompts = prompts.map((prompt) =>
+              normalizePromptForCache(serverInfo.name, prompt),
+            );
+            if (isDeepStrictEqual(serverInfo.prompts, normalizedPrompts)) {
               return;
             }
-            updateServerPromptsCache(serverInfo, prompts);
+            updateServerPromptsCache(serverInfo, prompts, normalizedPrompts);
             broadcastPromptListChanged();
           },
         },
@@ -1774,12 +2018,15 @@ const createUpstreamMcpClient = (
               return;
             }
             getServerCacheVersions(serverInfo).resources += 1;
-            const resourcesChanged = hasNormalizedResourceListChanged(
+            // Resource cache writes deduplicate by URI before normalizing, so
+            // change detection compares through the same pipeline and reuses it.
+            const normalizedResources = normalizeResourcesForCache(resources);
+            const resourcesChanged = !isDeepStrictEqual(
               serverInfo.resources,
-              resources,
+              normalizedResources,
             );
             if (resourcesChanged) {
-              updateServerResourcesCache(serverInfo, resources);
+              updateServerResourcesCache(serverInfo, resources, normalizedResources);
               broadcastResourceListChanged();
             }
             // Templates have no list-changed notification of their own, so a
@@ -1809,6 +2056,7 @@ const createUpstreamMcpClient = (
     },
   );
   if (elicitation && downstream) installElicitationRelay(client, downstream);
+  else if (mode === 'auto') enableToolCallElicitation(client);
   return protectReplicaOAuthClient(client, name, serverConfig);
 };
 
@@ -1821,15 +2069,15 @@ export interface ServerConnectionStats {
 // Normalize and infer server type for safe client display
 const normalizeServerType = (
   type?: string,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
   if (!type) return undefined;
-  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi'];
+  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'];
   return allowed.includes(type) ? (type as any) : undefined;
 };
 
 const inferServerType = (
   conf?: ServerConfig,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
   if (!conf) return undefined;
 
   const normalized = normalizeServerType(conf.type);
@@ -1838,6 +2086,11 @@ const inferServerType = (
   // OpenAPI configs should be treated as openapi even when type is omitted
   if (conf.openapi?.url || conf.openapi?.schema) {
     return 'openapi';
+  }
+
+  // Same for GraphQL: the presence of a graphql block is what makes it one
+  if (conf.graphql?.schema || conf.graphql?.schemaPath || conf.graphql?.operations?.length) {
+    return 'graphql';
   }
 
   // Streamable HTTP must be explicit; otherwise, fall back to SSE when URL is present
@@ -1886,6 +2139,8 @@ export const connected = (): boolean => {
 
 // Global cleanup function to close all connections
 export const cleanupAllServers = (): void => {
+  cancelPendingForms();
+  void resourceSubscriptions.reset();
   stopPackageUpdateSweep();
   if (clientStateSweep) clearInterval(clientStateSweep);
   clientStateSweep = undefined;
@@ -2004,15 +2259,25 @@ export const collectPassthroughHeaders = (
   return passthroughHeaders;
 };
 
-export const createRequestContextAwareFetch = (
+type DisposableFetchLike = FetchLike & { dispose(): Promise<void> };
+
+export function createRequestContextAwareFetch(
+  baseFetch: DisposableFetchLike,
+  passthroughHeaderNames?: string[],
+): DisposableFetchLike;
+export function createRequestContextAwareFetch(
   baseFetch: FetchLike,
   passthroughHeaderNames?: string[],
-): FetchLike => {
+): FetchLike;
+export function createRequestContextAwareFetch(
+  baseFetch: FetchLike & { dispose?: () => Promise<void> },
+  passthroughHeaderNames?: string[],
+): FetchLike & { dispose?: () => Promise<void> } {
   if (!Array.isArray(passthroughHeaderNames) || passthroughHeaderNames.length === 0) {
     return baseFetch;
   }
 
-  return async (url: string | URL, init?: RequestInit) => {
+  const wrappedFetch: FetchLike = async (url: string | URL, init?: RequestInit) => {
     const requestHeaders = RequestContextService.getInstance().getHeaders();
     const passthroughHeaders = collectPassthroughHeaders(requestHeaders, passthroughHeaderNames);
 
@@ -2038,6 +2303,27 @@ export const createRequestContextAwareFetch = (
       },
     });
   };
+
+  if (typeof baseFetch.dispose === 'function') {
+    const dispose = baseFetch.dispose.bind(baseFetch);
+    return Object.assign(wrappedFetch, { dispose });
+  }
+
+  return wrappedFetch;
+}
+
+const attachFetchDisposal = <T extends { close?: () => Promise<void> }>(
+  transport: T,
+  fetchWithDispose: { dispose?: () => Promise<void> },
+): T => {
+  if (typeof transport.close !== 'function' || typeof fetchWithDispose.dispose !== 'function') {
+    return transport;
+  }
+  const close = transport.close.bind(transport);
+  const dispose = fetchWithDispose.dispose.bind(fetchWithDispose);
+  let closing: Promise<void> | undefined;
+  transport.close = () => (closing ??= Promise.resolve().then(() => close()).finally(() => dispose()));
+  return transport;
 };
 
 // Helper function to create transport based on server configuration
@@ -2073,6 +2359,7 @@ export const createTransportFromConfig = async (
   principalUsername?: string,
   authorizationProvider?: MCPHubOAuthProvider,
   credential?: RequestScopedCredential,
+  canStartStdio?: () => boolean,
 ): Promise<any> => {
   if (isRequestScopedTarget(conf) && !credential) {
     throw new Error('Request-scoped access required');
@@ -2116,13 +2403,17 @@ export const createTransportFromConfig = async (
         ? conf.headers
         : replaceEnvVars(conf.headers, env)
       : {};
-    const baseFetch = createAbortIsolatingFetch(createFetchWithProxy(getProxyConfigFromEnv(env)));
-    const requestAwareFetch = createRedirectValidatingFetch(
-      createRequestContextAwareFetch(baseFetch, conf.passthroughHeaders),
-      allowInternal,
-      undefined,
-      undefined,
-      conf.id,
+    // The patched HTTP transport isolates each signal through body completion.
+    const baseFetch = createFetchWithProxy(getProxyConfigFromEnv(env));
+    const requestAwareFetch = createRequestContextAwareFetch(
+      createRedirectValidatingFetch(
+        baseFetch,
+        allowInternal,
+        undefined,
+        undefined,
+        conf.id,
+      ),
+      conf.passthroughHeaders,
     );
 
     // Create OAuth provider if configured - SDK will handle authentication automatically
@@ -2147,10 +2438,14 @@ export const createTransportFromConfig = async (
       };
     }
 
-    options.fetch =
-      personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
+    options.fetch = withMcpEventNameHeader(
+      personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch,
+    );
 
-    transport = new StreamableHTTPClientTransport(new URL(conf.url || ''), options);
+    transport = attachFetchDisposal(
+      new StreamableHTTPClientTransport(new URL(conf.url || ''), options),
+      requestAwareFetch,
+    );
   } else if (conf.url) {
     // SSE transport
     const options: any = {};
@@ -2160,12 +2455,15 @@ export const createTransportFromConfig = async (
         : replaceEnvVars(conf.headers, env)
       : {};
     const baseFetch = createAbortIsolatingFetch(createFetchWithProxy(getProxyConfigFromEnv(env)));
-    const requestAwareFetch = createRedirectValidatingFetch(
-      createRequestContextAwareFetch(baseFetch, conf.passthroughHeaders),
-      allowInternal,
-      undefined,
-      undefined,
-      conf.id,
+    const requestAwareFetch = createRequestContextAwareFetch(
+      createRedirectValidatingFetch(
+        baseFetch,
+        allowInternal,
+        undefined,
+        undefined,
+        conf.id,
+      ),
+      conf.passthroughHeaders,
     );
 
     // Create OAuth provider if configured - SDK will handle authentication automatically
@@ -2196,7 +2494,7 @@ export const createTransportFromConfig = async (
     options.fetch =
       personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
 
-    transport = new SSEClientTransport(new URL(conf.url), options);
+    transport = attachFetchDisposal(new SSEClientTransport(new URL(conf.url), options), requestAwareFetch);
   } else if (conf.command) {
     if (conf.requiresStdioOwnerGrant === true && !hasStdioOwnerPermission(ownerUser)) {
       throw new Error(
@@ -2279,6 +2577,7 @@ export const createTransportFromConfig = async (
         };
         stdio.start = async () => {
           const owner = await getUserDao().findByUsername(grant.owner);
+          if (canStartStdio && !canStartStdio()) throw new QueuedConnectCancelledError();
           if (grant.revoked || !hasStdioOwnerPermission(owner)) {
             throw new Error(STDIO_PERMISSION_REVOKED);
           }
@@ -2289,6 +2588,12 @@ export const createTransportFromConfig = async (
           };
           grant.started = true;
           await start.call(stdio);
+        };
+      } else if (canStartStdio) {
+        const start = stdio.start.bind(stdio);
+        stdio.start = async () => {
+          if (!canStartStdio()) throw new QueuedConnectCancelledError();
+          await start();
         };
       }
       transport = stdio;
@@ -2304,15 +2609,21 @@ export const createTransportFromConfig = async (
     if (transport.stderr && hasPersonalAuthentication(conf)) {
       transport.stderr.on('data', () => undefined); // Personal upstream diagnostics can contain raw credentials.
     } else if (transport.stderr) {
-      observeStdioStderr(transport, transport.stderr, (message) => {
-        logger.log(
-          'Upstream server stderr',
-          JSON.stringify({
-            serverName: name,
-            message,
-          }),
-        );
-      });
+      const connection = transport;
+      observeStdioStderr(connection, transport.stderr, (message: string) =>
+        withServerLogContext(
+          name,
+          () =>
+            logger.log(
+              'Upstream server stderr',
+              JSON.stringify({
+                serverName: name,
+                message,
+              }),
+            ),
+          getRunningTool(connection),
+        ),
+      );
     }
   } else {
     throw new Error(`Unable to create transport for server: ${name}`);
@@ -2345,12 +2656,25 @@ const refreshCapabilitiesAfterFailedCall = async (info: ServerInfo): Promise<voi
   const refresh = (async () => {
     try {
       const { tools } = await info.client!.listTools({}, info.options || {});
+      const normalized = tools.map((tool) => normalizeToolForCache(info.name, tool));
       if (hasPersonalAuthentication(info.config)) {
-        info.tools = tools.map((tool) => normalizeToolForCache(info.name, tool));
+        info.tools = normalized;
         recordCapabilitySnapshot(info, tools);
-      } else {
-        updateServerToolsCache(info, tools);
+      } else if (!isDeepStrictEqual(info.tools, normalized)) {
+        updateServerToolsCache(info, tools, { normalizedTools: normalized });
         broadcastToolListChanged();
+      } else {
+        info.tools = preserveListFreshness(tools, normalized);
+        if (needsToolEmbeddingSyncRetry(info)) {
+          trackToolEmbeddingSync(
+            info,
+            syncToolsAsVectorEmbeddings(info.name, info.tools, {
+              reportProgress: false,
+              knownRuntimeToolNames: info.tools.map((tool) => tool.name),
+            }),
+            '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+          );
+        }
       }
       await flushCapabilitySnapshot(info);
     } catch {
@@ -2373,6 +2697,7 @@ const callToolWithReconnectInner = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
+  downstream?: ElicitationTarget,
 ): Promise<any> => {
   // A lost response does not prove a side effect failed; replica failover never replays it.
   if (isReplicaMode()) maxRetries = 0;
@@ -2391,13 +2716,19 @@ const callToolWithReconnectInner = async (
     arguments: withoutHiddenArguments(serverInfo, toolParams.name, toolParams.arguments),
   };
 
-  if (serverInfo.requestScoped) {
-    return client.callTool(toolParams, options || {});
-  }
-
-  if (hasPersonalAuthentication(serverInfo.config)) {
+  if (serverInfo.requestScoped || hasPersonalAuthentication(serverInfo.config)) {
+    const ownedClient = client;
+    const callOwned = () =>
+      withElicitation(
+        ownedClient,
+        extra?.mcpReq,
+        options || {},
+        (callOptions) => ownedClient.callTool(toolParams, callOptions),
+        downstream,
+      );
+    if (serverInfo.requestScoped) return callOwned();
     try {
-      const result = await client.callTool(toolParams, options || {});
+      const result = await callOwned();
       if (result.isError) await refreshCapabilitiesAfterFailedCall(serverInfo);
       return result;
     } catch (error) {
@@ -2431,6 +2762,7 @@ const callToolWithReconnectInner = async (
           checkAuthError(result);
           return result;
         },
+        downstream,
       );
       if (result.isError) await refreshCapabilitiesAfterFailedCall(serverInfo);
       return result;
@@ -2442,7 +2774,12 @@ const callToolWithReconnectInner = async (
       }
       // A cancelled queued call never reached the upstream. In particular, do
       // not let the generic SSE retry replace its healthy isolated connection.
-      if (extra?.mcpReq?.signal.aborted) throw error;
+      if (
+        extra?.mcpReq?.signal.aborted ||
+        (downstream instanceof StatelessForm && downstream.started)
+      ) {
+        throw error;
+      }
       const isHttp40xError = isRecoverableHttp4xxError(error);
       // Only retry for StreamableHTTPClientTransport and SSE transports
       const isStreamableHttp = transport instanceof StreamableHTTPClientTransport;
@@ -2469,21 +2806,23 @@ const callToolWithReconnectInner = async (
           );
           const newClient = createUpstreamMcpClient(serverInfo.name, () => serverInfo, server);
 
-          // Reconnect with new transport
-          await connectClientWithDiagnostics(
-            newClient,
-            newTransport,
-            resolveUpstreamProtocolMode(server) === 'auto'
-              ? {
-                  ...(serverInfo.options || {}),
-                  legacyFallbackTransport: () =>
-                    createTransportFromConfig(
-                      serverInfo.name,
-                      server,
-                      serverInfo.principalUsername,
-                    ),
-                }
-              : serverInfo.options || {},
+          // Reconnect with new transport, which outlives this tool call
+          await withServerLogContext(serverInfo.name, () =>
+            connectClientWithDiagnostics(
+              newClient,
+              newTransport,
+              resolveUpstreamProtocolMode(server) === 'auto'
+                ? {
+                    ...(serverInfo.options || {}),
+                    legacyFallbackTransport: () =>
+                      createTransportFromConfig(
+                        serverInfo.name,
+                        server,
+                        serverInfo.principalUsername,
+                      ),
+                  }
+                : serverInfo.options || {},
+            ),
           );
           // A legacy retry after a failed probe connects on a fresh transport.
           newTransport = (newClient.transport as any) ?? newTransport;
@@ -2510,9 +2849,13 @@ const callToolWithReconnectInner = async (
               clearInterval(serverInfo.keepAliveIntervalId);
               serverInfo.keepAliveIntervalId = undefined;
             }
+            const replacedClient = serverInfo.client;
+            if (replacedClient) replacedClient.onclose = undefined;
+            await resourceSubscriptions
+              .handleServerClosed(serverInfo.name, { permanent: false })
+              .catch(() => undefined);
             try {
-              if (serverInfo.client) serverInfo.client.onclose = undefined;
-              serverInfo.client?.close();
+              replacedClient?.close();
             } catch {
               /* empty */
             }
@@ -2525,7 +2868,11 @@ const callToolWithReconnectInner = async (
             serverInfo.client = newClient;
             serverInfo.transport = newTransport;
             serverInfo.status = 'connected';
+            serverInfo.supportsResourceSubscribe = isHubSelfConnection(newClient)
+              ? false
+              : newClient.getServerCapabilities?.()?.resources?.subscribe === true;
             setupServerKeepAlive(serverInfo, server);
+            void resourceSubscriptions.handleServerConnected(serverInfo);
           }
 
           // Point the local refs at the new connection for the next attempt.
@@ -2598,55 +2945,135 @@ const callToolWithReconnect = async (
   maxRetries: number = 1,
   isolated?: IsolatedClientContext,
   extra?: Pick<ServerContext, 'mcpReq'>,
+  downstream?: ElicitationTarget,
 ): Promise<any> =>
-  dispatchStagingCall(
-    serverInfo,
-    toolParams,
-    (params) => callToolWithReconnectInner(serverInfo, params, options, maxRetries, isolated, extra),
-    stagingAskUsername(extra),
+  withServerLogContext(
+    serverInfo.name,
+    async () => {
+      const connection = isolated?.transport ?? serverInfo.transport;
+      const endTool = connection && trackRunningTool(connection, toolParams.name);
+      try {
+        return await dispatchStagingCall(
+          serverInfo,
+          toolParams,
+          (params) =>
+            callToolWithReconnectInner(
+              serverInfo,
+              params,
+              options,
+              maxRetries,
+              isolated,
+              extra,
+              downstream,
+            ),
+          stagingAskUsername(extra),
+        );
+      } finally {
+        endTool?.();
+      }
+    },
+    toolParams.name,
   );
 
 const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig): void => {
   const client = serverInfo.client;
+  const alwaysOnStdio = isStdioServer(serverConfig) && serverConfig.startOnDemand !== true;
   if (
     client &&
     serverInfo.status === 'connected' &&
     (serverInfo.transport instanceof SSEClientTransport ||
-      serverInfo.transport instanceof StreamableHTTPClientTransport)
+      serverInfo.transport instanceof StreamableHTTPClientTransport ||
+      alwaysOnStdio)
   ) {
     client.onclose = () => {
       const current = getServerByName(serverInfo.name);
       if (current?.client !== client || current.status !== 'connected') return;
       current.status = 'disconnected';
       current.error = 'Upstream connection closed';
+      void resourceSubscriptions.handleServerClosed(current.name, { permanent: false });
+      // Only arm stdio recovery after an established connection is lost.
+      if (alwaysOnStdio) current.recovery ??= { attempts: 0 };
       setupServerKeepAlive(current, serverConfig);
     };
   }
-  setupClientKeepAlive(serverInfo, serverConfig, {
-    reconnectServer,
-  }).catch((error) =>
-    logger.warn('Keepalive setup failed', {
-      serverName: serverInfo.name,
-      error: summarizeErrorForLogging(error),
-    }),
+  // Timers created here inherit the context, so each ping and reconnect is
+  // attributed to this server.
+  withServerLogContext(serverInfo.name, () =>
+    setupClientKeepAlive(serverInfo, serverConfig, {
+      reconnectServer,
+      ...(alwaysOnStdio && serverInfo.recovery
+        ? {
+            recoverStdio: true,
+            reconnectServer: (name: string) =>
+              reconnectServer(name, {
+                info: serverInfo,
+                recovery: serverInfo.recovery,
+                generation: serverInfo.runtimeGeneration,
+                configAtLookup: serverInfo.config,
+              }),
+          }
+        : {}),
+    }).catch((error) =>
+      logger.warn('Keepalive setup failed', {
+        serverName: serverInfo.name,
+        error: summarizeErrorForLogging(error),
+      }),
+    ),
   );
 };
 
-// Initialize MCP server clients
-export const initializeClientsFromSettings = async (
+const canRecoverStdio = (conf: ServerConfig | null | undefined): conf is ServerConfig =>
+  !!conf &&
+  conf.enabled !== false &&
+  isStdioServer(conf) &&
+  !requiresRequestCredentials(conf) &&
+  conf.startOnDemand !== true;
+
+type StdioRecovery = {
+  info: ServerInfo;
+  recovery: ServerInfo['recovery'];
+  generation: ServerInfo['runtimeGeneration'];
+  configAtLookup: ServerInfo['config'];
+};
+
+const stillOwnsStdioRecovery = ({ info, recovery, generation }: StdioRecovery): boolean =>
+  !!recovery &&
+  getServerByName(info.name) === info &&
+  info.recovery === recovery &&
+  info.runtimeGeneration === generation &&
+  info.status === 'disconnected' &&
+  info.enabled !== false;
+
+// Forget the logs of servers that are gone. Going by what is left rather than
+// by the removed name also clears lines a removed server wrote afterwards.
+const retainPublishedServerLogs = (): void =>
+  logService.retainServerLogs(serverInfos.map((info) => info.name));
+
+// Initialize MCP server clients. The pass belongs to no server even when a
+// reconnect of one server starts it: it also walks every other server, and the
+// per-server work inside it sets that server's log context itself.
+export const initializeClientsFromSettings = (
+  ...args: Parameters<typeof initializeClientsForPass>
+): ReturnType<typeof initializeClientsForPass> =>
+  withServerLogContext(undefined, () => initializeClientsForPass(...args));
+
+const initializeClientsForPass = async (
   isInit: boolean,
   serverName?: string,
   options?: {
     reportEmbeddingProgress?: boolean;
     declarations?: ServerConfigWithName[];
     preserveExisting?: boolean;
+    stdioRecovery?: StdioRecovery;
   },
 ): Promise<ServerInfo[]> => {
   const allServers: ServerConfigWithName[] =
     options?.declarations ?? (await getServerDao().findAll());
   const existingServerInfos = serverInfos;
   const nextServerInfos: ServerInfo[] = [];
-  const generation = ++initGeneration;
+  const preservedServerInfos = new Set<ServerInfo>();
+  const stdioRecovery = options?.stdioRecovery;
+  const generation = stdioRecovery ? initGeneration : ++initGeneration;
   const concurrency = resolveStartupConcurrency();
   const connectGate = createConnectGate(concurrency);
   // Set once this pass swaps its entries into `serverInfos`. Until then a
@@ -2675,10 +3102,17 @@ export const initializeClientsFromSettings = async (
 
       // Expand environment variables in all configuration values
       const expandedConf = await expandServerConfig(conf);
+      if (
+        stdioRecovery &&
+        (!stillOwnsStdioRecovery(stdioRecovery) || !canRecoverStdio(expandedConf))
+      ) {
+        return serverInfos;
+      }
 
       if (options?.preserveExisting) {
         const existing = existingServerInfos.find((info) => info.name === name);
         if (existing) {
+          preservedServerInfos.add(existing);
           nextServerInfos.push(existing);
           continue;
         }
@@ -2734,7 +3168,8 @@ export const initializeClientsFromSettings = async (
       if (expandedConf.startOnDemand === true && isStdioServer(expandedConf)) {
         const existingOnDemand = existingServerInfos.find((s) => s.name === name);
         const configChanged =
-          JSON.stringify(existingOnDemand?.config) !== JSON.stringify(expandedConf);
+          JSON.stringify(withoutReadOnlyMetadata(existingOnDemand?.config)) !==
+          JSON.stringify(withoutReadOnlyMetadata(expandedConf));
         // Active calls, spawn promises and idle callbacks must share the same
         // runtime object across reloads, not copies of its mutable state.
         const onDemandInfo: ServerInfo = existingOnDemand ?? {
@@ -2809,6 +3244,15 @@ export const initializeClientsFromSettings = async (
           sharedWithUsers: expandedConf.sharedWithUsers,
           enabled: expandedConf.enabled === undefined ? true : expandedConf.enabled,
         });
+        if (!isDifferentServer && existingServer.config) {
+          existingServer.config = withServerMetadata(existingServer.config, {
+            tags: expandedConf.tags,
+            description: expandedConf.description,
+            repositoryUrl: expandedConf.repositoryUrl,
+            documentationUrl: expandedConf.documentationUrl,
+          });
+        }
+        preservedServerInfos.add(existingServer);
         nextServerInfos.push(existingServer);
         logger.log(
           hasInflightOAuthAuthorization
@@ -2826,11 +3270,97 @@ export const initializeClientsFromSettings = async (
 
       let transport: any;
       let openApiClient;
+      if (expandedConf.type === 'graphql') {
+        const serverInfo: ServerInfo = {
+          name,
+          owner: expandedConf.owner,
+          visibility: expandedConf.visibility,
+          sharedWithUserGroups: expandedConf.sharedWithUserGroups,
+          sharedWithUsers: expandedConf.sharedWithUsers,
+          status: 'connecting',
+          error: null,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: expandedConf.enabled === undefined ? true : expandedConf.enabled,
+          config: expandedConf,
+        };
+        nextServerInfos.push(serverInfo);
+
+        try {
+          const graphqlClient = new GraphQLClient(expandedConf, {
+            persistOAuth2Token: async (oauth2) => {
+              const graphqlConfig = {
+                ...(expandedConf.graphql || {}),
+                security: {
+                  ...(expandedConf.graphql?.security || { type: 'oauth2' as const }),
+                  type: 'oauth2' as const,
+                  oauth2: { ...oauth2 },
+                },
+              };
+
+              expandedConf.graphql = graphqlConfig;
+              serverInfo.config = { ...expandedConf, graphql: graphqlConfig };
+
+              await getServerDao().update(name, { graphql: graphqlConfig });
+            },
+          });
+
+          logger.log(`Initializing GraphQL server: ${name}...`);
+          await withServerLogContext(name, () => graphqlClient.initialize());
+
+          const mcpTools: Tool[] = graphqlClient.getTools().map((tool) => ({
+            name: `${name}${getNameSeparator()}${tool.name}`,
+            description: tool.description,
+            inputSchema: cleanInputSchema(tool.inputSchema),
+          }));
+
+          serverInfo.status = 'connected';
+          serverInfo.tools = mcpTools;
+          serverInfo.graphqlClient = graphqlClient;
+
+          for (const warning of graphqlClient.getWarnings()) {
+            logger.warn(`GraphQL server '${name}': ${warning}`);
+          }
+          logger.log(
+            `Successfully initialized GraphQL server: ${name} with ${mcpTools.length} tools`,
+          );
+
+          broadcastToolListChanged();
+
+          syncToolsAsVectorEmbeddings(name, mcpTools, {
+            reportProgress: options?.reportEmbeddingProgress === true && serverName === name,
+          }).catch((error) => {
+            logger.warn(
+              `[EMBED_SYNC_ERROR] Failed to sync GraphQL embeddings for server "${name}"`,
+            );
+            logger.error('Error syncing GraphQL tool embeddings', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            });
+          });
+          continue;
+        } catch (error) {
+          withServerLogContext(name, () =>
+            logger.error('Failed to initialize GraphQL server', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            }),
+          );
+
+          serverInfo.status = 'disconnected';
+          serverInfo.error = `Failed to initialize GraphQL server: ${formatErrorForLogging(error)}`;
+          continue;
+        }
+      }
       if (expandedConf.type === 'openapi') {
         // Handle OpenAPI type servers
         if (!expandedConf.openapi?.url && !expandedConf.openapi?.schema) {
-          logger.warn(
-            `Skipping OpenAPI server '${name}': missing OpenAPI specification URL or schema`,
+          withServerLogContext(name, () =>
+            logger.warn(
+              `Skipping OpenAPI server '${name}': missing OpenAPI specification URL or schema`,
+            ),
           );
           nextServerInfos.push({
             name,
@@ -2894,7 +3424,8 @@ export const initializeClientsFromSettings = async (
           logger.log(`Initializing OpenAPI server: ${name}...`);
 
           // Perform async initialization
-          await openApiClient.initialize();
+          const initializingClient = openApiClient;
+          await withServerLogContext(name, () => initializingClient.initialize());
 
           // Convert OpenAPI tools to MCP tool format
           const openApiTools = openApiClient.getTools();
@@ -2920,6 +3451,7 @@ export const initializeClientsFromSettings = async (
           // Save tools as vector embeddings for search
           syncToolsAsVectorEmbeddings(name, mcpTools, {
             reportProgress: options?.reportEmbeddingProgress === true && serverName === name,
+            knownRuntimeToolNames: mcpTools.map((tool) => tool.name),
           }).catch((error) => {
             logger.warn(
               `[EMBED_SYNC_ERROR] Failed to sync OpenAPI embeddings for server "${name}"`,
@@ -2931,10 +3463,12 @@ export const initializeClientsFromSettings = async (
           });
           continue;
         } catch (error) {
-          logger.error('Failed to initialize OpenAPI server', {
-            serverName: name,
-            error: summarizeErrorForLogging(error),
-          });
+          withServerLogContext(name, () =>
+            logger.error('Failed to initialize OpenAPI server', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            }),
+          );
 
           // Update the already pushed server info with error status
           serverInfo.status = 'disconnected';
@@ -2943,18 +3477,37 @@ export const initializeClientsFromSettings = async (
         }
       } else {
         try {
-          transport = await createTransportFromConfig(name, expandedConf);
+          transport = await withServerLogContext(name, () =>
+            stdioRecovery
+              ? createTransportFromConfig(
+                  name,
+                  expandedConf,
+                  undefined,
+                  undefined,
+                  undefined,
+                  () => getServerByName(name)?.transport === transport,
+                )
+              : createTransportFromConfig(name, expandedConf),
+          );
         } catch (error) {
+          if (stdioRecovery) {
+            // Keep the disconnected entry and its backoff state. The recovery
+            // timer handles the rejection and schedules the next attempt.
+            if (stillOwnsStdioRecovery(stdioRecovery)) throw error;
+            return serverInfos;
+          }
           // Fail this server only. Letting the error escape the loop hits the
           // outer catch, which restores `serverInfos` to its previous value -
           // empty at startup - so a single malformed config (an unparseable URL
           // rejected by assertSafeUrl, say) would drop every server from
           // getServersInfo and leave the whole fleet reporting 'connecting'.
           // The OpenAPI branch above already isolates its failures this way.
-          logger.error('Failed to create transport for server', {
-            serverName: name,
-            error: summarizeErrorForLogging(error),
-          });
+          withServerLogContext(name, () =>
+            logger.error('Failed to create transport for server', {
+              serverName: name,
+              error: summarizeErrorForLogging(error),
+            }),
+          );
           nextServerInfos.push({
             name,
             owner: expandedConf.owner,
@@ -3020,11 +3573,46 @@ export const initializeClientsFromSettings = async (
         serverInfo.recovery = undefined;
         serverInfo.error = null;
         serverInfo.oauth = {
-          authorizationUrl: pendingAuth.authorizationUrl,
+          // An expired link would only fail at the callback after the user has
+          // signed in upstream (#1682). Drop it so the dashboard asks for a
+          // fresh one; the connect below normally replaces it anyway.
+          authorizationUrl: isOAuthStateExpired(pendingAuth.createdAt)
+            ? undefined
+            : pendingAuth.authorizationUrl,
           state: pendingAuth.state,
         };
       }
-      nextServerInfos.push(serverInfo);
+      if (stdioRecovery) {
+        const ownsRecovery = stillOwnsStdioRecovery(stdioRecovery);
+        const configChanged = stdioRecovery.info.config !== stdioRecovery.configAtLookup;
+        if (!ownsRecovery || configChanged) {
+          // This transport never started, but can still own temporary files.
+          try {
+            await transport.close();
+          } catch (error) {
+            logger.warn('Error closing cancelled stdio recovery transport', {
+              serverName: name,
+              error,
+            });
+          }
+          // Metadata edits can replace the configuration without replacing
+          // the runtime. Retry from a fresh lookup instead of publishing stale
+          // visibility or sharing settings.
+          if (configChanged && stillOwnsStdioRecovery(stdioRecovery)) {
+            throw new Error('Server configuration changed during stdio recovery');
+          }
+          return serverInfos;
+        }
+        // Replace only this entry against live state, before starting the
+        // child. Cleanup can then find and close it during the handshake.
+        serverInfos = serverInfos.map((entry) =>
+          entry === stdioRecovery.info ? serverInfo : entry,
+        );
+        entriesPublished = true;
+        closeServerRuntime(stdioRecovery.info);
+      } else {
+        nextServerInfos.push(serverInfo);
+      }
 
       // Before publication this pass owns the entry. Once published, the
       // live runtime must still own the client when discovery settles.
@@ -3060,9 +3648,12 @@ export const initializeClientsFromSettings = async (
         return current.client === client && current.enabled !== false;
       };
 
+      // The gate may start this connect from another server's callback, and the
+      // callbacks below are registered outside any server context, so each one
+      // is bound to this server for its log entries.
       const connectPromise = connectGate
         .run(
-          () =>
+          bindServerLogContext(name, () =>
             connectClientWithDiagnostics(
               client,
               transport,
@@ -3073,247 +3664,258 @@ export const initializeClientsFromSettings = async (
                   }
                 : initRequestOptions || requestOptions,
             ),
+          ),
           connectStillWanted,
         )
-        .then(async () => {
-          // A legacy retry after a failed probe connects on a fresh transport, so
-          // the runtime must point at the transport that actually connected.
-          const connectedTransport = client.transport as any;
-          if (connectedTransport && connectedTransport !== transport) {
-            transport = connectedTransport;
-            serverInfo.transport = connectedTransport;
-          }
-          const info = liveServerInfo();
-          if (!info) {
-            // Nothing will ever read this connection again, so shut it down
-            // rather than leaving its stdio child process running.
-            logger.log(`Discarding superseded connection result for server: ${name}`);
-            if (serverInfo.client === client) closeServerRuntime(serverInfo);
-            return;
-          }
-          logger.log(`Successfully connected client for server: ${name}`);
-          const serverVersion = client.getServerVersion?.();
-          info.version = serverVersion?.version;
-          info.instructions = client.getInstructions?.();
-          // Record the resolved npx/uvx package version backing this server.
-          applyResolvedPackageVersion(info, expandedConf);
-          const capabilities: ServerCapabilities | undefined = client.getServerCapabilities();
-          logger.log('Server capabilities', JSON.stringify(capabilities));
+        .then(
+          bindServerLogContext(name, async () => {
+            // A legacy retry after a failed probe connects on a fresh transport, so
+            // the runtime must point at the transport that actually connected.
+            const connectedTransport = client.transport as any;
+            if (connectedTransport && connectedTransport !== transport) {
+              transport = connectedTransport;
+              serverInfo.transport = connectedTransport;
+            }
+            const info = liveServerInfo();
+            if (!info) {
+              // Nothing will ever read this connection again, so shut it down
+              // rather than leaving its stdio child process running.
+              logger.log(`Discarding superseded connection result for server: ${name}`);
+              if (serverInfo.client === client) closeServerRuntime(serverInfo);
+              return;
+            }
+            logger.log(`Successfully connected client for server: ${name}`);
+            const serverVersion = client.getServerVersion?.();
+            info.version = serverVersion?.version;
+            info.instructions = client.getInstructions?.();
+            // Record the resolved npx/uvx package version backing this server.
+            applyResolvedPackageVersion(info, expandedConf);
+            const capabilities: ServerCapabilities | undefined = client.getServerCapabilities();
+            info.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
+            info.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
+            logger.log('Server capabilities', JSON.stringify(capabilities));
 
-          // A self-connection only mirrors this hub's aggregate lists. Loading
-          // them would duplicate every capability back into the aggregate and
-          // leave resource echoes untraceable because resources have no server
-          // name prefix. Treat the connection as connected but empty.
-          if (isHubSelfConnection(client)) {
-            info.tools = [];
-            info.prompts = [];
-            info.resources = [];
-            info.resourceTemplates = [];
-            info.status = 'connected';
-            info.error = null;
-            setupServerKeepAlive(info, expandedConf);
-            logger.warn(
-              `Ignoring capabilities from self-connection '${name}' to prevent a recursive list loop`,
-            );
-            return;
-          }
+            // A self-connection only mirrors this hub's aggregate lists. Loading
+            // them would duplicate every capability back into the aggregate and
+            // leave resource echoes untraceable because resources have no server
+            // name prefix. Treat the connection as connected but empty.
+            if (isHubSelfConnection(client)) {
+              info.tools = [];
+              info.prompts = [];
+              info.resources = [];
+              info.resourceTemplates = [];
+              info.supportsResourceSubscribe = false;
+              info.capabilitySummary = undefined;
+              info.upstreamSkills = undefined;
+              info.upstreamEvents = undefined;
+              info.status = 'connected';
+              info.error = null;
+              setupServerKeepAlive(info, expandedConf);
+              logger.warn(
+                `Ignoring capabilities from self-connection '${name}' to prevent a recursive list loop`,
+              );
+              return;
+            }
 
-          const initialCacheVersions = { ...getServerCacheVersions(info) };
-          const discoveryTasks: Promise<void>[] = [];
-          let fatalDiscoveryFailure: { cause: unknown } | undefined;
-          let secondaryDeterministicFailure: { cause: unknown } | undefined;
-          let discoveredTools: McpTool[] | undefined;
-          let discoveredPrompts: McpPrompt[] | undefined;
-          let discoveredResources: McpResource[] | undefined;
-          let succeededCapabilities = 0;
+            const initialCacheVersions = { ...getServerCacheVersions(info) };
+            const discoveryTasks: Promise<void>[] = [];
+            let fatalDiscoveryFailure: { cause: unknown } | undefined;
+            let secondaryDeterministicFailure: { cause: unknown } | undefined;
+            let discoveredTools: McpTool[] | undefined;
+            let discoveredPrompts: McpPrompt[] | undefined;
+            let discoveredResources: McpResource[] | undefined;
+            let succeededCapabilities = 0;
 
-          if (capabilities?.tools) {
-            const toolsDiscovery = client
-              .listTools({}, initRequestOptions || requestOptions)
-              .then((tools) => {
-                if (!liveServerInfo()) return;
-                logger.log(`Successfully listed ${tools.tools.length} tools for server: ${name}`);
-                discoveredTools = tools.tools;
-                succeededCapabilities += 1;
-              })
-              .catch((error) => {
-                logger.error('Failed to list tools for server', {
-                  serverName: name,
-                  error: summarizeErrorForLogging(error),
+            if (capabilities?.tools) {
+              const toolsDiscovery = client
+                .listTools({}, initRequestOptions || requestOptions)
+                .then((tools) => {
+                  if (!liveServerInfo()) return;
+                  logger.log(`Successfully listed ${tools.tools.length} tools for server: ${name}`);
+                  discoveredTools = tools.tools;
+                  succeededCapabilities += 1;
+                })
+                .catch((error) => {
+                  logger.error('Failed to list tools for server', {
+                    serverName: name,
+                    error: summarizeErrorForLogging(error),
+                  });
+                  fatalDiscoveryFailure ??= { cause: error };
                 });
-                fatalDiscoveryFailure ??= { cause: error };
-              });
-            discoveryTasks.push(toolsDiscovery);
-          }
-
-          if (capabilities?.prompts) {
-            const promptsDiscovery = client
-              .listPrompts({}, initRequestOptions || requestOptions)
-              .then((prompts) => {
-                if (!liveServerInfo()) return;
-                logger.log(
-                  `Successfully listed ${prompts.prompts.length} prompts for server: ${name}`,
-                );
-                discoveredPrompts = prompts.prompts;
-                succeededCapabilities += 1;
-              })
-              .catch((error) => {
-                if (isDeterministicCapabilityDiscoveryError(error)) {
-                  logger.warn(
-                    'Failed to list prompts for server with non-retryable protocol error',
-                    {
-                      serverName: name,
-                      error: summarizeErrorForLogging(error),
-                    },
-                  );
-                  secondaryDeterministicFailure ??= { cause: error };
-                } else {
-                  logger.error('Failed to list prompts for server', {
-                    serverName: name,
-                    error: summarizeErrorForLogging(error),
-                  });
-                  fatalDiscoveryFailure ??= { cause: error };
-                }
-              });
-            discoveryTasks.push(promptsDiscovery);
-          }
-
-          if (capabilities?.resources) {
-            void refreshServerResourceTemplatesCache(
-              liveServerInfo,
-              client,
-              initRequestOptions || requestOptions,
-            );
-            const resourcesDiscovery = client
-              .listResources({}, initRequestOptions || requestOptions)
-              .then((resources) => {
-                if (!liveServerInfo()) return;
-                logger.log(
-                  `Successfully listed ${resources.resources.length} resources for server: ${name}`,
-                );
-                discoveredResources = resources.resources;
-                succeededCapabilities += 1;
-              })
-              .catch((error) => {
-                if (isDeterministicCapabilityDiscoveryError(error)) {
-                  logger.warn(
-                    'Failed to list resources for server with non-retryable protocol error',
-                    {
-                      serverName: name,
-                      error: summarizeErrorForLogging(error),
-                    },
-                  );
-                  secondaryDeterministicFailure ??= { cause: error };
-                } else {
-                  logger.error('Failed to list resources for server', {
-                    serverName: name,
-                    error: summarizeErrorForLogging(error),
-                  });
-                  fatalDiscoveryFailure ??= { cause: error };
-                }
-              });
-            discoveryTasks.push(resourcesDiscovery);
-          }
-
-          await Promise.all(discoveryTasks);
-          const current = liveServerInfo();
-          if (!current) {
-            if (serverInfo.client === client) closeServerRuntime(serverInfo);
-            return;
-          }
-
-          const discoveryFailure =
-            fatalDiscoveryFailure ??
-            (succeededCapabilities === 0 ? secondaryDeterministicFailure : undefined);
-
-          if (discoveryFailure) {
-            current.tools = [];
-            current.prompts = [];
-            current.resources = [];
-            current.resourceTemplates = undefined;
-            if (current.status !== 'oauth_required') {
-              current.status = 'disconnected';
-              current.error = `Failed to list data: ${formatErrorForLogging(discoveryFailure.cause)}`;
+              discoveryTasks.push(toolsDiscovery);
             }
+
+            if (capabilities?.prompts) {
+              const promptsDiscovery = client
+                .listPrompts({}, initRequestOptions || requestOptions)
+                .then((prompts) => {
+                  if (!liveServerInfo()) return;
+                  logger.log(
+                    `Successfully listed ${prompts.prompts.length} prompts for server: ${name}`,
+                  );
+                  discoveredPrompts = prompts.prompts;
+                  succeededCapabilities += 1;
+                })
+                .catch((error) => {
+                  if (isDeterministicCapabilityDiscoveryError(error)) {
+                    logger.warn(
+                      'Failed to list prompts for server with non-retryable protocol error',
+                      {
+                        serverName: name,
+                        error: summarizeErrorForLogging(error),
+                      },
+                    );
+                    secondaryDeterministicFailure ??= { cause: error };
+                  } else {
+                    logger.error('Failed to list prompts for server', {
+                      serverName: name,
+                      error: summarizeErrorForLogging(error),
+                    });
+                    fatalDiscoveryFailure ??= { cause: error };
+                  }
+                });
+              discoveryTasks.push(promptsDiscovery);
+            }
+
+            if (capabilities?.resources) {
+              void refreshServerResourceTemplatesCache(
+                liveServerInfo,
+                client,
+                initRequestOptions || requestOptions,
+              );
+              const resourcesDiscovery = client
+                .listResources({}, initRequestOptions || requestOptions)
+                .then((resources) => {
+                  if (!liveServerInfo()) return;
+                  logger.log(
+                    `Successfully listed ${resources.resources.length} resources for server: ${name}`,
+                  );
+                  discoveredResources = resources.resources;
+                  succeededCapabilities += 1;
+                })
+                .catch((error) => {
+                  if (isDeterministicCapabilityDiscoveryError(error)) {
+                    logger.warn(
+                      'Failed to list resources for server with non-retryable protocol error',
+                      {
+                        serverName: name,
+                        error: summarizeErrorForLogging(error),
+                      },
+                    );
+                    secondaryDeterministicFailure ??= { cause: error };
+                  } else {
+                    logger.error('Failed to list resources for server', {
+                      serverName: name,
+                      error: summarizeErrorForLogging(error),
+                    });
+                    fatalDiscoveryFailure ??= { cause: error };
+                  }
+                });
+              discoveryTasks.push(resourcesDiscovery);
+            }
+
+            await Promise.all(discoveryTasks);
+            const current = liveServerInfo();
+            if (!current) {
+              if (serverInfo.client === client) closeServerRuntime(serverInfo);
+              return;
+            }
+
+            const discoveryFailure =
+              fatalDiscoveryFailure ??
+              (succeededCapabilities === 0 ? secondaryDeterministicFailure : undefined);
+
+            if (discoveryFailure) {
+              current.tools = [];
+              current.prompts = [];
+              current.resources = [];
+              current.resourceTemplates = undefined;
+              if (current.status !== 'oauth_required') {
+                current.status = 'disconnected';
+                current.error = `Failed to list data: ${formatErrorForLogging(discoveryFailure.cause)}`;
+              }
+              setupServerKeepAlive(current, expandedConf);
+              return;
+            }
+
+            const currentCacheVersions = getServerCacheVersions(current);
+            if (
+              discoveredTools !== undefined &&
+              currentCacheVersions.tools === initialCacheVersions.tools
+            ) {
+              updateServerToolsCache(current, discoveredTools, {
+                reportEmbeddingProgress:
+                  options?.reportEmbeddingProgress === true && serverName === name,
+              });
+            }
+            if (
+              discoveredPrompts !== undefined &&
+              currentCacheVersions.prompts === initialCacheVersions.prompts
+            ) {
+              updateServerPromptsCache(current, discoveredPrompts);
+            }
+            if (
+              discoveredResources !== undefined &&
+              currentCacheVersions.resources === initialCacheVersions.resources
+            ) {
+              updateServerResourcesCache(current, discoveredResources);
+            }
+
+            current.status = 'connected';
+            current.error = null;
             setupServerKeepAlive(current, expandedConf);
-            return;
-          }
-
-          const currentCacheVersions = getServerCacheVersions(current);
-          if (
-            discoveredTools !== undefined &&
-            currentCacheVersions.tools === initialCacheVersions.tools
-          ) {
-            updateServerToolsCache(current, discoveredTools, {
-              reportEmbeddingProgress:
-                options?.reportEmbeddingProgress === true && serverName === name,
-            });
-          }
-          if (
-            discoveredPrompts !== undefined &&
-            currentCacheVersions.prompts === initialCacheVersions.prompts
-          ) {
-            updateServerPromptsCache(current, discoveredPrompts);
-          }
-          if (
-            discoveredResources !== undefined &&
-            currentCacheVersions.resources === initialCacheVersions.resources
-          ) {
-            updateServerResourcesCache(current, discoveredResources);
-          }
-
-          current.status = 'connected';
-          current.error = null;
-          setupServerKeepAlive(current, expandedConf);
-          // List handlers only expose capabilities from connected servers.
-          if (discoveredTools !== undefined) broadcastToolListChanged();
-          if (discoveredPrompts !== undefined) broadcastPromptListChanged();
-          if (discoveredResources !== undefined) broadcastResourceListChanged();
-        })
-        .catch(async (error) => {
-          if (error instanceof QueuedConnectCancelledError) {
-            logger.log(
-              `Cancelled queued connection for server: ${name} (disabled, removed or superseded while queued)`,
-            );
-            if (serverInfo.client === client) closeServerRuntime(serverInfo);
-            return;
-          }
-
-          const info = liveServerInfo();
-          if (!info) {
-            logger.log(`Discarding superseded connection failure for server: ${name}`);
-            if (serverInfo.client === client) closeServerRuntime(serverInfo);
-            return;
-          }
-
-          // Check if this is an OAuth authorization error
-          const isOAuthError =
-            error?.message?.includes('OAuth authorization required') ||
-            error?.message?.includes('Authorization required');
-
-          if (isOAuthError) {
-            // OAuth provider should have already set the status to 'oauth_required'
-            // and stored the authorization URL in serverInfo.oauth
-            logger.log(
-              `OAuth authorization required for server ${name}. Status should be set to 'oauth_required'.`,
-            );
-            // Make sure status is set correctly
-            if (info.status !== 'oauth_required') {
-              info.status = 'oauth_required';
+            void resourceSubscriptions.handleServerConnected(current);
+            // List handlers only expose capabilities from connected servers.
+            if (discoveredTools !== undefined) broadcastToolListChanged();
+            if (discoveredPrompts !== undefined) broadcastPromptListChanged();
+            if (discoveredResources !== undefined) broadcastResourceListChanged();
+            void refreshUpstreamCapabilityCatalogs(current);
+          }),
+        )
+        .catch(
+          bindServerLogContext(name, async (error: any) => {
+            if (error instanceof QueuedConnectCancelledError) {
+              logger.log(
+                `Cancelled queued connection for server: ${name} (disabled, removed or superseded while queued)`,
+              );
+              if (serverInfo.client === client) closeServerRuntime(serverInfo);
+              return;
             }
-            info.error = null;
-            info.recovery = undefined;
-          } else {
-            logger.error('Failed to connect client for server', {
-              serverName: name,
-              error: summarizeErrorForLogging(error),
-            });
-            // Other connection errors
-            info.status = 'disconnected';
-            info.error = `Failed to connect: ${formatErrorForLogging(error)}`;
-            setupServerKeepAlive(info, expandedConf);
-          }
-        })
+
+            const info = liveServerInfo();
+            if (!info) {
+              logger.log(`Discarding superseded connection failure for server: ${name}`);
+              if (serverInfo.client === client) closeServerRuntime(serverInfo);
+              return;
+            }
+
+            // Check if this is an OAuth authorization / re-authorization error
+            const isOAuthError = isOAuthReauthorizationError(error);
+
+            if (isOAuthError) {
+              // OAuth provider should have already set the status to 'oauth_required'
+              // and stored the authorization URL in serverInfo.oauth
+              logger.log(
+                `OAuth authorization required for server ${name}. Status should be set to 'oauth_required'.`,
+              );
+              // Make sure status is set correctly
+              if (info.status !== 'oauth_required') {
+                info.status = 'oauth_required';
+              }
+              info.error = null;
+              info.recovery = undefined;
+            } else {
+              logger.error('Failed to connect client for server', {
+                serverName: name,
+                error: summarizeErrorForLogging(error),
+              });
+              // Other connection errors
+              info.status = 'disconnected';
+              info.error = `Failed to connect: ${formatErrorForLogging(error)}`;
+              setupServerKeepAlive(info, expandedConf);
+            }
+          }),
+        )
         .finally(() => {
           // Only clear our own promise: a reconnect may already have published
           // an entry whose connect is the one callers should wait on.
@@ -3325,13 +3927,34 @@ export const initializeClientsFromSettings = async (
       logger.log(`Initialized client for server: ${name}`);
     }
   } catch (error) {
-    // Restore previous state if initialization fails to avoid exposing an empty server list
-    serverInfos = existingServerInfos;
+    // An unpublished pass must not roll back a concurrent recovery.
+    if (!stdioRecovery) {
+      logger.error('Failed to initialize upstream clients', {
+        error: summarizeErrorForLogging(error),
+      });
+    }
     throw error;
   }
 
-  serverInfos = nextServerInfos;
+  if (stdioRecovery) return serverInfos;
+  // A recovery can replace an entry while this pass is setting up another
+  // server. Preserve the live entry (or its removal), not the old snapshot.
+  const liveByName = new Map(serverInfos.map((info) => [info.name, info]));
+  const originalEntries = new Set(existingServerInfos);
+  const displacedStdio: ServerInfo[] = [];
+  serverInfos = nextServerInfos.flatMap((info) => {
+    const live = liveByName.get(info.name);
+    if (preservedServerInfos.has(info)) return live ? [live] : [];
+    // This pass is rebuilding the entry, not preserving it. A recovery that
+    // published in the meantime owns a child that the caller never closed.
+    if (live && live !== info && !originalEntries.has(live) && isStdioServer(live.config)) {
+      displacedStdio.push(live);
+    }
+    return [info];
+  });
   entriesPublished = true;
+  for (const info of displacedStdio) closeServerRuntime(info);
+  retainPublishedServerLogs();
 
   // Populate the tool cache for on-demand stdio servers so their tools are
   // visible to agents, then put them back to sleep. Running here (rather than
@@ -3360,18 +3983,10 @@ export const reconcileReplicaServers = async (
     validateMaxBufferSize(resolved.options?.maxBufferSize);
     expanded.set(declaration.name, resolved);
   }
-  const comparable = (config: ServerConfig | undefined) => {
-    if (!config) return config;
-    // Tags and the metadata links are read-time metadata, not connection
-    // settings: a replica must adopt their new values without reconnecting.
-    const {
-      tags: _tags,
-      repositoryUrl: _repositoryUrl,
-      documentationUrl: _documentationUrl,
-      ...rest
-    } = config;
-    return stripNullishDeep(rest);
-  };
+  // Tags and the metadata links are read-time metadata, not connection
+  // settings: a replica must adopt their new values without reconnecting.
+  const comparable = (config: ServerConfig | undefined) =>
+    stripNullishDeep(withoutReadOnlyMetadata(config));
   const deniedOwners = new Set<string>();
   const stdioOwners = new Set(
     [...expanded.values()].filter(runsOwnedStdio).map((conf) => conf.owner),
@@ -3397,7 +4012,27 @@ export const reconcileReplicaServers = async (
   });
   for (const info of serverInfos) {
     const next = expanded.get(info.name);
-    if (next && !changed.includes(info)) info.config = next;
+    if (next && !changed.includes(info)) {
+      const previous = info.config;
+      info.config = next;
+      if (!isDeepStrictEqual(normalizeTagList(previous?.tags), normalizeTagList(next.tags))) {
+        syncServerMetadataEmbedding(info.name);
+      }
+      if (!isDeepStrictEqual(previous?.tools, next.tools)) {
+        const runtimeNames = info.tools.map((tool) => tool.name);
+        for (const tool of info.tools) {
+          const previousTags = normalizeTagList(
+            findToolConfig(previous?.tools, info.name, tool.name, runtimeNames)?.tags,
+          );
+          const nextTags = normalizeTagList(
+            findToolConfig(next.tools, info.name, tool.name, runtimeNames)?.tags,
+          );
+          if (!isDeepStrictEqual(previousTags, nextTags)) {
+            void syncToolEmbedding(info.name, tool.name);
+          }
+        }
+      }
+    }
   }
   for (const info of changed) closeServer(info.name);
   serverInfos = serverInfos.filter((info) => !changed.includes(info));
@@ -3509,7 +4144,7 @@ export const getServersInfo = async (
         ownOAuth = personal
           ? {
               identityMode: 'personal' as const,
-              connected: Boolean(personal.config.oauth.accessToken),
+              connected: hasUsablePersonalOAuthGrant(personal),
               authorizationUrl: personal.authorizationUrl,
             }
           : undefined;
@@ -3555,6 +4190,9 @@ export const getServersInfo = async (
         resources,
         createTime,
         capabilityCache,
+        capabilitySummary,
+        upstreamSkills: upstreamSkillCatalog,
+        upstreamEvents: upstreamEventCatalog,
         error,
         recovery,
         oauth,
@@ -3599,12 +4237,18 @@ export const getServersInfo = async (
           };
         });
 
+        // Catalogs are cached unfiltered at connect time; apply the current
+        // resource settings here so manifest toggles show without a reconnect.
+        const visibleSkillCatalog = upstreamSkillCatalog?.filter(
+          (skill) => serverConfig?.resources?.[skill.uri]?.enabled !== false,
+        );
+
         return {
           name,
           version,
           recovery: enabled ? recovery : undefined,
           protocolVersion:
-            enabled && status === 'connected' && resolvedType !== 'openapi'
+            enabled && status === 'connected' && resolvedType !== 'openapi' && resolvedType !== 'graphql'
               ? client?.getNegotiatedProtocolVersion?.()
               : undefined,
           instructions,
@@ -3614,6 +4258,13 @@ export const getServersInfo = async (
           error: error && hasHiddenValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
+          ...(enabled && status === 'connected' && capabilitySummary ? { capabilitySummary } : {}),
+          ...(enabled && status === 'connected' && visibleSkillCatalog?.length
+            ? { upstreamSkills: visibleSkillCatalog }
+            : {}),
+          ...(enabled && status === 'connected' && upstreamEventCatalog?.length
+            ? { upstreamEvents: upstreamEventCatalog }
+            : {}),
           prompts: promptsWithEnabled,
           resources: resourcesWithEnabled,
           createTime,
@@ -3705,42 +4356,68 @@ export const getServerByPendingOAuthState = (state: string): ServerInfo | undefi
  * Reconnect a server after OAuth authorization or configuration change
  * This will close the existing connection and reinitialize the server
  */
-export const reconnectServer = async (serverName: string): Promise<void> => {
-  logger.log(`Reconnecting server: ${serverName}`);
-  principalRuntimes.invalidate({ serverName });
+export const reconnectServer = (serverName: string, stdioRecovery?: StdioRecovery): Promise<void> =>
+  withServerLogContext(serverName, () => reconnectServerInContext(serverName, stdioRecovery));
 
-  const serverInfo = getServerByName(serverName);
-  if (!serverInfo) {
+const reconnectServerInContext = async (
+  serverName: string,
+  stdioRecovery?: StdioRecovery,
+): Promise<void> => {
+  logger.log(`Reconnecting server: ${serverName}`);
+  if (!stdioRecovery) principalRuntimes.invalidate({ serverName });
+
+  if (!getServerByName(serverName)) {
     throw new Error(`Server not found: ${serverName}`);
   }
 
   const serverConfig = await getServerDao().findById(serverName);
-  if (serverConfig?.enabled === false) {
+  // Disabling, retiring or manually reloading a server can invalidate a timer
+  // while the configuration lookup is in flight.
+  if (stdioRecovery) {
+    if (!stillOwnsStdioRecovery(stdioRecovery) || !canRecoverStdio(serverConfig)) return;
+    await initializeClientsFromSettings(false, serverName, {
+      declarations: [{ ...serverConfig, name: serverName }],
+      stdioRecovery,
+    });
+    return;
+  }
+  // The configuration lookup can overlap an automatic recovery. Retire the
+  // runtime that actually owns the child now, not the one seen before the await.
+  const serverInfo = getServerByName(serverName);
+  if (!serverInfo) return;
+  if (serverInfo.enabled === false || serverConfig?.enabled === false) {
     logger.log(`Skipping reconnect for disabled server: ${serverName}`);
     return;
   }
 
-  // Close existing connection if any
-  if (serverInfo.client) {
-    serverInfo.client.onclose = undefined;
-    try {
-      serverInfo.client.close();
-    } catch (error) {
-      logger.warn('Error closing client for server', { serverName, error });
+  if (isStdioServer(serverInfo.config ?? serverConfig ?? undefined)) {
+    const recovery = serverInfo.recovery;
+    closeServerRuntime(serverInfo);
+    // Keep the backoff history for the replacement, but invalidate callbacks
+    // still owned by the previous recovery attempt.
+    if (recovery) serverInfo.recovery = { ...recovery, nextAttemptAt: undefined };
+  } else {
+    if (serverInfo.client) {
+      serverInfo.client.onclose = undefined;
+      try {
+        serverInfo.client.close();
+      } catch (error) {
+        logger.warn('Error closing client for server', { serverName, error });
+      }
     }
-  }
 
-  if (serverInfo.transport) {
-    try {
-      serverInfo.transport.close();
-    } catch (error) {
-      logger.warn('Error closing transport for server', { serverName, error });
+    if (serverInfo.transport) {
+      try {
+        serverInfo.transport.close();
+      } catch (error) {
+        logger.warn('Error closing transport for server', { serverName, error });
+      }
     }
-  }
 
-  if (serverInfo.keepAliveIntervalId) {
-    clearInterval(serverInfo.keepAliveIntervalId);
-    serverInfo.keepAliveIntervalId = undefined;
+    if (serverInfo.keepAliveIntervalId) {
+      clearInterval(serverInfo.keepAliveIntervalId);
+      serverInfo.keepAliveIntervalId = undefined;
+    }
   }
 
   // The closed handles must not survive the reconnect: `status: 'connected'`
@@ -3881,15 +4558,30 @@ export const reinstallServer = async (serverName: string): Promise<void> => {
 };
 
 // Filter tools by server configuration
-const filterToolsByConfig = async (serverName: string, tools: Tool[]): Promise<Tool[]> => {
-  const serverConfig = await getServerDao().findById(serverName);
+const filterToolsByConfig = async (
+  serverName: string,
+  tools: Tool[],
+  preloadedServerConfig?: { tools?: Record<string, ToolConfig> } | null,
+  completeCatalog = false,
+): Promise<Tool[]> => {
+  const serverConfig =
+    preloadedServerConfig !== undefined
+      ? preloadedServerConfig
+      : await getServerDao().findById(serverName);
   if (!serverConfig || !serverConfig.tools) {
     // If no tool configuration exists, all tools are enabled by default
     return tools;
   }
 
-  // Callers may pass a subset; the key rule needs every tool of the server
-  const runtimeNames = (getServerByName(serverName)?.tools ?? tools).map((tool) => tool.name);
+  // Prefer the complete request-scoped (personal credential) or global server inventory;
+  // only fall back to `tools` when the caller explicitly passes a complete catalog.
+  const serverTools = getRequestServers(serverInfos).find((info) => info.name === serverName)?.tools;
+  const runtimeNames =
+    serverTools && serverTools.length > 0
+      ? serverTools.map((tool) => tool.name)
+      : completeCatalog
+        ? tools.map((tool) => tool.name)
+        : [];
   return tools.filter((tool) => {
     // A disable may be stored under the runtime or the bare name — same key rule
     // as findToolOnServer's execution-time gate (findToolConfig).
@@ -3914,11 +4606,17 @@ const classifyUnavailableReason = (qualifiedName: string): string => {
   if (server.enabled === false) {
     return 'server-disabled';
   }
-  // Server exists and is enabled: distinguish a caller-hidden server from a
-  // tool/prompt that is missing (or group-filtered) on a visible server.
-  return getVisibleServerByName(serverName)
-    ? 'tool-or-prompt-not-found'
-    : 'server-hidden-from-caller';
+  // Server exists and is enabled: distinguish a caller-hidden server, a
+  // disconnected upstream, and a tool/prompt that is missing (or group-filtered)
+  // on a connected visible server.
+  const visible = getVisibleServerByName(serverName);
+  if (!visible) {
+    return 'server-hidden-from-caller';
+  }
+  if (visible.status !== 'connected') {
+    return 'server-disconnected';
+  }
+  return 'tool-or-prompt-not-found';
 };
 
 // Add new server
@@ -3953,7 +4651,7 @@ export const removeServer = async (
     // dropping the serverInfos reference. Without this, a stdio child launched
     // via npx / npm exec outlives the request and becomes an unkillable orphan
     // that leaks memory until the container is restarted.
-    closeServer(name);
+    closeServer(name, { permanent: true });
 
     try {
       await enqueueServerCleanup(name);
@@ -3962,6 +4660,7 @@ export const removeServer = async (
     }
 
     serverInfos = serverInfos.filter((serverInfo) => serverInfo.name !== name);
+    retainPublishedServerLogs();
   });
   return { success: true, message: 'Server removed successfully' };
 };
@@ -3981,7 +4680,9 @@ export const addOrUpdateServer = async (
     }
 
     if (exists) {
-      await getServerDao().update(name, config);
+      if (!(await getServerDao().update(name, config))) {
+        return { success: false, message: 'Server no longer exists' };
+      }
     } else {
       await getServerDao().create({ name, ...config });
     }
@@ -4027,7 +4728,8 @@ function checkAuthError(result: any) {
 
 // Close server client and transport (keeps the entry in serverInfos; the next
 // initializeClientsFromSettings rebuild drops it if it is no longer configured).
-export function closeServer(name: string) {
+export function closeServer(name: string, options?: { permanent?: boolean }) {
+  void resourceSubscriptions.handleServerClosed(name, { permanent: options?.permanent === true });
   principalRuntimes.invalidate({ serverName: name });
   const serverInfo = serverInfos.find((serverInfo) => serverInfo.name === name);
   if (serverInfo) {
@@ -4049,7 +4751,7 @@ export function closeServer(name: string) {
 }
 
 function disconnectStdioRuntime(info: ServerInfo): void {
-  closeServer(info.name);
+  closeServer(info.name, { permanent: true });
   info.status = 'disconnected';
   info.error = STDIO_PERMISSION_REVOKED;
 }
@@ -4086,6 +4788,11 @@ const { beginOnDemandToolCall, ensureServerReady, shutdownOnDemandServer } =
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged: (...args) => broadcastToolListChanged(...args),
+    summarizeUpstreamCapabilities,
+    refreshUpstreamCapabilityCatalogs,
+    onServerConnected: (info) => {
+      void resourceSubscriptions.handleServerConnected(info);
+    },
   });
 
 /**
@@ -4177,7 +4884,7 @@ export const toggleServerStatus = async (
   const applyRuntimeToggle = async (targetEnabled: boolean): Promise<void> => {
     // If disabling, disconnect the server and remove from active servers
     if (!targetEnabled) {
-      closeServer(name);
+      closeServer(name, { permanent: true });
 
       // Update the server info to show as disconnected and disabled
       const index = serverInfos.findIndex((s) => s.name === name);
@@ -4692,12 +5399,14 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
   getFilteredServerInfosForGroup: (...args) => getFilteredServerInfosForGroup(...args),
   filterPromptsByGroup: (...args) => filterPromptsByGroup(...args),
   classifyUnavailableReason,
+  beginOnDemandToolCall,
 });
 
 const {
   handleListResourcesRequestImpl,
   handleListResourceTemplatesRequestImpl,
   handleReadResourceRequestImpl,
+  resolveResourceSubscriptionTargetImpl,
 } = createResourceHandlers({
   getMcpAppsRouteContext,
   getGroupLookupName,
@@ -4729,7 +5438,8 @@ const protectReplicaOAuthClient = <T extends object>(
   name: string,
   definition: ServerConfig,
 ): T => {
-  if (!isReplicaMode() || !definition.url || !definition.oauth) return client;
+  if (!isReplicaMode() || !definition.url || !definition.oauth || definition.oauth.enabled === false)
+    return client;
   return new Proxy(client, {
     get(target, property) {
       const value = Reflect.get(target, property);
@@ -4835,9 +5545,11 @@ const createPrincipalRuntime = async (
   if (toolsOnly) {
     if (cachedTools === undefined) return undefined;
     info.tools = cachedTools.map((tool) => normalizeToolForCache(name, tool));
-    void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-      logger.warn('[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings');
-    });
+    trackToolEmbeddingSync(
+      info,
+      syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }),
+      '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+    );
     info.status = 'disconnected';
     return info;
   }
@@ -4860,6 +5572,21 @@ const createPrincipalRuntime = async (
         name: `${name}${getNameSeparator()}${tool.name}`,
         inputSchema: cleanInputSchema(tool.inputSchema),
       }));
+    } else if (resolvedConfig.type === 'graphql') {
+      // A credentialed GraphQL server has no MCP transport, so it must not fall
+      // through to the SSE/HTTP branch below. The refreshed OAuth2 token stays
+      // in this runtime instead of being written to the shared configuration.
+      const client = new GraphQLClient(resolvedConfig);
+      await client.initialize();
+      info.graphqlClient = protectPersonalClient(client, info, resolvedConfig);
+      info.tools = client.getTools().map((tool) => ({
+        name: `${name}${getNameSeparator()}${tool.name}`,
+        description: tool.description,
+        inputSchema: cleanInputSchema(tool.inputSchema),
+      }));
+      for (const warning of client.getWarnings()) {
+        logger.warn(`GraphQL server '${name}': ${warning}`);
+      }
     } else {
       const negotiationMode = resolveUpstreamProtocolMode(resolvedConfig);
       const transport = await createTransportFromConfig(
@@ -4877,6 +5604,7 @@ const createPrincipalRuntime = async (
           jsonSchemaValidator: new ResilientJsonSchemaValidator(),
         },
       );
+      if (negotiationMode === 'auto') enableToolCallElicitation(client);
       info.transport = transport;
       info.client = credential
         ? protectRequestScopedClient(
@@ -4903,6 +5631,7 @@ const createPrincipalRuntime = async (
           : undefined,
       );
       const capabilities = client.getServerCapabilities();
+      info.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
       let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
         const { tools } = await info.client.listTools({}, info.options);
@@ -4982,9 +5711,11 @@ const createPrincipalRuntime = async (
     // its tools are seen outside a reindex. One user's list is not the whole
     // server's, so this only adds and refreshes rows; unchanged ones are skipped.
     if (!info.requestScoped) {
-      void syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }).catch(() => {
-        logger.warn(`[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`);
-      });
+      trackToolEmbeddingSync(
+        info,
+        syncCredentialServerToolEmbeddings(name, info.tools, { partial: true }),
+        `[EMBED_SYNC_ERROR] Failed to sync tool embeddings for "${name}"`,
+      );
     }
     return info;
   } catch (error) {
@@ -5043,7 +5774,11 @@ export const getServerToolsForPrincipal = async (
 
 type McpHandler = (request: any, extra: any) => Promise<any>;
 const withModernLists =
-  (handler: McpHandler, fields: Array<Exclude<UpstreamList, 'templates'>>): McpHandler =>
+  (
+    handler: McpHandler,
+    fields: Array<Exclude<UpstreamList, 'templates'>>,
+    options?: { keepCachedOnRefreshFailure?: boolean },
+  ): McpHandler =>
   async (request, extra) => {
     if (
       !getRequestServers(serverInfos).some((info) => info.client?.getProtocolEra?.() === 'modern')
@@ -5090,6 +5825,7 @@ const withModernLists =
     try {
       await Promise.all(
         selected.map(async (info) => {
+          let isDisposableClient = false;
           try {
             let discoveryInfo = info;
             const serverConfig = info.config;
@@ -5099,6 +5835,7 @@ const withModernLists =
               !info.requestScoped &&
               serverConfig?.passthroughHeaders?.some(isSafePassthroughHeader)
             ) {
+              isDisposableClient = true;
               // Reuse neither snapshots nor pending work across forwarded identities.
               // A disposable modern client also isolates SDK tool definitions and read caches.
               const transport = await createTransportFromConfig(
@@ -5116,6 +5853,8 @@ const withModernLists =
                   jsonSchemaValidator: new ResilientJsonSchemaValidator(),
                 },
               );
+              // Tool calls on this route run on the disposable client too.
+              enableToolCallElicitation(client);
               discoveryInfo = { ...info, client, transport, tools: [], prompts: [], resources: [] };
               if (hasPersonalAuthentication(serverConfig)) {
                 discoveryInfo.client = protectPersonalClient(client, discoveryInfo, serverConfig);
@@ -5126,19 +5865,25 @@ const withModernLists =
               await connectClientWithDiagnostics(client, transport, info.options || {});
             }
             await refreshModernServerLists(discoveryInfo, fields);
-          } catch {
-            // Exclude only this upstream for this request. Keep its shared state
-            // intact so later requests retry; disconnected projections force TTL zero.
-            scoped.set(info.name, {
-              ...info,
-              status: 'disconnected',
-              client: undefined,
-              tools: [],
-              prompts: [],
-              resources: [],
-            });
+          } catch (error) {
+            const keepCached =
+              Boolean(options?.keepCachedOnRefreshFailure) && !isDisposableClient;
+            if (!keepCached) {
+              // Exclude only this upstream for this request. Keep its shared state
+              // intact so later requests retry; disconnected projections force TTL zero.
+              scoped.set(info.name, {
+                ...info,
+                status: 'disconnected',
+                client: undefined,
+                tools: [],
+                prompts: [],
+                resources: [],
+              });
+            }
             logger.warn('Failed to refresh upstream discovery for request', {
               serverName: info.name,
+              fallbackToCachedSnapshot: keepCached,
+              error: summarizeErrorForLogging(error),
             });
           }
         }),
@@ -5339,15 +6084,7 @@ const listProjectionInputs = async (group: string | undefined, field: ListField)
   )
     return undefined;
   const lookupGroup = getGroupLookupName(group);
-  const groupDao = getGroupDao();
-  let routeGroup = lookupGroup ? await groupDao.findByName(lookupGroup) : undefined;
-  if (
-    !routeGroup &&
-    lookupGroup &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lookupGroup)
-  ) {
-    routeGroup = await groupDao.findById(lookupGroup);
-  }
+  const routeGroup = lookupGroup ? await findRouteGroup(lookupGroup) : undefined;
   return JSON.stringify([
     await getServerDao().findAll(),
     routeGroup,
@@ -5441,7 +6178,7 @@ const listToolsWithPrincipal = withPrincipalServers(
   'tools-list',
 );
 const callToolWithPrincipal = withPrincipalServers(
-  withModernLists(handleCallToolRequestImpl, ['tools']),
+  withModernLists(handleCallToolRequestImpl, ['tools'], { keepCachedOnRefreshFailure: true }),
   'tool',
 );
 // Run before personal-runtime acquisition: rejected targets must not resolve credentials.
@@ -5695,7 +6432,15 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
               return live[property];
             case 'config':
               return {
-                ...target.config,
+                ...withServerMetadata(target.config ?? ({} as ServerConfig), {
+                  tags: live.tags,
+                  description:
+                    live.description !== undefined && target.config?.description !== undefined
+                      ? target.config.description
+                      : live.description,
+                  repositoryUrl: live.repositoryUrl,
+                  documentationUrl: live.documentationUrl,
+                }),
                 tools: live.tools,
                 prompts: live.prompts,
                 resources: live.resources,
@@ -5755,7 +6500,16 @@ const handleOriginalToolCallRequest = (request: any, extra: any, policyGroupId?:
     ),
   );
 };
-export const handleCallToolRequest = async (request: any, extra: any, policyGroupId?: string) => {
+export const handleCallToolRequest = async (
+  request: any,
+  extra: any,
+  policyGroupId?: string,
+): Promise<any> =>
+  withStatelessForm(request.params, extra?.mcpReq, withReplicaServerScope, (form) =>
+    dispatchToolRequest(request, form ? { ...extra, form } : extra, policyGroupId),
+  );
+
+const dispatchToolRequest = async (request: any, extra: any, policyGroupId?: string) => {
   if (
     isReservedStagingName(request?.params?.name) ||
     isReservedStagingName(request?.params?.arguments?.toolName) ||
@@ -5848,7 +6602,7 @@ const withContentPolicy =
   };
 
 const getPromptWithPrincipal = withPrincipalServers(
-  withModernLists(handleGetPromptRequestImpl, ['prompts']),
+  withModernLists(handleGetPromptRequestImpl, ['prompts'], { keepCachedOnRefreshFailure: true }),
   'prompt',
 );
 const listPromptsWithPrincipal = withPrincipalServers(
@@ -5888,12 +6642,392 @@ export const handleGetPromptRequest: McpHandler = (request, extra) =>
 export const handleReadResourceRequest: McpHandler = (request, extra) =>
   withReplicaServerScope(() => readResourceAuthorized(request, extra));
 
+export const resourceSubscriptions = new ResourceSubscriptionManager((name) =>
+  getServerByName(name),
+);
+
+const downstreamServerSessionIds = new WeakMap<Server, string>();
+
+const getDownstreamSessionId = (server: Server | undefined, sessionId?: string): string => {
+  if (sessionId) return sessionId;
+  if (!server) return '';
+  let assigned = downstreamServerSessionIds.get(server);
+  if (!assigned) {
+    assigned = `server:${randomUUID()}`;
+    downstreamServerSessionIds.set(server, assigned);
+  }
+  return assigned;
+};
+
+export interface SubscribeResourceOptions {
+  uri: string;
+  extra?: any;
+  sessionId?: string;
+  protocol: SubscriptionProtocol;
+  downstreamSubscriptionId?: string | number;
+  signal?: AbortSignal;
+  deliver: (event: ResourceUpdateDelivery) => Promise<void> | void;
+  onRevoked?: () => void;
+}
+
+export const subscribeResourceForClient = async (
+  options: SubscribeResourceOptions,
+): Promise<ResourceSubscriptionHandle> => {
+  const { uri, protocol, downstreamSubscriptionId, signal, deliver, onRevoked } = options;
+  const extra = options.extra ?? {};
+  const sessionId = options.sessionId || extra.sessionId || '';
+  const group = getMcpRequestGroup(extra);
+  const lookupGroup = getGroupLookupName(group);
+  const userContextService = UserContextService.getInstance();
+  const requestContextService = RequestContextService.getInstance();
+  const capturedUser = userContextService.getCurrentUser();
+  const capturedRequestContext = requestContextService.getRequestContext();
+  const subscriptionAuthRecheck = capturedRequestContext?.subscriptionAuthRecheck;
+  const userExistedAtSubscribe = capturedUser?.username
+    ? Boolean(await getUserDao().findByUsername(capturedUser.username))
+    : false;
+  const baseRequestContext = capturedRequestContext
+    ? {
+        ...capturedRequestContext,
+        headers: {},
+        authorizationMemo: undefined,
+      }
+    : undefined;
+
+  const withFreshScope = async <T>(
+    action: (liveUser: IUser | null) => Promise<T>,
+  ): Promise<T | null> => {
+    let recheckedUser = capturedUser;
+    let allowedServerIds: readonly string[] | undefined;
+    let allowedServerNames: readonly string[] | undefined;
+    let freshRequestContext = baseRequestContext;
+
+    if (subscriptionAuthRecheck) {
+      const auth = await subscriptionAuthRecheck();
+      if (!auth.valid) {
+        return null;
+      }
+      recheckedUser = auth.user ?? null;
+      allowedServerIds = auth.allowedServerIds;
+      allowedServerNames = auth.allowedServerNames;
+      if (freshRequestContext) {
+        freshRequestContext = {
+          ...freshRequestContext,
+          username: auth.user?.username,
+          keyId: auth.keyId,
+          keyName: auth.keyName,
+          keyKind: auth.kind,
+          excludedServers: auth.excludedServerNames,
+          hostedAuth: auth.hostedAuth,
+          authMethod: auth.authMethod,
+          verifiedActor: auth.verifiedActor,
+          authorizationMemo: undefined,
+        };
+      }
+    }
+
+    let liveUser: IUser | null = recheckedUser ?? null;
+    const authMethod = freshRequestContext?.authMethod;
+    const shouldCheckLocalUser =
+      liveUser?.username &&
+      authMethod !== 'hosted_key' &&
+      authMethod !== 'forward_auth' &&
+      (liveUser as RequestPrincipal).credentialEligible !== false;
+    if (shouldCheckLocalUser && liveUser) {
+      const storedUser = await getUserDao().findByUsername(liveUser.username);
+      if (storedUser) {
+        if (storedUser.disabled) return null;
+        liveUser = storedUser;
+      } else if (
+        userExistedAtSubscribe ||
+        authMethod === 'dashboard_jwt' ||
+        authMethod === 'better_auth' ||
+        authMethod === 'oauth_server' ||
+        authMethod === 'bearer_key_user'
+      ) {
+        return null;
+      }
+    }
+
+    const execute = () =>
+      withReplicaServerScope(async () => {
+        if (lookupGroup) {
+          const liveGroup = await findRouteGroup(lookupGroup);
+          if (liveGroup && !canAccessGroupRoute(liveGroup, liveUser ?? undefined)) {
+            return null;
+          }
+        }
+        return action(liveUser);
+      });
+
+    const withKey = () => {
+      if (allowedServerIds) {
+        return withPersonalKeyServers(allowedServerIds, execute);
+      }
+      if (allowedServerNames) {
+        return withKeyAllowedServers(allowedServerNames, execute, {
+          suppressHubBuiltins: !group,
+        });
+      }
+      return execute();
+    };
+
+    const withReq = () =>
+      freshRequestContext
+        ? requestContextService.runWithCustomRequestContext(freshRequestContext, withKey)
+        : withKey();
+
+    return userContextService.runWithContext(withReq, liveUser);
+  };
+
+  const resolveWithModernRefresh = withModernLists(
+    async (_request, requestExtra) => resolveResourceSubscriptionTargetImpl(uri, requestExtra),
+    ['resources'],
+  );
+
+  return withReplicaServerScope(async () => {
+    const { filteredServerInfos: candidateServers } =
+      await getFilteredServerInfosForGroup(lookupGroup);
+    const personalCandidates = candidateServers.filter((info) =>
+      hasPersonalAuthentication(info.config),
+    );
+    const leases = new Map<string, { info: ServerInfo; release: () => void | Promise<void> }>();
+    let transferredLeaseName: string | undefined;
+    let releaseWakeHold: (() => void) | undefined;
+    let releaseLease: (() => void | Promise<void>) | undefined;
+
+    try {
+      if (personalCandidates.length > 0) {
+        const user = userContextService.getCurrentUser() as RequestPrincipal | null;
+        if (
+          user?.username &&
+          user.credentialEligible !== false &&
+          requestContextService.getKeyKindContext() !== 'system'
+        ) {
+          await Promise.all(
+            personalCandidates.map(async (info) => {
+              try {
+                const lease = await principalRuntimes.acquire(info.name, user, 'live');
+                leases.set(info.name, lease);
+              } catch {
+                // Skip unconfigured or unauthorized personal servers so other
+                // servers in the same group remain subscribable.
+              }
+            }),
+          );
+        }
+      }
+
+      const scoped = createRequestServerProjection(serverInfos);
+      for (const [name, lease] of leases) {
+        scoped.set(name, lease.info);
+      }
+
+      return await withRequestServers([...scoped.values()], async () => {
+        const resolved = await resolveWithModernRefresh(
+          { method: 'resources/subscribe', params: { uri } },
+          extra,
+        );
+        if (resolved.status === 'not_found') {
+          throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+        }
+        if (resolved.status === 'unsupported') {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetName = resolved.serverInfo.name;
+        // withModernLists may resolve against a disposable passthrough discovery client;
+        // always bind subscriptions to the canonical live runtime instead.
+        const canonicalInfo =
+          leases.get(targetName)?.info ??
+          getRequestServers(serverInfos).find((info) => info.name === targetName) ??
+          resolved.serverInfo;
+        if (isRequestScopedTarget(canonicalInfo.config)) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetDefinition = await getServerDao().findById(targetName);
+        const targetServerId = targetDefinition?.id;
+        let activeInfo = canonicalInfo;
+        let isPersonalRuntime = false;
+
+        if (hasPersonalAuthentication(activeInfo.config)) {
+          const lease = leases.get(targetName);
+          if (!lease) {
+            throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+          }
+          activeInfo = lease.info;
+          releaseLease = lease.release;
+          transferredLeaseName = targetName;
+          isPersonalRuntime = true;
+        } else if (activeInfo.config?.startOnDemand && !activeInfo.client) {
+          releaseWakeHold = beginOnDemandToolCall(activeInfo);
+          await ensureServerReady(activeInfo);
+          activeInfo.lastUsedAt = Date.now();
+        }
+
+        if (!activeInfo.client?.getServerCapabilities?.()?.resources?.subscribe) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const authorizeDelivery = async (): Promise<boolean> => {
+          const allowed = await withFreshScope(async (liveUser) => {
+            const liveDefinition = await getServerDao().findById(targetName);
+            if (liveDefinition) {
+              if (liveDefinition.enabled === false) return false;
+              if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
+                return false;
+              }
+              if (
+                getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0
+              ) {
+                return false;
+              }
+            } else if (targetServerId) {
+              return false;
+            }
+
+            if (isPersonalRuntime) {
+              const principal = liveUser as RequestPrincipal | null;
+              if (
+                !principal?.username ||
+                principal.credentialEligible === false ||
+                requestContextService.getKeyKindContext() === 'system'
+              ) {
+                return false;
+              }
+              let checkLease: { info: ServerInfo; release: () => void | Promise<void> } | undefined;
+              try {
+                checkLease = await principalRuntimes.acquire(targetName, principal, 'live');
+              } catch {
+                return false;
+              }
+              try {
+                const checkScoped = createRequestServerProjection(serverInfos);
+                checkScoped.set(targetName, checkLease.info);
+                const check = await withRequestServers([...checkScoped.values()], () =>
+                  resolveResourceSubscriptionTargetImpl(uri, extra),
+                );
+                return (
+                  check.status === 'ok' &&
+                  check.serverInfo.name === targetName &&
+                  check.upstreamUri === resolved.upstreamUri &&
+                  check.serverInfo.status === 'connected'
+                );
+              } finally {
+                await checkLease.release();
+              }
+            }
+
+            const check = await resolveResourceSubscriptionTargetImpl(uri, extra);
+            return (
+              check.status === 'ok' &&
+              check.serverInfo.name === targetName &&
+              check.upstreamUri === resolved.upstreamUri &&
+              check.serverInfo.status === 'connected'
+            );
+          });
+          return allowed === true;
+        };
+
+        const leaseToTransfer = releaseLease;
+        releaseLease = undefined;
+        return await resourceSubscriptions.subscribe({
+          id: randomUUID(),
+          sessionId,
+          serverName: targetName,
+          serverInfo: activeInfo,
+          downstreamUri: resolved.downstreamUri,
+          upstreamUri: resolved.upstreamUri,
+          protocol,
+          downstreamSubscriptionId,
+          isPersonalRuntime,
+          acquireOnDemandHold: isPersonalRuntime ? undefined : beginOnDemandToolCall,
+          releaseLease: leaseToTransfer,
+          requestOptions: activeInfo.options,
+          signal,
+          authorizeDelivery,
+          deliver,
+          onRevoked,
+        });
+      });
+    } catch (error) {
+      await releaseLease?.();
+      if (error instanceof ResourceSubscriptionUnsupportedError) {
+        throw new ProtocolError(-32601, error.message);
+      }
+      throw error;
+    } finally {
+      releaseWakeHold?.();
+      await Promise.all(
+        [...leases.entries()]
+          .filter(([name]) => name !== transferredLeaseName)
+          .map(([, lease]) => Promise.resolve().then(() => lease.release())),
+      );
+    }
+  });
+};
+
+export const handleSubscribeResourceRequest = async (
+  request: any,
+  extra: any,
+  server?: Server,
+) => {
+  const uri = request?.params?.uri;
+  if (typeof uri !== 'string' || !uri) {
+    throw new ProtocolError(-32602, 'Invalid params: uri is required');
+  }
+  const sessionId = getDownstreamSessionId(server, extra?.sessionId);
+  await subscribeResourceForClient({
+    uri,
+    extra,
+    sessionId,
+    protocol: 'legacy',
+    signal: extra?.signal,
+    deliver: async (event) => {
+      if (!server) {
+        throw new Error('Downstream MCP server is unavailable');
+      }
+      await server.sendResourceUpdated({
+        uri: event.downstreamUri,
+        ...(event.meta ? { _meta: event.meta } : {}),
+      });
+    },
+  });
+  return {};
+};
+
+export const handleUnsubscribeResourceRequest = async (
+  request: any,
+  extra: any,
+  server?: Server,
+) => {
+  const uri = request?.params?.uri;
+  if (typeof uri !== 'string' || !uri) {
+    throw new ProtocolError(-32602, 'Invalid params: uri is required');
+  }
+  const sessionId = getDownstreamSessionId(server, extra?.sessionId);
+  await resourceSubscriptions.unsubscribeBySessionAndUri(sessionId, uri);
+  return {};
+};
+
 // Create McpServer instance
 type CreateMcpServerOptions = {
   group?: string;
   instructions?: string;
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
+  upstreamSkills?: UpstreamSkills;
+  resourcesSubscribe?: boolean;
 };
 
 export const createMcpServer = (
@@ -5919,7 +7053,10 @@ export const createMcpServer = (
       capabilities: {
         tools: { listChanged: true },
         prompts: { listChanged: true },
-        resources: { listChanged: true },
+        resources: {
+          listChanged: true,
+          ...(normalizedOptions.resourcesSubscribe ? { subscribe: true } : {}),
+        },
         ...MCP_APPS_CAPABILITIES,
         experimental: {
           ...MCP_APPS_CAPABILITIES.experimental,
@@ -5937,7 +7074,31 @@ export const createMcpServer = (
   server.setRequestHandler('prompts/list', handleListPromptsRequest);
   server.setRequestHandler('resources/list', handleListResourcesRequest);
   server.setRequestHandler('resources/templates/list', handleListResourceTemplatesRequest);
-  if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
+  server.setRequestHandler('resources/subscribe', (request, extra) =>
+    handleSubscribeResourceRequest(request, extra, server),
+  );
+  server.setRequestHandler('resources/unsubscribe', (request, extra) =>
+    handleUnsubscribeResourceRequest(request, extra, server),
+  );
+  const previousOnClose = server.onclose;
+  server.onclose = () => {
+    void resourceSubscriptions.unsubscribeSession(getDownstreamSessionId(server));
+    previousOnClose?.();
+  };
+  const source = normalizedOptions.upstreamSkills;
+  if (source) {
+    registerUpstreamSkillHandlers(server, source);
+    server.setRequestHandler(
+      'resources/read',
+      async (request, extra) => {
+        const { uri } = request.params;
+        const builtin = await getBuiltinResourceDao().findByUri(uri);
+        if (builtin && (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra))))
+          return handleReadResourceRequest(request, extra);
+        return (await source.read(uri)) ?? handleReadResourceRequest(request, extra);
+      },
+    );
+  } else if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
     registerSkillHandlers(server);
     server.setRequestHandler('resources/read', (request, extra) =>
       isHostedSkillUri(request.params.uri)
@@ -5948,15 +7109,6 @@ export const createMcpServer = (
     server.setRequestHandler('resources/read', handleReadResourceRequest);
   }
   return server;
-};
-
-// The group a route segment names: by name, or by id when it is a UUID.
-const findRouteGroup = async (group: string): Promise<IGroup | null> => {
-  const groupDao = getGroupDao();
-  const foundGroup = await groupDao.findByName(group);
-  if (foundGroup) return foundGroup;
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  return uuidRegex.test(group) ? groupDao.findById(group) : null;
 };
 
 export const getFilteredServerInfosForGroup = async (
@@ -6025,6 +7177,7 @@ async function filterToolsByGroup(
   serverName: string,
   tools: Tool[],
   serverConfig?: IGroupServerConfig,
+  options?: { skipPolicy?: boolean },
 ) {
   if (group) {
     const resolvedServerConfig = await getGroupServerConfig(group, serverName, serverConfig);
@@ -6042,8 +7195,11 @@ async function filterToolsByGroup(
   }
 
   const hostedAuth = RequestContextService.getInstance().getHostedAuthContext();
-  const policy = await getToolPolicy(getMcpRequestGroup() || group);
   const hostedFiltered = filterHostedTools(hostedAuth, serverName, tools, getNameSeparator());
+  if (options?.skipPolicy === true) {
+    return hostedFiltered;
+  }
+  const policy = await getToolPolicy(getMcpRequestGroup() || group);
   return typeof policy.filterToolsAsync === 'function'
     ? policy.filterToolsAsync(serverName, hostedFiltered)
     : policy.filterTools(serverName, hostedFiltered);

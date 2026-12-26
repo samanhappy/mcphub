@@ -1,0 +1,62 @@
+{
+  "name": "mcp-local-rag",
+  "display_name": "Local RAG",
+  "description": "\"primitive\" RAG-like web search model context protocol (MCP) server that runs locally using Google's MediaPipe Text Embedder and DuckDuckGo Search. ✨ no APIs required ✨.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nkapila6/mcp-local-rag"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "nkapila6"
+  },
+  "homepage": "https://github.com/nkapila6/mcp-local-rag",
+  "categories": [
+    "Knowledge Base"
+  ],
+  "tags": [
+    "RAG",
+    "Search"
+  ],
+  "installations": {
+    "uvx": {
+      "type": "uvx",
+      "command": "uvx",
+      "args": [
+        "--python=3.10",
+        "--from",
+        "git+https://github.com/nkapila6/mcp-local-rag",
+        "mcp-local-rag"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "rag_search",
+      "description": "\n    Search the web for a given query. Give back context to the LLM\n    with a RAG-like similarity sort.\n\n    Args:\n        query (str): The query to search for.\n        num_results (int): Number of results to return.\n        top_k (int): Use top \"k\" results for content.\n\n    Returns:\n        Dict of strings containing best search based on input query. Formatted in markdown.\n    ",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "num_results": {
+            "default": 10,
+            "title": "Num Results",
+            "type": "integer"
+          },
+          "top_k": {
+            "default": 5,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "rag_searchArguments",
+        "type": "object"
+      }
+    }
+  ]
+}

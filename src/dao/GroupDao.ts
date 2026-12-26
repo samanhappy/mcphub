@@ -1,3 +1,4 @@
+import { marketplacePluginName } from '../utils/marketplaceBase.js';
 import { assertSmartRoutingNameAvailable } from '../utils/smartRoutingPath.js';
 import { IGroup } from '../types/index.js';
 import { BaseDao } from './base/BaseDao.js';
@@ -241,6 +242,7 @@ export class GroupDaoImpl extends JsonFileBaseDao implements GroupDao {
     const updatedGroup = this.updateEntity(groups[index], allowedUpdates);
     if (updatedGroup.name !== oldName) {
       assertGroupNameAvailable(groups, id, updatedGroup.name);
+      updatedGroup.pluginName ??= marketplacePluginName({ name: oldName }) || undefined;
       moveGroupKeyScopes(
         settings.bearerKeys || [],
         oldName,

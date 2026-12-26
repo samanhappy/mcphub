@@ -43,5 +43,6 @@ docs/
 ├── development/         # Public developer documentation
 ├── configuration/       # Public deployment and configuration docs
 ├── features/            # Public feature documentation
-└── zh/                  # Chinese public documentation
+├── zh/                  # Chinese public documentation
+└── vi/                  # Vietnamese public documentation
 ```

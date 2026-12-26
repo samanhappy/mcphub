@@ -1,0 +1,121 @@
+---
+title: "Hệ thống"
+description: "Các endpoint hệ thống và tiện ích."
+---
+
+import { Card, Cards } from 'mintlify';
+
+<Card
+  title="GET /health"
+  href="#kiểm-tra-tình-trạng"
+>
+  Kiểm tra tình trạng của máy chủ MCPHub.
+</Card>
+
+<Card
+  title="GET /oauth/callback"
+  href="#oauth-callback"
+>
+  Endpoint callback OAuth cho các luồng xác thực.
+</Card>
+
+<Card
+  title="POST /api/mcpb/upload"
+  href="#tải-lên-tệp-mcpb"
+>
+  Tải lên một tệp bundle MCPB.
+</Card>
+
+<Card
+  title="GET /api/mcp-settings/export"
+  href="#xuất-cài-đặt-mcp"
+>
+  Xuất cài đặt MCP dưới dạng JSON.
+</Card>
+
+---
+
+### Kiểm tra tình trạng
+
+Kiểm tra tình trạng của máy chủ MCPHub.
+
+- **Endpoint**: `/health`
+- **Method**: `GET`
+- **Xác thực**: Không bắt buộc
+- **Response**:
+  ```json
+  {
+    "status": "healthy",
+    "message": "All enabled MCP servers are ready",
+    "servers": { "connected": 3, "disconnected": 0, "total": 3 },
+    "timestamp": "2024-11-12T01:30:00.000Z"
+  }
+  ```
+- `status` là `healthy` hoặc `degraded` (HTTP 200), hoặc `unhealthy` (HTTP 503); xem [Giám sát](/vi/features/monitoring#health-endpoint).
+
+**Request ví dụ:**
+
+```bash
+curl "http://localhost:3000/health"
+```
+
+---
+
+### OAuth Callback
+
+Endpoint callback OAuth để xử lý các luồng xác thực OAuth. Endpoint này được các nhà cung cấp OAuth tự động gọi sau khi người dùng ủy quyền.
+
+- **Endpoint**: `/oauth/callback`
+- **Method**: `GET`
+- **Xác thực**: Không bắt buộc (URL callback công khai)
+- **Query Parameters**: Thay đổi tùy theo nhà cung cấp OAuth (thường gồm `code`, `state`, v.v.)
+
+**Lưu ý**: Endpoint này được tích hợp OAuth của MCPHub sử dụng nội bộ và client không nên gọi trực tiếp.
+
+---
+
+### Tải lên tệp MCPB
+
+Tải lên một tệp MCPB (MCP Bundle) để nhập cấu hình máy chủ.
+
+- **Endpoint**: `/api/mcpb/upload`
+- **Method**: `POST`
+- **Xác thực**: Bắt buộc (chỉ quản trị viên)
+- **Content-Type**: `multipart/form-data`
+- **Body**:
+  - `mcpbFile` (file, bắt buộc): Tệp bundle MCPB cần tải lên.
+
+**Lưu ý bảo mật:**
+
+- **Chỉ quản trị viên**: mã của bundle được tải lên sẽ được giải nén vào đường dẫn xác định `data/uploads/mcpb/server-<name>` mà các cấu hình máy chủ stdio hiện có thực thi từ đó, nên các lượt tải lên không phải của quản trị viên bị từ chối với `403` trước khi body request được ghi tạm lên đĩa.
+- `manifest.json` phải có giá trị `name` an toàn, chỉ gồm chữ cái, chữ số, `.`, `_` và `-`.
+- Lượt tải lên bị từ chối nếu tên trong manifest chứa dấu phân tách đường dẫn, `..` hoặc các ký tự đường dẫn không an toàn khác.
+
+**Request ví dụ:**
+
+```bash
+curl -X POST "http://localhost:3000/api/mcpb/upload" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -F "mcpbFile=@bundle.mcpb"
+```
+
+---
+
+### Xuất cài đặt MCP
+
+Xuất cấu hình cài đặt MCP hiện tại dưới dạng tệp JSON.
+
+- **Endpoint**: `/api/mcp-settings/export`
+- **Method**: `GET`
+- **Xác thực**: Bắt buộc
+- **Response**: Trả về tệp cấu hình `mcp_settings.json`.
+
+**Request ví dụ:**
+
+```bash
+curl "http://localhost:3000/api/mcp-settings/export" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -o mcp_settings.json
+```
+
+**Lưu ý**: Endpoint này cho phép bạn tải xuống bản sao lưu cài đặt MCP, có thể dùng để khôi phục hoặc di chuyển cấu hình của bạn.

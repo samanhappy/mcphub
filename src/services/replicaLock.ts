@@ -189,7 +189,8 @@ const inSavepoint = async <T>(
  * take; this keeps same-key async work serialized within a single process
  * (e.g. a server's OAuth flows) in both modes.
  */
-const heldKeyedLocks = new AsyncLocalStorage<Set<string>>();
+// Nested scopes copy the map but share each holder's lifetime marker.
+const heldKeyedLocks = new AsyncLocalStorage<Map<string, { live: boolean }>>();
 const keyedQueues = new Map<string, Promise<unknown>>();
 
 export const withKeyedLock = async <T>(
@@ -205,7 +206,7 @@ export const withKeyedLock = async <T>(
     reentrant?: boolean;
   } = {},
 ): Promise<T> => {
-  if (reentrant && heldKeyedLocks.getStore()?.has(key)) return action();
+  if (reentrant && heldKeyedLocks.getStore()?.get(key)?.live) return action();
 
   const previous = keyedQueues.get(key) ?? Promise.resolve();
   let release!: () => void;
@@ -237,11 +238,13 @@ export const withKeyedLock = async <T>(
   }
 
   // A non-reentrant holder leaves no marker for the tasks it starts to inherit.
-  const held = reentrant ? new Set(heldKeyedLocks.getStore()).add(key) : undefined;
+  const owner = { live: true };
   try {
-    return held ? await heldKeyedLocks.run(held, action) : await action();
+    return reentrant
+      ? await heldKeyedLocks.run(new Map(heldKeyedLocks.getStore()).set(key, owner), action)
+      : await action();
   } finally {
-    held?.delete(key);
+    owner.live = false;
     release();
     if (keyedQueues.get(key) === next) keyedQueues.delete(key);
   }

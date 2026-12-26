@@ -107,6 +107,8 @@ const IPV4_BLOCKED_RANGES: Array<[number, number]> = [
   [0xc0000000, 0xc00000ff], // 192.0.0.0/24 IETF protocol assignments
   [0xc0a80000, 0xc0a8ffff], // 192.168.0.0/16 RFC1918
   [0xc6120000, 0xc613ffff], // 198.18.0.0/15 benchmarking
+  [0xe0000000, 0xefffffff], // 224.0.0.0/4 multicast
+  [0xf0000000, 0xffffffff], // 240.0.0.0/4 reserved / broadcast
 ];
 
 function ipv4ToInt(ip: string): number {
@@ -279,6 +281,19 @@ export type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Respo
 // fetch auto-follow to an attacker-chosen internal address. Validates the
 // resolved Location (absolute or relative) on every hop and caps the chain
 // at maxHops to avoid redirect loops.
+const CROSS_ORIGIN_SENSITIVE_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+
+function stripSensitiveRedirectHeaders(init?: RequestInit): RequestInit | undefined {
+  if (!init?.headers) {
+    return init;
+  }
+  const sanitized = new Headers(init.headers);
+  for (const name of CROSS_ORIGIN_SENSITIVE_HEADERS) {
+    sanitized.delete(name);
+  }
+  return { ...init, headers: sanitized };
+}
+
 export function createRedirectValidatingFetch(
   baseFetch: FetchLike,
   allowInternal: boolean,
@@ -296,10 +311,11 @@ export function createRedirectValidatingFetch(
         : new Agent({ connect: { lookup: createSafeLookup(lookup, allowedCidrs, serverId) } });
   const guardedFetch: FetchLike = async (url, init) => {
     let currentUrl = typeof url === 'string' ? url : url.toString();
+    let currentInit = init;
     let hops = 0;
     currentUrl = await assertSafeUrl(currentUrl, { allowInternal, lookup, allowedCidrs, serverId });
     let response = await baseFetch(currentUrl, {
-      ...init,
+      ...currentInit,
       ...(dispatcher ? { dispatcher } : {}),
       redirect: 'manual',
     });
@@ -313,16 +329,25 @@ export function createRedirectValidatingFetch(
       if (!location) {
         return response;
       }
-      const resolvedUrl = new URL(location, currentUrl).toString();
-      currentUrl = await assertSafeUrl(resolvedUrl, {
+      let resolvedUrl: string;
+      try {
+        resolvedUrl = new URL(location, currentUrl).toString();
+      } catch {
+        throw new UnsafeUrlError(`Invalid redirect Location: ${location}`);
+      }
+      const nextUrl = await assertSafeUrl(resolvedUrl, {
         allowInternal,
         lookup,
         allowedCidrs,
         serverId,
       });
+      if (new URL(nextUrl).origin !== new URL(currentUrl).origin) {
+        currentInit = stripSensitiveRedirectHeaders(currentInit);
+      }
+      currentUrl = nextUrl;
       hops++;
       response = await baseFetch(currentUrl, {
-        ...init,
+        ...currentInit,
         ...(dispatcher ? { dispatcher } : {}),
         redirect: 'manual',
       });

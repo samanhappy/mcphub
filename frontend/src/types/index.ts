@@ -12,12 +12,18 @@ export interface MarketServerAuthor {
   name: string;
 }
 
-export interface MarketServerInstallation {
-  type: string;
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
+export type MarketServerInstallation =
+  | {
+      type: 'http';
+      url: string;
+      headers?: Record<string, string>;
+    }
+  | {
+      type: 'stdio' | 'npm' | 'uvx' | 'docker' | 'cli' | 'python' | 'custom';
+      command: string;
+      args: string[];
+      env?: Record<string, string>;
+    };
 
 export interface MarketServerArgument {
   description: string;
@@ -87,27 +93,6 @@ export interface ChangelogUpdateInfo {
   source: 'mcphub-web' | 'npm-fallback' | 'disabled';
 }
 
-// Cloud Server types (for MCPRouter API)
-export interface CloudServer {
-  created_at: string;
-  updated_at: string;
-  name: string;
-  author_name: string;
-  title: string;
-  description: string;
-  content: string;
-  server_key: string;
-  config_name: string;
-  server_url: string;
-  tools?: CloudServerTool[];
-}
-
-export interface CloudServerTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, any>;
-}
-
 // Hub-wide file staging settings (#1056)
 /**
  * Mirrors `FileStagingSettings` in `src/types/index.ts`. Kept as a local copy
@@ -141,6 +126,7 @@ export interface Tool {
   description: string;
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
+  tags?: string[];
   hiddenParams?: string[];
   disableResultCompression?: boolean;
   fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] };
@@ -225,6 +211,7 @@ export interface CredentialSlot {
   allowed?: string[];
   name: string;
   label?: string;
+  prefix?: string;
 }
 
 export interface MyCredentialBinding {
@@ -240,7 +227,7 @@ export interface MyCredentialBinding {
 export interface ServerConfig {
   id?: string;
   credentialTemplate?: CredentialSlot[];
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi';
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
   description?: string;
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -261,6 +248,7 @@ export interface ServerConfig {
   visibility?: 'private' | 'group' | 'public';
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms)
@@ -269,7 +257,7 @@ export interface ServerConfig {
   // and shut it down automatically after a period of inactivity (stdio only).
   startOnDemand?: boolean;
   idleTimeoutMs?: number; // Milliseconds of inactivity before shutting down (default: 300_000)
-  tools?: Record<string, { enabled: boolean; description?: string; hiddenParams?: string[]; fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] } }>; // Tool-specific configurations with enable/disable state and custom descriptions
+  tools?: Record<string, { enabled: boolean; description?: string; tags?: string[]; hiddenParams?: string[]; fileStaging?: { enabled: boolean; inputParams?: string[]; outputParams?: string[] } }>; // Tool-specific configurations with enable/disable state and custom descriptions
   staging?: { shared?: boolean; adapter?: 'ssh' }; // File staging trust (#1056)
   prompts?: Record<string, { enabled: boolean; description?: string }>; // Prompt-specific configurations with enable/disable state and custom descriptions
   resources?: Record<string, { enabled: boolean; description?: string }>; // Resource-specific configurations with enable/disable state and custom descriptions
@@ -283,6 +271,7 @@ export interface ServerConfig {
   proxy?: ProxychainsConfig;
   // OAuth authentication for upstream MCP servers
   oauth?: {
+    enabled?: boolean; // Set false to disable OAuth discovery and send only configured headers
     identityMode?: 'shared' | 'personal';
     allowInsecureTokenEndpoint?: boolean; // Admin-only HTTP token endpoint exception
     clientId?: string; // OAuth client ID
@@ -350,6 +339,24 @@ export interface ServerConfig {
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to upstream OpenAPI endpoints
     cookieSession?: boolean; // Opt-in: capture upstream Set-Cookie and replay on later calls, isolated per downstream MCP session
   };
+  // GraphQL specific configuration (#1657). Only predefined query operations
+  // are exposed; mutations and subscriptions are rejected.
+  graphql?: {
+    schema?: string; // Inline GraphQL schema document (SDL)
+    schemaPath?: string; // Schema document path, resolved inside `root`
+    root?: string; // Directory boundary for `schemaPath` and operation paths
+    operations?: GraphQLOperationConfig[];
+    security?: OpenAPISecurityConfig;
+    passthroughHeaders?: string[];
+  };
+}
+
+// One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
+// `document` (inline) or `path` (file inside `graphql.root`) must be set.
+export interface GraphQLOperationConfig {
+  document?: string;
+  path?: string;
+  description?: string; // Tool description override; the operation name stays the tool name
 }
 
 // OpenAPI Security Configuration
@@ -399,6 +406,9 @@ export interface Server {
   tools?: Tool[];
   prompts?: Prompt[];
   resources?: Resource[];
+  capabilitySummary?: { skills?: boolean; events?: boolean; apps?: boolean };
+  upstreamSkills?: { uri: string; name: string; description?: string }[];
+  upstreamEvents?: { name: string; description?: string; delivery: string[] }[];
   config?: ServerConfig;
   enabled?: boolean;
   // Resolved npx/uvx package version + registry update hint for stdio servers
@@ -436,6 +446,7 @@ export interface Group {
   name: string;
   description?: string;
   instructions?: string;
+  pluginName?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: string[] | IGroupServerConfig[]; // Supports both old and new format
 }
@@ -454,6 +465,7 @@ export interface EnvVar {
 
 // Form data types
 export interface ServerFormData {
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy';
   credentialTemplate?: CredentialSlot[];
   name: string;
@@ -465,7 +477,7 @@ export interface ServerFormData {
   command: string;
   arguments: string;
   args?: string[]; // Added explicit args field
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi'; // Added type field with openapi support
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Added type field with openapi support
   env: EnvVar[];
   headers: EnvVar[];
   passthroughHeaders?: string;
@@ -498,6 +510,7 @@ export interface ServerFormData {
   startOnDemand?: boolean;
   idleTimeoutMs?: number;
   oauth?: {
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     clientId?: string;
     allowInsecureTokenEndpoint?: boolean;
@@ -544,6 +557,7 @@ export interface ServerFormData {
     oauth2ClientId?: string;
     oauth2ClientSecret?: string;
     oauth2Token?: string;
+    oauth2ExpiresAt?: number;
     // OpenID Connect fields
     openIdConnectUrl?: string;
     openIdConnectClientId?: string;
@@ -563,6 +577,36 @@ export interface ServerFormData {
     // Passthrough headers
     passthroughHeaders?: string; // Comma-separated list of header names
     cookieSession?: boolean; // Opt-in dynamic cookie session handling
+  };
+  // GraphQL specific fields (#1657)
+  graphql?: {
+    endpoint?: string; // GraphQL endpoint URL
+    schemaInputMode?: 'inline' | 'path';
+    schema?: string; // Inline SDL
+    schemaPath?: string;
+    root?: string;
+    // One entry per predefined operation. `inputMode` selects which of
+    // document/path is sent, so the form can never produce both.
+    operations?: Array<{
+      inputMode?: 'inline' | 'path';
+      document?: string;
+      path?: string;
+      description?: string;
+    }>;
+    securityType?: 'none' | 'apiKey' | 'http' | 'oauth2' | 'openIdConnect';
+    apiKeyName?: string;
+    apiKeyIn?: 'header' | 'query' | 'cookie';
+    apiKeyValue?: string;
+    httpScheme?: 'basic' | 'bearer' | 'digest';
+    httpCredentials?: string;
+    oauth2TokenUrl?: string;
+    oauth2ClientId?: string;
+    oauth2ClientSecret?: string;
+    oauth2Token?: string;
+    oauth2ExpiresAt?: number;
+    openIdConnectUrl?: string;
+    openIdConnectToken?: string;
+    passthroughHeaders?: string; // Comma-separated list of header names
   };
 }
 
@@ -584,6 +628,22 @@ export interface ApiResponse<T = any> {
   message?: string;
   data?: T;
   errors?: string[];
+}
+
+export interface UserGroupSummary {
+  id: string;
+  name: string;
+  description?: string;
+  memberCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UserGroupMemberSummary {
+  username: string;
+  email?: string | null;
+  disabled?: boolean;
+  sources: string[];
 }
 
 // Bearer authentication key configuration (frontend view model)
@@ -894,6 +954,7 @@ export interface TemplateServerConfig {
   headers?: Record<string, string>;
   passthroughHeaders?: string[];
   enabled?: boolean;
+  proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
   enableKeepAlive?: boolean;
   keepAliveInterval?: number;
@@ -903,6 +964,7 @@ export interface TemplateServerConfig {
   options?: ServerConfig['options'];
   proxy?: ProxychainsConfig;
   oauth?: {
+    enabled?: boolean;
     identityMode?: 'shared' | 'personal';
     clientId?: string;
     allowInsecureTokenEndpoint?: boolean;
@@ -943,6 +1005,14 @@ export interface TemplateServerConfig {
     version?: string;
     security?: OpenAPISecurityConfig;
     specSecurity?: OpenAPISecurityConfig; // Spec-download credential (#1079)
+    passthroughHeaders?: string[];
+  };
+  graphql?: {
+    schema?: string;
+    schemaPath?: string;
+    root?: string;
+    operations?: GraphQLOperationConfig[];
+    security?: OpenAPISecurityConfig;
     passthroughHeaders?: string[];
   };
 }
@@ -1027,6 +1097,14 @@ export interface OpenApiToolStats {
   declaredSecurity?: OpenAPIDeclaredSecurity;
 }
 
+// Pre-save GraphQL import preview (#1657)
+export interface GraphQLToolStats {
+  toolCount: number;
+  definitionsBytes: number;
+  estimatedTokens: number;
+  warnings: string[];
+}
+
 export interface Passkey {
   id: string;
   name: string;
@@ -1048,7 +1126,14 @@ export interface OAuthApproval {
 }
 
 // Configuration & access audit trail types (#1530)
-export type AuditActorVia = 'jwt' | 'bearer' | 'sso' | 'forward-auth' | 'skip-auth';
+export type AuditActorVia =
+  | 'jwt'
+  | 'bearer'
+  | 'sso'
+  | 'forward-auth'
+  | 'skip-auth'
+  | 'password'
+  | 'oauth';
 
 export type AuditTargetType =
   | 'server'
@@ -1056,9 +1141,10 @@ export type AuditTargetType =
   | 'bearer_key'
   | 'user'
   | 'system_config'
-  | 'template';
+  | 'template'
+  | 'skill';
 
-export type AuditOutcome = 'success' | 'denied' | 'error';
+export type AuditOutcome = 'success' | 'failure';
 
 export type AuditDetailValue = string | number | boolean | string[];
 

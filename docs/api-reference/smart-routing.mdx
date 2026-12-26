@@ -19,7 +19,7 @@ Smart Routing is MCPHub's intelligent tool discovery system that uses vector sem
 
 1.  **Tool Indexing**: All MCP tools are automatically converted to vector embeddings and stored in PostgreSQL with pgvector.
 2.  **Semantic Search**: User queries are converted to vectors and matched against tool embeddings using cosine similarity.
-3.  **Intelligent Filtering**: Dynamic thresholds ensure relevant results without noise.
+3.  **Intelligent Filtering**: Dynamic thresholds, permission scopes, and optional `tags` / `servers` metadata filters ensure relevant results without cross-domain noise.
 4.  **Precise Execution**: Found tools can be directly executed with proper parameter validation.
 
 ### Setup Requirements

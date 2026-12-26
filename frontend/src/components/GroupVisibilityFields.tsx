@@ -1,4 +1,5 @@
 import UserGroupSelection from './UserGroupSelection';
+import { Select } from '@/components/ui/Select';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Group } from '@/types';
@@ -87,23 +88,22 @@ export default function GroupVisibilityFields({
           >
             {t('server.visibility')}
           </label>
-          <select
+          <Select
             id="group-visibility"
-            className="hub-input"
+            className="w-full"
             value={value.visibility || ''}
-            onChange={(event) =>
-              onChange({ visibility: event.target.value as Group['visibility'] })
+            onChange={(nextValue) =>
+              onChange({ visibility: nextValue as Group['visibility'] })
             }
-          >
-            {!value.visibility && (
-              <option value="" disabled>
-                {t('groups.legacyVisibility')}
-              </option>
-            )}
-            <option value="private">{t('server.visibilityPrivate')}</option>
-            <option value="group">{t('server.visibilityGroup')}</option>
-            <option value="public">{t('server.visibilityPublic')}</option>
-          </select>
+            options={[
+              ...(!value.visibility
+                ? [{ value: '', label: t('groups.legacyVisibility'), disabled: true }]
+                : []),
+              { value: 'private', label: t('server.visibilityPrivate') },
+              { value: 'group', label: t('server.visibilityGroup') },
+              { value: 'public', label: t('server.visibilityPublic') },
+            ]}
+          />
           <p className="text-xs text-[var(--hub-ink-3)] mt-1">{t('groups.visibilityDescription')}</p>
           {!value.visibility && (
             <p className="text-sm text-amber-600">{t('groups.legacyVisibilityHint')}</p>

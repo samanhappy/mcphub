@@ -1,0 +1,310 @@
+---
+title: 'Cài đặt chung'
+description: 'Mintlify cho phép bạn kiểm soát hoàn toàn giao diện tài liệu thông qua tệp docs.json'
+icon: 'gear'
+---
+
+Mọi trang Mintlify đều cần một tệp `docs.json` chứa các cài đặt cấu hình cốt lõi. Xem thêm về các [thuộc tính](#thuộc-tính) bên dưới.
+
+## Thuộc tính
+
+<ResponseField name="name" type="string" required>
+Tên dự án của bạn. Dùng làm tiêu đề chung.
+
+Ví dụ: `mintlify`
+
+</ResponseField>
+
+<ResponseField name="navigation" type="Navigation[]" required>
+  Mảng các nhóm cùng toàn bộ trang thuộc nhóm đó
+  <Expandable title="Navigation">
+    <ResponseField name="group" type="string">
+    Tên của nhóm.
+
+    Ví dụ: `Settings`
+
+    </ResponseField>
+    <ResponseField name="pages" type="string[]">
+    Đường dẫn tương đối tới các tệp markdown sẽ dùng làm trang.
+
+    Ví dụ: `["customization", "page"]`
+
+    </ResponseField>
+
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="logo" type="string or object">
+  Đường dẫn tới ảnh logo, hoặc đối tượng chứa đường dẫn tới ảnh logo cho chế độ "light" và "dark"
+  <Expandable title="Logo">
+    <ResponseField name="light" type="string">
+      Đường dẫn tới logo ở chế độ sáng (light)
+    </ResponseField>
+    <ResponseField name="dark" type="string">
+      Đường dẫn tới logo ở chế độ tối (dark)
+    </ResponseField>
+    <ResponseField name="href" type="string" default="/">
+      Nơi liên kết tới khi nhấp vào logo
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="favicon" type="string">
+  Đường dẫn tới ảnh favicon
+</ResponseField>
+
+<ResponseField name="colors" type="Colors">
+  Mã màu hex cho giao diện chung
+  <Expandable title="Colors">
+    <ResponseField name="primary" type="string" required>
+      Màu chính. Thường dùng cho nội dung được làm nổi bật, tiêu đề mục và các điểm nhấn ở chế độ sáng
+    </ResponseField>
+    <ResponseField name="light" type="string">
+      Màu chính cho chế độ tối. Thường dùng cho nội dung được làm nổi bật, tiêu đề mục và các điểm nhấn ở chế độ tối
+    </ResponseField>
+    <ResponseField name="dark" type="string">
+      Màu chính cho các nút quan trọng
+    </ResponseField>
+    <ResponseField name="background" type="object">
+      Màu nền ở cả chế độ sáng và tối
+      <Expandable title="Object">
+        <ResponseField name="light" type="string" required>
+          Mã màu hex của nền ở chế độ sáng
+        </ResponseField>
+        <ResponseField name="dark" type="string" required>
+          Mã màu hex của nền ở chế độ tối
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topbarLinks" type="TopbarLink[]">
+  Mảng các `name` và `url` của những liên kết bạn muốn đưa vào thanh trên cùng
+  <Expandable title="TopbarLink">
+    <ResponseField name="name" type="string">
+    Tên của nút.
+
+    Ví dụ: `Contact us`
+    </ResponseField>
+    <ResponseField name="url" type="string">
+    URL mở ra khi nhấp vào nút. Ví dụ: `https://mintlify.com/docs`
+    </ResponseField>
+
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topbarCtaButton" type="Call to Action">
+  <Expandable title="Topbar Call to Action">
+    <ResponseField name="type" type={'"link" or "github"'} default="link">
+    `link` hiển thị một nút. `github` hiển thị thông tin repo tại URL được cung cấp, bao gồm số sao GitHub.
+    </ResponseField>
+    <ResponseField name="url" type="string">
+    Nếu là `link`: nơi nút liên kết tới.
+    
+    Nếu là `github`: liên kết tới repository để tải thông tin GitHub.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+    Văn bản bên trong nút. Chỉ bắt buộc khi `type` là `link`.
+    </ResponseField>
+
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="versions" type="string[]">
+  Mảng tên các phiên bản. Chỉ dùng khi bạn muốn hiển thị nhiều phiên bản tài liệu bằng danh sách thả xuống trên thanh điều hướng.
+</ResponseField>
+
+<ResponseField name="anchors" type="Anchor[]">
+  Mảng các anchor, gồm `icon`, `color` và `url`.
+  <Expandable title="Anchor">
+    <ResponseField name="icon" type="string">
+    Biểu tượng [Font Awesome](https://fontawesome.com/search?q=heart) dùng cho anchor.
+
+    Ví dụ: `comments`
+    </ResponseField>
+    <ResponseField name="name" type="string">
+    Tên nhãn của anchor.
+
+    Ví dụ: `Community`
+    </ResponseField>
+    <ResponseField name="url" type="string">
+      Phần đầu của URL xác định những trang nào thuộc anchor. Thông thường đây là tên thư mục chứa các trang của bạn.
+    </ResponseField>
+    <ResponseField name="color" type="string">
+      Màu hex của nền biểu tượng anchor. Cũng có thể là dải màu chuyển (gradient) nếu bạn truyền một đối tượng có các thuộc tính `from` và `to`, mỗi thuộc tính là một màu hex.
+    </ResponseField>
+    <ResponseField name="version" type="string">
+      Dùng khi bạn muốn ẩn anchor cho đến khi chọn đúng phiên bản tài liệu.
+    </ResponseField>
+    <ResponseField name="isDefaultHidden" type="boolean" default="false">
+      Truyền `true` nếu bạn muốn ẩn anchor cho đến khi liên kết trực tiếp ai đó tới tài liệu bên trong nó.
+    </ResponseField>
+    <ResponseField name="iconType" default="duotone" type="string">
+      Một trong các giá trị: "brands", "duotone", "light", "sharp-solid", "solid" hoặc "thin"
+    </ResponseField>
+
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="topAnchor" type="Object">
+  Ghi đè cấu hình mặc định của anchor trên cùng.
+  <Expandable title="Object">
+    <ResponseField name="name" default="Documentation" type="string">
+      Tên của anchor trên cùng
+    </ResponseField>
+    <ResponseField name="icon" default="book-open" type="string">
+      Biểu tượng Font Awesome.
+    </ResponseField>
+    <ResponseField name="iconType" default="duotone" type="string">
+      Một trong các giá trị: "brands", "duotone", "light", "sharp-solid", "solid" hoặc "thin"
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="tabs" type="Tabs[]">
+  Mảng các tab điều hướng.
+  <Expandable title="Tabs">
+    <ResponseField name="name" type="string">
+      Tên nhãn của tab.
+    </ResponseField>
+    <ResponseField name="url" type="string">
+      Phần đầu của URL xác định những trang nào thuộc tab. Thông thường đây là tên thư mục chứa các trang của bạn.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="api" type="API">
+  Cấu hình cho các cài đặt API. Xem thêm về các trang API tại [API Components](/api-playground/demo).
+  <Expandable title="API">
+    <ResponseField name="baseUrl" type="string">
+      URL gốc cho mọi API endpoint. Nếu `baseUrl` là một mảng, người dùng sẽ có nhiều URL gốc để chuyển đổi.
+    </ResponseField>
+
+    <ResponseField name="auth" type="Auth">
+      <Expandable title="Auth">
+        <ResponseField name="method" type='"bearer" | "basic" | "key"'>
+          Chiến lược xác thực dùng cho mọi API endpoint.
+        </ResponseField>
+        <ResponseField name="name" type="string">
+        Tên tham số xác thực dùng trong API playground.
+
+        Nếu method là `basic`, định dạng phải là `[usernameName]:[passwordName]`
+        </ResponseField>
+        <ResponseField name="inputPrefix" type="string">
+        Giá trị mặc định dùng làm tiền tố cho ô nhập xác thực.
+
+        Ví dụ: nếu `inputPrefix` là `AuthKey`, giá trị nhập mặc định của ô xác thực sẽ bắt đầu bằng `AuthKey`.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="playground" type="Playground">
+      Cấu hình cho API playground
+
+      <Expandable title="Playground">
+        <ResponseField name="mode" default="show" type='"show" | "simple" | "hide"'>
+          Playground được hiển thị, bị ẩn, hoặc chỉ hiển thị endpoint mà không có thêm tương tác của người dùng (`simple`)
+
+          Xem thêm tại [hướng dẫn playground](/api-playground/demo)
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+
+    <ResponseField name="maintainOrder" type="boolean">
+      Bật cờ này để đảm bảo thứ tự các khóa trong trang OpenAPI khớp với thứ tự khóa được định nghĩa trong tệp OpenAPI.
+
+      <Warning>Hành vi này sắp được bật mặc định, khi đó trường này sẽ bị loại bỏ.</Warning>
+    </ResponseField>
+
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="openapi" type="string | string[]">
+  Một chuỗi hoặc mảng chuỗi chứa URL hoặc đường dẫn tương đối trỏ tới tệp OpenAPI của bạn.
+  
+  Ví dụ:
+  <CodeGroup>
+    ```json Absolute
+    "openapi": "https://example.com/openapi.json"
+    ```
+    ```json Relative
+    "openapi": "/openapi.json"
+    ```
+    ```json Multiple
+    "openapi": ["https://example.com/openapi1.json", "/openapi2.json", "/openapi3.json"]
+    ```
+  </CodeGroup>
+
+</ResponseField>
+
+<ResponseField name="footerSocials" type="FooterSocials">
+  Một đối tượng chứa các tài khoản mạng xã hội, trong đó cặp key:property biểu diễn nền tảng mạng xã hội và URL tài khoản.
+  
+  Ví dụ: 
+  ```json
+  {
+    "x": "https://x.com/mintlify",
+    "website": "https://mintlify.com"
+  }
+  ```
+  <Expandable title="FooterSocials">
+    <ResponseField name="[key]" type="string">
+    Một trong các giá trị sau: `website`, `facebook`, `x`, `discord`, `slack`, `github`, `linkedin`, `instagram`, `hacker-news`
+    
+    Ví dụ: `x`
+    </ResponseField>
+    <ResponseField name="property" type="string">
+    URL tới nền tảng mạng xã hội.
+    
+    Ví dụ: `https://x.com/mintlify`
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="feedback" type="Feedback">
+  Cấu hình để bật các nút phản hồi
+
+  <Expandable title="Feedback">
+    <ResponseField name="suggestEdit" type="boolean" default="false">
+    Bật nút cho phép người dùng đề xuất chỉnh sửa qua pull request
+    </ResponseField>
+    <ResponseField name="raiseIssue" type="boolean" default="false">
+    Bật nút cho phép người dùng báo vấn đề về tài liệu
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="modeToggle" type="ModeToggle">
+  Tùy chỉnh nút chuyển chế độ tối.
+  <Expandable title="ModeToggle">
+    <ResponseField name="default" type={'"light" or "dark"'}>
+      Đặt giá trị này nếu bạn luôn muốn hiển thị chế độ sáng hoặc tối cho người dùng mới. Khi không đặt, mặc định sẽ theo chế độ của hệ điều hành người dùng.
+    </ResponseField>
+    <ResponseField name="isHidden" type="boolean" default="false">
+      Đặt thành true để ẩn nút chuyển chế độ sáng/tối. Bạn có thể kết hợp `isHidden` với `default` để buộc tài liệu chỉ dùng chế độ sáng hoặc tối. Ví dụ:
+      
+      <CodeGroup>
+      ```json Only Dark Mode
+      "modeToggle": {
+        "default": "dark",
+        "isHidden": true
+      }
+      ```
+
+      ```json Only Light Mode
+      "modeToggle": {
+        "default": "light",
+        "isHidden": true
+      }
+      ```
+      </CodeGroup>
+
+    </ResponseField>
+
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="backgroundImage" type="string">
+  Ảnh nền hiển thị phía sau mọi trang. Xem ví dụ tại [Infisical](https://infisical.com/docs) và [FRPC](https://frpc.io).
+</ResponseField>

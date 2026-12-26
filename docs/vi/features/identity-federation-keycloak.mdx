@@ -1,0 +1,120 @@
+---
+title: 'Cấu hình identity federation với Keycloak'
+description: 'Thiết lập token exchange chiều đi ra, khám phá công cụ và xác minh các lệnh gọi được ủy quyền.'
+---
+
+Hướng dẫn này dùng Keycloak 26.2.5. Hãy chuẩn bị quyền quản trị MCPHub Enterprise, một người dùng kiểm thử trong identity provider và một máy chủ MCP Streamable HTTP được bảo vệ có xác minh JWT. Dùng các địa chỉ HTTPS mà backend MCPHub truy cập được.
+
+## 1. Xác định ba ứng dụng
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant I as Keycloak
+    participant H as MCPHub
+    participant T as protected-tools
+    A->>I: Token A + audience=mcphub
+    I-->>A: Token B (aud=mcphub)
+    A->>H: MCP request + Bearer B
+    H->>I: Token B + audience=protected-tools
+    I-->>H: Token C (aud=protected-tools)
+    H->>T: MCP request + Bearer C
+    T-->>H: tools/list or tools/call result
+```
+
+## 2. Thiết lập Keycloak
+
+![Console lab Keycloak với Client authentication và Standard Token Exchange đã bật](/images/identity-federation/en/keycloak-token-exchange.png)
+
+1. Tạo realm `mcphub-test`. Tại **Clients**, tạo các client OpenID Connect `agent`, `mcphub` và `protected-tools`.
+2. Tại **Capability config** của cả `agent` và `mcphub`, bật **Client authentication** và **Standard token exchange**. Lấy hai secret riêng biệt từ **Credentials**.
+3. Tại **Client scopes**, cấu hình các scope bên dưới. Trên mỗi audience mapper, đặt **Included Client Audience** và **Add to access token**. Bật **Include in token scope** trên hai scope nghiệp vụ và tắt trên `identity-claims`. Gán cả hai scope nghiệp vụ ở dạng Optional cho `agent` và `mcphub`. Gán `identity-claims` ở dạng Default cho cả hai client.
+4. Tại dedicated scope của từng client thực hiện exchange, tắt **Full scope allowed**.
+5. Tại **Clients → Client scopes** của cả hai client, xóa các gán Default được kế thừa có thêm chuỗi scope hoặc audience. Một realm mới mặc định gán `profile` và `email`. Hãy xóa các gán đó khỏi client cùng mọi default khác có thêm chuỗi scope hoặc audience, để `identity-claims` là scope Default dùng chung duy nhất trong ví dụ này. Giữ `mcp:invoke` và `tools:read` ở dạng Optional.
+
+| Client Scope | Mapper |
+| --- | --- |
+| `identity-claims` | Subject (`oidc-sub-mapper`) + Username (`preferred_username`) |
+| `mcp:invoke` | Audience → `mcphub` |
+| `tools:read` | Audience → `protected-tools` |
+
+Lấy access token ban đầu của người dùng (Token A) thông qua ứng dụng Agent. Với đăng nhập bằng authorization code, hãy bật grant đó trên ứng dụng Agent và đăng ký chính xác callback URL của Agent.
+
+## 3. Cấu hình MCPHub
+
+Đọc discovery và dùng các endpoint được trả về. Thay hostname ví dụ bằng hostname của bản triển khai của bạn.
+
+```bash
+curl -fsS 'https://keycloak.example.com/realms/mcphub-test/.well-known/openid-configuration' |
+  jq '{issuer, jwks_uri, token_endpoint}'
+```
+
+Đưa client secret của MCPHub vào môi trường của tiến trình hoặc container MCPHub, rồi khởi động lại dịch vụ.
+
+```bash
+export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
+export MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET='<MCPHub client secret>'
+```
+
+Bật [Forward Auth (JWKS)](/vi/features/authentication). Dùng issuer và JWKS URI đã phát hiện, audience `mcphub`, username claim `preferred_username` và thuật toán ký `RS256`. Hành vi tự động tạo mặc định có thể cấp một danh tính kiểm thử mới ở request đầu tiên.
+
+Mở **Hệ thống → Identity Federation → Identity Providers** và thêm một provider theo bảng bên dưới. Lưu rồi chạy chẩn đoán để kiểm tra việc phân giải secret, sự khớp của Forward Auth và discovery.
+
+| Trường | Giá trị |
+| --- | --- |
+| Protocol | `keycloak_rfc8693` |
+| Issuer / JWKS URI / Token Endpoint | Các giá trị do discovery trả về |
+| MCPHub Client ID / MCPHub Audience | `mcphub` |
+| Client Auth Method | `client_secret_post` |
+| Secret Ref | `env:MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET` |
+| Allowed Callers (`azp`) | `agent` |
+| Inbound Scopes | `mcp:invoke tools:read` |
+
+Thêm máy chủ Streamable HTTP của bạn tại **Máy chủ**, ví dụ `protected` tại `https://tools.example.com/mcp`. Cấp cho người dùng kiểm thử quyền truy cập máy chủ và các công cụ của nó. Tại **Enrolled MCP Servers**, chọn provider vừa tạo và đăng ký máy chủ theo ID ổn định. Ghim chính xác URL máy chủ, đặt Target Audience là `protected-tools` và Target Scopes là `tools:read`, và bật khớp scope chính xác (exact scope matching).
+
+## 4. Lấy Token B và gọi một công cụ
+
+Đặt TOKEN_ENDPOINT từ discovery và cung cấp secret của Agent cùng access token của người dùng trong shell dưới dạng AGENT_CLIENT_SECRET và TOKEN_A.
+
+```bash
+TOKEN_B=$(
+  curl -fsS "$TOKEN_ENDPOINT" \
+    --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+    --data-urlencode 'client_id=agent' \
+    --data-urlencode "client_secret=$AGENT_CLIENT_SECRET" \
+    --data-urlencode "subject_token=$TOKEN_A" \
+    --data-urlencode 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \
+    --data-urlencode 'audience=mcphub' \
+    --data-urlencode 'scope=mcp:invoke tools:read' |
+    jq -er '.access_token'
+)
+```
+
+Trong một MCP client, kết nối tới máy chủ đã đăng ký thông qua MCPHub, ví dụ `https://hub.example.com/mcp`, và đặt `Authorization: Bearer <Token B>`. Chạy `tools/list`, sau đó `tools/call` trên một công cụ trong danh sách. Dùng người dùng thứ hai có quyền khác để xác minh rằng danh mục và quyền truy cập công cụ đi theo danh tính người gọi. Lặp lại với token sai audience và kỳ vọng bị từ chối.
+
+Máy chủ downstream xác minh chữ ký, issuer, thời hạn, audience `protected-tools` và scope `tools:read` của Token C, rồi áp dụng chính sách phân quyền của nó cho người dùng. Hãy kiểm tra B và C có cùng `sub` và claim `scope` của C chỉ chứa `tools:read`. Kiểm tra các claim ngay trên máy và không để token gốc xuất hiện trong nhật ký hay ảnh chụp màn hình.
+
+| Claim | Token B (đi vào MCPHub) | Token C (đi ra tới máy chủ) |
+| --- | --- | --- |
+| `aud` | `mcphub` | `protected-tools` |
+| `azp` | `agent` | `mcphub` |
+| `scope` | `mcp:invoke tools:read` | `tools:read` |
+
+## 5. Tái hiện môi trường lab và khắc phục sự cố
+
+Lần chạy với container IdP thật đã vượt qua 6 bài kiểm tra và bỏ qua 1 bài kiểm tra chỉ dùng fixture.
+
+Khi có quyền truy cập mã nguồn MCPHub Enterprise và đã cài các dependency của nó, hãy chạy script bên dưới. Script khởi động một image Docker Keycloak đã ghim phiên bản, tạo sẵn các ứng dụng và hai người dùng, xác minh discovery và các lệnh gọi công cụ, rồi xóa thông tin xác thực tạm và container khi thoát. Môi trường lab dùng identity provider chỉ lắng nghe trên loopback.
+
+Script dùng thông tin xác thực kiểm thử dùng một lần để lấy Token A và xác minh cả các exchange thực lẫn các request MCP. Hãy kiểm tra luồng authorization code trên trình duyệt bằng cấu hình callback riêng của Agent.
+
+```bash
+bash scripts/ee/verify-keycloak-federation.sh
+```
+
+- **Discovery thất bại**. Kiểm tra kết nối HTTPS từ MCPHub và so sánh issuer đã phát hiện với `iss` được ký.
+- **Forward Auth từ chối lệnh gọi**. Kiểm tra audience duy nhất của B, `sub`, `preferred_username`, chữ ký và thời hạn.
+- **Discovery thành công nhưng lệnh gọi công cụ thất bại**. Kiểm tra `azp` và scope của B, URL máy chủ đã ghim và lý do lỗi có cấu trúc của gateway.
+- **Keycloak từ chối audience hoặc scope**. Kiểm tra Standard Token Exchange và các audience mapper tùy chọn. B phải giữ `tools:read` cho chặng thứ hai.
+
+[Quay lại identity federation](/vi/features/identity-federation) · [Tài liệu Keycloak](https://www.keycloak.org/securing-apps/token-exchange)

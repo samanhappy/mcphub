@@ -13,9 +13,45 @@ const parseAllowedOrigins = (raw: string | undefined): string[] =>
     .map((entry) => entry.trim())
     .filter(Boolean);
 
-const extractHostFromOrigin = (origin: string): string | null => {
+const STRICT_HTTP_ORIGIN_PATTERN = /^https?:\/\/[^\s/@?#\\]+$/i;
+
+const parseOrigin = (origin: string): URL | null => {
+  if (!STRICT_HTTP_ORIGIN_PATTERN.test(origin) || origin.endsWith(':')) {
+    return null;
+  }
   try {
-    return new URL(origin).host;
+    const parsed = new URL(origin);
+    if (
+      (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Read the Host header the way URL reads the origin's host: lowercased, and
+ * without the scheme's default port, so `MCPHub.example.com:443` matches
+ * `https://mcphub.example.com`.
+ */
+const normalizeRequestHost = (requestHost: string, protocol: string): string | null => {
+  if (!requestHost || /[\s/@?#\\]/.test(requestHost) || requestHost.endsWith(':')) {
+    return null;
+  }
+  try {
+    const parsed = new URL(`${protocol}//${requestHost}`);
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      return null;
+    }
+    return parsed.host;
   } catch {
     return null;
   }
@@ -42,9 +78,11 @@ export const resolveCorsOrigin = (
 
   // Allow same-host requests regardless of scheme/port mismatch behind
   // reverse proxies, as long as the effective host matches.
-  const originHost = extractHostFromOrigin(requestOrigin);
-  if (originHost && requestHost && originHost === requestHost) {
-    return requestOrigin;
+  const origin = parseOrigin(requestOrigin);
+  if (origin && origin.host && requestHost) {
+    if (origin.host === normalizeRequestHost(requestHost, origin.protocol)) {
+      return requestOrigin;
+    }
   }
 
   return false;

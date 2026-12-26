@@ -8,8 +8,9 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
+[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-English | [Français](README.fr.md) | [中文版](README.zh.md)
+English | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md)
 
 MCPHub provides a unified control point between AI clients and MCP servers. Connect local and remote MCP servers once, organize and route their capabilities through stable endpoints, control access with authentication, scoped credentials, and per-user visibility, and operate everything with centralized logs, activity tracking, and health monitoring.
 
@@ -22,6 +23,7 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 - **Website**: [mcphub.app](https://www.mcphub.app/)
 - **Documentation**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Demo Environment**: [demo.mcphub.app](https://demo.mcphub.app/)
+- **Enterprise (Early Access)**: [MCPHub Enterprise](https://www.mcphub.app/pricing) — Management-plane RBAC, Identity Federation (Entra ID, Keycloak, Casdoor), full source & perpetual org license ($499 one-time)
 
 ## 🚀 Features
 
@@ -60,7 +62,7 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 ### Prerequisites
 
 - **Docker** (recommended) — the fastest way to run MCPHub; all commands below use it
-- **Node.js** `>=22.0.0` and **pnpm** `10.12.4` — only needed to run from source or develop locally (see [Local Development](#local-development))
+- **Node.js** `>=22.0.0` and **pnpm** `10.34.9` — only needed to run from source or develop locally (see [Local Development](#local-development))
 
 ### Start with Docker
 
@@ -106,10 +108,13 @@ Two image variants are published under `samanhappy/mcphub`:
 
 See [Docker Setup](https://docs.mcphub.app/configuration/docker-setup) for build options and Docker-in-Docker configuration.
 
+[Self-host on a VPS with Docker Compose and Caddy (Simafri guide)](https://www.simafri.com/en/guides/self-host-mcphub/): a step-by-step walkthrough that sets `ADMIN_PASSWORD`, `JWT_SECRET` and `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` before the first start, serves HTTPS through Caddy, and covers backups and upgrades.
+
 ### One-Click Deploy
 
 <a href="https://repocloud.io/details/MCPHub/"><img src="https://d16t0pc4846x52.cloudfront.net/deploylobe.svg" alt="Deploy on RepoCloud" height="42"></a>
 <a href="https://railway.com/deploy/mcphub"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="42"></a>
+<a href="https://console.leaflow.net/?prompt=Deploy%20https%3A%2F%2Fgithub.com%2Fsamanhappy%2Fmcphub%20on%20a%20Leaflow%20cloud%20server%20using%20Docker%20Compose%20with%20samanhappy%2Fmcphub%3Alatest%20on%20port%203000%20and%20pgvector%2Fpgvector%3Apg17%20%28PostgreSQL%2017%20with%20pgvector%29.%20Mount%20persistent%20volumes%20for%20%2Fapp%2Fdata%20and%20%2Fvar%2Flib%2Fpostgresql%2Fdata%2C%20generate%20and%20persist%20strong%20DB_PASSWORD%2C%20ADMIN_PASSWORD%2C%20JWT_SECRET%2C%20and%20a%2032-byte%20base64%20MCPHUB_CREDENTIAL_ENCRYPTION_KEY%20%28openssl%20rand%20-base64%2032%29%2C%20set%20DB_URL%20to%20the%20local%20Postgres%20service%20%28keep%20Postgres%20bound%20to%20internal%20network%20only%29%2C%20serve%20HTTPS%20on%20port%20443%20via%20Caddy%20reverse%20proxy%2C%20and%20verify%20both%20the%20web%20dashboard%20and%20%2Fmcp%20endpoint%20are%20reachable%20over%20HTTPS." target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/deploy-en-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/deploy-en-light.svg" /><img alt="Deploy on Leaflow" src="https://leaflow.net/badges/deploy-en-light.svg" height="42" /></picture></a>
 
 ### Upgrading deployments with personal credentials
 
@@ -183,14 +188,16 @@ Local development uses `admin` / `admin123` and stores its writable settings cop
 - **Auth**: JWT + bcrypt for local accounts, with optional passkeys (WebAuthn); bearer keys; built-in OAuth 2.0 server (`@node-oauth/oauth2-server`); optional Better Auth for GitHub/Google login
 - **Protocol**: Model Context Protocol SDK
 
-## 🏢 Production Support
+## 🏢 MCPHub Enterprise
 
-Running MCPHub in production?
+MCPHub Community Edition stays free and open source under Apache 2.0. **MCPHub Enterprise v1.0.0 (Early Access)** is available now as a **$499 USD one-time perpetual commercial license** for a single organization's internal self-hosted use — with no per-seat, per-instance, or tool-call limits.
 
-Work directly with the maintainer on production architecture, OAuth/OIDC,
-identity and access control, credential management, audit, Kubernetes, and HA readiness.
+- **Management-plane RBAC & custom roles** ([Docs](https://docs.mcphub.app/features/rbac)) — Delegate MCP group management, prompts/resources/skills maintenance, or audit log access without granting full admin rights.
+- **Enterprise Identity Federation** ([Docs](https://docs.mcphub.app/features/identity-federation)) — OIDC Group Mapping (Microsoft Entra ID reference integration) and OAuth 2.0 Token Exchange (RFC 8693, verified on Keycloak 26.2+ and Casdoor v4.32+; Microsoft Entra ID OBO in Beta).
+- **Full source & private multi-arch images** — Buildable Enterprise source code, private `linux/amd64` + `linux/arm64` GHCR images with SBOMs and `SHA256SUMS`, and Docker Compose templates.
+- **Direct maintainer access** — Technical assistance on Enterprise deployments (reasonable availability, no SLA; separate terms for OEM, embedded/SaaS, or custom development).
 
-[Discuss a production pilot →](https://www.mcphub.app/pricing)
+[Explore & Buy Early Access →](https://www.mcphub.app/pricing) · [Enterprise Roadmap →](https://www.mcphub.app/roadmap) · [Design Partner Program →](https://www.mcphub.app/pricing/apply) · [Launch Announcement →](https://github.com/samanhappy/mcphub/discussions/1829)
 
 ## 👥 Contributing
 
@@ -203,6 +210,16 @@ Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
 
 Chinese users can also support via WeChat Pay — see [中文版](README.zh.md).
+
+### Infrastructure Sponsor
+
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
 
 ## Acknowledgements
 

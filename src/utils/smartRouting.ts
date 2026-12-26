@@ -473,6 +473,7 @@ export async function getSmartRoutingConfig(
             | 'cpuTimeoutMs'
             | 'memoryLimitMb'
             | 'maxToolCalls'
+            | 'maxSearchCalls'
             | 'maxSourceBytes'
             | 'maxLogBytes'
             | 'maxToolResultBytes'
@@ -517,6 +518,7 @@ export async function getSmartRoutingConfig(
         cpuTimeoutMs: intField('cpuTimeoutMs', 'SMART_ROUTING_CODE_MODE_CPU_TIMEOUT_MS'),
         memoryLimitMb: intField('memoryLimitMb', 'SMART_ROUTING_CODE_MODE_MEMORY_LIMIT_MB'),
         maxToolCalls: intField('maxToolCalls', 'SMART_ROUTING_CODE_MODE_MAX_TOOL_CALLS'),
+        maxSearchCalls: intField('maxSearchCalls', 'SMART_ROUTING_CODE_MODE_MAX_SEARCH_CALLS'),
         maxSourceBytes: intField('maxSourceBytes', 'SMART_ROUTING_CODE_MODE_MAX_SOURCE_BYTES'),
         maxLogBytes: intField('maxLogBytes', 'SMART_ROUTING_CODE_MODE_MAX_LOG_BYTES'),
         maxToolResultBytes: intField(

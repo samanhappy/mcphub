@@ -45,11 +45,13 @@ Check the health status of the MCPHub server.
 - **Response**:
   ```json
   {
-    "status": "ok",
-    "timestamp": "2024-11-12T01:30:00.000Z",
-    "uptime": 12345
+    "status": "healthy",
+    "message": "All enabled MCP servers are ready",
+    "servers": { "connected": 3, "disconnected": 0, "total": 3 },
+    "timestamp": "2024-11-12T01:30:00.000Z"
   }
   ```
+- `status` is `healthy` or `degraded` (HTTP 200), or `unhealthy` (HTTP 503); see [Monitoring](/features/monitoring#health-endpoint).
 
 **Example Request:**
 
