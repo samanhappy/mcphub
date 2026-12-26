@@ -8,11 +8,7 @@ import { CookieJar } from 'tough-cookie';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import * as yaml from 'js-yaml';
 import { OpenAPIV3 } from 'openapi-types';
-import {
-  ServerConfig,
-  OpenAPISecurityConfig,
-  OpenAPIDeclaredSecurity,
-} from '../types/index.js';
+import { ServerConfig, OpenAPISecurityConfig, OpenAPIDeclaredSecurity } from '../types/index.js';
 import {
   assertSafeUrl,
   UnsafeUrlError,
@@ -93,6 +89,10 @@ const QUERY_SEPARATORS: Record<string, string> = {
   spaceDelimited: '%20',
   pipeDelimited: '%7C',
 };
+
+function stringifyQueryItem(item: unknown): string {
+  return item !== null && typeof item === 'object' ? JSON.stringify(item) : String(item);
+}
 
 // Path Item parameters apply to every operation under that path; an operation
 // parameter with the same name and location overrides the path-level one.
@@ -787,10 +787,14 @@ export class OpenAPIClient {
       const queryParams: Record<string, unknown> = {};
       const queryParts: string[] = [];
       const queryParamDefs = tool.parameters?.filter((p) => p.in === 'query') || [];
+      const apiKey =
+        this.securityConfig?.type === 'apiKey' ? this.securityConfig.apiKey : undefined;
+      const queryApiKeyName = apiKey?.in === 'query' && apiKey.value ? apiKey.name : undefined;
 
       for (const param of queryParamDefs) {
         const value = args[param.name];
-        if (value === undefined) continue;
+        // The configured API key always replaces an argument with the same name.
+        if (value === undefined || param.name === queryApiKeyName) continue;
         const style = param.style ?? 'form';
         const separator = QUERY_SEPARATORS[style];
         // axios already sends an object as name[key]=value, the deepObject style.
@@ -802,9 +806,15 @@ export class OpenAPIClient {
         // OpenAPI defaults to explode only for form-style parameters.
         const explode = param.explode ?? style === 'form';
         if (explode && !Array.isArray(value)) {
-          // An exploded object sends its properties without the parameter name.
-          const properties = encodeFormUrlEncoded(value);
-          if (properties) queryParts.push(properties);
+          // An exploded object sends its properties without the parameter name. They must
+          // not stand in for another parameter, which may be hidden, or for the API key.
+          const properties = Object.entries(value).filter(
+            ([name]) =>
+              name !== queryApiKeyName &&
+              !queryParamDefs.some((other) => other !== param && other.name === name),
+          );
+          const encoded = encodeFormUrlEncoded(Object.fromEntries(properties));
+          if (encoded) queryParts.push(encoded);
           continue;
         }
 
@@ -816,12 +826,14 @@ export class OpenAPIClient {
         if (!items.length) continue;
         if (!explode) {
           // Encode each item before joining so only separator commas stay literal.
-          const joined = items.map((item) => encodeURIComponent(String(item))).join(separator);
+          const joined = items
+            .map((item) => encodeURIComponent(stringifyQueryItem(item)))
+            .join(separator);
           queryParts.push(`${encodeURIComponent(param.name)}=${joined}`);
         } else {
           // Exploded arrays repeat the name in every style.
           const repeated = new URLSearchParams();
-          for (const item of items) repeated.append(param.name, String(item));
+          for (const item of items) repeated.append(param.name, stringifyQueryItem(item));
           queryParts.push(repeated.toString());
         }
       }
@@ -1010,7 +1022,8 @@ export class OpenAPIClient {
           return this.callTool(toolName, args, passthroughHeaders, true, sessionId);
         }
         if (
-          !isReplicaMode() && attemptedUpstreamRequest &&
+          !isReplicaMode() &&
+          attemptedUpstreamRequest &&
           error.response?.status === 401 &&
           !hasRetriedAfterUnauthorized &&
           authorizationUsedForRequest &&
@@ -1020,7 +1033,8 @@ export class OpenAPIClient {
         }
 
         if (
-          !isReplicaMode() && attemptedUpstreamRequest &&
+          !isReplicaMode() &&
+          attemptedUpstreamRequest &&
           error.response?.status === 401 &&
           !hasRetriedAfterUnauthorized &&
           (await this.invalidateRefreshableOAuth2Token())
@@ -1030,10 +1044,7 @@ export class OpenAPIClient {
 
         const status = error.response?.status ?? 'unknown';
         const statusText = error.response?.statusText ?? 'Unknown Error';
-        let responseDetails = formatOpenApiErrorData(
-          error.response?.data,
-          error.response?.headers,
-        );
+        let responseDetails = formatOpenApiErrorData(error.response?.data, error.response?.headers);
 
         responseDetails = sanitizeStringForLogging(responseDetails);
         throw new Error(
@@ -1138,10 +1149,7 @@ export class OpenAPIClient {
           // Unknown name or an unresolved reference — try the next alternative.
           continue;
         }
-        const mapped = this.mapSecurityScheme(
-          schemeName,
-          scheme as OpenAPIV3.SecuritySchemeObject,
-        );
+        const mapped = this.mapSecurityScheme(schemeName, scheme as OpenAPIV3.SecuritySchemeObject);
         if (mapped.ok) {
           return {
             declared: true,

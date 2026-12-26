@@ -123,7 +123,7 @@ Với đặc tả công khai và API được bảo vệ, hãy chọn **Không c
 
 Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`. Mảng theo kiểu `pipeDelimited` hoặc `spaceDelimited` cũng được nối thành một giá trị, trừ khi `explode` là `true`: `color=red%7Cblue` hoặc `color=red%20blue`.
 
-Mặc định, đối tượng được gửi theo từng thuộc tính: với tham số `pageable`, MCPHub gửi `{"page": 0, "size": 20}` dưới dạng `page=0&size=20`. Nếu đặt `explode: false`, MCPHub gửi `pageable=page,0,size,20`; với kiểu `deepObject`, MCPHub gửi `pageable[page]=0&pageable[size]=20`.
+Mặc định, đối tượng được gửi theo từng thuộc tính: với tham số `pageable`, MCPHub gửi `{"page": 0, "size": 20}` dưới dạng `page=0&size=20`. Nếu đặt `explode: false`, MCPHub gửi `pageable=page,0,size,20`; với kiểu `deepObject`, MCPHub gửi `pageable[page]=0&pageable[size]=20`. Khi gửi theo từng thuộc tính, MCPHub bỏ qua thuộc tính trùng tên với tham số truy vấn khác hoặc với khóa API đã cấu hình.
 
 #### OAuth cá nhân cho OpenAPI
 
