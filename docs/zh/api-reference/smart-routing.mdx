@@ -47,6 +47,8 @@ curl http://localhost:3000/api/smart-routing/performance \
 
 需要**个人凭据**（`credentialTemplate`）的服务器不会参与全局连接，因此会以已绑定凭据的用户身份（服务器所有者优先）建立连接，并把这些用户可见工具的**并集**写入索引；没有任何用户绑定凭据的服务器会被跳过，并在响应的 `results` 中给出原因。
 
+启用智能路由或修改其嵌入配置后，系统会在后台自动重新生成工具嵌入，不会先清空索引。需要个人凭据的服务器同样会以每个已绑定凭据的用户身份建立连接；如果其中有用户无法连接，则保留已有条目，只新增或刷新能读取到的工具。
+
 同一时间只允许一次重建：若已有重建在执行，新的调用会收到 `409 A reindex pass is already running`。`GET /api/smart-routing/performance` 的返回中通过 `reindexing` 暴露同一状态，前端可据此在执行期间禁用按钮。
 
 ```bash

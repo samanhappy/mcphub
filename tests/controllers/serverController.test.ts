@@ -132,6 +132,7 @@ jest.mock('../../src/services/userContextService.js', () => ({
   UserContextService: {
     getInstance: jest.fn(() => ({
       getCurrentUser: mockGetCurrentUser,
+      runWithContext: (action: () => unknown) => action(),
     })),
   },
 }));
