@@ -1,0 +1,155 @@
+{
+  "name": "gradually-ai-benchmarks",
+  "display_name": "Gradually AI Benchmarks",
+  "description": "Compare up to five AI models using published Gradually AI results. The Gradually Meta-Score leaderboard ranks language models overall or by task, including coding and math. GraduallyBench covers image generation and pilot tests for decision-making, speech recognition and speech synthesis. The pilot results have no ranks. All four tools are read-only and free to use without an account or API key. The repository contains client configurations and setup instructions. The hosted implementation is private.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blogmojo/gradually-connectors"
+  },
+  "homepage": "https://mcp.gradually.ai/",
+  "author": {
+    "name": "Gradually AI",
+    "url": "https://www.gradually.ai/"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "AI Systems"
+  ],
+  "tags": [
+    "benchmarks",
+    "model-evaluation",
+    "research"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.gradually.ai/mcp",
+      "description": "Hosted Streamable HTTP endpoint. No authentication required.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Compare coding scores",
+      "description": "Compare the leaders in coding with their overall scores.",
+      "prompt": "Which five models lead the Gradually Meta-Score for coding? Show their coding and overall scores side by side."
+    },
+    {
+      "title": "Check image generation results",
+      "description": "Find the leading image models and the test date.",
+      "prompt": "Which image models scored highest in GraduallyBench? Include the test unit and data date."
+    }
+  ],
+  "tools": [
+    {
+      "name": "list_benchmarks",
+      "description": "Lists the Gradually Meta-Score and the GraduallyBench tests run by gradually.ai, with what they measure, their unit, data date, limits and number of models. For questions about which benchmarks, areas and benchmark IDs exist or how a score is to be read.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_meta_score_leaderboard",
+      "description": "Returns language models ranked by the Gradually Meta-Score, overall or in one area such as coding, reasoning or math. For questions about which models lead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string",
+            "maxLength": 120,
+            "default": "overall",
+            "description": "\"overall\" or the name of an area, for example \"coding\"."
+          },
+          "developer": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Only models from this developer, for example \"OpenAI\". Places stay those of the full list."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Number of models to return."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Number of models to skip."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_benchmark_results",
+      "description": "Returns the results of one GraduallyBench test, best value first: \"image\" (image generation), \"decision\" (decisions between options), \"stt\" (speech to text) or \"tts\" (text to speech).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "benchmark": {
+            "type": "string",
+            "enum": [
+              "image",
+              "decision",
+              "stt",
+              "tts"
+            ]
+          },
+          "developer": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Only models from this developer, for example \"OpenAI\". Places stay those of the full list."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20,
+            "description": "Number of models to return."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Number of models to skip."
+          }
+        },
+        "required": [
+          "benchmark"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_model_results",
+      "description": "Returns the Meta-Score with all areas and every GraduallyBench result for up to 5 models. For looking up or comparing named models. Unknown names return similar models to choose from.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Model names or IDs, for example [\"Claude Opus 5.5\"]."
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}
