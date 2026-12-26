@@ -1,0 +1,51 @@
+{
+  "name": "depot",
+  "display_name": "Depot",
+  "description": "Official hosted MCP server from Depot (depot.dev), which runs CI jobs and container builds. Find out why a CI run or a build failed, read the logs, compare usage and search the documentation. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://mcp.depot.dev/mcp and sign in to Depot via OAuth. A Depot account is required. Some tools make changes, such as starting, cancelling and retrying CI runs.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/depot"
+  },
+  "homepage": "https://depot.dev/docs/mcp",
+  "author": {
+    "name": "Depot",
+    "url": "https://depot.dev"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Dev Tools"
+  ],
+  "tags": [
+    "ci",
+    "ci-cd",
+    "docker",
+    "container-builds",
+    "github-actions",
+    "build-logs",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.depot.dev/mcp",
+      "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub, sign in to your Depot account via OAuth and choose the organization to connect.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Investigate a failed CI run",
+      "description": "Find the failing step and the log lines that explain it.",
+      "prompt": "Why did our latest Depot CI run fail? Show the relevant error lines."
+    },
+    {
+      "title": "Summarize usage",
+      "description": "See usage by product for the current period.",
+      "prompt": "Use Depot MCP to summarize my usage by product for the current usage period. Include the period dates."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
