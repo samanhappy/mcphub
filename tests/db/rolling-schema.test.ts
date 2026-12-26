@@ -123,14 +123,22 @@ postgresTest('OAuth credentials stay usable by older versions until hashing is e
        VALUES ('access-old', now() + interval '1 hour', 'refresh-old', now() + interval '1 day', 'old', 'alice')`,
     );
 
-    const migration = fs.readFileSync(
-      path.join(process.cwd(), 'docs/migrations/0022-oauth-credential-hash.sql'),
-      'utf8',
-    );
+    const migrations = [
+      fs.readFileSync(
+        path.join(process.cwd(), 'docs/migrations/0022-oauth-credential-hash.sql'),
+        'utf8',
+      ),
+      fs.readFileSync(
+        path.join(process.cwd(), 'docs/migrations/0024-oauth-token-replay-revocation.sql'),
+        'utf8',
+      ),
+    ];
     for (let run = 0; run < 2; run++) {
       await db.transaction(async (manager) => {
         await manager.query(`SET LOCAL search_path TO "${schema}"`);
-        await manager.query(migration);
+        for (const migration of migrations) {
+          await manager.query(migration);
+        }
       });
     }
     // The manual migration produces exactly the schema TypeORM expects.

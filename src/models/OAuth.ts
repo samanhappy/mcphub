@@ -22,6 +22,70 @@ import {
 const stateRepository = () => getAppDataSource().getRepository<OAuthState>('oauth_state');
 const tokenHash = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
+/**
+ * Default grace window (30 seconds) during which a concurrent refresh presenting
+ * a just-rotated refresh token is rejected cleanly without revoking the grant
+ * family, provided the family still holds a live refresh token.
+ */
+export const DEFAULT_REFRESH_TOKEN_REUSE_GRACE_MS = 30 * 1000;
+let refreshTokenReuseGraceMs = DEFAULT_REFRESH_TOKEN_REUSE_GRACE_MS;
+
+export const getRefreshTokenReuseGraceMs = (): number => refreshTokenReuseGraceMs;
+
+export const setRefreshTokenReuseGraceMsForTests = (ms: number): void => {
+  refreshTokenReuseGraceMs = ms;
+};
+
+// Track families compromised by concurrent replay so an in-flight saveToken()
+// cannot resurrect access after replay detection. Entries expire automatically.
+const COMPROMISED_FAMILY_TTL_MS = 10 * 60 * 1000;
+const compromisedFamilies = new Map<string, number>();
+const compromisedFamilyStateKey = (familyId: string): string =>
+  tokenHash(`compromised-family:${familyId}`);
+
+export const markTokenFamilyCompromised = async (
+  familyId: string,
+  clientId: string = 'oauth',
+): Promise<void> => {
+  const expiresAtMs = Date.now() + COMPROMISED_FAMILY_TTL_MS;
+  compromisedFamilies.set(familyId, expiresAtMs);
+  if (isReplicaMode()) {
+    await stateRepository().manager.query(
+      `
+      INSERT INTO "oauth_state" ("token_hash", "kind", "client_id", "payload", "expires_at")
+      VALUES ($1, 'compromised_family', $2, '{}'::jsonb, $3)
+      ON CONFLICT ("token_hash") DO UPDATE
+        SET "expires_at" = EXCLUDED."expires_at"
+      `,
+      [compromisedFamilyStateKey(familyId), clientId, new Date(expiresAtMs)],
+    );
+  }
+};
+
+export const isTokenFamilyCompromised = async (familyId?: string): Promise<boolean> => {
+  if (!familyId) return false;
+  const expiresAt = compromisedFamilies.get(familyId);
+  if (expiresAt) {
+    if (expiresAt > Date.now()) {
+      return true;
+    }
+    compromisedFamilies.delete(familyId);
+  }
+  if (isReplicaMode()) {
+    const row = await stateRepository().findOneBy({
+      tokenHash: compromisedFamilyStateKey(familyId),
+      kind: 'compromised_family',
+      expiresAt: MoreThan(new Date()),
+    });
+    return Boolean(row);
+  }
+  return false;
+};
+
+export const clearCompromisedFamiliesForTests = (): void => {
+  compromisedFamilies.clear();
+};
+
 // In-memory storage for authorization codes (short-lived, no persistence needed)
 const authorizationCodes = new Map<string, IOAuthAuthorizationCode>();
 
@@ -166,41 +230,90 @@ export const saveAuthorizationCode = async (
 ): Promise<string> => {
   const authCode = generateToken();
   const expiresAt = new Date(Date.now() + expiresIn * 1000);
+  const familyId = code.familyId ?? crypto.randomUUID();
+  const codeWithFamily = { ...code, familyId };
   if (isReplicaMode()) {
     await stateRepository().insert({
-      tokenHash: tokenHash(authCode), kind: 'authorization_code',
-      clientId: code.clientId, username: code.username, payload: code, expiresAt,
+      tokenHash: tokenHash(authCode),
+      kind: 'authorization_code',
+      clientId: code.clientId,
+      username: code.username,
+      payload: codeWithFamily,
+      expiresAt,
     });
     return authCode;
   }
 
-  authorizationCodes.set(authCode, {
+  authorizationCodes.set(tokenHash(authCode), {
     code: authCode,
     expiresAt,
-    ...code,
+    ...codeWithFamily,
   });
 
   return authCode;
 };
 
+const handleAuthorizationCodeReplay = async (
+  familyId: string | undefined,
+  clientId: string,
+  username: string,
+): Promise<void> => {
+  logger.warn(
+    `OAuth authorization code replay detected for client ${clientId} (user ${username}); revoking token family ${familyId ?? 'unknown'}`,
+  );
+  if (familyId) {
+    await markTokenFamilyCompromised(familyId, clientId);
+    await revokeTokenFamily(familyId);
+  }
+};
+
 /**
- * Get authorization code
+ * Get authorization code.
+ * If the code was already consumed, triggers RFC 6749 §4.1.2 replay revocation
+ * for its grant family and returns undefined.
  */
-export const getAuthorizationCode = async (code: string): Promise<IOAuthAuthorizationCode | undefined> => {
+export const getAuthorizationCode = async (
+  code: string,
+): Promise<IOAuthAuthorizationCode | undefined> => {
+  const now = new Date();
+  const hash = tokenHash(code);
   if (isReplicaMode()) {
     const row = await stateRepository().findOneBy({
-      tokenHash: tokenHash(code), kind: 'authorization_code', expiresAt: MoreThan(new Date()),
+      tokenHash: hash,
+      kind: 'authorization_code',
+      expiresAt: MoreThan(now),
     });
-    return row ? { ...row.payload, code, expiresAt: row.expiresAt } as IOAuthAuthorizationCode : undefined;
+    if (!row) return undefined;
+    const payload = row.payload as Record<string, unknown>;
+    if (payload.usedAt) {
+      await handleAuthorizationCodeReplay(
+        typeof payload.familyId === 'string' ? payload.familyId : undefined,
+        row.clientId,
+        row.username ?? '',
+      );
+      return undefined;
+    }
+    return {
+      ...payload,
+      code,
+      expiresAt: row.expiresAt,
+    } as IOAuthAuthorizationCode;
   }
-  const authCode = authorizationCodes.get(code);
+  const authCode = authorizationCodes.get(hash);
   if (!authCode) {
     return undefined;
   }
 
   // Check if expired
-  if (authCode.expiresAt < new Date()) {
-    authorizationCodes.delete(code);
+  if (authCode.expiresAt < now) {
+    authorizationCodes.delete(hash);
+    return undefined;
+  }
+
+  // Already consumed: replay detected (RFC 6749 §4.1.2)
+  if (authCode.usedAt) {
+    authCode.compromised = true;
+    await handleAuthorizationCodeReplay(authCode.familyId, authCode.clientId, authCode.username);
     return undefined;
   }
 
@@ -208,16 +321,71 @@ export const getAuthorizationCode = async (code: string): Promise<IOAuthAuthoriz
 };
 
 /**
- * Revoke authorization code
+ * Atomically consume an authorization code so it can be redeemed at most once.
+ * Consumed codes are retained until expiry so any replay revokes the issued
+ * token family (RFC 6749 §4.1.2).
  */
 export const revokeAuthorizationCode = async (code: string): Promise<boolean> => {
+  const now = new Date();
+  const hash = tokenHash(code);
   if (isReplicaMode()) {
-    const result = await stateRepository().delete({
-      tokenHash: tokenHash(code), kind: 'authorization_code', expiresAt: MoreThan(new Date()),
+    // TypeORM's Postgres driver returns `[rows, rowCount]` for UPDATE ... RETURNING.
+    const rawResult = (await stateRepository().manager.query(
+      `
+      UPDATE "oauth_state"
+      SET "payload" = jsonb_set("payload", '{usedAt}', to_jsonb($1::text), true)
+      WHERE "token_hash" = $2
+        AND "kind" = 'authorization_code'
+        AND "expires_at" > $3
+        AND ("payload"->>'usedAt') IS NULL
+      RETURNING "payload"
+      `,
+      [now.toISOString(), hash, now],
+    )) as unknown;
+    const rows = (
+      Array.isArray(rawResult) && Array.isArray(rawResult[0])
+        ? rawResult[0]
+        : Array.isArray(rawResult)
+          ? rawResult
+          : []
+    ) as Array<{ payload: Record<string, unknown> }>;
+
+    if (rows.length === 1) {
+      return true;
+    }
+
+    // Check whether the code existed and was already consumed (replay!)
+    const existing = await stateRepository().findOneBy({
+      tokenHash: hash,
+      kind: 'authorization_code',
+      expiresAt: MoreThan(now),
     });
-    return result.affected === 1;
+    if (existing && (existing.payload as Record<string, unknown>).usedAt) {
+      const payload = existing.payload as Record<string, unknown>;
+      await handleAuthorizationCodeReplay(
+        typeof payload.familyId === 'string' ? payload.familyId : undefined,
+        existing.clientId,
+        existing.username ?? '',
+      );
+    }
+    return false;
   }
-  return authorizationCodes.delete(code);
+
+  const authCode = authorizationCodes.get(hash);
+  if (!authCode || authCode.expiresAt < now) {
+    if (authCode) authorizationCodes.delete(hash);
+    return false;
+  }
+
+  if (authCode.usedAt) {
+    authCode.compromised = true;
+    await handleAuthorizationCodeReplay(authCode.familyId, authCode.clientId, authCode.username);
+    return false;
+  }
+
+  // Synchronous state mutation before any await prevents same-process races.
+  authCode.usedAt = now;
+  return true;
 };
 
 /**
@@ -239,12 +407,14 @@ export const saveToken = async (
     refreshTokenExpiresAt = new Date(Date.now() + refreshTokenLifetime * 1000);
   }
 
+  const familyId = tokenData.familyId ?? crypto.randomUUID();
   const token: IOAuthToken & { accessToken: string } = {
     accessToken,
     accessTokenExpiresAt,
     refreshToken,
     refreshTokenExpiresAt,
     ...tokenData,
+    familyId,
   };
 
   await getOAuthTokenDao().create(token);
@@ -253,13 +423,14 @@ export const saveToken = async (
 };
 
 /**
- * Get token by access token or refresh token
+ * Get live token by access token or refresh token.
+ * Rotated-out refresh tokens are not returned as live tokens.
  */
 export const getToken = async (token: string): Promise<IOAuthToken | undefined> => {
   // Read through the DAO so revocation on another instance takes effect immediately.
   const tokenDao = getOAuthTokenDao();
-  const tokenData =
-    (await tokenDao.findByAccessToken(token)) || (await tokenDao.findByRefreshToken(token));
+  const byAccess = await tokenDao.findByAccessToken(token);
+  const tokenData = byAccess || (await tokenDao.findByRefreshToken(token));
 
   if (!tokenData) {
     return undefined;
@@ -270,19 +441,136 @@ export const getToken = async (token: string): Promise<IOAuthToken | undefined> 
     return undefined;
   }
 
-  // Check if refresh token is expired
-  if (
-    oauthRefreshTokenMatches(tokenData, token) &&
-    tokenData.refreshTokenExpiresAt &&
-    tokenData.refreshTokenExpiresAt < new Date()
-  ) {
-    return undefined;
+  // Check if refresh token is rotated or expired
+  if (oauthRefreshTokenMatches(tokenData, token)) {
+    if (tokenData.rotatedAt) {
+      return undefined;
+    }
+    if (tokenData.refreshTokenExpiresAt && tokenData.refreshTokenExpiresAt < new Date()) {
+      return undefined;
+    }
   }
 
   return (await resolveUserSession(tokenData)) &&
     (await isApprovalGrantValid(tokenData, tokenData.clientId, tokenData.resource))
     ? tokenData
     : undefined;
+};
+
+/**
+ * Look up the raw stored refresh token record (including rotated-out tokens so
+ * reuse detection can inspect `rotatedAt` and `familyId`).
+ */
+export const getRefreshTokenRecord = async (
+  refreshToken: string,
+): Promise<IOAuthToken | undefined> => {
+  const tokenData = await getOAuthTokenDao().findByRefreshToken(refreshToken);
+  return tokenData ?? undefined;
+};
+
+/**
+ * Revoke every token belonging to a grant family.
+ */
+export const revokeTokenFamily = async (familyId: string): Promise<number> => {
+  const tokenDao = getOAuthTokenDao();
+  if (typeof tokenDao.revokeFamily === 'function') {
+    return await tokenDao.revokeFamily(familyId);
+  }
+  return 0;
+};
+
+// Short window (2s) during which a winning concurrent refresh may still be
+// between consumeRefreshToken() and saveToken() before its successor row exists.
+const IN_FLIGHT_ROTATION_WINDOW_MS = 2 * 1000;
+
+/**
+ * Handle a presentation of an already-rotated refresh token (RFC 9700 §4.14).
+ *
+ * Within the configured grace window (default 30s) while the family still holds
+ * a live refresh token (or while the winning concurrent refresh is still
+ * completing its successor insert), reject cleanly without revoking the grant
+ * so concurrent refreshes from one client do not log it out. Outside the grace
+ * window (or if no live refresh token remains), revoke the entire grant family.
+ */
+export const handleRefreshTokenReuse = async (
+  tokenData: Pick<IOAuthToken, 'familyId' | 'rotatedAt' | 'clientId' | 'username'>,
+  presentedRefreshToken?: string,
+  now: Date = new Date(),
+): Promise<'grace' | 'revoked'> => {
+  const tokenDao = getOAuthTokenDao();
+  const graceMs = getRefreshTokenReuseGraceMs();
+  const elapsedMs = tokenData.rotatedAt ? now.getTime() - tokenData.rotatedAt.getTime() : Infinity;
+  const withinGrace = graceMs > 0 && elapsedMs <= graceMs;
+  const inFlight =
+    withinGrace &&
+    Boolean(tokenData.familyId) &&
+    elapsedMs <= Math.min(graceMs, IN_FLIGHT_ROTATION_WINDOW_MS);
+  const hasLiveSuccessor =
+    withinGrace &&
+    (inFlight ||
+      (Boolean(tokenData.familyId) &&
+        typeof tokenDao.hasActiveRefreshTokenInFamily === 'function' &&
+        (await tokenDao.hasActiveRefreshTokenInFamily(tokenData.familyId!, now))));
+
+  if (withinGrace && hasLiveSuccessor) {
+    logger.warn(
+      `Concurrent OAuth refresh within ${Math.round(graceMs / 1000)}s grace window for client ${tokenData.clientId} (user ${tokenData.username}); rejecting without revoking family ${tokenData.familyId}`,
+    );
+    return 'grace';
+  }
+
+  logger.warn(
+    `OAuth refresh token reuse detected for client ${tokenData.clientId} (user ${tokenData.username}); revoking token family ${tokenData.familyId ?? 'legacy'}`,
+  );
+  if (tokenData.familyId) {
+    await markTokenFamilyCompromised(tokenData.familyId, tokenData.clientId);
+    await revokeTokenFamily(tokenData.familyId);
+  } else if (presentedRefreshToken) {
+    await tokenDao.revokeToken(presentedRefreshToken);
+  }
+  return 'revoked';
+};
+
+/**
+ * Atomically rotate out a live refresh token during a refresh_token grant.
+ * Returns true if this request won the rotation and may mint a successor;
+ * returns false if the token was already rotated (applying grace-window vs
+ * family revocation) or is invalid/expired.
+ */
+export const rotateRefreshToken = async (
+  refreshToken: string,
+  familyId?: string,
+  meta?: { clientId?: string; username?: string },
+): Promise<boolean> => {
+  const tokenDao = getOAuthTokenDao();
+  if (typeof tokenDao.consumeRefreshToken !== 'function') {
+    await tokenDao.revokeToken(refreshToken);
+    return true;
+  }
+
+  const now = new Date();
+  const result = await tokenDao.consumeRefreshToken(
+    refreshToken,
+    now,
+    familyId ?? crypto.randomUUID(),
+  );
+  if (result.consumed) {
+    return true;
+  }
+
+  if (result.rotatedAt) {
+    await handleRefreshTokenReuse(
+      {
+        familyId: result.familyId ?? familyId,
+        rotatedAt: result.rotatedAt,
+        clientId: meta?.clientId ?? 'unknown',
+        username: meta?.username ?? 'unknown',
+      },
+      refreshToken,
+      now,
+    );
+  }
+  return false;
 };
 
 /**
@@ -319,6 +607,14 @@ export const cleanupExpired = async (): Promise<void> => {
   for (const [code, authCode] of authorizationCodes.entries()) {
     if (authCode.expiresAt < now) {
       authorizationCodes.delete(code);
+    }
+  }
+
+  // Sweep expired compromised family markers
+  const nowMs = now.getTime();
+  for (const [familyId, expiresAtMs] of compromisedFamilies.entries()) {
+    if (expiresAtMs <= nowMs) {
+      compromisedFamilies.delete(familyId);
     }
   }
 

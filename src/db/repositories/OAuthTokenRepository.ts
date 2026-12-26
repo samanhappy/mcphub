@@ -4,6 +4,13 @@ import { getAppDataSource } from '../connection.js';
 import { withDbRetry, RetryOptions } from '../../utils/dbRetry.js';
 import { hashOAuthCredential, toStoredOAuthCredential } from '../../utils/oauthCredentialHash.js';
 
+export interface ConsumeRefreshTokenResult {
+  consumed: boolean;
+  familyId?: string;
+  rotatedAt?: Date;
+  expired?: boolean;
+}
+
 // Default retry options
 const DEFAULT_RETRY_OPTIONS: RetryOptions = {
   maxRetries: 3,
@@ -60,14 +67,16 @@ export class OAuthTokenRepository {
   }
 
   /**
-   * Find OAuth token by refresh token (looked up by SHA-256 hash, with legacy plaintext fallback)
+   * Find OAuth token by refresh token (active hash, rotated hash, or legacy plaintext fallback)
    */
   async findByRefreshToken(refreshToken: string): Promise<OAuthToken | null> {
+    const hash = hashOAuthCredential(refreshToken);
     return this.withRetry(
       () =>
         this.repository.findOne({
           where: [
-            { refreshTokenHash: hashOAuthCredential(refreshToken) },
+            { refreshTokenHash: hash },
+            { rotatedRefreshTokenHash: hash },
             { refreshToken, refreshTokenHash: IsNull() },
           ],
         }),
@@ -236,6 +245,100 @@ export class OAuthTokenRepository {
   }
 
   /**
+   * Atomically mark a live refresh token as rotated out so at most one
+   * concurrent refresh request can mint a successor token.
+   */
+  async consumeRefreshToken(
+    refreshToken: string,
+    rotatedAt: Date,
+    fallbackFamilyId: string,
+  ): Promise<ConsumeRefreshTokenResult> {
+    return this.withRetry(async () => {
+      const refreshTokenHash = hashOAuthCredential(refreshToken);
+      // TypeORM's Postgres driver returns `[rows, rowCount]` for UPDATE ... RETURNING.
+      // Moving the digest into `rotated_refresh_token_hash` and clearing `refresh_token`
+      // and `refresh_token_hash` ensures older readers (mixed-version rollout or rollback)
+      // cannot redeem a rotated refresh token.
+      const rawResult = (await this.repository.manager.query(
+        `
+        UPDATE "oauth_tokens"
+        SET "rotated_at" = $1,
+            "rotated_refresh_token_hash" = COALESCE("refresh_token_hash", $3),
+            "refresh_token" = NULL,
+            "refresh_token_hash" = NULL,
+            "family_id" = COALESCE("family_id", $2)
+        WHERE (
+          "refresh_token_hash" = $3
+          OR ("refresh_token" = $4 AND "refresh_token_hash" IS NULL)
+        )
+          AND "rotated_at" IS NULL
+          AND ("refresh_token_expires_at" IS NULL OR "refresh_token_expires_at" > $1)
+        RETURNING "family_id"
+        `,
+        [rotatedAt, fallbackFamilyId, refreshTokenHash, refreshToken],
+      )) as unknown;
+      const rows = (
+        Array.isArray(rawResult) && Array.isArray(rawResult[0])
+          ? rawResult[0]
+          : Array.isArray(rawResult)
+            ? rawResult
+            : []
+      ) as Array<{ family_id: string | null }>;
+
+      if (rows.length > 0) {
+        return {
+          consumed: true,
+          familyId: rows[0].family_id ?? fallbackFamilyId,
+        };
+      }
+
+      const existing = await this.findByRefreshToken(refreshToken);
+      if (!existing) {
+        return { consumed: false };
+      }
+
+      return {
+        consumed: false,
+        familyId: existing.familyId ?? undefined,
+        rotatedAt: existing.rotatedAt ?? undefined,
+        expired: Boolean(
+          existing.refreshTokenExpiresAt && existing.refreshTokenExpiresAt <= rotatedAt,
+        ),
+      };
+    }, 'consumeRefreshToken');
+  }
+
+  /**
+   * Revoke every token (active and rotated) belonging to a grant family.
+   */
+  async revokeFamily(familyId: string): Promise<number> {
+    return this.withRetry(async () => {
+      const result = await this.repository.delete({ familyId });
+      return result.affected ?? 0;
+    }, 'revokeFamily');
+  }
+
+  /**
+   * Check whether a grant family still holds at least one unrotated, unexpired
+   * refresh token (used to allow concurrent refreshes within the grace window).
+   */
+  async hasActiveRefreshTokenInFamily(familyId: string, now: Date = new Date()): Promise<boolean> {
+    return this.withRetry(async () => {
+      const count = await this.repository
+        .createQueryBuilder('token')
+        .where('token.family_id = :familyId', { familyId })
+        .andWhere('token.rotated_at IS NULL')
+        .andWhere('(token.refresh_token_hash IS NOT NULL OR token.refresh_token IS NOT NULL)')
+        .andWhere(
+          '(token.refresh_token_expires_at IS NULL OR token.refresh_token_expires_at > :now)',
+          { now },
+        )
+        .getCount();
+      return count > 0;
+    }, 'hasActiveRefreshTokenInFamily');
+  }
+
+  /**
    * Replace any raw access/refresh tokens still stored with their SHA-256 hashes.
    * Returns the number of token rows migrated.
    */
@@ -304,12 +407,12 @@ export class OAuthTokenRepository {
   }
 
   /**
-   * Check if refresh token is valid (exists and not expired)
+   * Check if refresh token is valid (exists, not rotated, and not expired)
    */
   async isRefreshTokenValid(refreshToken: string): Promise<boolean> {
     return this.withRetry(async () => {
       const token = await this.findByRefreshToken(refreshToken);
-      if (!token) {
+      if (!token || token.rotatedAt) {
         return false;
       }
       if (!token.refreshTokenExpiresAt) {

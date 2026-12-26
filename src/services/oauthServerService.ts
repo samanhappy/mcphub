@@ -15,7 +15,11 @@ import {
   revokeAuthorizationCode,
   saveToken,
   getToken,
-  revokeToken,
+  getRefreshTokenRecord,
+  handleRefreshTokenReuse,
+  rotateRefreshToken,
+  isTokenFamilyCompromised,
+  revokeTokenFamily,
 } from '../models/OAuth.js';
 import crypto from 'crypto';
 import {
@@ -228,6 +232,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         authorizationSuspension: code.suspendedAt ?? null,
         approvalId: code.approvalId,
         resource,
+        familyId: code.familyId,
       },
       codeChallenge: code.codeChallenge,
       codeChallengeMethod: code.codeChallengeMethod,
@@ -267,6 +272,13 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       throw new OAuth2Server.InvalidGrantError('User session is no longer valid');
     }
 
+    const familyId =
+      typeof user.familyId === 'string' && user.familyId ? user.familyId : crypto.randomUUID();
+    if (await isTokenFamilyCompromised(familyId)) {
+      await revokeTokenFamily(familyId);
+      throw new OAuth2Server.InvalidGrantError('Authorization grant has been revoked');
+    }
+
     const savedToken = await saveToken(
       {
         scope: scopeString,
@@ -275,10 +287,16 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion: user.sessionVersion,
         approvalId: user.approvalId,
         resource: user.resource,
+        familyId,
       },
       accessTokenLifetime,
       refreshTokenLifetime,
     );
+
+    if (await isTokenFamilyCompromised(familyId)) {
+      await revokeTokenFamily(familyId);
+      throw new OAuth2Server.InvalidGrantError('Authorization grant has been revoked');
+    }
 
     const scopeArray = savedToken.scope ? savedToken.scope.split(' ') : undefined;
 
@@ -335,13 +353,33 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    * Get refresh token
    */
   getRefreshToken: async (refreshToken: string) => {
-    const token = await getToken(refreshToken);
+    const token =
+      typeof getRefreshTokenRecord === 'function'
+        ? await getRefreshTokenRecord(refreshToken)
+        : await getToken(refreshToken);
     if (!token || !oauthRefreshTokenMatches(token, refreshToken)) {
+      return false;
+    }
+
+    // Rotated-out refresh token presented again (RFC 9700 §4.14)
+    if (token.rotatedAt) {
+      await handleRefreshTokenReuse(token, refreshToken);
+      return false;
+    }
+
+    if (token.refreshTokenExpiresAt && token.refreshTokenExpiresAt < new Date()) {
       return false;
     }
 
     const resource = normalizeResourceUri(token.resource);
     if (!resource) {
+      return false;
+    }
+
+    if (
+      !(await resolveUserSession(token)) ||
+      !(await isApprovalGrantValid(token, token.clientId, resource))
+    ) {
       return false;
     }
 
@@ -368,19 +406,25 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
         sessionVersion: token.sessionVersion,
         approvalId: token.approvalId,
         resource,
+        familyId: token.familyId ?? crypto.randomUUID(),
       },
     };
   },
 
   /**
-   * Revoke token
+   * Revoke token (called during refresh_token rotation)
    */
   revokeToken: async (token: OAuth2Server.Token | OAuth2Server.RefreshToken) => {
     const refreshToken = 'refreshToken' in token ? token.refreshToken : undefined;
-    if (refreshToken) {
-      await revokeToken(refreshToken);
+    if (!refreshToken) {
+      return true;
     }
-    return true;
+    const familyId =
+      typeof token.user?.familyId === 'string' ? token.user.familyId : undefined;
+    return await rotateRefreshToken(refreshToken, familyId, {
+      clientId: token.client?.id,
+      username: typeof token.user?.username === 'string' ? token.user.username : undefined,
+    });
   },
 
   /**

@@ -242,6 +242,7 @@ export const getMcpSettingsJson = async (req: Request, res: Response): Promise<v
           'accessTokenHash',
           'refreshToken',
           'refreshTokenHash',
+          'rotatedRefreshTokenHash',
         ]),
         bearerKeys: omitSensitiveFields(bearerKeys, ['token', 'tokenHash', 'lastUsedAt']),
       };

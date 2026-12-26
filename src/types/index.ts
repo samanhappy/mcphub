@@ -499,6 +499,9 @@ export interface IOAuthAuthorizationCode {
   username: string; // User who authorized
   codeChallenge?: string; // PKCE code challenge
   codeChallengeMethod?: string; // PKCE code challenge method
+  familyId?: string; // Per-grant family ID carried to issued tokens for replay/reuse revocation
+  usedAt?: Date; // Timestamp when the authorization code was consumed
+  compromised?: boolean; // Set when replay is detected so in-flight token issuance is aborted
 }
 
 // OAuth Token (for MCPHub's authorization server)
@@ -508,6 +511,7 @@ export interface IOAuthToken {
   accessTokenExpiresAt: Date; // Access token expiration
   refreshToken?: string; // Plaintext refresh token (only on issuance/legacy unmigrated records)
   refreshTokenHash?: string; // SHA-256 hex digest of refreshToken stored at rest
+  rotatedRefreshTokenHash?: string; // SHA-256 hex digest of rotated-out refreshToken (invisible to legacy readers)
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID
@@ -515,6 +519,8 @@ export interface IOAuthToken {
   approvalId?: string; // Preserved through refresh-token rotation
   sessionVersion?: string; // Credential version at issuance
   username: string; // Username
+  familyId?: string; // Grant family ID shared across refresh-token rotations
+  rotatedAt?: Date; // Set when this refresh token has been rotated out (kept for reuse detection)
 }
 
 // OAuth Server Configuration

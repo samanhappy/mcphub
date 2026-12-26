@@ -37,6 +37,18 @@ export class OAuthToken {
   @Column({ name: 'refresh_token_hash', type: 'varchar', length: 64, nullable: true, unique: true })
   refreshTokenHash?: string | null;
 
+  // Stores the SHA-256 hash of a rotated-out refresh token while clearing
+  // refresh_token / refresh_token_hash so older readers cannot redeem it.
+  @Index()
+  @Column({
+    name: 'rotated_refresh_token_hash',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    unique: true,
+  })
+  rotatedRefreshTokenHash?: string | null;
+
   @Column({ name: 'refresh_token_expires_at', type: 'timestamp', nullable: true })
   refreshTokenExpiresAt?: Date;
 
@@ -59,6 +71,13 @@ export class OAuthToken {
 
   @Column({ name: 'session_version', type: 'varchar', length: 64, nullable: true })
   sessionVersion?: string;
+
+  @Index()
+  @Column({ name: 'family_id', type: 'varchar', length: 64, nullable: true })
+  familyId?: string | null;
+
+  @Column({ name: 'rotated_at', type: 'timestamp', nullable: true })
+  rotatedAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;
