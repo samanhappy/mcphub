@@ -1,0 +1,40 @@
+docs/configuration/replicas.mdx
+  h_18676a549cd52a 36
+docs/migrations/0024-oauth-token-replay-revocation.sql
+  h_18676a549cd52a 1-13
+docs/vi/configuration/replicas.mdx
+  h_18676a549cd52a 36
+docs/zh/configuration/replicas.mdx
+  h_18676a549cd52a 36
+src/controllers/configController.ts
+  h_18676a549cd52a 245
+src/dao/OAuthTokenDao.ts
+  h_18676a549cd52a 347-349,351,354,455,457
+src/dao/OAuthTokenDaoDbImpl.ts
+  h_18676a549cd52a 54,78,151,168-170
+src/db/entities/OAuthToken.ts
+  h_18676a549cd52a 40-51
+src/db/repositories/OAuthTokenRepository.ts
+  h_18676a549cd52a 70,73,78-79,259-261,266-268
+src/types/index.ts
+  h_18676a549cd52a 511
+src/utils/migration.ts
+  h_18676a549cd52a 499
+src/utils/oauthCredentialHash.ts
+  h_18676a549cd52a 61,64,71-73
+tests/db/rolling-schema.test.ts
+  h_18676a549cd52a 126-135,139-141
+tests/integration/oauth-replay-revocation.test.ts
+  h_18676a549cd52a 4,166,250-256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aa4c717c261b2f3293424182f22168624200e155",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
