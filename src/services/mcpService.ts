@@ -1082,7 +1082,16 @@ export const recheckRouteServer = async (
       try {
         const result = await member.client.listTools({}, member.options || {});
         if (Array.isArray(result?.tools)) {
-          member.tools = result.tools.map((tool) => normalizeToolForCache(member.name, tool));
+          const normalizedTools = result.tools.map((tool) =>
+            normalizeToolForCache(member.name, tool),
+          );
+          // Later list-changed notifications compare against this cache, so a change
+          // must also reach the snapshot and search index now.
+          if (isDeepStrictEqual(member.tools, normalizedTools)) {
+            member.tools = preserveListFreshness(result.tools, normalizedTools);
+          } else {
+            updateServerToolsCache(member, result.tools, { normalizedTools });
+          }
         }
         const serverVersion = member.client.getServerVersion?.();
         if (serverVersion) {
@@ -6208,9 +6217,16 @@ const withPrincipalServers =
         operation !== 'list' &&
         operation !== 'tools-list' &&
         requestedName !== 'search_tools'
-          ? templated[0]
+          ? candidates[0]
           : undefined);
-      const failure = requiredTarget ? failures.get(requiredTarget.name) : undefined;
+      let failure = requiredTarget ? failures.get(requiredTarget.name) : undefined;
+      if (operation === 'tool' && isRouteServerInfo(requiredTarget)) {
+        // Only the route's primary and selected member were prepared for this call.
+        const routeFailures = [...failures.values()];
+        failure =
+          routeFailures.find((error) => error instanceof PersonalAuthorizationRequiredError) ??
+          routeFailures[0];
+      }
       if (failure) {
         if (operation === 'resource')
           return {
@@ -6244,11 +6260,8 @@ const withPrincipalServers =
               : { ...request, params: { ...request.params, name: `${prefix}${requestedName}` } };
         }
       }
-      const result = await withRequestServers([...scoped.values()], () =>
-        handler(resolvedRequest, extra),
-      );
-      if (operation === 'tools-list' && result.tools?.length === 0) {
-        const authorizationFailures = [...failures].filter(
+      const assertPersonallyAuthorized = (entries: Array<[string, Error]>) => {
+        const authorizationFailures = entries.filter(
           ([, error]) => error instanceof PersonalAuthorizationRequiredError,
         );
         if (authorizationFailures.length) {
@@ -6261,6 +6274,19 @@ const withPrincipalServers =
             },
           );
         }
+      };
+      if (operation === 'tools-list' && getGroupLookupName(group) && !isSmartRoutingGroup(group)) {
+        // This listing fails closed without the primary, so say what the user has to do.
+        const primaries = new Set(candidates.map((info) => info.config?.route?.primary));
+        const primaryFailures = [...failures].filter(([name]) => primaries.has(name));
+        assertPersonallyAuthorized(primaryFailures);
+        if (primaryFailures.length) throw primaryFailures[0][1];
+      }
+      const result = await withRequestServers([...scoped.values()], () =>
+        handler(resolvedRequest, extra),
+      );
+      if (operation === 'tools-list' && result.tools?.length === 0) {
+        assertPersonallyAuthorized([...failures]);
       }
       return result;
     } finally {

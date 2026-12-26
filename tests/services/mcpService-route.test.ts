@@ -141,10 +141,12 @@ import express from 'express';
 import request from 'supertest';
 import { executeToolViaOpenAPI } from '../../src/controllers/openApiController.js';
 import * as mcpService from '../../src/services/mcpService.js';
+import { personalAuthorizationRequired } from '../../src/services/personalOAuthService.js';
 import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 import { evaluateRouteServer } from '../../src/services/routeServerService.js';
 import { RequestContextService } from '../../src/services/requestContextService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
+import { saveToolsAsVectorEmbeddings } from '../../src/services/vectorSearchService.js';
 
 const upstream = (name: string, overrides: Record<string, any> = {}): any => ({
   name,
@@ -192,6 +194,20 @@ const call = (group: string | undefined, name: string) =>
         { sessionId: 's', group },
       ),
   );
+
+const personal = (name: string): any =>
+  upstream(name, {
+    status: 'disconnected',
+    client: undefined,
+    tools: [],
+    config: { type: 'streamable-http', url: 'http://127.0.0.1:9', credentialTemplate: [{ id: 'c' }] },
+  });
+const asAlice = <T>(action: () => Promise<T>): Promise<T> =>
+  UserContextService.getInstance().runWithContext(action, {
+    username: 'alice',
+    password: '',
+    isAdmin: false,
+  } as any);
 
 describe('route servers through mcpService', () => {
   beforeEach(() => {
@@ -303,5 +319,64 @@ describe('route servers through mcpService', () => {
 
     expect(response.body.content[0].text).toContain(expected);
     expect(member.client.callTool).toHaveBeenCalledTimes(key ? 1 : 0);
+  });
+
+  describe('when the caller has not authorized a route member', () => {
+    beforeEach(() => {
+      jest
+        .spyOn(PrincipalRuntimeService.prototype, 'acquire')
+        .mockImplementation(async (name: string) => {
+          throw personalAuthorizationRequired(name);
+        });
+    });
+
+    it.each([
+      ['primary, direct route', 'rt', 'onec', 'query'],
+      ['primary, global endpoint', 'rt', undefined, 'onec::query'],
+      ['selected member', 'ut', 'onec', 'query'],
+    ])('asks for authorization on a call (%s)', async (_label, name, group, tool) => {
+      const other = name === 'rt' ? 'ut' : 'rt';
+      const route = makeRoute();
+      const servers = [personal(name), upstream(other), route];
+      evaluateRouteServer(route, servers);
+      mcpService.setServerInfosForTest(servers);
+
+      const result = await asAlice(() => call(group, tool));
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain(`Personal authorization required for '${name}'`);
+    });
+
+    it('asks for authorization when listing the route', async () => {
+      mcpService.setServerInfosForTest([personal('rt'), upstream('ut'), makeRoute()]);
+      await expect(
+        asAlice(() => mcpService.handleListToolsRequest({}, { group: 'onec' })),
+      ).rejects.toMatchObject({
+        data: { code: 'PERSONAL_AUTHORIZATION_REQUIRED', servers: ['rt'] },
+      });
+    });
+
+    it('lists the route when only another member needs authorization', async () => {
+      mcpService.setServerInfosForTest([upstream('rt'), personal('ut'), makeRoute()]);
+      const listed = await asAlice(() =>
+        mcpService.handleListToolsRequest({}, { group: 'onec' }),
+      );
+      expect(listed.tools).toHaveLength(1);
+    });
+  });
+
+  it('re-indexes a member whose tools changed during a re-check', async () => {
+    const route = makeRoute();
+    mcpService.setServerInfosForTest([upstream('rt'), upstream('ut'), route]);
+    const query = { name: 'query', description: 'query', inputSchema: { type: 'object' } };
+    mockListTools
+      .mockResolvedValueOnce({ tools: [query] })
+      .mockResolvedValueOnce({ tools: [query, { ...query, name: 'added' }] });
+
+    const status = await mcpService.recheckRouteServer('onec');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(status?.members.find((member) => member.synonym === 'ut')?.status).toBe('error');
+    const indexed = (saveToolsAsVectorEmbeddings as jest.Mock).mock.calls.map(([name]) => name);
+    expect(indexed).toEqual(['ut']);
   });
 });

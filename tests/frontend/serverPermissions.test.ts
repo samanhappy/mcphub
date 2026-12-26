@@ -49,6 +49,7 @@ describe('server configuration installation permissions', () => {
     { command: 'npx', args: ['example'] },
     { url: 'https://example.com/mcp', command: 'npx' },
     { url: 'https://example.com/mcp', args: ['example'] },
+    { type: 'route' as const, route: { primary: 'a', members: { a: 'a' } }, command: 'npx' },
     {},
     {
       type: 'streamable-http' as const,
@@ -61,6 +62,7 @@ describe('server configuration installation permissions', () => {
     { type: 'streamable-http' as const, url: 'https://example.com/mcp', args: [] },
     { type: 'openapi' as const, openapi: { url: 'https://example.com/openapi.json' } },
     { type: 'openapi' as const, openapi: { schema: { openapi: '3.1.0' } } },
+    { type: 'route' as const, route: { primary: 'a', members: { a: 'a' } } },
   ];
 
   it.each(restricted)('explains restricted configurations before submission: %p', (config) => {
