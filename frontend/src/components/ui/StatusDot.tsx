@@ -60,14 +60,24 @@ const AUTH_STATE_TO_MARK: Record<AuthorizationState, string> = {
 
 interface AuthorizationStateBadgeProps {
   authorizationState: AuthorizationState;
+  onClick?: (e: React.MouseEvent) => void;
 }
 
-export const AuthorizationStateBadge: React.FC<AuthorizationStateBadgeProps> = ({ authorizationState }) => {
+export const AuthorizationStateBadge: React.FC<AuthorizationStateBadgeProps> = ({
+  authorizationState,
+  onClick,
+}) => {
   const { t } = useTranslation();
   return (
     <span
-      className={cn('hub-status', AUTH_STATE_TO_KIND[authorizationState], 'text-[11px]')}
+      className={cn(
+        'hub-status',
+        AUTH_STATE_TO_KIND[authorizationState],
+        'text-[11px]',
+        onClick ? 'cursor-pointer hover:opacity-80' : '',
+      )}
       title={t('status.authStateHint')}
+      onClick={onClick}
     >
       <span aria-hidden>{AUTH_STATE_TO_MARK[authorizationState]}</span>
       <span className="hub-status-label">{t(AUTH_STATE_TO_KEY[authorizationState])}</span>
@@ -119,8 +129,13 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   }
   const kind = STATUS_TO_KIND[status] ?? 'muted';
   const isOAuth = status === 'oauth_required';
+  // The auth badge is clickable for managers when the state is not verified or
+  // was rejected: starting an authorization for a connected server must not
+  // require disconnecting it first (#1801).
+  const badgeClickable =
+    !isOAuth && onAuthClick && (authorizationState === 'unknown' || authorizationState === 'unauthorized');
   return (
-    <span className={cn('inline-flex flex-col items-start gap-1', className)}>
+    <span className={cn('inline-flex flex-col items-start gap-0.5', className)}>
       <StatusDot
         kind={kind}
         label={
@@ -131,8 +146,14 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
         }
         onClick={isOAuth && onAuthClick ? onAuthClick : undefined}
         title={isOAuth ? t('status.clickToAuthorize') : undefined}
+        className={className}
       />
-      {authorizationState && <AuthorizationStateBadge authorizationState={authorizationState} />}
+      {authorizationState && (
+        <AuthorizationStateBadge
+          authorizationState={authorizationState}
+          onClick={badgeClickable ? onAuthClick : undefined}
+        />
+      )}
     </span>
   );
 };
