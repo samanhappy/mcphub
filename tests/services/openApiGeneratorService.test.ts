@@ -391,6 +391,15 @@ describe('OpenAPI Generator Service', () => {
           kind: { const: 'search' },
           mixed: { type: ['string', 'integer', 'null'] },
           tree: { $ref: '#/$defs/Node' },
+          maxLength: { type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 1000000 },
+          env: {
+            type: 'object',
+            propertyNames: { type: 'string' },
+            additionalProperties: { type: 'string' },
+          },
+          range: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }] },
+          query: { type: 'string', examples: ['mcp'] },
+          otherQuery: { $ref: '#/properties/query' },
         },
         {
           $defs: {

@@ -54,6 +54,21 @@ function isNullSchema(member: unknown): boolean {
   return !!member && typeof member === 'object' && (member as Schema).type === 'null';
 }
 
+function resolvePointer(rootSchema: Schema, pointer: string): unknown {
+  if (/~(?![01])/.test(pointer)) return undefined;
+  return pointer
+    .split('/')
+    .slice(1)
+    .map((token) => token.replace(/~1/g, '/').replace(/~0/g, '~'))
+    .reduce<any>(
+      (node, token) =>
+        node && typeof node === 'object' && Object.prototype.hasOwnProperty.call(node, token)
+          ? node[token]
+          : undefined,
+      rootSchema,
+    );
+}
+
 /**
  * Collect the local definitions of a tool input schema, keyed by JSON Pointer.
  */
@@ -65,17 +80,73 @@ export function collectDefinitions(rootSchema: Schema): Record<string, Schema> {
       definitions[`#/${container}/${token}`] = schema;
     }
   }
+
+  // A reference can also point to where a schema was first used, such as `#/properties/from`
+  const collectReferenced = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    const { $ref } = node as Schema;
+    const pointer = typeof $ref === 'string' ? localPointer($ref) : undefined;
+    if (pointer !== undefined && !Object.prototype.hasOwnProperty.call(definitions, pointer)) {
+      const target = resolvePointer(rootSchema, pointer);
+      if (target && typeof target === 'object') definitions[pointer] = target;
+    }
+    Object.values(node).forEach(collectReferenced);
+  };
+  collectReferenced(rootSchema);
   return definitions;
 }
+
+// The fields of an OpenAPI 3.0 Schema Object. Any other keyword makes the document invalid.
+const OPENAPI_SCHEMA_KEYWORDS = new Set([
+  'title',
+  'multipleOf',
+  'maximum',
+  'exclusiveMaximum',
+  'minimum',
+  'exclusiveMinimum',
+  'maxLength',
+  'minLength',
+  'pattern',
+  'maxItems',
+  'minItems',
+  'uniqueItems',
+  'maxProperties',
+  'minProperties',
+  'required',
+  'enum',
+  'type',
+  'allOf',
+  'oneOf',
+  'anyOf',
+  'not',
+  'items',
+  'properties',
+  'additionalProperties',
+  'description',
+  'format',
+  'default',
+  'nullable',
+  'discriminator',
+  'readOnly',
+  'writeOnly',
+  'xml',
+  'externalDocs',
+  'example',
+  'deprecated',
+]);
 
 /**
  * Rewrite a schema for OpenAPI 3.0:
  * - `type: [..., 'null']` and `anyOf`/`oneOf` members of `{ type: 'null' }` become `nullable: true`
  * - other `type` lists become an `anyOf`
  * - `const` becomes a single-value `enum`
- * - local `$ref`s to `$defs`/`definitions` are inlined, since the root definitions are not part
- *   of the generated document. A reference to a definition that is already being inlined
+ * - local `$ref`s are inlined, since the root schema they point into is not part of the
+ *   generated document. A reference to a definition that is already being inlined
  *   (a recursive schema) becomes an empty schema, which accepts any value.
+ * - numeric `exclusiveMinimum`/`exclusiveMaximum` become the boolean next to `minimum`/`maximum`
+ * - a tuple becomes an array whose items may match any of the tuple's schemas
+ * - the first of the `examples` becomes the `example`
+ * - other keywords that OpenAPI 3.0 doesn't have, such as `propertyNames`, are left out
  */
 export function toOpenApiSchema(
   schema: unknown,
@@ -85,12 +156,15 @@ export function toOpenApiSchema(
   if (Array.isArray(schema)) {
     return schema.map((item) => toOpenApiSchema(item, definitions, resolving));
   }
+  if (typeof schema === 'boolean') {
+    return schema ? {} : { not: {} };
+  }
   if (!schema || typeof schema !== 'object') {
     return schema;
   }
 
   const { $ref, $defs: _defs, definitions: _definitions, ...rest } = schema as Schema;
-  const node = convertChildren(rest, definitions, resolving);
+  const node = keepSupportedKeywords(convertChildren(convertTuple(rest), definitions, resolving));
 
   if (typeof $ref === 'string') {
     const pointer = localPointer($ref);
@@ -121,6 +195,8 @@ function convertChildren(
           toOpenApiSchema(property, definitions, resolving),
         ]),
       );
+    } else if (key === 'additionalProperties' && typeof value === 'boolean') {
+      converted[key] = value;
     } else if (['items', 'additionalProperties', 'not'].includes(key)) {
       converted[key] = toOpenApiSchema(value, definitions, resolving);
     } else if (['allOf', 'anyOf', 'oneOf'].includes(key) && Array.isArray(value)) {
@@ -130,6 +206,62 @@ function convertChildren(
     }
   }
   return converted;
+}
+
+function convertTuple(node: Schema): Schema {
+  const { prefixItems, additionalItems, ...result } = node;
+  const tuple = [prefixItems, result.items].find(Array.isArray);
+  if (!tuple) return result;
+
+  const others = tuple === prefixItems ? result.items : additionalItems;
+  if (others === false) {
+    result.maxItems = Math.min(result.maxItems ?? tuple.length, tuple.length);
+  }
+  const members = [...tuple];
+  if (!(result.maxItems <= tuple.length)) {
+    members.push(others ?? {});
+  }
+  const unique = [...new Map(members.map((member) => [JSON.stringify(member), member])).values()];
+  result.items = unique.length === 1 ? unique[0] : { anyOf: unique };
+  return result;
+}
+
+function keepSupportedKeywords(node: Schema): Schema {
+  const result: Schema = { ...node };
+
+  for (const [exclusive, bound, stricter] of [
+    ['exclusiveMinimum', 'minimum', Math.max],
+    ['exclusiveMaximum', 'maximum', Math.min],
+  ] as const) {
+    const limit = result[exclusive];
+    if (typeof limit !== 'number') continue;
+    if (typeof result[bound] === 'number' && stricter(result[bound], limit) !== limit) {
+      delete result[exclusive];
+    } else {
+      result[bound] = limit;
+      result[exclusive] = true;
+    }
+  }
+
+  if (Array.isArray(result.examples) && result.examples.length && result.example === undefined) {
+    result.example = result.examples[0];
+  }
+  // Without the patterns, additionalProperties would reject the properties that match them
+  if (result.patternProperties) {
+    delete result.additionalProperties;
+  }
+  // OpenAPI 3.0 has no empty list here, and no boolean as in JSON Schema draft 3
+  if (!Array.isArray(result.required) || result.required.length === 0) {
+    delete result.required;
+  }
+
+  for (const key of Object.keys(result)) {
+    // const is replaced together with null in normalizeNullability()
+    if (!OPENAPI_SCHEMA_KEYWORDS.has(key) && key !== 'const' && !key.startsWith('x-')) {
+      delete result[key];
+    }
+  }
+  return result;
 }
 
 function normalizeNullability(node: Schema): Schema {

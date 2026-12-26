@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import {
   collectDefinitions,
   fromOpenApiSchema,
@@ -177,6 +178,65 @@ describe('OpenAPI schema conversion', () => {
     });
   });
 
+  describe('keywords that OpenAPI 3.0 does not have', () => {
+    it.each([
+      ['an exclusive minimum', { type: 'number', exclusiveMinimum: 0 }, [0, 0.1, -1]],
+      ['an exclusive maximum', { type: 'number', exclusiveMaximum: 5 }, [5, 4.9, 6]],
+      ['a lower inclusive minimum', { minimum: 1, exclusiveMinimum: 2 }, [1, 2, 3]],
+      ['a higher inclusive minimum', { minimum: 3, exclusiveMinimum: 2 }, [2, 3]],
+      ['a lower inclusive maximum', { maximum: 3, exclusiveMaximum: 4 }, [3, 3.5, 4]],
+      [
+        'a tuple in prefixItems without further items',
+        { type: 'array', prefixItems: [{ type: 'number' }], items: false },
+        [[1], ['a'], [1, 2], []],
+      ],
+      [
+        'a tuple in items with further items',
+        { type: 'array', items: [{ type: 'number' }], additionalItems: { type: 'number' } },
+        [[1], [1, 2], ['a'], [1, 'a']],
+      ],
+      ['boolean schemas', { properties: { a: true, b: false } }, [{ a: 1 }, { b: 1 }, {}]],
+      ['an empty required list', { type: 'object', required: [] }, [{}, 1]],
+    ])('converts %s', (_name, original, probes) => {
+      // Ajv only knows numeric exclusive bounds, so convert the result back
+      const converted = fromOpenApiSchema(toOpenApiSchema(original));
+      const DraftAjv = 'prefixItems' in original ? Ajv2020 : Ajv;
+      const acceptsOriginal = new DraftAjv({ strict: false }).compile(original);
+
+      for (const value of probes) {
+        expect({ value, accepted: accepts(converted, value) }).toEqual({
+          value,
+          accepted: acceptsOriginal(value),
+        });
+      }
+    });
+
+    it('allows any of the schemas for each item of a tuple', () => {
+      const pair = { type: 'array', prefixItems: [{ type: 'string' }, { type: 'number' }] };
+
+      expect(toOpenApiSchema({ ...pair, maxItems: 2 })).toEqual({
+        type: 'array',
+        items: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+        maxItems: 2,
+      });
+      expect(accepts(toOpenApiSchema(pair), ['a', 1, true])).toBe(true);
+    });
+
+    it('leaves out other keywords and keeps the first example', () => {
+      expect(
+        toOpenApiSchema({
+          $schema: 'https://json-schema.org/draft/2020-12/schema',
+          type: 'object',
+          propertyNames: { pattern: '^[A-Z]+$' },
+          patternProperties: { '^X': { type: 'string' } },
+          additionalProperties: false,
+          examples: [{ A: 1 }, { B: 2 }],
+          'x-order': 1,
+        }),
+      ).toEqual({ type: 'object', example: { A: 1 }, 'x-order': 1 });
+    });
+  });
+
   describe('local definitions', () => {
     it('collects definitions from $defs and definitions', () => {
       expect(
@@ -185,6 +245,23 @@ describe('OpenAPI schema conversion', () => {
           definitions: { B: { type: 'number' } },
         }),
       ).toEqual({ '#/$defs/A': { type: 'string' }, '#/definitions/B': { type: 'number' } });
+    });
+
+    it('collects schemas that are referenced where they were first used', () => {
+      const root = {
+        properties: {
+          from: { type: 'object', properties: { 'a/b': { type: 'string' } } },
+          to: { $ref: '#/properties/from' },
+          name: { $ref: '#/properties/from/properties/a~1b' },
+          missing: { $ref: '#/properties/other' },
+        },
+      };
+
+      expect(toOpenApiSchema(root, collectDefinitions(root)).properties).toEqual({
+        ...root.properties,
+        to: root.properties.from,
+        name: { type: 'string' },
+      });
     });
 
     it('keeps a reference it cannot resolve', () => {
