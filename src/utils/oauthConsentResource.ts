@@ -56,7 +56,9 @@ export function parseResourceTarget(raw: string): ResourceTarget {
 
   const basePath = normalizeBasePath(process.env.BASE_PATH);
   const routePath =
-    basePath && clean.startsWith(`${basePath}/`) ? clean.slice(basePath.length) : clean;
+    basePath && (clean === basePath || clean.startsWith(`${basePath}/`))
+      ? clean.slice(basePath.length)
+      : clean;
   if (!routePath || routePath === '/mcp') {
     return { raw, path: clean, kind: 'all' };
   }
