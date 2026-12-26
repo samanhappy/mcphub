@@ -30,6 +30,15 @@ const omitBlankFields = (schema: JsonSchema | undefined, value: any): any => {
   );
 };
 
+// A path joins its keys with dots, so a dot that belongs to a key is escaped.
+const joinPath = (path: string, key: string): string => {
+  const escaped = key.replace(/~/g, '~0').replace(/\./g, '~1');
+  return path ? `${path}.${escaped}` : escaped;
+};
+
+const splitPath = (path: string): string[] =>
+  path.split('.').map((key) => key.replace(/~1/g, '.').replace(/~0/g, '~'));
+
 interface DynamicFormProps {
   schema: ToolInputSchema;
   onSubmit: (values: Record<string, any>) => void;
@@ -210,7 +219,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
   const handleInputChange = (path: string, value: any) => {
     setFormValues((prev) => {
       const newValues = { ...prev };
-      const keys = path.split('.');
+      const keys = splitPath(path);
       let current = newValues;
 
       for (let i = 0; i < keys.length - 1; i++) {
@@ -258,7 +267,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
     const validateObject = (schema: JsonSchema, values: any, path: string = '') => {
       if (schema.type === 'object' && schema.properties) {
         Object.entries(schema.properties).forEach(([key, propSchema]) => {
-          const fullPath = path ? `${path}.${key}` : key;
+          const fullPath = joinPath(path, key);
           const value = values?.[key];
 
           // Check required fields
@@ -316,7 +325,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
   };
 
   const getNestedValue = (obj: any, path: string): any => {
-    return path.split('.').reduce((current, key) => current?.[key], obj);
+    return splitPath(path).reduce((current, key) => current?.[key], obj);
   };
 
   const renderObjectField = (
@@ -401,7 +410,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
   };
 
   const renderField = (key: string, propSchema: JsonSchema, path: string = ''): React.ReactNode => {
-    const fullPath = path ? `${path}.${key}` : key;
+    const fullPath = joinPath(path, key);
     const value = getNestedValue(formValues, fullPath);
     const error = errors[fullPath]; // Handle array type
     if (propSchema.type === 'array') {
