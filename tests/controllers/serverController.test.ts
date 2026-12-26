@@ -570,6 +570,46 @@ describe('serverController - server name charset validation', () => {
     );
   });
 
+  it('creates routes after their members and keeps the request order in the results', async () => {
+    const { json, response } = createResponse();
+    const stored: any[] = [];
+    mockServerDao.findAll.mockImplementation(async () => [...stored]);
+    mockAddServer.mockImplementation(async (name: string, config: object) => {
+      stored.push({ name, ...config });
+      return { success: true };
+    });
+    const route = (members: object) => ({ type: 'route', route: { primary: 'eu', members } });
+
+    await batchCreateServers(
+      {
+        body: {
+          servers: [
+            { name: 'search', config: route({ eu: 'eu', us: 'us' }) },
+            null,
+            { name: 'broken', config: route({ eu: 'eu', asia: 'missing' }) },
+            { name: 'eu', config: validConfig },
+            { name: 'us', config: validConfig },
+          ],
+        },
+        user: adminUser,
+      } as unknown as Request,
+      response,
+    );
+
+    expect(mockAddServer.mock.calls.map(([name]) => name)).toEqual(['eu', 'us', 'search']);
+    expect(json.mock.calls[0][0].data).toMatchObject({
+      successCount: 3,
+      failureCount: 2,
+      results: [
+        { name: 'search', success: true },
+        { name: 'unknown', success: false },
+        { name: 'broken', success: false, message: expect.stringContaining("'missing'") },
+        { name: 'eu', success: true },
+        { name: 'us', success: true },
+      ],
+    });
+  });
+
   it('reports a non-object entry as a failed item in batch import', async () => {
     const { json, status, response } = createResponse();
     const request = {

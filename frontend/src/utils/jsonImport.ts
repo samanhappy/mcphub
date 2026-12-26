@@ -1,4 +1,4 @@
-import type { ServerConfig } from '../types';
+import type { ServerConfig, ServerRouteConfig } from '../types';
 import { normalizeTags, SERVER_TAG_MAX_LENGTH } from './serverTags';
 
 export interface ImportJsonFormat {
@@ -37,6 +37,7 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'options',
   'openapi',
   'graphql',
+  'route',
   'oauth',
   'enabled',
   'visibility',
@@ -116,7 +117,26 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       }
       normalizedConfig.protocolNegotiation = config.protocolNegotiation;
     }
-    if (config.type === 'sse' || config.type === 'streamable-http') {
+    if (config.type === 'route' || (config.type === undefined && config.route)) {
+      const { primary, members } = (config.route ?? {}) as Partial<ServerRouteConfig>;
+      const targets =
+        members && typeof members === 'object' && !Array.isArray(members)
+          ? Object.values(members)
+          : [];
+      if (
+        typeof primary !== 'string' ||
+        targets.length === 0 ||
+        !targets.every((target) => typeof target === 'string' && target.trim())
+      ) {
+        issues.push({
+          name,
+          message: `"route" servers require a "route" object with a "primary" server name and "members" that map route keys to server names.`,
+        });
+        continue;
+      }
+      normalizedConfig.type = 'route';
+      normalizedConfig.route = config.route;
+    } else if (config.type === 'sse' || config.type === 'streamable-http') {
       normalizedConfig.type = config.type;
       normalizedConfig.url = config.url;
       if (config.headers) {
@@ -179,7 +199,7 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       // Unknown/unsupported type such as "http".
       const suggestion = REMOTE_TYPES.includes(String(config.type))
         ? ''
-        : ` Did you mean "streamable-http"? Supported types: stdio, sse, streamable-http, openapi, graphql.`;
+        : ` Did you mean "streamable-http"? Supported types: stdio, sse, streamable-http, openapi, graphql, route.`;
       issues.push({
         name,
         message: `unsupported type "${config.type}".${suggestion}`,

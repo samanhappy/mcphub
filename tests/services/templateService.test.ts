@@ -56,6 +56,102 @@ describe('templateService', () => {
     expect(mockCreateGroup).not.toHaveBeenCalled();
   });
 
+  describe('route servers (#1961)', () => {
+    const route = {
+      primary: 'search-eu',
+      requireIdentical: true,
+      defaultRoute: 'eu',
+      members: { eu: 'search-eu', us: 'search-us' },
+    };
+    const remote = { type: 'streamable-http', url: 'https://example.com/mcp', owner: 'admin' };
+    // The route comes first and its members are in no group; one is disabled.
+    const servers = [
+      { name: 'search', type: 'route', route, owner: 'admin', enabled: true },
+      { name: 'search-eu', ...remote, enabled: true },
+      { name: 'search-us', ...remote, enabled: false },
+      { name: 'unrelated', ...remote, enabled: true },
+    ];
+    const group = { id: 'g1', name: 'Team', servers: ['search'] };
+
+    // Behaves like the database: created servers can be found afterwards.
+    const useEmptyHub = () => {
+      const stored: any[] = [];
+      mockServerDao.findAll.mockImplementation(async () => [...stored]);
+      mockGroupDao.findByName.mockResolvedValue(null);
+      mockCreateGroup.mockResolvedValue({ id: 'new' });
+      mockAddServer.mockImplementation(async (name: string, config: object) => {
+        stored.push({ name, ...config });
+        return { success: true };
+      });
+    };
+
+    const exportGroup = async () => {
+      mockServerDao.findAll.mockResolvedValue(servers);
+      mockGroupDao.findAll.mockResolvedValue([group]);
+      return JSON.parse(JSON.stringify(await exportTemplate({ name: 'Routes' })));
+    };
+
+    it('exports a route with its configuration and all of its members', async () => {
+      const template = await exportGroup();
+
+      expect(Object.keys(template.servers)).toEqual(['search', 'search-eu', 'search-us']);
+      expect(template.servers.search).toMatchObject({ type: 'route', route });
+      expect(template.servers['search-us'].enabled).toBe(false);
+      expect(template.groups[0].servers.map(({ name }: { name: string }) => name)).toEqual([
+        'search',
+      ]);
+    });
+
+    it('imports the members before the route that refers to them', async () => {
+      const template = await exportGroup();
+      useEmptyHub();
+
+      const result = await importTemplate(template, 'admin');
+
+      expect(result).toMatchObject({ serversCreated: 3, groupsCreated: 1 });
+      expect(mockAddServer.mock.calls.map(([name]) => name)).toEqual([
+        'search-eu',
+        'search-us',
+        'search',
+      ]);
+      expect(mockAddServer).toHaveBeenLastCalledWith('search', expect.objectContaining({ route }));
+    });
+
+    it('reports a route whose member does not exist instead of creating it', async () => {
+      const template = await exportGroup();
+      delete template.servers['search-us'];
+      useEmptyHub();
+
+      const result = await importTemplate(template, 'admin');
+
+      expect(result.serversCreated).toBe(1);
+      expect(result.details).toContainEqual({
+        type: 'server',
+        name: 'search',
+        action: 'failed',
+        message: expect.stringContaining("'search-us' which is not found or not accessible"),
+      });
+    });
+
+    it('does not let a user import a route over a server they cannot see', async () => {
+      const template = await exportGroup();
+      template.servers = { search: template.servers.search };
+      useEmptyHub();
+      mockServerDao.findAll.mockResolvedValue(
+        servers.slice(1).map((server) => ({ ...server, visibility: 'private' })),
+      );
+
+      const result = await importTemplate(template, 'alice', {
+        username: 'alice',
+        password: '',
+        isAdmin: false,
+      });
+
+      expect(mockAddServer).not.toHaveBeenCalled();
+      expect(result.details[0].message).toContain('not found or not accessible');
+    });
+  });
+
   it('round-trips group instructions and how a group exposes its servers', async () => {
     const servers = [
       {

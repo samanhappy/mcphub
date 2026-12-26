@@ -23,6 +23,7 @@ import { getGroupNameError } from '../utils/groupAccess.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
 import { getDataService } from './services.js';
+import { getRouteReferenceError, routesLast } from './routeReferences.js';
 import type { IUser } from '../types/index.js';
 
 const TEMPLATE_VERSION = '1.0';
@@ -383,6 +384,8 @@ function serverConfigToTemplate(config: ServerConfig): {
     envVars.push(...placeholders);
   }
 
+  if (config.route) templateConfig.route = structuredClone(config.route);
+
   if (config.openapi) {
     templateConfig.openapi = {};
     if (config.openapi.url) templateConfig.openapi.url = config.openapi.url;
@@ -507,12 +510,20 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
 
   const templateServers: Record<string, TemplateServerConfig> = Object.create(null);
   const allEnvVars: string[] = [];
-  const includedServers = exportableServers.filter(
+  const selectedServers = exportableServers.filter(
     (server) =>
       referencedServerNames.has(server.name) &&
       (options.includeDisabledServers || server.enabled !== false),
   );
-  const includedServerNames = new Set(includedServers.map(({ name }) => name));
+  // A route cannot be imported without its members, so they come along even when
+  // they are disabled or not part of a selected group.
+  const routeMemberNames = new Set(
+    selectedServers.flatMap((server) => Object.values(server.route?.members ?? {})),
+  );
+  const includedServers = exportableServers.filter(
+    (server) => selectedServers.includes(server) || routeMemberNames.has(server.name),
+  );
+  const selectedServerNames = new Set(selectedServers.map(({ name }) => name));
 
   for (const server of includedServers) {
     const { templateConfig, envVars } = serverConfigToTemplate(server);
@@ -560,7 +571,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
 
   const templateGroups: TemplateGroup[] = normalizedGroups.map((group) => ({
     ...group,
-    servers: group.servers.filter((server) => includedServerNames.has(server.name)),
+    servers: group.servers.filter((server) => selectedServerNames.has(server.name)),
   }));
 
   // De-duplicate env vars
@@ -669,7 +680,7 @@ export async function importTemplate(
   let serversSkipped = 0;
 
   // Import servers
-  for (const [name, config] of Object.entries(template.servers)) {
+  for (const [name, config] of routesLast(Object.entries(template.servers), (entry) => entry[1])) {
     if (existingServerNames.has(name)) {
       details.push({ type: 'server', name, action: 'skipped', message: 'Server already exists' });
       serversSkipped++;
@@ -708,6 +719,15 @@ export async function importTemplate(
       }
       const normalized = normalizeServerConfigForPersistence(serverConfig);
       normalized.requiresStdioOwnerGrant = isStdioServerConfig(normalized) && Boolean(requestingUser && !requestingUser.isAdmin);
+      if (normalized.type === 'route') {
+        const referenceError = getRouteReferenceError(
+          serverName,
+          normalized,
+          await serverDao.findAll(),
+          requestingUser ?? { username: normalized.owner ?? 'admin', isAdmin: true },
+        );
+        if (referenceError) throw new Error(referenceError);
+      }
       const addResult = await withDatabaseSavepoint(() => addServer(serverName, normalized));
       if (addResult?.success === false) {
         details.push({

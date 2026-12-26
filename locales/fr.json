@@ -1773,7 +1773,7 @@
     "button": "Importer",
     "title": "Importer des serveurs depuis JSON",
     "inputLabel": "Configuration JSON du serveur",
-    "inputHelp": "Collez votre configuration JSON de serveur. Prend en charge les types de serveurs STDIO, SSE et HTTP (streamable-http).",
+    "inputHelp": "Collez votre configuration JSON de serveur. Prend en charge les types de serveurs STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL et Route.",
     "preview": "Aperçu",
     "previewTitle": "Aperçu des serveurs à importer",
     "import": "Importer",

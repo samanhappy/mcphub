@@ -59,6 +59,7 @@ import {
   recheckRouteServer,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
+import { getRouteReferenceError, routesLast } from '../services/routeReferences.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
 import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
@@ -1036,7 +1037,12 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
     const currentUser = getRequestUser(req);
     const defaultOwner = currentUser?.username || 'admin';
 
-    for (const server of servers as unknown[]) {
+    // Each entry yields one result, reported in the order of the request below.
+    const entries = routesLast(
+      (servers as unknown[]).map((server, index) => ({ server, index })),
+      ({ server }) => (server as AddServerRequest | null)?.config,
+    );
+    for (const { server } of entries) {
       // Report a null or non-object entry as a failed item instead of throwing,
       // which would answer 500 for the whole batch.
       if (!server || typeof server !== 'object' || Array.isArray(server)) {
@@ -1153,7 +1159,10 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         success: successCount > 0,
         successCount,
         failureCount,
-        results,
+        results: entries
+          .map(({ index }, position) => ({ index, result: results[position] }))
+          .sort((a, b) => a.index - b.index)
+          .map(({ result }) => result),
       },
     };
 
@@ -1899,24 +1908,7 @@ const validateRouteServerReferences = async (
   config: ServerConfig,
   principal?: RequestUser | null,
 ): Promise<string | null> => {
-  if (!config.route) {
-    return 'Route configuration is required for route server type';
-  }
-  const allServers = await getServerDao().findAll();
-  const byName = new Map(allServers.map((entry) => [entry.name, entry]));
-  for (const [synonym, targetName] of Object.entries(config.route.members)) {
-    if (targetName === serverName) {
-      return `Route member '${synonym}' cannot reference the route server '${serverName}' itself`;
-    }
-    const existing = byName.get(targetName);
-    if (!existing || !authorizationService.can('server.discover', existing, principal)) {
-      return `Route member '${synonym}' references server '${targetName}' which is not found or not accessible`;
-    }
-    if (existing.type === 'route') {
-      return `Route member '${synonym}' cannot reference another route server '${targetName}'`;
-    }
-  }
-  return null;
+  return getRouteReferenceError(serverName, config, await getServerDao().findAll(), principal);
 };
 
 export const recheckRouteServerHandler = async (req: Request, res: Response): Promise<void> => {

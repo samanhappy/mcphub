@@ -1775,7 +1775,7 @@
     "button": "Імпортувати",
     "title": "Імпорт серверів із JSON",
     "inputLabel": "Конфігурація серверів у JSON",
-    "inputHelp": "Вставте конфігурацію серверів у форматі JSON. Підтримуються сервери типів STDIO, SSE та HTTP (streamable-http).",
+    "inputHelp": "Вставте конфігурацію серверів у форматі JSON. Підтримуються сервери типів STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL та Route.",
     "preview": "Попередній перегляд",
     "previewTitle": "Попередній перегляд серверів для імпорту",
     "import": "Імпортувати",

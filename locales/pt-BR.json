@@ -1757,7 +1757,7 @@
     "button": "Importar",
     "title": "Importar servidores de um JSON",
     "inputLabel": "Configuração dos servidores em JSON",
-    "inputHelp": "Cole a configuração dos servidores em JSON. São aceitos servidores dos tipos STDIO, SSE e HTTP (streamable-http).",
+    "inputHelp": "Cole a configuração dos servidores em JSON. São aceitos servidores dos tipos STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL e Route.",
     "preview": "Prévia",
     "previewTitle": "Prévia dos servidores a importar",
     "import": "Importar",

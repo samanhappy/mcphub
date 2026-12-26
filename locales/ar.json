@@ -1791,7 +1791,7 @@
     "button": "استيراد",
     "title": "استيراد الخوادم من JSON",
     "inputLabel": "تكوين الخادم JSON",
-    "inputHelp": "الصق تكوين الخادم JSON الخاص بك. يدعم أنواع الخوادم STDIO و SSE و HTTP (streamable-http).",
+    "inputHelp": "الصق تكوين الخادم JSON الخاص بك. يدعم أنواع الخوادم STDIO و SSE و HTTP (streamable-http) و OpenAPI و GraphQL و Route.",
     "preview": "معاينة",
     "previewTitle": "معاينة الخوادم للاستيراد",
     "import": "استيراد",

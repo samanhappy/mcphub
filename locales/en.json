@@ -1769,7 +1769,7 @@
     "button": "Import",
     "title": "Import Servers from JSON",
     "inputLabel": "Server Configuration JSON",
-    "inputHelp": "Paste your server configuration JSON. Supports STDIO, SSE, and HTTP (streamable-http) server types.",
+    "inputHelp": "Paste your server configuration JSON. Supports STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL and Route server types.",
     "preview": "Preview",
     "previewTitle": "Preview Servers to Import",
     "import": "Import",
