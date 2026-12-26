@@ -690,6 +690,14 @@ input[role='switch']:disabled + .hub-switch {
   align-items: flex-start;
 }
 
+/* Two stacked badges (connection + authorization state) cannot fit a fixed
+   30px cell: let the cell grow while the authorization badge is shown. */
+.hub-server-card-status-cell.hub-server-card-status-with-auth {
+  height: auto;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .hub-status.hub-server-card-status {
   gap: 5px;
   font-size: 11.5px;

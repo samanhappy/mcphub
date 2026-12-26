@@ -1,4 +1,4 @@
-import type { ServerConfig } from '../types/index.js';
+import type { ServerConfig, UpstreamAuthorizationState } from '../types/index.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { loadServerConfig } from './oauthSettingsStore.js';
@@ -258,6 +258,13 @@ export const SHARED_OAUTH_MIN_REMAINING_MS = 5 * 60 * 1000;
  */
 const SHARED_OAUTH_AUTHORIZE_WAIT_TIMEOUT_MS = 15_000;
 
+/**
+ * What is known about upstream authorization, kept apart from the transport's
+ * connection status (#1801). Alias of the shared `UpstreamAuthorizationState`
+ * so existing call sites and tests keep their name.
+ */
+export type SharedOAuthAuthorizationState = UpstreamAuthorizationState;
+
 export type SharedOAuthAuthorizationResult =
   | {
       status: 'authorization_required';
@@ -266,7 +273,14 @@ export type SharedOAuthAuthorizationResult =
       expiresAt?: number;
       clientIdConfigured?: boolean;
     }
-  | { status: 'connected' }
+  | {
+      status: 'connected';
+      /**
+       * Authorization knowledge for a connected server. `unknown` by default:
+       * a live transport alone proves nothing about upstream authorization.
+       */
+      authorizationState?: SharedOAuthAuthorizationState;
+    }
   /** The server is not waiting for a shared OAuth authorization; nothing was changed. */
   | { status: 'not_required'; serverStatus?: string }
   | { status: 'unavailable'; serverStatus?: string };
@@ -342,6 +356,73 @@ const startExplicitSharedReauthorization = async (
   }
 };
 
+/**
+ * Start an OAuth flow for an already-connected shared server (#1801). The live
+ * transport is reused — no reconnect — so existing sessions survive. The
+ * provider's redirect step normally flips the server status to oauth_required;
+ * for a connected server that would misreport a healthy connection, so the
+ * flow keeps the connected status and publishes only the authorization URL.
+ */
+const startConnectedSharedOAuthAuthorization = async (
+  serverName: string,
+  current: NonNullable<ReturnType<typeof getServerByName>>,
+): Promise<SharedOAuthAuthorizationResult> => {
+  const latestConfig = await loadServerConfig(serverName);
+  if (
+    !latestConfig ||
+    latestConfig.enabled === false ||
+    !latestConfig.url ||
+    latestConfig.type === 'openapi' ||
+    latestConfig.oauth?.enabled === false ||
+    hasPersonalOAuth(latestConfig)
+  ) {
+    return { status: 'not_required', serverStatus: current.status };
+  }
+
+  const { client, runtimeGeneration } = current;
+  const expandedConfig = await expandServerConfig(latestConfig);
+  const {
+    MCPHubOAuthProvider,
+    OAuthAuthorizationRequiredError,
+    OAuthDiscoveryUnavailableError,
+  } = await import('./mcpOAuthProvider.js');
+  const provider = await MCPHubOAuthProvider.create(serverName, expandedConfig, {
+    isCurrent: () => isSameConnection(serverName, client, runtimeGeneration),
+    keepConnectedStatus: true,
+  });
+
+  try {
+    await provider.startMcpAuthorization();
+  } catch (error) {
+    if (error instanceof OAuthAuthorizationRequiredError) {
+      // Expected completion: the redirect step stored the authorization URL.
+    } else if (error instanceof OAuthDiscoveryUnavailableError) {
+      logger.warn('OAuth discovery unavailable while starting connected authorization', {
+        serverName,
+      });
+      return { status: 'unavailable', serverStatus: current.status };
+    } else {
+      throw error;
+    }
+  }
+
+  const refreshed = getServerByName(serverName);
+  const authorizationUrl = refreshed?.oauth?.authorizationUrl;
+  if (!authorizationUrl) {
+    return { status: 'unavailable', serverStatus: refreshed?.status };
+  }
+  return {
+    status: 'authorization_required',
+    authorizationUrl,
+    expiresAt:
+      refreshed.config?.oauth?.pendingAuthorization?.createdAt === undefined
+        ? undefined
+        : Date.now() +
+          oauthStateRemainingMs(refreshed.config.oauth.pendingAuthorization.createdAt),
+    clientIdConfigured: refreshed.oauth?.clientIdConfigured,
+  };
+};
+
 export const getOrStartSharedOAuthAuthorization = (
   serverName: string,
 ): Promise<SharedOAuthAuthorizationResult> => {
@@ -363,8 +444,14 @@ const startSharedOAuthAuthorization = async (
   const currentState = current?.oauth?.state;
   const pending = current?.config?.oauth?.pendingAuthorization;
 
+  // A stored link whose callback is still well within its TTL is handed out
+  // again for both waiting (#1682) and connected (#1801) servers: the connected
+  // flow persists the same pendingAuthorization record (state + PKCE verifier)
+  // while keeping the connected status, so a second Authorize click before the
+  // first popup completes must reuse it instead of replacing the state and
+  // verifier the first callback validates.
   if (
-    current?.status === 'oauth_required' &&
+    (current?.status === 'oauth_required' || current?.status === 'connected') &&
     current.oauth?.authorizationUrl &&
     currentState &&
     pending?.state === currentState &&
@@ -375,9 +462,12 @@ const startSharedOAuthAuthorization = async (
 
   // Only a server that is waiting for authorization is reconnected. Reconnecting
   // a healthy server (or one that does not use shared OAuth) would drop its live
-  // sessions just to report that no authorization is needed.
+  // sessions just to report that no authorization is needed. The transport is
+  // live, but nothing here proves the stored credentials still work upstream,
+  // so the dashboard sees authorizationState: 'unknown' rather than a silent
+  // "no authorization needed" (#1801).
   if (current?.status === 'connected') {
-    return { status: 'connected' };
+    return startConnectedSharedOAuthAuthorization(serverName, current);
   }
   if (current?.status !== 'oauth_required' && !pending?.state) {
     return { status: 'not_required', serverStatus: current?.status };
@@ -420,7 +510,7 @@ const startSharedOAuthAuthorization = async (
   }
 
   if (refreshed?.status === 'connected') {
-    return { status: 'connected' };
+    return { status: 'connected', authorizationState: 'unknown' };
   }
 
   logger.warn('Shared OAuth authorization did not produce a fresh authorization URL', {
