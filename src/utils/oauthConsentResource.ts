@@ -1,4 +1,6 @@
-import { normalizeBasePath } from './basePath.js';
+import type { SystemConfig } from '../types/index.js';
+import { normalizeBasePath, stripPathPrefix } from './basePath.js';
+import { getConfiguredPublicPathPrefix } from './installBaseUrl.js';
 import { normalizeSmartRoutingGroup } from './smartRoutingPath.js';
 
 /**
@@ -39,8 +41,15 @@ export interface ResourceTarget {
  * - `/mcp/{name}` -> `target` (caller may resolve to `server`/`group`)
  * - `/mcp-admin` (the admin MCP endpoint) -> `admin`
  * - anything else -> `unknown`
+ *
+ * The deployment prefix is the path of the configured public URL, as in
+ * `getPublicResourceUrl`, or BASE_PATH. The prefix and the fixed route segments
+ * match case-insensitively because Express routes do; names keep their case.
  */
-export function parseResourceTarget(raw: string): ResourceTarget {
+export function parseResourceTarget(
+  raw: string,
+  systemConfig?: Pick<SystemConfig, 'install'> | null,
+): ResourceTarget {
   let pathname: string;
   try {
     pathname = new URL(raw).pathname;
@@ -54,23 +63,23 @@ export function parseResourceTarget(raw: string): ResourceTarget {
   let clean = pathname;
   while (clean.endsWith('/')) clean = clean.slice(0, -1);
 
-  const basePath = normalizeBasePath(process.env.BASE_PATH);
   const routePath =
-    basePath && (clean === basePath || clean.startsWith(`${basePath}/`))
-      ? clean.slice(basePath.length)
-      : clean;
+    stripPathPrefix(clean, getConfiguredPublicPathPrefix(systemConfig) ?? '') ??
+    stripPathPrefix(clean, normalizeBasePath(process.env.BASE_PATH)) ??
+    clean;
+  const fixedRoute = routePath.toLowerCase();
 
-  if (!routePath || routePath === '/mcp') {
+  if (!fixedRoute || fixedRoute === '/mcp') {
     return { raw, path: clean, kind: 'all' };
   }
-  if (routePath === '/mcp-admin') {
+  if (fixedRoute === '/mcp-admin') {
     // The admin MCP endpoint (ADR 0007): the consent screen must make the
     // elevated access explicit, since no dedicated OAuth scope marks it.
     return { raw, path: clean, kind: 'admin' };
   }
 
   const transportMatch =
-    routePath.match(/^\/mcp\/(.+)$/) ?? routePath.match(/^\/[^/]+\/mcp\/(.+)$/);
+    routePath.match(/^\/mcp\/(.+)$/i) ?? routePath.match(/^\/[^/]+\/mcp\/(.+)$/i);
   let group = transportMatch?.[1];
   try {
     if (group) group = decodeURIComponent(group);
@@ -82,7 +91,7 @@ export function parseResourceTarget(raw: string): ResourceTarget {
     return { raw, path: clean, kind: 'smart' };
   }
 
-  const mcpMatch = routePath.match(/^\/(?:mcp|sse)\/([^/]+)$/);
+  const mcpMatch = routePath.match(/^\/(?:mcp|sse)\/([^/]+)$/i);
   if (mcpMatch) {
     let name = mcpMatch[1];
     try {
@@ -93,7 +102,7 @@ export function parseResourceTarget(raw: string): ResourceTarget {
     return { raw, path: clean, kind: 'target', name };
   }
 
-  const scopedMatch = routePath.match(/^\/([^/]+)\/(?:mcp|sse)\/([^/]+)$/);
+  const scopedMatch = routePath.match(/^\/([^/]+)\/(?:mcp|sse)\/([^/]+)$/i);
   if (scopedMatch) {
     let user = scopedMatch[1];
     let name = scopedMatch[2];
@@ -108,6 +117,11 @@ export function parseResourceTarget(raw: string): ResourceTarget {
       // Leave the raw name as-is if it is not valid percent-encoding.
     }
     return { raw, path: clean, kind: 'target', name, user };
+  }
+
+  // Fail safe: an unrecognized prefix must not hide the elevated-access warning.
+  if (fixedRoute.endsWith('/mcp-admin')) {
+    return { raw, path: clean, kind: 'admin' };
   }
 
   return { raw, path: clean, kind: 'unknown' };
