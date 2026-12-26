@@ -18,7 +18,12 @@ import {
   revokeToken,
 } from '../models/OAuth.js';
 import crypto from 'crypto';
-import { safeCompare } from '../utils/safeCompare.js';
+import {
+  isConfidentialOAuthClient,
+  oauthAccessTokenMatches,
+  oauthClientSecretMatches,
+  oauthRefreshTokenMatches,
+} from '../utils/oauthCredentialHash.js';
 import { cloneDefaultOAuthServerConfig } from '../constants/oauthServerDefaults.js';
 import { findOAuthClientIncludingCimd, resolveCimdClient } from './cimdClientService.js';
 import { logger } from '../utils/logger.js';
@@ -77,8 +82,8 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     // Requiring the secret there rejected every confidential client at consent.
     // The token endpoint never passes null (credentials are a string or
     // undefined), so the secret is still enforced wherever it is presented.
-    if (client.clientSecret && clientSecret !== null) {
-      if (!clientSecret || !safeCompare(client.clientSecret, clientSecret)) {
+    if (isConfidentialOAuthClient(client) && clientSecret !== null) {
+      if (!clientSecret || !oauthClientSecretMatches(client, clientSecret)) {
         return false;
       }
     }
@@ -86,7 +91,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     return {
       id: client.clientId,
       clientId: client.clientId,
-      clientSecret: client.clientSecret,
+      isConfidential: isConfidentialOAuthClient(client),
       redirectUris: client.redirectUris,
       grants: client.grants,
     };
@@ -103,7 +108,11 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     client: OAuth2Server.Client,
     user: OAuth2Server.User,
   ) => {
-    if (!client.clientSecret) {
+    if (
+      !isConfidentialOAuthClient(
+        client as { clientSecret?: string; clientSecretHash?: string; isConfidential?: boolean },
+      )
+    ) {
       if (!code.codeChallenge || code.codeChallengeMethod !== 'S256') {
         throw new OAuth2Server.InvalidRequestError(
           'PKCE with code_challenge_method=S256 is required for public clients',
@@ -209,7 +218,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       client: {
         id: client.clientId,
         clientId: client.clientId,
-        clientSecret: client.clientSecret,
+        isConfidential: isConfidentialOAuthClient(client),
         redirectUris: client.redirectUris,
         grants: client.grants,
       },
@@ -291,7 +300,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getAccessToken: async (accessToken: string) => {
     const token = await getToken(accessToken);
-    if (!token) {
+    if (!token || !oauthAccessTokenMatches(token, accessToken)) {
       return false;
     }
 
@@ -303,13 +312,13 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     const scopeArray = token.scope ? token.scope.split(' ') : undefined;
 
     return {
-      accessToken: token.accessToken,
+      accessToken,
       accessTokenExpiresAt: token.accessTokenExpiresAt,
       scope: scopeArray,
       client: {
         id: client.clientId,
         clientId: client.clientId,
-        clientSecret: client.clientSecret,
+        isConfidential: isConfidentialOAuthClient(client),
         redirectUris: client.redirectUris,
         grants: client.grants,
       },
@@ -327,7 +336,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
    */
   getRefreshToken: async (refreshToken: string) => {
     const token = await getToken(refreshToken);
-    if (!token || !token.refreshToken || !safeCompare(token.refreshToken, refreshToken)) {
+    if (!token || !oauthRefreshTokenMatches(token, refreshToken)) {
       return false;
     }
 
@@ -344,13 +353,13 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
     const scopeArray = token.scope ? token.scope.split(' ') : undefined;
 
     return {
-      refreshToken: token.refreshToken!,
+      refreshToken,
       refreshTokenExpiresAt: token.refreshTokenExpiresAt!,
       scope: scopeArray,
       client: {
         id: client.clientId,
         clientId: client.clientId,
-        clientSecret: client.clientSecret,
+        isConfidential: isConfidentialOAuthClient(client),
         redirectUris: client.redirectUris,
         grants: client.grants,
       },

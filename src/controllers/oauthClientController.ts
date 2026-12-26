@@ -145,7 +145,7 @@ export const createClient = async (req: Request, res: Response): Promise<void> =
       message: 'OAuth client created successfully',
       client: {
         clientId: createdClient.clientId,
-        clientSecret: createdClient.clientSecret,
+        clientSecret,
         name: createdClient.name,
         redirectUris: createdClient.redirectUris,
         grants: createdClient.grants,

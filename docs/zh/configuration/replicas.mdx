@@ -27,6 +27,18 @@ DB_SYNCHRONIZE=false MCPHUB_REPLICA_MODE=true MCPHUB_NODE_ID=a pnpm start
 
 接入节点启动时不创建扩展、不修改表结构、不重建向量索引。缺少数据库结构、管理员种子、持久密钥，或接入节点启用了声明式同步，都会阻止启动。stdio 服务器需要各节点具有一致的程序、环境和本地文件；子进程与文件系统状态不会自动共享。
 
+## 升级后启用 OAuth 凭据哈希
+
+不支持哈希的旧版本会把 `client_secret` 为空的 OAuth 客户端视为公开客户端，接受任意密钥，也无法查到只保存了哈希的令牌。因此，副本默认仍以明文保存内置 OAuth 服务器签发的客户端密钥和令牌；只要存在明文，启动时就会记录警告。
+
+如需只保存 SHA-256 哈希：
+
+1. 运行 `pnpm db:setup` 准备数据库结构；如果自行管理数据库结构，请执行 `docs/migrations/0022-oauth-credential-hash.sql`。
+2. 升级所有副本，并确认没有旧版本副本仍在运行。
+3. 备份数据库，然后为每个副本设置 `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` 并重启。已有客户端和令牌可继续使用。
+
+完成第 3 步后，不要直接回滚到不支持哈希的版本。请恢复备份，或在回滚后立即重新生成所有客户端密钥。仅在 `db:setup` 中设置该变量只会转换已有记录，未设置该变量的副本仍会写入明文。
+
 ## 使用 Docker 镜像部署
 
 仓库的 [`examples/replicas/`](https://github.com/samanhappy/mcphub/tree/main/examples/replicas) 提供可直接使用的 Compose 示例，包含两个 MCPHub 副本、持久化 PostgreSQL、一次性建库任务和 Nginx。需要支持 `--wait` 的 Docker Compose v2，直接使用官方 `samanhappy/mcphub` 镜像。示例使用 `latest`，生产环境应将 `MCPHUB_IMAGE` 固定为已发布版本标签或 digest。

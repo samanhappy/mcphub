@@ -1,7 +1,8 @@
-import { Repository, MoreThan } from 'typeorm';
+import { IsNull, MoreThan, Repository } from 'typeorm';
 import { OAuthToken } from '../entities/OAuthToken.js';
 import { getAppDataSource } from '../connection.js';
 import { withDbRetry, RetryOptions } from '../../utils/dbRetry.js';
+import { hashOAuthCredential, toStoredOAuthCredential } from '../../utils/oauthCredentialHash.js';
 
 // Default retry options
 const DEFAULT_RETRY_OPTIONS: RetryOptions = {
@@ -43,21 +44,33 @@ export class OAuthTokenRepository {
   }
 
   /**
-   * Find OAuth token by access token
+   * Find OAuth token by access token (looked up by SHA-256 hash, with legacy plaintext fallback)
    */
   async findByAccessToken(accessToken: string): Promise<OAuthToken | null> {
     return this.withRetry(
-      () => this.repository.findOne({ where: { accessToken } }),
+      () =>
+        this.repository.findOne({
+          where: [
+            { accessTokenHash: hashOAuthCredential(accessToken) },
+            { accessToken, accessTokenHash: IsNull() },
+          ],
+        }),
       'findByAccessToken',
     );
   }
 
   /**
-   * Find OAuth token by refresh token
+   * Find OAuth token by refresh token (looked up by SHA-256 hash, with legacy plaintext fallback)
    */
   async findByRefreshToken(refreshToken: string): Promise<OAuthToken | null> {
     return this.withRetry(
-      () => this.repository.findOne({ where: { refreshToken } }),
+      () =>
+        this.repository.findOne({
+          where: [
+            { refreshTokenHash: hashOAuthCredential(refreshToken) },
+            { refreshToken, refreshTokenHash: IsNull() },
+          ],
+        }),
       'findByRefreshToken',
     );
   }
@@ -77,19 +90,40 @@ export class OAuthTokenRepository {
   }
 
   /**
-   * Create a new OAuth token
+   * Create a new OAuth token (see toStoredOAuthCredential for the stored token format)
    */
   async create(token: Omit<OAuthToken, 'id' | 'createdAt' | 'updatedAt'>): Promise<OAuthToken> {
     return this.withRetry(async () => {
+      const accessTokenHash =
+        token.accessTokenHash ?? (token.accessToken ? hashOAuthCredential(token.accessToken) : null);
+      const refreshTokenHash =
+        token.refreshTokenHash ??
+        (token.refreshToken ? hashOAuthCredential(token.refreshToken) : null);
+
       // Remove any existing tokens with the same access token or refresh token
+      if (accessTokenHash) {
+        await this.repository.delete({ accessTokenHash });
+      }
       if (token.accessToken) {
         await this.repository.delete({ accessToken: token.accessToken });
+      }
+      if (refreshTokenHash) {
+        await this.repository.delete({ refreshTokenHash });
       }
       if (token.refreshToken) {
         await this.repository.delete({ refreshToken: token.refreshToken });
       }
 
-      const newToken = this.repository.create(token);
+      const { accessToken: _rawAccess, refreshToken: _rawRefresh, ...rest } = token;
+      const access = toStoredOAuthCredential(token.accessToken, token.accessTokenHash);
+      const refresh = toStoredOAuthCredential(token.refreshToken, token.refreshTokenHash);
+      const newToken = this.repository.create({
+        ...rest,
+        accessToken: access.value,
+        accessTokenHash: access.hash,
+        refreshToken: refresh.value,
+        refreshTokenHash: refresh.hash,
+      });
       return await this.repository.save(newToken);
     }, 'create');
   }
@@ -99,11 +133,22 @@ export class OAuthTokenRepository {
    */
   async update(accessToken: string, tokenData: Partial<OAuthToken>): Promise<OAuthToken | null> {
     return this.withRetry(async () => {
-      const token = await this.repository.findOne({ where: { accessToken } });
+      const token = await this.findByAccessToken(accessToken);
       if (!token) {
         return null;
       }
-      const updated = this.repository.merge(token, tokenData);
+      const { accessToken: _rawAccess, accessTokenHash: _accessHash, refreshToken, ...rest } =
+        tokenData;
+      const patch: Partial<OAuthToken> = { ...rest };
+      if (refreshToken) {
+        const stored = toStoredOAuthCredential(refreshToken);
+        patch.refreshToken = stored.value;
+        patch.refreshTokenHash = stored.hash;
+      } else if (refreshToken === null) {
+        patch.refreshToken = null;
+        patch.refreshTokenHash = null;
+      }
+      const updated = this.repository.merge(token, patch);
       return await this.repository.save(updated);
     }, 'update');
   }
@@ -113,7 +158,11 @@ export class OAuthTokenRepository {
    */
   async delete(accessToken: string): Promise<boolean> {
     return this.withRetry(async () => {
-      const result = await this.repository.delete({ accessToken });
+      const token = await this.findByAccessToken(accessToken);
+      if (!token) {
+        return false;
+      }
+      const result = await this.repository.delete({ id: token.id });
       return (result.affected ?? 0) > 0;
     }, 'delete');
   }
@@ -123,8 +172,8 @@ export class OAuthTokenRepository {
    */
   async exists(accessToken: string): Promise<boolean> {
     return this.withRetry(async () => {
-      const count = await this.repository.count({ where: { accessToken } });
-      return count > 0;
+      const token = await this.findByAccessToken(accessToken);
+      return token !== null;
     }, 'exists');
   }
 
@@ -141,10 +190,10 @@ export class OAuthTokenRepository {
   async revokeToken(token: string): Promise<boolean> {
     return this.withRetry(async () => {
       // Try to find by access token first
-      let tokenEntity = await this.repository.findOne({ where: { accessToken: token } });
+      let tokenEntity = await this.findByAccessToken(token);
       if (!tokenEntity) {
         // Try to find by refresh token
-        tokenEntity = await this.repository.findOne({ where: { refreshToken: token } });
+        tokenEntity = await this.findByRefreshToken(token);
       }
 
       if (!tokenEntity) {
@@ -167,6 +216,16 @@ export class OAuthTokenRepository {
   }
 
   /**
+   * Revoke all tokens for a specific user and client
+   */
+  async revokeUserClientTokens(username: string, clientId: string): Promise<number> {
+    return this.withRetry(async () => {
+      const result = await this.repository.delete({ username, clientId });
+      return result.affected ?? 0;
+    }, 'revokeUserClientTokens');
+  }
+
+  /**
    * Revoke all tokens for a client
    */
   async revokeClientTokens(clientId: string): Promise<number> {
@@ -174,6 +233,37 @@ export class OAuthTokenRepository {
       const result = await this.repository.delete({ clientId });
       return result.affected ?? 0;
     }, 'revokeClientTokens');
+  }
+
+  /**
+   * Replace any raw access/refresh tokens still stored with their SHA-256 hashes.
+   * Returns the number of token rows migrated.
+   */
+  async hashLegacyTokens(): Promise<number> {
+    const legacy = (await this.findAll()).filter(
+      (token) => Boolean(token.accessToken) || Boolean(token.refreshToken),
+    );
+    for (const token of legacy) {
+      const accessTokenHash =
+        token.accessTokenHash ?? (token.accessToken ? hashOAuthCredential(token.accessToken) : null);
+      const refreshTokenHash =
+        token.refreshTokenHash ??
+        (token.refreshToken ? hashOAuthCredential(token.refreshToken) : null);
+      await this.withRetry(
+        () =>
+          this.repository.update(
+            { id: token.id },
+            {
+              accessToken: null,
+              accessTokenHash,
+              refreshToken: null,
+              refreshTokenHash,
+            },
+          ),
+        'hashLegacyTokens',
+      );
+    }
+    return legacy.length;
   }
 
   /**
@@ -202,11 +292,12 @@ export class OAuthTokenRepository {
    */
   async isAccessTokenValid(accessToken: string): Promise<boolean> {
     return this.withRetry(async () => {
+      const now = new Date();
       const count = await this.repository.count({
-        where: {
-          accessToken,
-          accessTokenExpiresAt: MoreThan(new Date()),
-        },
+        where: [
+          { accessTokenHash: hashOAuthCredential(accessToken), accessTokenExpiresAt: MoreThan(now) },
+          { accessToken, accessTokenHash: IsNull(), accessTokenExpiresAt: MoreThan(now) },
+        ],
       });
       return count > 0;
     }, 'isAccessTokenValid');
@@ -217,7 +308,7 @@ export class OAuthTokenRepository {
    */
   async isRefreshTokenValid(refreshToken: string): Promise<boolean> {
     return this.withRetry(async () => {
-      const token = await this.repository.findOne({ where: { refreshToken } });
+      const token = await this.findByRefreshToken(refreshToken);
       if (!token) {
         return false;
       }

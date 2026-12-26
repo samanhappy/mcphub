@@ -3,7 +3,7 @@ import { isOAuthServerEnabled } from '../services/oauthServerService.js';
 import { getToken as getOAuthStoredToken } from '../models/OAuth.js';
 import { IUser, SystemConfig } from '../types/index.js';
 import type { VerifiedActor } from '../services/authorization/types.js';
-import { safeCompare } from './safeCompare.js';
+import { oauthAccessTokenMatches } from './oauthCredentialHash.js';
 import { getBearerTokenFromHeaders, parseBearerAuthorization } from './bearerAuth.js';
 
 export interface ResolvedOAuthAuth {
@@ -45,7 +45,7 @@ export const resolveOAuthAuthFromToken = async (
   const oauthToken = await getOAuthStoredToken(token);
   if (
     !oauthToken ||
-    !safeCompare(oauthToken.accessToken, token) ||
+    !oauthAccessTokenMatches(oauthToken, token) ||
     (expectedResource !== undefined && oauthToken.resource !== expectedResource)
   ) {
     return null;
