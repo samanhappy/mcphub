@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "Informations de base",
     "sectionConnection": "Connexion",
+    "sectionMetadata": "Métadonnées et liens",
+    "sectionMetadataHint": "Note, étiquettes, dépôt et URL de documentation facultatifs",
     "sectionAuth": "Authentification et sécurité",
     "sectionAccess": "Accès et identifiants",
     "sectionRuntime": "Exécution et avancé",

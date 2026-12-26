@@ -20,6 +20,21 @@ export interface ServerFormValidationIssue {
   focusId?: string;
 }
 
+export const countServerMetadataFields = (
+  formData: Pick<ServerFormData, 'description' | 'tags' | 'repositoryUrl' | 'documentationUrl'>,
+): number => {
+  let count = 0;
+  if (formData.description?.trim()) count += 1;
+  if ((formData.tags?.length ?? 0) > 0) count += 1;
+  if (formData.repositoryUrl?.trim()) count += 1;
+  if (formData.documentationUrl?.trim()) count += 1;
+  return count;
+};
+
+export const hasServerMetadata = (
+  formData: Pick<ServerFormData, 'description' | 'tags' | 'repositoryUrl' | 'documentationUrl'>,
+): boolean => countServerMetadataFields(formData) > 0;
+
 export const getAvailableServerFormTabs = (serverType: ServerType): ServerFormTab[] => {
   if (serverType === 'route') {
     return ['connection', 'access'];

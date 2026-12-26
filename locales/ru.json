@@ -1514,6 +1514,8 @@
     },
     "sectionBasicInfo": "Основные сведения",
     "sectionConnection": "Подключение",
+    "sectionMetadata": "Метаданные и ссылки",
+    "sectionMetadataHint": "Необязательные заметка, теги, репозиторий и ссылки на документацию",
     "sectionAuth": "Аутентификация и безопасность",
     "sectionAccess": "Доступ и учётные данные",
     "sectionRuntime": "Runtime и дополнительные настройки",
