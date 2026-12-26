@@ -725,7 +725,7 @@ export interface ServerConfig {
   id?: string; // Stable policy identity; runtime routing remains name-based.
   credentialTemplate?: CredentialSlot[]; // Metadata only; every slot requires a personal binding.
   staging?: ServerStagingConfig; // Server-level file staging trust (#1056); adapter required, shared is admin-only.
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Type of server
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route'; // Type of server
   description?: string; // Optional server note/description for management UI
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -884,6 +884,37 @@ export interface ServerConfig {
     security?: OpenAPISecurityConfig; // Security configuration for endpoint calls
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to the endpoint
   };
+  // Route-context configuration for selecting among identical MCP servers via X-MCP-Route (#1961)
+  route?: ServerRouteConfig;
+}
+
+export interface ServerRouteConfig {
+  primary: string; // Real server name whose tools/list and serverInfo serve as the reference
+  requireIdentical?: boolean; // Strict identity check against primary (defaults to true)
+  defaultRoute?: string; // Optional explicit default route synonym when X-MCP-Route is omitted
+  members: Record<string, string>; // Map of X-MCP-Route synonym -> real server name
+}
+
+export type RouteMemberCheckStatus = 'ok' | 'error' | 'unavailable';
+
+export interface RouteMemberStatus {
+  synonym: string;
+  serverName: string;
+  isPrimary: boolean;
+  status: RouteMemberCheckStatus;
+  reason?: string;
+  checkedAt: string;
+}
+
+export interface RouteValidationStatus {
+  status: 'ok' | 'error';
+  primary: string;
+  primarySynonym?: string;
+  requireIdentical: boolean;
+  defaultRoute?: string;
+  reason?: string;
+  checkedAt: string;
+  members: RouteMemberStatus[];
 }
 
 // One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
@@ -957,7 +988,9 @@ export interface ServerInfo {
   // runtimes, never persisted, and used to give staged stdio children the
   // matching per-principal cwd on reconnect.
   principalUsername?: string;
+  serverInfoName?: string; // Upstream serverInfo.name reported during MCP initialization
   version?: string; // Upstream server version reported during MCP initialization
+  routeStatus?: RouteValidationStatus; // Live member validation state for type='route' servers (#1961)
   // Resolved package version for stdio servers launched via npx/uvx (see #1166).
   // Read from the runner's install cache (npm _npx / uv tool environments),
   // distinct from `version` which is what the server reports about itself.

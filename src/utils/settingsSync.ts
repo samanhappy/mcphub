@@ -67,7 +67,9 @@ const declarationSchema = z.object({
       z
         .object({
           id: z.string().uuid().optional(),
-          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql']).optional(),
+          type: z
+            .enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'])
+            .optional(),
           url: z.string().optional(),
           command: z.string().optional(),
           args: z.array(z.string()).optional(),
@@ -128,6 +130,14 @@ const declarationSchema = z.object({
           enabled: z.boolean().optional(),
           visibility: z.enum(['private', 'group', 'public']).optional(),
           oauth: z.record(z.string(), z.unknown()).optional(),
+          route: z
+            .object({
+              primary: z.string().min(1),
+              requireIdentical: z.boolean().optional(),
+              defaultRoute: z.string().optional(),
+              members: z.record(z.string(), z.string()),
+            })
+            .optional(),
         })
         .passthrough(),
     )
@@ -303,9 +313,25 @@ export async function syncSettingsToDatabase(): Promise<void> {
         (config.type === 'stdio' && !config.command) ||
         ((config.type === 'sse' || config.type === 'streamable-http') && !config.url) ||
         (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema) ||
-        (config.type === 'graphql' && !config.url)
+        (config.type === 'graphql' && !config.url) ||
+        (config.type === 'route' && !config.route?.primary)
       ) {
         throw new Error(`Server ${serverName} has no connection configuration`);
+      }
+      if (config.type === 'route' && config.route) {
+        for (const [synonym, targetName] of Object.entries(config.route.members)) {
+          if (targetName === serverName) {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference itself`,
+            );
+          }
+          const targetDecl = declaration.mcpServers?.[targetName];
+          if (targetDecl?.type === 'route') {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference another route server '${targetName}'`,
+            );
+          }
+        }
       }
       const oauth = config.oauth ? { ...config.oauth } : undefined;
       // Tokens and pending authorization are runtime state, never declarations.

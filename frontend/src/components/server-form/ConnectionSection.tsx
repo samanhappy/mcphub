@@ -15,6 +15,7 @@ import {
   ServerTypeSelector,
 } from './FormPrimitives';
 import { GraphQLConnectionFields } from './GraphQLConnectionFields';
+import { RouteConnectionFields } from './RouteConnectionFields';
 
 interface ConnectionSectionProps {
   formData: ServerFormData;
@@ -24,6 +25,7 @@ interface ConnectionSectionProps {
   canInstallStdio: boolean;
   canUseLocalFiles: boolean;
   isEdit: boolean;
+  initialServerName?: string;
   enforceNamePattern: boolean;
   tagSuggestions: string[];
   envVars: EnvVar[];
@@ -53,6 +55,7 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
   canInstallStdio,
   canUseLocalFiles,
   isEdit,
+  initialServerName,
   enforceNamePattern,
   tagSuggestions,
   envVars,
@@ -190,7 +193,14 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
         </div>
 
         <div className="pt-3 border-t border-[var(--hub-line-2)] space-y-4">
-          {serverType === 'graphql' ? (
+          {serverType === 'route' ? (
+            <RouteConnectionFields
+              formData={formData}
+              setFormData={setFormData}
+              currentServerName={initialServerName}
+              onFieldMutated={onFieldMutated}
+            />
+          ) : serverType === 'graphql' ? (
             <GraphQLConnectionFields
               formData={formData}
               setFormData={setFormData}

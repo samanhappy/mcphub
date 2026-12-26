@@ -82,4 +82,13 @@ describe('callTool', () => {
       error: 'HTTP 502: Bad Gateway',
     });
   });
+
+  it('names the route member only when one is given', async () => {
+    apiPost.mockReset().mockResolvedValue({ content: [] });
+    await callTool({ toolName: 'stock', arguments: {} }, 'shop', 'ut');
+    await callTool({ toolName: 'stock', arguments: {} }, 'shop');
+
+    expect(apiPost.mock.calls[0][2].headers).toMatchObject({ 'X-MCP-Route': 'ut' });
+    expect(apiPost.mock.calls[1][2].headers).not.toHaveProperty('X-MCP-Route');
+  });
 });

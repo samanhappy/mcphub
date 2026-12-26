@@ -324,6 +324,24 @@ const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig[
   return graphql;
 };
 
+const buildRouteConfig = (formData: ServerFormData): NonNullable<ServerConfig['route']> => {
+  const members: Record<string, string> = {};
+  for (const entry of formData.route?.members ?? []) {
+    const synonym = entry.synonym.trim();
+    const serverName = entry.serverName.trim();
+    if (synonym && serverName) {
+      members[synonym] = serverName;
+    }
+  }
+  const defaultRoute = formData.route?.defaultRoute?.trim();
+  return {
+    primary: formData.route?.primary?.trim() || '',
+    requireIdentical: formData.route?.requireIdentical !== false,
+    ...(defaultRoute ? { defaultRoute } : {}),
+    members,
+  };
+};
+
 export const buildServerPayload = ({
   formData,
   serverType,
@@ -380,7 +398,9 @@ export const buildServerPayload = ({
     staging: serverType === 'stdio' && formData.staging?.adapter ? formData.staging : undefined,
   };
 
-  if (serverType === 'graphql') {
+  if (serverType === 'route') {
+    config.route = buildRouteConfig(formData);
+  } else if (serverType === 'graphql') {
     config.url = formData.graphql?.endpoint?.trim() || '';
     config.headers = headers;
     config.graphql = buildGraphQLConfig(formData);

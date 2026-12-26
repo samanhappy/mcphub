@@ -26,6 +26,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
+import { apiPost } from '../utils/fetchInterceptor';
 import { formatTokens } from '@/utils/contextCost';
 import { ServerStatusDot } from '@/components/ui/StatusDot';
 import ToolCard from '@/components/ui/ToolCard';
@@ -132,6 +133,7 @@ const transportLabel = (t: any, type?: string) => {
   if (type === 'streamable-http') return t('server.typeStreamableHttp') || 'http';
   if (type === 'openapi') return t('server.typeOpenapi') || 'openapi';
   if (type === 'graphql') return t('server.typeGraphql') || 'graphql';
+  if (type === 'route') return t('server.typeRoute') || 'route';
   return type;
 };
 
@@ -185,8 +187,9 @@ const ServerCard = ({
 
   const [expanded, setExpanded] = useState(false);
   const [expandedTab, setExpandedTab] = useState<
-    'tools' | 'prompts' | 'resources' | 'skills' | 'events' | 'cost' | null
-  >(null);
+    'route' | 'tools' | 'prompts' | 'resources' | 'skills' | 'events' | 'cost' | null
+  >(server.routeStatus ? 'route' : null);
+  const [isRecheckingRoute, setIsRecheckingRoute] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showReinstallDialog, setShowReinstallDialog] = useState(false);
   const [showOAuthDisconnectDialog, setShowOAuthDisconnectDialog] = useState(false);
@@ -889,7 +892,8 @@ const ServerCard = ({
             )}
             {!server.requestScoped &&
               server.config?.type !== 'openapi' &&
-              server.config?.type !== 'graphql' && (
+              server.config?.type !== 'graphql' &&
+              server.config?.type !== 'route' && (
               <span className="hub-server-card-protocol" title={t('server.protocolVersion')}>
                 MCP{' '}
                 {enabled && server.status === 'connected' && server.protocolVersion ? (
@@ -1143,6 +1147,32 @@ const ServerCard = ({
             )}
             {/* Capability tabs + endpoint on same row */}
             <div className="flex items-center gap-1 mb-2 flex-wrap">
+              {server.routeStatus && (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'route' ? null : 'route')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'route' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'route' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'route' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                >
+                  <span>{t('server.route.membersTab', 'Route Members')}</span>
+                  <span
+                    className="hub-mono hub-num"
+                    style={{
+                      color:
+                        server.routeStatus.status === 'error'
+                          ? 'var(--hub-danger)'
+                          : 'var(--hub-ink-3)',
+                      fontSize: 11,
+                    }}
+                  >
+                    {server.routeStatus.members.filter((m) => m.status === 'ok').length}/
+                    {server.routeStatus.members.length}
+                  </span>
+                </button>
+              )}
               {capabilitySummaries.map((tab) => {
                 const active = expandedTab === tab.key;
                 const Icon = tab.icon;
@@ -1275,6 +1305,135 @@ const ServerCard = ({
               </div>
             </div>
 
+            {/* Route Members status panel (#1961) */}
+            {expandedTab === 'route' && server.routeStatus && (
+              <div className="mt-2 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--hub-ink-2)]">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                        server.routeStatus.status === 'ok'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
+                      }`}
+                    >
+                      {server.routeStatus.status === 'ok'
+                        ? t('server.route.statusOk', 'ok')
+                        : t('server.route.statusBlockedByPrimary', 'error (blocked by primary)')}
+                    </span>
+                    <span className="hub-mono text-[11.5px] text-[var(--hub-ink-3)]">
+                      X-MCP-Route
+                      {server.routeStatus.defaultRoute
+                        ? ` · ${t('server.route.defaultLabel', 'default')}: ${server.routeStatus.defaultRoute}`
+                        : ''}
+                    </span>
+                    {server.routeStatus.checkedAt && (
+                      <span className="text-[11px] text-[var(--hub-ink-3)]">
+                        {t('server.route.lastChecked', 'Checked')}{' '}
+                        {new Date(server.routeStatus.checkedAt).toLocaleTimeString(undefined, {
+                          hour12: false,
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  {canManage && (
+                    <button
+                      type="button"
+                      disabled={isRecheckingRoute}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        setIsRecheckingRoute(true);
+                        try {
+                          const res = await apiPost(
+                            `/servers/${encodeURIComponent(server.name)}/route-check`,
+                            {},
+                          );
+                          if (res?.success) {
+                            showToast(
+                              t('server.route.recheckSuccess', 'Route members re-checked'),
+                              'success',
+                            );
+                            await onRefresh?.();
+                          } else {
+                            showToast(
+                              res?.message ||
+                                t('server.route.recheckError', 'Failed to re-check route members'),
+                              'error',
+                            );
+                          }
+                        } catch {
+                          showToast(
+                            t('server.route.recheckError', 'Failed to re-check route members'),
+                            'error',
+                          );
+                        } finally {
+                          setIsRecheckingRoute(false);
+                        }
+                      }}
+                      className="hub-btn sm shrink-0"
+                    >
+                      {isRecheckingRoute
+                        ? t('server.route.rechecking', 'Checking...')
+                        : t('server.route.recheck', 'Re-check')}
+                    </button>
+                  )}
+                </div>
+
+                {server.routeStatus.status === 'error' && server.routeStatus.reason && (
+                  <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300 break-words">
+                    {server.routeStatus.reason}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  {server.routeStatus.members.map((member) => {
+                    const badgeClass =
+                      member.status === 'ok'
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : member.status === 'unavailable'
+                          ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                          : 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300';
+                    return (
+                      <div
+                        key={member.synonym}
+                        className="rounded-md border border-[var(--hub-line)] bg-[var(--hub-surface)] px-3 py-2 text-xs space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="hub-mono font-medium text-[var(--hub-ink)]">
+                              {member.synonym}
+                            </span>
+                            {member.isPrimary && (
+                              <span className="hub-tag accent">
+                                {t('server.route.primaryBadge', 'Primary')}
+                              </span>
+                            )}
+                            {member.serverName && (
+                              <span className="text-[var(--hub-ink-3)] truncate">
+                                → {member.serverName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                            >
+                              {member.status}
+                            </span>
+                          </div>
+                        </div>
+                        {member.reason && (
+                          <div className="text-[11.5px] text-[var(--hub-ink-3)] break-words">
+                            {member.reason}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (
               <div className="mt-2 space-y-1">
@@ -1316,6 +1475,7 @@ const ServerCard = ({
                     key={index}
                     server={server.name}
                     tool={tool}
+                    routeStatus={server.routeStatus}
                     serverTags={getServerTagList(server)}
                     isNew={newToolSet.has(upstreamToolName(server.name, tool.name, nameSeparator))}
                     readOnly={!canManage}

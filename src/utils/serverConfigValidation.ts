@@ -9,6 +9,7 @@ export const usesStdioTransport = (config: ServerConfig): boolean =>
       !config.url &&
       config.type !== 'openapi' &&
       config.type !== 'graphql' &&
+      config.type !== 'route' &&
       config.type !== 'streamable-http',
   );
 
@@ -26,7 +27,12 @@ export const isStdioServerConfig = (config: ServerConfig): boolean =>
     config.type === 'stdio' ||
       config.command ||
       (Array.isArray(config.args) && config.args.length > 0) ||
-      (!config.url && !config.openapi?.url && !config.openapi?.schema && !config.graphql),
+      (!config.url &&
+        !config.openapi?.url &&
+        !config.openapi?.schema &&
+        !config.graphql &&
+        config.type !== 'route' &&
+        !config.route),
   );
 
 // Reading a GraphQL document off the host filesystem is admin-only, matching

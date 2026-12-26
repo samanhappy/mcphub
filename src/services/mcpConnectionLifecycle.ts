@@ -315,7 +315,9 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       serverInfo.client = client;
       serverInfo.transport = transport;
       serverInfo.options = requestOptions;
-      serverInfo.version = client.getServerVersion?.()?.version;
+      const serverVersion = client.getServerVersion?.();
+      serverInfo.version = serverVersion?.version;
+      serverInfo.serverInfoName = serverVersion?.name;
       serverInfo.instructions = client.getInstructions?.();
       serverInfo.config = expandedConf;
       // Record the resolved npx/uvx package version backing this server.

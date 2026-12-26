@@ -1,8 +1,9 @@
+import { isValidRouteKey } from './routeMembers';
 import type { ServerConfig, ServerFormData } from '../types';
 import { isValidServerName } from './serverName';
 import { parseOAuthRelayForm } from './oauthRelayForm';
 
-export type ServerType = 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
+export type ServerType = 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route';
 
 export type ServerFormTab = 'connection' | 'auth' | 'access' | 'runtime';
 
@@ -20,6 +21,9 @@ export interface ServerFormValidationIssue {
 }
 
 export const getAvailableServerFormTabs = (serverType: ServerType): ServerFormTab[] => {
+  if (serverType === 'route') {
+    return ['connection', 'access'];
+  }
   // Neither source has an MCP transport, so the runtime tab has nothing to show.
   if (serverType === 'openapi' || serverType === 'graphql') {
     return ['connection', 'auth', 'access'];
@@ -51,7 +55,9 @@ export const getServerFormConfiguredTabs = ({
 }): ServerFormConfiguredTabs => {
   let auth: boolean;
 
-  if (serverType === 'openapi') {
+  if (serverType === 'route') {
+    auth = false;
+  } else if (serverType === 'openapi') {
     const isPersonalOAuth = formData.oauth?.identityMode === 'personal';
     auth =
       isPersonalOAuth ||
@@ -85,7 +91,7 @@ export const getServerFormConfiguredTabs = ({
     (formData.credentialTemplate?.length ?? 0) > 0;
 
   let runtime = false;
-  if (serverType !== 'openapi' && serverType !== 'graphql') {
+  if (serverType !== 'openapi' && serverType !== 'graphql' && serverType !== 'route') {
     const opts = formData.options;
     const hasCustomOptions =
       (opts?.timeout !== undefined && opts.timeout !== 60000) ||
@@ -218,6 +224,62 @@ export const validateServerForm = ({
           focusId: `graphql-operation-${i}`,
         };
       }
+    }
+  } else if (serverType === 'route') {
+    const members = (formData.route?.members ?? []).filter(
+      (entry) => entry.synonym.trim() || entry.serverName.trim(),
+    );
+    if (members.length === 0) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationRouteMembersRequired',
+        focusId: 'route-member-synonym-0',
+      };
+    }
+    const seenSynonyms = new Set<string>();
+    const memberServers = new Set<string>();
+    for (let i = 0; i < members.length; i += 1) {
+      const synonym = members[i].synonym.trim();
+      const serverName = members[i].serverName.trim();
+      if (!synonym || !serverName) {
+        return {
+          tab: 'connection',
+          messageKey: 'server.validationRouteMemberIncomplete',
+          focusId: !synonym ? `route-member-synonym-${i}` : `route-member-server-${i}`,
+        };
+      }
+      if (!isValidRouteKey(synonym)) {
+        return {
+          tab: 'connection',
+          messageKey: 'server.validationRouteInvalidSynonym',
+          focusId: `route-member-synonym-${i}`,
+        };
+      }
+      if (seenSynonyms.has(synonym)) {
+        return {
+          tab: 'connection',
+          messageKey: 'server.validationRouteDuplicateSynonym',
+          focusId: `route-member-synonym-${i}`,
+        };
+      }
+      seenSynonyms.add(synonym);
+      memberServers.add(serverName);
+    }
+    const primary = formData.route?.primary?.trim() || '';
+    if (!primary || !memberServers.has(primary)) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationRoutePrimaryRequired',
+        focusId: 'route-primary',
+      };
+    }
+    const defaultRoute = formData.route?.defaultRoute?.trim() || '';
+    if (defaultRoute && !seenSynonyms.has(defaultRoute)) {
+      return {
+        tab: 'connection',
+        messageKey: 'server.validationRouteDefaultInvalid',
+        focusId: 'route-default',
+      };
     }
   } else if (serverType === 'openapi') {
     if (formData.openapi?.inputMode === 'schema') {

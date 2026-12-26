@@ -54,7 +54,9 @@ import {
   reinstallServer,
   updateServerInfoVisibility,
   updateServerInfoMetadata,
+  updateServerInfoRoute,
   syncServerMetadataEmbedding,
+  recheckRouteServer,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
@@ -130,6 +132,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'oauth',
   'openapi',
   'graphql',
+  'route',
   'proxy',
   'credentialTemplate',
   'proxySkills',
@@ -776,12 +779,13 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
       !normalizedConfig.openapi?.url &&
       !normalizedConfig.openapi?.schema &&
       !normalizedConfig.graphql &&
+      !normalizedConfig.route &&
       !normalizedConfig.command
     ) {
       res.status(400).json({
         success: false,
         message:
-          'Server configuration must include either a URL, OpenAPI specification URL or schema, or command',
+          'Server configuration must include either a URL, OpenAPI specification URL or schema, GraphQL configuration, route configuration, or command',
       });
       return;
     }
@@ -789,13 +793,30 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
     // Validate the server type if specified
     if (
       normalizedConfig.type &&
-      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
+      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'].includes(
+        normalizedConfig.type,
+      )
     ) {
       res.status(400).json({
         success: false,
-        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
+        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql, route',
       });
       return;
+    }
+
+    if (normalizedConfig.type === 'route') {
+      const routeRefError = await validateRouteServerReferences(
+        name,
+        normalizedConfig,
+        getRequestUser(req),
+      );
+      if (routeRefError) {
+        res.status(400).json({
+          success: false,
+          message: routeRefError,
+        });
+        return;
+      }
     }
 
     // Validate that URL is provided for sse, streamable-http and graphql types
@@ -945,23 +966,26 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         !normalizedConfig.openapi?.url &&
         !normalizedConfig.openapi?.schema &&
         !normalizedConfig.graphql &&
+        !normalizedConfig.route &&
         !normalizedConfig.command
       ) {
         return {
           valid: false,
           message:
-            'Server configuration must include either a URL, OpenAPI specification URL or schema, or command',
+            'Server configuration must include either a URL, OpenAPI specification URL or schema, GraphQL configuration, route configuration, or command',
         };
       }
 
       // Validate server type if specified
       if (
         normalizedConfig.type &&
-        !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
+        !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'].includes(
+          normalizedConfig.type,
+        )
       ) {
         return {
           valid: false,
-          message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
+          message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql, route',
         };
       }
 
@@ -1074,6 +1098,23 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
           });
           failureCount++;
           continue;
+        }
+
+        if (normalizedConfig.type === 'route') {
+          const routeRefError = await validateRouteServerReferences(
+            serverName,
+            normalizedConfig,
+            currentUser,
+          );
+          if (routeRefError) {
+            results.push({
+              name: serverName,
+              success: false,
+              message: routeRefError,
+            });
+            failureCount++;
+            continue;
+          }
         }
 
         assignServerOwner(req, normalizedConfig);
@@ -1326,12 +1367,13 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       !normalizedConfig.openapi?.url &&
       !normalizedConfig.openapi?.schema &&
       !normalizedConfig.graphql &&
+      !normalizedConfig.route &&
       !normalizedConfig.command
     ) {
       res.status(400).json({
         success: false,
         message:
-          'Server configuration must include either a URL, OpenAPI specification URL or schema, or command',
+          'Server configuration must include either a URL, OpenAPI specification URL or schema, GraphQL configuration, route configuration, or command',
       });
       return;
     }
@@ -1339,13 +1381,30 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
     // Validate the server type if specified
     if (
       normalizedConfig.type &&
-      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
+      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'].includes(
+        normalizedConfig.type,
+      )
     ) {
       res.status(400).json({
         success: false,
-        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
+        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql, route',
       });
       return;
+    }
+
+    if (normalizedConfig.type === 'route') {
+      const routeRefError = await validateRouteServerReferences(
+        name,
+        normalizedConfig,
+        getRequestUser(req),
+      );
+      if (routeRefError) {
+        res.status(400).json({
+          success: false,
+          message: routeRefError,
+        });
+        return;
+      }
     }
 
     // Validate that URL is provided for sse, streamable-http and graphql types
@@ -1487,6 +1546,9 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       // Update references in bearer keys
       const bearerKeyDao = getBearerKeyDao();
       await bearerKeyDao.updateServerName(name, targetName);
+
+      // Update references in route servers
+      await renameRouteReferences(name, targetName);
 
       // Move tool and prompt toggles to the new prefix. A request without the
       // map would keep the stored one through the update merge, old keys and
@@ -1810,6 +1872,96 @@ export const toggleServer = async (req: Request, res: Response): Promise<void> =
     res.status(500).json({
       success: false,
       message: 'Internal server error',
+    });
+  }
+};
+
+const renameRouteReferences = async (oldName: string, newName: string): Promise<void> => {
+  const serverDao = getServerDao();
+  for (const { name, route } of await serverDao.findAll()) {
+    if (!route) continue;
+    const entries = Object.entries(route.members ?? {});
+    if (route.primary !== oldName && !entries.some(([, member]) => member === oldName)) continue;
+    const updated = {
+      ...route,
+      primary: route.primary === oldName ? newName : route.primary,
+      members: Object.fromEntries(
+        entries.map(([synonym, member]) => [synonym, member === oldName ? newName : member]),
+      ),
+    };
+    await serverDao.update(name, { route: updated });
+    await runAfterTransactionCommit(() => updateServerInfoRoute(name, updated));
+  }
+};
+
+const validateRouteServerReferences = async (
+  serverName: string,
+  config: ServerConfig,
+  principal?: RequestUser | null,
+): Promise<string | null> => {
+  if (!config.route) {
+    return 'Route configuration is required for route server type';
+  }
+  const allServers = await getServerDao().findAll();
+  const byName = new Map(allServers.map((entry) => [entry.name, entry]));
+  for (const [synonym, targetName] of Object.entries(config.route.members)) {
+    if (targetName === serverName) {
+      return `Route member '${synonym}' cannot reference the route server '${serverName}' itself`;
+    }
+    const existing = byName.get(targetName);
+    if (!existing || !authorizationService.can('server.discover', existing, principal)) {
+      return `Route member '${synonym}' references server '${targetName}' which is not found or not accessible`;
+    }
+    if (existing.type === 'route') {
+      return `Route member '${synonym}' cannot reference another route server '${targetName}'`;
+    }
+  }
+  return null;
+};
+
+export const recheckRouteServerHandler = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { name } = req.params;
+    if (!name) {
+      res.status(400).json({
+        success: false,
+        message: 'Server name is required',
+      });
+      return;
+    }
+
+    const existingServer = await loadAuthorizedServer(req, res, name);
+    if (!existingServer) {
+      return;
+    }
+
+    if (existingServer.type !== 'route' && !existingServer.route) {
+      res.status(400).json({
+        success: false,
+        message: `Server '${name}' is not a route server`,
+      });
+      return;
+    }
+
+    const routeStatus = await recheckRouteServer(existingServer.name, getRequestUser(req));
+    if (!routeStatus) {
+      res.status(404).json({
+        success: false,
+        message: `Route server '${name}' is not active`,
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: routeStatus,
+      message: `Route server ${name} re-checked successfully`,
+    });
+  } catch (error) {
+    logger.error('Failed to re-check route server:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to re-check route server',
     });
   }
 };

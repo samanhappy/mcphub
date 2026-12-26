@@ -67,6 +67,7 @@ const mockToggleServerStatus = jest.fn();
 const mockReconnectServer = jest.fn();
 const mockUpdateServerInfoVisibility = jest.fn();
 const mockUpdateServerInfoMetadata = jest.fn();
+const mockUpdateServerInfoRoute = jest.fn();
 const mockSyncServerMetadataEmbedding = jest.fn();
 const mockGetServersInfo = jest.fn();
 const mockGetCurrentUser = jest.fn();
@@ -106,6 +107,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
     mockUpdateServerInfoVisibility(...args),
   ),
   updateServerInfoMetadata: jest.fn((...args: unknown[]) => mockUpdateServerInfoMetadata(...args)),
+  updateServerInfoRoute: jest.fn((...args: unknown[]) => mockUpdateServerInfoRoute(...args)),
   syncServerMetadataEmbedding: jest.fn((...args: unknown[]) =>
     mockSyncServerMetadataEmbedding(...args),
   ),
@@ -2980,6 +2982,25 @@ describe('serverController - updateServer', () => {
         success: true,
         message: 'Server renamed and updated successfully',
       });
+    });
+
+    it('points route servers at the new name', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        {
+          name: 'data_onec',
+          type: 'route',
+          route: { primary: 'test-server', members: { a: 'test-server', b: 'other' } },
+        },
+        { name: 'unrelated', type: 'route', route: { primary: 'other', members: { b: 'other' } } },
+        { name: 'other', type: 'sse', url: 'https://example.com/sse' },
+      ]);
+
+      await updateServer(mockRequest as Request, mockResponse as Response);
+
+      const route = { primary: 'renamed-server', members: { a: 'renamed-server', b: 'other' } };
+      expect(mockServerDao.update).toHaveBeenCalledTimes(1);
+      expect(mockServerDao.update).toHaveBeenCalledWith('data_onec', { route });
+      expect(mockUpdateServerInfoRoute).toHaveBeenCalledWith('data_onec', route);
     });
 
     it('moves prefixed tool and prompt toggles to the new name', async () => {

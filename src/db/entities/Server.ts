@@ -20,7 +20,7 @@ export class Server {
   name: string;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
-  type?: string; // 'stdio', 'sse', 'streamable-http', 'openapi', 'graphql'
+  type?: string; // 'stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'
 
   @Column({ type: 'text', nullable: true })
   description?: string;
@@ -110,6 +110,9 @@ export class Server {
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   graphql?: Record<string, any>;
+
+  @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
+  route?: ServerConfig['route'];
 
   @Column({ type: 'text', nullable: true, transformer: emptySafeJsonTransformer })
   passthroughHeaders?: string[];
