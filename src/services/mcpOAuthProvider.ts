@@ -61,12 +61,9 @@ import {
 } from './oauthClientRegistration.js';
 import { loadServerConfig, type ServerConfigWithOAuth } from './oauthSettingsStore.js';
 
-// Import getServerByName to access ServerInfo, and the shared authorization
-// evidence path to promote the runtime state from a trusted token grant.
-import {
-  applyToolCallAuthorizationEvidence,
-  getServerByName,
-} from './mcpService.js';
+// Import getServerByName to access ServerInfo and keep its runtime
+// authorization state in sync with saved tokens.
+import { getServerByName } from './mcpService.js';
 import { logger } from '../utils/logger.js';
 
 type OAuthClientInformationWithAuthMethod = OAuthClientInformation &
@@ -84,6 +81,12 @@ interface ExplicitAuthorization {
    * reconnect superseded cannot replace that reconnect's authorization.
    */
   isCurrent?: () => boolean;
+  /**
+   * When true, the flow runs against an already-connected server (#1801): the
+   * redirect step publishes the authorization URL but keeps the connected
+   * status, so existing sessions are not disrupted by a status flip.
+   */
+  keepConnectedStatus?: boolean;
 }
 
 /**
@@ -750,15 +753,17 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
     const serverInfo = this.personal ? undefined : getServerByName(this.serverName);
     if (serverInfo) {
       // The flow fields (authorizationUrl/state) are consumed once tokens are
-      // saved; keep clearing them. A completed token grant — an authorization
-      // code exchange or a refresh the authorization server just accepted — is
-      // trusted evidence that the stored grant is valid (#1801): the
-      // authorization server issued tokens for it. Promote the runtime
-      // authorization state to authorized through the shared evidence path so
-      // a 401 recovery is observable on the dashboard; when the server has no
-      // stored credentials yet, the state stays unset as before.
-      serverInfo.oauth = undefined;
-      applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
+      // saved; keep clearing them. A token the authorization server just
+      // issued is not yet proof that the upstream accepts it — a refreshed
+      // grant can still be rejected (e.g. insufficient_scope) — so a changed
+      // token resets the runtime authorization state to 'unknown' until real
+      // upstream evidence arrives (#1801).
+      serverInfo.oauth = {
+        ...serverInfo.oauth,
+        authorizationUrl: undefined,
+        state: undefined,
+        authorizationState: 'unknown',
+      };
     }
 
     logger.log('Saved OAuth tokens', { serverName: this.serverName });
@@ -904,8 +909,16 @@ export class MCPHubOAuthProvider implements OAuthClientProvider {
         if (this.serverConfig) {
           serverInfo.config = this.serverConfig;
         }
-        serverInfo.status = 'oauth_required';
+        // A flow started for an already-connected server (#1801) keeps the
+        // connected status: flipping it to oauth_required would misreport a
+        // healthy connection and disrupt existing sessions.
+        if (!this.explicitAuthorization?.keepConnectedStatus) {
+          serverInfo.status = 'oauth_required';
+        }
         serverInfo.oauth = {
+          // Preserve runtime fields such as authorizationState: a connected
+          // server's badge must survive a new authorization URL (#1801).
+          ...serverInfo.oauth,
           authorizationUrl,
           issuer: this._issuer ?? this.serverConfig.oauth?.dynamicRegistration?.issuer,
           issRequired: this._issRequired,

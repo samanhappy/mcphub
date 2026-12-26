@@ -4,9 +4,11 @@
  * Recovery of the runtime authorization state through the trusted token-grant
  * path (#1801). A 401 marks the state `unauthorized`; the SDK then refreshes
  * the tokens (or completes an authorization-code exchange) and calls
- * `saveTokens` on the provider. The grant the authorization server just
- * accepted is trusted evidence, so the runtime state must be promoted to
- * `authorized` — through the same evidence path the dashboard reads.
+ * `saveTokens` on the provider. A grant the authorization server just issued
+ * is not yet proof that upstream accepts it — a refreshed grant can still be
+ * rejected (e.g. insufficient_scope) — so saving tokens resets the runtime
+ * state to `unknown` and clears the consumed flow fields. Only real upstream
+ * evidence (a verified protected call) may promote the state again.
  */
 
 jest.mock('@modelcontextprotocol/client', () => ({
@@ -133,10 +135,12 @@ describe('runtime authorization recovery through a trusted token grant', () => {
     setServerInfosForTest([]);
   });
 
-  it('restores authorized after a 401 when the refreshed grant is saved', async () => {
+  it('resets the state to unknown when a changed grant is saved', async () => {
     // The server was connected with stored credentials, a protected call was
     // rejected with 401, and the dashboard shows unauthorized. The SDK then
-    // refreshes the tokens and saves them on the same server instance.
+    // refreshes the tokens and saves them on the same server instance. The
+    // fresh grant clears the rejected badge back to `unknown`, not straight
+    // to `authorized`: upstream has not accepted the new token yet.
     const serverInfo = makeServerInfo({
       oauthConfig: { accessToken: 'expired-token', refreshToken: 'refresh-token' },
       oauth: {
@@ -161,16 +165,16 @@ describe('runtime authorization recovery through a trusted token grant', () => {
     });
 
     expect(getServerByName('upstream')).toBe(serverInfo);
-    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
     // The consumed flow fields stay cleared.
     expect(serverInfo.oauth?.authorizationUrl).toBeUndefined();
     expect(serverInfo.oauth?.state).toBeUndefined();
   });
 
-  it('keeps the state unset when the grant is the first one (no stored credentials yet)', async () => {
+  it('reports unknown (never authorized) when the grant is the first one', async () => {
     // A server connected without tokens completes its first authorization.
-    // Without stored credentials at runtime the evidence path cannot promote
-    // the state; it stays unset, exactly as before (#1801).
+    // Saving the first grant must not promote the state to `authorized`:
+    // without upstream evidence the dashboard shows the unverified badge.
     const serverInfo = makeServerInfo({
       oauthConfig: { clientId: 'client-a' },
       oauth: { authorizationUrl: 'https://as.example.com/authorize', state: 'stale-state' },
@@ -189,7 +193,9 @@ describe('runtime authorization recovery through a trusted token grant', () => {
       token_type: 'Bearer',
     });
 
-    expect(serverInfo.oauth).toBeUndefined();
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+    expect(serverInfo.oauth?.authorizationUrl).toBeUndefined();
+    expect(serverInfo.oauth?.state).toBeUndefined();
   });
 
   it('keeps unauthorized when saving tokens is a no-op (no grant happened)', async () => {
@@ -208,5 +214,31 @@ describe('runtime authorization recovery through a trusted token grant', () => {
     await provider.saveTokens({ access_token: 'token-a', token_type: 'Bearer' });
 
     expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+  });
+
+  it('keeps the state unknown when a refreshed grant is later rejected (insufficient_scope)', async () => {
+    // After the refresh the state is `unknown`; a subsequent 401 with
+    // insufficient_scope classifies as `unauthorized` again, and saving the
+    // (unchanged) tokens must not silently promote it back.
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'scoped-token', refreshToken: 'refresh-token' },
+      oauth: { authorizationState: 'unknown' },
+    });
+    setServerInfosForTest([serverInfo]);
+    mockPersistTokens.mockResolvedValue({
+      oauth: { accessToken: 'scoped-token', refreshToken: 'refresh-token' },
+    });
+
+    const provider = new MCPHubOAuthProvider('upstream', {
+      url: 'https://upstream.example/mcp',
+      oauth: { accessToken: 'scoped-token', refreshToken: 'refresh-token' },
+    } as any);
+    await provider.saveTokens({
+      access_token: 'scoped-token',
+      refresh_token: 'refresh-token',
+      token_type: 'Bearer',
+    });
+
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
   });
 });

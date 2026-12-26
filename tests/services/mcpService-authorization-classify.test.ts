@@ -148,6 +148,21 @@ describe('classifyToolCallAuthorization', () => {
     expect(classifyToolCallAuthorization(new Error('timeout exceeded'))).toBe('unknown');
     expect(classifyToolCallAuthorization({ status: 503 })).toBe('unknown');
   });
+
+  it('maps an expired access token with no refresh token to unauthorized', () => {
+    // The provider throws a plain error with no status code when the access
+    // token is expired and cannot be refreshed (#1997 error text). A stale
+    // authorized state must not survive it (#1801, P1).
+    expect(
+      classifyToolCallAuthorization(new Error('OAuth access token expired; reconnect')),
+    ).toBe('unauthorized');
+  });
+
+  it('maps a missing refresh token or issuer to unauthorized', () => {
+    expect(
+      classifyToolCallAuthorization(new Error('Missing OAuth issuer or refresh token; reconnect')),
+    ).toBe('unauthorized');
+  });
 });
 
 const makeServerInfo = (options: {
@@ -162,13 +177,16 @@ const makeServerInfo = (options: {
   }) as unknown as ServerInfo;
 
 describe('applyToolCallAuthorizationEvidence', () => {
-  it('marks a successful call as authorized when stored credentials exist', () => {
+  it('keeps the existing state when a plain success cannot establish protection', () => {
+    // A public tool can succeed anonymously while a token is stored; its
+    // success proves nothing about the credentials, so the state is kept
+    // (#1801, P2).
     const serverInfo = makeServerInfo({
       oauthConfig: { accessToken: 'token-a' },
       authorizationState: 'unknown',
     });
     applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
-    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
   });
 
   it('keeps the state unchanged when a call succeeds without stored credentials', () => {
@@ -243,6 +261,15 @@ describe('applyToolCallAuthorizationEvidence', () => {
     applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
     expect(serverInfo.oauth?.authorizationState).toBe('authorized');
   });
+
+  it('promotes unknown to authorized only with verified protected evidence', () => {
+    const serverInfo = makeServerInfo({
+      oauthConfig: { accessToken: 'token-a' },
+      authorizationState: 'unknown',
+    });
+    applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
 });
 
 describe('callToolWithReconnect authorization evidence (through handleCallToolRequest)', () => {
@@ -289,7 +316,10 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     expect(serverInfo.oauth?.authorizationState).toBe('unknown');
   });
 
-  it('marks authorization verified when the tool call succeeds', async () => {
+  it('keeps the existing state when the tool call succeeds', async () => {
+    // A plain success cannot establish that the operation was protected, so
+    // the wrapper keeps the existing state instead of promoting unknown to
+    // authorized (#1801, P2).
     const callTool = jest.fn().mockResolvedValue({
       content: [{ type: 'text', text: 'ok' }],
       isError: false,
@@ -299,6 +329,29 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
 
     await callThroughWrapper(serverInfo);
 
-    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('marks unauthorized when the provider reports authorization required during the call', async () => {
+    // With an OAuth provider attached, the SDK handles the first 401 through
+    // onUnauthorized; when user sign-in is needed the provider throws
+    // OAuthAuthorizationRequiredError without a status code. The real error
+    // shape — not a hand-built { status: 401 } — must reach the unauthorized
+    // branch (#1801, P2).
+    const callTool = jest.fn().mockRejectedValue(
+      new Error(
+        'OAuth authorization required for server auth-server. Please complete OAuth flow via web UI.',
+      ),
+    );
+    const serverInfo = createWrapperServerInfo(callTool);
+    setServerInfosForTest([serverInfo]);
+
+    // The wrapper reports tool-call errors as an isError result rather than
+    // throwing; the classification still happens on the real error shape.
+    const result = await callThroughWrapper(serverInfo);
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result?.content)).toMatch(/OAuth authorization required/);
+
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
   });
 });

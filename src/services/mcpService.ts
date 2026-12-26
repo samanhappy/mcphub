@@ -2513,6 +2513,13 @@ const hasExplicitInsufficientScopeSignal = (message: string): boolean =>
   /insufficient[_ -]?scope/i.test(message);
 
 export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthorizationOutcome => {
+  // An expired access token with no refresh token (or a rejected refresh
+  // grant) means the stored credentials are no longer accepted. These errors
+  // carry no status code, so without this check they would classify as
+  // `unknown` and a stale `authorized` state would survive every failing call
+  // (#1801). isOAuthReauthorizationError (#1997) recognizes them.
+  if (isOAuthReauthorizationError(error)) return 'unauthorized';
+
   const statusCode = getHttpErrorStatusCode(error);
   if (statusCode === 401) return 'unauthorized';
 
@@ -2563,15 +2570,13 @@ export const applyToolCallAuthorizationEvidence = (
   const hasStoredCredentials = Boolean(oauthConfig.accessToken || oauthConfig.refreshToken);
   let nextState: UpstreamAuthorizationState;
   if (evidence.outcome === 'success') {
-    if (!hasStoredCredentials) return;
-    // A 401 proved the stored credentials were rejected. A plain success can
-    // come from an anonymous public tool on the same server and says nothing
-    // about the current credentials, so it must not clear the rejected state;
-    // only evidence that a protected operation accepted the current
-    // credentials may (#1801).
-    if (serverInfo.oauth?.authorizationState === 'unauthorized' && !evidence.protected) {
-      return;
-    }
+    // A plain success cannot establish that the operation was protected: an
+    // anonymous public tool on the same server succeeds with or without the
+    // stored credentials, so it proves nothing about them. Keep the existing
+    // state — including 'unknown' and 'unauthorized' — unless the caller has
+    // evidence that a protected operation accepted the current credentials
+    // (#1801).
+    if (!evidence.protected || !hasStoredCredentials) return;
     nextState = 'authorized';
   } else if (evidence.outcome === 'unauthorized') {
     nextState = 'unauthorized';
@@ -3326,12 +3331,10 @@ const callToolWithReconnect = async (
             ),
           stagingAskUsername(extra),
         );
-        // An MCP-level error result (isError: true) can be an access denial
-        // reported by the tool itself; it never proves the stored credentials
-        // were accepted, so it is excluded from the success path (#1801).
-        if (!result?.isError) {
-          applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success' });
-        }
+        // A completed call carries no authorization evidence by itself: a
+        // plain success cannot establish that the operation was protected, so
+        // the existing state is kept (#1801). Failures below do carry
+        // evidence.
         return result;
       } catch (error) {
         applyToolCallAuthorizationEvidence(serverInfo, {
@@ -4615,13 +4618,16 @@ export const getServersInfo = async (
           serverConfig?.oauth?.accessToken || serverConfig?.oauth?.refreshToken,
         );
         // Authorization knowledge for the dashboard (#1801): runtime evidence
-        // from tool calls wins; a connected shared-OAuth server whose stored
-        // credentials have not been exercised yet reports 'unknown' so the UI
-        // can say "authorization not verified" instead of implying safety.
+        // from tool calls wins; a shared-OAuth server without runtime evidence
+        // yet reports 'unknown' so the UI can say "authorization not verified"
+        // instead of implying safety. This matters most for a server connected
+        // anonymously with no stored credentials — the exact case where a
+        // protected tool call will need authorization (#1801). Servers with no
+        // sign of OAuth still report nothing.
         const sharedOAuthConfigured =
           Boolean(serverConfig?.oauth) && serverConfig?.oauth?.identityMode !== 'personal';
         const authorizationState =
-          oauth?.authorizationState ?? (oauthConnected && sharedOAuthConfigured ? 'unknown' : undefined);
+          oauth?.authorizationState ?? (sharedOAuthConfigured ? 'unknown' : undefined);
 
         // Add enabled status and custom description to each tool.
         // toggleTool stores under whatever key the caller passed (prefixed,
@@ -4702,7 +4708,7 @@ export const getServersInfo = async (
           ...(latestVersion ? { latestVersion } : {}),
           ...(updateAvailable !== undefined ? { updateAvailable } : {}),
           oauth:
-            oauth || oauthConnected
+            oauth || oauthConnected || authorizationState
               ? {
                   ...(oauth
                     ? {
