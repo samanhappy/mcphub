@@ -40,11 +40,21 @@ const JSONImportForm: React.FC<JSONImportFormProps> = ({ onSuccess, onCancel }) 
       "openapi": {
         "url": "https://petstore.swagger.io/v2/swagger.json"
       }
+    },
+    "route-server-example": {
+      "type": "route",
+      "route": {
+        "primary": "http-server-example",
+        "members": {
+          "eu": "http-server-example",
+          "us": "sse-server-example"
+        }
+      }
     }
   }
 }
 
-Supports: STDIO, SSE, HTTP (streamable-http), OpenAPI
+Supports: STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL, Route
 All servers will be imported in a single efficient batch operation.`;
 
   const parseAndValidateJson = (input: string): ImportJsonFormat | null => {
@@ -200,6 +210,14 @@ All servers will be imported in a single efficient batch operation.`;
                           {server.config.url && (
                             <div>
                               <strong>{t('server.url')}:</strong> {server.config.url}
+                            </div>
+                          )}
+                          {server.config.route && (
+                            <div>
+                              <strong>{t('server.route.members')}:</strong>{' '}
+                              {Object.entries(server.config.route.members)
+                                .map(([key, target]) => `${key} → ${target}`)
+                                .join(', ')}
                             </div>
                           )}
                           {server.config.env && Object.keys(server.config.env).length > 0 && (

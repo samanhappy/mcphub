@@ -130,7 +130,7 @@ Create several servers in a single request. The body contains a `servers` **arra
   }
   ```
 
-Each element is validated independently, and the response contains a per-server `{ name, success, message? }` record so partial batches do not abort the whole request.
+Each element is validated independently, and the response contains a per-server `{ name, success, message? }` record so partial batches do not abort the whole request. Servers with `type: "route"` are created last, so they can be listed before the members they refer to. The records keep the order of the request.
 
 ---
 

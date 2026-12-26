@@ -130,7 +130,7 @@ Tạo nhiều máy chủ trong một request. Body chứa một **mảng** `serv
   }
   ```
 
-Mỗi phần tử được kiểm tra hợp lệ độc lập, và response chứa một bản ghi `{ name, success, message? }` cho từng máy chủ, nên một lô chỉ thành công một phần sẽ không làm hủy toàn bộ request.
+Mỗi phần tử được kiểm tra hợp lệ độc lập, và response chứa một bản ghi `{ name, success, message? }` cho từng máy chủ, nên một lô chỉ thành công một phần sẽ không làm hủy toàn bộ request. Các máy chủ có `type: "route"` được tạo sau cùng, nên có thể liệt kê chúng trước các thành viên mà chúng tham chiếu. Các bản ghi vẫn giữ thứ tự của request.
 
 ---
 

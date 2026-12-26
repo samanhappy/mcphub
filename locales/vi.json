@@ -1764,7 +1764,7 @@
     "button": "Nhập (Import)",
     "title": "Nhập Máy chủ từ file JSON",
     "inputLabel": "JSON Cấu hình Máy chủ",
-    "inputHelp": "Dán file cấu hình máy chủ dạng JSON. Hỗ trợ các loại máy chủ STDIO, SSE và HTTP (streamable-http).",
+    "inputHelp": "Dán file cấu hình máy chủ dạng JSON. Hỗ trợ các loại máy chủ STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL và Route.",
     "preview": "Xem trước",
     "previewTitle": "Xem trước Máy chủ sắp Nhập",
     "import": "Nhập (Import)",

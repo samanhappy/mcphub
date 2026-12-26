@@ -1765,7 +1765,7 @@
     "button": "İçe Aktar",
     "title": "JSON'dan Sunucuları İçe Aktar",
     "inputLabel": "Sunucu Yapılandırma JSON",
-    "inputHelp": "Sunucu yapılandırma JSON'unuzu yapıştırın. STDIO, SSE ve HTTP (streamable-http) sunucu türlerini destekler.",
+    "inputHelp": "Sunucu yapılandırma JSON'unuzu yapıştırın. STDIO, SSE, HTTP (streamable-http), OpenAPI, GraphQL ve Route sunucu türlerini destekler.",
     "preview": "Önizle",
     "previewTitle": "İçe Aktarılacak Sunucuları Önizle",
     "import": "İçe Aktar",
