@@ -21,9 +21,8 @@ import {
   DownloadCloud,
   LogOut,
   Package,
-  Sparkles,
-  Zap,
   AppWindow,
+  Webhook,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -682,7 +681,7 @@ const ServerCard = ({
                     role="img"
                     aria-label={t('server.skillsCapability')}
                   >
-                    <Sparkles size={12} strokeWidth={1.9} aria-hidden="true" />
+                    <BookOpen size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.capabilitySummary?.events && (
@@ -693,7 +692,7 @@ const ServerCard = ({
                     role="img"
                     aria-label={t('server.eventsCapability')}
                   >
-                    <Zap size={12} strokeWidth={1.9} aria-hidden="true" />
+                    <Webhook size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.error && (
@@ -1184,7 +1183,7 @@ const ServerCard = ({
                   }}
                   title={t('server.skillsCapabilityHint')}
                 >
-                  <CapabilityIcon icon={Sparkles} />
+                  <CapabilityIcon icon={BookOpen} />
                   <span>{t('server.skillsCapability')}</span>
                   <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
                     {server.upstreamSkills.length}
@@ -1202,7 +1201,7 @@ const ServerCard = ({
                   }}
                   title={t('server.eventsCapabilityHint')}
                 >
-                  <CapabilityIcon icon={Zap} />
+                  <CapabilityIcon icon={Webhook} />
                   <span>{t('server.eventsCapability')}</span>
                   <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
                     {server.upstreamEvents.length}
