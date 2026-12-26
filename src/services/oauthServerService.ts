@@ -274,7 +274,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
 
     const familyId =
       typeof user.familyId === 'string' && user.familyId ? user.familyId : crypto.randomUUID();
-    if (isTokenFamilyCompromised(familyId)) {
+    if (await isTokenFamilyCompromised(familyId)) {
       await revokeTokenFamily(familyId);
       throw new OAuth2Server.InvalidGrantError('Authorization grant has been revoked');
     }
@@ -293,7 +293,7 @@ const oauthModel: OAuth2Server.AuthorizationCodeModel & OAuth2Server.RefreshToke
       refreshTokenLifetime,
     );
 
-    if (isTokenFamilyCompromised(familyId)) {
+    if (await isTokenFamilyCompromised(familyId)) {
       await revokeTokenFamily(familyId);
       throw new OAuth2Server.InvalidGrantError('Authorization grant has been revoked');
     }

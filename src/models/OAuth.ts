@@ -40,21 +40,46 @@ export const setRefreshTokenReuseGraceMsForTests = (ms: number): void => {
 // cannot resurrect access after replay detection. Entries expire automatically.
 const COMPROMISED_FAMILY_TTL_MS = 10 * 60 * 1000;
 const compromisedFamilies = new Map<string, number>();
+const compromisedFamilyStateKey = (familyId: string): string =>
+  tokenHash(`compromised-family:${familyId}`);
 
-export const markTokenFamilyCompromised = (familyId: string): void => {
-  const now = Date.now();
-  compromisedFamilies.set(familyId, now + COMPROMISED_FAMILY_TTL_MS);
+export const markTokenFamilyCompromised = async (
+  familyId: string,
+  clientId: string = 'oauth',
+): Promise<void> => {
+  const expiresAtMs = Date.now() + COMPROMISED_FAMILY_TTL_MS;
+  compromisedFamilies.set(familyId, expiresAtMs);
+  if (isReplicaMode()) {
+    await stateRepository().manager.query(
+      `
+      INSERT INTO "oauth_state" ("token_hash", "kind", "client_id", "payload", "expires_at")
+      VALUES ($1, 'compromised_family', $2, '{}'::jsonb, $3)
+      ON CONFLICT ("token_hash") DO UPDATE
+        SET "expires_at" = EXCLUDED."expires_at"
+      `,
+      [compromisedFamilyStateKey(familyId), clientId, new Date(expiresAtMs)],
+    );
+  }
 };
 
-export const isTokenFamilyCompromised = (familyId?: string): boolean => {
+export const isTokenFamilyCompromised = async (familyId?: string): Promise<boolean> => {
   if (!familyId) return false;
   const expiresAt = compromisedFamilies.get(familyId);
-  if (!expiresAt) return false;
-  if (expiresAt <= Date.now()) {
+  if (expiresAt) {
+    if (expiresAt > Date.now()) {
+      return true;
+    }
     compromisedFamilies.delete(familyId);
-    return false;
   }
-  return true;
+  if (isReplicaMode()) {
+    const row = await stateRepository().findOneBy({
+      tokenHash: compromisedFamilyStateKey(familyId),
+      kind: 'compromised_family',
+      expiresAt: MoreThan(new Date()),
+    });
+    return Boolean(row);
+  }
+  return false;
 };
 
 export const clearCompromisedFamiliesForTests = (): void => {
@@ -237,7 +262,7 @@ const handleAuthorizationCodeReplay = async (
     `OAuth authorization code replay detected for client ${clientId} (user ${username}); revoking token family ${familyId ?? 'unknown'}`,
   );
   if (familyId) {
-    markTokenFamilyCompromised(familyId);
+    await markTokenFamilyCompromised(familyId, clientId);
     await revokeTokenFamily(familyId);
   }
 };
@@ -304,7 +329,8 @@ export const revokeAuthorizationCode = async (code: string): Promise<boolean> =>
   const now = new Date();
   const hash = tokenHash(code);
   if (isReplicaMode()) {
-    const rows = (await stateRepository().manager.query(
+    // TypeORM's Postgres driver returns `[rows, rowCount]` for UPDATE ... RETURNING.
+    const rawResult = (await stateRepository().manager.query(
       `
       UPDATE "oauth_state"
       SET "payload" = jsonb_set("payload", '{usedAt}', to_jsonb($1::text), true)
@@ -315,7 +341,14 @@ export const revokeAuthorizationCode = async (code: string): Promise<boolean> =>
       RETURNING "payload"
       `,
       [now.toISOString(), hash, now],
-    )) as Array<{ payload: Record<string, unknown> }>;
+    )) as unknown;
+    const rows = (
+      Array.isArray(rawResult) && Array.isArray(rawResult[0])
+        ? rawResult[0]
+        : Array.isArray(rawResult)
+          ? rawResult
+          : []
+    ) as Array<{ payload: Record<string, unknown> }>;
 
     if (rows.length === 1) {
       return true;
@@ -468,7 +501,10 @@ export const handleRefreshTokenReuse = async (
   const graceMs = getRefreshTokenReuseGraceMs();
   const elapsedMs = tokenData.rotatedAt ? now.getTime() - tokenData.rotatedAt.getTime() : Infinity;
   const withinGrace = graceMs > 0 && elapsedMs <= graceMs;
-  const inFlight = withinGrace && elapsedMs <= Math.min(graceMs, IN_FLIGHT_ROTATION_WINDOW_MS);
+  const inFlight =
+    withinGrace &&
+    Boolean(tokenData.familyId) &&
+    elapsedMs <= Math.min(graceMs, IN_FLIGHT_ROTATION_WINDOW_MS);
   const hasLiveSuccessor =
     withinGrace &&
     (inFlight ||
@@ -487,7 +523,7 @@ export const handleRefreshTokenReuse = async (
     `OAuth refresh token reuse detected for client ${tokenData.clientId} (user ${tokenData.username}); revoking token family ${tokenData.familyId ?? 'legacy'}`,
   );
   if (tokenData.familyId) {
-    markTokenFamilyCompromised(tokenData.familyId);
+    await markTokenFamilyCompromised(tokenData.familyId, tokenData.clientId);
     await revokeTokenFamily(tokenData.familyId);
   } else if (presentedRefreshToken) {
     await tokenDao.revokeToken(presentedRefreshToken);

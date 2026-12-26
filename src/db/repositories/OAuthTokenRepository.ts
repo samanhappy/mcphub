@@ -253,7 +253,8 @@ export class OAuthTokenRepository {
   ): Promise<ConsumeRefreshTokenResult> {
     return this.withRetry(async () => {
       const refreshTokenHash = hashOAuthCredential(refreshToken);
-      const rows = (await this.repository.manager.query(
+      // TypeORM's Postgres driver returns `[rows, rowCount]` for UPDATE ... RETURNING.
+      const rawResult = (await this.repository.manager.query(
         `
         UPDATE "oauth_tokens"
         SET "rotated_at" = $1,
@@ -267,7 +268,14 @@ export class OAuthTokenRepository {
         RETURNING "family_id"
         `,
         [rotatedAt, fallbackFamilyId, refreshTokenHash, refreshToken],
-      )) as Array<{ family_id: string | null }>;
+      )) as unknown;
+      const rows = (
+        Array.isArray(rawResult) && Array.isArray(rawResult[0])
+          ? rawResult[0]
+          : Array.isArray(rawResult)
+            ? rawResult
+            : []
+      ) as Array<{ family_id: string | null }>;
 
       if (rows.length > 0) {
         return {

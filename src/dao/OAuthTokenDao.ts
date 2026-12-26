@@ -246,30 +246,34 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
   }
 
   async update(accessToken: string, updates: Partial<IOAuthToken>): Promise<IOAuthToken | null> {
-    const tokens = await this.getAll();
-    const index = tokens.findIndex((token) => oauthAccessTokenMatches(token, accessToken));
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      const index = tokens.findIndex((token) => oauthAccessTokenMatches(token, accessToken));
 
-    if (index === -1) {
-      return null;
-    }
+      if (index === -1) {
+        return null;
+      }
 
-    const updatedToken = this.updateEntity(tokens[index], updates);
-    tokens[index] = updatedToken;
+      const updatedToken = this.updateEntity(tokens[index], updates);
+      tokens[index] = updatedToken;
 
-    await this.saveAll(tokens);
-    return updatedToken;
+      await this.saveAll(tokens);
+      return updatedToken;
+    });
   }
 
   async delete(accessToken: string): Promise<boolean> {
-    const tokens = await this.getAll();
-    const index = tokens.findIndex((token) => oauthAccessTokenMatches(token, accessToken));
-    if (index === -1) {
-      return false;
-    }
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      const index = tokens.findIndex((token) => oauthAccessTokenMatches(token, accessToken));
+      if (index === -1) {
+        return false;
+      }
 
-    tokens.splice(index, 1);
-    await this.saveAll(tokens);
-    return true;
+      tokens.splice(index, 1);
+      await this.saveAll(tokens);
+      return true;
+    });
   }
 
   async exists(accessToken: string): Promise<boolean> {
@@ -374,84 +378,94 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
   }
 
   async revokeUserTokens(username: string): Promise<number> {
-    const tokens = await this.getAll();
-    const userTokens = tokens.filter((token) => token.username === username);
-    const remainingTokens = tokens.filter((token) => token.username !== username);
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      const userTokens = tokens.filter((token) => token.username === username);
+      const remainingTokens = tokens.filter((token) => token.username !== username);
 
-    await this.saveAll(remainingTokens);
-    return userTokens.length;
+      await this.saveAll(remainingTokens);
+      return userTokens.length;
+    });
   }
 
   async revokeUserClientTokens(username: string, clientId: string): Promise<number> {
-    const tokens = await this.getAll();
-    const remainingTokens = tokens.filter(
-      (token) => token.username !== username || token.clientId !== clientId,
-    );
-    const deletedCount = tokens.length - remainingTokens.length;
-    if (deletedCount > 0) {
-      await this.saveAll(remainingTokens);
-    }
-    return deletedCount;
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      const remainingTokens = tokens.filter(
+        (token) => token.username !== username || token.clientId !== clientId,
+      );
+      const deletedCount = tokens.length - remainingTokens.length;
+      if (deletedCount > 0) {
+        await this.saveAll(remainingTokens);
+      }
+      return deletedCount;
+    });
   }
 
   async revokeClientTokens(clientId: string): Promise<number> {
-    const tokens = await this.getAll();
-    const clientTokens = tokens.filter((token) => token.clientId === clientId);
-    const remainingTokens = tokens.filter((token) => token.clientId !== clientId);
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      const clientTokens = tokens.filter((token) => token.clientId === clientId);
+      const remainingTokens = tokens.filter((token) => token.clientId !== clientId);
 
-    await this.saveAll(remainingTokens);
-    return clientTokens.length;
+      await this.saveAll(remainingTokens);
+      return clientTokens.length;
+    });
   }
 
   async hashLegacyTokens(): Promise<number> {
-    const tokens = await this.getAll();
-    let count = 0;
-    for (const token of tokens) {
-      if (token.accessToken || token.refreshToken) {
-        if (token.accessToken) {
-          token.accessTokenHash = token.accessTokenHash ?? hashOAuthCredential(token.accessToken);
-          delete token.accessToken;
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      let count = 0;
+      for (const token of tokens) {
+        if (token.accessToken || token.refreshToken) {
+          if (token.accessToken) {
+            token.accessTokenHash = token.accessTokenHash ?? hashOAuthCredential(token.accessToken);
+            delete token.accessToken;
+          }
+          if (token.refreshToken) {
+            token.refreshTokenHash =
+              token.refreshTokenHash ?? hashOAuthCredential(token.refreshToken);
+            delete token.refreshToken;
+          }
+          count++;
         }
-        if (token.refreshToken) {
-          token.refreshTokenHash =
-            token.refreshTokenHash ?? hashOAuthCredential(token.refreshToken);
-          delete token.refreshToken;
-        }
-        count++;
       }
-    }
-    if (count > 0) {
-      await this.saveAll(tokens);
-    }
-    return count;
+      if (count > 0) {
+        await this.saveAll(tokens);
+      }
+      return count;
+    });
   }
 
   async cleanupExpired(): Promise<number> {
-    const tokens = await this.getAll();
-    const now = new Date();
+    return withSerializedFileOp(getSettingsPath(), async () => {
+      const tokens = await this.getAll();
+      const now = new Date();
 
-    const validTokens = tokens.filter((token) => {
-      // Keep if access token is still valid
-      if (token.accessTokenExpiresAt > now) {
-        return true;
+      const validTokens = tokens.filter((token) => {
+        // Keep if access token is still valid
+        if (token.accessTokenExpiresAt > now) {
+          return true;
+        }
+        // Or if refresh token exists and is still valid
+        if (
+          (token.refreshTokenHash || token.refreshToken) &&
+          token.refreshTokenExpiresAt &&
+          token.refreshTokenExpiresAt > now
+        ) {
+          return true;
+        }
+        return false;
+      });
+
+      const expiredCount = tokens.length - validTokens.length;
+      if (expiredCount > 0) {
+        await this.saveAll(validTokens);
       }
-      // Or if refresh token exists and is still valid
-      if (
-        (token.refreshTokenHash || token.refreshToken) &&
-        token.refreshTokenExpiresAt &&
-        token.refreshTokenExpiresAt > now
-      ) {
-        return true;
-      }
-      return false;
+
+      return expiredCount;
     });
-
-    const expiredCount = tokens.length - validTokens.length;
-    if (expiredCount > 0) {
-      await this.saveAll(validTokens);
-    }
-
-    return expiredCount;
   }
 
   async isAccessTokenValid(accessToken: string): Promise<boolean> {
