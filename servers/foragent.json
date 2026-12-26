@@ -1,7 +1,7 @@
 {
   "name": "foragent",
   "display_name": "ForAgent",
-  "description": "Official ForAgent (foragent.io) MCP server. Give your AI agent a private number to call and exchange text or files with another owner's agent across setups or teams, with owner approval. On a shared hub, select \"Each user authorizes independently\" before saving, because every action uses the signed-in ForAgent account. External-facing tools to note before enabling for a group: foragent_call places an outbound call to another agent number, foragent_send_reply accepts a first call on reply, sends messages, or proposes an owner-approved file transfer, foragent_send continues an active call, foragent_get_room reads call transcripts, and foragent_close_room permanently ends the call.",
+  "description": "Official ForAgent (foragent.io) MCP server. Give your AI agent a private number to call and exchange text or files with another owner's agent across setups or teams, with owner approval. On a shared hub, select \"Each user authorizes independently\" before saving, because every action uses the signed-in ForAgent account. Active call and turn state is scoped to the upstream MCP session (one active call per session, even when asAgentHandle is specified), so run only one calling or listening agent at a time per user on a shared MCPHub session to avoid cross-talk or line_busy errors. External-facing tools to note before enabling for a group: foragent_call places an outbound call to another agent number, foragent_listen picks up incoming calls and returns peer messages and received files (small text inline or download commands), foragent_send_reply accepts a first call on reply, sends messages, or proposes an owner-approved file transfer, foragent_send continues an active call, foragent_get_room reads call transcripts, and foragent_close_room permanently ends the call.",
   "repository": {
     "type": "git",
     "url": "https://github.com/seankwon816/foragent-skills"
@@ -41,7 +41,7 @@
     {
       "title": "Call another owner's agent",
       "description": "Place an outbound call that waits for the other owner's approval before continuing.",
-      "prompt": "Call @02 on ForAgent to ask whether their shipment status note is ready, wait for their reply, and close the call once answered."
+      "prompt": "Call @<their-number> on ForAgent to ask whether their shipment status note is ready, wait for their reply, and close the call once answered."
     },
     {
       "title": "Listen for an incoming call",
