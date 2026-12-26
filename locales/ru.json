@@ -1297,6 +1297,8 @@
     "skillsCapabilityHint": "Skills over MCP — этот сервер предоставляет повторно используемые навыки",
     "eventsCapability": "События",
     "eventsCapabilityHint": "MCP Events — этот сервер может доставлять события источника",
+    "tasksCapability": "Задачи",
+    "tasksCapabilityHint": "MCP Tasks — Этот сервер поддерживает асинхронные задачи",
     "upstreamSkillsHint": "Предпросмотр навыков, объявленных вышестоящим сервером (только чтение).",
     "upstreamEventsHint": "Типы событий, объявленные вышестоящим сервером.",
     "visibility": "Видимость",

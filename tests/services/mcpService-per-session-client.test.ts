@@ -600,6 +600,8 @@ describe('mcpService per-session client isolation (perSessionClient)', () => {
     MockClient.mockImplementationOnce(() => {
       const client = {
         connect: jest.fn().mockRejectedValue(new Error('handshake failed')),
+        registerCapabilities: jest.fn(),
+        setRequestHandler: jest.fn(),
         close: jest.fn(),
       };
       mockCreatedClients.push(client);

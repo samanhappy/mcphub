@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — máy chủ này cung cấp các kỹ năng có thể tái sử dụng",
     "eventsCapability": "Sự kiện",
     "eventsCapabilityHint": "MCP Events — máy chủ này có thể gửi sự kiện từ nguồn",
+    "tasksCapability": "Tác vụ",
+    "tasksCapabilityHint": "MCP Tasks — Máy chủ này hỗ trợ các tác vụ bất đồng bộ",
     "upstreamSkillsHint": "Xem trước chỉ đọc các kỹ năng do máy chủ nguồn công bố.",
     "upstreamEventsHint": "Các loại sự kiện do máy chủ nguồn công bố.",
     "visibility": "Hiển thị",

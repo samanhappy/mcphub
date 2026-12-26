@@ -17,6 +17,8 @@ const mockListTools = jest.fn();
 const mockConnect = jest.fn().mockResolvedValue(undefined);
 
 const mockClient = {
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   connect: mockConnect,
   close: jest.fn(),
   getServerVersion: jest.fn(() => ({ version: '1.0.0' })),

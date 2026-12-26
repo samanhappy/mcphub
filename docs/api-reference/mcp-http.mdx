@@ -64,7 +64,7 @@ handshake on a fresh connection; a probe rejected with HTTP 401 or 403 fails the
 connection instead, because it asks for authentication rather than answering.
 The downstream protocol is independent of the upstream protocol. Set the
 per-server `protocolNegotiation: "legacy"` option to skip probing for a legacy
-server. Stdio and legacy SSE upstreams continue using legacy negotiation.
+server. STDIO also defaults to automatic negotiation. It probes in a temporary process and uses the legacy handshake if the server rejects discovery or exits during the probe. SSE retains legacy negotiation.
 
 | Upstream behavior                       | Modern Streamable HTTP                                                                    | Legacy upstream                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -97,6 +97,16 @@ connection, while HTTP probe timeouts and 401/403 authentication errors still
 fail the connection rather than trigger fallback. See the
 [upstream configuration guide](/configuration/mcp-settings#upstream-protocol-negotiation).
 
+## Tasks
+
+For MCP `2026-07-28`, check `server/discover` for `capabilities.extensions["io.modelcontextprotocol/tasks"]`. Declare the same extension as `{}` in the client capabilities of each request. Use a client that accepts `resultType: "task"` in a `tools/call` response.
+
+1. Keep the returned `taskId`. Send it as both `params.taskId` and the `Mcp-Name` header on task requests.
+2. Poll `tasks/get` at the suggested `pollIntervalMs`. For `input_required`, send `tasks/update` with `inputResponses` keyed by the IDs in `inputRequests`. Each value is the bare answer.
+3. Read the final `result` from the completed task. To stop early, send `tasks/cancel` and poll again to confirm the status.
+
+Use the same credential, route, and `X-MCPHub-State-Id` (if supplied). MCPHub checks tool access again on every request. Handles are private to the running hub process and the original shared STDIO or Streamable HTTP connection. They expire after the upstream TTL or 24 hours, whichever comes first. Use sticky routing with multiple replicas. Per-session, personal-credential, request-scoped and header-passthrough connections are excluded.
+
 ## Elicitation forwarding
 
 MCPHub forwards elicitation during direct tool calls and Smart Routing's `call_tool`. Legacy clients can use the modes below. Stateless clients can use form mode only.
@@ -119,7 +129,7 @@ client; the legacy empty `elicitation: {}` capability means form support only.
 Accept, decline and cancel responses are returned to the upstream unchanged.
 URL completion notifications are sent only to the owning downstream session.
 
-For a legacy downstream session and an isolated Streamable HTTP server that accepts MCP 2026-07-28, set `protocolNegotiation: "auto"` explicitly, or select **Auto** under **Runtime & Advanced** in the server editor. MCPHub relays the upstream's `input_required` elicitation as `elicitation/create` to the legacy downstream client. The SDK retries the upstream call with the client's response and the original `requestState`. Omit the setting or choose `"legacy"` to keep legacy negotiation for elicitation-enabled connections.
+For a legacy downstream session and an isolated STDIO or Streamable HTTP server that accepts MCP 2026-07-28, set `protocolNegotiation: "auto"` explicitly, or select **Auto** under **Runtime & Advanced** in the server editor. MCPHub relays the upstream's `input_required` elicitation as `elicitation/create` to the legacy downstream client. The SDK retries the upstream call with the client's response and the original `requestState`. Omit the setting or choose `"legacy"` to keep legacy negotiation for elicitation-enabled connections.
 
 Calls on an elicitation-enabled isolated connection run sequentially within
 each downstream session because legacy requests do not provide a portable

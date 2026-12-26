@@ -298,8 +298,7 @@ nào được gửi. Để bỏ qua bước discovery với endpoint cũ đã bi
 }
 ```
 
-Trường tùy chọn này nhận `"auto"` hoặc `"legacy"`. `"auto"` yêu cầu
-`type: "streamable-http"`; stdio và SSE kiểu cũ giữ nguyên thương lượng kiểu cũ.
+STDIO cũng mặc định dùng `"auto"`, kể cả khi lệnh không có `type`. SDK khởi chạy một tiến trình tạm để dò `server/discover`, sau đó khởi chạy tiến trình cho phiên. SDK ưu tiên `2026-07-28` và quay về `initialize` nếu máy chủ cũ từ chối hoặc thoát khi dò. Chọn `"legacy"` để bỏ qua lần khởi chạy bổ sung. SSE vẫn dùng giao thức cũ.
 Cấu hình tùy chọn nâng cao này qua JSON cài đặt, nhập JSON hoặc API máy chủ;
 chỉnh sửa và nhân bản bằng biểu mẫu trong bảng điều khiển vẫn giữ nguyên nó. Tùy chọn được hỗ trợ ở cả
 lưu trữ tệp lẫn cơ sở dữ liệu, template và đồng bộ cài đặt khai báo. Chỉnh sửa nó

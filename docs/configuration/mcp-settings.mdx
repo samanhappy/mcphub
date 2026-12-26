@@ -298,8 +298,11 @@ sent. To skip discovery for a known legacy endpoint, configure:
 }
 ```
 
-The optional field accepts `"auto"` or `"legacy"`. `"auto"` requires
-`type: "streamable-http"`; stdio and legacy SSE retain legacy negotiation.
+STDIO also defaults to `"auto"`, including commands without a `type`. The SDK starts
+a temporary process for `server/discover` and then starts the session process.
+It prefers `2026-07-28` and falls back to `initialize` if a legacy server rejects
+discovery or exits during the probe. Choose **Legacy only** under **Runtime & Advanced**
+to skip the extra launch. SSE retains legacy negotiation.
 Configure this advanced option through settings JSON, JSON import or the server
 API; dashboard form edits and duplication preserve it. It is supported in both
 file and database storage, templates and declarative settings sync. Editing it

@@ -354,6 +354,10 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                   }}
                 />
               </div>
+            </div>
+          )}
+          {(serverType === 'stdio' || serverType === 'streamable-http') && (
+            <div>
               <FieldLabel htmlFor="protocolNegotiation">
                 {t('server.protocolNegotiation')}
               </FieldLabel>

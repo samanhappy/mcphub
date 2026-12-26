@@ -59,7 +59,7 @@ MCP Apps 透传还取决于请求路由和可见的上游服务器；`$smart` �
 若探测没有给出上游协议结论（HTTP 5xx 响应、网络故障或连接被关闭），会在新连接上
 以旧版握手重试一次；若探测被 HTTP 401 或 403 拒绝，则连接失败，因为该响应要求认证
 而不是回答协议。上下游协议互相独立。服务器配置中的 `protocolNegotiation: "legacy"` 可跳过探测。
-stdio 和旧 SSE 上游继续使用旧版协商。
+STDIO 也默认自动协商。SDK 使用临时进程探测，旧服务不支持探测或探测时退出则回退到旧版握手。SSE 继续使用旧版协商。
 
 | 上游行为                       | 新版 Streamable HTTP                        | 旧版上游                           |
 | ------------------------------ | ------------------------------------------- | ---------------------------------- |
@@ -84,6 +84,16 @@ stdio 和旧 SSE 上游继续使用旧版协商。
 以旧版握手重试一次；HTTP 探测超时和 401/403 认证错误仍会导致连接失败，而不是回退。
 详见[上游协议协商配置](/zh/configuration/mcp-settings#上游协议协商)。
 
+## Tasks 任务透传
+
+使用 MCP `2026-07-28` 时，先检查 `server/discover` 返回的 `capabilities.extensions["io.modelcontextprotocol/tasks"]`。每次请求都要在客户端能力中将该扩展声明为 `{}`。客户端需要支持 `tools/call` 返回的 `resultType: "task"`。
+
+1. 保存返回的 `taskId`。后续任务请求的 `params.taskId` 和 `Mcp-Name` 请求头都填入这个值。
+2. 按 `pollIntervalMs` 建议的间隔调用 `tasks/get`。状态为 `input_required` 时，用 `tasks/update` 提交 `inputResponses`，键为 `inputRequests` 中的问题 ID，值直接填写对应的回答对象。
+3. 任务完成后从 `tasks/get` 的 `result` 读取最终结果。如需提前结束，调用 `tasks/cancel` 后再次查询，确认取消状态。
+
+后续请求应使用相同的凭据、路由和可选的 `X-MCPHub-State-Id`。MCPHub 每次都会复查工具权限。任务句柄只在当前 MCPHub 进程和原共享 STDIO 或 Streamable HTTP 连接上有效，有效期取上游 TTL 和 24 小时中的较短值。多副本部署需使用粘性路由。会话隔离、个人凭据、请求级凭据及透传请求头的连接暂不支持任务透传。
+
 ## Elicitation 转发
 
 MCPHub 在直接工具调用和智能路由的 `call_tool` 中转发 elicitation。旧版客户端可使用下表所列的模式，无状态客户端仅支持表单模式。
@@ -105,7 +115,7 @@ form 和 URL 模式的 `elicitation/create` 请求。独立连接只声明下游
 旧式空能力 `elicitation: {}` 仅表示支持 form。accept、decline 和 cancel 响应原样返回
 上游，URL 完成通知仅发送给所属下游会话。
 
-对于旧版下游会话，若隔离的 Streamable HTTP 上游支持 MCP 2026-07-28，请显式设置 `protocolNegotiation: "auto"`，或在服务器编辑界面的运行时设置中将上游协议协商设为**自动**。MCPHub 将上游 `input_required` 中的 elicitation 转为旧协议下游的 `elicitation/create` 请求，再由 SDK 携带用户响应和原始 `requestState` 重试上游调用。启用 elicitation 的连接在省略该设置或选择 `"legacy"` 时继续使用旧版协商。
+对于旧版下游会话，若隔离的 STDIO 或 Streamable HTTP 上游支持 MCP 2026-07-28，请显式设置 `protocolNegotiation: "auto"`，或在服务器编辑界面的运行时设置中将上游协议协商设为**自动**。MCPHub 将上游 `input_required` 中的 elicitation 转为旧协议下游的 `elicitation/create` 请求，再由 SDK 携带用户响应和原始 `requestState` 重试上游调用。启用 elicitation 的连接在省略该设置或选择 `"legacy"` 时继续使用旧版协商。
 
 旧协议没有可移植的父调用标识，因此同一会话内、启用 elicitation 的隔离连接会串行执行
 工具调用；不同会话使用不同连接。取消调用、结束会话或超时会中止等待中的交互。请求

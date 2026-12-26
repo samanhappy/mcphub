@@ -4,6 +4,8 @@ const mockClientConnect = jest.fn().mockResolvedValue(undefined);
 jest.mock('@modelcontextprotocol/client', () => ({
   ...jest.requireActual('@modelcontextprotocol/client'),
   Client: jest.fn().mockImplementation(() => ({
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: mockClientConnect,
     close: jest.fn(),
     getServerCapabilities: jest.fn(() => ({ tools: {} })),

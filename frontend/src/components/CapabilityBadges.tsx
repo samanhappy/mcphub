@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppWindow, BookOpen, Radio } from 'lucide-react';
+import { AppWindow, BookOpen, ListChecks, Radio } from 'lucide-react';
 import type { MarketServerCapability } from '@/types';
 
 interface CapabilityBadgesProps {
@@ -8,6 +8,7 @@ interface CapabilityBadgesProps {
   apps?: boolean;
   skills?: boolean;
   events?: boolean;
+  tasks?: boolean;
   showLabels?: boolean;
 }
 
@@ -16,6 +17,7 @@ const CapabilityBadges: React.FC<CapabilityBadgesProps> = ({
   apps,
   skills,
   events,
+  tasks,
   showLabels = false,
 }) => {
   const { t } = useTranslation();
@@ -23,7 +25,7 @@ const CapabilityBadges: React.FC<CapabilityBadgesProps> = ({
   const hasSkills = Boolean(skills || capabilities?.includes('skills'));
   const hasEvents = Boolean(events || capabilities?.includes('events'));
 
-  if (!hasApps && !hasSkills && !hasEvents) return null;
+  if (!hasApps && !hasSkills && !hasEvents && !tasks) return null;
 
   return (
     <>
@@ -61,6 +63,18 @@ const CapabilityBadges: React.FC<CapabilityBadgesProps> = ({
         >
           <Radio size={12} strokeWidth={1.9} aria-hidden="true" />
           {showLabels && <span>{t('server.eventsCapability')}</span>}
+        </span>
+      )}
+      {tasks && (
+        <span
+          className="hub-tag inline-flex flex-shrink-0 items-center gap-1"
+          style={showLabels ? undefined : { padding: '1px 5px' }}
+          title={t('server.tasksCapabilityHint')}
+          role={showLabels ? undefined : 'img'}
+          aria-label={showLabels ? undefined : t('server.tasksCapability')}
+        >
+          <ListChecks size={12} strokeWidth={1.9} aria-hidden="true" />
+          {showLabels && <span>{t('server.tasksCapability')}</span>}
         </span>
       )}
     </>

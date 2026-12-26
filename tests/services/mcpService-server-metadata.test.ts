@@ -1,4 +1,6 @@
 const mockClient = {
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   connect: jest.fn().mockResolvedValue(undefined),
   close: jest.fn(),
   getServerCapabilities: jest.fn(() => ({ tools: {}, prompts: {}, resources: {} })),
