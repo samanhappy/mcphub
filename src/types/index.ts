@@ -1229,6 +1229,7 @@ export interface TemplateServerConfig extends Omit<ServerConfig, 'owner' | 'oaut
 export interface TemplateGroup {
   name: string;
   description?: string;
+  instructions?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: IGroupServerConfig[];
 }
