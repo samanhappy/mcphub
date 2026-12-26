@@ -96,6 +96,7 @@ jest.mock('../../src/config/index.js', () => ({
 }));
 
 
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import {
   applyToolCallAuthorizationEvidence,
   classifyToolCallAuthorization,
@@ -353,5 +354,27 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     expect(JSON.stringify(result?.content)).toMatch(/OAuth authorization required/);
 
     expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+  });
+
+  it('restores authorized when a 401 is followed by a successful retry through the real caller', async () => {
+    // The first attempt is rejected with 401; the wrapper retries on the
+    // (re)connected transport and the same call then succeeds. That retry is
+    // real-caller evidence that the operation requires the current
+    // credentials, so the badge returns to authorized (#1801, P2).
+    const callTool = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 401)'))
+      .mockResolvedValue({
+        content: [{ type: 'text', text: 'ok' }],
+        isError: false,
+      });
+    const serverInfo = createWrapperServerInfo(callTool);
+    serverInfo.transport = new (StreamableHTTPClientTransport as any)();
+    setServerInfosForTest([serverInfo]);
+
+    const result = await callThroughWrapper(serverInfo);
+
+    expect(result).toMatchObject({ isError: false });
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
   });
 });

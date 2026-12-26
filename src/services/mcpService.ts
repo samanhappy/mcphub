@@ -3069,6 +3069,11 @@ const callToolWithReconnectInner = async (
   // client/transport; otherwise they mirror the shared serverInfo connection.
   let client = isolated ? isolated.client : serverInfo.client;
   let transport = isolated ? isolated.transport : serverInfo.transport;
+  // Set when an attempt fails with 401-classified evidence. A later successful
+  // retry on the reconnected transport then proves the operation requires the
+  // current credentials, which is what lets the badge return to authorized
+  // through this real caller (#1801).
+  let sawUnauthorizedAttempt = false;
   if (!client) {
     throw new Error(`Client not found for server: ${serverInfo.name}`);
   }
@@ -3127,10 +3132,22 @@ const callToolWithReconnectInner = async (
         },
         downstream,
       );
-      if (result.isError) await refreshCapabilitiesAfterFailedCall(serverInfo);
+      if (result.isError) {
+        await refreshCapabilitiesAfterFailedCall(serverInfo);
+      } else if (sawUnauthorizedAttempt) {
+        // The same call was rejected with 401 and now succeeded on the
+        // reconnected transport: the retry itself is evidence that the
+        // operation requires the current credentials, so the badge may return
+        // to authorized through this real caller (#1801). Plain successes
+        // without a preceding 401 stay inconclusive.
+        applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
+      }
       return result;
     } catch (error: any) {
       await refreshCapabilitiesAfterFailedCall(serverInfo);
+      if (classifyToolCallAuthorization(error) === 'unauthorized') {
+        sawUnauthorizedAttempt = true;
+      }
       if (isElicitationClientClosed(client)) {
         closeIsolatedClient(serverInfo.name, client, transport);
         throw error;
@@ -4623,11 +4640,17 @@ export const getServersInfo = async (
         // instead of implying safety. This matters most for a server connected
         // anonymously with no stored credentials — the exact case where a
         // protected tool call will need authorization (#1801). Servers with no
-        // sign of OAuth still report nothing.
+        // sign of OAuth still report nothing, and so do servers with shared
+        // OAuth disabled: the authorization endpoint answers 409 for them, so
+        // exposing a badge that invites a click would desync the card from
+        // the endpoint (#1801).
         const sharedOAuthConfigured =
-          Boolean(serverConfig?.oauth) && serverConfig?.oauth?.identityMode !== 'personal';
-        const authorizationState =
-          oauth?.authorizationState ?? (sharedOAuthConfigured ? 'unknown' : undefined);
+          Boolean(serverConfig?.oauth) &&
+          serverConfig?.oauth?.enabled !== false &&
+          serverConfig?.oauth?.identityMode !== 'personal';
+        const authorizationState = sharedOAuthConfigured
+          ? (oauth?.authorizationState ?? 'unknown')
+          : undefined;
 
         // Add enabled status and custom description to each tool.
         // toggleTool stores under whatever key the caller passed (prefixed,

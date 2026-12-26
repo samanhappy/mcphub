@@ -444,8 +444,14 @@ const startSharedOAuthAuthorization = async (
   const currentState = current?.oauth?.state;
   const pending = current?.config?.oauth?.pendingAuthorization;
 
+  // A stored link whose callback is still well within its TTL is handed out
+  // again for both waiting (#1682) and connected (#1801) servers: the connected
+  // flow persists the same pendingAuthorization record (state + PKCE verifier)
+  // while keeping the connected status, so a second Authorize click before the
+  // first popup completes must reuse it instead of replacing the state and
+  // verifier the first callback validates.
   if (
-    current?.status === 'oauth_required' &&
+    (current?.status === 'oauth_required' || current?.status === 'connected') &&
     current.oauth?.authorizationUrl &&
     currentState &&
     pending?.state === currentState &&

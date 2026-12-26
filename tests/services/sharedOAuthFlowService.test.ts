@@ -204,6 +204,33 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     expect(mockReconnectServer).toHaveBeenCalledTimes(1);
   });
 
+  it('reuses the stored link for a connected server so both requests share one flow (#1801)', async () => {
+    // The connected flow persists the same pendingAuthorization record (state
+    // + PKCE verifier) while keeping the connected status. A second Authorize
+    // click before the first popup completes must return the same URL and
+    // start the provider at most once, or the first callback fails.
+    mockGetServerByName.mockReturnValue({
+      name: 'remote',
+      status: 'connected',
+      client: {},
+      runtimeGeneration: 1,
+      oauth: { authorizationUrl: 'https://idp/authorize?state=connected', state: 'connected' },
+      config: { oauth: { pendingAuthorization: { state: 'connected', createdAt: NOW } } },
+    });
+
+    const first = await getOrStartSharedOAuthAuthorization('remote');
+    const second = await getOrStartSharedOAuthAuthorization('remote');
+
+    expect(second).toEqual(first);
+    expect(first).toMatchObject({
+      status: 'authorization_required',
+      authorizationUrl: 'https://idp/authorize?state=connected',
+      expiresAt: NOW + OAUTH_STATE_TTL_MS,
+    });
+    expect(mockProviderCreate).not.toHaveBeenCalled();
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+  });
+
   it('starts a connected flow for an already-connected server without reconnecting (#1801)', async () => {
     const connected = {
       name: 'remote',
@@ -211,7 +238,8 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
       client: {},
       runtimeGeneration: 1,
       oauth: { authorizationUrl: 'https://idp/authorize?state=connected', state: 'connected' },
-      config: { oauth: { pendingAuthorization: { state: 'connected', createdAt: NOW } } },
+      // No reusable pending record: the connected flow must start the provider.
+      config: {},
     };
     mockGetServerByName.mockReturnValue(connected);
     jest.mocked(loadServerConfig).mockResolvedValue({
@@ -239,7 +267,8 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     expect(result).toMatchObject({
       status: 'authorization_required',
       authorizationUrl: 'https://idp/authorize?state=connected',
-      expiresAt: NOW + OAUTH_STATE_TTL_MS,
+      // No pending record: no expiry is known for the provider-started flow.
+      expiresAt: undefined,
     });
   });
 
