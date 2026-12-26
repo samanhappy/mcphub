@@ -171,9 +171,11 @@ export const getOpenAPIStats = async (req: Request, res: Response): Promise<void
  */
 export const executeToolViaOpenAPI = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Express already decodes route params once; preserve literal `%` sequences
-    // in group and tool names. Server names cannot contain `%`.
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once, so decodeURIComponent() here would
+    // double-decode and corrupt names containing a literal %XX sequence ("team%20a"
+    // -> "team a") or throw URIError on a lone "%" ("save 50%"), turning valid
+    // requests into 500s. Use the param exactly as delivered.
+    const serverName = req.params.serverName;
     const rawToolName = req.params.toolName;
     let toolName = rawToolName;
     const routeScopeName = req.params.name || undefined;
