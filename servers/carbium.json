@@ -1,0 +1,62 @@
+{
+  "name": "carbium",
+  "display_name": "Carbium",
+  "description": "Solana reads over JSON-RPC and DAS, swap quotes and prices, token data, DCA reads, and a search of Carbium's documentation. It can build unsigned swap and DCA transactions for your own wallet; it holds no wallet key and does not sign or send anything. An API key is optional. Without one, quotes, prices, swap builds and eight RPC read methods run at 30 calls a minute per IP address. DAS and the other RPC read methods need a key.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/carbium-sh/carbium-js"
+  },
+  "homepage": "https://carbium.sh/sdk/mcp",
+  "author": {
+    "name": "Carbium",
+    "url": "https://carbium.sh"
+  },
+  "license": "MIT",
+  "categories": [
+    "Dev Tools",
+    "Finance"
+  ],
+  "tags": [
+    "solana",
+    "rpc",
+    "das",
+    "swap-quote"
+  ],
+  "arguments": {
+    "CARBIUM_KEY": {
+      "description": "Optional service key from https://carbium.sh, starting with c_serv_. Leave it empty to use the tools that need no key.",
+      "required": false,
+      "example": ""
+    }
+  },
+  "installations": {
+    "npm": {
+      "type": "npm",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@carbium/mcp"
+      ],
+      "env": {
+        "CARBIUM_KEY": "${CARBIUM_KEY}"
+      },
+      "description": "Run with npx (Node.js 22.12 or later)",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Read the current slot",
+      "description": "Call an RPC method that needs no key",
+      "prompt": "Use Carbium to get the current Solana slot."
+    },
+    {
+      "title": "Quote a swap",
+      "description": "Ask for a quote without building a transaction",
+      "prompt": "Use Carbium to quote swapping 1 SOL to USDC."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
