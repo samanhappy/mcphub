@@ -433,6 +433,11 @@ const ToolCard = ({
           {tool.fileStaging?.enabled && (
             <span className="hub-tag accent">{t('tool.fileStagingBadge')}</span>
           )}
+          {Boolean(tool._meta && (tool._meta.ui || tool._meta['ui/resourceUri'])) && (
+            <span className="hub-tag accent" title={t('tool.mcpAppHint')}>
+              {t('tool.mcpApp')}
+            </span>
+          )}
           {toolTags.map((tag) => (
             <span key={tag} className="hub-tag">
               {tag}

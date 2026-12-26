@@ -924,6 +924,26 @@ export interface OpenAPISecurityConfig {
   };
 }
 
+// Runtime-only upstream capability projections for the dashboard. Never
+// persisted or round-tripped into a ServerConfig.
+export interface UpstreamCapabilitySummary {
+  skills?: boolean;
+  events?: boolean;
+  apps?: boolean;
+}
+
+export interface UpstreamSkillSummary {
+  uri: string;
+  name: string;
+  description?: string;
+}
+
+export interface UpstreamEventSummary {
+  name: string;
+  description?: string;
+  delivery: string[];
+}
+
 // Information about a server's status and tools
 export interface ServerInfo {
   capabilityCache?: CapabilityCacheStatus;
@@ -956,6 +976,9 @@ export interface ServerInfo {
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
   supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
+  capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
+  upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only
+  upstreamEvents?: UpstreamEventSummary[]; // Last listed upstream event catalog; display only
   client?: Client; // Client instance for communication (MCP clients)
   transport?: SSEClientTransport | StdioClientTransport | StreamableHTTPClientTransport; // Transport mechanism used
   openApiClient?: any; // OpenAPI client instance for openapi type servers

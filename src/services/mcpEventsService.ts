@@ -9,7 +9,7 @@ import { ProtocolError, type Server } from '@modelcontextprotocol/server';
 import { parse as parseDomain } from 'tldts';
 import { z } from 'zod';
 import { getGroupDao, getServerDao, getSystemConfigDao, getUserDao } from '../dao/index.js';
-import type { IGroup, IUser, ServerInfo } from '../types/index.js';
+import type { IGroup, IUser, ServerInfo, UpstreamEventSummary } from '../types/index.js';
 import type { McpEventsSettings, McpEventSubscriptionSummary } from '../types/mcpEvents.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import {
@@ -41,7 +41,7 @@ import { expandServerConfig } from './serverConfigEnvironment.js';
 import { getDataService } from './services.js';
 import { UserContextService } from './userContextService.js';
 
-const eventsExtension = 'io.modelcontextprotocol/events';
+export const EVENTS_EXTENSION_ID = 'io.modelcontextprotocol/events';
 const deliveryExtension = 'io.mcphub/events-delivery-authorization';
 const chatgptMappedIdPrefix = 'evt_mcphub_';
 const maxSubscriptions = 1000;
@@ -498,6 +498,26 @@ async function readUpstreamEvents(client: NonNullable<ServerInfo['client']>) {
   throw new ProtocolError(-32603, 'Upstream event catalog exceeds the page limit');
 }
 
+export async function readUpstreamEventCatalog(
+  client: NonNullable<ServerInfo['client']>,
+): Promise<UpstreamEventSummary[]> {
+  const seen = new Set<string>();
+  const summaries: UpstreamEventSummary[] = [];
+  for (const event of await readUpstreamEvents(client)) {
+    if (seen.has(event.name)) continue;
+    seen.add(event.name);
+    summaries.push({
+      name: event.name,
+      delivery: event.delivery,
+      // looseObject keeps unknown keys as-is; only a string description is displayable.
+      ...(typeof event.description === 'string' && event.description
+        ? { description: event.description }
+        : {}),
+    });
+  }
+  return summaries;
+}
+
 export async function discoverMcpEventNames(server: ServerInfo, serverId: string) {
   const config = server.config;
   const client = server.client;
@@ -512,7 +532,7 @@ export async function discoverMcpEventNames(server: ServerInfo, serverId: string
     client?.getProtocolEra() !== 'modern' ||
     !Object.prototype.hasOwnProperty.call(
       client.getServerCapabilities()?.extensions ?? {},
-      eventsExtension,
+      EVENTS_EXTENSION_ID,
     )
   )
     return [];
@@ -755,7 +775,7 @@ export async function registerMcpEventHandlers(
           client?.getProtocolEra() === 'modern' &&
           Boolean(
             extensions &&
-              Object.prototype.hasOwnProperty.call(extensions, eventsExtension) &&
+              Object.prototype.hasOwnProperty.call(extensions, EVENTS_EXTENSION_ID) &&
               (settings.streamServerIds.includes(id) ||
                 settings.bridgeServerIds.includes(id) ||
                 mode === 'relay' ||
@@ -815,7 +835,7 @@ export async function registerMcpEventHandlers(
     events: {},
     extensions: {
       ...server.getCapabilities().extensions,
-      [eventsExtension]: {},
+      [EVENTS_EXTENSION_ID]: {},
     },
   } as Parameters<Server['registerCapabilities']>[0]);
   server.setRequestHandler('events/list', { params: listParams }, async (params) => {
