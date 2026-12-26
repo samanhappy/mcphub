@@ -423,6 +423,43 @@ describe('reindexSmartRouting', () => {
     });
   });
 
+  it('leaves a route over a personal primary to the sync of that primary', async () => {
+    mockDataSourceQuery.mockResolvedValueOnce([]); // DELETE
+    const primary = {
+      name: 'private-api',
+      status: 'connected',
+      enabled: true,
+      tools: [{ name: 'mine' }],
+      config: { credentialTemplate, owner: 'alice' },
+    };
+    const route = (name: string, primaryName: string) => ({
+      name,
+      status: 'connected',
+      enabled: true,
+      tools: [{ name: 'mine' }],
+      config: { type: 'route', route: { primary: primaryName, members: {} } },
+    });
+    mockGetServersInfo.mockResolvedValue([
+      primary,
+      route('personal-route', 'private-api'),
+      defaultServer,
+      route('shared-route', 'fetch'),
+    ]);
+    mockListBindingUsernames.mockResolvedValue(['alice']);
+    mockFindUserByUsername.mockImplementation(async (username: string) => ({ username }));
+    mockGetServerToolsForPrincipal.mockResolvedValue([{ name: 'mine' }, { name: 'theirs' }]);
+
+    const res = mockRes();
+    await reindexSmartRouting({} as Request, res);
+
+    expect(mockSyncCredentialServerToolEmbeddings).toHaveBeenCalledTimes(1);
+    expect(mockSyncToolsAsVectorEmbeddings.mock.calls.map(([name]) => name)).toEqual([
+      'fetch',
+      'shared-route',
+    ]);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({ failedServers: 0, skippedServers: 0 });
+  });
+
   it('reports the tools left after the disabled-tool mask for a personal-credential server', async () => {
     mockDataSourceQuery.mockResolvedValueOnce([]); // DELETE
     mockGetServersInfo.mockResolvedValue([
