@@ -273,6 +273,7 @@
     "typeStreamableHttp": "Streamable HTTP",
     "typeOpenapi": "OpenAPI",
     "mcpApp": "Ứng dụng MCP — máy chủ này cung cấp tài nguyên UI tương tác",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "Kỹ năng",
     "skillsCapabilityHint": "Skills over MCP — máy chủ này cung cấp các kỹ năng có thể tái sử dụng",
     "eventsCapability": "Sự kiện",
@@ -1064,6 +1065,7 @@
   },
   "registry": {
     "featured": "Nổi bật",
+    "capability": "Khả năng",
     "overview": "Tổng quan",
     "tools": "Công cụ",
     "parameters": "Tham số",

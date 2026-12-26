@@ -273,6 +273,7 @@
     "typeStreamableHttp": "Streamable HTTP",
     "typeOpenapi": "OpenAPI",
     "mcpApp": "تطبيق MCP — يعرض هذا الخادم موارد واجهة مستخدم تفاعلية",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "المهارات",
     "skillsCapabilityHint": "Skills over MCP — يوفّر هذا الخادم مهارات قابلة لإعادة الاستخدام",
     "eventsCapability": "الأحداث",
@@ -1089,6 +1090,7 @@
   },
   "registry": {
     "featured": "مميز",
+    "capability": "القدرة",
     "overview": "نظرة عامة",
     "tools": "الأدوات",
     "parameters": "المعلمات",

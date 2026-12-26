@@ -273,6 +273,7 @@
     "typeStreamableHttp": "HTTP diffusable",
     "typeOpenapi": "OpenAPI",
     "mcpApp": "MCP App — ce serveur expose des ressources d'interface interactives",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "Compétences",
     "skillsCapabilityHint": "Skills over MCP — ce serveur expose des compétences réutilisables",
     "eventsCapability": "Événements",
@@ -1071,6 +1072,7 @@
   },
   "registry": {
     "featured": "En vedette",
+    "capability": "Capacité",
     "overview": "Présentation",
     "tools": "Outils",
     "parameters": "Paramètres",
