@@ -69,4 +69,21 @@ describe('executeToolViaOpenAPI route names', () => {
     );
     expect(res.json).toHaveBeenCalledWith(result);
   });
+
+  it('calls a tool on a server whose name contains a literal percent sign', async () => {
+    // Express decodes the server-name route param once, so a server literally
+    // named "50%off" reaches the handler as "50%off". Decoding it a second time
+    // throws URIError ("%of" is not a valid escape) and turns the call into a 500.
+    mockGetServerByName.mockReturnValue({ tools: [{ name: '50%off-lookup' }] });
+
+    const res = await callTool({ serverName: '50%off', toolName: 'lookup' });
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(mockGetServerByName).toHaveBeenCalledWith('50%off');
+    expect(mockHandleCallToolRequest).toHaveBeenCalledWith(
+      { params: { name: '50%off-lookup', arguments: {} } },
+      { sessionId: expect.stringMatching(/^rest-/), server: '50%off', headers: {} },
+    );
+    expect(res.json).toHaveBeenCalledWith(result);
+  });
 });
