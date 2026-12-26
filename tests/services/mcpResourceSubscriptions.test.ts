@@ -984,6 +984,75 @@ describe('MCP resource subscriptions', () => {
     });
   });
 
+  describe('event bridge authorization', () => {
+    it('pins a refreshed modern URI to its authorized server and closes just that listen stream', async () => {
+      const alpha = addUpstream('alpha', { era: 'modern', subscribe: true });
+      await start('alpha');
+      const uri = 'doc://added';
+      alpha.listResources.mockResolvedValue({ resources: [{ uri, name: 'Added' }] });
+      const allowed = jest.fn(async () => true);
+      const options = {
+        uri,
+        extra: { group: 'alpha' },
+        sessionId: 'event:test',
+        protocol: 'modern' as const,
+        deliver: jest.fn(),
+        onRevoked: jest.fn(),
+      };
+      const eventTarget = { name: 'alpha', id: 'alpha-id', authorized: allowed };
+      for (const wrong of [{ name: 'beta' }, { id: 'replacement' }]) {
+        await expect(
+          subscribeResourceForClient({
+            ...options,
+            eventTarget: { ...eventTarget, ...wrong },
+          }),
+        ).rejects.toThrow('Resource not found');
+      }
+      expect(allowed).not.toHaveBeenCalled();
+      expect(alpha.listen).not.toHaveBeenCalled();
+      const handle = await subscribeResourceForClient({ ...options, eventTarget });
+      expect(alpha.listen).toHaveBeenCalledTimes(1);
+      expect(await handle.isAuthorized()).toBe(true);
+      alpha.emitUpdate(uri);
+      await flushAsync();
+      expect(options.deliver).toHaveBeenCalledTimes(1);
+      allowed.mockResolvedValue(false);
+      expect(await handle.isAuthorized()).toBe(false);
+      alpha.emitUpdate(uri);
+      await flushAsync();
+      expect(options.deliver).toHaveBeenCalledTimes(1);
+      expect(options.onRevoked).toHaveBeenCalledTimes(1);
+      expect(resourceSubscriptions.hasSubscription(options.sessionId, uri)).toBe(false);
+      const binding = await alpha.listen.mock.results[0].value;
+      expect(binding.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not bind after a pending event authorization is cancelled', async () => {
+      const alpha = addUpstream('alpha', { subscribe: true, resources: ['doc://a'] });
+      await start('alpha');
+      const controller = new AbortController();
+      await expect(
+        subscribeResourceForClient({
+          uri: 'doc://a',
+          sessionId: 'event:cancelled',
+          protocol: 'modern',
+          signal: controller.signal,
+          deliver: jest.fn(),
+          eventTarget: {
+            name: 'alpha',
+            id: 'alpha-id',
+            authorized: async () => {
+              controller.abort();
+              return true;
+            },
+          },
+        }),
+      ).rejects.toThrow('Resource not found');
+      expect(alpha.subscribeResource).not.toHaveBeenCalled();
+      expect(resourceSubscriptions.getActiveCount()).toBe(0);
+    });
+  });
+
   describe('modern upstream resource cache refresh and personal-credential servers', () => {
     it('refreshes modern upstream resources list before resolving a newly added static URI', async () => {
       const alpha = addUpstream('alpha', { era: 'modern', subscribe: true, resources: [] });

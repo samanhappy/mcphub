@@ -650,6 +650,14 @@ Với cả hai tùy chọn Webhook, hãy cho phép các origin callback HTTPS v�
 
 MCPHub giữ các đăng ký trong bộ nhớ. Nó thử lại một luồng bị gián đoạn tối đa năm lần bằng cursor đã xử lý gần nhất. Nguồn không hỗ trợ replay có thể mất sự kiện trong lúc ngắt kết nối. Bên nhận Webhook chậm được thử gửi tối đa bốn lần. Hết lượt thử lại hoặc tràn hàng đợi 32 frame sẽ kết thúc đăng ký đó. Hãy loại bỏ trùng lặp các lần gửi theo ID sự kiện trong từng đăng ký và đăng ký lại sau khi khởi động lại hoặc hết hạn.
 
+### Thông báo thay đổi tài nguyên
+
+Khi máy chủ upstream hỗ trợ đăng ký tài nguyên gốc, bật **Cung cấp sự kiện resource.updated** trong **Cài đặt → Truy cập và xác thực → MCP Events** (`systemConfig.routing.events.resourceUpdates`, mặc định tắt). Bật MCP Events và chọn phát trực tuyến (`streamServerIds`), Webhook (`bridgeServerIds`) hoặc cả hai cho máy chủ đó. Webhook yêu cầu nguồn gọi lại nằm trong danh sách cho phép. Upstream không cần hỗ trợ phần mở rộng Events.
+
+Trên tuyến nhóm, `$smart` hoặc `$smart/<group>`, dùng tên từ `events/list`. Gửi `arguments: {"uri":"doc://items/42"}` đến `events/stream` hoặc `events/subscribe`. Tham số duy nhất là chuỗi bắt buộc `uri`, lấy nguyên văn từ `resources/list` hoặc dùng URI cụ thể khớp với mẫu đã công bố. Sự kiện chỉ chứa `data: {"uri":"doc://items/42"}`. Gọi `resources/read` để đọc nội dung. Thông báo chỉ được gửi theo thời gian thực và không có con trỏ phát lại.
+
+Quy tắc tiền tố máy chủ vẫn áp dụng. Khi bật, MCPHub dành riêng tên `resource.updated` và công bố sự kiện upstream trùng tên dưới dạng `upstream-resource.updated` với dấu phân cách mặc định, kể cả khi giữ nguyên tên. Hãy lấy lại danh sách sự kiện sau khi thay đổi cài đặt. Tắt tên gốc trên máy chủ sẽ chặn cả hai nguồn. MCPHub kiểm tra quyền truy cập máy chủ, đăng ký sự kiện và đọc tài nguyên khi đăng ký, gửi và thử lại Webhook. Việc kết thúc đăng ký sự kiện không ảnh hưởng đến các đăng ký tài nguyên gốc độc lập.
+
 ### Gửi Webhook gốc
 
 - **Chuyển tiếp qua MCPHub** hỗ trợ upstream quảng bá extension chuẩn `io.modelcontextprotocol/events` và cung cấp phương thức gửi Webhook. Nhập URL HTTPS công khai `/events/relay` của Hub, bao gồm cả base path của bản triển khai. MCPHub đăng ký một callback với upstream bằng một signing secret riêng cho mỗi đăng ký. Callback của bên đăng ký phải truy cập được công khai qua HTTPS và trả lời challenge xác minh đã ký của MCPHub. MCPHub xác minh các thông điệp đến, kiểm tra quyền hiện tại của bên đăng ký ở mỗi lần thử, và ký từng lần gửi được chuyển tiếp. Hub xác nhận việc gửi thành công và để upstream thử lại các lỗi tạm thời.
