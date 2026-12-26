@@ -95,10 +95,14 @@ function parseEmbeddingMaxTokensForUpdate(
   currentValue: number | null | undefined,
 ): number | null | undefined {
   const trimmed = rawValue.trim();
-  const parsed = trimmed ? parseInt(trimmed, 10) : NaN;
-  const result = trimmed && !isNaN(parsed) ? parsed : null;
-  const current = currentValue ?? null;
-  return result !== current ? result : undefined;
+  if (!trimmed) {
+    return currentValue == null ? undefined : null;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    return undefined;
+  }
+  return parsed !== currentValue ? parsed : undefined;
 }
 
 function parseEmbeddingDimensionsForUpdate(

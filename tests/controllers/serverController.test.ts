@@ -1803,6 +1803,21 @@ describe('serverController - updateSystemConfig', () => {
       },
     );
 
+    it('persists a positive embeddingMaxTokens override and clears it with null', async () => {
+      mockRequest.body = { smartRouting: { embeddingMaxTokens: 2048 } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          smartRouting: expect.objectContaining({ embeddingMaxTokens: 2048 }),
+        }),
+      );
+
+      mockRequest.body = { smartRouting: { embeddingMaxTokens: null } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      const saved = (mockSystemConfigDao.update as jest.Mock).mock.calls[1][0] as any;
+      expect(saved.smartRouting.embeddingMaxTokens).toBeUndefined();
+    });
+
     it.each([
       [{ similarityThreshold: 1.2 }, 'similarityThreshold'],
       [{ similarityThreshold: 'high' }, 'similarityThreshold'],
@@ -1812,6 +1827,9 @@ describe('serverController - updateSystemConfig', () => {
       [{ fullSchemaTopN: [3] }, 'fullSchemaTopN'],
       [{ toolDefinitionFields: ['inputSchema'] }, 'toolDefinitionFields'],
       [{ toolDefinitionFields: 'title' }, 'toolDefinitionFields'],
+      [{ embeddingMaxTokens: 0 }, 'embeddingMaxTokens'],
+      [{ embeddingMaxTokens: -1 }, 'embeddingMaxTokens'],
+      [{ embeddingMaxTokens: 1.5 }, 'embeddingMaxTokens'],
     ])('rejects an invalid value %j with 400 and saves nothing', async (smartRouting, field) => {
       mockRequest.body = { smartRouting };
 
