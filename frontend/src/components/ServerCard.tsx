@@ -1,4 +1,5 @@
 import PersonalOAuthControls from './PersonalOAuthControls';
+import CapabilityBadges from './CapabilityBadges';
 import { Link } from 'react-router-dom';
 import { useState, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +22,6 @@ import {
   DownloadCloud,
   LogOut,
   Package,
-  AppWindow,
   Radio,
   type LucideIcon,
 } from 'lucide-react';
@@ -665,39 +665,11 @@ const ServerCard = ({
                     <span className="truncate">↑ {server.latestVersion}</span>
                   </span>
                 )}
-                {isMcpApp && (
-                  <span
-                    className="hub-tag flex-shrink-0"
-                    style={{ padding: '1px 5px' }}
-                    title={t('server.mcpApp')}
-                    role="img"
-                    aria-label={t('server.mcpApp')}
-                  >
-                    <AppWindow size={12} strokeWidth={1.9} aria-hidden="true" />
-                  </span>
-                )}
-                {server.capabilitySummary?.skills && (
-                  <span
-                    className="hub-tag flex-shrink-0"
-                    style={{ padding: '1px 5px' }}
-                    title={t('server.skillsCapabilityHint')}
-                    role="img"
-                    aria-label={t('server.skillsCapability')}
-                  >
-                    <BookOpen size={12} strokeWidth={1.9} aria-hidden="true" />
-                  </span>
-                )}
-                {server.capabilitySummary?.events && (
-                  <span
-                    className="hub-tag flex-shrink-0"
-                    style={{ padding: '1px 5px' }}
-                    title={t('server.eventsCapabilityHint')}
-                    role="img"
-                    aria-label={t('server.eventsCapability')}
-                  >
-                    <Radio size={12} strokeWidth={1.9} aria-hidden="true" />
-                  </span>
-                )}
+                <CapabilityBadges
+                  apps={isMcpApp}
+                  skills={server.capabilitySummary?.skills}
+                  events={server.capabilitySummary?.events}
+                />
                 {server.error && (
                   <div className="relative" ref={errorPopoverRef}>
                     <button

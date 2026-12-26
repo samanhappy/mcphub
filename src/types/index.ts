@@ -143,6 +143,8 @@ export interface MarketServerTool {
   inputSchema: Record<string, any>;
 }
 
+export type MarketServerCapability = 'apps' | 'skills' | 'events';
+
 export interface MarketServer {
   name: string;
   display_name: string;
@@ -153,6 +155,7 @@ export interface MarketServer {
   license: string;
   categories: string[];
   tags: string[];
+  capabilities?: MarketServerCapability[];
   examples: MarketServerExample[];
   installations: {
     [key: string]: MarketServerInstallation;
