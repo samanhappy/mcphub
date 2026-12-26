@@ -2177,6 +2177,8 @@
     "groups": "Nhóm",
     "serversInGroup": "máy chủ",
     "envVarsNeeded": "Các Biến Môi trường cần thiết — hãy cấu hình chúng trước khi sử dụng các máy chủ vừa nhập:",
+    "serversWaiting": "Chưa kết nối vì các máy chủ này còn thiếu giá trị. Hãy chỉnh sửa từng máy chủ để điền vào. Với máy chủ thuộc sở hữu của quản trị viên, bạn cũng có thể đặt các biến trên máy chủ chạy MCPHub rồi khởi động lại.",
+    "itemsFailed": "Không thể nhập:",
     "importResult": "Máy chủ: {{serversCreated}} đã tạo, {{serversSkipped}} bỏ qua. Nhóm: {{groupsCreated}} đã tạo, {{groupsSkipped}} bỏ qua."
   },
   "cost": {

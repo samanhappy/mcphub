@@ -2092,6 +2092,8 @@
     "groups": "Grupos",
     "serversInGroup": "servidor(es)",
     "envVarsNeeded": "Defina as variáveis de ambiente obrigatórias antes de usar os servidores importados.",
+    "serversWaiting": "Ainda não conectados, porque faltam valores nestes servidores. Edite cada servidor para preenchê-los. Para servidores de um administrador, você também pode definir as variáveis no host do MCPHub e reiniciá-lo.",
+    "itemsFailed": "Não foi possível importar:",
     "importResult": "Servidores: {{serversCreated}} criados e {{serversSkipped}} ignorados. Grupos: {{groupsCreated}} criados e {{groupsSkipped}} ignorados."
   },
   "cost": {

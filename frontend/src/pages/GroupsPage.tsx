@@ -237,10 +237,7 @@ const GroupsPage: React.FC = () => {
 
       {showTemplateImport && (
         <TemplateImportForm
-          onSuccess={() => {
-            setShowTemplateImport(false);
-            triggerRefresh();
-          }}
+          onSuccess={triggerRefresh}
           onCancel={() => setShowTemplateImport(false)}
         />
       )}

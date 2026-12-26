@@ -2177,6 +2177,8 @@
     "groups": "Gruplar",
     "serversInGroup": "sunucu",
     "envVarsNeeded": "Gerekli Ortam Değişkenleri — içe aktarılan sunucuları kullanmadan önce bunları ayarlayın:",
+    "serversWaiting": "Bu sunucularda eksik değerler olduğu için henüz bağlanılmadı. Değerleri girmek için her sunucuyu düzenleyin. Bir yöneticiye ait sunucular için değişkenleri MCPHub ana makinesinde ayarlayıp yeniden başlatabilirsiniz.",
+    "itemsFailed": "İçe aktarılamadı:",
     "importResult": "Sunucular: {{serversCreated}} oluşturuldu, {{serversSkipped}} atlandı. Gruplar: {{groupsCreated}} oluşturuldu, {{groupsSkipped}} atlandı."
   },
   "cost": {

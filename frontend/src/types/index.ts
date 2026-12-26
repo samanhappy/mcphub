@@ -1081,6 +1081,7 @@ export interface TemplateImportDetail {
   name: string;
   action: 'created' | 'skipped' | 'failed';
   message?: string;
+  missingEnvVars?: string[];
 }
 
 // Context Footprint cost DTOs
