@@ -694,6 +694,14 @@ For either Webhook option, allow the HTTPS callback origins and ensure each rece
 
 MCPHub keeps subscriptions in memory. It retries an interrupted stream up to five times using the latest processed cursor. A source without replay can lose events during a disconnect. A slow Webhook receiver gets up to four delivery attempts. Exhausting retries or overflowing the 32-frame queue ends that subscription. Deduplicate deliveries by event ID within each subscription and resubscribe after a restart or expiry.
 
+### Resource change notifications
+
+To receive updates from an upstream that supports native resource subscriptions, enable **Offer resource.updated** in **Settings → Access & Auth → MCP Events** (`systemConfig.routing.events.resourceUpdates`, off by default). Enable MCP Events and select **Streaming** (`streamServerIds`), **Webhook** (`bridgeServerIds`) or both for that server. A Webhook requires an allowed callback origin. The upstream needs no Events extension.
+
+On a group, `$smart` or `$smart/<group>` route, use the name from `events/list`. Send `arguments: {"uri":"doc://items/42"}` to `events/stream` or `events/subscribe`. Use the exact URI from `resources/list` or a concrete URI matching a published template. The only argument is the required string `uri`. Each event carries `data: {"uri":"doc://items/42"}`. Call `resources/read` to retrieve the contents. Updates are live only and have no replay cursor.
+
+The usual server prefixes apply. While enabled, MCPHub reserves `resource.updated` and publishes an upstream event of the same name as `upstream-resource.updated` with the default separator, even when preserving names. Rediscover names after toggling this setting. Disabling the original name for a server blocks both sources. MCPHub checks the server, event and resource read permissions at subscription and delivery, including Webhook retries. Ending an event subscription leaves independent native resource subscriptions intact.
+
 ### Native Webhook delivery
 
 - **Relay through MCPHub** supports an upstream that advertises the standard `io.modelcontextprotocol/events` extension and offers Webhook delivery. Enter the Hub’s public HTTPS `/events/relay` URL, including the deployment base path. MCPHub registers a callback with the upstream using a separate signing secret for each subscription. The subscriber’s callback must be publicly reachable over HTTPS and answer MCPHub’s signed verification challenge. MCPHub verifies incoming messages, checks the subscriber’s current permissions on every attempt, and signs each forwarded delivery. The Hub acknowledges successful delivery and lets the upstream retry transient failures.

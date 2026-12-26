@@ -1221,6 +1221,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Offer resource.updated",
+      "resourceUpdatesHelp": "Choose streaming or Webhook delivery for each upstream below. Subscribers receive the resource URI only.",
       "preserveEventNames": "Preserve upstream event names in multi-server groups",
       "relayUrl": "Webhook relay URL",
       "modeOff": "Off",

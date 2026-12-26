@@ -775,13 +775,19 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
     const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
     const authorization =
       RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
-    if (group && authorization && !isSmartRoutingGroup(group)) {
-      const route = await findRouteGroup(group);
-      if (route) {
-        const { filteredServerInfos } = await getFilteredServerInfosForGroup(group, {
-          requireClient: true,
-        });
-        await registerMcpEventHandlers(server, route, authorization, filteredServerInfos);
+    if (group && authorization) {
+      const lookup = getGroupLookupName(group);
+      const route = lookup ? await findRouteGroup(lookup) : null;
+      if (route || group === '$smart') {
+        const { filteredServerInfos } = await getFilteredServerInfosForGroup(lookup);
+        await registerMcpEventHandlers(
+          server,
+          route,
+          authorization,
+          filteredServerInfos,
+          subscribeResourceForClient,
+          isSmartRoutingGroup(group),
+        );
       }
     }
     return server;
@@ -7119,6 +7125,8 @@ export interface SubscribeResourceOptions {
   extra?: any;
   sessionId?: string;
   protocol: SubscriptionProtocol;
+  /** Pin a derived event to the same server as the authorized resource read. */
+  eventTarget?: { name: string; id: string; authorized: () => Promise<boolean> };
   downstreamSubscriptionId?: string | number;
   signal?: AbortSignal;
   deliver: (event: ResourceUpdateDelivery) => Promise<void> | void;
@@ -7309,6 +7317,10 @@ export const subscribeResourceForClient = async (
 
         const targetDefinition = await getServerDao().findById(targetName);
         const targetServerId = targetDefinition?.id;
+        const eventTarget = options.eventTarget;
+        if (eventTarget && (eventTarget.name !== targetName || eventTarget.id !== targetServerId)) {
+          throw new ProtocolError(-32002, 'Resource not found');
+        }
         let activeInfo = canonicalInfo;
         let isPersonalRuntime = false;
 
@@ -7394,6 +7406,12 @@ export const subscribeResourceForClient = async (
           return allowed === true;
         };
 
+        const authorize = eventTarget
+          ? async () => (await eventTarget.authorized()) && (await authorizeDelivery())
+          : authorizeDelivery;
+        if (eventTarget && (!(await authorize()) || signal?.aborted)) {
+          throw new ProtocolError(-32002, 'Resource not found');
+        }
         const leaseToTransfer = releaseLease;
         releaseLease = undefined;
         return await resourceSubscriptions.subscribe({
@@ -7410,7 +7428,7 @@ export const subscribeResourceForClient = async (
           releaseLease: leaseToTransfer,
           requestOptions: activeInfo.options,
           signal,
-          authorizeDelivery,
+          authorizeDelivery: authorize,
           deliver,
           onRevoked,
         });
