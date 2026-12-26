@@ -1,0 +1,16 @@
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 25,684,695,1186,1204
+frontend/src/components/layout/Sidebar.tsx
+  h_18676a549cd52a 6,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d0971935722391f14b3f00e4740e5d80111264ec",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
