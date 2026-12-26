@@ -60,6 +60,13 @@ export class OAuthToken {
   @Column({ name: 'session_version', type: 'varchar', length: 64, nullable: true })
   sessionVersion?: string;
 
+  @Index()
+  @Column({ name: 'family_id', type: 'varchar', length: 64, nullable: true })
+  familyId?: string | null;
+
+  @Column({ name: 'rotated_at', type: 'timestamp', nullable: true })
+  rotatedAt?: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;
 

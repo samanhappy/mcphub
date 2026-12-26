@@ -506,6 +506,8 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             username: token.username,
             sessionVersion: token.sessionVersion,
             approvalId: token.approvalId,
+            familyId: token.familyId,
+            rotatedAt: token.rotatedAt ? new Date(token.rotatedAt) : undefined,
           });
           if (created.accessTokenHash) existingHashes.add(created.accessTokenHash);
           logger.log(`  - Created OAuth token for client: ${token.clientId}`);
