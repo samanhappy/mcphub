@@ -1,0 +1,24 @@
+src/dao/OAuthTokenDao.ts
+  h_18676a549cd52a 249-251,253-255,257-258,260-262,266-271,273-276,381-384,386-388,392-402,406-409,411-413,417-431,434-438,442-444,446-460,462-465,467-468
+src/db/entities/OAuthState.ts
+  h_18676a549cd52a 13-18
+src/db/repositories/OAuthTokenRepository.ts
+  h_18676a549cd52a 256-257,271-278
+src/models/OAuth.ts
+  h_18676a549cd52a 43-44,46-62,65,68-71,74-82,265,332-333,344-351,504-507,526
+src/services/oauthServerService.ts
+  h_18676a549cd52a 277,296
+tests/dao/oauthTokenReplayDao.test.ts
+  h_18676a549cd52a 9,18-28,31,35-43,45-49,56,59-60,65,71,75-76,94,97,109-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1775816c9f04138da9d5d5223b2c9f4f288186eb",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
