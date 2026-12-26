@@ -9,7 +9,13 @@ Administrators and authorized users can publish [Agent Skills](https://agentskil
 
 Skills proxying is on by default for Streamable HTTP servers, including existing servers. To disable it, turn off **Runtime & Advanced → Proxy upstream Skills** or set `proxySkills` to `false` in the server JSON. Use automatic protocol negotiation and a shared connection without personal credentials, per-session isolation or forwarded request headers.
 
-Connect to `/mcp/<server-name>` with a modern client that declares `io.modelcontextprotocol/skills`. The upstream must advertise Skills and Resources. The server route forwards `skills/list` and `skills/get` live, without importing a copy. It exposes `resources/directory/read` only when the upstream declares `directoryRead: true`. Group, global and smart routes keep their existing publication rules.
+Connect to `/mcp/<server-name>` with a modern client that declares `io.modelcontextprotocol/skills`. The upstream must advertise Skills and Resources. The server route forwards `skills/list` and `skills/get` live, without importing a copy. It exposes `resources/directory/read` only when the upstream declares `directoryRead: true`. Global and smart routes keep their existing publication rules.
+
+A group route, `/mcp/<group>`, lists the live Skills of all its member servers together with the Skills published to the group. The same requirements apply to each member server. Skills delivery must be `native` or `both`. Upstream Skills are not available through the compatibility tools.
+
+- If a group selects specific resources from a server, only Skills whose `SKILL.md` URI is selected are visible. Selecting `SKILL.md` includes the other files in its manifest.
+- Skill URIs are passed through unchanged. If several member servers publish the same Skill URI, the first available server in group order serves it.
+- A server that is offline, or does not return its catalog within 10 seconds, is skipped. The other servers' Skills stay available. Idle on-demand servers are not started to list Skills.
 
 File reads use the authorized server connection. MCPHub searches up to 32 pages of the live Skills catalog and checks the byte length and SHA-256 digest of files in static manifests. Dynamic Skills have no digest guarantee. Their entry file is readable, and supporting files must be available through ordinary resource access.
 

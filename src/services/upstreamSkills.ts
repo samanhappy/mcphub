@@ -37,12 +37,35 @@ const directory = z.object({
   resources: z.array(z.looseObject({ uri, name: z.string() })),
   nextCursor: z.string().optional(),
 });
-const unavailable = () => new ProtocolError(-32602, 'Unknown Skill or resource');
+export const unavailable = () => new ProtocolError(-32602, 'Unknown Skill or resource');
 const cache = { ttlMs: 0, cacheScope: 'private' as const };
+const MAX_CATALOG_PAGES = 32;
+export type UpstreamSkill = z.infer<typeof skill>;
+
+/** The group a request came through, and what that group selected from the server. */
+export interface SkillGroupScope {
+  route: string;
+  resources?: string[] | 'all';
+}
+
+/** Whether a manifest covers a file, or a directory when `isDirectory` is set. */
+export function skillCovers(entry: UpstreamSkill, target: string, isDirectory = false): boolean {
+  const files = entry.resources === 'dynamic' ? [] : entry.resources;
+  if (!isDirectory) return entry.uri === target || files.some((item) => item.uri === target);
+  const root = entry.uri.slice(0, -'/SKILL.md'.length);
+  return (
+    target === root ||
+    (target.startsWith(root + '/') && files.some((item) => item.uri.startsWith(target + '/')))
+  );
+}
 
 // Built for a single stateless request, after route and bearer filtering. Never
 // retain a manifest or a URI-to-server mapping across callers.
-export async function upstreamSkills(info: ServerInfo, extension: string) {
+export async function upstreamSkills(
+  info: ServerInfo,
+  extension: string,
+  group?: SkillGroupScope,
+) {
   const { client, config, name } = info;
   if (
     !client ||
@@ -69,29 +92,36 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
     hasConnectionRelevantChange(await expandServerConfig(current), config)
   )
     return;
-  const policy = await getContentPolicy(name);
+  const policy = await getContentPolicy(group?.route ?? name);
   const allowed = async (action: 'resource.discover' | 'resource.read', target: string) =>
     current.resources?.[target]?.enabled !== false &&
     (await policy.authorize(action, { serverName: name, name: target }));
-  const visible = async (entry: z.infer<typeof skill>) => {
+  // Supporting files need not appear in resources/list, where a group picks its
+  // resources, so selecting SKILL.md selects the whole Skill.
+  const selected = (entry: UpstreamSkill) =>
+    !Array.isArray(group?.resources) || group.resources.includes(entry.uri);
+  const visible = async (entry: UpstreamSkill) => {
+    if (!selected(entry)) return false;
     const files = entry.resources === 'dynamic' ? [entry] : entry.resources;
     for (const item of files) if (!(await allowed('resource.discover', item.uri))) return false;
     return true;
   };
-  const list = async (cursor?: string) => {
+  const list = async (cursor?: string, signal?: AbortSignal) => {
     const page = await client.request(
       { method: 'skills/list', params: cursor === undefined ? {} : { cursor } },
       listing,
+      { signal },
     );
     const skills = [];
     for (const entry of page.skills) if (await visible(entry)) skills.push(entry);
     return { ...page, skills, ...cache };
   };
-  const get = async (target: string) => {
+  const get = async (target: string, signal?: AbortSignal) => {
     if (!(await allowed('resource.read', target))) throw unavailable();
     const result = await client.request(
       { method: 'skills/get', params: { uri: target } },
       z.object({ skill }),
+      { signal },
     );
     if (result.skill.uri !== target || !(await visible(result.skill))) throw unavailable();
     return { ...result, ...cache };
@@ -101,24 +131,10 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
   async function find(target: string, isDirectory = false) {
     let cursor: string | undefined;
     const visited = new Set<string>();
-    for (let page = 0; page < 32; page++) {
+    for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
       const result = await list(cursor);
-      for (const entry of result.skills) {
-        const root = entry.uri.slice(0, -'/SKILL.md'.length);
-        if (isDirectory) {
-          if (
-            target === root ||
-            (target.startsWith(root + '/') &&
-              entry.resources !== 'dynamic' &&
-              entry.resources.some((item) => item.uri.startsWith(target + '/')))
-          )
-            return entry;
-        } else if (
-          entry.uri === target ||
-          (entry.resources !== 'dynamic' && entry.resources.some((item) => item.uri === target))
-        )
-          return entry;
-      }
+      const entry = result.skills.find((item) => skillCovers(item, target, isDirectory));
+      if (entry) return entry;
       cursor = result.nextCursor;
       if (!cursor) return;
       if (visited.has(cursor)) throw unavailable();
@@ -126,13 +142,26 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
     }
     throw unavailable();
   }
+  /** Every visible Skill, up to the page limit. */
+  async function catalog(signal: AbortSignal) {
+    const entries: UpstreamSkill[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
+      const result = await list(cursor, signal);
+      entries.push(...result.skills);
+      if (!result.nextCursor || result.nextCursor === cursor) break;
+      cursor = result.nextCursor;
+    }
+    return entries;
+  }
   return {
     list,
     get,
+    catalog,
     directoryRead: 'directoryRead' in advertised && advertised.directoryRead === true,
-    async readDirectory(target: string, cursor?: string) {
+    async readDirectory(target: string, cursor?: string, known?: UpstreamSkill) {
       if (!(await allowed('resource.read', target))) throw unavailable();
-      const entry = await find(target, true);
+      const entry = known ?? (await find(target, true));
       if (!entry) throw unavailable();
       const page = await client.request(
         { method: 'resources/directory/read', params: { uri: target, cursor } },
@@ -152,11 +181,11 @@ export async function upstreamSkills(info: ServerInfo, extension: string) {
       }
       return { ...page, resources, ...cache };
     },
-    async read(target: string) {
+    async read(target: string, known?: UpstreamSkill) {
       if (!(await allowed('resource.read', target))) throw unavailable();
       // A catalog failure grants no access. Only the ordinary resource handler
       // may still authorize the URI. Never fall back after a manifest matched.
-      const entry = await find(target).catch(() => undefined);
+      const entry = known ?? (await find(target).catch(() => undefined));
       if (!entry) return;
       const { contents } = await client.readResource({ uri: target }, { cacheMode: 'bypass' });
       const content = contents[0];

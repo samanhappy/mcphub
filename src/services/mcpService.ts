@@ -91,6 +91,7 @@ import {
 } from './serverConfigEnvironment.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { upstreamSkills, type UpstreamSkills } from './upstreamSkills.js';
+import { groupUpstreamSkills, type GroupUpstreamSkills } from './groupUpstreamSkills.js';
 import { isHostedSkillUri } from './hostedSkillCatalog.js';
 import {
   clientAdvertisesSkills,
@@ -662,6 +663,7 @@ type McpServerDescriptor = {
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
+  groupSkills?: GroupUpstreamSkills;
   resourcesSubscribe?: boolean;
 };
 
@@ -699,6 +701,39 @@ const getGroupInstructions = async (group?: string): Promise<string | undefined>
 const routeTargetExists = async (target: string): Promise<boolean> =>
   Boolean((await findRouteGroup(target)) || (await getServerDao().findById(target)));
 
+const canProxyUpstreamSkills = (): boolean =>
+  RequestContextService.getInstance().getRequestContext()?.stateless === true &&
+  clientAdvertisesSkills();
+
+/** The Skills of a group's member servers, for groups that deliver Skills natively. */
+const getGroupUpstreamSkills = async (
+  group: string,
+): Promise<GroupUpstreamSkills | undefined> => {
+  if (!canProxyUpstreamSkills()) return;
+  // Read the mode from the group being served: getGroupSkillsDelivery falls back to
+  // native for a non-public group reached without a user, as with a system key.
+  const route = await findRouteGroup(group);
+  if (!route || route.skillsDelivery === 'off' || route.skillsDelivery === 'tools') return;
+  return withReplicaServerScope(async () => {
+    const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(
+      group,
+      { requireClient: true },
+    );
+    const infos = new Map(filteredServerInfos.map((info) => [info.name, info]));
+    const members = await Promise.all(
+      Array.from(serverConfigsByName.values(), async ({ name, resources }) => {
+        const info = infos.get(name);
+        // A self-connection would send the request back into this group.
+        if (!info?.client || isHubSelfConnection(info.client)) return;
+        const source = await upstreamSkills(info, SKILLS_EXTENSION_ID, { route: group, resources });
+        return source && { name, source };
+      }),
+    );
+    const available = members.filter((member) => member !== undefined);
+    return available.length ? groupUpstreamSkills(available) : undefined;
+  });
+};
+
 const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescriptor> => {
   const [groupInstructions, skillsDelivery] = await Promise.all([
     getGroupInstructions(group),
@@ -721,6 +756,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
 
   const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
   const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
+  const groupSkills = await getGroupUpstreamSkills(group);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
     // A group with one visible server is still a group, even if its name matches.
@@ -728,10 +764,10 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       serverInfo.config?.type === 'streamable-http' &&
       serverInfo.config.proxySkills !== false &&
       group === serverInfo.name &&
-      RequestContextService.getInstance().getRequestContext()?.stateless &&
-      clientAdvertisesSkills() &&
+      canProxyUpstreamSkills() &&
       !(await findRouteGroup(group));
     return {
+      groupSkills,
       upstreamSkills: proxy
         ? await withReplicaServerScope(async () => {
             const visible = getVisibleServerByName(group);
@@ -762,6 +798,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
+    groupSkills,
     resourcesSubscribe,
   };
 };
@@ -7482,6 +7519,7 @@ type CreateMcpServerOptions = {
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
+  groupSkills?: GroupUpstreamSkills;
   resourcesSubscribe?: boolean;
 };
 
@@ -7540,25 +7578,26 @@ export const createMcpServer = (
     void resourceSubscriptions.unsubscribeSession(getDownstreamSessionId(server));
     previousOnClose?.();
   };
-  const source = normalizedOptions.upstreamSkills;
+  const { upstreamSkills: source, groupSkills } = normalizedOptions;
+  const readWithUpstreamSkills =
+    (skills: UpstreamSkills | GroupUpstreamSkills): McpHandler =>
+    async (request, extra) => {
+      const { uri } = request.params;
+      const builtin = await getBuiltinResourceDao().findByUri(uri);
+      if (builtin && (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra))))
+        return handleReadResourceRequest(request, extra);
+      return (await skills.read(uri)) ?? handleReadResourceRequest(request, extra);
+    };
   if (source) {
     registerUpstreamSkillHandlers(server, source);
-    server.setRequestHandler(
-      'resources/read',
-      async (request, extra) => {
-        const { uri } = request.params;
-        const builtin = await getBuiltinResourceDao().findByUri(uri);
-        if (builtin && (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra))))
-          return handleReadResourceRequest(request, extra);
-        return (await source.read(uri)) ?? handleReadResourceRequest(request, extra);
-      },
-    );
-  } else if (canServeNativeSkills(normalizedOptions.skillsDelivery)) {
-    registerSkillHandlers(server);
+    server.setRequestHandler('resources/read', readWithUpstreamSkills(source));
+  } else if (groupSkills || canServeNativeSkills(normalizedOptions.skillsDelivery)) {
+    registerSkillHandlers(server, groupSkills);
+    const readOther = groupSkills ? readWithUpstreamSkills(groupSkills) : handleReadResourceRequest;
     server.setRequestHandler('resources/read', (request, extra) =>
       isHostedSkillUri(request.params.uri)
-        ? readHostedSkillResource(request.params.uri)
-        : handleReadResourceRequest(request, extra),
+        ? readHostedSkillResource(request.params.uri, groupSkills)
+        : readOther(request, extra),
     );
   } else {
     server.setRequestHandler('resources/read', handleReadResourceRequest);
