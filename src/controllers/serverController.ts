@@ -2260,9 +2260,9 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
 // Toggle tool status for a specific server
 export const toggleTool = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { enabled } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2409,7 +2409,7 @@ const respondToStagingUpdate = (
  */
 export const updateToolFileStaging = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.name);
+    const serverName = req.params.name;
     const { tool, enabled, inputParams, outputParams } = (req.body ?? {}) as {
       tool?: unknown;
       enabled?: unknown;
@@ -2512,7 +2512,7 @@ export const updateToolFileStaging = async (req: Request, res: Response): Promis
  */
 export const updateServerStaging = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.name);
+    const serverName = req.params.name;
     const body = req.body as unknown;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
       res.status(400).json({ success: false, message: 'Request body must be an object' });
@@ -2575,9 +2575,9 @@ export const updateServerStaging = async (req: Request, res: Response): Promise<
 // Update tool description for a specific server
 export const updateToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { description } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2656,8 +2656,8 @@ export const updateToolDescription = async (req: Request, res: Response): Promis
 
 export const updateToolResultCompression = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const disableResultCompression: unknown = req.body?.disableResultCompression;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2714,8 +2714,8 @@ export const updateToolResultCompression = async (req: Request, res: Response): 
 // empty list removes the setting.
 export const updateToolHiddenParams = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { hiddenParams } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2834,8 +2834,8 @@ export const updateToolHiddenParams = async (req: Request, res: Response): Promi
 // Update tool-level tags for a specific server tool. An empty list removes tool-own tags.
 export const updateToolTags = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const rawTags: unknown = req.body?.tags;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2932,8 +2932,8 @@ export const updateToolTags = async (req: Request, res: Response): Promise<void>
 // Reset tool description override for a specific server back to the upstream default
 export const resetToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
       res.status(400).json({
@@ -4178,8 +4178,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 // Toggle prompt status for a specific server
 export const togglePrompt = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
     const { enabled } = req.body;
@@ -4255,8 +4255,8 @@ export const togglePrompt = async (req: Request, res: Response): Promise<void> =
 // Update prompt description for a specific server
 export const updatePromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
     const { description } = req.body;
@@ -4334,7 +4334,7 @@ export const updatePromptDescription = async (req: Request, res: Response): Prom
 
 export const resetPromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
 
@@ -4402,8 +4402,8 @@ export const resetPromptDescription = async (req: Request, res: Response): Promi
 // Toggle resource status for a specific server
 export const toggleResource = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/resource names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
     const { enabled } = req.body;
@@ -4479,8 +4479,8 @@ export const toggleResource = async (req: Request, res: Response): Promise<void>
 // Update resource description for a specific server
 export const updateResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/resource names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
     const { description } = req.body;
@@ -4558,7 +4558,7 @@ export const updateResourceDescription = async (req: Request, res: Response): Pr
 
 export const resetResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
 
