@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "Temel Bilgiler",
     "sectionConnection": "Bağlantı",
+    "sectionMetadata": "Meta Veriler ve Bağlantılar",
+    "sectionMetadataHint": "İsteğe bağlı not, etiketler, depo ve dokümantasyon URL'leri",
     "sectionAuth": "Kimlik Doğrulama ve Güvenlik",
     "sectionAccess": "Erişim ve Kimlik Bilgileri",
     "sectionRuntime": "Çalışma Zamanı ve Gelişmiş",

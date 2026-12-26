@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "معلومات أساسية",
     "sectionConnection": "الاتصال",
+    "sectionMetadata": "البيانات الوصفية والروابط",
+    "sectionMetadataHint": "ملاحظة وعلامات وروابط المستودع والوثائق اختيارية",
     "sectionAuth": "التفويض والأمان",
     "sectionAccess": "الوصول وبيانات الاعتماد",
     "sectionRuntime": "وقت التشغيل والمتقدم",

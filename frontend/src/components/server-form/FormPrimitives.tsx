@@ -347,7 +347,7 @@ export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
   const { t } = useTranslation();
 
   return (
-    <div role="radiogroup" aria-label={t('server.type')} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+    <div role="radiogroup" aria-label={t('server.type')} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       {SERVER_TYPE_OPTIONS.map(({ type, id, labelKey, hintKey, fallbackHint, icon: Icon }) => {
         const selected = value === type;
         const disabled = type === 'stdio' && !canInstallStdio;

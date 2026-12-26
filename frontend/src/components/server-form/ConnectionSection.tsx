@@ -1,10 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight } from 'lucide-react';
 import type { EnvVar, GraphQLToolStats, OpenApiToolStats, ServerFormData } from '@/types';
 import TagInput from '../ui/TagInput';
 import { SERVER_NAME_MAX_LENGTH, SERVER_NAME_PATTERN } from '../../utils/serverName';
 import { OPENAPI_STATS_WARN_TOKENS, formatBytes, formatTokens } from '../../utils/contextCost';
-import type { ServerType } from '../../utils/serverFormUi';
+import {
+  countServerMetadataFields,
+  hasServerMetadata,
+  type ServerType,
+} from '../../utils/serverFormUi';
 import {
   ArgumentListEditor,
   FieldLabel,
@@ -77,101 +82,36 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
   onFieldMutated,
 }) => {
   const { t } = useTranslation();
+  const [metadataExpanded, setMetadataExpanded] = useState(() => hasServerMetadata(formData));
+  const filledMetadataCount = countServerMetadataFields(formData);
 
   return (
     <div className="space-y-4">
-      <SectionCard title={t('server.sectionBasicInfo', 'Basic Info')}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          <div className="md:col-span-1">
-            <FieldLabel htmlFor="server-name" required>
-              {t('server.name')}
-            </FieldLabel>
-            <input
-              type="text"
-              name="name"
-              id="server-name"
-              value={formData.name}
-              onChange={(e) => {
-                onFieldMutated();
-                setFormData((prev) => ({ ...prev, name: e.target.value }));
-              }}
-              className={`${FORM_CONTROL_CLASS} hub-mono`}
-              placeholder="time-mcp"
-              pattern={enforceNamePattern ? SERVER_NAME_PATTERN.source : undefined}
-              maxLength={enforceNamePattern ? SERVER_NAME_MAX_LENGTH : undefined}
-              title={t('server.nameInvalid')}
-              required
-              aria-required="true"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <FieldLabel htmlFor="server-description">{t('server.description')}</FieldLabel>
-            <input
-              type="text"
-              name="description"
-              id="server-description"
-              value={formData.description || ''}
-              onChange={(e) => {
-                onFieldMutated();
-                setFormData((prev) => ({ ...prev, description: e.target.value }));
-              }}
-              className={FORM_CONTROL_CLASS}
-              placeholder={t('server.descriptionPlaceholder')}
-            />
-          </div>
-
-          <div className="md:col-span-3">
-            <FieldLabel htmlFor="server-tags">{t('server.tags')}</FieldLabel>
-            <TagInput
-              id="server-tags"
-              value={formData.tags ?? []}
-              onChange={(tags) => {
-                onFieldMutated();
-                setFormData((prev) => ({ ...prev, tags }));
-              }}
-              suggestions={tagSuggestions}
-              placeholder={t('server.tagsPlaceholder')}
-            />
-          </div>
-
-          <div className="md:col-span-1">
-            <FieldLabel htmlFor="server-repository-url">{t('server.repositoryUrl')}</FieldLabel>
-            <input
-              type="url"
-              name="repositoryUrl"
-              id="server-repository-url"
-              value={formData.repositoryUrl || ''}
-              onChange={(e) => {
-                onFieldMutated();
-                setFormData((prev) => ({ ...prev, repositoryUrl: e.target.value }));
-              }}
-              className={FORM_CONTROL_CLASS}
-              placeholder={t('server.repositoryUrlPlaceholder')}
-            />
-          </div>
-
-          <div className="md:col-span-1">
-            <FieldLabel htmlFor="server-documentation-url">
-              {t('server.documentationUrl')}
-            </FieldLabel>
-            <input
-              type="url"
-              name="documentationUrl"
-              id="server-documentation-url"
-              value={formData.documentationUrl || ''}
-              onChange={(e) => {
-                onFieldMutated();
-                setFormData((prev) => ({ ...prev, documentationUrl: e.target.value }));
-              }}
-              className={FORM_CONTROL_CLASS}
-              placeholder={t('server.documentationUrlPlaceholder')}
-            />
-          </div>
-        </div>
-      </SectionCard>
-
       <SectionCard title={t('server.sectionConnection', 'Connection')}>
+        <div>
+          <FieldLabel htmlFor="server-name" required>
+            {t('server.name')}
+          </FieldLabel>
+          <input
+            type="text"
+            name="name"
+            id="server-name"
+            autoComplete="off"
+            value={formData.name}
+            onChange={(e) => {
+              onFieldMutated();
+              setFormData((prev) => ({ ...prev, name: e.target.value }));
+            }}
+            className={`${FORM_CONTROL_CLASS} hub-mono`}
+            placeholder="time-mcp"
+            pattern={enforceNamePattern ? SERVER_NAME_PATTERN.source : undefined}
+            maxLength={enforceNamePattern ? SERVER_NAME_MAX_LENGTH : undefined}
+            title={t('server.nameInvalid')}
+            required
+            aria-required="true"
+          />
+        </div>
+
         <div>
           <FieldLabel>{t('server.type')}</FieldLabel>
           <ServerTypeSelector
@@ -536,6 +476,125 @@ export const ConnectionSection: React.FC<ConnectionSectionProps> = ({
           )}
         </div>
       </SectionCard>
+
+      <section
+        className="rounded-[10px]"
+        style={{
+          border: '1px solid var(--hub-line)',
+          background: 'var(--hub-surface)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setMetadataExpanded((prev) => !prev)}
+          aria-expanded={metadataExpanded}
+          aria-controls="server-metadata-panel"
+          className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-[10px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ChevronRight
+              size={14}
+              className={`flex-shrink-0 text-[var(--hub-ink-3)] transition-transform duration-150 ${
+                metadataExpanded ? 'rotate-90' : ''
+              }`}
+            />
+            <div className="min-w-0">
+              <span className="text-[13px] font-semibold text-[var(--hub-ink)]">
+                {t('server.sectionMetadata', 'Metadata & Links')}
+              </span>
+              {!metadataExpanded && (
+                <p className="text-xs text-[var(--hub-ink-3)] mt-0.5 truncate">
+                  {t(
+                    'server.sectionMetadataHint',
+                    'Optional note, tags, repository, and documentation URLs',
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+          <span className="hub-tag flex-shrink-0">
+            {filledMetadataCount > 0
+              ? filledMetadataCount
+              : t('server.optionalPlaceholder', 'Optional')}
+          </span>
+        </button>
+
+        {metadataExpanded && (
+          <div
+            id="server-metadata-panel"
+            className="px-4 pb-4 pt-3 border-t border-[var(--hub-line-2)] space-y-3.5"
+          >
+            <div>
+              <FieldLabel htmlFor="server-description">{t('server.description')}</FieldLabel>
+              <input
+                type="text"
+                name="description"
+                id="server-description"
+                autoComplete="off"
+                value={formData.description || ''}
+                onChange={(e) => {
+                  onFieldMutated();
+                  setFormData((prev) => ({ ...prev, description: e.target.value }));
+                }}
+                className={FORM_CONTROL_CLASS}
+                placeholder={t('server.descriptionPlaceholder')}
+              />
+            </div>
+
+            <div>
+              <FieldLabel htmlFor="server-tags">{t('server.tags')}</FieldLabel>
+              <TagInput
+                id="server-tags"
+                value={formData.tags ?? []}
+                onChange={(tags) => {
+                  onFieldMutated();
+                  setFormData((prev) => ({ ...prev, tags }));
+                }}
+                suggestions={tagSuggestions}
+                placeholder={t('server.tagsPlaceholder')}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <FieldLabel htmlFor="server-repository-url">{t('server.repositoryUrl')}</FieldLabel>
+                <input
+                  type="url"
+                  name="repositoryUrl"
+                  id="server-repository-url"
+                  autoComplete="off"
+                  value={formData.repositoryUrl || ''}
+                  onChange={(e) => {
+                    onFieldMutated();
+                    setFormData((prev) => ({ ...prev, repositoryUrl: e.target.value }));
+                  }}
+                  className={FORM_CONTROL_CLASS}
+                  placeholder={t('server.repositoryUrlPlaceholder')}
+                />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="server-documentation-url">
+                  {t('server.documentationUrl')}
+                </FieldLabel>
+                <input
+                  type="url"
+                  name="documentationUrl"
+                  id="server-documentation-url"
+                  autoComplete="off"
+                  value={formData.documentationUrl || ''}
+                  onChange={(e) => {
+                    onFieldMutated();
+                    setFormData((prev) => ({ ...prev, documentationUrl: e.target.value }));
+                  }}
+                  className={FORM_CONTROL_CLASS}
+                  placeholder={t('server.documentationUrlPlaceholder')}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 };

@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "基本信息",
     "sectionConnection": "连接配置",
+    "sectionMetadata": "元数据与链接",
+    "sectionMetadataHint": "可选的备注、标签、仓库与文档链接",
     "sectionAuth": "认证与安全",
     "sectionAccess": "访问与凭据",
     "sectionRuntime": "运行与高级",

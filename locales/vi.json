@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "Thông tin cơ bản",
     "sectionConnection": "Kết nối",
+    "sectionMetadata": "Siêu dữ liệu & Liên kết",
+    "sectionMetadataHint": "Ghi chú, thẻ, kho mã nguồn và URL tài liệu tùy chọn",
     "sectionAuth": "Xác thực & Bảo mật",
     "sectionAccess": "Truy cập & Thông tin xác thực",
     "sectionRuntime": "Vận hành & Nâng cao",

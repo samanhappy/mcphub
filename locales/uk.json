@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "Основні відомості",
     "sectionConnection": "Підключення",
+    "sectionMetadata": "Метадані та посилання",
+    "sectionMetadataHint": "Необов'язкові нотатка, теги, репозиторій і посилання на документацію",
     "sectionAuth": "Автентифікація та безпека",
     "sectionAccess": "Доступ та облікові дані",
     "sectionRuntime": "Виконання та додаткові параметри",

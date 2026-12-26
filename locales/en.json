@@ -462,6 +462,8 @@
     },
     "sectionBasicInfo": "Basic Info",
     "sectionConnection": "Connection",
+    "sectionMetadata": "Metadata & Links",
+    "sectionMetadataHint": "Optional note, tags, repository, and documentation URLs",
     "sectionAuth": "Auth & Security",
     "sectionAccess": "Access & Credentials",
     "sectionRuntime": "Runtime & Advanced",
