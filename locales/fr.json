@@ -2185,6 +2185,8 @@
     "groups": "Groupes",
     "serversInGroup": "serveur(s)",
     "envVarsNeeded": "Variables d'environnement requises — définissez-les avant d'utiliser les serveurs importés :",
+    "serversWaiting": "Pas encore connectés, car il manque des valeurs à ces serveurs. Modifiez chaque serveur pour les renseigner. Pour les serveurs appartenant à un administrateur, vous pouvez aussi définir les variables sur l'hôte MCPHub et le redémarrer.",
+    "itemsFailed": "Échec de l'importation :",
     "importResult": "Serveurs : {{serversCreated}} créés, {{serversSkipped}} ignorés. Groupes : {{groupsCreated}} créés, {{groupsSkipped}} ignorés."
   },
   "cost": {

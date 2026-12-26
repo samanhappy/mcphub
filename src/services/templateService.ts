@@ -23,6 +23,7 @@ import { getGroupNameError } from '../utils/groupAccess.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
 import { getDataService } from './services.js';
+import { findMissingVariables } from './serverConfigEnvironment.js';
 import { getRouteReferenceError, routesLast } from './routeReferences.js';
 import type { IUser } from '../types/index.js';
 
@@ -630,6 +631,14 @@ function validateTemplate(data: unknown): data is ConfigTemplate {
   if (typeof t.version !== 'string') return false;
   if (typeof t.name !== 'string') return false;
   if (!t.servers || typeof t.servers !== 'object') return false;
+  if (
+    t.requiredEnvVars !== undefined &&
+    !(
+      Array.isArray(t.requiredEnvVars) &&
+      t.requiredEnvVars.every((name: unknown) => typeof name === 'string')
+    )
+  )
+    return false;
   return Array.isArray(t.groups) && t.groups.every((group: unknown) => {
     if (!group || typeof group !== 'object') return false;
     const { instructions, skillsDelivery } = group as {
@@ -728,6 +737,10 @@ export async function importTemplate(
         );
         if (referenceError) throw new Error(referenceError);
       }
+      const missingEnvVars =
+        normalized.enabled === false
+          ? []
+          : await findMissingVariables(normalized, template.requiredEnvVars ?? []);
       const addResult = await withDatabaseSavepoint(() => addServer(serverName, normalized));
       if (addResult?.success === false) {
         details.push({
@@ -738,7 +751,12 @@ export async function importTemplate(
         });
         continue;
       }
-      details.push({ type: 'server', name: serverName, action: 'created' });
+      details.push({
+        type: 'server',
+        name: serverName,
+        action: 'created',
+        ...(missingEnvVars.length > 0 ? { missingEnvVars } : {}),
+      });
       serversCreated++;
     } catch (error) {
       details.push({

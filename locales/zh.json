@@ -2181,6 +2181,8 @@
     "groups": "分组",
     "serversInGroup": "个服务器",
     "envVarsNeeded": "所需环境变量 — 请在使用导入的服务器前设置这些变量：",
+    "serversWaiting": "以下服务器还缺少必要的值，因此尚未连接。请编辑服务器补全；如果服务器归管理员所有，也可以在 MCPHub 主机上设置这些变量后重启。",
+    "itemsFailed": "以下项目导入失败：",
     "importResult": "服务器：创建 {{serversCreated}} 个，跳过 {{serversSkipped}} 个。分组：创建 {{groupsCreated}} 个，跳过 {{groupsSkipped}} 个。"
   },
   "cost": {

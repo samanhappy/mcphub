@@ -1,6 +1,7 @@
 import {
   getServerEnvironment,
   expandServerConfig,
+  findMissingVariables,
   resolveStdioPath,
 } from '../../src/services/serverConfigEnvironment.js';
 
@@ -18,6 +19,22 @@ describe('server configuration environment boundary', () => {
   });
   afterAll(() => {
     process.env = original;
+  });
+
+  it('finds referenced variables without a value for the owner', async () => {
+    const config = {
+      url: 'https://example.com/${HUB_SECRET}',
+      headers: { Key: '${ABSENT}', Own: '${OWN}' },
+      env: { OWN: 'user-value' },
+    };
+    const names = ['HUB_SECRET', 'ABSENT', 'OWN', 'NOT_REFERENCED'];
+    expect(await findMissingVariables({ ...config, owner: 'admin' }, names)).toEqual(['ABSENT']);
+    // Host variables are not available to servers of regular users.
+    expect(await findMissingVariables({ ...config, owner: 'member' }, names)).toEqual([
+      'HUB_SECRET',
+      'ABSENT',
+    ]);
+    expect(await findMissingVariables({ env: { ABSENT: '${ABSENT}' } }, names)).toEqual(['ABSENT']);
   });
 
   it('uses an empty stdio search path when PATH is unset', () => {
