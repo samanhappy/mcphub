@@ -217,7 +217,8 @@ mcphub install amap-maps --to file --out ~/Library/Application\ Support/Claude/c
 要点：
 
 - `--type` 选择安装方式（`npm`、`docker`、`uvx`、`pip`、`binary`、`http`）。不指定则由 hub 选第一个可用；指定但不存在时 CLI 会列出可用类型。
-- `--env KEY=VAL`（可重复）注入环境变量——预声明的键和新增的键都会合并进最终 `env`。对于托管（`http`）服务器，每个值会替换其请求头中对应的 `${KEY}`。
+- `--env KEY=VAL`（可重复）注入环境变量——预声明的键和新增的键都会合并进最终 `env`，每个值还会填入该服务器的参数和 `env` 中对应的 `${KEY}`。对于托管（`http`）服务器，每个值会替换其请求头中对应的 `${KEY}`。
+- 如果参数、`env` 或请求头中的 `${KEY}` 没有值，`install` 会原样保留它，并在 stderr 的警告中列出。如果服务器归管理员所有，hub 仍可用自身的环境变量填充它。
 - `--to file` 采用原子写（临时文件 + rename），中断不会破坏客户端配置。已有文件会保留原权限，`0600` 的配置不会变为其他用户可读。
 
 ## 退出码
