@@ -214,6 +214,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         snapshots.push(templates.resourceTemplates);
         if (serverInfo.client === client) {
           updateServerResourceTemplatesCache(serverInfo, templates.resourceTemplates);
+          templateListFailedAt.delete(client);
         }
         const serverConfig = await getServerDao().findById(serverInfo.name);
         const enabledTemplates = (templates.resourceTemplates || []).filter(
@@ -233,9 +234,12 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
             name: template.uriTemplate,
           }),
         );
-        return appsRouteContext.enabled
+        const visible = appsRouteContext.enabled
           ? filteredTemplates
           : filteredTemplates.map((template) => stripMcpAppsMetadata(template));
+        return extra?.dashboardTemplates
+          ? visible.map((template) => ({ ...template, serverName: serverInfo.name }))
+          : visible;
       }),
     );
 
@@ -285,6 +289,8 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         );
         if (listed === undefined) {
           templateListFailedAt.set(client, Date.now());
+        } else {
+          templateListFailedAt.delete(client);
         }
       };
       await (modern ? revalidateUpstreamList(client, 'templates', refresh) : refresh());
@@ -313,8 +319,16 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
     lookupGroup: string | undefined,
     filteredServerInfos: ServerInfo[],
     serverConfigsByName: Map<string, IGroupServerConfig>,
+    target?: { server: string; uriTemplate: string },
   ): Promise<ServerInfo | undefined> => {
     for (const serverInfo of filteredServerInfos) {
+      if (
+        target &&
+        (target.server !== serverInfo.name ||
+          (serverInfo.client && isHubSelfConnection(serverInfo.client)))
+      ) {
+        continue;
+      }
       // Idle on-demand servers keep cached templates; the read wakes them.
       const idleOnDemand =
         serverInfo.config?.startOnDemand === true &&
@@ -329,7 +343,17 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         lookupGroup,
         serverConfigsByName.get(serverInfo.name),
       );
-      if (templates.some((template) => uriMatchesResourceTemplate(template.uriTemplate, uri))) {
+      // A failed refresh cannot confirm that the selected template is still advertised.
+      if (target && serverInfo.client && templateListFailedAt.has(serverInfo.client)) continue;
+      // The dashboard expanded the exact template server-side. Reverse matching would
+      // lose information for multi-segment, exploded and partially omitted expressions.
+      if (
+        templates.some((template) =>
+          target
+            ? template.uriTemplate === target.uriTemplate
+            : uriMatchesResourceTemplate(template.uriTemplate, uri),
+        )
+      ) {
         return serverInfo;
       }
     }
@@ -345,8 +369,9 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
       const appsRouteContext = await getMcpAppsRouteContext(sessionId, group);
 
       const policy = await getContentPolicy(group);
-      // Check built-in resources first
-      const builtinResource = await getBuiltinResourceDao().findByUri(uri);
+      // Never fall through to a built-in, static resource or Apps probe for a pinned read.
+      const target = extra?.dashboardTemplates ? extra : undefined;
+      const builtinResource = target ? undefined : await getBuiltinResourceDao().findByUri(uri);
       if (builtinResource && (await isPublishedBuiltin(builtinResource, group, extra?.server))) {
         if (!(await policy.authorize('resource.read', { id: builtinResource.id, name: uri }))) {
           throw new Error(`Resource not found: ${uri}`);
@@ -370,7 +395,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         name: uri,
       }));
       let server: ServerInfo | undefined;
-      for (const serverInfo of readableServers) {
+      for (const serverInfo of target ? [] : readableServers) {
         const idleOnDemand =
           serverInfo.config?.startOnDemand === true &&
           serverInfo.status === 'disconnected' &&
@@ -425,7 +450,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
         if (!result || !Array.isArray(result.contents)) {
           throw new Error(`Failed to read resource: ${uri}`);
         }
-      } else if (appsRouteContext.enabled && uri.startsWith('ui://')) {
+      } else if (!target && appsRouteContext.enabled && uri.startsWith('ui://')) {
         // Not pre-registered in resources/list — common for MCP Apps servers
         // that generate ui:// resources dynamically at tool-call time. A
         // single-server route goes straight to that server. A multi-server
@@ -488,8 +513,10 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
           lookupGroup,
           readableServers,
           serverConfigsByName,
+          target,
         );
         if (!templateServer) {
+          if (target) return null;
           throw new Error(`Resource not found: ${uri}`);
         }
         const releaseOnDemandRead = beginOnDemandToolCall(templateServer);
@@ -525,6 +552,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
           };
     } catch (error) {
       logger.error('Error handling ReadResourceRequest', summarizeErrorForLogging(error));
+      if (extra?.dashboardTemplates) throw error;
       const safeErrorText = formatErrorForLogging(error);
       return {
         contents: [

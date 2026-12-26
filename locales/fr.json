@@ -2000,6 +2000,23 @@
     "confirmDelete": "Supprimer le prompt",
     "deleteWarning": "Êtes-vous sûr de vouloir supprimer le prompt \"{{name}}\" ? Cette action est irréversible."
   },
+  "resourceTemplates": {
+    "title": "Modèles de ressources",
+    "global": "Route globale",
+    "empty": "Aucun modèle disponible pour cette sélection.",
+    "listFailed": "Chargement impossible. Actualisez pour réessayer.",
+    "metadata": "Métadonnées",
+    "preview": "Aperçu de l’URI",
+    "read": "Lire la ressource",
+    "missing": "Renseignez {{name}}.",
+    "value": "Vérifiez la valeur de {{name}}.",
+    "invalid": "URI invalide. Vérifiez le modèle du serveur source.",
+    "length": "Raccourcissez les valeurs pour limiter l’URI à 4 096 caractères.",
+    "explode": "Saisissez du texte, un tableau JSON ou un objet dont les valeurs sont des chaînes.",
+    "unavailable": "Ressource indisponible. Actualisez les modèles ou vérifiez vos droits.",
+    "failed": "Lecture impossible. Vérifiez les paramètres et réessayez.",
+    "emptyContent": "Le serveur n’a renvoyé aucun contenu."
+  },
   "builtinResources": {
     "add": "Ajouter une ressource",
     "addNew": "Ajouter une nouvelle ressource",

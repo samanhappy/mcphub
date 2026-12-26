@@ -128,6 +128,12 @@ jest.mock('../../src/config/index.js', () => ({
   default: { mcpHubName: 'test-hub', mcpHubVersion: '1.0.0', initTimeout: 60000 },
 }));
 
+import express from 'express';
+import request from 'supertest';
+import {
+  listResourceTemplates,
+  readResourceTemplate,
+} from '../../src/controllers/resourceTemplateController.js';
 import { Client } from '@modelcontextprotocol/client';
 import {
   cleanupAllServers,
@@ -612,6 +618,247 @@ describe('resources/read through upstream resource templates', () => {
     afterEach(() => {
       unregister?.();
       unregister = undefined;
+    });
+
+    describe('dashboard resource templates', () => {
+      const template = 'x://items/{id}{?q,limit}';
+      const uri = 'x://items/a%2Fb?limit=2';
+      const params = {
+        serverName: 'alpha',
+        uriTemplate: template,
+        variables: { id: 'a/b', limit: '2' },
+      };
+      const app = express();
+      app.use(express.json());
+      app.use((req, _res, next) => {
+        Object.assign(req, { user: { username: 'alice' }, authVia: 'jwt' });
+        next();
+      });
+      app.get('/resource-templates', listResourceTemplates);
+      app.post('/resource-templates/read', readResourceTemplate);
+
+      it('lists a template-only server with its source and reads it even when resources/list is unsupported', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        alpha.getServerCapabilities.mockReturnValue({ resources: {} } as ReturnType<
+          typeof alpha.getServerCapabilities
+        >);
+        alpha.listResources.mockRejectedValue(
+          Object.assign(new Error('Method not found'), { code: -32601 }),
+        );
+        const metadata = {
+          name: 'items',
+          title: 'Items',
+          mimeType: 'text/plain',
+          description: 'Find items',
+          annotations: { priority: 0.5 },
+          _meta: { kind: 'item' },
+        };
+        alpha.listResourceTemplates.mockResolvedValue({
+          resourceTemplates: [{ uriTemplate: template, ...metadata }],
+        });
+        await start('alpha');
+        expect(getServerByName('alpha')?.status).toBe('connected');
+        const list = await request(app).get('/resource-templates').expect(200);
+        expect(list.body.data).toEqual([
+          { serverName: 'alpha', uriTemplate: template, ...metadata },
+        ]);
+        expect(
+          (await request(app).post('/resource-templates/read').send(params).expect(200)).body.data
+            .contents[0].text,
+        ).toBe('alpha:' + uri);
+        expect(alpha.readResource).toHaveBeenCalledWith({ uri });
+      });
+
+      it('pins both discovery and reads despite identical templates, static resources and a built-in', async () => {
+        const beta = addUpstream('beta', [template]);
+        beta.listResources.mockResolvedValue({ resources: [{ uri, name: 'same' }] });
+        const alpha = addUpstream('alpha', [template]);
+        await start('beta', 'alpha');
+        mockFindBuiltinResourceByUri.mockResolvedValue({ uri, content: 'builtin' });
+        beta.listResourceTemplates.mockClear();
+        const list = await request(app).get('/resource-templates?serverName=alpha').expect(200);
+        expect(list.body.data.map((item: { serverName: string }) => item.serverName)).toEqual([
+          'alpha',
+        ]);
+        expect(beta.listResourceTemplates).not.toHaveBeenCalled();
+        await request(app).post('/resource-templates/read').send(params).expect(200);
+        expect(alpha.readResource).toHaveBeenCalledWith({ uri });
+        expect(beta.readResource).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['server', ['beta']],
+        ['resource', [{ name: 'alpha', resources: [] }]],
+      ])('enforces group %s selection for list and read', async (_label, servers) => {
+        const alpha = addUpstream('alpha', [template]);
+        mockGroupFindByName.mockResolvedValue({ name: 'team', servers });
+        await start('alpha');
+        expect(
+          (await request(app).get('/resource-templates?group=team').expect(200)).body.data,
+        ).toEqual([]);
+        await request(app)
+          .post('/resource-templates/read')
+          .send({ ...params, group: 'team' })
+          .expect(404);
+        expect(alpha.readResource).not.toHaveBeenCalled();
+      });
+
+      it('allows a selected concrete URI but no sibling in that group', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        mockGroupFindByName.mockResolvedValue({
+          name: 'team',
+          servers: [{ name: 'alpha', resources: [uri] }],
+        });
+        await start('alpha');
+        expect(
+          (await request(app).get('/resource-templates?group=team').expect(200)).body.data,
+        ).toHaveLength(1);
+        await request(app)
+          .post('/resource-templates/read')
+          .send({ ...params, group: 'team' })
+          .expect(200);
+        await request(app)
+          .post('/resource-templates/read')
+          .send({ ...params, group: 'team', variables: { id: '2' } })
+          .expect(404);
+        expect(alpha.readResource).toHaveBeenCalledTimes(1);
+      });
+
+      it.each(['server', 'discovery', 'template', 'expanded URI'])(
+        'checks %s authorization before dispatch',
+        async (denied) => {
+          const alpha = addUpstream('alpha', [template]);
+          await start('alpha');
+          alpha.listResourceTemplates.mockClear();
+          const calls = registerResourcePolicy(
+            ({ action, resource, context }) =>
+              denied !== 'server' &&
+              !(denied === 'discovery' && context.potential) &&
+              !(denied === 'template' && resource.name === template) &&
+              !(denied === 'expanded URI' && action === 'resource.read' && resource.name === uri),
+          );
+          const list = await request(app).get('/resource-templates').expect(200);
+          expect(list.body.data).toHaveLength(denied === 'expanded URI' ? 1 : 0);
+          await request(app).post('/resource-templates/read').send(params).expect(404);
+          expect(calls).toContainEqual(
+            expect.objectContaining({
+              context: expect.objectContaining({ routeKind: 'dashboard_api' }),
+            }),
+          );
+          expect(alpha.readResource).not.toHaveBeenCalled();
+          if (denied === 'server') expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+        },
+      );
+
+      it('rejects disabled, unknown and malformed targets, without falling back to a matching template', async () => {
+        const alpha = addUpstream('alpha', [template, 'x://items/{+path}']);
+        await start('alpha');
+        mockFindById.mockResolvedValue(
+          makeServerConfig('alpha', { resources: { [template]: { enabled: false } } }),
+        );
+        expect((await request(app).get('/resource-templates')).body.data).toHaveLength(1);
+        for (const change of [
+          {},
+          { serverName: 'absent' },
+          { uriTemplate: 'https://other/{id}{?limit}' },
+        ]) {
+          await request(app)
+            .post('/resource-templates/read')
+            .send({ ...params, ...change })
+            .expect(404);
+        }
+        for (const change of [
+          { variables: {} },
+          { uriTemplate: '{?' },
+          { uri: 'x://other' },
+          { serverName: [] },
+        ]) {
+          await request(app)
+            .post('/resource-templates/read')
+            .send({ ...params, ...change })
+            .expect(400);
+        }
+        expect(alpha.readResource).not.toHaveBeenCalled();
+      });
+
+      it('rejects unknown groups and reserved routes instead of widening to all servers', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        alpha.listResourceTemplates.mockClear();
+        for (const group of ['alpha', '$smart', 'unknown']) {
+          await request(app).get('/resource-templates').query({ group }).expect(400);
+          await request(app)
+            .post('/resource-templates/read')
+            .send({ ...params, group })
+            .expect(400);
+        }
+        expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+        expect(alpha.readResource).not.toHaveBeenCalled();
+      });
+
+      it('rechecks the concrete URI when resource configuration changes after discovery', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        expect((await request(app).get('/resource-templates')).body.data).toHaveLength(1);
+        mockFindById.mockResolvedValue(
+          makeServerConfig('alpha', { resources: { [uri]: { enabled: false } } }),
+        );
+        await request(app).post('/resource-templates/read').send(params).expect(404);
+        expect(alpha.readResource).not.toHaveBeenCalled();
+      });
+
+      it('does not return missing personal credentials as successful resource content', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        const info = getServerByName('alpha')!;
+        info.config = { ...info.config, oauth: { enabled: true, identityMode: 'personal' } };
+        await request(app).post('/resource-templates/read').send(params).expect(404);
+        expect(alpha.readResource).not.toHaveBeenCalled();
+      });
+
+      it('fails closed on an expired template list if modern refresh fails', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        Object.assign(alpha, { getProtocolEra: () => 'modern' });
+        alpha.listResourceTemplates.mockRejectedValue(new Error('refresh unavailable'));
+        await request(app).post('/resource-templates/read').send(params).expect(404);
+        await request(app).post('/resource-templates/read').send(params).expect(404);
+        expect(alpha.readResource).not.toHaveBeenCalled();
+        alpha.listResourceTemplates.mockResolvedValue({
+          resourceTemplates: [{ uriTemplate: template, name: 'item' }],
+        });
+        await request(app).get('/resource-templates').expect(200);
+        await request(app).post('/resource-templates/read').send(params).expect(200);
+      });
+
+      it('reads multi-segment expansions without refreshing an unsupported static list', async () => {
+        const uriTemplate = 'x://files{/path*}{?q}';
+        const alpha = addUpstream('alpha', [uriTemplate]);
+        await start('alpha');
+        Object.assign(alpha, { getProtocolEra: () => 'modern' });
+        alpha.listResources.mockClear().mockRejectedValue(new Error('not supported'));
+        await request(app)
+          .post('/resource-templates/read')
+          .send({ serverName: 'alpha', uriTemplate, variables: { path: '["a b","c"]' } })
+          .expect(200);
+        expect(alpha.readResource).toHaveBeenCalledWith({ uri: 'x://files/a%20b/c' });
+        expect(alpha.listResources).not.toHaveBeenCalled();
+      });
+
+      it('distinguishes a failed read from a successful text resource beginning with Error:', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        alpha.readResource
+          .mockRejectedValueOnce(new Error('private details'))
+          .mockResolvedValueOnce({ contents: [{ uri, text: 'Error: valid content' }] });
+        const failed = await request(app).post('/resource-templates/read').send(params).expect(502);
+        expect(failed.body.success).toBe(false);
+        expect(failed.text).not.toContain('private details');
+        expect(
+          (await request(app).post('/resource-templates/read').send(params).expect(200)).body.data
+            .contents[0].text,
+        ).toBe('Error: valid content');
+      });
     });
 
     it('filters discovered templates by canonical URI and immutable server id, not display name', async () => {

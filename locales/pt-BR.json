@@ -1986,6 +1986,23 @@
     "confirmDelete": "Excluir prompt",
     "deleteWarning": "Excluir o prompt \"{{name}}\"? Essa ação não pode ser desfeita."
   },
+  "resourceTemplates": {
+    "title": "Modelos de recursos",
+    "global": "Rota global",
+    "empty": "Nenhum modelo disponível para esta seleção.",
+    "listFailed": "Não foi possível carregar os modelos. Atualize para tentar novamente.",
+    "metadata": "Metadados",
+    "preview": "Prévia do URI",
+    "read": "Ler recurso",
+    "missing": "Informe um valor para {{name}}.",
+    "value": "Verifique o valor de {{name}}.",
+    "invalid": "URI inválido. Verifique o modelo do servidor de origem.",
+    "length": "Encurte os valores para limitar o URI a 4096 caracteres.",
+    "explode": "Digite texto, uma lista JSON ou um objeto com valores de texto.",
+    "unavailable": "Recurso indisponível. Atualize os modelos ou confira suas permissões.",
+    "failed": "Não foi possível ler o recurso. Confira os parâmetros e tente novamente.",
+    "emptyContent": "O servidor não retornou conteúdo."
+  },
   "builtinResources": {
     "add": "Adicionar recurso",
     "addNew": "Adicionar novo recurso",

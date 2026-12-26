@@ -1997,6 +1997,23 @@
     "confirmDelete": "Delete Prompt",
     "deleteWarning": "Are you sure you want to delete the prompt \"{{name}}\"? This action cannot be undone."
   },
+  "resourceTemplates": {
+    "title": "Resource Templates",
+    "global": "Global route",
+    "empty": "No resource templates are available for this selection.",
+    "listFailed": "Could not load templates. Refresh to try again.",
+    "metadata": "Metadata",
+    "preview": "URI preview",
+    "read": "Read resource",
+    "missing": "Enter a value for {{name}}.",
+    "value": "Check the value for {{name}}.",
+    "invalid": "This template cannot produce a valid URI. Check the upstream definition.",
+    "length": "Shorten the values to keep the URI within 4,096 characters.",
+    "explode": "Enter text, a JSON array or an object with string values.",
+    "unavailable": "This resource is unavailable. Refresh the templates or check your access.",
+    "failed": "Could not read the resource. Check the parameters and retry.",
+    "emptyContent": "The server returned no content."
+  },
   "builtinResources": {
     "add": "Add Resource",
     "addNew": "Add New Resource",

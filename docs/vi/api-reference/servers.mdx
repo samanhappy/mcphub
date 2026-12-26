@@ -391,6 +391,15 @@ Lấy tất cả cài đặt và cấu hình máy chủ.
   }
   ```
 
+## Duyệt mẫu tài nguyên từ máy chủ nguồn
+
+Trong **Tài nguyên → Mẫu tài nguyên**, chọn nhóm hoặc dùng tuyến chung. Mở mẫu, nhập tham số, kiểm tra URI rồi chọn **Đọc tài nguyên**. Thẻ tương ứng trên từng máy chủ chỉ liệt kê mẫu của máy chủ đó. Để trống trường truy vấn tùy chọn nếu muốn bỏ qua. Trường có dấu sao còn nhận mảng JSON gồm các chuỗi hoặc đối tượng có giá trị dạng chuỗi.
+
+- `GET /api/resource-templates` nhận hai tham số truy vấn tùy chọn `serverName` và `group`. Mỗi mẫu có tên máy chủ nguồn và siêu dữ liệu.
+- `POST /api/resource-templates/read` nhận `serverName`, `uriTemplate`, `variables` (ánh xạ tên trường sang chuỗi) và cùng tham số tùy chọn `group`. Ví dụ, `{"serverName":"archive","uriTemplate":"archive://docs/{id}{?q,limit}","variables":{"id":"a/b","limit":"2"}}` đọc `archive://docs/a%2Fb?limit=2`.
+
+Cả hai API đều yêu cầu quyền `resource.list` và kiểm tra quyền truy cập máy chủ, phạm vi nhóm và chính sách tài nguyên. MCPHub tạo lại URI từ mẫu rồi chuyển yêu cầu đã được cấp quyền đến đúng máy chủ. Tham số sai trả về 400, tài nguyên không khả dụng hoặc bị từ chối trả về 404 và lỗi đọc từ máy chủ nguồn trả về 502.
+
 **Lưu ý**: Để quản lý prompt và tài nguyên tích hợp sẵn (không gắn với máy chủ upstream), xem tài liệu [Prompts API](/vi/api-reference/prompts).
 
 ---

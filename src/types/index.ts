@@ -1,3 +1,4 @@
+import type { UpstreamResourceTemplate } from './resourceTemplate.js';
 import type { SkillsDeliveryMode } from './hostedSkill.js';
 import type { FakeIpException } from './network.js';
 import type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
@@ -1101,9 +1102,7 @@ export interface PromptArgument {
 }
 
 // Resource template listed by a connected MCP server
-export type UpstreamResourceTemplate = Awaited<
-  ReturnType<import('@modelcontextprotocol/client').Client['listResourceTemplates']>
->['resourceTemplates'][number];
+export type { UpstreamResourceTemplate };
 
 // Resource exposed by a connected MCP server
 export interface Resource {

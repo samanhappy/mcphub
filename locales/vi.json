@@ -1994,6 +1994,23 @@
     "confirmDelete": "Xóa Lời nhắc",
     "deleteWarning": "Bạn có chắc chắn muốn xóa lời nhắc \"{{name}}\"? Hành động này không thể hoàn tác."
   },
+  "resourceTemplates": {
+    "title": "Mẫu tài nguyên",
+    "global": "Tuyến chung",
+    "empty": "Không có mẫu tài nguyên cho lựa chọn này.",
+    "listFailed": "Không tải được mẫu. Hãy làm mới để thử lại.",
+    "metadata": "Siêu dữ liệu",
+    "preview": "Xem trước URI",
+    "read": "Đọc tài nguyên",
+    "missing": "Nhập giá trị cho {{name}}.",
+    "value": "Kiểm tra giá trị của {{name}}.",
+    "invalid": "URI không hợp lệ. Hãy kiểm tra mẫu trên máy chủ nguồn.",
+    "length": "Rút ngắn giá trị để URI không vượt quá 4096 ký tự.",
+    "explode": "Nhập văn bản, mảng JSON hoặc đối tượng có giá trị dạng chuỗi.",
+    "unavailable": "Tài nguyên không khả dụng. Hãy làm mới mẫu hoặc kiểm tra quyền truy cập.",
+    "failed": "Không đọc được tài nguyên. Kiểm tra tham số rồi thử lại.",
+    "emptyContent": "Máy chủ không trả về nội dung."
+  },
   "builtinResources": {
     "add": "Thêm Tài nguyên",
     "addNew": "Thêm Tài nguyên Mới",
