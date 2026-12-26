@@ -468,6 +468,24 @@ describe('route servers through mcpService', () => {
       expect(indexed().slice(1)).toEqual([['onec', ['onec::added', 'onec::query']]]);
     });
 
+    it('retries a failed sync after a pause, without a tool change', async () => {
+      (saveToolsAsVectorEmbeddings as jest.Mock).mockRejectedValueOnce(new Error('provider down'));
+      const now = jest.spyOn(Date, 'now');
+      const start = Date.now();
+      mcpService.setServerInfosForTest([upstream('rt'), upstream('ut'), makeRoute()]);
+      await revalidate();
+      await revalidate();
+      expect(indexed()).toHaveLength(1);
+
+      now.mockReturnValue(start + 120_000);
+      await revalidate();
+      await revalidate();
+      expect(indexed()).toEqual([
+        ['onec', ['onec::query']],
+        ['onec', ['onec::query']],
+      ]);
+    });
+
     it('keeps the rows while the primary is away or has not listed its tools', async () => {
       const primary = upstream('rt');
       mcpService.setServerInfosForTest([primary, upstream('ut'), makeRoute()]);

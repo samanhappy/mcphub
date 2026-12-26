@@ -1047,7 +1047,9 @@ const evaluateRouteServerForOwner = async (
 };
 
 // The tools last handed to the search index for each shared route entry.
-const indexedRouteTools = new WeakMap<ServerInfo, Tool[]>();
+const indexedRouteTools = new WeakMap<ServerInfo, { tools: Tool[]; at: number }>();
+// Dashboard polls re-evaluate routes, so a failing index must not be retried each time.
+const ROUTE_INDEX_RETRY_MS = 60_000;
 
 /** Evaluate a shared route entry and keep its search index in step with its tools. */
 const evaluateSharedRoute = async (routeInfo: ServerInfo): Promise<void> => {
@@ -1062,8 +1064,12 @@ const evaluateSharedRoute = async (routeInfo: ServerInfo): Promise<void> => {
   ) {
     return;
   }
-  if (isDeepStrictEqual(indexedRouteTools.get(routeInfo), routeInfo.tools)) return;
-  indexedRouteTools.set(routeInfo, routeInfo.tools);
+  const indexed = indexedRouteTools.get(routeInfo);
+  const shouldRetry =
+    needsToolEmbeddingSyncRetry(routeInfo) &&
+    Date.now() - (indexed?.at ?? 0) >= ROUTE_INDEX_RETRY_MS;
+  if (!shouldRetry && isDeepStrictEqual(indexed?.tools, routeInfo.tools)) return;
+  indexedRouteTools.set(routeInfo, { tools: routeInfo.tools, at: Date.now() });
   trackToolEmbeddingSync(
     routeInfo,
     syncToolsAsVectorEmbeddings(routeInfo.name, routeInfo.tools, {
