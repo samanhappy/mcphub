@@ -148,8 +148,7 @@ export class AppServer {
       }
 
       // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash.
-      // Skipped by default on serving replicas / DB_SYNCHRONIZE=false, where older replicas may
-      // still read the legacy columns.
+      // Opt-in: v1.4.2 and earlier cannot read the hashes.
       if (shouldStoreHashedOAuthCredentials()) {
         try {
           const hashedClients = await getOAuthClientDao().hashLegacySecrets();
@@ -165,21 +164,6 @@ export class AppServer {
         } catch (error) {
           // e.g. read-only settings file: unmigrated tokens keep working until it is writable
           logger.warn('Could not hash legacy OAuth tokens:', error);
-        }
-      } else {
-        try {
-          const clients = await getOAuthClientDao().findAll();
-          const tokens = await getOAuthTokenDao().findAll();
-          if (
-            clients.some((client) => client.clientSecret) ||
-            tokens.some((token) => token.accessToken || token.refreshToken)
-          )
-            logger.warn(
-              'OAuth client secrets or tokens are stored in plaintext for compatibility with older replicas. ' +
-                'Once all of them are upgraded, set MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true on every replica.',
-            );
-        } catch (error) {
-          logger.warn('Could not check for plaintext OAuth credentials:', error);
         }
       }
 

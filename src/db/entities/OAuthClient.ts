@@ -18,7 +18,7 @@ export class OAuthClient {
   @Column({ name: 'client_id', type: 'varchar', length: 255, unique: true })
   clientId: string;
 
-  // Legacy plaintext column: written only while older replicas may share the database
+  // Raw value: empty once hashed storage is enabled (shouldStoreHashedOAuthCredentials)
   @Column({ name: 'client_secret', type: 'varchar', length: 255, nullable: true })
   clientSecret?: string | null;
 

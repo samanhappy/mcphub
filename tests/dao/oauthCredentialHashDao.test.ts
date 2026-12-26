@@ -45,6 +45,15 @@ jest.mock('../../src/db/connection.js', () => ({
 import { OAuthClientRepository } from '../../src/db/repositories/OAuthClientRepository.js';
 import { OAuthTokenRepository } from '../../src/db/repositories/OAuthTokenRepository.js';
 
+const originalHashSetting = process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS;
+beforeEach(() => {
+  process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS = 'true';
+});
+afterEach(() => {
+  if (originalHashSetting === undefined) delete process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS;
+  else process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS = originalHashSetting;
+});
+
 describe('JSON OAuth DAOs store credentials hashed at rest and migrate legacy records in place', () => {
   let tmpDir: string;
   let settingsPath: string;
@@ -63,6 +72,54 @@ describe('JSON OAuth DAOs store credentials hashed at rest and migrate legacy re
     fs.rmSync(tmpDir, { recursive: true, force: true });
     if (originalPath === undefined) delete process.env.MCPHUB_SETTING_PATH;
     else process.env.MCPHUB_SETTING_PATH = originalPath;
+  });
+
+  it('keeps the format older versions read by default, and reads both formats', async () => {
+    const clients = new OAuthClientDaoImpl();
+    const tokens = new OAuthTokenDaoImpl();
+    const stored = () => {
+      const { oauthClients, oauthTokens } = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      return { client: oauthClients[0], tokens: oauthTokens };
+    };
+    const token = (name: string) => ({
+      accessToken: `access-${name}`,
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      refreshToken: `refresh-${name}`,
+      refreshTokenExpiresAt: new Date(Date.now() + 3_600_000),
+      clientId: 'client',
+      username: 'alice',
+    });
+
+    // Written while hashing was enabled
+    await clients.create({
+      clientId: 'client',
+      clientSecret: 'secret-1',
+      name: 'Client',
+      redirectUris: ['https://app.example/cb'],
+      grants: ['authorization_code'],
+    });
+    await tokens.create(token('hashed'));
+    expect(stored().client.clientSecret).toBeUndefined();
+
+    delete process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS;
+    expect(await clients.validateCredentials('client', 'secret-1')).toBe(true);
+    expect(await tokens.findByAccessToken('access-hashed')).not.toBeNull();
+
+    await clients.update('client', { clientSecret: 'secret-2' });
+    await tokens.create(token('raw'));
+    expect(stored().client).toMatchObject({ clientSecret: 'secret-2' });
+    expect(stored().client).not.toHaveProperty('clientSecretHash');
+    expect(stored().tokens[1]).toMatchObject({
+      accessToken: 'access-raw',
+      refreshToken: 'refresh-raw',
+    });
+    expect(stored().tokens[1]).not.toHaveProperty('accessTokenHash');
+    expect(stored().tokens[1]).not.toHaveProperty('refreshTokenHash');
+    expect(await clients.validateCredentials('client', 'secret-1')).toBe(false);
+    expect(await clients.validateCredentials('client', 'secret-2')).toBe(true);
+    expect(await tokens.findByRefreshToken('refresh-raw')).not.toBeNull();
+    expect(await tokens.revokeToken('refresh-hashed')).toBe(true);
+    expect(stored().tokens).toHaveLength(1);
   });
 
   it('stores OAuth client secrets only as SHA-256 hashes and rotates them hashed', async () => {

@@ -1,7 +1,7 @@
 -- Required before upgrading deployments with DB_SYNCHRONIZE=false.
 --
 -- Adds the SHA-256 columns for OAuth client secrets and tokens, and allows
--- access_token to be empty. Existing values are kept, so older replicas keep
+-- access_token to be empty. Existing values are kept, so older versions keep
 -- working. Every statement is idempotent; names match the ones TypeORM generates.
 
 ALTER TABLE "oauth_clients" ADD COLUMN IF NOT EXISTS "client_secret_hash" character varying(64);

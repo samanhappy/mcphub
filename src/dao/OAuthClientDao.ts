@@ -5,7 +5,7 @@ import {
   hashOAuthCredential,
   isConfidentialOAuthClient,
   oauthClientSecretMatches,
-  resolveClientSecretHash,
+  toStoredOAuthCredential,
 } from '../utils/oauthCredentialHash.js';
 
 /**
@@ -65,8 +65,11 @@ export class OAuthClientDaoImpl extends JsonFileBaseDao implements OAuthClientDa
       clientId: existing.clientId, // clientId should not be updated
     };
     if (clientSecret) {
-      updated.clientSecretHash = hashOAuthCredential(clientSecret);
+      const stored = toStoredOAuthCredential(clientSecret);
       delete updated.clientSecret;
+      delete updated.clientSecretHash;
+      if (stored.value) updated.clientSecret = stored.value;
+      if (stored.hash) updated.clientSecretHash = stored.hash;
     }
     return updated;
   }
@@ -97,11 +100,12 @@ export class OAuthClientDaoImpl extends JsonFileBaseDao implements OAuthClientDa
       throw new Error(`OAuth client ${data.clientId} already exists`);
     }
 
-    const { clientSecret, ...rest } = data;
-    const clientSecretHash = resolveClientSecretHash(data);
+    const { clientSecret, clientSecretHash, ...rest } = data;
+    const stored = toStoredOAuthCredential(clientSecret, clientSecretHash);
     const storedClient: IOAuthClient = {
       ...rest,
-      ...(clientSecretHash ? { clientSecretHash } : {}),
+      ...(stored.value ? { clientSecret: stored.value } : {}),
+      ...(stored.hash ? { clientSecretHash: stored.hash } : {}),
       owner: data.owner || 'admin',
     };
 

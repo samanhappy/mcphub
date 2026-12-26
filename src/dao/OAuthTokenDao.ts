@@ -7,6 +7,7 @@ import {
   oauthRefreshTokenMatches,
   resolveAccessTokenHash,
   resolveRefreshTokenHash,
+  toStoredOAuthCredential,
 } from '../utils/oauthCredentialHash.js';
 
 /**
@@ -117,8 +118,11 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
       ...rest,
     };
     if (refreshToken) {
-      updated.refreshTokenHash = hashOAuthCredential(refreshToken);
+      const stored = toStoredOAuthCredential(refreshToken);
       delete updated.refreshToken;
+      delete updated.refreshTokenHash;
+      if (stored.value) updated.refreshToken = stored.value;
+      if (stored.hash) updated.refreshTokenHash = stored.hash;
     }
     return updated;
   }
@@ -153,9 +157,17 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
   async create(data: IOAuthToken): Promise<IOAuthToken> {
     const tokens = await this.getAll();
-    const { accessToken, refreshToken, ...rest } = data;
+    const {
+      accessToken,
+      accessTokenHash: _accessHash,
+      refreshToken,
+      refreshTokenHash: _refreshHash,
+      ...rest
+    } = data;
     const accessTokenHash = resolveAccessTokenHash(data);
     const refreshTokenHash = resolveRefreshTokenHash(data);
+    const access = toStoredOAuthCredential(accessToken, accessTokenHash);
+    const refresh = toStoredOAuthCredential(refreshToken, refreshTokenHash);
 
     // Remove any existing tokens with the same access token or refresh token
     const filteredTokens = tokens.filter((t) => {
@@ -168,8 +180,10 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
 
     const storedToken: IOAuthToken = {
       ...rest,
-      ...(accessTokenHash ? { accessTokenHash } : {}),
-      ...(refreshTokenHash ? { refreshTokenHash } : {}),
+      ...(access.value ? { accessToken: access.value } : {}),
+      ...(access.hash ? { accessTokenHash: access.hash } : {}),
+      ...(refresh.value ? { refreshToken: refresh.value } : {}),
+      ...(refresh.hash ? { refreshTokenHash: refresh.hash } : {}),
     };
 
     filteredTokens.push(storedToken);

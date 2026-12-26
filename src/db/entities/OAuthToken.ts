@@ -16,7 +16,7 @@ export class OAuthToken {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  // Legacy plaintext column: written only while older replicas may share the database
+  // Raw value: empty once hashed storage is enabled (shouldStoreHashedOAuthCredentials)
   @Index()
   @Column({ name: 'access_token', type: 'varchar', length: 512, nullable: true, unique: true })
   accessToken?: string | null;
@@ -28,7 +28,7 @@ export class OAuthToken {
   @Column({ name: 'access_token_expires_at', type: 'timestamp' })
   accessTokenExpiresAt: Date;
 
-  // Legacy plaintext column: written only while older replicas may share the database
+  // Raw value: empty once hashed storage is enabled (shouldStoreHashedOAuthCredentials)
   @Index()
   @Column({ name: 'refresh_token', type: 'varchar', length: 512, nullable: true, unique: true })
   refreshToken?: string | null;

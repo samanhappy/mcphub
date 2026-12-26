@@ -62,7 +62,7 @@ postgresTest('schema setup preserves v1.3.15 settings for old replicas and rollb
   }
 });
 
-postgresTest('OAuth credentials stay usable by older replicas until hashing is enabled', async () => {
+postgresTest('OAuth credentials stay usable by older versions until hashing is enabled', async () => {
   const schema = 'oauth_' + randomUUID().replaceAll('-', '');
   const db = await new DataSource({
     type: 'postgres',
@@ -75,8 +75,7 @@ postgresTest('OAuth credentials stay usable by older replicas until hashing is e
     entities: [OAuthClient, OAuthToken],
   }).initialize();
   mockSource = db;
-  const names = ['MCPHUB_REPLICA_MODE', 'DB_SYNCHRONIZE', 'MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS'];
-  const previous = names.map((name) => [name, process.env[name]] as const);
+  const previousSetting = process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS;
   // The only columns versions without hash support read.
   const legacySecrets = async () =>
     Object.fromEntries(
@@ -139,8 +138,6 @@ postgresTest('OAuth credentials stay usable by older replicas until hashing is e
 
     const clients = new OAuthClientDaoDbImpl();
     const tokens = new OAuthTokenDaoDbImpl();
-    process.env.MCPHUB_REPLICA_MODE = 'true';
-    process.env.DB_SYNCHRONIZE = 'false';
     delete process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS;
     await clients.create(client('new', 'secret-new'));
     await clients.update('rotated', { clientSecret: 'secret-rotated-2' });
@@ -159,7 +156,7 @@ postgresTest('OAuth credentials stay usable by older replicas until hashing is e
     expect(await tokens.findByAccessToken('access-old')).not.toBeNull();
     expect(await tokens.findByRefreshToken('refresh-new')).not.toBeNull();
 
-    // Older replicas are gone: new writes are hashed and existing rows converted.
+    // Hashing enabled: new writes are hashed and existing rows converted.
     process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS = 'true';
     await clients.create(client('hashed', 'secret-hashed'));
     await tokens.create(token('hashed'));
@@ -203,10 +200,8 @@ postgresTest('OAuth credentials stay usable by older replicas until hashing is e
     expect(await clients.validateCredentials('new', 'secret-after')).toBe(true);
     expect(await clients.validateCredentials('new', 'secret-before')).toBe(false);
   } finally {
-    for (const [name, value] of previous) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+    if (previousSetting === undefined) delete process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS;
+    else process.env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS = previousSetting;
     await db.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).finally(() => db.destroy());
   }
 });
