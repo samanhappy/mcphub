@@ -665,7 +665,7 @@ const ServerCard = ({
                 )}
                 {isMcpApp && (
                   <span
-                    className="hub-tag accent flex-shrink-0"
+                    className="hub-tag flex-shrink-0"
                     style={{ padding: '1px 5px' }}
                     title={t('server.mcpApp')}
                     role="img"
