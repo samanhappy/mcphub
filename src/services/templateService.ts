@@ -482,15 +482,19 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const normalizedGroups = selectedGroups.map((group) => ({
     name: group.name,
     description: group.description,
+    ...(group.instructions ? { instructions: group.instructions } : {}),
     ...(group.skillsDelivery ? { skillsDelivery: group.skillsDelivery } : {}),
     servers: group.servers.map((s) =>
       typeof s === 'string'
         ? { name: s, tools: 'all' as const, prompts: 'all' as const, resources: 'all' as const }
         : {
             name: s.name,
+            ...(s.alias ? { alias: s.alias } : {}),
+            ...(s.preserveToolNames ? { preserveToolNames: true } : {}),
             tools: s.tools || 'all',
             prompts: s.prompts || 'all',
             resources: s.resources || 'all',
+            ...(s.pinnedTools?.length ? { pinnedTools: s.pinnedTools } : {}),
           },
     ),
   }));
@@ -617,8 +621,14 @@ function validateTemplate(data: unknown): data is ConfigTemplate {
   if (!t.servers || typeof t.servers !== 'object') return false;
   return Array.isArray(t.groups) && t.groups.every((group: unknown) => {
     if (!group || typeof group !== 'object') return false;
-    const { skillsDelivery } = group as { skillsDelivery?: unknown };
-    return skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery);
+    const { instructions, skillsDelivery } = group as {
+      instructions?: unknown;
+      skillsDelivery?: unknown;
+    };
+    return (
+      (instructions === undefined || typeof instructions === 'string') &&
+      (skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery))
+    );
   });
 }
 
@@ -755,7 +765,7 @@ export async function importTemplate(
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
-        { skillsDelivery: groupDef.skillsDelivery },
+        { instructions: groupDef.instructions, skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
         details.push({ type: 'group', name: groupName, action: 'created' });
