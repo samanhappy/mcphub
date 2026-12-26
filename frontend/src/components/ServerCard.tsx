@@ -22,7 +22,7 @@ import {
   LogOut,
   Package,
   AppWindow,
-  Webhook,
+  Radio,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -692,7 +692,7 @@ const ServerCard = ({
                     role="img"
                     aria-label={t('server.eventsCapability')}
                   >
-                    <Webhook size={12} strokeWidth={1.9} aria-hidden="true" />
+                    <Radio size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.error && (
@@ -1201,7 +1201,7 @@ const ServerCard = ({
                   }}
                   title={t('server.eventsCapabilityHint')}
                 >
-                  <CapabilityIcon icon={Webhook} />
+                  <CapabilityIcon icon={Radio} />
                   <span>{t('server.eventsCapability')}</span>
                   <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
                     {server.upstreamEvents.length}
