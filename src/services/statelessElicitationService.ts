@@ -11,6 +11,7 @@ import {
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv';
 import { z } from 'zod';
 import { RequestContextService } from './requestContextService.js';
+import { ROUTE_HEADER_NAME } from './routeServerService.js';
 
 const answerSchema = z.discriminatedUnion('action', [
   z.object({
@@ -200,6 +201,7 @@ export function withStatelessForm(
     structuredClone([
       scope,
       service.getHeader('x-mcphub-state-id'),
+      service.getHeader(ROUTE_HEADER_NAME),
       params._meta?.['openai/session'],
       params.name,
       params.arguments ?? {},

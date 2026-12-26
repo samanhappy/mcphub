@@ -5,7 +5,7 @@ import {
   persistedEmbeddingModel,
   type SmartRoutingConfig,
 } from '../utils/smartRouting.js';
-import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
+import { hasPersonalAuthentication, isRouteOverPersonalPrimary } from '../utils/credentialTemplate.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
 import { logger } from '../utils/logger.js';
 import { getCredentialBindingDao, getUserDao } from '../dao/DaoFactory.js';
@@ -374,6 +374,11 @@ export const reindexSmartRouting = async (req: Request, res: Response): Promise<
 
     for (const server of servers) {
       if (server.enabled === false) {
+        continue;
+      }
+      // Indexed with its primary, from every user's tools. The list here is only this
+      // admin's, and a full sync of it would remove the other users' tools.
+      if (isRouteOverPersonalPrimary(server, servers)) {
         continue;
       }
 

@@ -13,6 +13,7 @@ import {
   persistedEmbeddingModel as resolvePersistedModel,
   type SmartRoutingConfig,
 } from '../utils/smartRouting.js';
+import { isRouteOverPersonalPrimary } from '../utils/credentialTemplate.js';
 import { filterModelVisibleTools } from '../utils/mcpApps.js';
 import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { toFloat32Array } from '../utils/base64.js';
@@ -2247,6 +2248,8 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
     let serversSynced = 0;
 
     for (const server of servers) {
+      // Its tools here are only those of the user who triggered this resync, if any.
+      if (isRouteOverPersonalPrimary(server, servers)) continue;
       if (server.status === 'connected' && server.tools && server.tools.length > 0) {
         try {
           logger.log('Syncing tool embeddings for server', {

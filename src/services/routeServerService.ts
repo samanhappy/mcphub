@@ -8,6 +8,7 @@ import type {
   ServerInfo,
   Tool,
 } from '../types/index.js';
+import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 
@@ -21,10 +22,14 @@ export const isRouteServerInfo = (info?: ServerInfo): boolean =>
 
 /**
  * Whether a route can use this server now. A sleeping on-demand server counts
- * once its tools are cached: the call that selects it wakes it up.
+ * once its tools are cached: the call that selects it wakes it up. So does a
+ * personal server, whose shared entry never holds tools: cached ones mean this
+ * user's own credentials reached it.
  */
 export const isRouteTargetReady = (info: ServerInfo): boolean =>
-  canServeToolRequests(info) && (info.status === 'connected' || info.tools.length > 0);
+  info.tools.length > 0 && hasPersonalAuthentication(info.config)
+    ? info.enabled !== false
+    : canServeToolRequests(info) && (info.status === 'connected' || info.tools.length > 0);
 
 // A server restored from a capability snapshot has tools but no serverInfo until it first runs.
 const hasUnknownIdentity = (info: ServerInfo): boolean =>
@@ -160,7 +165,10 @@ export const compareMemberAgainstPrimary = (
   return { status: 'ok' };
 };
 
-const projectPrimaryToolsForRoute = (routeName: string, primary: ServerInfo): Tool[] => {
+export const projectPrimaryToolsForRoute = (
+  routeName: string,
+  primary: Pick<ServerInfo, 'name' | 'tools'>,
+): Tool[] => {
   const separator = getNameSeparator();
   return [...(primary.tools ?? [])]
     .map((tool) => {

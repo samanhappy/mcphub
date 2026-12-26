@@ -1031,6 +1031,9 @@ describe('vectorSearchService', () => {
           if (name === 'live-srv') {
             return { name: 'live-srv', description: 'Live server' };
           }
+          if (name === 'personal-route') {
+            return { name: 'personal-route', description: 'Route' };
+          }
           return null;
         });
 
@@ -1110,6 +1113,19 @@ describe('vectorSearchService', () => {
         mockGetServersInfo.mockResolvedValue([
           { name: 'live-srv', status: 'connected', tools: [liveTool] },
           { name: 'idle-srv', status: 'disconnected', tools: [] },
+          {
+            name: 'personal-srv',
+            status: 'disconnected',
+            tools: [],
+            config: { credentialTemplate: [{ target: 'headers', name: 'X-Key' }] },
+          },
+          {
+            // Shown with one user's tools, so it must not be written from here.
+            name: 'personal-route',
+            status: 'connected',
+            tools: [liveTool],
+            config: { type: 'route', route: { primary: 'personal-srv', members: {} } },
+          },
         ]);
 
         await syncAllServerToolsEmbeddings();

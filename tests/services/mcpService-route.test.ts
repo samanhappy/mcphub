@@ -145,8 +145,14 @@ import { personalAuthorizationRequired } from '../../src/services/personalOAuthS
 import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 import { evaluateRouteServer } from '../../src/services/routeServerService.js';
 import { RequestContextService } from '../../src/services/requestContextService.js';
+import { upstreamListOwner } from '../../src/services/upstreamListRefresh.js';
 import { UserContextService } from '../../src/services/userContextService.js';
-import { saveToolsAsVectorEmbeddings } from '../../src/services/vectorSearchService.js';
+import { waitForIdle } from '../../src/services/embeddingSyncScheduler.js';
+import { initSmartRoutingService } from '../../src/services/smartRoutingService.js';
+import {
+  removeServerToolEmbeddings,
+  saveToolsAsVectorEmbeddings,
+} from '../../src/services/vectorSearchService.js';
 
 const upstream = (name: string, overrides: Record<string, any> = {}): any => ({
   name,
@@ -200,14 +206,21 @@ const personal = (name: string): any =>
     status: 'disconnected',
     client: undefined,
     tools: [],
-    config: { type: 'streamable-http', url: 'http://127.0.0.1:9', credentialTemplate: [{ id: 'c' }] },
+    config: {
+      type: 'streamable-http',
+      url: 'http://127.0.0.1:9',
+      credentialTemplate: [{ target: 'headers', name: 'X-Key' }],
+    },
   });
+const alice = { username: 'alice', password: '', isAdmin: false } as any;
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const indexed = () =>
+  (saveToolsAsVectorEmbeddings as jest.Mock).mock.calls.map(([name, tools]) => [
+    name,
+    tools.map((tool: any) => tool.name),
+  ]);
 const asAlice = <T>(action: () => Promise<T>): Promise<T> =>
-  UserContextService.getInstance().runWithContext(action, {
-    username: 'alice',
-    password: '',
-    isAdmin: false,
-  } as any);
+  UserContextService.getInstance().runWithContext(action, alice);
 
 describe('route servers through mcpService', () => {
   beforeEach(() => {
@@ -364,6 +377,189 @@ describe('route servers through mcpService', () => {
     });
   });
 
+  describe('over a primary that connects per user', () => {
+    // What a user gets back: a live connection, or cached tools while it is idle.
+    const own = (status: string): any => ({ ...personal('rt'), ...upstream('rt', { status }) });
+    const acquireAs = (info: any) =>
+      jest
+        .spyOn(PrincipalRuntimeService.prototype, 'acquire')
+        .mockImplementation(async (_name: string, principal: any) => {
+          if (principal.username !== 'alice') throw personalAuthorizationRequired('rt');
+          return { info, release: jest.fn() };
+        });
+    const withConfig = (status: string) => ({ ...own(status), config: personal('rt').config });
+    const visibility = 'public';
+    afterEach(() => mockFindAll.mockResolvedValue([]));
+
+    it.each(['connected', 'disconnected'])(
+      'shows each viewer the route through their own %s primary',
+      async (status) => {
+        const route = makeRoute();
+        const servers = [{ ...personal('rt'), visibility }, upstream('ut'), route];
+        mcpService.setServerInfosForTest(servers);
+        mockFindAll.mockResolvedValue(servers.map(({ name, config }) => ({ name, ...config })));
+        acquireAs(withConfig(status));
+
+        const listFor = async (viewer: any) =>
+          (await mcpService.getServersInfo(undefined, undefined, viewer)).find(
+            (info) => info.name === 'onec',
+          )!;
+        const mine = await listFor(alice);
+        const other = await listFor({ username: 'bob', isAdmin: false });
+
+        expect(mine.routeStatus?.members.map((member) => member.status)).toEqual(['ok', 'ok']);
+        expect(mine.status).toBe('connected');
+        expect(mine.tools.map((tool) => tool.name)).toEqual(['onec::query']);
+        expect(other.routeStatus?.status).toBe('error');
+        expect(route.status).toBe('disconnected');
+        expect(route.tools).toEqual([]);
+      },
+    );
+
+    it('re-checks the route with the connection of the user who asked', async () => {
+      const route = makeRoute();
+      mcpService.setServerInfosForTest([
+        { ...personal('rt'), visibility },
+        upstream('ut', { visibility }),
+        route,
+      ]);
+      acquireAs({ ...withConfig('connected'), visibility });
+
+      const mine = await mcpService.recheckRouteServer('onec', alice);
+      expect(mine?.members.map((member) => member.status)).toEqual(['ok', 'ok']);
+      expect(route.tools).toEqual([]);
+    });
+
+    it('lists the route from cached tools while the primary is idle', async () => {
+      mcpService.setServerInfosForTest([personal('rt'), upstream('ut'), makeRoute()]);
+      acquireAs(withConfig('disconnected'));
+      const listed = await asAlice(() => mcpService.handleListToolsRequest({}, { group: 'onec' }));
+      expect(listed.tools.map((tool: any) => tool.name)).toEqual(['query']);
+    });
+
+    it('indexes the route together with the primary', async () => {
+      mcpService.setServerInfosForTest([personal('rt'), upstream('ut'), makeRoute()]);
+      await mcpService.syncCredentialServerToolEmbeddings('rt', own('connected').tools, {
+        partial: true,
+      });
+      expect(indexed()).toEqual([
+        ['rt', ['rt::query']],
+        ['onec', ['onec::query']],
+      ]);
+    });
+  });
+
+  describe('search index', () => {
+    const revalidate = async () => {
+      mcpService.broadcastToolListChanged();
+      await settle();
+      await waitForIdle();
+    };
+
+    it('indexes a route once and again when its tools change', async () => {
+      const primary = upstream('rt');
+      mcpService.setServerInfosForTest([primary, upstream('ut'), makeRoute()]);
+      await revalidate();
+      await revalidate();
+      expect(indexed()).toEqual([['onec', ['onec::query']]]);
+
+      primary.tools = [...primary.tools, { ...primary.tools[0], name: 'rt::added' }];
+      await revalidate();
+      expect(indexed().slice(1)).toEqual([['onec', ['onec::added', 'onec::query']]]);
+    });
+
+    it('retries a failed sync after a pause, without a tool change', async () => {
+      (saveToolsAsVectorEmbeddings as jest.Mock).mockRejectedValueOnce(new Error('provider down'));
+      const now = jest.spyOn(Date, 'now');
+      const start = Date.now();
+      mcpService.setServerInfosForTest([upstream('rt'), upstream('ut'), makeRoute()]);
+      await revalidate();
+      await revalidate();
+      expect(indexed()).toHaveLength(1);
+
+      now.mockReturnValue(start + 120_000);
+      await revalidate();
+      await revalidate();
+      expect(indexed()).toEqual([
+        ['onec', ['onec::query']],
+        ['onec', ['onec::query']],
+      ]);
+    });
+
+    it('keeps the rows while the primary is away or has not listed its tools', async () => {
+      const primary = upstream('rt');
+      mcpService.setServerInfosForTest([primary, upstream('ut'), makeRoute()]);
+      await revalidate();
+      primary.status = 'disconnected';
+      await revalidate();
+      Object.assign(primary, { status: 'connected', tools: [] });
+      await revalidate();
+      expect(indexed()).toEqual([['onec', ['onec::query']]]);
+      expect(removeServerToolEmbeddings).not.toHaveBeenCalled();
+    });
+
+    it('clears the rows once the primary reports no tools', async () => {
+      const primary = upstream('rt');
+      mcpService.setServerInfosForTest([primary, upstream('ut'), makeRoute()]);
+      await revalidate();
+      mcpService.updateServerToolsCache(primary, []);
+      await revalidate();
+      expect(removeServerToolEmbeddings).toHaveBeenCalledWith('onec');
+    });
+
+    it('offers a route to Smart Routing only to callers who can see its primary', async () => {
+      await mcpService.initUpstreamServers();
+      const resolveRoutes = (initSmartRoutingService as jest.Mock).mock.calls[0][3];
+      const route = makeRoute();
+      const servers = [upstream('rt'), upstream('ut'), route];
+      mcpService.setServerInfosForTest(servers);
+      const visible = await resolveRoutes(servers);
+      expect(visible.map((info: any) => [info.name, info.status])).toContainEqual([
+        'onec',
+        'connected',
+      ]);
+      expect(route.status).toBe('disconnected');
+
+      mcpService.setServerInfosForTest([servers[1], route]);
+      const hidden = await resolveRoutes([servers[1], route]);
+      expect(hidden.map((info: any) => info.name)).toEqual(['ut']);
+    });
+  });
+
+  it('refreshes a modern primary and the called member before using the route', async () => {
+    const tools = (...names: string[]) => ({
+      tools: names.map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
+    });
+    const modern = (name: string, list: jest.Mock) =>
+      upstream(name, {
+        client: {
+          ...mockClient,
+          [upstreamListOwner]: {},
+          listTools: list,
+          getProtocolEra: () => 'modern',
+        },
+      });
+    const primaryList = jest.fn(async () => tools('query', 'added'));
+    const memberList = jest.fn(async () => tools('query', 'added'));
+    const idleList = jest.fn(async () => tools('query'));
+    const route = makeRoute();
+    route.config.route.members.other = 'other';
+    mcpService.setServerInfosForTest([
+      modern('rt', primaryList),
+      modern('ut', memberList),
+      modern('other', idleList),
+      route,
+    ]);
+
+    const listed = await mcpService.handleListToolsRequest({}, { group: 'onec' });
+    expect(listed.tools.map((tool: any) => tool.name)).toEqual(['added', 'query']);
+    expect(memberList).not.toHaveBeenCalled();
+
+    const result = await call('onec', 'added');
+    expect(result.content[0].text).toBe('pong');
+    expect(idleList).not.toHaveBeenCalled();
+  });
+
   it('re-indexes a member whose tools changed during a re-check', async () => {
     const route = makeRoute();
     mcpService.setServerInfosForTest([upstream('rt'), upstream('ut'), route]);
@@ -376,7 +572,6 @@ describe('route servers through mcpService', () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(status?.members.find((member) => member.synonym === 'ut')?.status).toBe('error');
-    const indexed = (saveToolsAsVectorEmbeddings as jest.Mock).mock.calls.map(([name]) => name);
-    expect(indexed).toEqual(['ut']);
+    expect(indexed().map(([name]) => name)).toEqual(['ut', 'onec']);
   });
 });

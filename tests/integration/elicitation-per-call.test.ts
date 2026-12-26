@@ -43,6 +43,7 @@ import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import {
   cleanupAllServers,
   getServerByName,
+  getServersInfo,
   handleCallToolRequest,
   initializeClientsFromSettings,
 } from '../../src/services/mcpService.js';
@@ -283,13 +284,25 @@ beforeAll(async () => {
       scoped: { ...upstream, id: REQUEST_SCOPED_ID },
       legacy: { ...upstream, url: legacyUrl },
       flaky: { ...upstream, url: flakyUrl },
+      routed: {
+        type: 'route',
+        owner: 'admin',
+        visibility: 'public',
+        route: { primary: 'shared', members: { main: 'shared', mine: 'personal' } },
+      },
+      routedPersonal: {
+        type: 'route',
+        owner: 'admin',
+        visibility: 'public',
+        route: { primary: 'personal', members: { mine: 'personal' }, defaultRoute: 'mine' },
+      },
     },
     users: ['admin', 'alice', 'bob'].map((username) => ({
       username,
       password: 'unused',
       isAdmin: username === 'admin',
     })),
-    groups: [],
+    groups: [{ id: 'routes-id', name: 'routes', servers: ['routed'], visibility: 'public' }],
     bearerKeys: [key('system', 'system'), key('alice', 'user'), key('bob', 'user')],
     systemConfig: {
       routing: { enableGlobalRoute: true, enableGroupNameRoute: true, enableBearerAuth: true },
@@ -675,6 +688,88 @@ test('bridges multiple form rounds for modern stateless sessions', async () => {
   expect(handler).toHaveBeenCalledTimes(2);
   expect(read(result).action).toBe('decline');
   expect(callCapabilities()[0].elicitation).toEqual({ form: {} });
+});
+
+describe('a modern stateless question from a route member', () => {
+  const connectModern = async (
+    route: string,
+    routeKey: string | (() => string),
+    token = 'system-token',
+  ) => {
+    const client = new ModernClient(
+      { name: 'stateless-route', version: '1' },
+      { capabilities: { elicitation: { form: {} } }, versionNegotiation: { mode: 'auto' } },
+    );
+    clients.push(client);
+    await client.connect(
+      new ModernTransport(new URL(`${baseUrl}/mcp/${route}`), {
+        fetch: (url, init) => {
+          const headers = new Headers(init?.headers);
+          headers.set('Authorization', `Bearer ${token}`);
+          headers.set('X-MCP-Route', typeof routeKey === 'string' ? routeKey : routeKey());
+          return fetch(url, { ...init, headers });
+        },
+      }),
+    );
+    return client;
+  };
+  const accept = async () => ({ action: 'accept' as const, content: { choice: 'yes' } });
+
+  test.each([
+    ['its own endpoint', 'routed', 'ask', 'main', 'system-token'],
+    ['a group', 'routes', tool('routed'), 'main', 'system-token'],
+    ['the global endpoint', '', tool('routed'), 'main', 'system-token'],
+    ['a personal member', 'routed', 'ask', 'mine', 'alice-token'],
+  ])('is answered through %s', async (_label, route, name, routeKey, token) => {
+    const client = await connectModern(route, routeKey, token);
+    const handler = jest.fn(accept);
+    client.setRequestHandler('elicitation/create', handler);
+    const result = await client.callTool({ name, arguments: { message: 'x', rounds: 2 } });
+    expect(read(result).content.choice).toBe('yes');
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  test('is not answered under another route key', async () => {
+    let routeKey = 'main';
+    const client = await connectModern('routed', () => routeKey, 'alice-token');
+    client.setRequestHandler('elicitation/create', () => {
+      routeKey = 'mine';
+      return accept();
+    });
+    await expect(
+      client.callTool({ name: 'ask', arguments: { message: 'x' } }),
+    ).rejects.toThrow('Invalid or expired elicitation response');
+  });
+
+  test('is not answered once the tool is disabled on the route', async () => {
+    const client = await connectModern('routed', 'main');
+    client.setRequestHandler('elicitation/create', async () => {
+      await getServerDao().update('routed', { tools: { [tool('routed')]: { enabled: false } } });
+      return accept();
+    });
+    try {
+      await expect(
+        client.callTool({ name: 'ask', arguments: { message: 'x' } }),
+      ).rejects.toThrow('Invalid or expired elicitation response');
+    } finally {
+      await getServerDao().update('routed', { tools: {} });
+    }
+  });
+});
+
+test('shows a route over a personal primary as healthy to users who connected it', async () => {
+  const statusFor = async (username: string) =>
+    (
+      await getServersInfo(undefined, undefined, { username, isAdmin: username === 'admin' }, undefined, {
+        preferIdleCatalog: true,
+      })
+    ).find((info) => info.name === 'routedPersonal')?.routeStatus;
+  expect(await statusFor('alice')).toMatchObject({ status: 'ok', members: [{ status: 'ok' }] });
+  // The admin has not connected an account, and does not see alice's connection.
+  expect(await statusFor('admin')).toMatchObject({ status: 'error' });
+
+  const client = await connect({ form: {} }, { token: 'alice-token', route: '/routedPersonal' });
+  expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(['ask']);
 });
 
 test('advertises elicitation on tool calls only', async () => {

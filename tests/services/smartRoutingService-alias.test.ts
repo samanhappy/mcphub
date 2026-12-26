@@ -133,6 +133,19 @@ describe('smartRoutingService group server alias', () => {
     expect(mockSearchToolsByVector).not.toHaveBeenCalled();
     expect(payload.tools).toEqual([]);
   });
+
+  it('searches the servers as resolved for the request', async () => {
+    const shared = { name: 'u17__fetch', status: 'disconnected', enabled: true, tools: [] } as any;
+    const keep = jest.fn(async (_name, tools) => tools) as any;
+    const keepInGroup = jest.fn(async (_group, _name, tools) => tools) as any;
+    initSmartRoutingService(() => [shared], keep, keepInGroup, async (servers) =>
+      servers.map((server) => ({ ...server, status: 'connected' as const, tools: [fetchTool] })),
+    );
+
+    const result = await handleSearchToolsRequest('fetch', 10, 'smart-session');
+    expect(JSON.parse(result.content[0].text).tools).toHaveLength(1);
+  });
+
   it('uses request context for sessionless search and describe', async () => {
     mockGetGroup.mockReturnValue('$smart/wrong-group');
     await RequestContextService.getInstance().runWithCustomRequestContext(
