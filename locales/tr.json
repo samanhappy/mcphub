@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — bu sunucu yeniden kullanılabilir beceriler sunar",
     "eventsCapability": "Olaylar",
     "eventsCapabilityHint": "MCP Events — bu sunucu kaynak olaylarını iletebilir",
+    "tasksCapability": "Görevler",
+    "tasksCapabilityHint": "MCP Tasks — Bu sunucu eşzamansız görevleri destekler",
     "upstreamSkillsHint": "Kaynak sunucunun bildirdiği becerilerin salt okunur önizlemesi.",
     "upstreamEventsHint": "Kaynak sunucunun bildirdiği olay türleri.",
     "visibility": "Görünürlük",

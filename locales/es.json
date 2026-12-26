@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP: este servidor expone habilidades reutilizables",
     "eventsCapability": "Eventos",
     "eventsCapabilityHint": "MCP Events: este servidor puede entregar eventos de origen",
+    "tasksCapability": "Tareas",
+    "tasksCapabilityHint": "MCP Tasks — Este servidor admite tareas asíncronas",
     "upstreamSkillsHint": "Vista previa de solo lectura de las habilidades anunciadas por el servidor de origen.",
     "upstreamEventsHint": "Tipos de eventos anunciados por el servidor de origen.",
     "visibility": "Visibilidad",
