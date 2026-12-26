@@ -272,9 +272,10 @@ describe('Database OAuth repositories store hashes and migrate legacy rows in pl
       { id: '1', clientId: 'legacy', clientSecret: 'old-secret', clientSecretHash: null },
       { id: '2', clientId: 'already', clientSecret: null, clientSecretHash: 'h'.repeat(64) },
     ]);
+    mockClientRepo.update.mockResolvedValueOnce({ affected: 1 });
     expect(await repo.hashLegacySecrets()).toBe(1);
     expect(mockClientRepo.update).toHaveBeenCalledWith(
-      { id: '1' },
+      { id: '1', clientSecret: 'old-secret' },
       { clientSecret: null, clientSecretHash: hashOAuthCredential('old-secret') },
     );
   });

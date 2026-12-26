@@ -4,7 +4,7 @@ import {
   oauthAccessTokenMatches,
   oauthClientSecretMatches,
   oauthRefreshTokenMatches,
-  shouldAutoHashLegacyOAuthCredentials,
+  shouldStoreHashedOAuthCredentials,
 } from './oauthCredentialHash.js';
 
 describe('oauthCredentialHash', () => {
@@ -31,6 +31,11 @@ describe('oauthCredentialHash', () => {
     const legacyClient = { clientSecret: 'legacy-secret' };
     expect(oauthClientSecretMatches(legacyClient, 'legacy-secret')).toBe(true);
     expect(oauthClientSecretMatches(legacyClient, 'wrong')).toBe(false);
+
+    // Rotated by an older version after hashing: only the newer raw secret is valid
+    const rotatedDuringRollback = { ...hashedClient, clientSecret: 'rotated' };
+    expect(oauthClientSecretMatches(rotatedDuringRollback, 'rotated')).toBe(true);
+    expect(oauthClientSecretMatches(rotatedDuringRollback, 'top-secret')).toBe(false);
   });
 
   it('matches access and refresh tokens against hashed and legacy plaintext records', () => {
@@ -51,19 +56,19 @@ describe('oauthCredentialHash', () => {
     expect(oauthRefreshTokenMatches(legacyToken, 'legacy-refresh')).toBe(true);
   });
 
-  it('skips automatic destructive legacy backfill on replica or managed-schema deployments unless opted in', () => {
-    expect(shouldAutoHashLegacyOAuthCredentials({})).toBe(true);
-    expect(shouldAutoHashLegacyOAuthCredentials({ MCPHUB_REPLICA_MODE: 'true' })).toBe(false);
-    expect(shouldAutoHashLegacyOAuthCredentials({ DB_SYNCHRONIZE: 'false' })).toBe(false);
+  it('keeps the legacy format on replica or managed-schema deployments unless opted in', () => {
+    expect(shouldStoreHashedOAuthCredentials({})).toBe(true);
+    expect(shouldStoreHashedOAuthCredentials({ MCPHUB_REPLICA_MODE: 'true' })).toBe(false);
+    expect(shouldStoreHashedOAuthCredentials({ DB_SYNCHRONIZE: 'false' })).toBe(false);
     expect(
-      shouldAutoHashLegacyOAuthCredentials({
+      shouldStoreHashedOAuthCredentials({
         MCPHUB_REPLICA_MODE: 'true',
         DB_SYNCHRONIZE: 'false',
         MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'true',
       }),
     ).toBe(true);
     expect(
-      shouldAutoHashLegacyOAuthCredentials({ MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'false' }),
+      shouldStoreHashedOAuthCredentials({ MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'false' }),
     ).toBe(false);
   });
 });

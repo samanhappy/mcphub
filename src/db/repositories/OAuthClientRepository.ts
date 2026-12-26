@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { OAuthClient } from '../entities/OAuthClient.js';
 import { getAppDataSource } from '../connection.js';
-import { hashOAuthCredential } from '../../utils/oauthCredentialHash.js';
+import { hashOAuthCredential, toStoredOAuthCredential } from '../../utils/oauthCredentialHash.js';
 
 /**
  * Repository for OAuthClient entity
@@ -33,17 +33,15 @@ export class OAuthClientRepository {
   }
 
   /**
-   * Create a new OAuth client (persisting only SHA-256 hash of clientSecret)
+   * Create a new OAuth client (see toStoredOAuthCredential for the stored secret format)
    */
   async create(client: Omit<OAuthClient, 'id' | 'createdAt' | 'updatedAt'>): Promise<OAuthClient> {
     const { clientSecret, clientSecretHash, ...rest } = client;
-    const storedHash = clientSecret
-      ? hashOAuthCredential(clientSecret)
-      : (clientSecretHash ?? null);
+    const stored = toStoredOAuthCredential(clientSecret, clientSecretHash);
     const newClient = this.repository.create({
       ...rest,
-      clientSecret: null,
-      clientSecretHash: storedHash,
+      clientSecret: stored.value,
+      clientSecretHash: stored.hash,
     });
     return await this.repository.save(newClient);
   }
@@ -59,8 +57,9 @@ export class OAuthClientRepository {
     const { clientSecret, clientSecretHash, ...rest } = clientData;
     const patch: Partial<OAuthClient> = { ...rest };
     if (clientSecret) {
-      patch.clientSecret = null;
-      patch.clientSecretHash = hashOAuthCredential(clientSecret);
+      const stored = toStoredOAuthCredential(clientSecret);
+      patch.clientSecret = stored.value;
+      patch.clientSecretHash = stored.hash;
     } else if (clientSecret === null) {
       patch.clientSecret = null;
       patch.clientSecretHash = null;
@@ -78,15 +77,17 @@ export class OAuthClientRepository {
    */
   async hashLegacySecrets(): Promise<number> {
     const legacy = (await this.findAll()).filter((client) => Boolean(client.clientSecret));
+    let count = 0;
     for (const client of legacy) {
-      const clientSecretHash =
-        client.clientSecretHash ?? hashOAuthCredential(client.clientSecret as string);
-      await this.repository.update(
-        { id: client.id },
-        { clientSecret: null, clientSecretHash },
+      const clientSecret = client.clientSecret as string;
+      // Match the secret that was read, so a concurrent rotation is not overwritten
+      const result = await this.repository.update(
+        { id: client.id, clientSecret },
+        { clientSecret: null, clientSecretHash: hashOAuthCredential(clientSecret) },
       );
+      count += result.affected ?? 0;
     }
-    return legacy.length;
+    return count;
   }
 
   /**

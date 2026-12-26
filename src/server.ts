@@ -49,7 +49,7 @@ import {
 import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
-import { shouldAutoHashLegacyOAuthCredentials } from './utils/oauthCredentialHash.js';
+import { shouldStoreHashedOAuthCredentials } from './utils/oauthCredentialHash.js';
 import { findPackageRoot } from './utils/path.js';
 import { getCurrentModuleDir } from './utils/moduleDir.js';
 import { initOAuthProvider, getOAuthRouter } from './services/oauthService.js';
@@ -148,9 +148,9 @@ export class AppServer {
       }
 
       // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash.
-      // Skipped automatically on serving replicas / DB_SYNCHRONIZE=false so mixed-version rolling
-      // upgrades do not clear legacy columns while older replicas still read them.
-      if (shouldAutoHashLegacyOAuthCredentials()) {
+      // Skipped by default on serving replicas / DB_SYNCHRONIZE=false, where older replicas may
+      // still read the legacy columns.
+      if (shouldStoreHashedOAuthCredentials()) {
         try {
           const hashedClients = await getOAuthClientDao().hashLegacySecrets();
           if (hashedClients > 0)
@@ -165,6 +165,21 @@ export class AppServer {
         } catch (error) {
           // e.g. read-only settings file: unmigrated tokens keep working until it is writable
           logger.warn('Could not hash legacy OAuth tokens:', error);
+        }
+      } else {
+        try {
+          const clients = await getOAuthClientDao().findAll();
+          const tokens = await getOAuthTokenDao().findAll();
+          if (
+            clients.some((client) => client.clientSecret) ||
+            tokens.some((token) => token.accessToken || token.refreshToken)
+          )
+            logger.warn(
+              'OAuth client secrets or tokens are stored in plaintext for compatibility with older replicas. ' +
+                'Once all of them are upgraded, set MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true on every replica.',
+            );
+        } catch (error) {
+          logger.warn('Could not check for plaintext OAuth credentials:', error);
         }
       }
 

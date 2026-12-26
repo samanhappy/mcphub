@@ -30,10 +30,15 @@ export const oauthClientSecretMatches = (
   presented: string,
 ): boolean => {
   if (!presented) return false;
-  if (client.clientSecretHash) {
-    return safeCompare(client.clientSecretHash, hashOAuthCredential(presented));
+  // Current writers never store both. A raw secret next to a hash was written by an
+  // older version after the hash (rotation during a rollback), so it is the newer one.
+  if (client.clientSecret) {
+    return safeCompare(client.clientSecret, presented);
   }
-  return Boolean(client.clientSecret && safeCompare(client.clientSecret, presented));
+  return Boolean(
+    client.clientSecretHash &&
+      safeCompare(client.clientSecretHash, hashOAuthCredential(presented)),
+  );
 };
 
 /**
@@ -103,17 +108,17 @@ export const resolveRefreshTokenHash = (
 };
 
 /**
- * Decide whether startup should automatically erase legacy plaintext OAuth
- * credentials after backfilling their SHA-256 hashes.
+ * Decide whether OAuth credentials are stored as SHA-256 hashes only.
  *
- * In multi-replica or managed-schema deployments (`MCPHUB_REPLICA_MODE=true` or
- * `DB_SYNCHRONIZE=false`), serving replicas skip automatic destructive backfill
- * so older replicas sharing the database during a rolling upgrade never lose
- * legacy `client_secret` / token columns. Operators run the destructive
- * backfill explicitly via `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true pnpm db:setup`
- * once all older replicas have been drained.
+ * Versions without hash support treat a client whose `client_secret` is empty as
+ * public and cannot find hashed tokens. While such replicas may share the
+ * database (`MCPHUB_REPLICA_MODE=true` or `DB_SYNCHRONIZE=false`), PostgreSQL
+ * repositories therefore keep writing the legacy columns and startup leaves
+ * existing rows alone; reads accept both formats. Once every older replica is
+ * drained, `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` on the serving replicas
+ * switches writes to hashes and converts the remaining rows at startup.
  */
-export const shouldAutoHashLegacyOAuthCredentials = (
+export const shouldStoreHashedOAuthCredentials = (
   env: NodeJS.ProcessEnv = process.env,
 ): boolean => {
   if (env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS === 'true') {
@@ -123,4 +128,18 @@ export const shouldAutoHashLegacyOAuthCredentials = (
     return false;
   }
   return env.MCPHUB_REPLICA_MODE !== 'true' && env.DB_SYNCHRONIZE !== 'false';
+};
+
+/**
+ * Column values for a credential about to be written to PostgreSQL. Exactly one
+ * of the two is set, so rows never carry a stale hash next to a newer raw value.
+ */
+export const toStoredOAuthCredential = (
+  value?: string | null,
+  hash?: string | null,
+): { value: string | null; hash: string | null } => {
+  if (!value) return { value: null, hash: hash ?? null };
+  return shouldStoreHashedOAuthCredentials()
+    ? { value: null, hash: hashOAuthCredential(value) }
+    : { value, hash: null };
 };

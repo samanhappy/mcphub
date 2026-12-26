@@ -2,7 +2,7 @@ import { IsNull, MoreThan, Repository } from 'typeorm';
 import { OAuthToken } from '../entities/OAuthToken.js';
 import { getAppDataSource } from '../connection.js';
 import { withDbRetry, RetryOptions } from '../../utils/dbRetry.js';
-import { hashOAuthCredential } from '../../utils/oauthCredentialHash.js';
+import { hashOAuthCredential, toStoredOAuthCredential } from '../../utils/oauthCredentialHash.js';
 
 // Default retry options
 const DEFAULT_RETRY_OPTIONS: RetryOptions = {
@@ -90,7 +90,7 @@ export class OAuthTokenRepository {
   }
 
   /**
-   * Create a new OAuth token (persisting only SHA-256 hashes, never plaintext)
+   * Create a new OAuth token (see toStoredOAuthCredential for the stored token format)
    */
   async create(token: Omit<OAuthToken, 'id' | 'createdAt' | 'updatedAt'>): Promise<OAuthToken> {
     return this.withRetry(async () => {
@@ -115,12 +115,14 @@ export class OAuthTokenRepository {
       }
 
       const { accessToken: _rawAccess, refreshToken: _rawRefresh, ...rest } = token;
+      const access = toStoredOAuthCredential(token.accessToken, token.accessTokenHash);
+      const refresh = toStoredOAuthCredential(token.refreshToken, token.refreshTokenHash);
       const newToken = this.repository.create({
         ...rest,
-        accessToken: null,
-        accessTokenHash,
-        refreshToken: null,
-        refreshTokenHash,
+        accessToken: access.value,
+        accessTokenHash: access.hash,
+        refreshToken: refresh.value,
+        refreshTokenHash: refresh.hash,
       });
       return await this.repository.save(newToken);
     }, 'create');
@@ -139,8 +141,9 @@ export class OAuthTokenRepository {
         tokenData;
       const patch: Partial<OAuthToken> = { ...rest };
       if (refreshToken) {
-        patch.refreshToken = null;
-        patch.refreshTokenHash = hashOAuthCredential(refreshToken);
+        const stored = toStoredOAuthCredential(refreshToken);
+        patch.refreshToken = stored.value;
+        patch.refreshTokenHash = stored.hash;
       } else if (refreshToken === null) {
         patch.refreshToken = null;
         patch.refreshTokenHash = null;

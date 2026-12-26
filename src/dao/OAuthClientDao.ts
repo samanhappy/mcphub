@@ -174,8 +174,7 @@ export class OAuthClientDaoImpl extends JsonFileBaseDao implements OAuthClientDa
     let count = 0;
     for (const client of clients) {
       if (client.clientSecret) {
-        client.clientSecretHash =
-          client.clientSecretHash ?? hashOAuthCredential(client.clientSecret);
+        client.clientSecretHash = hashOAuthCredential(client.clientSecret);
         delete client.clientSecret;
         count++;
       }
