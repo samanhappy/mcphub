@@ -238,6 +238,14 @@ describe('servers command', () => {
     });
   });
 
+  it('toggle rejects --on and --off together instead of disabling the server', async () => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await expect(servers.run(['toggle', 'foo', '--on', '--off'], {}, { client })).rejects.toThrow(
+      /--on and --off cannot be used together/,
+    );
+    expect(calls).toEqual([]);
+  });
+
   it('reload POSTs an empty body to /reload', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await servers.run(['reload', 'foo'], {}, { client });
