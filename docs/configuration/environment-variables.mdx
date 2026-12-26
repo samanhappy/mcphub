@@ -152,6 +152,7 @@ useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
 | --- | --- | --- |
 | `USE_DB` | unset | Force database mode (`true`) or file mode (`false`). |
 | `DB_URL` | unset | PostgreSQL connection URL. Required for database mode. |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | When `true` and database settings sync is enabled, reconcile the declared `systemConfig.network.allowedCidrs` at startup. See [Declarative upstream CIDR allowlist](/configuration/database-configuration#declarative-upstream-cidr-allowlist). |
 | `DB_POOL_SIZE` | `10` | Maximum connections **per pool**. Applied independently to the TypeORM pool and to the Better Auth pool, so it is not a process-wide cap — see the note below. |
 | `DB_POOL_IDLE_TIMEOUT` | `30000` | Idle pool connection timeout (ms). |
 | `DB_CONNECTION_TIMEOUT` | `60000` | Pool connection timeout and deadline (ms) for each complete reconnection initialization attempt, including its database queries. |

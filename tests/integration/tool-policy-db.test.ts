@@ -57,6 +57,57 @@ dbSuite('tool policy PostgreSQL persistence', () => {
     }
   });
 
+  test('GitOps CIDR sync persists in PostgreSQL without replacing other network settings', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-cidr-sync-'));
+    mockSettingsPath = path.join(directory, 'settings.json');
+    process.env.MCPHUB_SETTINGS_SYNC = 'upsert';
+    process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+    try {
+      await dao.update({ network: { allowedCidrs: ['10.0.0.1/32'], fakeIpExceptions: [] } });
+      fs.writeFileSync(
+        mockSettingsPath,
+        JSON.stringify({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } }),
+      );
+      await syncSettingsToDatabase();
+      expect((await dao.get()).network).toEqual({
+        allowedCidrs: ['10.0.0.2/32'],
+        fakeIpExceptions: [],
+      });
+    } finally {
+      delete process.env.MCPHUB_SETTINGS_SYNC;
+      delete process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS;
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('GitOps CIDR sync creates a missing row with defaults and writes policies with it', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-cidr-sync-'));
+    mockSettingsPath = path.join(directory, 'settings.json');
+    process.env.MCPHUB_SETTINGS_SYNC = 'upsert';
+    process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+    const declare = (allowedCidrs: string[]) =>
+      fs.writeFileSync(
+        mockSettingsPath,
+        JSON.stringify({ systemConfig: { network: { allowedCidrs }, toolPolicies: rules } }),
+      );
+    try {
+      declare(['10.0.0.2/32']);
+      await syncSettingsToDatabase();
+      expect(await dao.get()).toMatchObject({
+        nameSeparator: '-',
+        network: { allowedCidrs: ['10.0.0.2/32'] },
+        toolPolicies: rules,
+      });
+      declare([]);
+      await syncSettingsToDatabase();
+      expect(await dao.get()).toMatchObject({ network: { allowedCidrs: [] }, toolPolicies: rules });
+    } finally {
+      delete process.env.MCPHUB_SETTINGS_SYNC;
+      delete process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS;
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   test('fresh SQL NULL defaults preserve listing and invocation authorization', async () => {
     expect((await dao.get()).toolPolicies).toEqual([]);
     expect(

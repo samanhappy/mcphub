@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { toStoredToken } from './bearerKeyToken.js';
 import { assertSmartRoutingSettingsAvailable } from './smartRoutingPath.js';
-import { syncSettingsToDatabase } from './settingsSync.js';
+import { isAllowedCidrsSyncEnabled, syncSettingsToDatabase } from './settingsSync.js';
 import { migrateCredentialBindings } from './credentialBindingMigration.js';
 import { getSettingsPath, loadOriginalSettings } from '../config/index.js';
 import { initializeDatabase } from '../db/connection.js';
@@ -356,12 +356,16 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     // Migrate system config
     if (settings.systemConfig) {
       logger.log('Migrating system configuration...');
+      const network = { ...settings.systemConfig.network };
+      // Like toolPolicies below, a synced allowlist is validated and written by
+      // syncSettingsToDatabase; seeding it here would persist an invalid one.
+      if (!seedServersAndGroups && isAllowedCidrsSyncEnabled()) delete network.allowedCidrs;
       const systemConfig = {
         dashboardName: settings.systemConfig.dashboardName,
         normalizeToolNames: settings.systemConfig.normalizeToolNames,
         // With settings sync, syncSettingsToDatabase validates and writes toolPolicies
         ...(seedServersAndGroups ? { toolPolicies: settings.systemConfig.toolPolicies } : {}),
-        network: settings.systemConfig.network || {},
+        network,
         // the legacy bearerAuthKey is migrated to a hashed bearer key below
         routing: { ...settings.systemConfig.routing, bearerAuthKey: '' },
         install: settings.systemConfig.install || {},
