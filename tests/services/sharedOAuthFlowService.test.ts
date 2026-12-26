@@ -31,6 +31,10 @@ import {
   getOrStartSharedOAuthAuthorization,
   SHARED_OAUTH_MIN_REMAINING_MS,
 } from '../../src/services/sharedOAuthFlowService.js';
+import {
+  OAuthAuthorizationRequiredError,
+  OAuthDiscoveryUnavailableError,
+} from '../../src/services/mcpOAuthProvider.js';
 import { loadServerConfig } from '../../src/services/oauthSettingsStore.js';
 import { expandServerConfig } from '../../src/services/serverConfigEnvironment.js';
 import { OAUTH_STATE_TTL_MS } from '../../src/utils/oauthStateTtl.js';
@@ -133,6 +137,8 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     mockGetServerByName
       .mockReturnValueOnce(oauthRequiredServer('old', NOW - OAUTH_STATE_TTL_MS - 1))
       .mockReturnValue({ name: 'remote', status: 'connected', config: {} });
+    // No persisted config to start a connected flow from.
+    jest.mocked(loadServerConfig).mockResolvedValue(undefined as any);
 
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
       status: 'connected',
@@ -140,7 +146,7 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     });
   });
 
-  it('does not reconnect a connected server', async () => {
+  it('does not reconnect a connected server, even with a leftover pending record', async () => {
     mockGetServerByName.mockReturnValue({
       name: 'remote',
       status: 'connected',
@@ -148,9 +154,11 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
       config: { oauth: { pendingAuthorization: { state: 'leftover', createdAt: NOW } } },
     });
 
+    // The connected flow needs the persisted config; without it nothing can
+    // start, so the request reports that no authorization flow was started.
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
-      status: 'connected',
-      authorizationState: 'unknown',
+      status: 'not_required',
+      serverStatus: 'connected',
     });
     expect(mockReconnectServer).not.toHaveBeenCalled();
   });
@@ -196,16 +204,88 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     expect(mockReconnectServer).toHaveBeenCalledTimes(1);
   });
 
-  it('reports connected with authorizationState unknown for an already-connected server (#1801)', async () => {
+  it('starts a connected flow for an already-connected server without reconnecting (#1801)', async () => {
+    const connected = {
+      name: 'remote',
+      status: 'connected',
+      client: {},
+      runtimeGeneration: 1,
+      oauth: { authorizationUrl: 'https://idp/authorize?state=connected', state: 'connected' },
+      config: { oauth: { pendingAuthorization: { state: 'connected', createdAt: NOW } } },
+    };
+    mockGetServerByName.mockReturnValue(connected);
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+    } as any);
+    jest.mocked(expandServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+    } as any);
+    mockStartMcpAuthorization.mockRejectedValueOnce(
+      new OAuthAuthorizationRequiredError('expected completion'),
+    );
+    mockProviderCreate.mockResolvedValueOnce({ startMcpAuthorization: mockStartMcpAuthorization });
+
+    const result = await getOrStartSharedOAuthAuthorization('remote');
+
+    // The live transport is reused: no reconnect, existing sessions survive.
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+    expect(mockProviderCreate).toHaveBeenCalledWith(
+      'remote',
+      expect.anything(),
+      expect.objectContaining({ isCurrent: expect.any(Function), keepConnectedStatus: true }),
+    );
+    expect(result).toMatchObject({
+      status: 'authorization_required',
+      authorizationUrl: 'https://idp/authorize?state=connected',
+      expiresAt: NOW + OAUTH_STATE_TTL_MS,
+    });
+  });
+
+  it('returns not_required when the connected flow config cannot start OAuth', async () => {
     mockGetServerByName.mockReturnValue({
       name: 'remote',
       status: 'connected',
       config: {},
     });
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+      oauth: { enabled: false },
+    } as any);
 
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
+      status: 'not_required',
+      serverStatus: 'connected',
+    });
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+    expect(mockProviderCreate).not.toHaveBeenCalled();
+  });
+
+  it('reports unavailable when discovery fails during a connected flow', async () => {
+    mockGetServerByName.mockReturnValue({
+      name: 'remote',
       status: 'connected',
-      authorizationState: 'unknown',
+      client: {},
+      config: {},
+    });
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+    } as any);
+    jest.mocked(expandServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+    } as any);
+    mockStartMcpAuthorization.mockRejectedValueOnce(
+      new OAuthDiscoveryUnavailableError('no metadata'),
+    );
+    mockProviderCreate.mockResolvedValueOnce({ startMcpAuthorization: mockStartMcpAuthorization });
+
+    await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
+      status: 'unavailable',
+      serverStatus: 'connected',
     });
     expect(mockReconnectServer).not.toHaveBeenCalled();
   });
@@ -214,6 +294,8 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     mockGetServerByName
       .mockReturnValueOnce(oauthRequiredServer('old', NOW - OAUTH_STATE_TTL_MS - 1))
       .mockReturnValue({ name: 'remote', status: 'connected', config: {} });
+    // No persisted config to start a connected flow from.
+    jest.mocked(loadServerConfig).mockResolvedValue(undefined as any);
 
     await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
       status: 'connected',
