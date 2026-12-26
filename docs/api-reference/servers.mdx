@@ -391,6 +391,15 @@ Retrieves all server settings and configurations.
   }
   ```
 
+## Browse upstream resource templates
+
+In **Resources → Resource Templates**, select a group or use the global route. Open a template, fill in its parameters and check the URI preview before choosing **Read resource**. The same tab on a server card limits discovery to that server. Leave optional query fields blank to omit them. Exploded fields also accept JSON arrays of strings and objects with string values.
+
+- `GET /api/resource-templates` accepts optional `serverName` and `group` query parameters. Each template includes its source server and upstream metadata.
+- `POST /api/resource-templates/read` takes `serverName`, `uriTemplate`, `variables` (a map of field names to strings) and the same optional `group`. For example, `{"serverName":"archive","uriTemplate":"archive://docs/{id}{?q,limit}","variables":{"id":"a/b","limit":"2"}}` reads `archive://docs/a%2Fb?limit=2`.
+
+Both endpoints require `resource.list` and apply server visibility, group selection and resource policies. MCPHub expands the template again before forwarding the authorized URI to the selected server. Invalid parameters return 400, unavailable or denied targets return 404 and upstream read failures return 502.
+
 **Note**: For built-in prompt and resource management (not tied to an upstream server), see the [Prompts API](/api-reference/prompts) documentation.
 
 ---

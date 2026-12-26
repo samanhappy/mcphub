@@ -31,6 +31,8 @@ import { formatTokens } from '@/utils/contextCost';
 import { ServerStatusDot } from '@/components/ui/StatusDot';
 import ToolCard from '@/components/ui/ToolCard';
 import PromptCard from '@/components/ui/PromptCard';
+import ResourceTemplates from './ResourceTemplates';
+import { useCanPerform } from '@/hooks/useCapabilities';
 import ResourceCard from '@/components/ui/ResourceCard';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -175,6 +177,7 @@ const ServerCard = ({
   const { installConfig, nameSeparator, initialLoading } = useRuntimeSettings();
   const { exportMCPSettings } = useSettingsActions();
   const { auth } = useAuth();
+  const canBrowseTemplates = useCanPerform('resource.list');
   // Wait for the real name separator and user, or the baseline can store wrong names.
   const { newTools, acknowledge: acknowledgeNewTools } = useNewTools(
     server,
@@ -187,7 +190,7 @@ const ServerCard = ({
 
   const [expanded, setExpanded] = useState(false);
   const [expandedTab, setExpandedTab] = useState<
-    'route' | 'tools' | 'prompts' | 'resources' | 'skills' | 'events' | 'cost' | null
+    'route' | 'tools' | 'prompts' | 'resources' | 'templates' | 'skills' | 'events' | 'cost' | null
   >(server.routeStatus ? 'route' : null);
   const [isRecheckingRoute, setIsRecheckingRoute] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -1173,6 +1176,23 @@ const ServerCard = ({
                 );
               })}
 
+              {canBrowseTemplates && (
+                <button
+                  type="button"
+                  aria-pressed={expandedTab === 'templates'}
+                  onClick={() => setExpandedTab(expandedTab === 'templates' ? null : 'templates')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'templates' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'templates' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'templates' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                >
+                  <CapabilityIcon icon={Code2} />
+                  <span>{t('resourceTemplates.title')}</span>
+                </button>
+              )}
+
               {/* Upstream skills / events tabs (read-only previews) */}
               {server.upstreamSkills?.length ? (
                 <button
@@ -1500,6 +1520,9 @@ const ServerCard = ({
                   </div>
                 )}
               </div>
+            )}
+            {expandedTab === 'templates' && canBrowseTemplates && (
+              <ResourceTemplates serverName={server.name} />
             )}
             {expandedTab === 'skills' && server.upstreamSkills && (
               <div className="mt-2 space-y-2">

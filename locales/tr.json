@@ -1994,6 +1994,23 @@
     "confirmDelete": "Promptu Sil",
     "deleteWarning": "\"{{name}}\" promptunu silmek istediğinizden emin misiniz? Bu işlem geri alınamaz."
   },
+  "resourceTemplates": {
+    "title": "Kaynak Şablonları",
+    "global": "Genel rota",
+    "empty": "Bu seçim için kullanılabilir şablon yok.",
+    "listFailed": "Şablonlar yüklenemedi. Yenileyip tekrar deneyin.",
+    "metadata": "Üst veriler",
+    "preview": "URI önizlemesi",
+    "read": "Kaynağı oku",
+    "missing": "{{name}} için bir değer girin.",
+    "value": "{{name}} değerini kontrol edin.",
+    "invalid": "URI geçersiz. Kaynak sunucudaki şablonu kontrol edin.",
+    "length": "URI 4096 karakteri aşmayacak şekilde değerleri kısaltın.",
+    "explode": "Metin, JSON dizisi veya dize değerleri olan bir nesne girin.",
+    "unavailable": "Kaynak kullanılamıyor. Şablonları yenileyin veya izinlerinizi kontrol edin.",
+    "failed": "Kaynak okunamadı. Parametreleri kontrol edip tekrar deneyin.",
+    "emptyContent": "Sunucu içerik döndürmedi."
+  },
   "builtinResources": {
     "add": "Kaynak Ekle",
     "addNew": "Yeni Kaynak Ekle",

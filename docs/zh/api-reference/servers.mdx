@@ -334,4 +334,13 @@ import { Card, Cards } from 'mintlify';
   }
   ```
 
+## 浏览上游资源模板
+
+在**资源 → 资源模板**中选择分组或使用全局路由。展开模板，填写参数，核对 URI 预览后点击**读取资源**。从服务器卡片上的同名标签页进入时，只会列出该服务器的模板。留空的可选查询参数会被省略。带星号的字段还支持 JSON 字符串数组和以字符串为值的对象。
+
+- `GET /api/resource-templates` 接受可选的 `serverName` 和 `group` 查询参数。每个模板都包含来源服务器和上游元数据。
+- `POST /api/resource-templates/read` 接受 `serverName`、`uriTemplate`、`variables`（字段名到字符串值的映射）和同一个可选的 `group`。例如，`{"serverName":"archive","uriTemplate":"archive://docs/{id}{?q,limit}","variables":{"id":"a/b","limit":"2"}}` 会读取 `archive://docs/a%2Fb?limit=2`。
+
+两个接口均要求 `resource.list` 权限，并检查服务器可见性、分组选取范围和资源策略。MCPHub 在后端重新展开模板，将通过授权的 URI 转发到所选服务器。参数无效时返回 400，资源不可用或无权访问时返回 404，上游读取失败时返回 502。
+
 **注意**: 有关详细的提示词管理，请参阅 [提示词 API](/zh/api-reference/prompts) 文档。

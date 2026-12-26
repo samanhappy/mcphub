@@ -2000,6 +2000,23 @@
     "confirmDelete": "Eliminar prompt",
     "deleteWarning": "¿Seguro que quieres eliminar el prompt \"{{name}}\"? Esta acción no se puede deshacer."
   },
+  "resourceTemplates": {
+    "title": "Plantillas de recursos",
+    "global": "Ruta global",
+    "empty": "No hay plantillas disponibles para esta selección.",
+    "listFailed": "No se pudieron cargar las plantillas. Actualiza para reintentar.",
+    "metadata": "Metadatos",
+    "preview": "Vista previa del URI",
+    "read": "Leer recurso",
+    "missing": "Introduce un valor para {{name}}.",
+    "value": "Comprueba el valor de {{name}}.",
+    "invalid": "URI no válido. Comprueba la plantilla del servidor de origen.",
+    "length": "Acorta los valores para limitar el URI a 4096 caracteres.",
+    "explode": "Introduce texto, un arreglo JSON o un objeto con valores de texto.",
+    "unavailable": "Recurso no disponible. Actualiza las plantillas o revisa tus permisos.",
+    "failed": "No se pudo leer el recurso. Revisa los parámetros e inténtalo de nuevo.",
+    "emptyContent": "El servidor no devolvió contenido."
+  },
   "builtinResources": {
     "add": "Añadir recurso",
     "addNew": "Añadir nuevo recurso",

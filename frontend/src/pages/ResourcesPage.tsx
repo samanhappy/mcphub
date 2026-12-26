@@ -1,3 +1,4 @@
+import ResourceTemplates from '../components/ResourceTemplates';
 import BuiltinPublicationFields from '@/components/BuiltinPublicationFields';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -204,6 +205,7 @@ const ResourcesPage: React.FC = () => {
     removeResource,
   } = useBuiltinResourceData();
 
+  const [templates, setTemplates] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingResource, setEditingResource] = useState<BuiltinResource | null>(null);
   const [resourceToDelete, setResourceToDelete] = useState<BuiltinResource | null>(null);
@@ -248,20 +250,35 @@ const ResourcesPage: React.FC = () => {
     <div>
       <div className="flex items-end justify-between gap-4 mb-6">
         <div>
-          <h1 className="hub-h1">{t('pages.resources.title')}</h1>
-          <p className="hub-sub">
+          <h1 className="hub-h1">{t('nav.resources')}</h1>
+          {!templates && <p className="hub-sub">
             <span className="hub-num">{resources.length}</span>{' '}
             {t('groups.resourcesCountLabel', { count: resources.length })}
-          </p>
+          </p>}
         </div>
-        {isAdmin && (
+        {isAdmin && !templates && (
           <button onClick={() => setShowForm(true)} className="hub-btn primary">
             <Plus size={13} /> {t('builtinResources.add')}
           </button>
         )}
       </div>
 
-      {error && (
+      <div className="mb-4 flex flex-wrap gap-x-1.5 border-b border-[var(--hub-line)]">
+        {[false, true].map((showTemplates) => (
+          <button
+            key={String(showTemplates)}
+            className="border-b-2 border-transparent px-3 py-2 text-sm text-[var(--hub-ink-2)] aria-pressed:border-[var(--hub-ink)] aria-pressed:font-medium aria-pressed:text-[var(--hub-ink)]"
+            aria-pressed={templates === showTemplates}
+            onClick={() => setTemplates(showTemplates)}
+          >
+            {t(showTemplates ? 'resourceTemplates.title' : 'pages.resources.title')}
+          </button>
+        ))}
+      </div>
+
+      {templates && <ResourceTemplates />}
+
+      {!templates && error && (
         <div
           className="hub-card flex items-center justify-between gap-3 mb-4"
           style={{
@@ -281,7 +298,7 @@ const ResourcesPage: React.FC = () => {
         </div>
       )}
 
-      {loading ? (
+      {!templates && (loading ? (
         <div className="hub-card p-10 text-center" style={{ color: 'var(--hub-ink-3)' }}>
           {t('app.loading')}
         </div>
@@ -442,7 +459,7 @@ const ResourcesPage: React.FC = () => {
             );
           })}
         </div>
-      )}
+      ))}
 
       {/* Add form dialog */}
       {showForm && (

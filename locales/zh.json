@@ -1996,6 +1996,23 @@
     "confirmDelete": "删除提示词",
     "deleteWarning": "确定要删除提示词 \"{{name}}\" 吗？此操作无法撤销。"
   },
+  "resourceTemplates": {
+    "title": "资源模板",
+    "global": "全局路由",
+    "empty": "当前范围内没有可用的资源模板。",
+    "listFailed": "无法加载模板，请刷新重试。",
+    "metadata": "元数据",
+    "preview": "URI 预览",
+    "read": "读取资源",
+    "missing": "请填写 {{name}}。",
+    "value": "请检查 {{name}} 的值。",
+    "invalid": "此模板无法生成有效的 URI，请检查上游模板定义。",
+    "length": "请缩短参数，使 URI 不超过 4096 个字符。",
+    "explode": "可输入文本、字符串组成的 JSON 数组或值为字符串的对象。",
+    "unavailable": "资源不可用，请刷新模板或检查访问权限。",
+    "failed": "读取资源失败，请检查参数后重试。",
+    "emptyContent": "服务器未返回内容。"
+  },
   "builtinResources": {
     "add": "添加资源",
     "addNew": "添加新资源",
