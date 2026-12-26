@@ -38,6 +38,7 @@ import {
   updateServerToolsCache,
 } from '../../src/services/mcpService.js';
 import { loadServerConfig } from '../../src/services/oauthSettingsStore.js';
+import { logger } from '../../src/utils/logger.js';
 import type { ServerInfo } from '../../src/types/index.js';
 
 const AUTHORIZATION_URL = 'https://as.example.com/authorize?client_id=mcphub';
@@ -132,6 +133,33 @@ describe('oauthCallbackController iss validation', () => {
 
     expect(res.statusCode).toBe(200);
     expect(originalFinishAuth).toHaveBeenCalledWith('auth-code', 'https://as.example.com');
+  });
+
+  it('logs the exchange stage and wrapped network code without the cause payload', async () => {
+    const log = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      const cause = Object.assign(new Error('private-token'), {
+        name: 'ClientDestroyedError',
+        code: 'UND_ERR_DESTROYED',
+      });
+      originalFinishAuth.mockRejectedValueOnce(new TypeError('fetch failed', { cause }));
+      const res = createResponse();
+      await handleOAuthCallback(
+        createRequest({ code: 'auth-code', state: 'state-123', iss: 'https://as.example.com' }),
+        res as never,
+      );
+      expect(res.statusCode).toBe(500);
+      expect(log).toHaveBeenCalledWith(
+        'Failed to complete OAuth flow for server',
+        expect.objectContaining({
+          stage: 'token_exchange',
+          cause: { name: 'ClientDestroyedError', code: 'UND_ERR_DESTROYED' },
+        }),
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-token');
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('rejects a mismatched iss without redeeming the code', async () => {

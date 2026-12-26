@@ -190,6 +190,7 @@ export {
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   type Client,
+  type OAuthClientProvider,
   SSEClientTransport,
   StreamableHTTPClientTransport,
   StreamableHTTPClientTransportOptions,
@@ -2580,9 +2581,10 @@ export function createRequestContextAwareFetch(
   return wrappedFetch;
 }
 
-const attachFetchDisposal = <T extends { close?: () => Promise<void> }>(
+const attachFetchDisposal = <T extends StreamableHTTPClientTransport | SSEClientTransport>(
   transport: T,
   fetchWithDispose: { dispose?: () => Promise<void> },
+  createExchangeTransport?: () => Promise<T>,
 ): T => {
   if (typeof transport.close !== 'function' || typeof fetchWithDispose.dispose !== 'function') {
     return transport;
@@ -2590,6 +2592,20 @@ const attachFetchDisposal = <T extends { close?: () => Promise<void> }>(
   const close = transport.close.bind(transport);
   const dispose = fetchWithDispose.dispose.bind(fetchWithDispose);
   let closing: Promise<void> | undefined;
+  // SDK negotiation closes the transport on an OAuth challenge. Keep the
+  // provider's PKCE/discovery state, but never redeem through a disposed agent.
+  if (createExchangeTransport && typeof transport.finishAuth === 'function') {
+    const finish = transport.finishAuth.bind(transport);
+    transport.finishAuth = async (code: string | URLSearchParams, iss?: string) => {
+      const exchange = closing ? await createExchangeTransport() : undefined;
+      try {
+        const redeem = exchange ? exchange.finishAuth.bind(exchange) : finish;
+        return await (typeof code === 'string' ? redeem(code, iss) : redeem(code));
+      } finally {
+        await exchange?.close();
+      }
+    };
+  }
   transport.close = () => (closing ??= Promise.resolve().then(() => close()).finally(() => dispose()));
   return transport;
 };
@@ -2625,7 +2641,7 @@ export const createTransportFromConfig = async (
   name: string,
   conf: ServerConfig,
   principalUsername?: string,
-  authorizationProvider?: MCPHubOAuthProvider,
+  authorizationProvider?: OAuthClientProvider,
   credential?: RequestScopedCredential,
   canStartStdio?: () => boolean,
 ): Promise<any> => {
@@ -2713,6 +2729,9 @@ export const createTransportFromConfig = async (
     transport = attachFetchDisposal(
       new StreamableHTTPClientTransport(new URL(conf.url || ''), options),
       requestAwareFetch,
+      authProvider
+        ? () => createTransportFromConfig(name, conf, principalUsername, authProvider)
+        : undefined,
     );
   } else if (conf.url) {
     // SSE transport
@@ -2762,7 +2781,13 @@ export const createTransportFromConfig = async (
     options.fetch =
       personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
 
-    transport = attachFetchDisposal(new SSEClientTransport(new URL(conf.url), options), requestAwareFetch);
+    transport = attachFetchDisposal(
+      new SSEClientTransport(new URL(conf.url), options),
+      requestAwareFetch,
+      authProvider
+        ? () => createTransportFromConfig(name, conf, principalUsername, authProvider)
+        : undefined,
+    );
   } else if (conf.command) {
     if (conf.requiresStdioOwnerGrant === true && !hasStdioOwnerPermission(ownerUser)) {
       throw new Error(
