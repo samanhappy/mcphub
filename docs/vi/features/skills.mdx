@@ -9,7 +9,13 @@ Quản trị viên và người dùng được ủy quyền có thể xuất b�
 
 Chuyển tiếp Skills được bật mặc định cho các máy chủ Streamable HTTP, kể cả máy chủ hiện có. Để tắt, hãy tắt **Vận hành & Nâng cao → Chuyển tiếp Skills từ máy chủ** hoặc đặt `proxySkills` thành `false` trong JSON của máy chủ. Hãy dùng thương lượng giao thức tự động và kết nối dùng chung, không dùng thông tin xác thực cá nhân, cô lập theo phiên hay header request được chuyển tiếp.
 
-Kết nối tới `/mcp/<server-name>` bằng client hiện đại khai báo `io.modelcontextprotocol/skills`. Upstream phải công bố Skills và Resources. Route của máy chủ chuyển tiếp `skills/list` và `skills/get` trực tiếp, không nhập bản sao. Route này chỉ cung cấp `resources/directory/read` khi upstream khai báo `directoryRead: true`. Các route nhóm, toàn cục và smart giữ nguyên quy tắc xuất bản hiện có.
+Kết nối tới `/mcp/<server-name>` bằng client hiện đại khai báo `io.modelcontextprotocol/skills`. Upstream phải công bố Skills và Resources. Route của máy chủ chuyển tiếp `skills/list` và `skills/get` trực tiếp, không nhập bản sao. Route này chỉ cung cấp `resources/directory/read` khi upstream khai báo `directoryRead: true`. Các route toàn cục và smart giữ nguyên quy tắc xuất bản hiện có.
+
+Route nhóm `/mcp/<group>` liệt kê Skills trực tiếp của tất cả máy chủ thành viên cùng với các Skill được xuất bản cho nhóm. Mỗi máy chủ thành viên phải đáp ứng cùng các yêu cầu trên. Chế độ phân phối Skills của nhóm phải là `native` hoặc `both`. Các công cụ tương thích không cung cấp Skills từ upstream.
+
+- Nếu nhóm chỉ chọn một số tài nguyên của máy chủ, chỉ những Skill có URI `SKILL.md` được chọn mới hiển thị. Chọn `SKILL.md` sẽ bao gồm các tệp khác trong manifest của nó.
+- URI của Skill được giữ nguyên. Nếu nhiều máy chủ thành viên công bố cùng một URI Skill, máy chủ khả dụng đầu tiên theo thứ tự trong nhóm sẽ cung cấp Skill đó.
+- Máy chủ ngoại tuyến hoặc không trả về danh mục trong vòng 10 giây sẽ bị bỏ qua. Skills của các máy chủ khác vẫn khả dụng. Máy chủ theo yêu cầu đang nhàn rỗi không được khởi động để liệt kê Skills.
 
 Việc đọc tệp dùng kết nối máy chủ đã được ủy quyền. MCPHub tìm kiếm tối đa 32 trang của danh mục Skills trực tiếp và kiểm tra độ dài byte cùng digest SHA-256 của các tệp trong manifest tĩnh. Skills động không có đảm bảo về digest. Tệp điểm vào của chúng đọc được, còn các tệp hỗ trợ phải truy cập được thông qua cơ chế truy cập tài nguyên thông thường.
 
