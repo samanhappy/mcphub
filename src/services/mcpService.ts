@@ -245,7 +245,10 @@ import { OpenAPIClient } from '../clients/openapi.js';
 import { GraphQLClient } from '../clients/graphql.js';
 import {
   evaluateRouteServer,
+  extractRouteHeaderValue,
   isRouteServerInfo,
+  projectPrimaryToolsForRoute,
+  ROUTE_HEADER_NAME,
 } from './routeServerService.js';
 import { authorizationService } from './authorizationService.js';
 import { RequestContextService } from './requestContextService.js';
@@ -642,7 +645,12 @@ export const initUpstreamServers = async (): Promise<void> => {
   await registerAllTools(true);
 
   // Initialize smart routing service with references to mcpService functions
-  initSmartRoutingService(getVisibleServerInfos, filterToolsByConfig, filterToolsByGroup);
+  initSmartRoutingService(
+    getVisibleServerInfos,
+    filterToolsByConfig,
+    filterToolsByGroup,
+    resolveRoutesForRequest,
+  );
 };
 
 type McpServerDescriptor = {
@@ -1016,6 +1024,11 @@ const resolveRouteOwnerPrincipal = async (
   return { username: owner, isAdmin: false, userGroups: [] };
 };
 
+const canRouteOwnerUse = async (routeInfo: ServerInfo, member: ServerInfo): Promise<boolean> => {
+  const ownerPrincipal = await resolveRouteOwnerPrincipal(routeInfo.owner);
+  return !ownerPrincipal || authorizationService.can('server.discover', member, ownerPrincipal);
+};
+
 const evaluateRouteServerForOwner = async (
   routeInfo: ServerInfo,
   inventory: ServerInfo[],
@@ -1033,12 +1046,88 @@ const evaluateRouteServerForOwner = async (
   });
 };
 
+// The tools last handed to the search index for each shared route entry.
+const indexedRouteTools = new WeakMap<ServerInfo, Tool[]>();
+
+/** Evaluate a shared route entry and keep its search index in step with its tools. */
+const evaluateSharedRoute = async (routeInfo: ServerInfo): Promise<void> => {
+  const { status, primary } = await evaluateRouteServerForOwner(routeInfo, serverInfos);
+  // Like any disconnected server, a route keeps its rows through an outage.
+  if (status !== 'ok') return;
+  // A primary that has connected but not listed its tools yet is not an empty one.
+  const primaryInfo = getServerByName(primary ?? '');
+  if (
+    routeInfo.tools.length === 0 &&
+    !(primaryInfo && getServerCacheVersions(primaryInfo).tools > 0)
+  ) {
+    return;
+  }
+  if (isDeepStrictEqual(indexedRouteTools.get(routeInfo), routeInfo.tools)) return;
+  indexedRouteTools.set(routeInfo, routeInfo.tools);
+  trackToolEmbeddingSync(
+    routeInfo,
+    syncToolsAsVectorEmbeddings(routeInfo.name, routeInfo.tools, {
+      knownRuntimeToolNames: routeInfo.tools.map((tool) => tool.name),
+    }),
+    '[EMBED_SYNC_ERROR] Failed to sync route tool embeddings',
+  );
+};
+
 const revalidateAllRouteServers = async (): Promise<void> => {
   for (const info of serverInfos) {
     if (isRouteServerInfo(info) && info.enabled !== false) {
-      await evaluateRouteServerForOwner(info, serverInfos);
+      await evaluateSharedRoute(info);
     }
   }
+};
+
+/**
+ * Routes as the current request sees them, for Smart Routing. A route is left out
+ * when the caller cannot see its primary, whose tools it would otherwise reveal.
+ */
+const resolveRoutesForRequest = async (infos: ServerInfo[]): Promise<ServerInfo[]> => {
+  const resolved = await Promise.all(
+    infos.map(async (info) => {
+      if (!isRouteServerInfo(info) || info.enabled === false) return info;
+      if (!getVisibleServerByName(info.config?.route?.primary ?? '')) return undefined;
+      const copy = { ...info };
+      await evaluateRouteServerForOwner(copy, getRequestServers(serverInfos));
+      return copy;
+    }),
+  );
+  return resolved.filter((info): info is ServerInfo => info !== undefined);
+};
+
+/**
+ * A route as `viewer` sees it in the dashboard. Personal servers only connect per
+ * user, so a route over them is as healthy as the viewer's own connections.
+ */
+const presentRouteForViewer = async (
+  routeInfo: ServerInfo,
+  viewer: RequestPrincipal | null,
+  loadOwn: (info: ServerInfo) => Promise<ServerInfo>,
+): Promise<ServerInfo> => {
+  const route = routeInfo.config?.route;
+  if (!route || !viewer?.username || routeInfo.enabled === false) return routeInfo;
+  const targets = new Set([route.primary, ...Object.values(route.members)]);
+  const personal = serverInfos.filter(
+    (info) =>
+      targets.has(info.name) &&
+      hasPersonalAuthentication(info.config) &&
+      authorizationService.can('server.discover', info, viewer),
+  );
+  if (!personal.length) return routeInfo;
+  const own = new Map(
+    await Promise.all(
+      personal.map(async (info) => [info.name, await loadOwn(info)] as const),
+    ),
+  );
+  const copy = { ...routeInfo };
+  await evaluateRouteServerForOwner(
+    copy,
+    serverInfos.map((info) => own.get(info.name) ?? info),
+  );
+  return copy;
 };
 
 export const recheckRouteServer = async (
@@ -1067,19 +1156,24 @@ export const recheckRouteServer = async (
   if (routeInfo.config?.route?.primary) {
     memberNames.add(routeInfo.config.route.primary);
   }
+  // The caller's own view of members that connect with personal credentials.
+  const own = new Map<string, ServerInfo>();
   await Promise.allSettled(
     [...memberNames].map(async (memberName) => {
-      const member = serverInfos.find((info) => info.name === memberName);
-      if (
-        !member ||
-        member.enabled === false ||
-        member.status !== 'connected' ||
-        !member.client ||
-        !isMemberPermitted(member)
-      ) {
-        return;
-      }
+      const shared = serverInfos.find((info) => info.name === memberName);
+      if (!shared || shared.enabled === false || !isMemberPermitted(shared)) return;
+      const isPersonal = hasPersonalAuthentication(shared.config);
+      let release: (() => void) | undefined;
       try {
+        let member = shared;
+        if (isPersonal) {
+          if (!principal?.username) return;
+          const lease = await principalRuntimes.acquire(memberName, principal);
+          release = lease.release;
+          member = lease.info;
+          own.set(memberName, member);
+        }
+        if (member.status !== 'connected' || !member.client) return;
         const result = await member.client.listTools({}, member.options || {});
         if (Array.isArray(result?.tools)) {
           const normalizedTools = result.tools.map((tool) =>
@@ -1089,6 +1183,8 @@ export const recheckRouteServer = async (
           // must also reach the snapshot and search index now.
           if (isDeepStrictEqual(member.tools, normalizedTools)) {
             member.tools = preserveListFreshness(result.tools, normalizedTools);
+          } else if (isPersonal) {
+            updatePersonalToolsCache(member, result.tools, normalizedTools);
           } else {
             updateServerToolsCache(member, result.tools, { normalizedTools });
           }
@@ -1102,13 +1198,20 @@ export const recheckRouteServer = async (
         logger.warn(`Failed to refresh tools for route member '${memberName}'`, {
           error: summarizeErrorForLogging(error),
         });
+      } finally {
+        release?.();
       }
     }),
   );
 
   // Shared state follows the owner only; the requester's view stays in a copy.
-  await evaluateRouteServerForOwner(routeInfo, serverInfos);
-  const status = evaluateRouteServer({ ...routeInfo }, serverInfos, new Date(), isMemberPermitted);
+  await evaluateSharedRoute(routeInfo);
+  const status = evaluateRouteServer(
+    { ...routeInfo },
+    serverInfos.map((info) => own.get(info.name) ?? info),
+    new Date(),
+    isMemberPermitted,
+  );
   broadcastListChanged('tool', (server) => server.sendToolListChanged());
   return status;
 };
@@ -1396,6 +1499,9 @@ export const syncToolsAsVectorEmbeddings = (
  * - otherwise (the reindex endpoint, which passes the union of every binding's
  *   tools): the list is complete, so rows of tools outside it are pruned.
  *
+ * A route over this server has no tools outside a user's request either, so its
+ * rows are written here too, from the same list.
+ *
  * Resolves to the number of tools handed to the vector store.
  */
 export const syncCredentialServerToolEmbeddings = async (
@@ -1418,6 +1524,16 @@ export const syncCredentialServerToolEmbeddings = async (
     ...options,
     knownRuntimeToolNames: batchRuntimeNames,
   });
+  for (const route of serverInfos) {
+    if (route.enabled === false || route.config?.route?.primary !== serverName) continue;
+    const primary = getServerByName(serverName);
+    if (!primary || !(await canRouteOwnerUse(route, primary))) continue;
+    await syncCredentialServerToolEmbeddings(
+      route.name,
+      projectPrimaryToolsForRoute(route.name, { name: serverName, tools }),
+      options?.partial ? { partial: true } : undefined,
+    );
+  }
   return enabledTools.length;
 };
 
@@ -1837,6 +1953,21 @@ export const updateServerToolsCache = (
       knownRuntimeToolNames: serverInfo.tools.map((tool) => tool.name),
     }),
     '[EMBED_SYNC_ERROR] Failed to sync tool embeddings',
+  );
+};
+
+// One user's view of a personal server: never shared, and never the whole index.
+const updatePersonalToolsCache = (
+  serverInfo: ServerInfo,
+  tools: McpTool[],
+  normalizedTools: Tool[],
+): void => {
+  recordCapabilitySnapshot(serverInfo, tools);
+  serverInfo.tools = preserveListFreshness(tools, normalizedTools);
+  trackToolEmbeddingSync(
+    serverInfo,
+    syncCredentialServerToolEmbeddings(serverInfo.name, serverInfo.tools, { partial: true }),
+    '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
   );
 };
 
@@ -4275,55 +4406,70 @@ export const getServersInfo = async (
   const scopedInfos = serverNames
     ? filterServerInfos.filter((info) => serverNames.has(info.name))
     : filterServerInfos;
-  const presentedInfos = await Promise.all(
-    scopedInfos.map(async (info) => {
-      if (
-        !hasPersonalAuthentication(info.config) ||
-        info.enabled === false ||
-        !principal?.username ||
-        principal.credentialEligible === false
-      )
-        return info;
-      let ownOAuth: ServerInfo['oauth'];
+  const presentInfo = async (info: ServerInfo): Promise<ServerInfo> => {
+    if (
+      !hasPersonalAuthentication(info.config) ||
+      info.enabled === false ||
+      !principal?.username ||
+      principal.credentialEligible === false
+    )
+      return info;
+    let ownOAuth: ServerInfo['oauth'];
+    try {
+      const personal = hasPersonalOAuth(info.config)
+        ? await PersonalOAuthContext.load(
+            info.name,
+            principal.username,
+            (await getServerDao().findById(info.name))!,
+          )
+        : undefined;
+      ownOAuth = personal
+        ? {
+            identityMode: 'personal' as const,
+            connected: hasUsablePersonalOAuthGrant(personal),
+            authorizationUrl: personal.authorizationUrl,
+          }
+        : undefined;
+      const lease = await principalRuntimes.acquire(
+        info.name,
+        principal,
+        options?.preferIdleCatalog ? 'dashboard' : 'tools',
+      );
       try {
-        const personal = hasPersonalOAuth(info.config)
-          ? await PersonalOAuthContext.load(
-              info.name,
-              principal.username,
-              (await getServerDao().findById(info.name))!,
-            )
-          : undefined;
-        ownOAuth = personal
-          ? {
-              identityMode: 'personal' as const,
-              connected: hasUsablePersonalOAuthGrant(personal),
-              authorizationUrl: personal.authorizationUrl,
-            }
-          : undefined;
-        const lease = await principalRuntimes.acquire(
-          info.name,
-          principal,
-          options?.preferIdleCatalog ? 'dashboard' : 'tools',
-        );
-        try {
-          return { ...lease.info, config: info.config, ...(ownOAuth ? { oauth: ownOAuth } : {}) };
-        } finally {
-          lease.release();
-        }
-      } catch (error) {
-        return {
-          ...info,
-          ...(ownOAuth ? { status: 'oauth_required' as const, oauth: ownOAuth } : {}),
-          error:
-            error instanceof CredentialBindingError || error instanceof UpstreamRequestError
-              ? error.message
-              : 'Unable to prepare upstream server',
-        };
+        return { ...lease.info, config: info.config, ...(ownOAuth ? { oauth: ownOAuth } : {}) };
+      } finally {
+        lease.release();
       }
-    }),
-  );
+    } catch (error) {
+      return {
+        ...info,
+        ...(ownOAuth ? { status: 'oauth_required' as const, oauth: ownOAuth } : {}),
+        error:
+          error instanceof CredentialBindingError || error instanceof UpstreamRequestError
+            ? error.message
+            : 'Unable to prepare upstream server',
+      };
+    }
+  };
+  // A route's members may be on another page, or shared by several routes.
+  const presentations = new Map<string, Promise<ServerInfo>>();
+  const presentOnce = (info: ServerInfo): Promise<ServerInfo> => {
+    let presented = presentations.get(info.name);
+    if (!presented) {
+      presented = presentInfo(info);
+      presentations.set(info.name, presented);
+    }
+    return presented;
+  };
 
   await revalidateAllRouteServers();
+  const presentedInfos = await Promise.all(
+    scopedInfos.map((info) =>
+      isRouteServerInfo(info)
+        ? presentRouteForViewer(info, principal, presentOnce)
+        : presentOnce(info),
+    ),
+  );
   const infos = presentedInfos
     .filter((info) => requestedServerNames.has(info.name)) // Only include requested servers
     .map(
@@ -5563,6 +5709,7 @@ const { handleListToolsRequestImpl, handleCallToolRequestImpl, resolvePinnedSmar
       handleOriginalToolCallRequest(request, extra, extra?.policyGroupId),
     refreshRouteServer: (routeInfo: ServerInfo) =>
       evaluateRouteServerForOwner(routeInfo, getRequestServers(serverInfos)),
+    canRouteOwnerUse,
   });
 
 const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromptHandlers({
@@ -5949,6 +6096,43 @@ export const getServerToolsForPrincipal = async (
 };
 
 type McpHandler = (request: any, extra: any) => Promise<any>;
+
+const getRouteMemberForCall = (info: ServerInfo, extra: any): string | undefined => {
+  const route = info.config?.route;
+  const routeKey =
+    extractRouteHeaderValue(
+      extra?.headers?.[ROUTE_HEADER_NAME] ??
+        extra?.headers?.['X-MCP-Route'] ??
+        RequestContextService.getInstance().getHeader(ROUTE_HEADER_NAME),
+    ) ?? route?.defaultRoute;
+  return routeKey ? route?.members[routeKey] : undefined;
+};
+
+/** Add each route's primary and, for a call, the member its caller selected. */
+const withRouteTargets = (
+  infos: ServerInfo[],
+  call: { extra: any } | undefined,
+  allMembers = false,
+): ServerInfo[] => {
+  if (!infos.some(isRouteServerInfo)) return infos;
+  const expanded = new Map(infos.map((info) => [info.name, info]));
+  const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
+  for (const info of infos) {
+    const route = isRouteServerInfo(info) ? info.config?.route : undefined;
+    if (!route) continue;
+    const names = [
+      route.primary,
+      ...(allMembers ? Object.values(route.members) : []),
+      ...(call ? [getRouteMemberForCall(info, call.extra)] : []),
+    ];
+    for (const name of names) {
+      const member = name ? visibleByName.get(name) : undefined;
+      if (member && !expanded.has(member.name)) expanded.set(member.name, member);
+    }
+  }
+  return [...expanded.values()];
+};
+
 const withModernLists =
   (
     handler: McpHandler,
@@ -5995,6 +6179,13 @@ const withModernLists =
         .filter(({ prefix }) => requestedName.startsWith(prefix))
         .sort((a, b) => b.prefix.length - a.prefix.length);
       if (targets.length) selected = [targets[0].info];
+    }
+    if (fields[0] === 'tools') {
+      // A route serves its primary's tools and calls a member; neither is in its scope.
+      selected = withRouteTargets(
+        selected,
+        typeof requestedName === 'string' ? { extra } : undefined,
+      );
     }
     const scoped = createRequestServerProjection(serverInfos);
     const requestClients: Client[] = [];
@@ -6135,37 +6326,11 @@ const withPrincipalServers =
     // A call to a known target must not spawn or keep unrelated personal children alive.
     const selected =
       target && (operation === 'tool' || operation === 'prompt') ? [target] : candidates;
-    const expandedSelected = [...selected];
-    const selectedNames = new Set(expandedSelected.map((info) => info.name));
-    const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
-    for (const info of selected) {
-      if (!isRouteServerInfo(info) || !info.config?.route) continue;
-      const route = info.config.route;
-      const memberNames = new Set<string>();
-      if (route.primary) memberNames.add(route.primary);
-      if (operation === 'tool') {
-        const rawHeader =
-          extra?.headers?.['x-mcp-route'] ??
-          extra?.headers?.['X-MCP-Route'] ??
-          RequestContextService.getInstance().getHeader('x-mcp-route');
-        const routeKey =
-          (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader)?.trim() || route.defaultRoute;
-        const matchedServer = routeKey ? route.members[routeKey] : undefined;
-        if (matchedServer) memberNames.add(matchedServer);
-      } else {
-        for (const memberName of Object.values(route.members)) {
-          memberNames.add(memberName);
-        }
-      }
-      for (const memberName of memberNames) {
-        if (selectedNames.has(memberName)) continue;
-        const memberInfo = visibleByName.get(memberName);
-        if (memberInfo) {
-          selectedNames.add(memberName);
-          expandedSelected.push(memberInfo);
-        }
-      }
-    }
+    const expandedSelected = withRouteTargets(
+      selected,
+      operation === 'tool' ? { extra } : undefined,
+      operation !== 'tool',
+    );
     const templated = expandedSelected.filter((info) => requiresRequestCredentials(info.config));
     if (!templated.length) return handler(request, extra);
     const user = UserContextService.getInstance().getCurrentUser() as RequestPrincipal | null;

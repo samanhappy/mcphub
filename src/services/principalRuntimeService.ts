@@ -323,6 +323,7 @@ export class PrincipalRuntimeService {
             resources,
             createTime,
             version,
+            serverInfoName,
             packageVersion,
             capabilityCache,
           } = info;
@@ -340,6 +341,7 @@ export class PrincipalRuntimeService {
               resources,
               createTime,
               version,
+              serverInfoName,
               packageVersion,
               capabilityCache,
             },

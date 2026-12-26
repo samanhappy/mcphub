@@ -79,6 +79,7 @@ import {
 import { CodeSandboxError } from './codeMode/types.js';
 import {
   describeUnavailableRoute,
+  extractRouteHeaderValue,
   isRouteServerInfo,
   resolveRouteCallTarget,
   ROUTE_HEADER_NAME,
@@ -137,6 +138,7 @@ interface ToolRoutingDependencies {
   ): Promise<{ tools: Tool[]; annotateTool?: StagedToolAnnotator }>;
   dispatchCodeModeToolCall(request: any, extra: any): Promise<any>;
   refreshRouteServer?: (routeInfo: ServerInfo) => Promise<unknown> | unknown;
+  canRouteOwnerUse?: (routeInfo: ServerInfo, member: ServerInfo) => Promise<boolean>;
 }
 
 const summarizeToolRequestForLogging = (params: any): Record<string, unknown> => ({
@@ -256,6 +258,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     withStagingTools,
     dispatchCodeModeToolCall,
     refreshRouteServer,
+    canRouteOwnerUse,
   } = dependencies;
 
   // Get server by tool name
@@ -821,6 +824,52 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       return failed && describeUnavailableRoute(failed, getVisibleServerByName);
     };
 
+    const getRequestedRouteKey = (routeInfo: ServerInfo): string | undefined =>
+      extractRouteHeaderValue(
+        extra?.headers?.[ROUTE_HEADER_NAME] ??
+          extra?.headers?.['X-MCP-Route'] ??
+          requestContextService.getHeader(ROUTE_HEADER_NAME),
+      ) ?? routeInfo.config?.route?.defaultRoute;
+
+    // The route this call went through; its member is not in a group or direct scope by itself.
+    let calledRoute: { name: string; tool: Tool } | undefined;
+
+    // Whether a pending call may still reach `memberName` through the route. This checks access
+    // only: a personal member is connected in the original request, not in the reply's.
+    const canStillUseRoute = async (
+      routeInfo: ServerInfo,
+      routeTool: Tool,
+      memberName: string,
+      groupConfig?: IGroupServerConfig,
+    ): Promise<boolean> => {
+      const route = routeInfo.config?.route;
+      const key = getRequestedRouteKey(routeInfo);
+      if (!route || !key || route.members[key] !== memberName) return false;
+      for (const name of new Set([route.primary, memberName])) {
+        const info = getVisibleServerByName(name);
+        if (!info || info.enabled === false) return false;
+        if (!(await canRouteOwnerUse?.(routeInfo, info))) return false;
+      }
+      const visible = await filterToolsByGroup(
+        getGroupLookupName(group),
+        routeInfo.name,
+        await filterToolsByConfig(routeInfo.name, [routeTool]),
+        groupConfig,
+      );
+      if (!visible.length) return false;
+      const rawToolName = normalizeToolNameForServer(routeInfo.name, routeTool.name);
+      const policy = await getToolPolicy(group, extra?.policyGroupId);
+      const decision = policy.authorizeAsync
+        ? await policy.authorizeAsync(routeInfo.name, rawToolName, false, 'tool.invoke')
+        : policy.authorize(routeInfo.name, rawToolName);
+      assertHostedToolAllowed(
+        requestContextService.getHostedAuthContext(),
+        routeInfo.name,
+        rawToolName,
+      );
+      return decision.decision !== 'deny';
+    };
+
     // Apply the route's own tool config and policy, then pick the member named by X-MCP-Route.
     const selectRouteMember = async (routeInfo: ServerInfo, routeTool: Tool) => {
       await refreshRouteServer?.(routeInfo);
@@ -865,9 +914,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       const resolve = () => {
         const target = resolveRouteCallTarget(
           routeInfo,
-          extra?.headers?.[ROUTE_HEADER_NAME] ??
-            extra?.headers?.['X-MCP-Route'] ??
-            requestContextService.getHeader(ROUTE_HEADER_NAME),
+          getRequestedRouteKey(routeInfo),
           getVisibleServerByName,
         );
         if (!target.ok) return { rejected: reject(target.message) };
@@ -884,6 +931,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
       const selected = resolve();
       if (selected.rejected) return selected;
+      calledRoute = { name: routeInfo.name, tool: routeTool };
       logger.log('Routing tool call via X-MCP-Route', {
         routeServer: routeInfo.name,
         routeSynonym: selected.synonym,
@@ -932,14 +980,21 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           const lookup = getGroupLookupName(group);
           const { filteredServerInfos, serverConfigsByName } =
             await getFilteredServerInfosForGroup(lookup);
-          if (!filteredServerInfos.some((info) => info.name === serverName)) return false;
+          const scopedName = calledRoute?.name ?? serverName;
+          const scopedInfo = filteredServerInfos.find((info) => info.name === scopedName);
+          if (!scopedInfo) return false;
+          const scopedConfig = serverConfigsByName.get(scopedName);
+          if (
+            calledRoute &&
+            !(await canStillUseRoute(scopedInfo, calledRoute.tool, serverName, scopedConfig))
+          ) {
+            return false;
+          }
           const enabled = await filterToolsByConfig(serverName, [target]);
-          const visible = await filterToolsByGroup(
-            lookup,
-            serverName,
-            enabled,
-            serverConfigsByName.get(serverName),
-          );
+          // A group lists the route, not its members, so its tool filter was applied above.
+          const visible = calledRoute
+            ? enabled
+            : await filterToolsByGroup(lookup, serverName, enabled, scopedConfig);
           if (!visible.length) return false;
           const current = await getToolPolicy(group, extra?.policyGroupId);
           const check = current.authorizeAsync
