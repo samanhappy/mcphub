@@ -496,6 +496,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             accessTokenHash: token.accessTokenHash,
             refreshToken: token.refreshToken,
             refreshTokenHash: token.refreshTokenHash,
+            rotatedRefreshTokenHash: token.rotatedRefreshTokenHash,
             accessTokenExpiresAt: new Date(token.accessTokenExpiresAt),
             refreshTokenExpiresAt: token.refreshTokenExpiresAt
               ? new Date(token.refreshTokenExpiresAt)

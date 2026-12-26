@@ -33,7 +33,7 @@ Theo mặc định, MCPHub giữ client secret và token do OAuth server tích h
 
 Để chỉ lưu hash SHA-256 ngay bây giờ, trên các replica hoặc một instance đơn lẻ:
 
-1. Với PostgreSQL, chuẩn bị schema bằng `pnpm db:setup`, hoặc áp dụng `docs/migrations/0022-oauth-credential-hash.sql` nếu bạn tự quản lý schema. Một instance đơn lẻ có bật đồng bộ schema sẽ thực hiện bước này khi khởi động.
+1. Với PostgreSQL, chuẩn bị schema bằng `pnpm db:setup`, hoặc áp dụng `docs/migrations/0022-oauth-credential-hash.sql` và `docs/migrations/0024-oauth-token-replay-revocation.sql` nếu bạn tự quản lý schema. Một instance đơn lẻ có bật đồng bộ schema sẽ thực hiện bước này khi khởi động.
 2. Nâng cấp mọi instance và xác nhận không còn instance nào chạy v1.4.2 trở về trước.
 3. Sao lưu `mcp_settings.json` hoặc cơ sở dữ liệu, sau đó đặt `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` trên mọi instance và khởi động lại. Các client và token hiện có vẫn hoạt động.
 

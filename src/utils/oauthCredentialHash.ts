@@ -58,15 +58,18 @@ export const oauthAccessTokenMatches = (
 
 /**
  * Constant-time match of a presented refresh token against a stored token.
- * Supports both hashed tokens and legacy unmigrated plaintext tokens.
+ * Supports active hashed tokens, rotated-out hashed tokens, and legacy unmigrated plaintext tokens.
  */
 export const oauthRefreshTokenMatches = (
-  token: Pick<IOAuthToken, 'refreshToken' | 'refreshTokenHash'>,
+  token: Pick<IOAuthToken, 'refreshToken' | 'refreshTokenHash' | 'rotatedRefreshTokenHash'>,
   presented: string,
 ): boolean => {
   if (!presented) return false;
   if (token.refreshTokenHash) {
     return safeCompare(token.refreshTokenHash, hashOAuthCredential(presented));
+  }
+  if (token.rotatedRefreshTokenHash) {
+    return safeCompare(token.rotatedRefreshTokenHash, hashOAuthCredential(presented));
   }
   return Boolean(token.refreshToken && safeCompare(token.refreshToken, presented));
 };

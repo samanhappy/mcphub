@@ -33,7 +33,7 @@ By default, MCPHub keeps the client secrets and tokens issued by the built-in OA
 
 To store only SHA-256 hashes now, on replicas or a single instance:
 
-1. For PostgreSQL, prepare the schema with `pnpm db:setup`, or apply `docs/migrations/0022-oauth-credential-hash.sql` if you manage the schema yourself. A single instance with schema synchronization enabled does this at startup.
+1. For PostgreSQL, prepare the schema with `pnpm db:setup`, or apply `docs/migrations/0022-oauth-credential-hash.sql` and `docs/migrations/0024-oauth-token-replay-revocation.sql` if you manage the schema yourself. A single instance with schema synchronization enabled does this at startup.
 2. Upgrade every instance and confirm that none runs v1.4.2 or earlier.
 3. Back up `mcp_settings.json` or the database, then set `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` on every instance and restart. Existing clients and tokens keep working.
 

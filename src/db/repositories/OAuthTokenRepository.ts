@@ -67,14 +67,16 @@ export class OAuthTokenRepository {
   }
 
   /**
-   * Find OAuth token by refresh token (looked up by SHA-256 hash, with legacy plaintext fallback)
+   * Find OAuth token by refresh token (active hash, rotated hash, or legacy plaintext fallback)
    */
   async findByRefreshToken(refreshToken: string): Promise<OAuthToken | null> {
+    const hash = hashOAuthCredential(refreshToken);
     return this.withRetry(
       () =>
         this.repository.findOne({
           where: [
-            { refreshTokenHash: hashOAuthCredential(refreshToken) },
+            { refreshTokenHash: hash },
+            { rotatedRefreshTokenHash: hash },
             { refreshToken, refreshTokenHash: IsNull() },
           ],
         }),
@@ -254,10 +256,16 @@ export class OAuthTokenRepository {
     return this.withRetry(async () => {
       const refreshTokenHash = hashOAuthCredential(refreshToken);
       // TypeORM's Postgres driver returns `[rows, rowCount]` for UPDATE ... RETURNING.
+      // Moving the digest into `rotated_refresh_token_hash` and clearing `refresh_token`
+      // and `refresh_token_hash` ensures older readers (mixed-version rollout or rollback)
+      // cannot redeem a rotated refresh token.
       const rawResult = (await this.repository.manager.query(
         `
         UPDATE "oauth_tokens"
         SET "rotated_at" = $1,
+            "rotated_refresh_token_hash" = COALESCE("refresh_token_hash", $3),
+            "refresh_token" = NULL,
+            "refresh_token_hash" = NULL,
             "family_id" = COALESCE("family_id", $2)
         WHERE (
           "refresh_token_hash" = $3

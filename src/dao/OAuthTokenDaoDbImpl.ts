@@ -51,6 +51,7 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
       accessTokenExpiresAt: entity.accessTokenExpiresAt,
       refreshToken: entity.refreshToken,
       refreshTokenHash: entity.refreshTokenHash,
+      rotatedRefreshTokenHash: entity.rotatedRefreshTokenHash,
       refreshTokenExpiresAt: entity.refreshTokenExpiresAt,
       scope: entity.scope,
       resource: entity.resource,
@@ -74,6 +75,7 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
       accessTokenExpiresAt: entity.accessTokenExpiresAt,
       refreshToken: entity.refreshToken,
       refreshTokenHash: entity.refreshTokenHash,
+      rotatedRefreshTokenHash: entity.rotatedRefreshTokenHash,
       refreshTokenExpiresAt: entity.refreshTokenExpiresAt,
       scope: entity.scope,
     });
@@ -146,6 +148,7 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
     accessTokenExpiresAt: Date;
     refreshToken?: string | null;
     refreshTokenHash?: string | null;
+    rotatedRefreshTokenHash?: string | null;
     refreshTokenExpiresAt?: Date;
     scope?: string;
     resource?: string;
@@ -162,6 +165,9 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
       accessTokenExpiresAt: token.accessTokenExpiresAt,
       ...(token.refreshToken ? { refreshToken: token.refreshToken } : {}),
       ...(token.refreshTokenHash ? { refreshTokenHash: token.refreshTokenHash } : {}),
+      ...(token.rotatedRefreshTokenHash
+        ? { rotatedRefreshTokenHash: token.rotatedRefreshTokenHash }
+        : {}),
       refreshTokenExpiresAt: token.refreshTokenExpiresAt,
       scope: token.scope,
       resource: token.resource,

@@ -508,6 +508,7 @@ export interface IOAuthToken {
   accessTokenExpiresAt: Date; // Access token expiration
   refreshToken?: string; // Plaintext refresh token (only on issuance/legacy unmigrated records)
   refreshTokenHash?: string; // SHA-256 hex digest of refreshToken stored at rest
+  rotatedRefreshTokenHash?: string; // SHA-256 hex digest of rotated-out refreshToken (invisible to legacy readers)
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID

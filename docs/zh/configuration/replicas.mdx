@@ -33,7 +33,7 @@ MCPHub 默认沿用 v1.4.2 及更早版本的明文格式，保存内置 OAuth �
 
 如需现在就只保存 SHA-256 哈希，多副本和单实例都按以下步骤操作：
 
-1. 使用 PostgreSQL 时，运行 `pnpm db:setup` 准备数据库结构；如果自行管理数据库结构，请执行 `docs/migrations/0022-oauth-credential-hash.sql`。启用了结构自动同步的单实例会在启动时完成这一步。
+1. 使用 PostgreSQL 时，运行 `pnpm db:setup` 准备数据库结构；如果自行管理数据库结构，请执行 `docs/migrations/0022-oauth-credential-hash.sql` 和 `docs/migrations/0024-oauth-token-replay-revocation.sql`。启用了结构自动同步的单实例会在启动时完成这一步。
 2. 升级所有实例，并确认没有实例仍在运行 v1.4.2 或更早版本。
 3. 备份 `mcp_settings.json` 或数据库，然后为每个实例设置 `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` 并重启。已有客户端和令牌可继续使用。
 

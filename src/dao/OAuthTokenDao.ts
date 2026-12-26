@@ -344,10 +344,14 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
       }
 
       const familyId = target.familyId ?? fallbackFamilyId;
+      const rotatedRefreshTokenHash =
+        resolveRefreshTokenHash(target) ?? hashOAuthCredential(refreshToken);
+      const { refreshToken: _rawRefresh, refreshTokenHash: _activeHash, ...restTarget } = target;
       tokens[index] = {
-        ...target,
+        ...restTarget,
         familyId,
         rotatedAt,
+        rotatedRefreshTokenHash,
       };
       await this.saveAll(tokens);
       return { consumed: true, familyId };
@@ -448,9 +452,9 @@ export class OAuthTokenDaoImpl extends JsonFileBaseDao implements OAuthTokenDao 
         if (token.accessTokenExpiresAt > now) {
           return true;
         }
-        // Or if refresh token exists and is still valid
+        // Or if refresh token (active or rotated for reuse detection) is still unexpired
         if (
-          (token.refreshTokenHash || token.refreshToken) &&
+          (token.refreshTokenHash || token.rotatedRefreshTokenHash || token.refreshToken) &&
           token.refreshTokenExpiresAt &&
           token.refreshTokenExpiresAt > now
         ) {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { rateLimit } from 'express-rate-limit';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -162,6 +163,7 @@ describe('OAuth replay and refresh-token reuse revocation (RFC 6749 §4.1.2, RFC
     );
     await initOAuthServer();
     app = express();
+    app.use(rateLimit({ windowMs: 60_000, limit: 1000 }));
     app.use(express.urlencoded({ extended: false }));
     app.use(express.json());
     app.get('/oauth/authorize', getAuthorize);
@@ -244,6 +246,13 @@ describe('OAuth replay and refresh-token reuse revocation (RFC 6749 §4.1.2, RFC
     const rotated = await refreshGrant(grant1.body.refresh_token);
     expect(rotated.status).toBe(200);
     expect(await getToken(rotated.body.access_token)).toBeDefined();
+
+    // Rotated row clears refreshToken / refreshTokenHash so older readers cannot redeem it
+    const rotatedRecord = await tokenDao.findByRefreshToken(grant1.body.refresh_token);
+    expect(rotatedRecord?.rotatedAt).toBeInstanceOf(Date);
+    expect(rotatedRecord?.refreshToken).toBeUndefined();
+    expect(rotatedRecord?.refreshTokenHash).toBeUndefined();
+    expect(rotatedRecord?.rotatedRefreshTokenHash).toMatch(/^[0-9a-f]{64}$/);
 
     // Replay within the 30s grace window fails cleanly without revoking grant1
     const withinGraceReplay = await refreshGrant(grant1.body.refresh_token);
