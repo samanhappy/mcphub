@@ -152,6 +152,7 @@ useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
 | --- | --- | --- |
 | `USE_DB` | chưa đặt | Buộc dùng Database Mode (`true`) hoặc chế độ tệp (`false`). |
 | `DB_URL` | chưa đặt | URL kết nối PostgreSQL. Bắt buộc cho Database Mode. |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | Khi là `true` và đồng bộ cài đặt cơ sở dữ liệu được bật, đối chiếu `systemConfig.network.allowedCidrs` đã khai báo khi khởi động. Xem [Danh sách CIDR upstream được phép khai báo](/vi/configuration/database-configuration#danh-sách-cidr-upstream-được-phép-khai-báo). |
 | `DB_POOL_SIZE` | `10` | Số kết nối tối đa **cho mỗi pool**. Áp dụng độc lập cho pool TypeORM và pool Better Auth, nên đây không phải giới hạn toàn tiến trình — xem lưu ý bên dưới. |
 | `DB_POOL_IDLE_TIMEOUT` | `30000` | Timeout kết nối pool ở trạng thái nhàn rỗi (ms). |
 | `DB_CONNECTION_TIMEOUT` | `60000` | Timeout kết nối pool và thời hạn (ms) cho mỗi lần thử khởi tạo kết nối lại hoàn chỉnh, bao gồm các truy vấn cơ sở dữ liệu của nó. |

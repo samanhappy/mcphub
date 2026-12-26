@@ -1329,3 +1329,89 @@ test('creates the singleton when CIDRs are declared on an empty database', async
   await syncSettingsToDatabase();
   expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
 });
+
+test.each([
+  ['a bare address', ['10.0.0.1']],
+  ['null', null],
+])('first boot fails closed on %s without persisting the allowlist', async (_, allowedCidrs) => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  const fakeIpExceptions = [{ serverId: 's', hostname: 'keep.example.com' }];
+  write({
+    mcpServers: { remote },
+    systemConfig: { network: { allowedCidrs, fakeIpExceptions } },
+  });
+  await expect(initializeDatabaseMode()).resolves.toBe(false);
+  expect(servers.size).toBe(0);
+  expect(transaction).not.toHaveBeenCalled();
+  expect(systemConfigs.get('default')?.network).toEqual({ fakeIpExceptions });
+});
+
+test('first boot writes the declared CIDRs through sync, or through the seed when not opted in', async () => {
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await expect(initializeDatabaseMode()).resolves.toBe(true);
+  expect(seedSystemConfig.mock.lastCall?.[0].network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
+
+  systemConfigs.clear();
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  await expect(initializeDatabaseMode()).resolves.toBe(true);
+  expect(seedSystemConfig.mock.lastCall?.[0].network).toEqual({});
+  expect(systemConfigs.get('default')?.network).toEqual({ allowedCidrs: ['10.0.0.2/32'] });
+});
+
+test('creates a missing system_config row with defaults when only CIDRs are declared', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')).toMatchObject({
+    id: 'default',
+    nameSeparator: '-',
+    routing: {},
+    network: { allowedCidrs: ['10.0.0.2/32'] },
+  });
+});
+
+test('logs the CIDR result and does not write an unchanged list', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  systemConfigs.set('default', { id: 'default', network: { allowedCidrs: ['10.0.0.1/32'] } });
+  const log = jest.spyOn(logger, 'log');
+  write({ systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] } } });
+  await syncSettingsToDatabase();
+  expect(log).toHaveBeenCalledWith(
+    'Settings sync: systemConfig.network.allowedCidrs replaced (1 ranges)',
+  );
+  failSystemConfigWrite = true;
+  await syncSettingsToDatabase();
+  expect(log).toHaveBeenCalledWith(
+    'Settings sync: systemConfig.network.allowedCidrs unchanged (1 ranges)',
+  );
+  log.mockRestore();
+});
+
+test('applies CIDRs and tool policies together after a legacy id rotation', async () => {
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS = 'true';
+  const serverId = '33333333-3333-4333-8333-333333333333';
+  const policy = { id: 'allow-search', effect: 'allow', serverId, tool: 'search' };
+  servers.set('remote', { id: legacyServerId('remote'), name: 'remote' });
+  systemConfigs.set('default', {
+    id: 'default',
+    routing: { skipAuth: false },
+    network: {
+      allowedCidrs: ['10.0.0.1/32'],
+      fakeIpExceptions: [{ serverId: legacyServerId('remote'), hostname: 'h.example.com' }],
+    },
+  });
+  write({
+    mcpServers: { remote: { ...remote, id: serverId } },
+    systemConfig: { network: { allowedCidrs: ['10.0.0.2/32'] }, toolPolicies: [policy] },
+  });
+  await syncSettingsToDatabase();
+  expect(systemConfigs.get('default')).toEqual({
+    id: 'default',
+    routing: { skipAuth: false },
+    toolPolicies: [policy],
+    network: {
+      allowedCidrs: ['10.0.0.2/32'],
+      fakeIpExceptions: [{ serverId, hostname: 'h.example.com' }],
+    },
+  });
+});

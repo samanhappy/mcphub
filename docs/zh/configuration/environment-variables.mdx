@@ -24,6 +24,7 @@ MCPHub 使用环境变量进行配置。本指南涵盖了所有可用的变量�
 | `MCPHUB_REPLICA_MODE` | `false` | 显式启用[多副本模式](/zh/configuration/replicas)，要求 PostgreSQL、共享持久密钥和 `DB_SYNCHRONIZE=false`。 |
 | `MCPHUB_NODE_ID` | 主机名 | 多副本诊断、响应头、日志及指标中的节点标识。 |
 | `DB_SYNCHRONIZE` | `true` | 接入副本设为 `false`；独立运行 `pnpm db:setup` 时设为 `true`。 |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | 设为 `true` 且启用数据库配置同步时，在启动时同步声明的 `systemConfig.network.allowedCidrs`。参见[声明式上游 CIDR 允许列表](/zh/configuration/database-configuration#声明式上游-cidr-允许列表)。 |
 | `SMART_ROUTING_PATH` | `$smart` | 智能路由路径段，例如 `my_smart` 对应 `/mcp/my_smart`。允许 1–64 位英文字母、数字、连字符和下划线；修改后重启生效。旧 `$smart` 地址继续可用，服务器名、分组名及分组 ID 不得与配置值冲突。 |
 | `READONLY` | `false` | 设置为 `true` 以启用只读模式 |
 | `MCPHUB_SETTING_PATH` | | MCPHub 设置文件的路径 |
@@ -163,7 +164,6 @@ JWT bearer 授权用受信任签发方的身份断言（ID-JAG）换取访问令
 
 | 变量 | 默认值 | 描述 |
 | --- | --- | --- |
-| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | 设置为 `true` 且启用数据库配置同步时，在启动时同步声明的 `systemConfig.network.allowedCidrs`。 |
 | `SMART_ROUTING_ENABLED` | `false` | 智能路由的规范总开关。`ENABLE_SMART_ROUTING` 仍作为旧版兼容别名；两者同时设置时，以本变量为准。 |
 | `SMART_ROUTING_EMBEDDING_PROVIDER` | `openai` | 嵌入提供商，目前支持 `openai` 和 `azure_openai`。 |
 | `SMART_ROUTING_EMBEDDING_ENCODING_FORMAT` | `auto` | 覆盖发送给嵌入 API 的 `encoding_format`。 |
