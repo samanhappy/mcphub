@@ -173,7 +173,7 @@ describe('discoveryController', () => {
       });
     });
 
-    it.each(['abc', '1.5', '1abc', '0', '-1'])('ignores invalid limit %s', (limit) => {
+    it.each(['abc', '1.5', '1abc', '0', '-1', '0x10', '1.0000000000000001'])('ignores invalid limit %s', (limit) => {
       const { res, json } = buildRes();
       listDiscoveryServers({ query: { limit } } as unknown as Request, res);
 
