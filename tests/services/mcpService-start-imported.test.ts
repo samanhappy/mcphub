@@ -213,6 +213,29 @@ describe('startImportedServers', () => {
     expect(getServerByName('lazy')?.awaitingValues).toBe(true);
   });
 
+  it('clears the waiting flag when the on-demand server itself is edited', async () => {
+    allServers = [
+      {
+        name: 'lazy',
+        command: 'node',
+        args: ['server.js'],
+        startOnDemand: true,
+        enabled: true,
+        owner: 'admin',
+        env: { API_KEY: 'filled-in' },
+      },
+    ];
+    await startImportedServers([{ name: 'lazy', missingEnvVars: ['API_KEY'] }]);
+    await settle();
+    expect(getServerByName('lazy')?.awaitingValues).toBe(true);
+
+    await reconnectServer('lazy');
+    await settle();
+    const info = getServerByName('lazy');
+    expect(info?.awaitingValues).toBeUndefined();
+    expect(info?.error).toBeNull();
+  });
+
   it('does not connect servers that use personal credentials', async () => {
     allServers = [
       remote('personal', { credentialTemplate: [{ target: 'headers', name: 'Authorization' }] }),

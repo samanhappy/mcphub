@@ -3460,6 +3460,10 @@ const initializeClientsForPass = async (
         // closed client is never "ready".
         const needsRespawn =
           configChanged || (onDemandInfo.status === 'connected' && !onDemandInfo.client);
+        // A targeted reconnect (e.g. the user edited in the missing values) ends
+        // the waiting state. Keeping the flag would permanently bypass the
+        // hidden-values error masking in getServersInfo.
+        const endsWaiting = serverName === name && onDemandInfo.awaitingValues === true;
         Object.assign(onDemandInfo, {
           owner: expandedConf.owner,
           visibility: expandedConf.visibility,
@@ -3467,6 +3471,7 @@ const initializeClientsForPass = async (
           sharedWithUsers: expandedConf.sharedWithUsers,
           enabled: true,
           config: expandedConf,
+          ...(endsWaiting ? { awaitingValues: undefined, error: null } : {}),
           ...(needsRespawn
             ? {
                 status: 'disconnected' as const,
