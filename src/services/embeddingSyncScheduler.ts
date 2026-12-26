@@ -2,6 +2,8 @@ import type { Tool } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { withServerLogContext } from '../utils/serverLogContext.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
+import { RequestContextService } from './requestContextService.js';
+import { UserContextService } from './userContextService.js';
 import * as vectorSearchService from './vectorSearchService.js';
 
 export interface ServerSyncOptions {
@@ -881,9 +883,12 @@ export class EmbeddingSyncScheduler {
       while (this.queue.length > 0) {
         const job = this.queue.shift()!;
         // Each job runs for its own server, not for whichever caller happened
-        // to schedule this drain.
+        // to schedule this drain. The index is shared by every user, so a job must
+        // not see it with the permissions, credentials or headers of that caller.
         await withServerLogContext('serverName' in job ? job.serverName : undefined, () =>
-          this.runJob(job),
+          RequestContextService.getInstance().runWithoutRequestContext(() =>
+            UserContextService.getInstance().runWithContext(() => this.runJob(job)),
+          ),
         );
       }
     } finally {

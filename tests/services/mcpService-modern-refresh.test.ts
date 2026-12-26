@@ -55,6 +55,7 @@ jest.mock('../../src/services/userContextService.js', () => ({
 jest.mock('../../src/services/requestContextService.js', () => ({
   RequestContextService: {
     getInstance: jest.fn(() => ({
+      runWithoutRequestContext: (action: () => unknown) => action(),
       getHostedAuthContext: jest.fn(() => null),
       getBearerKeyContext: jest.fn(() => ({})),
       getGroupContext: jest.fn(),

@@ -134,6 +134,14 @@ export class RequestContextService {
   }
 
   /**
+   * Run background work that a request happened to start, without its headers or
+   * credentials.
+   */
+  public runWithoutRequestContext<T>(callback: () => T): T {
+    return this.asyncLocalStorage.run(null, callback);
+  }
+
+  /**
    * Set the current request context from Express request
    */
   public setRequestContext(req: Request): void {
