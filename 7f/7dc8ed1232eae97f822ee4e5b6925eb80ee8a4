@@ -1,0 +1,153 @@
+tests/integration/upstream-negotiation-fallback.test.ts
+  s_57a6eec3f96342::t_2e77adf6063a88 203-206,212-225,231-244
+  s_57a6eec3f96342::t_908a3e7f9e3d96 207-211,226-230
+tests/services/mcpService-per-session-client.test.ts
+  s_57a6eec3f96342::t_fadc1ace4d5ccf 603-604
+tests/services/mcpService-resource-templates.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 2-3
+src/clients/taskWire.ts
+  s_57a6eec3f96342::t_9685301bfc0717 1-7,12,14-23,25-45,52-62,64-83
+  s_57a6eec3f96342::t_7d6eba6d1f4498 8-11,13,24,49,63
+  s_57a6eec3f96342::t_41ec4131eaed3c 46-48,50-51
+locales/uk.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+tests/utils/serverConfigPersistence.test.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 571,580-581
+src/clients/legacyMcpClient.ts
+  s_57a6eec3f96342::t_9685301bfc0717 1,283,299,341
+locales/pt-BR.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 266-267
+tests/services/mcpService-stdio-permission.test.ts
+  s_57a6eec3f96342::t_88fa82deaba99b 167-171
+tests/services/mcpService-apps.test.ts
+  s_57a6eec3f96342::t_cc1f9f3f62c941 8-9
+docs/zh/api-reference/mcp-http.mdx
+  s_57a6eec3f96342::t_d0f57cdcd28606 62,118
+  s_57a6eec3f96342::t_d4505736b2ce29 87-96
+tests/services/upstreamCapabilities.test.ts
+  s_57a6eec3f96342::t_43f17674e9cdb8 30-38
+frontend/src/components/server-form/RuntimeSection.tsx
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 357-360
+tests/services/mcpService-smart-routing-pinned-tools.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 93-94
+frontend/src/utils/jsonImport.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 110-113,117-118
+tests/services/mcpService-startup-concurrency.test.ts
+  s_57a6eec3f96342::t_d28b2a489cd5cb 12-13
+docs/configuration/mcp-settings.mdx
+  s_57a6eec3f96342::t_d0f57cdcd28606 301-305
+tests/controllers/serverController-connections.test.ts
+  s_57a6eec3f96342::t_5ae38ec990e3cf 20-21
+src/types/index.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 760
+  s_57a6eec3f96342::t_43f17674e9cdb8 975
+tests/services/mcpService-server-metadata.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 2-3
+locales/ar.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+tests/frontend/jsonImport.test.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 52-57,62-63
+tests/integration/personal-credentials.test.ts
+  s_57a6eec3f96342::t_908a3e7f9e3d96 2010-2011,2033,2036,2043,2074,2081,2086,2094,2097
+locales/es.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+tests/services/mcpService-transport-error.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 12-13
+frontend/src/components/ServerCard.tsx
+  s_57a6eec3f96342::t_43f17674e9cdb8 672
+locales/fr.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+src/utils/mcpProtocol.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 25,35-40,42
+  s_57a6eec3f96342::t_009c71a35ce348 41
+frontend/src/utils/serverFormPayload.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 426
+src/services/mcpTasks.ts
+  s_57a6eec3f96342::t_41ec4131eaed3c 21-32,37-44,61-65,72-78,80-84,96-103,110-114,117-120,125,127-131,133-136,142,146
+  s_57a6eec3f96342::t_3ab518d4013529 1-4,6-20,33-34,45-60,85-95,104-109,115-116,121,132,137-141,147-153
+  s_57a6eec3f96342::t_adbc871fa8b253 35-36,66-71,79,143-145
+  s_57a6eec3f96342::t_7d6eba6d1f4498 5
+  s_57a6eec3f96342::t_5778719cb6264c 122-124,126
+src/services/mcpTools.ts
+  s_57a6eec3f96342::t_adbc871fa8b253 1649,2020
+locales/vi.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+tests/services/groupService-connections.test.ts
+  s_57a6eec3f96342::t_5ae38ec990e3cf 7-8
+tests/services/mcpService-onDemand.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 20-21
+locales/en.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+frontend/src/components/CapabilityBadges.tsx
+  s_57a6eec3f96342::t_43f17674e9cdb8 3,11,20,28,68-77
+  s_57a6eec3f96342::t_63fedb5eccf6e9 78-79
+tests/services/mcpService-capability-display.test.ts
+  s_57a6eec3f96342::t_43f17674e9cdb8 282,291
+tests/frontend/serverFormPayload.test.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 724,744
+tests/integration/mcp-tasks.test.ts
+  s_57a6eec3f96342::t_17d22849725663 1-7,9,15-62,65-184,212
+  s_57a6eec3f96342::t_5778719cb6264c 8,185-197
+  s_57a6eec3f96342::t_aa2a4af0f37ff6 10-14,63-64,198-211
+tests/services/mcpService-toggle.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 12-13
+locales/ru.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 1300-1301
+tests/services/mcpService-route.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 8-9
+tests/services/mcpResourceSubscriptions.test.ts
+  s_57a6eec3f96342::t_5ae38ec990e3cf 23-24
+docs/api-reference/mcp-http.mdx
+  s_57a6eec3f96342::t_d0f57cdcd28606 67,132
+  s_57a6eec3f96342::t_d4505736b2ce29 100-109
+tests/utils/mcpProtocol.test.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 13-17,19-21,23,25-26
+  s_57a6eec3f96342::t_d8326357f33dc1 18,22,24
+docs/adr/0003-mcp-2026-07-28-staged-upgrade-path.md
+  s_57a6eec3f96342::t_d0f57cdcd28606 89-90,92
+locales/tr.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+src/services/upstreamCapabilities.ts
+  s_57a6eec3f96342::t_43f17674e9cdb8 1,38,40
+src/services/mcpService.ts
+  s_57a6eec3f96342::t_3ab518d4013529 36,782-783,785-787,791,807-815
+  s_57a6eec3f96342::t_5778719cb6264c 667,713,715,721,725-726,739,767,784,792-800
+  s_57a6eec3f96342::t_bc578b9d13a820 1917-1919,1922-1925,1927,2928,2930
+  s_57a6eec3f96342::t_adbc871fa8b253 788-790,801-806,3108-3114
+  s_57a6eec3f96342::t_4306b05a0596a2 1891,1920-1921,2922,2929,2931,2942,2944-2947
+  s_57a6eec3f96342::t_acf542517d76e5 1926
+tests/services/mcpService-serverLogContext.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 16-17
+locales/zh.json
+  s_57a6eec3f96342::t_43f17674e9cdb8 281-282
+tests/services/mcpService-stdio-cleanup.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 37-38
+docs/zh/configuration/mcp-settings.mdx
+  s_57a6eec3f96342::t_d0f57cdcd28606 288-290
+frontend/src/types/index.ts
+  s_57a6eec3f96342::t_bb2a2110d5d6b2 284,1003
+  s_57a6eec3f96342::t_43f17674e9cdb8 444
+docs/vi/api-reference/mcp-http.mdx
+  s_57a6eec3f96342::t_d4505736b2ce29 70-79
+  s_57a6eec3f96342::t_d0f57cdcd28606 54,98
+tests/services/mcpService-reinit-race.test.ts
+  s_57a6eec3f96342::t_3e9326c28faed2 12-13
+docs/vi/configuration/mcp-settings.mdx
+  s_57a6eec3f96342::t_d0f57cdcd28606 301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7f7dc8ed1232eae97f822ee4e5b6925eb80ee8a4",
+  "prompts": {},
+  "sessions": {
+    "s_57a6eec3f96342": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b286-3dba-7972-a686-9d50f9ee9a1a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
