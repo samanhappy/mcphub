@@ -337,6 +337,21 @@ describe('OpenAPI schema conversion', () => {
       });
     });
 
+    it.each([
+      [true, {}, true],
+      [false, { not: {} }, false],
+    ])('resolves a reference to a property whose schema is %s', (target, expected, accepted) => {
+      const root = {
+        type: 'object',
+        properties: { a: target, b: { $ref: '#/properties/a' } },
+      };
+      const converted = toOpenApiSchema(root, collectDefinitions(root));
+
+      expect(converted.properties).toEqual({ a: expected, b: expected });
+      expect(accepts(root, { b: 1 })).toBe(accepted);
+      expect(accepts(converted, { b: 1 })).toBe(accepted);
+    });
+
     it('resolves a reference to the root schema, but not to an anchor', () => {
       const root = {
         type: 'object',

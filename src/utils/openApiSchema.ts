@@ -4,6 +4,9 @@
 
 type Schema = Record<string, any>;
 
+/** Schemas by JSON Pointer. `true` and `false` are schemas too. */
+type Definitions = Record<string, Schema | boolean>;
+
 /** Convert a JSON-safe OpenAPI input schema without rewriting example/default data. */
 export function fromOpenApiSchema(schema: unknown): any {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
@@ -76,10 +79,10 @@ function resolvePointer(rootSchema: Schema, pointer: string): unknown {
 /**
  * Collect the local definitions of a tool input schema, keyed by JSON Pointer.
  */
-export function collectDefinitions(rootSchema: Schema): Record<string, Schema> {
-  const definitions: Record<string, Schema> = {};
+export function collectDefinitions(rootSchema: Schema): Definitions {
+  const definitions: Definitions = {};
   for (const container of ['$defs', 'definitions']) {
-    for (const [name, schema] of Object.entries<Schema>(rootSchema[container] ?? {})) {
+    for (const [name, schema] of Object.entries<Schema | boolean>(rootSchema[container] ?? {})) {
       const token = name.replace(/~/g, '~0').replace(/\//g, '~1');
       definitions[`#/${container}/${token}`] = schema;
     }
@@ -92,7 +95,9 @@ export function collectDefinitions(rootSchema: Schema): Record<string, Schema> {
     const pointer = typeof $ref === 'string' ? localPointer($ref) : undefined;
     if (pointer !== undefined && !Object.prototype.hasOwnProperty.call(definitions, pointer)) {
       const target = resolvePointer(rootSchema, pointer);
-      if (target && typeof target === 'object') definitions[pointer] = target;
+      if (typeof target === 'boolean' || (target && typeof target === 'object')) {
+        definitions[pointer] = target;
+      }
     }
     Object.values(node).forEach(collectReferenced);
   };
@@ -160,7 +165,7 @@ const BOUNDS = [
 ] as const;
 
 interface Conversion {
-  definitions: Record<string, Schema>;
+  definitions: Definitions;
   /** The references that are being inlined */
   resolving: string[];
   /** Set when a converted schema may accept more values than the original */
@@ -184,7 +189,7 @@ interface Conversion {
  * the original accepts. A `not` is therefore left out and a `oneOf` becomes an `anyOf` if one
  * of their schemas can't be converted exactly.
  */
-export function toOpenApiSchema(schema: unknown, definitions: Record<string, Schema> = {}): any {
+export function toOpenApiSchema(schema: unknown, definitions: Definitions = {}): any {
   return convertSchema(schema, { definitions, resolving: [], loosened: false });
 }
 
