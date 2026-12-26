@@ -995,6 +995,13 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     if (memberEntries.length === 0) {
       throw new ServerConfigValidationError('Route server requires at least one member in route.members');
     }
+    // The key is sent in the X-MCP-Route header, so it has to survive as a header value.
+    const invalidKey = memberEntries.find(([key]) => !/^[\x20-\x7e]+$/.test(key))?.[0];
+    if (invalidKey !== undefined) {
+      throw new ServerConfigValidationError(
+        `Route key '${invalidKey}' must use printable ASCII characters only`,
+      );
+    }
     const memberServerNames = new Set(memberEntries.map(([, serverName]) => serverName));
     if (!memberServerNames.has(route.primary)) {
       throw new ServerConfigValidationError(

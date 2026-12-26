@@ -123,4 +123,13 @@ describe('route server frontend form helpers (#1961)', () => {
       }),
     });
   });
+
+  it('rejects route keys that cannot be sent as a header value', () => {
+    const formData = baseFormData();
+    formData.route!.members[1].synonym = '生产';
+    expect(validateServerForm({ formData, serverType: 'route' })).toMatchObject({
+      messageKey: 'server.validationRouteInvalidSynonym',
+      focusId: 'route-member-synonym-1',
+    });
+  });
 });

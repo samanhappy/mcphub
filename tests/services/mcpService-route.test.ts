@@ -137,6 +137,9 @@ jest.mock('../../src/services/toolPolicyService.js', () => ({
   getToolPolicy: (...args: unknown[]) => mockGetToolPolicy(...args),
 }));
 
+import express from 'express';
+import request from 'supertest';
+import { executeToolViaOpenAPI } from '../../src/controllers/openApiController.js';
 import * as mcpService from '../../src/services/mcpService.js';
 import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 import { evaluateRouteServer } from '../../src/services/routeServerService.js';
@@ -279,5 +282,26 @@ describe('route servers through mcpService', () => {
       expect(result.content[0].text).toBe('pong');
     }
     mcpService.cleanupAllServers();
+  });
+
+  it.each([
+    ['ut', 'pong'],
+    [undefined, 'Missing required X-MCP-Route'],
+  ])('runs a dashboard test call on the member in X-MCP-Route (%s)', async (key, expected) => {
+    const route = makeRoute();
+    const member = upstream('ut', { client: { ...mockClient, callTool: jest.fn(mockCallTool) } });
+    const servers = [upstream('rt'), member, route];
+    evaluateRouteServer(route, servers);
+    mcpService.setServerInfosForTest(servers);
+    const app = express();
+    app.use(express.json());
+    app.post('/api/tools/:serverName/:toolName', executeToolViaOpenAPI);
+
+    const call = request(app).post('/api/tools/onec/onec::query');
+    if (key) call.set('X-MCP-Route', key);
+    const response = await call.send({});
+
+    expect(response.body.content[0].text).toContain(expected);
+    expect(member.client.callTool).toHaveBeenCalledTimes(key ? 1 : 0);
   });
 });

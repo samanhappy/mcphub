@@ -1475,6 +1475,7 @@ const ServerCard = ({
                     key={index}
                     server={server.name}
                     tool={tool}
+                    routeStatus={server.routeStatus}
                     serverTags={getServerTagList(server)}
                     isNew={newToolSet.has(upstreamToolName(server.name, tool.name, nameSeparator))}
                     readOnly={!canManage}

@@ -65,4 +65,15 @@ describe('route server config persistence (#1961)', () => {
     expect(normalized.type).toBe('streamable-http');
     expect(normalized.route).toBeUndefined();
   });
+
+  it('rejects route keys that cannot be sent as a header value', () => {
+    const withKey = (key: string) => () =>
+      normalizeServerConfigForPersistence({
+        type: 'route',
+        route: { primary: 'srv_a', members: { [key]: 'srv_a' } },
+      });
+    expect(withKey('生产')).toThrow(/printable ASCII/);
+    expect(withKey('a\nb')).toThrow(/printable ASCII/);
+    expect(withKey('ut-1 (eu)')).not.toThrow();
+  });
 });

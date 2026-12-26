@@ -1,3 +1,4 @@
+import { isValidRouteKey } from './routeMembers';
 import type { ServerConfig, ServerFormData } from '../types';
 import { isValidServerName } from './serverName';
 import { parseOAuthRelayForm } from './oauthRelayForm';
@@ -245,6 +246,13 @@ export const validateServerForm = ({
           tab: 'connection',
           messageKey: 'server.validationRouteMemberIncomplete',
           focusId: !synonym ? `route-member-synonym-${i}` : `route-member-server-${i}`,
+        };
+      }
+      if (!isValidRouteKey(synonym)) {
+        return {
+          tab: 'connection',
+          messageKey: 'server.validationRouteInvalidSynonym',
+          focusId: `route-member-synonym-${i}`,
         };
       }
       if (seenSynonyms.has(synonym)) {
