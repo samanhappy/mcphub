@@ -44,14 +44,18 @@ export function fromOpenApiSchema(schema: unknown): any {
 function localPointer(ref: string): string | undefined {
   if (!ref.startsWith('#')) return undefined;
   try {
-    return decodeURIComponent(ref);
+    const pointer = decodeURIComponent(ref);
+    // Anything else after the # is the name of an anchor
+    return pointer === '#' || pointer.startsWith('#/') ? pointer : undefined;
   } catch {
     return undefined;
   }
 }
 
 function isNullSchema(member: unknown): boolean {
-  return !!member && typeof member === 'object' && (member as Schema).type === 'null';
+  if (!member || typeof member !== 'object') return false;
+  const { type, enum: values } = member as Schema;
+  return type === undefined && Array.isArray(values) && values.length === 1 && values[0] === null;
 }
 
 function resolvePointer(rootSchema: Schema, pointer: string): unknown {
@@ -135,6 +139,34 @@ const OPENAPI_SCHEMA_KEYWORDS = new Set([
   'deprecated',
 ]);
 
+// Keywords without an OpenAPI 3.0 counterpart that restrict the accepted values
+const LOST_RESTRICTIONS = [
+  'patternProperties',
+  'propertyNames',
+  'contains',
+  'if',
+  'dependencies',
+  'dependentRequired',
+  'dependentSchemas',
+  'unevaluatedItems',
+  'unevaluatedProperties',
+  '$dynamicRef',
+  '$recursiveRef',
+];
+
+const BOUNDS = [
+  { bound: 'minimum', exclusive: 'exclusiveMinimum', direction: 1 },
+  { bound: 'maximum', exclusive: 'exclusiveMaximum', direction: -1 },
+] as const;
+
+interface Conversion {
+  definitions: Record<string, Schema>;
+  /** The references that are being inlined */
+  resolving: string[];
+  /** Set when a converted schema may accept more values than the original */
+  loosened: boolean;
+}
+
 /**
  * Rewrite a schema for OpenAPI 3.0:
  * - `type: [..., 'null']` and `anyOf`/`oneOf` members of `{ type: 'null' }` become `nullable: true`
@@ -147,15 +179,16 @@ const OPENAPI_SCHEMA_KEYWORDS = new Set([
  * - a tuple becomes an array whose items may match any of the tuple's schemas
  * - the first of the `examples` becomes the `example`
  * - other keywords that OpenAPI 3.0 doesn't have, such as `propertyNames`, are left out
+ *
+ * The result may accept more values than the original, but it should never reject a value that
+ * the original accepts. A `not` is therefore left out and a `oneOf` becomes an `anyOf` if one
+ * of their schemas can't be converted exactly.
  */
-export function toOpenApiSchema(
-  schema: unknown,
-  definitions: Record<string, Schema> = {},
-  resolving: readonly string[] = [],
-): any {
-  if (Array.isArray(schema)) {
-    return schema.map((item) => toOpenApiSchema(item, definitions, resolving));
-  }
+export function toOpenApiSchema(schema: unknown, definitions: Record<string, Schema> = {}): any {
+  return convertSchema(schema, { definitions, resolving: [], loosened: false });
+}
+
+function convertSchema(schema: unknown, context: Conversion): any {
   if (typeof schema === 'boolean') {
     return schema ? {} : { not: {} };
   }
@@ -164,15 +197,26 @@ export function toOpenApiSchema(
   }
 
   const { $ref, $defs: _defs, definitions: _definitions, ...rest } = schema as Schema;
-  const node = keepSupportedKeywords(convertChildren(convertTuple(rest), definitions, resolving));
+  const node = keepSupportedKeywords(
+    convertChildren(convertTuple(rest, context), context),
+    context,
+  );
 
   if (typeof $ref === 'string') {
     const pointer = localPointer($ref);
-    if (pointer !== undefined && Object.prototype.hasOwnProperty.call(definitions, pointer)) {
-      const target = resolving.includes(pointer)
-        ? {}
-        : toOpenApiSchema(definitions[pointer], definitions, [...resolving, pointer]);
-      return normalizeNullability({ ...target, ...node });
+    if (
+      pointer !== undefined &&
+      Object.prototype.hasOwnProperty.call(context.definitions, pointer)
+    ) {
+      let target: Schema = {};
+      if (context.resolving.includes(pointer)) {
+        context.loosened = true;
+      } else {
+        context.resolving.push(pointer);
+        target = convertSchema(context.definitions[pointer], context);
+        context.resolving.pop();
+      }
+      return normalizeNullability(mergeSchemas(target, node));
     }
     // Not a reference this converter can resolve; keep it as written
     return { $ref, ...node };
@@ -181,34 +225,51 @@ export function toOpenApiSchema(
   return normalizeNullability(node);
 }
 
-function convertChildren(
-  node: Schema,
-  definitions: Record<string, Schema>,
-  resolving: readonly string[],
-): Schema {
+/** Convert schemas and report whether one of them had to be loosened. */
+function convertTracked(schemas: unknown[], context: Conversion): [any[], boolean] {
+  const loosenedBefore = context.loosened;
+  context.loosened = false;
+  const converted = schemas.map((schema) => convertSchema(schema, context));
+  const { loosened } = context;
+  context.loosened ||= loosenedBefore;
+  return [converted, loosened];
+}
+
+function convertChildren(node: Schema, context: Conversion): Schema {
   const converted: Schema = {};
+  let alternatives: Schema[] | undefined;
   for (const [key, value] of Object.entries(node)) {
     if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
       converted.properties = Object.fromEntries(
-        Object.entries(value).map(([name, property]) => [
-          name,
-          toOpenApiSchema(property, definitions, resolving),
-        ]),
+        Object.entries(value).map(([name, property]) => [name, convertSchema(property, context)]),
       );
     } else if (key === 'additionalProperties' && typeof value === 'boolean') {
       converted[key] = value;
-    } else if (['items', 'additionalProperties', 'not'].includes(key)) {
-      converted[key] = toOpenApiSchema(value, definitions, resolving);
-    } else if (['allOf', 'anyOf', 'oneOf'].includes(key) && Array.isArray(value)) {
-      converted[key] = toOpenApiSchema(value, definitions, resolving);
+    } else if (['items', 'additionalProperties'].includes(key)) {
+      converted[key] = convertSchema(value, context);
+    } else if (['allOf', 'anyOf'].includes(key) && Array.isArray(value)) {
+      converted[key] = value.map((member) => convertSchema(member, context));
+    } else if (key === 'not') {
+      const [[excluded], loosened] = convertTracked([value], context);
+      if (!loosened) converted.not = excluded;
+    } else if (key === 'oneOf' && Array.isArray(value)) {
+      const [members, loosened] = convertTracked(value, context);
+      if (loosened) alternatives = members;
+      else converted.oneOf = members;
     } else {
       converted[key] = value;
     }
   }
-  return converted;
+  return alternatives ? addAnyOf(converted, alternatives) : converted;
 }
 
-function convertTuple(node: Schema): Schema {
+function addAnyOf(node: Schema, members: Schema[]): Schema {
+  return node.anyOf === undefined
+    ? { ...node, anyOf: members }
+    : { ...node, allOf: [...(node.allOf ?? []), normalizeNullability({ anyOf: members })] };
+}
+
+function convertTuple(node: Schema, context: Conversion): Schema {
   const { prefixItems, additionalItems, ...result } = node;
   const tuple = [prefixItems, result.items].find(Array.isArray);
   if (!tuple) return result;
@@ -222,20 +283,22 @@ function convertTuple(node: Schema): Schema {
     members.push(others ?? {});
   }
   const unique = [...new Map(members.map((member) => [JSON.stringify(member), member])).values()];
-  result.items = unique.length === 1 ? unique[0] : { anyOf: unique };
+  if (unique.length > 1) {
+    context.loosened = true;
+    result.items = { anyOf: unique };
+  } else {
+    result.items = unique[0] ?? {};
+  }
   return result;
 }
 
-function keepSupportedKeywords(node: Schema): Schema {
+function keepSupportedKeywords(node: Schema, context: Conversion): Schema {
   const result: Schema = { ...node };
 
-  for (const [exclusive, bound, stricter] of [
-    ['exclusiveMinimum', 'minimum', Math.max],
-    ['exclusiveMaximum', 'maximum', Math.min],
-  ] as const) {
+  for (const { bound, exclusive, direction } of BOUNDS) {
     const limit = result[exclusive];
     if (typeof limit !== 'number') continue;
-    if (typeof result[bound] === 'number' && stricter(result[bound], limit) !== limit) {
+    if (typeof result[bound] === 'number' && (result[bound] - limit) * direction > 0) {
       delete result[exclusive];
     } else {
       result[bound] = limit;
@@ -243,6 +306,9 @@ function keepSupportedKeywords(node: Schema): Schema {
     }
   }
 
+  if (LOST_RESTRICTIONS.some((key) => result[key] !== undefined)) {
+    context.loosened = true;
+  }
   if (Array.isArray(result.examples) && result.examples.length && result.example === undefined) {
     result.example = result.examples[0];
   }
@@ -264,20 +330,46 @@ function keepSupportedKeywords(node: Schema): Schema {
   return result;
 }
 
+/** `nullable` has no effect on the schemas in these keywords, so they would still reject null. */
+function isCombination(schema: Schema): boolean {
+  return ['allOf', 'anyOf', 'oneOf', 'not'].some((key) => schema?.[key] !== undefined);
+}
+
+/**
+ * Combine two converted schemas that both apply. The keywords of `own` take priority, except
+ * that the stricter bound is kept.
+ */
+function mergeSchemas(base: Schema, own: Schema): Schema {
+  const merged: Schema = { ...base, ...own };
+  for (const { bound, exclusive, direction } of BOUNDS) {
+    if (typeof base[bound] !== 'number' || typeof own[bound] !== 'number') continue;
+    const difference = (base[bound] - own[bound]) * direction;
+    const stricter = difference > 0 || (difference === 0 && base[exclusive]) ? base : own;
+    merged[bound] = stricter[bound];
+    if (stricter[exclusive]) merged[exclusive] = true;
+    else delete merged[exclusive];
+  }
+  return merged;
+}
+
 function normalizeNullability(node: Schema): Schema {
-  const result: Schema = { ...node };
+  let result: Schema = { ...node };
   let nullable = false;
 
-  if (result.const !== undefined && result.enum === undefined) {
+  if (result.const !== undefined) {
     result.enum = [result.const];
     delete result.const;
   }
 
+  if (result.type === 'null') {
+    result.type = ['null'];
+  }
   if (Array.isArray(result.type)) {
     const types = result.type.filter((type: unknown) => type !== 'null');
     const acceptsNull = types.length !== result.type.length;
     if (types.length === 0) {
       delete result.type;
+      if (acceptsNull) result.enum = [null];
     } else if (types.length === 1) {
       result.type = types[0];
       if (acceptsNull) {
@@ -285,15 +377,11 @@ function normalizeNullability(node: Schema): Schema {
       }
     } else {
       delete result.type;
-      const members: Schema[] = types.map((type: unknown) => ({ type }));
+      const members: Schema[] = types.map((type: unknown) => addMissingItems({ type }));
       if (acceptsNull) {
         members[0] = markNullable(members[0], false);
       }
-      if (result.anyOf === undefined) {
-        result.anyOf = members;
-      } else {
-        result.allOf = [...(result.allOf ?? []), { anyOf: members }];
-      }
+      result = addAnyOf(result, members);
     }
   }
 
@@ -301,28 +389,33 @@ function normalizeNullability(node: Schema): Schema {
     if (!Array.isArray(result[key]) || !result[key].some(isNullSchema)) continue;
     const members = result[key].filter((member: unknown) => !isNullSchema(member));
     delete result[key];
-    if (members.length === 1) {
+    if (members.length === 1 && !isCombination(members[0])) {
       // The node's own keywords (description, default, ...) take priority over the member's
-      Object.assign(result, { ...members[0], ...result });
+      result = mergeSchemas(members[0], result);
       nullable = true;
-    } else if (members.length > 1) {
+    } else if (members.length > 0) {
       // `nullable` must sit next to a `type`, so it goes on the first member that has one. One
       // member is enough for anyOf, and for oneOf null has to match exactly one member
       const typed = members.findIndex(
-        (member: unknown) => !!member && typeof (member as Schema).type === 'string',
+        (member: Schema) => typeof member?.type === 'string' && !isCombination(member),
       );
       if (typed >= 0) {
         members[typed] = markNullable(members[typed]);
       } else {
-        nullable = true;
+        members.push({ enum: [null] });
       }
       result[key] = members;
     } else {
-      nullable = true;
+      result.enum = [null];
     }
   }
 
-  return nullable ? markNullable(result) : result;
+  return addMissingItems(nullable ? markNullable(result) : result);
+}
+
+/** OpenAPI 3.0 requires `items` when the type is `array`. */
+function addMissingItems(schema: Schema): Schema {
+  return schema.type === 'array' && schema.items === undefined ? { ...schema, items: {} } : schema;
 }
 
 /**
