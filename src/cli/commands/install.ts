@@ -125,7 +125,9 @@ export async function run(
   await fillRequiredEnv(install, snippet, {
     yes: flags['--yes'] === true,
     prompts: deps.prompts,
+    given: envOverrides,
   });
+  fillPlaceholders(snippet, envOverrides, dest);
 
   if (dest === 'stdout') {
     printJson({ mcpServers: install.mcpServers });
@@ -193,7 +195,7 @@ function fillHeaders(
 async function fillRequiredEnv(
   install: InstallResponse,
   snippet: InstallSnippet,
-  opts: { yes: boolean; prompts?: InstallDeps['prompts'] },
+  opts: { yes: boolean; prompts?: InstallDeps['prompts']; given: Record<string, string> },
 ): Promise<void> {
   if (!install.arguments || !snippet.env) return;
   const missing: string[] = [];
@@ -217,11 +219,44 @@ async function fillRequiredEnv(
       continue;
     }
     snippet.env[argName] = value;
+    opts.given[argName] = value;
   }
   if (missing.length > 0) {
     throw new CliUsageError(
       `Missing required env values: ${missing.join(', ')}. Pass them via --env KEY=VALUE.`,
     );
+  }
+}
+
+// Replace each ${NAME} in the env and the arguments of a server with the value of NAME:
+// the one that the user gave, or one in the env that has no placeholder itself.
+function fillPlaceholders(
+  snippet: InstallSnippet,
+  values: Record<string, string>,
+  dest: Destination,
+): void {
+  const given = new Map(Object.entries(values).filter(([, value]) => value));
+  const env = new Map(Object.entries(snippet.env ?? {}));
+  const unset = new Set<string>();
+  const fill = (text: string) =>
+    typeof text !== 'string'
+      ? text
+      : text.replace(/\$\{([^}]+)\}/g, (reference, name: string) => {
+          const value = given.get(name) ?? env.get(name);
+          if (given.has(name) || (value && !/\$\{/.test(value))) return value as string;
+          unset.add(name);
+          return reference;
+        });
+  for (const [key, value] of env) {
+    if (!given.has(key)) env.set(key, fill(value));
+  }
+  if (snippet.env) snippet.env = Object.fromEntries(env);
+  const args = snippet.args?.map(fill);
+  // A hub keeps the references in the arguments and fills them each time it starts the server.
+  if (dest !== 'hub' && args) snippet.args = args;
+  // Not an error: a hub can also expand ${NAME} from its own environment.
+  if (unset.size > 0) {
+    printWarn(`Placeholders without a value: ${[...unset].join(', ')}. Pass --env KEY=VALUE.`);
   }
 }
 

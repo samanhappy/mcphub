@@ -459,6 +459,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           await oauthClientRepo.create({
             clientId: client.clientId,
             clientSecret: client.clientSecret,
+            clientSecretHash: client.clientSecretHash,
             name: client.name,
             redirectUris: client.redirectUris,
             grants: client.grants,
@@ -477,12 +478,20 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     // Migrate OAuth tokens
     if (settings.oauthTokens && settings.oauthTokens.length > 0) {
       logger.log(`Migrating ${settings.oauthTokens.length} OAuth tokens...`);
+      const existingTokens = await oauthTokenRepo.findAll();
+      const existingHashes = new Set(
+        existingTokens.map((t) => t.accessTokenHash).filter((h): h is string => Boolean(h)),
+      );
       for (const token of settings.oauthTokens) {
-        const exists = await oauthTokenRepo.exists(token.accessToken);
+        const exists = token.accessToken
+          ? await oauthTokenRepo.exists(token.accessToken)
+          : Boolean(token.accessTokenHash && existingHashes.has(token.accessTokenHash));
         if (!exists) {
-          await oauthTokenRepo.create({
+          const created = await oauthTokenRepo.create({
             accessToken: token.accessToken,
+            accessTokenHash: token.accessTokenHash,
             refreshToken: token.refreshToken,
+            refreshTokenHash: token.refreshTokenHash,
             accessTokenExpiresAt: new Date(token.accessTokenExpiresAt),
             refreshTokenExpiresAt: token.refreshTokenExpiresAt
               ? new Date(token.refreshTokenExpiresAt)
@@ -494,9 +503,10 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             sessionVersion: token.sessionVersion,
             approvalId: token.approvalId,
           });
+          if (created.accessTokenHash) existingHashes.add(created.accessTokenHash);
           logger.log(`  - Created OAuth token for client: ${token.clientId}`);
         } else {
-          logger.log(`  - OAuth token already exists: ${token.accessToken.substring(0, 8)}...`);
+          logger.log(`  - OAuth token already exists for client: ${token.clientId}`);
         }
       }
     }

@@ -417,7 +417,8 @@ export interface UserConfig {
 // OAuth Client for MCPHub's own authorization server
 export interface IOAuthClient {
   clientId: string; // OAuth client ID
-  clientSecret?: string; // OAuth client secret (optional for public clients with PKCE)
+  clientSecret?: string; // Plaintext OAuth client secret (only on creation/legacy unmigrated records)
+  clientSecretHash?: string; // SHA-256 hex digest of clientSecret stored at rest
   name: string; // Human-readable client name
   redirectUris: string[]; // Allowed redirect URIs
   grants: string[]; // Allowed grant types (e.g., ['authorization_code', 'refresh_token'])
@@ -499,9 +500,11 @@ export interface IOAuthAuthorizationCode {
 
 // OAuth Token (for MCPHub's authorization server)
 export interface IOAuthToken {
-  accessToken: string; // Access token
+  accessToken?: string; // Plaintext access token (only on issuance/legacy unmigrated records)
+  accessTokenHash?: string; // SHA-256 hex digest of accessToken stored at rest
   accessTokenExpiresAt: Date; // Access token expiration
-  refreshToken?: string; // Refresh token (optional)
+  refreshToken?: string; // Plaintext refresh token (only on issuance/legacy unmigrated records)
+  refreshTokenHash?: string; // SHA-256 hex digest of refreshToken stored at rest
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID
@@ -955,6 +958,26 @@ export interface OpenAPISecurityConfig {
   };
 }
 
+// Runtime-only upstream capability projections for the dashboard. Never
+// persisted or round-tripped into a ServerConfig.
+export interface UpstreamCapabilitySummary {
+  skills?: boolean;
+  events?: boolean;
+  apps?: boolean;
+}
+
+export interface UpstreamSkillSummary {
+  uri: string;
+  name: string;
+  description?: string;
+}
+
+export interface UpstreamEventSummary {
+  name: string;
+  description?: string;
+  delivery: string[];
+}
+
 // Information about a server's status and tools
 export interface ServerInfo {
   capabilityCache?: CapabilityCacheStatus;
@@ -988,6 +1011,10 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
+  capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
+  upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only
+  upstreamEvents?: UpstreamEventSummary[]; // Last listed upstream event catalog; display only
   client?: Client; // Client instance for communication (MCP clients)
   transport?: SSEClientTransport | StdioClientTransport | StreamableHTTPClientTransport; // Transport mechanism used
   openApiClient?: any; // OpenAPI client instance for openapi type servers
@@ -1238,6 +1265,7 @@ export interface TemplateServerConfig extends Omit<ServerConfig, 'owner' | 'oaut
 export interface TemplateGroup {
   name: string;
   description?: string;
+  instructions?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: IGroupServerConfig[];
 }

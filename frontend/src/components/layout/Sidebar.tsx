@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, NavLink } from 'react-router-dom';
 import {
   Activity,
-  Blocks,
+  BookOpen,
   ClipboardList,
   FileText,
   LayoutGrid,
@@ -46,7 +46,7 @@ const SIDEBAR_ICON_MAP: Partial<Record<NavIconId, React.ReactNode>> = {
   market: <Store className="h-4 w-4" aria-hidden="true" />,
   prompts: <MessageSquare className="h-4 w-4" aria-hidden="true" />,
   resources: <FileText className="h-4 w-4" aria-hidden="true" />,
-  skills: <Blocks className="h-4 w-4" aria-hidden="true" />,
+  skills: <BookOpen className="h-4 w-4" aria-hidden="true" />,
   users: <UsersIcon className="h-4 w-4" aria-hidden="true" />,
   activity: <Activity className="h-4 w-4" aria-hidden="true" />,
   audit: <ClipboardList className="h-4 w-4" aria-hidden="true" />,

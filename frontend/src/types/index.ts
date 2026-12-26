@@ -438,6 +438,9 @@ export interface Server {
   tools?: Tool[];
   prompts?: Prompt[];
   resources?: Resource[];
+  capabilitySummary?: { skills?: boolean; events?: boolean; apps?: boolean };
+  upstreamSkills?: { uri: string; name: string; description?: string }[];
+  upstreamEvents?: { name: string; description?: string; delivery: string[] }[];
   config?: ServerConfig;
   enabled?: boolean;
   // Resolved npx/uvx package version + registry update hint for stdio servers

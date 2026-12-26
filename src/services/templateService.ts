@@ -144,6 +144,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   if (oauth.resource) sanitized.resource = oauth.resource;
   if (oauth.authorizationEndpoint) sanitized.authorizationEndpoint = oauth.authorizationEndpoint;
   if (oauth.tokenEndpoint) sanitized.tokenEndpoint = oauth.tokenEndpoint;
+  if (oauth.revocationEndpoint) sanitized.revocationEndpoint = oauth.revocationEndpoint;
 
   if (oauth.clientSecret) {
     const { sanitizedValue, placeholder } = sanitizeSecretValue(
@@ -325,6 +326,14 @@ function serverConfigToTemplate(config: ServerConfig): {
   if (config.keepAliveInterval !== undefined) {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
   }
+  if (config.perSessionClient) templateConfig.perSessionClient = true;
+  if (config.startOnDemand) templateConfig.startOnDemand = true;
+  if (config.idleTimeoutMs) templateConfig.idleTimeoutMs = config.idleTimeoutMs;
+  // Slots hold names and labels, never credentials. Without them, importing fails when the
+  // arguments or URL refer to a slot, and other servers stop asking users for their values.
+  if (config.credentialTemplate?.length) {
+    templateConfig.credentialTemplate = structuredClone(config.credentialTemplate);
+  }
 
   if (config.tools) {
     // `fileStaging` names parameters for the staging seam; it does not grant
@@ -383,6 +392,7 @@ function serverConfigToTemplate(config: ServerConfig): {
     if (config.openapi.passthroughHeaders) {
       templateConfig.openapi.passthroughHeaders = [...config.openapi.passthroughHeaders];
     }
+    if (config.openapi.cookieSession) templateConfig.openapi.cookieSession = true;
     if (config.openapi.security) {
       const { sanitized, placeholders } = stripOpenApiSecuritySecrets(config.openapi.security);
       templateConfig.openapi.security = sanitized;
@@ -472,15 +482,19 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const normalizedGroups = selectedGroups.map((group) => ({
     name: group.name,
     description: group.description,
+    ...(group.instructions ? { instructions: group.instructions } : {}),
     ...(group.skillsDelivery ? { skillsDelivery: group.skillsDelivery } : {}),
     servers: group.servers.map((s) =>
       typeof s === 'string'
         ? { name: s, tools: 'all' as const, prompts: 'all' as const, resources: 'all' as const }
         : {
             name: s.name,
+            ...(s.alias ? { alias: s.alias } : {}),
+            ...(s.preserveToolNames ? { preserveToolNames: true } : {}),
             tools: s.tools || 'all',
             prompts: s.prompts || 'all',
             resources: s.resources || 'all',
+            ...(s.pinnedTools?.length ? { pinnedTools: s.pinnedTools } : {}),
           },
     ),
   }));
@@ -607,8 +621,14 @@ function validateTemplate(data: unknown): data is ConfigTemplate {
   if (!t.servers || typeof t.servers !== 'object') return false;
   return Array.isArray(t.groups) && t.groups.every((group: unknown) => {
     if (!group || typeof group !== 'object') return false;
-    const { skillsDelivery } = group as { skillsDelivery?: unknown };
-    return skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery);
+    const { instructions, skillsDelivery } = group as {
+      instructions?: unknown;
+      skillsDelivery?: unknown;
+    };
+    return (
+      (instructions === undefined || typeof instructions === 'string') &&
+      (skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery))
+    );
   });
 }
 
@@ -745,7 +765,7 @@ export async function importTemplate(
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
-        { skillsDelivery: groupDef.skillsDelivery },
+        { instructions: groupDef.instructions, skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
         details.push({ type: 'group', name: groupName, action: 'created' });

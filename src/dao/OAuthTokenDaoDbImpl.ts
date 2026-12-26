@@ -44,8 +44,10 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
   async create(entity: IOAuthToken): Promise<IOAuthToken> {
     const token = await this.repository.create({
       accessToken: entity.accessToken,
+      accessTokenHash: entity.accessTokenHash,
       accessTokenExpiresAt: entity.accessTokenExpiresAt,
       refreshToken: entity.refreshToken,
+      refreshTokenHash: entity.refreshTokenHash,
       refreshTokenExpiresAt: entity.refreshTokenExpiresAt,
       scope: entity.scope,
       resource: entity.resource,
@@ -54,13 +56,19 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
       sessionVersion: entity.sessionVersion,
       approvalId: entity.approvalId,
     });
-    return this.mapToOAuthToken(token);
+    const mapped = this.mapToOAuthToken(token);
+    return {
+      ...mapped,
+      ...(entity.accessToken ? { accessToken: entity.accessToken } : {}),
+      ...(entity.refreshToken ? { refreshToken: entity.refreshToken } : {}),
+    };
   }
 
   async update(accessToken: string, entity: Partial<IOAuthToken>): Promise<IOAuthToken | null> {
     const token = await this.repository.update(accessToken, {
       accessTokenExpiresAt: entity.accessTokenExpiresAt,
       refreshToken: entity.refreshToken,
+      refreshTokenHash: entity.refreshTokenHash,
       refreshTokenExpiresAt: entity.refreshTokenExpiresAt,
       scope: entity.scope,
     });
@@ -87,8 +95,16 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
     return await this.repository.revokeUserTokens(username);
   }
 
+  async revokeUserClientTokens(username: string, clientId: string): Promise<number> {
+    return await this.repository.revokeUserClientTokens(username, clientId);
+  }
+
   async revokeClientTokens(clientId: string): Promise<number> {
     return await this.repository.revokeClientTokens(clientId);
+  }
+
+  async hashLegacyTokens(): Promise<number> {
+    return await this.repository.hashLegacyTokens();
   }
 
   async cleanupExpired(): Promise<number> {
@@ -104,9 +120,11 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
   }
 
   private mapToOAuthToken(token: {
-    accessToken: string;
+    accessToken?: string | null;
+    accessTokenHash?: string | null;
     accessTokenExpiresAt: Date;
-    refreshToken?: string;
+    refreshToken?: string | null;
+    refreshTokenHash?: string | null;
     refreshTokenExpiresAt?: Date;
     scope?: string;
     resource?: string;
@@ -116,9 +134,11 @@ export class OAuthTokenDaoDbImpl implements OAuthTokenDao {
     approvalId?: string;
   }): IOAuthToken {
     return {
-      accessToken: token.accessToken,
+      ...(token.accessToken ? { accessToken: token.accessToken } : {}),
+      ...(token.accessTokenHash ? { accessTokenHash: token.accessTokenHash } : {}),
       accessTokenExpiresAt: token.accessTokenExpiresAt,
-      refreshToken: token.refreshToken,
+      ...(token.refreshToken ? { refreshToken: token.refreshToken } : {}),
+      ...(token.refreshTokenHash ? { refreshTokenHash: token.refreshTokenHash } : {}),
       refreshTokenExpiresAt: token.refreshTokenExpiresAt,
       scope: token.scope,
       resource: token.resource,

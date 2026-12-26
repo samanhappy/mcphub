@@ -15,6 +15,18 @@ export function fromOpenApiSchema(schema: unknown): any {
   if (nullable === true && typeof result.type === 'string') {
     result.type = result.type === 'null' ? ['null'] : [result.type, 'null'];
   }
+  // OpenAPI 3.0 exclusive bounds are booleans on minimum/maximum; JSON Schema holds the bound.
+  for (const [exclusive, bound] of [
+    ['exclusiveMinimum', 'minimum'],
+    ['exclusiveMaximum', 'maximum'],
+  ]) {
+    if (result[exclusive] === true && typeof result[bound] === 'number') {
+      result[exclusive] = result[bound];
+      delete result[bound];
+    } else if (typeof result[exclusive] === 'boolean') {
+      delete result[exclusive];
+    }
+  }
   for (const [key, value] of Object.entries(result)) {
     if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
       result[key] = Object.fromEntries(

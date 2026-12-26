@@ -27,6 +27,18 @@ DB_SYNCHRONIZE=false MCPHUB_REPLICA_MODE=true MCPHUB_NODE_ID=a pnpm start
 
 Các replica phục vụ không tạo extension, không đồng bộ bảng và không dựng lại vector index khi khởi động. Thiếu schema, cơ sở dữ liệu chưa được seed, thiếu secret cố định, hoặc có `MCPHUB_SETTINGS_SYNC` trên node phục vụ đều là lỗi khởi động. Hãy giữ nhất quán các binary, biến môi trường và tệp cục bộ khi dùng máy chủ stdio; trạng thái tiến trình con và hệ thống tệp cục bộ của chúng không được chia sẻ.
 
+## Hash thông tin xác thực OAuth sau khi nâng cấp
+
+Các phiên bản chưa hỗ trợ hash coi OAuth client có `client_secret` trống là client công khai, nên chấp nhận mọi secret cho client đó, và không tìm thấy các token đã hash. Vì vậy, theo mặc định các replica vẫn lưu client secret và token do OAuth server tích hợp cấp ở dạng văn bản thuần, và ghi cảnh báo khi khởi động nếu còn giá trị dạng này.
+
+Để chỉ lưu hash SHA-256:
+
+1. Chuẩn bị schema bằng `pnpm db:setup`, hoặc áp dụng `docs/migrations/0022-oauth-credential-hash.sql` nếu bạn tự quản lý schema.
+2. Nâng cấp mọi replica và xác nhận không còn replica cũ nào đang chạy.
+3. Sao lưu cơ sở dữ liệu, sau đó đặt `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` trên mọi replica và khởi động lại. Các client và token hiện có vẫn hoạt động.
+
+Sau bước 3, không quay lại phiên bản chưa hỗ trợ hash: hãy khôi phục bản sao lưu, hoặc tạo lại mọi client secret ngay sau khi quay lại. Nếu chỉ đặt biến này cho `db:setup`, các bản ghi hiện có được chuyển đổi nhưng những replica không có biến này vẫn ghi văn bản thuần.
+
 ## Triển khai image Docker bằng Compose
 
 Repository có sẵn một ví dụ triển khai tại [`examples/replicas/`](https://github.com/samanhappy/mcphub/tree/main/examples/replicas): hai container MCPHub, một cơ sở dữ liệu PostgreSQL bền vững, một job thiết lập chạy một lần và Nginx. Ví dụ yêu cầu Docker Compose v2 có hỗ trợ `--wait` và dùng image chính thức `samanhappy/mcphub`. Ví dụ dùng `latest`; hãy ghim `MCPHUB_IMAGE` vào một phiên bản đã phát hành hoặc digest cho môi trường production.

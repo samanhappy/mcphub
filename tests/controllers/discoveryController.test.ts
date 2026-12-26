@@ -173,9 +173,9 @@ describe('discoveryController', () => {
       });
     });
 
-    it('ignores non-numeric limit', () => {
+    it.each(['abc', '1.5', '1abc', '0', '-1'])('ignores invalid limit %s', (limit) => {
       const { res, json } = buildRes();
-      listDiscoveryServers({ query: { limit: 'abc' } } as unknown as Request, res);
+      listDiscoveryServers({ query: { limit } } as unknown as Request, res);
 
       expect(json).toHaveBeenCalledWith({
         success: true,
@@ -266,7 +266,21 @@ describe('discoveryController', () => {
       expect(status).toHaveBeenCalledWith(404);
       expect(json).toHaveBeenCalledWith({
         success: false,
-        message: "Server has no 'binary' installation method",
+        message: "Server has no 'binary' installation method. Available types: npm, docker.",
+      });
+    });
+
+    it.each([undefined, {}])('lists no types when installations is %j', (installations) => {
+      mockGetMarketServerByName.mockReturnValue({ name: 'bare', installations });
+      const { res, status, json } = buildRes();
+      getDiscoveryServerInstall(
+        { params: { name: 'bare' }, query: { type: 'npm' } } as unknown as Request,
+        res,
+      );
+      expect(status).toHaveBeenCalledWith(404);
+      expect(json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Server has no installation method',
       });
     });
 

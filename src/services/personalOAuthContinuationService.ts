@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { getGroupDao, getServerDao } from '../dao/index.js';
+import { getGroupDao, getServerDao, getSystemConfigDao } from '../dao/index.js';
 import { authorizationService, type RequestPrincipal } from './authorizationService.js';
 import { findOAuthClientIncludingCimd } from './cimdClientService.js';
 import { hasPersonalOAuth, PERSONAL_OAUTH_FLOW_TTL_MS } from './personalOAuthService.js';
@@ -155,16 +155,16 @@ export const resolveSingleServerPersonalOAuthTarget = async (
     return undefined;
   }
 
-  const parsed = parseResourceTarget(rawResource);
-  if (parsed.kind !== 'target' || !parsed.name) {
-    return undefined;
-  }
-
-  if (parsed.user && parsed.user !== user.username) {
-    return undefined;
-  }
-
   try {
+    const parsed = parseResourceTarget(rawResource, await getSystemConfigDao().get());
+    if (parsed.kind !== 'target' || !parsed.name) {
+      return undefined;
+    }
+
+    if (parsed.user && parsed.user !== user.username) {
+      return undefined;
+    }
+
     const groupDao = typeof getGroupDao === 'function' ? getGroupDao() : undefined;
     const serverDao = typeof getServerDao === 'function' ? getServerDao() : undefined;
     if (!serverDao) {

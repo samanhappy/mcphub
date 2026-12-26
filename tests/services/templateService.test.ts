@@ -56,6 +56,80 @@ describe('templateService', () => {
     expect(mockCreateGroup).not.toHaveBeenCalled();
   });
 
+  it('round-trips group instructions and how a group exposes its servers', async () => {
+    const servers = [
+      {
+        name: 'server1',
+        alias: 'docs',
+        tools: ['search', 'fetch'],
+        prompts: 'all',
+        resources: 'all',
+        pinnedTools: ['search'],
+      },
+      {
+        name: 'server2',
+        preserveToolNames: true,
+        tools: 'all',
+        prompts: 'all',
+        resources: 'all',
+      },
+    ];
+    mockServerDao.findAll.mockResolvedValue([
+      { name: 'server1', command: 'npx', args: ['-y', 'one'] },
+      { name: 'server2', command: 'npx', args: ['-y', 'two'] },
+    ]);
+    mockGroupDao.findAll.mockResolvedValue([
+      { id: 'g1', name: 'Team', instructions: 'Search before you fetch.', servers },
+    ]);
+    mockGroupDao.findByName.mockResolvedValue(null);
+    mockCreateGroup.mockResolvedValue({ id: 'new', name: 'Team' });
+
+    const template = await exportTemplate({ name: 'Exposure' });
+    expect(template.groups).toEqual([
+      { name: 'Team', instructions: 'Search before you fetch.', servers },
+    ]);
+
+    mockServerDao.findAll.mockResolvedValue([]);
+    const result = await importTemplate(JSON.parse(JSON.stringify(template)), 'admin');
+    expect(result.groupsCreated).toBe(1);
+    expect(mockCreateGroup).toHaveBeenCalledWith('Team', undefined, servers, 'admin', {
+      instructions: 'Search before you fetch.',
+    });
+  });
+
+  it('omits unset group instructions and server exposure settings from templates', async () => {
+    mockServerDao.findAll.mockResolvedValue([{ name: 'server1', command: 'npx' }]);
+    mockGroupDao.findAll.mockResolvedValue([
+      {
+        id: 'g1',
+        name: 'Team',
+        instructions: '',
+        servers: [{ name: 'server1', alias: '', preserveToolNames: false, pinnedTools: [] }],
+      },
+    ]);
+
+    const [group] = (await exportTemplate({ name: 'Defaults' })).groups;
+    expect(Object.keys(group)).not.toContain('instructions');
+    expect(Object.keys(group.servers[0])).toEqual(['name', 'tools', 'prompts', 'resources']);
+  });
+
+  it('rejects templates with non-string group instructions', async () => {
+    mockServerDao.findAll.mockResolvedValue([]);
+    mockGroupDao.findByName.mockResolvedValue(null);
+
+    const result = await importTemplate(
+      {
+        version: '1.0',
+        name: 'Instructions',
+        servers: {},
+        groups: [{ name: 'Team', servers: [], instructions: { text: 'no' } }],
+      },
+      'admin',
+    );
+    expect(result.success).toBe(false);
+    expect(mockCreateGroup).not.toHaveBeenCalled();
+  });
+
   it('fails template groups with an empty or non-string name and trims valid ones', async () => {
     mockServerDao.findAll.mockResolvedValue([]);
     mockGroupDao.findByName.mockResolvedValue(null);
@@ -812,6 +886,104 @@ describe('templateService', () => {
         inputParams: ['localPath'],
       });
       expect(imported.staging).toEqual({ adapter: 'ssh' });
+    });
+
+    it('keeps per-user credential slots on template export and import', async () => {
+      const servers = [
+        {
+          name: 'args-slot',
+          type: 'stdio',
+          command: 'npx',
+          args: ['-y', 'example-mcp', '--token', '{{args.token}}'],
+          credentialTemplate: [{ target: 'args', name: 'token', label: 'Example token' }],
+        },
+        {
+          name: 'url-slot',
+          type: 'streamable-http',
+          url: 'https://{{url.region}}.example.com/mcp',
+          credentialTemplate: [
+            { target: 'url', name: 'region', allowed: ['eu', 'us'] },
+            { target: 'headers', name: 'Authorization', prefix: 'Bearer ' },
+          ],
+        },
+        { name: 'no-slots', command: 'npx', credentialTemplate: [] },
+      ];
+      mockServerDao.findAll.mockResolvedValue(servers);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'Group', servers: servers.map(({ name }) => ({ name, tools: 'all' })) },
+      ]);
+
+      const template = await exportTemplate({ name: 'Test' });
+
+      expect(template.servers['args-slot'].credentialTemplate).toEqual(
+        servers[0].credentialTemplate,
+      );
+      expect(template.servers['url-slot'].credentialTemplate).toEqual(
+        servers[1].credentialTemplate,
+      );
+      expect(template.servers['no-slots']).not.toHaveProperty('credentialTemplate');
+
+      mockServerDao.findAll.mockResolvedValue([]);
+      mockGroupDao.findByName.mockResolvedValue(null);
+      mockAddServer.mockResolvedValue({ success: true });
+      mockCreateGroup.mockResolvedValue({ id: 'new', name: 'Group' });
+
+      const result = await importTemplate(template, 'admin');
+
+      expect(result.serversCreated).toBe(3);
+      expect(mockAddServer).toHaveBeenCalledWith(
+        'args-slot',
+        expect.objectContaining({ credentialTemplate: servers[0].credentialTemplate }),
+      );
+      expect(mockAddServer).toHaveBeenCalledWith(
+        'url-slot',
+        expect.objectContaining({ credentialTemplate: servers[1].credentialTemplate }),
+      );
+    });
+
+    it('keeps session, on-demand and OAuth revocation settings in exported templates', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        {
+          name: 'stdio-server',
+          command: 'npx',
+          perSessionClient: true,
+          startOnDemand: true,
+          idleTimeoutMs: 60000,
+        },
+        {
+          name: 'openapi-server',
+          type: 'openapi',
+          openapi: { url: 'https://api.example.com/openapi.json', cookieSession: true },
+        },
+        {
+          name: 'oauth-server',
+          url: 'https://mcp.example.com/mcp',
+          oauth: {
+            clientId: 'client',
+            redirectUri: 'https://hub.example.com/oauth/callback',
+            revocationEndpoint: 'https://auth.example.com/revoke',
+          },
+        },
+        { name: 'plain', command: 'node' },
+      ]);
+      mockGroupDao.findAll.mockResolvedValue([
+        { id: 'g1', name: 'Group', servers: ['stdio-server', 'openapi-server', 'oauth-server', 'plain'] },
+      ]);
+
+      const { servers } = await exportTemplate({ name: 'Test' });
+
+      expect(servers['stdio-server']).toMatchObject({
+        perSessionClient: true,
+        startOnDemand: true,
+        idleTimeoutMs: 60000,
+      });
+      expect(servers['openapi-server'].openapi).toMatchObject({ cookieSession: true });
+      // The redirect URI is the address of the exporting hub, so it stays behind.
+      expect(servers['oauth-server'].oauth).toEqual({
+        clientId: 'client',
+        revocationEndpoint: 'https://auth.example.com/revoke',
+      });
+      expect(servers['plain']).toEqual({ command: 'node' });
     });
 
     it('preserves per-tool tags on template export and import', async () => {
