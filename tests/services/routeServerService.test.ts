@@ -283,4 +283,39 @@ describe('routeServerService', () => {
       reason: expect.stringContaining('not accessible'),
     });
   });
+
+  it('never exposes raw upstream errors, and names the primary only to callers who can see it', () => {
+    const primary = makeUpstreamServer('data_rt_test', {
+      status: 'disconnected',
+      error: 'connect ECONNREFUSED db.internal:5432',
+    });
+    const ut = makeUpstreamServer('data_ut', { status: 'disconnected', error: 'token=abc' });
+    const route = makeRouteServer('data_onec', {
+      members: { rt_test: 'data_rt_test', ut: 'data_ut' },
+    });
+    const status = evaluateRouteServer(route, [primary, ut, route]);
+    expect(JSON.stringify(status)).not.toMatch(/db\.internal|token=abc/);
+
+    const visible = resolveRouteCallTarget(route, 'ut', () => primary);
+    expect(visible).toMatchObject({ ok: false, message: expect.stringContaining('data_rt_test') });
+    const hidden = resolveRouteCallTarget(route, 'ut', () => undefined);
+    expect(hidden).toMatchObject({ ok: false, message: expect.not.stringContaining('data_rt') });
+  });
+
+  it('accepts sleeping on-demand members with cached tools, but not undiscovered ones', () => {
+    const asleep = { type: 'stdio' as const, command: 'node', startOnDemand: true };
+    const primary = makeUpstreamServer('data_rt_test', { status: 'disconnected', config: asleep });
+    const ut = makeUpstreamServer('data_ut', { status: 'disconnected', config: asleep });
+    const route = makeRouteServer('data_onec', {
+      members: { rt_test: 'data_rt_test', ut: 'data_ut' },
+    });
+    expect(evaluateRouteServer(route, [primary, ut, route]).status).toBe('ok');
+    expect(resolveRouteCallTarget(route, 'ut', () => ut)).toMatchObject({ ok: true });
+
+    ut.version = '9.9.9';
+    expect(evaluateRouteServer(route, [primary, ut, route]).members[1].status).toBe('error');
+
+    primary.tools = [];
+    expect(evaluateRouteServer(route, [primary, ut, route]).status).toBe('error');
+  });
 });

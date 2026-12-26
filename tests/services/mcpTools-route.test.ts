@@ -148,7 +148,11 @@ const buildHarness = (servers: ServerInfo[], groups: IGroup[] = []) => {
     acquireClientState: () => ({ id: 'state-1', release: () => {} }),
     getOrCreateIsolatedClient: async () => ({ client: {} as any, transport: {} as any }),
     callToolWithReconnect: callToolWithReconnect as any,
-    withoutHiddenArguments: (_info, _toolName, args) => args,
+    withoutHiddenArguments: (info, toolName, args) => {
+      const hidden = info.config?.tools?.[toolName]?.hiddenParams ?? [];
+      if (!args || typeof args !== 'object') return args;
+      return Object.fromEntries(Object.entries(args).filter(([key]) => !hidden.includes(key))) as any;
+    },
     withStagingTools: async (_group, listed) => ({ tools: listed.map((item) => item.tool) }),
     dispatchCodeModeToolCall: async () => ({ content: [] }),
     refreshRouteServer: (routeInfo) => evaluateRouteServer(routeInfo, servers),
@@ -326,5 +330,87 @@ describe('mcpTools route server handling (#1961)', () => {
     expect(deniedRes.isError).toBe(true);
     expect(deniedRes.content[0].text).toContain('Tool not available: execute_query');
     expect(callToolWithReconnect).not.toHaveBeenCalled();
+  });
+
+  const callVia = (handlers: any, group: string | undefined, params: any, route = 'ut') =>
+    RequestContextService.getInstance().runWithCustomRequestContext(
+      { headers: { 'x-mcp-route': route }, group },
+      () => handlers.handleCallToolRequestImpl({ params }, { group }),
+    );
+
+  it.each([
+    ['direct route', 'data_onec', 'execute_query'],
+    ['global endpoint', undefined, 'data_onec-execute_query'],
+  ])('serves the first call after the primary recovers (%s)', async (_label, group, name) => {
+    const primary = makeUpstream('data_rt_test', { status: 'disconnected' });
+    const route = makeRoute();
+    const servers = [primary, makeUpstream('data_ut'), route];
+    evaluateRouteServer(route, servers);
+    expect(route.tools).toEqual([]);
+    primary.status = 'connected';
+
+    const { handlers, callToolWithReconnect } = buildHarness(servers);
+    const result = await callVia(handlers, group, { name, arguments: { sql: 'SELECT 1' } });
+
+    expect(result.isError).toBeUndefined();
+    expect((callToolWithReconnect.mock.calls[0][0] as ServerInfo).name).toBe('data_ut');
+  });
+
+  it('keeps other servers listed on the global endpoint when a route is unavailable', async () => {
+    const primary = makeUpstream('data_rt_test', { status: 'disconnected', tools: [] });
+    const other = makeUpstream('other_srv', { tools: [makeTool('other_srv', 'ping')] });
+    const { handlers } = buildHarness([primary, other, makeRoute()]);
+
+    const listed = await handlers.handleListToolsRequestImpl({}, {});
+    expect(listed.tools.map((t: Tool) => t.name)).toEqual(['other_srv-ping']);
+  });
+
+  it('still calls healthy servers in a preserveToolNames group with an unavailable route', async () => {
+    const primary = makeUpstream('data_rt_test', { status: 'disconnected' });
+    const other = makeUpstream('other_srv', { tools: [makeTool('other_srv', 'ping')] });
+    const groups: IGroup[] = [
+      {
+        id: 'g-mixed',
+        name: 'mixed',
+        servers: [
+          { name: 'other_srv', tools: 'all', preserveToolNames: true },
+          { name: 'data_onec', tools: 'all', preserveToolNames: true },
+        ],
+      },
+    ];
+    const { handlers, callToolWithReconnect } = buildHarness([primary, other, makeRoute()], groups);
+
+    const result = await callVia(handlers, 'mixed', { name: 'ping', arguments: { sql: 'x' } });
+    expect(result.isError).toBeUndefined();
+    expect((callToolWithReconnect.mock.calls[0][0] as ServerInfo).name).toBe('other_srv');
+    // Listing that group keeps failing closed, as agreed in #1961.
+    await expect(handlers.handleListToolsRequestImpl({}, { group: 'mixed' })).rejects.toThrow(
+      /data_onec/,
+    );
+  });
+
+  it("drops parameters hidden on the route before calling the member", async () => {
+    const route = makeRoute();
+    route.config!.tools = { execute_query: { enabled: true, hiddenParams: ['limit'] } } as any;
+    const servers = [makeUpstream('data_rt_test'), makeUpstream('data_ut'), route];
+    evaluateRouteServer(route, servers);
+    const { handlers, callToolWithReconnect } = buildHarness(servers);
+
+    await callVia(handlers, 'data_onec', {
+      name: 'execute_query',
+      arguments: { sql: 'SELECT 1', limit: 1000000 },
+    });
+    await callVia(handlers, '$smart', {
+      name: 'call_tool',
+      arguments: {
+        toolName: 'data_onec-execute_query',
+        arguments: { sql: 'SELECT 1', limit: 1000000 },
+      },
+    });
+
+    expect(callToolWithReconnect).toHaveBeenCalledTimes(2);
+    for (const [, params] of callToolWithReconnect.mock.calls) {
+      expect(params.arguments).toEqual({ sql: 'SELECT 1' });
+    }
   });
 });

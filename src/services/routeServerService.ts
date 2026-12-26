@@ -9,6 +9,7 @@ import type {
   Tool,
 } from '../types/index.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
+import { canServeToolRequests } from '../utils/serverAvailability.js';
 
 export const ROUTE_HEADER_NAME = 'x-mcp-route';
 
@@ -17,6 +18,17 @@ export const isRouteServerConfig = (config?: ServerConfig): boolean =>
 
 export const isRouteServerInfo = (info?: ServerInfo): boolean =>
   isRouteServerConfig(info?.config);
+
+/**
+ * Whether a route can use this server now. A sleeping on-demand server counts
+ * once its tools are cached: the call that selects it wakes it up.
+ */
+export const isRouteTargetReady = (info: ServerInfo): boolean =>
+  canServeToolRequests(info) && (info.status === 'connected' || info.tools.length > 0);
+
+// A server restored from a capability snapshot has tools but no serverInfo until it first runs.
+const hasUnknownIdentity = (info: ServerInfo): boolean =>
+  info.status !== 'connected' && info.serverInfoName === undefined && info.version === undefined;
 
 export const canonicalizeJson = (value: unknown): unknown => {
   if (Array.isArray(value)) {
@@ -62,20 +74,19 @@ export const compareMemberAgainstPrimary = (
   if (member.enabled === false) {
     return { status: 'unavailable', reason: `Server '${member.name}' is disabled` };
   }
-  if (member.status !== 'connected') {
-    const detail = member.error ? `: ${member.error}` : '';
-    return {
-      status: 'unavailable',
-      reason: `Server '${member.name}' is ${member.status}${detail}`,
-    };
+  // Reasons reach MCP callers, so they never carry the raw upstream error.
+  if (!isRouteTargetReady(member)) {
+    return { status: 'unavailable', reason: `Server '${member.name}' is ${member.status}` };
   }
   if (member.name === primary.name || !requireIdentical) {
     return { status: 'ok' };
   }
 
+  // Identity is checked again after the call wakes the member.
+  const compareIdentity = !hasUnknownIdentity(primary) && !hasUnknownIdentity(member);
   const primaryInfoName = primary.serverInfoName ?? '';
   const memberInfoName = member.serverInfoName ?? '';
-  if (primaryInfoName !== memberInfoName) {
+  if (compareIdentity && primaryInfoName !== memberInfoName) {
     return {
       status: 'error',
       reason: `Server identity mismatch: expected serverInfo.name '${primaryInfoName}' but got '${memberInfoName}'`,
@@ -84,7 +95,7 @@ export const compareMemberAgainstPrimary = (
 
   const primaryVersion = primary.version ?? '';
   const memberVersion = member.version ?? '';
-  if (primaryVersion !== memberVersion) {
+  if (compareIdentity && primaryVersion !== memberVersion) {
     return {
       status: 'error',
       reason: `Version mismatch: expected '${primaryVersion}' but got '${memberVersion}'`,
@@ -202,9 +213,8 @@ export const evaluateRouteServer = (
     primaryError = `Primary server '${route.primary}' cannot be another route server`;
   } else if (primaryServer.enabled === false) {
     primaryError = `Primary server '${route.primary}' is disabled`;
-  } else if (primaryServer.status !== 'connected') {
-    const detail = primaryServer.error ? `: ${primaryServer.error}` : '';
-    primaryError = `Primary server '${route.primary}' is ${primaryServer.status}${detail}`;
+  } else if (!isRouteTargetReady(primaryServer)) {
+    primaryError = `Primary server '${route.primary}' is ${primaryServer.status}`;
   }
 
   const members: RouteMemberStatus[] = memberEntries.map(([synonym, serverName]) => {
@@ -242,8 +252,7 @@ export const evaluateRouteServer = (
           checkedAt,
         };
       }
-      if (memberInfo.enabled === false || memberInfo.status !== 'connected') {
-        const detail = memberInfo.error ? `: ${memberInfo.error}` : '';
+      if (!isRouteTargetReady(memberInfo)) {
         return {
           synonym,
           serverName,
@@ -252,7 +261,7 @@ export const evaluateRouteServer = (
           reason:
             memberInfo.enabled === false
               ? `Server '${serverName}' is disabled`
-              : `Server '${serverName}' is ${memberInfo.status}${detail}`,
+              : `Server '${serverName}' is ${memberInfo.status}`,
           checkedAt,
         };
       }
@@ -367,6 +376,20 @@ const formatMemberStatesForCaller = (visibleMembers: RouteMemberStatus[]): strin
   return `Allowed X-MCP-Route values: ${items.join('; ')}.`;
 };
 
+/** Caller-facing text for a failed route. The primary is named only to callers who can see it. */
+export const describeUnavailableRoute = (
+  routeServerInfo: ServerInfo,
+  getVisibleServerByName: (name: string) => ServerInfo | undefined,
+): string => {
+  const primaryName =
+    routeServerInfo.routeStatus?.primary || routeServerInfo.config?.route?.primary || '';
+  if (!getVisibleServerByName(primaryName)) {
+    return `Route '${routeServerInfo.name}' is unavailable: its primary server is not accessible`;
+  }
+  const reason = routeServerInfo.routeStatus?.reason || 'primary unavailable';
+  return `Route '${routeServerInfo.name}' is unavailable (primary '${primaryName}'): ${reason}`;
+};
+
 export type RouteCallResolution =
   | { ok: true; synonym: string; serverInfo: ServerInfo }
   | { ok: false; message: string };
@@ -389,7 +412,7 @@ export const resolveRouteCallTarget = (
   if (routeStatus.status !== 'ok') {
     return {
       ok: false,
-      message: `Route '${routeServerInfo.name}' is unavailable (primary '${routeStatus.primary}': ${routeStatus.reason || 'unavailable'}).`,
+      message: describeUnavailableRoute(routeServerInfo, getVisibleServerByName),
     };
   }
 
@@ -422,7 +445,7 @@ export const resolveRouteCallTarget = (
   }
 
   const targetServerInfo = getVisibleServerByName(member.serverName);
-  if (!targetServerInfo || targetServerInfo.enabled === false || targetServerInfo.status !== 'connected') {
+  if (!targetServerInfo || !isRouteTargetReady(targetServerInfo)) {
     return {
       ok: false,
       message: `Route member '${member.synonym}' on route '${routeServerInfo.name}' is currently unavailable. ${diagnostics}`,

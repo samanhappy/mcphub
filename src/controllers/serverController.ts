@@ -54,6 +54,7 @@ import {
   reinstallServer,
   updateServerInfoVisibility,
   updateServerInfoMetadata,
+  updateServerInfoRoute,
   syncServerMetadataEmbedding,
   recheckRouteServer,
 } from '../services/mcpService.js';
@@ -1527,6 +1528,9 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       const bearerKeyDao = getBearerKeyDao();
       await bearerKeyDao.updateServerName(name, targetName);
 
+      // Update references in route servers
+      await renameRouteReferences(name, targetName);
+
       // Move tool and prompt toggles to the new prefix. A request without the
       // map would keep the stored one through the update merge, old keys and
       // all, so the stored map is moved in that case. Prompt lookups use the
@@ -1850,6 +1854,24 @@ export const toggleServer = async (req: Request, res: Response): Promise<void> =
       success: false,
       message: 'Internal server error',
     });
+  }
+};
+
+const renameRouteReferences = async (oldName: string, newName: string): Promise<void> => {
+  const serverDao = getServerDao();
+  for (const { name, route } of await serverDao.findAll()) {
+    if (!route) continue;
+    const entries = Object.entries(route.members ?? {});
+    if (route.primary !== oldName && !entries.some(([, member]) => member === oldName)) continue;
+    const updated = {
+      ...route,
+      primary: route.primary === oldName ? newName : route.primary,
+      members: Object.fromEntries(
+        entries.map(([synonym, member]) => [synonym, member === oldName ? newName : member]),
+      ),
+    };
+    await serverDao.update(name, { route: updated });
+    await runAfterTransactionCommit(() => updateServerInfoRoute(name, updated));
   }
 };
 

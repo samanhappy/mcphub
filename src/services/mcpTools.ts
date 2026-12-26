@@ -78,6 +78,7 @@ import {
 } from './codeMode/codeModeService.js';
 import { CodeSandboxError } from './codeMode/types.js';
 import {
+  describeUnavailableRoute,
   isRouteServerInfo,
   resolveRouteCallTarget,
   ROUTE_HEADER_NAME,
@@ -367,7 +368,13 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       (config) => config.preserveToolNames,
     );
     if (hasOriginalToolNames) {
-      await listGroupTools(lookupGroup, filteredServerInfos, serverConfigsByName, appsRouteContext);
+      await listGroupTools(
+        lookupGroup,
+        filteredServerInfos,
+        serverConfigsByName,
+        appsRouteContext,
+        true,
+      );
     }
 
     for (const serverInfo of filteredServerInfos) {
@@ -440,6 +447,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
     filteredServerInfos: ServerInfo[],
     serverConfigsByName: Map<string, IGroupServerConfig>,
     appsRouteContext: McpAppsRouteContext,
+    skipUnavailableRoutes = false,
   ): Promise<ProjectedRouteTool[]> => {
     // If the startup prime of an on-demand server is still in flight, wait for it
     // so this list reflects the freshly cached tools instead of returning empty.
@@ -458,29 +466,28 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
 
     const useRawName = !!group && !isSmartRoutingGroup(group) && !(await findRouteGroup(group));
 
-    // Refresh route servers and fail closed for the entire route/group tools/list
-    // whenever any included route server's primary is unavailable or inaccessible (#1961).
+    // An explicit route or group listing fails closed when any included route's primary
+    // is unavailable or inaccessible (#1961). Callers that merely pass through a route
+    // (global /mcp, call resolution, $smart pins) leave it out and keep the other servers.
+    const unavailableRoutes = new Set<string>();
     for (const serverInfo of filteredServerInfos) {
-      if (isRouteServerInfo(serverInfo)) {
-        await refreshRouteServer?.(serverInfo);
-        const primaryName =
-          serverInfo.routeStatus?.primary || serverInfo.config?.route?.primary || 'unknown';
-        if (serverInfo.routeStatus?.status !== 'ok') {
-          const reason = serverInfo.routeStatus?.reason || serverInfo.error || 'primary unavailable';
-          throw new Error(
-            `Route '${serverInfo.name}' is unavailable (primary '${primaryName}'): ${reason}`,
-          );
-        }
-        if (!getVisibleServerByName(primaryName)) {
-          throw new Error(
-            `Route '${serverInfo.name}' is unavailable: primary server is not accessible`,
-          );
-        }
-      }
+      if (!isRouteServerInfo(serverInfo)) continue;
+      await refreshRouteServer?.(serverInfo);
+      const primaryName =
+        serverInfo.routeStatus?.primary || serverInfo.config?.route?.primary || 'unknown';
+      if (serverInfo.routeStatus?.status === 'ok' && getVisibleServerByName(primaryName)) continue;
+      const message = describeUnavailableRoute(serverInfo, getVisibleServerByName);
+      if (!skipUnavailableRoutes) throw new Error(message);
+      logger.warn('Leaving unavailable route out of tool listing', {
+        routeServer: serverInfo.name,
+        reason: message,
+      });
+      unavailableRoutes.add(serverInfo.name);
     }
 
     const allTools: ProjectedRouteTool[] = [];
     for (const serverInfo of filteredServerInfos) {
+      if (unavailableRoutes.has(serverInfo.name)) continue;
       if (serverInfo.tools && serverInfo.tools.length > 0) {
         const groupServerConfig = serverConfigsByName.get(serverInfo.name);
 
@@ -587,6 +594,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       pinned.pinnedServerInfos,
       pinned.pinnedConfigsByName,
       appsRouteContext,
+      true,
     );
   };
 
@@ -635,6 +643,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       filteredServerInfos,
       serverConfigsByName,
       appsRouteContext,
+      !group,
     );
     const { tools } = await withStagingTools(group, listed, extra);
     // Hub tools are generated per route, not part of the upstream snapshot, so
@@ -788,6 +797,109 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         !!form && !info.openApiClient,
       );
       return clientStateLease.id;
+    };
+
+    // Routes in scope for a call whose tool was not found, re-evaluated against live members.
+    const refreshRoutesInScope = async (): Promise<ServerInfo[]> => {
+      const lookup = getGroupLookupName(group);
+      const infos = lookup
+        ? (await getFilteredServerInfosForGroup(lookup)).filteredServerInfos
+        : getVisibleServerInfos();
+      const routes = infos.filter((info) => info.enabled !== false && isRouteServerInfo(info));
+      for (const route of routes) await refreshRouteServer?.(route);
+      return routes;
+    };
+
+    const describeFailedRoute = (routes: ServerInfo[], toolName: string): string | undefined => {
+      const failed = routes.find(
+        (route) =>
+          route.routeStatus?.status !== 'ok' &&
+          (getGroupLookupName(group) ||
+            route.name === extra?.server ||
+            toolName.startsWith(`${route.name}${getNameSeparator()}`)),
+      );
+      return failed && describeUnavailableRoute(failed, getVisibleServerByName);
+    };
+
+    // Apply the route's own tool config and policy, then pick the member named by X-MCP-Route.
+    const selectRouteMember = async (routeInfo: ServerInfo, routeTool: Tool) => {
+      await refreshRouteServer?.(routeInfo);
+      if ((await filterToolsByConfig(routeInfo.name, [routeTool])).length === 0) {
+        throw new ToolUnavailableError(`Tool not available: ${routeTool.name}`, 'tool-disabled');
+      }
+      const rawToolName = normalizeToolNameForServer(routeInfo.name, routeTool.name);
+      const policy = await getToolPolicy(group, extra?.policyGroupId);
+      const decision =
+        typeof policy.authorizeAsync === 'function'
+          ? await policy.authorizeAsync(routeInfo.name, rawToolName, false, 'tool.invoke')
+          : policy.authorize(routeInfo.name, rawToolName);
+      policyAudit = {
+        ...decision,
+        serverId: policy.serverId(routeInfo.name),
+        groupId: policy.groupId,
+      };
+      logger.log('Tool policy decision', {
+        username,
+        callerId: keyId,
+        server: routeInfo.name,
+        tool: rawToolName,
+        ...policyAudit,
+      });
+      if (decision.decision === 'deny') {
+        throw new ToolUnavailableError(`Tool not available: ${rawToolName}`, decision.reason);
+      }
+      assertHostedToolAllowed(
+        requestContextService.getHostedAuthContext(),
+        routeInfo.name,
+        rawToolName,
+      );
+
+      const reject = (message: string) => {
+        logger.warn('Route tool call rejected', {
+          routeServer: routeInfo.name,
+          toolName: routeTool.name,
+          reason: message,
+        });
+        return { content: [{ type: 'text', text: message }], isError: true };
+      };
+      const resolve = () => {
+        const target = resolveRouteCallTarget(
+          routeInfo,
+          extra?.headers?.[ROUTE_HEADER_NAME] ??
+            extra?.headers?.['X-MCP-Route'] ??
+            requestContextService.getHeader(ROUTE_HEADER_NAME),
+          getVisibleServerByName,
+        );
+        if (!target.ok) return { rejected: reject(target.message) };
+        const tool = findToolOnServer(target.serverInfo, rawToolName, true, true);
+        if (!tool) {
+          return {
+            rejected: reject(
+              `Tool '${rawToolName}' is not available on route member '${target.synonym}'`,
+            ),
+          };
+        }
+        return { serverInfo: target.serverInfo, synonym: target.synonym, tool };
+      };
+
+      const selected = resolve();
+      if (selected.rejected) return selected;
+      logger.log('Routing tool call via X-MCP-Route', {
+        routeServer: routeInfo.name,
+        routeSynonym: selected.synonym,
+        realServer: selected.serverInfo.name,
+        toolName: rawToolName,
+      });
+      return {
+        ...selected,
+        // The member's own hidden parameters are removed later, at dispatch.
+        visibleArguments: <T>(args: T): T => withoutHiddenArguments(routeInfo, rawToolName, args),
+        // Waking a member may reveal a different version or tool list than the cached one.
+        recheck: async () => {
+          await refreshRouteServer?.(routeInfo);
+          return resolve().rejected;
+        },
+      };
     };
 
     const reserveHostedIfNeeded = async (serverName: string, toolName: string, target?: Tool) => {
@@ -1054,7 +1166,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           throw new Error('toolName parameter is required');
         }
 
-        const { arguments: toolArgs } = request.params.arguments || {};
+        let { arguments: toolArgs } = request.params.arguments || {};
         // Preserve legacy raw aggregate calls; explicit routes use the shared
         // resolver so cached names still obey group filtering.
         const singleServerAppsRoute = !getGroupLookupName(group) && !!appsRouteContext.serverInfo;
@@ -1130,35 +1242,23 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           }
         }
 
+        let failedRoute: string | undefined;
         if (!targetServerInfo || !targetTool) {
-          if (getGroupLookupName(group)) {
-            const { filteredServerInfos } = await getFilteredServerInfosForGroup(
-              getGroupLookupName(group),
-            );
-            for (const candidateRoute of filteredServerInfos) {
-              if (isRouteServerInfo(candidateRoute)) {
-                await refreshRouteServer?.(candidateRoute);
-                if (candidateRoute.routeStatus?.status !== 'ok') {
-                  const primaryName =
-                    candidateRoute.routeStatus?.primary ||
-                    candidateRoute.config?.route?.primary ||
-                    'unknown';
-                  const reason =
-                    candidateRoute.routeStatus?.reason ||
-                    candidateRoute.error ||
-                    'primary unavailable';
-                  return {
-                    content: [
-                      {
-                        type: 'text',
-                        text: `Route '${candidateRoute.name}' is unavailable (primary '${primaryName}'): ${reason}`,
-                      },
-                    ],
-                    isError: true,
-                  };
-                }
-              }
-            }
+          // A route projects its primary's tools, so a recovered primary needs a second lookup.
+          const routes = await refreshRoutesInScope();
+          if (routes.length > 0) {
+            ({
+              serverInfo: targetServerInfo,
+              toolName: targetToolName,
+              tool: targetTool,
+            } = await resolveCallToolTarget());
+            failedRoute = describeFailedRoute(routes, toolName);
+          }
+        }
+
+        if (!targetServerInfo || !targetTool) {
+          if (failedRoute) {
+            return { content: [{ type: 'text', text: failedRoute }], isError: true };
           }
           throw new ToolUnavailableError(
             `Tool not available: ${toolName}`,
@@ -1166,99 +1266,15 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           );
         }
 
+        let recheckRoute: (() => Promise<unknown>) | undefined;
         if (isRouteServerInfo(targetServerInfo)) {
-          await refreshRouteServer?.(targetServerInfo);
-          const enabledOnRoute = await filterToolsByConfig(targetServerInfo.name, [targetTool]);
-          if (enabledOnRoute.length === 0) {
-            throw new ToolUnavailableError(
-              `Tool not available: ${targetTool.name}`,
-              'tool-disabled',
-            );
-          }
-          const rawRouteToolName = normalizeToolNameForServer(
-            targetServerInfo.name,
-            targetTool.name,
-          );
-          const routePolicy = await getToolPolicy(group, extra?.policyGroupId);
-          const routeDecision =
-            typeof routePolicy.authorizeAsync === 'function'
-              ? await routePolicy.authorizeAsync(
-                  targetServerInfo.name,
-                  rawRouteToolName,
-                  false,
-                  'tool.invoke',
-                )
-              : routePolicy.authorize(targetServerInfo.name, rawRouteToolName);
-          policyAudit = {
-            ...routeDecision,
-            serverId: routePolicy.serverId(targetServerInfo.name),
-            groupId: routePolicy.groupId,
-          };
-          logger.log('Tool policy decision', {
-            username,
-            callerId: keyId,
-            server: targetServerInfo.name,
-            tool: rawRouteToolName,
-            ...policyAudit,
-          });
-          if (routeDecision.decision === 'deny') {
-            throw new ToolUnavailableError(
-              `Tool not available: ${rawRouteToolName}`,
-              routeDecision.reason,
-            );
-          }
-          assertHostedToolAllowed(
-            requestContextService.getHostedAuthContext(),
-            targetServerInfo.name,
-            rawRouteToolName,
-          );
-
-          const routeHeader =
-            extra?.headers?.[ROUTE_HEADER_NAME] ??
-            extra?.headers?.['X-MCP-Route'] ??
-            requestContextService.getHeader(ROUTE_HEADER_NAME);
-          const resolvedRoute = resolveRouteCallTarget(
-            targetServerInfo,
-            routeHeader,
-            getVisibleServerByName,
-          );
-          if (!resolvedRoute.ok) {
-            logger.warn('Route tool call rejected', {
-              routeServer: targetServerInfo.name,
-              toolName: targetTool.name,
-              reason: resolvedRoute.message,
-            });
-            return {
-              content: [{ type: 'text', text: resolvedRoute.message }],
-              isError: true,
-            };
-          }
-          const concreteTool = findToolOnServer(
-            resolvedRoute.serverInfo,
-            rawRouteToolName,
-            true,
-            true,
-          );
-          if (!concreteTool) {
-            return {
-              content: [
-                {
-                  type: 'text',
-                  text: `Tool '${rawRouteToolName}' is not available on route member '${resolvedRoute.synonym}'`,
-                },
-              ],
-              isError: true,
-            };
-          }
-          logger.log('Routing tool call via X-MCP-Route', {
-            routeServer: targetServerInfo.name,
-            routeSynonym: resolvedRoute.synonym,
-            realServer: resolvedRoute.serverInfo.name,
-            toolName: rawRouteToolName,
-          });
-          targetServerInfo = resolvedRoute.serverInfo;
-          targetTool = concreteTool;
-          targetToolName = concreteTool.name;
+          const member = await selectRouteMember(targetServerInfo, targetTool);
+          if (member.rejected) return member.rejected;
+          toolArgs = member.visibleArguments(toolArgs);
+          recheckRoute = member.recheck;
+          targetServerInfo = member.serverInfo;
+          targetTool = member.tool;
+          targetToolName = member.tool.name;
         }
 
         setMetricsServer(targetServerInfo.name);
@@ -1281,6 +1297,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
               `Failed to start on-demand server '${targetServerInfo.name}' — check server logs`,
             );
           }
+          const rejected = await recheckRoute?.();
+          if (rejected) return rejected;
         }
 
         // Record activity timestamp for on-demand servers
@@ -1629,33 +1647,18 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
           ({ serverInfo, routeToolName, tool } = await resolveRegularTool());
         }
       }
+      let failedRoute: string | undefined;
       if (!serverInfo || !tool) {
-        if (lookupGroup) {
-          const { filteredServerInfos } = await getFilteredServerInfosForGroup(lookupGroup);
-          for (const candidateRoute of filteredServerInfos) {
-            if (isRouteServerInfo(candidateRoute)) {
-              await refreshRouteServer?.(candidateRoute);
-              if (candidateRoute.routeStatus?.status !== 'ok') {
-                const primaryName =
-                  candidateRoute.routeStatus?.primary ||
-                  candidateRoute.config?.route?.primary ||
-                  'unknown';
-                const reason =
-                  candidateRoute.routeStatus?.reason ||
-                  candidateRoute.error ||
-                  'primary unavailable';
-                return {
-                  content: [
-                    {
-                      type: 'text',
-                      text: `Route '${candidateRoute.name}' is unavailable (primary '${primaryName}'): ${reason}`,
-                    },
-                  ],
-                  isError: true,
-                };
-              }
-            }
-          }
+        // A route projects its primary's tools, so a recovered primary needs a second lookup.
+        const routes = await refreshRoutesInScope();
+        if (routes.length > 0) {
+          ({ serverInfo, routeToolName, tool } = await resolveRegularTool());
+          failedRoute = describeFailedRoute(routes, request.params.name);
+        }
+      }
+      if (!serverInfo || !tool) {
+        if (failedRoute) {
+          return { content: [{ type: 'text', text: failedRoute }], isError: true };
         }
         throw new ToolUnavailableError(
           `Tool not available: ${request.params.name}`,
@@ -1663,93 +1666,21 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         );
       }
 
+      let recheckRoute: (() => Promise<unknown>) | undefined;
       if (isRouteServerInfo(serverInfo)) {
-        await refreshRouteServer?.(serverInfo);
-        const enabledOnRoute = await filterToolsByConfig(serverInfo.name, [tool]);
-        if (enabledOnRoute.length === 0) {
-          throw new ToolUnavailableError(`Tool not available: ${tool.name}`, 'tool-disabled');
-        }
-        const rawRouteToolName = normalizeToolNameForServer(serverInfo.name, tool.name);
-        const routePolicy = await getToolPolicy(group, extra?.policyGroupId);
-        const routeDecision =
-          typeof routePolicy.authorizeAsync === 'function'
-            ? await routePolicy.authorizeAsync(
-                serverInfo.name,
-                rawRouteToolName,
-                false,
-                'tool.invoke',
-              )
-            : routePolicy.authorize(serverInfo.name, rawRouteToolName);
-        policyAudit = {
-          ...routeDecision,
-          serverId: routePolicy.serverId(serverInfo.name),
-          groupId: routePolicy.groupId,
+        const member = await selectRouteMember(serverInfo, tool);
+        if (member.rejected) return member.rejected;
+        request = {
+          ...request,
+          params: {
+            ...request.params,
+            arguments: member.visibleArguments(request.params.arguments),
+          },
         };
-        logger.log('Tool policy decision', {
-          username,
-          callerId: keyId,
-          server: serverInfo.name,
-          tool: rawRouteToolName,
-          ...policyAudit,
-        });
-        if (routeDecision.decision === 'deny') {
-          throw new ToolUnavailableError(
-            `Tool not available: ${rawRouteToolName}`,
-            routeDecision.reason,
-          );
-        }
-        assertHostedToolAllowed(
-          requestContextService.getHostedAuthContext(),
-          serverInfo.name,
-          rawRouteToolName,
-        );
-
-        const routeHeader =
-          extra?.headers?.[ROUTE_HEADER_NAME] ??
-          extra?.headers?.['X-MCP-Route'] ??
-          requestContextService.getHeader(ROUTE_HEADER_NAME);
-        const resolvedRoute = resolveRouteCallTarget(
-          serverInfo,
-          routeHeader,
-          getVisibleServerByName,
-        );
-        if (!resolvedRoute.ok) {
-          logger.warn('Route tool call rejected', {
-            routeServer: serverInfo.name,
-            toolName: tool.name,
-            reason: resolvedRoute.message,
-          });
-          return {
-            content: [{ type: 'text', text: resolvedRoute.message }],
-            isError: true,
-          };
-        }
-        const concreteTool = findToolOnServer(
-          resolvedRoute.serverInfo,
-          rawRouteToolName,
-          true,
-          true,
-        );
-        if (!concreteTool) {
-          return {
-            content: [
-              {
-                type: 'text',
-                text: `Tool '${rawRouteToolName}' is not available on route member '${resolvedRoute.synonym}'`,
-              },
-            ],
-            isError: true,
-          };
-        }
-        logger.log('Routing tool call via X-MCP-Route', {
-          routeServer: serverInfo.name,
-          routeSynonym: resolvedRoute.synonym,
-          realServer: resolvedRoute.serverInfo.name,
-          toolName: rawRouteToolName,
-        });
-        serverInfo = resolvedRoute.serverInfo;
-        tool = concreteTool;
-        routeToolName = concreteTool.name;
+        recheckRoute = member.recheck;
+        serverInfo = member.serverInfo;
+        tool = member.tool;
+        routeToolName = member.tool.name;
       }
 
       assertToolAvailableForRoute(tool, appsRouteContext);
@@ -1765,6 +1696,8 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
       releaseOnDemandToolCall ??= beginOnDemandToolCall(serverInfo);
       if (serverInfo.config?.startOnDemand && serverInfo.status !== 'connected') {
         await ensureServerReady(serverInfo);
+        const rejected = await recheckRoute?.();
+        if (rejected) return rejected;
         tool = findToolOnServer(serverInfo, routeToolName, singleServerAppsRoute);
         if (!tool)
           throw new ToolUnavailableError(

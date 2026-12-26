@@ -1066,7 +1066,9 @@ export const recheckRouteServer = async (
     }),
   );
 
-  const status = evaluateRouteServer(routeInfo, serverInfos, new Date(), isMemberPermitted);
+  // Shared state follows the owner only; the requester's view stays in a copy.
+  await evaluateRouteServerForOwner(routeInfo, serverInfos);
+  const status = evaluateRouteServer({ ...routeInfo }, serverInfos, new Date(), isMemberPermitted);
   broadcastListChanged('tool', (server) => server.sendToolListChanged());
   return status;
 };
@@ -1137,6 +1139,14 @@ export const updateServerInfoMetadata = (
   const serverInfo = getServerByName(serverName);
   if (serverInfo?.config) {
     serverInfo.config = withServerMetadata(serverInfo.config, metadata);
+  }
+};
+
+// Point a live route at renamed members; the caller broadcasts, which re-evaluates it.
+export const updateServerInfoRoute = (serverName: string, route: ServerConfig['route']): void => {
+  const serverInfo = getServerByName(serverName);
+  if (serverInfo?.config) {
+    serverInfo.config = { ...serverInfo.config, route };
   }
 };
 
@@ -5904,9 +5914,7 @@ const withModernLists =
         .sort((a, b) => b.prefix.length - a.prefix.length);
       if (targets.length) selected = [targets[0].info];
     }
-    const scoped = createRequestServerProjection(
-      getRequestServers(serverInfos).map((info) => (isRouteServerInfo(info) ? { ...info } : info)),
-    );
+    const scoped = createRequestServerProjection(serverInfos);
     const requestClients: Client[] = [];
     try {
       await Promise.all(
@@ -6080,9 +6088,7 @@ const withPrincipalServers =
     if (!templated.length) return handler(request, extra);
     const user = UserContextService.getInstance().getCurrentUser() as RequestPrincipal | null;
     const releases: Array<() => void | Promise<void>> = [];
-    const scoped = createRequestServerProjection(
-      getRequestServers(serverInfos).map((info) => (isRouteServerInfo(info) ? { ...info } : info)),
-    );
+    const scoped = createRequestServerProjection(serverInfos);
     const failures = new Map<string, Error>();
     try {
       await Promise.all(
@@ -6292,13 +6298,30 @@ const withCacheHints =
     return { ...result, ttlMs, cacheScope: 'private' };
   };
 
-const listToolsWithPrincipal = withPrincipalServers(
-  withModernLists(withCacheHints(handleListToolsRequestImpl, false, 'tools'), ['tools']),
-  'tools-list',
+// Handlers evaluate routes against the caller's own servers, so give each request
+// its own copy: one caller's restrictions must not change the shared route state.
+const withRouteCopies =
+  (handler: McpHandler): McpHandler =>
+  (request, extra) => {
+    const infos = getRequestServers(serverInfos);
+    if (!infos.some(isRouteServerInfo)) return handler(request, extra);
+    return withRequestServers(
+      infos.map((info) => (isRouteServerInfo(info) ? { ...info } : info)),
+      () => handler(request, extra),
+    );
+  };
+
+const listToolsWithPrincipal = withRouteCopies(
+  withPrincipalServers(
+    withModernLists(withCacheHints(handleListToolsRequestImpl, false, 'tools'), ['tools']),
+    'tools-list',
+  ),
 );
-const callToolWithPrincipal = withPrincipalServers(
-  withModernLists(handleCallToolRequestImpl, ['tools'], { keepCachedOnRefreshFailure: true }),
-  'tool',
+const callToolWithPrincipal = withRouteCopies(
+  withPrincipalServers(
+    withModernLists(handleCallToolRequestImpl, ['tools'], { keepCachedOnRefreshFailure: true }),
+    'tool',
+  ),
 );
 // Run before personal-runtime acquisition: rejected targets must not resolve credentials.
 const withToolPolicy = async (
@@ -6460,22 +6483,21 @@ const withToolPolicy = async (
       isError: true,
     };
   }
-  if (lookup) {
-    const eligibleNames = new Set(eligible.map((info) => info.name));
-    const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
-    for (const info of [...eligible]) {
-      if (!isRouteServerInfo(info) || !info.config?.route) continue;
-      const memberNames = new Set<string>(Object.values(info.config.route.members));
-      if (info.config.route.primary) memberNames.add(info.config.route.primary);
-      for (const memberName of memberNames) {
-        if (eligibleNames.has(memberName)) continue;
-        const memberInfo = visibleByName.get(memberName);
-        if (!memberInfo) continue;
-        const memberDecision = await evaluatePolicy(memberInfo.name, undefined, true, toolAction);
-        if (memberDecision.decision !== 'deny') {
-          eligibleNames.add(memberName);
-          eligible.push(memberInfo);
-        }
+  // Every endpoint needs a route's members in scope, including global and $smart.
+  const eligibleNames = new Set(eligible.map((info) => info.name));
+  const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
+  for (const info of [...eligible]) {
+    if (!isRouteServerInfo(info) || !info.config?.route) continue;
+    const memberNames = new Set<string>(Object.values(info.config.route.members));
+    if (info.config.route.primary) memberNames.add(info.config.route.primary);
+    for (const memberName of memberNames) {
+      if (eligibleNames.has(memberName)) continue;
+      const memberInfo = visibleByName.get(memberName);
+      if (!memberInfo) continue;
+      const memberDecision = await evaluatePolicy(memberInfo.name, undefined, true, toolAction);
+      if (memberDecision.decision !== 'deny') {
+        eligibleNames.add(memberName);
+        eligible.push(memberInfo);
       }
     }
   }
