@@ -118,6 +118,8 @@ MCPHub 使用几个配置文件：
 
 对于采用 `form` 样式的查询参数 `color`，MCPHub 默认将 `["red", "blue"]` 发送为 `color=red&color=blue`。如果 OpenAPI 文档为该参数设置了 `explode: false`，MCPHub 会发送 `color=red,blue`。元素内部的逗号会编码为 `%2C`。对于采用 `pipeDelimited` 或 `spaceDelimited` 样式的数组，除非 `explode` 为 `true`，否则同样会合并为一个值：`color=red%7Cblue` 或 `color=red%20blue`。
 
+对象默认按属性展开：对于名为 `pageable` 的参数，MCPHub 将 `{"page": 0, "size": 20}` 发送为 `page=0&size=20`。如果设置了 `explode: false`，则发送 `pageable=page,0,size,20`；采用 `deepObject` 样式时，则发送 `pageable[page]=0&pageable[size]=20`。
+
 #### OpenAPI 个人 OAuth
 
 在 API 提供方注册支持授权码流程的客户端，并登记 MCPHub 回调地址（例如 `https://hub.example.com/oauth/callback`）。在 OpenAPI 服务器表单的认证选项中选择 **个人 OAuth** 并填写客户端信息，也可以通过 JSON 或服务器 API 配置。保存后，每位用户在 **仪表盘 → 服务器** 中为该服务器选择 **连接**。如果提供方要求特定 scope 才会签发刷新令牌，请一并配置，例如 `offline_access`。

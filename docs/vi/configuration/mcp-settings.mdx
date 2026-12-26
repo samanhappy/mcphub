@@ -123,6 +123,8 @@ Với đặc tả công khai và API được bảo vệ, hãy chọn **Không c
 
 Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`. Mảng theo kiểu `pipeDelimited` hoặc `spaceDelimited` cũng được nối thành một giá trị, trừ khi `explode` là `true`: `color=red%7Cblue` hoặc `color=red%20blue`.
 
+Mặc định, đối tượng được gửi theo từng thuộc tính: với tham số `pageable`, MCPHub gửi `{"page": 0, "size": 20}` dưới dạng `page=0&size=20`. Nếu đặt `explode: false`, MCPHub gửi `pageable=page,0,size,20`; với kiểu `deepObject`, MCPHub gửi `pageable[page]=0&pageable[size]=20`.
+
 #### OAuth cá nhân cho OpenAPI
 
 Đăng ký một authorization-code client với nhà cung cấp API của bạn và cho phép URL callback của MCPHub (ví dụ `https://hub.example.com/oauth/callback`). Trong biểu mẫu máy chủ OpenAPI, chọn **OAuth cá nhân** tại **Loại bảo mật** và nhập cài đặt client. Bạn cũng có thể cấu hình client bằng JSON hoặc API máy chủ. Sau đó yêu cầu từng người dùng chọn **Kết nối** trên máy chủ đó tại **Bảng điều khiển → Máy chủ**. Hãy yêu cầu mọi scope mà nhà cung cấp của bạn đòi hỏi để cấp refresh token, chẳng hạn `offline_access`.

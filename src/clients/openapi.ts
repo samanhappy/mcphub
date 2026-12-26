@@ -86,9 +86,9 @@ function encodePathParameterValue(value: unknown): string {
   return encodeURIComponent(String(value));
 }
 
-// Separators of the query styles that can join an array into one value. Pipes and
-// spaces have to be percent-encoded in a URL, commas do not.
-const QUERY_ARRAY_SEPARATORS: Record<string, string> = {
+// Separators of the query styles that can join an array or object into one value.
+// Pipes and spaces have to be percent-encoded in a URL, commas do not.
+const QUERY_SEPARATORS: Record<string, string> = {
   form: ',',
   spaceDelimited: '%20',
   pipeDelimited: '%7C',
@@ -785,36 +785,49 @@ export class OpenAPIClient {
 
       // Build query parameters
       const queryParams: Record<string, unknown> = {};
-      const arrayQueryParts: string[] = [];
+      const queryParts: string[] = [];
       const queryParamDefs = tool.parameters?.filter((p) => p.in === 'query') || [];
 
       for (const param of queryParamDefs) {
         const value = args[param.name];
         if (value === undefined) continue;
         const style = param.style ?? 'form';
-        const separator = QUERY_ARRAY_SEPARATORS[style];
-        if (!Array.isArray(value) || !separator) {
+        const separator = QUERY_SEPARATORS[style];
+        // axios already sends an object as name[key]=value, the deepObject style.
+        if (value === null || typeof value !== 'object' || !separator) {
           queryParams[param.name] = value;
           continue;
         }
 
-        const items = value.filter((item) => item !== undefined);
-        if (!items.length) continue;
         // OpenAPI defaults to explode only for form-style parameters.
-        if (!(param.explode ?? style === 'form')) {
+        const explode = param.explode ?? style === 'form';
+        if (explode && !Array.isArray(value)) {
+          // An exploded object sends its properties without the parameter name.
+          const properties = encodeFormUrlEncoded(value);
+          if (properties) queryParts.push(properties);
+          continue;
+        }
+
+        const items = Array.isArray(value)
+          ? value.filter((item) => item !== undefined)
+          : Object.entries(value)
+              .filter(([, item]) => item !== undefined && item !== null)
+              .flat();
+        if (!items.length) continue;
+        if (!explode) {
           // Encode each item before joining so only separator commas stay literal.
           const joined = items.map((item) => encodeURIComponent(String(item))).join(separator);
-          arrayQueryParts.push(`${encodeURIComponent(param.name)}=${joined}`);
+          queryParts.push(`${encodeURIComponent(param.name)}=${joined}`);
         } else {
           // Exploded arrays repeat the name in every style.
           const repeated = new URLSearchParams();
           for (const item of items) repeated.append(param.name, String(item));
-          arrayQueryParts.push(repeated.toString());
+          queryParts.push(repeated.toString());
         }
       }
 
-      if (arrayQueryParts.length) {
-        url += `${url.includes('?') ? '&' : '?'}${arrayQueryParts.join('&')}`;
+      if (queryParts.length) {
+        url += `${url.includes('?') ? '&' : '?'}${queryParts.join('&')}`;
       }
 
       // Prepare request configuration. Always request raw bytes (`arraybuffer`)

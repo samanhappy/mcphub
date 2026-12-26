@@ -123,6 +123,8 @@ For a public spec and a protected API, select **None** under **Auth & Security â
 
 For a `form`-style query parameter named `color`, MCPHub sends `["red", "blue"]` as `color=red&color=blue` by default. If the OpenAPI document sets `explode: false` on that parameter, MCPHub sends `color=red,blue`. A comma inside an item is encoded as `%2C`. Arrays with the style `pipeDelimited` or `spaceDelimited` are joined the same way unless `explode` is `true`: `color=red%7Cblue` or `color=red%20blue`.
 
+An object is sent as its properties by default: for a parameter named `pageable`, MCPHub sends `{"page": 0, "size": 20}` as `page=0&size=20`. With `explode: false`, it sends `pageable=page,0,size,20`, and with the style `deepObject`, `pageable[page]=0&pageable[size]=20`.
+
 #### Personal OAuth for OpenAPI
 
 Register an authorization-code client with your API provider and allow the MCPHub callback URL (for example, `https://hub.example.com/oauth/callback`). In the OpenAPI server form, choose **Personal OAuth** under **Security Type** and enter the client settings. You can also configure the client using JSON or the server API. Then have each user select **Connect** on that server in **Dashboard â†’ Servers**. Request any scope your provider requires to issue a refresh token, such as `offline_access`.
