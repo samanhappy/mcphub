@@ -2,18 +2,20 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Star, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { MarketServer } from '@/types';
+import { MarketServer, type MarketServerCapability } from '@/types';
+import CapabilityBadges from './CapabilityBadges';
 
 interface MarketServerCardProps {
   server: Pick<
     MarketServer,
     'name' | 'display_name' | 'author' | 'description' | 'categories' | 'tags' | 'is_official'
   > &
-    Partial<Pick<MarketServer, 'tools'>>;
+    Partial<Pick<MarketServer, 'tools' | 'capabilities'>>;
   to: string;
   stars?: number;
   toolCount?: number;
   transports?: string[];
+  capabilities?: MarketServerCapability[];
   featured?: boolean;
 }
 
@@ -31,12 +33,14 @@ const MarketServerCard: React.FC<MarketServerCardProps> = ({
   stars,
   toolCount,
   transports,
+  capabilities,
   featured,
 }) => {
   const { t } = useTranslation();
   const tags = (server.tags || []).slice(0, 3);
   const category = server.categories?.[0];
   const indexedTools = toolCount ?? server.tools?.length ?? 0;
+  const resolvedCapabilities = capabilities ?? server.capabilities;
 
   return (
     <Link
@@ -73,6 +77,7 @@ const MarketServerCard: React.FC<MarketServerCardProps> = ({
                   {t('market.official')}
                 </span>
               )}
+              <CapabilityBadges capabilities={resolvedCapabilities} />
             </div>
             <div className="hub-mono truncate" style={{ fontSize: 11, color: 'var(--hub-ink-3)' }}>
               @{server.author?.name || t('market.unknown')}

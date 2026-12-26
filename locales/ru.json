@@ -569,6 +569,7 @@
   },
   "registry": {
     "featured": "Рекомендуемые",
+    "capability": "Возможность",
     "overview": "Обзор",
     "tools": "Инструменты",
     "parameters": "Параметры",
@@ -1291,6 +1292,7 @@
     "typeGraphql": "GraphQL",
     "typeGraphqlHint": "Предопределённые запросы",
     "mcpApp": "MCP App — этот сервер предоставляет интерактивные Resources интерфейса",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "Навыки",
     "skillsCapabilityHint": "Skills over MCP — этот сервер предоставляет повторно используемые навыки",
     "eventsCapability": "События",

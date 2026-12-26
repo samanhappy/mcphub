@@ -273,6 +273,7 @@
     "typeStreamableHttp": "Streamable HTTP",
     "typeOpenapi": "OpenAPI",
     "mcpApp": "MCP App — цей сервер надає інтерактивні ресурси інтерфейсу",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "Навички",
     "skillsCapabilityHint": "Skills over MCP — цей сервер надає повторно використовувані навички",
     "eventsCapability": "Події",
@@ -1075,6 +1076,7 @@
   },
   "registry": {
     "featured": "Рекомендовані",
+    "capability": "Можливість",
     "overview": "Огляд",
     "tools": "Інструменти",
     "parameters": "Параметри",

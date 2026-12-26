@@ -3,6 +3,7 @@ import { getServerConfigPermissionError } from '../utils/serverPermissions.js';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MarketServer, ServerConfig } from '@/types';
+import CapabilityBadges from './CapabilityBadges';
 import ServerForm from './ServerForm';
 import { detectVariables } from '../utils/variableDetection';
 import { getMarketInstallConfig } from '../utils/marketInstallation.js';
@@ -176,6 +177,12 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
       )}
 
       <p className="text-gray-700 mb-6">{server.description}</p>
+
+      {server.capabilities && server.capabilities.length > 0 && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          <CapabilityBadges capabilities={server.capabilities} showLabels />
+        </div>
+      )}
 
       <div className="mb-6">
         <h3 className="text-lg font-semibold mb-3">

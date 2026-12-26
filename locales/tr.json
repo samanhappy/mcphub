@@ -273,6 +273,7 @@
     "typeStreamableHttp": "Akış Yapılabilir HTTP",
     "typeOpenapi": "OpenAPI",
     "mcpApp": "MCP App — bu sunucu etkileşimli UI kaynakları sunar",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "Beceriler",
     "skillsCapabilityHint": "Skills over MCP — bu sunucu yeniden kullanılabilir beceriler sunar",
     "eventsCapability": "Olaylar",
@@ -1067,6 +1068,7 @@
   },
   "registry": {
     "featured": "Öne çıkan",
+    "capability": "Yetenek",
     "overview": "Genel bakış",
     "tools": "Araçlar",
     "parameters": "Parametreler",

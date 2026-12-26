@@ -273,6 +273,7 @@
     "typeStreamableHttp": "流式 HTTP",
     "typeOpenapi": "OpenAPI",
     "mcpApp": "MCP App — 此服务器暴露交互式 UI 资源",
+    "mcpAppLabel": "MCP App",
     "skillsCapability": "技能",
     "skillsCapabilityHint": "Skills over MCP — 该服务器提供可复用技能",
     "eventsCapability": "事件",
@@ -1068,6 +1069,7 @@
   },
   "registry": {
     "featured": "精选",
+    "capability": "能力",
     "overview": "介绍",
     "tools": "工具",
     "parameters": "参数",
