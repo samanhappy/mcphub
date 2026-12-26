@@ -23,6 +23,7 @@ import {
   Package,
   Sparkles,
   Zap,
+  AppWindow,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
@@ -663,18 +664,36 @@ const ServerCard = ({
                   </span>
                 )}
                 {isMcpApp && (
-                  <span className="hub-tag accent flex-shrink-0" title={t('server.mcpApp')}>
-                    App
+                  <span
+                    className="hub-tag accent flex-shrink-0"
+                    style={{ padding: '1px 5px' }}
+                    title={t('server.mcpApp')}
+                    role="img"
+                    aria-label={t('server.mcpApp')}
+                  >
+                    <AppWindow size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.capabilitySummary?.skills && (
-                  <span className="hub-tag flex-shrink-0" title={t('server.skillsCapabilityHint')}>
-                    {t('server.skillsCapability')}
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    style={{ padding: '1px 5px' }}
+                    title={t('server.skillsCapabilityHint')}
+                    role="img"
+                    aria-label={t('server.skillsCapability')}
+                  >
+                    <Sparkles size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.capabilitySummary?.events && (
-                  <span className="hub-tag flex-shrink-0" title={t('server.eventsCapabilityHint')}>
-                    {t('server.eventsCapability')}
+                  <span
+                    className="hub-tag flex-shrink-0"
+                    style={{ padding: '1px 5px' }}
+                    title={t('server.eventsCapabilityHint')}
+                    role="img"
+                    aria-label={t('server.eventsCapability')}
+                  >
+                    <Zap size={12} strokeWidth={1.9} aria-hidden="true" />
                   </span>
                 )}
                 {server.error && (
