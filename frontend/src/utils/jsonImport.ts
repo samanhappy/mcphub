@@ -107,11 +107,15 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
     if (config.protocolNegotiation !== undefined) {
       if (
         !['auto', 'legacy'].includes(config.protocolNegotiation) ||
-        (config.protocolNegotiation === 'auto' && config.type !== 'streamable-http')
+        (config.protocolNegotiation === 'auto' &&
+          config.type !== 'streamable-http' &&
+          config.type !== 'stdio' &&
+          !(config.type === undefined && config.command && !config.route))
       ) {
         issues.push({
           name,
-          message: 'protocolNegotiation must be auto or legacy; auto requires streamable-http.',
+          message:
+            'protocolNegotiation must be auto or legacy; auto requires streamable-http or stdio.',
         });
         continue;
       }

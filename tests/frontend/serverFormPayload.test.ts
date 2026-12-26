@@ -721,7 +721,7 @@ it('preserves explicit Skills settings only for Streamable HTTP', () => {
 
 describe('upstream protocol config in dashboard payloads', () => {
   it.each(['auto', 'legacy'] as const)(
-    'preserves %s when editing or duplicating HTTP servers',
+    'preserves %s when editing or duplicating HTTP and STDIO servers',
     (mode) => {
       const input = {
         formData: {
@@ -741,7 +741,7 @@ describe('upstream protocol config in dashboard payloads', () => {
       ).toBe(mode);
       expect(
         buildServerPayload({ ...input, serverType: 'stdio' }).config.protocolNegotiation,
-      ).toBeUndefined();
+      ).toBe(mode);
     },
   );
 });

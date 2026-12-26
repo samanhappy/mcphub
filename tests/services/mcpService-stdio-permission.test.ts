@@ -164,6 +164,11 @@ describe('runtime stdio owner permission enforcement', () => {
 
     mockFindByUsername.mockResolvedValue({ username: 'alice', allowStdioInstall: false });
 
+    const client = { connect: jest.fn() };
+    await expect(connectClientWithDiagnostics(client as any, transport)).rejects.toThrow(
+      /stdio installation permission/i,
+    );
+    expect(client.connect).not.toHaveBeenCalled();
     await expect(transport.start()).rejects.toThrow(/stdio installation permission/i);
     expect(mockStart).not.toHaveBeenCalled();
   });

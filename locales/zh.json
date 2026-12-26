@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — 该服务器提供可复用技能",
     "eventsCapability": "事件",
     "eventsCapabilityHint": "MCP Events — 该服务器可投递上游事件",
+    "tasksCapability": "任务",
+    "tasksCapabilityHint": "MCP Tasks — 该服务器支持异步任务",
     "upstreamSkillsHint": "上游服务器所声明技能的只读预览。",
     "upstreamEventsHint": "上游服务器所声明的事件类型。",
     "visibility": "可见性",

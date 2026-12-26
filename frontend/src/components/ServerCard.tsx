@@ -669,6 +669,7 @@ const ServerCard = ({
                   apps={isMcpApp}
                   skills={server.capabilitySummary?.skills}
                   events={server.capabilitySummary?.events}
+                  tasks={server.capabilitySummary?.tasks}
                 />
                 {server.error && (
                   <div className="relative" ref={errorPopoverRef}>

@@ -281,7 +281,7 @@ export interface ServerConfig {
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
   proxySkills?: boolean;
-  protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
+  protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms)
   perSessionClient?: boolean; // Create a dedicated upstream client per downstream session instead of sharing one connection (for stateful servers like Playwright)
@@ -441,7 +441,7 @@ export interface Server {
   tools?: Tool[];
   prompts?: Prompt[];
   resources?: Resource[];
-  capabilitySummary?: { skills?: boolean; events?: boolean; apps?: boolean };
+  capabilitySummary?: { skills?: boolean; events?: boolean; tasks?: boolean; apps?: boolean };
   upstreamSkills?: { uri: string; name: string; description?: string }[];
   upstreamEvents?: { name: string; description?: string; delivery: string[] }[];
   config?: ServerConfig;
@@ -1000,7 +1000,7 @@ export interface TemplateServerConfig {
   passthroughHeaders?: string[];
   enabled?: boolean;
   proxySkills?: boolean;
-  protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
+  protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean;
   keepAliveInterval?: number;
   tools?: Record<string, { enabled: boolean; description?: string }>;

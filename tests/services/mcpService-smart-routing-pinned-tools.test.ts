@@ -90,6 +90,8 @@ const mockServerDao = {
 
 // The client an idle on-demand server connects when a ui:// read wakes it
 const mockWakeClient = {
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   connect: jest.fn(async () => undefined),
   close: jest.fn(),
   getServerVersion: jest.fn(() => ({ version: '1.0.0' })),

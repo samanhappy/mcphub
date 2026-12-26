@@ -20,6 +20,8 @@ const createMockClient = (
   const listenClosedPromises = new Map<string, Promise<'local' | 'graceful' | 'remote'>>();
 
   const client = {
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: jest.fn().mockResolvedValue(undefined),
     close: jest.fn().mockResolvedValue(undefined),
     getProtocolEra: jest.fn(() => era),
