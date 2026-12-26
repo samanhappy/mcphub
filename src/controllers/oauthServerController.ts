@@ -323,7 +323,13 @@ async function resolveResourceTarget(raw: string | undefined): Promise<ResourceT
     return undefined;
   }
 
-  const parsed = parseResourceTarget(raw);
+  const systemConfig = await getSystemConfigDao()
+    .get()
+    .catch((error: unknown) => {
+      logger.warn('Failed to load system config for OAuth consent resource:', error);
+      return undefined;
+    });
+  const parsed = parseResourceTarget(raw, systemConfig);
   if (parsed.kind !== 'target' || !parsed.name) {
     return parsed;
   }
