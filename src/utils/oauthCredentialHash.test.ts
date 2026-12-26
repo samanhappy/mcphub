@@ -56,19 +56,13 @@ describe('oauthCredentialHash', () => {
     expect(oauthRefreshTokenMatches(legacyToken, 'legacy-refresh')).toBe(true);
   });
 
-  it('keeps the legacy format on replica or managed-schema deployments unless opted in', () => {
-    expect(shouldStoreHashedOAuthCredentials({})).toBe(true);
-    expect(shouldStoreHashedOAuthCredentials({ MCPHUB_REPLICA_MODE: 'true' })).toBe(false);
-    expect(shouldStoreHashedOAuthCredentials({ DB_SYNCHRONIZE: 'false' })).toBe(false);
-    expect(
-      shouldStoreHashedOAuthCredentials({
-        MCPHUB_REPLICA_MODE: 'true',
-        DB_SYNCHRONIZE: 'false',
-        MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'true',
-      }),
-    ).toBe(true);
-    expect(
-      shouldStoreHashedOAuthCredentials({ MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'false' }),
-    ).toBe(false);
+  it('stores hashes only when explicitly enabled', () => {
+    expect(shouldStoreHashedOAuthCredentials({})).toBe(false);
+    expect(shouldStoreHashedOAuthCredentials({ MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'false' })).toBe(
+      false,
+    );
+    expect(shouldStoreHashedOAuthCredentials({ MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS: 'true' })).toBe(
+      true,
+    );
   });
 });

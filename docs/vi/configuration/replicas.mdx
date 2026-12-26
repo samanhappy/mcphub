@@ -29,15 +29,15 @@ Các replica phục vụ không tạo extension, không đồng bộ bảng và 
 
 ## Hash thông tin xác thực OAuth sau khi nâng cấp
 
-Các phiên bản chưa hỗ trợ hash coi OAuth client có `client_secret` trống là client công khai, nên chấp nhận mọi secret cho client đó, và không tìm thấy các token đã hash. Vì vậy, theo mặc định các replica vẫn lưu client secret và token do OAuth server tích hợp cấp ở dạng văn bản thuần, và ghi cảnh báo khi khởi động nếu còn giá trị dạng này.
+Theo mặc định, MCPHub giữ client secret và token do OAuth server tích hợp cấp ở định dạng văn bản thuần mà v1.4.2 trở về trước sử dụng. MCPHub đọc được cả hai định dạng, nên bạn có thể nâng cấp hoặc quay lại phiên bản cũ trên từng replica mà không cần chuyển đổi dữ liệu. Một bản phát hành sau sẽ lưu hash theo mặc định.
 
-Để chỉ lưu hash SHA-256:
+Để chỉ lưu hash SHA-256 ngay bây giờ, trên các replica hoặc một instance đơn lẻ:
 
-1. Chuẩn bị schema bằng `pnpm db:setup`, hoặc áp dụng `docs/migrations/0022-oauth-credential-hash.sql` nếu bạn tự quản lý schema.
-2. Nâng cấp mọi replica và xác nhận không còn replica cũ nào đang chạy.
-3. Sao lưu cơ sở dữ liệu, sau đó đặt `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` trên mọi replica và khởi động lại. Các client và token hiện có vẫn hoạt động.
+1. Với PostgreSQL, chuẩn bị schema bằng `pnpm db:setup`, hoặc áp dụng `docs/migrations/0022-oauth-credential-hash.sql` nếu bạn tự quản lý schema. Một instance đơn lẻ có bật đồng bộ schema sẽ thực hiện bước này khi khởi động.
+2. Nâng cấp mọi instance và xác nhận không còn instance nào chạy v1.4.2 trở về trước.
+3. Sao lưu `mcp_settings.json` hoặc cơ sở dữ liệu, sau đó đặt `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` trên mọi instance và khởi động lại. Các client và token hiện có vẫn hoạt động.
 
-Sau bước 3, không quay lại phiên bản chưa hỗ trợ hash: hãy khôi phục bản sao lưu, hoặc tạo lại mọi client secret ngay sau khi quay lại. Nếu chỉ đặt biến này cho `db:setup`, các bản ghi hiện có được chuyển đổi nhưng những replica không có biến này vẫn ghi văn bản thuần.
+Không thể hoàn tác việc chuyển đổi. v1.4.2 trở về trước coi client chỉ có hash của secret là client công khai, nên chấp nhận mọi secret cho client đó, và không tìm thấy các token đã hash. Để quay lại một trong các phiên bản đó sau bước 3, hãy khôi phục bản sao lưu, hoặc tạo lại mọi client secret ngay sau khi quay lại. Việc tắt thiết lập này chỉ ảnh hưởng đến dữ liệu ghi mới.
 
 ## Triển khai image Docker bằng Compose
 

@@ -29,15 +29,15 @@ Serving replicas do not create extensions, synchronize tables or rebuild vector 
 
 ## Hash OAuth credentials after an upgrade
 
-Versions without hash support treat an OAuth client with an empty `client_secret` as public, so they accept any secret for it, and they cannot find hashed tokens. Replicas therefore keep storing the client secrets and tokens issued by the built-in OAuth server in plaintext by default, and log a warning at startup while plaintext values exist.
+By default, MCPHub keeps the client secrets and tokens issued by the built-in OAuth server in the plaintext format that v1.4.2 and earlier use. It can read both formats, so replicas can be upgraded one at a time and rolled back without converting data. A later release will store hashes by default.
 
-To store only SHA-256 hashes:
+To store only SHA-256 hashes now, on replicas or a single instance:
 
-1. Prepare the schema with `pnpm db:setup`, or apply `docs/migrations/0022-oauth-credential-hash.sql` if you manage the schema yourself.
-2. Upgrade every replica and confirm that no older replica is running.
-3. Back up the database, then set `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` on every replica and restart them. Existing clients and tokens keep working.
+1. For PostgreSQL, prepare the schema with `pnpm db:setup`, or apply `docs/migrations/0022-oauth-credential-hash.sql` if you manage the schema yourself. A single instance with schema synchronization enabled does this at startup.
+2. Upgrade every instance and confirm that none runs v1.4.2 or earlier.
+3. Back up `mcp_settings.json` or the database, then set `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` on every instance and restart. Existing clients and tokens keep working.
 
-After step 3, do not roll back to a version without hash support: restore the backup instead, or regenerate every client secret immediately after the rollback. Setting the variable only for `db:setup` converts existing rows, but replicas without it continue to write plaintext.
+The conversion cannot be undone. v1.4.2 and earlier treat a client whose secret is stored only as a hash as public, so they accept any secret for it, and they cannot find hashed tokens. To return to one of those versions after step 3, restore the backup, or regenerate every client secret immediately after the rollback. Turning the setting off affects only new writes.
 
 ## Deploy Docker images with Compose
 

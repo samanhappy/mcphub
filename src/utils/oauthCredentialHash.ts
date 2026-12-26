@@ -72,18 +72,6 @@ export const oauthRefreshTokenMatches = (
 };
 
 /**
- * Resolve the canonical SHA-256 digest for a client's secret (if any).
- */
-export const resolveClientSecretHash = (
-  client: Pick<IOAuthClient, 'clientSecret' | 'clientSecretHash'>,
-): string | undefined => {
-  if (client.clientSecret) {
-    return hashOAuthCredential(client.clientSecret);
-  }
-  return client.clientSecretHash || undefined;
-};
-
-/**
  * Resolve the canonical SHA-256 digest for an access token (if any).
  */
 export const resolveAccessTokenHash = (
@@ -110,29 +98,18 @@ export const resolveRefreshTokenHash = (
 /**
  * Decide whether OAuth credentials are stored as SHA-256 hashes only.
  *
- * Versions without hash support treat a client whose `client_secret` is empty as
- * public and cannot find hashed tokens. While such replicas may share the
- * database (`MCPHUB_REPLICA_MODE=true` or `DB_SYNCHRONIZE=false`), PostgreSQL
- * repositories therefore keep writing the legacy columns and startup leaves
- * existing rows alone; reads accept both formats. Once every older replica is
- * drained, `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` on the serving replicas
- * switches writes to hashes and converts the remaining rows at startup.
+ * v1.4.2 and earlier treat a client whose `clientSecret` is empty as public and
+ * cannot find hashed tokens. Reads accept both formats, but the raw format stays
+ * the default for one release so that upgrades, rolling upgrades and rollbacks
+ * need no extra steps. `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` switches writes
+ * to hashes and converts existing records at startup.
  */
-export const shouldStoreHashedOAuthCredentials = (
-  env: NodeJS.ProcessEnv = process.env,
-): boolean => {
-  if (env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS === 'true') {
-    return true;
-  }
-  if (env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS === 'false') {
-    return false;
-  }
-  return env.MCPHUB_REPLICA_MODE !== 'true' && env.DB_SYNCHRONIZE !== 'false';
-};
+export const shouldStoreHashedOAuthCredentials = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS === 'true';
 
 /**
- * Column values for a credential about to be written to PostgreSQL. Exactly one
- * of the two is set, so rows never carry a stale hash next to a newer raw value.
+ * Values to store for a credential. At most one of the two is set, so a record
+ * never carries a stale hash next to a newer raw value.
  */
 export const toStoredOAuthCredential = (
   value?: string | null,
