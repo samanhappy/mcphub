@@ -58,7 +58,12 @@ export const getServerConfigPermissionError = (
     Boolean(config.staging) ||
     config.command ||
     (Array.isArray(config.args) && config.args.length > 0) ||
-    (!config.url && !config.openapi?.url && !config.openapi?.schema && !config.graphql)
+    (!config.url &&
+      !config.openapi?.url &&
+      !config.openapi?.schema &&
+      !config.graphql &&
+      config.type !== 'route' &&
+      !config.route)
   ) {
     if (allowStdioInstall) return null;
     return 'server.localExecutionRequiresAdmin';

@@ -47,7 +47,7 @@ export const replicaRequestContext: RequestHandler = (req, res, next) => {
 const isConfigurationPath = (rawPath: string): boolean => {
   const path = rawPath.toLowerCase().replace(/\/+$/, '') || '/';
   if (
-    /^\/servers\/[^/]+\/(reload|reinstall|oauth)(\/|$)/.test(path) ||
+    /^\/servers\/[^/]+\/(reload|reinstall|oauth|route-check)(\/|$)/.test(path) ||
     path === '/servers/openapi/tool-stats' ||
     path === '/servers/graphql/tool-stats' ||
     path === '/resources/read'
