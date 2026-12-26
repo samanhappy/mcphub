@@ -98,6 +98,18 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(result.properties.union.anyOf[0].format).toBeUndefined();
     });
 
+    test('rewrites a nullable binary type list', () => {
+      const transformed = makeMultipartBodySchemaModelFriendly({
+        type: 'object',
+        properties: { file: { type: ['string', 'null'], format: 'binary' } },
+      }) as any;
+
+      expect(transformed.properties.file).toEqual({
+        type: ['string', 'null'],
+        description: expect.stringMatching(/base64/i),
+      });
+    });
+
     test('terminates on circular schemas left behind by dereference (#959)', () => {
       const node: Record<string, unknown> = {
         type: 'object',
@@ -170,6 +182,66 @@ describe('openApiRequestBody utils (#1078)', () => {
 
       const parts = buildMultipartParts({ file: 'hello' }, inheritedSchema);
       expect(parts).toEqual([{ name: 'file', value: 'hello' }]);
+    });
+
+    const file = { type: 'string', format: 'binary' };
+    const files = { type: 'array', items: file };
+    const nullType = { type: 'null' };
+
+    test.each([
+      ['anyOf with null', { anyOf: [file, nullType] }],
+      ['oneOf with null', { oneOf: [file, nullType] }],
+      ['a type list with null', { type: ['string', 'null'], format: 'binary' }],
+      ['an allOf wrapper', { description: 'Avatar', allOf: [file] }],
+      ['a union of one or several files', { anyOf: [file, files] }],
+      ['an optional array', { anyOf: [files, nullType] }],
+      ['an array with nullable items', { type: 'array', items: { anyOf: [file, nullType] } }],
+    ])('decodes a file field declared as %s', (_name, upload) => {
+      const bodySchema = { type: 'object', properties: { upload } } as OpenAPIV3.SchemaObject;
+
+      expect(buildMultipartParts({ upload: 'aGk=' }, bodySchema)).toEqual([
+        {
+          name: 'upload',
+          value: Buffer.from('hi'),
+          filename: 'upload',
+          contentType: 'application/octet-stream',
+        },
+      ]);
+    });
+
+    test('decodes file fields that the body takes from an allOf part', () => {
+      const parts = buildMultipartParts({ file: 'aGk=', comment: 'aGk=', name: 'aGk=' }, {
+        allOf: [schema, { type: 'object', properties: { name: { type: 'string' } } }],
+      } as OpenAPIV3.SchemaObject);
+
+      expect(parts.map((part) => part.value)).toEqual([Buffer.from('hi'), 'aGk=', 'aGk=']);
+    });
+
+    test('keeps the text of a field that accepts plain strings next to files', () => {
+      const parts = buildMultipartParts({ image: 'https://example.com/a.png', note: 'hi' }, {
+        type: 'object',
+        properties: {
+          image: { anyOf: [{ type: 'string' }, file] },
+          note: { anyOf: [{ type: 'string' }, nullType] },
+        },
+      } as OpenAPIV3.SchemaObject);
+
+      expect(parts).toEqual([
+        { name: 'image', value: 'https://example.com/a.png' },
+        { name: 'note', value: 'hi' },
+      ]);
+    });
+
+    test('terminates on circular schemas left behind by dereference (#959)', () => {
+      const node: Record<string, unknown> = { type: 'object' };
+      node.properties = { child: { anyOf: [node, nullType] }, self: { allOf: [] } };
+      node.allOf = [node];
+      (node.properties as Record<string, { allOf: unknown[] }>).self.allOf.push(
+        (node.properties as Record<string, unknown>).self,
+      );
+
+      const parts = buildMultipartParts({ child: 'a', self: 'b' }, node as OpenAPIV3.SchemaObject);
+      expect(parts.map((part) => part.value)).toEqual(['a', 'b']);
     });
 
     test('requires an object body', () => {
