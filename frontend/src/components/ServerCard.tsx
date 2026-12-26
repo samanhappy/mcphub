@@ -668,21 +668,13 @@ const ServerCard = ({
                   </span>
                 )}
                 {server.capabilitySummary?.skills && (
-                  <span
-                    className="hub-tag flex-shrink-0"
-                    title={t('server.skillsCapabilityHint')}
-                  >
+                  <span className="hub-tag flex-shrink-0" title={t('server.skillsCapabilityHint')}>
                     {t('server.skillsCapability')}
-                    {server.upstreamSkills?.length ? ` · ${server.upstreamSkills.length}` : ''}
                   </span>
                 )}
                 {server.capabilitySummary?.events && (
-                  <span
-                    className="hub-tag flex-shrink-0"
-                    title={t('server.eventsCapabilityHint')}
-                  >
+                  <span className="hub-tag flex-shrink-0" title={t('server.eventsCapabilityHint')}>
                     {t('server.eventsCapability')}
-                    {server.upstreamEvents?.length ? ` · ${server.upstreamEvents.length}` : ''}
                   </span>
                 )}
                 {server.error && (
