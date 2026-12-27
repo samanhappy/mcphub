@@ -3458,7 +3458,11 @@ const initializeClientsForPass = async (
       // OpenAPI servers have no deferred child process, so they connect normally.
       // Preserve existing runtime state (tools/prompts populated from a previous
       // connection) so the tool list stays visible to agents even while sleeping.
-      if (expandedConf.startOnDemand === true && isStdioServer(expandedConf)) {
+      const awaitsValues =
+        Boolean(serverName) &&
+        serverName !== name &&
+        existingServerInfos.some((info) => info.name === name && info.awaitingValues);
+      if (expandedConf.startOnDemand === true && isStdioServer(expandedConf) && !awaitsValues) {
         const existingOnDemand = existingServerInfos.find((s) => s.name === name);
         const configChanged =
           JSON.stringify(withoutReadOnlyMetadata(existingOnDemand?.config)) !==
@@ -3481,6 +3485,10 @@ const initializeClientsForPass = async (
         // closed client is never "ready".
         const needsRespawn =
           configChanged || (onDemandInfo.status === 'connected' && !onDemandInfo.client);
+        // A targeted reconnect (e.g. the user edited in the missing values) ends
+        // the waiting state. Keeping the flag would permanently bypass the
+        // hidden-values error masking in getServersInfo.
+        const endsWaiting = serverName === name && onDemandInfo.awaitingValues === true;
         Object.assign(onDemandInfo, {
           owner: expandedConf.owner,
           visibility: expandedConf.visibility,
@@ -3488,6 +3496,7 @@ const initializeClientsForPass = async (
           sharedWithUsers: expandedConf.sharedWithUsers,
           enabled: true,
           config: expandedConf,
+          ...(endsWaiting ? { awaitingValues: undefined, error: null } : {}),
           ...(needsRespawn
             ? {
                 status: 'disconnected' as const,
@@ -4522,6 +4531,7 @@ export const getServersInfo = async (
         resources,
         createTime,
         capabilityCache,
+        awaitingValues,
         capabilitySummary,
         upstreamSkills: upstreamSkillCatalog,
         upstreamEvents: upstreamEventCatalog,
@@ -4593,7 +4603,9 @@ export const getServersInfo = async (
           owner,
           visibility,
           status,
-          error: error && hasHiddenValues ? 'Server connection failed' : error,
+          // The note about missing values names variables but contains no values.
+          error:
+            error && hasHiddenValues && !awaitingValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
           ...(enabled && status === 'connected' && capabilitySummary ? { capabilitySummary } : {}),
@@ -4980,6 +4992,48 @@ export const addServer = async (
   } else {
     return { success: false, message: 'Failed to add server' };
   }
+};
+
+/**
+ * Connect servers that were just imported. Those that still need values stay
+ * disconnected instead of being started with empty credentials; editing them,
+ * or a restart, connects them.
+ */
+export const startImportedServers = async (
+  imported: ReadonlyArray<{ name: string; missingEnvVars?: string[] }>,
+): Promise<void> => {
+  const configs = new Map((await getServerDao().findAll()).map((conf) => [conf.name, conf]));
+  const ready: string[] = [];
+  for (const { name, missingEnvVars } of imported) {
+    const conf = configs.get(name);
+    if (!conf) continue;
+    // Servers with request credentials are never connected here anyway.
+    if (!missingEnvVars?.length || requiresRequestCredentials(conf)) {
+      ready.push(name);
+    } else if (!serverInfos.some((info) => info.name === name)) {
+      serverInfos = [
+        ...serverInfos,
+        {
+          name,
+          owner: conf.owner,
+          visibility: conf.visibility,
+          sharedWithUserGroups: conf.sharedWithUserGroups,
+          sharedWithUsers: conf.sharedWithUsers,
+          status: 'disconnected',
+          error: `Not connected: no value for ${missingEnvVars.join(', ')}`,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: true,
+          awaitingValues: true,
+        },
+      ];
+    }
+  }
+  // One pass connects every server that has no runtime entry yet, so it covers all
+  // of `ready`, and leaves alone the entries added above.
+  if (ready.length > 0) await notifyToolChanged(ready[0]);
 };
 
 // Remove server

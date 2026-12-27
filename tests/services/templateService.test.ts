@@ -15,6 +15,9 @@ const mockAddServer = jest.fn();
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: jest.fn(() => mockServerDao),
   getGroupDao: jest.fn(() => mockGroupDao),
+  getUserDao: jest.fn(() => ({
+    findByUsername: async (username: string) => ({ isAdmin: username === 'admin' }),
+  })),
 }));
 
 jest.mock('../../src/services/groupService.js', () => ({
@@ -880,6 +883,57 @@ describe('templateService', () => {
       const result = await importTemplate(template, 'admin');
 
       expect(result.requiredEnvVars).toContain('API_KEY');
+    });
+
+    describe('values the imported servers still need', () => {
+      const env = { API_KEY: '${TEMPLATE_TEST_KEY}' };
+      const template = {
+        version: '1.0',
+        name: 'T',
+        createdAt: new Date().toISOString(),
+        servers: {
+          complete: { command: 'npx', env: { API_KEY: 'value' } },
+          waiting: { command: 'npx', env },
+          disabled: { command: 'npx', env, enabled: false },
+        },
+        groups: [],
+        requiredEnvVars: ['TEMPLATE_TEST_KEY'],
+      };
+      const missing = async (owner: string) =>
+        Object.fromEntries(
+          (await importTemplate(template as any, owner)).details.map((detail) => [
+            detail.name,
+            detail.missingEnvVars,
+          ]),
+        );
+
+      beforeEach(() => {
+        mockServerDao.findAll.mockResolvedValue([]);
+        mockAddServer.mockResolvedValue({ success: true });
+      });
+      afterEach(() => {
+        delete process.env.TEMPLATE_TEST_KEY;
+      });
+
+      it('lists them per server, except for disabled servers', async () => {
+        expect(await missing('admin')).toEqual({
+          complete: undefined,
+          waiting: ['TEMPLATE_TEST_KEY'],
+          disabled: undefined,
+        });
+      });
+
+      it('counts host variables only for servers owned by an administrator', async () => {
+        process.env.TEMPLATE_TEST_KEY = 'host-value';
+        expect((await missing('admin')).waiting).toBeUndefined();
+        expect((await missing('member')).waiting).toEqual(['TEMPLATE_TEST_KEY']);
+      });
+
+      it.each(['TEMPLATE_TEST_KEY', [1], null])('rejects requiredEnvVars %j', async (value) => {
+        const result = await importTemplate({ ...template, requiredEnvVars: value } as any, 'admin');
+        expect(result.success).toBe(false);
+        expect(mockAddServer).not.toHaveBeenCalled();
+      });
     });
 
     it('should import expanded fields while stripping fields for other transports', async () => {

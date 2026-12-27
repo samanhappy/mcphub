@@ -999,6 +999,7 @@ export interface ServerInfo {
   principalUsername?: string;
   serverInfoName?: string; // Upstream serverInfo.name reported during MCP initialization
   version?: string; // Upstream server version reported during MCP initialization
+  awaitingValues?: boolean; // Imported without values it needs; not connected until edited or restarted
   routeStatus?: RouteValidationStatus; // Live member validation state for type='route' servers (#1961)
   // Resolved package version for stdio servers launched via npx/uvx (see #1166).
   // Read from the runner's install cache (npm _npx / uv tool environments),
@@ -1305,6 +1306,7 @@ export interface TemplateImportDetail {
   name: string;
   action: 'created' | 'skipped' | 'failed';
   message?: string;
+  missingEnvVars?: string[]; // Values a created server still needs before it can connect
 }
 
 // ─── Context Footprint (token cost) feature ───────────────────────────────
