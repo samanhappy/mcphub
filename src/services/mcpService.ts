@@ -4567,8 +4567,14 @@ export const getServersInfo = async (
           ),
         );
 
+        const promptRuntimeNames = prompts.map((prompt) => prompt.name);
         const promptsWithEnabled = prompts.map((prompt) => {
-          const promptConfig = serverConfig?.prompts?.[prompt.name];
+          const promptConfig = findToolConfig(
+            serverConfig?.prompts,
+            name,
+            prompt.name,
+            promptRuntimeNames,
+          );
           return {
             ...prompt,
             description: resolveDescriptionOverride(prompt.description, promptConfig),
