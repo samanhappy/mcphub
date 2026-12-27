@@ -1218,6 +1218,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Cung cấp sự kiện resource.updated",
+      "resourceUpdatesHelp": "Chọn phát trực tuyến hoặc Webhook cho từng máy chủ bên dưới. Người đăng ký chỉ nhận được URI của tài nguyên.",
       "preserveEventNames": "Giữ tên sự kiện gốc trong nhóm có nhiều máy chủ",
       "relayUrl": "URL chuyển tiếp webhook",
       "modeOff": "Tắt",

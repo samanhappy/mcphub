@@ -35,6 +35,7 @@ import {
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import { revokeToken, saveToken } from '../../src/models/OAuth.js';
 import * as mcpService from '../../src/services/mcpService.js';
+import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 import { initOAuthServer } from '../../src/services/oauthServerService.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
@@ -960,6 +961,392 @@ describe('MCPHub direct delivery prototype', () => {
       expect(await list()).toHaveProperty('error.code', -32603);
     },
   );
+
+  describe('resource.updated', () => {
+    const uri = 'doc://shared';
+    const name = 'resource.updated';
+    const admin = { headers: { 'x-test-admin': 'true', 'content-type': 'application/json' } };
+    const waitFor = async (ready: () => boolean) => {
+      for (let i = 0; i < 100 && !ready(); i++) await new Promise((r) => setTimeout(r, 20));
+      expect(ready()).toBe(true);
+    };
+
+    const startResources = async (receive: (body: unknown) => number = () => 204) => {
+      const { hubUrl, baseUrl, runtime, params } = await startPrototype(
+        receive,
+        undefined,
+        undefined,
+        'stream',
+      );
+      const management = baseUrl + '/management';
+      const read = async () => (await (await fetch(management, admin)).json()).data;
+      const save = async (changes: Record<string, unknown>) =>
+        fetch(management, {
+          ...admin,
+          method: 'PUT',
+          body: JSON.stringify({ ...(await read()).settings, ...changes }),
+        });
+      let notify: (value: object) => void;
+      const subscribeResource = jest.fn(async () => ({}));
+      const unsubscribeResource = jest.fn(async () => ({}));
+      const readResource = jest.fn();
+      const client = {
+        getProtocolEra: () => 'legacy',
+        getServerCapabilities: () => ({ resources: { subscribe: true } }),
+        setNotificationHandler: (method: string, handler: typeof notify) => {
+          expect(method).toBe('notifications/resources/updated');
+          notify = handler;
+        },
+        subscribeResource,
+        unsubscribeResource,
+        readResource,
+      };
+      runtime.client = client as unknown as ServerInfo['client'];
+      runtime.resources = [{ name: 'Shared', uri }];
+      runtime.resourceTemplates = [{ name: 'Items', uriTemplate: 'doc://items/{id}' }];
+      const publish = (updated = uri) =>
+        notify({
+          params: { uri: updated, contents: 'private', _meta: { secret: 'private' } },
+        });
+      const webhook = { name, arguments: { uri }, delivery: params.delivery };
+      const subscribe = async (changes = {}) =>
+        (await rpc(hubUrl, 'events/subscribe', { ...webhook, ...changes }, bearer)).json();
+      const list = async (url = hubUrl) => (await rpc(url, 'events/list', {}, bearer)).json();
+      const enable = async () => expect((await save({ resourceUpdates: true })).status).toBe(200);
+      return {
+        hubUrl,
+        baseUrl,
+        management,
+        runtime,
+        read,
+        save,
+        enable,
+        publish,
+        list,
+        webhook,
+        subscribe,
+        subscribeResource,
+        unsubscribeResource,
+        readResource,
+      };
+    };
+
+    it('requires an explicit admin opt-in and advertises the URI contract without upstream Events', async () => {
+      const { read, list, save, enable, subscribe, management, subscribeResource } =
+        await startResources();
+      expect((await read()).settings.resourceUpdates).toBe(false);
+      expect(await list()).toHaveProperty('error');
+      expect(await subscribe()).toHaveProperty('error');
+      expect((await save({ resourceUpdates: 'true' })).status).toBe(400);
+      expect(
+        (
+          await fetch(management, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...(await read()).settings, resourceUpdates: true }),
+          })
+        ).status,
+      ).toBe(403);
+      await enable();
+      expect((await read()).settings.resourceUpdates).toBe(true);
+      const discovery = management + '?server=' + serverName + '&serverId=' + serverId;
+      expect((await (await fetch(discovery, admin)).json()).data.names).toEqual([name]);
+      const contract = {
+        type: 'object',
+        required: ['uri'],
+        properties: { uri: { type: 'string' } },
+        additionalProperties: false,
+      };
+      expect((await list()).result.events).toMatchObject([
+        { name, delivery: ['push', 'webhook'], inputSchema: contract, payloadSchema: contract },
+      ]);
+      expect(subscribeResource).not.toHaveBeenCalled();
+    });
+
+    it('keeps a same-named upstream event distinct and preserves its name with the bridge off', async () => {
+      const { hubUrl, runtime, baseUrl } = await startPrototype(
+        () => 204,
+        undefined,
+        undefined,
+        'stream',
+      );
+      const client = runtime.client!;
+      const original = client.getServerCapabilities()!;
+      jest
+        .spyOn(client, 'getServerCapabilities')
+        .mockReturnValue({ ...original, resources: { subscribe: true } });
+      jest
+        .spyOn(client, 'request')
+        .mockResolvedValue({ events: [{ ...eventDefinition, name, delivery: ['push'] }] });
+      const catalog = async () =>
+        (await (await rpc(hubUrl, 'events/list', {}, bearer)).json()).result.events;
+      expect(await catalog()).toMatchObject([{ name }]);
+      const settings = (await (await fetch(baseUrl + '/management', admin)).json()).data.settings;
+      await fetch(baseUrl + '/management', {
+        ...admin,
+        method: 'PUT',
+        body: JSON.stringify({ ...settings, resourceUpdates: true, preserveEventNames: true }),
+      });
+      expect(await catalog()).toMatchObject([
+        { name: 'upstream-resource.updated', payloadSchema: eventDefinition.payloadSchema },
+        { name, payloadSchema: { required: ['uri'] } },
+      ]);
+    });
+
+    it('delivers only the URI by push and signed Webhook and leaves a native subscriber running', async () => {
+      const deliveries: unknown[] = [];
+      const f = await startResources((body) => {
+        deliveries.push(body);
+        return 204;
+      });
+      await f.enable();
+      const native = jest.fn();
+      const handle = await mcpService.subscribeResourceForClient({
+        protocol: 'legacy',
+        uri,
+        sessionId: 'native',
+        extra: { group },
+        deliver: native,
+      });
+      try {
+        const { result } = await f.subscribe();
+        expect(result).toMatchObject({ id: expect.any(String), cursor: null, truncated: false });
+        const stream = await rpc(f.hubUrl, 'events/stream', { name, arguments: { uri } }, bearer);
+        const reader = stream.body!.getReader();
+        let body = '';
+        const until = async (text: string) => {
+          while (!body.includes(text)) {
+            const part = await reader.read();
+            if (part.done) break;
+            body += new TextDecoder().decode(part.value);
+          }
+          expect(body).toContain(text);
+        };
+        await until('notifications/events/active');
+        expect(f.subscribeResource).toHaveBeenCalledTimes(1);
+        f.publish();
+        await until('notifications/events/event');
+        expect(body).toContain('"io.modelcontextprotocol/subscriptionId":1');
+        expect(body).toContain('"data":{"uri":"doc://shared"}');
+        expect(body).not.toContain('private');
+        await waitFor(() => deliveries.length === 1);
+        expect(deliveries[0]).toEqual({
+          eventId: expect.any(String),
+          timestamp: expect.any(String),
+          name,
+          cursor: null,
+          data: { uri },
+          webhookId: expect.any(String),
+          subscriptionId: result.id,
+        });
+        expect(f.readResource).not.toHaveBeenCalled();
+        await reader.cancel();
+        await (await rpc(f.hubUrl, 'events/unsubscribe', f.webhook, bearer)).text();
+        await waitFor(() => mcpService.resourceSubscriptions.getActiveCount() === 1);
+        expect((await f.read()).subscriptions).toEqual([]);
+        expect(f.unsubscribeResource).not.toHaveBeenCalled();
+        f.publish();
+        await waitFor(() => native.mock.calls.length === 2);
+        expect(deliveries).toHaveLength(1);
+      } finally {
+        await handle.unsubscribe();
+      }
+      expect(f.unsubscribeResource).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects malformed, unknown and group-denied URIs, disabled events and unsafe callbacks', async () => {
+      const f = await startResources();
+      await f.enable();
+      for (const args of [{}, { uri: 1 }, { uri, extra: true }, { uri: 'doc://missing' }])
+        expect(await f.subscribe({ arguments: args })).toHaveProperty('error');
+      for (const url of ['https://other.example.org/', 'https://127.0.0.1/'])
+        expect(await f.subscribe({ delivery: { ...f.webhook.delivery, url } })).toHaveProperty(
+          'error',
+        );
+      await getGroupDao().update(group, { servers: [{ name: serverName, resources: [] }] });
+      expect(await f.subscribe()).toHaveProperty('error');
+      await getGroupDao().update(group, { servers: [serverName] });
+      await f.save({ disabledEvents: [{ serverId, name }] });
+      expect((await f.list()).result.events).toEqual([]);
+      expect(await f.subscribe()).toHaveProperty('error');
+      expect(f.subscribeResource).not.toHaveBeenCalled();
+      expect(jest.requireActual<typeof undici>('undici').fetch).not.toHaveBeenCalled();
+      expect((await f.read()).subscriptions).toEqual([]);
+    });
+
+    it('abandons a pending activation if the settings change during callback verification', async () => {
+      const f = await startResources();
+      await f.enable();
+      const post = jest.mocked(jest.requireActual<typeof undici>('undici').fetch);
+      const send = post.getMockImplementation()!;
+      post.mockImplementationOnce(async (url, options) => {
+        await f.save({ resourceUpdates: false });
+        return send(url, options);
+      });
+      expect(await f.subscribe()).toHaveProperty('error');
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(f.subscribeResource).not.toHaveBeenCalled();
+      expect((await f.read()).subscriptions).toEqual([]);
+    });
+
+    it('allows only the configured delivery mode and publishes a group alias on the Webhook', async () => {
+      const receive = jest.fn(() => 204);
+      const f = await startResources(receive);
+      await getGroupDao().update(group, {
+        servers: [{ name: serverName, alias: 'docs' }, { name: 'second' }],
+      });
+      await f.save({ resourceUpdates: true, streamServerIds: [] });
+      const published = 'docs-resource.updated';
+      expect((await f.list()).result.events).toMatchObject([
+        { name: published, delivery: ['webhook'] },
+      ]);
+      expect(await f.subscribe()).toHaveProperty('error');
+      const stream = await rpc(
+        f.hubUrl,
+        'events/stream',
+        { name: published, arguments: { uri } },
+        bearer,
+      );
+      expect(await stream.json()).toHaveProperty('error');
+      expect(await f.subscribe({ name: published })).toHaveProperty('result.id');
+      f.publish();
+      await waitFor(() => receive.mock.calls.length === 1);
+      expect(receive).toHaveBeenCalledWith(
+        expect.objectContaining({ name: published, data: { uri } }),
+      );
+      await f.save({ resourceUpdates: false });
+      await waitFor(() => f.unsubscribeResource.mock.calls.length === 1);
+    });
+
+    it.each(['resource', 'event', 'key', 'setting'] as const)(
+      'stops delivery after %s revocation',
+      async (permission) => {
+        const receive = jest.fn(() => 204);
+        const f = await startResources(receive);
+        await f.enable();
+        expect(await f.subscribe()).toHaveProperty('result.id');
+        if (permission === 'resource')
+          await getGroupDao().update(group, { servers: [{ name: serverName, resources: [] }] });
+        if (permission === 'key') await getBearerKeyDao().update(keyId, { enabled: false });
+        if (permission === 'event' || permission === 'setting') {
+          const dao = getSystemConfigDao();
+          const { routing } = await dao.get();
+          await dao.update({
+            routing: {
+              ...routing,
+              events: {
+                ...routing!.events!,
+                ...(permission === 'event'
+                  ? { disabledEvents: [{ serverId, name }] }
+                  : { resourceUpdates: false }),
+              },
+            },
+          });
+        }
+        f.publish();
+        await waitFor(() => f.unsubscribeResource.mock.calls.length === 1);
+        expect(receive).not.toHaveBeenCalled();
+        expect((await f.read()).subscriptions).toEqual([]);
+      },
+    );
+
+    it('ends delivery when the OAuth user loses access to the personal runtime', async () => {
+      await initOAuthServer({ oauthServer: { enabled: true } });
+      const receive = jest.fn(() => 204);
+      const f = await startResources(receive);
+      const token = await saveToken({
+        username: oauthUser.username,
+        sessionVersion: getUserSessionVersion(oauthUser),
+        clientId: 'fixture-oauth-client',
+        resource: f.hubUrl,
+      });
+      const credentialTemplate = [{ target: 'headers' as const, name: 'X-Personal' }];
+      await getServerDao().update(serverName, { credentialTemplate });
+      f.runtime.config = { ...f.runtime.config, credentialTemplate };
+      const personal = { ...f.runtime, principalUsername: oauthUser.username };
+      f.runtime.client = undefined;
+      f.runtime.resources = [];
+      const releases: jest.Mock[] = [];
+      const acquire = jest
+        .spyOn(PrincipalRuntimeService.prototype, 'acquire')
+        .mockImplementation(async (server, principal) => {
+          expect(server).toBe(serverName);
+          expect(principal.username).toBe(oauthUser.username);
+          const release = jest.fn();
+          releases.push(release);
+          return { info: personal, release };
+        });
+      await f.enable();
+      expect(await f.subscribe()).toHaveProperty('error');
+      expect(acquire).not.toHaveBeenCalled();
+      const response = await rpc(f.hubUrl, 'events/subscribe', f.webhook, token.accessToken);
+      expect(await response.json()).toHaveProperty('result.id');
+      f.publish();
+      await waitFor(() => receive.mock.calls.length === 1);
+      expect(releases[0]).not.toHaveBeenCalled();
+      acquire.mockRejectedValue(new Error('Credential revoked'));
+      f.publish();
+      await waitFor(() => f.unsubscribeResource.mock.calls.length === 1);
+      expect(receive).toHaveBeenCalledTimes(1);
+      for (const release of releases) expect(release).toHaveBeenCalledTimes(1);
+    });
+
+    it('rechecks resource access before a signed retry', async () => {
+      const receive = jest.fn(() => 503);
+      const f = await startResources(receive);
+      await f.enable();
+      expect(await f.subscribe()).toHaveProperty('result.id');
+      f.publish();
+      await waitFor(() => receive.mock.calls.length === 1);
+      await getGroupDao().update(group, { servers: [{ name: serverName, resources: [] }] });
+      await waitFor(() => f.unsubscribeResource.mock.calls.length === 1);
+      expect(receive).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['expiry', 'dashboard'] as const)(
+      'releases the binding on %s without waiting for an update',
+      async (reason) => {
+        const f = await startResources();
+        await f.enable();
+        const { result } = await f.subscribe({ ttlMs: reason === 'expiry' ? 300 : 5000 });
+        expect(result).toHaveProperty('id');
+        if (reason === 'dashboard') {
+          const response = await fetch(f.management + '/' + result.id, {
+            ...admin,
+            method: 'DELETE',
+          });
+          expect(response.status).toBe(200);
+          expect(await f.subscribe()).toHaveProperty('error');
+        }
+        await waitFor(() => f.unsubscribeResource.mock.calls.length === 1);
+        expect((await f.read()).subscriptions).toEqual([]);
+      },
+    );
+
+    it.each(['$smart', '$smart/' + group])(
+      'resolves templates on %s under the original route',
+      async (route) => {
+        const deliveries: unknown[] = [];
+        const f = await startResources((body) => {
+          deliveries.push(body);
+          return 204;
+        });
+        await f.enable();
+        const url = f.baseUrl + '/mcp/' + encodeURIComponent(route);
+        const item = 'doc://items/42';
+        const params = { ...f.webhook, arguments: { uri: item } };
+        expect((await f.list(url)).result.events).toMatchObject([{ name }]);
+        expect(await (await rpc(url, 'events/subscribe', params, bearer)).json()).toHaveProperty(
+          'result.id',
+        );
+        f.publish(item);
+        await waitFor(() => deliveries.length === 1);
+        expect(deliveries[0]).toMatchObject({ data: { uri: item } });
+        await (await rpc(url, 'events/unsubscribe', params, bearer)).text();
+        await waitFor(() => f.unsubscribeResource.mock.calls.length === 1);
+      },
+    );
+  });
 
   it('allows push without a callback but requires an allowed origin for bridging', () => {
     const push = { ...defaultMcpEventsSettings, enabled: true, streamServerIds: [serverId] };

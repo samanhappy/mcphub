@@ -26,8 +26,12 @@ const frames = {
 type Kind = keyof typeof frames;
 type EventFrame = { [K in Kind]: { kind: K; params: z.infer<(typeof frames)[K]> } }[Kind];
 
+export type EventStreamSource =
+  | Pick<ServerInfo, 'client'>
+  | Pick<LegacyMcpClient, 'openEventStream'>;
+
 export async function runEventStream(
-  runtime: Pick<ServerInfo, 'client'>,
+  runtime: EventStreamSource,
   params: Record<string, unknown>,
   headers: Record<string, string>,
   signal: AbortSignal,
@@ -59,8 +63,13 @@ export async function runEventStream(
     };
     try {
       // Shared reconnects replace the client on the same authorized runtime.
-      const client = runtime.client;
-      if (!(client instanceof LegacyMcpClient)) throw new Error('Event client unavailable');
+      const client =
+        'openEventStream' in runtime
+          ? runtime
+          : runtime.client instanceof LegacyMcpClient
+            ? runtime.client
+            : undefined;
+      if (!client) throw new Error('Event client unavailable');
       await client.openEventStream(
         { ...params, cursor: position },
         headers,

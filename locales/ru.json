@@ -720,6 +720,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Публиковать resource.updated",
+      "resourceUpdatesHelp": "Выберите потоковую передачу или Webhook для каждого сервера ниже. Подписчики получат только URI ресурса.",
       "preserveEventNames": "Сохранять исходные имена событий в группах с несколькими серверами",
       "relayUrl": "URL для ретрансляции вебхуков",
       "modeOff": "Отключено",

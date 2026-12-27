@@ -1225,6 +1225,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Proposer resource.updated",
+      "resourceUpdatesHelp": "Choisissez le flux ou le Webhook pour chaque serveur ci-dessous. Les abonnés reçoivent uniquement l’URI de la ressource.",
       "preserveEventNames": "Conserver les noms d’événements d’origine dans les groupes multiserveurs",
       "relayUrl": "URL de relais des webhooks",
       "modeOff": "Désactivé",

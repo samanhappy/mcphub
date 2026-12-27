@@ -1219,6 +1219,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "resource.updated olayını sun",
+      "resourceUpdatesHelp": "Aşağıdaki her sunucu için akış veya Webhook teslimatını seçin. Abonelere yalnızca kaynağın URI’si gönderilir.",
       "preserveEventNames": "Çok sunuculu gruplarda özgün olay adlarını koru",
       "relayUrl": "Webhook aktarma URL’si",
       "modeOff": "Kapalı",

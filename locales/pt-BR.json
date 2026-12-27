@@ -1655,6 +1655,8 @@
     "selectAtLeastOneGroupOrServer": "Selecione pelo menos um grupo ou servidor.",
     "selectAtLeastOneExcludedGroupOrServer": "Selecione pelo menos um grupo ou servidor para excluir.",
     "mcpEvents": {
+      "resourceUpdates": "Oferecer resource.updated",
+      "resourceUpdatesHelp": "Escolha streaming ou Webhook para cada servidor abaixo. Os assinantes recebem apenas o URI do recurso.",
       "preserveEventNames": "Preservar nomes originais de eventos em grupos com vários servidores",
       "relayUrl": "URL de retransmissão do webhook",
       "modeOff": "Desativado",

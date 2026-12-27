@@ -1220,6 +1220,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "提供 resource.updated 事件",
+      "resourceUpdatesHelp": "在下方为各上游选择流式或 Webhook 投递。订阅者只会收到资源 URI。",
       "preserveEventNames": "多服务器组保留上游事件原名",
       "relayUrl": "Webhook 转发地址",
       "modeOff": "关闭",

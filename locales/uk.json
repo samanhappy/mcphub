@@ -1683,6 +1683,8 @@
     "selectAtLeastOneGroupOrServer": "Виберіть хоча б одну групу або сервер",
     "selectAtLeastOneExcludedGroupOrServer": "Виберіть хоча б одну групу або сервер для виключення",
     "mcpEvents": {
+      "resourceUpdates": "Публікувати resource.updated",
+      "resourceUpdatesHelp": "Виберіть потокове передавання або Webhook для кожного сервера нижче. Підписники отримають лише URI ресурсу.",
       "preserveEventNames": "Зберігати оригінальні назви подій у групах із кількома серверами",
       "relayUrl": "URL ретранслятора webhook",
       "modeOff": "Вимкнено",

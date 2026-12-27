@@ -1224,6 +1224,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Ofrecer resource.updated",
+      "resourceUpdatesHelp": "Elige la entrega por streaming o Webhook para cada servidor a continuación. Los suscriptores solo reciben el URI del recurso.",
       "preserveEventNames": "Conservar los nombres de eventos originales en grupos con varios servidores",
       "relayUrl": "URL de retransmisión de webhooks",
       "modeOff": "Desactivado",
