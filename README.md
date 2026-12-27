@@ -165,6 +165,8 @@ Set `SMART_ROUTING_PATH=my_smart` to use `/mcp/my_smart` (and `/mcp/my_smart/{gr
 | [CLI Guide](https://docs.mcphub.app/features/cli)                             | Manage and call the hub from a terminal |
 | [Docker Setup](https://docs.mcphub.app/configuration/docker-setup)            | Docker deployment guide           |
 
+<a name="local-development"></a>
+
 ## 🧑‍💻 Local Development
 
 ```bash
