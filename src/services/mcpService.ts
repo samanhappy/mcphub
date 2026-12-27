@@ -5810,6 +5810,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
   filterPromptsByGroup: (...args) => filterPromptsByGroup(...args),
   classifyUnavailableReason,
   beginOnDemandToolCall,
+  ensureServerReady,
 });
 
 const {
