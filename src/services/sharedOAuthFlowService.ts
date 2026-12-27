@@ -457,7 +457,25 @@ const startSharedOAuthAuthorization = async (
     pending?.state === currentState &&
     oauthStateRemainingMs(pending.createdAt) >= SHARED_OAUTH_MIN_REMAINING_MS
   ) {
-    return toAuthorizationResult(current);
+    if (current.status !== 'connected') {
+      return toAuthorizationResult(current);
+    }
+    // A connected server must not hand out its stored link after the latest
+    // configuration stopped using shared OAuth: the endpoint would return a
+    // live URL where a 409 is expected. Re-check the configuration before
+    // reusing the connected link; a disabled flow falls through to the
+    // connected path below, which reports not_required (#1812).
+    const latestConfig = await loadServerConfig(serverName);
+    if (
+      latestConfig &&
+      latestConfig.enabled !== false &&
+      latestConfig.url &&
+      latestConfig.type !== 'openapi' &&
+      latestConfig.oauth?.enabled !== false &&
+      !hasPersonalOAuth(latestConfig)
+    ) {
+      return toAuthorizationResult(current);
+    }
   }
 
   // Only a server that is waiting for authorization is reconnected. Reconnecting

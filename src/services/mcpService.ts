@@ -3074,6 +3074,12 @@ const callToolWithReconnectInner = async (
   // current credentials, which is what lets the badge return to authorized
   // through this real caller (#1801).
   let sawUnauthorizedAttempt = false;
+  // Set only when the 401 was followed by a successful switch to a fresh
+  // client. A retry that succeeds without that switch (e.g. the reconnect
+  // itself failed and the original client handled the retry) does not prove
+  // the new credentials were exercised, so the badge must stay unchanged
+  // (#1812).
+  let reconnectedAfterUnauthorized = false;
   if (!client) {
     throw new Error(`Client not found for server: ${serverInfo.name}`);
   }
@@ -3134,12 +3140,14 @@ const callToolWithReconnectInner = async (
       );
       if (result.isError) {
         await refreshCapabilitiesAfterFailedCall(serverInfo);
-      } else if (sawUnauthorizedAttempt) {
+      } else if (reconnectedAfterUnauthorized) {
         // The same call was rejected with 401 and now succeeded on the
         // reconnected transport: the retry itself is evidence that the
         // operation requires the current credentials, so the badge may return
-        // to authorized through this real caller (#1801). Plain successes
-        // without a preceding 401 stay inconclusive.
+        // to authorized through this real caller (#1801). A success that did
+        // not follow a completed reconnect (the original client handled the
+        // retry after a failed reconnect) proves nothing about the fresh
+        // credentials, so the badge stays unchanged (#1812).
         applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
       }
       return result;
@@ -3258,6 +3266,12 @@ const callToolWithReconnectInner = async (
           // Point the local refs at the new connection for the next attempt.
           client = newClient;
           transport = newTransport;
+          // The switch to the fresh client completed after the 401: a retry
+          // that now succeeds exercises the new credentials, which is what
+          // lets the badge return to authorized (#1812).
+          if (sawUnauthorizedAttempt) {
+            reconnectedAfterUnauthorized = true;
+          }
 
           // Reload tools list after reconnection
           try {

@@ -217,6 +217,12 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
       oauth: { authorizationUrl: 'https://idp/authorize?state=connected', state: 'connected' },
       config: { oauth: { pendingAuthorization: { state: 'connected', createdAt: NOW } } },
     });
+    // The connected fast path re-checks the latest configuration before
+    // reusing the link (#1812); shared OAuth is still enabled here.
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+    } as any);
 
     const first = await getOrStartSharedOAuthAuthorization('remote');
     const second = await getOrStartSharedOAuthAuthorization('remote');
@@ -229,6 +235,32 @@ describe('getOrStartSharedOAuthAuthorization (#1682)', () => {
     });
     expect(mockProviderCreate).not.toHaveBeenCalled();
     expect(mockReconnectServer).not.toHaveBeenCalled();
+  });
+
+  it('does not reuse a connected link after shared OAuth was disabled (#1812)', async () => {
+    // A fresh pending record still matches the runtime state, but the latest
+    // configuration no longer uses shared OAuth. Handing out the stored link
+    // would return a live URL where the endpoint must report 409.
+    mockGetServerByName.mockReturnValue({
+      name: 'remote',
+      status: 'connected',
+      client: {},
+      runtimeGeneration: 1,
+      oauth: { authorizationUrl: 'https://idp/authorize?state=connected', state: 'connected' },
+      config: { oauth: { pendingAuthorization: { state: 'connected', createdAt: NOW } } },
+    });
+    jest.mocked(loadServerConfig).mockResolvedValue({
+      type: 'streamable-http',
+      url: 'https://remote.example/mcp',
+      oauth: { enabled: false },
+    } as any);
+
+    await expect(getOrStartSharedOAuthAuthorization('remote')).resolves.toEqual({
+      status: 'not_required',
+      serverStatus: 'connected',
+    });
+    expect(mockReconnectServer).not.toHaveBeenCalled();
+    expect(mockProviderCreate).not.toHaveBeenCalled();
   });
 
   it('starts a connected flow for an already-connected server without reconnecting (#1801)', async () => {

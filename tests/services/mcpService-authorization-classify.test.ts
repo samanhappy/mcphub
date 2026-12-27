@@ -68,21 +68,29 @@ jest.mock('../../src/services/proxy.js', () => ({
   getProxyConfigFromEnv: jest.fn(() => undefined),
 }));
 
-jest.mock('../../src/dao/index.js', () => ({
-  getServerDao: jest.fn(() => ({
+// Keep the SSRF guard deterministic while exercising the reconnect path.
+jest.mock('node:dns/promises', () => ({
+  lookup: jest.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}));
+
+jest.mock('../../src/dao/index.js', () => {
+  const serverDao = {
     findAll: jest.fn(async () => []),
     findById: jest.fn(async () => null),
-  })),
-  getSystemConfigDao: jest.fn(() => ({
-    get: jest.fn(async () => ({})),
-  })),
-  getBuiltinPromptDao: jest.fn(() => ({
-    findEnabled: jest.fn(async () => []),
-  })),
-  getBuiltinResourceDao: jest.fn(() => ({
-    findEnabled: jest.fn(async () => []),
-  })),
-}));
+  };
+  return {
+    getServerDao: jest.fn(() => serverDao),
+    getSystemConfigDao: jest.fn(() => ({
+      get: jest.fn(async () => ({})),
+    })),
+    getBuiltinPromptDao: jest.fn(() => ({
+      findEnabled: jest.fn(async () => []),
+    })),
+    getBuiltinResourceDao: jest.fn(() => ({
+      findEnabled: jest.fn(async () => []),
+    })),
+  };
+});
 
 jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((value: string) => value),
@@ -96,7 +104,8 @@ jest.mock('../../src/config/index.js', () => ({
 }));
 
 
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { getServerDao } from '../../src/dao/index.js';
 import {
   applyToolCallAuthorizationEvidence,
   classifyToolCallAuthorization,
@@ -356,11 +365,11 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
   });
 
-  it('restores authorized when a 401 is followed by a successful retry through the real caller', async () => {
-    // The first attempt is rejected with 401; the wrapper retries on the
-    // (re)connected transport and the same call then succeeds. That retry is
-    // real-caller evidence that the operation requires the current
-    // credentials, so the badge returns to authorized (#1801, P2).
+  it('keeps the badge unchanged when the reconnect fails and the original client handles the retry', async () => {
+    // The first attempt is rejected with 401; the reconnect itself fails (no
+    // stored configuration), so the retry succeeds on the ORIGINAL client.
+    // That success never exercised the fresh credentials, so it is not
+    // evidence the badge may rely on: the badge stays unchanged (#1812).
     const callTool = jest
       .fn()
       .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 401)'))
@@ -375,6 +384,51 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     const result = await callThroughWrapper(serverInfo);
 
     expect(result).toMatchObject({ isError: false });
+    expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('restores authorized when a 401 is followed by a reconnect and a successful retry on the new client', async () => {
+    // The first attempt is rejected with 401; the wrapper reconnects to a
+    // fresh client and the same call then succeeds there. The retry on the
+    // new client is real-caller evidence that the operation requires the
+    // current credentials, so the badge returns to authorized (#1801, #1812).
+    const newClientCallTool = jest.fn().mockResolvedValue({
+      content: [{ type: 'text', text: 'ok' }],
+      isError: false,
+    });
+    const newClient = {
+      connect: jest.fn().mockResolvedValue(undefined),
+      close: jest.fn(),
+      registerCapabilities: jest.fn(),
+      setRequestHandler: jest.fn(),
+      getServerCapabilities: jest.fn(() => ({})),
+      getProtocolEra: jest.fn(() => 'modern'),
+      listTools: jest.fn().mockResolvedValue({ tools: [] }),
+      callTool: newClientCallTool,
+    };
+    jest.mocked(Client).mockImplementationOnce(() => newClient as any);
+    jest.mocked(getServerDao().findById).mockResolvedValueOnce({
+      name: 'auth-server',
+      type: 'streamable-http',
+      url: 'https://example.com/mcp',
+      enabled: true,
+    });
+
+    const callTool = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 401)'))
+      .mockResolvedValue({
+        content: [{ type: 'text', text: 'ok' }],
+        isError: false,
+      });
+    const serverInfo = createWrapperServerInfo(callTool);
+    serverInfo.transport = new (StreamableHTTPClientTransport as any)();
+    setServerInfosForTest([serverInfo]);
+
+    const result = await callThroughWrapper(serverInfo);
+
+    expect(result).toMatchObject({ isError: false });
+    expect(newClientCallTool).toHaveBeenCalled();
     expect(serverInfo.oauth?.authorizationState).toBe('authorized');
   });
 });
