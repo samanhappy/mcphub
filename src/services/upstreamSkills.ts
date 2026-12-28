@@ -98,10 +98,10 @@ export async function upstreamSkills(
     (await policy.authorize(action, { serverName: name, name: target }));
   // Supporting files need not appear in resources/list, where a group picks its
   // resources, so selecting SKILL.md selects the whole Skill.
-  const selected = (entry: UpstreamSkill) =>
-    !Array.isArray(group?.resources) || group.resources.includes(entry.uri);
+  const selected = (skillUri: string) =>
+    !Array.isArray(group?.resources) || group.resources.includes(skillUri);
   const visible = async (entry: UpstreamSkill) => {
-    if (!selected(entry)) return false;
+    if (!selected(entry.uri)) return false;
     const files = entry.resources === 'dynamic' ? [entry] : entry.resources;
     for (const item of files) if (!(await allowed('resource.discover', item.uri))) return false;
     return true;
@@ -117,7 +117,8 @@ export async function upstreamSkills(
     return { ...page, skills, ...cache };
   };
   const get = async (target: string, signal?: AbortSignal) => {
-    if (!(await allowed('resource.read', target))) throw unavailable();
+    // Check before the request, so an excluded server never receives the URI.
+    if (!selected(target) || !(await allowed('resource.read', target))) throw unavailable();
     const result = await client.request(
       { method: 'skills/get', params: { uri: target } },
       z.object({ skill }),

@@ -207,7 +207,7 @@ export function registerSkillHandlers(server: Server, upstream?: GroupUpstreamSk
 export async function readHostedSkillResource(uri: string, upstream?: GroupUpstreamSkills) {
   const snapshot = await findVisibleSnapshot(uri);
   // A member server can be another hub, whose Skill URIs have the same form.
-  const proxied = snapshot ? undefined : await upstream?.read(uri);
+  const proxied = snapshot ? undefined : await upstream?.read(uri, async () => undefined);
   if (proxied) return proxied;
   const file = snapshot && readSkillFile(snapshot, uri);
   if (!file) throw unknownSkill();

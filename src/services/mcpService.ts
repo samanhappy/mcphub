@@ -7811,20 +7811,37 @@ export const createMcpServer = (
   };
   const { upstreamSkills: source, groupSkills } = normalizedOptions;
   const readWithUpstreamSkills =
-    (skills: UpstreamSkills | GroupUpstreamSkills): McpHandler =>
+    (
+      read: (
+        uri: string,
+        readOrdinary: (excluded?: ReadonlySet<string>) => Promise<any>,
+      ) => Promise<any>,
+    ): McpHandler =>
     async (request, extra) => {
       const { uri } = request.params;
+      const readOrdinary = (excluded?: ReadonlySet<string>) =>
+        excluded?.size
+          ? withRequestServers(
+              getRequestServers(serverInfos).filter(({ name }) => !excluded.has(name)),
+              () => handleReadResourceRequest(request, extra),
+            )
+          : handleReadResourceRequest(request, extra);
       const builtin = await getBuiltinResourceDao().findByUri(uri);
       if (builtin && (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra))))
-        return handleReadResourceRequest(request, extra);
-      return (await skills.read(uri)) ?? handleReadResourceRequest(request, extra);
+        return readOrdinary();
+      return read(uri, readOrdinary);
     };
   if (source) {
     registerUpstreamSkillHandlers(server, source);
-    server.setRequestHandler('resources/read', readWithUpstreamSkills(source));
+    server.setRequestHandler(
+      'resources/read',
+      readWithUpstreamSkills(async (uri, readOrdinary) => (await source.read(uri)) ?? readOrdinary()),
+    );
   } else if (groupSkills || canServeNativeSkills(normalizedOptions.skillsDelivery)) {
     registerSkillHandlers(server, groupSkills);
-    const readOther = groupSkills ? readWithUpstreamSkills(groupSkills) : handleReadResourceRequest;
+    const readOther = groupSkills
+      ? readWithUpstreamSkills(groupSkills.read)
+      : handleReadResourceRequest;
     server.setRequestHandler('resources/read', (request, extra) =>
       isHostedSkillUri(request.params.uri)
         ? readHostedSkillResource(request.params.uri, groupSkills)

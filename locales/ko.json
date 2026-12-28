@@ -348,7 +348,7 @@
     "keepAliveInterval": "확인 간격 (ms)",
     "keepAliveIntervalDescription": "상태 확인 사이의 간격(밀리초)(기본값: 60000ms = 1분)",
     "proxySkills": "업스트림 스킬 프록시",
-    "proxySkillsDescription": "이 서버의 자체 경로에서 실시간 스킬 노출. 최신 MCP와 공유 연결 필요",
+    "proxySkillsDescription": "이 서버의 자체 경로와 소속 그룹에서 실시간 스킬 노출. 최신 MCP와 공유 연결 필요",
     "protocolNegotiation": "업스트림 프로토콜 협상",
     "protocolNegotiationAuto": "자동 (지원 버전 감지)",
     "protocolNegotiationLegacy": "레거시만",

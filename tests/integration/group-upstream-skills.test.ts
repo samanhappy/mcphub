@@ -64,6 +64,8 @@ class Upstream {
   skills: Skill[] = [];
   /** Served by skills/get without appearing in skills/list. */
   unlisted: Skill[] = [];
+  /** Listed in resources/list. */
+  ordinary: Array<{ uri: string; name: string }> = [];
   pageSize = 100;
   directoryRead = false;
   failure?: () => Promise<never>;
@@ -100,7 +102,10 @@ class Upstream {
         if (this.failure) await this.failure();
       };
       upstream.setRequestHandler('tools/list', async () => ({ tools: [], ...cache }));
-      upstream.setRequestHandler('resources/list', async () => ({ resources: [], ...cache }));
+      upstream.setRequestHandler('resources/list', async () => ({
+        resources: this.ordinary,
+        ...cache,
+      }));
       upstream.setRequestHandler(
         'skills/list',
         { params: z.object({ cursor: z.string().optional() }).optional() },
@@ -334,6 +339,28 @@ it('gets a Skill that its server does not list', async () => {
   expect((await call('skills/get', { uri: skill.uri })).body.result.skill.uri).toBe(skill.uri);
 });
 
+it('does not ask a member whose group selection excludes the Skill', async () => {
+  const unlisted = (root: string) => {
+    const skill: Skill = { ...skillOf(root, 'By request', []), resources: 'dynamic' };
+    return skill;
+  };
+  const byRequest = unlisted('skill://beta/by-request');
+  beta.unlisted.push(byRequest);
+  await publish([{ name: 'alpha', resources: [] }, 'beta']);
+  expect((await call('skills/get', { uri: byRequest.uri })).body.result.skill.uri).toBe(
+    byRequest.uri,
+  );
+  expect(alpha.requests).not.toContain(`skills/get ${byRequest.uri}`);
+
+  // A selected Skill is still found when its server does not list it.
+  const selected = unlisted('skill://alpha/by-request');
+  alpha.unlisted.push(selected);
+  await publish([{ name: 'alpha', resources: [selected.uri] }, 'beta']);
+  expect((await call('skills/get', { uri: selected.uri })).body.result.skill.uri).toBe(
+    selected.uri,
+  );
+});
+
 it('honors proxySkills and per-resource switches of each server', async () => {
   await getServerDao().update('alpha', { proxySkills: false });
   expect(await listedUris()).toEqual([`${betaRoot}/SKILL.md`]);
@@ -406,6 +433,40 @@ it('serves a shared Skill URI from the first member server only', async () => {
   expect(await readText(`${root}/SKILL.md`)).toBe('# From beta');
   expect(await readText(`${root}/extra.txt`)).toBe('beta only');
 });
+
+it.each(['static', 'dynamic'])(
+  'does not serve files of a repeated %s Skill as ordinary resources',
+  async (manifest) => {
+    const root = 'skill://shared/guide';
+    const file = `${root}/extra.txt`;
+    const unrelated = 'file:///beta/notes.txt';
+    alpha.addSkill(root, 'From alpha');
+    const copy = beta.addSkill(root, 'From beta', { 'extra.txt': 'beta only' });
+    if (manifest === 'dynamic') copy.resources = 'dynamic';
+    beta.files.set(unrelated, 'beta notes');
+    beta.ordinary = [
+      { uri: file, name: 'extra' },
+      { uri: unrelated, name: 'notes' },
+    ];
+
+    expect(await readText(`${root}/SKILL.md`)).toBe('# From alpha');
+    expect(await readText(file)).toBeUndefined();
+    expect(beta.requests).not.toContain(`resources/read ${file}`);
+    // Only the copy's files are withheld, not the server's other resources.
+    expect(await readText(unrelated)).toBe('beta notes');
+
+    // Another member may still serve the same URI as an ordinary resource.
+    alpha.files.set(file, 'alpha ordinary');
+    alpha.ordinary = [{ uri: file, name: 'extra' }];
+    expect(await readText(file)).toBe('alpha ordinary');
+
+    await getServerDao().update('alpha', {
+      resources: { [`${root}/SKILL.md`]: { enabled: false }, [file]: { enabled: false } },
+    });
+    expect(await readText(`${root}/SKILL.md`)).toBe('# From beta');
+    expect(await readText(file)).toBe('beta only');
+  },
+);
 
 it('keeps serving the other servers when one is offline or failing', async () => {
   alpha.info.status = 'disconnected';

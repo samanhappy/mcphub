@@ -16,6 +16,14 @@ export interface GroupSkillMember {
   source: UpstreamSkills;
 }
 
+type MemberSkill = GroupSkillMember & { entry: UpstreamSkill };
+
+// A dynamic manifest does not name its supporting files, so a repeated dynamic
+// Skill accounts for everything below its root.
+const copyCovers = (entry: UpstreamSkill, target: string) =>
+  skillCovers(entry, target) ||
+  (entry.resources === 'dynamic' && target.startsWith(entry.uri.slice(0, -'SKILL.md'.length)));
+
 /**
  * The Skills of a group's member servers as one catalog. URIs are passed through
  * unchanged, so when members publish the same Skill URI only the first member in
@@ -26,7 +34,8 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
     const results = await Promise.allSettled(
       members.map(({ source }) => source.catalog(AbortSignal.timeout(MEMBER_TIMEOUT_MS))),
     );
-    const merged = new Map<string, { entry: UpstreamSkill; source: UpstreamSkills }>();
+    const merged = new Map<string, MemberSkill>();
+    const repeated: MemberSkill[] = [];
     results.forEach((result, index) => {
       const { name, source } = members[index];
       if (result.status === 'rejected') {
@@ -37,26 +46,30 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
         return;
       }
       for (const entry of result.value) {
-        if (merged.has(entry.uri)) {
+        const served = merged.get(entry.uri);
+        if (!served) {
+          merged.set(entry.uri, { name, source, entry });
+        } else if (served.name !== name) {
           logger.debug(`[skills] '${name}' repeats ${entry.uri} of an earlier group member`);
-        } else {
-          merged.set(entry.uri, { entry, source });
+          repeated.push({ name, source, entry });
         }
       }
     });
-    return merged;
+    return { merged, repeated };
   };
   // Resolve files through the merged catalog, so a repeated Skill never mixes
   // files from two servers.
   const locate = async (target: string, isDirectory = false) => {
-    for (const owner of (await catalog()).values()) {
-      if (skillCovers(owner.entry, target, isDirectory)) return owner;
-    }
+    const { merged, repeated } = await catalog();
+    const owner = Array.from(merged.values()).find(({ entry }) =>
+      skillCovers(entry, target, isDirectory),
+    );
+    return { owner, repeated };
   };
   return {
-    list: async () => Array.from((await catalog()).values(), ({ entry }) => entry),
+    list: async () => Array.from((await catalog()).merged.values(), ({ entry }) => entry),
     async get(target: string) {
-      const owner = (await catalog()).get(target);
+      const owner = (await catalog()).merged.get(target);
       if (owner) return owner.source.get(target);
       // Servers may serve Skills that they do not list.
       const results = await Promise.allSettled(
@@ -67,14 +80,20 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
     },
     directoryRead: members.some(({ source }) => source.directoryRead),
     async readDirectory(target: string, cursor?: string) {
-      const owner = await locate(target, true);
+      const { owner } = await locate(target, true);
       if (!owner?.source.directoryRead) throw unavailable();
       return owner.source.readDirectory(target, cursor, owner.entry);
     },
-    /** Undefined when no published manifest covers the URI. */
-    async read(target: string) {
-      const owner = await locate(target);
-      return owner?.source.read(target, owner.entry);
+    /**
+     * Calls `readOrdinary` when no served manifest covers the URI. The members it
+     * receives publish the URI in a copy of a Skill that another member serves, so
+     * they must not answer that read.
+     */
+    async read<T>(target: string, readOrdinary: (excluded: ReadonlySet<string>) => Promise<T>) {
+      const { owner, repeated } = await locate(target);
+      if (owner) return owner.source.read(target, owner.entry);
+      const copies = repeated.filter(({ entry }) => copyCovers(entry, target));
+      return readOrdinary(new Set(copies.map(({ name }) => name)));
     },
   };
 }
