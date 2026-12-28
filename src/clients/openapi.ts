@@ -900,7 +900,8 @@ export class OpenAPIClient {
       const headerParams = tool.parameters?.filter((p) => p.in === 'header') || [];
       for (const param of headerParams) {
         const value = args[param.name];
-        if (value !== undefined) {
+        // null means "not given"; String(null) would send the text 'null'.
+        if (value !== undefined && value !== null) {
           allHeaders[param.name] = String(value);
         }
       }
