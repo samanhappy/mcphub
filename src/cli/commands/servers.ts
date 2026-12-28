@@ -77,6 +77,20 @@ async function get(client: ApiClient, args: string[], globals: GlobalFlags): Pro
   printLine(JSON.stringify(res.data, null, 2));
 }
 
+// --enabled and --disabled are booleans, and --flag=false is stored as false.
+// Inline add used to look only at --disabled, so --enabled=false still created
+// an enabled server. --from-file ignored both flags.
+function enabledFromAddFlags(flags: Record<string, string | boolean>): boolean | undefined {
+  const enabled = flags['--enabled'];
+  const disabled = flags['--disabled'];
+  if (enabled !== undefined && disabled !== undefined) {
+    throw new CliUsageError('--enabled and --disabled cannot be used together');
+  }
+  if (disabled === true || enabled === false) return false;
+  if (disabled === false || enabled === true) return true;
+  return undefined;
+}
+
 async function add(
   client: ApiClient,
   args: string[],
@@ -106,11 +120,17 @@ async function add(
     );
   }
 
+  const enabled = enabledFromAddFlags(flags);
+
   let config: ServerConfig;
   if (flags['--from-file']) {
     const path = flags['--from-file'] as string;
     const raw = (deps.fs ?? fs).readFileSync(path, 'utf8');
     config = JSON.parse(raw) as ServerConfig;
+    // --disabled used to be ignored here, so a file with enabled:true was added enabled.
+    if (enabled !== undefined) {
+      config = { ...config, enabled };
+    }
   } else {
     const argArgs = collectRepeated(args, '--arg', addValuedFlags);
     const envEntries = collectRepeated(args, '--env', addValuedFlags).map((kv) => {
@@ -125,7 +145,7 @@ async function add(
       args: argArgs.length > 0 ? argArgs : undefined,
       env: envEntries.length > 0 ? Object.fromEntries(envEntries) : undefined,
       url: flags['--url'] as string | undefined,
-      enabled: flags['--disabled'] ? false : true,
+      enabled: enabled ?? true,
     };
   }
 
