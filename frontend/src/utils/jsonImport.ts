@@ -39,6 +39,7 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'graphql',
   'route',
   'oauth',
+  'description',
   'enabled',
   'visibility',
   'keepAliveInterval',
@@ -46,8 +47,11 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
   'proxySkills',
   'protocolNegotiation',
   'perSessionClient',
+  'startOnDemand',
+  'idleTimeoutMs',
   'tools',
   'prompts',
+  'resources',
   'passthroughHeaders',
   'proxy',
   'tags',
@@ -59,14 +63,18 @@ const KNOWN_KEYS = new Set<keyof ServerConfig | string>([
 // they must also reach the created server instead of being dropped here; the
 // server-side create validation still decides whether each value is allowed.
 const SHARED_KEYS = [
+  'description',
   'options',
   'enabled',
   'visibility',
   'keepAliveInterval',
   'enableKeepAlive',
   'perSessionClient',
+  'startOnDemand',
+  'idleTimeoutMs',
   'tools',
   'prompts',
+  'resources',
   'passthroughHeaders',
   'proxy',
 ] as const satisfies readonly (keyof ServerConfig)[];
