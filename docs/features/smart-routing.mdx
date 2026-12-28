@@ -562,7 +562,7 @@ Progressive Disclosure is an optimization feature that reduces token usage when 
 
     For queries such as an exact tool name or a product code, MCPHub scores keyword matches with BM25 over the caller's visible tool catalog. It uses reciprocal rank fusion (RRF) to rerank only vector candidates that pass the similarity threshold, and promotes a unique full visible tool name match ahead of ordinary RRF candidates. For a requested limit of 10, each vector search considers up to 30 candidates. If keyword matching fails or finds no matching candidate, MCPHub restores the original vector window and order.
 
-    Reranking runs in process and makes no extra LLM or embedding calls. The response format of `search_tools` and Code Mode's `tools.search` stays the same. The `score` field still reports the tool's cosine similarity. To restore vector-only search, turn the switch off or set the overriding environment variable to `false`. Neither change requires re-embedding tools.
+    Reranking runs in process and makes no extra LLM or embedding calls. The response format of `search_tools` and Code Mode's `tools.search` stays the same. The `score` field keeps the same contract as vector-only search: it reports the tool's cosine similarity when vector search succeeds (under existing implicit-threshold fallback, a degraded vector lookup can still return the `0.5` placeholder score; when `similarityThreshold` is set explicitly in hybrid mode, degraded placeholder rows are excluded). To restore vector-only search, turn the switch off or set the overriding environment variable to `false`. Neither change requires re-embedding tools.
   </Accordion>
 
   <Accordion title="Search Results: Scores, Threshold and Schema Budget">

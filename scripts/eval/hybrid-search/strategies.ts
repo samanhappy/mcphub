@@ -10,11 +10,19 @@ import {
 
 export type StrategyName = 'vector-only' | 'rerank' | 'independent-bm25-rrf';
 export type MatchSource = 'vector' | 'lexical' | 'both';
+export type ExecutionPath = 'vector' | 'fusion' | 'fallback';
 
 export interface StrategyHit {
   id: string;
   score?: number;
   matchSource?: MatchSource;
+}
+
+export interface StrategyExecutionResult {
+  hits: StrategyHit[];
+  path: ExecutionPath;
+  lexicalSkipped: boolean;
+  hasOverlap: boolean;
 }
 
 const HYBRID_WINDOW_MULTIPLIER = 3;
@@ -73,13 +81,13 @@ const getVectorCandidates = (
 /**
  * Experimental independent BM25 + RRF union kept strictly outside `src/`.
  * When `explicitThreshold` is false, lexical-only hits are returned with `score`
- * omitted and `matchSource: 'lexical'`. When true, every result must pass the
- * threshold using its actual query-to-tool cosine similarity.
+ * omitted and `matchSource: 'lexical'`. When true, every admitted lexical candidate
+ * must carry a finite verified cosine strictly greater than `threshold`, including
+ * candidates outside the 3K vector window.
  */
 const fuseIndependentUnion = (
   vectorIds: readonly string[],
   lexicalHits: ReturnType<typeof scoreLexicalDocuments>['hits'],
-  allowLexicalOnly: boolean,
 ): Array<{ id: string; matchSource: MatchSource }> => {
   const vectorRank = new Map(vectorIds.map((id, idx) => [id, idx + 1]));
   const lexicalRank = new Map(lexicalHits.map((hit, idx) => [hit.id, idx + 1]));
@@ -87,10 +95,8 @@ const fuseIndependentUnion = (
     lexicalHits.filter((hit) => hit.exactVisibleNameMatch).map((hit) => hit.id),
   );
   const candidateIds = new Set<string>(vectorIds);
-  if (allowLexicalOnly) {
-    for (const hit of lexicalHits) {
-      candidateIds.add(hit.id);
-    }
+  for (const hit of lexicalHits) {
+    candidateIds.add(hit.id);
   }
 
   return [...candidateIds]
@@ -105,16 +111,21 @@ const fuseIndependentUnion = (
     .map(({ id, matchSource }) => ({ id, matchSource }));
 };
 
-export const runStrategy = (
+export const runStrategyWithMeta = (
   strategy: StrategyName,
   catalog: readonly EvalToolRecord[],
   queryCase: EvalQueryCase,
-): StrategyHit[] => {
+): StrategyExecutionResult => {
   const visible = filterCallerVisibleCatalog(catalog, queryCase);
   const limit = Math.min(Math.max(queryCase.limit, 1), MAX_LIMIT);
 
   if (strategy === 'vector-only') {
-    return getVectorCandidates(visible, queryCase, limit).map(({ id, score }) => ({ id, score }));
+    return {
+      hits: getVectorCandidates(visible, queryCase, limit).map(({ id, score }) => ({ id, score })),
+      path: 'vector',
+      lexicalSkipped: true,
+      hasOverlap: false,
+    };
   }
 
   const windowSize = Math.min(MAX_LIMIT, limit * HYBRID_WINDOW_MULTIPLIER);
@@ -123,37 +134,88 @@ export const runStrategy = (
   const documents = visible.map(toLexicalDocument);
 
   if (strategy === 'rerank') {
-    if (vectorHits.length === 0) return [];
+    if (vectorHits.length === 0) {
+      return { hits: [], path: 'fallback', lexicalSkipped: true, hasOverlap: false };
+    }
     const lexical = scoreLexicalDocuments(queryCase.query, documents);
-    if (lexical.skipped || !lexical.hits.some((hit) => vectorScoreById.has(hit.id))) {
-      return vectorHits.slice(0, limit).map(({ id, score }) => ({ id, score }));
+    const hasOverlap = !lexical.skipped && lexical.hits.some((hit) => vectorScoreById.has(hit.id));
+    if (lexical.skipped || !hasOverlap) {
+      return {
+        hits: vectorHits.slice(0, limit).map(({ id, score }) => ({ id, score })),
+        path: 'fallback',
+        lexicalSkipped: lexical.skipped,
+        hasOverlap: false,
+      };
     }
     const fused = fuseHybridCandidates({
       vectorIds: vectorHits.map((hit) => hit.id),
       lexicalHits: lexical.hits,
     });
-    return fused.slice(0, limit).map(({ id }) => ({ id, score: vectorScoreById.get(id)! }));
+    return {
+      hits: fused.slice(0, limit).map(({ id }) => ({ id, score: vectorScoreById.get(id)! })),
+      path: 'fusion',
+      lexicalSkipped: false,
+      hasOverlap: true,
+    };
   }
 
   // independent-bm25-rrf (experiment-only)
   const lexical = scoreLexicalDocuments(queryCase.query, documents);
   if (lexical.skipped) {
-    return vectorHits.slice(0, limit).map(({ id, score }) => ({
-      id,
-      score,
-      matchSource: 'vector',
-    }));
+    return {
+      hits: vectorHits.slice(0, limit).map(({ id, score }) => ({
+        id,
+        score,
+        matchSource: 'vector',
+      })),
+      path: 'fallback',
+      lexicalSkipped: true,
+      hasOverlap: false,
+    };
   }
-  const allowLexicalOnly = !queryCase.explicitThreshold;
+  const admittedLexicalHits = queryCase.explicitThreshold
+    ? lexical.hits.filter((hit) => {
+        const verifiedCosine = queryCase.vectorScores[hit.id];
+        return typeof verifiedCosine === 'number' && Number.isFinite(verifiedCosine) && verifiedCosine > queryCase.threshold;
+      })
+    : lexical.hits;
+  const hasOverlap = admittedLexicalHits.length > 0;
+  if (!hasOverlap) {
+    return {
+      hits: vectorHits.slice(0, limit).map(({ id, score }) => ({
+        id,
+        score,
+        matchSource: 'vector',
+      })),
+      path: 'fallback',
+      lexicalSkipped: false,
+      hasOverlap: false,
+    };
+  }
   const fused = fuseIndependentUnion(
     vectorHits.map((hit) => hit.id),
-    lexical.hits,
-    allowLexicalOnly,
+    admittedLexicalHits,
   );
-  return fused.slice(0, limit).map(({ id, matchSource }) => {
-    const score = vectorScoreById.get(id);
-    return matchSource === 'lexical' || score === undefined
-      ? { id, matchSource }
-      : { id, score, matchSource };
-  });
+  return {
+    hits: fused.slice(0, limit).map(({ id, matchSource }) => {
+      const windowScore = vectorScoreById.get(id);
+      if (windowScore !== undefined) {
+        return { id, score: windowScore, matchSource };
+      }
+      if (queryCase.explicitThreshold) {
+        const verifiedCosine = queryCase.vectorScores[id];
+        return { id, score: verifiedCosine, matchSource };
+      }
+      return { id, matchSource };
+    }),
+    path: 'fusion',
+    lexicalSkipped: false,
+    hasOverlap: true,
+  };
 };
+
+export const runStrategy = (
+  strategy: StrategyName,
+  catalog: readonly EvalToolRecord[],
+  queryCase: EvalQueryCase,
+): StrategyHit[] => runStrategyWithMeta(strategy, catalog, queryCase).hits;

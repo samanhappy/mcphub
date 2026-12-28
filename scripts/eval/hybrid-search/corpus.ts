@@ -487,7 +487,7 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     },
     note: 'Sub-threshold vector noise only; expects empty result.',
   },
-  // Explicit threshold gates (3 cases)
+  // Explicit threshold gates (5 cases: negative + positive inside/outside 3K)
   {
     id: 'THR-01',
     category: 'exact_identifier',
@@ -527,6 +527,35 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
       'billing:export_ledger': 0.55,
     },
     note: 'Explicit threshold=0.5 allows verified cosine=0.62 while rejecting non-vector hits.',
+  },
+  {
+    id: 'THR-04',
+    category: 'duplicate_name',
+    query: 'search_documents SKU variance',
+    expectedIds: ['warehouse:search_documents'],
+    threshold: 0.5,
+    explicitThreshold: true,
+    limit: UNIFIED_EVAL_LIMIT,
+    vectorScores: {
+      ...rankFillers(31, 0.95),
+      'billing:search_documents': 0.62,
+      'warehouse:search_documents': 0.58,
+    },
+    note: 'Explicit threshold=0.5 positive control outside 3K=30: verified cosine=0.58 must be recalled by independent union.',
+  },
+  {
+    id: 'THR-05',
+    category: 'exact_identifier',
+    query: 'sync_order_ledger',
+    expectedIds: [],
+    threshold: 0.5,
+    explicitThreshold: true,
+    limit: UNIFIED_EVAL_LIMIT,
+    vectorScores: {
+      ...rankFillers(31, 0.95),
+      'billing:sync_order_ledger': 0.5,
+    },
+    note: 'Explicit threshold=0.5 negative control outside 3K=30: cosine=0.5 (equal) and missing cosines must be rejected.',
   },
   // Simulated visibility / scope filter checks (production auth is tested in Jest)
   {

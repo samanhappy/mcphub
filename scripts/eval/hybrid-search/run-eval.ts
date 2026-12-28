@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   clearLexicalTokenCache,
   getLexicalTokenCacheStats,
@@ -11,7 +13,7 @@ import {
   generateSyntheticCatalog,
   type QueryCategory,
 } from './corpus.js';
-import { runStrategy, type StrategyName } from './strategies.js';
+import { runStrategy, runStrategyWithMeta, type StrategyName } from './strategies.js';
 
 interface AggregateMetrics {
   strategy: StrategyName;
@@ -27,24 +29,38 @@ interface AggregateMetrics {
   accessLeaks: number;
   explicitThresholdCases: number;
   explicitThresholdViolations: number;
+  explicitPositiveCases: number;
+  explicitPositiveRecalled: number;
+  outside3kExplicitPassed: boolean;
+  outside3kExplicitScore: number | null;
+  outside3kNegativePassed: boolean;
   byCategory: Record<string, { count: number; recallAt1: number; recallAt5: number; recallAt10: number; mrrAt10: number }>;
 }
 
 type BenchMode =
   | 'vector-only'
-  | 'rerank-cold'
+  | 'rerank-no-cache'
   | 'rerank-warm'
-  | 'union-cold'
+  | 'union-no-cache'
   | 'union-warm';
+
+interface PathTimingSummary {
+  count: number;
+  meanMs: number;
+  p95Ms: number;
+}
 
 interface BenchmarkRow {
   catalogSize: number;
   mode: BenchMode;
   iterations: number;
+  isolatedProcess: boolean;
   meanMs: number;
   p50Ms: number;
   p95Ms: number;
   p99Ms: number;
+  fusion: PathTimingSummary;
+  fallback: PathTimingSummary;
   heapUsedMB: number;
   heapDeltaKB: number;
   rssMB: number;
@@ -52,10 +68,18 @@ interface BenchmarkRow {
   cacheBytes: number;
   stageHits: number;
   stageMisses: number;
+  gcAvailable: boolean;
 }
 
 const STRATEGIES: StrategyName[] = ['vector-only', 'rerank', 'independent-bm25-rrf'];
 const BENCH_SIZES = [50, 200, 500, 1000, 2000];
+const BENCH_MODES: BenchMode[] = [
+  'vector-only',
+  'rerank-no-cache',
+  'rerank-warm',
+  'union-no-cache',
+  'union-warm',
+];
 const BENCH_QUERIES = [
   'reconcile SKU-12',
   'getBuildStatus pipeline',
@@ -72,11 +96,23 @@ const percentile = (sorted: readonly number[], p: number): number => {
   return sorted[Math.max(0, idx)];
 };
 
-const maybeGc = () => {
+const summarizeSamples = (samples: number[]): PathTimingSummary => {
+  if (samples.length === 0) return { count: 0, meanMs: 0, p95Ms: 0 };
+  const sorted = [...samples].sort((a, b) => a - b);
+  return {
+    count: samples.length,
+    meanMs: round(samples.reduce((s, v) => s + v, 0) / samples.length, 2),
+    p95Ms: round(percentile(sorted, 95), 2),
+  };
+};
+
+const maybeGc = (): boolean => {
   const gc = (globalThis as { gc?: () => void }).gc;
   if (typeof gc === 'function') {
     gc();
+    return true;
   }
+  return false;
 };
 
 const evaluateStrategy = (strategy: StrategyName): AggregateMetrics => {
@@ -92,6 +128,11 @@ const evaluateStrategy = (strategy: StrategyName): AggregateMetrics => {
   let accessLeaks = 0;
   let explicitThresholdCases = 0;
   let explicitThresholdViolations = 0;
+  let explicitPositiveCases = 0;
+  let explicitPositiveRecalled = 0;
+  let outside3kExplicitPassed = false;
+  let outside3kExplicitScore: number | null = null;
+  let outside3kNegativePassed = true;
   const byCategory: Record<
     string,
     { count: number; r1: number; r5: number; r10: number; mrr: number }
@@ -110,9 +151,23 @@ const evaluateStrategy = (strategy: StrategyName): AggregateMetrics => {
     if (qc.explicitThreshold) {
       explicitThresholdCases += 1;
       const violated = results.some(
-        (hit) => hit.score === undefined || !(hit.score > qc.threshold),
+        (hit) => hit.score === undefined || !Number.isFinite(hit.score) || !(hit.score > qc.threshold),
       );
       if (violated) explicitThresholdViolations += 1;
+      if (qc.expectedIds.length > 0) {
+        explicitPositiveCases += 1;
+        if (qc.expectedIds.every((id) => returnedIds.includes(id))) {
+          explicitPositiveRecalled += 1;
+        }
+      }
+      if (qc.id === 'THR-04') {
+        const hit = results.find((item) => item.id === 'warehouse:search_documents');
+        outside3kExplicitPassed = Boolean(hit && hit.score === 0.58);
+        outside3kExplicitScore = hit?.score ?? null;
+      }
+      if (qc.id === 'THR-05') {
+        outside3kNegativePassed = !returnedIds.includes('billing:sync_order_ledger') && !violated;
+      }
     }
 
     if (qc.category === 'no_match') {
@@ -172,20 +227,39 @@ const evaluateStrategy = (strategy: StrategyName): AggregateMetrics => {
     accessLeaks,
     explicitThresholdCases,
     explicitThresholdViolations,
+    explicitPositiveCases,
+    explicitPositiveRecalled,
+    outside3kExplicitPassed,
+    outside3kExplicitScore,
+    outside3kNegativePassed,
     byCategory: formattedCategories,
   };
 };
 
-const measureMode = (
-  catalogSize: number,
-  mode: BenchMode,
-  strategy: StrategyName,
-  cold: boolean,
-  iterations: number,
-  catalog: ReturnType<typeof generateSyntheticCatalog>,
-  vectorScores: Record<string, number>,
-): BenchmarkRow => {
-  const queryCase = (query: string, idx: number) => ({
+const modeToConfig = (mode: BenchMode): { strategy: StrategyName; noCache: boolean } => {
+  switch (mode) {
+    case 'vector-only':
+      return { strategy: 'vector-only', noCache: false };
+    case 'rerank-no-cache':
+      return { strategy: 'rerank', noCache: true };
+    case 'rerank-warm':
+      return { strategy: 'rerank', noCache: false };
+    case 'union-no-cache':
+      return { strategy: 'independent-bm25-rrf', noCache: true };
+    case 'union-warm':
+      return { strategy: 'independent-bm25-rrf', noCache: false };
+  }
+};
+
+const runWorkerBench = (catalogSize: number, mode: BenchMode): BenchmarkRow => {
+  const { strategy, noCache } = modeToConfig(mode);
+  const catalog = generateSyntheticCatalog(catalogSize);
+  const vectorScores = Object.fromEntries(
+    catalog.slice(0, 30).map((tool, idx) => [tool.id, Number((0.9 - idx * 0.01).toFixed(4))]),
+  );
+  const iterations = noCache ? BENCH_QUERIES.length : catalogSize >= 1000 ? 10 : 20;
+
+  const makeCase = (query: string, idx: number) => ({
     id: `BENCH-${catalogSize}-${mode}-${idx}`,
     category: 'exact_identifier' as const,
     query,
@@ -198,41 +272,48 @@ const measureMode = (
   });
 
   clearLexicalTokenCache();
-  if (!cold && strategy !== 'vector-only') {
-    // Prime cache once before taking stage baseline counters.
-    runStrategy(strategy, catalog, queryCase(BENCH_QUERIES[0], -1));
+  if (!noCache && strategy !== 'vector-only') {
+    runStrategyWithMeta(strategy, catalog, makeCase(BENCH_QUERIES[0], -1));
   }
-  maybeGc();
+  const gcAvailable = maybeGc();
   const statsBefore = getLexicalTokenCacheStats();
   const heapBefore = process.memoryUsage().heapUsed;
-  const samples: number[] = [];
+  const allSamples: number[] = [];
+  const fusionSamples: number[] = [];
+  const fallbackSamples: number[] = [];
 
   for (let i = 0; i < iterations; i++) {
-    if (cold && strategy !== 'vector-only') {
+    if (noCache && strategy !== 'vector-only') {
       clearLexicalTokenCache();
     }
-    const q = queryCase(BENCH_QUERIES[i % BENCH_QUERIES.length], i);
+    const q = makeCase(BENCH_QUERIES[i % BENCH_QUERIES.length], i);
     const start = performance.now();
-    runStrategy(strategy, catalog, q);
-    samples.push(performance.now() - start);
+    const res = runStrategyWithMeta(strategy, catalog, q);
+    const elapsed = performance.now() - start;
+    allSamples.push(elapsed);
+    if (res.path === 'fusion') fusionSamples.push(elapsed);
+    if (res.path === 'fallback') fallbackSamples.push(elapsed);
   }
 
   const memAfter = process.memoryUsage();
   const statsAfter = getLexicalTokenCacheStats();
-  samples.sort((a, b) => a - b);
+  const sorted = [...allSamples].sort((a, b) => a - b);
 
-  // Cold clears the cache inside each iteration, so only the final iteration's counts remain.
-  const stageHits = cold ? statsAfter.hits : statsAfter.hits - statsBefore.hits;
-  const stageMisses = cold ? statsAfter.misses : statsAfter.misses - statsBefore.misses;
+  // no-cache clears inside each iteration, so counters reflect the final query pass.
+  const stageHits = noCache ? statsAfter.hits : statsAfter.hits - statsBefore.hits;
+  const stageMisses = noCache ? statsAfter.misses : statsAfter.misses - statsBefore.misses;
 
   return {
     catalogSize,
     mode,
     iterations,
-    meanMs: round(samples.reduce((s, v) => s + v, 0) / samples.length, 2),
-    p50Ms: round(percentile(samples, 50), 2),
-    p95Ms: round(percentile(samples, 95), 2),
-    p99Ms: round(percentile(samples, 99), 2),
+    isolatedProcess: true,
+    meanMs: round(allSamples.reduce((s, v) => s + v, 0) / allSamples.length, 2),
+    p50Ms: round(percentile(sorted, 50), 2),
+    p95Ms: round(percentile(sorted, 95), 2),
+    p99Ms: round(percentile(sorted, 99), 2),
+    fusion: summarizeSamples(fusionSamples),
+    fallback: summarizeSamples(fallbackSamples),
     heapUsedMB: round(memAfter.heapUsed / (1024 * 1024), 2),
     heapDeltaKB: round((memAfter.heapUsed - heapBefore) / 1024, 1),
     rssMB: round(memAfter.rss / (1024 * 1024), 2),
@@ -240,29 +321,32 @@ const measureMode = (
     cacheBytes: statsAfter.estimatedBytes,
     stageHits,
     stageMisses,
+    gcAvailable,
   };
 };
 
-const benchmarkCatalogSizes = (): BenchmarkRow[] => {
+const WORKER_MARKER = '__EVAL_WORKER_JSON__:';
+
+const benchmarkCatalogSizesIsolated = (): BenchmarkRow[] => {
+  const scriptPath = fileURLToPath(import.meta.url);
   const rows: BenchmarkRow[] = [];
 
   for (const size of BENCH_SIZES) {
-    const catalog = generateSyntheticCatalog(size);
-    const vectorScores = Object.fromEntries(
-      catalog.slice(0, 30).map((tool, idx) => [tool.id, Number((0.9 - idx * 0.01).toFixed(4))]),
-    );
-    const warmIterations = size >= 1000 ? 10 : 20;
-    const coldIterations = BENCH_QUERIES.length;
-
-    rows.push(
-      measureMode(size, 'vector-only', 'vector-only', false, warmIterations, catalog, vectorScores),
-      measureMode(size, 'rerank-cold', 'rerank', true, coldIterations, catalog, vectorScores),
-      measureMode(size, 'rerank-warm', 'rerank', false, warmIterations, catalog, vectorScores),
-      measureMode(size, 'union-cold', 'independent-bm25-rrf', true, coldIterations, catalog, vectorScores),
-      measureMode(size, 'union-warm', 'independent-bm25-rrf', false, warmIterations, catalog, vectorScores),
-    );
+    for (const mode of BENCH_MODES) {
+      const stdout = execFileSync(
+        process.execPath,
+        ['--expose-gc', '--import', 'tsx', scriptPath, '--bench-worker', String(size), mode],
+        { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
+      );
+      const line = stdout
+        .split(/\r?\n/)
+        .find((entry) => entry.startsWith(WORKER_MARKER));
+      if (!line) {
+        throw new Error(`Benchmark worker failed to emit JSON for size=${size} mode=${mode}`);
+      }
+      rows.push(JSON.parse(line.slice(WORKER_MARKER.length)) as BenchmarkRow);
+    }
   }
-
   return rows;
 };
 
@@ -275,15 +359,25 @@ const buildMarkdownReport = (
   lines.push('');
   lines.push(`Generated: ${new Date().toISOString()}  |  Node: ${process.version}  |  Platform: ${process.platform}/${process.arch}`);
   lines.push('');
-  lines.push(`> **Methodology note:** All ${metrics[0].rankingQueries} ranking queries run with a unified cutoff (\`limit = ${UNIFIED_EVAL_LIMIT}\`) across a ${BASE_CATALOG.length}-tool deterministic synthetic catalog with synthetic cosine similarities. These ranking numbers isolate structural behavior (top-10 vector vs 3K=30 rerank vs full-catalog BM25+RRF union) and do **not** measure real embedding model quality. Visibility filters inside this harness are simulated; production authorization/isolation is covered by the Jest suites. Latency and memory rows time the full \`runStrategy\` call identically for all three strategies on the same Node.js process.`);
+  lines.push(`> **Methodology note:** All ${metrics[0].rankingQueries} ranking queries run with a unified cutoff (\`limit = ${UNIFIED_EVAL_LIMIT}\`) across a ${BASE_CATALOG.length}-tool deterministic synthetic catalog with synthetic cosine similarities. Each ranking query has a single relevant label, so \`Hit@K === Recall@K\`. Numbers isolate structural behavior (top-10 vector vs 3K=30 rerank vs full-catalog BM25+RRF union) and do **not** measure real embedding model quality. Visibility filters inside this harness are simulated; production authorization/isolation is covered by the Jest suites.`);
   lines.push('');
   lines.push('## 1. Strategy Recall & Safety Comparison (Unified K=10)');
   lines.push('');
-  lines.push('| Strategy | R@1 | R@3 | R@5 | R@10 | MRR@10 | No-Match FP | Sim. Filter Leaks | Threshold Violations |');
-  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+  lines.push('| Strategy | R@1 | R@3 | R@5 | R@10 | MRR@10 | No-Match FP | Sim. Filter Leaks | Threshold Violations | Explicit Positives |');
+  lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
   for (const m of metrics) {
     lines.push(
-      `| \`${m.strategy}\` | ${m.recallAt1.toFixed(3)} | ${m.recallAt3.toFixed(3)} | ${m.recallAt5.toFixed(3)} | ${m.recallAt10.toFixed(3)} | ${m.mrrAt10.toFixed(3)} | ${m.noMatchFalsePositives}/${m.noMatchQueries} | ${m.accessLeaks}/${m.securityCases} | ${m.explicitThresholdViolations}/${m.explicitThresholdCases} |`,
+      `| \`${m.strategy}\` | ${m.recallAt1.toFixed(3)} | ${m.recallAt3.toFixed(3)} | ${m.recallAt5.toFixed(3)} | ${m.recallAt10.toFixed(3)} | ${m.mrrAt10.toFixed(3)} | ${m.noMatchFalsePositives}/${m.noMatchQueries} | ${m.accessLeaks}/${m.securityCases} | ${m.explicitThresholdViolations}/${m.explicitThresholdCases} | ${m.explicitPositiveRecalled}/${m.explicitPositiveCases} |`,
+    );
+  }
+  lines.push('');
+  lines.push('### Explicit Threshold Controls Outside 3K Window (`threshold = 0.5`)');
+  lines.push('');
+  lines.push('| Strategy | `THR-04` Positive (cosine `0.58`) | Returned Score | `THR-05` Negative (cosine `0.50` / missing) |');
+  lines.push('| --- | --- | ---: | --- |');
+  for (const m of metrics) {
+    lines.push(
+      `| \`${m.strategy}\` | ${m.outside3kExplicitPassed ? 'RECALLED' : 'MISSED (window cap)'} | ${m.outside3kExplicitScore !== null ? m.outside3kExplicitScore.toFixed(2) : '—'} | ${m.outside3kNegativePassed ? 'REJECTED' : 'LEAKED'} |`,
     );
   }
   lines.push('');
@@ -300,15 +394,17 @@ const buildMarkdownReport = (
     lines.push(`| \`${cat}\` | ${metrics[0].byCategory[cat].count} | ${cells.join(' | ')} |`);
   }
   lines.push('');
-  lines.push('## 2. End-to-End In-Process Latency & Memory Across Catalog Sizes');
+  lines.push('## 2. In-Process Synthetic Harness Latency & Memory (Isolated Process per Mode)');
   lines.push('');
-  lines.push('> Each mode calls the same `runStrategy` entry point (visibility filter + candidate selection + scoring/fusion). Cold modes clear the token cache before every iteration (so `Stage Hits/Misses` reflects the final pass); warm modes clear once, prime once, and report exact stage-delta `Hits/Misses`. `Heap Delta (KB)` and `RSS (MB)` are measured in the same Node process and reflect GC variance.');
+  lines.push('> **Scope disclaimer:** This is an **in-process synthetic harness** (no database, network, embedding API, or live request auth — **not** service E2E latency). Every `(catalogSize, mode)` runs in a **fresh isolated Node process** with `--expose-gc`. `no-cache` modes clear the token cache before every query to serve as a cache-disabled control. `Fusion` and `Fallback` columns split queries that actually overlapped vector candidates vs. those that fell back. `Post-Stage Snapshot` reports process `heapUsed`/`RSS` after the run (not peak or exclusive retained memory), and `Est. Cache` is the tokenizer LRU internal estimate.');
   lines.push('');
-  lines.push('| Catalog Size | Mode | Mean (ms) | p50 (ms) | p95 (ms) | p99 (ms) | Heap Used (MB) | Heap Delta (KB) | RSS (MB) | Cache Entries | Cache Est. (MB) | Stage Hits / Misses |');
-  lines.push('| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+  lines.push('| Visible Catalog Size | Mode | n | All Mean / p95 (ms) | Fusion n (Mean / p95) | Fallback n (Mean / p95) | Post-Stage Heap / RSS (MB) | Est. Cache (MiB) | Cache Entries | Stage Hits / Misses | GC |');
+  lines.push('| ---: | --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | --- |');
   for (const row of benchmarks) {
+    const fusionCell = row.fusion.count > 0 ? `${row.fusion.count} (${row.fusion.meanMs.toFixed(2)} / ${row.fusion.p95Ms.toFixed(2)})` : '0 (—)';
+    const fallbackCell = row.fallback.count > 0 ? `${row.fallback.count} (${row.fallback.meanMs.toFixed(2)} / ${row.fallback.p95Ms.toFixed(2)})` : '0 (—)';
     lines.push(
-      `| ${row.catalogSize} | \`${row.mode}\` | ${row.meanMs.toFixed(2)} | ${row.p50Ms.toFixed(2)} | ${row.p95Ms.toFixed(2)} | ${row.p99Ms.toFixed(2)} | ${row.heapUsedMB.toFixed(2)} | ${row.heapDeltaKB.toFixed(1)} | ${row.rssMB.toFixed(2)} | ${row.cacheEntries} | ${(row.cacheBytes / (1024 * 1024)).toFixed(2)} | ${row.stageHits}/${row.stageMisses} |`,
+      `| ${row.catalogSize} | \`${row.mode}\` | ${row.iterations} | ${row.meanMs.toFixed(2)} / ${row.p95Ms.toFixed(2)} | ${fusionCell} | ${fallbackCell} | ${row.heapUsedMB.toFixed(2)} / ${row.rssMB.toFixed(2)} | ${(row.cacheBytes / (1024 * 1024)).toFixed(2)} | ${row.cacheEntries} | ${row.stageHits}/${row.stageMisses} | ${row.gcAvailable ? 'yes' : 'no'} |`,
     );
   }
   lines.push('');
@@ -317,14 +413,16 @@ const buildMarkdownReport = (
   const [vec, rerank, union] = metrics;
   const cacheStats = getLexicalTokenCacheStats();
   const thrashRow = benchmarks.find((r) => r.mode === 'rerank-warm' && r.stageHits === 0);
+  const warm1000 = benchmarks.find((r) => r.catalogSize === 1000 && r.mode === 'rerank-warm');
+  const noCache1000 = benchmarks.find((r) => r.catalogSize === 1000 && r.mode === 'rerank-no-cache');
   const maxLeaks = Math.max(...metrics.map((m) => m.accessLeaks));
   const maxThreshViol = Math.max(...metrics.map((m) => m.explicitThresholdViolations));
   const maxNoMatchFp = Math.max(...metrics.map((m) => m.noMatchFalsePositives));
 
-  lines.push(`- **Unified K=${UNIFIED_EVAL_LIMIT} recall comparison**: \`vector-only\` achieves R@1=${vec.recallAt1.toFixed(3)}, R@10=${vec.recallAt10.toFixed(3)}, MRR@10=${vec.mrrAt10.toFixed(3)}; \`rerank\` (shipped in PR #1978, \`Refs #1927\`) improves to R@1=${rerank.recallAt1.toFixed(3)}, R@10=${rerank.recallAt10.toFixed(3)}, MRR@10=${rerank.mrrAt10.toFixed(3)} within the 3K=30 vector window without changing the response contract; \`independent-bm25-rrf\` (eval-only) reaches R@1=${union.recallAt1.toFixed(3)}, R@10=${union.recallAt10.toFixed(3)}, MRR@10=${union.mrrAt10.toFixed(3)} by recalling tools outside 3K=30 or below the heuristic threshold when no explicit \`similarityThreshold\` is set.`);
-  lines.push(`- **No-match & explicit threshold gates (simulated)**: max no-match false positives across strategies = \`${maxNoMatchFp}/${vec.noMatchQueries}\` (2 empty-vector + 2 sub-threshold noise probes); max explicit-threshold violations = \`${maxThreshViol}/${vec.explicitThresholdCases}\` (\`0.5\` block, \`0\` strict gate, \`0.5\` pass).`);
-  lines.push(`- **Simulated filter checks**: max forbidden hits leaked in this harness = \`${maxLeaks}/${vec.securityCases}\`. Production authorization/isolation (including connected empty personal-credential servers and degraded explicit thresholds) is enforced and tested in Jest, not proven by this synthetic script.`);
-  lines.push(`- **Token cache trade-off (${cacheStats.maxEntries} entries / ${(cacheStats.maxBytes / (1024 * 1024)).toFixed(0)} MiB cap)**: compare \`vector-only\`, \`rerank-cold\`, and \`rerank-warm\` above.${thrashRow ? ` In this synthetic corpus (~${((thrashRow.cacheBytes / thrashRow.cacheEntries) / 1024).toFixed(1)} KiB/doc estimated), **${thrashRow.catalogSize} tools** exceeded the byte cap at ${thrashRow.cacheEntries} entries, causing LRU thrashing (\`${thrashRow.stageHits}/${thrashRow.stageMisses}\` stage hits/misses, ${thrashRow.meanMs.toFixed(2)} ms mean). The exact tool-count cliff depends on per-tool metadata size and is not a fixed threshold for every deployment.` : ''}`);
+  lines.push(`- **Unified K=${UNIFIED_EVAL_LIMIT} recall comparison**: \`vector-only\` achieves R@1=${vec.recallAt1.toFixed(3)}, R@10=${vec.recallAt10.toFixed(3)}, MRR@10=${vec.mrrAt10.toFixed(3)}; \`rerank\` (shipped in PR #1978, \`Refs #1927\`) reaches R@1=${rerank.recallAt1.toFixed(3)}, R@10=${rerank.recallAt10.toFixed(3)}, MRR@10=${rerank.mrrAt10.toFixed(3)} within the 3K=30 vector window without changing the response contract; \`independent-bm25-rrf\` (eval-only) reaches R@1=${union.recallAt1.toFixed(3)}, R@10=${union.recallAt10.toFixed(3)}, MRR@10=${union.mrrAt10.toFixed(3)}, including recalling \`THR-04\` outside 3K=30 under explicit \`threshold=0.5\` with verified cosine \`${union.outside3kExplicitScore !== null ? union.outside3kExplicitScore.toFixed(2) : '—'}\`.`);
+  lines.push(`- **No-match, simulated filter & explicit-threshold gates**: max no-match FP = \`${maxNoMatchFp}/${vec.noMatchQueries}\`; max simulated filter leaks = \`${maxLeaks}/${vec.securityCases}\`; max explicit-threshold violations = \`${maxThreshViol}/${vec.explicitThresholdCases}\`; \`THR-05\` (cosine \`0.50\` equal / missing) rejected by all strategies.`);
+  lines.push(`- **Implicit vs. explicit \`score\` boundary**: under implicit threshold (unset), existing degraded vector fallback may still return the \`0.5\` placeholder score. Only when \`similarityThreshold\` is set explicitly in hybrid mode are degraded placeholder rows strictly rejected.`);
+  lines.push(`- **Cache decision guidance (${cacheStats.maxEntries} entries / ${(cacheStats.maxBytes / (1024 * 1024)).toFixed(0)} MiB cap, caller-visible catalog per request)**:${warm1000 && noCache1000 ? ` when the **visible** catalog fits inside the cap (e.g., 1000 synthetic tools), warm cache drops mean latency from \`${noCache1000.meanMs.toFixed(2)} ms\` (\`no-cache\`) to \`${warm1000.meanMs.toFixed(2)} ms\` (\`warm\`).` : ''}${thrashRow ? ` At **${thrashRow.catalogSize} visible synthetic tools** (~${((thrashRow.cacheBytes / thrashRow.cacheEntries) / 1024).toFixed(1)} KiB/doc estimated), \`${thrashRow.cacheEntries}\` entries hit the byte cap and trigger LRU thrashing (\`${thrashRow.stageHits}/${thrashRow.stageMisses}\` hits/misses, \`${thrashRow.meanMs.toFixed(2)} ms\` mean).` : ''} Note that the cliff depends on **per-request caller-visible catalog size** and metadata length (not total installed tools), so it is not a universal deployment threshold.`);
   lines.push('');
   return lines.join('\n');
 };
@@ -335,8 +433,17 @@ const getArgValue = (flag: string): string | undefined => {
 };
 
 const main = () => {
+  const workerIdx = process.argv.indexOf('--bench-worker');
+  if (workerIdx >= 0) {
+    const size = Number(process.argv[workerIdx + 1]);
+    const mode = process.argv[workerIdx + 2] as BenchMode;
+    const row = runWorkerBench(size, mode);
+    console.log(`${WORKER_MARKER}${JSON.stringify(row)}`);
+    return;
+  }
+
   const metrics = STRATEGIES.map(evaluateStrategy);
-  const benchmarks = benchmarkCatalogSizes();
+  const benchmarks = benchmarkCatalogSizesIsolated();
   const reportMd = buildMarkdownReport(metrics, benchmarks);
 
   const outMd = getArgValue('--out-md');
@@ -369,11 +476,17 @@ const main = () => {
 
   console.log(reportMd);
 
-  const hasSafetyFailure = metrics.some(
-    (m) => m.accessLeaks > 0 || m.explicitThresholdViolations > 0,
-  );
+  const unionMetrics = metrics.find((m) => m.strategy === 'independent-bm25-rrf');
+  const hasSafetyFailure =
+    metrics.some(
+      (m) =>
+        m.accessLeaks > 0 ||
+        m.explicitThresholdViolations > 0 ||
+        m.noMatchFalsePositives > 0 ||
+        !m.outside3kNegativePassed,
+    ) || !unionMetrics?.outside3kExplicitPassed;
   if (hasSafetyFailure) {
-    console.error('Evaluation safety invariant violated.');
+    console.error('Evaluation safety or explicit-threshold control invariant violated.');
     process.exitCode = 1;
   }
 };
