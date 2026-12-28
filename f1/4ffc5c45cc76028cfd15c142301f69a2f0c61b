@@ -1,0 +1,22 @@
+src/services/openApiGeneratorService.ts
+  s_c299e29e9eab1a::t_bd3efb8e96dd41 349-353
+  s_c299e29e9eab1a::t_51a8f408cc53d1 6,245,250,272,346-348,354-356
+tests/services/openApiGeneratorService.test.ts
+  s_c299e29e9eab1a::t_697a4c8e7fba28 416-419,429-431,448
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f14ffc5c45cc76028cfd15c142301f69a2f0c61b",
+  "prompts": {},
+  "sessions": {
+    "s_c299e29e9eab1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bccb-e25b-7870-9dd2-dc1d78e991f1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
