@@ -669,6 +669,31 @@ describe('resources/read through upstream resource templates', () => {
         expect(alpha.readResource).toHaveBeenCalledWith({ uri });
       });
 
+      it('returns 502 when the selected server times out and allows a retry', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        alpha.listResourceTemplates.mockRejectedValueOnce(new Error('private timeout details'));
+
+        const path = '/resource-templates?serverName=alpha';
+        const failed = await request(app).get(path).expect(502);
+        expect(failed.body).toEqual({
+          success: false,
+          message: 'Could not list resource templates',
+        });
+        const retry = await request(app).get(path).expect(200);
+        expect(retry.body.data).toMatchObject([{ serverName: 'alpha', uriTemplate: template }]);
+      });
+
+      it('keeps templates from other servers when one listing fails', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        addUpstream('beta', [template]);
+        await start('alpha', 'beta');
+        alpha.listResourceTemplates.mockRejectedValueOnce(new Error('timeout'));
+
+        const list = await request(app).get('/resource-templates').expect(200);
+        expect(list.body.data).toMatchObject([{ serverName: 'beta', uriTemplate: template }]);
+      });
+
       it('pins both discovery and reads despite identical templates, static resources and a built-in', async () => {
         const beta = addUpstream('beta', [template]);
         beta.listResources.mockResolvedValue({ resources: [{ uri, name: 'same' }] });

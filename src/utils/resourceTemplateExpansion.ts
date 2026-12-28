@@ -22,7 +22,7 @@ interface Variable {
 }
 
 const encode = (value: string, allowReserved: boolean): string =>
-  value.replace(/%[\da-f]{2}|./giu, (char) => {
+  value.replace(/%[\da-f]{2}|./gisu, (char) => {
     if (allowReserved && (char.length === 3 || reserved.includes(char))) return char;
     return encodeURIComponent(char).replace(
       /[!'()*]/g,
@@ -34,7 +34,7 @@ const encode = (value: string, allowReserved: boolean): string =>
 const prefix = (value: string, length: number) =>
   value
     .match(
-      /%f[0-4](?:%[89ab][\da-f]){3}|%e[\da-f](?:%[89ab][\da-f]){2}|%[cd][\da-f]%[89ab][\da-f]|%[\da-f]{2}|./giu,
+      /%f[0-4](?:%[89ab][\da-f]){3}|%e[\da-f](?:%[89ab][\da-f]){2}|%[cd][\da-f]%[89ab][\da-f]|%[\da-f]{2}|./gisu,
     )
     ?.slice(0, length)
     .join('') ?? '';

@@ -243,9 +243,11 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
       }),
     );
 
-    const resourceTemplates = results.flatMap((result) =>
-      result.status === 'fulfilled' ? result.value : [],
-    );
+    const resourceTemplates = results.flatMap((result) => {
+      if (result.status === 'fulfilled') return result.value;
+      if (extra?.dashboardTemplates && extra.server) throw result.reason;
+      return [];
+    });
     if (
       results.every((result) => result.status === 'fulfilled') &&
       snapshots.length === templateServerInfos.length
