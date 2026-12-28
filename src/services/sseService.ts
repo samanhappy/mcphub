@@ -69,6 +69,7 @@ import { authenticateInboundIdentity } from './inboundIdentity.js';
 import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
 import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
+import { isUserAccessAllowed } from '../utils/userSession.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 
 export interface SessionOwner {
@@ -987,7 +988,7 @@ const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<Be
   }
 
   const user = await getUserDao().findByUsername(key.owner);
-  if (!user || user.disabled) {
+  if (!user || !(await isUserAccessAllowed(user))) {
     return { valid: false, reason: 'invalid' };
   }
 

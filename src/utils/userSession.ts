@@ -45,6 +45,14 @@ const passesSsoEmailDomainPolicy = async (user: IUser): Promise<boolean> => {
   return isSsoEmailAllowed(await findBetterAuthIdentity(ssoUserId), allowedEmailDomains);
 };
 
+/**
+ * Shared gate for credentials bound to a user (personal keys, marketplace
+ * keys): the account exists, is not disabled, and an SSO account still passes
+ * the email-domain allowlist.
+ */
+export const isUserAccessAllowed = async (user: IUser | null | undefined): Promise<boolean> =>
+  Boolean(user && !user.disabled && (await passesSsoEmailDomainPolicy(user)));
+
 export const resolveUserSession = async (session: unknown): Promise<IUser | null> => {
   if (!session || typeof session !== 'object') return null;
   const { username, sessionVersion } = session as Record<string, unknown>;
