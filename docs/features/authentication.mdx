@@ -278,7 +278,7 @@ To let only company accounts sign in with SSO, list the allowed domains in **All
 - **Verified email only:** the provider must report the email as verified. An account with an unverified email is refused even when its domain matches.
 - **Every SSO provider:** the check applies to Google, GitHub and the local OIDC provider, and runs on every sign-in with the email the provider returns at that moment. It also applies before an account is created, so an outsider never gets a local user.
 - **Local accounts are not affected:** username/password users, passkeys and forward-auth identities are outside this setting. Combine it with [SSO-only sign-in](#sso-only-sign-in) to make SSO the only way in.
-- **Takes effect without a restart.** When a domain is removed, or a user's provider email moves outside the list, that user's dashboard session, MCPHub OAuth tokens and personal bearer keys stop working on their next request. Disabling the user from the dashboard also still works.
+- **Takes effect without a restart.** When a domain is removed from the list, its users lose their dashboard session, MCPHub OAuth tokens and personal bearer keys on their next request. MCPHub stores the provider's email at every SSO sign-in, so a change of email at the provider counts from the user's next sign-in. To cut someone off at once, disable the user from the dashboard.
 - A refused sign-in returns to the login page with the error `email_domain_not_allowed`. The settings API rejects entries that are not plain domains (for example `@`, entries with spaces, or a value with no dot) with `400`.
 
 ### SSO-only sign-in

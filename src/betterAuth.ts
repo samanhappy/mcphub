@@ -37,7 +37,13 @@ const resolveSystemConfig = () => {
 
 const systemConfig = resolveSystemConfig();
 const runtimeConfig = resolveBetterAuthRuntimeConfig(systemConfig);
-const socialProviders: Record<string, { clientId: string; clientSecret: string }> = {};
+// Every provider rewrites the stored Better Auth user (email, name, image) from
+// the provider on each sign-in, so the email-domain allowlist, which checks the
+// stored row on later requests, follows the provider's current email.
+const socialProviders: Record<
+  string,
+  { clientId: string; clientSecret: string; overrideUserInfoOnSignIn: boolean }
+> = {};
 const plugins: any[] = [];
 // The providers this auth instance can sign in with; fixed for the process lifetime
 export const registeredSsoProviders: SsoProviderName[] = [];
@@ -49,6 +55,7 @@ if (
   socialProviders.google = {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    overrideUserInfoOnSignIn: true,
   };
   registeredSsoProviders.push('google');
 }
@@ -60,6 +67,7 @@ if (
   socialProviders.github = {
     clientId: process.env.GITHUB_CLIENT_ID,
     clientSecret: process.env.GITHUB_CLIENT_SECRET,
+    overrideUserInfoOnSignIn: true,
   };
   registeredSsoProviders.push('github');
 }
@@ -84,6 +92,7 @@ if (
           scopes: runtimeConfig.providers.oidc.scopes,
           pkce: runtimeConfig.providers.oidc.pkce,
           prompt: runtimeConfig.providers.oidc.prompt,
+          overrideUserInfo: true,
           // Some OIDC issuers (e.g. self-hosted GitLab < 16.0) do not include
           // a `name` claim in the ID token; better-auth only exposes it via
           // the userinfo endpoint, which it skips whenever an id_token is

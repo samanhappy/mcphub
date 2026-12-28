@@ -11,8 +11,12 @@ Object.assign(process.env, {
   USE_DB: 'true',
   DB_URL: 'postgresql://unused:unused@localhost:5432/unused',
   BETTER_AUTH_ENABLED: 'true',
-  BETTER_AUTH_GOOGLE_ENABLED: 'false',
-  BETTER_AUTH_GITHUB_ENABLED: 'false',
+  BETTER_AUTH_GOOGLE_ENABLED: 'true',
+  BETTER_AUTH_GITHUB_ENABLED: 'true',
+  GOOGLE_CLIENT_ID: 'google-client',
+  GOOGLE_CLIENT_SECRET: 'google-secret',
+  GITHUB_CLIENT_ID: 'github-client',
+  GITHUB_CLIENT_SECRET: 'github-secret',
   BETTER_AUTH_OIDC_ENABLED: 'true',
   BETTER_AUTH_OIDC_PROVIDER_ID: 'local-oidc',
   BETTER_AUTH_OIDC_DISCOVERY_URL: `${issuer}/.well-known/openid-configuration`,
@@ -129,6 +133,23 @@ try {
   allowedDomains = [];
   profile = { sub: 'outsider', email: 'outsider@gmail.com', email_verified: false };
   assert.equal(await signIn(), '/success');
+
+  // A user whose provider email moved to another allowed domain signs in, and
+  // the stored row follows the provider, so the old domain can then be dropped
+  // without refusing them.
+  allowedDomains = ['example.com', 'new.example.org'];
+  profile = { sub: 'oidc-user', email: 'oidc@new.example.org', email_verified: true };
+  assert.equal(await signIn(), '/success');
+  allowedDomains = ['new.example.org'];
+  assert.equal(await signIn(), '/success');
+
+  // Google and GitHub keep the stored row in step with the provider too.
+  const socialProviders = hubAuth.options.socialProviders as Record<
+    string,
+    { overrideUserInfoOnSignIn?: boolean }
+  >;
+  assert.equal(socialProviders.google?.overrideUserInfoOnSignIn, true);
+  assert.equal(socialProviders.github?.overrideUserInfoOnSignIn, true);
 } finally {
   globalThis.fetch = nativeFetch;
 }

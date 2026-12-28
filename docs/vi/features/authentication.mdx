@@ -250,7 +250,7 @@ MCPHub gắn các Better Auth session với người dùng cục bộ hoàn toà
 - **Chỉ email đã xác minh:** provider phải báo email đã được xác minh. Tài khoản có email chưa xác minh bị từ chối kể cả khi tên miền khớp.
 - **Mọi SSO provider:** việc kiểm tra áp dụng cho Google, GitHub và provider OIDC cục bộ, và chạy ở mỗi lần đăng nhập với email mà provider trả về tại thời điểm đó. Kiểm tra cũng chạy trước khi tạo tài khoản, nên người ngoài không bao giờ có người dùng cục bộ.
 - **Không ảnh hưởng tài khoản cục bộ:** người dùng username/mật khẩu, passkey và danh tính forward-auth nằm ngoài cài đặt này. Kết hợp với [đăng nhập chỉ bằng SSO](#đăng-nhập-chỉ-bằng-sso) để SSO là cách đăng nhập duy nhất.
-- **Có hiệu lực không cần khởi động lại.** Khi một tên miền bị gỡ, hoặc email của người dùng trên provider chuyển ra ngoài danh sách, phiên bảng điều khiển, token OAuth của MCPHub và bearer key cá nhân của người đó ngừng hoạt động ở request tiếp theo. Vô hiệu hóa người dùng từ bảng điều khiển vẫn hoạt động như cũ.
+- **Có hiệu lực không cần khởi động lại.** Khi một tên miền bị gỡ khỏi danh sách, người dùng thuộc tên miền đó mất phiên bảng điều khiển, token OAuth của MCPHub và bearer key cá nhân ở request tiếp theo. MCPHub lưu email từ provider ở mỗi lần đăng nhập SSO, nên việc đổi email trên provider được tính từ lần đăng nhập tiếp theo của người dùng. Để chặn ai đó ngay lập tức, hãy vô hiệu hóa người dùng từ bảng điều khiển.
 - Lần đăng nhập bị từ chối quay về trang đăng nhập với lỗi `email_domain_not_allowed`. API cài đặt từ chối (`400`) các mục không phải tên miền hợp lệ (ví dụ `@`, mục có khoảng trắng, hoặc giá trị không có dấu chấm).
 
 ### Đăng nhập chỉ bằng SSO
