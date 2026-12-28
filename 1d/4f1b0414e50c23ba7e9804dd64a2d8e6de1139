@@ -1,0 +1,18 @@
+frontend/src/components/EditServerForm.tsx
+  h_18676a549cd52a 31-38,41
+src/controllers/serverController.ts
+  h_18676a549cd52a 1261-1263,1277-1288
+tests/controllers/serverController-fileStaging.test.ts
+  h_18676a549cd52a 191,564-633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d4f1b0414e50c23ba7e9804dd64a2d8e6de1139",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

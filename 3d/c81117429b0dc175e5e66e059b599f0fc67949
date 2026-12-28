@@ -1,0 +1,22 @@
+docs/agents/github-coordination.md
+  h_18676a549cd52a 8,76
+docs/agents/issue-tracker.md
+  h_18676a549cd52a 23
+docs/agents/triage-labels.md
+  h_18676a549cd52a 3,57
+scripts/inspect-github-queue.js
+  h_18676a549cd52a 167-171
+tests/scripts/inspect-github-queue.test.ts
+  h_18676a549cd52a 125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3dc81117429b0dc175e5e66e059b599f0fc67949",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

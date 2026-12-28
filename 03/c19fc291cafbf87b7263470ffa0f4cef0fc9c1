@@ -1,0 +1,60 @@
+src/controllers/configController.ts
+  h_18676a549cd52a 239-245
+src/controllers/oauthApprovalController.ts
+  h_18676a549cd52a 55
+src/controllers/oauthClientController.ts
+  h_18676a549cd52a 148
+src/controllers/oauthServerController.ts
+  h_18676a549cd52a 36,467,836
+src/dao/OAuthClientDao.ts
+  h_18676a549cd52a 4-9,29-34,61-62,64,67-71,100-104,108,111-115,164,168-186
+src/dao/OAuthClientDaoDbImpl.ts
+  h_18676a549cd52a 4-7,42,51-55,61,92,96-101,106-107,118-119
+src/dao/OAuthTokenDao.ts
+  h_18676a549cd52a 4-10,46-50,56-61,101,109-115,117,119-123,136,141,156-158,161-167,169-172,175,178-183,188,194,203,225-227,229,233-241,256-267,277-299,310-314
+src/dao/OAuthTokenDaoDbImpl.ts
+  h_18676a549cd52a 47,50,59-64,71,98-101,106-109,123-124,126-127,137-138,140-141
+src/db/entities/OAuthClient.ts
+  h_18676a549cd52a 21,23-26
+src/db/entities/OAuthToken.ts
+  h_18676a549cd52a 19,21-26,31,34-38
+src/db/repositories/OAuthClientRepository.ts
+  h_18676a549cd52a 4,36,39-47,59-71,75-91
+src/db/repositories/OAuthTokenRepository.ts
+  h_18676a549cd52a 1,5,47,51-57,63,67-73,93,97-102,104-106,110-112,117-124,134,138-148,158-162,172-173,190,193,215-224,235-265,292,294-297,308
+src/models/OAuth.ts
+  h_18676a549cd52a 17-20,227,230,242,269,275
+src/server.ts
+  h_18676a549cd52a 7-13,149-164
+src/services/oauthApprovalService.ts
+  h_18676a549cd52a 4,32
+src/services/oauthServerService.ts
+  h_18676a549cd52a 21-26,85-86,94,111-115,221,303,315,321,339,356,362
+src/types/index.ts
+  h_18676a549cd52a 420-421,503-504,506-507
+src/utils/migration.ts
+  h_18676a549cd52a 461,480-483,485-487,489,491,493,505,508
+src/utils/oauthBearer.ts
+  h_18676a549cd52a 6,48
+src/utils/oauthCredentialHash.test.ts
+  h_18676a549cd52a 1-52
+src/utils/oauthCredentialHash.ts
+  h_18676a549cd52a 1-103
+tests/controllers/oauthClientController.test.ts
+  h_18676a549cd52a 19,164-190
+tests/dao/oauthCredentialHashDao.test.ts
+  h_18676a549cd52a 1-348
+tests/integration/oauth-consent-memory.test.ts
+  h_18676a549cd52a 57-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "03c19fc291cafbf87b7263470ffa0f4cef0fc9c1",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

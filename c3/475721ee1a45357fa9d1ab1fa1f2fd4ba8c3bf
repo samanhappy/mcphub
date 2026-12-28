@@ -1,0 +1,19 @@
+src/utils/credentialTemplate.ts
+  s_02f6edf574d8ca::t_8635614724dc5a 14,25-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c3475721ee1a45357fa9d1ab1fa1f2fd4ba8c3bf",
+  "prompts": {},
+  "sessions": {
+    "s_02f6edf574d8ca": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29222-305c-7703-8241-e06fcf8baeb3",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

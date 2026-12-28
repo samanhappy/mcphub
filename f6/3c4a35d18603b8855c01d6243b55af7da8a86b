@@ -1,0 +1,30 @@
+servers.json
+  h_18676a549cd52a 95112-96204
+src/cli/commands/discover.ts
+  h_18676a549cd52a 57,64-103,115-118,154-157,167,178
+src/cli/commands/install.ts
+  h_18676a549cd52a 8,88-96
+src/controllers/activityController.ts
+  h_18676a549cd52a 25-43,91-94,96,104
+src/utils/parameterConversion.ts
+  h_18676a549cd52a 35-56,181-190
+tests/cli/commands/discover.test.ts
+  h_18676a549cd52a 2,5,10,14-15,50-80,86-102
+tests/cli/commands/install.test.ts
+  h_18676a549cd52a 5,11,18,22-23,213-232
+tests/controllers/activityController.test.ts
+  h_18676a549cd52a 218-284
+tests/utils/parameterConversion.test.ts
+  h_18676a549cd52a 107-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f63c4a35d18603b8855c01d6243b55af7da8a86b",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

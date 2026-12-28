@@ -1,0 +1,16 @@
+src/services/mcpService.ts
+  h_18676a549cd52a 974-978,980-982,984-1000,1002,1005,1008,1022,1024,1075-1077,4041,4258,5475,5907-5909,6048-6079,6083-6085,6463-6481
+src/services/mcpTools.ts
+  h_18676a549cd52a 138,465,1140,1170,1637,1667
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f6e3a0d5c63e9b41726e7a419fae6e33019a5ef4",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

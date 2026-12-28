@@ -1,0 +1,16 @@
+locales/uk.json
+  h_18676a549cd52a 88
+tests/frontend/ukrainianLocale.test.ts
+  h_18676a549cd52a 19-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b1ea951825e499e148947f7c67301e922b4fefdc",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

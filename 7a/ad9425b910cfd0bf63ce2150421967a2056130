@@ -1,0 +1,56 @@
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 465
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  h_18676a549cd52a 54,56,233-237,244-248
+frontend/src/components/ui/GitMarketplace.tsx
+  h_18676a549cd52a 13-24,43-48,84,106-107,146-147,158-159,179-180,184-193
+frontend/src/contexts/SettingsContext.tsx
+  h_18676a549cd52a 391,656-662
+frontend/src/contexts/settingsTypes.ts
+  h_18676a549cd52a 52
+locales/ar.json
+  h_18676a549cd52a 677,763-770,1708-1709
+locales/en.json
+  h_18676a549cd52a 667,753-760,1686-1687
+locales/es.json
+  h_18676a549cd52a 667,753-760,1689-1690
+locales/fr.json
+  h_18676a549cd52a 668,754-761,1690-1691
+locales/pt-BR.json
+  h_18676a549cd52a 654,740-747,1674-1675
+locales/ru.json
+  h_18676a549cd52a 1233-1234,1569,1655-1662
+locales/tr.json
+  h_18676a549cd52a 668,754-761,1684-1685
+locales/uk.json
+  h_18676a549cd52a 667,753-760,1692-1693
+locales/vi.json
+  h_18676a549cd52a 667,753-760,1683-1684
+locales/zh.json
+  h_18676a549cd52a 669,755-762,1686-1687
+src/controllers/gitMarketplaceController.ts
+  h_18676a549cd52a 22,33,53-55,75-89
+src/controllers/serverController.ts
+  h_18676a549cd52a 170-174,527-528,562-568,600
+src/services/plugins/gitTarget.ts
+  h_18676a549cd52a 75-76,82,85-92,94-96,100,113
+src/types/index.ts
+  h_18676a549cd52a 359
+tests/controllers/serverController.test.ts
+  h_18676a549cd52a 695,766,772,774-775,784-787,814-817
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 9,11,13-15,18-19,22
+tests/integration/git-marketplace.test.ts
+  h_18676a549cd52a 179-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7aad9425b910cfd0bf63ce2150421967a2056130",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

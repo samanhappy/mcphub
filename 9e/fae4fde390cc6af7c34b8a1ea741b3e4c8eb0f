@@ -1,0 +1,71 @@
+frontend/src/utils/mcpClientSnippets.ts
+  s_38423c0315d399::t_be4b2525b4632f 61-62,111
+  s_38423c0315d399::t_e2b352227457c3 124-126,537-556
+tests/frontend/mcpClientSnippets.test.ts
+  s_38423c0315d399::t_3707fbdd95d335 783-788,806-812
+  s_38423c0315d399::t_be4b2525b4632f 803,805,813,815-817
+  s_38423c0315d399::t_0385f5ddb7d37c 3-4,790-797,802,804,814,818-819
+locales/zh.json
+  s_38423c0315d399::t_9ce09a8d759c88 668-670
+  s_38423c0315d399::t_ae4dd292ad8532 667,671
+src/utils/marketplaceBase.ts
+  s_38423c0315d399::t_be4b2525b4632f 1-19
+locales/uk.json
+  s_38423c0315d399::t_9ce09a8d759c88 666-668
+  s_38423c0315d399::t_f341ed07ebfac1 665,669
+locales/en.json
+  s_38423c0315d399::t_9ce09a8d759c88 666-668
+  s_38423c0315d399::t_c137dd5941f2e6 665,669
+locales/ru.json
+  s_38423c0315d399::t_9ce09a8d759c88 1567-1569
+  s_38423c0315d399::t_71618e2c224b57 1566,1570
+locales/pt-BR.json
+  s_38423c0315d399::t_9ce09a8d759c88 653-655
+  s_38423c0315d399::t_22907394954d0e 652,656
+locales/ar.json
+  s_38423c0315d399::t_9ce09a8d759c88 676-678
+  s_38423c0315d399::t_79073e1ec532c7 675,679
+frontend/src/components/ui/CopyClientConfigDialog.tsx
+  s_38423c0315d399::t_be4b2525b4632f 3-6,20-28,30-38,40-53,144,203,205-206
+  s_38423c0315d399::t_3707fbdd95d335 29,39
+  s_38423c0315d399::t_10907acdb4ce60 10,16,105-111,119-122,147,155,158,171,173,202,204,207,230-235
+locales/fr.json
+  s_38423c0315d399::t_9ce09a8d759c88 667-669
+  s_38423c0315d399::t_1ac1664af3cfec 666,670
+locales/tr.json
+  s_38423c0315d399::t_9ce09a8d759c88 667-669
+  s_38423c0315d399::t_c0efefe9498046 666,670
+locales/es.json
+  s_38423c0315d399::t_9ce09a8d759c88 666-668
+  s_38423c0315d399::t_ed4af03caf5f51 665,669
+locales/vi.json
+  s_38423c0315d399::t_9ce09a8d759c88 666-668
+  s_38423c0315d399::t_5f9deb33c8244f 665,669
+src/services/plugins/distributions/claudeHttp.ts
+  s_38423c0315d399::t_be4b2525b4632f 14
+frontend/src/components/GroupCard.tsx
+  s_38423c0315d399::t_be4b2525b4632f 569-574
+  s_38423c0315d399::t_931f5dc856cb55 5,20-24,560-568,575-595
+docs/features/skills.mdx
+  s_38423c0315d399::t_6c7cd01a5388b9 86
+docs/vi/features/skills.mdx
+  s_38423c0315d399::t_0874c4b9619d2c 67
+docs/zh/features/skills.mdx
+  s_38423c0315d399::t_421ff5d6a10a35 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9efae4fde390cc6af7c34b8a1ea741b3e4c8eb0f",
+  "prompts": {},
+  "sessions": {
+    "s_38423c0315d399": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28cb0-d0dc-7440-991b-e1b3aa3240aa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

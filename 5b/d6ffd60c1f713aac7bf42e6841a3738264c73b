@@ -1,0 +1,19 @@
+.agents/skills/docker-smoke/scripts/probe.mjs
+  s_de8f71377b012b::t_2d7b12c4503a7e 49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5bd6ffd60c1f713aac7bf42e6841a3738264c73b",
+  "prompts": {},
+  "sessions": {
+    "s_de8f71377b012b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28eaa-c995-7752-aa11-894a2ab717f2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

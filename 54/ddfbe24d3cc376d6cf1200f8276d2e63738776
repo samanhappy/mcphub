@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_dce779cf5b22af::t_97bb73e4cf9491 47-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "54ddfbe24d3cc376d6cf1200f8276d2e63738776",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

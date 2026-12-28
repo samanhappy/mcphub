@@ -1,0 +1,19 @@
+tests/integration/mcp-apps-extensions-capability.test.ts
+  s_ed8016b8ed2dfb::t_83f28ed847b179 293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fa9c603297d056bdeca7e8cdf93f6cc7537b8fb1",
+  "prompts": {},
+  "sessions": {
+    "s_ed8016b8ed2dfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a277de-47ec-7e41-8b00-8989886f2824",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

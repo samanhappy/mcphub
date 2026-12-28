@@ -1,0 +1,32 @@
+src/services/plugins/auth.ts
+  s_e6809da41ceb90::t_4c60070939f519 9-13
+frontend/src/contexts/SettingsContext.tsx
+  s_e6809da41ceb90::t_4c60070939f519 503
+  s_e6809da41ceb90::t_6b23006a9b5f0d 388
+tests/integration/claude-marketplace.test.ts
+  s_e6809da41ceb90::t_4c60070939f519 224,329-356,358-375,381
+frontend/src/components/GroupCard.tsx
+  s_e6809da41ceb90::t_a24fc1e0d85d7f 469-471
+frontend/src/contexts/settingsTypes.ts
+  s_e6809da41ceb90::t_a27522edcf5fdd 49
+src/controllers/serverController.ts
+  s_e6809da41ceb90::t_97b38b534ab251 61,589
+tests/controllers/serverController.test.ts
+  s_e6809da41ceb90::t_75407f3204eebd 695
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7f4210a9d4d7e7f433b4b14edd6ac52df8cbdaa7",
+  "prompts": {},
+  "sessions": {
+    "s_e6809da41ceb90": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a296bb-62ab-7cf0-a0d2-f252e6cbb846",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

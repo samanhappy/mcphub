@@ -1,0 +1,25 @@
+src/controllers/oauthCallbackController.ts
+  s_6a146d9f9968dd::t_9f4dcdddd6b73d 49,866,925,1103-1104,1107-1109
+src/services/mcpService.ts
+  s_6a146d9f9968dd::t_c0f93c61013d72 193,2584,2587,2595-2608,2644,2732-2734,2784-2790
+tests/controllers/oauthCallbackController.test.ts
+  s_6a146d9f9968dd::t_45926140bed854 41,138-164
+tests/integration/oauth-transport-lifetime.test.ts
+  s_6a146d9f9968dd::t_837d17092453fb 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c00571be31efa89dde124baac537f4b0388d83b2",
+  "prompts": {},
+  "sessions": {
+    "s_6a146d9f9968dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b194-c193-7e01-ac58-3c7e0e0f755a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

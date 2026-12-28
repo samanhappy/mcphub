@@ -1,0 +1,26 @@
+src/services/plugins/distributions/claudeHttp.ts
+  s_38423c0315d399::t_5bf1b258ce175b 6-7,39
+tests/integration/claude-marketplace.test.ts
+  s_38423c0315d399::t_58a1fc631d58f9 24,37
+  s_38423c0315d399::t_5bf1b258ce175b 164-182
+src/services/plugins/archive.ts
+  s_38423c0315d399::t_5bf1b258ce175b 4,8,11-18
+scripts/verify-plugin-marketplace.mjs
+  s_38423c0315d399::t_58a1fc631d58f9 125-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6534d1126c0660fc7f2a19ee3f10fb5f340d074f",
+  "prompts": {},
+  "sessions": {
+    "s_38423c0315d399": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28cb0-d0dc-7440-991b-e1b3aa3240aa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

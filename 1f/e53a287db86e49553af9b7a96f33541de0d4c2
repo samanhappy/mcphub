@@ -1,0 +1,90 @@
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  h_18676a549cd52a 35,53,60-61,64,107,129-137,310-340
+frontend/src/components/ui/GitMarketplace.tsx
+  h_18676a549cd52a 26-27,38,52-56,69-75,96,110,171-174,181,190,199,216
+frontend/src/contexts/SettingsContext.tsx
+  h_18676a549cd52a 311,520,637-641,650,660-662,1058,1082
+frontend/src/contexts/settingsTypes.ts
+  h_18676a549cd52a 197,252,283-289
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 683
+locales/ar.json
+  h_18676a549cd52a 677-678,680,688-689
+locales/en.json
+  h_18676a549cd52a 667-668,670,678-679
+locales/es.json
+  h_18676a549cd52a 667-668,670,678-679
+locales/fr.json
+  h_18676a549cd52a 668-669,671,679-680
+locales/pt-BR.json
+  h_18676a549cd52a 654-655,657,665-666
+locales/ru.json
+  h_18676a549cd52a 1568-1569,1571,1579-1580
+locales/tr.json
+  h_18676a549cd52a 668-669,671,679-680
+locales/uk.json
+  h_18676a549cd52a 667-668,670,678-679
+locales/vi.json
+  h_18676a549cd52a 667-668,670,678-679
+locales/zh.json
+  h_18676a549cd52a 669-670,672,680-681
+servers.json
+  h_18676a549cd52a 94383-94425
+src/cli/commands/servers.ts
+  h_18676a549cd52a 193-195
+src/cli/parse-args.ts
+  h_18676a549cd52a 23-32,41,61-66,152-155
+src/cli/profile.ts
+  h_18676a549cd52a 60-66,71,75-77,79-82,84,113-114,122,134,144
+src/controllers/gitMarketplaceController.ts
+  h_18676a549cd52a 8-12,66-67
+src/controllers/serverController.ts
+  h_18676a549cd52a 2893-2901,2976,3323-3325
+src/services/plugins/gitTarget.ts
+  h_18676a549cd52a 1,59,74,86-92,94-98,104,113-116
+src/services/plugins/publishers/git.ts
+  h_18676a549cd52a 9,12,37-42,48,54-68,92-96,101,105,107-115,131,134,139-148,157
+src/services/proxy.ts
+  h_18676a549cd52a 200-220
+src/types/index.ts
+  h_18676a549cd52a 354
+src/utils/cacheUtils.test.ts
+  h_18676a549cd52a 14-15,407-475
+src/utils/cacheUtils.ts
+  h_18676a549cd52a 61-74,82-89,93-96,103-107,112,116-120,146-148,157-158,164-166,168-171,174,376-379
+src/utils/resourceUri.ts
+  h_18676a549cd52a 13
+src/utils/serverNameValidation.ts
+  h_18676a549cd52a 53-58,79
+src/utils/tokenTruncation.ts
+  h_18676a549cd52a 129-130
+tests/cli/commands/servers.test.ts
+  h_18676a549cd52a 186-221
+tests/cli/parse-args.test.ts
+  h_18676a549cd52a 121-155,177-194
+tests/cli/profile.test.ts
+  h_18676a549cd52a 10,120-161
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 7-13
+tests/integration/git-marketplace.test.ts
+  h_18676a549cd52a 11,101,151-178
+tests/services/gitPublisher.test.ts
+  h_18676a549cd52a 6,13,39-62,99,109-137
+tests/utils/resourceUri.test.ts
+  h_18676a549cd52a 6-7,20
+tests/utils/serverNameValidation.test.ts
+  h_18676a549cd52a 61-65,111-118
+tests/utils/tokenTruncation.test.ts
+  h_18676a549cd52a 154-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1fe53a287db86e49553af9b7a96f33541de0d4c2",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

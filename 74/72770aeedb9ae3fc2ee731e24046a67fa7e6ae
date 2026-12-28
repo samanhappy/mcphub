@@ -1,0 +1,16 @@
+frontend/src/hooks/useMarketData.ts
+  h_18676a549cd52a 16-17,66-75,369-370
+frontend/src/pages/MarketPage.tsx
+  h_18676a549cd52a 47-48,290-294,297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7472770aeedb9ae3fc2ee731e24046a67fa7e6ae",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

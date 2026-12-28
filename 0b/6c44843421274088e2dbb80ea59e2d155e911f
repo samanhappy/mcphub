@@ -1,0 +1,23 @@
+frontend/src/components/MarketServerDetail.tsx
+  s_cf15d10d3a2492::t_c78e1148ff0158 311
+tests/frontend/marketInstallPermissions.test.ts
+  s_cf15d10d3a2492::t_8890af0d0b341d 1,12,104-128
+  s_cf15d10d3a2492::t_c78e1148ff0158 13-16
+  s_cf15d10d3a2492::t_b2d24fe3dae646 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b6c44843421274088e2dbb80ea59e2d155e911f",
+  "prompts": {},
+  "sessions": {
+    "s_cf15d10d3a2492": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281ff-1674-7840-ba52-06d5471c010f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

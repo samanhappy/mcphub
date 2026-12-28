@@ -1,0 +1,18 @@
+src/services/mcpService.ts
+  h_18676a549cd52a 4240-4245,4262-4263
+tests/services/mcpService-capability-display.test.ts
+  h_18676a549cd52a 186-223
+tests/services/upstreamCapabilities.test.ts
+  h_18676a549cd52a 107,113-114,126,135-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "815b5dae9fb3df91372dadfbcec59c3a9d9257ef",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

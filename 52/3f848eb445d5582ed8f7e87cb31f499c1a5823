@@ -1,0 +1,19 @@
+tests/services/mcpService-onDemand.test.ts
+  s_72174e2045b368::t_831c94402af532 806,808
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "523f848eb445d5582ed8f7e87cb31f499c1a5823",
+  "prompts": {},
+  "sessions": {
+    "s_72174e2045b368": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29b56-05c5-7120-8f4f-0a579b417939",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

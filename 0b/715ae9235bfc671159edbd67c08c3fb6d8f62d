@@ -1,0 +1,40 @@
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  h_18676a549cd52a 35,53,60-61,64,107,129-137,310-340
+frontend/src/components/ui/GitMarketplace.tsx
+  h_18676a549cd52a 26-27,38,90,104,171,180,189,206
+frontend/src/contexts/SettingsContext.tsx
+  h_18676a549cd52a 311,520,637-641,650,660-662,1058,1082
+frontend/src/contexts/settingsTypes.ts
+  h_18676a549cd52a 197,252,283-289
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 683
+locales/en.json
+  h_18676a549cd52a 676-677
+locales/zh.json
+  h_18676a549cd52a 678-679
+src/controllers/serverController.ts
+  h_18676a549cd52a 2893-2901,2976,3323-3325
+src/services/plugins/gitTarget.ts
+  h_18676a549cd52a 1,86-89,106-109
+src/services/plugins/publishers/git.ts
+  h_18676a549cd52a 9,73-77,82,86,88-96,112,115,120-129
+src/services/proxy.ts
+  h_18676a549cd52a 200-220
+src/types/index.ts
+  h_18676a549cd52a 354
+tests/integration/git-marketplace.test.ts
+  h_18676a549cd52a 101
+tests/services/gitPublisher.test.ts
+  h_18676a549cd52a 12,38-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0b715ae9235bfc671159edbd67c08c3fb6d8f62d",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

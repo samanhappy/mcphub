@@ -1,0 +1,66 @@
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 151
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 851-854,862-879,881,887-896,898-901,903-906,908-910,912,914-921,923-936,938,941,943-964,966,968,972-998,1000,1002-1005,1009-1058,1061-1062
+frontend/src/types/index.ts
+  h_18676a549cd52a 274,510,964
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 79-82
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 69
+locales/ar.json
+  h_18676a549cd52a 421-422
+locales/en.json
+  h_18676a549cd52a 421-422
+locales/es.json
+  h_18676a549cd52a 421-422
+locales/fr.json
+  h_18676a549cd52a 421-422
+locales/pt-BR.json
+  h_18676a549cd52a 397-398
+locales/ru.json
+  h_18676a549cd52a 1469-1470
+locales/tr.json
+  h_18676a549cd52a 421-422
+locales/uk.json
+  h_18676a549cd52a 421-422
+locales/vi.json
+  h_18676a549cd52a 421-422
+locales/zh.json
+  h_18676a549cd52a 421-422
+src/services/mcpOAuthProvider.ts
+  h_18676a549cd52a 1162-1164
+src/services/oauthClientRegistration.ts
+  h_18676a549cd52a 873-877
+src/services/oauthService.ts
+  h_18676a549cd52a 147-151,243-244
+src/services/personalOAuthService.ts
+  h_18676a549cd52a 19
+src/services/templateService.ts
+  h_18676a549cd52a 130
+src/types/index.ts
+  h_18676a549cd52a 775-778
+src/utils/credentialTemplate.ts
+  h_18676a549cd52a 206
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 401-409,496-498
+tests/frontend/serverFormPayload.test.ts
+  h_18676a549cd52a 626-659
+tests/integration/oauth-disabled-static-header.test.ts
+  h_18676a549cd52a 1-130
+tests/services/mcpOAuthProvider.test.ts
+  h_18676a549cd52a 230-252
+tests/utils/serverConfigPersistence.test.ts
+  h_18676a549cd52a 1018-1044
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7b8ef4a41c61696ae4769bd9f892fff56bce7b57",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

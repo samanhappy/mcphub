@@ -1,0 +1,31 @@
+src/controllers/oauthCallbackController.ts
+  s_dce779cf5b22af::t_3cf6d7b403fa77 449-454,468
+src/controllers/personalOAuthController.ts
+  s_dce779cf5b22af::t_842e361e1aafc4 1-4,83-87
+src/services/personalOAuthContinuationService.ts
+  s_dce779cf5b22af::t_a4b8a5a3509ecc 56
+src/services/personalOAuthFlowService.ts
+  s_dce779cf5b22af::t_56681932f7f2fd 30,97-101
+src/types/index.ts
+  s_dce779cf5b22af::t_64a5fbb43c41bc 829
+tests/integration/personal-credentials.test.ts
+  s_dce779cf5b22af::t_d1c9a3c21b2417 1770-1772,1774,2372-2374
+tests/integration/personal-oauth.test.ts
+  s_dce779cf5b22af::t_86abf6afb9ba39 2,56-57,1031,1083-1085
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b955e751dcbc25c628c953673a7f46a1a64e84e",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

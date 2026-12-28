@@ -1,0 +1,21 @@
+src/services/mcpService.ts
+  s_dce779cf5b22af::t_0ec73a070bdc11 3463-3466,3474
+tests/services/mcpService-start-imported.test.ts
+  s_dce779cf5b22af::t_941d425b2de8a0 216-238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3a78bcf30e71c8a2efe514ae3090ed9d07348c61",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "unknown"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

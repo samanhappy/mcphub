@@ -1,0 +1,18 @@
+frontend/src/components/EditServerForm.tsx
+  h_18676a549cd52a 88
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 77,102,1078-1081
+frontend/src/components/server-form/RuntimeSection.tsx
+  h_18676a549cd52a 1,4-5,7-14,24-27,40-43,49-54,59-62,65-68,82-85,96-122,457-481,508,580-594
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0118c846fe28b27b97b7517ed4bc0a173fda266",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

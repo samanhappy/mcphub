@@ -1,0 +1,21 @@
+tests/controllers/serverController-fileStaging.test.ts
+  s_dce779cf5b22af::t_41d5991b5091ae 27,30,593
+tests/integration/personal-key-group-scope.test.ts
+  s_dce779cf5b22af::t_41d5991b5091ae 604,613-615
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f10ebea977d936afdccf769a9b0a6d5649fea3b9",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+frontend/src/components/settings/McpEventsSection.tsx
+  s_6eac5d48739737::t_fb348b820b08b9 132,138,141,168-172,483
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "876f977eaa9cb90e853461d786cc1b174cd66eae",
+  "prompts": {},
+  "sessions": {
+    "s_6eac5d48739737": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a11b-12e4-73b1-b26e-1d13fd714e2b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

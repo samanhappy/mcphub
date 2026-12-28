@@ -1,0 +1,14 @@
+tests/integration/hosted-skills-delivery.test.ts
+  h_18676a549cd52a 472-479
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f2b872b09328c00b4e444a700dc9c21720307bec",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

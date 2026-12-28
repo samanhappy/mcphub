@@ -1,0 +1,31 @@
+frontend/src/hooks/useMarketData.ts
+  s_cf15d10d3a2492::t_9a1ff7790588d7 1,276-277
+frontend/src/components/MarketServerDetail.tsx
+  s_cf15d10d3a2492::t_eb6132f4d39bcb 5
+  s_cf15d10d3a2492::t_9a1ff7790588d7 8,27,29,318
+frontend/src/types/index.ts
+  s_cf15d10d3a2492::t_eb6132f4d39bcb 15-26
+frontend/src/utils/marketInstallation.ts
+  s_cf15d10d3a2492::t_9a1ff7790588d7 1-15
+tests/frontend/marketInstallPermissions.test.ts
+  s_cf15d10d3a2492::t_9a1ff7790588d7 85-99
+tests/frontend/marketInstallation.test.ts
+  s_cf15d10d3a2492::t_eb6132f4d39bcb 3,7-10,13,15,17-21,23-24,26-32,35-36,40,42
+  s_cf15d10d3a2492::t_9a1ff7790588d7 1-2,4-6,11-12,14,16,22,25,33-34,37-39,41,43-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ae1f88858f7b6e2ad27f3059791d3f61e4d15141",
+  "prompts": {},
+  "sessions": {
+    "s_cf15d10d3a2492": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a281ff-1674-7840-ba52-06d5471c010f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

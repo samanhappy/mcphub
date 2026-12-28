@@ -1,0 +1,25 @@
+src/services/mcpOAuthProvider.ts
+  s_dce779cf5b22af::t_3d076282f41a25 463-465,471,682
+src/services/personalOAuthService.ts
+  s_dce779cf5b22af::t_3d076282f41a25 151-174,176-188,225-237,494-495
+tests/integration/oauth-insecure-token-endpoint.test.ts
+  s_dce779cf5b22af::t_3d076282f41a25 109-111,113
+tests/integration/personal-oauth.test.ts
+  s_dce779cf5b22af::t_3d076282f41a25 149-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "21b1d388282dbf2bae5bb92265e02b3a1f3b300d",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

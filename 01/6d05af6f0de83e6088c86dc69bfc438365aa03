@@ -1,0 +1,47 @@
+src/controllers/personalOAuthController.ts
+  s_dce779cf5b22af::t_e0828cca9f7bc7 8,88,92,94
+src/services/mcpOAuthProvider.ts
+  s_dce779cf5b22af::t_2d7ad070a1b2cd 43,458,462-466,471,573,583,603-607,610-611,615,672,692,700-708,719,990
+src/services/mcpService.ts
+  s_dce779cf5b22af::t_c0a538d1091007 73,4032
+src/services/oauthClientRegistration.ts
+  s_dce779cf5b22af::t_012d423cf693f2 553-554,582-586
+src/services/oauthSettingsStore.ts
+  s_dce779cf5b22af::t_b7ec18e76053a8 143,151,231
+src/services/personalOAuthService.ts
+  s_dce779cf5b22af::t_f2d225f3b3950f 85,303,311,392,444
+src/types/index.ts
+  s_dce779cf5b22af::t_3df1fa72e0cfdb 786
+src/utils/serverConfigPersistence.ts
+  s_dce779cf5b22af::t_333984b9409cc7 454
+tests/docker/replicas/smoke.mjs
+  s_dce779cf5b22af::t_8d8e5dc555ed11 231,238-240,275
+tests/integration/personal-credentials.test.ts
+  s_dce779cf5b22af::t_8262d53a1ca905 336
+tests/integration/personal-oauth-client-signin.test.ts
+  s_dce779cf5b22af::t_35a6eaad71bb15 423
+tests/integration/personal-oauth-request-transaction-db.test.ts
+  s_dce779cf5b22af::t_50c32103a97a25 250,394
+tests/integration/personal-oauth.test.ts
+  s_dce779cf5b22af::t_33023c417a72e7 149-186,324,358,405,414,425,438,479,516,525,552,566,729,763,1021,1217
+tests/services/mcpOAuthProvider.test.ts
+  s_dce779cf5b22af::t_c239fc893197d7 406
+tests/services/oauthClientRegistration.test.ts
+  s_dce779cf5b22af::t_24547b7b2df2ea 42,51-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "016d05af6f0de83e6088c86dc69bfc438365aa03",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

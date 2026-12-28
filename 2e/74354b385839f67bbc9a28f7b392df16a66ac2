@@ -1,0 +1,38 @@
+frontend/src/pages/LoginPage.tsx
+  h_18676a549cd52a 85-91
+src/controllers/oauthDynamicRegistrationController.ts
+  h_18676a549cd52a 16,147-148
+src/controllers/oauthServerController.ts
+  h_18676a549cd52a 291,299,1179-1192
+src/routes/index.ts
+  h_18676a549cd52a 364-369,372,374,380,385-394,397-402,408,411-426,430-434
+src/utils/frontendShell.ts
+  h_18676a549cd52a 4,107
+src/utils/oauthConsentResource.ts
+  h_18676a549cd52a 59-65
+src/utils/protectedResource.ts
+  h_18676a549cd52a 17-22,49-50,58-81,86,94
+tests/controllers/oauthServerController.basePath.test.ts
+  h_18676a549cd52a 98-110
+tests/controllers/oauthServerController.metadata.test.ts
+  h_18676a549cd52a 25,253-311
+tests/integration/oauth-server-base-path.test.ts
+  h_18676a549cd52a 1-371
+tests/integration/protected-resource-metadata.test.ts
+  h_18676a549cd52a 79,110,116-120
+tests/utils/oauthConsentResource.test.ts
+  h_18676a549cd52a 65-72
+tests/utils/protectedResource.test.ts
+  h_18676a549cd52a 2-7,64-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2e74354b385839f67bbc9a28f7b392df16a66ac2",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

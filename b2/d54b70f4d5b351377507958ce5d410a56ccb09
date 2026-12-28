@@ -1,0 +1,23 @@
+tests/integration/settings-sync.test.ts
+  s_56541469ae243d::t_8cc1252effe515 1,1205-1207,1215
+src/cli/commands/encrypt-secrets.ts
+  s_56541469ae243d::t_b7b4396f9fe82d 143
+src/utils/settingsSync.ts
+  s_56541469ae243d::t_0337ac919970e3 319-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b2d54b70f4d5b351377507958ce5d410a56ccb09",
+  "prompts": {},
+  "sessions": {
+    "s_56541469ae243d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a095-d052-78c2-bdf2-04c6c9d07cc2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

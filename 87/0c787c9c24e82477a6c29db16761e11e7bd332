@@ -1,0 +1,106 @@
+docs/configuration/docker-setup.mdx
+  h_18676a549cd52a 158,310,324,633
+docs/features/cli.mdx
+  h_18676a549cd52a 220-221
+docs/vi/configuration/docker-setup.mdx
+  h_18676a549cd52a 158,280,294,603
+docs/vi/features/cli.mdx
+  h_18676a549cd52a 219-220
+docs/zh/configuration/docker-setup.mdx
+  h_18676a549cd52a 157,297,311,619
+docs/zh/features/cli.mdx
+  h_18676a549cd52a 219-220
+frontend/src/components/ui/DynamicForm.tsx
+  h_18676a549cd52a 4-5,17-32,76,113-119,314,371,647
+frontend/src/components/ui/ToolCard.tsx
+  h_18676a549cd52a 377,379-382
+frontend/src/services/toolService.ts
+  h_18676a549cd52a 50-51,53-59
+servers/nordic-tender-radar.json
+  h_18676a549cd52a 1-101
+servers/roam-virtual-office.json
+  h_18676a549cd52a 1-50
+servers/vimplement-mcp-toolkit.json
+  h_18676a549cd52a 1-547
+servers/x402-global-intel-api.json
+  h_18676a549cd52a 1-168
+servers/x402-nordic-eu-api.json
+  h_18676a549cd52a 1-173
+src/cli/commands/install.ts
+  h_18676a549cd52a 14-15,17-18,107-110,117-120,163-192,279-287
+src/cli/help.ts
+  h_18676a549cd52a 142
+src/clients/__tests__/graphql-client.test.ts
+  h_18676a549cd52a 272-291
+src/clients/__tests__/openapi-binary-response.test.ts
+  h_18676a549cd52a 449-468
+src/clients/graphql.ts
+  h_18676a549cd52a 14,192-204
+src/clients/legacyMcpClient.ts
+  h_18676a549cd52a 16,97-104,115,201-212,283-286,350,365,481
+src/controllers/discoveryController.ts
+  h_18676a549cd52a 83-85,89,142,146-149,154-164,171
+src/controllers/serverController.ts
+  h_18676a549cd52a 334-352,356-357,360,368
+src/services/mcpConnectionLifecycle.ts
+  h_18676a549cd52a 47,125,327,333,385
+src/services/mcpResourceSubscriptions.ts
+  h_18676a549cd52a 1-783
+src/services/mcpResources.ts
+  h_18676a549cd52a 545-691
+src/services/mcpService.ts
+  h_18676a549cd52a 132-138,647,650-660,693,700,705,729,747,773-775,784,2139,2848-2852,2854,2867-2869,2871,2989,3690,3702,3859,4629,4706-4707,4729,4766-4768,4860,5382,6617-6994,7002,7028-7031,7049-7059
+src/services/requestContextService.ts
+  h_18676a549cd52a 20-36
+src/services/smartRoutingService.ts
+  h_18676a549cd52a 1221-1224,1228
+src/services/sseService.ts
+  h_18676a549cd52a 3,14-15,21,25,29,43,124-480,506-528,547-549,1446-1534,1781-1789,1990-1995,2025-2054,2189-2197
+src/services/templateService.ts
+  h_18676a549cd52a 147,329-336,395
+src/types/index.ts
+  h_18676a549cd52a 115-126,958
+src/utils/faithfulNumber.ts
+  h_18676a549cd52a 42-67
+src/utils/openApiResponse.ts
+  h_18676a549cd52a 3,314,348
+src/utils/openApiSchema.ts
+  h_18676a549cd52a 18-29
+tests/cli/commands/install.test.ts
+  h_18676a549cd52a 206-312
+tests/controllers/discoveryController.test.ts
+  h_18676a549cd52a 176,178,269-309
+tests/controllers/serverController.test.ts
+  h_18676a549cd52a 4108-4111,4113-4116,4118
+tests/frontend/dynamicForm.test.ts
+  h_18676a549cd52a 1-215
+tests/frontend/toolCardArguments.test.ts
+  h_18676a549cd52a 1-85
+tests/frontend/toolService.test.ts
+  h_18676a549cd52a 1-85
+tests/integration/mcpService-reconnect.test.ts
+  h_18676a549cd52a 144-150,159,852-979
+tests/integration/resource-subscriptions.test.ts
+  h_18676a549cd52a 1-1051
+tests/services/mcpResourceSubscriptions.test.ts
+  h_18676a549cd52a 1-1127
+tests/services/mcpService-server-metadata.test.ts
+  h_18676a549cd52a 391-419
+tests/services/smartRoutingService-search-results.test.ts
+  h_18676a549cd52a 189-228
+tests/services/templateService.test.ts
+  h_18676a549cd52a 817-914
+tests/utils/openApiSchema.test.ts
+  h_18676a549cd52a 72-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "870c787c9c24e82477a6c29db16761e11e7bd332",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+.agents/skills/verify-mcphub-image/agents/openai.yaml
+  s_de8f71377b012b::t_9f177907c2d94a 1-4
+.agents/skills/verify-mcphub-image/SKILL.md
+  s_de8f71377b012b::t_9f177907c2d94a 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7dda9d3b31ab7019b45409c60588ca618801dcf4",
+  "prompts": {},
+  "sessions": {
+    "s_de8f71377b012b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28eaa-c995-7752-aa11-894a2ab717f2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

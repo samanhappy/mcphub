@@ -1,0 +1,109 @@
+src/dao/GroupDao.ts
+  s_38423c0315d399::t_516d6533b2317c 1,245
+frontend/src/pages/GroupsPage.tsx
+  s_38423c0315d399::t_51a1f75a545f27 12,34,163-165
+locales/es.json
+  s_38423c0315d399::t_51a1f75a545f27 677-679
+frontend/src/contexts/GroupContext.tsx
+  s_38423c0315d399::t_51a1f75a545f27 44
+src/db/entities/Group.ts
+  s_38423c0315d399::t_516d6533b2317c 30-32
+docs/migrations/0021-group-plugin-name.sql
+  s_38423c0315d399::t_516d6533b2317c 1
+src/types/index.ts
+  s_38423c0315d399::t_516d6533b2317c 87
+src/utils/marketplaceBase.ts
+  s_38423c0315d399::t_516d6533b2317c 21-23,25-28,30-55
+  s_38423c0315d399::t_4a4158b50695a7 20,24,29
+scripts/verify-plugin-marketplace.mjs
+  s_38423c0315d399::t_516d6533b2317c 134,161
+  s_38423c0315d399::t_0903abbcfe100d 133
+locales/pt-BR.json
+  s_38423c0315d399::t_51a1f75a545f27 664-666
+src/dao/GroupDaoDbImpl.ts
+  s_38423c0315d399::t_516d6533b2317c 23,41,56,69,84,98,113,127,156,176-177,229
+locales/uk.json
+  s_38423c0315d399::t_51a1f75a545f27 677-679
+frontend/src/utils/mcpClientSnippets.ts
+  s_38423c0315d399::t_51a1f75a545f27 61,111-115,117,548-554,566
+  s_38423c0315d399::t_811680d9954363 116
+locales/vi.json
+  s_38423c0315d399::t_51a1f75a545f27 677-679
+frontend/src/components/GroupCard.tsx
+  s_38423c0315d399::t_fca91f69e52f1b 587
+  s_38423c0315d399::t_51a1f75a545f27 35,145,572,602-605,607-609
+  s_38423c0315d399::t_c175efd395bae1 606
+src/utils/settingsSync.ts
+  s_38423c0315d399::t_516d6533b2317c 1,131,399
+locales/fr.json
+  s_38423c0315d399::t_51a1f75a545f27 678-680
+src/controllers/groupController.ts
+  s_38423c0315d399::t_516d6533b2317c 1-2,17,478-491
+src/utils/migration.ts
+  s_38423c0315d399::t_516d6533b2317c 332
+locales/en.json
+  s_38423c0315d399::t_51a1f75a545f27 677-679
+src/services/plugins/snapshot.ts
+  s_38423c0315d399::t_516d6533b2317c 1,32,34-35
+frontend/src/components/ui/GitMarketplace.tsx
+  s_38423c0315d399::t_51a1f75a545f27 62-64
+  s_38423c0315d399::t_76c5d905cdc645 65-68
+frontend/src/components/ui/CopyClientConfigDialog.tsx
+  s_38423c0315d399::t_51a1f75a545f27 19-22,24,28-35,37-69,71-73,75-79,195,283-292,309
+  s_38423c0315d399::t_e5d3c117c05d17 23,36,70,74
+src/controllers/gitMarketplaceController.ts
+  s_38423c0315d399::t_516d6533b2317c 18,50-52,54-56,59
+  s_38423c0315d399::t_e8e4725b3c92e0 53
+src/services/plugins/distributions/git.ts
+  s_38423c0315d399::t_516d6533b2317c 23-24
+frontend/src/types/index.ts
+  s_38423c0315d399::t_516d6533b2317c 445
+src/db/repositories/GroupRepository.ts
+  s_38423c0315d399::t_516d6533b2317c 1,84
+locales/zh.json
+  s_38423c0315d399::t_51a1f75a545f27 679-681
+locales/ru.json
+  s_38423c0315d399::t_51a1f75a545f27 1578-1580
+locales/ar.json
+  s_38423c0315d399::t_51a1f75a545f27 687-689
+locales/tr.json
+  s_38423c0315d399::t_51a1f75a545f27 678-680
+docs/features/skills.mdx
+  s_38423c0315d399::t_e9470e532a3b56 103,106,108,121
+docs/vi/features/skills.mdx
+  s_38423c0315d399::t_78fd678d3b2797 68,71,73,84
+docs/zh/features/skills.mdx
+  s_38423c0315d399::t_8fbdfefb13ec3c 89,92,94,107
+src/controllers/claudeMarketplaceController.ts
+  s_38423c0315d399::t_d231d614778510 1,41,47-53
+src/services/plugins/distributions/claudeHttp.ts
+  s_38423c0315d399::t_97a7863fe7b99a 37
+tests/db/repositories/groupRepository.keyScopes.test.ts
+  s_38423c0315d399::t_5ed89b3d6f9de2 63
+tests/frontend/mcpClientSnippets.test.ts
+  s_38423c0315d399::t_f99ee3f755d988 786,803-804
+tests/integration/claude-marketplace.test.ts
+  s_38423c0315d399::t_7c3fc1a31ff0f2 228,265-276,288,291,297,329-332
+tests/integration/git-marketplace.test.ts
+  s_38423c0315d399::t_b204cc33f0c07a 55
+tests/integration/group-rename-bearer-scope.test.ts
+  s_38423c0315d399::t_f37611afdb0db6 120-121,266-276
+tests/services/pluginAdapters.test.ts
+  s_38423c0315d399::t_99cfbf8b85d73a 19,28-41,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7b9f2e8b7825a7d574ba52ec2fdbdec1e0693096",
+  "prompts": {},
+  "sessions": {
+    "s_38423c0315d399": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28cb0-d0dc-7440-991b-e1b3aa3240aa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+src/controllers/oauthServerController.ts
+  h_18676a549cd52a 33,1186-1187
+src/utils/basePath.ts
+  h_18676a549cd52a 1-8,16
+src/utils/protectedResource.ts
+  h_18676a549cd52a 5,18,23,33,40,59-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "303c01d57d39ce904cc3747b093565e900dce529",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

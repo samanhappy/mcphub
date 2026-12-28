@@ -1,0 +1,88 @@
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 27,134,187-190,865-866,1120-1145,1240-1368
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 329-344,930-932,1027,1094-1097
+frontend/src/components/server-form/ConnectionSection.tsx
+  h_18676a549cd52a 18,28,58,196-203
+frontend/src/components/server-form/FormPrimitives.tsx
+  h_18676a549cd52a 8,332-339
+frontend/src/components/server-form/RouteConnectionFields.tsx
+  h_18676a549cd52a 1-265
+frontend/src/types/index.ts
+  h_18676a549cd52a 226-254,259,381,431-432,509,640-649,1057
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 327-344,401-403
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 5,23-25,57-59,93,227-275
+locales/ar.json
+  h_18676a549cd52a 557-591
+locales/en.json
+  h_18676a549cd52a 557-591
+locales/es.json
+  h_18676a549cd52a 557-591
+locales/fr.json
+  h_18676a549cd52a 557-591
+locales/pt-BR.json
+  h_18676a549cd52a 544-579
+locales/ru.json
+  h_18676a549cd52a 1569-1604
+locales/tr.json
+  h_18676a549cd52a 557-591
+locales/uk.json
+  h_18676a549cd52a 557-592
+locales/vi.json
+  h_18676a549cd52a 557-591
+locales/zh.json
+  h_18676a549cd52a 557-591
+src/controllers/serverController.ts
+  h_18676a549cd52a 58,134,762,768,776-778,782,787-797,945,951,958-960,964,1079-1091,1342,1348,1356-1358,1362,1367-1377,1844-1911
+src/dao/ServerDaoDbImpl.ts
+  h_18676a549cd52a 139,213,370,390-397,430
+src/db/entities/Server.ts
+  h_18676a549cd52a 23,114-116
+src/routes/index.ts
+  h_18676a549cd52a 46,546-550
+src/services/mcpService.ts
+  h_18676a549cd52a 235-238,973-1023,1025,2097,2099,2105,2111-2114,3292-3310,3728,3989,4206,4213-4214,4277-4281,4284-4285,4329-4330,4353-4360,5422,5729-5733
+src/services/mcpTools.ts
+  h_18676a549cd52a 80-84,138,257,460-475,1128-1156,1163-1208,1578-1604,1610-1656
+src/services/routeServerService.ts
+  h_18676a549cd52a 1-414
+src/services/serverConfigPresenter.ts
+  h_18676a549cd52a 146-176
+src/types/index.ts
+  h_18676a549cd52a 725,884-914,968,970
+src/utils/connectionRelevantConfig.ts
+  h_18676a549cd52a 50
+src/utils/fileStagingConfig.ts
+  h_18676a549cd52a 232-233
+src/utils/migration.ts
+  h_18676a549cd52a 317
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 611-640,646-649,844,970,986-1020,1039,1054
+src/utils/serverConfigValidation.ts
+  h_18676a549cd52a 12,30-35
+src/utils/settingsSync.ts
+  h_18676a549cd52a 70-72,133-140,316-317
+tests/frontend/serverFormRoute.test.ts
+  h_18676a549cd52a 1-126
+tests/routes/index.test.ts
+  h_18676a549cd52a 35
+tests/services/mcpTools-route.test.ts
+  h_18676a549cd52a 1-287
+tests/services/routeServerService.test.ts
+  h_18676a549cd52a 1-254
+tests/utils/serverConfigPersistence-route.test.ts
+  h_18676a549cd52a 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b63b4631b96cb6894662f5f1a782122c737fc6cb",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

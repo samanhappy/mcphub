@@ -1,0 +1,872 @@
+.github/ISSUE_TEMPLATE/submit-mcp-server.yml
+  h_18676a549cd52a 1-149
+.github/workflows/ci.yml
+  h_18676a549cd52a 6-7,10-11
+.github/workflows/servers-catalog.yml
+  h_18676a549cd52a 1-56
+.github/workflows/submit-server-from-issue.yml
+  h_18676a549cd52a 1-137
+.gitignore
+  h_18676a549cd52a 9
+AGENTS.md
+  h_18676a549cd52a 9
+package.json
+  h_18676a549cd52a 22-23,25
+scripts/build-servers.js
+  h_18676a549cd52a 1-72
+scripts/dev-backend.js
+  h_18676a549cd52a 5,62
+scripts/validate-servers.js
+  h_18676a549cd52a 1-194
+scripts/verify-dist.js
+  h_18676a549cd52a 51-62
+servers/4everland-hosting-mcp.json
+  h_18676a549cd52a 1-53
+servers/ProfessionalWiki-MediaWiki-MCP-Server.json
+  h_18676a549cd52a 1-86
+servers/a7s-analytics.json
+  h_18676a549cd52a 1-52
+servers/ableton-live.json
+  h_18676a549cd52a 1-44
+servers/ableton-mcp.json
+  h_18676a549cd52a 1-415
+servers/actors-mcp-server.json
+  h_18676a549cd52a 1-63
+servers/agentkit.json
+  h_18676a549cd52a 1-116
+servers/agentql-mcp.json
+  h_18676a549cd52a 1-77
+servers/agentrpc.json
+  h_18676a549cd52a 1-61
+servers/airbnb.json
+  h_18676a549cd52a 1-213
+servers/airflow.json
+  h_18676a549cd52a 1-3196
+servers/airtable.json
+  h_18676a549cd52a 1-409
+servers/algorand.json
+  h_18676a549cd52a 1-84
+servers/alicloud-hologres.json
+  h_18676a549cd52a 1-171
+servers/alphaosint.json
+  h_18676a549cd52a 1-52
+servers/alphavantage.json
+  h_18676a549cd52a 1-2718
+servers/amap.json
+  h_18676a549cd52a 1-295
+servers/anki.json
+  h_18676a549cd52a 1-113
+servers/any-chat-completions.json
+  h_18676a549cd52a 1-86
+servers/apimatic-validator-mcp.json
+  h_18676a549cd52a 1-52
+servers/apple-mcp.json
+  h_18676a549cd52a 1-62
+servers/arangodb.json
+  h_18676a549cd52a 1-243
+servers/armor-crypto.json
+  h_18676a549cd52a 1-2142
+servers/arxiv-mcp.json
+  h_18676a549cd52a 1-186
+servers/atlas-docs-mcp.json
+  h_18676a549cd52a 1-188
+servers/atlassian.json
+  h_18676a549cd52a 1-102
+servers/aws-athena.json
+  h_18676a549cd52a 1-189
+servers/aws-cost-explorer.json
+  h_18676a549cd52a 1-107
+servers/aws-kb-retrieval.json
+  h_18676a549cd52a 1-107
+servers/aws-resources-operations.json
+  h_18676a549cd52a 1-80
+servers/aws-s3.json
+  h_18676a549cd52a 1-31
+servers/aws.json
+  h_18676a549cd52a 1-553
+servers/azure-adx.json
+  h_18676a549cd52a 1-116
+servers/baidumap.json
+  h_18676a549cd52a 1-367
+servers/base-free-usdc-transfer.json
+  h_18676a549cd52a 1-74
+servers/basic-memory.json
+  h_18676a549cd52a 1-460
+servers/battle-training.json
+  h_18676a549cd52a 1-529
+servers/bicscan-mcp.json
+  h_18676a549cd52a 1-107
+servers/bigquery.json
+  h_18676a549cd52a 1-67
+servers/bing-web-search-api.json
+  h_18676a549cd52a 1-155
+servers/bitable-mcp.json
+  h_18676a549cd52a 1-111
+servers/bitpont.json
+  h_18676a549cd52a 1-43
+servers/blender.json
+  h_18676a549cd52a 1-471
+servers/boikot-mcp.json
+  h_18676a549cd52a 1-73
+servers/brave-search.json
+  h_18676a549cd52a 1-122
+servers/browser-tools-mcp.json
+  h_18676a549cd52a 1-94
+servers/calendar.json
+  h_18676a549cd52a 1-283
+servers/cfbd-api.json
+  h_18676a549cd52a 1-366
+servers/chatmcp.json
+  h_18676a549cd52a 1-42
+servers/chatsum.json
+  h_18676a549cd52a 1-82
+servers/chroma-mcp.json
+  h_18676a549cd52a 1-105
+servers/chroma.json
+  h_18676a549cd52a 1-168
+servers/chronulus-mcp.json
+  h_18676a549cd52a 1-590
+servers/claude-mem.json
+  h_18676a549cd52a 1-61
+servers/claudepost.json
+  h_18676a549cd52a 1-153
+servers/cloudinary.json
+  h_18676a549cd52a 1-102
+servers/code-executor.json
+  h_18676a549cd52a 1-77
+servers/code-sandbox-mcp.json
+  h_18676a549cd52a 1-30
+servers/codemcp.json
+  h_18676a549cd52a 1-353
+servers/cohesivity.json
+  h_18676a549cd52a 1-69
+servers/coin-api-mcp.json
+  h_18676a549cd52a 1-263
+servers/contentful-mcp.json
+  h_18676a549cd52a 1-1338
+servers/context7.json
+  h_18676a549cd52a 1-104
+servers/court-rules.json
+  h_18676a549cd52a 1-104
+servers/crypto-feargreed-mcp.json
+  h_18676a549cd52a 1-80
+servers/cryptopanic-mcp-server.json
+  h_18676a549cd52a 1-51
+servers/cursor-talk-to-figma-mcp.json
+  h_18676a549cd52a 1-61
+servers/dappier.json
+  h_18676a549cd52a 1-198
+servers/darkmoon.json
+  h_18676a549cd52a 1-98
+servers/dart-mcp-server.json
+  h_18676a549cd52a 1-568
+servers/data-exploration.json
+  h_18676a549cd52a 1-105
+servers/dataset-viewer.json
+  h_18676a549cd52a 1-414
+servers/dbhub.json
+  h_18676a549cd52a 1-80
+servers/deebo-prototype.json
+  h_18676a549cd52a 1-84
+servers/deepseek-mcp-server.json
+  h_18676a549cd52a 1-201
+servers/deepseek-r1.json
+  h_18676a549cd52a 1-72
+servers/deepseek-thinker-mcp.json
+  h_18676a549cd52a 1-66
+servers/descope.json
+  h_18676a549cd52a 1-49
+servers/desktop-commander-mcp.json
+  h_18676a549cd52a 1-444
+servers/devhub-cms-mcp.json
+  h_18676a549cd52a 1-284
+servers/devrev.json
+  h_18676a549cd52a 1-82
+servers/dicom.json
+  h_18676a549cd52a 1-346
+servers/diff-mcp.json
+  h_18676a549cd52a 1-152
+servers/dify.json
+  h_18676a549cd52a 1-43
+servers/discord.json
+  h_18676a549cd52a 1-55
+servers/discourse.json
+  h_18676a549cd52a 1-88
+servers/docker.json
+  h_18676a549cd52a 1-1163
+servers/doit.json
+  h_18676a549cd52a 1-113
+servers/dropify.json
+  h_18676a549cd52a 1-263
+servers/drupal.json
+  h_18676a549cd52a 1-49
+servers/duckduckgo-mcp.json
+  h_18676a549cd52a 1-128
+servers/dune-analytics-mcp.json
+  h_18676a549cd52a 1-55
+servers/e2b-mcp-server.json
+  h_18676a549cd52a 1-69
+servers/edgeone-pages-mcp.json
+  h_18676a549cd52a 1-88
+servers/edubase.json
+  h_18676a549cd52a 1-3163
+servers/elasticsearch.json
+  h_18676a549cd52a 1-138
+servers/elevenlabs-mcp.json
+  h_18676a549cd52a 1-684
+servers/ergo-blockchain-mcp.json
+  h_18676a549cd52a 1-78
+servers/eunomia.json
+  h_18676a549cd52a 1-54
+servers/eventtia.json
+  h_18676a549cd52a 1-45
+servers/everart.json
+  h_18676a549cd52a 1-88
+servers/everything-search.json
+  h_18676a549cd52a 1-138
+servers/everything.json
+  h_18676a549cd52a 1-183
+servers/evm-mcp-server.json
+  h_18676a549cd52a 1-748
+servers/exa-mcp-server.json
+  h_18676a549cd52a 1-110
+servers/excel.json
+  h_18676a549cd52a 1-508
+servers/exhibitview-legaltech-intelligence.json
+  h_18676a549cd52a 1-56
+servers/f1-mcp-server.json
+  h_18676a549cd52a 1-281
+servers/fantasy-pl.json
+  h_18676a549cd52a 1-53
+servers/fastn-ai-unified-api-mcp-server.json
+  h_18676a549cd52a 1-49
+servers/faxforagents.json
+  h_18676a549cd52a 1-61
+servers/feedmcp.json
+  h_18676a549cd52a 1-76
+servers/fetch-mcp.json
+  h_18676a549cd52a 1-139
+servers/fetch.json
+  h_18676a549cd52a 1-86
+servers/fetcher-mcp.json
+  h_18676a549cd52a 1-193
+servers/fewsats-mcp.json
+  h_18676a549cd52a 1-128
+servers/fibery-mcp-server.json
+  h_18676a549cd52a 1-196
+servers/figma.json
+  h_18676a549cd52a 1-114
+servers/filesystem.json
+  h_18676a549cd52a 1-276
+servers/financial-dataset.json
+  h_18676a549cd52a 1-62
+servers/fingertip.json
+  h_18676a549cd52a 1-31
+servers/firebase.json
+  h_18676a549cd52a 1-269
+servers/firecrawl.json
+  h_18676a549cd52a 1-679
+servers/fireproof-mcp.json
+  h_18676a549cd52a 1-43
+servers/flightradar24.json
+  h_18676a549cd52a 1-68
+servers/floo.json
+  h_18676a549cd52a 1-59
+servers/forevervm.json
+  h_18676a549cd52a 1-54
+servers/getyoutubetranscript.json
+  h_18676a549cd52a 1-52
+servers/ghidra-mcp.json
+  h_18676a549cd52a 1-91
+servers/ghost.json
+  h_18676a549cd52a 1-66
+servers/git-mcp.json
+  h_18676a549cd52a 1-150
+servers/git.json
+  h_18676a549cd52a 1-304
+servers/github-actions.json
+  h_18676a549cd52a 1-54
+servers/github.json
+  h_18676a549cd52a 1-1011
+servers/gitlab.json
+  h_18676a549cd52a 1-371
+servers/glean.json
+  h_18676a549cd52a 1-50
+servers/gmail-headless.json
+  h_18676a549cd52a 1-142
+servers/gmail.json
+  h_18676a549cd52a 1-225
+servers/goal-story.json
+  h_18676a549cd52a 1-451
+servers/godot.json
+  h_18676a549cd52a 1-348
+servers/goodnews.json
+  h_18676a549cd52a 1-57
+servers/google-calendar.json
+  h_18676a549cd52a 1-58
+servers/google-custom-search.json
+  h_18676a549cd52a 1-84
+servers/google-drive.json
+  h_18676a549cd52a 1-64
+servers/google-maps.json
+  h_18676a549cd52a 1-245
+servers/google-tasks.json
+  h_18676a549cd52a 1-161
+servers/gotohuman-mcp-server.json
+  h_18676a549cd52a 1-62
+servers/gpaw-computation.json
+  h_18676a549cd52a 1-54
+servers/graphlit-mcp-server.json
+  h_18676a549cd52a 1-1429
+servers/graphql-schema.json
+  h_18676a549cd52a 1-71
+servers/greptimedb-mcp-server.json
+  h_18676a549cd52a 1-92
+servers/greptimedb.json
+  h_18676a549cd52a 1-95
+servers/gyazo.json
+  h_18676a549cd52a 1-208
+servers/hdw-linkedin.json
+  h_18676a549cd52a 1-884
+servers/health-vietnam.json
+  h_18676a549cd52a 1-51
+servers/heroku.json
+  h_18676a549cd52a 1-1023
+servers/heurist-mesh-agent.json
+  h_18676a549cd52a 1-435
+servers/holaspirit.json
+  h_18676a549cd52a 1-325
+servers/home-assistant.json
+  h_18676a549cd52a 1-362
+servers/hubspot.json
+  h_18676a549cd52a 1-170
+servers/huggingface-spaces.json
+  h_18676a549cd52a 1-126
+servers/hustcc-mcp-mermaid.json
+  h_18676a549cd52a 1-96
+servers/hyperbrowser.json
+  h_18676a549cd52a 1-861
+servers/hyperliquid.json
+  h_18676a549cd52a 1-88
+servers/ida-mcp.json
+  h_18676a549cd52a 1-482
+servers/image-generation.json
+  h_18676a549cd52a 1-107
+servers/imagineart.json
+  h_18676a549cd52a 1-48
+servers/improvado.json
+  h_18676a549cd52a 1-44
+servers/inbox-zero.json
+  h_18676a549cd52a 1-51
+servers/influxdb.json
+  h_18676a549cd52a 1-146
+servers/inkeep.json
+  h_18676a549cd52a 1-79
+servers/inoyu.json
+  h_18676a549cd52a 1-161
+servers/integration-app.json
+  h_18676a549cd52a 1-50
+servers/intercom.json
+  h_18676a549cd52a 1-49
+servers/ios-simulator-mcp.json
+  h_18676a549cd52a 1-332
+servers/iterm-mcp.json
+  h_18676a549cd52a 1-82
+servers/jinni.json
+  h_18676a549cd52a 1-151
+servers/jotform-mcp-server.json
+  h_18676a549cd52a 1-35
+servers/json.json
+  h_18676a549cd52a 1-80
+servers/jupyter-mcp.json
+  h_18676a549cd52a 1-110
+servers/kagimcp.json
+  h_18676a549cd52a 1-131
+servers/keboola-mcp-server.json
+  h_18676a549cd52a 1-181
+servers/keycloak-mcp.json
+  h_18676a549cd52a 1-54
+servers/kibela.json
+  h_18676a549cd52a 1-112
+servers/kubectl-mcp.json
+  h_18676a549cd52a 1-126
+servers/kubernetes-and-openshift.json
+  h_18676a549cd52a 1-31
+servers/kubernetes.json
+  h_18676a549cd52a 1-877
+servers/kultranz.json
+  h_18676a549cd52a 1-78
+servers/langflow-doc-qa-server.json
+  h_18676a549cd52a 1-59
+servers/lara-mcp.json
+  h_18676a549cd52a 1-443
+servers/lightdash.json
+  h_18676a549cd52a 1-261
+servers/line-bot.json
+  h_18676a549cd52a 1-100
+servers/linear.json
+  h_18676a549cd52a 1-234
+servers/lingo-dev.json
+  h_18676a549cd52a 1-51
+servers/llamacloud.json
+  h_18676a549cd52a 1-89
+servers/llm-context.json
+  h_18676a549cd52a 1-194
+servers/local-mcp.json
+  h_18676a549cd52a 1-58
+servers/logfire-mcp.json
+  h_18676a549cd52a 1-142
+servers/m2m-ssh-gateway.json
+  h_18676a549cd52a 1-130
+servers/mac-messages-mcp.json
+  h_18676a549cd52a 1-133
+servers/magic-hour.json
+  h_18676a549cd52a 1-58
+servers/magic-mcp.json
+  h_18676a549cd52a 1-180
+servers/mailgun-mcp-server.json
+  h_18676a549cd52a 1-56
+servers/make-mcp-server.json
+  h_18676a549cd52a 1-69
+servers/makeplane-plane-mcp-server.json
+  h_18676a549cd52a 1-975
+servers/mariadb.json
+  h_18676a549cd52a 1-90
+servers/markdownify.json
+  h_18676a549cd52a 1-41
+servers/markitdown.json
+  h_18676a549cd52a 1-93
+servers/markovo.json
+  h_18676a549cd52a 1-107
+servers/materials-project.json
+  h_18676a549cd52a 1-250
+servers/mathematica-check.json
+  h_18676a549cd52a 1-110
+servers/mcp-aiven.json
+  h_18676a549cd52a 1-71
+servers/mcp-audiense-insights.json
+  h_18676a549cd52a 1-69
+servers/mcp-browser-use.json
+  h_18676a549cd52a 1-174
+servers/mcp-circleci.json
+  h_18676a549cd52a 1-200
+servers/mcp-clickhouse.json
+  h_18676a549cd52a 1-166
+servers/mcp-codex-keeper.json
+  h_18676a549cd52a 1-84
+servers/mcp-compass.json
+  h_18676a549cd52a 1-49
+servers/mcp-create.json
+  h_18676a549cd52a 1-43
+servers/mcp-discord.json
+  h_18676a549cd52a 1-117
+servers/mcp-gitee.json
+  h_18676a549cd52a 1-66
+servers/mcp-grafana.json
+  h_18676a549cd52a 1-87
+servers/mcp-gsuite.json
+  h_18676a549cd52a 1-100
+servers/mcp-installer.json
+  h_18676a549cd52a 1-114
+servers/mcp-jetbrains.json
+  h_18676a549cd52a 1-72
+servers/mcp-k8s-go.json
+  h_18676a549cd52a 1-102
+servers/mcp-local-rag.json
+  h_18676a549cd52a 1-62
+servers/mcp-neo4j-aura-api.json
+  h_18676a549cd52a 1-313
+servers/mcp-neo4j-cypher.json
+  h_18676a549cd52a 1-83
+servers/mcp-neo4j-memory.json
+  h_18676a549cd52a 1-84
+servers/mcp-notify.json
+  h_18676a549cd52a 1-216
+servers/mcp-obsidian.json
+  h_18676a549cd52a 1-354
+servers/mcp-oceanbase.json
+  h_18676a549cd52a 1-68
+servers/mcp-proxy.json
+  h_18676a549cd52a 1-31
+servers/mcp-redis.json
+  h_18676a549cd52a 1-161
+servers/mcp-run-python.json
+  h_18676a549cd52a 1-70
+servers/mcp-send-email.json
+  h_18676a549cd52a 1-108
+servers/mcp-server-adfin.json
+  h_18676a549cd52a 1-78
+servers/mcp-server-axiom.json
+  h_18676a549cd52a 1-80
+servers/mcp-server-box.json
+  h_18676a549cd52a 1-73
+servers/mcp-server-browserbase.json
+  h_18676a549cd52a 1-36
+servers/mcp-server-cloudflare.json
+  h_18676a549cd52a 1-56
+servers/mcp-server-esignatures.json
+  h_18676a549cd52a 1-1534
+servers/mcp-server-langfuse.json
+  h_18676a549cd52a 1-68
+servers/mcp-server-milvus.json
+  h_18676a549cd52a 1-70
+servers/mcp-server-motherduck.json
+  h_18676a549cd52a 1-73
+servers/mcp-server-neon.json
+  h_18676a549cd52a 1-86
+servers/mcp-server-qdrant.json
+  h_18676a549cd52a 1-137
+servers/mcp-server-raygun.json
+  h_18676a549cd52a 1-1028
+servers/mcp-server-singlestore.json
+  h_18676a549cd52a 1-400
+servers/mcp-server-starrocks.json
+  h_18676a549cd52a 1-107
+servers/mcp-server-weibo.json
+  h_18676a549cd52a 1-178
+servers/mcp-server-weread.json
+  h_18676a549cd52a 1-69
+servers/mcp-tinybird.json
+  h_18676a549cd52a 1-251
+servers/mcp-uuidv7-generator@pomazanbohdan.json
+  h_18676a549cd52a 1-70
+servers/mcp-zenml.json
+  h_18676a549cd52a 1-67
+servers/mcp.json
+  h_18676a549cd52a 1-268
+servers/meilisearch-mcp.json
+  h_18676a549cd52a 1-494
+servers/mem0-mcp.json
+  h_18676a549cd52a 1-44
+servers/memory-bank-mcp.json
+  h_18676a549cd52a 1-176
+servers/memory.json
+  h_18676a549cd52a 1-308
+servers/metoro-mcp-server.json
+  h_18676a549cd52a 1-55
+servers/mindmap.json
+  h_18676a549cd52a 1-81
+servers/minima.json
+  h_18676a549cd52a 1-91
+servers/minimax-mcp.json
+  h_18676a549cd52a 1-104
+servers/mint.json
+  h_18676a549cd52a 1-51
+servers/mobile-mcp.json
+  h_18676a549cd52a 1-349
+servers/monday-com.json
+  h_18676a549cd52a 1-484
+servers/mongodb-lens.json
+  h_18676a549cd52a 1-1377
+servers/mongodb.json
+  h_18676a549cd52a 1-320
+servers/mssql.json
+  h_18676a549cd52a 1-80
+servers/multicluster-mcp-sever.json
+  h_18676a549cd52a 1-86
+servers/mysql.json
+  h_18676a549cd52a 1-82
+servers/n8n.json
+  h_18676a549cd52a 1-110
+servers/nasa.json
+  h_18676a549cd52a 1-692
+servers/naver.json
+  h_18676a549cd52a 1-389
+servers/needle-mcp.json
+  h_18676a549cd52a 1-190
+servers/nemad.json
+  h_18676a549cd52a 1-75
+servers/neo4j.json
+  h_18676a549cd52a 1-150
+servers/neovim.json
+  h_18676a549cd52a 1-221
+servers/netket.json
+  h_18676a549cd52a 1-56
+servers/nitansde-nitan-mcp.json
+  h_18676a549cd52a 1-59
+servers/notfair.json
+  h_18676a549cd52a 1-57
+servers/notion-mcp.json
+  h_18676a549cd52a 1-1037
+servers/notion.json
+  h_18676a549cd52a 1-40
+servers/ns-travel-information.json
+  h_18676a549cd52a 1-334
+servers/ntfy-mcp.json
+  h_18676a549cd52a 1-48
+servers/nx-mcp.json
+  h_18676a549cd52a 1-149
+servers/obsidian-markdown-notes.json
+  h_18676a549cd52a 1-72
+servers/obsidian-mcp.json
+  h_18676a549cd52a 1-445
+servers/oceanbase.json
+  h_18676a549cd52a 1-85
+servers/octagon-mcp-server.json
+  h_18676a549cd52a 1-257
+servers/okta.json
+  h_18676a549cd52a 1-84
+servers/onchain-mcp.json
+  h_18676a549cd52a 1-406
+servers/open-strategy-partners-marketing-tools.json
+  h_18676a549cd52a 1-122
+servers/openagentforum.json
+  h_18676a549cd52a 1-150
+servers/openai-websearch-mcp.json
+  h_18676a549cd52a 1-746
+servers/openapi-anyapi.json
+  h_18676a549cd52a 1-149
+servers/openapi-schema.json
+  h_18676a549cd52a 1-230
+servers/openapi.json
+  h_18676a549cd52a 1-43
+servers/opencti.json
+  h_18676a549cd52a 1-281
+servers/opendota.json
+  h_18676a549cd52a 1-34
+servers/openrpc.json
+  h_18676a549cd52a 1-74
+servers/opik-mcp.json
+  h_18676a549cd52a 1-67
+servers/opik.json
+  h_18676a549cd52a 1-63
+servers/optimade-mcp-server.json
+  h_18676a549cd52a 1-94
+servers/oxylabs-mcp.json
+  h_18676a549cd52a 1-176
+servers/pandoc.json
+  h_18676a549cd52a 1-130
+servers/perplexity.json
+  h_18676a549cd52a 1-106
+servers/phoenix-mcp.json
+  h_18676a549cd52a 1-430
+servers/pif.json
+  h_18676a549cd52a 1-56
+servers/pinecone.json
+  h_18676a549cd52a 1-149
+servers/placid-app.json
+  h_18676a549cd52a 1-209
+servers/playwright-mcp.json
+  h_18676a549cd52a 1-643
+servers/playwright.json
+  h_18676a549cd52a 1-434
+servers/postgresql.json
+  h_18676a549cd52a 1-60
+servers/postman.json
+  h_18676a549cd52a 1-62
+servers/prisma.json
+  h_18676a549cd52a 1-211
+servers/productboard.json
+  h_18676a549cd52a 1-257
+servers/prometheus.json
+  h_18676a549cd52a 1-165
+servers/publora.json
+  h_18676a549cd52a 1-358
+servers/puppeteer.json
+  h_18676a549cd52a 1-185
+servers/pushover.json
+  h_18676a549cd52a 1-87
+servers/python-code-execution.json
+  h_18676a549cd52a 1-66
+servers/qgis.json
+  h_18676a549cd52a 1-38
+servers/qiniu-mcp.json
+  h_18676a549cd52a 1-90
+servers/questionpunk.json
+  h_18676a549cd52a 1-51
+servers/quickchart.json
+  h_18676a549cd52a 1-145
+servers/qwen-max.json
+  h_18676a549cd52a 1-137
+servers/rabbitmq.json
+  h_18676a549cd52a 1-265
+servers/rag-web-browser.json
+  h_18676a549cd52a 1-111
+servers/ragmap.json
+  h_18676a549cd52a 1-68
+servers/ramp-mcp.json
+  h_18676a549cd52a 1-74
+servers/reaper.json
+  h_18676a549cd52a 1-53
+servers/redis.json
+  h_18676a549cd52a 1-45
+servers/rednote-mcp.json
+  h_18676a549cd52a 1-142
+servers/rember-mcp.json
+  h_18676a549cd52a 1-57
+servers/rememberizer-ai.json
+  h_18676a549cd52a 1-157
+servers/replicate.json
+  h_18676a549cd52a 1-254
+servers/repomix.json
+  h_18676a549cd52a 1-232
+servers/revenuescout.json
+  h_18676a549cd52a 1-45
+servers/rijksmuseum.json
+  h_18676a549cd52a 1-317
+servers/riza-mcp.json
+  h_18676a549cd52a 1-188
+servers/rquest.json
+  h_18676a549cd52a 1-604
+servers/salesforce-mcp.json
+  h_18676a549cd52a 1-299
+servers/sandbox-mcp.json
+  h_18676a549cd52a 1-391
+servers/schedurly.json
+  h_18676a549cd52a 1-105
+servers/scholarly.json
+  h_18676a549cd52a 1-79
+servers/scrapling-fetch.json
+  h_18676a549cd52a 1-128
+servers/screenshotone.json
+  h_18676a549cd52a 1-51
+servers/search1api-mcp.json
+  h_18676a549cd52a 1-285
+servers/searxng.json
+  h_18676a549cd52a 1-67
+servers/seedtopic.json
+  h_18676a549cd52a 1-706
+servers/sendsets.json
+  h_18676a549cd52a 1-50
+servers/sentry.json
+  h_18676a549cd52a 1-90
+servers/seo-aeo-geo.json
+  h_18676a549cd52a 1-50
+servers/sequential-thinking.json
+  h_18676a549cd52a 1-107
+servers/serena.json
+  h_18676a549cd52a 1-95
+servers/servicenow.json
+  h_18676a549cd52a 2-46,48,50-70,72-217,219-220,223-411,413-416,418-419,421-422,425-440,442-447,450-461,463-464,466-467,470-509,511-512,515-598,600-601,604-655,657-667,669-670,673-685,687-691,693-696,698-703,706-759,762-772,775-786,788-799,801-812,814-832,834-847,849-850,853-943,945-949,951-954,956-958,960-961,964-984,986-1000,1002-1003,1006-1023,1025-1026,1028-1030,1032-1046,1048-1049,1052-1061,1063-1066,1068-1078,1080-1090,1092-1093,1095-1097,1099-1145,1148-1161,1163-1164,1167-1177,1179-1182,1184-1316,1319-1338,1341-1400,1402-1403,1406-1422,1424-1435,1437-1448,1450-1461,1463-1474,1476-1487,1489-1490,1492-1547,1550-1559,1562-1563,1565-1566,1569-1580,1582-1593,1595-1597,1600-1611,1613-1616,1618-1619,1622-1624,1626-1689,1692-1698,1700-1702,1704-1706,1708-1709,1712-1728,1730-1741,1743-1744,1746-1754,1756-1767,1769-1770,1772-1780,1782-1783,1785-1788,1790-1793,1795-1796,1798-1806,1808-1819,1821-1822,1824-1827,1829-1840,1842-1853,1856-1869,1871-1872,1875-1977,1979-1980,1982-1985,1988-1989,1991-1994,1996-1998,2000-2001,2004-2016,2018-2027,2031,2033-2034,2037-2106,2108-2113,2115-2118,2122,2124-2125,2128-2171,2174-2184,2187-2189,2192-2203,2205-2206,2208-2211,2214-2224,2226-2230,2233-2243,2246-2257,2259-2261,2263,2265-2304,2306-2317,2319-2330,2332-2343,2345-2357,2359-2360,2362-2365,2367-2385,2388-2400,2402-2431,2434-2445,2447-2459,2461-2465,2467-2470,2472-2490,2492-2504,2507-2523,2526-2536,2539-2540,2544-2553,2556-2558,2561-2563,2565-2576,2578-2591,2593-2597,2600-2602,2606,2608-2609,2612-2689,2692-2696,2699-2702,2704-2705,2707-2708,2711-2723,2725-2730,2732-2735,2737-2738,2740-2741,2744-2756,2758-2762,2764-2771,2773-2774,2777-2826,2828-2843,2845-2846,2849-2916,2918-2919,2922-2946,2948-2952,2955-2965,2967-2971,2973-2974,2977-3008,3010-3011,3013-3019,3021,3024-3032,3034,3037-3045,3047,3050-3060,3063,3065-3073,3075-3076,3078-3085,3087-3089,3091-3094,3097-3123,3127-3160,3162,3165-3178,3180,3183,3185-3188,3191-3221,3223-3225,3227,3230-3238,3240,3243-3251,3253,3256-3266,3269,3271-3274,3277-3281,3284-3286,3290-3327,3330-3332,3336-3367,3369-3373,3376-3378,3382,3384-3385,3388-3410,3412-3423,3426-3430,3433-3456,3458-3469,3471-3482,3484-3491,3493-3521,3523-3563,3565-3576,3578-3603,3605-3641,3643-3654,3656-3667,3669-3680,3682-3693,3695-3706,3708-3715,3717-3748,3750-3785,3787-3798,3800-3806,3808-3811,3813-3846,3848-3903,3905-3912,3914-3915,3917-3920,3922-3979,3981-3986,3988-3991,3994-3995,3997-3998,4001-4070,4072-4075,4077-4081,4084-4176,4178-4179,4182-4227,4229-4232,4234-4238,4241-4312,4314-4327,4330-4348,4350-4353,4355-4434,4436-4437,4439-4599,4601-4608,4610-4613,4616-4617,4619-4620,4623-4639,4641-4652,4654-4665,4667-4678,4680-4691,4693-4704,4706-4717,4719-4733,4735-4746,4748-4759,4761-4772,4774-4785,4787-4798,4800-4839,4841-4852,4854-4865,4867-4915,4917-4928,4930-4931,4933-4936,4938-4950,4952-4953,4955-5001,5003-5010,5012-5023,5025-5036,5038-5048,5052,5054-5065,5067-5111,5113-5124,5126-5137,5139-5150,5152-5163,5165-5176,5178-5179,5181-5184,5186-5198,5200-5230,5232-5239,5241-5272,5274-5281,5283-5288,5290-5361,5363-5369,5371-5376,5378-5379
+servers/shopify-dev.json
+  h_18676a549cd52a 1-143
+servers/siri-shortcuts.json
+  h_18676a549cd52a 1-89
+servers/slack.json
+  h_18676a549cd52a 1-244
+servers/snowflake.json
+  h_18676a549cd52a 1-116
+servers/spotify.json
+  h_18676a549cd52a 1-209
+servers/sqlite.json
+  h_18676a549cd52a 1-149
+servers/ssh-exec.json
+  h_18676a549cd52a 1-144
+servers/starwind-ui.json
+  h_18676a549cd52a 1-33
+servers/stripe.json
+  h_18676a549cd52a 1-364
+servers/supabase-mcp.json
+  h_18676a549cd52a 1-128
+servers/taskade.json
+  h_18676a549cd52a 1-65
+servers/tavily-mcp.json
+  h_18676a549cd52a 1-172
+servers/tavily-search.json
+  h_18676a549cd52a 1-73
+servers/terminal-control.json
+  h_18676a549cd52a 1-156
+servers/testmu-embody.json
+  h_18676a549cd52a 1-47
+servers/thirdweb.json
+  h_18676a549cd52a 1-1344
+servers/ticketmaster.json
+  h_18676a549cd52a 1-123
+servers/time.json
+  h_18676a549cd52a 1-121
+servers/timer.json
+  h_18676a549cd52a 1-74
+servers/tinydb.json
+  h_18676a549cd52a 1-93
+servers/tmdb.json
+  h_18676a549cd52a 1-118
+servers/todoist.json
+  h_18676a549cd52a 1-207
+servers/transcriptfetch.json
+  h_18676a549cd52a 1-53
+servers/travel-planner.json
+  h_18676a549cd52a 1-213
+servers/twitter-mcp.json
+  h_18676a549cd52a 1-121
+servers/txyz-search.json
+  h_18676a549cd52a 1-79
+servers/typesense.json
+  h_18676a549cd52a 1-137
+servers/unifai-mcp-server.json
+  h_18676a549cd52a 1-105
+servers/unity-catalog.json
+  h_18676a549cd52a 1-72
+servers/unity-integration-advanced.json
+  h_18676a549cd52a 1-526
+servers/unity3d-game-engine.json
+  h_18676a549cd52a 1-158
+servers/uns-mcp.json
+  h_18676a549cd52a 1-2007
+servers/vectorize-mcp-server.json
+  h_18676a549cd52a 1-141
+servers/vega-lite.json
+  h_18676a549cd52a 1-93
+servers/verodat-mcp-server.json
+  h_18676a549cd52a 1-61
+servers/veyrax-mcp.json
+  h_18676a549cd52a 1-48
+servers/video-editor.json
+  h_18676a549cd52a 1-408
+servers/videogen.json
+  h_18676a549cd52a 1-64
+servers/virtual-location-google-street-view-etc.json
+  h_18676a549cd52a 1-432
+servers/volcengine-tos.json
+  h_18676a549cd52a 1-50
+servers/vscode-mcp.json
+  h_18676a549cd52a 1-303
+servers/wcgw.json
+  h_18676a549cd52a 1-134
+servers/web-fetch.json
+  h_18676a549cd52a 1-102
+servers/webflow.json
+  h_18676a549cd52a 1-53
+servers/whale-tracker-mcp.json
+  h_18676a549cd52a 1-60
+servers/whois-mcp.json
+  h_18676a549cd52a 1-112
+servers/windows-cli.json
+  h_18676a549cd52a 1-249
+servers/workers-mcp.json
+  h_18676a549cd52a 1-77
+servers/world-bank-data-api.json
+  h_18676a549cd52a 1-75
+servers/wxflows.json
+  h_18676a549cd52a 1-63
+servers/x-twitter.json
+  h_18676a549cd52a 1-165
+servers/xcodebuild.json
+  h_18676a549cd52a 1-85
+servers/xero-mcp-server.json
+  h_18676a549cd52a 1-456
+servers/xero-mcp-server@john-zhang-dev.json
+  h_18676a549cd52a 1-220
+servers/xiyan-mcp-server.json
+  h_18676a549cd52a 1-61
+servers/xmind.json
+  h_18676a549cd52a 1-203
+servers/youtube.json
+  h_18676a549cd52a 1-43
+src/services/marketService.ts
+  h_18676a549cd52a 2,12-28,32-42
+tests/docker/replicas/Dockerfile
+  h_18676a549cd52a 10,12
+tests/frontend/marketInstallation.test.ts
+  h_18676a549cd52a 1-2,6-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1c0861b98d5f1298c6625426a51e1a70a43363a9",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

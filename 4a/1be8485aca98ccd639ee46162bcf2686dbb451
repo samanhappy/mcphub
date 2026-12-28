@@ -1,0 +1,20 @@
+docs/agents/security-advisories.md
+  s_dce779cf5b22af::t_e3a4e011bdc2a2 86-90
+  s_dce779cf5b22af::t_4bfda4c45cdd52 70-85,91-99,105-109,111-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4a1be8485aca98ccd639ee46162bcf2686dbb451",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": null
+    }
+  }
+}

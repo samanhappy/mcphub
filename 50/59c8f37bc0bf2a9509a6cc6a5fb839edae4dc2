@@ -1,0 +1,56 @@
+locales/ar.json
+  s_4e3db66c002782::t_61df4849de9754 1169
+src/services/mcpEventsService.ts
+  s_4e3db66c002782::t_7c61a7886380ba 1-2,57,144,286,314-317,329,400-401,404,406-409,413,442-447,450,459-460,462,543,675,707,722,749-750,765,778,785-787,789,815,849,876,890-892,894-897,899,923,966,979
+  s_4e3db66c002782::t_1cff09477fcb4c 402-403
+  s_4e3db66c002782::t_23d95257705b79 405
+  s_4e3db66c002782::t_68a323b5d60d2f 448-449
+  s_4e3db66c002782::t_a1241aaed2c9b2 788
+  s_4e3db66c002782::t_b565905df65ae3 893
+  s_4e3db66c002782::t_64e6c2e93086a4 898
+src/types/mcpEvents.ts
+  s_4e3db66c002782::t_7c61a7886380ba 3
+locales/fr.json
+  s_4e3db66c002782::t_61df4849de9754 1151
+locales/ru.json
+  s_4e3db66c002782::t_61df4849de9754 726
+locales/uk.json
+  s_4e3db66c002782::t_61df4849de9754 1601
+docs/features/group-management.mdx
+  s_4e3db66c002782::t_61df4849de9754 675-682
+locales/pt-BR.json
+  s_4e3db66c002782::t_61df4849de9754 1573
+locales/vi.json
+  s_4e3db66c002782::t_61df4849de9754 1144
+locales/tr.json
+  s_4e3db66c002782::t_61df4849de9754 1145
+frontend/src/components/settings/McpEventsSection.tsx
+  s_4e3db66c002782::t_61df4849de9754 135-140
+locales/es.json
+  s_4e3db66c002782::t_61df4849de9754 1150
+locales/en.json
+  s_4e3db66c002782::t_61df4849de9754 1147
+tests/integration/events-direct-delivery-prototype.test.ts
+  s_4e3db66c002782::t_1d2ae082950f4d 370-371,373,663
+  s_4e3db66c002782::t_df3be1d9b79a3c 624,651,653,656-660,662,664,666-670,674-675,687-689,691-693,695-696,698,700-701,703-707,709-714,719,721-726,728,730-731,736,738-739,741
+  s_4e3db66c002782::t_2145a8652bf50c 678-682,686
+  s_4e3db66c002782::t_1a5f271f24c4dc 320,372,383-384,625,650,652,654-655,661,665,671-673,676-677,683-685,690,694,697,699,702,708,715-718,720,727,729,732-735,737,740,742
+locales/zh.json
+  s_4e3db66c002782::t_61df4849de9754 1146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5059c8f37bc0bf2a9509a6cc6a5fb839edae4dc2",
+  "prompts": {},
+  "sessions": {
+    "s_4e3db66c002782": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2682b-78ba-7bd3-a8bc-543c48d30c27",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

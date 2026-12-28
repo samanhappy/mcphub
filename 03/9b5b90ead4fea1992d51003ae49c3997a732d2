@@ -1,0 +1,25 @@
+src/controllers/gitMarketplaceController.ts
+  s_38423c0315d399::t_7c000e96e8bd0c 29-30,35-42
+src/services/plugins/gitTarget.ts
+  s_38423c0315d399::t_7ab222cf5bda97 4,15,60,69,87,102
+tests/integration/claude-marketplace.test.ts
+  s_38423c0315d399::t_ada5fab043d4f0 26,256
+tests/integration/git-marketplace.test.ts
+  s_38423c0315d399::t_d6bee3942100a1 1-2,34-37,121-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "039b5b90ead4fea1992d51003ae49c3997a732d2",
+  "prompts": {},
+  "sessions": {
+    "s_38423c0315d399": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28cb0-d0dc-7440-991b-e1b3aa3240aa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

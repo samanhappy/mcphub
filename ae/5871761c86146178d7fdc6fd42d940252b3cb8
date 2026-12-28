@@ -1,0 +1,73 @@
+src/services/claudeMarketplace.ts
+  s_38423c0315d399::t_8bde5e9f0d89c2 13-105
+  s_38423c0315d399::t_babc9c2e18982d 1-12,106-131
+docs/zh/features/skills.mdx
+  s_38423c0315d399::t_2db618646c39da 80-99
+docs/features/skills.mdx
+  s_38423c0315d399::t_2db618646c39da 80-113
+scripts/verify-plugin-marketplace.mjs
+  s_38423c0315d399::t_757445a7f68d73 1-11,14-23,25-47,49-72,87-99,101-104,111,115-121,123-129
+  s_38423c0315d399::t_0fc79d5f8e07db 73-86,112-114
+  s_38423c0315d399::t_42bea4e41b597c 12-13,48,100,105-106,122
+  s_38423c0315d399::t_0de38820db9d5e 24,107-110
+tests/integration/claude-marketplace.test.ts
+  s_38423c0315d399::t_e69db795a63ff4 160-161,206
+  s_38423c0315d399::t_8bde5e9f0d89c2 1-12,14-18,20-27,29-42,44-46,48-67,69-71,73-75,77-87,89,91-124,126-133,136-139,141-144,146-151,155-159,162,164-173,179,183-184,187,189,192,196-197,203,207,210,220
+  s_38423c0315d399::t_c34d1d4b9a8065 13,19,28,43,47,68,72,76,88,90,125,134-135,140,145,152-154,163,174-178,180-182,185-186,188,190-191,193-195,198-202,204-205,208-209,211-219
+docs/vi/features/skills.mdx
+  s_38423c0315d399::t_2db618646c39da 61-76
+tests/integration/bearer-exclude-scope.test.ts
+  s_38423c0315d399::t_cf1d77a085c17d 3,53,60,140,425-457
+  s_38423c0315d399::t_e4ee70e83999b3 458-461
+src/routes/index.ts
+  s_38423c0315d399::t_8bde5e9f0d89c2 2,316
+  s_38423c0315d399::t_e7e9729d18b7ce 1,317
+frontend/src/components/GroupCard.tsx
+  s_38423c0315d399::t_136a8dc10b2e8a 360-362
+frontend/src/components/ui/CopyClientConfigDialog.tsx
+  s_38423c0315d399::t_f2af8077d814f4 173-181
+frontend/src/utils/mcpClientSnippets.ts
+  s_38423c0315d399::t_9c7ab7f206accd 109,123,530-549
+locales/ar.json
+  s_38423c0315d399::t_945e7cf899536e 675
+locales/en.json
+  s_38423c0315d399::t_486e04fb962573 665
+locales/es.json
+  s_38423c0315d399::t_f8eadb40a19a43 665
+locales/fr.json
+  s_38423c0315d399::t_6bb68bc4426e76 666
+locales/pt-BR.json
+  s_38423c0315d399::t_1c167676e367af 652
+locales/ru.json
+  s_38423c0315d399::t_8f47a7f7c89090 1566
+locales/tr.json
+  s_38423c0315d399::t_5c5fba5abda76a 666
+locales/uk.json
+  s_38423c0315d399::t_2d80373a55ea48 665
+locales/vi.json
+  s_38423c0315d399::t_eca161613e98b4 665
+locales/zh.json
+  s_38423c0315d399::t_2ea09bed744d4c 667
+src/controllers/claudeMarketplaceController.ts
+  s_38423c0315d399::t_7f6ef99b470649 1-59
+src/services/hostedSkillCatalog.ts
+  s_38423c0315d399::t_8871b48bb613d8 693-699
+tests/frontend/mcpClientSnippets.test.ts
+  s_38423c0315d399::t_9d8a1ce1089b0e 776-792
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae5871761c86146178d7fdc6fd42d940252b3cb8",
+  "prompts": {},
+  "sessions": {
+    "s_38423c0315d399": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28cb0-d0dc-7440-991b-e1b3aa3240aa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

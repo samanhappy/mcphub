@@ -1,0 +1,27 @@
+docs/vi/development/contributing.mdx
+  s_dce779cf5b22af::t_ba26b9fe751433 135-136
+docs/agents/architecture.md
+  s_dce779cf5b22af::t_ba26b9fe751433 33-50
+docs/zh/development/contributing.mdx
+  s_dce779cf5b22af::t_ba26b9fe751433 74-75
+docs/development/contributing.mdx
+  s_dce779cf5b22af::t_ba26b9fe751433 135-136
+src/db/entities/SystemConfig.ts
+  s_dce779cf5b22af::t_ba26b9fe751433 9-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b1441a1c95069ed6e5b647e2987342bd4361c0f9",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

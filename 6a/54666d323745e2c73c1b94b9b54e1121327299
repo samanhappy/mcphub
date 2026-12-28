@@ -1,0 +1,32 @@
+src/dao/OAuthTokenDao.ts
+  h_18676a549cd52a 1,5,15-37,82-101,137,205-244,286-294,296-304,306,309,311-373,467
+src/dao/OAuthTokenDaoDbImpl.ts
+  h_18676a549cd52a 2-5,61-62,111-126,156-157,172-173
+src/db/entities/OAuthToken.ts
+  h_18676a549cd52a 63-69
+src/db/repositories/OAuthTokenRepository.ts
+  h_18676a549cd52a 7-13,245-324,394,399
+src/models/OAuth.ts
+  h_18676a549cd52a 25-63,208-209,212-217,222,225,231-244,246-248,250-254,257-259,261-275,277,283-291,299-301,304-305,307-328,330-338,340-355,377,384,393-394,399-400,411-418,427-539,577-584
+src/services/oauthServerService.ts
+  h_18676a549cd52a 18-22,235,275-281,290,296-300,356-359,364-373,379-385,409,415,419-420,422-427
+src/types/index.ts
+  h_18676a549cd52a 499-501,518-519
+src/utils/migration.ts
+  h_18676a549cd52a 509-510
+tests/dao/oauthTokenReplayDao.test.ts
+  h_18676a549cd52a 1-82
+tests/integration/oauth-replay-revocation.test.ts
+  h_18676a549cd52a 1-288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6a54666d323745e2c73c1b94b9b54e1121327299",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

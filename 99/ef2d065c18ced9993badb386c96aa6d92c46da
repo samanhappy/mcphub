@@ -1,0 +1,18 @@
+docs/docs.json
+  h_18676a549cd52a 13,15-17,19-72,76-107,113-114,116-169,173-204,210-211,213-266,270-301
+scripts/validate-docs.js
+  h_18676a549cd52a 44-59,63
+tests/scripts/validate-docs.test.ts
+  h_18676a549cd52a 21-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "99ef2d065c18ced9993badb386c96aa6d92c46da",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+src/services/mcpService.ts
+  h_18676a549cd52a 4545-4555,5705-5709,5756,5766,5796-5810,5813-5814,6109,6533
+tests/services/mcpService-modern-refresh.test.ts
+  h_18676a549cd52a 13,108,158,470-539
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "918fe586dee6f46d7be9b1fa97b5922dabbcdd3a",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

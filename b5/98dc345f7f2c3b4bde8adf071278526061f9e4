@@ -1,0 +1,28 @@
+src/db/entities/SystemConfig.ts
+  s_dce779cf5b22af::t_455a9c707ad6f1 9-19
+tests/db/rolling-schema.test.ts
+  s_dce779cf5b22af::t_059679856ed8c9 43-49
+  s_dce779cf5b22af::t_ebedd4a7c3ee7f 1-42,50-53
+docs/vi/configuration/replicas.mdx
+  s_dce779cf5b22af::t_a7bd67c2b26eaf 20-21
+docs/configuration/replicas.mdx
+  s_dce779cf5b22af::t_a7bd67c2b26eaf 20-21
+docs/zh/configuration/replicas.mdx
+  s_dce779cf5b22af::t_a7bd67c2b26eaf 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b598dc345f7f2c3b4bde8adf071278526061f9e4",
+  "prompts": {},
+  "sessions": {
+    "s_dce779cf5b22af": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29221-f758-7ee0-ad8d-a10c84fba6ba",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

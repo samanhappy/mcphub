@@ -1,0 +1,24 @@
+src/controllers/authController.ts
+  h_18676a549cd52a 26,319-320
+src/services/userAccessEvents.ts
+  h_18676a549cd52a 3-6
+src/controllers/logController.ts
+  h_18676a549cd52a 3-6,8-11,15-93,96-166,211-214,217,221-246,248-255,259,268-272
+  h_18676a549cd52a 12,94-95,197,247,257-258,260-265
+tests/integration/logs-stream-revocation.test.ts
+  h_18676a549cd52a 1-450,459-463,467-470,472,481-487,489-493
+  h_18676a549cd52a 451-458,464-466,471,473-480,488
+src/services/userService.ts
+  h_18676a549cd52a 225-228,230-234,249-253,357
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d7c3b5643ff5646fc5985ba319e9b8801e385ca",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
