@@ -248,6 +248,7 @@ export interface BetterAuthConfig {
   trustedOrigins?: string[]; // Explicitly trusted origins for social/OIDC login requests
   disableAutoCreate?: boolean; // When true, SSO login will not auto-create new users
   disablePasswordLogin?: boolean; // When true and an SSO provider is enabled, username/password login is refused
+  allowedEmailDomains?: string[]; // When non-empty, SSO sign-in requires a verified email in one of these domains
   providers?: {
     google?: BetterAuthProviderToggle;
     github?: BetterAuthProviderToggle;

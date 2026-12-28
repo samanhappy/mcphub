@@ -1,0 +1,77 @@
+/**
+ * Email-domain allowlist for Better Auth single sign-on. Kept free of Better
+ * Auth imports so config resolution, request mapping and the settings API can
+ * share one definition of "allowed".
+ */
+
+export const EMAIL_DOMAIN_NOT_ALLOWED_CODE = 'email_domain_not_allowed';
+
+export interface EmailDomainList {
+  domains: string[];
+  invalid: string[];
+}
+
+export interface SsoEmailIdentity {
+  email?: string | null;
+  emailVerified?: boolean | null;
+}
+
+const normalizeDomain = (value: string): string => value.trim().toLowerCase().replace(/^@/, '');
+
+const isValidDomain = (domain: string): boolean =>
+  domain.includes('.') && !domain.includes('@') && !/\s/.test(domain);
+
+/**
+ * Parses a list of bare domains (`example.com`) from an array or a
+ * comma-separated string. Entries are lowercased, trimmed and stripped of one
+ * leading `@`; anything that still is not a bare domain is returned in
+ * `invalid` so callers can reject it instead of silently widening access.
+ */
+export const parseEmailDomainList = (value: unknown): EmailDomainList => {
+  const entries: unknown[] = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : [];
+  const domains: string[] = [];
+  const invalid: string[] = [];
+
+  for (const entry of entries) {
+    if (typeof entry !== 'string') {
+      invalid.push(String(entry));
+      continue;
+    }
+    const domain = normalizeDomain(entry);
+    if (!domain) continue;
+    if (!isValidDomain(domain)) {
+      invalid.push(entry.trim());
+      continue;
+    }
+    if (!domains.includes(domain)) domains.push(domain);
+  }
+
+  return { domains, invalid };
+};
+
+export const getEmailDomain = (email: unknown): string | null => {
+  if (typeof email !== 'string') return null;
+  const at = email.lastIndexOf('@');
+  if (at < 0) return null;
+  const domain = email.slice(at + 1).trim().toLowerCase();
+  return domain || null;
+};
+
+/**
+ * True when the list is empty (feature off) or the identity has a
+ * provider-verified email whose domain is listed exactly; subdomains are not
+ * implied.
+ */
+export const isSsoEmailAllowed = (
+  identity: SsoEmailIdentity | null | undefined,
+  allowedDomains: readonly string[] | undefined,
+): boolean => {
+  if (!allowedDomains || allowedDomains.length === 0) return true;
+  if (identity?.emailVerified !== true) return false;
+  const domain = getEmailDomain(identity.email);
+  return domain !== null && allowedDomains.includes(domain);
+};

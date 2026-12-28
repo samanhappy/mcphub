@@ -10,6 +10,7 @@ import {
   resolveStringSetting,
 } from '../utils/settingResolvers.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from '../utils/systemConfigCache.js';
+import { parseEmailDomainList } from './ssoEmailDomain.js';
 
 const DEFAULT_BETTER_AUTH_BASE_PATH = '/api/auth/better';
 const DEFAULT_OIDC_SCOPES = ['openid', 'profile', 'email'];
@@ -46,6 +47,11 @@ export interface BetterAuthRuntimeConfig {
    * deployment without any way to log in.
    */
   disablePasswordLogin: boolean;
+  /**
+   * Bare email domains SSO sign-in is limited to; empty means any domain.
+   * Local username/password accounts are never checked against it.
+   */
+  allowedEmailDomains: string[];
   providers: {
     google: {
       enabled: boolean;
@@ -226,12 +232,21 @@ export const resolveBetterAuthRuntimeConfig = (
       false,
     );
 
+  const allowedEmailDomains = parseEmailDomainList(
+    resolveStringArraySetting(
+      process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS,
+      betterAuthSettings.allowedEmailDomains,
+      [],
+    ),
+  ).domains;
+
   return {
     enabled: anyProviderEnabled,
     basePath,
     trustedOrigins,
     disableAutoCreate,
     disablePasswordLogin,
+    allowedEmailDomains,
     providers: {
       google: {
         enabled: googleEnabled,
