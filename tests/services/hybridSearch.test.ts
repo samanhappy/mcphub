@@ -377,7 +377,7 @@ describe('scoreLexicalDocuments', () => {
     expect(res1000.hits[0].exactVisibleNameMatch).toBe(true);
   });
 
-  it('prevents 2-char CJK tool names from triggering substring exactVisibleNameMatch while keeping exact match', () => {
+  it('only triggers exactVisibleNameMatch on full visible name equality, never on substrings', () => {
     const docs: HybridLexicalDocument[] = [
       makeDoc({
         id: 'bi:profile_short',
@@ -402,7 +402,7 @@ describe('scoreLexicalDocuments', () => {
 
     const threeCharSubRes = scoreLexicalDocuments('帮我查询单店卡余额', docs);
     const threeCharHit = threeCharSubRes.hits.find((h) => h.id === 'bi:card_three');
-    expect(threeCharHit?.exactVisibleNameMatch).toBe(true);
+    expect(threeCharHit?.exactVisibleNameMatch).toBe(false);
   });
 
   it('gracefully truncates per-doc maxTokensPerDoc, skips on >256 query tokens, and tolerates missing array fields', () => {
@@ -1224,10 +1224,17 @@ describe('fuseHybridCandidates', () => {
     expect(duplicates.hits.map((h) => h.exactVisibleNameMatch)).toEqual([false, false, false]);
 
     const subOnlyLex = scoreLexicalDocuments('帮我看下 srv-orders', docs);
-    expect(subOnlyLex.hits.find((h) => h.id === 'srv-orders')?.exactVisibleNameMatch).toBe(true);
+    expect(subOnlyLex.hits.find((h) => h.id === 'srv-orders')?.exactVisibleNameMatch).toBe(false);
     expect(subOnlyLex.hits.find((h) => h.id === 'srv-orders.list')?.exactVisibleNameMatch).toBe(
       false,
     );
+
+    const shortPrefixDocs = [
+      makeDoc({ id: 'orders', visibleToolName: 'orders', description: 'orders helper' }),
+      makeDoc({ id: 'delete_orders', visibleToolName: 'delete_orders', description: 'orders delete action' }),
+    ];
+    const dotQuery = scoreLexicalDocuments('orders.delete', shortPrefixDocs);
+    expect(dotQuery.hits.every((h) => h.exactVisibleNameMatch === false)).toBe(true);
   });
 
   it('breaks equal BM25 score ties by vector order in rerank', () => {

@@ -60,7 +60,6 @@ const PURE_HAN_MULTI_CHAR_RE = /^\p{Script=Han}{2,}$/u;
 const LATIN_OR_DIGIT_OR_MARK_RE = /^[\p{Script=Latin}\p{Nd}\p{M}]$/u;
 const LETTER_OR_NUMBER_RE = /[\p{L}\p{N}]/u;
 const ASCII_ALNUM_RE = /^[A-Za-z0-9]$/;
-const IDENTIFIER_BOUNDARY_CHAR_RE = /^[a-z0-9_-]$/;
 const PURE_DIGITS_RE = /^[0-9]+$/;
 
 function hasNonAscii(text: string): boolean {
@@ -302,45 +301,6 @@ function containsPhraseWithAsciiBoundary(haystackLower: string, needleLower: str
         ? haystackLower[idx + needleLower.length]
         : undefined;
     if ((!checkStart || !isAsciiAlnum(before)) && (!checkEnd || !isAsciiAlnum(after))) {
-      return true;
-    }
-    pos = idx + 1;
-  }
-  return false;
-}
-
-function containsIdentifierBounded(haystackLower: string, needleLower: string): boolean {
-  if (!needleLower || haystackLower.length < needleLower.length) {
-    return false;
-  }
-  const hasAsciiAlnum = /[a-z0-9]/.test(needleLower);
-  if (!hasAsciiAlnum) {
-    const chars = Array.from(needleLower);
-    const hanCount = chars.filter((ch) => HAN_CHAR_RE.test(ch)).length;
-    // Pure non-ASCII/CJK names require at least 3 chars (or 3 Han chars) for substring containment;
-    // shorter names still match via exact equality in the caller.
-    if ((hanCount > 0 && hanCount < 3) || chars.length < 3) {
-      return false;
-    }
-  }
-
-  let pos = 0;
-  while (pos <= haystackLower.length - needleLower.length) {
-    const idx = haystackLower.indexOf(needleLower, pos);
-    if (idx === -1) {
-      return false;
-    }
-    if (!hasAsciiAlnum) {
-      return true;
-    }
-    const before = idx > 0 ? haystackLower[idx - 1] : undefined;
-    const after =
-      idx + needleLower.length < haystackLower.length
-        ? haystackLower[idx + needleLower.length]
-        : undefined;
-    const beforeOk = before === undefined || !IDENTIFIER_BOUNDARY_CHAR_RE.test(before);
-    const afterOk = after === undefined || !IDENTIFIER_BOUNDARY_CHAR_RE.test(after);
-    if (beforeOk && afterOk) {
       return true;
     }
     pos = idx + 1;
@@ -1454,7 +1414,6 @@ export function scoreLexicalDocuments(
   }
 
   const normQuery = normalizeComparable(normalizedQuery);
-  const hasFullVisibleNameMatch = visibleNameCounts.has(normQuery);
   const hits: LexicalSearchHit[] = [];
 
   for (let idx = 0; idx < docCount; idx++) {
@@ -1468,12 +1427,7 @@ export function scoreLexicalDocuments(
       ? (visibleNameCounts.get(entry.normVisibleName) ?? 0)
       : 0;
     const isUniqueVisibleName = visibleNameCount === 1;
-    const exactVisibleNameMatch =
-      isUniqueVisibleName &&
-      (normQuery === entry.normVisibleName ||
-        (!hasFullVisibleNameMatch &&
-          !GENERIC_TERMS.has(entry.normVisibleName) &&
-          containsIdentifierBounded(normQuery, entry.normVisibleName)));
+    const exactVisibleNameMatch = isUniqueVisibleName && normQuery === entry.normVisibleName;
 
     hits.push({
       id: entry.doc.id,

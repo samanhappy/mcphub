@@ -192,6 +192,91 @@ describe('hybrid search in Smart Routing', () => {
     expect(metrics()).toMatchObject({ lexicalDocCount: 0, fallbackReason: 'no_overlap' });
   });
 
+  it('preserves explicit empty description override even when hybrid search is disabled', async () => {
+    stock.tools[0].description = 'obsoleteword';
+    stock.config = { tools: { list: { enabled: true, description: '' } } };
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: false });
+    mockLegacy.mockResolvedValue([hit('list')]);
+    const result = await search('list');
+    expect(mockLegacy).toHaveBeenCalledTimes(1);
+    expect(mockDetailed).not.toHaveBeenCalled();
+    expect(result.tools[0].description).toBe('');
+  });
+
+  it('excludes connected personal-credential and personal-route servers with empty tool lists (#2016)', async () => {
+    const personal: ServerInfo = {
+      ...runtime('personal-srv', []),
+      status: 'connected',
+      config: { credentialTemplate: [{ target: 'headers', name: 'X-Key' }] },
+    };
+    const personalRoute: ServerInfo = {
+      ...runtime('personal-route', []),
+      status: 'connected',
+      config: {
+        type: 'route',
+        route: { primary: 'personal-srv', members: { a: 'personal-srv' } },
+      },
+    };
+    servers = [personal, personalRoute];
+    mockGroups.mockResolvedValue([{ name: 'personal-srv' }, { name: 'personal-route' }]);
+    mockDetailed.mockResolvedValue(ok(
+      hit('other_user_tool', 0, 0.9, 'personal-srv'),
+      hit('other_route_tool', 1, 0.9, 'personal-route'),
+    ));
+    expect((await search('other_user_tool')).tools).toEqual([]);
+    expect(mockDetailed).not.toHaveBeenCalled();
+
+    // Disconnected idle on-demand personal server keeps stored-hit fallback behavior.
+    personal.status = 'disconnected';
+    personal.config = { ...personal.config, startOnDemand: true };
+    servers = [personal];
+    mockGroups.mockResolvedValue([{ name: 'personal-srv' }]);
+    mockDetailed.mockResolvedValue(ok(hit('cached_tool', 0, 0.8, 'personal-srv')));
+    const idleResult = await search('cached_tool');
+    expect(idleResult.tools.map((tool: Tool) => tool.name)).toEqual(['personal-srv::cached_tool']);
+
+    // Connected non-personal server with empty tool list keeps existing fallback behavior.
+    const regularEmpty: ServerInfo = { ...runtime('regular-empty', []), status: 'connected' };
+    servers = [regularEmpty];
+    mockGroups.mockResolvedValue([{ name: 'regular-empty' }]);
+    mockDetailed.mockResolvedValue(ok(hit('stored_tool', 0, 0.8, 'regular-empty')));
+    const regularResult = await search('stored_tool');
+    expect(regularResult.tools.map((tool: Tool) => tool.name)).toEqual(['regular-empty::stored_tool']);
+  });
+
+  it('rejects degraded placeholder scores when an explicit similarityThreshold is configured in hybrid mode', async () => {
+    for (const similarityThreshold of [0, 0.9]) {
+      mockSettings.mockResolvedValue({ hybridSearchEnabled: true, similarityThreshold });
+      mockDetailed.mockResolvedValue({ status: 'degraded', results: [hit('list', 0, 0.5)] });
+      expect((await search('stock::list')).tools).toEqual([]);
+    }
+
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: true, similarityThreshold: 0.4 });
+    mockDetailed.mockResolvedValue(ok(
+      { ...hit('getBuildStatus', 0, 0.99), toolSimilarity: 0.4 },
+      { ...hit('search_documents', 1, 0.95), toolSimilarity: Number.NaN },
+      hit('list', 2, 0.5),
+    ));
+    const filtered = await search('stock::getBuildStatus');
+    expect(filtered.tools).toHaveLength(1);
+    expect(filtered.tools[0]).toMatchObject({ name: 'stock::list', score: 0.5 });
+
+    // Mixed degraded + ok branches must keep the healthy branch without returning degraded placeholder rows.
+    const idle = runtime('idle', []);
+    idle.config = { startOnDemand: true, tags: ['ops'] };
+    idle.status = 'disconnected';
+    stock.config = { tools: { list: { enabled: true, tags: ['ops'] } } };
+    servers = [stock, idle];
+    mockGroups.mockResolvedValue([{ name: 'stock' }, { name: 'idle' }]);
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: true, similarityThreshold: 0 });
+    mockDetailed
+      .mockResolvedValueOnce({ status: 'degraded', results: [hit('list', 0, 0.5)] })
+      .mockResolvedValueOnce(ok(hit('cached', 0, 0.7, 'idle')));
+    const mixed = await search('stock::list', 2, { tags: ['ops'] });
+    expect(mixed.tools.map((tool: Tool) => tool.name)).toEqual(['idle::cached']);
+    expect(metrics()).toMatchObject({ fallbackReason: 'vector_degraded' });
+  });
+
   it('drops stale index rows on loaded servers in hybrid mode while keeping idle stored hits (#2016)', async () => {
     mockDetailed.mockResolvedValue(ok(
       hit('removed_tool', 0, 0.95),

@@ -39,6 +39,10 @@ import { getNameSeparator } from '../config/index.js';
 import { logger } from '../utils/logger.js';
 import { applyHiddenParams, findToolConfig, type ToolConfig } from '../utils/toolConfig.js';
 import { normalizeTagList } from '../utils/serverConfigPersistence.js';
+import {
+  hasPersonalAuthentication,
+  isRouteOverPersonalPrimary,
+} from '../utils/credentialTemplate.js';
 import { STAGING_TOOL_DEFINITIONS } from './fileStaging/tools.js';
 import { buildCodeModeMetaTools } from './codeMode/codeModeService.js';
 import { generateToolTypeScriptSignature } from './codeMode/tsSignature.js';
@@ -657,8 +661,17 @@ const resolveVisibleServerInventory = async (
       };
 
       let visibleTools: Tool[] = [];
-      let hasVisibleScope = !groupExcludesAllTools;
-      if (allServerTools.length > 0 && !groupExcludesAllTools) {
+      // Connected personal-credential servers with an empty tool list must not fall back to the shared index.
+      const isConnectedEmptyPersonalServer =
+        server.status === 'connected' &&
+        allServerTools.length === 0 &&
+        (hasPersonalAuthentication(storedConfig ?? undefined) ||
+          hasPersonalAuthentication(server.config) ||
+          isRouteOverPersonalPrimary(server, getServerInfos()));
+      let hasVisibleScope = !groupExcludesAllTools && !isConnectedEmptyPersonalServer;
+      if (isConnectedEmptyPersonalServer) {
+        hasVisibleScope = false;
+      } else if (allServerTools.length > 0 && !groupExcludesAllTools) {
         const enabled = await filterToolsByConfigFn(
           server.name,
           allServerTools.filter((tool) => !isAppOnlyTool(tool)),
@@ -1029,9 +1042,22 @@ const executeHybridSearch = async (
   const scopes = getVectorScopes(params);
   if (!scopes.length) return [];
   const windowSize = Math.min(MAX_SEARCH_LIMIT, limitNum * HYBRID_WINDOW_MULTIPLIER);
-  const branches = await Promise.all(
-    scopes.map((scope) => searchToolsByVectorDetailed(query, windowSize, thresholdNum, ...scope)),
-  );
+  const hasExplicitThreshold = config.similarityThreshold != null;
+  const passesExplicitThreshold = (hit: DetailedVectorToolSearchHit) =>
+    Number.isFinite(hit.toolSimilarity) && hit.toolSimilarity > thresholdNum;
+  const filterBranch = (branch: VectorBranch): VectorBranch => {
+    if (!hasExplicitThreshold) return branch;
+    // Match SQL's strict cutoff on raw cosine; degraded rows carry placeholder scores (0.5).
+    return {
+      status: branch.status,
+      results: branch.status === 'ok' ? branch.results.filter(passesExplicitThreshold) : [],
+    };
+  };
+  const branches = (
+    await Promise.all(
+      scopes.map((scope) => searchToolsByVectorDetailed(query, windowSize, thresholdNum, ...scope)),
+    )
+  ).map(filterBranch);
   const vectorStatus = branches.some((branch) => branch.status === 'error')
     ? 'error'
     : branches.some((branch) => branch.status === 'degraded')
@@ -1049,8 +1075,10 @@ const executeHybridSearch = async (
   };
   const fallback = (reason: string) => {
     fallbackReason = reason;
-    // Restore each usable SQL prefix so a failed branch never drops healthy hits.
-    const usable = branches.filter((branch) => branch.status !== 'error');
+    // Explicit thresholds require verified cosines; otherwise restore every non-error branch.
+    const usable = branches.filter((branch) =>
+      hasExplicitThreshold ? branch.status === 'ok' : branch.status !== 'error',
+    );
     return Array.from(scopedVectorHits(restoreVectorWindow(usable, limitNum), params).values());
   };
 

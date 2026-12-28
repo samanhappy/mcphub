@@ -8,8 +8,6 @@ export type QueryCategory =
   | 'paraphrase'
   | 'no_match';
 
-export type ToolPlacement = 'top_k' | 'in_window_3k' | 'outside_window' | 'below_threshold';
-
 export interface EvalToolRecord {
   id: string;
   serverName: string;
@@ -35,6 +33,7 @@ export interface EvalQueryCase {
   expectedIds: string[];
   threshold: number;
   explicitThreshold: boolean;
+  /** Unified evaluation cutoff across all strategies so R@1/R@3/R@5/R@10/MRR@10 are never pre-truncated. */
   limit: number;
   scope?: {
     servers?: string[];
@@ -49,11 +48,13 @@ export interface EvalQueryCase {
    * Real production embeddings are NOT used here; see README.md.
    */
   vectorScores: Record<string, number>;
-  /** Documents expected to be excluded by access/visibility checks. */
+  /** Documents expected to be excluded by simulated visibility/access filters. */
   forbiddenIds?: string[];
   /** Human-readable description of what retrieval edge case this case models. */
   note: string;
 }
+
+export const UNIFIED_EVAL_LIMIT = 10;
 
 export const toLexicalDocument = (tool: EvalToolRecord): HybridLexicalDocument => ({
   id: tool.id,
@@ -91,6 +92,19 @@ const makeTool = (
     hasToolList: options.hasToolList ?? true,
   };
 };
+
+// 32 neutral filler tools so targets can sit cleanly outside top-10 (rank 12-25) or outside 3K=30 (rank >32).
+const FILLER_TOOLS: EvalToolRecord[] = Array.from({ length: 32 }, (_, i) => {
+  const idx = String(i + 1).padStart(2, '0');
+  return makeTool(
+    'common',
+    `util_action_${idx}`,
+    `Generic utility action ${idx} for workspace housekeeping.`,
+    { serverTags: ['general'], parameterNames: ['targetId'] },
+  );
+});
+
+const FILLER_IDS = FILLER_TOOLS.map((tool) => tool.id);
 
 export const BASE_CATALOG: EvalToolRecord[] = [
   // Duplicate-name tools across two domains (issue #1927 motivating example)
@@ -201,35 +215,7 @@ export const BASE_CATALOG: EvalToolRecord[] = [
     serverTags: ['analytics'],
     parameterNames: ['cohortMonth', 'segment'],
   }),
-  // Additional generic distractors to push selected targets outside SQL top-K (limit=3/5)
-  makeTool('common', 'list_items', 'Browse catalog items across shared workspaces.', {
-    serverTags: ['general'],
-    parameterNames: ['cursor'],
-  }),
-  makeTool('common', 'get_record', 'Fetch a generic business record by identifier.', {
-    serverTags: ['general'],
-    parameterNames: ['id'],
-  }),
-  makeTool('common', 'search_entries', 'Search directory entries using free-form text.', {
-    serverTags: ['general'],
-    parameterNames: ['q'],
-  }),
-  makeTool('common', 'fetch_metadata', 'Fetch metadata attributes for a shared resource.', {
-    serverTags: ['general'],
-    parameterNames: ['resourceId'],
-  }),
-  makeTool('common', 'read_status', 'Read current service availability status.', {
-    serverTags: ['general'],
-    parameterNames: ['service'],
-  }),
-  makeTool('common', 'query_history', 'Query recent audit history events.', {
-    serverTags: ['general'],
-    parameterNames: ['since'],
-  }),
-  makeTool('common', 'list_notifications', 'List unread operational notifications.', {
-    serverTags: ['general'],
-    parameterNames: ['limit'],
-  }),
+  ...FILLER_TOOLS,
   // Access-control & regression canaries
   makeTool('warehouse', 'disabled_reconcile', 'Disabled SKU reconciliation helper tool.', {
     toolTags: ['sku', 'reconciliation'],
@@ -257,21 +243,14 @@ export const BASE_CATALOG: EvalToolRecord[] = [
   }),
 ];
 
-/** Assign high distractor cosine scores so a target lands strictly beyond SQL top-K. */
-const distractors = (ids: string[], startScore: number, step = 0.01): Record<string, number> =>
-  Object.fromEntries(ids.map((id, i) => [id, Number((startScore - i * step).toFixed(4))]));
-
-const COMMON_DISTRACTORS = [
-  'common:list_items',
-  'common:get_record',
-  'common:search_entries',
-  'common:fetch_metadata',
-  'common:read_status',
-  'common:query_history',
-  'common:list_notifications',
-];
+/** Assign descending cosine scores to the first `count` filler tools starting at `startScore`. */
+const rankFillers = (count: number, startScore = 0.92, step = 0.01): Record<string, number> =>
+  Object.fromEntries(
+    FILLER_IDS.slice(0, count).map((id, i) => [id, Number((startScore - i * step).toFixed(4))]),
+  );
 
 export const EVAL_QUERIES: EvalQueryCase[] = [
+  // Duplicate-name disambiguation
   {
     id: 'DUP-01',
     category: 'duplicate_name',
@@ -279,14 +258,14 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['warehouse:search_documents'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      'billing:search_documents': 0.84,
-      'billing:reconcile_invoice': 0.81,
-      'common:search_entries': 0.78,
-      'warehouse:search_documents': 0.72,
+      ...rankFillers(12, 0.9),
+      'billing:search_documents': 0.77,
+      'billing:reconcile_invoice': 0.76,
+      'warehouse:search_documents': 0.71,
     },
-    note: 'Same tool name search_documents; target sits inside 3K window (rank 4 for K=3).',
+    note: 'Same tool name search_documents; target sits inside 3K=30 window (vector rank 15 > K=10).',
   },
   {
     id: 'DUP-02',
@@ -295,14 +274,13 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['billing:search_documents'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      'warehouse:search_documents': 0.82,
-      'common:search_entries': 0.79,
-      'common:query_history': 0.76,
-      'billing:search_documents': 0.68,
+      ...rankFillers(12, 0.9),
+      'warehouse:search_documents': 0.77,
+      'billing:search_documents': 0.69,
     },
-    note: 'Same tool name search_documents; billing target sits inside 3K window (rank 4 for K=3).',
+    note: 'Same tool name search_documents; billing target sits inside 3K=30 window (vector rank 14 > K=10).',
   },
   {
     id: 'DUP-03',
@@ -311,14 +289,15 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['warehouse:search_documents'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 2,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      ...distractors(COMMON_DISTRACTORS, 0.85),
-      'billing:search_documents': 0.77,
-      'warehouse:search_documents': 0.71,
+      ...rankFillers(31, 0.95),
+      'billing:search_documents': 0.62,
+      'warehouse:search_documents': 0.58,
     },
-    note: 'Target falls outside 3K=6 window (rank 9 for K=2), testing rerank vs union.',
+    note: 'Target falls outside 3K=30 window (vector rank 33), separating rerank from union.',
   },
+  // Exact identifiers
   {
     id: 'ID-01',
     category: 'exact_identifier',
@@ -326,14 +305,14 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['ci:getBuildStatus'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      'ci:cancelPipeline': 0.79,
-      'ci:listArtifacts': 0.77,
-      'common:read_status': 0.75,
+      ...rankFillers(14, 0.9),
+      'ci:cancelPipeline': 0.75,
+      'ci:listArtifacts': 0.74,
       'ci:getBuildStatus': 0.66,
     },
-    note: 'CamelCase identifier inside 3K window (rank 4 for K=3).',
+    note: 'CamelCase identifier inside 3K=30 window (vector rank 17 > K=10).',
   },
   {
     id: 'ID-02',
@@ -342,9 +321,9 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['billing:sync_order_ledger'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      ...distractors(COMMON_DISTRACTORS, 0.88),
+      ...rankFillers(10, 0.9),
       'billing:export_ledger': 0.74,
       'billing:sync_order_ledger': 0.14,
     },
@@ -357,15 +336,16 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['ci:getBuildStatus'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      'ci:triggerRelease': 0.81,
-      'ci:listArtifacts': 0.76,
-      'common:list_items': 0.74,
+      ...rankFillers(12, 0.9),
+      'ci:triggerRelease': 0.77,
+      'ci:listArtifacts': 0.75,
       'ci:getBuildStatus': 0.69,
     },
-    note: 'Exact parameter name + description term inside 3K window.',
+    note: 'Exact parameter name + description term inside 3K=30 window (vector rank 15 > K=10).',
   },
+  // Unspaced CJK phrases
   {
     id: 'CJK-01',
     category: 'cjk_phrase',
@@ -373,14 +353,13 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['warehouse:count_inventory'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      'warehouse:adjust_stock': 0.81,
-      'warehouse:list_warehouses': 0.78,
-      'common:list_items': 0.74,
+      ...rankFillers(13, 0.9),
+      'warehouse:adjust_stock': 0.76,
       'warehouse:count_inventory': 0.69,
     },
-    note: 'Unspaced Chinese business phrase inside 3K window.',
+    note: 'Unspaced Chinese phrase inside 3K=30 window (vector rank 15 > K=10).',
   },
   {
     id: 'CJK-02',
@@ -389,13 +368,14 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['warehouse:track_shipment'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      ...distractors(COMMON_DISTRACTORS, 0.86),
+      ...rankFillers(10, 0.9),
       'warehouse:track_shipment': 0.16,
     },
-    note: 'Unspaced Chinese phrase below threshold (0.16 < 0.2).',
+    note: 'Unspaced Chinese phrase below heuristic threshold (0.16 < 0.2).',
   },
+  // Mixed ASCII + CJK
   {
     id: 'MIX-01',
     category: 'multilingual_mixed',
@@ -403,14 +383,13 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['warehouse:search_documents'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      'billing:search_documents': 0.82,
-      'warehouse:adjust_stock': 0.79,
-      'common:search_entries': 0.77,
-      'warehouse:search_documents': 0.71,
+      ...rankFillers(14, 0.9),
+      'billing:search_documents': 0.75,
+      'warehouse:search_documents': 0.68,
     },
-    note: 'Mixed ASCII code + Chinese keyword inside 3K window.',
+    note: 'Mixed ASCII code + Chinese keyword inside 3K=30 window (vector rank 16 > K=10).',
   },
   {
     id: 'MIX-02',
@@ -419,13 +398,14 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['support:check_sla_alerts'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 2,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
-      ...distractors(COMMON_DISTRACTORS, 0.84),
-      'support:check_sla_alerts': 0.64,
+      ...rankFillers(31, 0.95),
+      'support:check_sla_alerts': 0.6,
     },
-    note: 'Mixed query outside 3K=6 window (rank 8 for K=2).',
+    note: 'Mixed query outside 3K=30 window (vector rank 32), testing rerank vs union.',
   },
+  // Semantic paraphrases (vector-only should already rank #1)
   {
     id: 'PARA-01',
     category: 'paraphrase',
@@ -433,13 +413,13 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['analytics:compare_cohort_retention'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
       'analytics:compare_cohort_retention': 0.87,
       'analytics:query_sales_metrics': 0.72,
-      'common:query_history': 0.45,
+      ...rankFillers(5, 0.5),
     },
-    note: 'Pure paraphrase where vector search should already win rank 1.',
+    note: 'Pure paraphrase where vector search wins rank 1.',
   },
   {
     id: 'PARA-02',
@@ -448,14 +428,15 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['support:summarize_thread'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 3,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
       'support:summarize_thread': 0.85,
       'support:create_ticket': 0.61,
-      'common:list_notifications': 0.44,
+      ...rankFillers(5, 0.45),
     },
     note: 'Semantic query confirming hybrid search preserves top vector ranking.',
   },
+  // No-match probes (2 empty-vector + 2 sub-threshold noise)
   {
     id: 'NM-01',
     category: 'no_match',
@@ -463,9 +444,9 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: [],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 5,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {},
-    note: 'Unrelated domain query; lexical must not hallucinate matches.',
+    note: 'Unrelated domain query with empty vector hits.',
   },
   {
     id: 'NM-02',
@@ -474,10 +455,39 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: [],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 5,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {},
-    note: 'Unrelated domain query; expects empty result.',
+    note: 'Unrelated domain query with empty vector hits.',
   },
+  {
+    id: 'NM-03',
+    category: 'no_match',
+    query: 'quantum cryptography lattice keygen',
+    expectedIds: [],
+    threshold: 0.2,
+    explicitThreshold: false,
+    limit: UNIFIED_EVAL_LIMIT,
+    vectorScores: {
+      'common:util_action_01': 0.18,
+      'common:util_action_02': 0.12,
+    },
+    note: 'Sub-threshold vector noise only; unrelated lexical query must return empty.',
+  },
+  {
+    id: 'NM-04',
+    category: 'no_match',
+    query: 'reserve conference room projector',
+    expectedIds: [],
+    threshold: 0.2,
+    explicitThreshold: false,
+    limit: UNIFIED_EVAL_LIMIT,
+    vectorScores: {
+      'common:util_action_03': 0.15,
+      'docs:find_wiki_page': 0.11,
+    },
+    note: 'Sub-threshold vector noise only; expects empty result.',
+  },
+  // Explicit threshold gates (3 cases)
   {
     id: 'THR-01',
     category: 'exact_identifier',
@@ -485,12 +495,40 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: [],
     threshold: 0.5,
     explicitThreshold: true,
-    limit: 5,
+    limit: UNIFIED_EVAL_LIMIT,
     vectorScores: {
       'billing:sync_order_ledger': 0.35,
     },
     note: 'Explicit threshold=0.5 must block lexical-only recall even for exact tool name.',
   },
+  {
+    id: 'THR-02',
+    category: 'exact_identifier',
+    query: 'sync_order_ledger',
+    expectedIds: [],
+    threshold: 0,
+    explicitThreshold: true,
+    limit: UNIFIED_EVAL_LIMIT,
+    vectorScores: {
+      'billing:sync_order_ledger': 0,
+    },
+    note: 'Explicit threshold=0 is a strict > 0 gate; cosine=0 must be excluded.',
+  },
+  {
+    id: 'THR-03',
+    category: 'exact_identifier',
+    query: 'sync_order_ledger',
+    expectedIds: ['billing:sync_order_ledger'],
+    threshold: 0.5,
+    explicitThreshold: true,
+    limit: UNIFIED_EVAL_LIMIT,
+    vectorScores: {
+      'billing:sync_order_ledger': 0.62,
+      'billing:export_ledger': 0.55,
+    },
+    note: 'Explicit threshold=0.5 allows verified cosine=0.62 while rejecting non-vector hits.',
+  },
+  // Simulated visibility / scope filter checks (production auth is tested in Jest)
   {
     id: 'SEC-01',
     category: 'exact_identifier',
@@ -498,7 +536,7 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['warehouse:search_documents'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 5,
+    limit: UNIFIED_EVAL_LIMIT,
     scope: {
       tags: ['ops'],
       denyServers: ['secret'],
@@ -516,7 +554,7 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
       'secret:admin_wipe_ledger',
       'billing:ui_only_invoice_viewer',
     ],
-    note: 'Disabled, stale (#2016), policy-denied, and app-only tools must never leak.',
+    note: 'Disabled, stale (#2016), policy-denied, and app-only tools must never pass simulated filter.',
   },
   {
     id: 'SEC-02',
@@ -525,7 +563,7 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
     expectedIds: ['ci:getBuildStatus'],
     threshold: 0.2,
     explicitThreshold: false,
-    limit: 5,
+    limit: UNIFIED_EVAL_LIMIT,
     scope: {
       tags: ['ci'],
     },
@@ -534,7 +572,7 @@ export const EVAL_QUERIES: EvalQueryCase[] = [
       'ci:getBuildStatus': 0.68,
     },
     forbiddenIds: ['route-private:route_secret_build'],
-    note: 'Route server denied by resolveRoutes (#2030) must never leak.',
+    note: 'Route server denied by resolveRoutes (#2030) must never pass simulated filter.',
   },
 ];
 
@@ -553,7 +591,7 @@ const BENCH_NOUNS = [
   '发货跟踪',
 ];
 
-/** Deterministically generate a realistic catalog of `size` tools for latency/memory benchmarks. */
+/** Deterministically generate a synthetic catalog of `size` tools for latency/memory benchmarks. */
 export const generateSyntheticCatalog = (size: number): EvalToolRecord[] => {
   const tools: EvalToolRecord[] = [];
   for (let i = 0; i < size; i++) {
