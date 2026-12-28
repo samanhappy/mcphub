@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerStatus } from '@/types';
-import { cn } from '@/utils/cn';
+import { cn } from '../../utils/cn';
 
 export type DotKind = 'ok' | 'warn' | 'err' | 'muted';
 
@@ -60,27 +60,55 @@ const AUTH_STATE_TO_MARK: Record<AuthorizationState, string> = {
 
 interface AuthorizationStateBadgeProps {
   authorizationState: AuthorizationState;
+  hasStoredCredentials?: boolean;
   onClick?: (e: React.MouseEvent) => void;
 }
 
 export const AuthorizationStateBadge: React.FC<AuthorizationStateBadgeProps> = ({
   authorizationState,
+  hasStoredCredentials,
   onClick,
 }) => {
   const { t } = useTranslation();
-  return (
-    <span
-      className={cn(
-        'hub-status',
-        AUTH_STATE_TO_KIND[authorizationState],
-        'text-[11px]',
-        onClick ? 'cursor-pointer hover:opacity-80' : '',
-      )}
-      title={t('status.authStateHint')}
-      onClick={onClick}
-    >
+  const kind =
+    authorizationState === 'unknown' && hasStoredCredentials
+      ? 'muted'
+      : AUTH_STATE_TO_KIND[authorizationState];
+  const hintKey =
+    authorizationState === 'unknown'
+      ? hasStoredCredentials
+        ? 'status.authUnverifiedWithCredentialsHint'
+        : 'status.authUnverifiedWithoutCredentialsHint'
+      : authorizationState === 'authorized'
+        ? 'status.authVerifiedHint'
+        : 'status.authUnauthorizedHint';
+  const actionHandler =
+    authorizationState === 'unknown' && hasStoredCredentials ? undefined : onClick;
+  const content = (
+    <>
       <span aria-hidden>{AUTH_STATE_TO_MARK[authorizationState]}</span>
       <span className="hub-status-label">{t(AUTH_STATE_TO_KEY[authorizationState])}</span>
+      {actionHandler && <span aria-hidden>↗</span>}
+    </>
+  );
+  const className = cn(
+    'hub-status',
+    kind,
+    'text-[11px]',
+    actionHandler && 'hub-authorization-action',
+  );
+
+  if (actionHandler) {
+    return (
+      <button type="button" className={className} title={t(hintKey)} onClick={actionHandler}>
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <span className={className} title={t(hintKey)}>
+      {content}
     </span>
   );
 };
@@ -92,6 +120,7 @@ interface ServerStatusDotProps {
   requestScoped?: boolean;
   onAuthClick?: (e: React.MouseEvent) => void;
   authorizationState?: AuthorizationState;
+  hasStoredCredentials?: boolean;
   className?: string;
 }
 
@@ -102,6 +131,7 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   requestScoped,
   onAuthClick,
   authorizationState,
+  hasStoredCredentials,
   className,
 }) => {
   const { t } = useTranslation();
@@ -129,11 +159,13 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   }
   const kind = STATUS_TO_KIND[status] ?? 'muted';
   const isOAuth = status === 'oauth_required';
-  // The auth badge is clickable for managers when the state is not verified or
-  // was rejected: starting an authorization for a connected server must not
-  // require disconnecting it first (#1801).
+  // Stored credentials make unknown a neutral status; only missing credentials
+  // or rejected authorization need a visible authorization action.
   const badgeClickable =
-    !isOAuth && onAuthClick && (authorizationState === 'unknown' || authorizationState === 'unauthorized');
+    !isOAuth &&
+    onAuthClick &&
+    (authorizationState === 'unauthorized' ||
+      (authorizationState === 'unknown' && !hasStoredCredentials));
   return (
     <span className={cn('inline-flex flex-col items-start gap-0.5 max-w-full min-w-0', className)}>
       <StatusDot
@@ -151,6 +183,7 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
       {authorizationState && (
         <AuthorizationStateBadge
           authorizationState={authorizationState}
+          hasStoredCredentials={hasStoredCredentials}
           onClick={badgeClickable ? onAuthClick : undefined}
         />
       )}

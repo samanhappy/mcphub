@@ -292,7 +292,7 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
       name: 'auth-server',
       status: 'connected',
       enabled: true,
-      tools: [{ name: 'auth-server::do_thing' }],
+      tools: [{ name: 'auth-server::do_thing' }, { name: 'auth-server::public_tool' }],
       client: { callTool: callToolImpl, close: jest.fn() },
       transport: {},
       options: {},
@@ -300,12 +300,12 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
       oauth: { authorizationState: 'unknown' },
     }) as unknown as ServerInfo;
 
-  const callThroughWrapper = async (serverInfo: ServerInfo) =>
+  const callThroughWrapper = async (toolName = 'do_thing') =>
     handleCallToolRequest(
       {
         params: {
           name: 'call_tool',
-          arguments: { toolName: 'auth-server::do_thing', arguments: {} },
+          arguments: { toolName: `auth-server::${toolName}`, arguments: {} },
         },
       },
       { sessionId: 'session-1', server: 'auth-server' },
@@ -321,7 +321,7 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     const serverInfo = createWrapperServerInfo(callTool);
     setServerInfosForTest([serverInfo]);
 
-    await callThroughWrapper(serverInfo);
+    await callThroughWrapper();
 
     expect(serverInfo.oauth?.authorizationState).toBe('unknown');
   });
@@ -337,9 +337,42 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     const serverInfo = createWrapperServerInfo(callTool);
     setServerInfosForTest([serverInfo]);
 
-    await callThroughWrapper(serverInfo);
+    await callThroughWrapper();
 
     expect(serverInfo.oauth?.authorizationState).toBe('unknown');
+  });
+
+  it('promotes a previously-401 tool only after its own later success', async () => {
+    const callTool = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 401)'))
+      .mockResolvedValue({ content: [{ type: 'text', text: 'ok' }], isError: false });
+    const serverInfo = createWrapperServerInfo(callTool);
+    setServerInfosForTest([serverInfo]);
+
+    await callThroughWrapper();
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+
+    await callThroughWrapper('public_tool');
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+
+    await callThroughWrapper();
+    expect(serverInfo.oauth?.authorizationState).toBe('authorized');
+  });
+
+  it('does not promote a previously-401 tool when its later result is an MCP error', async () => {
+    const callTool = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 401)'))
+      .mockResolvedValue({ content: [{ type: 'text', text: 'Access denied' }], isError: true });
+    const serverInfo = createWrapperServerInfo(callTool);
+    setServerInfosForTest([serverInfo]);
+
+    await callThroughWrapper();
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
+
+    await callThroughWrapper();
+    expect(serverInfo.oauth?.authorizationState).toBe('unauthorized');
   });
 
   it('marks unauthorized when the provider reports authorization required during the call', async () => {
@@ -358,7 +391,7 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
 
     // The wrapper reports tool-call errors as an isError result rather than
     // throwing; the classification still happens on the real error shape.
-    const result = await callThroughWrapper(serverInfo);
+    const result = await callThroughWrapper();
     expect(result).toMatchObject({ isError: true });
     expect(JSON.stringify(result?.content)).toMatch(/OAuth authorization required/);
 
@@ -381,7 +414,7 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     serverInfo.transport = new (StreamableHTTPClientTransport as any)();
     setServerInfosForTest([serverInfo]);
 
-    const result = await callThroughWrapper(serverInfo);
+    const result = await callThroughWrapper();
 
     expect(result).toMatchObject({ isError: false });
     expect(serverInfo.oauth?.authorizationState).toBe('unknown');
@@ -425,7 +458,7 @@ describe('callToolWithReconnect authorization evidence (through handleCallToolRe
     serverInfo.transport = new (StreamableHTTPClientTransport as any)();
     setServerInfosForTest([serverInfo]);
 
-    const result = await callThroughWrapper(serverInfo);
+    const result = await callThroughWrapper();
 
     expect(result).toMatchObject({ isError: false });
     expect(newClientCallTool).toHaveBeenCalled();
